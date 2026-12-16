@@ -97,8 +97,6 @@ struct HighProcessData
     void SetHeadTrackTarget(HeadTrackType aType, TESObjectREFR* apTarget) noexcept;
     // Every slot's target as a form id, 0 for none.
     [[nodiscard]] std::array<uint32_t, kHeadTrackTypes> GetHeadTrackTargets() const noexcept;
-    // Sets the slots that differ from acTargets (form ids, 0 none).
-    void SetHeadTrackTargets(const std::array<uint32_t, kHeadTrackTypes>& acTargets) noexcept;
 
     uint8_t pad0[0x1C];
     // Seconds before each pool regenerates again (ActorProcess::GetActorValueRegenDelay 39534).

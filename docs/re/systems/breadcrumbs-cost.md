@@ -45,3 +45,19 @@ Sampled stacks (`coop_test.py profile --stacks`) put 40% of each job thread in
 
 A hook that runs per object on the job threads should stay cheap; `coop_test.py profile` shows any that is not
 (docs/design/testing.md, Profiling).
+
+## Hook names on clang-cl, 2026-12-12
+
+Steam SE 1.7.104, Whiterun, `053551-duo` at `be630c8ee`, six seconds of sampled stacks
+(`20261212-053659`). Host and guest recorded 674,509 and 489,448 calls/s respectively, all named
+`const`. RecordHook occurred on 18.94% and 9.48% of sampled stacks. The compiler expanded
+`__FUNCSIG__` inside NameOf's lambda as the lambda's call operator. That defeated the exclusion
+list and sent even engine locks through the global recording lock. The name is now obtained in
+the function template itself, and exclusion is a constant on each hook type. A rename cannot
+enable these stubs. [Repeat capture and affected measurements](../../design/testing.md#which-profiles-can-be-compared).
+
+Guest UpdateAI still accounted for 98,674 calls/s in `20261212-054052`. Of 56 guest samples
+involving UpdateAI, mode lookup or upkeep, 53 led through ProcessLists::UpdateLowActorsAI+0x255.
+IDA 1.7.104, 41302 (RVA 77be80). Workers claim indices in a low-actor list, check the last
+update, and stop at the end of the list or their performance counter deadline (77c144).
+This is a time-budgeted engine loop. Call counts alone do not estimate time spent in our callback.

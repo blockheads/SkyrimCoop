@@ -6,9 +6,14 @@ When something goes wrong, press **Enter** and type:
 /bug what happened
 ```
 
-Every player's game saves its part of the report: the last minutes of its log and network messages, and what it
-shows of every character. The host's part also keeps its newest save. Keep your own notes of what you were
-doing; the report has the rest. If it looks wrong, press F12 (Steam's screenshot) and send that too.
+Every player's game saves its recent log, network messages and view of each character.
+The host also tries to attach the newest ordinary save and matching co-save for this world.
+If it can't, the report still works and the chat explains what was left out. Include your own
+notes and an F12 screenshot if something looks wrong.
+
+The reports folder holds up to 16 distinct save attachments. If it fills up, export the
+reports you need first, then move old attachment folders out of `SkyrimCoop/reports/saves`.
+Keep each pair together. Several reports can share one save.
 
 At the end of the session, press **Enter** and type:
 

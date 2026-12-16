@@ -25,12 +25,15 @@ every other section needs the duo.
 - [Headtracking on copies](#headtracking-on-copies): medium
 - [Animation mods' random picks](#animation-mods-random-picks): small
 - [Creature copies wobble](#creature-copies-wobble): small
+- [A strafing copy steps twice its owner's after a loss](#a-strafing-copy-steps-twice-its-owners-after-a-loss): small, no duo
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
+- [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
 - [A guest's horse in a trap has no copy on the host](#a-guests-horse-in-a-trap-has-no-copy-on-the-host): small
+- [An arrow sticks in a player's copy's inventory](#an-arrow-sticks-in-a-players-copys-inventory): small
 
 **Ragdolls and death poses**
 
@@ -50,6 +53,7 @@ every other section needs the duo.
 **Party travel**
 
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
+- [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
 
 **Plugin compatibility**
 
@@ -77,9 +81,7 @@ every other section needs the duo.
 **Seen in the final review's duo runs (2026-11-12)**
 
 - [No kill move on a giant, sabre cat or bear](#no-kill-move-on-a-giant-sabre-cat-or-bear): small
-- [A victim the host removes while the guest holds it stays on the guest](#a-victim-the-host-removes-while-the-guest-holds-it-stays-on-the-guest): small
 - [A kill move held past its blow](#a-kill-move-held-past-its-blow): small
-- [A claimed kill's victim holds its pose for the host's replay](#a-claimed-kills-victim-holds-its-pose-for-the-hosts-replay): small
 - [Sync points asked for over and over](#sync-points-asked-for-over-and-over): medium
 
 **Found by the full run of 2026-11-16**
@@ -135,6 +137,21 @@ Agent task: read when the background loader (QueuedCharacter 13108 -> 37177) let
 displaced temporary to the collector (36460) after that; GameTests `[copy-level]` checks it is retired.
 
 Size: small. Needs: IDA, then GameTests.
+
+
+### A rider's copy is unseated between tries of a get-on
+
+2026-12-09 ([mounts.md](re/systems/mounts.md), "A horse taken back mid-pair"): the engine retries a refused get-on
+(37905 again), and between tries the rider reads sit state 4; its copy replays that and is taken off its horse. Today
+each retry is told again (`MountRequest` -> `NotifyMount`) and the other games seat the copy again, which patches it:
+a copy unseated after the last retry's notice stays off. The known cause of refusals (the horse left in its last
+rider's exit pair) is fixed, so retries are rare.
+
+Agent task: read what unseats a copy at sit state 4 (`FinishDismount` 38696 from the copy's replayed exit), and keep a
+copy seated while its owner's ride is live (ended only by `NotifyDismount`); then `MountRequest` can go. GameTests
+`[mounts][holds]` "A get-on the engine retries" is the flow to change.
+
+Size: small. Needs: IDA, the duo (`party-buys-horse-host` failed without the re-tell).
 
 
 ### A seated owner's copy keeps an old action
@@ -247,6 +264,21 @@ Size: small. Needs: IDA, duo (`jitter`), then a fast test.
     ground (`bhkCharacterController::sub_78292`). Not yet read: whether that tilt moves the reported position.
   - Test: `jitter` on a creature, then a fast test once the cause is read.
 
+### A strafing copy steps twice its owner's after a loss
+
+A player's copy, its owner turning every third of a second over a lossy line (30 ms, 10 ms jitter, 15 % loss): some loss
+patterns give one frame over twice its owner's step. A player would see a small hitch at a turn.
+
+Agent task: Read which snapshot is lost in seed 33 and why `CopyCorrection`'s blend steps 10.5 units there, then fix it.
+
+Size: small. Needs: nothing (GameTests).
+
+- **Measured** (2026-12-08, `Over a lossy line a strafing player's copy never jumps back`, seeds 1 to 40, owner's step
+  5 units): base `ea2e227ad` seeds 30 (11.05) and 32 (10.21) over 10; with PR "actor leftovers" (two fewer actor-state
+  messages, which shifts the line's draws) seeds 33 (10.52), 11 (10.43) and 37 (10.21). The test was on seed 11 and now
+  uses 34 (9.90 on both).
+  - Test: that scenario with `.Seed = 33`.
+
 ### A copy of an NPC frozen at spawn bobs
 
 A host NPC whose AI is switched off as it spawns (the harness's `freeze`, as `stage` does; a quest script's `EnableAI(false)`
@@ -329,6 +361,10 @@ Size: small. Needs: the duo (`guest-horse-in-trap`).
 - **The guest rides on its game, not on the host's** (2026-12-06, 2 of 2 runs, dev's build included): at the end
   comparison the guest's player (sid 2) has `placement.riding` true on its game and false on its copy, and the guest's
   horse (`FF000E..`, a reference the guest made) has no copy on the host.
+- 2026-12-10 (`agent/keep-corpse-killmoves`, the same at `34c52e190`, `371233f93` and `70b8c4075`): 3 of 3 in a
+  session of its own. After another scenario in the session (`kill-move-kills-guest`, 1 of 1 at the first and the last
+  of those commits) it fails earlier: "the trap hurts the horse" times out, health whole, the trap's contacts on the
+  host's game only.
 
 ## Ragdolls and death poses
 
@@ -527,6 +563,21 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
   on: [host FF000834] jumped 67 units in 31 ms at 1.67 s" (the host's game, its horse).
 - 2026-12-07 (`agent/mount-flakes`): the same at get-on, "[host FF000E2D] jumped 67 units in 34 ms at 1.61 s", 1 of 4;
   once (1 of 4) its end comparison on another horse in the plains (`FF000F38`, not the shared one), 59 units apart.
+- 2026-12-09 (`agent/keep-corpse-killmoves`): at get-on again, "[host FF000889] jumped 55 units in 32 ms at 1.93 s"
+  and 59, 61 and 64 units in other runs, about 1 run in 5.
+
+### A guest crashes loading the baseline after a failed ride
+
+`party-shares-a-horse`, 3 of 3 times its get-on failed (2026-12-09, above): the guest's game crashed as the party
+loaded the host's save to restore the baseline. Access violation at 42774+0x31 (`jmp [r9+0x80]`, r9 `0xDBDB...`: the
+heap quarantine, a use after free) with an `AnimationStreamLoadGame`, the `BGSSaveLoadManager` and the guest's
+`PlayerCharacter` on the stack, called through our plugin. The rest of that run's scenarios did not run. 42774 is
+not read.
+
+Agent task: read 42774 and its caller in IDA (an animation graph's load from a save), then what of the guest's
+player, still seated or half on, the load reads freed.
+
+Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
 
 ## Plugin compatibility
 
@@ -609,7 +660,9 @@ Size: small. Needs: no duo first (GameTests).
   `HostClaims::GiveBack` makes the host the horse's owner while `HostTakeBacks` keeps the host's engine actor a copy
   until its last graph update plays. A trap's `ProcessTrapHit` in that window: `TrapRules::OfHit(Copy)` asks the owner,
   and `HostCombat::OnTrapHit` drops it because the owner is the host. Neither game applies it.
-  - Start: `HostCombat::OnTrapHit`, `HostTakeBacks`.
+  - Start: `HostCombat::OnTrapHit`, `HoldService::OnHoldEnd`.
+  - 2026-12-09: the wait is gone (the host's game takes the horse as its hold ends, `hold-parts.md`), so the window
+    is at most the host's own `NotifyHoldEnd` on its in-process route. Check it still exists before fixing.
 
 ## Found by the playthrough flow
 
@@ -751,21 +804,6 @@ for a giant in our game.
 
 Size: small. Needs: the duo, IDA.
 
-### A victim the host removes while the guest holds it stays on the guest
-
-`kill-moves-every` (2026-11-25, the guest attacking): the guest took a bear for a kill move (its own AI state records for
-session 0x5F from 12:19:52), and the host's stage removed the bear while the guest still held it. Inferred, from one log: on the host it was a
-copy then, so no removal reached the guest (a search of its log found none for 0x5F): the guest's bear went back to a copy with no
-owner (`desync`: "copy in client with no owner"), and the guest's next swings aimed at it (damage to 0x5F, a refused kill
-move on it) instead of the new victim. Not reproduced alone (the bear
-rows never paired, so nothing was taken). The claim and give-back path (`ClaimService`, `KillMoveService`) is
-suspected; never A/B'd against dev, so the copy combat groups' change is not ruled out.
-
-Agent task: take a host NPC for a guest kill move, remove it on the host before the give-back, and read whether the
-host's removal of a copy it lends out reaches the holder.
-
-Size: small. Needs: the duo.
-
 ### A kill move held past its blow
 
 `kill-moves-by-weapon`, 2 of 3 on open floor (2026-12-05). Its ragdoll rows all right since 2026-12-04 (the copy put
@@ -781,20 +819,18 @@ before the attacker's pair, which was then refused on it (`kill-moves.md`, "The 
 host"). Not seen since 2026-12-05 and left from before: the host's
 `pa_KillMoveH2HBodySlam` gave no `KillActor`, and once the guest's copy's 18 bodies were still awake at the end.
 
-Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`).
+2026-12-08, `feature/ownership` `219264185` and PR #249 alternated (base, #249, base, #249; 3 runs each, load 5 to 8):
+both symptoms are back, on both builds alike.
+- The dead victim's ragdoll awake (all its bodies, both games): base 4 of 6 runs failed (`H2HKneeThrow`, `H2HBodySlam`,
+  `1HMWolfA`), #249 1 of 6 (`H2HKneeThrow`); the base once started no kill move on the wolf.
+- Late death on the guest (the victim standing past its clip's `KillActor`, the guest attacking): not in these 166
+  moves (the guest's blow to death at most 0.35 s base, 0.19 s #249). Earlier the same day, at load 10 to 13: about
+  8 of 98 moves on #249 over 0.5 s (`ShortA` 0.69 s, `ShortC` 1.44 s, `2HWB` 1.78 s), 0 of about 70 on the base (at
+  most 0.46 s), not alternated. At the lower load neither build shows it.
 
-### A claimed kill's victim holds its pose for the host's replay
-
-On the game of a guest that kills a host NPC with a kill move, the victim holds its clip's last pose 0.08 to 0.35 s
-after the blow before it drops (26 kill moves, 2026-11-22, `kill_move_on`; 1.5 s and more before that day's two fixes,
-`docs/re/systems/kill-moves.md`, "The claimer's victim waits for the host's word"). The death is the host's, and
-the host's game kills at its own replay's `KillActor` (`HostTakeBacks`), which runs that far behind the guest's clip.
-
-Agent task: decide whose ragdoll starts first. The host killing at the give-back (before its own replay's blow) or
-the claimer dropping its victim at its own `KillActor` both start one game's ragdoll ahead of the other's frames;
-measure the pull that gives a copy (`RagdollTrace`) before choosing.
-
-Size: small. Needs: the duo.
+Agent task: read whether `H2HBodySlam` sends a `KillActor` in vanilla (`kill_move_ragdoll` with `alone`); then why a
+dead victim's ragdoll stays awake (`RagdollTrace` on `H2HKneeThrow`), and whether a loaded machine delays the guest's
+death past its `KillActor`.
 
 ### Sync points asked for over and over
 
@@ -1034,6 +1070,49 @@ Size: small. Needs: the duo.
   2026-12-04 (`re/systems/copy-face-tints.md`, "Off the main thread, and the cog swap"). This one is not shown to be
   the same: `~World` nulls the pointer before its memory goes, and nothing showed a swap in progress.
 
+### A guest publishes a ragdoll bone another player holds
+
+Size: small. Needs: a GameTests flow.
+
+`GuestBodies::Ragdoll` sends every awake bone of its player's ragdoll, whether or not `Touch` took it. A bone another
+player holds goes out stamped as that player's (`Author` other, its numbers, `Held`); the host's `Accept` refuses it.
+Wasted traffic every frame of a drag, no wrong state seen. Found reading the code (ownership phase 6), not in play.
+
+### `MovementService` compares a form id with a session id
+
+Size: small. Needs: a GameTests flow.
+
+`MovementService.cpp` (near line 140) compares an actor's form id with `MountService::RiddenMount()`, which is a
+session id and always was. Found reading the code (ownership phase 4); what it lets through in play is not known.
+
+### `party-buys-horse-host` depends on where the stable's horse stands
+
+Size: small. Needs: the duo.
+
+Run after run in one session it fails three ways, on `feature/ownership` with and without phase 4 (2026-12-07, five
+sessions): "no way out 300 units clear from the horse" (every run after the first starts with the horse back in its
+stall, package 3EAB9), "rides 300 units out" stopped at 59 to 213 with `synced=False` (a horse still walking when
+bought, package 98454, walks into the stall area), and then "still shows NPC copies ['00068D74']" (the failed run left
+the guest mounted). The claim lines are the same in passing and failing runs. Fix: stage the horse in the open paddock
+and wait for it to stand before the get-on.
+
+### Seen in the ownership runs of 2026-12-07
+
+Size: unknown. Needs: the duo, on dev first (not yet run there as a whole).
+
+The 24 physics scenarios in one session, on `feature/ownership` with and without phase 6 (three sessions), fail 4 to 6
+each, never the same set; alone, each passes but `guest-push-mixed-like-vanilla` (below, on dev too):
+
+- `guest-drags-dead-host` 3 of 3: the copy's body off its ragdoll (3 bones, 16 units) or bones a degree off.
+- `guest-bucket-trick` 2 of 3: the host's bucket does not come to rest after the let go.
+- `knockdown-front-and-back` 2 of 3: the copy's skeleton up to 94 units from its owner's.
+- `host-drags-dead-guest` 2 of 3: no trunk bone under the crosshair; or the drag moved its copy 3 units.
+- Once each: `guest-swing-moves-host` (the host's copy of the guest wears a sword its owner does not),
+  `guest_drops_on_bottles_like_vanilla` (turns 10, vanilla up to 5), `guest-throw-lands-where-thrown` (staging: no
+  clear bearing).
+- `World::Get() off the game's thread` logged 2 to 4 times a session. 2026-12-09: one caller, by its return address
+  the `Actor::Kill` hook (37896) in `Code/hooks/ActorHooks/Item.cpp` asking `World::Get().GetTransport().IsOnline()`.
+
 ### Seen in the audit of 2026-12-01
 
 Size: small. Needs: the duo.
@@ -1092,7 +1171,8 @@ Size: small. Needs: the duo.
 ### The host's copy of a guest off the floor after a knockdown
 
 `knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
-units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read.
+units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read. 2026-12-09
+(`agent/keep-corpse-killmoves`): 2 of 8 with action replay removed and 3 of 8 before that (`371233f93`), 35.8 units.
 
 Agent task: trace the guest's player and its copy on the host through the get-up (`RagdollTrace`), and read which
 game's pose the copy keeps once its owner stands.
@@ -1256,3 +1336,23 @@ Size: small. Needs: the duo.
   it passes too, frozen (0 awake at 0.04) or not (15 against 15 awake, nothing moved over 1 unit in either window).
   With the hook in, `setini fMaxTime` is overwritten each frame (`HookUpdatePhysicsTimes`), so its two windows run
   the same step. Dropped.
+
+### dropped-item-handed-back fails staging on the ownership branch
+
+Seen 2026-12-08 on `feature/ownership` with and without #249: `dropped-item-handed-back` times out at "[host] NPC on
+the stage", with a lock-order report of ours in the log (an actor's reference lock held for write at
+`SkyrimSE.exe+0x172a5b`, asking at `+0x187881`, against `+0x187a10` then `+0x165490`). Not read in IDA, and not run on
+`dev`.
+
+### An arrow sticks in a player's copy's inventory
+
+A player's arrow that hits another player can end up in that player's copy's inventory on the shooter's game, though
+its owner (the victim's game) has no such arrow: the copy carries one more than its owner. Seen 2026-12-08 in 1 of 3
+runs of `friendly-fire-guest-lands-once` (its arrow step: `left behind: client: its copy carries 0001397D 24
+(baseline 23)`); the victim's own count was taken back. The engine puts a hitting arrow in its target's inventory
+with a chance (the projectile's impact), on the shooter's game too, where the target is a copy.
+
+Agent task: find where a projectile's impact adds the arrow to its target (IDA), and keep a copy's inventory its
+owner's (the add dropped on a copy, the owner's own add relayed as usual). The flow above is the test (repeat 3+).
+
+Size: small. Needs: the duo.

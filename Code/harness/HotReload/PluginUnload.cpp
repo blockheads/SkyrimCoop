@@ -1,33 +1,50 @@
-#include <core/WorldGate.h>
-#include <hotreload/Exports.h>
+#include <HotReload/Log.h>
+#include <Play/Online.h>
+#include <Play/Runtime.h>
+#include <Play/Storage.h>
 #include <Plugin.h>
+#include <PluginPaths.h>
 #include <Startup.h>
-#include <core/World.h>
-#include <core/FormIdComponent.h>
-#include <core/RemoteComponent.h>
 #include <TestHarness/TestHarness.h>
-#include <References.h>
-#include <ports/IActorBridge.h>
-#include <Bridges/PapyrusService.h>
+#include <hotreload/Exports.h>
 
-#include <network/Client.h>
 #include <Hooks/FunctionHook.h>
 #include <SkseRipAllocator.h>
-#include <CoSave.h>
 #include <VersionDb.h>
 #include <core/Profile.h>
-
+#include <spdlog/sinks/dist_sink.h>
 
 // Hot reload (scripts/coop_test.py reload), test builds only: the resident loader
 // (Code/hotreload/Loader.cpp) calls these to swap this DLL inside a running game. Unload runs on
-// the main thread from the loader's own main-loop hook, so none of our frames are on that stack;
-// the loader then waits until no other thread is inside our code before FreeLibrary.
+// the main thread from the loader's own main-loop hook, so none of our frames are on that stack.
+// The loader keeps the old copy mapped. An engine worker can still return into an old detour.
 
-// The actor memory layout the engine's existing actors carry: a reload that changes it needs a
-// game restart.
+namespace
+{
+std::shared_ptr<spdlog::sinks::dist_sink_mt> s_output;
+}
+
+std::shared_ptr<spdlog::logger> CoopReload::MakeLogger(spdlog::sinks_init_list aSinks)
+{
+    s_output = std::make_shared<spdlog::sinks::dist_sink_mt>(aSinks);
+    return std::make_shared<spdlog::logger>("", s_output);
+}
+
+// The resident loader runs the client from a copy outside Plugins.
+extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
+{
+    PluginPaths::SetDirectory(apDirectory);
+}
+
+// The rewrite keeps co-op state outside Skyrim's actors. Refuse swaps from an extended layout.
 extern "C" uint32_t SkyrimCoop_ExtensionLayout()
 {
-    return static_cast<uint32_t>(sizeof(ExActor)) << 16 | static_cast<uint32_t>(sizeof(ExPlayerCharacter) & 0xFFFF);
+    return 1;
+}
+
+extern "C" uint32_t SkyrimCoop_MissingHooks()
+{
+    return Hooks::FunctionHookManager::GetInstance().MissingHooks();
 }
 
 // The engine's main loop, which the loader hooks on top of ours.
@@ -37,45 +54,38 @@ extern "C" void* SkyrimCoop_MainLoopAddress()
     return s_mainLoop.GetPtr();
 }
 
-extern "C" bool SkyrimCoop_Unload()
+extern "C" const char* SkyrimCoop_PrepareUnload()
 {
-    spdlog::info("Hot reload: unloading the plugin");
-    CoSave::Stop();
+    if (!Coop::Runtime::Saves().Idle())
+        return "the current save or load";
+    return TestHarness::PrepareUnload();
+}
 
-    // Copies leave the game: the next load spawns them again from the session.
-    if (entt::locator<World>::has_value())
+extern "C" bool SkyrimCoop_TryUnload(bool aLoaderDetached)
+{
+    if (!aLoaderDetached || !Hooks::FunctionHookManager::GetInstance().DisableForReload())
     {
-        World& world = World::Get();
-        auto& actors = world.GetActorBridge();
-        for (const auto cEntity : world.view<FormIdComponent, RemoteComponent>())
-        {
-            const uint32_t cFormId = world.get<FormIdComponent>(cEntity).Id;
-            if (!actors.ActorExists(cFormId))
-                continue;
-            if (actors.IsOtherPlayer(cFormId) || actors.IsActorTemporary(cFormId))
-                actors.DeleteActor(cFormId);
-            else
-                actors.SetActorCopy(cFormId, false);
-        }
-        PapyrusNatives::HandOff();
-        world.GetTransport().Close();
-        // Engine jobs still run our hooks: the ones reading the World leave first.
-        WorldGate::Close();
-        entt::locator<World>::reset();
+        // PrepareUnload closed admission to new callbacks on this frame.
+        Coop::Runtime::InstallOnline();
+        return false;
     }
 
+    spdlog::info("Hot reload: unloading the plugin");
     TestHarness::Shutdown();
+    Coop::CoSave::Detach();
+    Coop::Runtime::Stop();
 
-    // Nothing in the game may point into this DLL afterwards.
-    Hooks::FunctionHookManager::GetInstance().RemoveAllHooks();
     Hooks::RestorePatches();
     Hooks::RunUnloadCallbacks();
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.
-    Profile::Stop(); // its threads run our code
+    Profile::Stop();        // its threads run our code
 
-    // Our threads: the hang watchdog (crash handler), spdlog's flusher.
+    // CrashHandler signals the watchdog before we retire the log outputs.
     g_plugin.reset();
     spdlog::info("Hot reload: unloaded");
-    spdlog::shutdown();
+    // The spdlog free functions borrow the default logger without locking. Keep it
+    // stable and detach the file and other destinations under the sink's write lock.
+    spdlog::default_logger()->flush();
+    s_output->set_sinks({});
     return true;
 }

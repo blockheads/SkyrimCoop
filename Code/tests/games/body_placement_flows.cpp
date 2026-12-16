@@ -1,0 +1,268 @@
+#include <Messages/BodyMessages.h>
+#include <fake/BodyGames.h>
+#include <cmath>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(BodyGames, "A console move crosses a plate in consecutive commands and never simulates inside it",
+                 "[physics][placed][req:features/physics:R1][req:features/physics:E5]")
+{
+    home.native.Add(saucer, 300);
+    away.native.Add(saucer, 300);
+    auto& source = home.native.Add(bucket, 300);
+    source.placed = source.changed = true;
+    source.axis = 'X';
+    Frame();
+    source.sample.parts.front().position.y = 60;
+    source.placed = source.changed = true;
+    source.axis = 'Y';
+    Frame();
+    source.sample.parts.front().position.z = 80;
+    source.placed = source.changed = true;
+    source.axis = 'Z';
+    for (int i = 0; i < 16; ++i)
+    {
+        Frame();
+        const auto& p = away.native.At().sample.parts.front().position;
+        if (p.x == 300)
+        {
+            CHECK(p.y == 60);
+            CHECK(p.z == 80);
+        }
+    }
+    CHECK(away.native.At().sample.parts == source.sample.parts);
+    CHECK_FALSE(away.native.At().awake);
+    CHECK(away.native.Count(BodyWrite::Place) == 1);
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == 300);
+}
+
+TEST_CASE_METHOD(BodyGames, "A host placement beats a touch at the old location and a guest rest still in transit",
+                 "[physics][placed][req:features/physics:R1]")
+{
+    auto& source = away.native.At();
+    SECTION("A stale touch reaches the host before the replacement is shown")
+    {
+        home.native.Move(bucket, 800);
+        home.native.At().placed = true;
+        Frame();
+        REQUIRE(source.sample.parts.front().position.x == 0);
+        source.touched = true;
+        away.native.Move(bucket, 12);
+    }
+    SECTION("A console move interrupts the fall or its reliable rest")
+    {
+        source.touched = true;
+        away.native.Move(bucket, 18);
+        Frame(8);
+        REQUIRE(home.Track().writer == ben);
+        dropMotion = true;
+        away.native.Move(bucket, 135);
+        const int delay = GENERATE(-1, 0, 1, 3, 8, 15);
+        if (delay >= 0)
+        {
+            for (int i = 0; i < 50 && !away.Track().resting; ++i)
+                Frame();
+            REQUIRE(away.Track().resting);
+            Frame(delay);
+        }
+        home.native.Move(bucket, 800);
+        home.native.At().placed = true;
+    }
+    Frame(60);
+    CHECK(home.native.At().sample.parts.front().position.x == 800);
+    CHECK(source.sample.parts.front().position.x == 800);
+    CHECK_FALSE(source.awake);
+    CHECK(away.Track().resting);
+}
+
+TEST_CASE_METHOD(BodyGames, "A host frame delayed past a guest hit and rest cannot pull the bucket back",
+                 "[physics][mover][req:features/physics:R1]")
+{
+    home.native.At().touched = true;
+    home.native.Move(bucket, 90);
+    Frame(7);
+    auto old = away.Track().latest;
+    REQUIRE(away.Track().writer == ana);
+    auto& hand = away.native.At();
+    hand.touched = true;
+    away.native.Move(bucket, 130);
+    Frame(7);
+    REQUIRE(home.Track().writer == ben);
+    CHECK(home.native.Count(BodyWrite::Steer) > 0);
+    away.native.writes.clear();
+    away.native.Move(bucket, 150);
+    Frame(46);
+    REQUIRE(away.Track().resting);
+    old.tick = now + 200;
+    Session stream(world, ana, ana);
+    REQUIRE(stream.Admit(ana));
+    REQUIRE(stream.Admit(ben));
+    HostOutput(stream).RelayPose(MessageFrom<NotifyBodySample>(Coop::BodyPoint{old}), ana);
+    auto packets = stream.Outgoing();
+    REQUIRE(packets.size() == 1);
+    away.game.Bind(ana).Receive(std::move(packets.front().bytes));
+    Frame(7);
+    CHECK(hand.sample.parts.front().position.x == 150);
+    CHECK(home.native.At().sample.parts.front().position.x == Approx(150).margin(0.5));
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK(away.native.Count(BodyWrite::Steer) == 0);
+}
+
+TEST_CASE_METHOD(BodyGames, "A host confirms the guest's rest one contact step before sleeping and wakes for real drift",
+                 "[physics][confirmed-rest][req:features/physics:E5][req:features/physics:R1]")
+{
+    away.native.At().touched = true;
+    Frame(7);
+    dropMotion = true;
+    away.native.Move(bucket, 185);
+    for (int i = 0; i < 50 && home.native.Count(BodyWrite::Place) == 0; ++i)
+        Frame();
+    REQUIRE(home.native.Count(BodyWrite::Place) == 1);
+    CHECK(home.native.At().awake);
+    const auto accepted = away.Track().latest.action;
+    Frame(5);
+    CHECK_FALSE(home.native.At().awake);
+    CHECK(away.Track().latest.action == accepted);
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    home.native.Move(bucket, 210);
+    Frame(9);
+    CHECK_FALSE(away.Track().resting);
+    CHECK(away.Track().writer == ana);
+    home.native.Move(bucket, 316);
+    Frame(40);
+    CHECK(lost > 0);
+    CHECK(away.Track().resting);
+    CHECK(away.native.At().sample.parts.front().position.x == 316);
+}
+
+TEST_CASE_METHOD(BodyGames, "A guest blast displaces two untouched objects, then repeated wakes need only steering",
+                 "[physics][kept-rest][req:features/physics:E4][req:features/physics:R1]")
+{
+    away.native.Move(bucket, 91);
+    Frame(2);
+    away.native.Move(saucer, 140);
+    Frame(6);
+    for (const auto id : {bucket, saucer})
+    {
+        CHECK(away.native.At(id).sample.parts.front().position.x == 0);
+        CHECK_FALSE(away.native.At(id).awake);
+    }
+    CHECK(away.native.Count(BodyWrite::Place) == 2);
+    away.native.writes.clear();
+    const auto& part = away.native.At().sample.parts.front();
+    for (int i = 0; i < 48; ++i)
+    {
+        const auto from = part.position.x;
+        away.native.Move(bucket, from + 1.4f);
+        Frame();
+        CHECK(std::abs(part.position.x - from) < 2);
+        CHECK(std::abs(part.position.x) < 5);
+    }
+    Frame(14);
+    CHECK(away.native.Count(BodyWrite::Steer) >= 40);
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK(part.position.x == Approx(0).margin(0.5));
+}
+
+TEST_CASE_METHOD(BodyGames, "A rack placement stays up through a neighbor's active island and sleeps when it can",
+                 "[physics][placed][req:features/physics:E1][req:features/physics:R1]")
+{
+    away.native.neighborMoving = true;
+    auto& item = home.native.Add(bucket, 120);
+    item.sample.parts.front().position.z = 400;
+    item.changed = true;
+    Frame(6);
+    for (int i = 0; i < 36; ++i)
+    {
+        home.native.Move(saucer, 3.f * static_cast<float>(i));
+        Frame();
+        CHECK(away.native.At().sample.parts.front().position.z == 400);
+        CHECK(away.native.At().awake);
+    }
+    away.native.neighborMoving = false;
+    Frame(4);
+    CHECK(away.native.At().sample.parts.front().position.z == 400);
+    CHECK_FALSE(away.native.At().awake);
+}
+
+TEST_CASE_METHOD(BodyGames, "A script's keyframe prevents a claim until the reference is dynamic again",
+                 "[physics][traps][req:features/physics:E3][req:features/physics:E9]")
+{
+    const auto id = bucket.subject;
+    home.native.keyframed.insert(bucket);
+    home.native.scene.settings.push_back({{id, 4, false}, home.native.At().model});
+    Frame(5);
+    REQUIRE(away.native.keyframed.contains(bucket));
+    away.native.At().touched = true;
+    Frame(5);
+    CHECK_FALSE(host.Physics().Current(bucket));
+    // A push already on the wire also fails the host's dynamic model read.
+    auto sample = away.native.At().sample;
+    sample.tick = now;
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestBodyEdit>({BodyChange::Touch, second, sample}));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    Frame(5);
+    CHECK_FALSE(host.Physics().Current(bucket));
+    CHECK(home.native.Count(BodyWrite::Steer) == 0);
+    home.native.keyframed.clear();
+    home.native.scene.settings.push_back({{id, 2, true}, home.native.At().model});
+    Frame(5);
+    REQUIRE_FALSE(away.native.keyframed.contains(bucket));
+    away.native.At().touched = true;
+    away.native.Move(bucket, 42);
+    Frame(6);
+    CHECK(home.Track().writer == ben);
+}
+
+TEST_CASE_METHOD(BodyGames, "A script moving a prop each frame supplies every pose, including repeated writes to one axis",
+                 "[physics][placed][req:features/physics:R1]")
+{
+    const char axis = GENERATE(char{}, 'X', 'Y', 'Z');
+    auto& prop = home.native.At(saucer);
+    auto& copy = away.native.At(saucer);
+    std::vector<float> seen;
+    for (int i = 1; i <= 18; ++i)
+    {
+        if (i <= 12)
+        {
+            auto& p = prop.sample.parts.front().position;
+            (axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x) = 96.f * static_cast<float>(i);
+            prop.placed = prop.changed = true;
+            prop.axis = axis;
+        }
+        Frame();
+        const auto& p = copy.sample.parts.front().position;
+        const float at = axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x;
+        if (at != 0.f && (seen.empty() || at != seen.back()))
+            seen.push_back(at);
+    }
+    REQUIRE(seen.size() == 12);
+    for (size_t i = 0; i < seen.size(); ++i)
+        CHECK(seen[i] == 96.f * static_cast<float>(i + 1));
+    CHECK_FALSE(copy.awake);
+    CHECK(home.native.Count(BodyWrite::Place) == 0);
+}
+
+TEST_CASE_METHOD(BodyGames, "A late swing cannot take a prop that became keyframed during flight",
+                 "[physics][traps][req:features/physics:E3][req:features/physics:E9]")
+{
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 80);
+    Frame(6);
+    REQUIRE(away.Track(saucer).writer == ana);
+    away.native.At(saucer).touched = true;
+    away.native.Move(saucer, 145);
+    Frame(); // The new claim is on the wire.
+    home.native.keyframed.insert(saucer);
+    home.native.scene.settings.push_back({{saucer.subject, 4, false}, home.native.At(saucer).model});
+    Frame(7);
+    CHECK(away.native.keyframed.contains(saucer));
+    CHECK_FALSE(host.Physics().Current(saucer));
+    CHECK_FALSE(away.game.Physics().Current(saucer));
+    Frame(70); // Even the original writer's timeout cannot resurrect the flight.
+    CHECK_FALSE(host.Physics().Current(saucer));
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == 80);
+}

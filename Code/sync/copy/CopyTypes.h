@@ -1,0 +1,240 @@
+#pragma once
+#include <Values/ActorPresentation.h>
+#include <array>
+#include <bitset>
+#include <core/ActorTypes.h>
+#include <map>
+#include <optional>
+#include <set>
+
+namespace Coop
+{
+struct ActorRole
+{
+    ActorLife body{};
+    PlayerId owner{};
+    bool player{};
+    bool alive{true};
+};
+
+enum class ActorMode : uint8_t
+{
+    Local,
+    Hidden,
+    Copy
+};
+
+// An interrupted load must wait for the next settled world before resolving anything.
+enum class CopyCleanup : uint8_t
+{
+    Leave,
+    RetireSurvivors,
+    AfterLoad
+};
+
+enum class CopyKind : uint8_t
+{
+    Player,
+    Placed,
+    Created
+};
+
+// ExtraTextDisplayData::ClearCachedName (12769) discards the only copy of a custom name.
+struct NameCache
+{
+    bool message{}, quest{};
+    int32_t instance{};
+    [[nodiscard]] bool Keep(bool aWrittenByCopy) const;
+};
+
+struct SceneQuery
+{
+    bool guest{}, player{};
+    [[nodiscard]] bool FromReport() const;
+};
+
+struct NpcObservation
+{
+    uint32_t form{};
+    uint32_t handle{};
+    std::optional<ActorReport> actor;
+    bool teammate{}; // Host census only. No actor report is sent for a flag change alone.
+    bool revived{};  // A successful resurrection can occur entirely between censuses.
+    bool fighting{};
+};
+
+struct ActorLook
+{
+    ActorLife body;
+    Gaze gaze;
+    bool operator==(const ActorLook&) const = default;
+};
+using Looks = std::map<SubjectId, ActorLook>;
+
+using AttributeMask = std::bitset<kAttributeCount>;
+struct ValueChanges
+{
+    std::map<uint32_t, AttributeMask> local; // Read these forms on their owner.
+    std::map<SubjectId, AttributeMask> copies; // Reconcile only. Never send a copy's values.
+};
+
+enum class Vital : uint8_t
+{
+    Health = 24,
+    Magicka,
+    Stamina
+};
+enum class PoolPart : uint8_t
+{
+    Permanent,
+    Temporary,
+    Current
+};
+struct PoolWrite
+{
+    Vital pool;
+    PoolPart part;
+    float value;
+    bool operator==(const PoolWrite&) const = default;
+};
+
+struct CopyVitality
+{
+    bool dead{}, clipDeath{}, dying{}, lying{}, paired{}; // Skyrim reports dead even while dying.
+};
+
+enum class CopyLifeAction : uint8_t
+{
+    None,
+    DeferKill,
+    FinishDeath
+};
+
+struct FurnitureReading
+{
+    uintptr_t model{}, controller{};
+    bool dead{}, knocked{}, mounted{}, paired{};
+};
+
+enum class FurnitureWork : uint8_t
+{
+    Sit,
+    Stand,
+    Unlink,
+    Fall
+};
+
+// 40063 detaches graph physics before the actor's keyframed bodies become pickable.
+enum class FurnitureStep : uint8_t
+{
+    Detach,
+    Remove,
+    Keyframe,
+    Layer,
+    Add,
+    Attach
+};
+struct FurnitureBodies
+{
+    uint8_t layer{};
+    bool graphsStep{true}, dynamic{}, inWorld{}, ownGroup{true};
+    [[nodiscard]] std::vector<FurnitureStep> Steps(BipedState aTarget) const;
+};
+
+struct NativeActor
+{
+    ActorKey key;
+    bool process{};
+    Appearance looks;
+    std::vector<Garment> inventory;
+    Hands hands;
+    ActorCondition state;
+    bool awaitingDeath{};
+    bool weaponChanging{};
+    uint32_t npcBase{}; // The actual local base. looks.base is the portable face.
+    bool loading{};
+    bool faceMaterial{true};
+};
+
+struct NpcChoice
+{
+    uint32_t pick{}; // Rebuild from this template. Never attach the template itself.
+    std::string name;
+};
+
+struct Representation
+{
+    ActorRecord record;
+    std::optional<ActorKey> binding;
+    bool ready{};
+    uint64_t installed{}; // The first usable model completes any revival for this registration.
+    bool askedPackage{}; // One failed write can solicit one fresh publication.
+    uint64_t skillRevision{}; // A native skill change can invalidate training on this copy.
+};
+
+struct RegistrationChange
+{
+    ActorKey previous;
+    std::optional<ActorKey> replacement;
+};
+
+struct CopyWaits
+{
+    uint64_t count{};
+    uint64_t oldestMs{};
+    uint64_t timeouts{};
+    uint64_t drawCorrections{};
+};
+
+struct CopyView
+{
+    WorldId world{};
+    PlayerId here{};
+    PlayerId host{};
+    ActorLife local{};
+    std::map<SubjectId, Representation> actors;
+    std::set<std::pair<SubjectId, LifeId>> retired;
+    uint64_t packageChanges{}, packageOnly{};
+
+    // A corpse can retain the same actor life and handle.
+    [[nodiscard]] bool LivingNpc(ActorLife aBody) const
+    {
+        const auto row = actors.find(aBody.actor);
+        if (row == actors.end())
+            return false;
+        const auto& record = row->second.record;
+        return !record.player && record.actor.body == aBody && !record.actor.state.dead;
+    }
+};
+enum class LifeStep : uint8_t
+{
+    Reject,
+    Retain,
+    Die,
+    Replace
+};
+
+enum class Activity : uint8_t
+{
+    Ai,
+    Damage,
+    Script,
+    Award,
+    Render
+};
+enum class BuildStep : uint8_t
+{
+    Create,
+    Retire,
+    Appearance,
+    Paint,
+    Revive,
+    Inventory,
+    Hands,
+    State,
+    Wait,
+    Ready,
+    Gone,
+    Stale
+};
+} // namespace Coop

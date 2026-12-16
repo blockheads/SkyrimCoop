@@ -6,6 +6,8 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from .checks import Missing
+from .evidence import sample
 from .common import (
     CRASH_REGISTER,
     DESYNC_INTERVAL,
@@ -18,11 +20,55 @@ from .common import (
     ROOT,
     SYNCED_QUEST_FLAGS,
 )
-from .errors import TestFailure
-from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
+from .errors import Inconclusive, TestFailure
+from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, actor_world, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, drawn_walks, refused_replays,
                           sliding_actors, unwatched_games)
 from .utilities import log
 
+
+def lock_audit_disabled(sample):
+    return isinstance(sample, dict) and sample.get("enabled") is False and sample.get("disabled_by_request") is True
+
+
+def lock_audit_problem(sample):
+    """An empty list is useful evidence only from a working tracker."""
+    if not isinstance(sample, dict):
+        return "missing lock_order status"
+    if lock_audit_disabled(sample):
+        return "lock audit disabled by SKYRIMCOOP_LOCKORDER=0"
+    if sample.get("enabled") is not True:
+        return "lock tracker unavailable, check hook installation in the plugin log"
+    for field in ("report_count", "unmeasured_hooks"):
+        if type(sample.get(field)) is not int or sample[field] < 0:
+            return f"missing or invalid lock_order.{field}"
+    if type(sample.get("stretches_overlapped")) is not bool:
+        return "missing or invalid lock_order.stretches_overlapped"
+    reports = sample.get("reports")
+    if not isinstance(reports, list) or not all(isinstance(line, str) and LOCK_PATTERN.match(line) for line in reports):
+        return "missing or invalid lock_order.reports"
+    if sample["report_count"] != len(reports):
+        return f"incomplete lock audit, received {len(reports)} of {sample['report_count']} reports"
+    return None
+
+
+def fresh_orders(reports, known):
+    """A missed hook is a failure throughout. A newly attributable order is also new."""
+    return [row for key, row in reports.items()
+            if key not in known or key == UNMEASURED_HOOKS or (row[2] and not known[key][2])]
+
+
+def check_lock_orders(ctx, new_locks):
+    """A live overlap is always fatal. An unreviewed order is fatal when our code is involved."""
+    for game, report, ours in new_locks:
+        if KEPT_APART in report and not ours:
+            log(f"lock order the frame keeps apart (not a failure; live overlaps still fail) on {game}: {report}")
+        elif not ours:
+            log(f"warning: engine-only lock-order pattern on {game}: {report}")
+    # Live: the two orders overlapped in this run (the deadlock's precondition), ours or the engine's.
+    if live_locks := [f"{game}: {report}" for game, report, _ in new_locks if "live lock order inversion" in report]:
+        raise ctx.failure("lock order overlapped live: " + " | ".join(live_locks))
+    if ours_locks := [f"{game}: {report}" for game, report, ours in new_locks if ours]:
+        raise ctx.failure("lock order (our code on the stack): " + " | ".join(ours_locks))
 
 class Observations:
     def check_dialogue_trace(ctx):
@@ -210,31 +256,37 @@ class Observations:
         except Exception as error:  # a log line's own failure never fails the flow
             return f"not read: {error}"
 
-    def find_desyncs(ctx, trails=None):
+    def find_desyncs(ctx, trails=None, *, observed=None):
         """Compares both games once. Returns a list of (key, message). `trails` (lasting_desyncs) gathers each owner's
         positions as it goes."""
-        _game = ctx.game()
-        worlds = {}
-        for instance, game in (("", "host"), ("client", "client")):
-            _game = ctx.game(instance)
-            status = _game.read_status() or {}
-            if "world" not in status:
-                raise ctx.failure(f"{game} game reports no world snapshot (old DLL or not running)")
-            worlds[game] = status["world"]
+        try:
+            worlds = {game.name or "host": actor_world(game.name or "host", game.read_status(live=True))
+                      for game in ctx.games}
+        except Missing as error:
+            raise Inconclusive(str(error)) from error
         recent = add_to_trails(trails, worlds, time.monotonic()) if trails is not None else None
+        if observed is not None:
+            observed.update(worlds)
         return compare_actors(worlds, recent)
 
     def lasting_desyncs(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):
         """{key: message}: only differences seen in every sample count (copies legitimately lag for a moment), without
         the `known` keys (a scene's own start: ReproActions.scene)."""
-        persistent, trails = None, {}
+        persistent, trails, observed = None, {}, {}
         for index in range(samples):
-            current = {k: v for k, v in ctx.find_desyncs(trails) if k not in known}
+            current = {k: v for k, v in ctx.find_desyncs(trails, observed=observed) if k not in known}
             persistent = current if persistent is None else {k: v for k, v in current.items() if k in persistent}
             if not persistent:
-                return {}
+                break
             if index + 1 < samples:
                 time.sleep(interval)
+        if persistent is None:
+            raise Inconclusive("no actor comparison requested")
+        # A settling difference is not a finding. Keep full actor rows for the ones that lasted.
+        links = {game: {form: (row["role"], row["mod"]["session_id"], row["mod"]["life"])
+                        for form, row in world.items()} for game, world in observed.items()}
+        show = persistent and getattr(ctx, "phase", None) == "comparison"
+        sample(ctx, "owners and copies", observed if show else links, persistent.values(), polls=index + 1)
         return persistent
 
     def check_desync(ctx, samples=int(DESYNC_WINDOW / DESYNC_INTERVAL) + 1, interval=DESYNC_INTERVAL, known=()):
@@ -296,37 +348,50 @@ class Observations:
         # "A vs B" and "B vs A" are one pair: the checker names whichever thread it met first.
         return patterns | {" vs ".join(reversed(p.split(" vs "))) for p in patterns if " vs " in p}
 
-    def lock_order_reports(ctx):
+    def lock_order_reports(ctx, samples=None):
         """{sites: (game, report, ours)} over both games, without reviewed patterns."""
-        _game = ctx.game()
         known = ctx.known_lock_patterns()
         found = {}
-        for name in ("", "client"):
-            _game = ctx.game(name)
-            status = _game.read_status() or {}
+        for name in (("", "client") if samples is None else samples):
+            game = ctx.game(name)
+            status = game.read_status() if samples is None else samples[name]
+            sample = (status or {}).get("lock_order")
+            # A worker may have reserved a report just before its text was published.
+            if (isinstance(sample, dict) and isinstance(sample.get("reports"), list)
+                    and type(sample.get("report_count")) is int and sample["report_count"] > len(sample["reports"])):
+                sample = (game.read_status(live=True) or {}).get("lock_order")
+            if issue := lock_audit_problem(sample):
+                if lock_audit_disabled(sample):
+                    log(f"[{name or 'host'}] {issue}")
+                    continue
+                if isinstance(sample, dict) and sample.get("enabled") is False:
+                    raise ctx.failure(f"[{name or 'host'}] {issue}")
+                raise Inconclusive(f"[{name or 'host'}] {issue}")
             # Kept apart stands only while the two stretches never ran at once in that game (lock-order.md).
-            overlapped = status.get("lock_order", {}).get("stretches_overlapped", False)
-            # A pass-through hook the plugin could not measure reads as ours everywhere: fail every lock audit on it.
-            if unmeasured := status.get("lock_order", {}).get("unmeasured_hooks", 0):
+            overlapped = sample["stretches_overlapped"]
+            if unmeasured := sample["unmeasured_hooks"]:
                 found.setdefault(UNMEASURED_HOOKS, (name or "host", f"{unmeasured} pass-through hooks not measured "
                                                       "(LockOrder::IgnoreFrames: no unwind entry of their own)", True))
-            for report in status.get("lock_order", {}).get("reports", []):
+            for report in sample["reports"]:
                 match = LOCK_PATTERN.match(report)
-                sites = match.group(3) if match else report
+                sites = match.group(3)
                 # A live overlap is never a reviewed pattern: its own key. Kept apart is its own key too, and not ours to fail.
                 kept_apart = not overlapped and KEPT_APART in report[:len("[ours] ") + len(KEPT_APART)]
-                if match and match.group(2).startswith("live"):
+                if match.group(2).startswith("live"):
                     sites = "live: " + sites
                 elif sites in known:
                     continue
                 elif kept_apart:
                     sites = "kept apart: " + sites
-                found.setdefault(sites, (name or "host", report, bool(match and match.group(1)) and not kept_apart))
+                # A matching engine-only report in the other game cannot clear our attribution.
+                ours = bool(match.group(1)) and not kept_apart
+                if sites not in found or (ours and not found[sites][2]):
+                    found[sites] = (name or "host", report, ours)
         return found
 
     def new_lock_orders(ctx, known):
         """lock_order_reports' (game, report, ours) since a baseline of them; an unmeasured hook stays a failure throughout."""
-        return [v for k, v in ctx.lock_order_reports().items() if k not in known or k == UNMEASURED_HOOKS]
+        return fresh_orders(ctx.lock_order_reports(), known)
 
     def save_file(ctx, instance, name):
         _game = ctx.game(instance)
@@ -424,7 +489,7 @@ class Observations:
 
     def change_log(ctx, instance):
         _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "change_log"}, timeout=10) or {}
+        response = _game.rpc({"cmd": "change_log", "stop": True}, timeout=10) or {}
         if not response.get("ok"):
             raise ctx.failure(f"[{instance or 'host'}] change_log: {response.get('error', 'no answer (a test build?)')}")
         return response
@@ -438,7 +503,8 @@ class Observations:
         for bucket in log_["buckets"]:
             by_type.setdefault(FORM_TYPE_NAMES.get(bucket["type"], str(bucket["type"])), []).append(bucket)
         total = sum(b["calls"] for b in log_["buckets"])
-        print(f"\n{game}: {total} change calls in {seconds:.1f}s ({total / seconds:.1f}/s)"
+        label = "change calls" if log_.get("includes_removals", True) else "AddChange calls (including forced)"
+        print(f"\n{game}: {total} {label} in {seconds:.1f}s ({total / seconds:.1f}/s)"
               + ("  [tables full: counts are partial]" if log_.get("full") else ""))
         for name, buckets in sorted(by_type.items(), key=lambda kv: -sum(b["calls"] for b in kv[1])):
             calls = sum(b["calls"] for b in buckets)
@@ -454,7 +520,7 @@ class Observations:
         """A repro step: a console command, or @show / @hide a menu."""
         _game = ctx.game(_game)
         if step.startswith(("@show ", "@hide ")):
-            _game.rpc({"cmd": "menu", "name": step[6:], "show": step.startswith("@show")})
+            ctx.menu(_game.name, step[6:], show=step.startswith("@show "))
             log(f"Menu: {step}")
         else:
             ctx.run_console(step, _game=_game)

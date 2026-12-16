@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Havok/bhkCollision.h>
-#include <Structs/BodyFrame.h>
 
 #include <optional>
 #include <vector>
@@ -34,6 +33,7 @@ struct hkbRagdollDriver
     bool allBonesKeyframed;            // CB
 };
 
+[[nodiscard]] hkpRigidBody* FirstRagdollBody(const TESObjectREFR& acActor) noexcept;
 [[nodiscard]] std::vector<bhkWorldObject*> RagdollBodiesOf(const TESObjectREFR& acActor) noexcept;
 // Its 3D's other bodies, those not its ragdoll's: what its hands hold (a dead player keeps its weapon, death-drops.md).
 // They share its ragdoll's collision group, so the engine never lets them meet its bones.
@@ -44,9 +44,14 @@ bool QueueRagdollOutOfWorld(TESObjectREFR& aActor) noexcept;
 // bodies (63562). The engine detaches every graph in furniture (40063) and attaches them again as the actor gets up (39912).
 // None without a graph.
 [[nodiscard]] std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept;
-// Every graph attached to its cell's physics world, each ragdoll reset first (39912), or detached (40063), through
-// IAnimationGraphManagerHolder::SetWorld (38087). False: as wanted already.
-bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept;
+enum class RagdollReset
+{
+    Reset,
+    Keep
+};
+// Attach to the cell's world (38087), normally resetting each ragdoll first (39912), or detach (40063).
+// Keep a ragdoll that is already falling. False if unchanged or no world was available.
+bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep, RagdollReset aReset = RagdollReset::Reset) noexcept;
 
 static_assert(offsetof(hkaRagdollInstance, rigidBodies) == 0x10);
 static_assert(offsetof(hkaRagdollInstance, rigidBodyCount) == 0x18);
@@ -55,7 +60,3 @@ static_assert(offsetof(hkbRagdollDriver, ragdoll) == 0x88);
 static_assert(offsetof(hkbRagdollDriver, character) == 0x80);
 static_assert(offsetof(hkbRagdollDriver, isEnabled) == 0xC6);
 static_assert(offsetof(hkbRagdollDriver, allBonesKeyframed) == 0xCB);
-
-// A copy holding its pose takes no graph update, so nothing drives its ragdoll: its limbs would fall.
-void HoldCopyRagdollStill(const Actor& aCopy) noexcept;
-void QueueCopyBodyFrame(uint32_t aFormId, const BodyFrame& acFrame, bool aPlace, bool aRest = false) noexcept;

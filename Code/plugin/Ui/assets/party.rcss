@@ -11,6 +11,7 @@
 .member.dead .mood { width: 48dp; height: 50dp; margin-left: 3dp; margin-right: 15dp; }
 .player-info { flex-grow: 1; }
 .name { font-size: 20dp; }
-.level { margin-top: 4dp; font-size: 14dp; font-weight: 700; color: #ffd700; }
+.details { margin-top: 4dp; font-size: 14dp; font-weight: 700; color: #ffd700; }
+.host { color: #ffffff; margin-right: 4dp; }
 .status { color: #c0c0c0; font-weight: 400; }
 .member.away { opacity: 0.5; }

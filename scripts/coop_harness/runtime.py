@@ -13,6 +13,8 @@ import sys
 import time
 import uuid
 from skyrim_runtime import game_executable
+from .errors import GameCrash
+from .reporting import deployed_hashes
 from .common import (
     PACK,
     PREFIX_STEM,
@@ -66,6 +68,7 @@ def late_save_sources():
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
 
+from .game import main_menu_ready, player_loaded, playing_as
 from .utilities import (
     atomic_write,
     log,
@@ -647,7 +650,7 @@ class Runtime:
             new = [path for path in ctx.crash_logs(name) if path not in ctx.KNOWN_CRASHES[name]]
             if new:
                 ctx.KNOWN_CRASHES[name].update(new)
-                raise ctx.failure(f"{name or 'host'} crashed:\n" + ctx.crash_report(name, new[-1]))
+                raise GameCrash(f"{name or 'host'} crashed:\n" + ctx.crash_report(name, new[-1]))
 
     def remove_plugin(ctx):
         (PLUGINS / OLD_DLL_NAME).unlink(missing_ok=True)
@@ -660,8 +663,21 @@ class Runtime:
         renders (Vulkan presents to it); only the window is invisible. Prefers Xorg's dummy driver,
         which reports a real 60 Hz mode: on Xvfb (0 Hz) DXVK divides by zero in Skyrim's renderer init."""
         _game = ctx.game(_game)
+        if not shutil.which("xdpyinfo"):
+            raise ctx.failure("Off-screen displays require xdpyinfo (x11-utils on Debian and Ubuntu)")
         socket = Path("/tmp/.X11-unix") / f"X{_game.display.lstrip(':')}"
-        if socket.exists():
+
+        def ready():
+            # A crashed Xorg can leave its socket behind. Let Xorg handle stale files itself.
+            if not socket.exists():
+                return False
+            try:
+                return subprocess.run(["xdpyinfo", "-display", _game.display], timeout=2,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+            except subprocess.TimeoutExpired:
+                return False
+
+        if ready():
             ctx.allow_instance_user(_game=_game)
             return
         log_file = ROOT / "build/coop-test/xorg-display.log"
@@ -673,10 +689,10 @@ class Runtime:
         else:
             log("Using Xvfb (0 Hz, Skyrim will crash); run `coop_test.py setup-display` once for the dummy Xorg")
             command = ["Xvfb", _game.display, "-screen", "0", "1920x1080x24", "-nolisten", "tcp"]
-        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        server = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         deadline = time.monotonic() + 10
-        while not socket.exists():
-            if time.monotonic() > deadline:
+        while not ready():
+            if server.poll() is not None or time.monotonic() > deadline:
                 raise ctx.failure(f"Off-screen X server did not start on {_game.display} (see {log_file})")
             time.sleep(0.1)
         ctx.allow_instance_user(_game=_game)
@@ -865,7 +881,10 @@ class Runtime:
         log(f"Copied the late save {save} into {target.parent}")
 
     def launch(ctx, args, run_dir, *, _game=None):
-        return ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+        launched = ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+        if "run_dir" in vars(ctx):
+            ctx.record_restart(ctx.game(_game), run_dir)
+        return launched
 
     def start_launch(ctx, args, run_dir, *, _game=None):
         """Prepares and starts one game without waiting for it (the duo boots both at once); await_launch waits."""
@@ -895,6 +914,7 @@ class Runtime:
             (_game.control / stale).unlink(missing_ok=True)
         if command:
             atomic_write(_game.control / "boot.txt", command + "\n")  # run by the plugin at the main menu
+            _game.controls.file("boot.txt")
         log(f"Launching Skyrim ({'to the main menu' if main_menu else f'start command: {command!r}'})")
         return ctx.start_game(run_dir, _game=_game)
 
@@ -903,17 +923,26 @@ class Runtime:
         _game = ctx.game(_game)
         main_menu = getattr(args, "main_menu", False)
         command = None if main_menu else f"load {args.save}" if args.save else f"coc {args.cell}"
-        if getattr(args, "vanilla", False) and not VANILLA_HARNESS.exists():
+        vanilla = getattr(args, "vanilla", False)
+        if vanilla and not VANILLA_HARNESS.exists():
             log(f"Vanilla run (no plugin): at the main menu, open the console (~) and type `{command}`")
             return launcher
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", _game.read_status,
                           args.boot_timeout, launcher, _game=_game)
         log(f"Plugin alive in Skyrim (Windows PID {status['pid']})")
+
+        def arrived():
+            sample = _game.read_status() or {}
+            if vanilla:
+                # VanillaHarness writes only a menu flag and world readiness.
+                section, flag = ("game", "main_menu") if main_menu else ("session", "world_ready")
+                return sample.get("vanilla") is True and sample.get(section, {}).get(flag) is True
+            return main_menu_ready(sample) if main_menu else player_loaded(sample)
+
+        target = "the main menu" if main_menu else f"the player to be in the world ({command})"
+        ctx.wait_for(f"Waiting for {target}", arrived, args.world_timeout, launcher, _game=_game)
         if main_menu:
-            ctx.wait_for("Waiting for the main menu", lambda: ((_game.read_status() or {}).get("game") or {}).get("main_menu"), args.world_timeout, launcher, _game=_game)
             return launcher
-        ctx.wait_for(f"Waiting for the player to be in the world ({command})",
-                 lambda: (_game.read_status() or {}).get("session", {}).get("world_ready"), args.world_timeout, launcher, _game=_game)
         log("Player is in the world")
         # The Survival Mode prompt opens on the first exterior and pauses the game until answered.
         ctx.run_console("set Survival_PlayerHasBeenPrompted to 1", _game=_game)
@@ -958,9 +987,17 @@ class Runtime:
                 shutil.copy(path, run_dir / (f"{_game.name}-{name}" if _game.name else name))
 
     def new_run_dir(ctx, kind):
-        run_dir = TEST_HOME / "runs" / (time.strftime("%Y%m%d-%H%M%S") + "-" + kind)
-        run_dir.mkdir(parents=True, exist_ok=True)
-        return run_dir
+        # Fast repeats and failed launch checks can finish in the same second.
+        stem = time.strftime("%Y%m%d-%H%M%S") + "-" + kind
+        run_dir = TEST_HOME / "runs" / stem
+        index = 1
+        while True:
+            try:
+                run_dir.mkdir(parents=True)
+                return run_dir
+            except FileExistsError:
+                index += 1
+                run_dir = run_dir.with_name(f"{stem}-{index}")
 
     def run_console(ctx, command, timeout=10, *, _game=None):
         """Runs a console command in the test game (after the boot command) and waits until the console ran it; returns
@@ -989,6 +1026,7 @@ class Runtime:
             return []
         request_id = uuid.uuid4().hex[:12]
         atomic_write(_game.control / "console.txt", f"{request_id} {command}\n")
+        _game.controls.file("console.txt")
         ctx.wait_for(f"Console: {command}", lambda: (_game.read_status() or {}).get("console_id") == request_id, timeout, _game=_game)
         # The vanilla stand-in's capture (VanillaHarness.cpp); results can print a few frames after the line ran.
         printed, lines, deadline = _game.control / "console_out.txt", [], time.monotonic() + 0.3
@@ -1018,26 +1056,38 @@ class Runtime:
         # Level, not looking down after walking: aimed spells fly where the player looks.
         ctx.run_console("player.setangle x 0", _game=_game)
 
-    def start_session(ctx, command, timeout=60, *, _game=None):
-        """Writes a session request (`<id>` hosts, `<id> join <port>` joins) and waits until ready."""
+    def start_session(ctx, command, timeout=195, *, _game=None, until="ready"):
+        """Both session spellings transfer a world. Allow the harness its full 190s deadline."""
         _game = ctx.game(_game)
         request = uuid.uuid4().hex
+        joining = command.startswith(("join ", "create "))
         atomic_write(_game.control / "session.txt", f"{request} {command}".strip() + "\n")
+        _game.controls.file("session.txt")
 
         def ready():
-            session = (_game.read_status() or {}).get("session", {})
+            status = _game.read_status()
+            if not status:
+                if not ctx.prefix_processes(_game=_game):
+                    raise ctx.failure(f"[{_game.name or 'host'}] Skyrim exited during session setup")
+                return None
+            session = status.get("session", {})
             if session.get("request") != f"{request} {command}".strip():
                 return None
             if session.get("state") == "failed":
                 raise ctx.failure(f"Session failed: {session.get('error')}")
-            return session if session.get("state") == "ready" else None
-        return ctx.wait_for(f"{_game.name or 'host'}: {'joining' if command else 'hosting'}", ready, timeout, _game=_game)
+            if until == "ready" and not playing_as(status, guest=joining):
+                return None
+            return session if session.get("state") == until else None
+        action = "joining" if joining else "hosting"
+        return ctx.wait_for(f"{_game.name or 'host'}: {action}", ready, timeout, _game=_game)
 
     def other_players(ctx, *, _game=None):
-        """Remote actors this instance shows in the engine with 3D: {form id: position}."""
+        """Return the positions of other players rendered in this game, keyed by form ID."""
         _game = ctx.game(_game)
         status = _game.read_status() or {}
-        return {int(actor): sample["actual"] for actor, sample in status.get("actors", {}).items() if sample.get("has_3d")}
+        return {int(actor): sample["actual"] for actor, sample in status.get("actors", {}).items()
+                if sample.get("other_player") is True and sample.get("has_3d") is True
+                and isinstance(sample.get("actual"), list) and len(sample["actual"]) == 3}
 
     def both_see_each_other(ctx):
         """{"host"/"client": remote players} once each game shows the other's player, else None."""
@@ -1078,13 +1128,14 @@ class Runtime:
         if not LOADER.exists():
             raise ctx.failure(f"Build the loader first: scripts/xmake-msvc.sh build SkyrimCoopLoader ({LOADER})")
         ctx.deploy_dll()
+        hashes = deployed_hashes(ctx.host.install)
         started = time.monotonic()
         names = ("", "client")
         for name in names:
             # The new client would act on the old session request (and join a stale port).
             _game = ctx.game(name)
             (_game.control / "session.txt").unlink(missing_ok=True)
-        before = {}
+        before, generations = {}, {}
         for name in names:
             _game = ctx.game(name)
             response = _game.rpc({"cmd": "reload"})
@@ -1104,7 +1155,9 @@ class Runtime:
                 if reload.get("error"):
                     raise ctx.failure(f"{name or 'host'}: reload refused: {reload['error']}")
                 return None
-            ctx.wait_for(f"{name or 'host'}: reloading", reloaded, 30, _game=_game)
+            reload = ctx.wait_for(f"{name or 'host'}: reloading", reloaded, 30, _game=_game)
+            generations[name] = reload["generation"]
+        ctx.record_reload(hashes, generations)
         log(f"Both games run the new build ({time.monotonic() - started:.1f}s)")
 
         _game = ctx.game('')

@@ -57,7 +57,7 @@ games: the copy's knowledge of the player read `queued`, no state, so it added n
 level installed before the hook skipped would stay on the eye for good. How one would get there (a copy judging before
 its flags, as after a cog swap resets the extensions) is inferred; no positive state was seen to survive.
 
-Now the hook rewrites the pass to unseen (`DetectionRules::Installed`: level -1000, no LOS, not seen, the fields a pass
+Now the hook rewrites the pass to unseen (`SetDetectionState::On(CopyRef)` → `DetectionRules::CopySees`: level -1000, no LOS, not seen, the fields a pass
 with detection off writes) and lets 42704 install it. The request clears, the state is fresh, and 42702's freshness
 rule runs as for any NPC.
 
@@ -115,7 +115,7 @@ unseen up close" (bugs.md, 2026-11-06).
 
 Now the noise is its owner's (one-simulator.md, R2): `ActorStatePart::Noise` carries the owner's actionValue, its copy
 holds it until the owner's part clears it (`ActorStateRules::CopyNoiseTimer`; the copy's own countdown never ends it),
-and `HookSetActionValue` keeps a copy's own engine (a replayed swing or cast) from setting one. Five rounds of
+and the copy's 37711 (`Copy/Stealth.cpp`) keeps a copy's own engine (a replayed swing or cast) from setting one. Five rounds of
 `host_death_watch` after: no search, the copy at 175-209 at the switch. Tests: GameTests "A guest's bump is heard on
 the host", UnitTests `[actor-state]`, TPTests the part's round trip, scenario `guest-bump-heard-on-host`.
 
@@ -144,7 +144,7 @@ host, each frame (HostEye, HostEngine::ReadEye -> StealthEye::Read): per guest's
       -> NotifyStealthEye to that guest only
 guest: GuestEye -> GuestEngine::HoldEye -> StealthEye's hooks on 41408 (int32 in eax: 40593 tests all of it at
        0x1407569BC; CommonLib declares int16) and 46877 answer it for this game's player
-every game: a copy's pass of this game's player is unseen (DetectionRules::Installed, any copy now)
+every game: a copy's pass of this game's player is unseen (`SetDetectionState::On(CopyRef)`, `DetectionRules::CopySees`, any copy now)
 ```
 
 Measured after: in the fight both games show 100 (scenario `guest-eye-is-hosts`); sneaking in front of Andurs the
@@ -166,7 +166,7 @@ NPCs see of it", HostAuthorityTests `[Eye]`, UnitTests `[DetectionRules]`, TPTes
 | 42760, 42761 | DetectionState::Set, Clear | a pass's fields |
 | 37768 | Actor::CalculateLOS | rays from the detector's eye (one, or three for the player) |
 | 37771, 37770, 37773 | Actor::CalculateLOSLocation, CalculateLOSToPoint, GetAngleToPoint | its points, a ray, the cone |
-| 37711 | Actor__SetActionValue | an actor's noise; `HookSetActionValue` |
+| 37711 | Actor__SetActionValue | an actor's noise; a copy's is refused (`Copy/Stealth.cpp`) |
 | 26365 | Actor__ComputeDetectionLevel | sound + sight - sneak |
 | 34448, 40747, 39269 | ActorMagicCaster__MakeCastNoise, PlayerCharacter__UpdateTimers, the assault alarm | noise and the eye's callers |
 | 25986 | SpecificItemCollector__ctor | a LOS ray's collector: adds an actor's capsule layer to layer 41 |

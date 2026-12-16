@@ -70,6 +70,23 @@ class Configure(unittest.TestCase):
     def test_no_dll_leaves_windows_alone(self):
         self.assertFalse(any(call.startswith('xmake-msvc.sh') for call in self.run_check('--no-dll')))
 
+    def test_default_builds_both_dlls_and_includes_the_harness(self):
+        calls = self.run_check()
+        self.assertIn('xmake-msvc.sh build -j8 SkyrimCoopPlugin', calls)
+        self.assertIn('xmake-msvc.sh build -j8 SkyrimCoopLoader', calls)
+        self.assertIn('check harness', self.output)
+        self.assertIn('check RE notes', self.output)
+        self.assertNotIn('plugin lint', self.output)  # Failed plugin builds have no fresh compile database.
+        self.assertEqual(self.run_check('--rewrite'), calls)
+
+    def test_native_gate_includes_tools_and_ui(self):
+        calls = self.run_check('--rewrite', '--no-dll')
+        self.assertEqual(calls, [f'{NATIVE} f', *(f'{NATIVE} build -j8 {name}' for name in
+                                                 ('UnitTests', 'HostAuthorityTests', 'TPTests', 'GameTests',
+                                                  'coop_peer', 'SaveTransferBench', 'UiWorkbench'))])
+        self.assertIn("check affected tags", self.output)
+        self.assertIn("FAILED", self.output)
+
     def test_failed_configure_is_reported_and_builds_nothing(self):
         calls = self.run_check(stub_f=1)
         self.assertFalse(any('build' in call for call in calls))

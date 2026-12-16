@@ -49,7 +49,7 @@ std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept
     return step;
 }
 
-bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
+bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep, RagdollReset aReset) noexcept
 {
     void* pWorld = aStep && aActor.parentCell ? aActor.parentCell->GetbhkWorld() : nullptr;
     const auto cStep = GraphsStepPhysics(aActor);
@@ -58,7 +58,7 @@ bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
     BSAnimationGraphManager* pManager = nullptr;
     if (!EngineVirtual(aActor.animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
         return false;
-    if (aStep)
+    if (aStep && aReset == RagdollReset::Reset)
     {
         const BSScopedLock<BSRecursiveLock> _{pManager->lock}; // the update lock 39912 holds (+0xA0)
         for (uint32_t i = 0; i < pManager->animationGraphs.size; ++i)
@@ -77,12 +77,13 @@ bool SetGraphsStepPhysics(TESObjectREFR& aActor, bool aStep) noexcept
     return true;
 }
 
-std::vector<bhkWorldObject*> RagdollBodiesOf(const TESObjectREFR& acActor) noexcept
+namespace
 {
-    std::vector<bhkWorldObject*> bodies;
+template <class Read> void ReadRagdoll(const TESObjectREFR& acActor, Read aRead) noexcept
+{
     BSAnimationGraphManager* pManager = nullptr;
     if (!EngineVirtual(acActor.animationGraphHolder).GetBSAnimationGraph(&pManager) || !pManager)
-        return bodies;
+        return;
     {
         const BSScopedLock<BSRecursiveLock> _{pManager->lock};
         const BShkbAnimationGraph* pGraph = pManager->animationGraphIndex < pManager->animationGraphs.size
@@ -90,11 +91,27 @@ std::vector<bhkWorldObject*> RagdollBodiesOf(const TESObjectREFR& acActor) noexc
                                           : nullptr;
         const hkbRagdollDriver* pDriver = pGraph ? pGraph->character.ragdollDriver : nullptr;
         const hkaRagdollInstance* pRagdoll = pDriver ? pDriver->ragdoll : nullptr;
-        if (pRagdoll && pRagdoll->rigidBodies)
-            for (int32_t i = 0; i < pRagdoll->rigidBodyCount && i < 255; ++i)
-                bodies.push_back(pRagdoll->rigidBodies[i] ? pRagdoll->rigidBodies[i]->userData : nullptr);
+        if (pRagdoll && pRagdoll->rigidBodies && pRagdoll->rigidBodyCount > 0)
+            aRead(*pRagdoll);
     }
     pManager->Release();
+}
+} // namespace
+
+hkpRigidBody* FirstRagdollBody(const TESObjectREFR& acActor) noexcept
+{
+    hkpRigidBody* first = nullptr;
+    ReadRagdoll(acActor, [&](const auto& aRagdoll) { first = aRagdoll.rigidBodies[0]; });
+    return first;
+}
+
+std::vector<bhkWorldObject*> RagdollBodiesOf(const TESObjectREFR& acActor) noexcept
+{
+    std::vector<bhkWorldObject*> bodies;
+    ReadRagdoll(acActor, [&](const auto& aRagdoll) {
+        for (int32_t i = 0; i < aRagdoll.rigidBodyCount && i < 255; ++i)
+            bodies.push_back(aRagdoll.rigidBodies[i] ? aRagdoll.rigidBodies[i]->userData : nullptr);
+    });
     return bodies;
 }
 

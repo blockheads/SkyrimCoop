@@ -17,6 +17,7 @@ from typing import Any
 
 import anyio
 
+from . import controls
 from .common import LOG_LINE, PACK, ROOT, TEST_HOME, log_time, resolve_pack
 from .errors import TestFailure
 from .objects import AnimTrace, trace_lines
@@ -79,6 +80,8 @@ def tool(function):
         _depth.value = depth + 1
         with contextlib.redirect_stdout(sys.stderr):
             try:
+                if top and getattr(session, "REPRO_RECORDING", None):
+                    session.REPRO_CONTROLS = controls.mark(session)
                 result = function(*args, **kwargs)
                 if top:
                     _maybe_apply_world_memcap()
@@ -223,7 +226,7 @@ def _switch_pack(target):
 
 def gated_hook_files() -> str:
     """Every client file whose hooks HookGate can leave out, by name (the harness's own included)."""
-    names = {path.stem for layer in ("engine", "plugin", "harness") for path in (ROOT / "Code" / layer).rglob("*.cpp") if "HookGate cGate" in path.read_text(errors="ignore")}
+    names = {path.stem for layer in ("hooks", "engine", "plugin", "harness") for path in (ROOT / "Code" / layer).rglob("*.cpp") if "HookGate cGate" in path.read_text(errors="ignore")}
     return ",".join(sorted(names))
 
 
@@ -403,7 +406,7 @@ def expect(name: str, check: str = "same_place", within: float = 5.0, game: str 
     takes it, as for its name and Activate prompt), "bounty" (crime faction `name`, hex: at least value [n] on the host
     and the same on the guest), "actor" (`field` such as ai.follow_target equals `value` in `game` or both, within
     `seconds`; "set": not nothing; a handle: that handle in each game, for targets; no value: equal in both), "skeleton" (actor `name`'s skeleton follows it in `game` or both, read for `seconds`: each foot within `within` (at least 60) of its reference), "stands" (player `name`
-    stands on its feet in `game` or both within `seconds`: standing, not floating, sunk, lifted or lying, its ragdoll out of the physics world), "faces" (actor `name`'s body faces handle `of` within `within` degrees, in `game` or both, within `seconds`), "stays" (as actor, but all through `seconds`: nobody dies), "player" (`game`'s player_state `field` (favorite_items, favorite_spells, spell_hotkeys, damage, effect_spells, cooldown_spells, trainings, first_person, always_run) equals `value`, in `game` or both, within `seconds`), "kept" (the host's kept record of the guest, for its saves: `field` such as own.favorite_items equals `value` within `seconds`), "dialogue" (the menus agreed), "agree" (no desync of `name`; "all": anywhere), "graph" (owner's and copy's graphs read live for `seconds`, never apart for `within` s or more nor unread as long, the owner entering a state named like `field` at least `value` times (no `field`: its graph changing that often)), "stream" (the graph input stream's live check for `seconds`: every streamed copy's graph equal to its owner's at each update, at least `value` copies compared through it; with `name`, its copy among them), "guest_npcs" (the guest shows no NPC of its own, all through `seconds`), "props" (every copy holds its owner's props, state.anim_objects, within `seconds`; at least `value` owners holding one, default 1), "stolen" (item `name`, hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership, the engine's stolen mark), "party_tag" (item `name`, hex: each game's player carries it, every stack named "[Q] ..." as the item menus show it, within `seconds`), "party_carry" (item `name`, hex: every player and copy in both games carries value [n] of it, within `seconds`), "trespass" (each player trespasses in its own game as the host's does there, both `value` (true/false) if given, within `seconds`: the cell's flags and owner on failure), "wears" (player `name`, host or guest, wears in its own game every item value [hex ids] lists, within `seconds`), "object" (reference `name`'s graph variable `field` reads `value` in both games within `seconds`; no `field`: all its variables agree), "eye" (player `name`'s stealth eye shows the same in its own game and on its copy in the other, `value` if given, within `seconds`), "weather" (the guest holds the weather the host gives its region: the host's when forced or in the host's region, else that region's own; value true: and shows it once the engine's fades ran, its region's list holding it; within `seconds`), "weather_fading" (the guest's weather is fading now into the one the host gives it, not cut; out of value [hex id] if given), "weather_fade" (`game`'s weather changes value [n] times in `seconds`, each a fade from the one before, no cut; a guest's each to the weather it holds, never its own roll)."""
+    stands on its feet in `game` or both within `seconds`: standing, not floating, sunk, lifted or lying, its ragdoll out of the physics world), "faces" (actor `name`'s body faces handle `of` within `within` degrees, in `game` or both, within `seconds`), "stays" (as actor, but all through `seconds`: nobody dies), "player" (`game`'s player_state `field` (favorite_items, favorite_spells, spell_hotkeys, damage, effect_spells, cooldown_spells, trainings, first_person, always_run) equals `value`, in `game` or both, within `seconds`), "kept" (the host's kept record of the guest, for its saves: `field` such as own.favorite_items equals `value` within `seconds`), "dialogue" (the menus agreed), "agree" (no desync of `name`; "all": anywhere), "graph" (owner's and copy's graphs read live for `seconds`, never apart for `within` s or more nor unread as long, the owner entering a state named like `field` at least `value` times (no `field`: its graph changing that often)), "stream" (the graph input stream's live check for `seconds`: every streamed copy's graph equal to its owner's at each update, at least `value` copies compared through it; with `name`, its copy among them), "guest_npcs" (the guest shows no NPC of its own, all through `seconds`), "props" (every copy holds its owner's props, state.anim_objects, within `seconds`; at least `value` owners holding one, default 1), "stolen" (item `name`, hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership, the engine's stolen mark), "party_tag" (item `name`, hex: each game's player carries it, every stack named "[Q] ..." as the item menus show it, within `seconds`), "party_carry" (item `name`, hex: both players and the guest record show value [n] of it, within `seconds`), "trespass" (each player trespasses in its own game as the host's does there, both `value` (true/false) if given, within `seconds`: the cell's flags and owner on failure), "wears" (player `name`, host or guest, wears in its own game every item value [hex ids] lists, within `seconds`), "object" (reference `name`'s graph variable `field` reads `value` in both games within `seconds`; no `field`: all its variables agree), "eye" (player `name`'s stealth eye shows the same in its own game and on its copy in the other, `value` if given, within `seconds`), "weather" (the guest holds the weather the host gives its region: the host's when forced or in the host's region, else that region's own; value true: and shows it once the engine's fades ran, its region's list holding it; within `seconds`), "weather_fading" (the guest's weather is fading now into the one the host gives it, not cut; out of value [hex id] if given), "weather_fade" (`game`'s weather changes value [n] times in `seconds`, each a fade from the one before, no cut; a guest's each to the weather it holds, never its own roll)."""
     return {"ok": True, **session.expect(name, check, within, game or None, value, of or None, field or None, seconds)}
 
 
@@ -471,8 +474,9 @@ def profile(seconds: float = 60, route: str = "", budget: str = "", stacks: bool
 
 @tool
 def counters(game: str = "host", reset: bool = False) -> dict:
-    """That game's named counters (sync/core/Counters.h): count, sum, max each; reset zeroes them after reading."""
-    return {"ok": True, "counters": (session.player_command(_game(game), {"cmd": "counters", "reset": reset}) or {}).get("counters")}
+    """Read the game's pump time, native outcomes and sent payload sizes. Reset clears counts, sums and maxima after reading."""
+    from . import probes
+    return probes.read(session, _game(game), reset=reset)
 
 
 @tool
@@ -507,7 +511,7 @@ def smoothness(mover: str = "host") -> dict:
 @tool
 def wire_cost(wolves: int = 8, seconds: float = 15.0) -> dict:
     """Wolves fight both players (god mode) at the host's for `seconds`: each game's bytes/s on the wire (after
-    compression) and per movement message before it, and the graph state actions saved (coop_harness/smoothness.py)."""
+    compression) and sent movement, body and graph payload rates before it (coop_harness/smoothness.py)."""
     from . import smoothness as measures
     return {"ok": True, **measures.run_fight(session, wolves, seconds)}
 

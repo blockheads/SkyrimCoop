@@ -1,0 +1,13 @@
+time	op	id	rva	item
+2026-12-12T19:34:26Z	read	15330	0x2049c0	{"name":"BGSDynamicPersistenceManager::PromoteReference","start":"0x1402049c0","end":"0x140204b95"}
+2026-12-12T19:53:24Z	read	20460	0x30d0e0	{"name":"TESWorldSpace::sub_20460","start":"0x14030d0e0","end":"0x14030d354"}
+2026-12-12T19:54:03Z	read	20528	0x310820	{"name":"TESWorldSpace::GetPersistentCell","start":"0x140310820","end":"0x140310827"}
+2026-12-12T19:54:04Z	read	56626	0xa5d370	{"name":"TESObjectREFR::MoveTo_Impl","start":"0x140a5d370","end":"0x140a5d3be"}
+2026-12-12T19:54:19Z	read	56626	0xa5d370	{"name":"TESObjectREFR::MoveTo_Impl","offset":23,"start":"0x140a5d3c4","end":"0x140a5d51e"}
+2026-12-12T19:54:19Z	read	56626	0xa5d370	{"name":"TESObjectREFR::MoveTo_Impl","offset":113,"start":"0x140a5d523","end":"0x140a5d669"}
+2026-12-12T19:54:29Z	read	37313	0x677370	{"name":"Actor::WarpTo_37313","offset":0,"start":"0x140677370","end":"0x1406774b0"}
+2026-12-12T19:54:46Z	read	37313	0x677370	{"name":"Actor::WarpTo_37313","offset":90,"start":"0x1406774b2","end":"0x1406775ba"}
+2026-12-12T20:08:17Z	read	38719	0x6d4260	{"name":"Actor::RemoveShout","offset":0,"start":"0x1406d4260","end":"0x1406d43c0"}
+2026-12-12T20:08:17Z	read	38718	0x6d4200	{"name":"Actor::AddShout","offset":0,"start":"0x1406d4200","end":"0x1406d4254"}
+2026-12-12T20:08:55Z	read	14932	0x1f18e0	{"name":"TESSpellList::AddShout","offset":0,"start":"0x1401f18e0","end":"0x1401f1a9a"}
+2026-12-12T20:08:55Z	read	14936	0x1f1d10	{"name":"TESSpellList::RemoveShout","offset":0,"start":"0x1401f1d10","end":"0x1401f1db7"}

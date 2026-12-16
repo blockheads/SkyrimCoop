@@ -1,26 +1,12 @@
 #include <Havok/bhkCollision.h>
 
-#include <BSCore/BSSpinLock.h>
-#include <physics/BodyPrediction.h>
 #include <NetImmerse/NiAVObject.h>
 #include <NetImmerse/NiNode.h>
 #include <TESObjectREFR.h>
 
-#include <iterator>
 #include <utility>
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
-
-namespace
-{
-constexpr uint8_t kMaxBodies = 255;
-
-bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept
-{
-    return acBody.world ? acBody.world->userData : nullptr;
-}
-
-} // namespace
 
 // Havok's xyzw, its units: a float[4] each (hkVector4, hkQuaternion), 16-byte aligned.
 struct alignas(16) HavokVector
@@ -28,12 +14,19 @@ struct alignas(16) HavokVector
     float Values[4]{};
 };
 
+bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept
+{
+    return acBody.world ? acBody.world->userData : nullptr;
+}
+
 namespace
 {
+constexpr uint8_t kMaxBodies = 255;
+
 // 60850 on aBody's island (world write lock held) if every other body is still and none kept awake; each body keeps
 // its fastest speeds, not 60850's HK_REAL_MAX (physics.md, "When an island sleeps").
-bool DeactivateIsland(hkpRigidBody& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
-                      const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept
+bool DeactivateIsland(hkpRigidBody& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+                      const std::function<bool(const bhkWorldObject*)>& acOwnMotion) noexcept
 {
     ENGINE_FUNCTION(s_deactivate, 60850);
     const hkpSimulationIsland* pIsland = aBody.simulationIsland;
@@ -49,8 +42,8 @@ bool DeactivateIsland(hkpRigidBody& aBody, const std::function<bool(const bhkWor
         if (pOther != &aBody &&
             ((acKeepsAwake && acKeepsAwake(pOther->userData)) ||
              (!(acOwnMotion && acOwnMotion(pOther->userData)) &&
-              !BodyPrediction::StillToSleep(pOther->IsDynamic(), glm::length(cVector(pOther->linearVelocity)) * cHavokToGame,
-                                           glm::length(cVector(pOther->angularVelocity))))))
+              !apStill(pOther->IsDynamic(), glm::length(cVector(pOther->linearVelocity)) * cHavokToGame,
+                     glm::length(cVector(pOther->angularVelocity))))))
             return false;
         // An own body keeps 60850's HK_REAL_MAX: Havok's last test (62264) then lets its settling motion sleep too.
         if (!(acOwnMotion && acOwnMotion(pOther->userData)))
@@ -96,51 +89,7 @@ bool Keyframe(bhkWorldObject& aBody) noexcept
     s_setMotionType(&aBody, hkpRigidBody::kKeyframed);
     return aBody.referencedObject->motionType == hkpRigidBody::kKeyframed;
 }
-
-// hkpRigidBody::setMotionType (60908) as bhkRigidBody::SetMotionType (78077) calls it (the world's write lock, then
-// the engine's motion type lock 411545), but not woken: a woken island runs the engine's activation listener (25857),
-// which takes its reference's extra data lock under the world's (docs/re/systems/physics.md, "Motion type and
-// kSetLocal"). Then kSetLocal as bhkCollisionObject::SetMotionType (78182) sets it.
-bool SetMotionTypeAsleep(bhkNiCollisionObject& aCollision, hkpRigidBody& aBody, hkpRigidBody::MotionType aMotion) noexcept
-{
-    constexpr int cDoNotActivate = 0;
-    constexpr int cFilterUpdateFullCheck = 0;
-    ENGINE_FUNCTION(s_setMotionType, 60908);
-    const VersionDbPtr<BSSpinLock> motionTypeLock(411545);
-    TESObjectREFR* pReference = ReferenceOf(aBody);
-    const BSWriteLockGuard worldLock(WorldOf(aBody)->worldLock);
-    // The callback needs extra data. A cell unload may hold it while waiting for this world: defer, never wait here.
-    BSReadWriteLock* pExtra = pReference ? &pReference->extraData.lock : nullptr;
-    if (pExtra && !pExtra->TryLockForWrite())
-        return false;
-    struct UnlockExtra
-    {
-        explicit UnlockExtra(BSReadWriteLock* apLock) noexcept : pLock(apLock) {}
-        ~UnlockExtra() { if (pLock) pLock->UnlockForWrite(); }
-        NO_COPY_MOVE(UnlockExtra);
-        BSReadWriteLock* pLock;
-    };
-    const UnlockExtra extraLock{pExtra};
-    {
-        BSSpinLock& lock = *motionTypeLock.Get();
-        lock.Lock(1);
-        s_setMotionType(&aBody, aMotion, cDoNotActivate, cFilterUpdateFullCheck, -2);
-        lock.Unlock();
-    }
-    if (aBody.IsDynamic())
-        aCollision.flags |= bhkNiCollisionObject::kSetLocal;
-    else
-        aCollision.flags &= ~bhkNiCollisionObject::kSetLocal;
-    return true;
-}
 } // namespace
-
-void HoldBodies(NiAVObject& aRoot) noexcept
-{
-    for (bhkWorldObject* pBody : RigidBodiesOf(aRoot))
-        SetVelocities(*pBody, {}, {});
-    aRoot.SetMotionType(hkpRigidBody::kKeyframed, true, false, false);
-}
 
 std::vector<bhkNiCollisionObject*> CollisionObjectsOf(NiAVObject& aRoot) noexcept
 {
@@ -182,24 +131,6 @@ void FollowBody(bhkNiCollisionObject& aCollision) noexcept
         pNode->Update();
 }
 
-bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
-{
-    const hkpRigidBody* pBody = acBody.referencedObject;
-    bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
-    if (!pWorld)
-        return false;
-    const BSReadLockGuard _(pWorld->worldLock);
-    const auto cVector = [](const float(&acValues)[4]) { return glm::vec3(acValues[0], acValues[1], acValues[2]); };
-    aRead.Position = cVector(pBody->translation) * cHavokToGame;
-    const auto& cRotation = pBody->rotations[1];
-    aRead.Rotation = glm::normalize(glm::quat(cRotation[3], cRotation[0], cRotation[1], cRotation[2]));
-    aRead.LinearVelocity = cVector(pBody->linearVelocity) * cHavokToGame;
-    aRead.AngularVelocity = cVector(pBody->angularVelocity);
-    aRead.Dynamic = pBody->IsDynamic();
-    aRead.Active = pBody->IsActive();
-    return true;
-}
-
 bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::quat& acRotation, const glm::vec3& acLinearVelocity,
                const glm::vec3& acAngularVelocity, bool aSimulated) noexcept
 {
@@ -214,6 +145,40 @@ bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::qu
     return true;
 }
 
+bool TranslateRagdoll(const std::vector<bhkWorldObject*>& aBodies, const glm::vec3& aShift) noexcept
+{
+    const auto* first = aBodies.empty() || !aBodies.front() ? nullptr : aBodies.front()->referencedObject;
+    auto* world = first ? WorldOf(*first) : nullptr;
+    if (!world)
+        return false;
+
+    // Read the whole pose before changing any bone. 78082 takes its own world write lock.
+    struct Pose
+    {
+        HavokVector position;
+        HavokVector rotation;
+    };
+    std::vector<Pose> poses(aBodies.size());
+    const auto offset = ToHavok(aShift);
+    {
+        const BSReadLockGuard guard(world->worldLock);
+        for (size_t i = 0; i < aBodies.size(); ++i)
+        {
+            const auto* body = aBodies[i] ? aBodies[i]->referencedObject : nullptr;
+            if (!body || WorldOf(*body) != world || !body->IsDynamic())
+                return false;
+            auto& pose = poses[i];
+            for (size_t axis = 0; axis < 3; ++axis)
+                pose.position.Values[axis] = body->translation[axis] + offset.Values[axis];
+            std::memcpy(pose.rotation.Values, body->rotations[1], sizeof(pose.rotation.Values));
+        }
+    }
+    ENGINE_FUNCTION(place, 78082);
+    for (size_t i = 0; i < aBodies.size(); ++i)
+        place(aBodies[i], &poses[i].position, &poses[i].rotation);
+    return true;
+}
+
 bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept
 {
     if (!aBody.referencedObject || !WorldOf(*aBody.referencedObject))
@@ -222,15 +187,7 @@ bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const g
     return true;
 }
 
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept
-{
-    if (!aBody.referencedObject || !WorldOf(*aBody.referencedObject) || !Keyframe(aBody))
-        return false;
-    SetVelocities(aBody, acLinearVelocity, acAngularVelocity);
-    return true;
-}
-
-bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+bool SleepBody(const bhkWorldObject& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion) noexcept
 {
     hkpRigidBody* pBody = aBody.referencedObject;
@@ -238,7 +195,7 @@ bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWo
     if (!pWorld || !pBody->IsDynamic())
         return false;
     const BSWriteLockGuard _(pWorld->worldLock);
-    return DeactivateIsland(*pBody, acKeepsAwake, acOwnMotion);
+    return DeactivateIsland(*pBody, apStill, acKeepsAwake, acOwnMotion);
 }
 
 float BodyMass(const bhkWorldObject& acBody) noexcept
@@ -309,38 +266,6 @@ bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept
     }
     ENGINE_FUNCTION(s_updateCollisionFilter, 77794);
     s_updateCollisionFilter(&aBody);
-    return true;
-}
-
-bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity,
-              const glm::vec3& acAngularVelocity, bool aAsleep) noexcept
-{
-    bhkWorldObject* pWorldObject = aCollision.body;
-    hkpRigidBody* pBody = pWorldObject ? pWorldObject->referencedObject : nullptr;
-    if (!pBody || !WorldOf(*pBody))
-        return false;
-    if (aAsleep)
-    {
-        // Still from its hold; a rest at a teetering pose woken would roll off again.
-        if (!SetMotionTypeAsleep(aCollision, *pBody, aMotion))
-            return false;
-        if (!pBody->IsDynamic())
-            return false;
-        const BSWriteLockGuard _(WorldOf(*pBody)->worldLock);
-        // Still where it was put, for Havok's sleep test; written on the motion, as 78089 would wake it (lock order).
-        std::fill(std::begin(pBody->linearVelocity), std::end(pBody->linearVelocity), 0.f);
-        std::fill(std::begin(pBody->angularVelocity), std::end(pBody->angularVelocity), 0.f);
-        // Beside a body still moving it is left awake, to settle as Havok has it.
-        DeactivateIsland(*pBody, {});
-        return true;
-    }
-    constexpr size_t cSetMotionType = 0x2E;
-    using TSetMotionType = bool(bhkNiCollisionObject*, uint32_t aType, bhkWorldObject* apBody, bool aActivate);
-    auto* const* pVtable = *reinterpret_cast<TSetMotionType***>(&aCollision);
-    pVtable[cSetMotionType](&aCollision, aMotion, pWorldObject, true);
-    if (!pBody->IsDynamic())
-        return false;
-    SetVelocities(*pWorldObject, acLinearVelocity, acAngularVelocity);
     return true;
 }
 

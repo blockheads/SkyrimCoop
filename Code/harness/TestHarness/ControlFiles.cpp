@@ -1,9 +1,8 @@
 #include "TestHarness/ControlFiles.h"
-#include "TestHarness/EngineCalls.h"
+#include "TestHarness/Play/Console.h"
 
 #include <PluginPaths.h>
-#include <core/World.h>
-#include <ports/IPlayerBridge.h>
+#include <Play/Runtime.h>
 
 #include <fstream>
 
@@ -22,8 +21,7 @@ void ControlFiles::PollBootCommand()
         if (!bootFile || !std::getline(bootFile, m_bootCommand) || m_bootCommand.empty())
         {
             // Booted to the main menu: in the world once a save loads (a join from there).
-            if (entt::locator<World>::has_value() && World::Get().GetPlayerBridge().IsPlayerLoaded() &&
-                World::Get().GetPlayerBridge().GetPlayerParentCellId() != 0 && !EngineCalls::IsMenuOpen("Main Menu"))
+            if (Coop::Runtime::Ready() && !EngineCalls::IsMenuOpen("Main Menu"))
                 m_bootState = "executed";
             return;
         }
@@ -33,15 +31,10 @@ void ControlFiles::PollBootCommand()
         return;
 
     // Hot reloaded into a running game: the boot command ran in an earlier load.
-    if (entt::locator<World>::has_value())
+    if (Coop::Runtime::Ready())
     {
-        const auto& player = World::Get().GetPlayerBridge();
-        if (player.IsPlayerLoaded() && player.GetPlayerParentCellId() != 0)
-        {
-            spdlog::info("Boot command skipped: already in the world");
-            m_bootState = "executed";
-            return;
-        }
+        m_bootState = "executed";
+        return;
     }
 
     if (!EngineCalls::IsMenuOpen("Main Menu"))

@@ -401,7 +401,7 @@ second snapshot        goal new: more than CopyStep::kSnap off, so placed back
   back). GameTests "A snapshot older than a copy's jump never takes it back" (injected; not seen on a line).
   - `Restart` and a spawn keep their tick (`NotifyCharacterSpawn::Tick`) as a cutoff (`SnapshotAge`): older places are
     dropped, their actions kept; the host's record of a player too. However late; never ahead of this game's clock;
-    0 again when the owner changes (`ClaimService`, `GiveUpOwnership`).
+    0 again when the owner changes (`HoldService`, `GiveUpOwnership`).
   - The other way round, an older jump or spawn keeps newer points and their cell.
   - A spawn built from a copy carries its owner's newest place, cell and tick together (`PlaceFromOwner`).
   - Left: an owner's clock snapping back (`FrameClock`, over 250 ms) right after its own jump holds its copy until the

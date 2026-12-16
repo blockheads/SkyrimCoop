@@ -149,12 +149,17 @@ owner: SetRace (ShiftBack) -> Actor::SwitchRace 37925 (returns at once if race =
           weapon state 0, sheathed), StopInteractingQuick, vfunc +0x728
   either way: actor+0x1F8 = npc+0x158, RecomputeActorValueDamagedFlags 38480, vfunc +0x8C0 (keepOriginal false; not
           named), CastPermanentMagic 38753, UpdateMagicAndRegen 38785
-  -> a new graph (measured: its stream restarts, copies wait for a sync point); TESSwitchRaceCompleteEvent -> RequestRespawn
+  -> a new graph (measured: its stream restarts, copies wait for a sync point); TESSwitchRaceCompleteEvent -> RespawnRequest
 copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts the race in its NPC first, then SwitchRace
   -> 24669 false: no 38989, weapon state kept; the tail above runs (a new graph: measured, the trace's GraphDeleting;
      which call rebuilds it is not read, inferred +0x8C0)
 ```
 
+- Read 2026-12-11: vfunc +0x8C0 is `Actor::InitValues` (vfunc 0x118, CommonLib's name; Actor 37922, the player's
+  40490 calls it first). Its base part (24723) works the NPC's values out again only for an auto-calc NPC
+  (`IsAutoCalc`, vfunc 0x3E) with a race and a class (24765): skills from the race's boosts and the class, health,
+  magicka and stamina from the race's starting values plus the NPC's offsets. Then 38478 and
+  `ResetActorValueCaches`. With `keepOriginal` set, none of this runs.
 - So a copy's state is never reset by its own race switch; its record and stream put it right. Its weapon state stays
   what the old race's graph left (a werewolf's 3) until then.
 - Measured (`host-beast-form-stays-host`, 2026-11-28, 2 of 3 failed on dev `24ef56113`): the owner's hands-down record
@@ -192,6 +197,36 @@ guest: WeapEquip from the stream ... its own weaponDraw (3) ... Unequip from the
 - A sheathe asked during the draw: the draw's end showed 3 for one frame, then 4 for about 46 frames until `Unequip` was
   taken. The owner's per-frame read (`ActorStateService::ReadPart`) takes only 3 and 0 as settled, so it did not
   declare those hands up; the copy followed from its stream anyway. Not seen to leave a copy wrong.
+
+### A pending draw or sheathe asked again (2026-12-11, IDA 1.7.104, read)
+
+- In 37279 a draw asked at 2 or 3 does nothing, and at 0, 1 or 5 runs `ActionDraw`: a pending draw (1) asked again
+  is tried again (`0x140675997`). A sheathe asked at 5 or 0 does nothing, and at 2, 3 or 4 runs `ActionSheath`
+  (`0x140675AB9`). A request the other way while one is pending only undoes it (1 -> 0, 4 -> 3) and plays nothing.
+- 37279 never retries by itself. `AIProcess::UpdateHighProcessAI` 39637 asks again (vfunc 0xA6, `0x140705C20` and
+  `0x14070601F`) on each high-process pass of a non-player while the weapon state is not the one it wants. An actor
+  whose AI does not run keeps a 1 or a 4 until something asks again.
+
+## Death's graph and speech flags (2026-12-11, IDA 1.7.104, read)
+
+- `flags2` (`Actor`+0x204 on 1.7.104) `SHOULD_ANIM_GRAPH_UPDATE` (0x100): `Actor::KillImpl` 37896 clears it on one
+  of its ragdoll branches (`0x1406AB42A`), not on every path. Set by `Actor::StopInteractingQuick` 38697 on every
+  call (`0x1406D2A70`), `MoveToHigh` 37621, `MoveToLow` 37622, `AIProcess::SetSitSleepState` 39912 (state 7),
+  `Actor::InitiateGetUpPackage` 37569, 37171 (when not in a ragdoll state) and `ReanimateEffect::Start` 34750 (a
+  search for an `or` of 0x100 into `+0x204`; a write through a register was not searched).
+- `CAN_SPEAK` (0x2000): `Character::UpdateAI` 37347 works it out on every run (`0x140679E64`): set when the actor is
+  not paralyzed, not dead (vfunc 0x99), knock state 0 and life state not 3 (unconscious); else cleared. The
+  player's update (40748) runs 37347 too (`0x1407602DD`, unless the camera is in one state).
+- `Actor::Resurrect` 37321 writes neither flag, and does not look at the answer of the graph's reset action
+  (`0x140678643`).
+
+## Copies and value readback in the rewrite
+
+Compare a restored current value with tolerance for the magnitudes of the permanent and
+temporary modifiers. A small remaining value may result from subtracting two large numbers.
+Stop after the first readback. A registration change or a value callback (38470) wakes that
+copy. If Skyrim refuses a write without a callback, the next owner report or registration change
+will retry it. The actor remains available to graph playback while a stat differs.
 
 ## Actor alpha (`MiddleProcess::alphaMult`, 2026-12-01)
 

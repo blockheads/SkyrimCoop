@@ -1,21 +1,27 @@
 # Progress
 
-Where SkyrimCoop stands: what works, what is open. Update it when a system or known failure changes; what changed
-and when is in the commits and pull requests. Later ideas are in `docs/ideas.md`, open bugs in `docs/bugs.md`, engine
-findings in `docs/re/`, the words (host, guest, owner, copy, player) in `docs/design/glossary.md`.
+## Rewrite status, 2026-12-13
 
-Design notes (`docs/design`, `docs/research`, `docs/reports`) were removed on 2026-11-26. A pointer to one, here or in a
-code comment, reads from history: `git show b7b43a3bd:docs/design/<name>.md`.
+Steam Skyrim SE 1.7.104 is the development target. The [architecture guide](architecture.md)
+traces one player action and maps each feature to its hooks and native implementation.
+The [testing guide](design/testing.md) covers the offline gate and the
+[remaining live checks](design/testing.md#session-checks-at-final-integration).
 
-**Goal:** friends play Skyrim together (up to a Steam lobby's 250 since 2026-10-29: `PartySize.h`), the host's game is the only authority (direct
-authority), and the Skyrim Together server is gone. Guests own only their own player; the host owns
-every NPC and the world.
+The [migration ledger](../scripts/rewrite_coverage.tsv) accounts for all 752 earlier game
+test declarations. That measures migration. It cannot establish whether a real game displays
+the right menu, releases an animation graph or restores the player's save.
 
-**Runtimes:** Steam 1.7.104 (default) and 1.6.1170 (`--skyrim_version=1.6.1170`), restored 2026-11-29 after PR #146
-removed it; differences in `Code/engine/RuntimeVersion.h`, audit in `docs/re/systems/runtime-versions.md`. The
-restoration also fixed on 1.7.104 the beast perk-point globals (default objects 326/327, not 320/321) and the lockpick
-crime flag (51981, +0x121), and on 1.6.1170
-turned on the crime-warning hooks, the swing impulse and the lockpicking menu's main-thread build.
+The December 12–13 checks exercised both directions of a disconnect, two reloads from
+background saves, holding and moving an object with real input, a paired animation through
+death, the first ride with a passenger and four purchases from one shop. The scripted gift
+checks stopped before input because Valdr's quest did not start. The testing guide lists
+the builds, observations and the point where the return ride stopped. These runs did not
+exercise Steam invitations between separate accounts or the optional 1.6.1170 configuration.
+
+## Historical notes from before the rewrite
+
+The rest of this page describes earlier builds. Use the current requirements and testing guide
+for today's behavior. For an archived design note use `git show b7b43a3bd:docs/design/<name>.md`.
 
 ## Next (2026-11-05)
 
@@ -87,7 +93,7 @@ Each verified system has a two-game scenario (`scripts/coop_test.py scenario <na
 | Containers' items (changes, as counts per base item) | works both ways; the host's contents (its leveled roll) when a guest's cell loads (slice 2, 2026-10-21); an item's extra data (enchantment, tempering, poison) does not travel | `chest-take-reaches-others`, `guest-loots-hosts-roll` |
 | Time, weather | works; weather per region (2026-11-22: a guest holds the weather the host's game gives its own region, the host's where forced or shared, faded into; `docs/re/systems/weather.md`) | `shared-wait-guest`, `shared-sleep-host`/`-guest`, `party-fast-travels` (days passed), GameTests `clock_weather_flows.cpp` (calendar over a rejoin), `wait_flows.cpp`, HostAuthorityTests `[Time]` |
 | Party panel (RmlUi) | works alone; fails after other scenarios | `party-panel` |
-| Player levels (party panel) | works | `party-shows-levels` |
+| Player levels (party panel) | works | `party-panel` |
 | Real input (keyboard, mouse) | works | `input-keyboard-draw` |
 | Mounts | covered; ownership returns after dismount/travel/leave; players on one horse pass through each other: a swing skips the co-rider and lands on the enemy past it, projectiles too, and no kill move picks one (2026-11-28, `player-mount.md`); a trap that touches a guest's ridden horse hurts it on the guest's game, as its player (2026-11-29, `traps.md`); two players racing for one horse: the loser's refused ride ends after its get-on (flag and pair clip), so it gets off and stands, never crouched, and its copies stand with it (the actor-state record carries the owner's sit state 0; 2026-12-06, `mounts.md`); open: a passenger cannot draw a weapon (its graph refuses `WeapSoloEquip`) | `riders-pass-through-each-other` (now `riders-hit-through-each-other`), `riders-hit-through-each-other`, GameTests "Players on one horse pass through", GameTests "A trap that touches a guest's ridden horse", GameTests "A guest whose ride the host refuses mid get-on", `two-players-race-for-horse`, `guest-rides-host-horse`, `host-rides-horse`, `guest-rides-across-border`, `mounted-guest-leaves`, `party-travel-mounted-guest` |
 | AI package, dialogue, factions | relayed; individual coverage documented | `docs/design/copy-contract.md`, `docs/design/shared-dialogue.md` |
@@ -215,6 +221,13 @@ removed (git history keeps them).
 
 ### Copies and actor sync
 
+- **2026-12-12, rewrite.** The old player copies retired, but the count of observed private
+  bases still registered rose from one to three across two reloads on both games. Neither
+  host save had a created NPC base change form. Check retention in a long session and
+  decode the actor references in the three other records before drawing conclusions about
+  persistence. See [the measured IDs and save records](re/systems/copy-lifecycle.md).
+  Queued head readers can still use a base after its actor disappears.
+
 Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/copy-contract.md`.
 
 - **Done 2026-11-28: a copy waiting for its stream's sync point takes its hands with it** (`GraphStreams::AwaitingPoint`):
@@ -305,6 +318,13 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
 - **An NPC on the guest only** (2026-10-20): after play in Whiterun the guest showed an NPC at a door that the host's game did not; `desync` listed `Ulfberth War-Bear [client 000D15B0, sid -1]: copy in client with no owner in the other game`. Not looked into; the guest's own actors are the copy contract's.
 
 ### Engine threading and crashes
+
+- **2026-12-12, harness reload.** [The swap with copies](design/testing.md#carry-through-a-plugin-reload)
+  kept both games running. One guest audio-thread read-to-write warning followed the swap.
+  Keep collecting the original reports. The hook manager now disables hooks while retaining
+  original trampolines, observer stubs and slots alongside the old DLL. This protects the last
+  call to Skyrim from a worker still in a detour. Each harness swap retains that memory until
+  process exit. The audio report preceded this change and the unlock observer ordering fix.
 
 - **Done 2026-12-04: the guest crashed in the head update during a cog swap** (`party-panel`, `hands-survive-reload-host-player`,
   reading `0x388`). A queued character's worn items and head are set up on the loader thread (13108 -> ... -> 24725,
@@ -566,6 +586,69 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   (`ClaimService::Borrow`, move-only, given back when let go) and what acts takes an `OwnedActor`
   (`ActorYieldPair`, `ActorPerformPlainly`); `KillMoveService` reads its lease's state, no claim messages. Same
   messages; the duo's three kill move scenarios pass. The plan for the rest: `docs/design/ownership.md`.
+  Phase 2: `OwnedActor` and `CopyActor` (`core/ActorProof.h`) hold a form id and are made only by the bridge
+  (`IActorIdentity::Own`, `Copy`) from the engine's flag; `ClaimService::Own` is gone. Lands on `feature/ownership`.
+  Phase 3a: `IActorCombat`'s kill-move, trap, stagger and copy-combat calls take the token (their bridges' own copy
+  tests gone); `DamageActorHealth` and `ReactToAttack` wait for 3d (the held blow's site).
+  Phase 3b: `IActorSpeech`'s three methods take a `CopyActor`; `GuestDialogue`'s four untested calls (a skipped
+  line, a late answer's subtitle, the greeting's replay) now skip with a debug line when the NPC is not a copy.
+  Phase 3c: `IActorMovement` and `IActorAnimation`: a copy's movement, capsule, physics and graph-state load take a
+  `CopyActor` (`MovementService` makes one per driven copy).
+  Phase 3d: `IActorState`'s eight copy writes take a `CopyActor`; `DamageActorHealth` and `ReactToAttack` take an
+  `OwnedActor`, and a held blow whose actor is no longer this game's is dropped with a warning.
+  Phase 3e: `IActorMagic`: a copy's casters, cast, held effects and hit visuals take a `CopyActor`; a cast part is
+  applied to a copy only (not to an actor this game took since). `InterruptCast` and `StopEffectHitVisuals` are
+  reached for both sides and stay on form ids. `IActorMagic::ActorEquipShout` gone (no caller).
+  Phase 3f: `ICrimeBridge::Judge` and `AskWitnesses`, and a copy's hands (`SetActorWeaponDrawnEx`,
+  `ShowActorWeaponDrawn`), take a `CopyActor`. Gone, with no caller: `PayCrimeGoldToAllFactions`, `SetActorInventory`.
+  Phase 3g: `IAnimationBody`'s 13 copy calls take a `CopyActor`, made once at the top of `AnimationSystem::Update`;
+  `YieldPair` takes the copy and this game's own actor.
+  Phase 3h: `IActorIdentity`: 19 copy calls (life, base, level, looks, faction, commander, mount seat) take a
+  `CopyActor`, made once in `OnCharacterSpawn` after `SetActorCopy`; `MarkActorNpcChanged` takes an `OwnedActor`.
+  `KeepActor`, `EnableActor` and `SetActorHidden` run after a copy is released at disconnect and stay on form ids, as
+  do the face-gen calls (they run before the flag is set).
+  Phase 3i: `IPlayerBridge` and `IHostEngine`: the quick seat, spectator target, enemy health bar, a guest's summon,
+  its heard item change and its routed call take a `CopyActor`; `PlayerTakeReins` an `OwnedActor`.
+  `ClearSpectatorTarget` replaces target 0.
+  Phase 3j: `IFormBridge`, classified in the inventory first: a copy's item count, worn set and shout take a
+  `CopyActor`; `AddMagicTargetEffect`, `ActorResetInventory` and `ActorWearStack` an `OwnedActor`.
+  `TagStackInPlace`, `ObjectAddOrRemoveItem` (both sides) and `ActorDropOrPickUpObject` (its one caller looks dead)
+  stay on form ids. Phase 3 is done: every port method that is one side's takes that side's proof.
+  Phase 6 (bodies): one idea with the lease, a hold (`docs/design/ownership.md`, phase 6). `OwnedBody`, made only by
+  `BodyAuthority` (`Own`, `Touch`, `Grab`); a guest publishes its bodies' states with it (`Publish`, no lookup). The
+  same bytes; the bridge stays on `BodyKey`. Its 24 physics scenarios on the duo fail the same few with and without it
+  (`docs/bugs.md`, Seen in the ownership runs of 2026-12-07).
+  2026-12-07: dev merged in (the strict lint audit, #243): both kept where a port line was edited twice (the audit's
+  `[[nodiscard]]`, `const` and unsigned indices; the proof as first parameter). `Lease::Member` gone, as the audit had it.
+  Phase 4 (mounts, #246): `Lease` is the general guard over a claim, and rides are on it. `Borrow` claims exactly the
+  targets its feature names (a kill move locks its own attacker); `Adopt` (a passenger handed the reins),
+  `Return(before)` (the dismount first), `Forget` (the host ended it), `AskAgain` (the engine's retried get-on, 37905).
+  A ride's claim carries its tick. `MountService` keeps one lease a rider; `m_riddenMount` and its ride-refused handler
+  are gone. No new message or field. The duo: 13 of 14 ride and kill move scenarios; `party-buys-horse-host` fails the
+  same ways without it (`docs/bugs.md`).
+  2026-12-08, phase 5 begun (#249): an engine hook asks, the actor's side answers. `Actor::Ask<Call>` is the one
+  reader of the copy flag; a call is a struct with an `On(CopyRef)` and an `On(OwnedRef)` beside its hook
+  (`docs/design/ownership.md`, phase 5). On it: the six equip hooks, detection's two, the damage hooks and the heal.
+  `scripts/check_copy_flag.py` counts the flag reads left in `Code/engine` (96) and only lets the count fall.
+  Combat (#250, #251): `Combat.cpp` holds the damage hooks alone (hang diagnostics in `BSCore/HangLockWatch.cpp`
+  with a typed lock, the party-enemy hooks in `Combat/PartyAggro.cpp`). `HookIsFleeing` (37577) is gone. The game
+  that simulates the victim applies damage; another player's copy's hit is dropped by where it came from
+  (`HitRules::Source`, set around ProcessHit 38586), so `s_applyingEffect` and `HitRules::Lands` are gone. A yielded
+  pair's blow is dropped whole in DealDamage (38627); `ClashUntil` stays a time window, the engine read meant to
+  replace it failed on the duo (`docs/re/systems/combat-damage.md`, As built).
+  The form changed the same day (#252, #253, #254): copy logic lives in one place, `Code/engine/Copy/`, and a
+  feature's hook only sees this game's actors. One struct per hook (`Hooks/Sides.h`: `OnCopy`, `OnOwned`,
+  `CopyCause`, `Before`, `Detour`), its ID written once and Skyrim's own function its protected `Real`. Built on
+  the equip hooks, detection, the damage hooks and Stagger; `Actor::Ask` and the pairs are gone, and so are
+  `HitRules::Of` and its routes (three predicates). Hook files hold one anonymous namespace (`lint.py`, with
+  `--fix`). The rest of the hooks follow; then `Code/engine` splits into engine and hooks
+  (`docs/design/engine-split.md`, two PRs). Until the final gate the fast tests alone gate each PR.
+  2026-12-08 and 09 (#255 to #269, the list with numbers in `docs/design/refactor-plan.md`, Done): the rest of the
+  hooks took the form; `Code/engine` split into the engine (`SkyrimCoopEngine`, nothing of ours) and `Code/hooks`,
+  the copy folder now `Code/hooks/Copy/`; the hand-over and kill moves moved to `sync/copy/`; the game holding a
+  kill move's victim kills it at its blow, the pause gone; follower trade took barter's form (`FollowerService`
+  deleted); `Code/encoding/Structs/` became `Messages/` and `Values/`, ten headers no message uses went to sync.
+  Copy-flag reads outside `hooks/Copy`: 50. Open: the victim's give-back mid-fall (`keep-corpse`).
 - **2026-12-06: code audit cleanup** (`agent/code-audit`). Gone: the F3 debug views with ImGui (they took no input),
   38 port methods nothing called, `StillBridges`' stubs the fake overrides again, `BSTScatterTable` (now a read-only
   layout in `BSTHashMap.h`), `DInputHook` and the IAT hooks, libuv (the transport dials addresses only), the

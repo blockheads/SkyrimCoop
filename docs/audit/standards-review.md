@@ -16,7 +16,7 @@ Severity: **High** (crashes or hangs, or invites bugs everywhere), **Medium** (m
 - **Host rules check who sends what.** `HostCharacters::OnMovement` drops updates for actors the sender does not
   own; `OnAnnounceCharacter` checks the id the join gave; `HostAuthority::Handle` drops everything but a join from
   a game that is not a player.
-- **Hooks are thin.** `engine/ActorHooks/Detection.cpp` reads the engine, asks a rule (`DetectionRules::Installed`,
+- **Hooks are thin.** `hooks/ActorHooks/Detection.cpp` reads the engine, asks a rule (`DetectionRules::Installed`,
   `ActorStateRules::MakesOwnNoise`) and writes back; the rule has unit tests. This is the pattern to copy.
 - **`sync` cannot include the engine**, and the compiler enforces it.
 - **Work from the engine's job threads is queued** (`World::GetRunner().Trigger` in `AiStateEvents.cpp`,
@@ -129,7 +129,7 @@ Fix: `TakeSpawnState`, `PlayStream`, `PlayQueue`, `StopPairs`, each with a `Unit
 `IAnimationBody`'s fake. Size: M.
 
 **3.3 Medium: the host's crime judgement lives in an engine bridge.** `CrimeBridge::Judge`
-(`Code/engine/Bridges/CrimeBridge.cpp:873`, 1,021-line file) decides whether a guest's crime stands (ownership
+(`Code/hooks/Bridges/CrimeBridge.cpp:873`, 1,021-line file) decides whether a guest's crime stands (ownership
 recheck, cell check, fines) with 28 inline engine-function pointers. `CrimeRules` holds only part of it.
 Standard: the project's rule 3 ("engine makes no decisions"); CG C.2.
 Fix: keep engine reads and writes in the bridge (`ReadCrimeTarget`, `ApplyTheft`), move the decision into
@@ -146,7 +146,7 @@ Fix: split as each is touched (a table of sub-commands for `Crime`). Size: S eac
 **4.1 Medium: engine functions declared at the call site.** 710 `static VersionDbPtr<...> f(id)` declarations sit
 inside function bodies across `engine`, `plugin` and `harness`, each with its own hand-written signature. 14
 Address Library IDs are declared in two files with signatures written twice, e.g. 37380, 41408, 41354, 41340 in
-both `engine/Bridges/CrimeBridge.cpp` and `harness/TestHarness/CommandsCrime.cpp`. CLAUDE.md records three
+both `hooks/Bridges/CrimeBridge.cpp` and `harness/TestHarness/CommandsCrime.cpp`. CLAUDE.md records three
 inherited hooks whose signatures were silently wrong; duplicated declarations are where the next one will hide.
 Standard: CG I.4 (precisely typed interfaces), ES.3; the project's "engine access goes through typed structs".
 Fix: each engine function declared once, as a method or free function in its struct's file under
@@ -160,7 +160,7 @@ Standard: CG ES.45 (no magic constants).
 Fix: one `core/FormIds.h` set (`kPlayerRef`, `kGold`, ...) and replace. Size: S.
 
 **4.3 Low: hook files copy their include block.** After the hook split, each file kept most of `Actor.cpp`'s
-includes: `engine/ActorHooks/Detection.cpp` has 70 includes for 121 lines; `Item.cpp` and `Movement.cpp` include
+includes: `hooks/ActorHooks/Detection.cpp` has 70 includes for 121 lines; `Item.cpp` and `Movement.cpp` include
 the same header twice. Every edit to any of those headers rebuilds all the hook files.
 Standard: include-what-you-use; CG SF.10; the project's rule 14.
 Fix: trim with `clang-include-cleaner` (clang 18 ships it) over `compile_commands.json`, one folder at a time.

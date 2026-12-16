@@ -13,6 +13,12 @@ HMODULE Loader()
 }
 } // namespace
 
+bool ReleaseHookSpace()
+{
+    const auto release = PROC_ADDRESS(Loader(), SkyrimCoopLoader_ReleaseHookSpace);
+    return release && release();
+}
+
 void HandOff(const char* acpKey, const std::string& acData)
 {
     if (const auto pStore = PROC_ADDRESS(Loader(), SkyrimCoopLoader_Store))

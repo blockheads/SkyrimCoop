@@ -3,6 +3,15 @@
 Instructions for coding agents (Codex and others). The full project guide is [CLAUDE.md](CLAUDE.md): read it first;
 everything there applies. The rule below is repeated here because it matters most.
 
+## Handler rewrite
+
+Follow the [Duo Scenario Authoring Guide](docs/design/duo-tests.md) for every scenario change.
+
+For the rewrite follow [the project guide](CLAUDE.md#handler-rewrite) and the
+[implementation order](docs/design/rewrite.md#11-build-order-for-the-full-rewrite). Use offline GameTests between changes.
+Keep broad duo runs for final integration. The approved placed pickup check is recorded in
+[testing](docs/design/testing.md#local-pickup-path). Preserve existing scenarios and the intent of the fast tests. The ordinary bug-fix flow below applies outside this rewrite.
+
 ## The bug-fix flow (the most important rule here)
 
 Every bug, in this order:

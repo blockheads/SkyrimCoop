@@ -1,62 +1,69 @@
-// HostEye: a guest's stealth eye is what the host's NPCs see of its player (stealth.md, "The eye is the host's").
-#include "session.h"
+#include <Messages/StealthMessages.h>
+#include <fake/FightGames.h>
+#include <stealth/HostStealth.h>
+#include <stealth/rules/Detection.h>
+using namespace Coop;
+using namespace Coop::Tests;
 
-TEST_CASE("Eye: each guest gets the host's NPCs' reading of its own player, the host none", "[HostAuthority][Eye]")
+TEST_CASE("Eye readings are private, change driven, and cleared once when the guest unloads", "[HostAuthority][Eye]")
 {
-    Session session;
-    const uint32_t cGuest = session.Character(kPeer);
-    session.Character(kOtherPeer);
-    session.Frame(1000);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer).empty()); // no copy read yet: nothing to say
-
-    session.Eyes[cGuest] = {.Level = 31, .Seeing = 1, .Stealth = 100.f};
-    session.Eyes[session.CharacterId(kHost)] = {.Level = 80, .Seeing = 2, .Stealth = 100.f};
-    session.Frame(1100);
-    REQUIRE(session.SentTo<NotifyStealthEye>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer)[0]->Level == 31);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer)[0]->Seeing == 1);
-    CHECK(session.SentTo<NotifyStealthEye>(kOtherPeer).empty()); // its copy not read: its own stays
-    CHECK(session.SentTo<NotifyStealthEye>(kHost).empty());      // the host's eye is its own game's
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    REQUIRE(session.Admit(cy));
+    HostStealth host(session);
+    host.Report(ben, second, {});
+    CHECK(session.Outgoing().empty());
+    Detection seen{{{guard, 31, true}}};
+    host.Report(ben, second, seen);
+    auto packets = session.Outgoing();
+    REQUIRE(packets.size() == 1);
+    CHECK(packets.front().destination == ben);
+    CHECK(packets.front().reliable);
+    seen.witnesses.front().level = 33;
+    host.Report(ben, second, seen);
+    CHECK(session.Outgoing().empty());
+    seen.witnesses.front().level = -4;
+    host.Report(ben, second, seen);
+    CHECK(session.Outgoing().size() == 1);
+    seen.stealth = 0.f;
+    host.Report(ben, second, seen);
+    CHECK(session.Outgoing().size() == 1);
+    host.Report(ben, second, {});
+    host.Report(ben, second, {});
+    CHECK(session.Outgoing().size() == 1);
+    host.Report(ben, second, seen);
+    CHECK(session.Outgoing().size() == 1);
 }
 
-TEST_CASE("Eye: sent again only when the guest's eye could read otherwise", "[HostAuthority][Eye]")
+TEST_CASE("Only the current owner can supply the senses of a living player", "[HostAuthority][Eye]")
 {
-    Session session;
-    const uint32_t cGuest = session.Character(kPeer);
-    session.Eyes[cGuest] = {.Level = 31, .Seeing = 1, .Stealth = 100.f};
-    session.Frame(1000);
-    session.Outbox.clear();
+    const ActorFacts player{second, ben, true, true};
+    const Exposure own{second, 100, 20, 1.f};
+    CHECK(AcceptExposure(ben, own, player));
+    CHECK_FALSE(AcceptExposure(cy, own, player));
+    CHECK_FALSE(AcceptExposure(ben, own, {{second.actor, LifeId{2}}, ben, true, true}));
+    CHECK_FALSE(AcceptExposure(ben, own, {second, ben, true, false}));
+    CHECK_FALSE(AcceptExposure(ben, own, {second, ben, false, true}));
+}
 
-    session.Eyes[cGuest].Level = 33; // within a step
-    session.Frame(1100);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer).empty());
-
-    session.Eyes[cGuest] = {.Level = -4, .Seeing = 0, .Stealth = 100.f}; // unseen
-    session.Frame(1200);
-    REQUIRE(session.SentTo<NotifyStealthEye>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer)[0]->Level == -4);
-
-    session.Outbox.clear();
-    session.Eyes[cGuest].Stealth = 0.f; // a fight's stealth points
-    session.Frame(1300);
-    REQUIRE(session.SentTo<NotifyStealthEye>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer)[0]->Stealth == 0.f);
-
-    // Its copy unloaded while seen: no NPC of the host's sees it (the guest would keep the last, lockpicking included).
-    session.Outbox.clear();
-    session.Eyes[cGuest] = {.Level = 31, .Seeing = 1, .Stealth = 100.f};
-    session.Frame(1400);
-    session.Outbox.clear();
-    session.Eyes.erase(cGuest);
-    session.Frame(1500);
-    REQUIRE(session.SentTo<NotifyStealthEye>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer)[0]->Level == NotifyStealthEye::kUnseen);
-    session.Outbox.clear();
-    session.Frame(1600);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer).empty());
-    // Loaded again and seen: sent again.
-    session.Eyes[cGuest] = {.Level = 31, .Seeing = 1, .Stealth = 100.f};
-    session.Frame(1700);
-    REQUIRE(session.SentTo<NotifyStealthEye>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyStealthEye>(kPeer)[0]->Level == 31);
+TEST_CASE("Only the current writer's new light can overtake a reliable noise change", "[HostAuthority][Eye]")
+{
+    Session session(world, ana, ana);
+    HostStealth host(session);
+    const ActorFacts current{second, ben, true, true};
+    const Exposure loud{second, 100, 20, 1.f};
+    host.ExposureOf(ben, loud, current, 10);
+    host.Light(cy, second, current, 20, 80);
+    host.Light(ben, {second.actor, LifeId{2}}, current, 20, 80);
+    CHECK(host.Players().at(second.actor) == loud);
+    host.Light(ben, second, current, 30, 42);
+    host.Light(ben, second, current, 24, 15);
+    host.ExposureOf(ben, {second, 0, 15, .5f}, current, 25);
+    CHECK(host.Players().at(second.actor) == Exposure{second, 0, 42, .5f});
+    host.ExposureOf(ben, {second, 0, 8, .5f}, current, 40);
+    host.Light(ben, second, current, 39, 20);
+    CHECK(host.Players().at(second.actor).light == 8);
+    host.Retire(second);
+    CHECK(host.Players().empty());
 }

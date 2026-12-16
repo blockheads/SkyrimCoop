@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/MessageTrail.h"
+#include "Diagnostics/MessageTrail.h"
 
 #include <cstdint>
 #include <vector>
@@ -19,6 +19,7 @@ struct FrameTimes
     struct Summary
     {
         size_t Frames{};
+        size_t TotalFrames{}, TotalStalls{}; // Cumulative even as older intervals leave the window.
         double Seconds{}; // from the first frame's end to the newest's
         float FrameP50{}, FrameP95{}, FrameP99{}, FrameMax{};
         float UpdateP50{}, UpdateP95{}, UpdateMax{};
@@ -35,10 +36,10 @@ struct FrameTimes
     };
     std::vector<Sample> m_samples;
     size_t m_next = 0;
-    size_t m_count = 0;
+    size_t m_total{}, m_stalls{};
 };
 
-// The main thread's (World::Update).
+// Only the frame thread reads or writes this history.
 FrameTimes& Frames() noexcept;
 
 // Serialized application messages per connection and direction, before transport compression.

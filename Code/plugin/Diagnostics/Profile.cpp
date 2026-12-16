@@ -2,8 +2,6 @@
 
 #if COOP_PROFILER
 #include <Breadcrumbs.h>
-#include <core/TransportService.h>
-#include <core/World.h>
 
 #include <psapi.h>
 
@@ -55,10 +53,6 @@ void PlotFrame() noexcept
     PROCESS_MEMORY_COUNTERS memory{};
     if (GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory)))
         PROFILE_PLOT("memory working set", static_cast<int64_t>(memory.WorkingSetSize));
-    // A guest's line over the last second (the host's own route counts nothing).
-    const auto cLine = World::Get().GetTransport().GetStatistics();
-    PROFILE_PLOT("line sent", static_cast<int64_t>(cLine.SentBytes));
-    PROFILE_PLOT("line received", static_cast<int64_t>(cLine.RecvBytes));
 }
 #else
 void Start() noexcept

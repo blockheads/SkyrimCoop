@@ -26,8 +26,10 @@ what they are doing.
   same NPC, each player seeing the options their own character has
 - Locks / crime and weather
 - Physics!
-- Quest rewards / items are shared as party loot with a `[P]` before them
-- Shared gold / bounty
+- A `[Q]` next to an item means the party shares that exact quest item. When a player returns the Golden Claw,
+  it leaves everyone's inventory. Ordinary keys and story rewards go into individual inventories.
+- Shared bounties. Each character keeps their own gold. The party splits story charges, while each player
+  pays for their own shopping and training and keeps the proceeds of their sales.
 - Death! If you die you spectate until the party is out of combat for 10 seconds. If the whole party dies, the host
   loads a save
 - Saving / loading saves, loading into worlds and quicksaves: only the host saves, and the host's loads take the whole
@@ -38,7 +40,7 @@ what they are doing.
 ## Requirements
 
 - Be able to run Skyrim.
-- Skyrim SE or AE on Steam, version 1.7.104 or 1.6.1170.
+- Skyrim SE or AE on Steam, version 1.7.104. The optional 1.6.1170 build is unverified on this branch.
 - Windows, or Linux through Proton.
 - The matching SKSE for your game version:
   - 1.7.104: SKSE 2.3.1
@@ -55,20 +57,28 @@ other mod. Releases so far are for 1.7.104 only; on 1.6.1170 build it from sourc
 Start the game through SKSE (`skse64_loader.exe`, or MO2's SKSE entry), not Steam's Play button: without SKSE the mod
 doesn't load.
 
-The host just loads a save (one used only for multiplayer) or starts a new game, that hosts automatically. Then invite
-your friends from the Steam overlay (Shift+Tab).
-Only the host saves.
+Load a dedicated co-op save or start a new game. Press Enter to open chat. Start hosting with `/steam` to open
+the invite overlay or `/invite <Steam name>` to invite a friend by their full Steam name. Only the host saves
+and loads the shared world.
+
+To join, accept the Steam invite at the main menu or in your own game. Choose an available character or create one.
+See the [playtest guide](docs/install.md) for details.
 
 ## In game commands
 
-Press Enter to open the chat, then:
+Press Enter to open chat. Use `/leave` to leave as a guest or end the session as the host.
 
-- `/bug <text>`: saves a bug report from every player's game.
-- `/export`: zips the session's reports to send.
-- `/perf`: frame times, memory, network traffic.
-- `/tpa` (or `/teleportall`)
-- `/settime H M`: sets the game time.
-- `/dev`: lists the dev commands/cheats
+| Command | What it does |
+|---|---|
+| `/tpa` or `/teleportall` | Brings the party to you. |
+| `/leash on` or `/leash off` | Controls whether distant guests return to the host. |
+| `/difficulty` | Shows the party difficulty. The host can change it with a name such as `/difficulty Expert`. |
+| `/settime H M` | Sets the game clock. For example, `/settime 18 30` sets it to 6:30 p.m. |
+| `/weather rain` | Sets the weather. Other choices are `clear`, `snow`, `storm`, `blizzard` and `fog`. |
+| `/perf` | Shows frame times, memory use and network traffic. |
+| `/bug <text>` | Requests a bug report from each player's game. |
+| `/export` | Packs the session's reports into a zip file. |
+| `/dev` | Lists developer commands and cheats. |
 
 ## Reporting bugs
 
@@ -78,20 +88,28 @@ zip (each player sends their own). After a crash, start the game again and send 
 
 ## Building from source
 
+Development targets Steam 1.7.104. Run `scripts/check.sh` before a pull request.
+The [offline gate](docs/design/testing.md#handler-rewrite) configures missing Xmake builds.
+To follow a pickup from Skyrim to the host and back, start with the
+[architecture guide](docs/architecture.md#follow-a-pickup). See [rewrite status](docs/progress.md)
+for what has run in the game.
+
 ### Linux
 
-- You need xmake 2.8.5+, clang 18, libstdc++ 13 and Python ≥ 3.10
-- Configure once: `scripts/xmake-linux.sh f` and `scripts/xmake-msvc.sh f -m dev`. The second downloads LLVM and the Windows SDK.
-- Build: `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`
-- `scripts/check.sh` runs the gate before a pull request.
+- Install Xmake 2.8.5+, clang and lld 18, libstdc++ 13 and Python 3.10+.
+- In a virtual environment, run `python3 -m pip install "mcp<2" lz4 Pillow ruff`.
+- The full gate runs the [Windows suites under Proton](docs/design/testing.md#windows-test-gate).
+  Set `SKYRIM_PROTON_DIR` to the Proton folder containing `files/bin/wine64` if needed.
+- To build the plugin alone, run `scripts/xmake-msvc.sh f -m dev` once to download LLVM and the Windows SDK,
+  then `scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin`.
+- Use `scripts/xmake-linux.sh f` to configure a separate native debug build.
 
 ### Windows
 
-- Git Bash, xmake, Visual Studio 2022 Build Tools ("Desktop development with C++"), Python 3.12, 7-Zip.
-- Type `python`, not `python3` (on Windows that opens the Microsoft Store), also for the scripts:
-  `python scripts/coop_test.py ...`.
+- Git Bash, Xmake 2.8.5+, Visual Studio 2022 Build Tools ("Desktop development with C++"), Python 3.12, 7-Zip.
+- Run scripts with `python` in Git Bash, as in `python scripts/coop_test.py ...`. The `python3` alias can open the Microsoft Store.
 - `python -m pip install "mcp<2" lz4 Pillow psutil ruff`.
-- LLVM goes into `build/toolchains/LLVM`, then the same build as on Linux:
+- Unpack LLVM into `build/toolchains/LLVM`. The wrapper uses the Windows SDK and CRT installed with Visual Studio.
 
 ```bash
 mkdir -p build/toolchains && cd build/toolchains

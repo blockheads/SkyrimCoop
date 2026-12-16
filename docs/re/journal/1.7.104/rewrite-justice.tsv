@@ -1,0 +1,6 @@
+time	op	id	rva	item
+2026-12-12T20:40:16Z	read		0x78e5a0	{"name":"sub_14078E5A0"}
+2026-12-12T20:40:16Z	read		0x78f360	{"name":"sub_14078F360"}
+2026-12-12T20:46:22Z	read	39631	0x703ca0	{"name":"AIProcess__ProcessPendingCrime"}
+2026-12-12T20:46:22Z	read		0x7041c7	{"name":"AIProcess__ProcessPendingCrime unseen branch"}
+2026-12-12T20:46:22Z	read		0x705053	{"name":"AIProcess::UpdateHighProcessAI call to 39631"}

@@ -1,0 +1,54 @@
+time	op	id	rva	item
+2026-12-12T16:00:18Z	read	50951	0x9014e0	{"name":"BarterMenu__ItemSelect"}
+2026-12-12T16:00:42Z	read	13770	0x1c22f0	{"name":"TESDataHandler__BuildMerchantInventory"}
+2026-12-12T16:00:42Z	read		0x941290	{"name":"sub_140941290"}
+2026-12-12T16:00:50Z	read	13773	0x1c2be0	{"name":"MerchantInventory__AddOwnedAreaRef"}
+2026-12-12T16:00:50Z	read	52667	0x985a90	{"name":"TrainingMenu::Train"}
+2026-12-12T16:02:41Z	read	15994	0x228940	{"name":"GetSpeechcraftBarterExperience"}
+2026-12-12T16:02:41Z	read	24495	0x3b4780	{"name":"TESFaction::sub_24495"}
+2026-12-12T16:07:08Z	read	51017	0x905290	{"name":"ItemList__GetSelectedItem"}
+2026-12-12T16:07:27Z	read	37383	0x67ed10	{"name":"Actor::CalculateCurrentVendorFaction"}
+2026-12-12T16:07:27Z	read	51567	0x92f6b0	{"name":"GiftMenu::sub_51567"}
+2026-12-12T16:07:34Z	read		0x92fb30	{"name":"sub_14092FB30"}
+2026-12-12T16:16:21Z	read	36167	0x63f270	{"name":"BGSCreatedObjectManager::AddPotion"}
+2026-12-12T16:16:21Z	read	36168	0x63f320	{"name":"BGSCreatedObjectManager::AddPoison"}
+2026-12-12T16:16:21Z	read	36171	0x63f650	{"name":"BGSCreatedObjectManager::DecrementRef"}
+2026-12-12T16:16:26Z	read		0x6404d0	{"name":"sub_1406404D0"}
+2026-12-12T16:17:06Z	read	50955	0x901cc0	{"name":"BarterMenu::OpenMenu"}
+2026-12-12T16:18:54Z	read	11822	0x169c60	{"name":"coop_setPoison"}
+2026-12-12T16:19:00Z	read		0x184b90	{"name":"sub_140184B90"}
+2026-12-12T16:19:06Z	read	15982	0x227ef0	{"name":"InventoryEntryData::Allocate"}
+2026-12-12T16:19:06Z	read	15984	0x228110	{"name":"InventoryEntryData::Free"}
+2026-12-12T16:19:45Z	read	16053	0x22c310	{"name":"InventoryChanges__AddListFrom"}
+2026-12-12T16:19:50Z	read	19688	0x2e7c40	{"name":"TESObjectREFR::AddToInventoryChanges"}
+2026-12-12T16:19:50Z	read	51354	0x91fab0	{"name":"CraftingSubMenus__AlchemyMenu__CraftPotion"}
+2026-12-12T16:38:37Z	read	50958	0x902270	{"name":"BarterMenu__RebuildItemList"}
+2026-12-12T16:38:37Z	read	50959	0x9026a0	{"name":"BarterMenu__FillItemList"}
+2026-12-12T16:38:55Z	read	50945	0x900580	{"name":"BarterMenu::ProcessMessage"}
+2026-12-12T16:39:12Z	read	50957	0x901f10	{"name":"BarterMenu::sub_50957"}
+2026-12-12T16:45:34Z	read	54765	0xa02dd0	{"name":"papyrus::Actor::ShowBarterMenu"}
+2026-12-12T16:46:11Z	read	40454	0x746e00	{"name":"PlayerCharacter::DropObject"}
+2026-12-12T16:46:11Z	read	54766	0xa02de0	{"name":"papyrus::Actor::ShowGiftMenu"}
+2026-12-12T16:46:11Z	read	55582	0xa2aea0	{"name":"papyrus::Game::ShowTrainingMenu"}
+2026-12-12T16:46:22Z	read	52942	0x992270	{"name":"sub_140992270"}
+2026-12-12T16:46:31Z	read	51576	0x930040	{"name":"GiftMenu::OpenMenu_Impl"}
+2026-12-12T16:47:34Z	read		0x3256690	{"name":"GiftMenu::callbackFn"}
+2026-12-12T16:47:39Z	read		0x92ed20	{"name":"sub_14092ED20"}
+2026-12-12T16:53:53Z	read		0xa0c350	{"name":"sub_140A0C350"}
+2026-12-12T16:53:53Z	read		0x1995bf0	{"name":"GiftMenuCallbackFunc vftable[1]"}
+2026-12-12T16:59:04Z	read	37511	0x68a930	{"name":"PlayerCharacter::sub_37511"}
+2026-12-12T16:59:09Z	read	16117	0x239cd0	{"name":"sub_140239CD0"}
+2026-12-12T16:59:26Z	read	22340	0x35c070	{"name":"GameFunc::handler::ShowBarterMenu"}
+2026-12-12T16:59:26Z	read	54728	0xa017c0	{"name":"papyrus::Actor::OpenInventory"}
+2026-12-12T16:59:26Z	read	104651	0x14a9c10	{"name":"NativeFunctionBase::Call"}
+2026-12-12T16:59:45Z	read		0xa088f0	{"name":"papyrus__Actor__RegisterFuncs"}
+2026-12-12T16:59:50Z	read		0x985b53	{"name":"TrainingMenu::Train"}
+2026-12-12T16:59:50Z	read		0xa08960	{"name":"papyrus__Actor__RegisterFuncs"}
+2026-12-12T16:59:50Z	read		0xa0b450	{"name":"sub_140A0B450"}
+2026-12-12T17:00:20Z	read	37571	0x6918b0	{"name":"sub_1406918B0"}
+2026-12-12T17:00:20Z	read		0x6919a0	{"name":"sub_1406919A0"}
+2026-12-12T17:00:24Z	read	37572	0x691930	{"name":"Character::sub_37572"}
+2026-12-12T17:00:24Z	read		0xa089d0	{"name":"papyrus__Actor__RegisterFuncs"}
+2026-12-12T17:00:37Z	read		0xa08a2e	{"name":"papyrus__Actor__RegisterFuncs"}
+2026-12-12T17:06:46Z	read	82082	0x1169d20	{"name":"UI::ProcessMessages"}
+2026-12-12T17:10:37Z	read	36170	0x63f540	{"name":"BGSCreatedObjectManager::IncrementRef"}

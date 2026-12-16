@@ -1,35 +1,51 @@
 #pragma once
+#include <core/Session.h>
+#include <deque>
+#include <magic/MagicTypes.h>
+#include <party/ActivityTypes.h>
 
-#include <Structs/CombatMessages.h>
-#include <Structs/MagicMessages.h>
-#include <NoCopyMove.h>
-#include <network/ENetInterface.h>
-
-struct HostCharacters;
-struct HostMagicGame;
-struct HostPlayers;
-struct HostRouter;
-struct SummonRequest;
-
-// Spells and shots between games: most pass on from the actor's owner; a guest's summon the host's game makes.
-struct HostMagic
+namespace Coop
 {
-    using ConnectionId_t = Net::ConnectionId_t;
-
-    // Registers its rules with aRouter.
-    HostMagic(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostMagicGame& acGame) noexcept;
-    ~HostMagic() noexcept = default;
-    NO_COPY_MOVE(HostMagic);
+class HostMagic
+{
+  public:
+    explicit HostMagic(Session& aSession) : m_out(aSession), m_host(aSession.Local())
+    {
+    }
+    void Cast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aCaster, const ActorFacts& aTarget);
+    void Launch(PlayerId aFrom, const SpellFlight& aShot, const ActorFacts& aSource);
+    void Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget,
+              ActionId aRide, ActionId aOther, uint64_t aNow);
+    void Heal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster, const ActorFacts& aTarget,
+              uint64_t aNow);
+    void Effects(PlayerId aFrom, AuraState aState, const ActorFacts& aBody, const ActorFacts& aLeader);
+    void Flash(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);
+    void Gone(ActorLife aBody);
+    void Stop(ActorLife aCaster);
+    void WriteSnapshot(PlayerId aTo);
+    [[nodiscard]] uint64_t SkippedPerks() const
+    {
+        return m_skippedPerks;
+    }
+    [[nodiscard]] uint64_t Rejected() const
+    {
+        return m_rejected;
+    }
 
   private:
-    // A guest's player cast a summon on itself: the host's game puts it on that player's copy (the host creates).
-    void OnSummon(const SummonRequest& acRequest, ConnectionId_t aSender) const noexcept;
-    // An actor's shot from its owner; an object's (shooter 0: a dart port, a script's activator, a statue), of any
-    // kind, from the game that ran it.
-    void OnProjectileLaunch(const ProjectileLaunchRequest& acRequest, ConnectionId_t aSender) const noexcept;
-
-    const HostRouter& m_router;
-    const HostPlayers& m_players;
-    const HostCharacters& m_characters;
-    const HostMagicGame& m_game;
+    struct Landing
+    {
+        ActorLife caster, target;
+        uint32_t spell{}, effect{};
+        uint16_t entry{};
+        uint64_t until{};
+    };
+    std::deque<Landing> m_landings;
+    std::map<SubjectId, uint64_t> m_lastHeal;
+    HostOutput m_out;
+    PlayerId m_host;
+    std::map<SpellHand, HandCast> m_channels;
+    SpellBook m_effects;
+    uint64_t m_rejected{}, m_skippedPerks{};
 };
+} // namespace Coop

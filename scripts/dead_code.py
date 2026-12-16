@@ -2,24 +2,100 @@
 """Functions of ours that nothing calls: the plugin's dev link drops each function no caller reaches (/opt:ref, with
 /Gy's section per function) and lists what it kept in SkyrimCoop.map. A function defined out of line in one of our
 .cpp files (a no-duplicates COMDAT; an inline or template copy is "any") that the map lacks is dead: delete it.
-Reads the objects and map of the last plugin build. Run by scripts/check.sh after the plugin's build
-(docs/design/lint.md, Dead code)."""
+Ask xmake for the configured Windows compile commands and read only those dev objects and their map.
+Run after the plugin build (docs/design/lint.md, Dead code)."""
 import concurrent.futures
+import json
 import os
 import re
+import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LLVM = ROOT / "build/toolchains/LLVM/bin"
-# The targets whose objects make the plugin (Code/<layer>, xmake's .objs/<target>: its own and the static libraries
-# it links), and what is not ours.
-TARGETS = ("SkyrimCoopObjects", "SkyrimCoopPlugin", "SkyrimCoopSync", "SkyrimEncoding", "Network", "BaseLib",
-           "CommonLib", "UiModels")
+# Code/plugin/xmake.lua and Code/sync/xmake.lua. Include whole archives: a member the linker never
+# pulls in is still code to check. The loader and vanilla harness link separately.
+TARGETS = {"SkyrimCoopPlugin", "SkyrimCoopObjects", "SkyrimCoopEngine", "SkyrimCoopSync", "SkyrimCoopRules",
+           "SkyrimSaveTransfer", "SkyrimEncoding", "Network", "BaseLib", "CommonLib", "UiModels"}
 # The global operator new and delete we replace (??2, ??3, ??_U, ??_V): the runtime's callers pick the forms.
 REPLACED = re.compile(r"^\?\?(2|3|_U|_V)@YA")
-NOT_OURS = re.compile(r"/Code/(external|tests)/")
+
+
+def compile_commands():
+    """A previous lint or clangd database can belong to another configuration or predate a source move."""
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+        output = Path(directory)
+        subprocess.run(["bash", "scripts/xmake-msvc.sh", "project", "-k", "compile_commands",
+                        output.relative_to(ROOT).as_posix()], cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
+        return json.loads((output / "compile_commands.json").read_text(encoding="utf-8"))
+
+
+def arguments(entry):
+    return entry.get("arguments") or shlex.split(entry.get("command", "").replace("\\", "/"))
+
+
+def uses_harness(entry):
+    args = arguments(entry)
+    for i, arg in enumerate(args):
+        if arg in ("-D", "/D") and i + 1 < len(args):
+            arg += args[i + 1]
+        if arg in ("-DCOOP_TEST_HARNESS=1", "/DCOOP_TEST_HARNESS=1"):
+            return True
+    return False
+
+
+def object_name(entry):
+    if entry.get("output"):
+        return entry["output"]
+    args = arguments(entry)
+    for i, arg in enumerate(args):
+        if arg in ("-Fo", "/Fo", "-o") and i + 1 < len(args):
+            return args[i + 1]
+        if arg.startswith(("-Fo", "/Fo")):
+            return arg[3:]
+    raise ValueError(f"no object output for {entry['file']}")
+
+
+def plugin_objects(entries, objects, map_path, root=ROOT):
+    """Map each active object to its source, even if another target built the same source more recently."""
+    linked = map_path.stat().st_mtime_ns
+    sources = {}
+    missing = TARGETS.copy()
+    layers = {"adapters", "base", "common", "encoding", "engine", "hooks", "network", "plugin", "sync", "ui_models"}
+    for entry in entries:
+        directory = root / entry["directory"].replace("\\", "/")
+        source = (directory / entry["file"].replace("\\", "/")).resolve()
+        if source.suffix != ".cpp" or not source.is_relative_to(root / "Code"):
+            continue
+        path = source.relative_to(root / "Code")
+        if path.parts[0] in ("external", "tests"):
+            continue
+        obj = (directory / object_name(entry).replace("\\", "/")).resolve()
+        if not obj.is_relative_to(objects):
+            continue
+        parts = obj.relative_to(objects).parts
+        if len(parts) < 5 or parts[0] not in TARGETS or parts[1:4] != ("windows", "x64", "dev"):
+            continue
+        if parts[0] == "SkyrimCoopObjects" and uses_harness(entry):
+            layers.add("harness")
+        rule = path.parts[0] == "sync" and len(path.parts) >= 4 and path.parts[2] == "rules"
+        if rule and parts[0] != "SkyrimCoopRules":
+            raise ValueError(f"{path} must compile in SkyrimCoopRules (found in {parts[0]})")
+        if not source.stat().st_mtime_ns <= obj.stat().st_mtime_ns <= linked:
+            raise ValueError(f"stale object or map for {source.relative_to(root)}: rebuild SkyrimCoopPlugin")
+        missing.discard(parts[0])
+        sources[obj] = source.relative_to(root)
+    if missing:
+        raise ValueError(f"no Windows dev objects for {', '.join(sorted(missing))}: check the plugin configuration")
+    # Looking only at compile commands would miss a file dropped from the build entirely.
+    expected = {p.relative_to(root) for layer in layers for p in (root / "Code" / layer).rglob("*.cpp")}
+    absent = expected.difference(sources.values())
+    if absent:
+        raise ValueError("not in the plugin build: " + ", ".join(sorted(p.as_posix() for p in absent)))
+    return sources
 
 
 def comdat_functions(readobj_text):
@@ -36,13 +112,13 @@ def comdat_functions(readobj_text):
         elif line.startswith("ComplexType: "):
             kind = line
         elif line.startswith("StorageClass: "):
-            storage = line
+            storage = line.split()[1]
         elif line.startswith("Number: "):
             number = int(line[8:])
         elif line.startswith("Selection: "):
             selection[number] = line[11:].split(" ")[0]
         elif line == "}" and name is not None and kind is not None:
-            if ("Function" in kind and "External" in (storage or "") and selection.get(section) == "NoDuplicates"
+            if ("Function" in kind and storage == "External" and selection.get(section) == "NoDuplicates"
                     and not REPLACED.match(name)):
                 found.append(name)
             name = kind = storage = None
@@ -50,13 +126,9 @@ def comdat_functions(readobj_text):
 
 
 def functions_of(path):
-    out = subprocess.run([str(LLVM / "llvm-readobj"), "--symbols", str(path)], capture_output=True, text=True).stdout
+    out = subprocess.run([str(LLVM / "llvm-readobj"), "--symbols", str(path)],
+                         capture_output=True, text=True, check=True).stdout
     return path, comdat_functions(out)
-
-
-def source_of(obj_path):
-    """The .cpp an object was built from; a deleted source leaves its stale object behind."""
-    return ROOT / re.sub(r".*?/(Code/.*)\.obj$", r"\1", obj_path.as_posix())
 
 
 def kept(map_path):
@@ -64,7 +136,9 @@ def kept(map_path):
     names = set()
     for line in map_path.read_text(errors="replace").splitlines():
         parts = line.split()
-        if len(parts) >= 3 and re.match(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{8}$", parts[0]):
+        # Section ranges have the same first column, but no symbol address in the third.
+        if (len(parts) >= 3 and re.fullmatch(r"[0-9a-fA-F]{4}:[0-9a-fA-F]{8}", parts[0])
+                and re.fullmatch(r"[0-9a-fA-F]+", parts[2])):
             names.add(parts[1])
     return names
 
@@ -81,14 +155,21 @@ def demangle(names):
 def main(build="build/windows/x64/dev", objects="build/.objs"):
     map_path = ROOT / build / "SkyrimCoop.map"
     if not map_path.exists():
-        print(f"dead_code: no {map_path.relative_to(ROOT)}: build the plugin in dev mode (a link flag change needs "
+        print(f"dead_code: no {map_path}: build the plugin in dev mode (a link flag change needs "
               "a relink: delete SkyrimCoop.dll)")
         return 1
-    files = [path for target in TARGETS for path in (ROOT / objects / target).rglob("*.obj")
-             if not NOT_OURS.search(str(path)) and source_of(path).exists()]
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-        defined = dict(pool.map(functions_of, files))
-    names = kept(map_path)
+    try:
+        files = plugin_objects(compile_commands(), (ROOT / objects).resolve(), map_path)
+        names = kept(map_path)
+        if not names:
+            raise ValueError(f"no symbols in {map_path}")
+        with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+            defined = dict(pool.map(functions_of, files))
+        if not any(defined.values()):
+            raise ValueError("no out-of-line functions found: check /Gy and llvm-readobj")
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"dead_code: {error}", file=sys.stderr)
+        return 1
     dead = sorted({(name, path) for path, each in defined.items() for name in each if name not in names},
                   key=lambda pair: (str(pair[1]), pair[0]))
     if not dead:
@@ -97,7 +178,7 @@ def main(build="build/windows/x64/dev", objects="build/.objs"):
     pretty = demangle([name for name, _ in dead])
     print(f"Functions nothing calls ({len(dead)}): delete them, or call them (docs/design/lint.md, Dead code)")
     for name, path in dead:
-        print(f"  {source_of(path).relative_to(ROOT)}: {pretty.get(name, name)}")
+        print(f"  {files[path].as_posix()}: {pretty.get(name, name)}")
     return 1
 
 

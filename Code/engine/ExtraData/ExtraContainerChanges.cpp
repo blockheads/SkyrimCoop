@@ -3,46 +3,8 @@
 #include <TESObjectREFR.h>
 
 #include <atomic>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <VersionDb.h>
-#include <HookSwitch.h>
 #include <Functions/Core.h>
-
-namespace
-{
-std::atomic<bool> s_rollsWorldContainers{true};
-
-// InventoryChanges::InitLeveledItems (16129): rolls each leveled entry of the owner's base container not rolled yet.
-Hooks::TrampolineOf<16129> RealInitLeveledItems;
-
-void* HookInitLeveledItems(ExtraContainerChanges::Data* apThis)
-{
-    if (!s_rollsWorldContainers.load(std::memory_order_relaxed) && apThis && apThis->parent &&
-        apThis->parent->formType == FormType::Reference)
-        return nullptr;
-    return RealInitLeveledItems(apThis);
-}
-
-Hooks::Initializer s_leveledItemsHooks(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        HOOK_ID(16129, RealInitLeveledItems, HookInitLeveledItems);
-    });
-} // namespace
-
-void ExtraContainerChanges::Data::SetRollsWorldContainers(bool aRolls) noexcept
-{
-    s_rollsWorldContainers.store(aRolls, std::memory_order_relaxed);
-}
-
-TESObjectARMO* ExtraContainerChanges::Data::GetArmor(uint32_t aSlotId) noexcept
-{
-    ENGINE_FUNCTION(s_getArmor, 16113);
-
-    return s_getArmor(this, aSlotId);
-}
 
 ExtraDataList* ExtraContainerChanges::Entry::GetFavoriteList() noexcept
 {

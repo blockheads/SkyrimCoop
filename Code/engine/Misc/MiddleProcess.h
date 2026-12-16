@@ -1,6 +1,7 @@
 #pragma once
 
 struct ActiveEffect;
+struct BGSEntryPointPerkEntry;
 struct BGSLoadFormBuffer;
 
 struct InventoryEntry;
@@ -67,7 +68,9 @@ struct MiddleProcess
     uint8_t pad258[0x260 - 0x258];
     InventoryEntry* rightEquippedObject;
     InventoryEntry* ammoEquippedObject; // could be more than just ammo
-    uint8_t pad270[0x2C8 - 0x270];
+    uint8_t pad270[0x288 - 0x270];
+    GameArray<BGSEntryPointPerkEntry*>* perkEntries; // 288, the 92 entry points (40022-40025)
+    uint8_t pad290[0x2C8 - 0x290];
     float alphaMult; // 2C8: Papyrus SetAlpha's (ActorProcess::SetAlpha, CommonLib alphaMult)
     uint8_t pad2CC[0x2F8 - 0x2CC];
     uint32_t deferredKill; // 2F8: 0 none, 1 held, above 1 kills counted (DeferKill 38617, ended by 40036)
@@ -88,6 +91,7 @@ static_assert(offsetof(MiddleProcess, leftEquippedObject) == 0x220);
 static_assert(offsetof(MiddleProcess, instantClipsLoaded) == 0x230);
 static_assert(offsetof(MiddleProcess, charController) == 0x250);
 static_assert(offsetof(MiddleProcess, rightEquippedObject) == 0x260);
+static_assert(offsetof(MiddleProcess, perkEntries) == 0x288);
 static_assert(offsetof(MiddleProcess, alphaMult) == 0x2C8);
 static_assert(offsetof(MiddleProcess, deferredKill) == 0x2F8);
 static_assert(offsetof(MiddleProcess, killQueued) == 0x331);

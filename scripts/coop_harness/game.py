@@ -12,24 +12,54 @@ from .common import (
     TEST_HOME,
     WINDOWS,
 )
+from .controls import Controls
 from .errors import TestFailure
 
 FREE_ENV = "COOP_HARNESS_FREE"  # set: drive the games without holding the duo (a deliberate bypass)
 # Harness commands that only read or trace: any process may send them (the diagnostics: look, desync, world-diff).
 READ_COMMANDS = frozenset("""act_state actor_pools anim_trace body_trace camera change_log clipboard combat_targets
     clock container_items controller counters dialogue dialogue_trace engine_events faction_rank form form_known form_save
-    gait global graph_bool graph_state hud_messages info_conditions info_responses
-    info_said input_state is_current_package item_count item_stacks judged_line log_trail menu_var npc_templates objects
-    papyrus_result path_probe perf player_record quest quest_fragments ray recipe records ref_enabled
+    gait global graph_bool graph_bools graph_machines graph_state hud_messages info_conditions info_responses
+    info_said input_state is_current_package item_count item_stacks judged_line knowledge log_trail menu_var npc_templates objects
+    papyrus_result path_probe perf pickup_status player_record quest quest_fragments question ray recipe records ref_enabled
     reference_effects relationship_rank scheduled screen script_stacks script_state script_var skill stack_extras status
     story_trace surroundings terrain terrain_result trainings ui_element world_clock world_state""".split())
 # Reads that write when given this field.
-WRITES_WITH = {"script_var": "value", "trainings": "set"}
+WRITES_WITH = {"info_said": "said", "script_var": "value", "trainings": "set"}
 FRONTS = set()  # the sanctioned ways in running in this process (coop_test.py's CLI)
 # together's "frame" sync: a thread's first input command waits for this moment (time.monotonic()) in its game.
 SCHEDULE = threading.local()
 SCHEDULABLE = frozenset({"input", "key", "mouse", "char"})
 _RPC_LOCKS, _RPC_LOCKS_GUARD = {}, threading.Lock()
+
+
+def player_loaded(status):
+    """A loaded solo game has the actor too. Its session ID is zero."""
+    player = status.get("player")
+    seat = status.get("player_id")
+    return (status.get("session", {}).get("world_ready") is True and type(seat) is int and seat >= 0
+            and isinstance(player, dict) and player.get("has_3d") is True)
+
+
+def playing_as(status, *, guest):
+    return (player_loaded(status) and status["session"].get("state") == "ready"
+            and status.get("line", {}).get("online") is True
+            and (status["player_id"] > 1 if guest else status["player_id"] == 1))
+
+
+def main_menu_ready(status):
+    menus = status.get("menus")
+    return (isinstance(menus, list) and "Main Menu" in menus and "Loading Menu" not in menus
+            and status.get("session", {}).get("world_ready") is False and status.get("player") is None
+            and type(status.get("player_id")) is int and status["player_id"] == 0)
+
+
+def between_visits(status):
+    """The old connection can close before Skyrim restores the solo game or returns to the menu."""
+    menus = status.get("menus")
+    return (status.get("session", {}).get("active") is False and status.get("line", {}).get("online") is False
+            and status.get("player_id") == 0 and isinstance(menus, list) and "Loading Menu" not in menus
+            and (main_menu_ready(status) if "Main Menu" in menus else player_loaded(status)))
 
 
 def _rpc_lock(connections):
@@ -77,6 +107,7 @@ LOCAL_APP_DATA = "F1B32785-6FBA-4FCF-9D55-7B8E7F157091"
 class Game:
     def __init__(self, name, *, install=GAME, prefix=None, display=None):
         self.name = name
+        self.controls = Controls(name)
         self.install = install
         self.prefix = prefix or TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}"
         self.control = install / "Data/SKSE/Plugins" / ("SkyrimCoopHotReload" + (f"-{name}" if name else ""))
@@ -110,7 +141,9 @@ class Game:
         if request.get("cmd") in SCHEDULABLE and getattr(SCHEDULE, "at", None) is not None:
             return self.scheduled_rpc(request, timeout)
         with _rpc_lock(self.rpc_connections):
-            return self._rpc(request, timeout)
+            reply = self._rpc(request, timeout)
+        self.controls.reply(request, reply)
+        return reply
 
     def clock_offset(self):
         """The game's steady clock (ms) minus time.monotonic() (ms), from one round trip's midpoint."""
@@ -133,7 +166,11 @@ class Game:
             done = self.rpc({"cmd": "scheduled", "id": queued["queued"]}) or {}
             if done.get("done"):
                 SCHEDULE.landed = {"game": self.name or "host", "frame": done["frame"], "late_ms": round(done["late_ms"], 2)}
-                return done["result"]
+                # The poll is a read. Its result belongs to the original input, already counted on submission.
+                result = done["result"]
+                if "harness" in queued and isinstance(result, dict):
+                    return {**result, "harness": queued["harness"]}
+                return result
         return None
 
     def _rpc(self, request, timeout):
@@ -167,10 +204,13 @@ class Game:
             self.rpc_connections.pop(key, None)
             return None
 
-    def read_status(self):
+    def read_status(self, *, live=False):
         response = self.rpc({"cmd": "status"})
         if response and response.get("ok"):
-            return response["status"]
+            # The local harness returns the heartbeat directly. The full harness wraps it in "status".
+            return response.get("status", response)
+        if live:
+            return None
         try:
             status = json.loads((self.control / "status.json").read_text())
         except (OSError, ValueError):

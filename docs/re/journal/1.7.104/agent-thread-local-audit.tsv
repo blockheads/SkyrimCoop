@@ -1,0 +1,10 @@
+time	op	id	rva	item
+2026-12-09T04:14:57Z	read		0x343d69	{"name": "Script::CompileAndRun_Impl"}
+2026-12-09T04:15:04Z	read	441583	0x343dd0	{"name": "sub_140343DD0"}
+2026-12-09T04:15:04Z	read	441584	0x343e70	{"name": "sub_140343E70"}
+2026-12-09T04:15:09Z	read		0x90a45e	{"name": "Console::RunQueuedCommands"}
+2026-12-09T04:15:10Z	read	442679	0x90c3a0	{"name": "sub_14090C3A0"}
+2026-12-09T04:15:25Z	comment	441583	0x343dd0	{"addr": "0x140343DD0", "comment": "Compile only (441583): ScriptCompiler::Compile(compiler, script, target, name, 0) && script+0x28 (compiled length). One caller, Console::RunQueuedCommands at +0x17E, with name 0: a ForEach line's filter script (queue entry +0x80). Not name 1, so ConsoleHook's Compile hook passes it through (t_consoleScript untouched). Read for docs/design/thread-local-flags.md."}
+2026-12-09T04:15:25Z	comment	441584	0x343e70	{"addr": "0x140343E70", "comment": "Invoke only (441584): sets TLS consoleMode (+0x600) when name == 1, Script::Invoke (21886), clears it. One caller, sub_14090C3A0 (442679), with name 0: a ForEach filter script run on each reference of a cell. No Compile before it on this path."}
+2026-12-09T04:15:25Z	comment	442679	0x90c3a0	{"addr": "0x14090C3A0", "comment": "442679: the console's ForEach over one cell's references (cell lock +0x120 held): for each reference but the player, runs the filter script (441584, name 0) and, when it passes, logs '%s (%08X): %s' and runs the command through Script::CompileAndRun_Impl (441582, name 1). Called from Console::RunQueuedCommands for the interior cell, each grid cell and the sky cell."}
+2026-12-09T04:15:25Z	comment		0x343d72	{"addr": "0x140343d72", "comment": "Invoke (21886) runs only when Compile answered true AND script+0x28 (compiled length) != 0: a console line that compiles to nothing is compiled (name 1) and never invoked. ConsoleHook's t_consoleScript, set in its Compile hook and cleared in its Invoke hook, then stays set until the next name-1 compile on this thread (docs/design/thread-local-flags.md)."}

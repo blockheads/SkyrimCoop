@@ -7,7 +7,7 @@
 #include <optional>
 
 // A run that did not end cleanly (a crash, a freeze the player ended, the game killed), found at the next start:
-// its logs and crash log become a report (docs/design/bug-reports.md). No engine.
+// its logs and crash log become a report (Diagnostics/README.md). No engine.
 namespace Diagnostics::CrashReports
 {
 // Marks under acFolder: last_run (this process, at start) and clean_exit (at a clean exit).

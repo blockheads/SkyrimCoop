@@ -1,0 +1,4 @@
+time	op	id	rva	item
+2026-12-12T19:05:09Z	read	28622	0x46ead0	{"name":"BGSProcedureFollowExecState_Start"}
+2026-12-12T19:07:47Z	read	54734	0xa01990	{"name":"papyrus::Actor::PlaySubGraphAnimation"}
+2026-12-12T19:09:36Z	read	63372	0xbc1600	{"name":"BSAnimationGraphManager__NotifyAttachedManagers"}

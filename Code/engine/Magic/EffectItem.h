@@ -13,10 +13,6 @@ struct EffectItemData
 
 struct EffectItem
 {
-    [[nodiscard]] bool IsSummonEffect() const noexcept;
-    [[nodiscard]] bool IsSlowEffect() const noexcept;
-    [[nodiscard]] bool IsNightVisionEffect() const noexcept;
-
     EffectItemData data{};
     uint32_t padC{};
     EffectSetting* pEffectSetting{};

@@ -2,29 +2,22 @@
 
 Thanks for helping. This page is all you need to make a first change.
 
-Read [docs/architecture.md](docs/architecture.md) first. It is one page.
+Start with the [pickup walkthrough](docs/architecture.md#follow-a-pickup).
 
 ## Set up
 
-You need:
+Development targets Steam 1.7.104. Choose the setup for your platform.
 
-- Linux (xmake, clang 18 and libstdc++ 13) or Windows (Git Bash, xmake, Visual Studio 2022 Build Tools)
-- Skyrim Special Edition on Steam, to run your change in the game
-- A reverse engineering tool, to read Skyrim's code. We use IDA; Ghidra or another works too.
+- **[Linux](README.md#linux)** uses clang 18 for the sanitized tests. The full gate also needs
+  [Proton](docs/design/testing.md#windows-test-gate) to run the Windows suites.
+- **[Windows](README.md#windows)** uses Git Bash, Visual Studio 2022 Build Tools and LLVM in
+  `build/toolchains/LLVM`. The gate builds the suites with clang-cl and runs them natively.
 
-```bash
-scripts/xmake-linux.sh f        # once: the fast tests
-scripts/xmake-msvc.sh f -m dev  # once: the plugin (downloads LLVM and the Windows SDK)
-scripts/check.sh                # builds everything and runs the fast tests
-```
+Run `scripts/check.sh` from the repo root. The [offline gate](docs/design/testing.md#handler-rewrite)
+configures missing Xmake builds and runs without Skyrim. For a shorter local pass, use `scripts/check.sh --no-dll`.
 
-If that passes, you are ready. Running the plugin in the game is in [docs/design/testing.md](docs/design/testing.md).
-
-On Windows the same commands work from Git Bash, after a one-time setup: see [the README](README.md#windows)
-and [Running the duo on Windows](docs/design/testing.md#on-windows).
-
-The fast tests need no game, so most day-to-day work is quick. The game and the RE tool are for finding out what
-Skyrim really does.
+For [live checks](docs/design/testing.md#native-slice-checks) install Skyrim Special Edition on Steam.
+Use IDA, Ghidra or a similar tool to study Skyrim's code.
 
 ## Make a change
 
@@ -35,16 +28,19 @@ Skyrim really does.
 
 ## The rules
 
-Rules 1 and 2 are checked by the build and `scripts/check.sh`. Old code still breaks some of the others (rule 3
-most of all); new code must not.
+See the [layer table](docs/architecture.md#the-layers) for allowed dependencies. `scripts/check.sh` runs
+`scripts/check_layout.py --strict`.
 
 **Structure**
 
-1. **Layers point one way:** `plugin -> engine -> sync -> encoding`. Never include upwards.
-2. **`sync` never includes an engine header.** It asks for what it needs through a port (a small interface).
-3. **`engine` makes no decisions.** It holds Skyrim's structs, hooks and calls. A hook reports what happened.
-4. **One folder per feature.** Its service, host rule, guest part, port and tests sit together.
-5. **Host code and guest code are separate files** (`Host*`, `Guest*`). No "am I the host?" checks inside them.
+1. **Describe Skyrim in `Code/engine/`.** Keep typed layouts and native entry points independent of `sync`.
+2. **Intercept calls in `Code/hooks/`.** The plugin connects callbacks. Adapters in `Code/adapters/` read
+   native state and perform approved operations through feature ports.
+3. **Make decisions in `Code/sync/<feature>/rules/`.** Named pure handlers take values and return answers.
+   The feature owns the records and applies the answers. Keep Skyrim headers out of `sync`.
+4. **Connect features in `Code/sync/game/`.** Only the host constructs shared writers. Every game handles
+   local input and presentation.
+5. **Keep tests under `Code/tests/`.** Put whole-game flows in `games/` and fake port implementations in `fake/`.
 
 **Size**
 
@@ -95,8 +91,8 @@ The full flow, with the tools, is in [docs/design/testing.md](docs/design/testin
 - [docs/design/glossary.md](docs/design/glossary.md): the words (host, guest, owner, copy, player)
 - [docs/re/](docs/re/): what we know about Skyrim's engine
 
-A code comment or note may point at a design note under `docs/design`, `docs/research` or `docs/reports`. Those were
-removed on 2026-11-26 and read from history: `git show b7b43a3bd:docs/design/<name>.md`.
+For older notes removed from `docs/design`, `docs/research` or `docs/reports` on 2026-11-26, use
+`git show b7b43a3bd:docs/design/<name>.md` with the original path.
 
 ## License
 

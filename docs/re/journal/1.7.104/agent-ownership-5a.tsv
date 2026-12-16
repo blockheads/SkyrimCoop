@@ -1,0 +1,7 @@
+time	op	id	rva	item
+2026-12-08T02:47:54Z	read	38929	0x6de920	{"name": "coop_RealEquip"}
+2026-12-08T02:47:57Z	read	38934	0x6df300	{"name": "coop_RealUnEquip"}
+2026-12-08T02:47:58Z	read	38928	0x6de5c0	{"name": "coop_RealEquipSpell"}
+2026-12-08T02:47:59Z	read	38930	0x6dec80	{"name": "coop_RealEquipShout"}
+2026-12-08T02:48:01Z	read	38933	0x6df010	{"name": "coop_RealUnEquipSpell"}
+2026-12-08T02:48:01Z	read	38935	0x6df550	{"name": "coop_RealUnEquipShout"}

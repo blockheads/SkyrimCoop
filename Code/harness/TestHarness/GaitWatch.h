@@ -2,6 +2,7 @@
 
 #include "TestHarness/GaitMeasure.h"
 
+#include <core/ActorTypes.h>
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
@@ -20,7 +21,14 @@ struct GaitWatch
     // {id: {"travelled", "feet", "seconds", "frames", "hidden_frames"}} over the last aSeconds.
     [[nodiscard]] nlohmann::json Read(double aSeconds) const;
 
-private:
-    std::unordered_map<uint32_t, std::deque<GaitSample>> m_samples;
+  private:
+    struct History
+    {
+        Coop::ActorKey key;
+        uint64_t first{};
+        uint64_t last{};
+        std::deque<GaitSample> samples;
+    };
+    std::unordered_map<uint32_t, History> m_samples;
 };
 } // namespace TestHarness

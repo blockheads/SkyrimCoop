@@ -320,7 +320,7 @@ placed at its pose before the frame's step, and its node is drawn there (keyfram
 
 ## Havok's step (S4, 2026-11-01)
 
-`UpdateTimeManager` calls `sub_140E85250` (77850) each frame with the frame's seconds: the step is
+`UpdateTimeManager` calls `0x14104AB70` (77850 on Steam 1.7.104) each frame with the frame's seconds: the step is
 `fMaxTime:HAVOK` (389102, default 1/60; `fMaxTimeComplex` 389144 while a complex scene runs) times the clock's
 multiplier, and the time to simulate is `min(leftover + frame, uMaxNumPhysicsStepsPerUpdate (389138) × step)`, the
 rest carried to the next frame. So vanilla steps by 1/60 whatever the frame rate. Above 60 fps the step is longer
@@ -330,8 +330,30 @@ more objects in the Sleeping Giant Inn stayed awake, one moved 114 units in a mi
 
 The community fix (HIGGS `UpdatePhysicsTimesHook`, HavokFix, SSE Display Tweaks' Havok option): before that call, set
 `fMaxTime` to the frame, split into equal steps no longer than 1/60 when the frame is long. Ours is
-`Fixes/HavokStepFix.cpp` (`Physics::HavokStep`), keeping the INI's complex-to-simple ratio. It writes the same values
-those mods would, so running with them is harmless. `UnitTests` `[havok-step]` (no duo flow: bugs.md, "S4 has no
+`Code/adapters/World/FrameGuards.cpp` with `Coop::HavokStep`. On Steam 1.7.104, 36577 calls 77850
+at 0x140659DB6 with the frame seconds and a complex flag. The callee reads the setting data at +8
+from 389102 or 389144 and stores the scaled result in the frame timer. At 0x140659DA8 the caller
+sets R8B, then sets DL and calls at 0x140659DB6. The current callee tests only DL and consumes
+the frame's seconds in XMM0. Preserve all three arguments for the original and any wrapper.
+
+The ordinary and complex values must remain in effect after the call. The direct references
+to 389102+8 (0x1420D1780) on Steam 1.7.104 are as follows.
+
+| Instruction | Use |
+|---|---|
+| 0x140743997 | 40438 passes the step to the cell animation and physics update during travel |
+| 0x141048AF0 | 524257 copies the setting |
+| 0x141048DAC, 0x141048DBC | 77830 reads and clamps it |
+| 0x14104AB88 | 77850 reads the ordinary step |
+| 0x14104AE37 | 77851 uses the step to derive the substep ratio |
+| 0x14104F39D | 77921 seeds the simulation interval |
+| 0x141050200 | 77932 reads it again for the ratio |
+
+389144+8 (0x1420D1918) has one direct reader at 0x14104ABB1 in 77850. The settings themselves
+also have registration and teardown references. Keep both step settings updated, preserving
+the original complex-to-ordinary ratio. A scoped override would give the later readers a
+different step. This list covers direct references in the executable, excluding mod code.
+`UnitTests` `[havok-step]` (no duo flow: bugs.md, "S4 has no
 Skyrim check"); no GameTests flow (the fake has no physics).
 
 ## Grabbing
@@ -361,6 +383,17 @@ the pending activation runs (`ActivatePickRef`): a refused grab turns a held E i
 pickup is a theft (`StealAlarm` 37422, `crime.md`). A grab holds the object where
 the crosshair was (carried looking down at the floor, it hangs just off it); turning the player at once
 (`setangle`) drops it, as does jamming it against something that does not give.
+
+**Activate and handoff, rechecked in IDA on Steam 1.7.104 on 2026-12-11.** After the first hold attempt,
+42420 sets the handler byte at `+0x19`. Both that byte and the pending byte at `+0x18` clear on release.
+A failed attempt can leave the pending byte set. The first change to the attempted byte is the point to
+consume a placed item's pending tap. A normal short press never reaches that change. StartGrabObject
+(40552, `0x140751870`) reads the crosshair handle at `+4`. ReleaseGrab (40553, `0x140751a30`) takes the
+player alone and calls DestroyMouseSprings for **any** nonzero mode at player `+0xB04`. Check mode 1 and
+the actual held identity immediately before releasing. These are code reads. The rewritten hooks still
+need the final live check for a refused hold, a new tap and a change of held object.
+The [placed pickup run](../../design/testing.md#local-pickup-path) on 2026-12-12 verified activation
+through 19796 and the resulting transfers. The command enters below 42420 and cannot test button timing.
 
 ## Dragging a corpse (read in IDA on 1.7.104, 2026-11-27)
 
@@ -699,6 +732,13 @@ Keyframed to dynamic takes the short branch: the motion object is swapped (61519
 updated (`hkpWorld::updateCollisionFilterOnEntity`, 61321), which makes the agents its new quality type needs: a keyframed body has none with fixed
 geometry. Those agents hold no contact points until a collide step runs on the body.
 
+What 61321 does with the agents a body has (read 2026-12-11, IDA 1.7.104; 77794 reaches it through 77925, under the
+world's write lock when `bUseWorldLock_HAVOK` is set, with a full check): it keeps each agent whose pair the filter
+still allows at the same collision quality, contact points and all; it removes an agent whose pair the filter now
+refuses, and replaces one whose quality changed with a new agent (no contact points); the broadphase is asked again,
+and a pair the filter now allows gets a new agent too. So a group write that leaves the floor pair allowed keeps
+the floor's contacts; only a quality change (as from keyframed to dynamic) or a pair newly allowed starts with none.
+
 So a body keyframed, put at a pose, set dynamic and deactivated at once (60850) sleeps on a floor Havok has no
 contact with (read). Inferred, not read in the contact solver: a character's push has a downward part (the capsule's
 round end on the object's top edge), which the floor's contact normally cancels; without it the body sinks for one
@@ -984,3 +1024,52 @@ each frame (job table, actor-movement.md "Where a copy's step falls in the frame
   runs from our update after the respawn's arrival, never inside either (read in IDA).
 - Driver layout: CommonLibSSE-NG `hkbRagdollDriver` (from activeragdoll); the output tracks are
   `hkbGeneratorOutputTracks` in `Havok/BShkbAnimationGraph.h`.
+
+## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
+
+`BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the
+reference from `TESObjectREFR::ConstructAnimationGraph` (20108) and 40753, and null from
+`SimpleAnimationGraphManagerHolder` (32973) and `WeaponAnimationGraphManagerHolder` (32989). The graph's ragdoll step
+(63562), which calls the driver's 58291 and 58292, tests only the physics world (+0x238) and the ragdoll track's
+weight, never the holder. That a loaded Long Bow's graph reached the driver (the crash of 2026-10-28) was measured
+then, not read here.
+
+## When a havok move is recorded (2026-12-11, IDA 1.7.104, read)
+
+`hkpRigidBody::OnActivated` (25857) records the move (`AddChange` 0x4) only when its flag argument is set and the
+reference is not an actor or the actor is in its ragdoll state (`Actor::IsInRagdollState`). It runs when an island
+wakes (25849), an entity is added and a motion type is set: nothing records a move while an awake body goes on
+moving. Other callers of `AddChange(4)` read: `AIProcess::KnockParalyze` (39894, before it adds the ragdoll) and
+`Actor::PotentiallyFixRagdollState` (37359); by search also `Actor::KillImpl`, `Actor::KillDying`,
+`PlayerCharacter::StartGrabObject` and the script `SetMotionType` functor. Which of these a revived player's next
+ragdoll or a lying actor's get-up passes was not read.
+
+## Script motion and saved bodies (Steam 1.7.104, read 2026-12-12)
+
+The November observations above used the old reference rows. Physics now owns the sole 56332 hook.
+At `0x140a49210`, 56232 accepts 1–4 and 6. With 3D present, 56332 calls recursive, unforced
+`NiAVObject::SetMotionType` at `0x140a51861` and records the Havok change at `0x140a51871`.
+
+* On unload 35570 calls 35715 at `0x140616633`. The location writer calls 19534 at `0x140621010`.
+  19533/19536 count bodies, and the 77883 walk visits 19537 for each collision. In the detailed format
+  (group flag 4), the per-body status byte written at `0x1402e2433` has bit 1 set for a keyframed
+  body (motion 4, wrapper flag 0x200 clear, test at `0x1402e240c`).
+* 523922 queues the saved data through 35587 at `0x140621895`. The matching Havok reader 19535
+  initializes motion on the 3D at `0x1402e1ad3`. Its per-body reader 19538 reads status at
+  `0x1402e26c7`, tests bit 1 at `0x1402e26d8` and sets motion 4 at `0x1402e26e5`.
+  This explains how keyframing can survive without another script call. I did not trace dispatch
+  from the queued blob. These fields do not encode the original type and activation arguments.
+
+Let Skyrim restore the host. Forward the script command to guests for that host model only.
+Expire it on observed unload or replacement, without forcing a different type onto a loaded guest.
+A model pointer reused between observations can mask replacement. Check WarehouseTraps before and
+after a host reload, with a guest still in the cell and with a fresh join.
+
+## Worker velocity writes (Steam 1.7.104, read 2026-12-12)
+
+77851 takes the world write lock when `bUseWorldLock_HAVOK` is enabled (`0x14104ad52`), invokes
+pre-physics listeners at `0x14104b01b` and unlocks at `0x14104b3cd`. 63551 takes a graph-list read
+lock at `0x140bc986d` and calls 63562 at `0x140bc98a5`. The driver calls are at `0x140bca9ee`
+and `0x140bcaa96`. After the driver, `Driven` uses Skyrim's 78089/78090 setters with their own
+conditional world write entry and exit (`0x141058dea`/`0x141058e1d` and `0x141058eba`/`0x141058eed`).
+The graph lock alone gives no world write protection. No additional plugin lock spans the driver.

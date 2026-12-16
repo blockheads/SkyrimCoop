@@ -5,7 +5,10 @@ with --all. Fails on any warning in our code; prints how many
 NOLINT marks the code holds. Run by scripts/check.sh.
   scripts/lint.py            # the files the changes reach
   scripts/lint.py --all      # every file (minutes)
+  scripts/lint.py --rewrite  # handler targets in the configured native build
+  scripts/lint.py --rewrite-plugin  # active SKSE plugin, adapters, hooks, harness and loader
   scripts/lint.py FILE...    # these files
+  scripts/lint.py --fix [FILE...]  # merge the anonymous namespaces it safely can (every .cpp by default); never in the gate
 A file that came out clean is skipped until it, a header it includes, its command or the lint's rules change
 (build/lint/clean.json)."""
 import concurrent.futures
@@ -30,9 +33,13 @@ WARNING = re.compile(r"^(?P<path>[^\s:(]+)[:(](?P<line>\d+)[:,](?P<col>\d+)\)?:?
 # clang-cl's commands print path(line,col), clang's path:line:col.
 BINDING = re.compile(r'^(?P<path>[^\s(:]+)(?:\((?P<line>\d+),\d+\)|:(?P<line2>\d+):\d+): note: "(?P<rule>\w+)" binds here')
 RULE_TEXT = {
+    "host_implementation": "put Host class methods in Host*.cpp and every-game methods in their own file",
     "held_engine_pointer": "a reference-counted engine object held by raw pointer past the call (hold a handle, "
                            "an NiPointer or a form id)",
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",
+    "anonymous_reopened": "an anonymous namespace closed and opened again with nothing between that must be outside "
+                          "(merge them)",
+    "loose_trampoline": "a hook by trampoline variable: a hook struct (Hooks/Detour.h, Hooks::Install) instead",
 }
 
 
@@ -58,15 +65,32 @@ def lint_arguments(arguments):
             if not a.startswith("-mfpu")]
 
 
-def write_database():
+def rewrite_unit(arguments, plugin=False):
+    """Use the native targets' actual object paths so unported sources stay out of the partial gate."""
+    if plugin:
+        return any(re.search(r"\.objs/(SkyrimCoopObjects|SkyrimCoopPlugin|SkyrimCoopLoader)/", arg.replace("\\", "/"))
+                   for arg in arguments)
+    return any(re.search(r"\.objs/(Network|SkyrimCoopRules|SkyrimCoopSync|SkyrimSaveTransfer|SkyrimEncoding|UnitTests|HostAuthorityTests|"
+                         r"GameTests|TPTests)/", arg.replace("\\", "/")) for arg in arguments)
+
+
+def write_database(rewrite=False, plugin=False):
     """build/lint/compile_commands.json from the build's, our files only."""
-    if subprocess.run([str(ROOT / "scripts/compile_commands.sh")], cwd=ROOT, capture_output=True).returncode:
+    source = BUILD_DATABASE
+    command = [str(ROOT / "scripts/compile_commands.sh")]
+    if rewrite:
+        source = DATABASE.parent / ("plugin" if plugin else "native") / "compile_commands.json"
+        wrapper = "xmake-msvc.sh" if plugin or sys.platform == "win32" else "xmake-linux.sh"
+        command = [str(ROOT / "scripts" / wrapper), "project", "-k", "compile_commands", str(source.parent)]
+    if subprocess.run(command, cwd=ROOT, capture_output=True).returncode:
         return False
     entries = []
-    for entry in json.loads(BUILD_DATABASE.read_text()):
+    for entry in json.loads(source.read_text()):
         if NOT_OURS.search(relative(Path(entry["directory"]) / entry["file"])):
             continue
         arguments = entry.get("arguments") or shlex.split(entry["command"])
+        if rewrite and not rewrite_unit(arguments, plugin):
+            continue
         entries.append({"directory": entry["directory"], "file": entry["file"], "arguments": lint_arguments(arguments)})
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     DATABASE.write_text(json.dumps(entries, indent=1))
@@ -108,6 +132,12 @@ def tidy_command(path, fix=False):
     return command + (["--fix"] if fix else []) + [path]
 
 
+# Only intercept bodies inherit the forwarding complexity limit. Clang also diagnoses
+# definitions in headers parsed with that same limit, even from unrelated folders.
+COMPLEXITY = "readability-function-cognitive-complexity"
+INTERCEPTS = "Code/hooks/Intercepts/"
+
+
 def tidy(path):
     result = subprocess.run(tidy_command(path), cwd=ROOT, capture_output=True, text=True)
     found, seen = [], 0
@@ -115,7 +145,9 @@ def tidy(path):
         match = WARNING.match(line)
         if match:
             seen += 1
-            # A compile error is the file's wherever it is: the rest of it was not checked.
+            if COMPLEXITY in match["text"] and not relative(match["path"]).startswith(INTERCEPTS):
+                continue
+            # A compile error anywhere still means we could not check this file.
             if not NOT_OURS.search(relative(match["path"])) or "clang-diagnostic-error" in match["text"]:
                 found.append(f"{relative(match['path'])}:{match['line']}: {match['text']}")
         elif line.startswith(("error: ", "fatal error: ")):
@@ -138,6 +170,140 @@ def query(path):
             line_number = match["line"] or match["line2"]
             found.append(f"{relative(match['path'])}:{line_number}: {RULE_TEXT[match['rule']]} [{match['rule']}]")
     return found
+
+
+def blank_text(text):
+    """The text with comments and literals blanked to spaces, every offset and newline kept."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+        elif raw := re.match(r'R"([^(\s]*)\(', text[i:i + 20]):
+            end = text.find(f'){raw[1]}"', i)
+            end = n if end < 0 else end + len(raw[1]) + 2
+        elif text[i] == '"' or (text[i] == "'" and not (i and text[i - 1].isdigit())):  # not 1'000
+            end = i + 1
+            while end < n and text[end] not in (text[i], "\n"):
+                end += 2 if text[end] == "\\" else 1
+            end += 1
+        else:
+            out.append(text[i])
+            i += 1
+            continue
+        out.append(re.sub(r"[^\n]", " ", text[i:end]))
+        i = end
+    return "".join(out)
+
+
+OPENS_NAMESPACE = re.compile(r"(^|\W)namespace(\s+[\w:]+)?\s*$")
+
+
+def braces(text):
+    """Each brace pair: (open, close, enclosing pairs, whether a namespace opens it, whether it is anonymous)."""
+    pairs, stack = [], []
+    for match in re.finditer(r"[{}]", text):
+        if match[0] == "{":
+            named = OPENS_NAMESPACE.search(text[max(0, match.start() - 200):match.start()])
+            stack.append((match.start(), bool(named), bool(named and not named[2])))
+        elif stack:
+            start, namespace, anonymous = stack.pop()
+            pairs.append((start, match.start(), len(stack), namespace, anonymous))
+    return sorted(pairs)
+
+
+def line_of(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+def anonymous_reopened(text):
+    """Lines where an anonymous namespace closes and another opens at its level with only comments, blank and
+    preprocessor lines between."""
+    found, pairs = [], [p for p in braces(text) if p[4]]
+    for (_, close, level, _, _), (start, _, next_level, _, _) in zip(pairs, pairs[1:]):
+        between = text[close + 1:text.rfind("namespace", 0, start)]
+        if level == next_level and not any(line.strip() and not line.lstrip().startswith("#")
+                                           for line in between.split("\n")):
+            found.append(line_of(text, close))
+    return found
+
+
+# Trampolines live only inside the typed detour implementation.
+LOOSE_TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<|\bHOOK_ID(?:_IMMEDIATE)?\(")
+TRAMPOLINE_HEADERS = {"Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Detour.h"}
+
+
+def loose_trampolines(path, text):
+    if path in TRAMPOLINE_HEADERS:
+        return []
+    return [line_of(text, match.start()) for match in LOOSE_TRAMPOLINE.finditer(text)]
+
+
+def layout(path):
+    """The text rules: anonymous namespaces merged, hooks as structs."""
+    try:
+        text = blank_text((ROOT / path).read_text(errors="replace"))
+    except OSError:
+        return [f"{path}: could not be read"]
+    return [f"{path}:{line}: {RULE_TEXT['anonymous_reopened']} [anonymous_reopened]" for line in anonymous_reopened(text)] + \
+        [f"{path}:{line}: {RULE_TEXT['loose_trampoline']} [loose_trampoline]" for line in loose_trampolines(path, text)]
+
+
+# --fix: the layout rule's rewrite, only where the right text is unambiguous; anything else stays a finding.
+CLOSE_LINE = re.compile(r"\}\s*(//.*)?")
+
+
+def fix_anonymous(raw):
+    """Merges each anonymous namespace opened again past comments and blank lines: the comments go inside."""
+    refused = set()
+    while True:
+        text, lines = blank_text(raw), raw.split("\n")
+        pairs = [p for p in braces(text) if p[4]]
+        for (_, close, level, _, _), (start, _, next_level, _, _) in zip(pairs, pairs[1:]):
+            keyword = text.rfind("namespace", 0, start)
+            close_line, open_line, brace_line = (line_of(text, at) - 1 for at in (close, keyword, start))
+            between = lines[close_line + 1:open_line]
+            if level != next_level or close in refused or any(line.strip() and not line.lstrip().startswith("//")
+                                                              for line in between):
+                continue
+            one_line = open_line == brace_line and re.fullmatch(r"namespace\s*\{", lines[open_line].strip())
+            two_lines = (brace_line == open_line + 1 and lines[open_line].strip() == "namespace"
+                         and lines[brace_line].strip() == "{")
+            if not CLOSE_LINE.fullmatch(lines[close_line].strip()) or not (one_line or two_lines):
+                refused.add(close)
+                continue
+            before = lines[close_line - 1] if close_line else ""
+            kept = [line for i, line in enumerate(between)
+                    if line.strip() or (between[i - 1].strip() if i else before.strip())]  # no double blank
+            raw = "\n".join(lines[:close_line] + kept + lines[brace_line + 1:])
+            break
+        else:
+            return raw
+
+
+def fix_layout(path):
+    """The file with the layout rule's fixes; the same text when there is nothing it can fix."""
+    return fix_anonymous((ROOT / path).read_text())
+
+
+def fix_main(files):
+    """--fix: rewrites the files (every .cpp of ours by default), then prints what is left."""
+    files = files or [name for name in subprocess.run(["git", "ls-files", "Code/*.cpp"], cwd=ROOT, capture_output=True,
+                                                      text=True).stdout.split() if not NOT_OURS.search(name)]
+    changed = 0
+    for path in files:
+        fixed = fix_layout(path)
+        if fixed != (ROOT / path).read_text():
+            (ROOT / path).write_text(fixed)
+            changed += 1
+    left = [hit for path in files for hit in layout(path)]
+    for hit in left:
+        print(hit)
+    print(f"lint --fix: {changed} of {len(files)} files rewritten, {len(left)} layout problems left (not fixed safely)")
+    return 1 if left else 0
 
 
 def nolint_count():
@@ -164,9 +330,10 @@ class Inputs:
     the #if around it: a superset is safe), and the lint's own rules."""
 
     def __init__(self, database):
-        self.commands = {}  # a file built twice (two targets) is checked under both commands' inputs
+        self.commands = {}
         for entry in database:
-            self.commands.setdefault(relative(Path(entry["directory"]) / entry["file"]), []).extend(entry["arguments"])
+            file = relative(Path(entry["directory"]) / entry["file"])
+            self.commands.setdefault(file, []).append(entry["arguments"])
         self.texts, self.found = {}, {}
         rules = sorted((ROOT / "Code").rglob(".clang-tidy")) + [RULES, Path(__file__)]
         tools = str((LLVM / "clang-tidy").stat().st_mtime_ns).encode()  # a new LLVM checks more
@@ -207,8 +374,13 @@ class Inputs:
         return self.found[key]
 
     def reads(self, file):
-        """The file and every header of ours it includes, through other headers too."""
-        arguments = self.commands.get(file, [])
+        """Two targets can resolve the same include to different headers."""
+        paths = set()
+        for arguments in self.commands.get(file, [[]]):
+            paths.update(self.command_reads(file, arguments))
+        return paths
+
+    def command_reads(self, file, arguments):
         directories = self.directories(arguments)
         seen, pending = set(), [ROOT / file] + [found for name in self.forced(arguments)
                                                 if (found := self.resolve(name, ROOT, directories))]
@@ -223,14 +395,16 @@ class Inputs:
         return seen
 
     def key(self, file):
-        digest = hashlib.sha256(self.rules + json.dumps(self.commands.get(file, [])).encode())
+        # Xmake can list the targets in any order. Keep the arguments inside each command in order.
+        commands = sorted(self.commands.get(file, []))
+        digest = hashlib.sha256(self.rules + json.dumps(commands).encode())
         for path in sorted(self.reads(file)):
             digest.update(str(path).encode() + self.text(path))
         return digest.hexdigest()
 
 
 def lint(file):
-    return tidy(file) + query(file)
+    return layout(file) + tidy(file) + query(file)
 
 
 def run(files, inputs):
@@ -250,12 +424,19 @@ def run(files, inputs):
 
 
 def main(arguments):
-    if not write_database():
-        print("lint: scripts/compile_commands.sh failed: configure both builds first")
+    if arguments[:1] == ["--fix"]:
+        return fix_main([relative(Path(name).resolve()) for name in arguments[1:]])
+    plugin = arguments == ["--rewrite-plugin"]
+    rewrite = plugin or arguments == ["--rewrite"]
+    if not write_database(rewrite, plugin):
+        print("lint: failed to generate compilation database, check build configuration")
         return 1
     known = sorted(name for name in database_files() if not NOT_OURS.search(name))
     inputs = Inputs(json.loads(DATABASE.read_text()))
-    if arguments == ["--all"]:
+    if rewrite and not known:
+        print("lint: no rewrite targets in compilation database")
+        return 1
+    if rewrite or arguments == ["--all"]:
         files = known
     elif arguments:
         files = [relative(Path(name).resolve()) for name in arguments]

@@ -4,17 +4,14 @@
 #include <Interface/ConsoleLog.h>
 #include <TESObjectREFR.h>
 
+#include <Hooks/Initializer.h>
+#include <Intercepts/Observers.h>
+#include <Intercepts/TestConsole.h>
+#include <RTTI.h>
+#include <ScopedSet.h>
 #include <deque>
 #include <map>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <RTTI.h>
-#include <VersionDb.h>
 #include <ranges>
-#include <Functions/Core.h>
-#include <Functions/Forms.h>
-#include <Functions/Interface.h>
-#include <ScopedSet.h>
 
 namespace TestHarness::ConsoleOutput
 {
@@ -32,15 +29,12 @@ struct Ticket
 std::deque<Ticket> s_waiting;
 std::map<uint64_t, std::vector<std::string>> s_ran;
 uint64_t s_next = 1;
-bool s_running = false;
+Hooks::ConsoleLine s_compile{};
+thread_local unsigned t_queueDepth{};
 thread_local Ticket* t_pCurrent = nullptr;
-Hooks::TrampolineOf<51110> RealVPrint;
-Hooks::TrampolineOf<442673> RealRunQueued;
-Hooks::TrampolineOf<441582> RealCompileAndRun;
 
-void HookVPrint(ConsoleLog* apThis, const char* apFormat, va_list aArguments)
+void Printed(ConsoleLog* apThis)
 {
-    RealVPrint(apThis, apFormat, aArguments);
     std::string line(apThis->lastMessage, strnlen(apThis->lastMessage, sizeof(apThis->lastMessage)));
     while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
         line.pop_back();
@@ -48,22 +42,31 @@ void HookVPrint(ConsoleLog* apThis, const char* apFormat, va_list aArguments)
         t_pCurrent->Output.push_back(std::move(line));
 }
 
-void HookRunQueued()
+void Queue(bool aEntering)
 {
-    s_running = true;
-    RealRunQueued();
-    s_running = false;
+    if (aEntering)
+        ++t_queueDepth;
+    else
+        --t_queueDepth;
 }
 
 // Each queued line runs here; the first waiting ticket with its text takes what it prints.
-void HookCompileAndRun(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apTarget)
+void RunLine(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apTarget,
+             Engine::SignatureOf<441582>* apReal)
 {
+    const auto run = [&](void* apSelected) {
+        if (s_compile)
+            s_compile(apThis, apCompiler, aCompilerName, apSelected, apReal);
+        else
+            apReal(apThis, apCompiler, aCompilerName, apSelected);
+    };
     const char* pText = apThis->text ? apThis->text : "";
-    const auto cTicket = s_running ? std::ranges::find_if(s_waiting, [pText](const Ticket& acTicket) { return _stricmp(acTicket.Line.c_str(), pText) == 0; })
-                                   : s_waiting.end();
+    const auto cTicket = t_queueDepth ? std::ranges::find_if(s_waiting, [pText](const Ticket& acTicket) {
+        return _stricmp(acTicket.Line.c_str(), pText) == 0;
+    }) : s_waiting.end();
     if (cTicket == s_waiting.end())
     {
-        RealCompileAndRun(apThis, apCompiler, aCompilerName, apTarget);
+        run(apTarget);
         return;
     }
     Ticket ticket = std::move(*cTicket);
@@ -76,7 +79,7 @@ void HookCompileAndRun(Script* apThis, void* apCompiler, uint32_t aCompilerName,
     else
     {
         const ScopedSet<Ticket*> cCurrent(t_pCurrent, &ticket);
-        RealCompileAndRun(apThis, apCompiler, aCompilerName, pTarget);
+        run(pTarget);
     }
     if (!ticket.Output.empty())
         spdlog::info("Console '{}' printed: {}", ticket.Line,
@@ -86,14 +89,16 @@ void HookCompileAndRun(Script* apThis, void* apCompiler, uint32_t aCompilerName,
         s_ran.erase(s_ran.begin());
 }
 
-Hooks::Initializer s_consoleOutputHooks(
-    []
-    {
-        HOOK_ID(51110, RealVPrint, HookVPrint); // ConsoleLog::VPrint
-        HOOK_ID(442673, RealRunQueued, HookRunQueued); // Console::RunQueuedCommands
-        HOOK_ID(441582, RealCompileAndRun, HookCompileAndRun); // Script::CompileAndRun_Impl
-    });
+// After Runtime::ConnectHooks, before hook commit. Selected targets must still
+// go through the production compiler callback, including its object tracking.
+Hooks::Initializer s_capture([] { s_compile = Hooks::SetConsoleLine(&RunLine); });
 } // namespace
+
+void Connect()
+{
+    static constexpr Hooks::ConsoleTrace trace{&Printed, &Queue};
+    Hooks::g_consoleObserver.store(&trace);
+}
 
 uint64_t Expect(const std::string& acLine, uint32_t aTargetFormId)
 {

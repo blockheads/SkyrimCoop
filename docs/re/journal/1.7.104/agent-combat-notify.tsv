@@ -1,0 +1,14 @@
+time	op	id	rva	item
+2026-12-08T06:46:10Z	read	44005	0x7f0330	{"name": "sub_1407F0330"}
+2026-12-08T06:46:14Z	name	44005	0x7f0330	{"addr": "0x1407F0330", "name": "HitData__InitializeImpactData"}
+2026-12-08T06:46:15Z	comment		0x7f0356	{"addr": "0x1407F0356", "comment": "aggressor (HitData+0x18) = none; only a body this game's player holds or threw (sub_26027, temporary mass) makes it gPlayerRefHandle: an impact's aggressor is never another player's copy"}
+2026-12-08T06:46:15Z	comment		0x7f0370	{"addr": "0x1407F0370", "comment": "target (HitData+0x1C) = the struck actor"}
+2026-12-08T06:46:18Z	read	26027	0x405c30	{"name": "bhkRigidBody::sub_26027"}
+2026-12-08T06:46:21Z	comment		0x405c4d	{"addr": "0x140405c4d", "comment": "the body carries the temporary-mass property 314159 (this game's player's grab or telekinesis, popped by PopTemporaryMass)"}
+2026-12-08T06:46:23Z	read		0x7e62ef	{"name": "Explosion__ApplyToTargets"}
+2026-12-08T06:47:52Z	read	38627	0x6cd2f0	{"name": "DealDamage"}
+2026-12-08T07:02:03Z	comment		0x66a35d	{"addr": "0x14066a35d", "comment": "a queued ProcessHit (ProcessHit_QueueTask 1407EF890 copied the HitData) runs here on the main thread through 38586's own entry: a hook on 38586 sees it again, aggressor and flags included"}
+2026-12-08T07:02:03Z	read	38586	0x6ca640	{"name": "TESObjectREFR::sub_38586"}
+2026-12-08T07:02:05Z	name	38586	0x6ca640	{"addr": "0x1406ca640", "name": "TESObjectREFR__ProcessHit"}
+2026-12-08T07:14:37Z	comment		0x6ca6b8	{"addr": "0x1406ca6b8", "comment": "early out (a reference of this form type, or no process): nothing of the hit happens; callers ignore the return. SkyrimCoop's HookProcessHit returns 0 the same way for another player's copy's hit on this game's actor (HitRules::OwnerAsked)"}
+2026-12-08T07:14:38Z	type	37335	0x6797c0	{"addr": "0x1406797C0", "kind": "function", "signature": "char __fastcall Actor__DoDamage(__int64 a_this, float a_damage, __int64 a_hitter, char a_dontAdjustDifficulty)"}

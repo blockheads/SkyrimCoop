@@ -12,7 +12,6 @@ struct NavMeshArray;
 
 struct TESObjectCELL : TESForm
 {
-    std::vector<TESObjectREFR*> GetRefsByFormTypes(const std::vector<FormType>& aFormTypes) const noexcept;
     // Every reference in the cell, taken under its lock (as the engine's own walks do, e.g. OnCellLoad's 53964).
     [[nodiscard]] std::vector<TESObjectREFR*> GetReferences() noexcept;
 
@@ -26,8 +25,11 @@ struct TESObjectCELL : TESForm
     void SetOwner(TESForm* apOwner) noexcept;
     // TESObjectCELL::GetbhkWorld (18995): its physics world.
     [[nodiscard]] void* GetbhkWorld() noexcept;
-    // The flags a save keeps (FormChangeRows::cCellSavedFlags), and setting them as the engine's setters do (19014,
-    // 19015, 19017: each records the cell's flags change).
+    // What TESObjectCELL::SaveGame keeps of its flags: public (0x20, 19014), its owner's door unlocked (0x40, 19015)
+    // and warn to leave (0x200, 19017).
+    static constexpr uint16_t kSavedFlags = 0x260;
+    // The flags a save keeps (kSavedFlags), and setting them as the engine's setters do (19014, 19015, 19017: each
+    // records the cell's flags change).
     [[nodiscard]] uint16_t GetSavedFlags() const noexcept;
     void SetSavedFlags(uint16_t aFlags) noexcept;
     // 18909: apActor trespasses here (an owner, not public, apActor no owner; the player only while flagged).

@@ -1,18 +1,17 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 
-// The test harness that scripts/coop_test.py drives: a loopback command socket, control files, the
-// status it polls, and the harness's own engine calls. Built only with the test_harness xmake option
-// (COOP_TEST_HARNESS), never into a player's build. These three are the only calls production code
-// makes into it, each behind `#if COOP_TEST_HARNESS`.
+// The plugin configures the harness at load and selects its frame driver at compile time.
+// Shared native hooks can also publish observations through harness-owned callback slots.
 namespace TestHarness
 {
-// As the plugin loads: where the control files live, and SKSE's AddUITask (SKSETaskInterface; may be
-// null) for console commands run where typed ones run.
-void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITask)(void*));
+// The SKSE query is borrowed during setup to find its UI task queue.
+void Configure(const std::filesystem::path& acPluginDirectory, void* (*apQueryInterface)(uint32_t));
 // Every frame from boot, on the game's main loop, before the client's update.
 void Poll();
-// The plugin unloads (a hot reload).
+// Keep serving commands until preparation returns null. Shutdown follows in that same frame.
+[[nodiscard]] const char* PrepareUnload();
 void Shutdown();
 } // namespace TestHarness

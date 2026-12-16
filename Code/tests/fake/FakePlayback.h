@@ -1,0 +1,168 @@
+#pragma once
+#include <animation/AnimationPort.h>
+#include <animation/GraphExchange.h>
+#include <animation/PoseExchange.h>
+#include <core/PlacementPort.h>
+#include <deque>
+#include <fake/FakeCopies.h>
+#include <functional>
+#include <map>
+#include <movement/MovementPort.h>
+
+namespace Coop::Tests
+{
+struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
+{
+    explicit FakePlayback(FakeCopies& aCopies) : copies(aCopies)
+    {
+    }
+    FakeCopies& copies;
+    std::optional<Location> player;
+    bool deferPlacement{};
+    bool unreachable{};
+    int placements{};
+    [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override
+    {
+        if (unreachable)
+            return PlacementPort::Result::Unavailable;
+        ++placements;
+        if (!deferPlacement)
+            player = aTarget;
+        return PlacementPort::Result::Issued;
+    }
+    [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override
+    {
+        return player;
+    }
+    std::map<uint32_t, Location> locations;
+    std::vector<ActorSource> sources;
+    [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override
+    {
+        if (!aSource.handle)
+            return player;
+        if (const auto it = locations.find(aSource.handle); it != locations.end())
+            return it->second;
+        return {};
+    }
+    std::map<SubjectId, ActorKey> local;
+    std::map<SubjectId, Location> positions;
+    std::map<SubjectId, Location> targets;
+    std::map<SubjectId, float> floor;
+    std::map<SubjectId, ActorKey> earlyClimbs;
+    std::vector<TravelStep> moves;
+    std::vector<ActorKey> falls;
+    bool waitingForRagdoll{};
+    std::map<SubjectId, Location> landings;
+    std::function<void(const ActorKey&)> onLanding;
+    uint32_t project{73};
+    std::optional<GraphPoint> captured;
+    std::map<SubjectId, GraphPoint> graphs;
+    std::vector<GraphPoint> restores;
+    std::map<SubjectId, std::vector<GraphProp>> props;
+    std::vector<GraphOperation> operations;
+    std::vector<std::pair<uint16_t, GraphVariables>> events;
+    std::vector<float> steps;
+    struct Skeleton
+    {
+        PoseTimeline poses;
+        PoseBone bone;
+        float elapsed{};
+        uint64_t playback{};
+        bool cleared{};
+        int writes{};
+        void Present()
+        {
+            const auto track = std::span(&bone, cleared ? 0 : 1);
+            if (poses.Show(playback, std::as_writable_bytes(track)))
+                ++writes;
+        }
+    };
+    std::map<SubjectId, Skeleton> skeletons;
+    std::vector<NodePick> picks;
+    // Optional behaviour-file model. Observe inputs at the engine boundary after delta expansion.
+    std::function<void(ActorLife, const GraphInput&)> onInput;
+    std::function<void()> beforeWrite;
+    std::function<void()> onQueue;
+    std::function<void()> onDrain;
+    bool synchronous{};
+    bool refuse{};
+    unsigned attempts{};
+    int drains{};
+    struct Reader
+    {
+        uint64_t set{};
+        std::atomic<bool> unlocked;
+        bool detached{};
+    };
+    struct Job
+    {
+        std::shared_ptr<Reader> reader;
+        void Complete(uint64_t aSet) const
+        {
+            reader->set = aSet;
+            reader->unlocked.store(true);
+        }
+    };
+    std::map<uint64_t, std::shared_ptr<Reader>> readers;
+    std::deque<Job> jobs;
+    std::vector<std::string> queued;
+    std::vector<std::string> bound;
+    std::vector<uint64_t> released;
+
+    [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
+    [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
+    void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
+    void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
+    [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
+    void RequestPoint(const ActorKey& aActor) override;
+    // Pre-recorded inputs also let delivery tests supply a gap or an obsolete native registration.
+    std::vector<GraphRecording> recordings;
+    void Emit(const ActorKey& aKey, GraphPoint aPoint)
+    {
+        recordings.push_back({aKey, std::move(aPoint)});
+    }
+    void Emit(const ActorKey& aKey, GraphRun aRun)
+    {
+        recordings.push_back({aKey, std::move(aRun)});
+    }
+    bool deferGraph{};
+    std::weak_ptr<GraphJob> scheduled;
+    std::unique_ptr<GraphRecorder> recorder;
+    std::vector<GraphRecording> Collect(WorldId, std::span<const ActorSource> aSources, uint64_t) override
+    {
+        sources.assign(aSources.begin(), aSources.end());
+        return recorder ? recorder->Drain() : std::exchange(recordings, {});
+    }
+    std::vector<ActorLife> resumed;
+    void ResumeNative(WorldId aWorld, ActorLife aBody) override
+    {
+        if (const auto key = Resolve(aBody.actor); key && key->world == aWorld && key->body == aBody)
+            resumed.push_back(aBody);
+    }
+    void PresentAt(const PlaybackActor& aActor, uint64_t aTick) override;
+    void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
+    [[nodiscard]] std::vector<GraphProp> Props(const ActorKey& aActor) const override;
+    void Unload(const ActorKey& aActor, uint32_t aForm) override;
+    void Hold(const ActorKey& aActor, GraphProp aProp) override;
+    bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
+    std::map<uint16_t, GraphEvent> eventNames;
+    std::map<SubjectId, uint8_t> knock;
+    std::vector<GraphEvent> bodyChanges;
+    void FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent) override;
+    [[nodiscard]] GraphEvent SendEvent(const ActorKey& aActor, uint16_t aEvent,
+                                       const GraphVariables& aVariables) override;
+    [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
+    [[nodiscard]] bool Generate(const ActorKey& aActor, uint64_t aTick) override;
+    [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
+    [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;
+    [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
+    void ReleaseClips(uint64_t aSet) override;
+    void StopAnimation() override;
+    [[nodiscard]] bool Reap();
+    [[nodiscard]] Job TakeJob();
+
+  private:
+    [[nodiscard]] std::optional<ActorKey> Resolve(SubjectId aId) const;
+    [[nodiscard]] bool Live(const ActorKey& aKey);
+};
+} // namespace Coop::Tests

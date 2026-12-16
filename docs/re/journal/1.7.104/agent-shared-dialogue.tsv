@@ -1,0 +1,5 @@
+time	op	id	rva	item
+2026-12-08T22:46:59Z	read		0xa017db	{"name": "papyrus::Actor::OpenInventory"}
+2026-12-08T22:46:59Z	read	56860	0xa67930	{"name": "sub_140A67930"}
+2026-12-08T22:47:34Z	comment		0xa017c7	{"addr": "0x140a017c7", "comment": "Actor.OpenInventory(abForceOpen): opens ContainerMenu mode 3 (follower trade) only when the actor's flags1 bit 26 (player teammate, +0xE8) is set or abForceOpen. A copy on a guest has no teammate bit, so this native run there unforced opens nothing."}
+2026-12-08T22:47:34Z	comment		0xa67983	{"addr": "0x140a67983", "comment": "Second mode-3 opener of ContainerMenu::OpenMenu (51140): only when the reference is within a distance setting of g_thePlayer, else a HUD message. Caller not identified (likely the favor command's trade)."}

@@ -15,10 +15,6 @@
 // Disable with the environment variable SKYRIMCOOP_LOCKORDER=0.
 namespace LockOrder
 {
-// Names a lock for reports (for example "actor 14 reference lock"); false when unknown.
-using TDescribeLock = bool (*)(const void* apLock, char* apBuffer, size_t aSize);
-void SetLockDescriber(TDescribeLock apDescribe) noexcept;
-
 // A successful nonblocking write: track it for later waits and its normal unlock, without a waiting edge.
 void AcquiredWithoutWaiting(const void* apLock, const void* apCaller) noexcept;
 
@@ -38,21 +34,23 @@ struct FrameStretch
     ScopedSet<uint8_t> m_stretch; // put back after the destructor's body
 };
 
-// Every thread's held locks with the code that took each one (watchdog thread, read-only peeks).
-void LogHeldLocks() noexcept;
+inline constexpr uint32_t kMaxReports = 64;
 
 struct Stats
 {
-    bool Enabled;
+    bool Enabled; // tracking hooks installed and stack capture connected
     uint32_t Edges;
-    uint32_t Reports;
+    uint32_t Reports; // distinct patterns, including pending and past the text limit
     uint32_t TooDeep;   // acquisitions nested deeper than tracked (no order checks for them)
     uint32_t TableFull;   // lock pairs not recorded because the edge table is full
     uint32_t TableResets; // times the edge table filled up and started over
     bool StretchesOverlapped; // main loop tasks and our update ran at once: nothing is kept apart
     uint32_t Unmeasured;      // IgnoreFrames calls not listed: their frames read as ours
+    bool DisabledByRequest;   // SKYRIMCOOP_LOCKORDER=0
+    uint64_t TrackedDepth;    // Sum of sampled thread depths, including pending acquisitions.
 };
-Stats GetStats() noexcept;
+// Early status reads return disabled until all delayed tracking hooks have been installed.
+[[nodiscard]] Stats GetStats() noexcept;
 // Each inversion pattern seen: its asks, how many found the lock held by another thread, how many from the reverse
 // order (live). One line each.
 std::vector<std::string> GetOverlaps() noexcept;

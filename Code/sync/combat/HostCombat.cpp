@@ -1,51 +1,86 @@
-#include <combat/HostCombat.h>
-
-#include <characters/HostCharacters.h>
-#include <combat/HostCombatGame.h>
-#include <core/HostPlayers.h>
-#include <core/HostRouter.h>
-#include <Structs/CombatMessages.h>
-
+#include <Messages/FightMessages.h>
 #include <algorithm>
-#include <array>
-#include <cmath>
+#include <combat/HostCombat.h>
+#include <combat/rules/Groups.h>
+#include <combat/rules/Hits.h>
+#include <core/Lookup.h>
+#include <utility>
 
-HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCombatGame& acGame) noexcept
-    : m_router(aRouter)
-    , m_players(acPlayers)
-    , m_characters(acCharacters)
-    , m_game(acGame)
+namespace Coop
 {
-    aRouter.On(*this, &HostCombat::OnMeleeStagger);
-    aRouter.On(*this, &HostCombat::OnTrapContact);
-    aRouter.On(*this, &HostCombat::OnTrapHit);
-}
-
-void HostCombat::OnMeleeStagger(const MeleeStaggerRequest& acRequest, ConnectionId_t aSender) const noexcept
+void HostCombat::Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim,
+                     ActionId aRide, ActionId aOtherRide)
 {
-    if (m_characters.OwnerOf(acRequest.HitterId) != aSender || !m_characters.IsPlayerCharacter(acRequest.HitterId) ||
-        !std::isfinite(acRequest.Magnitude) || acRequest.Magnitude <= 0.f)
+    if (!aAttacker.player || aAttacker.owner != aSender || aAttacker.body != aHit.attacker)
         return;
-    NotifyMeleeStagger notify;
-    static_cast<Payloads::MeleeStagger&>(notify) = acRequest;
-    m_router.Deliver(notify, HostRouter::Delivery::ToOwner, acRequest.HitteeId, aSender);
+    auto& last = m_last[{aHit.attacker.actor, aHit.attacker.life}];
+    if (aHit.sequence <= last)
+        return;
+    // Even a refused strike is spent. It must not become valid after a dismount or pair release.
+    const auto previous = std::exchange(last, aHit.sequence);
+    if (AcceptStrike(aSender, aHit, previous, aAttacker, aVictim, aRide, aOtherRide))
+        m_out.SendTo(aVictim.owner, MessageFrom<NotifyStrike>(aHit));
 }
 
-void HostCombat::OnTrapContact(const TrapContactRequest& acRequest, ConnectionId_t aSender) const noexcept
+void HostCombat::Report(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor,
+                        std::span<const ActorFacts> aEnemies)
 {
-    const auto cFinite = [](const std::array<float, 3>& acVector) { return std::ranges::all_of(acVector, [](float a) { return std::isfinite(a); }); };
-    if (aSender == m_players.Host() || m_characters.OwnerOf(acRequest.TargetId) != aSender || acRequest.Type > Payloads::TrapContact::kHit || !cFinite(acRequest.Velocity) || !cFinite(acRequest.Position) || !m_game.TouchTrap)
+    if (!AcceptFight(aSender, aFight, aActor) || aFight.enemies.size() != aEnemies.size())
         return;
-    m_game.TouchTrap(acRequest);
+    Fight active{aFight.body, aFight.state, aFight.group};
+    for (size_t i = 0; i < aEnemies.size(); ++i)
+    {
+        const auto& foe = aEnemies[i];
+        if (foe.body != aFight.enemies[i] || !foe.alive || foe.body == aActor.body || (foe.player && aActor.player) ||
+            std::ranges::find(active.enemies, foe.body) != active.enemies.end())
+            continue;
+        active.enemies.push_back(foe.body);
+        if (aFight.target == foe.body)
+            active.target = foe.body;
+    }
+    const auto* old = Find(m_fights, active.body.actor);
+    if (old && *old == active)
+        return;
+    if (!active.state && !active.group)
+        m_fights.erase(active.body.actor);
+    else
+        m_fights[active.body.actor] = active;
+    m_out.Publish(MessageFrom<NotifyFight>(active));
 }
 
-void HostCombat::OnTrapHit(const TrapHitRequest& acRequest, ConnectionId_t aSender) const noexcept
+void HostCombat::Retire(ActorLife aBody)
 {
-    // Only the host's game runs the traps' scripts; a guest's actor (its player, its ridden horse) takes the hit there.
-    const ConnectionId_t cOwner = m_characters.OwnerOf(acRequest.TargetId);
-    if (aSender != m_players.Host() || !cOwner || cOwner == m_players.Host())
-        return;
-    NotifyTrapHit notify;
-    static_cast<Payloads::TrapHit&>(notify) = acRequest;
-    m_router.Deliver(notify, HostRouter::Delivery::ToOwner, acRequest.TargetId, aSender);
+    m_last.erase({aBody.actor, aBody.life});
+    Gone(aBody);
 }
+
+bool HostCombat::Fighting(ActorLife aPlayer) const
+{
+    for (const auto& [id, fight] : m_fights)
+        if (fight.state && (fight.body == aPlayer || std::ranges::find(fight.enemies, aPlayer) != fight.enemies.end()))
+            return true;
+    return false;
+}
+
+void HostCombat::Gone(ActorLife aBody)
+{
+    if (const auto* fight = Find(m_fights, aBody.actor); fight && fight->body == aBody)
+    {
+        m_fights.erase(aBody.actor);
+        m_out.Publish(MessageFrom<NotifyFight>(Fight{aBody}));
+    }
+    for (auto& [id, fight] : m_fights)
+        if (std::erase(fight.enemies, aBody))
+        {
+            if (fight.target == aBody)
+                fight.target = {};
+            m_out.Publish(MessageFrom<NotifyFight>(fight));
+        }
+}
+
+void HostCombat::WriteSnapshot(PlayerId aRecipient)
+{
+    for (const auto& [id, fight] : m_fights)
+        m_out.SendTo(aRecipient, MessageFrom<NotifyFight>(fight));
+}
+} // namespace Coop

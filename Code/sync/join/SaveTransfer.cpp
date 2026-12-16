@@ -131,14 +131,14 @@ std::shared_ptr<const Image> MakeImage(const SaveFiles& acFiles) noexcept
     return pImage;
 }
 
-std::string Encode(std::string_view acTarget, std::string_view acBase) noexcept
+std::string Encode(std::string_view acTarget, std::string_view acBase, Purpose aPurpose) noexcept
 {
     if (acTarget.empty() || acTarget.size() > kMaxSave || acBase.size() > kMaxSave)
         return {};
     ZSTD_CCtx* pContext = ZSTD_createCCtx();
     if (!pContext)
         return {};
-    ZSTD_CCtx_setParameter(pContext, ZSTD_c_compressionLevel, 9);
+    ZSTD_CCtx_setParameter(pContext, ZSTD_c_compressionLevel, aPurpose == Purpose::Background ? 3 : 9);
     if (!acBase.empty())
     {
         // The window spans the base and the target, so a match can reach anywhere in the base.

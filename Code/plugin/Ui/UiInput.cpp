@@ -1,237 +1,184 @@
-#include <core/PlayerDeathEvent.h>
-#include <core/World.h>
 #include <Ui/UiInput.h>
 
-#include <BSInput/InputEvent.h>
-#include <Interface/FxDelegateArgs.h>
-#include <Interface/IMenu.h>
-#include <Interface/UI.h>
+#include <ChatMessageTypes.h>
+#include <utility>
 
 namespace
 {
+constexpr uint32_t cEscape = 0x01;
+constexpr uint32_t cKey1 = 0x02;
+constexpr uint32_t cKey9 = 0x0A;
+constexpr uint32_t cBackspace = 0x0E;
+constexpr uint32_t cEnter = 0x1C;
 constexpr uint32_t cLeftShift = 0x2A;
 constexpr uint32_t cRightShift = 0x36;
+constexpr uint32_t cNumpadEnter = 0x9C;
+constexpr uint32_t cUp = 0xC8;
 constexpr uint32_t cLeftArrow = 0xCB;
 constexpr uint32_t cRightArrow = 0xCD;
-
+constexpr uint32_t cDown = 0xD0;
 constexpr uint32_t cLeftButton = 0;
 constexpr uint32_t cRightButton = 1;
 
-bool s_available = false;
-bool s_spectating = false;
-bool s_open = false;
-bool s_shift = false;
-std::vector<UiInput::Key> s_keys;
-bool s_buttons = false;
-bool s_picker = false;
-std::vector<uint32_t> s_picks;
-int s_moves = 0;
-bool s_enter = false;
-// DirectInput's 1 to 9 keys, Up and Down.
-constexpr uint32_t cKey1 = 0x02;
-constexpr uint32_t cKey9 = 0x0A;
-constexpr uint32_t cUp = 0xC8;
-constexpr uint32_t cDown = 0xD0;
-std::vector<bool> s_clicks;
-bool s_escape = false;
-// Gameplay: nothing up but the HUD (no menu, console, dialogue or loading screen takes the keys).
-bool OnlyHudOpen() noexcept
+bool IsEnter(uint32_t aCode) noexcept
 {
-    UI* pUI = UI::Get();
-    if (!pUI)
-        return false;
-    for (IMenu* pMenu : pUI->menuStack)
-    {
-        const BSFixedString* pName = pUI->LookupMenuNameByInstance(pMenu);
-        if (!pName || !pName->Is("HUD Menu"))
-            return false;
-    }
-    return true;
+    return aCode == cEnter || aCode == cNumpadEnter;
+}
+
+int CycleDirection(const Ui::Button& acButton) noexcept
+{
+    const bool cMouse = acButton.device == Ui::Button::Device::Mouse;
+    if (acButton.code == (cMouse ? cLeftButton : cRightArrow))
+        return 1;
+    if (acButton.code == (cMouse ? cRightButton : cLeftArrow))
+        return -1;
+    return 0;
+}
+
+// Removes the last character (a whole UTF-8 sequence).
+void PopCharacter(std::string& aText) noexcept
+{
+    while (!aText.empty() && (uint8_t(aText.back()) & 0xC0) == 0x80)
+        aText.pop_back();
+    if (!aText.empty())
+        aText.pop_back();
 }
 } // namespace
 
-namespace UiInput
+void UiInput::CloseChat() noexcept
 {
-bool IsHudVisible() noexcept
-{
-    return GetHudVisibility().AllowsParty();
+    m_pending.open = false;
+    m_pending.draft.clear();
 }
 
-Ui::HudVisibility GetHudVisibility() noexcept
+bool UiInput::TakePanel(const Ui::Button& acButton) noexcept
 {
-    Ui::HudVisibility state;
-    UI* pUI = UI::Get();
-    if (!pUI)
-        return state;
-    state.MenuSystemVisible = pUI->menuSystemVisible;
-    state.HudMenuOpen = pUI->GetMenuOpen("HUD Menu");
-    IMenu* pHud = state.HudMenuOpen ? pUI->FindMenuByName("HUD Menu") : nullptr;
-    state.MovieReady = pHud && pHud->uiMovie;
-    for (const IMenu* pMenu : pUI->menuStack)
-        if (pMenu && pMenu != pHud &&
-            (pMenu->uiMenuFlags &
-             (IMenu::kPausesGame | IMenu::kUsesMenuContext | IMenu::kModal | IMenu::kApplicationMenu)))
-            state.BlockingMenu = true;
-
-    if (!state.MovieReady)
-        return state;
-
-    // HUDMenu.ShowElements sets Health._visible from the native HUD mode. The health meter's
-    // own damage/regen animation is inside this clip, so full player health does not hide our
-    // party notifications. Read primitive booleans only; no managed Scaleform values are retained.
-    const auto read = [&](const char* pPath) -> std::optional<bool> {
-        GFxValue value{};
-        if (pHud->uiMovie->GetVariable(&value, pPath) && (value.type & GFxValue::kTypeMask) == GFxValue::kBoolean)
-            return value.value.boolean;
-        return std::nullopt;
-    };
-    state.RootVisible = read("_root._visible");
-    state.HudClipVisible = read("_root.HUDMovieBaseInstance._visible");
-    state.HealthClipVisible = read("_root.HUDMovieBaseInstance.Health._visible");
-    // A replacement HUD without these clips still follows the engine's global/menu visibility.
-    return state;
-}
-
-bool Take(const InputEvent* apChain) noexcept
-{
-    bool enter = false;
-    bool buttons = false;
-    for (const InputEvent* pEvent = apChain; pEvent; pEvent = pEvent->pNext)
+    using enum Action::Kind;
+    const uint32_t cCode = acButton.code;
+    if (acButton.device == Ui::Button::Device::Mouse)
     {
-        if (pEvent->eventType != InputEvent::kButton)
-            continue;
-        const auto& cButton = *reinterpret_cast<const ButtonEvent*>(pEvent);
-        if (s_spectating && !s_open && !s_buttons && OnlyHudOpen())
+        if (cCode != cLeftButton)
+            return false;
+        if (acButton.press || acButton.release)
+            m_pending.actions.push_back({acButton.press ? MouseDown : MouseUp});
+        return true;
+    }
+
+    Action action{Back};
+    if (m_picker && (cCode == cUp || cCode == cDown))
+        action = {Move, cCode == cUp ? -1 : 1};
+    else if (m_picker && cCode >= cKey1 && cCode <= cKey9)
+        action = {Pick, static_cast<int>(cCode - cKey1)};
+    else if (m_picker && IsEnter(cCode))
+        action = {Enter};
+    else if (cCode != cEscape)
+        return false;
+
+    if (acButton.press)
+        m_pending.actions.push_back(action);
+    return true;
+}
+
+bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acLatest,
+                   std::vector<Ui::Intent>& aIntents, Translate aTranslate) noexcept
+{
+    std::scoped_lock lock(m_lock);
+    // A menu can take over between frames. New controls start taking input once drawn.
+    const bool cCurrent = m_revision == acLatest.revision;
+    const bool cGameplay = cCurrent && acLatest.onlyHudOpen && !m_buttons && !acLatest.join.Buttons();
+    const bool cChat = cGameplay && acLatest.content.connected && m_chatAvailable;
+    if (!cChat)
+        CloseChat();
+
+    bool closed = false;
+    bool taken = m_pending.open; // Includes chains with no button events.
+    for (const auto& cButton : aButtons)
+    {
+        const bool cKeyboard = cButton.device == Ui::Button::Device::Keyboard;
+        const uint32_t cCode = cButton.code;
+        if (cKeyboard && cCode == cLeftShift)
+            m_leftShift = !cButton.release;
+        if (cKeyboard && cCode == cRightShift)
+            m_rightShift = !cButton.release;
+
+        if (closed)
+            continue; // Only track modifiers for the rest of the chain that closed chat.
+        if (cCurrent && acLatest.join.cancelWait && !m_pending.open && cKeyboard && cCode == cEscape)
         {
-            // A downed player's spectator cycle: a left click or the right arrow the next standing player, the others back.
-            int direction = 0;
-            if (pEvent->device == InputEvent::kMouse && (cButton.idCode == cLeftButton || cButton.idCode == cRightButton))
-                direction = cButton.idCode == cLeftButton ? 1 : -1;
-            if (pEvent->device == InputEvent::kKeyboard && (cButton.idCode == cLeftArrow || cButton.idCode == cRightArrow))
-                direction = cButton.idCode == cRightArrow ? 1 : -1;
-            if (direction)
+            if (cButton.press)
+                aIntents.emplace_back(Ui::Back{m_revision});
+            taken = true;
+            continue;
+        }
+        if (cCurrent && m_buttons && acLatest.join.Buttons() && TakePanel(cButton))
+        {
+            taken = true;
+            continue;
+        }
+        if (cGameplay && !m_pending.open && m_spectating && acLatest.content.spectating)
+        {
+            if (const int cDirection = CycleDirection(cButton))
             {
-                if (cButton.IsPress())
-                    World::Post(SpectateCycleEvent{direction});
-                buttons = true;
+                if (cButton.press)
+                    aIntents.emplace_back(Ui::CycleSpectator{cDirection});
+                taken = true;
                 continue;
             }
         }
-        if (s_buttons && pEvent->device == InputEvent::kMouse && cButton.idCode == cLeftButton)
-        {
-            if (cButton.IsPress() || cButton.IsRelease())
-                s_clicks.push_back(cButton.IsPress());
-            buttons = true;
+        if (!cChat || !cKeyboard || !cButton.press)
             continue;
-        }
-        if (pEvent->device != InputEvent::kKeyboard)
-            continue;
-        if (s_buttons && !s_open && cButton.idCode == cEscape)
+        if (!m_pending.open)
         {
-            s_escape |= cButton.IsPress();
-            buttons = true;
-            continue;
-        }
-        if (s_picker && !s_open &&
-            ((cButton.idCode >= cKey1 && cButton.idCode <= cKey9) || cButton.idCode == UiInput::cEnter ||
-             cButton.idCode == UiInput::cNumpadEnter || cButton.idCode == cUp || cButton.idCode == cDown))
-        {
-            if (cButton.IsPress())
+            if (IsEnter(cCode))
             {
-                if (cButton.idCode == cUp || cButton.idCode == cDown)
-                    s_moves += cButton.idCode == cUp ? -1 : 1;
-                else if (cButton.idCode == UiInput::cEnter || cButton.idCode == UiInput::cNumpadEnter)
-                    s_enter = true;
-                else
-                    s_picks.push_back(cButton.idCode - cKey1);
+                m_pending.open = true;
+                taken = true;
             }
-            buttons = true;
             continue;
         }
-        if (cButton.idCode == cLeftShift || cButton.idCode == cRightShift)
-            s_shift = !cButton.IsRelease();
-        if (!cButton.IsPress())
-            continue;
-        if (s_open)
-            s_keys.push_back({cButton.idCode, s_shift});
-        else if (cButton.idCode == cEnter || cButton.idCode == cNumpadEnter)
-            enter = true;
-    }
 
-    // A menu taking over (a dialogue, a loading screen) closes the chat and gets its input.
-    const bool cGameplay = OnlyHudOpen();
-    if (s_open && (!s_available || !cGameplay))
+        if (IsEnter(cCode) || cCode == cEscape)
+        {
+            if (IsEnter(cCode) && !m_pending.draft.empty())
+                aIntents.emplace_back(Ui::SubmitChat{std::move(m_pending.draft)});
+            CloseChat();
+            closed = true;
+        }
+        else if (cCode == cBackspace)
+            PopCharacter(m_pending.draft);
+        else
+        {
+            const auto cText = aTranslate(cCode, m_leftShift || m_rightShift);
+            if (m_pending.draft.size() + cText.size() <= kChatMaxLength)
+                m_pending.draft += cText;
+        }
+    }
+    // Do not drive the old world or its main menu through a waiting guest's chat screen.
+    return taken || acLatest.content.death.waiting;
+}
+
+UiInput::Frame UiInput::Read(const Ui::Snapshot& acShown, bool aChatLoaded, bool aJoinLoaded) noexcept
+{
+    std::scoped_lock lock(m_lock);
+    const bool cPicker = aJoinLoaded && acShown.join.Picker();
+    const bool cButtons = aJoinLoaded && acShown.join.Buttons();
+    if (m_revision != acShown.revision || m_buttons != cButtons || m_picker != cPicker)
+        m_pending.actions.clear();
+
+    m_chatAvailable = aChatLoaded && acShown.content.connected && acShown.onlyHudOpen && !cButtons;
+    if (!m_chatAvailable || m_revision != acShown.revision)
         CloseChat();
-    if (!s_open && enter && s_available && cGameplay)
-        s_open = true;
-    return s_open || buttons;
+    m_revision = acShown.revision;
+    m_buttons = cButtons;
+    m_picker = cPicker;
+    m_spectating = acShown.content.spectating && acShown.onlyHudOpen;
+    return {m_pending.open, m_pending.draft, std::exchange(m_pending.actions, {})};
 }
 
-void SetButtonsShown(bool aShown, bool aPicker) noexcept
+void UiInput::Reset() noexcept
 {
-    s_buttons = aShown;
-    s_picker = aShown && aPicker;
-    if (!aShown)
-    {
-        s_clicks.clear();
-        s_escape = false;
-    }
-    if (!s_picker)
-    {
-        s_picks.clear();
-        s_moves = 0;
-        s_enter = false;
-    }
+    std::scoped_lock lock(m_lock);
+    m_pending = {};
+    m_chatAvailable = m_buttons = m_picker = m_spectating = false;
+    m_leftShift = m_rightShift = false;
 }
-
-int TakeMoves() noexcept
-{
-    return std::exchange(s_moves, 0);
-}
-
-bool TakeEnter() noexcept
-{
-    return std::exchange(s_enter, false);
-}
-
-std::vector<uint32_t> TakePicks() noexcept
-{
-    return std::exchange(s_picks, {});
-}
-
-std::vector<bool> TakeClicks() noexcept
-{
-    return std::exchange(s_clicks, {});
-}
-
-bool TakeEscape() noexcept
-{
-    return std::exchange(s_escape, false);
-}
-
-void SetSpectatorAvailable(bool aAvailable) noexcept
-{
-    s_spectating = aAvailable;
-}
-
-void SetChatAvailable(bool aAvailable) noexcept
-{
-    s_available = aAvailable;
-}
-
-bool IsChatOpen() noexcept
-{
-    return s_open;
-}
-
-void CloseChat() noexcept
-{
-    s_open = false;
-    s_keys.clear();
-}
-
-std::vector<Key> TakeKeys() noexcept
-{
-    return std::exchange(s_keys, {});
-}
-} // namespace UiInput

@@ -1,7 +1,7 @@
 # Papyrus: guests' characters are the player (host)
 
 Engine side of `docs/design/party-model.md`, "A guest's actions on the host", rules 1 and 2
-(`Code/engine/Papyrus/GuestScripts.cpp`). Found in the 2026-10-19 spikes (`docs/research/player-events.md`).
+(`Code/hooks/Papyrus/GuestScripts.cpp`). Found in the 2026-10-19 spikes (`docs/research/player-events.md`).
 
 ## Rule 1: comparisons
 
@@ -321,7 +321,7 @@ Unpatched vanilla scripts, the client acting on its own game; checked on the hos
 | `statue-fires-at-client` | Soljund's Sinkhole boss trigger (`dunSoljundsBossSCRIPT`): `RegisterForSingleUpdate`, every seventh `OnUpdate` the statue casts Firebolt at `game.getPlayer()` | 1, and 2 through `RegisterForSingleUpdate` | the host's own hit events (harness `engine_events`, `hit`): the statue's Firebolt (`0x12FD0`) hits the client's character and never the host's player, who stands 3,500 units away |
 | `dialogue-options-are-the-hosts` | Brenuin's coin (`TIF__00060022`: `Game.GetPlayer().RemoveItem(Gold, 1)`, the blessing cast on `Game.GetPlayer()`) | 2 through a picked line | the client's coin goes, the host's gold stays |
 | `dialogue-pick-says-the-hosts-line` (now `party-rents-room-guest`) | Hulda's room (`RentRoomScript.RentRoom`: `Game.GetPlayer().RemoveItem`) | 2 through a picked line | the host's gold stays; the client, judged by the host's list, has none to give |
-| `dialogue-picker-gets-speech-experience` | Ungrien's persuade (`TIF__00036A32`: `FavorDialogueScript.Persuade`: `GetAv("Speechcraft")`, `AdvanceSkill`, `IncrementStat`, `QueryStat`, `AddAchievement`) | 2, natives on the player, one returning a value | the client's character on the host carries the client's Speech; the client's Speech gains it, the host's not; `QueryStat` answers with the client's stats, so the achievement runs on the client's game; the host's own persuade stays the host's |
+| `dialogue-picker-gets-speech-experience` | [Current stat routing](rewrite-scripts.md#the-pickers-statistics) for Ungrien's persuade (`TIF__00036A32`: `FavorDialogueScript.Persuade`: `GetAv("Speechcraft")`, `AdvanceSkill`, `IncrementStat`, `QueryStat`, `AddAchievement`) | 2, natives on the player, one returning a value | the client's character on the host carries the client's Speech; the client's Speech gains it, the host's not; `QueryStat` answers with the client's stats, so the achievement runs on the client's game; the host's own persuade stays the host's |
 | `relief-takes-client-relics` | Volunruud's relief door (`dunVolunruudDoorSCRIPT`: `player = game.getPlayer()` at `onLoad`, then `player.getItemCount(relic)`, `player.RemoveItem(relic)`) | 2, a player in the frame | the client's axe goes into the relief on both games though the host's player has none; the host's box says the sword is missing (stage 10 stays: stages only go forward) |
 | `dialogue-picker-trains` | Amren's training (`Game.ShowTrainingMenu(akSpeaker)`) | 2, natives on the player | the training menu opens on the client's game over its dialogue menu (as on the host's), never on the host's |
 | `client-beast-form-stays-client` | Beast Form (`WerewolfChangeEffectScript`: `Target == Game.GetPlayer()` starts `PlayerWerewolfQuest`, whose `SetRace` changes `Game.GetPlayer()`), upstream's reason for dropping rule 1 | none: the effect is the guest's | the guest changes and changes back, the host shows its copy do the same (respawned for each race), the host's player keeps its race and the host's `PlayerWerewolfQuest` never runs |
@@ -406,7 +406,7 @@ Shout key (a power fires on release) → spell_cast 92C48 Beast Form
   once no stack runs that script (harness `script_stacks`).
 - The guest respawns its copies on each race (`CharacterService::OnPlayerLooksChange`, on every
   `TESSwitchRaceCompleteEvent` of the player's: entering by `InitialShift`'s `SetRace`, leaving by `ShiftBack`'s). The respawn carries the owner's state now
-  (`RequestRespawn::HasState`: latest action, graph state, values, inventory): the host rebuilt the new copy
+  (`RespawnRequest::HasState`: latest action, graph state, values, inventory): the host rebuilt the new copy
   from the record of its last cell entry before (its magicka from before the harness's `setav`), and the
   host's copy, read for it, is already gone when the host asks (`CharacterService::RespawnCopy`).
 
@@ -483,3 +483,15 @@ tracks `1.7.104/` only):
   screen/control calls (`Call::kScreen`, `Call::kControls`) local on both host and guest unless a player's story stage
   takes over (`Within(..., true)`). Other GTS `OnInit` notifications (`FE874857` `DNAM=0`, `2052F914`, `3200CCD1`) were
   measured before and after the fix in GTS logs.
+
+## A dispatched call's arguments and its object (2026-12-11, IDA 1.7.104, read)
+
+- `DispatchStaticCall` (104802, VM vfunc 0x26) only queues the call with the arguments its `IFunctionArguments`
+  fills. When the queued call runs (`0x1414BA380`), 105148 (`coop_VM_CheckCallArguments`) compares each argument's
+  type word with its parameter's and fails the call on any difference (`0x1414CDE07`, "Type mismatch for argument").
+  An object's type word is its class info, compared by pointer: an Actor passed for an ObjectReference parameter
+  fails. Only a None argument to an object parameter is given the parameter's type; None to a non-object parameter
+  is logged and passes.
+- `DispatchMethodCall` by handle (104803, vfunc 0x28) asks `FindBoundObject` (104792, vfunc 0x1C) for an object
+  attached to that handle for the class; it makes none. With none, nothing is dispatched and it answers false
+  (`0x1414B403D`).

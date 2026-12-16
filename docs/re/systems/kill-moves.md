@@ -4,47 +4,58 @@ Reviewed and reproduced 2026-11-04 on 1.7.104. Scenarios `kill-move-runs-full-le
 `kill-move-drops-at-blow`, `kill-moves-by-weapon`; GameTests
 `[kill-move]`, UnitTests `[replay-state]`.
 
-## Claimed pairs (one-simulator.md piece 4b, 2026-11-20)
+## Busy pairs (2026-12-10; moved off holds onto Busy)
 
-One game runs a pair. A kill move a game's own actor starts on an actor it does not own is an action claim
-(`HostClaims`, `KillMoveService`; one-simulator.md, "Action claims"): its attacker locked, its NPC victim taken or its
-player victim locked; the pair plays on meanwhile.
+A kill move any game's own actor starts (whoever owns the victim) uses **Busy** (`HostLocks`, `LockService`,
+`KillMoveService`; `docs/design/sync-kinds.md`): the host sets both actors busy in `kKillMove` for every game, carrying
+the pair's `ActionEvent`, and nothing changes hands. The victim's own game starts its half directly from `Busy(kKillMove)`
+at its tick on the copy's playback clock; watching games read `Busy(kKillMove)` in `ActorStateService` as the sole
+source for `InKillMove` and killer; the attacker's game kills a copy victim at its own clip's blow ("The attacker
+kills", below).
 
 ```
-claimer's game                         host                          other games
+attacker's game                       host                          victim's game (an NPC's: the host's)
 its actor's pa_Kill... accepted
 (38949: StartPair 32803 began it)
-  ClaimRequest{kill move, attacker, --> one claim per actor: both free
-    tick, members}                     an NPC victim's owner = claimer
-                                       NotifyClaim ----------------> the host's game: its NPC is a copy
-claimer: the NPC is its own (TakeOwnership),                         every non-claimer game plays the pair itself:
-  the copy's scripted deferred kill kept                             an instance between its two copies (the NPC's
-its clip's KillActor (42838): only counted (37896),                  copy has no stream: below)
-  its pose held; graph ops sent                                      a player partner's game: plays its half
-  each member's give-back: the       --> NPC: the host's again          from the replay, as before
-  attacker's, the victim's{tick, killed} NotifyActorGiveBack ------> the host's game: once its own copy's clip sent
-                                                                     KillActor (or 1.5 s), TakeOwnership, the hold
-                                                                     ended, KillImpl with the claim's actor
-refused (NotifyClaimRefused, to every game): the claimer ends its pair (the yield below);
-  kHeld (either actor in another claim: crossed kill moves): its blow dropped
-  kCannotTake (the victim dead or kProcessMe clear): the same action again with no target (42350's second try)
-  every other game never plays that pair's replay
-a claimed pair's forwarded blow on the victim's game: held; dropped once the pair plays there, a plain hit if it ends first
+  LockRequest{kKillMove, attacker, --> neither actor busy/held,
+    victim, tick, actionId}            KillMoveRules (NPC CanPair)
+  the pair plays on meanwhile          NotifyLock{Set=true} -------> the attacker's copy starts pa_Kill...:
+  its action sent, with its target                                   32803 with this game's own actor, which
+                                                                     plays its half
+busy: its copy of the victim dies by
+  its own clip here (AllowKillMoveDeath)
+its clip's KillActor (42838): the
+  copy dies a frame later (37896)
+  ActorKillRequest{victim, killer} --> from its starter alone ------> NotifyActorKill: in its kill move, ended by
+  its ragdoll is this game's physics'  (HostValues / HostBodies)      its recorded killer (38614); else KillImpl
+  (BodyService::ClaimRagdoll)        <-- its death, as an owner's <--- its death sent (KillerId)
+its own actor out of its kill move:
+  LockEndRequest{kKillMove, attacker} -> NotifyLock{Set=false} -----> cleared on every game
+refused (NotifyLockRefused, to the asker alone): the attacker yields its pair;
+  kLocked (either actor already busy or in a hold: crossed kill moves): its blow dropped
+  kCannotPair (an NPC dead or kProcessMe clear): tries ActorPerformPlainly once (42350's second try)
+  kNotOwner (sender does not own Starter): no plain swing
+  other games never receive the refusal: they skip a pair start not marked Busy (remembering it once in case
+    NotifyLock arrives after the replay reaches that tick)
+a kill move's blow on the victim's copy (by its recorded killer): dropped at its source (hooks/Copy/Hits.cpp, CopyHits)
 ```
 
+- **Why nothing is taken (2026-12-08).** From 2026-11-20 an NPC victim was the holder's game's for the pair, so it
+  died on the attacker's screen at once. That only moved the wait for the death to the other games (the host's copy
+  held its pose 0.1 to 0.3 s for the guest's death), and the hand-back cost its own faults: the victim back mid-fall,
+  the host's later kill played over the holder's, a death lost in the race with the take-back, a corpse kept until it
+  rested. A player's character was never taken, and its path served both. The take stays for rides (`mounts.md`).
 - **Read in IDA (2026-11-20).**
   - `KillActorHandler` 42838 kills through `Actor::QueueKill` 37316 with the pair's other participant as killer
-    (null when its lookup finds none), after ending a non-scripted deferred kill only. Crediting the claim's own actor
-    always is our choice, from that: the done message carries only "killed", and the host names the killer.
+    (null when its lookup finds none), after ending a non-scripted deferred kill only.
   - The victim's `Character::EndKillMove` 38614 (`KillMoveEndHandler` 42871) also queues a kill, by its recorded
-    killer (+0x108), with no `KillActor` event. Under the lent NPC's hold either kill only counts: `DeferKill` 38617
-    raises `MiddleHigh +0x2F8` above 1 (`MiddleProcess::deferredKill`, 0 none, 1 held). So "killed" is that count
-    (`Actor::KillCounted`), and releasing a hold drops it (`Actor::HoldKill`): 40036 would queue it for
-    `g_thePlayer`, against the hand-back's word (an alive hand-back after the host's copy counted its own clip's kill).
+    killer (+0x108), with no `KillActor` event. Under a held kill either only counts: `DeferKill` 38617 raises
+    `MiddleHigh +0x2F8` above 1 (`MiddleProcess::deferredKill`, 0 none, 1 held), and 40036 queues the count for
+    `g_thePlayer` as the hold ends (`Actor::EndCopyKillHold`: kept for a hold, dropped for a take-back).
   - Every engine caller of `Actor::EndDeferredKill` 38618 passes scripted 0 (`Set3D`, `MoveToLow`, `MoveToMiddleLow`,
     `Revert`, 37947, 37972, 42838, `FlightLandEndHandler`, 42907, `Actor::SetGettingOnOffMount` 37462: a rider's non-scripted hold through a get-on); only Papyrus passes 1, and 40036
-    acts only on a matching flag. So a copy's scripted hold (`UpdateCopyAI`) outlives the copy: `TakeOwnership` now
-    ends it (`Actor::HoldKill`), and a lend for a pair keeps it on purpose. Inferred, not read: the hold goes with
+    acts only on a matching flag. So a copy's scripted hold (`UpdateCopyAI`) outlives the copy: `TakeOwnership`
+    ends it (`Actor::EndCopyKillHold`, its count dropped). Inferred, not read: the hold goes with
     the middle-high process data when that is dropped.
   - `KillImpl` 37896, after the deferred-kill test: `IsDead` (vfunc 0x99) returns at once.
   - 38949: `started = StartPair(32803) && the graph event sent`; our hook sends only accepted actions, so an accepted
@@ -55,79 +66,62 @@ a claimed pair's forwarded blow on the victim's game: held; dropped once the pai
     (`Func5` 41557); refused with a target, it clears the event names and the target (`BGSActionData_SetTarget` null)
     and performs it again in the same call: the tree then picks a plain swing. `coop_PickIdleForAction` (from 37147)
     makes one pick per perform, no retry. `Actor::PerformPlainly` is that second try.
-- **Why the kill rides the done message, not a forwarded hit** (the plan's first idea): a hit on a lent NPC is applied
-  on the claimer (`HitRules`: its own actor), and the host's game drops hits on a copy until it took the NPC back.
-- **A replay with a partner that is this game's player** waits for the host's answer (`ActionClaims`, by the action's
-  tick): claimed, it plays, and a player in its own kill move yields to it; refused, it is never played.
+- **The kill is the attacker's game's, not the forwarded hit:** a hit on a copy in its kill move by its recorded killer
+  is dropped at its source (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`), and the starter's word kills (`ActorValueService::OnActorKill`).
+- **Watching games** start a local-partner kill move directly from `Busy(kKillMove)` (which carries the `ActionEvent`)
+  at its tick on the copy's playback clock, yielding a losing local pair if crossed. A refused kill move never sets
+  `Busy`, so watching games have nothing to skip or remember; the queued action applies state flags only.
+  `ActorStateService` reads `Busy(kKillMove)` as the one source for a watching copy's `InKillMove` flag and killer.
 - **Learned on the duo (2026-11-20), each now a GameTests flow that failed first:**
-  - *The lent NPC's copy has nothing to replay.* On the claimer the NPC was still a copy when 32803 played its half
-    (held off its stream, `HookSendEvent`), so its half never went out as an action; owned now and in an instance, it
-    gives no sync point (`GraphStreams::HoldPointsWhile`). The host's copy showed nothing and its `KillActor` never
-    came (`client-kill-move`: "[host] wolf's graph sends KillActor" timed out). So a non-claimer game pairs the two
-    copies itself (`ReplayState::LentPartner`, `PairsHere`, `ReplayStep::PairHere`), as the host's game did with its
-    own NPC before.
-  - *Our hook refused that pair.* 32803 plays the partner's half through `Func5` (41557) -> 38949; `HookPerformAction`
-    refused every copy's own action but the local player's partner's half, and 32803 then fails (`v12`): "Copy refused
-    replayed action 'pa_KillMove1HMWolfA'". A copy's half of a pair replayed here is taken and never sent
-    (`ReplayState::CopyTakesAction`; inside `ForceAction`, 38953 is not hooked, so only that half reaches 38949).
   - *The plain swing bypassed our hook.* `ActorMediator::PerformAction` calls the trampoline: the swing was not sent and
     the yield's blow guard (`ClashUntil`) dropped its blow ("14's blow on FF00080D dropped"). `PerformPlainly` enters
-    38949 at its own address, as 42350's `Func5` does. Then (`frozen-wolf-kill-move`, 3 of 3): refused `kCannotPair`,
-    the yield, `attackStart` taken, its blow forwarded about 430 ms later, the wolf dead.
+    38949 at its own address, as 42350's `Func5` does. Then (`frozen-wolf-kill-move`, 5 of 5): refused `kCannotPair`,
+    the yield, `attackStart` taken, its blow forwarded, the wolf dead.
   - *A short winner's blow came first* (bugs.md's entry, now closed): the guest's refusal at 04.451, the host's
     `ShortD` hit applied at 04.812 as a plain death, the host's pair reaching the guest at 04.895 behind the yield's wait.
-    The claim reaches the victim's game ahead of the blow on the same ordered channel, so the blow is held
-    (`ActorValueService::RunHeldBlows`, `ActionClaims::Holds`): a kill move's blow is never applied on its victim
-    (`SkyrimBridge::DamageActorHealth` refuses it once the kill move holds it); applied only if the pair ended
-    without ever playing there. A claim that ended makes a late replay of it skip (`ActionClaims::End`).
-  - `StartDeferredKill` 40033 (read): one hold per actor, its scripted flag OR'd, so `EnterKillMove`'s non-scripted
-    start never clears the lent NPC's scripted hold: its clip's `KillActor` only counts.
-- The kill move is a generic action claim (2026-11-20): its NPC victim a taken member with its death kept for the
-  give-back (`ClaimMember::DeathOnGiveBack`), given back by `ClaimService::GiveBack` as a ridden horse is, killed or
-  alive. The kill move's own rule (`HostAuthority`): a taken victim can pair (`HostGame::CanPair`).
-- Not measured yet: what a host NPC shows when it becomes a copy mid-swing (the scenarios' wolves are restrained or
-  frozen). Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
+    The kill move's blow on the victim's copy is dropped at its source (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`):
+    a kill move's hit is never forwarded to its victim.
+- The kill move's judgement is `KillMoveRules::Judge` (registered on `HostLocks` by `HostCombat`): players always
+  allowed; an NPC must be able to pair (`HostGame::CanPair`).
+- Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
-## Hold first: what the engine allows (step 0, read 2026-12-07; nothing built)
+## The attacker kills, and owns the fall (2026-12-09; on Busy 2026-12-10)
 
-For a design where a pair starts only once its claim is held (no refusal after it began). Read in IDA, not played.
+A copy killed on the attacker's game while `Busy(kKillMove)` is dead on every game, and its ragdoll is that game's.
+The attacker's game decides the death and the victim's game obeys (`KillMoveService`); `HostLocks` only locks the two.
 
-```
-PlayerControls 42350 (a press, action 45)
-  target = Actor_PickSwingTarget 47272
-  try 1: Func5 41557 -> 38949 with the target      accepted -> coop_AfterPlayerAction 40574
-  refused, with a target:
-  try 2, same call: names and target cleared        accepted -> 40574 (a plain swing)
-  both refused: the stamina meter's flash at 0 stamina, nothing else
-```
+- **What it replaced.** The victim's copy held its pose at its clip's `KillActor` (`PoseHeldUntil`, 1.5 s) until its
+  owner's death arrived. Measured on the duo (`kill-move-on`): 22 frozen frames, 347 to 363 ms, on the attacker's
+  screen: the host's clip runs about 0.2 s behind the guest's, and its death takes about 0.15 s to come back.
+- **Why a copy could not die by its clip.** `UpdateCopyAI` holds a scripted deferred kill on every copy each update
+  (`StartDeferredKill` 38616), so 42838's and 38614's `QueueKill` 37316 only count (`DeferKill` 38617,
+  `MiddleHigh +0x2F8` above 1). 42838 ends a non-scripted hold only, so the copy's stays.
+- **Now.** While `Busy(kKillMove)` is set for the attacker, `KillMoveService` enables `AllowKillMoveDeath` on the
+  victim's copy, so `UpdateCopyAI` runs that counted kill instead of renewing the hold (`ReplayState::ClipKills`,
+  `DeathCalls::KillByClip`: the hold ended, `KillImpl` 37896 with the copy's killer). The copy dies the frame after
+  its clip's blow, as Skyrim's own victim does. A game that did not start the move still holds the pose.
+- **Its owner's game** dies by the starter's word (`ActorKillRequest`, which `HostValues::OnActorKill` passes on only
+  from `HostLocks::PartnerOf(victim, kKillMove)`), at once: in its kill move, `Character::EndKillMove` 38614 (its
+  recorded killer); out of it, `KillImpl` 37896 by the attacker, so a copy dead on the attacker's game never has
+  a living owner.
+- **The blow.** A hit on a copy in its kill move by its recorded killer is dropped at its source
+  (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`), never forwarded, kept or applied later.
+- **The fall.** The attacker's game takes the dead copy's ragdoll (`BodyService::ClaimRagdoll`, the path a dragged
+  corpse takes; `HostBodies::MayClaim` accepts `HostLocks::PartnerOf(victim, kKillMove)`), so every other game plays
+  the attacker's frames. The busy entry ends when the attacker leaves its clip (`LockEndRequest`); the host accepts
+  the starter's frames while busy and anyone's for a corpse after. The death's report (`ActorKillRequest`) and the
+  ragdoll's take are `KillMoveService::OnBlow`'s (on `CopyKilledByClipEvent` from `DeathCalls::KillByClip`).
+- **Measured after (one `pa_KillMoveI`):** no frozen frames; the guest's victim dead at 3196 ms, the host's at 3230 ms;
+  no ragdoll jumps on either game.
+- **Open.** The starter's rest of a taken ragdoll was not heard as a rest by the host (it called the authority silent
+  after 2 s and took the body back, already at its rest place). The host as starter takes no ragdoll (no keeper).
 
-- **A refused pair swings at once.** Try 2 is in the same call, so "refuse now, start the pair when the claim comes"
-  gives a plain swing first. And a kill move is picked only for a blow that would kill (`WouldAttackKill` 38559, the
-  predicted hit's `kFatal`, no random number): that plain swing kills the victim before any answer.
-- **A press can be swallowed.** With both tries refused 42350 writes nothing (`0x1407ae749`: only the stamina flash);
-  40574 (VATS attack bookkeeping, the last action at player `+0xB00`) runs only for an accepted try.
-- **The engine resolves and performs in two calls.** 38949 with flags (`+0x58`) bit 0 runs the selection (the idle
-  picked, both event names set), performs nothing and leaves flags 2; the action passed again skips the selection and
-  performs the pick. So "would this press be a pair, and on whom" can be asked before anything starts. Not read: which
-  engine callers use it, and whether the idle tree's `GetRandomPercent` makes a second resolve pick another kill move.
-- **Calling 42350 again** is the whole press: target pick, the tree, the fallback, 40574. Not read: its other
-  arguments' sources (`a3`), and what it needs of the controls' state when called outside an input event.
-- Not read: an NPC attacker's path to 38949 (combat AI, not 42350) and its own fallback.
+## A copy in a kill move before its pair (2026-12-05, `kill-moves-by-weapon`)
 
-## The taken victim before its pair on the host (2026-12-05, `kill-moves-by-weapon`)
-
-On the host both halves of a guest's claimed pair are copies: the victim is in its kill move by its new owner's
-record (`CopyEnterKillMove`) a few frames before the attacker's copy plays the pair, which waits behind its own
-earlier step (its swing's clips loading). In that gap the victim's copy staged its owner's actions: a plain one in the
-pair (`WeapEquip`, `moveStart`), or its own half, which the take sends (`CharacterService::TakeOwnership` appends the
-action its copy last played). `HeldByPair` keeps the action itself from playing, but the step loads its variables
-first, and an owner in its pair has `bIsSynced` on: the copy was synced with no instance (the trace's `bIsSynced=True`
-the frame before the action), and the attacker's `pa_KillMove...` was refused on it (`Copy ... refused replayed
-action`). The host never saw the blow and the guest's victim stood out the pose hold (1.5 s). Now a copy in a kill move before its pair takes its
-owner's plain actions unplayed (`ReplayState::HeldBeforePair`: before it asks for their clips, which would hold the queue
-its pair waits in), and its half is left to the attacker's pair (`ReplayState::HalfLeftToPair`: played alone, it refuses
-that pair). Both rules are active. Since 2026-12-06 no step loads variables (the descriptor tables are gone). Measured, not read: why the engine refuses a pair on a target whose
-`bIsSynced` is already on.
+Found while an NPC victim was taken (both halves copies on the host); the rule stays for any game where the victim is
+a copy. Plain actions are no longer replayed on copies (stream-only), and the victim's half is left to the attacker's
+pair (`CopyAnimation`'s `RunPair`: played alone, it refuses that pair). Measured, not read: why the engine refuses a
+pair on a target whose `bIsSynced` is already on.
 
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
 
@@ -141,7 +135,7 @@ loser's game: its player's own pair on the winner's copy
   the copy plays the victim half: AddRagdollToWorld 42873 (graphs' ragdolls reset, the 3D in the world, layer 8)
     its bones' blend strength 0 in that frame (measured; the writer inside 42873 not read)
     driveToPose 58291, the next frame: bodies not keyframed set dynamic (hkpRigidBody::setMotionType 60908, read)
-  the host refuses the loser's claim (kHeld): the yield (EndPairsOf) cuts the victim half short, nobody dies
+  the host refuses the loser's hold (kHeld): the yield (EndPairsOf) cuts the victim half short, nobody dies
   out of its kill move, the copy mirrors its owner's layer 0 (SetCopyPhysics -> Actor::SetBodiesLayer: was 36924 only)
     bodies out of the world, still dynamic: nothing moves them
   each node update: bhkBlendCollisionObject::UpdateBoneFromBody 78910, blend 0 -> each bone = its body (78382,
@@ -188,66 +182,40 @@ loser's game: its player's own pair on the winner's copy
   guest crash in a graph stream replay (bugs.md, "Seen once in the run of 2026-11-22"; nothing of this change on its
   stack).
 - **The race itself works.** Both orders (host first, guest first) ended with one winner and every copy at its owner's
-  place once the skeleton is set aside (`kill_move_exchange`, now with `first`): the host's claim wins a simultaneous
-  pair (its own claim is in-process), the loser yields and plays the winner's pair.
+  place once the skeleton is set aside (`kill_move_exchange`, now with `first`): the host's hold wins a simultaneous
+  pair (its own hold is in-process), the loser yields and plays the winner's pair.
 - **The sword of freezing.** A vanilla "of Freezing" enchantment slows its victim (the guest's `SpeedMult` 100 to 75
   after three hits) and does not paralyze; plain hits with it left the copy on its owner (13 units). Not involved: the
   frozen skeleton needs only the cut-short victim half.
 - The playtest's logs (2026-11-26 bug reports) hold no kill move line; the session it happened in was not among them.
 
-## A blow and its clip's end in one update (the frozen victim, 2026-11-22)
+## A victim's death and its killer (step 0 read 2026-12-08)
 
-A guest's kill move on a person left the victim standing in its clip's last pose for 1.5 s after the blow, on every
-game, before it dropped. A second swing in that time started another kill move on it (refused: `kCannotTake`).
-Scenario `kill-move-drops-at-blow`; GameTests `[kill-move]` "A kill move whose clip ends in the update of its blow...".
+- **An owned actor's death.** The owner's game sees it die (`ActorValueService::RunDeathStateUpdates`) and sends
+  `DeathStateChangeRequest` (dead, the death action's tick, reanimated, `KillerId`: the owner's +0x108 by session
+  id); the host relays it from the owner (`HostValues`). A copy's game keeps it (`OnDeathStateChange`), sets the killer
+  on the copy (`CopyFollowKiller`) and, once the copy replayed the owner's death action (`DeathActionReplayedEvent`),
+  kills the copy (`ApplyDeathState` -> `KillActor`): `Actor::Kill` ends the copy's scripted deferred kill
+  (`EndDeferredKill` 38618) and calls `KillImpl` 37896 with that killer (`Actor::CopyKiller`). `KillImpl` is the whole
+  kill on that game: dead flag, `TESDeathEvent` (OnDying/OnDeath), `ActorKill`, the story manager kill event.
+- **The killer.** Passed null, `akKiller` was None, the story event had no killer, and the invalid handle went over
+  the +0x108 the copy's own clip recorded (0x6aa99c, 0x6aad14, 0x6ab6e5). A game's own player is not credited for a
+  copy's death (perk entry 9 `AddLeveledListOnDeath` and the VATS count run only for `g_thePlayer`, 0x6aa6e1); its
+  kill credit is the host's (`HostDeath`).
+- **A copy's hold.** A copy holds a scripted deferred kill (`UpdateCopyAI`, `StartDeferredKill` 40033: one hold per
+  actor, its scripted flag OR'd); a kill under it only counts (`DeferKill` 38617, `MiddleHigh +0x2F8` above 1). An
+  actor this game takes (a horse) ends the hold with the count dropped (`Actor::EndCopyKillHold`).
 
-```
-guest (claimer): the taken victim's graph update, one update
-  clip events PairEnd, KillMoveEnd, KillActor
-    KillMoveEnd -> 38614: flag off, QueueKill 37316 (a killer is recorded)
-    KillActor   -> 42838: QueueKill 37316 (a task: killQueued +0x331 set), our hook starts the pose hold
-  KillMoveService, same frame: the victim out of its pair, its kill not counted yet -> "done, alive"
-    -> the give-back waits for the victim's next graph update (ClaimService: its last ops go first)
-    -> the pose hold gives its graph no update: 1.5 s (cPoseHoldMs), then the give-back, "killed" by then
-  the task queue, a frame later: KillImpl 37896 clears killQueued, then counts the held kill (DeferKill 38617)
-```
+### A blow and its clip's end in one update (2026-11-22)
 
-- **Read in IDA.** `Actor::QueueKill` 37316 only records the killer and queues task 10 unless a kill is queued
-  (`ActorProcess::IsKillQueued` 40011, MiddleHigh `+0x331`; CommonLib `killQueued`). `KillImpl` 37896 clears that
-  byte first (`ActorProcess::SetKillQueued` 40012, our name), then tests the deferred kill and counts. So a clip's
-  kill is counted when the task runs. `QueueKill` goes through `TaskQueueInterface::QueueKillActor` 36911 to
-  `TaskQueueInterface::Push` 36993, which runs the task inline when the task pool is off (`gEnableTaskPoolThread`)
-  or its queue refuses it: later than the graph update is what the duo showed (below), not what the code forces.
-- **Measured (duo, `kill_move_on`, a bandit `3DE53`).** Every person's victim clip sent the three events in one
-  update, 12 of 12 (`KillMoveI`, `D`, `ShortA`-`D`, `1HMBackStab`, `1HMGrappleStab`, `1HMStabDownChest`, `2HM3Slash`,
-  `2HWChopKick`, `H2HBodySlam`); a wolf's (`KillMove1HMWolfA/B`) sends `KillActor` first and ends updates later,
-  which is why the wolf scenarios never showed it. `pa_KillMoveI`: guest `KillActor` at 2.38 s, the host's take-back
-  1.52 s after it (`HostClaims: 5 back from claim 1, killed`), the second `pa_KillMoveI` 20 ms after that.
+A person's victim clip sends `PairEnd`, `KillMoveEnd` and `KillActor` in one update (12 of 12 measured; a wolf's sends
+`KillActor` first). `QueueKill` 37316 only records the killer and queues task 10 (`ActorProcess::IsKillQueued` 40011,
+`+0x331`); `KillImpl` clears it (`SetKillQueued` 40012) when the task runs, a frame later on the duo.
 - **A clip without `KillActor`** (measured 2026-12-05, `kill_move_ragdoll` with `alone`: one game, no session).
   `pa_KillMove2HMSlash` (greatsword `1359D` on a bandit `3DE53`), 2 of 2: the victim's clip sends `PairEnd` and
   `KillMoveEnd` 0.63 s into the pair and never `KillActor`; it dies by `KillMoveEnd`'s handler (38614, `QueueKill`).
   The host in a session does the same (0.58 s). Its other kill moves (`2HMStabA`, `2HMUnderSwingLeg`) send
   `KillActor`. So the harness takes a victim's blow as its `KillActor`, else its `KillMoveEnd` (`kill_blow`).
-- **Fix.** A taken victim that left its pair is not done while its kill is queued (`ReplayState::PairDone`,
-  `IActorBridge::ActorKillQueued`): a frame later it is counted and given back killed, at once. After: the host's
-  victim dies 0.01 to 0.07 s after its own clip's `KillActor`, 21 of 21 kill moves.
-
-## The claimer's victim waits for the host's word
-
-Its death is the host's (above), so on the claimer's game the victim holds its pose from its clip's `KillActor`
-until the host's death action comes back. Measured after the fix above, guest `KillActor` to the guest's death: 0.27
-to 0.44 s, and 0.69 and 0.93 s (`H2HBodySlam`, `1HMGrappleStab`). Two parts:
-
-- The host kills at its own replay's `KillActor` (`HostTakeBacks`), 0.11 to 0.34 s behind the guest's.
-- Then the guest, a copy again, took the death 0.18 to 0.52 s later. Inferred from its log, not traced: at its
-  playback time, behind what its queue held (the host's half of the pair first, `paired action ... not played on
-  14`), on a playback clock with no samples of this actor through the claim (`1HMGrappleStab`: host death at 4788 ms, guest's at 5313).
-
-A copy holding its pose is ahead of its owner's timeline (its own clip reached the blow first), so its death is
-overdue when heard: it is taken at once, the actions queued before it dropped (`ReplayState::TakeOverdueDeath`,
-`AnimationSystem::Update`). After: 0.08 to 0.35 s on the guest (26 kill moves; 0.12 to 0.21 in the first six, 10 to 40 ms after the host's death). What
-is left is the host's replay lag; killing on the claimer first would start its ragdoll before its owner's
-(`docs/bugs.md`, "A claimed kill's victim holds its pose for the host's replay").
 
 ## Every kill move (2026-11-23, `kill-moves-every`)
 
@@ -316,7 +284,7 @@ A blow is a kill move only if all of these hold for the attacker's game, in this
    `GetTargetHeight` itself failed (the copy over 35 below), and a run before these showed no `PairEnd` at all (not
    picked, fits the same). The copy level with the guest (within 10): the pair started, 3 of 3. Which of the layout and
    the victim's half refused is not read; the layout's sweep into the floor fits "Slopes".
-3. **The claim** (a guest's blow on a host NPC): the host's word, "Claimed pairs".
+3. **The hold** (a guest's blow on a host NPC): the host's word, "Held pairs".
 
 A copy of an NPC frozen as it spawned bobs 10 to 30 units under its owner (`docs/bugs.md`, "A copy of an NPC frozen at
 spawn bobs"), which is what broke step 2 in the scenario: it now lets the wolf land thawed and freezes it there.
@@ -339,7 +307,7 @@ world, motion type dynamic, then the death action again with type 2 (flags2 `0x2
 `Character::PlayRagdollInstant` 37186 when told to ragdoll at once. An actor already knocked (states 1-5, 7) skips
 that part. It also clears the kill move flag (flags2 `0x4000`) itself: a dead actor is in no kill move.
 
-## The path (before claims: what each game did, kept for the player-victim half)
+## The path (what each game does for its half)
 
 ```
 attacker's game                            victim's game
@@ -352,7 +320,7 @@ PerformAction 38949
      Func5 plays the victim's half
          on the victim's copy
   action sent, with its target ----------> copy of the attacker replays pa_...
-                                           (AnimationSystem::Update, game thread)
+                                           (CopyAnimation::Update, game thread)
                                            -> 32803: the real victim plays its half
 HitFrame on the attacker: a forwarded ---> DamageActorHealth: refused while the
 hit                                        kill move holds the victim
@@ -365,9 +333,10 @@ death action
 - Both directions work the same; an NPC victim's owner is always the host.
 - A copy's half counts as at its mark (`HookUpdateSynchronizedClip`): its owner's game placed it.
 - The victim's own half comes back to the attacker's game as an action. That copy is already in the pair: skipped.
-- A replayed pair whose partner is a copy names no target event (`PlayReplayedAction`): 32803 makes no instance there,
-  and each copy plays its half alone, the victim's by its owner's action (the half `TESActionData::Func5` played on the
-  owner's game, sent as the victim's own action). Only the attacker's and the victim's own games hold an instance.
+- A pair whose partner is a copy makes no instance here: each copy takes its half from its owner's graph stream, and
+  `ActorStateService` sets `InKillMove` on both from `Busy(kKillMove)`. Only a pair whose partner is this game's own
+  actor leaves the stream and calls `IAnimationBody::StartPair` (32803). Only the attacker's and the victim's own games
+  hold an instance.
 - An owner in an instance is recorded on but gives no sync point (`GraphStreams::HoldPointsWhile`): its synchronized
   clip waits for the mark on its instance (about 150 ms on the host, `KillMove1HMWolfA/B`, 2026-11-09), and its copies'
   clips take that wait as a pick (`HookUpdateSynchronizedClip`). A copy leaves the stream at the half's action only when
@@ -394,6 +363,18 @@ death action
 - **32803 (the pair's start).** If either actor is already in an instance, it does not start one: when both are in the
   same instance it returns true, as if this were that pair. Replaying a second pair there plays a second clip into the
   first, which ends both clips.
+- **What a pair's instance gives a real actor that a lone clip does not (read 2026-12-09).** A half plays alone
+  outside an instance (the default scene, above): two copies take a pair that way. In an instance:
+  - `StartPair` (32803) lays both out at their marks (32792), calls `Actor::EnterPairedSim` (32847) on each
+    (`Actor+0x204` 0x800000, the controller's `+0x218` 0x20000, bit 0x8000 on a layer-0x1E collision filter), binds
+    both generators to the instance's scene (32783), then plays the target's half (41557).
+  - An action's state check (39002) refuses every other action for an actor that is in an instance with its graph's
+    synced bool set: its own AI or input cannot break the pair. A lone clip has no such guard.
+  - The player's lockout is keyed on `IsInInstance`, not on the clip or the kill move flag: controls
+    (`PlayerControls::ProcessEvent`, 42367), menus (52714, 52719), saving (`BGSSaveLoadManager::Save_Impl`), fast travel
+    (40444), the kill camera (`VATS::UpdateKillCam`), `PlayerCharacter::Update`.
+  - So on the game that owns one of the two actors the pair is a real instance, started by one call. That is the one
+    case a copy leaves its stream for; it needs no general action replay.
 - **32782** refuses an actor in ragdoll, knocked down, or a player under VATS slowdown, and one whose graph has no such
   synchronized clip.
 - **32792** sweeps each supporting actor to its mark (`bhkCharacterController::TryMoveTo` 78260, a linear cast) and
@@ -418,7 +399,8 @@ death action
 `::RemapClipEvents` 63060 (`2_` events to the partner), `::GetClipRootTransform` 63058;
 `BSRagdollContactListenerModifier::contactPointCallback` 63092, `::Modify` 63091, `::AddListeners` 63093, `::Activate` 63088,
 `::Deactivate` 63089;
-`Character::EndKillMove` 38614. Each has a comment in the database. Added 2026-11-28: `Actor::EnterPairedSim` 32847,
+`Character::EndKillMove` 38614. Each has a comment in the database. Added 2026-12-09: `ActorMayPerformAction_39002`,
+`BGSSynchronizedAnimationManager::PrintInstances` 32807, `OpenPauseMenuIfAllowed_52714`, `CanOpenPauseMenu_52719`; comments on 42367 and 40444. Added 2026-11-28: `Actor::EnterPairedSim` 32847,
 `bhkBlendCollisionObject::SetMotionType` 78912, `::UpdateBoneFromBody` 78910, `BShkbAnimationGraph::WritePoseToBoneNodes`. Added 2026-11-22: `ActorProcess::IsKillQueued` 40011,
 `ActorProcess::SetKillQueued` 40012, `Actor::DeferKill` 38617, `Character::PlayRagdollInstant` 37186,
 `IAnimationGraphManagerHolder::HasRagdoll` 38085, `::SetRagdollMotionType` 38084, and their visitors.
@@ -438,7 +420,7 @@ can slow the clock, so wall times can run longer than the clip's. An early death
 ## What broke kill moves
 
 Four faults, all from each game running its half of one pair. The first three are fixed by `ReplayState` rules, used by
-`AnimationSystem` and the fake's replay; the fourth by the hook on 78260.
+`CopyAnimation` and the fake's replay; the fourth by the hook on 78260.
 
 **1. The pair's other half came back.** The victim's game sends its half as an action, and the attacker's game replayed it
 on a copy already in that pair: by 32803 a second pair on two paired actors looks accepted and its graph event still goes out.
@@ -450,8 +432,8 @@ for 10 s. `HeldByPair` keeps a copy in a pair from taking a plain action, checke
 (`PlayReplayedAction`): one staged before the pair began gets there too.
 
 **3. Two players on each other.** Each started a pair on its own game, then each game replayed the other's onto the same
-two actors. By 32803 that is "the same pair": both clips ended and a player dropped with a plain death. Now the host's first claim wins (`HostPairs`; until 2026-11-20 both games compared the two swings' ticks): the loser's
-claim is refused and its game yields, then plays the winner's pair as its victim (`SettlePairedReplay`).
+two actors. By 32803 that is "the same pair": both clips ended and a player dropped with a plain death. Now the host's first hold wins (`HostPairs`; until 2026-11-20 both games compared the two swings' ticks): the loser's
+hold is refused and its game yields, then plays the winner's pair as its victim (`SettlePairedReplay`).
 
 Yielding has to stop a playing pair, which took four things, each measured:
 
@@ -464,6 +446,9 @@ Yielding has to stop a playing pair, which took four things, each measured:
   (`ResendPairStop`), and the winner's pair waits for the local player's clip to leave. There is no engine event for a blend ending.
 - The loser's own clip can still land its blow (`ShortD` at 0.34 s). Its game drops that blow at the source (`CancelledBlow`,
   `HookDamageActor`) until its player starts a new attack (`StartsAttack`).
+  Where that blow comes from (read 2026-12-07, combat-damage.md, Q3): the clip's `HitFrame` -> `HitFrameHandler` 42828 ->
+  `SpendAttackStaminaAndHit` 38603 -> `DealDamage` 38627, so it can be dropped there; the event names no clip, and
+  the only state left on the attacker after the yield that marks it is the graph's `bIsSynced` (not yet measured).
 - The loser's own kill cam ends at the yield (`VATS::End`, `SetMode` 44282). Left running, its end at 1.24 s cut the winner's
   `KillMoveI` clip short, 2 of 2 rounds, and nobody died. Why only that clip was not settled: the graph path was not reversed.
 
@@ -578,7 +563,7 @@ host:  the guest's copy replays pa_KillMove... with the host's own NPC as partne
   refused the wolf's half in the first case is not read.
 - Measured: an unfrozen wolf under the same blow: the pair ran and the wolf died.
 - So the fix rests on the part read: a pair whose partner's graph does not run can never reach `KillMoveEnd`. The host
-  refuses the claim on an NPC without `kProcessMe` (`HostGame::CanPair`, `kCannotPair`; until 2026-11-20 the host's game
+  refuses the hold on an NPC without `kProcessMe` (`HostGame::CanPair`, `kCannotPair`; until 2026-11-20 the host's game
   skipped the replay, `PartnerAnimates`): no game plays the pair on it, and the guest swings plainly.
 
 ## The `host-kill-move` timeout

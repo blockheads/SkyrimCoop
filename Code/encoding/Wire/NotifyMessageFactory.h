@@ -10,37 +10,44 @@
 #include <unordered_set>
 #include <vector>
 #include <Wire/Message.h>
-#include <Structs/ActorStateMessages.h>
-#include <Structs/AnimationMessages.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/CombatMessages.h>
-#include <Structs/CrimeMessages.h>
-#include <Structs/DeathMessages.h>
-#include <Structs/DialogueMessages.h>
-#include <Structs/FollowerMessages.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/MountMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/ToolMessages.h>
-#include <Structs/TravelMessages.h>
-#include <Structs/WorldMessages.h>
-#include <Wire/MetaMessage.h>
+#include <Messages/BodyMessages.h>
+#include <Messages/FollowerMessages.h>
+#include <Messages/CharacterSheetMessages.h>
+#include <Messages/FightMessages.h>
+#include <Messages/ObjectMessages.h>
+#include <Messages/PairMessages.h>
+#include <Messages/PartyToolsMessages.h>
+#include <Messages/RideMessages.h>
+#include <Messages/ArrivalMessages.h>
+#include <Messages/PlaybackMessages.h>
+#include <Messages/CopyMessages.h>
+#include <Messages/DeathMessages.h>
+#include <Messages/ConversationMessages.h>
+#include <Messages/HolderMessages.h>
+#include <Messages/JusticeMessages.h>
+#include <Messages/InventoryMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/MapMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/SceneMessages.h>
+#include <Messages/StoryCallMessages.h>
+#include <Messages/SorceryMessages.h>
+#include <Messages/StealthMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/ToolMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/WorldMessages.h>
+#include <type_traits>
 
 struct NotifyMessageFactory
 {
     std::unique_ptr<NotifyMessage> Extract(Wire::Buffer::Reader& aReader) const noexcept;
 
-    // acFunc with each notification's MetaMessage, in opcode order (Opcodes.h), until it returns true.
+    // acFunc with each notification's std::type_identity, in opcode order (Opcodes.h), until it returns true.
     template <class T> static void Visit(const T& acFunc)
     {
 #define COOP_VISIT(aName)                                                                                              \
-    if (const ::details::MetaMessage<aName> cMeta; acFunc(cMeta))                                                    \
+    if (const std::type_identity<aName> cMeta; acFunc(cMeta))                                                          \
         return;
         COOP_NOTIFICATIONS(COOP_VISIT)
 #undef COOP_VISIT

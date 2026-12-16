@@ -371,6 +371,28 @@ beside it; after, `Party aggro: NPC 0002E1D1 switches from FF000833 to 00000014`
 Aldis (`41FB9`) went from the host to the guest's copy when the guest was the nearer one. That the host entered through
 39765 was read, not traced in that run.
 
+## Who counts as attacked, and the friendly-hit count (2026-12-11, IDA 1.7.104, read)
+
+- **A spell's attack comes from the actor's own `AddTarget`.** `Actor`'s override of `MagicTarget::AddTarget`
+  (38786) calls the base 34526 and only then, after a success, sends `TESMagicEffectApplyEvent` and, for a spell with
+  hostile effects (`MagicItem`+0x70 above 0) from a caster of another base, queues task 0x62 (36988), which runs
+  `fUnk_Attacked` 38626 with the target's aggression. Spell types 1, 4 and 10 (7 too for the task) and an effect
+  setting with flag 0x10 are left out. 34526 called by itself raises neither.
+- **The friendly-hit count is the player's alone.** 38626 counts hits only when the attacker is `g_thePlayer` (and
+  the victim's combat group does not hold it yet) and the victim is its ally or friend (reaction 2 or 3) or commanded
+  by it: an allowance of 1000 with form flag 0x100000, else one of four settings (370673, 370670, 370679, 370676;
+  the combat pair when the victim has a combat controller). The hit is counted in the victim's extra list; at or
+  under the allowance the victim says its line and 38626 returns (`0x1406CCDD2`).
+- **Any other attacker is judged at once.** No count: the assault (39359) needs `Actor::CanAttackActor` (37532, which
+  past its shortcuts asks `ShouldAttack` 37534) or the attacker doing a favour.
+- Anger (37463) is not set in 38626 itself: 37425 sets it for an attacker that is `g_thePlayer` (read), and 39359
+  (above).
+- **The enemy meter refuses a calm actor at full health.** The meter's message (type 8 with the actor's handle,
+  posted by 52844) is judged in `EnemyHealth` 51672: the actor is shown when its combat group has the player among
+  its targets (`Actor::IsCombatTarget` 38571), or when its Health (actor value 0x18) is damaged; otherwise the
+  message changes nothing. When a handle the player holds at `+0x9CC` (1.7.104; not identified) names a
+  reference, that one is judged instead and shown whatever its health (`0x140939184` to `0x1409391AD`).
+
 ## The real player's chase, for comparison
 
 Vanilla (the stand-in, no plugin, same inn, god mode): Delphine followed a teleporting player within a second before her

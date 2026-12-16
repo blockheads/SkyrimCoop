@@ -1,0 +1,151 @@
+#pragma once
+
+#include <windows.h>
+
+#include <array>
+#include <concepts>
+#include <cstdint>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+#include <Hooks/Memory.h>
+#include <EngineFunction.h>
+#include <VersionDb.h>
+
+namespace Hooks
+{
+    // Told of every observed hook call, with the hook's name and its first argument (for a member
+    // hook, the object it runs on), before the hook runs. The client records them as crash
+    // breadcrumbs. Set it before hooks are added. A detour with kRecorded = false has no observer stub.
+    using HookObserver = void (*)(const char* acpHookName, const void* apFirstArgument);
+    void SetHookObserver(HookObserver aObserver) noexcept;
+
+    struct FunctionHook
+    {
+        FunctionHook() noexcept;
+        explicit FunctionHook(void** appSystemFunction, void* apHookFunction, const char* acpName = nullptr) noexcept;
+        ~FunctionHook() noexcept;
+        FunctionHook(const FunctionHook& acRhs) = delete;
+        FunctionHook(FunctionHook&& aRhs) noexcept;
+        FunctionHook& operator=(const FunctionHook& acRhs) = delete;
+        FunctionHook& operator=(FunctionHook&& aRhs) noexcept;
+
+    protected:
+
+        friend class FunctionHookManager;
+
+        void** m_ppDetourFunction;
+        void* m_pSystemFunction;
+        void* m_pHookFunction;
+        const char* m_pName;
+    };
+
+    class FunctionHookManager
+    {
+    public:
+
+        FunctionHookManager(const FunctionHookManager&) = delete;
+        FunctionHookManager(FunctionHookManager&&) = delete;
+
+        FunctionHookManager& operator=(const FunctionHookManager&) = delete;
+        FunctionHookManager& operator=(FunctionHookManager&&) = delete;
+
+        void InstallDelayedHooks() noexcept;
+        [[nodiscard]] uint32_t MissingHooks() const noexcept { return m_missing; }
+        // Admission runs after the delayed hooks have been enabled. A probe at the same address
+        // has a different trampoline slot and cannot stand in for the required hook.
+        [[nodiscard]] bool Installed(const void* apSlot) const noexcept
+        {
+            for (const auto& hook : m_installedHooks)
+                if (hook.m_ppDetourFunction == apSlot)
+                    return true;
+            return false;
+        }
+        // Stop new entries. A worker inside a detour can still call through its original slot.
+        [[nodiscard]] bool DisableForReload() noexcept;
+
+        void Add(FunctionHook aFunctionHook, bool aDelayed = false) noexcept;
+        // A probe: the engine function runs as before, but every call is reported to the hook
+        // observer first (name, first argument). False when it cannot be hooked (already hooked
+        // by MinHook, say) or there is no observer.
+        bool AddProbe(void* apFunction, const char* acpName) noexcept;
+        // Logs, once each, our hooks whose first bytes another plugin rewrote after us, and whose patch that is:
+        // ours still runs only if it relocated our jump (re/systems/hook-coexistence.md).
+        void ReportPatchedOver() noexcept;
+
+        template<class T, class U>
+            requires std::same_as<T, U>
+        void Add(T** aSystemFunction, U* aHookFunction, bool aDelayed = false, const char* acpName = nullptr) noexcept
+        {
+            Add(FunctionHook(reinterpret_cast<void**>(aSystemFunction), reinterpret_cast<void*>(aHookFunction), acpName), aDelayed);
+        }
+
+        static FunctionHookManager& GetInstance() noexcept
+        {
+            static FunctionHookManager s_instance;
+            return s_instance;
+        }
+
+    private:
+
+        FunctionHookManager() noexcept;
+        ~FunctionHookManager() noexcept;
+
+        void RememberHead(void* apFunction) noexcept;
+
+        uint32_t m_missing{}; // Required startup hooks only. Diagnostic probes are optional.
+        std::vector<FunctionHook> m_delayedHooks;
+        std::vector<FunctionHook> m_installedHooks;
+        // Each hooked function's first bytes as our jump left them; empty once reported.
+        std::unordered_map<void*, std::array<uint8_t, 5>> m_heads;
+    };
+
+    template<class Sig>
+    struct Trampoline;
+
+    // The engine's own function behind a hook: what the hook calls to run it.
+    template<class Ret, class... Args>
+    struct Trampoline<Ret(Args...)>
+    {
+        using Fn = Ret (*)(Args...);
+        Fn m_fn = nullptr;
+
+        // Inlined even unoptimized: a hook's frame sits right on the engine's (LockOrder::IgnoreFrames sees it).
+        __forceinline Ret operator()(Args... aArgs) const
+        {
+            return m_fn(std::forward<Args>(aArgs)...);
+        }
+
+        explicit operator bool() const noexcept { return m_fn != nullptr; }
+        Fn* Slot() noexcept { return &m_fn; }
+    };
+
+    // The trampoline of the engine function with Address Library ID Id, typed by its signature (Engine::Signature).
+    template<uint32_t Id>
+    struct TrampolineOf : Trampoline<Engine::SignatureOf<Id>>
+    {
+        static constexpr uint32_t kId = Id;
+    };
+
+    // Points aTrampoline at its engine function: a hook struct's Real (Hooks/Detour.h) or a chained one.
+    template<uint32_t Id, uint32_t TrampolineId>
+    void Resolve(TrampolineOf<TrampolineId>& aTrampoline) noexcept
+    {
+        static_assert(Id == TrampolineId, "a trampoline resolved under another ID than its own");
+        *aTrampoline.Slot() = Engine::Function<Id>{}.Get();
+    }
+
+    // Hooks ID Id: aHook runs in its place, aTrampoline runs the engine's. Both have Id's signature (Hooks::Install's).
+    template<uint32_t Id, uint32_t TrampolineId, class THook>
+    void Hook(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook, const char* acpName, bool aDelayed = true) noexcept
+    {
+        static_assert(Id == TrampolineId, "a hook installed under another ID than its trampoline's");
+        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
+        Resolve<Id>(aTrampoline);
+        FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHook, aDelayed, acpName);
+    }
+}
+
+#define HOOK_IMMEDIATE(systemFunction, hookFunction) Hooks::FunctionHookManager::GetInstance().Add(systemFunction, hookFunction, false, #hookFunction)
+
+#define HOOK_COMMIT Hooks::FunctionHookManager::GetInstance().InstallDelayedHooks();

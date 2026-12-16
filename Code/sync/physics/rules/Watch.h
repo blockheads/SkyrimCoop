@@ -1,0 +1,77 @@
+#pragma once
+#include <physics/BodyTypes.h>
+
+namespace Coop
+{
+// One local decision per observed body. The reliable track separately states who
+// writes it and whether it is moving. A model disappearing is not a new rest.
+enum class BodyStage : uint8_t
+{
+    Watching,
+    AwaitingReply,
+    Refused,
+    ReleasedHere,
+    ClaimingThrow,
+    ReleasedAway,
+    AwaitingSource,
+    AxisX,
+    AxisY,
+    AwaitingPlacement,
+    Placed,    // Needs at least one collide step.
+    Confirmed, // Contact exists, even if its island cannot sleep yet.
+    Settled,
+    Missing
+};
+
+struct BodyWatch
+{
+    BodyStage stage{};
+    BodyId source;
+    uint64_t until{};
+};
+
+struct BodyContact
+{
+    BodyId source;
+    ActionId action{}; // A pending push or throw has no grant yet.
+};
+
+struct BodyFrameFacts
+{
+    PlayerId here{};
+    bool host{};
+    bool owner{};
+    uint64_t now{};
+    uint64_t model{};
+    BodyContact contact;
+};
+
+enum class BodyTask : uint8_t
+{
+    Wait,
+    Forget,
+    Release,
+    Ask,
+    Edit,
+    KeepAxis,
+    SendAxis,
+    Record,
+    Present,
+    Hold
+};
+
+struct BodyPlan
+{
+    BodyTask task{};
+    BodyWatch next;
+    BodyChange change{};
+};
+
+[[nodiscard]] bool PendingAxis(BodyStage aStage);
+[[nodiscard]] BodyWatch AfterGrant(BodyWatch aWatch, uint64_t aPendingTick, const BodyTrack& aGrant,
+                                   bool aDropped, PlayerId aLocal);
+[[nodiscard]] BodyWatch AfterRefusal(BodyWatch aWatch, uint64_t aNow);
+[[nodiscard]] BodyStage AfterWrite(BodyStage aStage, BodyWrite aWrite);
+[[nodiscard]] BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAnchor,
+                                const BodyTrack* apTrack, const BodyFrameFacts& aFrame);
+} // namespace Coop

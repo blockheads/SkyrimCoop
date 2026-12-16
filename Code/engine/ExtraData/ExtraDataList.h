@@ -12,21 +12,18 @@ struct ExtraDataList
     static ExtraDataList* New() noexcept;
 
     bool Contains(ExtraDataType aType) const;
-    void Set(ExtraDataType aType, bool aSet);
 
     bool Add(ExtraDataType aType, BSExtraData* apNewData);
-    bool Remove(ExtraDataType aType, BSExtraData* apNewData);
     // Removes and frees the entry of that type, as the engine does (12354).
     void RemoveByType(ExtraDataType aType) noexcept;
 
-    uint32_t GetCount() const;
-
     void SetType(ExtraDataType aType, bool aClear);
     BSExtraData* GetByType(ExtraDataType type) const;
+    // As GetByType, for a caller that holds the list's lock or reads past it (CommonLibSSE-NG GetByTypeImpl).
+    BSExtraData* GetByTypeUnlocked(ExtraDataType type) const;
 
     void SetSoulData(SOUL_LEVEL aSoulLevel) noexcept;
     void SetChargeData(float aCharge) noexcept;
-    void SetWorn(bool aWornLeft) noexcept;
     void SetPoison(AlchemyItem* apItem, uint32_t aCount) noexcept;
     void SetHealth(float aHealth) noexcept;
     void SetEnchantmentData(EnchantmentItem* apItem, uint16_t aCharge, bool aRemoveOnUnequip) noexcept;
@@ -37,6 +34,7 @@ struct ExtraDataList
     // False when a quest's or message's name keeps it.
     bool SetCustomName(const char* acpName, bool aOverQuest = false) noexcept;
     // Who owns the item or reference (ExtraOwnership: an NPC or a faction), as ExtraDataList::SetOwnerForm (11609).
+    [[nodiscard]] TESForm* GetOwner() const noexcept;
     void SetOwner(TESForm* apOwner) noexcept;
     // A favorite's number key (ExtraHotkey: -1 favorited, unbound; 0-7), added if absent (ExtraDataList::SetHotkey 11664).
     void SetHotkey(int8_t aHotkey) noexcept;
@@ -44,17 +42,6 @@ struct ExtraDataList
     void SetInteraction(struct RefrInteraction** appInteraction) noexcept;
 
     [[nodiscard]] bool HasQuestObjectAlias() noexcept;
-    // A quest alias holds this stack, not only a player's drop's quest (PartyItems::AliasBrings): the party's.
-    [[nodiscard]] bool HeldForParty() noexcept { return AliasHold() == AliasHolds::Party; }
-    // Only a drop's quest holds it (PartyItems::AliasBrings): still whoever's it was, no gift when a script hands it over.
-    [[nodiscard]] bool HeldOnlyByDropQuest() noexcept { return AliasHold() == AliasHolds::DropQuest; }
-    enum class AliasHolds : uint8_t
-    {
-        None,
-        DropQuest,
-        Party
-    };
-    [[nodiscard]] AliasHolds AliasHold() noexcept;
 
     virtual ~ExtraDataList();
     BSExtraData* data = nullptr;

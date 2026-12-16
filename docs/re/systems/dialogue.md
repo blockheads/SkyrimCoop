@@ -68,7 +68,7 @@ but not its body. **Hooked** (`HookShouldRotateToTrack`): when that rule alone s
 `LookAt` filter names, it is asked again with `talkingToPC` cleared for the call (`DialogueMenuPolicy::AskTurnForTalker`); the
 cleared flag lets one other rule in: an NPC in a scene does not turn. Copies run no `UpdateAI`; their body follows the
 owner's heading. Measured (Lydia, guest behind her): before, her body stayed 178° off the guest on both games while vanilla
-turned her to the host talking from behind; after, she turns to the guest (`npc-turns-body-to-guest-talker`). The other
+turned her to the host talking from behind; after, she turns to the guest (`npc-looks-at-guest-talker`). The other
 caller of 37811, `Character::GuardTowardDetected` (37405, ours), turns an actor that detected someone toward it.
 The fake turns a speaker's body by the same rule and `AskTurnForTalker` (GameTests "A guest talks to an NPC from behind it"). Measured (2026-11-13, Lydia in
 QASmoke, the guest talking): the host's slot 4 held `session 1` (the host's player) before, `session 2` (the guest's)
@@ -601,7 +601,7 @@ shown here"). The guest's game had no form `A7B31` at all; the host's had it onl
 
 A guest's quest is started by sync (`GuestEngine::ApplyQuest` sets its flags, no engine start), so its lines were never
 read. `ApplyQuest` now calls `TESQuest::LoadDialogue` (25086) when a quest goes from stopped to started there
-(`engine/QuestStarts.h`, shared with the fake's `GuestSeams`). The fake engine knows the fact (`FakeDialogue::LineQuest`,
+(`sync/scripts/QuestStarts.h`, shared with the fake's `GuestSeams`). The fake engine knows the fact (`FakeDialogue::LineQuest`,
 `FakeEngine::DialogueLoaded`): GameTests "A quest the host starts in play: its lines show on a guest's menu too" went red
 on it, UnitTests `[QuestStarts]`. A stopped
 quest's lines stay loaded on the guest (harmless). Harness readouts: `info_conditions` (each condition of a line judged
@@ -904,3 +904,28 @@ own talk run (`SetDialogueWithPlayer` 37200 on a speaker already talking): Lucan
 opened. A conversation now counts as under way while the host's engine holds a speaker, so the press joins it.
 GameTests "The host talking as a guest's conversation starts joins it" (it holds the window: `Conversation()` still 0
 when the host talks).
+
+## A line's menu for its picker (1.7.104, 2026-12-08)
+
+A line's script runs on the host for its picker (`GuestScripts::ScopedCause`, 25616). An item menu it opens on
+another actor belongs on the picker's screen: barter (`Actor.ShowBarterMenu` -> `BarterMenu::OpenMenu` 50955) and a
+follower's trade (`Actor.OpenInventory` 54728 -> `ContainerMenu::OpenMenu` 51140). Both are NativeReach sinks
+(`kPlayerMenu`): a guest's line sends the native to that guest's game (`Destination::kCauseGame`); the host's own
+player's runs where it is. No lock: several players may use one merchant or follower at once, as one chest.
+
+```
+host's game: the native, cause = a guest's character -> RoutedCallRequest kOwner -> that guest's game
+guest's game: the native runs (OpenInventory with abForceOpen true: Reach::Force) -> its menu opens
+  DialogueService::OnMenu: BarterMenu or ContainerMenu opens -> the dialogue menu closes, the conversation kept
+                           it closes -> the dialogue menu shows again
+```
+
+- 54728 read: `if (actor->flags1 & 0x4000000 /* teammate, +0xE8 */ || abForceOpen) ContainerMenu::OpenMenu(actor, 3)`.
+  A guest's copy is no teammate, so the guest's game runs it with `abForceOpen` true. It is the only Papyrus native
+  reaching 51140 directly (callers: `TESNPC::Activate`, `BGSOpenCloseForm::HandleOpen`, the console's
+  `OpenActorContainer`, `OpenTradeIfPlayerNear` 56860).
+- Input: followers.md recorded an inventory opened while the dialogue menu stayed open taking no input. Here the
+  dialogue menu closes as the item menu opens, as barter's always has; that this gives the container its input is not
+  yet shown in Skyrim.
+- Not covered: `OpenTradeIfPlayerNear` (56860: a mode-3 open gated on distance to this game's player, reached only
+  through a data table), gifts (`ShowGiftMenu`, latent, returns a count: a routed call answers None).

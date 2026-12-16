@@ -1,0 +1,3 @@
+time	op	id	rva	item
+2026-12-08T16:32:47Z	read	38929	0x6de920	{"name": "coop_RealEquip"}
+2026-12-08T16:40:39Z	comment		0x6de958	{"addr": "0x1406de958", "comment": "Reads the actor (a2+200, +204) with no null test: a null actor crashes here. Our split hook refuses one first (EquipManager.cpp NoActor, Hooks::Before)."}

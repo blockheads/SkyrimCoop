@@ -1,0 +1,9 @@
+time	op	id	rva	item
+2026-12-12T18:26:17Z	read	17842	0x280290	{"name":"TESObjectBOOK::Read"}
+2026-12-12T18:26:17Z	read	17843	0x2804e0	{"name":"TESObjectBOOK::SaveGame"}
+2026-12-12T18:26:17Z	read	17844	0x280540	{"name":"TESObjectBOOK::LoadGame"}
+2026-12-12T18:26:33Z	read		0x280ea0	{"name":"sub_140280EA0"}
+2026-12-12T18:26:33Z	read	17830	0x27f830	{"name":"TESObjectBOOK::InitializeData"}
+2026-12-12T18:26:33Z	read	17833	0x27fcc0	{"name":"TESObjectBOOK::InitItemImpl"}
+2026-12-12T18:26:33Z	read	17832	0x27f870	{"name":"TESObjectBOOK::Load"}
+2026-12-12T18:27:14Z	read	13693	0x1b6a70	{"name":"TESDataHandler::AddFormToDataHandler"}

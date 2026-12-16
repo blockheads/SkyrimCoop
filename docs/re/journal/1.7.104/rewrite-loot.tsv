@@ -1,0 +1,20 @@
+time	op	id	rva	item
+2026-12-12T21:11:16Z	read	37198	0x672b90	{"name":"Actor__AddDeathItems"}
+2026-12-12T21:11:16Z	read		0x6aadde	{"name":"Actor__KillImpl calls 37198"}
+2026-12-12T21:11:16Z	read		0x6789ba	{"name":"Actor__ResetInventory calls 37198"}
+2026-12-12T21:11:16Z	read	16129	0x23c380	{"name":"InventoryChanges__InitLeveledItems"}
+2026-12-12T21:11:16Z	read		0x22b289	{"name":"TESObjectREFR__InitInventoryIfRequired calls 16129"}
+2026-12-12T21:11:16Z	read		0x2e6a0e	{"name":"TESObjectREFR__sub_19654 calls 16129"}
+2026-12-12T21:11:16Z	read		0x35e9d9	{"name":"GameFunc__handler__SetLevel calls 16129"}
+2026-12-12T21:13:35Z	read		0x23fa80	{"name":"sub_14023FA80"}
+2026-12-12T21:14:54Z	read	16128	0x23c0b0	{"name":"InventoryChanges__AddLeveledEntries"}
+2026-12-12T21:15:02Z	read		0x23c5f0	{"name":"InventoryChanges__InitLeveledItems calls 16128"}
+2026-12-12T21:17:03Z	read	51126	0x90ff70	{"name":"ContainerMenu__ProcessMessage"}
+2026-12-12T21:17:03Z	read	51132	0x9116b0	{"name":"ContainerMenu__ItemTransferCallback"}
+2026-12-12T21:17:03Z	read	51141	0x9120d0	{"name":"ContainerMenu__TransferItem"}
+2026-12-12T21:17:10Z	read		0x910b20	{"name":"ContainerMenu__ProcessMessage kShow"}
+2026-12-12T21:17:28Z	read		0x911784	{"name":"ContainerMenu__ItemTransferCallback calls 51141"}
+2026-12-12T21:17:28Z	read		0x9118dd	{"name":"sub_140911810 calls 51141"}
+2026-12-12T21:17:28Z	read		0x913def	{"name":"sub_140913D20 calls 51141"}
+2026-12-12T21:24:47Z	read		0x233fb2	{"name":"InventoryChanges__InitOutfitItems calls sub_14023FA80"}
+2026-12-12T21:24:47Z	read		0x9121fb	{"name":"ContainerMenu__TransferItem calls 40654"}

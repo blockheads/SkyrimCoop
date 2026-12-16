@@ -1,0 +1,252 @@
+time	op	id	rva	item
+2026-12-12T04:28:13Z	read	42420	0x7b2660	{"name": "ActivateHandler::ProcessButton"}
+2026-12-12T04:28:25Z	read	40552	0x751870	{"name": "PlayerCharacter::StartGrabObject"}
+2026-12-12T04:28:25Z	read	40553	0x751a30	{"name": "sub_140751A30"}
+2026-12-12T04:28:25Z	read	20232	0x301750	{"name": "TESObjectREFR::PickLeveledBase"}
+2026-12-12T04:28:41Z	read		0x166f90	{"name": "sub_140166F90"}
+2026-12-12T10:36:50Z	read	41702	0x7964d0	{"name":"IMovementMotionDrivenControl::SwitchToUnloadedSet_41702"}
+2026-12-12T10:36:50Z	read	38065	0x6b6f30	{"name":"sub_1406B6F30"}
+2026-12-12T10:36:50Z	read	19801	0x2f2d70	{"name":"TESObjectREFR::Disable"}
+2026-12-12T10:36:50Z	read	36991	0x669920	{"name":"BSTaskPool_HandleTask"}
+2026-12-12T10:36:50Z	read	37267	0x6754e0	{"name":"Actor::Disable"}
+2026-12-12T10:36:50Z	read	41691	0x794d20	{"name":"sub_140794D20"}
+2026-12-12T10:36:50Z	read	37796	0x6a5360	{"name":"Character::sub_37796"}
+2026-12-12T10:36:50Z	read	37794	0x6a5310	{"name":"Character::sub_37794"}
+2026-12-12T10:36:50Z	read	36978	0x6693d0	{"name":"sub_1406693D0"}
+2026-12-12T10:36:50Z	comment		0x6754fd	{"addr":"0x1406754fd","comment":"1.7.104: Actor::Disable queues task 80 via 36978. A task reference keeps the allocation alive but cannot preserve form lookup after deletion."}
+2026-12-12T10:36:50Z	comment		0x2f30eb	{"addr":"0x1402f30eb","comment":"Disable rebuilds unloaded movement after clearing the existing controller at 37794. 37796 -> 38065(false) resolves the actor by form ID through 41691. Run 19801 before deleting a temporary copy."}
+2026-12-12T10:36:50Z	comment		0x794e3a	{"addr":"0x140794e3a","comment":"MovementControllerNPC constructor: caches Actor from LookupFormByID at +0x1B8, null on missing form. The unloaded controller switch assumes this lookup succeeded."}
+2026-12-12T10:36:50Z	comment		0x7964f2	{"addr":"0x1407964f2","comment":"Dereference Actor from controller+0x1B8, without null check. Both games crashed here during queued disable after copy deletion in npc-copies (20261212-043407-duo)."}
+2026-12-12T10:50:57Z	read	19565	0x2e3de0	{"name":"TESObjectREFR::SetDelete"}
+2026-12-12T10:50:57Z	read	14636	0x1e6070	{"name":"TESForm::SetDelete"}
+2026-12-12T10:50:57Z	read	35583	0x616ee0	{"name":"sub_140616EE0"}
+2026-12-12T10:50:57Z	read	37564	0x690e50	{"name":"Actor::SetDelete"}
+2026-12-12T10:50:57Z	read	14617	0x1e5860	{"name":"LookupFormByID"}
+2026-12-12T10:50:57Z	read	14607	0x1e5650	{"name":"TESForm::AddChange"}
+2026-12-12T10:50:57Z	read	41294	0x77abd0	{"name":"ProcessLists::UpdateTempChangeList"}
+2026-12-12T10:50:57Z	read	36459	0x64dab0	{"name":"GarbageCollector::Add"}
+2026-12-12T10:50:57Z	read	41343	0x7812e0	{"name":"ProcessLists::AddToTempChangeList"}
+2026-12-12T10:50:57Z	read	14666	0x1e6bd0	{"name":"TESForm::SetFormID"}
+2026-12-12T10:50:57Z	read	14710	0x1e7fb0	{"name":"sub_1401E7FB0"}
+2026-12-12T10:50:57Z	comment		0x690e73	{"addr":"0x140690e73","comment":"SetDelete(true) schedules process-list review (41294). This return describes enqueueing, use the deleted flag to check the form."}
+2026-12-12T10:50:57Z	comment		0x77b0ea	{"addr":"0x14077b0ea","comment":"Deleted fileless, nonpersistent temp actor to GC. A queued actor disable (task 80) may still hold a reference after this."}
+2026-12-12T10:50:57Z	comment		0x64de0d	{"addr":"0x14064de0d","comment":"SetFormID(0,true) removes the old entry from the form map. A live pointer is no longer sufficient for 41691."}
+2026-12-12T10:50:57Z	comment		0x1e6c6c	{"addr":"0x1401e6c6c","comment":"Erase the previous registered ID before assigning the new one (zero during GC)."}
+2026-12-12T10:55:22Z	read	14646	0x1e6480	{"name":"TESForm::SetDisabled"}
+2026-12-12T10:55:22Z	read	38616	0x6cc910	{"name":"Character::StartDeferredKill"}
+2026-12-12T10:55:22Z	read	38618	0x6cc950	{"name":"Actor::EndDeferredKill"}
+2026-12-12T10:59:32Z	read	56154	0xa45360	{"name":"papyrus::ObjectReference::Delete"}
+2026-12-12T10:59:32Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Func1_56116"}
+2026-12-12T11:18:03Z	comment		0x1bda21	{"addr":"0x1401bda21","comment":"Rewind nextID to an eligible released created form. 13740 can allocate it on the next call."}
+2026-12-12T11:18:03Z	comment		0x1e5eb2	{"addr":"0x1401e5eb2","comment":"Pass removed ID in EDX to 13739 after cleaning the form table and change record."}
+2026-12-12T11:47:15Z	read	41302	0x77be80	{"name":"ProcessLists::UpdateLowActorsAI"}
+2026-12-12T11:47:15Z	comment		0x77bf3c	{"addr":"0x14077bf3c","comment":"Advance the low actor index. Workers share the counter and stop at the list length or time budget."}
+2026-12-12T11:55:25Z	read	16098	0x2374c0	{"name":"InventoryChanges::SetFavorite"}
+2026-12-12T11:58:45Z	read	35600	0x618970	{"name":"Thread::LoadGame_HookTarget"}
+2026-12-12T11:58:45Z	read	442580	0x627de0	{"name":"LoadGame_HookTarget_Enter"}
+2026-12-12T11:58:45Z	comment		0x62810c	{"addr":"0x14062810c","comment":"Sixth argument to 35600 in [rsp+28h]. Loaded from outer byte argument 5."}
+2026-12-12T11:58:45Z	comment		0x618a9d	{"addr":"0x140618a9d","comment":"Reads sixth argument byte and forwards it to the plugin-list reader."}
+2026-12-12T14:22:12Z	read	35566	0x615690	{"name":"BGSSaveLoadGame__RevertFormsNotInSave"}
+2026-12-12T14:22:12Z	read	35588	0x617df0	{"name":"sub_140617DF0"}
+2026-12-12T14:22:12Z	read	35590	0x617f50	{"name":"sub_140617F50"}
+2026-12-12T14:22:12Z	comment		0x615840	{"addr":"0x140615840","comment":"Temporary form found by the change-map walk goes to ClearForm (35588). Absence from the ESS alone does not imply collection. A fileless co-op actor survived a host load in 20261212-081828-duo."}
+2026-12-12T14:22:12Z	comment		0x617e3e	{"addr":"0x140617e3e","comment":"ClearForm dispatches reference types including ACHR to 35590. The reference path removes it from its cell if present and queues GarbageCollector::Add."}
+2026-12-12T14:36:02Z	read	19527	0x2e0a40	{"name":"TESObjectREFR::CheckSaveGame"}
+2026-12-12T14:36:02Z	read	35599	0x618260	{"name":"Write changed forms"}
+2026-12-12T14:36:02Z	read	35570	0x616430	{"name":"StoreChangesOnUnload"}
+2026-12-12T14:36:02Z	read	35576	0x616ce0	{"name":"Add change to save manager"}
+2026-12-12T14:36:02Z	read	14627	0x1e5d60	{"name":"Maintain form registry"}
+2026-12-12T14:36:02Z	read	19502	0x2dd930	{"name":"TESObjectREFR::Predestroy"}
+2026-12-12T14:36:02Z	read	19504	0x2ddd00	{"name":"TESObjectREFR::ClearData"}
+2026-12-12T14:36:02Z	read	20229	0x301630	{"name":"Actor::IsLeveled"}
+2026-12-12T14:36:02Z	comment		0x2e0adc	{"addr":"0x1402e0adc","comment":"CheckSaveGame masks out the result when byte +18 bit 7 is set. The other in-game flags have independent roles."}
+2026-12-12T14:36:02Z	comment		0x6187a7	{"addr":"0x1406187a7","comment":"Live form refused vfunc 0D CheckSaveGame. Remove its change entry (35510). A later revert need not see this form."}
+2026-12-12T14:36:02Z	comment		0x6165ec	{"addr":"0x1406165ec","comment":"StoreChangesOnUnload also removes a change if vfunc 0D refused the live reference."}
+2026-12-12T14:36:02Z	comment		0x616d31	{"addr":"0x140616d31","comment":"Change-map admission tests form flags +10 bit 14, distinct from reference save rejection at +18 bit 7."}
+2026-12-12T14:36:02Z	comment		0x2ddd9b	{"addr":"0x1402ddd9b","comment":"Temporary actor base destruction is gated by IsLeveled. Ordinary factory NPCs do not get this cleanup."}
+2026-12-12T15:11:17Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Run"}
+2026-12-12T15:11:17Z	read	56117	0xa42e80	{"name":"SkyrimScript::DeleteFunctor::SaveImpl"}
+2026-12-12T15:11:17Z	read	56118	0xa42ed0	{"name":"SkyrimScript::DeleteFunctor::LoadImpl"}
+2026-12-12T15:11:17Z	read	56278	0xa506d0	{"name":"SkyrimScript::DeleteFunctor::GetType"}
+2026-12-12T15:11:17Z	read	53418	0x9b2680	{"name":"SkyrimScript::DelayFunctor::SaveImpl"}
+2026-12-12T15:11:17Z	read	53419	0x9b2780	{"name":"SkyrimScript::DelayFunctor::CreateAndLoad"}
+2026-12-12T15:11:17Z	read	53831	0x9d1ad0	{"name":"SkyrimScript::SaveReferenceHandle"}
+2026-12-12T15:11:17Z	read	53832	0x9d1b80	{"name":"SkyrimScript::LoadReferenceHandle"}
+2026-12-12T15:11:17Z	read	54067	0x9e7bb0	{"name":"SkyrimVM::SaveFunctorQueue"}
+2026-12-12T15:11:17Z	read	54068	0x9e7d00	{"name":"SkyrimVM::LoadFunctorQueue"}
+2026-12-12T15:11:17Z	read	53929	0x9d8520	{"name":"SkyrimVM::ProcessPostRenderQueue"}
+2026-12-12T15:11:17Z	read	54018	0x9e1c00	{"name":"SkyrimVM::LoadGame"}
+2026-12-12T15:11:17Z	read	54049	0x9e5840	{"name":"SkyrimVM::LoadState"}
+2026-12-12T15:11:17Z	read	35600	0x618970	{"name":"Thread::LoadGame_HookTarget"}
+2026-12-12T15:11:17Z	read	54041	0x9e4760	{"name":"SkyrimVM::SaveState"}
+2026-12-12T15:11:17Z	read	54069	0x9e7df0	{"name":"SkyrimVM::RunFunctorQueue"}
+2026-12-12T15:11:17Z	read	37730	0x6a0e40	{"name":"Character::CanRespawn"}
+2026-12-12T15:11:17Z	read	53955	0x9dae10	{"name":"SkyrimVM::QueuePostRenderCall"}
+2026-12-12T15:11:17Z	read	54051	0x9e6290	{"name":"SkyrimVM::LoadStrings"}
+2026-12-12T15:11:17Z	comment		0x6a0e6d	{"addr":"0x1406a0e6d","comment":"CanRespawn rejects the kRefPermanentlyDeleted flag used on omitted co-op copies."}
+2026-12-12T15:11:17Z	comment	56278	0xa506d0	{"addr":"0x140a506d0","comment":"Serialized delay functor type 5 identifies DeleteFunctor."}
+2026-12-12T15:11:17Z	comment		0xa42ea0	{"addr":"0x140a42ea0","comment":"Write the DeleteFunctor handle as a RefID, independently of the target change form."}
+2026-12-12T15:11:17Z	comment		0xa42ef0	{"addr":"0x140a42ef0","comment":"Load the queued DeleteFunctor target. A missing nonzero form is fatal."}
+2026-12-12T15:11:17Z	comment		0x9d1bc3	{"addr":"0x1409d1bc3","comment":"Decoded null target is legal for a delay functor."}
+2026-12-12T15:11:17Z	comment		0x9d1bcf	{"addr":"0x1409d1bcf","comment":"Nonzero target did not resolve. Return false, including a temporary actor omitted from change forms."}
+2026-12-12T15:11:17Z	comment		0x9e5b2a	{"addr":"0x1409e5b2a","comment":"A VM failure skips the SKSE hook at +0x9e5b3b."}
+2026-12-12T15:11:17Z	comment		0x9e59c0	{"addr":"0x1409e59c0","comment":"Propagate the corrupt-save flag to the load caller."}
+2026-12-12T15:11:17Z	comment		0x9d85a6	{"addr":"0x1409d85a6","comment":"May skip this render. Waiting one frame cannot guarantee DeleteFunctor completion."}
+2026-12-12T15:11:17Z	comment		0x9e7ff8	{"addr":"0x1409e7ff8","comment":"Work budget for the current VM queue pass. Entries can carry over."}
+2026-12-12T16:12:30Z	read	82082	0x1169d20	{"name":"UI::ProcessMessages takes the UI+0x158 recursive lock before stack and pause edits"}
+2026-12-12T16:12:30Z	read	82083	0x116aa10	{"name":"UI::AdvanceMovies takes the UI+0x158 recursive lock"}
+2026-12-12T18:40:55Z	read	68007	0xcda2e0	{"name":"BSXAudio2GameSound::SetEmitterPositionImpl"}
+2026-12-12T18:40:55Z	read	77850	0x104ab70	{"name":"UpdatePhysicsTimes"}
+2026-12-12T18:40:55Z	read	106385	0x1511980	{"name":"ShadowSceneNode::SetPortalGraph"}
+2026-12-12T18:40:55Z	read	76119	0xfd96a0	{"name":"BSPortalGraphEntry::ClearVisibility"}
+2026-12-12T18:40:55Z	read	13408	0x1a97b0	{"name":"TES::UpdateCameraRoom"}
+2026-12-12T18:40:55Z	read	67707	0xcccb80	{"name":"FollowAudioNode"}
+2026-12-12T18:40:55Z	read	36564	0x658870	{"name":"Main::Update enters TES camera refresh"}
+2026-12-12T18:40:55Z	read	36577	0x659d10	{"name":"UpdateTimeManager"}
+2026-12-12T18:40:55Z	read	76115	0xfd9370	{"name":"BSPortalGraphEntry destruction"}
+2026-12-12T18:40:55Z	read	76116	0xfd9500	{"name":"BSPortalGraphEntry::SetRoot"}
+2026-12-12T18:40:55Z	read	76117	0xfd9540	{"name":"BSPortalGraphEntry::ClearRooms"}
+2026-12-12T18:40:55Z	read	76118	0xfd95c0	{"name":"BSPortalGraphEntry::AccumulateRoom"}
+2026-12-12T18:40:55Z	comment		0xfd9598	{"addr":"0x140fd9598","comment":"BSPortalGraphEntry::ClearRooms has released the retained room refs. Reset count, retain array storage."}
+2026-12-12T18:40:55Z	comment		0xcccd26	{"addr":"0x140cccd26","comment":"Audio emitter vfunc 0x0F consumes the node world translation at +0xA0. Copy before testing finite coordinates."}
+2026-12-12T18:40:55Z	comment		0x1511eaf	{"addr":"0x141511eaf","comment":"Replacement portal graph on ShadowSceneNode. The camera room list is refreshed separately by TES 13408."}
+2026-12-12T18:52:58Z	read	13316	0x1a28a0	{"name":"TES::SetCurrentCell calls 106385"}
+2026-12-12T18:52:58Z	read	13317	0x1a30a0	{"name":"TES cell transition calls 106385"}
+2026-12-12T18:52:58Z	read	18976	0x2bcef0	{"name":"TESObjectCELL installs portal graph"}
+2026-12-12T18:52:58Z	read	19170	0x2cb090	{"name":"TESObjectCELL drops portal graph"}
+2026-12-12T18:52:58Z	read	20515	0x30fa00	{"name":"TESWorldSpace drops portal graph"}
+2026-12-12T18:52:58Z	read	390951	0x20d68b0	{"name":"BSShaderManager::singleton first scene node"}
+2026-12-12T18:52:58Z	read	76120	0xfd9760	{"name":"BSPortalGraphEntry::ReplaceGraph"}
+2026-12-12T18:52:58Z	read	36550	0x654480	{"name":"MainLoop update call"}
+2026-12-12T18:52:58Z	read	36555	0x6565b0	{"name":"Main render dispatch"}
+2026-12-12T18:52:58Z	read	36558	0x656d10	{"name":"Main Draw caller"}
+2026-12-12T18:52:58Z	read	36559	0x656e60	{"name":"Main::Draw"}
+2026-12-12T18:52:58Z	read	67727	0xccf5a0	{"name":"Audio update follows nodes"}
+2026-12-12T18:52:58Z	read	67746	0xcd1030	{"name":"BSAudioManagerThread"}
+2026-12-12T18:52:58Z	read	77851	0x104ac30	{"name":"bhkWorld::Step, ordinary time reader"}
+2026-12-12T18:52:58Z	read	77921	0x104f260	{"name":"bhkWorld::sub_77921"}
+2026-12-12T18:52:58Z	read	77932	0x10501e0	{"name":"bhkWorld::sub_77932"}
+2026-12-12T18:52:58Z	read	40438	0x743090	{"name":"PlayerCharacter::ProcessQueuedTravel"}
+2026-12-12T18:52:58Z	read	524257	0x1048aa0	{"name":"Havok settings copy"}
+2026-12-12T18:52:58Z	read	77830	0x1048b60	{"name":"Havok setting clamp"}
+2026-12-12T18:52:58Z	read	389102	0x20d1778	{"name":"fMaxTime and value readers"}
+2026-12-12T18:52:58Z	read	389144	0x20d1910	{"name":"fMaxTimeComplex and value readers"}
+2026-12-12T18:52:58Z	comment		0x104ae37	{"addr":"0x14104ae37","comment":"bhkWorld::Step reads fMaxTime again after 77850 to derive the substep ratio."}
+2026-12-12T18:52:58Z	comment		0x659da8	{"addr":"0x140659da8","comment":"Third argument to 77850 in r8b. Current callee ignores the flag. Forward all three."}
+2026-12-12T18:52:58Z	comment		0xfd9763	{"addr":"0x140fd9763","comment":"BSPortalGraphEntry graph assignment. Clears and releases the old root at +0x30."}
+2026-12-12T19:07:33Z	read	36555	0x6565b0	{"name":"Main render step passes mode 14 or 0 to 36558"}
+2026-12-12T19:07:33Z	read	36557	0x656c50	{"name":"Draw setup also passes mode 14 into 36558"}
+2026-12-12T19:07:33Z	read	36558	0x656d10	{"name":"Main Menu query before 36559"}
+2026-12-12T19:07:33Z	read	36559	0x656e60	{"name":"World camera for each culling process before the map query"}
+2026-12-12T19:07:33Z	read	36643	0x65e610	{"name":"DrawWorld_BuildSceneLists reads camera rooms and scene graph"}
+2026-12-12T19:07:33Z	read	76144	0xfdadb0	{"name":"Compare graph pointer and visibility generation"}
+2026-12-12T19:07:33Z	read	76120	0xfd9760	{"name":"Assign graph and release retained root"}
+2026-12-12T21:21:55Z	read	43830	0x7e45b0	{"name":"Explosion::Func162_43830"}
+2026-12-12T21:21:55Z	comment		0x7e46b9	{"addr":"0x1407e46b9","comment":"Only 43830+0x109 returns here from 13723. Store *rax at Explosion+0x100 and resolve it at 0x1407E46D4. Other 13723 callers create independent references."}
+2026-12-12T22:12:32Z	read	35724	0x622390	{"name":"BGSSaveLoadManager::CreateSaveFile, generated stem and output file"}
+2026-12-12T22:12:32Z	read	35727	0x6227f0	{"name":"BGSSaveLoadManager::Save_Impl, output file on inline and deferred paths"}
+2026-12-12T22:12:32Z	read	109353	0x159c580	{"name":"BSWin32SaveDataSystemUtility::WriteSaveFile, dispatch before return"}
+2026-12-12T22:12:32Z	comment		0x622521	{"addr":"0x140622521","comment":"35724 copies the generated stem to the new output file. Use the returned object to correlate completion."}
+2026-12-12T22:12:32Z	comment		0x622d71	{"addr":"0x140622d71","comment":"35727 moves the same save file into the queued request at +0x148. The writer can finish after Save_Impl returns."}
+2026-12-12T22:12:32Z	comment		0x622e09	{"addr":"0x140622e09","comment":"35727 inline path enters the save writer through vtable slot 0x68. Completion may precede the return of Save_Impl."}
+2026-12-12T22:12:32Z	comment		0x159c664	{"addr":"0x14159c664","comment":"109353 sends the write completion event synchronously. Inspect both final file identities after this call returns."}
+2026-12-12T22:46:35Z	read	34061	0x5bb3b0	{"name":"ActiveEffect::Dispel"}
+2026-12-12T22:46:35Z	read	34092	0x5bcde0	{"name":"ActiveEffect::Update"}
+2026-12-12T22:46:35Z	read	34527	0x5d2080	{"name":"MagicTarget::UpdateActiveEffects"}
+2026-12-12T22:46:35Z	read	34548	0x5d3980	{"name":"MagicTarget::UnlinkActiveEffect"}
+2026-12-12T22:46:35Z	comment		0x5d216f	{"addr":"0x1405d216f","comment":"A dispelled row still present after ActiveEffect::Update gets bit 31 here. The same target pass invokes 34548(true) to unlink it. Do not expire HasMagicEffect by a timer."}
+2026-12-12T22:46:35Z	comment		0x5d3a5a	{"addr":"0x1405d3a5a","comment":"The matching item has left the active list before the target and effect callbacks. The deferred branch sets bit 31 for a later target pass instead."}
+2026-12-12T23:24:19Z	read	14607	0x1e5650	{"name":"TESForm::AddChange"}
+2026-12-12T23:24:19Z	read	14608	0x1e5680	{"name":"TESForm::AddChangeForced"}
+2026-12-12T23:24:19Z	read	32374	0x5346c0	{"name":"BGSStoryManager::Log"}
+2026-12-12T23:24:19Z	read	60849	0xb4aff0	{"name":"hkpEntity::Activate"}
+2026-12-12T23:24:19Z	read	61525	0xb61ea0	{"name":"hkpWorldOperationUtil::markIslandActive"}
+2026-12-12T23:24:19Z	read	63980	0xbe8460	{"name":"AnimationFileManagerSingleton::Update"}
+2026-12-12T23:24:19Z	read	37511	0x68a930	{"name":"PlayerCharacter::PayGoldToContainer"}
+2026-12-13T02:05:45Z	read	35724	0x622390	{"name":"BGSSaveLoadManager::sub_35724"}
+2026-12-13T02:05:45Z	read	35727	0x6227f0	{"name":"BGSSaveLoadManager::Save_Impl"}
+2026-12-13T02:05:45Z	read	35728	0x622f30	{"name":"BGSSaveLoadManager::Load_Impl"}
+2026-12-13T02:05:45Z	read	35773	0x626380	{"name":"BGSSaveLoadManager::ProcessEvent"}
+2026-12-13T02:05:45Z	read	35799	0x62a9c0	{"name":"sub_14062A9C0"}
+2026-12-13T02:05:45Z	read	109284	0x159aa60	{"name":"BSWin32SaveDataSystemUtility::sub_109284"}
+2026-12-13T02:05:45Z	read	109357	0x159cac0	{"name":"BSWin32SaveDataSystemUtility::PrepareFileSavePath"}
+2026-12-13T03:10:30Z	read	37612	0x693200	{"name":"Actor::SetLifeState"}
+2026-12-13T03:10:30Z	read	37347	0x679d50	{"name":"Character::UpdateAI"}
+2026-12-13T03:10:30Z	read	37896	0x6a9e50	{"name":"Actor::KillImpl"}
+2026-12-13T03:10:30Z	read	37359	0x67d3a0	{"name":"Actor::PotentiallyFixRagdollState"}
+2026-12-13T03:10:30Z	read	37735	0x6a1170	{"name":"Actor::KillImmediate"}
+2026-12-13T03:10:30Z	read	39637	0x704c70	{"name":"AIProcess::UpdateHighProcessAI"}
+2026-12-13T03:10:30Z	read	39368	0x6f5ec0	{"name":"sub_1406F5EC0"}
+2026-12-13T03:10:30Z	read	39638	0x706e90	{"name":"sub_140706E90"}
+2026-12-13T03:16:00Z	read	37426	0x683550	{"name":"Character::sub_37426"}
+2026-12-13T03:16:00Z	read	39108	0x6e67c0	{"name":"AIProcess::UpdatePackageAndProcess"}
+2026-12-13T03:16:00Z	read	14412	0x1dddd0	{"name":"sub_1401DDDD0"}
+2026-12-13T03:16:00Z	read	39150	0x6e99e0	{"name":"sub_1406E99E0"}
+2026-12-13T03:16:00Z	read	39339	0x6f4b40	{"name":"sub_1406F4B40"}
+2026-12-13T03:16:00Z	read	38319	0x6bfdb0	{"name":"sub_1406BFDB0"}
+2026-12-13T10:02:20Z	read	51576	0x930040	{"name":"GiftMenu::OpenMenu_Impl"}
+2026-12-13T10:02:20Z	read	51571	0x92fb30	{"name":"GiftMenu::ItemSelect"}
+2026-12-13T10:02:20Z	read	51018	0x905370	{"name":"sub_140905370"}
+2026-12-13T10:02:20Z	read	15995	0x2289c0	{"name":"InventoryEntryData::GetValue"}
+2026-12-13T10:02:20Z	read	54766	0xa02de0	{"name":"papyrus::Actor::ShowGiftMenu"}
+2026-12-13T10:02:20Z	read	440262	0x11eb30	{"name":"sub_14011EB30"}
+2026-12-13T10:02:20Z	read	77322	0x100f190	{"name":"sub_14100F190"}
+2026-12-13T10:02:20Z	read	70723	0xef3df0	{"name":"NiSourceTexture::dtor"}
+2026-12-13T10:02:20Z	read	106785	0x15267a0	{"name":"BSLightingShaderMaterialFacegen::dtor"}
+2026-12-13T10:02:20Z	read	106852	0x1528e80	{"name":"BSLightingShaderMaterialFacegen::dtor_0"}
+2026-12-13T10:02:20Z	read	107720	0x1563fc0	{"name":"sub_141563FC0"}
+2026-12-13T10:02:20Z	read	105522	0x14e7640	{"name":"sub_1414E7640"}
+2026-12-13T10:02:20Z	read	106534	0x151d350	{"name":"sub_14151D350"}
+2026-12-13T10:02:20Z	read	20946	0x321bb0	{"name":"sub_140321BB0"}
+2026-12-13T10:02:20Z	read	109621	0x15a7e5c	{"name":"eh vector destructor iterator"}
+2026-12-13T10:02:20Z	read	70717	0xef3b40	{"name":"CreateSourceTexture"}
+2026-12-13T10:02:20Z	read	77299	0x100d990	{"name":"Renderer::CreateRenderTexture"}
+2026-12-13T10:02:20Z	read	27040	0x43c530	{"name":"ApplyMasksToRenderTarget"}
+2026-12-13T10:02:20Z	read	24728	0x3c34c0	{"name":"TESNPC::sub_24728"}
+2026-12-13T10:02:20Z	read	26838	0x433120	{"name":"BSFaceGenManager::PrepareHeadPartForShaders"}
+2026-12-13T10:06:33Z	read	51583	0x930a00	{"name":"sub_140930A00"}
+2026-12-13T10:06:33Z	read	51584	0x930c80	{"name":"sub_140930C80"}
+2026-12-13T10:06:33Z	read	51834	0x942320	{"name":"sub_140942320"}
+2026-12-13T10:06:33Z	read	51818	0x940d00	{"name":"sub_140940D00"}
+2026-12-13T10:06:33Z	read	14258	0x1d8a50	{"name":"TESForm::GetKeywordForm"}
+2026-12-13T11:31:47Z	read	37319	0x677c70	{"name":"Character::sub_37319"}
+2026-12-13T11:31:47Z	read	37316	0x6779c0	{"name":"Actor::QueueKill"}
+2026-12-13T11:31:47Z	read	36911	0x668030	{"name":"TaskQueueInterface::QueueKillActor"}
+2026-12-13T11:32:05Z	name	37319	0x677c70	{"addr":"0x140677c70","name":"Actor::SetKillQueued"}
+2026-12-13T11:52:04Z	read	36669	0x660360	{"name":"sub_140660360"}
+2026-12-13T11:52:04Z	read	36546	0x652600	{"name":"sub_140652600"}
+2026-12-13T11:52:04Z	read	36708	0x6609b0	{"name":"sub_1406609B0"}
+2026-12-13T11:52:04Z	read	36730	0x661ad0	{"name":"BSTCommonScrapHeapMessageQueue_gs_T1_ge_::dtor"}
+2026-12-14T10:16:45Z	read	37906	0x6ac260	{"name": "Actor::Dismount"}
+2026-12-14T10:16:45Z	read	38705	0x6d3660	{"name": "Actor::StopRidingQuick"}
+2026-12-14T10:16:45Z	read	40352	0x73cd00	{"name": "MountInteraction::Func15_40352"}
+2026-12-14T10:16:45Z	read	39670	0x7170b0	{"name": "sub_1407170B0"}
+2026-12-14T10:16:46Z	read	38696	0x6d25c0	{"name": "Actor::FinishDismount"}
+2026-12-14T10:17:11Z	read	41531	0x78cce0	{"name": "MountInteraction::StopRiding"}
+2026-12-14T10:22:33Z	comment		0x6ac5a3	{"addr": "0x1406ac5a3", "comment": "Dismount (37906) changes the horse too. Ends its interrupt package, starts ClearMountPosition, then installs package 42 on the rider and sets getting-on/off plus deferred kill on both. The horse may already be free when a second rider leaves."}
+2026-12-14T10:22:33Z	comment		0x6d2683	{"addr": "0x1406d2683", "comment": "FinishDismount (38696) takes X and Y from the rider bone but retains the actor's current Z for a horse. A release still at saddle height leaves the rider up there until physics lowers it."}
+2026-12-14T10:22:33Z	comment		0x73ce2f	{"addr": "0x14073ce2f", "comment": "40352 finishes on a forced stop even if the action above succeeded. Passenger in Riverwood M7 (2026-12-14): 38705 mode 2 sent IdleForceDefaultState before falling. Both pelvis tracks rose ~60 while their references descended."}
+2026-12-14T10:23:01Z	read	40726	0x75e030	{"name": "sub_14075E030"}
+2026-12-14T10:23:01Z	read	39579	0x701cf0	{"name": "sub_140701CF0"}
+2026-12-14T10:23:01Z	read	41539	0x78d610	{"name": "RefrInteraction_Detach"}
+2026-12-14T10:23:07Z	read	50822	0x8f9bb0	{"name": "TESCamera::sub_50822"}
+2026-12-14T10:23:23Z	comment		0x75e040	{"addr": "0x14075e040", "comment": "Player tail of Actor::FinishDismount (38696). Updates the camera (50822 can pop the parent state), reloads stored controls and leaves WarHorseMode. Also runs on a direct finish with no exit clip."}
+2026-12-14T11:11:47Z	read	19790	0x2f0ef0	{"name": "TESObjectREFR::SetPosition"}
+2026-12-14T11:11:47Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-14T11:11:47Z	read	37507	0x689370	{"name": "Actor::Move"}
+2026-12-14T11:11:47Z	read	43691	0x7dd840	{"name": "Actor::WriteBackControllerPosition"}
+2026-12-14T11:11:47Z	read	37998	0x6b21b0	{"name": "BSTEventSink_bhkCharacterMoveFinishEvent_::Handle"}
+2026-12-14T11:11:47Z	read	78553	0x107c870	{"name": "bhkCollisionFilter::sub_78553"}
+2026-12-14T11:12:26Z	read	79185	0x1099c20	{"name": "bhkCharRigidBodyController::postSimulationCallback"}
+2026-12-14T11:12:26Z	read	38322	0x6c0470	{"name": "BSTEventSource_bhkCharacterMoveFinishEvent::SendEvent"}
+2026-12-14T11:12:26Z	read	78275	0x1064d20	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-14T11:14:43Z	comment	37309	0x6770a0	{"addr": "0x1406770a0", "comment": "37309 always writes the reference (19790) and local node translation. If a3 is true it also sets the controller position and clears flag 0x80. The 37998 sink still reads that flag after 43691 returns, so keep controller placement out of the position callback."}
+2026-12-14T11:14:43Z	comment	37998	0x6b21b0	{"addr": "0x1406b21b0", "comment": "Move-finish sink 37998. Calls 43691 before reading the controller landing flag (0x80), handling fall damage and clearing it. See 79185 for the rigid body post-simulation source."}
+2026-12-14T11:14:43Z	comment	78553	0x107c870	{"addr": "0x14107c870", "comment": "78553. A rider and a horse can have different nonzero groups (high 16 bits) and both be layer 30. With 0x8000 clear on both, this path uses the normal layer table even on the first step after a dismount."}
+2026-12-14T15:18:32Z	read	52844	0x98db30	{"name": "coop_showEnemyHealth"}
+2026-12-14T15:18:32Z	read	51672	0x9390e0	{"name": "EnemyHealth::sub_51672"}
+2026-12-14T15:19:17Z	read	51612	0x933180	{"name": "HUDMenu__ProcessMessage"}
+2026-12-14T15:19:17Z	read	51610	0x932540	{"name": "sub_140932540"}
+2026-12-14T15:19:49Z	comment		0x93299e	{"addr": "0x14093299e", "comment": "HUDMenu builds its EnemyHealth object here (vtable 215382). The actor handle at +0x28 starts invalid and the mode at +0x34 starts at zero. HUDMenu appends it to the object array at +0x40."}
+2026-12-14T15:19:49Z	comment		0x9332c9	{"addr": "0x1409332c9", "comment": "HUDMenu dispatches to HUD objects through its pointer array (data +0x40, count +0x50, 8-byte entries). The harness looks up EnemyHealth by its vtable, not its array index."}
+2026-12-14T15:19:49Z	comment		0x9391f2	{"addr": "0x1409391f2", "comment": "The displayed actor handle is on EnemyHealth itself at +0x28. Read only when its mode at +0x34 is nonzero. A request sent by 52844 alone does not establish a target."}

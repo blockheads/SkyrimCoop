@@ -4,7 +4,7 @@
     "state": "receiving_world",
     "step": 5,
     "completed": 4,
-    "message": "Receiving the host's world...",
+    "message": "Receiving the host's world... Press Esc to cancel.",
     "progress": 0.62
   }
 }

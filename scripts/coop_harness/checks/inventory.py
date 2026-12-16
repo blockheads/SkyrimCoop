@@ -1,0 +1,200 @@
+"""Inventory, equipment and loose object observations."""
+import math
+
+from . import Missing, compare_each, difference
+
+
+def integer(value, label):
+    if type(value) is not int:
+        raise Missing(f"{label} unreadable ({value!r})")
+    return value
+
+
+def number(value, label):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise Missing(f"{label} unreadable ({value!r})")
+    return value
+
+
+def point(value, label):
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise Missing(f"{label} needs three coordinates, got {value!r}")
+    return [number(x, label) for x in value]
+
+
+def equals(value, expected, label="value"):
+    if type(value) is not type(expected):
+        raise Missing(f"{label} unreadable ({value!r})")
+    return difference(label, value, expected)
+
+
+def ready(value):
+    return equals(value, True, "ready")
+
+
+def counts(row, expected):
+    """One entry per required holder. A missing copy is different from an empty bag."""
+    return compare_each(expected, lambda who: equals(row.get(who), expected[who], who))
+
+
+def menu_state(menus, menu, opened):
+    if not isinstance(menus, list) or not all(isinstance(m, str) for m in menus):
+        raise Missing(f"cannot read open menus ({menus!r})")
+    return difference(f"{menu} open", menu in menus, opened)
+
+
+def balances(row, expected=None):
+    """Check the record independently so a stale purse cannot hide another difference."""
+    def check_balance(who):
+        if who == "record":
+            return equals(row.get("record"), integer(row.get("guest"), "guest purse"), "guest record")
+        count = integer(row.get(who), f"{who} purse")
+        game = "client" if who == "guest" else ""
+        return difference(f"{who} purse", count, expected[game]) if expected and game in expected else []
+
+    return compare_each(("host", "guest", "record"), check_balance)
+
+
+def after_payment(before, price):
+    """Two players split a story charge. Drop the odd coin and redistribute a shortfall."""
+    price = integer(price, "price")
+    if price < 0:
+        raise Missing(f"negative price {price}")
+    host = integer(before.get(""), "host purse")
+    guest = integer(before.get("client"), "guest purse")
+    share = price // 2
+    return {"": max(0, host - share - max(0, share - guest)),
+            "client": max(0, guest - share - max(0, share - host))}
+
+
+def has_ref(refs):
+    if not isinstance(refs, list) or any(type(ref) is not int or ref <= 0 for ref in refs):
+        raise Missing(f"unreadable references {refs!r}")
+    return [] if refs else ["no new reference"]
+
+
+def alias_holds(row, ref):
+    return equals(row.get("ref"), ref, "alias reference")
+
+
+def heirloom(stack, expected):
+    problems = []
+    for field in ("item", "name", "enchantment", "enchant_charge"):
+        problems += equals(stack.get(field), expected[field], field)
+    for field, tolerance in (("health", 0.01), ("charge", 1)):
+        value = number(stack.get(field), field)
+        if abs(value - expected[field]) >= tolerance:
+            problems.append(f"{field} {value}, expected {expected[field]} within {tolerance}")
+    return problems
+
+
+def dropped(stacks, expected):
+    if not isinstance(stacks, list):
+        raise Missing("unreadable dropped stack")
+    return heirloom(stacks[0], expected) if stacks else ["no dropped stack"]
+
+
+def duplicate_swords(refs):
+    if len(refs) > 1:
+        return [f"{len(refs)} new iron swords lie in the world: " + ", ".join(f"{ref:X}" for ref in sorted(refs))]
+    return []
+
+
+def equipped(equipment, item, present):
+    if not isinstance(equipment, list) or any(type(i) is not int for i in equipment):
+        raise Missing(f"unreadable equipment {equipment!r}")
+    return difference(f"{item:X} equipped", item in equipment, present)
+
+
+def worn(equipment, item, removed=None):
+    problems = equipped(equipment, item, True)
+    if removed is not None and removed in equipment:
+        problems.append(f"{removed:X} still equipped")
+    return problems
+
+
+def outfit(n):
+    return [] if integer(n, "worn pieces") >= 2 else [f"only {n} pieces worn, expected at least two"]
+
+
+def armor(row, hide, iron, original=None):
+    form = row.get("form")
+    if original is not None and form is None:
+        return [f"guest copy {original} disappeared"]
+    integer(form, "guest copy")
+    problems = [] if original is None else equals(form, original, "guest copy")
+    if problems and row.get("equipment") is None:
+        return problems
+    return problems + worn(row.get("equipment"), hide, iron)
+
+
+def through_snapshot(row, start):
+    frame = integer(row.get("frame"), "frame")
+    return [] if frame > start + 300 else [f"frame {frame}, waiting past {start + 300}"]
+
+
+def resting(body):
+    point(body.get("position"), "rest position")
+    return equals(body.get("awake"), False, "body awake")
+
+
+def near_rest(body, rest):
+    distance = math.dist(point(body.get("position"), "twin position"), rest)
+    return [] if distance < 5 else [f"twin {distance:.2f} from rest {rest}, expected < 5"]
+
+
+def drift(row):
+    if row.get("samples") == 0:
+        raise Missing("no positions during the rest watch")
+    rest = point(row.get("rest"), "rest position")
+    low = rest[2] - point(row["lowest"], "lowest position")[2]
+    distance = math.dist(point(row["farthest"], "farthest position"), rest)
+    problems = []
+    if low > 5:
+        problems.append(f"sword fell {low:.1f} below rest")
+    if distance > 5:
+        problems.append(f"sword {distance:.1f} from rest at {row['at']:.1f}s")
+    return problems
+
+
+def lock(row, locked):
+    problems = equals(row.get("locked"), locked, "door locked")
+    if locked:
+        problems += equals(row.get("has_lock"), True, "door has lock")
+        problems += equals(row.get("lock_level"), 50, "lock level")
+    return problems
+
+
+def lines_since(before, after):
+    """Chat keeps the last 50 lines. The earlier lines may have scrolled away."""
+    for kept in range(min(len(before), len(after)), -1, -1):
+        if after[:kept] == before[len(before) - kept:]:
+            return after[kept:]
+    return after
+
+
+def message(lines, text, *, suffix=False):
+    if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+        raise Missing("unreadable messages")
+    for line in lines:
+        if (line.endswith(text) if suffix else text in line):
+            return []
+    return [f"missing message {text!r}"]
+
+
+def gained(count, before):
+    return [] if integer(count, "count") > before else [f"count {count} did not increase from {before}"]
+
+
+def raw_count(n, label):
+    if integer(n, label) < 0:
+        return [f"{label} is negative ({n})"]
+    return []
+
+
+def gone(refs, ref):
+    return [f"{ref:X} still present"] if ref in refs else []
+
+
+def fewer_menus(count, before):
+    return [] if count < before else [f"{count} menus open, expected fewer than {before}"]

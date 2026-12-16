@@ -1,0 +1,307 @@
+#include <algorithm>
+#include <cmath>
+#include <core/rules/Location.h>
+#include <movement/rules/Motion.h>
+#include <numbers>
+
+namespace Coop
+{
+namespace
+{
+constexpr float kPlaceDistance = 64.f;
+}
+
+LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
+{
+    if (aX * aX + aY * aY + aZ * aZ < 0.25f)
+        return {};
+    const auto c = std::cos(aHeading);
+    const auto s = std::sin(aHeading);
+    return {aX * c - aY * s, aX * s + aY * c, aZ};
+}
+
+StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver)
+{
+    const auto dx = aGoal.x - aX;
+    const auto dy = aGoal.y - aY;
+    const auto distance2 = dx * dx + dy * dy;
+    // The horse's controller can clear a rock before the driver. A step this far off the path
+    // already requires placement. Keep it out of the picture until the main loop moves the capsule.
+    if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
+        return {aGoal.z, true};
+    // Within half a unit horizontally the two controller types can still disagree about the floor.
+    return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
+}
+
+uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
+                        bool aActive)
+{
+    if (!apActor || apActor->player || aActive || apActor->actor.state.drawn || apActor->actor.state.blocking ||
+        !aPlace.grounded || !aPlace.collides || aPlayers.empty())
+        return 16;
+    // Half an exterior cell gives several seconds of approach. A large interior gets the
+    // same radius. Coordinates from an unrelated world can only add detail.
+    for (const auto& player : aPlayers)
+        if (std::hypot(player.x - aPlace.x, player.y - aPlace.y) <= 2048.f)
+            return 16;
+    return 50;
+}
+
+std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
+                                             const std::optional<MovementReport>& aLast, const Location& aPlace,
+                                             uint64_t aNow, uint64_t aInterval, std::optional<bool> aJump)
+{
+    if (!ValidLocation(aPlace) || (apTrack && (apTrack->writer != aHere || apTrack->latest.body != aBody)))
+        return {};
+    const auto action = apTrack ? apTrack->latest.action : ActionId{};
+    const ActorSample sample{aBody, action, aNow, aPlace};
+    const bool same = aLast && aLast->sample.body == aBody && aLast->sample.action == action;
+    // A reliable start, teleport or rest changes the action. Wait for its echo before sending again.
+    if (same && aLast->edit)
+        return {};
+    if (!apTrack)
+        return MovementReport{sample, MotionChange::Start};
+    const auto& previous = same ? aLast->sample : apTrack->latest;
+    if (aNow <= previous.tick)
+        return {};
+    const auto& from = previous.place;
+    if (from.cell != aPlace.cell || (aJump ? *aJump : ArrivesAt(from, aPlace)))
+        return MovementReport{sample, MotionChange::Teleport};
+    if (from == aPlace)
+    {
+        if (apTrack->resting)
+            return {};
+        const auto quiet = same && aLast->quietSince ? aLast->quietSince : previous.tick;
+        if (aNow - quiet >= 100)
+            return MovementReport{sample, MotionChange::Rest};
+        // A second identical point stops prediction before the reliable resting interval ends.
+        if (same && !aLast->quietSince && aNow - previous.tick >= aInterval)
+            return MovementReport{sample, {}, previous.tick};
+        return {};
+    }
+    if (apTrack->resting)
+        return MovementReport{sample, MotionChange::Start};
+    if (aNow - previous.tick < aInterval)
+        return {};
+    return MovementReport{sample, {}};
+}
+
+std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTrack,
+                                         const std::optional<MovementReport>& aLast, const Location& aPlace,
+                                         uint64_t aNow)
+{
+    const auto& first = aTrack.latest;
+    if (aTrack.writer != aHere || aTrack.resting || aTrack.driver != ActorLife{} || !aPlace.lying ||
+        !ValidLocation(aPlace) || aPlace.cell != first.place.cell || aNow <= first.tick)
+        return {};
+    const ActorSample sample{first.body, first.action, aNow, aPlace};
+    // The blow can precede the ragdoll. Start the quiet interval at its first real observation.
+    if (!aLast || aLast->sample.body != first.body || aLast->sample.action != first.action)
+        return MovementReport{sample, {}};
+    const auto& previous = aLast->sample;
+    if (aLast->edit || aNow <= previous.tick || aNow - previous.tick < 16)
+        return {};
+    if (!Reached(previous.place, aPlace))
+        return MovementReport{sample, {}};
+    // The top of a bounce or a slow slide can look still for several frames.
+    constexpr uint64_t kQuietMs = 1000;
+    if (aNow - previous.tick < kQuietMs)
+        return {};
+    return MovementReport{sample, MotionChange::Rest};
+}
+
+bool CanMove(const ActorRole* apActor, ActorLife aBody)
+{
+    return apActor && apActor->body == aBody && apActor->alive;
+}
+
+std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionState& aSaved, PlayerId aHost)
+{
+    auto sample = aSaved.latest;
+    if (sample.body != aActor.body || !ValidLocation(sample.place))
+        return {};
+    // Loading ends a fall, drag or ride. A body stays where the save placed it.
+    sample.action = {};
+    sample.tick = 0;
+    // The leader's marker has no ragdoll flag. A dead passenger still needs body placement.
+    if (aActor.player && !aActor.alive)
+        sample.place.lying = true;
+    return MotionState{sample, aActor.alive ? aActor.owner : aHost, !aActor.alive || aSaved.resting};
+}
+
+namespace
+{
+ActorSample InheritPose(const MotionState& aPrevious, PlayerId aWriter)
+{
+    auto sample = aPrevious.latest;
+    if (aPrevious.writer != aWriter)
+        sample.tick = 0;
+    return sample;
+}
+} // namespace
+
+std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender, PlayerId aHost,
+                                    const MotionEdit& aEdit)
+{
+    const auto& sample = aEdit.sample;
+    if (!apTrack || aEdit.change != MotionChange::Rest || apTrack->writer != aSender || apTrack->resting ||
+        sample.body != apTrack->latest.body || sample.action != apTrack->latest.action ||
+        sample.tick < apTrack->latest.tick || sample.place.cell != apTrack->latest.place.cell ||
+        !ValidLocation(sample.place))
+        return {};
+    auto rest = sample;
+    if (aSender != aHost)
+        rest.tick = 0;
+    return MotionState{rest, aHost, true};
+}
+
+bool AcceptMotion(const MotionState* apTrack, const MotionState& aState)
+{
+    // Host actions order grants, jumps and snapshots. Writer ticks can restart on every handoff.
+    return !apTrack || apTrack->latest.action < aState.latest.action;
+}
+
+bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint)
+{
+    if (!apTrack || apTrack->resting || apTrack->writer != aSender)
+        return false;
+    const auto& last = apTrack->latest;
+    return last.body == aPoint.body && last.action == aPoint.action && last.tick < aPoint.tick &&
+           last.place.cell == aPoint.place.cell && ValidLocation(aPoint.place);
+}
+
+std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionState* apTrack, PlayerId aSender,
+                                        const MotionEdit& aEdit)
+{
+    const auto& sample = aEdit.sample;
+    if (!CanMove(apActor, sample.body) || !ValidLocation(sample.place) ||
+        (apTrack ? apTrack->latest.action : ActionId{}) != sample.action)
+        return {};
+    if (apTrack && (apTrack->latest.body != sample.body || apTrack->latest.tick > sample.tick))
+        return {};
+    const auto writer = apTrack ? apTrack->writer : apActor->owner;
+    if (writer != aSender)
+        return {};
+    const auto driver = apTrack ? apTrack->driver : ActorLife{};
+    switch (aEdit.change)
+    {
+    case MotionChange::Start:
+        if (apTrack && !apTrack->resting)
+            return {};
+        [[fallthrough]];
+    case MotionChange::Teleport:
+        return MotionState{sample, writer, false, driver};
+    case MotionChange::Rest:
+        if (!apTrack || apTrack->resting || sample.place.cell != apTrack->latest.place.cell)
+            return {};
+        // Standing still ends the sample stream. Only ending the ride releases the driver.
+        return MotionState{sample, writer, true, driver};
+    }
+    return {};
+}
+
+std::optional<MotionState> DecideHandoff(const ActorRole& aHorse, const ActorRole& aDriver,
+                                         const MotionState& aTrack)
+{
+    if (!aHorse.alive || aHorse.player || !aDriver.alive || !aDriver.player || aTrack.latest.body != aHorse.body ||
+        aTrack.driver != ActorLife{})
+        return {};
+    return MotionState{InheritPose(aTrack, aDriver.owner), aDriver.owner, false, aDriver.body};
+}
+
+std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost)
+{
+    if (aTrack.driver != aLeaving)
+        return {};
+    return MotionState{InheritPose(aTrack, aHost), aHost, true};
+}
+
+bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending)
+{
+    // Only a reliable change can arm one placement. A sample updates the last known
+    // position for a disconnect or drag, without pulling a moving ragdoll off its solver.
+    return aPending && aState.latest.place.lying && aState.driver == ActorLife{} &&
+           (aState.writer != aHere || aState.resting);
+}
+
+bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere)
+{
+    return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer) ||
+           (aNew.resting && !aNew.latest.tick && aNew.latest.place.lying);
+}
+
+bool ArrivesAt(const Location& aFrom, const Location& aTo)
+{
+    return aFrom.cell != aTo.cell || std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > kPlaceDistance;
+}
+
+bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow)
+{
+    // A passenger can stand on the horse for half a second before falling. The copy
+    // follows that path until the landing. A blocked exit on a ledge must also expire.
+    if (aSeat.rider != aRider || aSeat.place.cell != aPlace.cell || aPlace.lying || aNow < aSeat.tick ||
+        aNow - aSeat.tick >= 2000)
+        return false;
+    return !aPlace.grounded || !ArrivesAt(aSeat.place, aPlace);
+}
+
+bool Reached(const Location& aSeen, const Location& aGoal)
+{
+    // A warp cannot set the controller's ground contact. Havok also rounds its final position.
+    return aSeen.cell == aGoal.cell && std::hypot(aSeen.x - aGoal.x, aSeen.y - aGoal.y, aSeen.z - aGoal.z) < 0.5f;
+}
+
+Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick)
+{
+    if (aFirst.tick >= aSecond.tick || aFirst.place.cell != aSecond.place.cell)
+        return aSecond.place;
+    if (aTick <= aFirst.tick)
+        return aFirst.place;
+    const auto& first = aFirst.place;
+    const auto& last = aSecond.place;
+    if (first.lying || last.lying)
+        return aTick < aSecond.tick ? first : last;
+
+    const auto span = aSecond.tick - aFirst.tick;
+    const auto elapsed =
+        aTick <= aSecond.tick ? aTick - aFirst.tick : span + std::min({aTick - aSecond.tick, span, uint64_t{100}});
+    const float fraction = static_cast<float>(elapsed) / static_cast<float>(span);
+    const auto facing = std::min(fraction, 1.f);
+    Location place = aTick < aSecond.tick ? first : last;
+    place.x = std::lerp(first.x, last.x, fraction);
+    place.y = std::lerp(first.y, last.y, fraction);
+    place.z = std::lerp(first.z, last.z, first.grounded && last.grounded ? fraction : facing);
+    if (aTick < aSecond.tick)
+    {
+        // The grounded controller cannot lift a capsule. Place from the first frame of takeoff.
+        place.grounded = first.grounded && last.grounded;
+        place.yaw = first.yaw + std::remainder(last.yaw - first.yaw, 2.f * std::numbers::pi_v<float>) * facing;
+    }
+    place.pitch = std::lerp(first.pitch, last.pitch, facing);
+    return ValidLocation(place) ? place : last;
+}
+
+TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack, const Representation* apRow,
+                      const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump)
+{
+    if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
+        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.form ||
+        (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
+        aTarget.lying || apRow->record.actor.state.dead)
+        return TravelStep::Hold;
+    if (aTrack.writer == aHere && !aJump)
+        return TravelStep::Hold;
+    const auto& at = aSeen->place;
+    // Moving back to an attached cell is what lets Skyrim build the next model.
+    if (at.cell != aTarget.cell)
+        return TravelStep::Place;
+    if (!aSeen->key.model)
+        return TravelStep::Hold;
+    if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget))
+        return TravelStep::Place;
+    if (!aTarget.collides || !aTarget.grounded)
+        return at == aTarget ? TravelStep::Hold : TravelStep::Place;
+    // Even at rest the capsule has to step to push a held object.
+    return TravelStep::Drive;
+}
+} // namespace Coop

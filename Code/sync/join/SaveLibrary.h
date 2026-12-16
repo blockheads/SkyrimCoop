@@ -1,46 +1,36 @@
 #pragma once
-
-#include <NoCopyMove.h>
-#include <join/SaveTransfer.h>
-
 #include <deque>
-#include <map>
-#include <memory>
-#include <set>
-#include <string>
-#include <vector>
+#include <join/SaveTransfer.h>
+#include <join/SaveTypes.h>
+#include <span>
 
-class IJoinBridge;
-
-/**
- * @brief The host's side of save sync (docs/design/join-flow.md, "Save sync"): the images of the last saves it sent,
- * kept in memory to encode the next one against (its own files are overwritten: the quicksave slot, the autosaves),
- * and each image encoded once per base, off the game's threads. It outlives the host's rules, which a load remakes.
- */
-struct SaveLibrary
+namespace Coop
 {
-    static constexpr size_t kKept = 3;
+// World data and other plugins only. Character selection is always new, including on a cache hit.
+[[nodiscard]] SharedImage ShareWorld(const NativeSave& aFiles);
 
-    explicit SaveLibrary(IJoinBridge& aBridge) noexcept;
-
-    ~SaveLibrary() noexcept = default;
-    NO_COPY_MOVE(SaveLibrary);
-
-    // Keeps the image (the newest kKept stay); its id.
-    std::string Add(std::shared_ptr<const SaveTransfer::Image> apImage) noexcept;
-    // acSave for a guest holding acHeld: against the newest of them kept here, else whole. None while it is being
-    // encoded; no data when acSave is no longer kept.
-    [[nodiscard]] std::shared_ptr<const SaveTransfer::Stream> Encode(const std::string& acSave, const std::vector<std::string>& acHeld) noexcept;
-
-private:
-    using Key = std::pair<std::string, std::string>; // the save, its base
-    struct State
-    {
-        std::deque<std::shared_ptr<const SaveTransfer::Image>> Images; // the newest last
-        std::map<Key, std::shared_ptr<const SaveTransfer::Stream>> Streams;
-        std::set<Key> Encoding;
-    };
-
-    IJoinBridge& m_bridge;
-    std::shared_ptr<State> m_pState = std::make_shared<State>();
+struct PreparedWorld
+{
+    SharedImage image;
+    SaveTransfer::Stream stream;
 };
+[[nodiscard]] PreparedWorld PrepareWorld(const NativeSave& aFiles, const SharedImage& aBase = {});
+
+// Retain at most 16 recent images and 256 MiB of their plain bytes in this process. Active transfers can
+// still own an evicted image. The native save directory never contains files from this library.
+class SaveLibrary
+{
+  public:
+    void Keep(SharedImage aImage);
+    [[nodiscard]] std::vector<std::string> Held() const;
+    [[nodiscard]] SharedImage Base(std::string_view aWanted, std::span<const std::string> aHeld) const;
+    // Acquiring a candidate is cheap. Its bytes must still pass verification before use.
+    [[nodiscard]] SharedImage Lookup(std::string_view aId) const;
+    [[nodiscard]] SharedImage Verified(std::string_view aId);
+    void Forget(std::string_view aId);
+
+  private:
+    std::deque<SharedImage> m_recent;
+    size_t m_bytes{};
+};
+} // namespace Coop

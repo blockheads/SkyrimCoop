@@ -99,11 +99,6 @@ int32_t DropHits(void* apCollector, const std::function<bool(const TESObjectREFR
     return kept;
 }
 
-uint32_t CollectorGroup(const void* apCollector) noexcept
-{
-    return apCollector ? static_cast<const SwingCollector*>(apCollector)->filterGroup : 0;
-}
-
 uint32_t GroupOf(Actor& aActor) noexcept
 {
     ENGINE_FUNCTION(s_filterInfo, 37560); // Actor::GetCollisionFilterInfo

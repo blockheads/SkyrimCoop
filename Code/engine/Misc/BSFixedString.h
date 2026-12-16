@@ -1,7 +1,7 @@
 #pragma once
 
 #include <NoCopyMove.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 
 struct BSFixedString
 {

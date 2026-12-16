@@ -7,13 +7,13 @@ namespace
 using Extractor = std::function<std::unique_ptr<NotifyMessage>(Wire::Buffer::Reader& aReader)>;
 
 // Each opcode's decoder, filled once from the message list.
-const std::array<Extractor, kNotifyOpcodeMax> s_serverMessageExtractor = []
+const std::array<Extractor, kNotifyOpcodeMax> s_extractors = []
 {
     std::array<Extractor, kNotifyOpcodeMax> extractors;
     NotifyMessageFactory::Visit(
         [&extractors](auto& aMeta)
         {
-            using T = std::remove_reference_t<decltype(aMeta)>::Type;
+            using T = std::remove_reference_t<decltype(aMeta)>::type;
             extractors[T::Opcode] = [](Wire::Buffer::Reader& aReader)
             {
                 auto pMessage = std::make_unique<T>();
@@ -33,7 +33,7 @@ std::unique_ptr<NotifyMessage> NotifyMessageFactory::Extract(Wire::Buffer::Reade
         return {nullptr};
 
     const auto opcode = static_cast<NotifyOpcode>(data);
-    auto pMessage = s_serverMessageExtractor[opcode](aReader);
+    auto pMessage = s_extractors[opcode](aReader);
     // A short read or a bad count: drop the message rather than act on zeros.
     if (aReader.Failed()) [[unlikely]]
         return {nullptr};

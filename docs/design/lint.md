@@ -1,75 +1,76 @@
 # Lint
 
-The code is held to the strictest checks the compiler and tools offer. Every finding is an error, and `scripts/check.sh`
-runs every check (the pre-push hook runs it too). A check that can't reach zero without a list of exceptions isn't
-gated.
+The [pre-push hook](../../scripts/hooks/pre-push) runs [`scripts/check.sh`](../../scripts/check.sh)
+when installed. Use `build/check/<step>.log` to inspect failures. See the [offline gate](testing.md#handler-rewrite)
+for `--no-dll`, platform differences and the Markdown and RE journal shortcut.
 
-```
-scripts/check.sh
-  build the native tests      strict warnings, ASan + UBSan   (Linux)
-  run them                    a sanitizer report fails the suite
-  check RE notes              one signature per engine ID, agreeing with IDA's hand-set types
-  build plugin                strict warnings (clang-cl)
-  check dead code             a function nothing calls       scripts/dead_code.py
-  lint                        clang-tidy + AST rules         scripts/lint.py, changed files, cached
-```
+Alongside [layout checks](../architecture.md#the-layers), the gate checks for
+[retired actor flags and hook dispatch](../../scripts/check_copy_flag.py) and
+[misplaced dialogue state or menu access](../../scripts/check_dialogue_place.py).
+The full gate also checks the Windows dev link and runs two cached C++ lint passes.
 
 ## Compiler warnings
 
-`coop.strict` (`xmake.lua`) is the list: conversions, shadowing, old casts, missing prototypes, missing `override`,
-unused code and the rest. Every warning is an error. Each layer's target takes it (`sync`, `encoding`, `network`,
-`plugin` and the engine through `SkyrimCoopObjects`, `hotreload`, `vanilla_harness`, `ui_models`).
+[Xmake](../../xmake.lua) treats warnings as errors. `coop.strict` adds conversion, shadowing,
+old-cast, prototype, override and unused-code checks. The engine, plugin objects, DLL, loader,
+vanilla harness, UI models, sync, encoding and network targets opt in.
 
-`coop.strict.safe` adds `-Wunsafe-buffer-usage` and `-Wnon-virtual-dtor` for the layers that have no reason for raw
-memory (`sync`, `encoding`, `network`). The marked unsafe spots are the only raw buffer code there, each inside
-`#pragma clang unsafe_buffer_usage begin/end`:
-
-- `encoding/Wire/Buffer.cpp`: the byte buffer itself;
-- `network/EnetLink.cpp`: enet's packet data;
-- `sync/animation/NodeMemory.cpp`: a graph node's raw bytes.
+`coop.strict.safe` adds `-Wunsafe-buffer-usage` and `-Wnon-virtual-dtor` on the rules, save transfer,
+sync, encoding and network targets. The explicit `#pragma clang unsafe_buffer_usage` regions are in
+`encoding/Wire/Buffer.cpp` (byte storage), `encoding/Values/NodeMemory.cpp` (graph bytes) and
+`network/EnetLink.cpp` (packet data).
 
 Decisions:
 
 - **Missing field initializers are allowed** (`-Wno-missing-field-initializers`): designated initializers that name
   only some fields are the house style.
 - **Libraries' headers are system headers** (`add_sysincludedirs`, `/external:I`): their warnings aren't ours.
-- **No STL hardening** (`_LIBCPP_HARDENING_MODE`, `_ITERATOR_DEBUG_LEVEL`): checks on every access would cost the
-  game's frame. The sanitized tests catch the same bugs.
-- **No constant-array-index check** (`cppcoreguidelines-pro-bounds-constant-array-index`): it flags every array
-  indexed by a variable and asks for `gsl::at`. The sanitized tests catch an index out of range.
+- **No STL hardening** (`_LIBCPP_HARDENING_MODE`, `_ITERATOR_DEBUG_LEVEL`) in the game. Avoid per-access overhead.
+- **No constant-array-index check** (`cppcoreguidelines-pro-bounds-constant-array-index`). It flags
+  variable indices even when the caller has checked the bounds. Sanitizers can find out-of-bounds
+  accesses on exercised paths.
 
 ## Sanitizers
 
-On Linux the gate builds the native tests with ASan and UBSan (`COOP_SANITIZE=1 scripts/xmake-linux.sh`,
-`build/sanitize`), with `-fno-sanitize-recover=all`: any report stops the suite and fails the gate. The fuzz target
-(`FuzzMessages`) is still run by hand (`docs/design/testing.md`, Sanitizers and fuzzing).
+On Linux `COOP_SANITIZE=1` selects `build/sanitize`. ASan and UBSan reports fail the suite
+(`-fno-sanitize-recover=all`). [Fuzzing](testing.md#sanitizers-and-fuzzing) is manual.
 
 ## clang-tidy
 
-`Code/.clang-tidy` lists the checks: `bugprone-*`, `clang-analyzer-*`, `performance-*`, const correctness, member
-initialization, `nullptr`, `override`, `[[nodiscard]]`, internal linkage, and redundant code. A layer's own
-`.clang-tidy` changes only what that layer can't meet: the engine-facing layers (`engine`, `harness`, `plugin`) say
-why next to each check they leave out. A real exception is `// NOLINT(<check>): <why>` on its line; `lint.py` prints
-how many there are. Tests are linted like the rest, without `bugprone-unchecked-optional-access`: a
-test reads an optional after `REQUIRE`, which ends the case, and tidy can't see that.
+[`scripts/lint.py`](../../scripts/lint.py) asks Xmake for the current compile commands. The gate
+checks **all selected translation units**, skipping clean cache hits. The two flags below still
+select distinct targets even though `check.sh --rewrite` is now an alias for `check.sh`.
 
-Our headers are checked too (`HeaderFilterRegex`), through each file that includes them and under that file's layer's
-checks: a check an engine header can't meet (a reversed vtable's slot names) is left out in every layer that includes
-engine headers. Conversions meant to be implicit (`BSFixedString` and a literal, `GamePtr` and its pointer) are marked.
+| Gate step | Selector | Targets |
+|---|---|---|
+| Handler lint | `--rewrite` | `Network`, `SkyrimCoopRules`, `SkyrimCoopSync`, `SkyrimSaveTransfer`, `SkyrimEncoding` and the four test suites |
+| Plugin lint | `--rewrite-plugin` | `SkyrimCoopObjects` (including adapters, hooks and the configured harness), `SkyrimCoopPlugin` and `SkyrimCoopLoader` |
 
-`lint.py` with no argument lints the files a change reaches: a changed `.cpp`, and every `.cpp` that includes a
-changed header, through other headers too. A tool that crashes, is killed or can't compile a file is a finding, never a
-clean file.
+The handler pass uses the sanitized Linux configuration or the Windows test configuration in Git Bash.
+The plugin pass runs after a successful plugin build. Neither pass selects `SkyrimCoopEngine` source
+files directly. Included headers are checked under the including file's settings. For a separate
+review, bare `scripts/lint.py` selects changes since the merge base with `origin/dev` and the transitive
+includers of changed headers. `--all` uses the combined compilation database. `FILE...` selects named files.
 
-A file costs 2–35 s, mostly the static analyzer (`clang-analyzer-*`, about 70%); the regular checks take well under
-a second. So `lint.py` runs as many files at once as the free memory holds (1.2 GB each, up to 8). It also skips a
-file that was clean before, until the file, a header it includes (forced ones too), its compile command or the lint's
-rules change (`build/lint/clean.json`).
+[`Code/.clang-tidy`](../../Code/.clang-tidy) and the layer overrides define the checks. The cognitive
+complexity limit of 5 applies to `hooks/Intercepts/`. Tests and the UI workbench omit the unchecked
+optional access check because tidy cannot see that `REQUIRE` ends the case. Document a real exception
+on its line with `// NOLINT(<check>): <why>`. A tool crash or parse failure is a finding.
+
+The cache (`build/lint/clean.json`) depends on source, included and forced headers, compiler arguments,
+rules and tool version. For a source shared by several targets, lint follows each target's include
+paths separately. The cache ignores the order in which Xmake lists targets and preserves the order
+of arguments within each command. The original measurements were 2–35 s per file, about 70% in the analyzer.
+The scheduler budgets 1.2 GB per job, up to eight jobs, with two when memory information is unavailable.
 
 ## AST rules
 
 `scripts/lint/ast_rules.txt` holds clang-query rules for what tidy has no check for:
 
+- **`host_implementation`** checks method definitions in the top level of each sync feature. A class
+  declared in a feature header with a name like `HostFollowers` belongs in `Host*.cpp`. Other classes
+  such as `Followers` use separate files. Shared rules, file-local helpers, core and game wiring are
+  outside this check.
 - **`held_engine_pointer`:** a raw pointer to a reference-counted engine object (`NiRefObject`,
   `hkReferencedObject`, `TESObjectREFR`: references, actors, nodes) in a static, or in a field of a long-lived
   class (`*Service`, `*Bridge`, `*Engine`, `*Watch`, `*Tracker`, `*Cache`). The engine can free it between frames.
@@ -80,30 +81,57 @@ rules change (`build/lint/clean.json`).
   assignments in one block, or an assignment in a destructor). Use `ScopedSet` (`Code/common/ScopedSet.h`): it puts
   the old value back on every return path, and a nested call sees its own value.
 
-One rule was dropped. "Queued work captures `this`" can't tell a safe capture from a bad one: every queue a service
-uses belongs to the `World` that owns the service and is destroyed with it.
+The text checks in `lint.py` also flag adjacent anonymous namespaces (`anonymous_reopened`) and
+loose trampoline variables or old `HOOK_ID` calls outside the typed hook implementation
+(`loose_trampoline`). Use [`Hooks::Detour`](../../Code/hooks/Hooks/Detour.h) and `Hooks::Install`.
+
+`scripts/lint.py --fix [FILE...]` only merges unambiguous namespace reopenings. Without files it
+considers all project `.cpp` files. The gate never runs it. The old queued-`this` rule was dropped
+because it could not tell whether the owner outlived the queue. Check that lifetime in review.
 
 ## Dead code
 
-`scripts/dead_code.py` reads the plugin's dev link, over the plugin's own objects and the static libraries it links
-(`encoding`, `network`, `base`, `common`, `ui_models`):
+[`scripts/dead_code.py`](../../scripts/dead_code.py) compares the **configured Windows x64 dev
+objects** with `build/windows/x64/dev/SkyrimCoop.map`. It requests fresh compile commands and follows
+each command's object output under `build/.objs`. Old objects from a moved source or another target
+do not define the set. The check includes every member of the plugin libraries, even an archive member
+the linker never selected.
 
-1. `/Gy` gives every function its own section.
-2. `/opt:ref` drops each section no caller reaches.
-3. `/map` lists the sections the linker kept.
+The check also walks the plugin's source folders. Every `.cpp` in those folders must have
+a current dev object, including the harness when enabled. Sources under
+`Code/sync/<feature>/rules/` must compile in `SkyrimCoopRules`. A stale object or the same
+file compiled into a test binary cannot satisfy either check.
 
-A function defined out of line in our objects that the map lacks is called by nothing, so the check fails until it's
-deleted. Code only tests call is dead too: a test checks behaviour through production code, it doesn't keep an
-accessor alive. The global `operator new` and `delete` we replace are left out: the runtime picks which forms it
-calls. A link flag change needs a relink: delete `SkyrimCoop.dll`.
+- `TARGETS` covers the plugin, its objects, engine, sync, rules, save transfer, encoding, network,
+  base, common and UI models. The harness participates through `SkyrimCoopObjects` when enabled.
+  The loader, vanilla harness, tests and external sources are outside this link.
+- `/Gy` gives functions separate sections. The dev link uses `/opt:ref`, `/opt:noicf` and `/map`
+  to discard unreachable sections and keep distinct names for equal functions.
+- `llvm-readobj` supplies external functions in `NoDuplicates` COMDAT sections. The checker compares
+  their decorated names with the map, then uses `llvm-undname` for diagnostics. Inline and template
+  copies in `Any` sections and replacement global allocation operators are outside this check.
+
+Missing targets, an empty map or function set, and stale timestamps fail the check. Each source must
+be no newer than its object and each object no newer than the map. Rebuild and relink the dev DLL
+before investigating reachability. See `build/check/check-dead-code.log`. Trace lost registrations
+and callbacks before deleting a function. Tests alone cannot keep a symbol in the plugin link,
+and presence in a harness-enabled map cannot prove use in a player build.
 
 ## Engine signatures
 
-`scripts/check_re.py` checks that each engine function has one signature in `Code/engine/Functions/`
-(`docs/re/systems/engine-functions.md`). It also compares each signature with the prototype set by hand in IDA, the
-latest `type` row the RE journals hold for its ID. The two must agree on the parameter count and on which parameters,
-and which return, travel in XMM registers (`float`, `double`).
+[`scripts/check_re.py`](../../scripts/check_re.py) checks the selected runtime's
+[engine function table](../re/systems/engine-functions.md) for duplicate, misplaced or unused
+`ENGINE_SIGNATURE` declarations. Typed calls and hooks, including `InstallCall` sites, count as uses.
+The default Steam 1.7.104 scan selects `SleepWaitOk` ID `524025`. The retained `52488` signature is
+specific to the deferred 1.6.1170 configuration and outside this scan
+([runtime differences](../re/systems/runtime-versions.md#engine-differences-used-by-this-port)).
 
+With an `origin/dev` merge base the script also checks added notes and journal rows for that runtime
+and rejects IDA auto names in added notes and systems prose. ID-to-RVA agreement needs the runtime's
+Address Library. The script reports when that comparison was unavailable.
+
+Against the latest hand-set function type in the selected journal, the signature check compares
+parameter count and the argument and return positions using XMM registers (`float`, `double`).
 Pointers and integers aren't compared: IDA's hand types often say `__int64` for a pointer. IDA's own guesses aren't
 compared either. Most stored prototypes are Hex-Rays guesses; on 2026-12-07, 30 of 542 differed from ours in float
 positions, and the samples read were IDA's errors. The check covers more as RE sets types (`set_type`).

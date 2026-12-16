@@ -139,9 +139,10 @@ agent ── MCP ──> coop_mcp.py      server, the live state, mcp_reload
   holds the duo (nor descends from its holder or a joined process) nor came in through `coop_test.py`
   (testing.md, The duo lock), checked on every such command so a released hold stops at once; `script_var` with a
   value and `trainings` with `set` count as driving. `COOP_HARNESS_FREE=1` is the deliberate way past.
-- **Proof:** `record_export` stamps the scenario `# recorded: <session file>, <n> calls`; `scripts/check_scenarios.py`
-  (in `check.sh`) fails a new `registry.add` line without `# hand-written: <why>` and a new recorded file without
-  either line.
+- `record_export` writes a draft with a `# recorded` stamp naming the session and call count.
+  Replay it by name with `scripts/coop_test.py scenario`. Move it to the feature directory,
+  preserve the stamp, and follow the [authoring guide](duo-tests.md) before review.
+  `scripts/check_scenarios.py` checks origins and rejects unpromoted drafts.
 - **The rule:** CLAUDE.md's bug-fix flow and the worker prompts (`.claude/skills/task`, `session`): extend the MCP,
   never script around it. The PR template asks which MCP tools a change added.
 - **Python units:** `scripts/test_coop_mcp.py` (in `check.sh`).
@@ -435,7 +436,7 @@ console(game, line) / script(game, call)        escape hatches, recorded like th
 expect(name, field, value | same_on_both, within)   the correct behaviour: checked now, recorded
                                                     ("wears": a player wears value's items in its own game)
 record_export(bug)
-  scenarios/recorded/<bug>.py + a registry line; each recorded call -> its ctx.* line
+  scenarios/recorded/<bug>.py (each recorded call becomes a ctx.* line)
 ```
 
 - Recording on this frozen, staged base, the exported scenario starts from the baseline and runs on its own, with

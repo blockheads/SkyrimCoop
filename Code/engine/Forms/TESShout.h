@@ -17,8 +17,8 @@ struct TESShout : TESForm
         uint32_t pad14;
     };
 
-    uint8_t components[0x40]; // 20: TESFullName, BGSMenuDisplayObject, BGSEquipType, TESDescription
-    Variation variations[3];  // 60: SNAM
+    uint8_t components[0x40]{}; // 20: TESFullName, BGSMenuDisplayObject, BGSEquipType, TESDescription
+    Variation variations[3]{};  // 60: SNAM
 };
 
 static_assert(sizeof(TESShout::Variation) == 0x18);

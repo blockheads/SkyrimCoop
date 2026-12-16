@@ -1,0 +1,3 @@
+time	op	id	rva	item
+2026-12-08T05:44:01Z	read	20194	0x300440	{"name": "TESObjectREFR::GetOwner"}
+2026-12-08T05:44:04Z	comment		0x300460	{"addr": "0x140300460", "comment": "refr+0x70 is TESObjectREFR::extraData (ExtraDataList, 0x20); its BSReadWriteLock at +0x18 makes refr+0x88 the 'reference lock' the hang watchdog reads (engine/BSCore/HangLockWatch.cpp)."}

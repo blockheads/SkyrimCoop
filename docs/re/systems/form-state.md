@@ -1,6 +1,6 @@
 # A form's save data in a running game (FormState)
 
-Engine side of `Code/engine/FormState.cpp`, world-state sync step 3 (`docs/design/world-state-sync.md`).
+Engine side of `Code/hooks/FormState.cpp`, world-state sync step 3 (`docs/design/world-state-sync.md`).
 IDA 1.6.1170, 2026-10-20; layouts from CommonLibSSE-NG (`BGSSaveFormBuffer.h`, `BGSLoadFormBuffer.h`,
 `BGSLoadGameBuffer.h`, `BGSLoadFormData.h`) and checked against the engine's own builders.
 
@@ -51,6 +51,73 @@ Not covered yet:
   It holds cells and worldspaces as save-local indices (`worldspaceFormIDMap`), which the hooks do not
   replace. `FormState` does not write or read it, so a moved reference's position does not travel.
 - **Created forms (`0xFF`)**: each game numbers its own. A reference to one needs the id map of step 4.
+
+An exterior cell can be a created form. If the grid lookup and 20460 find no cell,
+`PlayerCharacter::PlaceInExterior` (40745) calls 13710 at `0x14075F831`. It constructs a
+`TESObjectCELL` (18876 → 14593), sets the grid and adds it to the worldspace.
+Read in IDA on Steam 1.7.104, 2026-12-11 and 2026-12-12.
+
+### Reuse of created form numbers
+
+**The next allocation can reuse a released number.** The 2026-12-11 read followed the forward scan in
+13740 but missed the write to the same counter in 13739. Neither a wrap nor a load is required.
+
+**Measured on Steam 1.7.104.** In `20261212-050048-duo/npc-fast-leave.log` at `5a0ad0c64`, the guest left
+at frame 50 with player copy `FF000815` (4278192149). The first null lookup came at frame 52. At frame 478
+the lookup returned a form whose own ID was `FF000815`, with deleted and disabled both clear. There was
+no save or reload in between. At that revision `TestHarness::Poll` latched the first miss and
+`RegisteredForms` queried the number again without checking the type or original handle. Frame 478 was
+the last sample in the timeout report. We do not know when the number first reappeared.
+
+**Read in IDA on 2026-12-12** ([1.7.104 journal](../journal/1.7.104/rewrite-formids.tsv)).
+
+- **Allocation.** With a data handler, `loadingFiles` (+0xDA8) clear and TLS byte +0x5DB clear, the
+  `TESForm` constructor (14593) calls `TESDataHandler::GetNextID` (13740) at `0x1401E3169`.
+  It stores the result at +0x14. For a nonzero number, 14688 inserts the key into `gFormMap`
+  or replaces the pointer on a match. `TESForm::GetById` (14617) looks up the full key under
+  the read lock. It checks neither type nor flags.
+- **Forward scan.** Plugin initialization (13753) sets `TESDataHandler::nextID` (+0xD50) to
+  `0xFF000800` at `0x1401BEE46`. 13740 advances it past numbers present in the form table or
+  the save change map (`IsFormIDInUse` 35593 → 35502). When the incremented low 24 bits reach
+  `0x3FFFFF`, the next candidate wraps to `0x800` under the same high byte.
+- **Rewind.** 13739 writes the released ID back to +0xD50 at `0x1401BDA21` if
+  `0xFF000800 <= oldID < nextID` (unsigned) and `dontRemoveIDs` (+0xDA9) is clear. The data handler
+  initializes that byte to zero (13688). Load routine 35600 sets it at `0x140618C92` and clears it
+  at `0x1406190A5`. The rewind uses no free list. The next scan still checks both maps.
+- **The player copy.** `ActorCopies::Create` first makes a private `TESNPC` base via `CreateBase`
+  (factory 43, slot 1 → 24648 → 24657 → 17674 → 14593). The `Character` gets its own number
+  (40245 → 37174 → 19501 → 14593). `CreateReferenceAtLocation` (13723) takes that existing actor
+  at `0x1401BC268`, skips the construction at `0x1401BC732` and returns a handle. The binding records
+  the actor's form ID. The report omits the base's number.
+- **Removal.** `ObjectReference.Delete` (56154) marks the actor deleted (37564 → 19565 → 14636).
+  Both the process list (41294) and post-render functor (56116) can send a nonpersistent, fileless
+  copy to `GarbageCollector::Add` (36459). For a registered form (flag `0x4000` clear at +0x10), 36459
+  calls 14627 at `0x14064DCC7` **before** releasing the handle. Unless another pointer owns the key,
+  14627 erases it via 14710, removes a change record with no stored buffer via 35583 and passes the
+  old ID in EDX to 13739 at `0x1401E5EB2`. A retained change record still blocks allocation.
+  After releasing the handle, 36459 calls `SetFormID(0, true)` at `0x14064DE0D`. Character vtable
+  207886 slot 0x38 (+0x1C0) points to 14666. It tries the erase and rewind again (`0x1401E6C6C`,
+  `0x1401E6C8F`) before zeroing +0x14. The allocation can outlive the registration.
+- **Unregistered forms.** The `FF` prefix (13783) and flag `0x4000` are separate. For example,
+  24720 can construct a fallback NPC and call `SetTemporary` (14642) at `0x1403C1F40`. This calls
+  14627 and sets `0x4000` while leaving +0x14 intact. The copy's `MarkPermanentlyDeleted` sets only bit 7 at +0x18.
+- **Created items.** At count zero, 36171 sends potions and poisons to 36460 (immediate destruction
+  or queued for 36479). Enchantment release 36169 calls the deleting destructor directly at
+  `0x14063F4AB`. Both destructors (10864 and 11202) reach 11280 → 17655 → 14594 → 14627.
+  Both paths can therefore rewind the counter.
+
+**Inference.** A rewind to `FF000815` followed by allocation through 13740 fits the observations.
+Another route is explicit assignment. For example, cell loading (18882 → 35572 → 35909) can recreate
+a reference from a stored change buffer and supply its old ID to slot 0x38 (35718 at `0x140621AB5`).
+14666 registers a nonzero replacement through 14688 without asking 13740 for that number.
+
+**Unknown.** The run did not trace the counter, the insertion or any stored buffer for this ID.
+The later form's type, address and handle are unknown. The report cannot tell which path ran or
+establish that the original actor returned.
+
+**Identity.** Track a creation within its world and retire its mapping on removal. For a reference,
+resolve the original local handle (17201) and verify the registration before acting. A matching number
+and type cannot establish continuity. Keep an item's shared identity independent of its local number.
 
 ## Upstream's version, fixed
 
@@ -176,6 +243,9 @@ Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its b
   and with a pick: vfunc 0x84 (`SetObjectReference` 19785: the base at +0x40 and its destructible flag), records
   `0x80`, then `sub_19671`. Called from the cell's reference loads (`sub_1402C9990`, `sub_1402CC7F0`, both under
   `TESObjectCELL` 19084). The pick is per game: two games show different books.
+  Rechecked on Steam 1.7.104 in IDA on 2026-12-11. At `0x140301770` the lookup (`0x140166f90`) reads
+  extra type 144 and its pointer at +16. The pick calls virtual 0x84 at `0x140301804` and marks 0x80 at
+  `0x140301815`. A different book on a plain reference gives no such evidence of a leveled roll.
 
 
 ## Animation, activating children, created references (2026-10-21)
@@ -187,7 +257,8 @@ Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its b
   (`activatingRefs`) while its activate-parent children run (`InitChildActivates`, `FinishLoadGame`, the cell's
   load) and records the flag; 19032 and `Revert` remove it. Transient, the host's: not sent.
 - A created reference a script deletes (`Delete()`) is often freed without the funnel recording anything (it is
-  never saved): the host sweeps the ones it sent each update. Its id can be used again in the same update.
+  never saved): the host sweeps the ones it sent each update. The [next allocation](#reuse-of-created-form-numbers)
+  can take its number.
 - Form flag `0x400` (persistent) also changes at run time: `BGSDynamicPersistenceManager` promotes a reference while
   a script or quest holds it (15330) and demotes it after; `0x40000` is a look-at target's bookkeeping (19584),
   recording the form flags `0x1`. Both are each game's own.
@@ -212,9 +283,37 @@ host, the guest reads it from the plugin, CR03 stops. Later a fill read from the
 pass over a reference whose stored changes still name an alias its quest no longer holds, the only one (crash
 2026-11-28-03-51-50: `10A7C2`, CR03 Animal Pelt Collection, as the guest joined).
 
-The plugin's hooks (`ReferenceHooks/AliasInstances.cpp`): while 12728 walks, 12047 removes the entry but keeps the
-emptied array (as in a save's load); after the walk, an array left empty is removed, under the list's lock, unless a
-save is loading.
+On Steam 1.7.104 the intercepts in `hooks/Intercepts/References.cpp` forward 12728 and 12047 to
+`adapters/World/LoadedAliases.cpp`. The adapter calls 12719 immediately on the walked array.
+Only the outermost walk of that array may release it. Once 12728 returns, the adapter takes the list
+lock and rechecks array identity, emptiness and the save-loading bit before removing type 136.
+Other arrays keep the original 12047 path, even during a nested load.
+Lock diagnostics skip the two forwarding intercepts only. The adapter itself stays visible because
+it takes a list lock during a walk and performs the deferred deletion. Check each report against
+the engine's array-to-list order in 12728 and list-to-array order in 12047.
+
+The 1.7.104 read was rechecked on 2026-12-12 at 0x1401884a0 and 0x140172a00. The GameTests
+case `Loading a new quest target clears the last stale alias after the reader returns` loads an
+unattached guest reference. The separate `stale-alias-reference-loads` scenario uses real CR03
+and the harness's `quest_force_alias` and `demote_reference` commands.
+
+### Display names on guest copies (1.7.104)
+
+The [Stables investigation](../journal/1.7.104/agent-horse-mount-guest.tsv) records the reads of 12768
+(RVA `0x189740`) and 12775 on lines 6–7 and the cache rules on lines 22–23 and 40–41. With unchanged temper,
+12768 reads nonempty cached text at `+0x10` first. A stores-text alias fill can run 25111 and clear that cache
+through 12769, even for a different named slot. A custom name has no message from which to regenerate it.
+
+`ActorCopies::KeepName` skips 12769 only for a custom name (instance -2, no message or quest) whose extra-data
+address and pooled text match a copy write in the published view. Both addresses are identity tokens. A worker
+compares them with the live hook argument without dereferencing either saved address or retaining a pool reference.
+A different reference, a later rename, an alias message and a withdrawn view all leave Skyrim's clear intact.
+
+For a quest message inherited with the save, `ReplaceAliasText` preserves the quest, message and instance.
+The incoming `BSFixedString` acquires one pool reference (69161). Swapping pointers under the extra-list write
+lock transfers that reference to the cache. The temporary releases the displaced reference (69192) after unlocking,
+or its own reference if no swap occurred. Its C++ destructor does not release it. On retirement the adapter empties
+a still-matching overlay so 12775 can generate the local message again.
 
 ## Updating a copy's appearance (2026-10-27)
 

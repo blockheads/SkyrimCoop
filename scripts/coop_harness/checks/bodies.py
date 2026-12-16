@@ -1,0 +1,557 @@
+"""The two games' observations of a loose object, a shared reference or a ragdoll."""
+import bisect
+import math
+
+from . import Missing, compare_each, findings
+from .carry import carrying_problems
+from .chest import item_differences
+from .inventory import equals, integer, number, point
+from .pickup import PLAYERS, available_problems
+
+
+def position(body, label="body"):
+    if not isinstance(body, dict):
+        raise Missing(f"{label} unavailable")
+    return point(body.get("position"), f"{label} position")
+
+
+def located(body):
+    position(body)
+    return []
+
+
+def rotation(value):
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        raise Missing(f"expected quaternion, got {value!r}")
+    return [number(x, "quaternion") for x in value]
+
+
+def turn_problems(a, b, radians, label):
+    # The same rotation can arrive as q or -q. Keep the native dot-product boundary.
+    dot = abs(sum(x * y for x, y in zip(rotation(a), rotation(b))))
+    if dot >= math.cos(radians / 2):
+        return []
+    angle = 2 * math.acos(dot)
+    return [f"{label} {angle:.4f} rad, expected at most {radians}"]
+
+
+def nearby(at, target, within, label="position"):
+    """The world's 'near' tolerance applies to each axis independently."""
+    a, b = point(at, label), point(target, "target")
+    if any(abs(x - y) > within for x, y in zip(a, b)):
+        return [f"{label} {a}, expected {b} within {within} on each axis"]
+    return []
+
+
+def displaced(body, start, units):
+    at = position(body)
+    if all(abs(x - y) <= units for x, y in zip(at, point(start, "start"))):
+        return [f"still within {units} of {start} at {at}"]
+    return []
+
+
+def simulated(body, dynamic):
+    motion = integer(body.get("motion"), "motion")
+    return [] if motion in dynamic else [f"motion {motion}, expected simulation"]
+
+
+def asleep(body):
+    return equals(body.get("awake"), False, "body awake")
+
+
+def at_rest(body):
+    return located(body) + asleep(body)
+
+
+def lies_at(body, rest, within):
+    gap = math.dist(position(body), point(rest, "rest"))
+    return [] if gap < within else [f"{gap:.1f} from the rest {rest}, expected < {within}"]
+
+
+def no_snaps(snaps):
+    return [f"jumped {jump}" for jump in snaps]
+
+
+def on_floor(body, spot, within, *, dropped=False):
+    at = position(body)
+    problems = asleep(body)
+    if (gap := math.dist(at[:2], spot[:2])) >= within:
+        problems.append(f"{gap:.2f} from {spot} horizontally, expected < {within}")
+    if dropped and math.dist(at, spot) <= 0.05:
+        problems.append(f"still at the drop point {spot}")
+    return problems
+
+
+def follows_hold(row, dynamic):
+    shown, held = row["shown"], row["held"]
+    problems = nearby(position(shown, "copy"), position(held, "held"), 10)
+    if integer(shown.get("motion"), "copy motion") in dynamic:
+        problems.append(f"held copy still simulated (motion {shown['motion']})")
+    return problems
+
+
+def same_pose(a, b, units, radians):
+    problems = nearby(position(a), position(b), units)
+    return problems + turn_problems(a.get("rotation"), b.get("rotation"), radians, "turned")
+
+
+def loose(rows):
+    problems = available_problems(rows, 1)
+    for who in PLAYERS:
+        point(rows[who].get("body"), f"{who} tankard")
+    return problems
+
+
+def lifted(rows, before, player):
+    problems = carrying_problems(rows, before, player)
+    rise = rows["guest"]["body"][2] - before["guest"]["body"][2]
+    if rise <= 20:
+        problems.append(f"guest lifted the tankard {rise:.2f}, expected > 20")
+    return problems
+
+
+def action_done(outcome):
+    if not isinstance(outcome, dict) or not isinstance(outcome.get("status"), str):
+        raise Missing("missing action outcome")
+    if outcome["status"] == "not_ready" or "input unavailable" in (outcome.get("reason") or ""):
+        raise Missing(f"action blocked: {outcome.get('reason')}")
+    if outcome["status"] == "done":
+        return []
+    return [f"{outcome['status']} {outcome.get('reason', '')} at frame {outcome.get('frame', '?')}"]
+
+
+def exclusive(row):
+    problems, gaps = [], []
+    for who in PLAYERS:
+        try:
+            problems += [f"{who} {p}" for p in action_done(row.get(who))]
+        except Missing as error:
+            gaps.append(f"{who} {error}")
+    return findings(problems, gaps)
+
+
+def track_of(rows, who):
+    track = rows[who].get("physics")
+    if not isinstance(track, dict):
+        raise Missing(f"{who} has no tankard physics reading")
+    for field in ("writer", "action", "tick"):
+        integer(track.get(field), f"{who} physics {field}")
+    if type(track.get("rest")) is not bool:
+        raise Missing(f"{who} physics rest unreadable")
+    return track
+
+
+def flight(rows, writer):
+    problems = available_problems(rows, 1)
+    tracks = {who: track_of(rows, who) for who in PLAYERS}
+    for who, track in tracks.items():
+        problems += equals(rows[who].get("holder"), 0, f"{who} holder")
+        problems += equals(track["writer"], writer, f"{who} flight writer")
+        problems += equals(track["rest"], False, f"{who} at rest")
+    if tracks["host"]["action"] <= 0:
+        problems.append("no shared flight action")
+    return problems + equals(tracks["guest"]["action"], tracks["host"]["action"], "guest flight action")
+
+
+def reliable_rest(rows, released, high, final=None):
+    problems = loose(rows)
+    track = track_of(rows, "guest")
+    problems += equals(track["writer"], 1, "rest writer")
+    problems += equals(track["rest"], True, "guest at rest")
+    if track["action"] <= released:
+        problems.append(f"rest action {track['action']} did not follow flight {released}")
+    if final is not None:
+        problems += equals(track["action"], final, "rest action after one second")
+    # The host can retire its track once the local body sleeps at the accepted pose.
+    if "physics" in rows["host"] and track_of(rows, "host") != track:
+        problems.append(f"rest tracks differ: host {rows['host']['physics']}, guest {track}")
+    for who in PLAYERS:
+        row = rows[who]
+        problems += equals(row.get("holder"), 0, f"{who} holder")
+        for field, limit in (("speed", 2), ("turn_speed", 0.1)):
+            if number(row.get(field), f"{who} {field}") >= limit:
+                problems.append(f"{who} {field} {row[field]}, expected < {limit}")
+        if (drop := high - row["body"][2]) < 10:
+            problems.append(f"{who} fell {drop:.2f}, expected at least 10")
+    host, guest = rows["host"], rows["guest"]
+    if (gap := math.dist(host["body"], guest["body"])) > 2:
+        problems.append(f"tankards {gap:.2f} apart, expected at most 2")
+    return problems + turn_problems(host.get("rotation"), guest.get("rotation"), 0.05, "tankards differ by")
+
+
+def persistent(current, known, previous=None):
+    """Retain a difference only while the same reference and field keep disagreeing."""
+    result = {}
+    for ref, fields in current.items():
+        left = {field: text for field, text in fields.items() if (ref, field) not in known
+                and (previous is None or field in previous.get(ref, {}))}
+        if left:
+            result[ref] = left
+    return result
+
+
+def reference(row):
+    """WorldState always writes these fields. A model without named nodes can omit pose."""
+    if not isinstance(row, dict):
+        raise Missing("no reference")
+    for key in ("id", "base", "cell", "type", "flags"):
+        integer(row.get(key), key)
+    position(row, "reference")
+    point(row.get("rotation"), "reference rotation")
+    number(row.get("scale"), "scale")
+    if type(row.get("has_3d")) is not bool:
+        raise Missing("missing model state")
+    if row["has_3d"]:
+        point(row.get("position_3d"), "model position")
+        if type(row.get("hidden")) is not bool:
+            raise Missing("missing visibility")
+    if "changes" in row:
+        integer(row["changes"], "changes")
+    for key in ("graph", "pose", "items"):
+        if key in row and not isinstance(row[key], dict):
+            raise Missing(f"invalid {key}")
+    if "collision" in row and not isinstance(row["collision"], list):
+        raise Missing("invalid collision list")
+    for body in row.get("collision", []):
+        position(body)
+        rotation(body.get("rotation"))
+        integer(body.get("motion"), "motion")
+        if type(body.get("in_world")) is not bool or type(body.get("awake")) is not bool or not isinstance(body.get("node"), str):
+            raise Missing("missing body node or world state")
+    return row
+
+
+def picked_bases(rows):
+    if not rows:
+        raise Missing("no placed bases to compare")
+    problems = []
+    for ref, pair in rows.items():
+        host, guest = pair["host"], pair["guest"]
+        if host is None:
+            raise Missing(f"{ref} disappeared on the host")
+        if guest is None:
+            problems.append(f"{ref} absent on guest")
+            continue
+        for who, view in pair.items():
+            integer(view.get("base"), f"{ref} {who} base")
+            if type(view.get("has_3d")) is not bool or (view["has_3d"] and type(view.get("hidden")) is not bool):
+                raise Missing(f"{ref} {who} visibility")
+            if not isinstance(view.get("nodes"), list):
+                raise Missing(f"{ref} {who} model nodes")
+        for key in ("base", "has_3d", "hidden", "nodes"):
+            if host.get(key) != guest.get(key):
+                problems.append(f"{ref} {key}: host {host.get(key)}, guest {guest.get(key)}")
+    return problems
+
+
+def roll(items):
+    if not isinstance(items, dict) or not items:
+        raise Missing("no items in the host roll")
+    for item, count in items.items():
+        if integer(count, f"item {item}") <= 0:
+            raise Missing(f"invalid roll count {item}: {count}")
+    return []
+
+
+def bag_counts(bags):
+    for who, row in bags.items():
+        if not row:
+            raise Missing(f"{who} has no bag counts")
+        for item, value in row.items():
+            integer(value, f"{who} count of {item}")
+    return []
+
+
+def looted(row):
+    """The guest and the host's record of it gain the whole roll. The host gains nothing."""
+    roll(row["roll"])
+
+    def holder(who):
+        gained = {}
+        for item in row["roll"]:
+            before = integer(row["before"][who].get(item), f"{who} initial count of {item}")
+            gained[item] = integer(row["after"][who].get(item), f"{who} final count of {item}") - before
+        return item_differences({} if who == "host" else row["roll"], gained, "expected", f"{who} gain")
+
+    return compare_each(("host", "guest", "guest record"), holder)
+
+
+def put_back(rows, turn=None):
+    if not rows:
+        raise Missing("no objects to put back")
+    problems = []
+    for ref, row in rows.items():
+        if turn is None:
+            off = nearby(row["position"], row["start"], 3)
+            if not row["body"]:
+                raise Missing(f"{ref} has no host body")
+            off += asleep(row["body"])
+        else:
+            off = same_pose(row["guest"], row["host"], 1, turn)
+        problems += [f"{ref} {p}" for p in off]
+    return problems
+
+
+def knocked(value, down):
+    state = integer(value, "knock state")
+    return [] if bool(state) == down else [f"knock {state}, expected {'down' if down else 'up'}"]
+
+
+def ragdoll_rest(row, dynamic):
+    parts = row.get("parts")
+    if not parts:
+        raise Missing("no ragdoll bodies")
+    motions, awake = [], []
+    for i, part in enumerate(parts):
+        position(part, f"body {i}")
+        rotation(part.get("rotation"))
+        motions.append(integer(part.get("motion"), f"motion {i}"))
+        awake += equals(part.get("awake"), False, f"body {i} awake")
+    if not any(m in dynamic for m in motions):
+        awake.append(f"no simulated body in {motions}")
+    if type(row.get("dead")) is not bool:
+        raise Missing("owner death state unavailable")
+    return awake
+
+
+def ragdoll_apart(owner, copy, units=2, turn=0.05):
+    if not isinstance(owner, list) or not isinstance(copy, list) or not owner or not copy:
+        raise Missing("empty ragdoll")
+    problems = []
+    if len(owner) != len(copy):
+        problems.append(f"{len(owner)} bones vs {len(copy)}")
+    for i, (a, b) in enumerate(zip(owner, copy)):
+        for problem in same_pose(a, b, units, turn):
+            problems.append(f"bone {i} {problem}" + (", awake" if b.get("awake") else ""))
+    return problems
+
+
+def off_body(parts, whose, limit):
+    problems = []
+    for i, part in enumerate(parts):
+        if part.get("bone") is not None:
+            gap = math.dist(point(part["bone"], "bone"), position(part))
+            if gap > limit:
+                problems.append(f"{whose} bone {i} off its body by {gap:.1f}, expected at most {limit}")
+    return problems
+
+
+def visible_apart(owner, copy, limit):
+    gaps = [(i, math.dist(point(a["bone"], "owner bone"), point(b["bone"], "copy bone")))
+            for i, (a, b) in enumerate(zip(owner, copy)) if a.get("bone") is not None and b.get("bone") is not None]
+    if not gaps:
+        raise Missing("no corresponding visible bones")
+    return [f"visible bone {i} lies {gap:.1f} from its owner's, expected at most {limit}" for i, gap in gaps if gap > limit]
+
+
+def lying(row, on_body, apart):
+    owner, copy = row["rest"], row["copy"]
+    problems = equals(copy.get("dead"), True, "copy dead") if owner["dead"] else []
+    try:
+        problems += ragdoll_apart(owner["parts"], copy["parts"])
+        problems += off_body(copy["parts"], "copy", on_body)
+        problems += visible_apart(owner["parts"], copy["parts"], apart)
+    except Missing:
+        if not problems:
+            raise
+    return problems
+
+
+def knockdown_pose(row):
+    """The copy can follow any of the owner's poses strictly between 50 and 600 ms earlier."""
+    if row is None or not 0.05 < row["age"] < 0.6:
+        raise Missing("no overlapping knockdown poses")
+    return ragdoll_apart(row["owner"], row["copy"], 4, 0.2)
+
+
+def fall_frames(entries, actor):
+    """Only simulated parts have readings. Standing actors can have all-null parts."""
+    frames = []
+    for frame in entries:
+        if not isinstance(frame, dict):
+            raise Missing("unreadable trace frame")
+        if integer(frame.get("id"), "traced actor") != actor or frame.get("rendered"):
+            continue
+        t = integer(frame.get("t"), "frame time")
+        if frames and t <= frames[-1]["t"]:
+            raise Missing(f"out of order frame at {t}")
+        integer(frame.get("flags_3d"), "visibility")
+        integer(frame.get("knock"), "knock state")
+        position(frame, "actor")
+        for key in ("pelvis", "head"):
+            if frame.get(key) is not None:
+                point(frame[key], key)
+        if not isinstance(frame.get("bodies"), list):
+            raise Missing(f"missing body list at {t}")
+        for body in frame["bodies"]:
+            if body is not None:
+                position(body)
+                asleep(body)
+                integer(body.get("motion"), "motion")
+                if body.get("bone") is not None:
+                    point(body["bone"], "visible bone")
+        frames.append(frame)
+    return frames
+
+
+def fall(owner, copy):
+    """How much of each body was traced, and whether it stayed the same actor in the same world throughout."""
+    row = dict(changed=[])
+    for who, frames in (("owner", owner), ("copy", copy)):
+        row[who] = dict(frames=len(frames), bodies=sum(any(f["bodies"]) for f in frames))
+        for field in ("world", "subject", "actor_life", "registration"):
+            seen = {f[field] for f in frames if field in f}
+            if len(seen) > 1:
+                row["changed"].append(f"{who} changed {field}: {sorted(seen)}")
+    return row
+
+
+def skeleton(owner, copy, delay):
+    """Worst visible bone gap against the closest owner pose in the playback window."""
+    times = [frame["t"] for frame in owner]
+    worst, compared = 0.0, 0
+    for frame in copy:
+        if not 1 <= frame["knock"] <= 6 or frame["flags_3d"] & (1 << 20):
+            continue
+        start = bisect.bisect_left(times, frame["t"] - delay[1])
+        end = bisect.bisect_right(times, frame["t"] - delay[0])
+        gaps = []
+        for source in owner[start:end]:
+            if not 1 <= source["knock"] <= 6 or source["flags_3d"] & (1 << 20):
+                continue
+            bones = [math.dist(a["bone"], b["bone"]) for a, b in zip(frame["bodies"], source["bodies"])
+                     if a and b and a.get("bone") and b.get("bone")]
+            if bones:
+                gaps.append(max(bones))
+        if gaps:
+            worst = max(worst, min(gaps))
+            compared += 1
+    return dict(compared=compared, worst=worst)
+
+
+def trace_problems(row, *, getup=None, stray=None):
+    problems = list(row.get("changed", []))
+    if row.get("jitter"):
+        problems.append(row["jitter"])
+    gaps = list(row.get("gaps", []))
+    for who in ("owner", "copy"):
+        if row[who]["frames"] < 3 or not row[who]["bodies"]:
+            gaps.append(f"{who} ragdoll not traced")
+    if getup is not None:
+        motion = row.get("motion")
+        if not motion:
+            gaps.append("no facing or get-up comparison")
+        else:
+            for spin in motion["spins"]:
+                problems.append(f"copy spun away by {spin['worst']:.1f} degrees at {spin['start']:.2f}s")
+            if not motion["getups"]:
+                gaps.append("no owner get-up transition")
+            for owner, copy in motion["getups"]:
+                if copy is None or abs(owner - copy) > getup:
+                    problems.append(f"get-up times owner {owner:.3f}, copy {copy}, expected within {getup}s")
+        if not row["compared"]:
+            gaps.append("no visible skeleton frames compared")
+        if row["worst"] > stray:
+            problems.append(f"copy skeleton {row['worst']:.1f} units off its owner, expected at most {stray}")
+        if row["snaps"]:
+            problems.append(f"{len(row['snaps'])} copy-only snaps: {row['snaps'][:3]}")
+    return findings(problems, gaps)
+
+
+def stood(at, spot, within):
+    distance = math.dist(point(at, "actor")[:2], spot[:2])
+    return [] if distance < within else [f"actor {distance:.2f} from {spot}, expected < {within}"]
+
+
+def faces(rotation, yaw):
+    angle = point(rotation, "copy rotation")[2]
+    gap = abs((angle - yaw + math.pi) % math.tau - math.pi)
+    return [] if gap < 0.1 else [f"copy faces {angle:.3f}, expected {yaw:.3f} within 0.1 rad"]
+
+
+def swing_measurements(swing, pressed, shown, top):
+    """Measure capsule penetration and match each held height to the nearest other-game frame."""
+    result = dict(nearest=None, falls=0, worst=0, matched=0, gaps=[], frames={})
+    gaps = result["gaps"]
+
+    def series(action, name, size):
+        rows = action.get("series") if isinstance(action, dict) else None
+        if not isinstance(rows, list) or not rows:
+            gaps.append(f"no {name} samples")
+            return []
+        result["frames"][name] = len(rows)
+        if len(rows) != action.get("frame"):
+            gaps.append(f"{name} has {len(rows)} of {action.get('frame')} frames")
+        valid = []
+        for row in rows:
+            try:
+                if not isinstance(row, list) or len(row) != size:
+                    raise Missing("wrong column count")
+                t = number(row[0], "wall time")
+                if valid and t < valid[-1][0]:
+                    raise Missing("samples out of order")
+                if name != "watch":
+                    off, over = number(row[1], "distance"), number(row[2], "height")
+                    if 0 < over < top and (result["nearest"] is None or off < result["nearest"]["off"]):
+                        result["nearest"] = dict(off=off, over=over, time=t, phase=name)
+                valid.append((t, number(row[-1], "height")))
+            except Missing:
+                continue
+        if len(rows) != len(valid):
+            gaps.append(f"{name} missing {len(rows) - len(valid)} samples")
+        return valid
+
+    series(swing, "swing", 3)
+    if pressed is not None or shown is not None:
+        held, watched = series(pressed, "hold", 4), series(shown, "watch", 2)
+        if not held or not watched or held[-1][0] < watched[0][0] or watched[-1][0] < held[0][0]:
+            gaps.append("no overlapping held and watched heights")
+        else:
+            times = [t for t, _ in watched]
+            falling = False
+            for t, z in held:
+                i = min(bisect.bisect_left(times, t), len(times) - 1)
+                if i and abs(times[i - 1] - t) < abs(times[i] - t):
+                    i -= 1
+                below = z - watched[i][1]
+                result["matched"] += 1
+                result["worst"] = max(result["worst"], below)
+                result["falls"] += int(below > 10 and not falling)
+                falling = below > 10
+    if result["nearest"] is None:
+        gaps.append("no sample at capsule height")
+    return result
+
+
+def outside_capsule(row, minimum):
+    problems = []
+    if (near := row["nearest"]) and near["off"] < minimum:
+        problems.append(f"held bucket entered Lydia's capsule at {near}, expected at least {minimum} off axis")
+    if row["falls"]:
+        problems.append(f"other bucket fell {row['falls']} times, up to {row['worst']:.1f} below the held one")
+    if row["gaps"] and not problems:
+        raise Missing(" | ".join(row["gaps"]))
+    return problems + row["gaps"]
+
+
+def stayed_put(row):
+    rest = point(row["rest"], "initial rest")
+    if not row["watch"]:
+        raise Missing("no readings after set-down")
+    problems, gaps = [], []
+    for frame in row["watch"]:
+        try:
+            at = position(frame, "set-down bucket")
+            if type(frame.get("awake")) is not bool:
+                raise Missing("missing wake state")
+        except Missing as error:
+            gaps.append(str(error))
+            continue
+        gap, drop = math.dist(at, rest), rest[2] - at[2]
+        if gap > 5 or drop > 5:
+            problems.append(f"{frame['seconds']:.2f}s: bucket {gap:.1f} from rest, {drop:.1f} below it")
+    if not problems:
+        point(row["placer"], "placer final position")
+        if gaps:
+            raise Missing(gaps[0])
+    return problems

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <combat/ActorUpkeep.h>
 #include <Events.h>
 #include <TESObjectREFR.h>
 
@@ -11,17 +10,9 @@
 #include <Forms/MagicItem.h>
 #include <Magic/ActorMagicCaster.h>
 
-#include <Structs/Inventory.h>
-#include <Structs/Factions.h>
-#include <Structs/ActorValues.h>
-#include <Structs/ActionEvent.h>
-#include <Structs/MagicEquipment.h>
 
 struct TESNPC;
 struct TESRace;
-struct ExActor;
-struct ExPlayerCharacter;
-struct ActorExtension;
 struct RefrInteraction;
 struct AIProcess;
 struct CombatController;
@@ -33,11 +24,6 @@ struct TESShout;
 struct Actor : TESObjectREFR
 {
     static constexpr FormType Type = FormType::Character;
-
-    // Allocs and calls constructor
-    static GamePtr<Actor> New() noexcept;
-    // Places a brand new actor in the world
-    static GamePtr<Actor> Create(TESNPC* apBaseForm) noexcept;
 
     virtual void sub_9C();
     virtual void sub_9D();
@@ -110,7 +96,7 @@ struct Actor : TESObjectREFR
     virtual void sub_DE();
     virtual void PutCreatedPackage(struct TESPackage*, bool = false, bool = true, bool = true); // 14069BBF0
     virtual void UpdateAlpha();
-    virtual void sub_E1();
+    virtual void SetAlpha(float aAlpha); // 38722
     virtual void sub_E2();
     virtual void sub_E3();
     virtual void sub_E4();
@@ -185,13 +171,7 @@ struct Actor : TESObjectREFR
     virtual void sub_127();
 
     // Real functions
-    void DualCastSpell(TESObjectREFR* apDesiredTarget) noexcept;
     void InterruptCast(bool abRefund) noexcept;
-
-    // Casting
-    ActorExtension* GetExtension() noexcept;
-    ExActor* AsExActor() noexcept;
-    ExPlayerCharacter* AsExPlayerCharacter() noexcept;
 
     Actor* GetCommandingActor() const noexcept;
     // in reality this is a BGSLocation
@@ -200,23 +180,14 @@ struct Actor : TESObjectREFR
     float GetActorPermanentValue(uint32_t aId) const noexcept;
     float GetActorValueModifier(ActorValueOwner::ForceMode aMode, uint32_t aId) const noexcept;
     float GetActorTemporaryValue(uint32_t aId) const noexcept;
-    Inventory GetActorInventory() const noexcept;
-    MagicEquipment GetMagicEquipment() const noexcept;
-    Inventory GetEquipment() const noexcept;
     int32_t GetGoldAmount() const noexcept;
     uint16_t GetLevel() const noexcept;
-    Factions GetFactions() const noexcept;
     [[nodiscard]] bool IsDead() const noexcept;
     // It lies in its ragdoll, dead or knocked down (Actor::IsInRagdollState 37491): the engine keeps it on the ragdoll.
     [[nodiscard]] bool LiesInRagdoll() const noexcept;
     [[nodiscard]] bool IsPlayerSummon() const noexcept;
     [[nodiscard]] bool IsInCombat() const noexcept;
     [[nodiscard]] Actor* GetCombatTarget() const noexcept;
-    [[nodiscard]] bool HasPerk(uint32_t aPerkFormId) const noexcept;
-    [[nodiscard]] uint8_t GetPerkRank(uint32_t aPerkFormId) const noexcept;
-    [[nodiscard]] bool IsWearingBodyPiece() const noexcept;
-    [[nodiscard]] bool ShouldWearBodyPiece() const noexcept;
-    [[nodiscard]] bool IsVampireLord() const noexcept;
     // Actor::IsInRagdollState (37491).
     [[nodiscard]] bool IsInRagdollState() const noexcept;
     // Character 38619: in a deferred kill, as KillActorHandler tests it.
@@ -236,15 +207,11 @@ struct Actor : TESObjectREFR
 
     // Setters
     void SetLevelMod(uint32_t aLevel) noexcept;
-    void SetActorValue(uint32_t aId, float aValue) noexcept;
     void ForceActorValue(ActorValueOwner::ForceMode aMode, uint32_t aId, float aValue) noexcept;
     // Health damage as the engine's hits take it, with the attacker for its death rules and kill credit.
     void DamageHealth(float aDamage, Actor* apAttacker) noexcept;
-    void SetActorValues(const ActorValues& acActorValues) noexcept;
     void SetCommandingActor(BSPointerHandle<TESObjectREFR> aCommandingActor) noexcept;
-    void SetFactions(const Factions& acFactions) noexcept;
     void SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept;
-    void ForcePosition(const NiPoint3& acPosition) noexcept;
     // Its capsule's collision (filter bit 0x8000 on layer 30, set by the engine in furniture: 40063); true without one.
     [[nodiscard]] bool CapsuleCollides() const noexcept;
     // Turns its capsule's collision off or on; false without a capsule.
@@ -252,78 +219,41 @@ struct Actor : TESObjectREFR
     // The collision layer its own 3D's bodies are on in the physics world, 0 when out of it: its AI puts them there,
     // keyframed on layer 33, as it sits or sleeps (40063).
     [[nodiscard]] uint8_t BodiesLayer() const noexcept;
-    // Its own 3D's bodies on that layer in the world (its capsule's group) or out of it for 0, keyframed either way
-    // (BodiesLayer::For's steps, queued as the engine queues them: 36922 to 36929). False: as wanted already, or no 3D.
-    bool SetBodiesLayer(uint8_t aLayer, const Actor* apGroupOf = nullptr) noexcept;
-    void SetWeaponDrawnEx(bool aDraw) noexcept;
     void ShowWeaponDrawn(bool aDrawn) noexcept;
-    void InitiateDoNothingPackage() noexcept;
-    // No longer a copy: its own do-nothing package ends, and it picks one of its own.
-    void EndReleasedCopyPackage() noexcept;
-    // A guest's own NPC, without AI or 3D until the host spawns its copy (GuestNpcs::Held).
-    [[nodiscard]] bool IsHeldOnGuest() noexcept;
-    // Load3D (19727), from the loader threads: true refuses it while held; false lets it load.
-    [[nodiscard]] bool RefuseHeld3D() noexcept;
-    // A load job of its ended (QueuedReference::Finish 13022): NpcHeldEvent if refused, then ApplyHeld3D.
-    void FinishLoad3D() noexcept;
-    // Its 3D as the held rule says: none while held (reloaded, so refused), queued once not after a refused load.
-    void ApplyHeld3D() noexcept;
     // The package conditions and Papyrus see (37399): the running one, or for an engine-made one the form package
     // under it (ExtraPackage).
     [[nodiscard]] TESPackage* GetCurrentPackage() const noexcept;
     // A copy: holds its owner's package in its running slot, without a target; UpdateAI, which runs it, is cut.
     void PutOwnerPackage(TESPackage* apPackage) noexcept;
-    // The scene it plays a part in, as this game runs it (Actor::GetCurrentScene 37247, not a copy's owner's).
-    [[nodiscard]] struct BGSScene* GetOwnCurrentScene() const noexcept;
     // Actor::GetCurrentScene (37247) through its hook: a copy answers its owner's.
     [[nodiscard]] BGSScene* GetCurrentScene() const noexcept;
     // Actor::GetCombatState (38556): 0 none, 1 fighting, 2 searching (its group's search state).
     [[nodiscard]] uint8_t GetCombatState() const noexcept;
-    void SetActorInventory(const Inventory& acInventory) noexcept;
-    void SetMagicEquipment(const MagicEquipment& acEquipment) noexcept;
-    // Its own flag and its base's.
-    void SetEssentialEx(bool aSet) noexcept;
-    // A player's copy: in the player's faction (0xDB1), as the player's allies take the player.
-    void JoinPlayerFaction() noexcept;
     // Its abilities and worn enchantments cast again (CommonLibSSE-NG CastPermanentMagic, 38753).
     void CastPermanentMagic(bool aWornItemEnchantments, bool aBaseSpells, bool aRaceSpells, bool aEveryActorAbility) noexcept;
     // Its 3D rebuilt from its reference (CommonLibSSE-NG DoReset3D, 40255).
     void DoReset3D(bool aUpdateWeight) noexcept;
 
     // Actions
-    void UnEquipAll() noexcept;
-    void RemoveFromAllFactions() noexcept;
     void QueueUpdate() noexcept;
     // On its mount at once, with no package or animation, as InitiateMountPackage links a low-process rider. For a
     // copy, which runs no AI: its owner's actions play the rest, the replayed getting off unlinking it too.
     bool PutOnMount(Actor* apMount) noexcept;
     // Off its mount with no Dismount, as jail and PayFine do (StopRidingQuick 38705, mode 2): the exit clip, else at once.
     bool StopRidingQuick() noexcept;
+    void FinishDismount() noexcept;
     // Off its mount at once, no exit clip, as MountInteraction 40352 does when the exit pair is refused: sit state 0
     // (AIProcess::SetSitSleepState 39912), then FinishDismount (38696: beside the mount, flags cleared, Detach).
     void EndRideNow() noexcept;
-    // Off its mount as a get-off clip ends (Actor::FinishDismount 38696: beside the mount, Detach), its sit state left.
-    void FinishDismount() noexcept;
-    // Onto a mount another rider holds: linked (unless already), then seated as a get-on's clip ends (sit state 3, then
-    // Actor::OnInteractionSeated 41533, as PairedStopHandler 42868).
-    void SeatOnMount(Actor* apMount) noexcept;
     // Actor::OnInteractionSeated (41533): what a get-on's end runs once seated.
     void OnInteractionSeated() noexcept;
-    // Linked and seated at once by the engine's quick get-on (HorseEnterInstant, no paired clip), a ridden mount too.
-    bool SitOnMountQuick(Actor* apMount) noexcept;
     // The furniture it sits or sleeps in: Character::GetOccupiedFurniture (38708), not a mount; null while standing.
     [[nodiscard]] TESObjectREFR* GetSeatFurniture() const noexcept;
-    // A copy: that furniture's graphs get its graphs' events, as 39912 links an owner's (AddDependent 63364, the last
-    // one unlinked by RemoveDependent 63366); null unlinks (docs/re/systems/furniture-graphs.md).
-    void LinkFurnitureGraphs(TESObjectREFR* apFurniture) noexcept;
     // Its own ExtraInteraction's link (a rider's to its mount), else null.
     [[nodiscard]] RefrInteraction* GetOwnInteraction() const noexcept;
     // The mount it rides, driver or passenger: its own link's target while it is the link's rider (a mount's slot holds
     // its rider's link too), else null.
     [[nodiscard]] TESObjectREFR* GetRiddenMount() const noexcept;
-    // On a mount: its one slot (ExtraDataList::SetInteractionData 12074, which adds only to an empty one) set to
-    // the rider's link; aReplace empties it first.
-    void HoldRider(Actor* apRider, bool aReplace) noexcept;
     // Actor::EvaluatePackage (37401): the package chosen again now.
     void EvaluatePackageNow(bool aResetAI = false) noexcept;
     // A mount's half of a pair (MountBehavior DismountSynced, HorseBehavior.hkx) ends on PairEnd, which only the
@@ -335,49 +265,17 @@ struct Actor : TESObjectREFR
     void SetPowerCooldown(SpellItem* apPower, float aSeconds) noexcept;
     // Its active effects (MagicTarget::GetActiveEffectList, 38795), null without a process.
     [[nodiscard]] GameList<ActiveEffect>* GetActiveEffects() noexcept;
-    void Reset() noexcept;
-    void Kill() noexcept;
     // The engine keeps the actor alive whatever its health until EndDeferredKill (papyrus StartDeferredKill).
     void StartDeferredKill() noexcept;
     void EndDeferredKill() noexcept;
-    // Taken by this game for a claimed kill move: the copy's scripted deferred kill kept (its clip's KillActor only counts,
-    // 37896), its pose held from there; or released: the hold ended, its counted kills dropped (40036 would queue one).
-    void HoldKill(bool aHold) noexcept;
-    // A kill counted under the deferred kill (DeferKill 38617: KillActor 42838 or KillMoveEnd 38614's QueueKill).
-    [[nodiscard]] bool KillCounted() const noexcept;
-    [[nodiscard]] bool KillQueued() const noexcept; // QueueKill 37316's task has not run yet (MiddleHigh +0x331)
-    // Dies now, credited to apKiller: the hold ended, then KillImpl.
-    void KillBy(Actor* apKiller) noexcept;
-    // The action again with no target and no events, as PlayerControls' second try (42350) after a refused pair:
-    // the idle tree picks a plain swing.
-    bool PerformPlainly(BGSAction* apAction) noexcept;
-    // A kill move's victim: the kill move kills it (KillActorHandler 42838, crediting its partner).
-    [[nodiscard]] bool IsHeldByKillMove() const noexcept;
     [[nodiscard]] bool IsInKillMove() const noexcept;
-    // What the KillMoveEnd event does (KillMoveEndHandler 42871).
-    void EndKillMove() noexcept;
-    // Character::EnterKillMove (38613): the kill move flag, a deferred kill, its killer (none for the attacker).
-    void EnterKillMove(Actor* apKiller) noexcept;
-    // Ends every pair it is in, as the engine does when its graphs change: its clips stop on both halves.
-    void EndPairs() noexcept;
     // A participant of a running pair (BGSSynchronizedAnimationManager::IsInInstance 32808): from before its half's event.
     [[nodiscard]] bool InPair() const noexcept;
     [[nodiscard]] bool InPairClip() noexcept;
     void StopPairClip() noexcept;
-    // A copy on its owner's stream dies with its owner: KillImpl's effects (37896: life state, death items, its
-    // drops), its own death action refused as any action of a copy's: the death's clip is its stream's.
-    void KillBesideGraph(const ActionEvent& acAction) noexcept;
-    // A copy's kill as its owner's went: KillImpl performs the owner's death action (true if taken).
-    bool KillWithDeathAction(const ActionEvent& acAction) noexcept;
-    void Respawn() noexcept;
     // A copy's half of Character::FinishReanimate (38820), which needs a reanimator a copy lacks: life state 4 by
     // Actor::SetReanimated (37490), the get-up flag cleared. docs/re/systems/reanimate.md
     void Reanimate() noexcept;
-    void DropObject(TESBoundObject* apObject, ExtraDataList* apExtraData, int32_t aCount, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
-    void DropOrPickUpObject(const Inventory::Entry& arEntry, NiPoint3* apLocation, NiPoint3* apRotation) noexcept;
-    void SpeakSound(const char* pFile);
-    void FixVampireLordModel() noexcept;
-    bool RemoveSpell(MagicItem* apSpell) noexcept;
     // Actor::AddSpell (38716): false when it already has it.
     bool AddSpell(SpellItem* apSpell) noexcept;
     // Actor::SwitchRace (37925): its race and 3D, as the engine's race change does.
@@ -398,16 +296,6 @@ struct Actor : TESObjectREFR
 
     bool IsMount() const noexcept { return flags2 & ActorFlags::IS_A_MOUNT; }
 
-    bool IsEssential() const noexcept { return flags2 & ActorFlags::IS_ESSENTIAL; }
-    void SetEssential(bool aSetEssential) noexcept
-    {
-        if (aSetEssential)
-            flags2 |= ActorFlags::IS_ESSENTIAL;
-        else
-            flags2 &= ~ActorFlags::IS_ESSENTIAL;
-    }
-
-    bool IsCommandedActor() const noexcept { return flags2 & ActorFlags::IS_COMMANDED_ACTOR; }
     bool IsAngryWithPlayer() const noexcept { return flags2 & ActorFlags::ANGRY_WITH_PLAYER; }
 
 public:
@@ -449,6 +337,8 @@ public:
     uint32_t flags1; // CommonLib boolBits
     // flags1: the engine updates the actor this frame (CommonLib BOOL_BITS::kProcessMe).
     static constexpr uint32_t kProcessMe = 1u << 1;
+    static constexpr uint32_t kMurderAlarm = 1u << 2; // 37735 calls 37426 for this death.
+    static constexpr uint32_t kSkipDetectionMeter = 1u << 9; // 41408, before the target-specific checks
     // flags1: a follower of the player (CommonLib BOOL_BITS::kPlayerTeammate): off its eye (41408).
     static constexpr uint32_t kPlayerTeammate = 1u << 26;
     float headTrackingUpdateDelay;
@@ -469,7 +359,7 @@ public:
     struct IMovementDrivenControl* movementDrivenControl; // MovementControllerNPC
     uint32_t unk0D4;
     CombatController* pCombatController;
-    void* unkDC;
+    TESFaction* currentVendorFaction; // 168, Actor::CalculateCurrentVendorFaction 37383
     uint32_t unkE0;
     uint32_t unkE4;
     uint32_t unkE8;
@@ -521,6 +411,7 @@ public:
     BSRecursiveLock actorLock;
     uint8_t padActorEnd[0x2B0 - 0x284];
 
+private:
 };
 
 static_assert(offsetof(Actor, currentProcess) == 0xF8);
@@ -543,6 +434,7 @@ static_assert(offsetof(Actor, unk84) == 0xF0);
 static_assert(offsetof(Actor, unk17C) == 0x184);
 static_assert(offsetof(Actor, movementDrivenControl) == 0x150); // MovementControllerNPC (CommonLib movementController)
 static_assert(offsetof(Actor, pCombatController) == 0x160);
+static_assert(offsetof(Actor, currentVendorFaction) == 0x168);
 static_assert(offsetof(Actor, magicItems) == 0x1C8);
 static_assert(offsetof(Actor, equippedShout) == 0x1E8);
 static_assert(offsetof(Actor, addedSpells) == 0x190);
@@ -550,8 +442,3 @@ static_assert(offsetof(Actor, race) == 0x1F8);
 static_assert(offsetof(Actor, actorLock) == 0x284);
 static_assert(sizeof(Actor) == 0x2B8);
 static_assert(sizeof(Actor::SpellItemEntry) == 0x18);
-
-// The engine's "angry with the player" exists only for its own player. For a remote player, an
-// actor pushed past its friendly-hit tolerance is marked angry with that player's character here,
-// and Actor::IsHostileToActor reports it hostile (see HookIsHostileToActor).
-void MarkAngryWithRemotePlayer(const Actor* apActor, const Actor* apRemotePlayer) noexcept;

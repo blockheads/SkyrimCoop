@@ -1,0 +1,339 @@
+#include <catch2/catch.hpp>
+#include <kill_moves/rules/Death.h>
+#include <kill_moves/rules/Selection.h>
+
+using namespace Coop;
+namespace
+{
+constexpr WorldId world{8};
+constexpr ActorLife lead{SubjectId{1}, LifeId{2}}, partner{SubjectId{3}, LifeId{4}};
+constexpr PairActors actors{{world, lead, 12, 5, 2, 1}, {world, partner, 15, 1, 1, 3}};
+constexpr NativeInstance started{InstanceId{9}, actors, 53, 42};
+constexpr ActionId action{16};
+constexpr SubjectId cell{87};
+const Attack attack{lead, partner, 7, {6, 53, 42, 10, "pa_KillStart", "Victim"}};
+const Pair pair{action, PlayerId{1}, attack, PairPhase::Playing, {{cell, 6}, {cell, 11}, 105}};
+
+PairObservation ReadyPair()
+{
+    PairActor first{actors.attacker, {cell, 3}};
+    PairActor second{actors.victim, {cell, 8}};
+    first.hasClip = second.hasClip = true;
+    first.swing = attack.swing;
+    return {first, second, 101};
+}
+} // namespace
+
+TEST_CASE("The starter needs its open swing, replay needs the approved time and both actors", "[kill-move]")
+{
+    auto seen = ReadyPair();
+    SwingWindow window{attack};
+    CHECK(DecideStart(world, pair, &window, false, PlaybackFrame{{0}}, seen) == StartStep::Perform);
+    window.closed = true;
+    CHECK(DecideStart(world, pair, &window, false, PlaybackFrame{{0}}, seen) == StartStep::Refuse);
+    window.closed = false;
+    ++window.attack.selection.idle;
+    CHECK(DecideStart(world, pair, &window, false, PlaybackFrame{{0}}, seen) == StartStep::Refuse);
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{104}}, seen) == StartStep::Wait);
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{105}}, seen) == StartStep::Perform);
+    seen.victim->ragdoll = true;
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{105}}, seen) == StartStep::Refuse);
+    seen.victim.reset();
+    CHECK(DecideStart(world, pair, nullptr, true, PlaybackFrame{{105}}, seen) == StartStep::Wait);
+}
+
+TEST_CASE("A successful call must have created the same selected instance on both original actors", "[kill-move]")
+{
+    auto before = ReadyPair();
+    auto after = before;
+    after.attacker->instance = after.victim->instance = started;
+    after.attacker->killFlag = after.victim->killFlag = true;
+    const auto request = PrepareAction(pair, actors, false, started.id);
+    REQUIRE(ResolvePairStart(request, before, after, true) == started);
+    CHECK_FALSE(ResolvePairStart(request, before, after, false));
+    SECTION("Already paired")
+    {
+        before = after;
+    }
+    SECTION("Different instances")
+    {
+        after.victim->instance->id = InstanceId{20};
+    }
+    SECTION("Rebuilt graph")
+    {
+        ++after.attacker->key.graph;
+    }
+    SECTION("New registration")
+    {
+        ++after.victim->key.registration;
+    }
+    SECTION("Different selected idle")
+    {
+        ++after.attacker->instance->idle;
+        ++after.victim->instance->idle;
+    }
+    CHECK_FALSE(ResolvePairStart(request, before, after, true));
+}
+
+TEST_CASE("A blocked layout override belongs to one replay, one actor pair and one mark", "[kill-move]")
+{
+    const auto replay = PrepareAction(pair, actors, true, started.id);
+    Sweep sweep{action, actors, pair.layout.partner};
+    REQUIRE(AllowSweep(replay, sweep));
+    CHECK_FALSE(AllowSweep(PrepareAction(pair, actors, false, started.id), sweep));
+    SECTION("Different layout")
+    {
+        ++sweep.target.y;
+    }
+    SECTION("Different pair")
+    {
+        sweep.pair = ActionId{2};
+    }
+    SECTION("New renderer")
+    {
+        ++sweep.actors.victim.model;
+    }
+    CHECK_FALSE(AllowSweep(replay, sweep));
+}
+
+TEST_CASE("Death needs a transition on the original native job, even when local credit is null", "[kill-move]")
+{
+    QueuedKill job{TaskId{45}, action, started, lead, partner, Origin::ClipKill};
+    KillDelivery done{world, job.task, partner, true, false, {cell}, 155};
+    REQUIRE(ResolveBlow(pair, started, job, done));
+    CHECK_FALSE(NativeCredit(lead, partner, lead, false));
+    CHECK_FALSE(NativeCredit(lead, partner, partner, false));
+    CHECK_FALSE(NativeCredit(lead, partner, {}, true));
+    CHECK(NativeCredit(lead, partner, {}, false) == lead);
+    SECTION("A contact or unrelated deferred kill")
+    {
+        job.origin = GENERATE(Origin::Contact, Origin::PairEnd, Origin::Script);
+    }
+    SECTION("An earlier instance")
+    {
+        job.instance.id = InstanceId{1};
+    }
+    SECTION("Another task")
+    {
+        done.task = TaskId{55};
+    }
+    SECTION("Another killer")
+    {
+        job.killer.life = LifeId{777};
+    }
+    SECTION("Another load")
+    {
+        done.world = WorldId{2};
+    }
+    SECTION("Another life")
+    {
+        done.victim.life = LifeId{15};
+    }
+    SECTION("The victim was already dead")
+    {
+        done.aliveBefore = false;
+    }
+    SECTION("A counted kill")
+    {
+        done.aliveAfter = true;
+    }
+    CHECK_FALSE(ResolveBlow(pair, started, job, done));
+}
+
+TEST_CASE("Half-start cleanup follows only the original registration", "[kill-move][lifetime]")
+{
+    const auto request = PrepareAction(pair, actors, false, started.id);
+    auto seen = ReadyPair();
+    seen.attacker->instance = started;
+    REQUIRE(StartedHalf(request, seen) == started);
+    CHECK(DecidePairExit(started, seen) == PairExit::Lead);
+    CHECK_FALSE(StillPaired(started, seen));
+    ++seen.attacker->key.registration;
+    CHECK_FALSE(StartedHalf(request, seen));
+    CHECK(DecidePairExit(started, seen) == PairExit::Done);
+    seen.victim->instance = started;
+    CHECK(StartedHalf(request, seen) == started);
+    CHECK(DecidePairExit(started, seen) == PairExit::Partner);
+}
+
+TEST_CASE("A fall needs a valid location and credit depends on both participants", "[kill-move][death]")
+{
+    const auto owner = pair.starter;
+    const ActorFacts killer{lead, owner, true, true, Claim{Role::Attacker, action}};
+    ActorFacts target{partner, PlayerId{3}, false, true, Claim{Role::Victim, action}};
+    Blow blow{action, lead, partner, {partner, {}, 200, {cell}}};
+    const auto npc = AcceptBlow(owner, pair, killer, target, blow);
+    REQUIRE(npc);
+    CHECK(npc->reward == owner);
+    target.player = true;
+    const auto player = AcceptBlow(owner, pair, killer, target, blow);
+    REQUIRE(player);
+    CHECK_FALSE(player->reward);
+    blow.fall.place.cell = {};
+    CHECK_FALSE(AcceptBlow(owner, pair, killer, target, blow));
+}
+
+TEST_CASE("The host can retire a pair before replay starts or after controls return", "[kill-move][replay]")
+{
+    CHECK(FollowPair(PairPlayback::Waiting, PairPhase::Finishing) == PairPlayback::Skipped);
+    CHECK(FollowPair(PairPlayback::Playing, PairPhase::Retired) == PairPlayback::Finishing);
+    CHECK(FollowPair(PairPlayback::Finishing, PairPhase::Playing) == PairPlayback::Finishing);
+    CHECK(FollowPair(PairPlayback::Restored, PairPhase::Finishing) == PairPlayback::Restored);
+    CHECK(FollowPair(PairPlayback::Restored, PairPhase::Retired) == PairPlayback::Restored);
+}
+
+TEST_CASE("A grant belongs to the registered actors and the reserved native generation", "[kill-move]")
+{
+    const auto request = PrepareAction(pair, actors, false, InstanceId{10});
+    const auto before = ReadyPair();
+    auto after = before;
+    after.attacker->instance = after.victim->instance = started;
+    after.attacker->killFlag = after.victim->killFlag = true;
+    CHECK_FALSE(ResolvePairStart(request, before, after, true));
+    CHECK_FALSE(StartedHalf(request, after));
+}
+
+TEST_CASE("Only a new owned and registered selection can request a pair", "[kill-move]")
+{
+    PairView view{world, lead, true};
+    SelectedSwing pick{attack, actors, true};
+    REQUIRE(CanRequest(view, pick));
+    SECTION("Owner changed")
+    {
+        pick.copy = true;
+    }
+    SECTION("Wrong local player")
+    {
+        view.local = partner;
+    }
+    SECTION("Missing graph")
+    {
+        pick.actors.attacker.graph = 0;
+    }
+    SECTION("Old registration")
+    {
+        pick.actors.victim.world = WorldId{9};
+    }
+    SECTION("The victim is already an attacker")
+    {
+        view.claims.push_back({action, partner, {}});
+    }
+    SECTION("Stopped accepting input")
+    {
+        view.accepting = false;
+    }
+    CHECK_FALSE(CanRequest(view, pick));
+}
+
+TEST_CASE("A finishing job needs the original task source, scene, lives and local starter", "[kill-move]")
+{
+    PairView view{world, lead, true, {{action, lead, partner, true, started, false}}};
+    QueuedKill task{TaskId{8}, action, started, lead, partner, Origin::EndKill};
+    REQUIRE(PermitTask(view, task));
+    SECTION("Replayed here")
+    {
+        view.claims.front().mayKill = false;
+    }
+    SECTION("Scene replaced")
+    {
+        ++task.instance.actors.attacker.registration;
+    }
+    SECTION("Queue refused")
+    {
+        task.task = TaskId{};
+    }
+    SECTION("Killer changed")
+    {
+        task.killer = partner;
+    }
+    SECTION("Wrong origin")
+    {
+        task.origin = Origin::Contact;
+    }
+    SECTION("Already released")
+    {
+        view.claims.front().instance.reset();
+    }
+    CHECK_FALSE(PermitTask(view, task));
+}
+
+TEST_CASE("A paired bash or victim event cannot start a kill move",
+          "[kill-move][req:features/kill-moves:R2]")
+{
+    CHECK(DeferPair(attack, PairSource::Selection));
+    auto other = attack;
+    for (const auto* name : {"pa_1HMShieldBash", "KillMove1HMWolfA", "pa_K"})
+    {
+        other.selection.lead = name;
+        CHECK_FALSE(DeferPair(other, PairSource::Selection));
+    }
+}
+
+TEST_CASE("A live player needs no NPC process flag to pair", "[kill-move][req:features/kill-moves:R2]")
+{
+    PairEligibility actor{actors.attacker};
+    CHECK_FALSE(CanPair(actor));
+    actor.player = true;
+    CHECK(CanPair(actor));
+    actor.dead = true;
+    CHECK_FALSE(CanPair(actor));
+}
+
+TEST_CASE("Only the host's current processable NPC can take a native role", "[kill-move]")
+{
+    PairEligibility npc{actors.victim, false, false, false, true, false};
+    REQUIRE(EligibleNpc(world, partner, npc));
+    CHECK_FALSE(EligibleNpc(world, partner, {}));
+    CHECK_FALSE(EligibleNpc(WorldId{77}, partner, npc));
+    CHECK_FALSE(EligibleNpc(world, lead, npc));
+    SECTION("Dead")
+    {
+        npc.dead = true;
+    }
+    SECTION("No native model")
+    {
+        npc.key.model = 0;
+    }
+    SECTION("A local copy")
+    {
+        npc.copy = true;
+    }
+    SECTION("Frozen")
+    {
+        npc.processMe = false;
+    }
+    SECTION("Summoned by a player")
+    {
+        npc.playerSummon = true;
+    }
+    CHECK_FALSE(EligibleNpc(world, partner, npc));
+}
+
+TEST_CASE("A submitted native death waits for readback even under a scripted hold", "[kill-move]")
+{
+    auto seen = ReadyPair().victim;
+    REQUIRE(seen);
+    CHECK(DecideDeathPlayback(world, partner, false, {}) == DeathStep::Wait);
+    CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
+    CHECK(DecideDeathPlayback(world, partner, true, seen) == DeathStep::Wait);
+    seen->dead = true;
+    CHECK(DecideDeathPlayback(world, lead, true, seen) == DeathStep::Wait);
+    CHECK(DecideDeathPlayback(world, partner, true, seen) == DeathStep::Done);
+}
+
+TEST_CASE("Swing admission ends at interruption or the grant deadline without waiting for a hit", "[kill-move]")
+{
+    SwingWindow window{attack, false, 100};
+    const SwingState drawn{1, false, false, true};
+    CHECK(KeepSwing(window, drawn, 1099));
+    CHECK_FALSE(KeepSwing(window, drawn, 1100));
+    CHECK_FALSE(KeepSwing(window, {}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{0, false, false, true}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{2, true}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{1, false, true}, 120));
+    CHECK_FALSE(KeepSwing(window, SwingState{3}, 120));
+    CHECK(KeepSwing(window, SwingState{}, 120));
+    window.started = true;
+    CHECK(KeepSwing(window, SwingState{2}, 125));
+    CHECK_FALSE(KeepSwing(window, SwingState{}, 130));
+}

@@ -1,8 +1,10 @@
-#include "TestHarness/Commands.h"
-#include <ProcAddress.h>
-#include "TestHarness/Harness.h"
+#include <TestHarness/Play/Profiling.h>
 
+#if COOP_PROFILER
 #include <CrashHandler.h>
+#include <PluginOwner.h>
+#include <ProcAddress.h>
+#include <nlohmann/json.hpp>
 
 #include <windows.h>
 #include <psapi.h>
@@ -13,13 +15,15 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <stop_token>
+#include <system_error>
 #include <thread>
 #include <vector>
 
 // Whole-process stack sampling for coop_test.py profile --stacks (docs/design/testing.md, Profiling): engine code and
 // ours, under Wine as on Windows, no admin. Every interval the busiest threads are suspended in turn and unwound
 // (CrashHandler::Backtrace); nothing allocates while one is suspended.
-namespace TestHarness
+namespace TestHarness::Profiling
 {
 namespace
 {
@@ -42,11 +46,12 @@ struct Captured
     DWORD64 Frames[cMaxFrames];
 };
 
-std::atomic<bool> s_running{false};
-std::atomic<bool> s_stop{false};
-std::atomic<uint64_t> s_finished{0}; // runs written
-std::thread s_thread;
-std::filesystem::path s_lastFile;
+// Only the main thread assigns the run number and path. Read the worker's result after joining.
+uint64_t s_run{};
+std::filesystem::path s_file;
+std::atomic<bool> s_running{};
+const char* s_error{};
+Coop::PluginOwner<std::jthread> s_thread;
 
 uint64_t CpuOf(HANDLE aThread) noexcept
 {
@@ -80,7 +85,8 @@ std::vector<Watched> Threads(const std::vector<Watched>& acPrevious) noexcept
     return threads;
 }
 
-void Run(std::filesystem::path aFile, double aSeconds, DWORD aIntervalMs, DWORD aMainThread)
+const char* Run(const std::stop_token& aStop, const std::filesystem::path& aFile, double aSeconds, DWORD aIntervalMs,
+                DWORD aMainThread)
 {
     std::map<std::pair<DWORD, std::vector<DWORD64>>, uint32_t> stacks;
     std::vector<Watched> all = Threads({});
@@ -89,7 +95,7 @@ void Run(std::filesystem::path aFile, double aSeconds, DWORD aIntervalMs, DWORD 
     uint64_t nextChoice = 0;
     std::vector<Watched*> watched;
     uint64_t sweeps = 0;
-    while (!s_stop && GetTickCount64() - cStart < static_cast<uint64_t>(aSeconds * 1000))
+    while (!aStop.stop_requested() && GetTickCount64() - cStart < static_cast<uint64_t>(aSeconds * 1000))
     {
         if (GetTickCount64() >= nextChoice)
         {
@@ -133,6 +139,13 @@ void Run(std::filesystem::path aFile, double aSeconds, DWORD aIntervalMs, DWORD 
     }
     const uint64_t cElapsed = GetTickCount64() - cStart;
 
+    if (aStop.stop_requested() || stacks.empty())
+    {
+        for (const Watched& thread : all)
+            CloseHandle(thread.Handle);
+        return aStop.stop_requested() ? "sampling stopped" : "no stacks captured";
+    }
+
     std::ofstream out(aFile, std::ios::trunc);
     out << "# SkyrimCoop stack samples v1\n";
     out << std::format("duration_ms {} interval_ms {} sweeps {} main_thread {}\n", cElapsed, aIntervalMs, sweeps, aMainThread);
@@ -175,45 +188,51 @@ void Run(std::filesystem::path aFile, double aSeconds, DWORD aIntervalMs, DWORD 
         out << '\n';
     }
     out.close();
-    s_lastFile = std::move(aFile);
-    ++s_finished;
-    s_running = false;
+    return out ? nullptr : "could not write stack samples";
 }
-
-// {"cmd": "sample", "seconds": 20, "interval_ms": 1}: starts sampling (one run at a time); sample_result says when
-// its file (in the control folder) is written.
-nlohmann::json Start(Harness& aHarness, const nlohmann::json& acRequest)
-{
-    if (s_running.exchange(true))
-        return Error("a sampling run is still going");
-    if (s_thread.joinable())
-        s_thread.join();
-    s_stop = false;
-    const auto cFile = aHarness.Files.Directory() / std::format("samples-{}.txt", GetTickCount64());
-    const double cSeconds = std::clamp(acRequest.value("seconds", 20.0), 0.1, 600.0);
-    const DWORD cInterval = std::clamp(acRequest.value("interval_ms", 1u), 0u, 1000u);
-    // Commands run on the main thread (TestHarness::Poll).
-    s_thread = std::thread(Run, cFile, cSeconds, cInterval, GetCurrentThreadId());
-    return {{"ok", true}, {"file", cFile.string()}, {"run", s_finished.load() + 1}};
-}
-
-nlohmann::json Result(Harness&, const nlohmann::json&)
-{
-    return {{"ok", true}, {"running", s_running.load()}, {"finished", s_finished.load()}, {"file", s_lastFile.string()}};
-}
-
-constexpr Command cCommands[] = {{"sample", false, &Start}, {"sample_result", false, &Result}};
 } // namespace
 
-std::span<const Command> SamplerCommands()
+nlohmann::json Sample(const std::filesystem::path& aDirectory, const nlohmann::json& aRequest)
 {
-    return cCommands;
+    if (s_running)
+        return {{"ok", false}, {"error", "a sampling run is still going"}};
+    s_thread.reset();
+
+    const double seconds = std::clamp(aRequest.value("seconds", 20.0), 0.1, 600.0);
+    const DWORD interval = std::clamp(aRequest.value("interval_ms", 1u), 0u, 1000u);
+    const DWORD mainThread = GetCurrentThreadId();
+    const auto file = aDirectory / std::format("samples-{}.txt", GetTickCount64());
+    s_running = true;
+    try
+    {
+        s_thread = Coop::MakePluginOwner<std::jthread>([file, seconds, interval, mainThread](const std::stop_token& aStop) {
+            s_error = Run(aStop, file, seconds, interval, mainThread);
+            s_running = false;
+        });
+    }
+    catch (const std::system_error&)
+    {
+        s_running = false;
+        return {{"ok", false}, {"error", "could not start the sampling thread"}};
+    }
+    s_file = file;
+    ++s_run;
+    return {{"ok", true}, {"file", s_file.string()}, {"run", s_run}};
+}
+
+nlohmann::json SampleResult()
+{
+    if (s_running)
+        return {{"ok", true}, {"running", true}, {"finished", s_run - 1}};
+    s_thread.reset();
+    if (s_error)
+        return {{"ok", false}, {"error", s_error}, {"running", false}, {"finished", s_run}};
+    return {{"ok", true}, {"running", false}, {"finished", s_run}, {"file", s_file.string()}};
 }
 
 void StopSampler() noexcept
 {
-    s_stop = true;
-    if (s_thread.joinable())
-        s_thread.join();
+    s_thread.reset(); // jthread requests stop and joins.
 }
-} // namespace TestHarness
+} // namespace TestHarness::Profiling
+#endif

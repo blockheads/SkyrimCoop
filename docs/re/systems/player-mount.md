@@ -113,15 +113,28 @@ our player's Activate on a ridden horse (37864 does nothing)
 host: OnBoard -> Passengers.push, NotifyBoard to the asker (refused: NotifyMountRefused, nothing to undo)
 the asker's game: PlayerSitOnMountQuick (PutOnMount, vfunc 0xAC: "Sitting at once") -> its Ride part
 other games: the Ride part -> SeatOnMount (sit state 3, 41533), once the horse is here (R5)
-driver's Detach -> DismountRequest -> HandOver: first passenger drives, NotifyMount to all
-  its game: TakeOwnership + PlayerTakeReins (slot, 40725, EvaluatePackage 37401)
-  others: its copy on already -> slot only (ActorHoldMount)
-  then NotifyUnboard (old driver) to the others
+driver's Detach -> DismountRequest, its hold dropped -> the ride over: NotifyDismount to all
+  a passenger's game: its player gets off too (no hold is passed on, 2026-12-09; until then the first passenger
+  drove on: TakeOwnership + PlayerTakeReins)
+  the others: NotifyUnboard for each passenger (its forced stop may give its copy no exit to replay)
 passenger's Detach -> UnboardRequest -> NotifyUnboard to the others
 NotifyUnboard: the rider's copy still on that horse -> ActorEndRide (its owner's ride may end with no exit clip,
   38705/40352: mounts.md); a pending board dropped
 any Detach -> the driver still on holds the slot again (KeepDriverOn)
 ```
+
+**A passenger's copy left on a deleted horse (host crash, duo 2026-12-09, read in IDA).** `SeatRider` (40358) has
+the mount's graph manager attach the rider's (`AttachSyncedManager` 63365) with the mount's own bound channels (Speed
+and the rest, each holding the mount's `Actor*` raw) and two copy channels: the rider's graph update (63358) polls
+them every frame. Only `MountInteraction::UnbindGraphs` (40354, vfunc 0x48, from `Detach` 41539) undoes it, and it
+needs the mount by its handle. A deleted horse ends only the interaction its own `ExtraInteraction` names
+(`EndMountInteraction` 41535 from Predestroy): its one slot, the first rider's. A passenger's `MountInteraction` lives
+only on the passenger. The passenger's own game takes its player off with `StopRidingQuick` (38705 mode 2), whose
+`ActionActivate` its copy may never replay (no `ActorFinishDismount` for it in the host's last 10 s), so the host's
+copy stayed linked; the horse deleted, its update read the freed horse in `ActorSpeedChannel::Read` (42767 ->
+37933, `[Actor+0xF8]` the quarantine's poison). Built: the host's ride end sends `NotifyUnboard` for each passenger
+to the other games (`HostRides::EndRide`), which ends a copy still on it (`ActorEndRide`). Flow: "The driver gets
+off, the passenger's exit unseen" (the fake's `RefuseForcedExit`). Measured with it (duo, 4 passing runs of 5): at each `NotifyUnboard` the host's copy was still on the horse at sit state 3, so every such ride end left it linked, not only some. Not read: why the copy misses the exit action.
 
 Not built: passengers carried by a party travel (only the driver's horse is, `CarryMountTo`).
 
@@ -306,3 +319,206 @@ drives. Built: `HookGetActivateText` offers Ride for a horse whose slot's rider 
 
 IDA: recorded in the shared database (2026-11-17), with this branch's earlier names and comments, which an unsaved
 close had lost (replayed from the journal).
+
+## The local player's camera during a ride (1.7.104, 2026-12-14)
+
+Measured in Riverwood, `20261214-003743-review` on `9416626e2`. In M1 the owner sent
+`HorseEnter` at +0.209 s. The visible root's flags changed at +0.219 s. The next graph point
+came at +1.758 s, just after the pair ended. On the guest the rider stood through the climb,
+then took the new point at +2.137 s. M5 showed the same sequence with the roles reversed.
+Passenger boarding and the return to first person each coincided with a new graph point too.
+
+The recorder used the visible root to identify graph zero. Replacing that root discarded the
+queue before the next drain. [GraphModel](../../../Code/engine/Animation/GraphModel.h) now
+uses the player's third-person root from `Get3D1(false)` for recording, matching registrations
+and checking pairs. NPCs and copies still use `GetNiNode()`. The camera explanation is inferred
+from the two recordings and the registration code. No new virtual function was read in IDA.
+
+M7 contained two distinct height errors. At +0.170 s the guest's horse rose 71 units
+for one frame when `pa_HorseExit` began. The still seated passenger rose too. The host
+received the rise at +0.246 s and showed it under both riders. Separately the driver's
+copy stayed above its owner's highest pose for 2.27 s, then its rendered root and actor
+were 1,007 units apart for one frame. Compare the horse's own position in `trace.json`
+with each rider's `position`, `position_3d` and `pelvis` in `exit.json`.
+
+## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
+
+In `20261214-011322-review` the passenger's copy climbed the driver's horse on its
+way down. The horse moved 26.8 units and the pelvis fell 44.4 units in one frame.
+The passenger's game reported ground contact on top of the horse, then a fall. During
+that short slide the copy now follows the passenger's path with its own collision off.
+In `20261214-015843-review` the host horse moved 6.9 units and the largest step was
+19.9. Both games restored collision. Neither recorded a passenger exit clip.
+
+The second drive in both runs ended on the riverbank. One frame suggested a fixed
+14.65-unit difference. In the second recording the driver kept changing height at
+fixed X and Y. Its motion record never reached rest. Both central terrain rays hit
+land at about Z = −258. The driver and the host had nearly the same controller height
+around −204. Compare the horse's `pos`, `root` and `controller.at` in `trace.json`
+with the movement records in `drive.json`.
+
+For the control `20261214-020221-review` on `699962620`, both games loaded Riverwood
+with the harness plugin. They stayed disconnected. Each spawned base `109E3D` at the
+starting point, mounted, held W twice for 2.5 seconds with a pause after each, then
+pressed E. Set the heading **before** `player.placeatme`.
+
+| Heading | End of second drive (X, Y) | Z range over last 60 frames | Largest Z step on exit |
+| --- | --- | --- | --- |
+| Default 58.73° | 19213.8, −46008.3 | 14.981 | 48.5 |
+| Road 80° | 19600.7, −46771.7 | 0.023 | 2.4 |
+
+The disconnected bank rider also climbed a rock during the first drive and rose
+135 units in one frame. The evidence rules out network playback as a necessary
+cause. It does not establish how an unmodified Skyrim executable would behave.
+Keep the small floor correction for a driven horse the same as for other actors.
+The wider correction tested on the bank required a stopped movement record.
+
+## Climbing the rock twice (1.7.104, 2026-12-14)
+
+Compare the horse's root in W1 of `20261214-050732-review` with its position
+in the same game's body trace. The driver climbed once at +2.938 s. On the
+guest the root rose from −147.1 to −36.5 at +2.875 s. Just over a millisecond
+later the reference was back at −152 while the root still read −36.5. The
+root dropped 97.8 units at +2.901 s and climbed 94.3 at +2.989 s, after the
+driver's higher target arrived. A check that allows 150 ms of network delay
+can accept both climbs. Count the extra reversal too.
+
+In IDA, the rigid body callback (79185) sends move-finish through 38322
+when flag 0x20000 is clear. The sink (37998) writes the controller position
+through 43691 and 19790 **before** it reads the landing flag for fall damage.
+`Actor::SetPosition` (37309) with its last argument true moves the controller
+and clears that flag (0x80). With false it can update the reference and local
+node without touching the controller.
+
+[StepHeight](../../../Code/sync/movement/rules/Motion.cpp) keeps the rendered
+horse at the driver's grounded height when a local step climbs more than 64
+units above the target within 64 units horizontally. An error that large
+already calls for placement. The [movement adapter](../../../Code/adapters/Actors/Movement.cpp)
+reports the climb on the current drive target and the main loop moves the
+capsule on its next visit. Retiring that goal retires the flag. The rule leaves
+drops, unmounted actors and steps of 4 through 64 units alone.
+
+In W1 of `20261214-055606-review` the host climbed once at +2.956 s
+and the guest root followed at +3.011 s. The guest root dipped from
+−34.2 to −73.4 at +3.061 s and recovered at +3.076 s. The reference
+remained at −34.2 in all three body samples. At +3.281 s the root was
+−83.3 against a reference of −56.7, another one-frame dip. Two later
+samples were about 10 units below the reference on the descent. There was
+no logged capsule reset. The [four-frame rock case](../../../Code/tests/games/mount_playback_flows.cpp)
+exercises the early climb deterministically. The live run cannot establish
+that the new branch caused the single climb.
+
+## A passenger landing inside the horse (1.7.104, 2026-12-14)
+
+Compare M3 of `20261214-022211-review` on `b84daa89d` with the bank above.
+The host drove and stayed seated. Both players left the movement keys alone.
+Times below use the guest's E press as zero. Compare the `pos` rows for the horse
+and the guest in `trace.json` with the guest's pelvis and movement goal in `exit.json`.
+
+| Time | Observed |
+| --- | --- |
+| +0.194 s | The guest stood up in the graph. The controller was in the air. |
+| +0.708 s | The guest landed 127 units lower and 21.4 units from the horse in the horizontal plane. The horse on that game stayed still. |
+| +0.900 s | On the host, the guest's copy regained capsule collision beside the horse. Both had layer 30, in groups 1416 and 1417. |
+| +0.927 s | The host horse moved 7.3 units. Both actors moved together, away from the copy's goal. |
+| +1.033 s | The copy stepped 55.7 units in one frame. The host horse ended 87.8 units from the stop. |
+| +1.070 s | The guest's horse began to follow the host's displacement. |
+
+The guest has a proxy controller. Its copy and the horse use simulated capsules.
+[Actor movement](actor-movement.md#a-copy-in-furniture-2026-11-05) covers the write back
+after the physics step (79185), and [collision groups](dialogue.md) covers the filter
+at 78553. Restoring collision inside another capsule allows the solver to move both
+actors. Once the reference is over 64 units from its goal, movement playback places
+the copy at its goal. The measured displacement is specific to this run.
+
+Treat landing and separation as two events. Ground contact ends the slide so the
+copy can stand and collide normally. If the footprints still overlap, exclude only
+this copy's capsule and this horse's capsule at 78553 until either moves clear.
+Identify the rider by registration and the horse by life. Read their current groups
+each frame. This leaves the passenger's own controller under Skyrim's control.
+
+## Standing up on the saddle (1.7.104, 2026-12-14)
+
+In Riverwood `20261214-030655-review`, the host rode as passenger in M7. The
+guest got off. At +2.647 s the host's player took `IdleForceDefaultState`.
+At +2.661 s it showed sit state 0. By +2.846 s the pelvis was **60.1 units
+above its seat** while the reference was down 10.3 units. On the guest the
+copy took the same input at +2.789 s and rose 58.4 units. Both had the same
+fault. The horse moved less than one unit after the passenger stood.
+
+On a passenger's own Activate in M3 neither game recorded a `HorseExit`
+clip for the passenger. The guest recorded refused `PairEnd` and `pairedStop`
+at +0.180 s, sit state 0 at +0.186 s, then `JumpFall` at +0.555 s. The
+pelvis did not rise. The camera left horse mode at +0.189 s, before falling.
+In the character's `0_master` graph, `HorseEnterInstant` leads to
+`HorseRider_State`. The normal `HorseExit` leads from there to a pair.
+`JumpFall` can switch to the falling state from any state.
+
+Read in IDA on 1.7.104.
+
+- `Actor::Dismount` (37906) checks the rider and sweeps the player's destination.
+  On success it interrupts the horse's package, starts ClearMountPosition on
+  the horse, puts package 42 on the rider and sets the transition flag and
+  deferred kill on both. The package step (39670) calls 38705 with mode 0.
+  Asking a passenger to start this package after handback would also change
+  the newly free horse.
+- `Actor::StopRidingQuick` (38705) reaches `MountInteraction::StopRiding`
+  (41531). Mode 2 requests a forced finish. In 40352 the action runs first.
+  A force or refusal then sets sit state 0 and calls `Actor::FinishDismount`
+  (38696). A force can therefore reset the pose while still at saddle height.
+- On a horse, 38696 takes X and Y from a bone but keeps the current reference
+  Z. It clears the transition flag on both actors and ends the rider's
+  interaction. Detach (41539) can clear the horse's slot. For the local
+  player 38696 also calls 40726, which updates the camera (50822 can pop
+  the parent state), reloads the saved controls and leaves WarHorseMode.
+  A separate exit action is unnecessary for those calls.
+
+[The exit rule](../../../Code/sync/mounts/rules/Dismount.cpp) recognises a local
+passenger by a successful quick seat. When the passenger loses that seat, wait
+for any dismount flags on rider and horse to clear. The existing three-second
+bound on a stalled exit also bounds this wait. Then release the graph and
+controller, let readers finish and use the immediate finish from 40352
+without its action. A copy already uses this finish on a forced release.
+Shutdown, a lost horse and an incomplete seat retain their original cleanup.
+
+Watch only the released player's registration and graph for a lingering
+riding pose. The controller can report ground even at saddle height. Give
+Skyrim a second to start the fall (M3 took about 0.37 s from standing). If the
+pose persists on the ground or in water, ask once for `IdleForceDefaultState`
+and log the result. Another interaction, a new graph or three seconds since
+release ends the watch. The ledge, swimming and late landing cases are
+[offline tests](../../../Code/tests/games/passenger_flows.cpp).
+
+## The first step after the driver gets off (1.7.104, 2026-12-14)
+
+In M7 of `20261214-050228-review` the passenger's pelvis stayed with the
+root after direct finish. Both games still saw a 17.4-unit rise. On the host
+4.7 units came while seated. On release at +2.686 s both capsule filters
+lost bit 0x8000 in the same frame. The passenger's vertical speed went from
+−18.5 to +110.6 and controller flag 0x200 appeared. The local copy of the
+driver finished getting off 77 ms later. By contrast in M3 the horse already
+had collision on, the passenger's speed went from −15.8 to −31.5 and the
+flag stayed clear.
+
+Flag 0x200 alone does not establish an upward push. On the bank in M3
+of `20261214-055606-review` the flag was set at release and the horse
+already had collision. Both speeds were downward (−49.0 and −16.2).
+The passenger rose only 0.3 units above the seat.
+
+In 78553 the two layer 30 capsules can take the normal layer table path
+with different nonzero groups once both clear 0x8000. The trace cannot say
+which body pushed the passenger. Wait for the horse's collision to return
+before releasing the local passenger, even if the transition flags cleared
+first. The same three-second deadline covers both waits. If only collision
+is still missing at that point, finish directly. A missing controller does
+not extend the wait. Leave the player's own collision under Skyrim's control.
+If a reader still holds the saddle on the release frame, keep the original
+deadline until the reader is gone.
+
+In `20261214-055344-review` and `20261214-060231-review` the horse turned
+solid one frame before the passenger on the host. In the latter it happened
+at +2.658 s. The passenger left at +2.674 s with vertical speed −18.7, then
+−36.9 on the next step. The driver copy reached sit 0 at +2.774 s. The
+passenger's highest point was 4.9 units above the seat during the driver's
+clip. In both runs flag 0x200 stayed clear on release and no forced pose
+reset was logged. The earlier upward kick did not recur.

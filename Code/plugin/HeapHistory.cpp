@@ -1,6 +1,7 @@
 #include "HeapHistory.h"
 
 #include "CrashHandler.h"
+#include <Hooks/Diagnostics.h>
 
 #include <windows.h>
 
@@ -223,6 +224,8 @@ void LogStory(const char* acpWhere, uintptr_t aAddress, uint64_t aFirst, uint64_
 
 namespace HeapHistory
 {
+namespace
+{
 bool Start() noexcept
 {
     static const bool s_started = []
@@ -335,6 +338,8 @@ bool DoubleFree(const void* apBlock) noexcept
     return true;
 }
 
+} // namespace
+
 uint64_t DoubleFrees() noexcept
 {
     return s_doubleFrees.load();
@@ -345,6 +350,8 @@ bool Recording() noexcept
     return Start() && s_sizeStripes;
 }
 
+namespace
+{
 void OnFree(const void* apBlock) noexcept
 {
     if (s_events || s_watchCount)
@@ -426,6 +433,64 @@ bool TakeEvicted(void*& apBlock, bool& aAligned) noexcept
     apBlock = cOldest.Block;
     aAligned = cOldest.Aligned;
     return true;
+}
+
+using HookDiagnostics::Allocator;
+
+void* Allocate(const Allocator& aReal, GameHeap* apHeap, size_t aSize, size_t aAlignment, bool aAligned)
+{
+    void* block = GuardAllocate(aSize);
+    if (!block)
+        block = aReal.allocate(apHeap, aSize, aAlignment, aAligned);
+    if (block)
+        OnAllocate(block, aSize);
+    return block;
+}
+
+void Release(const Allocator& aReal, GameHeap* apHeap, void* apBlock, bool aAligned)
+{
+    if (apBlock)
+    {
+        if (DoubleFree(apBlock))
+            return;
+        OnFree(apBlock);
+        if (GuardFree(apBlock))
+            return;
+        if (Quarantine(apBlock, aAligned))
+        {
+            void* evicted = nullptr;
+            bool aligned = false;
+            while (TakeEvicted(evicted, aligned))
+                aReal.release(apHeap, evicted, aligned);
+            return;
+        }
+    }
+    aReal.release(apHeap, apBlock, aAligned);
+}
+
+void* Resize(const Allocator& aReal, GameHeap* apHeap, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned)
+{
+    // 68116 sizes a block via the game allocator. Guard pages have no game allocation header.
+    const auto oldSize = apOld ? GuardedSize(apOld) : 0;
+    if (!oldSize)
+        return aReal.resize(apHeap, apOld, aSize, aAlignment, aAligned);
+    if (!aSize)
+        return nullptr; // As in 68116, a zero request leaves the old block in place.
+    auto* block = Allocate(aReal, apHeap, aSize, aAlignment, aAligned);
+    if (block)
+    {
+        std::memcpy(block, apOld, (std::min)(aSize, oldSize));
+        Release(aReal, apHeap, apOld, aAligned);
+    }
+    return block;
+}
+} // namespace
+
+HookDiagnostics::Heap Connect() noexcept
+{
+    if (!Start())
+        return {};
+    return {&Allocate, &Release, &Resize, &Explain};
 }
 
 void Dump(const _CONTEXT& acContext, uintptr_t aFaultAddress) noexcept

@@ -340,6 +340,9 @@ struct BSScript
         virtual IObjectHandlePolicy* GetObjectHandlePolicy();
         virtual void sub_2E();
         virtual ObjectBindPolicy* GetObjectBindPolicy();
+
+        // Resume only the original instance of this latent stack. Compare identity without borrowing its pointer.
+        bool ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue);
     };
 
     // Internal::VirtualMachine, the IVirtualMachine behind GameVM (CommonLibSSE-NG VirtualMachine.h): its running stacks.
@@ -352,7 +355,9 @@ struct BSScript
         uint8_t unk0[0x9318];
         BSSpinLock runningStacksLock;                            // 9318
         creation::BSTHashMap<uint32_t, Stack*> allRunningStacks; // 9320, BSTSmartPointer values
+        creation::BSTHashMap<uint32_t, Stack*> latentStacks;     // 9350, second table at 104807
     };
+    static_assert(offsetof(VirtualMachine, latentStacks) == 0x9350);
 
     struct NativeFunctionBase : IFunction
     {
@@ -399,6 +404,7 @@ template <> void BSScript::Variable::Set(float aValue) noexcept;
 template <> void BSScript::Variable::Set(bool aValue) noexcept;
 template <> void BSScript::Variable::Set(const char* acpValue) noexcept;
 
+static_assert(offsetof(BSScript::NativeFunction, pFunction) == 0x50);
 static_assert(sizeof(BSScript::Variable) == 0x10);
 static_assert(offsetof(BSScript::Arguments, pData) == 0x8 && offsetof(BSScript::Arguments, size) == 0x18);
 static_assert(offsetof(BSScript::Object, currentState) == 0x10 && offsetof(BSScript::Object, pType) == 0x8 && sizeof(BSScript::Object) == 0x30);

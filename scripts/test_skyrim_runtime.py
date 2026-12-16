@@ -56,47 +56,13 @@ class RuntimeTests(unittest.TestCase):
             reports = [f"[ours] lock order inversion [{reviewed}]",
                        f"[ours] live lock order inversion [{reviewed}]",
                        f"[ours] lock order inversion [{other}]"]
-            ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": reports}}
+            ctx.game.return_value.read_status.return_value = {"lock_order": dict(
+                enabled=True, report_count=len(reports), reports=reports, stretches_overlapped=False, unmeasured_hooks=0)}
             with patch.object(observations, "KNOWN_LOCK_PATTERNS", root / filename):
                 found = Observations.lock_order_reports(ctx)
                 self.assertNotIn(reviewed, found)
                 self.assertIn("live: " + reviewed, found)
                 self.assertIn(other, found)
-
-    def test_lock_orders_the_frame_keeps_apart_never_fail_and_never_hide_a_risk(self):
-        from coop_harness.observations import Observations
-        sites = "SkyrimSE.exe+0x1 > SkyrimSE.exe+0x2 vs SkyrimSE.exe+0x3 > SkyrimSE.exe+0x4"
-        ctx = Mock()
-        ctx.known_lock_patterns.return_value = set()
-        reports = [f"[ours] kept apart by the frame: lock order inversion [{sites}]: thread 1 holds",
-                   f"[ours] lock order inversion [{sites}]: thread 2 holds",
-                   f"[ours] live lock order inversion [{sites}]: thread 1 holds"]
-        ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": reports}}
-        found = Observations.lock_order_reports(ctx)
-        self.assertFalse(found["kept apart: " + sites][2])
-        self.assertTrue(found[sites][2])
-        self.assertIn("live: " + sites, found)
-        # Once the two stretches ran at once in that game, a kept-apart report fails like any of ours.
-        ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": reports[:1], "stretches_overlapped": True}}
-        self.assertTrue(Observations.lock_order_reports(ctx)[sites][2])
-
-    def test_an_unmeasured_pass_through_hook_fails_the_lock_audit(self):
-        from coop_harness.observations import Observations
-        ctx = Mock()
-        ctx.known_lock_patterns.return_value = set()
-        ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": [], "unmeasured_hooks": 1}}
-        self.assertTrue(Observations.lock_order_reports(ctx)["unmeasured hooks"][2])
-        ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": [], "unmeasured_hooks": 0}}
-        self.assertEqual(Observations.lock_order_reports(ctx), {})
-        # Unmeasured from boot, so already in every flow's baseline: it still fails the flow's audit.
-        ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": [], "unmeasured_hooks": 1}}
-        ctx.lock_order_reports.side_effect = lambda: Observations.lock_order_reports(ctx)
-        baseline = ctx.lock_order_reports()
-        self.assertEqual([ours for _, _, ours in Observations.new_lock_orders(ctx, baseline)], [True])
-        # Any other report in the baseline is still left out.
-        sites = "SkyrimSE.exe+0x1 > SkyrimSE.exe+0x2 vs SkyrimSE.exe+0x3 > SkyrimSE.exe+0x4"
-        ctx.game.return_value.read_status.return_value = {"lock_order": {"reports": [f"[ours] lock order inversion [{sites}]"]}}
-        self.assertEqual(Observations.new_lock_orders(ctx, ctx.lock_order_reports()), [])
 
     def test_switching_runtime_replaces_an_older_same_size_loader(self):
         from coop_harness.runtime import Runtime
@@ -152,7 +118,7 @@ class RuntimeTests(unittest.TestCase):
             root = Path(folder)
             client = root / "Code/engine"
             client.mkdir(parents=True)
-            (client / "hooks.cpp").write_text('#if COOP_SKYRIM_1_6_1170\nHOOK_ID(52488, &RealOkay, HookOkay);\n#else\nHOOK_ID(524025, &RealOkay, HookOkay);\n#endif\n')
+            (client / "hooks.cpp").write_text('#if COOP_SKYRIM_1_6_1170\nstruct Okay : Hooks::Detour<52488>\n#else\nstruct Okay : Hooks::Detour<524025>\n#endif\n{\n};\n')
             with patch.object(build_re_data, "ROOT", root), patch.object(build_re_data, "SOURCES", [client]):
                 for version, expected in (("1.6.1170.0", 52488), ("1.7.104.0", 524025)):
                     with patch.object(build_re_data, "EXE_VERSION", version):

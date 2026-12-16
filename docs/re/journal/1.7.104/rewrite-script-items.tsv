@@ -1,0 +1,4 @@
+time	op	id	rva	item
+2026-12-12T17:18:00Z	read		0x19a7f50	{"name":"SkyrimScript::AddItemFunctor::vtable[1]"}
+2026-12-12T17:18:00Z	read	56095	0xa415c0	{"name":"SkyrimScript::AddItemFunctor::Func1_56095"}
+2026-12-12T17:37:00Z	read	56145	0xa44bb0	{"name":"AddItem_Native"}

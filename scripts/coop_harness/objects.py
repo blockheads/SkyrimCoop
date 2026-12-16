@@ -13,7 +13,9 @@ from .common import (
     TRACES,
     TRACE_NOISE,
 )
+from .errors import TestFailure
 from .utilities import log
+from .video import start_video, stop_video
 
 class GodMode:
     """Both players invulnerable for the scenario (toggled back afterwards)."""
@@ -56,39 +58,38 @@ class AnimTrace:
     def __enter__(self):
         ctx = self.session
         _game = ctx.host
-        self.dir = TRACES / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
+        folder = vars(ctx).get("run_dir") or getattr(ctx, "review_dir", TRACES)
+        self.dir = folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{self.name}"
         self.dir.mkdir(parents=True, exist_ok=True)
         if self.video:
             for game in self.actors:
                 _game = ctx.game(game)
                 path = self.dir / f"{game or 'host'}.mp4"
-                capture = subprocess.Popen(
-                    ["ffmpeg", "-y", "-hide_banner", "-nostats", "-f", "x11grab", "-framerate", "30", "-video_size", "1280x720",
-                     "-i", f"{_game.display}+4,30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(path)],
-                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                capture = start_video(_game.display, path)
                 self.captures[game] = [capture, path, None]
         self.start = time.time()
         opened = ctx.__dict__.setdefault("OPEN_TRACES", [])
-        for game, ids in self.actors.items():  # what was recorded before this start goes to the traces already open
-            if self._pull(game, {"cmd": "anim_trace", "actors": list(ids), "bools": self.bools, "floats": self.floats,
-                                    "ints": self.ints}) is None:
-                self.__exit__(None, None, None)  # the captures and any game already recording
-                raise ctx.failure(f"[{game or 'host'}] the animation trace did not start")
+        try:
+            for game, ids in self.actors.items():  # drain earlier entries into traces already open
+                self._pull(game, {"cmd": "anim_trace", "actors": list(ids), "bools": self.bools,
+                                  "floats": self.floats, "ints": self.ints})
+        except TestFailure as error:
+            self.__exit__(type(error), error, error.__traceback__)
+            raise
         opened.append(self)
         return self
 
     def _pull(self, game, request):
         """One anim_trace request; its entries go to every open trace watching that game (the harness has one recorder
-        per game: a trace inside another, such as a verb's inside the MCP's, must not drain it). None if refused."""
+        per game: a trace inside another, such as a verb's inside the MCP's, must not drain it)."""
         reply = self.session.game(game).rpc(request, timeout=10) or {}
-        if not reply.get("ok"):
-            return None
+        if not reply.get("ok") or not isinstance(reply.get("entries"), list):
+            raise self.session.failure(f"[{game or 'host'}] anim_trace: {reply.get('error', 'missing trace entries')}")
         for trace in self.session.__dict__.get("OPEN_TRACES", []):
             if game in trace.actors:
-                trace._add(game, [dict(entry) for entry in reply.get("entries", [])
+                trace._add(game, [dict(entry) for entry in reply["entries"]
                                   if not entry.get("actor") or entry["actor"] in trace.actors[game]])
                 trace.entries.sort(key=lambda entry: entry["time"])
-        return reply
 
     def who(self, game, form_id):
         ctx = self.session
@@ -171,21 +172,17 @@ class AnimTrace:
         ctx = self.session
         _game = ctx.host
         others = [trace for trace in ctx.__dict__.get("OPEN_TRACES", []) if trace is not self]
+        failed = []
         for game in self.actors:  # the recorder stops with the last trace open on that game
-            self._pull(game, {"cmd": "anim_trace", "stop": not any(game in trace.actors for trace in others)})
+            try:
+                self._pull(game, {"cmd": "anim_trace", "stop": not any(game in trace.actors for trace in others)})
+            except TestFailure as error:
+                failed.append(str(error))
         if self in ctx.__dict__.get("OPEN_TRACES", []):
             ctx.OPEN_TRACES.remove(self)
         self.end = time.time()
-        for game, capture in self.captures.items():
-            process = capture[0]
-            try:
-                _, errors = process.communicate("q", timeout=15)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                _, errors = process.communicate()
-            # x11grab stamps frames with the wall clock: the first frame's time lines the video up.
-            started = re.search(r"start: (\d+\.\d+)", errors or "")
-            capture[2] = float(started.group(1)) if started else None
+        for capture in self.captures.values():
+            capture[2] = stop_video(capture[0])
         self._logs()
         (self.dir / "trace.json").write_text(json.dumps({"start": self.start, "actors": {g or "host": {f"{i:X}": n for i, n in a.items()}
                                                                                           for g, a in self.actors.items()},
@@ -195,6 +192,10 @@ class AnimTrace:
         for index, (label, times) in enumerate(self.marks):
             self.strip(self.dir / f"strip-{index}-{re.sub(r'[^a-z0-9]+', '-', label.lower())}.png", times, label)
         log(f"Animation trace: {self.dir}")
+        if failed:
+            if not exc or exc[0] is None:
+                raise ctx.failure(" | ".join(failed))
+            log(" | ".join(failed))
 
     def _logs(self):
         """The plugin logs' lines in the trace's window naming a traced actor (by its hex form id; the
@@ -282,30 +283,27 @@ class AnimTrace:
 
 class StandInHost:
     """A host on the network that refuses every game asking to join (coop_peer host); its port."""
-    def __init__(self, ctx, refuse, *options):
-        _game = ctx.host
+    def __init__(self, ctx, refuse):
         self.session = ctx
-        self.args = ("host", "--refuse", refuse, "--version", "v0.0.0-stand-in", "--game", "1.6.640", "--skse", "2.2.3", *options)
+        self.refuse = refuse
 
     def __enter__(self):
         ctx = self.session
-        _game = ctx.host
-        port = ctx.free_port()
-        self.process = subprocess.Popen(ctx.run_peer(*self.args, "--port", port), stdout=subprocess.PIPE, text=True,
+        self.process = subprocess.Popen(ctx.run_peer("host", "--refuse", self.refuse), stdout=subprocess.PIPE, text=True,
                                         start_new_session=True)  # sudo relays no signal from the command's group
         try:
-            if self.process.stdout.readline().strip() != f"listening {port}":
-                raise ctx.failure(f"the stand-in host did not listen on {port}")
+            status, _, port = self.process.stdout.readline().strip().partition(" ")
+            if status != "listening" or not port.isdecimal() or not 0 < int(port) <= 65535:
+                raise ctx.failure("the stand-in host did not report its loopback port")
+            return int(port)
         except BaseException:  # its own session: Ctrl+C never reaches it
             self.__exit__()
             raise
-        return port
 
     def __exit__(self, *exc):
-        ctx = self.session
-        _game = ctx.host
         self.process.terminate()  # sudo relays it to the peer; a SIGKILL would leave the peer running
         self.process.wait()
+        self.process.stdout.close()
 
 
 class Watch:

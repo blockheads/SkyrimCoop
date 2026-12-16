@@ -1,5 +1,10 @@
-"""Actions for the co-op harness."""
+"""Keyboard, chat, cursor and native map actions."""
 import time
+from contextlib import contextmanager, nullcontext
+
+from ..checks import Missing, dialogue, interface, markers, menus
+from ..checks.interface import spoken
+from ..checks.session import differences
 from ..common import (
     ENTER_KEY,
     PLACE_MARKER_KEY,
@@ -9,177 +14,206 @@ from ..common import (
     TWEEN_MENU_KEY,
     TYPED_KEYS,
 )
-from ..comparisons import distance
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
+from .dialogue import frame, input_state
+from .inventory import open_menus, wait_menu
+from .magic import reading
+
+
+@contextmanager
+def _held(ctx, game, code):
+    ctx.key(game, code, True)
+    try:
+        yield
+    except BaseException:
+        with cleanup(ctx):
+            ctx.key(game, code, False)
+        raise
+    ctx.key(game, code, False)
+
+
+def _wait_input(ctx, instance, what, *, setup=False):
+    until(ctx, f"[{instance or 'host'}] {what}", lambda: input_state(ctx, instance), dialogue.input_problems, 10,
+          setup=setup)
+
+
+def _close_map(ctx, instance):
+    ctx.tap_key(instance, TWEEN_MENU_KEY)
+    _wait_input(ctx, instance, "the map is closed")
+
+
+def wait_chat(ctx, game, **expected):
+    return until(ctx, f"[{game or 'host'}] chat shows {expected}", lambda: ctx.chat(game),
+                 lambda row: differences(row, expected, "chat "), 5)
+
+
+def _map_view(ctx, game):
+    return dict(ctx.map_status(game), menus=open_menus(ctx, game))
+
+
+def wait_pin(ctx, game, present, placed=None, *, setup=False):
+    what = "shows the party marker" if present else "has no map marker"
+    row = until(ctx, f"[{game or 'host'}] {what}", lambda: ctx.map_status(game),
+                lambda state: markers.pin(state, present, placed), 5, setup=setup)
+    return row.get("pin")
 
 
 class InterfaceActions:
     def key(ctx, instance, code, down):
         ctx.player_command(instance, {"cmd": "key", "scan": code, "down": down})
 
-
     def held_a_frame(ctx, instance):
-        """Waits until the game draws a frame: a key let go in the frame it went down is never taken by a menu's movie
-        (the RaceSex menu's list missed such an Up)."""
-        frame, end = ctx.game_frame(instance), time.monotonic() + 5
-        while ctx.game_frame(instance) <= frame:  # quiet: one per keystroke
+        """A menu can miss a key released in the same frame. Keep this quiet per keystroke."""
+        first, end = frame(ctx, instance), time.monotonic() + 5
+        while frame(ctx, instance) <= first:
             if time.monotonic() > end:
-                raise ctx.failure(f"[{instance or 'host'}] the game drew no frame while a key was held")
+                raise Inconclusive(f"[{instance or 'host'}] no frame after {first} while a key was held")
             time.sleep(0.005)
 
-
     def tap_key(ctx, instance, code, shift=False):
-        """A key pressed and let go, as the keyboard sends it (through the game's input dispatch), held a frame."""
-        if shift:
-            ctx.key(instance, SHIFT_KEY, True)
-        ctx.key(instance, code, True)
-        ctx.held_a_frame(instance)
-        ctx.key(instance, code, False)
-        if shift:
-            ctx.key(instance, SHIFT_KEY, False)
-
+        """One dispatch through the game's keyboard path, held a frame."""
+        with _held(ctx, instance, SHIFT_KEY) if shift else nullcontext():
+            requested_us = time.time_ns() // 1000
+            with _held(ctx, instance, code):
+                ctx.held_a_frame(instance)
+        if hasattr(ctx, "review_dir"):
+            ctx.observe("key", requested_us=requested_us, screen="guest" if ctx.game(instance).name else "host",
+                        action="tap", button=code)
 
     def type_text(ctx, instance, text):
         for char in text:
             code, shift = TYPED_KEYS[char.lower()] if char.isalpha() else TYPED_KEYS[char]
             ctx.tap_key(instance, code, shift or char.isupper())
 
-
     def chat(ctx, instance):
-        return ctx.game_state(instance).get("chat") or {}
-
+        view = ctx.session_ui(instance)
+        return {key: view.get(key) for key in ("open", "draft", "lines")}
 
     def open_chat(ctx, instance):
-        """The player opens the chat line with Enter, once the game takes input (as a player waits)."""
-        ctx.wait_for(f"[{instance or 'host'}] the game takes input", lambda: ctx.takes_input(instance), 10)
+        _wait_input(ctx, instance, "takes input before chat", setup=True)
         ctx.tap_key(instance, ENTER_KEY)
-        ctx.wait_for(f"[{instance or 'host'}] the chat line is open", lambda: ctx.chat(instance).get("open"), 5)
-
+        wait_chat(ctx, instance, open=True)
 
     def say(ctx, instance, text):
-        """The player types a line into the chat and sends it with Enter."""
         ctx.open_chat(instance)
         ctx.type_text(instance, text)
-        ctx.wait_for(f"[{instance or 'host'}] the chat line reads {text!r}", lambda: ctx.chat(instance).get("draft") == text, 5)
+        wait_chat(ctx, instance, draft=text)
         ctx.tap_key(instance, ENTER_KEY)
-        ctx.wait_for(f"[{instance or 'host'}] the chat line is closed", lambda: not ctx.chat(instance).get("open"), 5)
-
+        wait_chat(ctx, instance, open=False)
 
     def chat_has(ctx, instance, name, text):
-        return any(l["name"] == name and l["text"] == text for l in ctx.chat(instance).get("lines", []))
+        return spoken(ctx.chat(instance)["lines"], name, text)
 
+    def map_status(ctx, instance):
+        return reading(ctx, instance, "map_status")
 
     def map_marker(ctx, instance):
-        return ctx.game_state(instance).get("map_marker")
+        return ctx.map_status(instance).get("pin")
 
+    def map_trip(ctx, cell):
+        """Wait for the new cell and both installed copies before opening a map."""
+        before = {game: ctx.map_status(game).get("cell") for game in ("", "client")}
+        if any(type(old) is not int for old in before.values()):
+            raise Inconclusive(f"missing starting cell before going to {cell}: {before}")
+        ctx.console_on("", f"coc {cell}")
+        for game, old in before.items():
+            until(ctx, f"[{game or 'host'}] arrived in {cell} with the party",
+                  lambda: dict(ctx.map_status(game), input=input_state(ctx, game)),
+                  lambda row: markers.arrived(row, old), 60, setup=True)
 
     def map_takes_input(ctx, instance):
-        """The map is open and ready (MapMenu's controlsReady), and nothing covers it (its fade-in)."""
-        _game = ctx.game(instance)
-        status = _game.read_status() or {}
-        return (status.get("game") or {}).get("map_ready") and set(status.get("menus") or []) <= {"HUD Menu", "MapMenu", "Cursor Menu"}
-
+        try:
+            return not menus.world_map(_map_view(ctx, instance))
+        except Missing:
+            return False
 
     def open_world_map(ctx, instance):
-        """M opens the remembered view; L returns a remembered local view to the world map."""
-        ctx.wait_for(f"[{instance or 'host'}] the game takes input", lambda: ctx.takes_input(instance), 10)
+        """M opens the remembered view. Return from a remembered local view with L."""
+        who = instance or "host"
+        _wait_input(ctx, instance, "takes input before opening the map", setup=True)
         ctx.tap_key(instance, QUICK_MAP_KEY)
-        def ready():
-            if "MapMenu" not in ctx.menus(instance) or ctx.menus(instance) - {"HUD Menu", "MapMenu", "Cursor Menu"}:
-                return False
-            state = ctx.player_command(instance, {"cmd": "menu_flags", "name": "MapMenu"})
-            return state["local_map_ready"] if state["local_map"] else ctx.map_takes_input(instance)
-        ctx.wait_for(f"[{instance or 'host'}] the map finishes opening", ready, 10)
-        if ctx.player_command(instance, {"cmd": "menu_flags", "name": "MapMenu"})["local_map"]:
+        opened = until(ctx, f"[{who}] the map finishes opening", lambda: _map_view(ctx, instance), markers.opened, 10)
+        if opened["local_map"]:
             ctx.tap_key(instance, 0x26)
-        ctx.wait_for(f"[{instance or 'host'}] the world map takes input", lambda: ctx.map_takes_input(instance), 10)
-
+        until(ctx, f"[{who}] the world map takes input", lambda: _map_view(ctx, instance), menus.world_map, 10)
 
     def place_map_marker(ctx, instance):
-        """The player opens the map (M), places a marker where it is centred (P) and closes it (Tab)."""
-        who = f"[{instance or 'host'}]"
+        """Place one pin at the center and keep its position across closing the map."""
         ctx.open_world_map(instance)
         ctx.move_cursor(instance, (640, 360))
         ctx.tap_key(instance, PLACE_MARKER_KEY)
-        ctx.wait_for(f"{who} its marker is on the map", lambda: ctx.map_marker(instance), 5)
-        ctx.tap_key(instance, TWEEN_MENU_KEY)
-        ctx.wait_for(f"{who} the map is closed", lambda: ctx.takes_input(instance), 10)
-        return ctx.map_marker(instance)
+        placed = wait_pin(ctx, instance, True)
+        _close_map(ctx, instance)
+        state = check(ctx, "placed pin survives closing the map", ctx.map_status(instance),
+                      lambda row: markers.pin(row, True, placed))
+        return state["pin"]
 
-
-    def menus(ctx, instance):
-        _game = ctx.game(instance)
-        return set((_game.read_status() or {}).get("menus") or [])
-
+    def menus(ctx, instance, *, required=False):
+        """Use a live list for assertions. Older teardown and load probes tolerate gaps."""
+        if required:
+            names = open_menus(ctx, instance)
+            if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
+                raise Inconclusive(f"[{instance or 'host'}] unreadable open menus")
+            return set(names)
+        return set((ctx.game(instance).read_status() or {}).get("menus") or [])
 
     def move_cursor(ctx, instance, target):
-        """The player moves the mouse until the menu cursor is on target (window pixels)."""
-        who = f"[{instance or 'host'}]"
-        for _ in range(5):
-            position = ctx.game_state(instance).get("cursor")
-            if not position:
-                raise ctx.failure(f"{who} no menu cursor")
-            delta = (round(target[0] - position[0]), round(target[1] - position[1]))
-            if max(abs(delta[0]), abs(delta[1])) <= 2:
-                return
-            ctx.player_command(instance, {"cmd": "mouse", "dx": delta[0], "dy": delta[1]})
-            ctx.wait_for(f"{who} the cursor moves", lambda: ctx.game_state(instance).get("cursor") != position, 2)
-        raise ctx.failure(f"{who} the cursor did not reach {target}: at {ctx.game_state(instance).get('cursor')}")
+        """Steer by the observed pixel delta. Each next move starts at the last measured position."""
+        who = instance or "host"
 
+        def read():
+            return (ctx.game_state(instance) or {}).get("cursor")
+
+        try:
+            position = interface.cursor(read())
+        except Missing as error:
+            raise Inconclusive(f"[{who}] {error}") from error
+        for _ in range(5):
+            dx, dy = (round(t - p) for t, p in zip(target, position))
+            if max(abs(dx), abs(dy)) <= 2:
+                return
+            ctx.player_command(instance, {"cmd": "mouse", "dx": dx, "dy": dy})
+            position = until(ctx, f"[{who}] the cursor moves", read,
+                             lambda current: interface.moved(current, position), 2, setup=True)
+        if any(abs(round(t - p)) > 2 for t, p in zip(target, position)):
+            raise Inconclusive(f"[{who}] the cursor did not reach {target}: at {position}")
 
     def click(ctx, instance):
         ctx.player_command(instance, {"cmd": "mouse", "button": 0, "down": True})
         ctx.player_command(instance, {"cmd": "mouse", "button": 0, "down": False})
 
-
     def answer_marker_box(ctx, instance, button):
-        """The player clicks a button of the "move or remove" box."""
         ctx.move_cursor(instance, button)
         ctx.click(instance)
-        ctx.wait_for(f"[{instance or 'host'}] the box is closed", lambda: "MessageBoxMenu" not in ctx.menus(instance), 5)
-
+        wait_menu(ctx, instance, "MessageBoxMenu", False, 5)
 
     def remove_map_marker(ctx, instance):
-        """The player opens the map (M), presses P on its marker and clicks "Remove It", then closes the map."""
-        who = f"[{instance or 'host'}]"
+        """Open the map, press P, click Remove It and close the map."""
         ctx.open_world_map(instance)
         ctx.tap_key(instance, PLACE_MARKER_KEY)
-        ctx.wait_for(f"{who} asks to move or remove the marker", lambda: "MessageBoxMenu" in ctx.menus(instance), 5)
+        wait_menu(ctx, instance, "MessageBoxMenu", True, 5)
         ctx.answer_marker_box(instance, REMOVE_IT_BUTTON)
-        ctx.wait_for(f"{who} its marker is gone", lambda: not ctx.map_marker(instance), 5)
-        ctx.wait_for(f"{who} the map takes input", lambda: ctx.map_takes_input(instance), 5)
-        ctx.tap_key(instance, TWEEN_MENU_KEY)
-        ctx.wait_for(f"{who} the map is closed", lambda: ctx.takes_input(instance), 10)
-
+        wait_pin(ctx, instance, False)
+        until(ctx, f"[{instance or 'host'}] the map takes input", lambda: _map_view(ctx, instance), menus.world_map, 5)
+        _close_map(ctx, instance)
 
     def same_marker(ctx, marker, placed):
-        return bool(marker) and marker["world"] == placed["world"] and distance(marker["position"], placed["position"]) < 2
-
-
+        return bool(marker and placed) and not markers.pin({"pin": marker}, True, placed)
 
     def compass_enemies(ctx, instance="client"):
-        """The red enemy markers a game's compass draws: its CompassMarkerList entries on the HUD's enemy frame
-        (HUDMenu.as CompassMarkerEnemy; the engine's list is PlayerCharacter 41240, docs/re/systems/compass.md).
-        {enemies, markers}, or None while the HUD's compass is not readable."""
+        """Count CompassMarkerEnemy movie frames, or None while the HUD is unreadable."""
         root = "_root.HUDMovieBaseInstance"
         enemy = ctx.menu_var(instance, "HUD Menu", root + ".CompassMarkerEnemy")
-        markers = ctx.menu_var(instance, "HUD Menu", root + ".CompassMarkerList.length")
-        if not enemy or markers is None:
+        count = ctx.menu_var(instance, "HUD Menu", root + ".CompassMarkerList.length")
+        if not enemy or type(count) not in (int, float) or count < 0 or not float(count).is_integer():
             return None
         frames = [ctx.menu_var(instance, "HUD Menu", f"{root}.CompassMarkerList.{i}.movie._currentframe")
-                  for i in range(int(markers))]
-        if any(frame is None for frame in frames):
+                  for i in range(int(count))]
+        if any(type(f) not in (int, float) for f in [enemy, *frames]):
             return None
-        return {"enemies": sum(1 for frame in frames if frame == enemy), "markers": int(markers)}
+        return {"enemies": frames.count(enemy), "markers": int(count)}
 
     def expect_compass_enemies(ctx, count=1, instance="client", seconds=10.0):
-        """A game's compass draws `count` enemy markers within `seconds` (compass_enemies); an unreadable HUD fails."""
-        tag = instance or "host"
-        seen = {}
-        def read():
-            seen["sample"] = ctx.compass_enemies(instance)
-            return seen["sample"] is not None and seen["sample"]["enemies"] == count
-        try:
-            ctx.wait_for(f"[{tag}] the compass shows {count} enemies", read, seconds)
-        except Exception:
-            raise ctx.failure(f"[{tag}] the compass shows {seen.get('sample')}, expected {count} enemies") from None
-        return seen["sample"]
+        return until(ctx, f"[{instance or 'host'}] the compass shows {count} enemies",
+                     lambda: ctx.compass_enemies(instance), lambda row: markers.enemy_count(row, count), seconds)

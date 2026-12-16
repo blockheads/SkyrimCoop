@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESImageSpaceModifier.h>
 #include <Primitives.h>
 #include <ExtraData/ExtraContainerChanges.h>
 
@@ -16,6 +17,7 @@ struct TESGlobal;
 struct TESQuest;
 struct EnchantmentItem;
 struct IngredientItem;
+struct TESObjectBOOK;
 
 struct GridCellArray
 {
@@ -55,9 +57,19 @@ struct ImageSpaceModifierInstance
 
 struct ImageSpaceModifierInstanceForm : ImageSpaceModifierInstance
 {
-    uint8_t pad8[0x28 - 0x8];
-    TESForm* pImod; // 28, TESImageSpaceModifier
+    static constexpr float kNotStarted = -10001.f; // 18567 writes the clock on the first render.
+    static constexpr uint32_t kSkipSave = 1;       // 35656
+    static constexpr uint32_t kCrossFade = 2 | 4;  // 35657 restores the two cross-fade pointers.
+    uint8_t pad8[0x14 - 0x8];
+    float strength;
+    uint8_t pad18[0x20 - 0x18];
+    float started;
+    uint32_t flags;
+    TESImageSpaceModifier* pImod;
 };
+static_assert(offsetof(ImageSpaceModifierInstanceForm, strength) == 0x14);
+static_assert(offsetof(ImageSpaceModifierInstanceForm, started) == 0x20);
+static_assert(offsetof(ImageSpaceModifierInstanceForm, flags) == 0x24);
 static_assert(offsetof(ImageSpaceModifierInstanceForm, pImod) == 0x28);
 
 struct TES
@@ -134,8 +146,8 @@ static_assert(offsetof(ProcessLists, magicEffectsLock) == 0x120);
 struct Mod
 {
     uint8_t pad0[0x58];
-    char filename[104];
-    uint8_t pad60[0x438 - 0xC0];
+    char filename[260];
+    uint8_t pad15C[0x438 - 0x15C];
     uint32_t flags;
     uint8_t pad43C[0x478 - 0x43C];
     uint8_t standardId;
@@ -159,26 +171,16 @@ struct ModManager
 {
     static ModManager* Get() noexcept;
 
-    uint32_t Spawn(NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apCharacter) noexcept;
-    // A new reference of apBase there (CreateReferenceAtLocation 13723), its handle; no watcher hears of it.
-    uint32_t CreateReference(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
-                             TESWorldSpace* apWorldSpace) noexcept;
-    // The same, as PlaceAtMe places a base that is no leveled list (22511): the watcher below hears of it.
-    uint32_t Place(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
-                   TESWorldSpace* apWorldSpace) noexcept;
-    // Told the form id of each reference the game creates (13723: PlaceAtMe, drops, quests', ash piles), on the
-    // engine's threads; none while a save loads. One watcher; null stops.
-    static void WatchCreated(void (*apWatcher)(uint32_t aFormId)) noexcept;
-    // On this thread an explosion places its own object (Explosion::Initialize 43830): each game's explosion does.
-    [[nodiscard]] static bool ExplosionPlaces() noexcept;
     Mod* GetByName(const char* acpName) const noexcept;
 
-    // TESDataHandler::formArrays: GLOB 0x09, ENCH 0x15, INGR 0x1E, QUST 0x4D (CommonLibSSE-NG).
+    // TESDataHandler::formArrays: GLOB 0x09, ENCH 0x15, BOOK 0x1B, INGR 0x1E, QUST 0x4D (CommonLibSSE-NG).
     uint8_t pad0[0xE8];
     GameArray<TESGlobal*> globals;
     uint8_t pad100[0x208 - 0x100];
     GameArray<EnchantmentItem*> enchantments;
-    uint8_t pad220[0x2E0 - 0x220];
+    uint8_t pad220[0x298 - 0x220];
+    GameArray<TESObjectBOOK*> books;
+    uint8_t pad2B0[0x2E0 - 0x2B0];
     GameArray<IngredientItem*> ingredients;
     uint8_t pad2F8[0x748 - 0x2F8];
     GameArray<TESQuest*> quests;
@@ -192,6 +194,7 @@ struct ModManager
 
 static_assert(offsetof(ModManager, globals) == 0xE8);
 static_assert(offsetof(ModManager, enchantments) == 0x208);
+static_assert(offsetof(ModManager, books) == 0x298);
 static_assert(offsetof(ModManager, ingredients) == 0x2E0);
 static_assert(offsetof(ModManager, quests) == 0x748);
 static_assert(offsetof(ModManager, mods) == 0xD60);

@@ -4,6 +4,7 @@
 #include <VersionDb.h>
 #include <Functions/Core.h>
 #include <Functions/Misc.h>
+#include <mutex>
 
 uint64_t BSScript::Object::GetHandle()
 {
@@ -43,6 +44,31 @@ BSScript::Variable* BSScript::Object::GetVariable(const char* acpName) noexcept
 }
 
 BSScript::Variable::Variable() = default;
+
+bool BSScript::IVirtualMachine::ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue)
+{
+    if (!aInstance)
+        return false;
+
+    ENGINE_FUNCTION(crc, 68220);
+    uint32_t hash{};
+    crc(hash, aStackId);
+    auto& vm = *reinterpret_cast<VirtualMachine*>(this);
+    using Entry = decltype(vm.allRunningStacks)::Entry;
+    static_assert(sizeof(Entry) == 0x18 && offsetof(Entry, value) == 8 && offsetof(Entry, next) == 0x10);
+
+    // 104807 takes this recursive lock through ProcessReturn and pins both entries itself.
+    // A pin alone cannot reserve the id that ReturnFromLatent looks up again.
+    const std::lock_guard lock(vm.runningStacksLock);
+    const auto* running = vm.allRunningStacks.Find(aStackId, hash);
+    if (!running || reinterpret_cast<uintptr_t>(running->value) != aInstance)
+        return false;
+    const auto* waiting = vm.latentStacks.Find(aStackId, hash);
+    if (!waiting || waiting->value != running->value)
+        return false;
+    ReturnFromLatent(aStackId, acValue);
+    return true;
+}
 
 void BSScript::VirtualMachine::WaitOnLatent(uint32_t aStackId) noexcept
 {

@@ -4,6 +4,6 @@
     "state": "receiving_world",
     "step": 5,
     "completed": 4,
-    "message": "Receiving the host's world..."
+    "message": "Waiting for the host's game to save. Press Esc to cancel."
   }
 }

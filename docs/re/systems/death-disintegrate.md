@@ -55,7 +55,7 @@ Inferred: which wait job, and why the player's update does not finish without it
 
 ## What we do
 
-`engine/CriticalStage.cpp`, rule `CriticalStageRules.h` (UnitTests `[CriticalStage]`):
+`hooks/CriticalStage.cpp`, rule `CriticalStageRules.h` (UnitTests `[CriticalStage]`):
 
 - `Actor::SetCriticalStage` (37615) refuses any stage but none for this game's player: it dies the normal way (real
   death, spectating, respawn), with its body.

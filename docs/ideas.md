@@ -112,7 +112,7 @@ code comment, reads from history: `git show b7b43a3bd:docs/design/<name>.md`.
   (`FormState`), for what no message covers. Vanilla state goes as messages and the join as save transfer;
   design: `docs/design/world-state-sync.md`.
   - Where it goes (2026-10-21): the change funnel already reports every change on the host (`Forms/FormChanges`,
-    `HostEngine`'s watcher). Today the watcher keeps only the flags of `engine/ReferenceStates.cpp`'s rows and
+    `HostEngine`'s watcher). Today the watcher keeps only the flags of `hooks/ReferenceStates.cpp`'s rows and
     the host reads each with its row. The mods' branch: a changed form or flag with no row is sent as
     `FormState::Save(form, flags)`, a guest applies it with `FormState::Load`.
   - Needs: a queue that retries when `Save`/`Load` refuse (a save or load running); the reference location

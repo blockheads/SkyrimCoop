@@ -7,7 +7,11 @@ struct NiAVObject;
 // (1.6.1170, layouts from CommonLibSSE-NG). They are NiObjects: use Cast<> to tell them apart.
 struct BSTempEffect
 {
-    uint8_t pad0[0x30];
+    uint8_t pad0[0x10];
+    float lifetime;
+    uint8_t pad14[0x20 - 0x14];
+    float age;
+    uint8_t pad24[0x30 - 0x24];
 };
 
 // What plays a reference effect: an active effect, a script's VisualEffect, the sky (CommonLibSSE-NG).
@@ -44,13 +48,20 @@ struct ReferenceEffectController
     virtual bool EffectAttachesToCamera();
 };
 
+struct OwnedCameraEffectController : ReferenceEffectController
+{
+    uint8_t pad08[0x30 - 0x08];
+    bool rotate;
+};
+
 struct ReferenceEffect : BSTempEffect
 {
     ReferenceEffectController* pController; // 30
     uint32_t hTarget;    // 38 - the reference it plays on
     uint32_t hAimTarget; // 3C
     bool bFinished;      // 40 - stopping sets it; the effect then fades out and leaves the list
-    uint8_t pad41[0x48 - 0x41];
+    bool ownController;
+    uint8_t pad42[0x48 - 0x42];
 };
 
 struct ModelReferenceEffect : ReferenceEffect
@@ -69,6 +80,11 @@ struct ShaderReferenceEffect : ReferenceEffect
     TESForm* pEffectShader; // 108 - TESEffectShader
 };
 
+static_assert(offsetof(BSTempEffect, lifetime) == 0x10);
+static_assert(offsetof(BSTempEffect, age) == 0x20);
+static_assert(offsetof(ReferenceEffect, ownController) == 0x41);
+static_assert(offsetof(ReferenceEffect, hAimTarget) == 0x3c);
+static_assert(offsetof(OwnedCameraEffectController, rotate) == 0x30);
 static_assert(offsetof(ReferenceEffect, hTarget) == 0x38);
 static_assert(offsetof(ReferenceEffect, bFinished) == 0x40);
 static_assert(offsetof(ModelReferenceEffect, pArtObject) == 0xB8);

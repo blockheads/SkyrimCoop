@@ -49,11 +49,3 @@ std::array<uint32_t, HighProcessData::kHeadTrackTypes> HighProcessData::GetHeadT
             targets[i] = pTarget->formID;
     return targets;
 }
-
-void HighProcessData::SetHeadTrackTargets(const std::array<uint32_t, kHeadTrackTypes>& acTargets) noexcept
-{
-    const auto cCurrent = GetHeadTrackTargets();
-    for (uint32_t i = 0; i < kHeadTrackTypes; ++i)
-        if (cCurrent[i] != acTargets[i])
-            SetHeadTrackTarget(static_cast<HeadTrackType>(i), acTargets[i] ? Cast<TESObjectREFR>(TESForm::GetById(acTargets[i])) : nullptr);
-}

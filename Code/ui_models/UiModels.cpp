@@ -41,6 +41,7 @@ Rml::String PlayerColors::ForName(const Rml::String& aName)
 
 Rml::String Member::Face()
 {
+    // The live HUD check mirrors these cutoffs in scripts/coop_harness/actions/session.py (_health_face).
     if (Health < 0.f)
         return "moods/neutral.png";
     if (Health <= 0.f)

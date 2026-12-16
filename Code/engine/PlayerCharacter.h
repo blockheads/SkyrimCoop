@@ -80,32 +80,6 @@ struct Skills
         }
     }
 
-    static const char* GetSkillString(Skill aSkill) noexcept
-    {
-        switch (aSkill)
-        {
-        case kOneHanded: return "One-handed";
-        case kTwoHanded: return "Two-handed";
-        case kArchery: return "Archery";
-        case kBlock: return "Block";
-        case kSmithing: return "Smithing";
-        case kHeavyArmor: return "Heavy armor";
-        case kLightArmor: return "Light armor";
-        case kPickpocket: return "Pickpocket";
-        case kLockpicking: return "Lockpicking";
-        case kSneak: return "Sneak";
-        case kAlchemy: return "Alchemy";
-        case kSpeech: return "Speech";
-        case kAlteration: return "Alteration";
-        case kConjuration: return "Conjuration";
-        case kDestruction: return "Destruction";
-        case kIllusion: return "Illusion";
-        case kRestoration: return "Restoration";
-        case kEnchanting: return "Enchanting";
-        default: return "UNKNOWN";
-        }
-    }
-
     struct SkillData
     {
         float level;
@@ -121,27 +95,15 @@ struct Skills
 };
 
 struct TESQuest;
+struct QuestStageItem;
 struct TESTopicInfo;
 struct BGSPerk;
 
 struct PlayerCharacter : Actor
 {
     static constexpr FormType Type = FormType::Character;
-    // The engine repositioned the player (coc) since the last call: its PositionPlayerEvent.
-    // Experimental: only coc is validated; doors and fast travel may need a more generic hook.
-    static bool ConsumeTeleported() noexcept;
-    // Unregisters from the engine's event (before the DLL goes: a hot reload).
-    static void StopTeleportEvents() noexcept;
 
     static PlayerCharacter* Get() noexcept;
-    // A guest's (docs/design/dropped-items.md): true for a loose item the host grants, whose pickup the engine then
-    // leaves (ItemPickUpEvent raised instead); empty for none.
-    static void SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept;
-    // Picks it up as the player does (PickUpObject 40533, our hook's events), past the gate: a granted pickup.
-    void PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept;
-    // PlayerCharacter::OnMountStarted (40725), as a get-on ends: camera, controls, the mount's
-    // MovementControllerNPC::EnablePlayerControl (41710), the last ridden horse.
-    void StartedRiding(Actor* apMount) noexcept;
 
     const GameArray<TintMask*>& GetTints() const noexcept;
     // baseTints again from its race's tint layers for its sex, at their default colours (40696, as the race menu).
@@ -157,17 +119,6 @@ struct PlayerCharacter : Actor
 
     // Its AI drives it, as Game.SetPlayerAIDriven does (40586): it runs its package, its controls let go of it.
     void SetAIDriven(bool aDriven) noexcept;
-    // Back from a real death (docs/design/death.md, "Real death"): alive, every permanent effect cast again, its
-    // skeleton out of the death ragdoll and the camera its own.
-    void Revive() noexcept;
-    // While held, a dying or dead player never reloads (fPlayerDeathReloadTime raised; 40748 counts it down).
-    static void HoldDeathReload(bool aHold) noexcept;
-
-    void PayCrimeGoldToAllFactions() noexcept;
-
-    // The player's map marker (40535): apWorldOrCell is the worldspace or interior cell it is in, never null.
-    void SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept;
-    void RemoveWaypoint() noexcept;
 
     struct Objective
     {
@@ -190,7 +141,8 @@ struct PlayerCharacter : Actor
 
     uint8_t pad1[0x4B8 + SkyrimRuntime::PlayerShift - sizeof(Actor)];
     GameArray<PerkRank*> perkRanks; // CommonLib addedPerks: what PlayerCharacter::AddPerk (40681) adds
-    uint8_t pad4D0[0x588 - 0x4D0];
+    uint8_t pad4D0[0x578 - 0x4D0];
+    GameList<QuestStageItem> journal; // 40509 pushes the newest entry at the head.
     GameArray<ObjectiveInstance> objectives;
     uint8_t pad5A0[0x648 - 0x5A0];
     PlayerTargetLocation queuedTarget;
@@ -210,7 +162,8 @@ struct PlayerCharacter : Actor
     struct CombatGroup* combatGroup;
     uint8_t pad9E0[0xAC8 - 0x9D8];
     TESForm* locationForm;
-    uint8_t padAC8[0x28];
+    uint8_t padAC8[0x24];
+    uint32_t grabMode; // 40552 and 42420. 1 for Activate and 2 for telekinesis.
     int32_t difficulty;
     uint32_t assumedIdentity;
     int8_t murder;
@@ -219,7 +172,8 @@ struct PlayerCharacter : Actor
     uint8_t padB0B[0xB18 - 0xB0B];
     GameArray<TintMask*> baseTints;
     GameArray<TintMask*>* overlayTints;
-    uint8_t padB38[0xBE3 - 0xB38];
+    uint8_t padB38[0xBE2 - 0xB38];
+    uint8_t playerFlags2; // 40586 stores SetAIDriven in bit 3
     // CommonLib PlayerFlags (0xBE0) byte 3; 0x20 isInCombat, set by UpdateInCombat (41238), read by IsInCombat (41024).
     uint8_t playerFlags3;
     uint8_t padBE4[0xBE8 - 0xBE4];
@@ -228,8 +182,10 @@ struct PlayerCharacter : Actor
 };
 
 static_assert(offsetof(PlayerCharacter, perkRanks) == 0x4B8 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(PlayerCharacter, journal) == 0x578 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, objectives) == 0x588 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, queuedTarget) == 0x648 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(PlayerCharacter, grabMode) == 0xAFC + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, difficulty) == 0xB00 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, perkPoints) == 0xB09 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, flagsB0A) == 0xB0A + SkyrimRuntime::PlayerShift);
@@ -244,5 +200,6 @@ static_assert(offsetof(PlayerCharacter, combatGroup) == 0x9D8 + SkyrimRuntime::P
 static_assert(offsetof(PlayerCharacter, locationForm) == 0xAD0 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, baseTints) == 0xB18 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, overlayTints) == 0xB30 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(PlayerCharacter, playerFlags2) == 0xBE2 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, playerFlags3) == 0xBE3 + SkyrimRuntime::PlayerShift);
 static_assert(sizeof(PlayerCharacter) == 0xBE8 + SkyrimRuntime::PlayerShift);

@@ -23,7 +23,6 @@ ENGINE_SIGNATURE(30875, PathingRequest*(PathingRequest*)); // PathingRequest::ct
 ENGINE_SIGNATURE(33235, void(CombatController*, Actor*)); // CombatController::SetTarget
 ENGINE_SIGNATURE(44703, void(CombatGroup*)); // CombatGroup__Update
 ENGINE_SIGNATURE(44705, void(CombatGroup*, TESObjectREFR*)); // CombatGroup__RemoveTarget
-ENGINE_SIGNATURE(44706, bool(CombatGroup*, TESObjectREFR*));
 ENGINE_SIGNATURE(46873, CombatController*(CombatManager*, Actor*, Actor* apTarget)); // CombatManager__StartCombatGroup
 ENGINE_SIGNATURE(46874, CombatController*(CombatManager*, Actor*, CombatGroup*)); // CombatManager__JoinCombatGroup
 ENGINE_SIGNATURE(46877, float(CombatManager*, Actor*)); // CombatManager__GetLowestStealthPointsOf

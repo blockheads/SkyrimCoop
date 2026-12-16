@@ -3,6 +3,8 @@ input (walk, run, strafe, a running curve), each actor's speed per engine frame,
 owner's. Pure measures below; run_course drives the duo."""
 import math
 import time
+from . import probes
+from .errors import TestFailure
 
 MOVING = 40.0  # units/s: slower is standing, not measured
 HELD = 10.0    # units/s: feet slower against a moving body's root hold their pose
@@ -153,29 +155,31 @@ def measure(entries, owner_game, copy_game, segments):
     return out
 
 
-def message_bytes(perf, names=("ReferencesMoveRequest", "NotifyReferencesMove", "NotifyBodyStates", "BodyStatesRequest", "GraphOpsRequest", "NotifyGraphOps",
-                                "GraphSyncPointRequest", "NotifyGraphSyncPoint")):
-    """Bytes/s and messages/s per message name from a perf readout's top rows (both ways summed)."""
-    messages = (perf or {}).get("messages") or {}
-    window = messages.get("window_s") or 1.0
+def message_bytes(before, after):
+    """Sent payload by current opcode over the same interval as the ENet sample."""
+    seconds = max(after[0] - before[0], 1e-3)
     out = {}
-    for row in messages.get("top", []):
-        if row.get("name") in names:
-            entry = out.setdefault(f"{row['name']} {row.get('way', '')}", {"bytes_s": 0.0, "count_s": 0.0})
-            entry["bytes_s"] += row.get("bytes", 0) / window
-            entry["count_s"] += row.get("count", 0) / window
-    for entry in out.values():
-        entry["bytes_each"] = round(entry["bytes_s"] / entry["count_s"], 1) if entry["count_s"] else 0.0
-        entry["bytes_s"], entry["count_s"] = round(entry["bytes_s"]), round(entry["count_s"], 1)
+    for key in before[3].keys() | after[3].keys():
+        if not key.startswith("sent ") or not key.endswith(" bytes"):
+            continue
+        old, new = before[3].get(key, {}), after[3].get(key, {})
+        count = new.get("count", 0) - old.get("count", 0)
+        size = new.get("sum", 0) - old.get("sum", 0)
+        if count < 0 or size < 0:
+            raise TestFailure(f"{key} reset during measurement")
+        if count:
+            out[key[5:-6]] = {"bytes_s": round(size / seconds), "count_s": round(count / seconds, 1),
+                               "bytes_each": round(size / count, 1)}
     return out
 
 
 def wire_sample(ctx, game):
-    """(seconds, ENet's sent and received bytes after compression, and the payload bytes before it) for that game."""
-    line = (ctx.game(game).read_status() or {}).get("line") or {}
-    wire = line.get("wire_totals") or {}
-    return (time.monotonic(), wire.get("sent_bytes", 0), wire.get("received_bytes", 0), line.get("sent_uncompressed", 0),
-            line.get("recv_uncompressed", 0))
+    """ENet and uncompressed payload totals read together on the frame thread."""
+    sample = probes.read(ctx, game)
+    wire = sample.get("wire") or {}
+    if "sent" not in wire or "received" not in wire:
+        raise ctx.failure(f"[{game or 'host'}] missing session wire totals")
+    return time.monotonic(), wire["sent"], wire["received"], sample["counters"]
 
 
 def wire_rate(before, after):
@@ -186,10 +190,9 @@ def wire_rate(before, after):
 
 def run_fight(ctx, wolves, seconds):
     """Wolves fight both players (god mode) at the host's for `seconds`: each game's wire and message bytes/s, and the
-    graph state saved per action (the counter), to weigh sending it only when a copy needs it (docs/ideas.md)."""
+    payload cost of actual graph points, including their message envelopes."""
     for game in ("", "client"):
         ctx.run_console("tgm", _game=ctx.game(game))
-        ctx.game(game).rpc({"cmd": "counters", "reset": True}, timeout=10)
     ctx.run_console(f"player.placeatme 00023ABE {wolves}", _game=ctx.host)
     ctx.wait_for("the wolves to fight", lambda: any(a.get("combat_target") not in (None, "0") for a in ctx.look("").get("nearby", [])), 15)
     before = {game: wire_sample(ctx, game) for game in ("", "client")}
@@ -197,10 +200,10 @@ def run_fight(ctx, wolves, seconds):
     after = {game: wire_sample(ctx, game) for game in ("", "client")}
     out = {}
     for game in ("", "client"):
-        perf = (ctx.game(game).rpc({"cmd": "perf", "window_ms": int(seconds * 1000)}, timeout=10) or {}).get("perf")
-        counters = (ctx.game(game).rpc({"cmd": "counters"}, timeout=10) or {}).get("counters") or {}
-        out[game or "host"] = {"wire": wire_rate(before[game], after[game]), "messages": message_bytes(perf),
-                               "graph_state": counters.get("graph state bytes")}
+        messages = message_bytes(before[game], after[game])
+        out[game or "host"] = {"wire": wire_rate(before[game], after[game]), "messages": messages,
+                               "graph_points": {key: messages[key] for key in ("RequestGraphPoint", "NotifyGraphPoint")
+                                                if key in messages}}
     return out
 
 
@@ -227,7 +230,6 @@ def run_course(ctx, mover, trace_type):
         ctx.player_command(mover, {"cmd": "third_person"})
         ctx.act_start(watcher, {"name": "faces the copy", "turn": {"face": copy, "rate": 720}, "seconds": 60})
         with trace_type(ctx, f"smoothness-{mover or 'host'}", {mover: {0x14: "owner"}, watcher: {copy: "copy"}}, video=False) as trace:
-            begun = time.time()
             wire_before = {game: wire_sample(ctx, game) for game in ("", "client")}
             segment("walk", lambda: ctx.hold_key(mover, "shift+w", 2.5))
             segment("run", lambda: ctx.hold_key(mover, "w", 2.5))
@@ -235,11 +237,10 @@ def run_course(ctx, mover, trace_type):
             segment("curve", curve)
             frame = ctx.game_frame(watcher)
             ctx.wait_for("the copy has a second to finish", lambda: ctx.game_frame(watcher) > frame + 30, 5)
-            window = int((time.time() - begun) * 1000)
             wire_after = {game: wire_sample(ctx, game) for game in ("", "client")}
     finally:
         ctx.player_command(watcher, {"cmd": "act_cancel"})
         ctx.player_command(mover, {"cmd": "first_person"})
-    perf = {game or "host": {**message_bytes((ctx.game(game).rpc({"cmd": "perf", "window_ms": window}, timeout=10) or {}).get("perf")),
+    perf = {game or "host": {**message_bytes(wire_before[game], wire_after[game]),
                              "on the wire": wire_rate(wire_before[game], wire_after[game])} for game in ("", "client")}
     return {"trace": str(trace.dir), "measures": measure(trace.entries, mover, watcher, segments), "wire": perf}

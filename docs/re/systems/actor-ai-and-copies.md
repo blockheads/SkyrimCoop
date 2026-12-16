@@ -707,6 +707,40 @@ reported no last action while its copies had one), and `OnNotifySubtitle` played
 sound (above). `both_go` in the scenarios waited only for "each game shows the other player", which
 holds before the `coc` takes effect; it now waits for each game to arrive first.
 
+## Transformed player clothing and face materials (Steam 1.7.104, 2026-12-12)
+
+A Vampire Lord's body garment comes from the player's outfit. A race change alone can
+arrive before the garment. The following reads used the stock master order with
+Dawnguard in slot 02. The IDs below are local to the plugin.
+
+- In `Dawnguard.esm`, `DLC1VampireBeastRace` (RACE 00283A) uses
+  `DLC1SkinNakedVampireLord` (ARMO 0023F5) as its WNAM skin. RACE DATA flags at +32
+  are 0x48688940. The FaceGen head bit is clear. The separate
+  `DLC1ClothesVampireLordArmor` (ARMO 011A84) references this race in RNAM and
+  has BOD2 mask 0x40. It is the INAM of OTFT 011A87. QUST 0071D0's VMAD binds
+  the property `DLC1VampireLordArmor` to that same ARMO.
+- In `Skyrim - Misc.bsa`, the shipped `scripts/dlc1playervampirechangescript.pex`
+  calls `UnequipAll` on the player at file offset 0x4C81 in `StartTracking`, reads the
+  armor property at 0x4C90 and calls `EquipItem` on the player at 0x4C97 with
+  prevent-removal false and silent true. `ActuallyShiftBackIfNecessary` removes two
+  at 0x486B before setting the original race at 0x4896. These are script file offsets,
+  independent of the runtime address library.
+
+`Actors/Outfit.cpp` reads both worn markers for all persistent armor forms. It does
+not filter on playability. `ActorCopies::Dress` can add the missing form to the copy
+and equip it. The old ordering could strand this operation behind a tint mismatch
+when the rebuilt head had no face material. `CanPaint` already reports material
+availability and `ActorCopies::Changes` wakes the model when that changes. Skip the
+paint operation until a material exists. Dress from the actual report, including an
+empty outfit or a mod's replacement, and reapply it if the model is rebuilt.
+
+The fast cases in `representation_flows.cpp` and `graph_playback_flows.cpp` exercise
+a delayed equip, the same behavior for a different race and item, and replay of the
+owner's hover state across a rebuild. A script calling EquipItem does not prove when
+a worn marker appears in a particular save. The original levitation observation was
+a comment in `Code/hooks/ItemCalls.cpp`. Visible in-game hover remains a live check.
+An extra local toggle can undo an already applied graph state.
+
 ## A copy's equipment: its owner's only (2026-10-21)
 
 `EquipHook` refuses any equip on a copy outside `ScopedEquipOverride` (ours: an owner's equipment message, the
@@ -825,7 +859,7 @@ meh321 where they have one, ours otherwise.
   copy's slots stayed empty (no AI), so its head never turned: `dialogue-copy-looks-at-speaker` (now `npc-looks-at-guest-talker`) (2026-10-31) showed
   the host's Lydia's dialogue slot on the talking player and her copy's none, and the graph sample in
   `animation-replay-recovery.md` differing only in `TargetLocation`. Now `AiStateEvents` hooks ProcessTracking:
-  an owner's slots changed since its last call raise `AiStateChangeEvent` (`ActorAiState::HeadTrack`, each slot by
+  an owner's slots changed since its last call raise `AiStateChangeEvent` (`AiStatePart::HeadTrack`, each slot by
   session id or form), and a copy's owner's slots (`ActorExtension::HeadTrack`) are put in before the engine reads
   them, so the copy's own engine turns its head. Compared as `ai_state.head_track`; GameTests `[headtrack]`.
   An owner beyond the distance gate is not processed, so its slot changes go out once it is close again.
@@ -1015,6 +1049,12 @@ no rest reached the guest, and the guest's copy, which updates, ragdolled and la
 harness thaws a frozen actor at its death (`harness/TestHarness/FrozenActors.h`, polled each frame). `SetRestrained(false)`
 (37488) writes life state 0 only while it reads 6, so the thaw leaves a dying actor dying.
 
+Read 2026-12-11: `Character::UpdateAI` (37347) itself never writes life state 2. Its two `SetLifeState` calls write 0,
+from 7 (essential down: `0x14067A65F`, `0x14067A6F0`), and it tests the dead state (`0x400000`) only to read it.
+Of `SetLifeState`'s other callers with 2: `InitItemImpl`, `FinishLoadGame`, `KillImmediate`, 41311 and 41313. So
+the dying-to-dead write for a loaded actor remained unknown until the
+[high process update and terminal death event](rewrite-pairs.md#finishing-a-dying-copy) were traced on 2026-12-12.
+
 
 ### Empty copied packages (2026-11-02 review, Steam 1.7.104)
 
@@ -1045,3 +1085,11 @@ keeps both. An `ExtraPackageData` with null data (11902 keeps the entry) saves n
 Measured: the scenario's copy crashed the guest at the playtest's address before the fix. The old package beneath the do-nothing one stays hidden from readers by the 37399 mask ("Empty copied
 packages"), which made the removal redundant. The removal predates that mask (2026-10-28). A held copy is kept as one more owner since 2026-12-05, so an alias's let-go no longer saves it at all while
 held (copy-lifecycle.md, "A held copy and a quest alias"); the pair stays whole for the save when it is let go.
+
+### When a created package is refused (2026-12-11, Steam 1.7.104, read)
+
+- `Actor::InitiateDoNothingPackage` (37402) makes its package only when the actor has a process at level 0 or 1
+  (high, middle-high: process `+0x137` below 2, `0x14067FCBB`), then puts it through vfunc 0xDF (37570).
+- `Actor::PutCreatedPackage` (37570) does nothing for an actor with no process or with `flags2` bit 0x8 (`+0x204`,
+  CommonLib `kGettingOnOffMount`, `0x1406915D9`). Which of rider and mount holds that bit in a mount's transition was
+  not read.

@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import copy
+import csv
 import hashlib
 import io
 import json
@@ -17,14 +18,18 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 from coop_harness import Session
+from coop_harness.actions.actors import ActorsActions
 from coop_harness.actions.combat import CombatActions
 from coop_harness.actions.physics import PhysicsActions
-from coop_harness.common import WINDOWS
-from coop_harness.errors import TestFailure
+from coop_harness.common import ROOT, WINDOWS
+from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
-from coop_harness.scenarios import dialogue
-from coop_harness.source_tags import tags_for
+from coop_harness.checks import dialogue
+from coop_harness.actions import arrival, carry, pickup
+from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
+from coop_harness.test_join_world import KEPT, heartbeat
+from coop_harness.test_lock_orders import status as lock_status
 
 
 class Harness(unittest.TestCase):
@@ -69,32 +74,14 @@ class Harness(unittest.TestCase):
             self.assertEqual(session.menu_takes_pick('client'), ready, state)
 
     def test_dialogue_pick_completion_requires_usable_matching_menus_or_a_complete_close(self):
-        session = self.session
-        option = {'topic': 0x1001, 'info': 0x2001, 'quest': 0, 'text': 'News?'}
-        host = {'speaker': 0x123, 'menu': False, 'options': [option], 'swf': {'state': -1, 'allow_progress': -1}}
-        guest = {'speaker': 0x456, 'menu': True, 'options': [option], 'swf': {'state': 1, 'allow_progress': 1, 'cursor_index': 0}}
-        states = {'': copy.deepcopy(host), 'client': copy.deepcopy(guest)}
-        session.spawn_host_npc = Mock(return_value=(0x123, 3, 0x456))
-        for method in ('place_before', 'tap_key', 'close_dialogues', 'remove_host_npc', 'hold'):
-            setattr(session, method, Mock())
-        session.activate_on = Mock()
-        session.dialogue = lambda instance: states[instance]
-        session.log_trail = Mock(return_value=([{'text': 'Dialogue: player 2 picked topic 1001 (info 2001)'}], 10))
-        session.line_over = session.line_playing = Mock(return_value=True)
-        predicates = []
-        class Captured(Exception):
-            pass
-        def wait(description, predicate, timeout=15, **kwargs):
-            if description.startswith('[both] the conversation follows the pick'):
-                predicates.append(predicate)
-                raise Captured()
-            if description == '[client] the menu lists options':
-                return [option]
-            return True
-        session.wait_for = wait
-        with self.assertRaises(Captured):
-            dialogue.scenario_dialogue_pick_reaches_host(session)
-        followed = predicates[0]
+        option = dict(topic=0x1001, info=0x2001, quest=0, text="News?")
+        host = dict(speaker=0x123, menu=False, options=[option], swf=dict(state=-1, allow_progress=-1))
+        guest = dict(speaker=0x456, menu=True, options=[option], swf=dict(state=1, allow_progress=1))
+        turn = dict(id=8, step=2, target=6, participants=[6])
+        for step, info in ((2, 0), (3, 0x2999), (3, option["info"])):
+            answer = dict(host, shared=dict(turn, step=step), current_info=info)
+            problems = dialogue.guest_line(answer, turn, host["speaker"], 6, option["info"])
+            self.assertEqual(not problems, step == 3 and info == option["info"])
         cases = [
             ('unchanged usable list can be the next step', {}, {}, True),
             ('hidden old list', {}, {'swf': {'state': 2, 'allow_progress': 1}}, False),
@@ -109,12 +96,17 @@ class Harness(unittest.TestCase):
         ]
         for name, host_changes, guest_changes, expected in cases:
             with self.subTest(name=name):
-                states[''] = {**copy.deepcopy(host), **host_changes}
-                states['client'] = {**copy.deepcopy(guest), **guest_changes}
-                self.assertEqual(bool(followed()), expected)
+                pair = dict(host=dict(host, **host_changes), guest=dict(guest, **guest_changes))
+                self.assertEqual(not dialogue.followed(pair, host["speaker"], guest["speaker"]), expected)
 
     def runner_fixture(self, action=lambda session: None):
         session = self.session
+        files = tempfile.TemporaryDirectory()
+        self.addCleanup(files.cleanup)
+        session.host.control = Path(files.name)
+        session.new_run_dir = lambda kind: Path(tempfile.mkdtemp(dir=files.name))
+        session.collect_logs = Mock()
+        session.trail_marks = Mock(return_value={})
         session.registry = Registry()
         session.registry.add("first", ["inventory"], action)
         session.registry.add("next", ["inventory"], lambda session: None)
@@ -122,38 +114,10 @@ class Harness(unittest.TestCase):
                                 comparison_checks=None, keep_failure=None, replay_refusals_line="").items():
             setattr(session, name, Mock(return_value=value))
         for game in session.games:
-            game.read_status = Mock(return_value={"game": game.name or "host"})
+            game.read_status = Mock(return_value={"game": game.name or "host", "unverified_callers": 0,
+                                                  "copy_waits": {"timeouts": 0}})
         session.observe = Mock()
         return session
-
-    def test_dead_guest_travel_checks_the_current_enemy_copy_with_original_timeout(self):
-        session = self.session
-        for name in ("console_on", "give_sword", "sheathe", "place_before", "wait_for", "freeze",
-                     "camera_sees_followed", "spectating_stays_third_person", "both_go", "tap_key",
-                     "player_command", "draw", "attack", "remove_host_npc"):
-            setattr(session, name, Mock())
-        session.spawn_host_npc = Mock(return_value=(0xFF100, 13, 0xFF200))
-        session.client_on_host = Mock(return_value=0xFF300)
-        session.player_snapshot = Mock(return_value={"values": {"health": 5}, "state": {"hands": [0, 0]}})
-        session.effect_spells = Mock(return_value=set())
-        session.is_dead = Mock(return_value=True)
-        session.death_state = Mock(return_value={"spectating": 1, "down": True})
-        session.host_npc_state = Mock(return_value={"session_id": 22, "dead": True})
-        # The pre-travel copy is absent. The current copy is already dead.
-        actors = {str(0xFF201): {"session_id": 22, "dead": True, "has_3d": True}}
-        session.actors_on = Mock(return_value=actors)
-        class ObservedCurrentCopy(Exception):
-            pass
-        def wait_on(instance, description, predicate, timeout=15):
-            if description == "the enemy's copy dies too":
-                self.assertEqual(timeout, 5)
-                if not predicate(actors):
-                    raise TestFailure("original five-second check queried a stale copy")
-                raise ObservedCurrentCopy()
-            return predicate(actors)
-        session.wait_on = wait_on
-        with self.assertRaises(ObservedCurrentCopy):
-            session.death_spectate_respawn("client", travel_down=True)
 
     def spawn_horse_session(self):
         session = self.session
@@ -214,7 +178,11 @@ class Harness(unittest.TestCase):
     def test_fixture_and_account_selection_boundaries_survive(self):
         session = self.session
         default = session.scenario_names([], None)
-        self.assertTrue(all("input" not in session.registry[n].tags and "late-save" not in session.registry[n].tags for n in default))
+        for name in default:
+            tags = session.registry[name].tags
+            self.assertNotIn("late-save", tags)
+            if "input" in tags:
+                self.assertIn("gate", tags, "other keyboard scenarios require an explicit selection")
         tagged = session.scenario_names([], "session")
         self.assertTrue(all("restart" not in session.registry[n].tags for n in tagged))
         with self.assertRaisesRegex(TestFailure, "unknown tag"):
@@ -306,6 +274,52 @@ class Harness(unittest.TestCase):
             self.session.guest.rpc = Mock(return_value={"ok": True, "status": {"guest": True}})
             self.assertEqual(self.session.guest.read_status(), {"guest": True})
 
+    def test_an_actor_and_session_id_coexist_on_direct_and_wrapped_heartbeats(self):
+        ctx = self.session
+        player = dict(has_3d=True, position=[2, 3, 4], health=89, character_state=1, equipped=[91])
+        status = dict(session=dict(world_ready=True), player=player, player_id=2, game=dict(cursor=[50, 60]),
+                      menus=["HUD Menu"], line=dict(online=True))
+        for reply in (dict(status, ok=True), dict(ok=True, status=status)):
+            ctx.guest.rpc = Mock(return_value=reply)
+            self.assertEqual(ctx.local_player("guest"), player)
+            self.assertEqual(ctx.guest.read_status()["player_id"], 2)
+            self.assertEqual(ctx.game_state("guest"), dict(cursor=[50, 60], online=True, main_menu=False))
+            self.assertEqual(status["game"], dict(cursor=[50, 60]))
+        ctx.guest.rpc.return_value = dict(ok=True, player_id=0, menus=["Main Menu"], line=dict(online=False))
+        self.assertEqual(ctx.local_player("guest"), {})
+        self.assertEqual(ctx.game_state("guest"), dict(online=False, main_menu=True))
+        ctx.guest.read_status = Mock(return_value=None)
+        self.assertNotIn("online", ctx.game_state("guest"))
+        self.assertNotIn("main_menu", ctx.game_state("guest"))
+
+    def test_input_requires_a_loaded_actor_and_explicit_camera_and_animation_readings(self):
+        ctx = self.session
+        actor = dict(has_3d=True, equipping=False, unequipping=False)
+        ready = dict(session=dict(world_ready=True), player_id=0, player=actor, menus=["HUD Menu", "LoadWaitSpinner"])
+        ctx.host.read_status = Mock(return_value=dict(ready, kill_camera=False))
+        self.assertTrue(ctx.takes_input("host"))
+        self.assertTrue(ctx.hands_settled("host"))
+        for bad in (None, ready, dict(ready, kill_cam=False), dict(ready, kill_camera=True),
+                    dict(ready, kill_camera=False, menus=["HUD Menu", "Fader Menu"]),
+                    dict(ready, kill_camera=False, menus=None), dict(ready, kill_camera=False, player=None)):
+            ctx.host.read_status.return_value = bad
+            self.assertFalse(ctx.takes_input("host"), bad)
+        for busy in (None, dict(has_3d=True), dict(actor, equipping=True), dict(actor, unequipping=True)):
+            ctx.host.read_status.return_value = dict(ready, player=busy)
+            self.assertFalse(ctx.hands_settled("host"), busy)
+
+    def test_a_rendered_npc_cannot_stand_in_for_the_other_player(self):
+        ctx = self.session
+        copy = dict(actual=[10, 20, 30], has_3d=True, other_player=True)
+        npc = dict(copy, other_player=False)
+        ctx.guest.read_status = Mock(return_value={"actors": {"125": copy, "127": npc}})
+        for missing in (npc, dict(copy, has_3d=False), dict(copy, actual=None), dict(has_3d=True, actual=[1, 2, 3])):
+            ctx.host.read_status = Mock(return_value={"actors": {"126": missing}})
+            self.assertIsNone(ctx.both_see_each_other())
+        ctx.host.read_status.return_value = {"actors": {"126": copy}}
+        self.assertEqual(ctx.both_see_each_other(), {"host": {126: [10, 20, 30]}, "client": {125: [10, 20, 30]}})
+        self.assertEqual(ctx.remote_npcs(ctx.actors_on("guest")), {127})
+
     def test_race_readout_uses_the_requested_games_status(self):
         self.session.host.read_status = Mock(return_value={"world": {"20": {"identity": {"race": 0x13746}}}})
         self.session.guest.read_status = Mock(return_value={"world": {"20": {"identity": {"race": 0x13741}}}})
@@ -335,22 +349,48 @@ class Harness(unittest.TestCase):
         with patch.object(type(session), "instance_user", return_value=None):
             self.assertEqual(session.peer_namespace(), [])
 
+    def test_stand_in_host_uses_the_bound_port_and_reaps_bad_announcements(self):
+        from coop_harness.objects import StandInHost
+        for line, port in (("listening 47312\n", 47312), ("", None), ("listening 0", None),
+                           ("listening 65536", None), ("listening busy", None), ("failed 47312", None)):
+            ctx = Mock(failure=TestFailure)
+            with self.subTest(line=line), patch("coop_harness.objects.subprocess.Popen") as spawn:
+                process = spawn.return_value
+                process.stdout.readline.return_value = line
+                if port:
+                    with StandInHost(ctx, "full") as bound:
+                        self.assertEqual(bound, port)
+                        process.terminate.assert_not_called()
+                else:
+                    with self.assertRaisesRegex(TestFailure, "loopback port"):
+                        with StandInHost(ctx, "full"):
+                            self.fail("accepted a malformed announcement")
+                ctx.run_peer.assert_called_once_with("host", "--refuse", "full")
+                spawn.assert_called_once_with(ctx.run_peer.return_value, stdout=subprocess.PIPE, text=True,
+                                              start_new_session=True)
+                process.terminate.assert_called_once_with()
+                process.wait.assert_called_once_with()
+                process.stdout.close.assert_called_once_with()
+
     def test_a_stand_in_host_that_fails_to_start_is_reaped(self):
         from coop_harness.objects import StandInHost
-        session = self.session
         started, real_popen = [], subprocess.Popen
 
         def popen(*args, **kwargs):  # a peer interrupted (Ctrl+C) before it says it listens
-            process = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, text=True)
-            process.stdout = Mock(readline=Mock(side_effect=KeyboardInterrupt))
+            process = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
             started.append(process)
+            cleanup.enter_context(process)
+            cleanup.callback(process.kill)  # clean up even if the assertion below fails
+            cleanup.enter_context(patch.object(process.stdout, "readline", side_effect=KeyboardInterrupt))
             return process
-        with patch.object(type(session), "free_port", return_value=1), patch.object(type(session), "run_peer", return_value=[]), \
+
+        with contextlib.ExitStack() as cleanup, patch.object(self.session, "run_peer", return_value=[]), \
                 patch("coop_harness.objects.subprocess.Popen", side_effect=popen):
             with self.assertRaises(KeyboardInterrupt):
-                with StandInHost(session, "full"):
-                    pass
-        self.assertIsNotNone(started[0].returncode)
+                with StandInHost(self.session, "full"):
+                    self.fail("entered without a port")
+            self.assertIsNotNone(started[0].returncode)
+            self.assertTrue(started[0].stdout.closed)
 
     def test_a_pass_with_a_note_is_a_pass(self):
         # PR 109 review: a scene that could not get home passes, the duo booted again after it.
@@ -604,6 +644,10 @@ class Harness(unittest.TestCase):
             session.stop_duo.assert_called_once()
             booted = session.command_duo.call_args.args[0]
             self.assertEqual((booted.cell, booted.keep_running, booted.boot_timeout), ("QASmoke", True, 240))
+            (Path(directory) / "boot.json").write_text(json.dumps(dict(boot, load_only=True)))
+            with self.assertRaisesRegex(TestFailure, "no baseline"):
+                session.restart_duo()
+            session.stop_duo.assert_called_once()
             (Path(directory) / "boot.json").unlink()
             with self.assertRaisesRegex(TestFailure, "no boot.json"):
                 session.restart_duo()
@@ -616,24 +660,6 @@ class Harness(unittest.TestCase):
         self.assertEqual(drawn_walks(walking), {2: 160.0})
         self.assertEqual(unwatched_games({}), ["host", "client"])
         self.assertEqual(unwatched_games({"host": 160.0, "client": 0.0}), ["client"])
-
-    def test_makeable_crafting_entry_skips_greyed_recipes(self):
-        from coop_harness.actions.story import StoryActions
-        for enabled, expected in (([1, 0, 1], 0), ([0, 0, 1], 2)):
-            ctx = Mock()
-            ctx.crafting_entries.side_effect = lambda instance, path, e=enabled: (
-                len(e) if path == "entryList.length" else e[int(path.split(".")[1])])
-            self.assertEqual(StoryActions.select_makeable_crafting_entry(ctx, "client"), expected)
-            ctx.select_crafting_entry.assert_called_once_with("client", expected)
-
-    def test_makeable_crafting_entry_fails_when_none_can_be_made(self):
-        from coop_harness.actions.story import StoryActions
-        ctx = Mock()
-        ctx.crafting_entries.side_effect = lambda instance, path: 2 if path == "entryList.length" else 0
-        ctx.failure.side_effect = TestFailure
-        with self.assertRaises(TestFailure):
-            StoryActions.select_makeable_crafting_entry(ctx, "client")
-        ctx.select_crafting_entry.assert_not_called()
 
     def test_set_ini_writes_crlf_once_and_keeps_its_size(self):
         from coop_harness.utilities import set_ini
@@ -670,12 +696,12 @@ class Harness(unittest.TestCase):
         ctx = Mock()
         ctx.failure.side_effect = lambda message: TestFailure(message)
         ctx.graph_stream.side_effect = lambda game, request, timeout=10: ReproActions.graph_stream(ctx, game, request, timeout)
-        ctx.wait_for.side_effect = lambda what, step, seconds, explain=None: step()
-        off = {"ok": False, "error": "the graph stream check is off in this game (SKYRIMCOOP_GRAPH_CHECK=0)"}
-        ctx.game.return_value.rpc.return_value = off
+        ctx.game.return_value.rpc.return_value = {"ok": False, "error": "graph comparison disabled by SKYRIMCOOP_GRAPH_CHECK"}
         ctx.game.return_value.name = ""
-        with self.assertRaisesRegex(TestFailure, "SKYRIMCOOP_GRAPH_CHECK=0"):
+        with self.assertRaisesRegex(TestFailure, r"\[host\] graph_stream .*disabled by SKYRIMCOOP_GRAPH_CHECK"):
             ReproActions.graph_stream_check(ctx, seconds=0.1)
+        ctx.game.return_value.rpc.assert_called_once_with({"cmd": "graph_stream", "take": True}, timeout=10)
+        ctx.wait_for.assert_not_called()
 
     def test_vanilla_ref_steps_turn_the_trace_off_when_the_arrival_fails(self):
         from coop_harness.actions.repro import RefSteps
@@ -709,7 +735,7 @@ class Harness(unittest.TestCase):
         self.assertEqual(sliding_actors(gait), {1: (160, 2), 5: (300, 60)})
 
     def test_quit_recipe_fails_on_a_crash_even_after_the_process_exits(self):
-        from coop_harness.scenarios import quit
+        from coop_harness.actions import quit
         session = self.session
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -758,7 +784,7 @@ class Harness(unittest.TestCase):
         return session
 
     def test_quit_recipe_preserves_games_already_running(self):
-        from coop_harness.scenarios import quit
+        from coop_harness.actions import quit
         with tempfile.TemporaryDirectory() as tmp:
             session = self.quit_fixture(Path(tmp))
             session.prefix_processes = Mock(side_effect=lambda *, _game: [123] if _game is session.guest else [])
@@ -770,7 +796,7 @@ class Harness(unittest.TestCase):
             session.check_prerequisites.assert_not_called()
 
     def test_quit_recipe_does_not_pass_when_the_platform_reports_skyrim_alive(self):
-        from coop_harness.scenarios import quit
+        from coop_harness.actions import quit
         with tempfile.TemporaryDirectory() as tmp:
             session = self.quit_fixture(Path(tmp))
             session.game_exited.return_value = False
@@ -779,7 +805,7 @@ class Harness(unittest.TestCase):
             session.game_exited.assert_called_once_with(session.host.name, 999999999)
 
     def test_quit_recipe_checks_unclassified_windows_crash_logs_before_cleanup(self):
-        from coop_harness.scenarios import quit
+        from coop_harness.actions import quit
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             session = self.quit_fixture(directory / "evidence")
@@ -811,7 +837,7 @@ class Harness(unittest.TestCase):
         self.assertTrue(self.session.game_exited("", 999999999))
 
     def test_quit_recipe_fails_if_its_game_cannot_be_stopped(self):
-        from coop_harness.scenarios import quit
+        from coop_harness.actions import quit
         with tempfile.TemporaryDirectory() as tmp:
             session = self.quit_fixture(Path(tmp))
             session.stop_game.return_value = False
@@ -824,6 +850,483 @@ class Harness(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.strip())
+
+
+class KeyboardCarry(unittest.TestCase):
+    def test_real_press_waits_out_the_guest_arrival_fade(self):
+        ctx = Session()
+        ready = dict(session=dict(world_ready=True), player_id=2, player=dict(has_3d=True),
+                     menus=["HUD Menu"], kill_camera=False)
+        guest = ctx.game("guest")
+        guest.read_status = Mock(side_effect=[dict(ready, menus=["HUD Menu", "Fader Menu"]), ready])
+        ctx.check_for_crash = Mock()
+        ctx.hold_key = Mock(side_effect=lambda *_: self.assertEqual(guest.read_status.call_count, 2))
+        carry.key(ctx, "guest", "e", 1)
+        ctx.hold_key.assert_called_once_with("guest", "e", 1)
+
+    def test_a_sliding_copy_or_stale_measurement_cannot_pass_as_graph_playback(self):
+        from coop_harness.checks import Missing, carry as checks
+        copy = dict(form=0xFF000808, registration=2, model=4, graph=7)
+        gait = dict(registration=2, model=4, graph=7, frames=20, travelled=65, feet=40, first_tick=400, played_tick=840)
+        self.assertEqual(checks.walking(dict(copy=copy, gait=gait)), [])
+        for field, value in (("registration", 3), ("model", 5), ("graph", 8), ("travelled", 5),
+                             ("feet", 10), ("first_tick", 0), ("played_tick", 400), ("frames", 1)):
+            with self.subTest(field=field):
+                problems = checks.walking(dict(copy=copy, gait={**gait, field: value}))
+                self.assertIn("expected walking feet", " ".join(problems))
+        for unread in (None, {}, dict(gait, feet=None)):
+            with self.subTest(unread=unread), self.assertRaises(Missing):
+                checks.walking(dict(copy=copy, gait=unread))
+
+    @staticmethod
+    def rows(distance, heading):
+        pos = [distance, 0, 0]
+        copy = dict(ready=True, player=2, process=True, registration=42, form=0xFF000808, position=pos, root=pos,
+                    yaw=heading, looks=True, hands=True, outfit=True, state=True)
+        common = dict(present=True, holder=2, body=[distance, 60, 80], carried_base=3, expected_base=3)
+        return dict(host=dict(common, held=False, copies=[copy]),
+                    guest=dict(common, held=True, position=pos, yaw=heading))
+
+    def test_two_real_positions_and_the_same_actor_are_required(self):
+        from coop_harness.checks import Missing, carry as checks
+        before, after = self.rows(0, 0), self.rows(42, 0.3)
+        self.assertEqual(checks.carrying_problems(after, before, 2), [])
+        self.assertEqual(checks.continuity(before["host"], after["host"]), [])
+        self.assertEqual(checks.travel(before["host"], after["host"]), [])
+        after["host"]["body"] = before["host"]["body"]
+        self.assertIn("tankard bodies 42.00 apart", " ".join(checks.carrying_problems(after, before, 2)))
+        self.assertIn("tankard travelled 0.00", " ".join(checks.travel(before["host"], after["host"])))
+        for field, value, compare, problem in (
+            ("registration", 9, checks.continuity, "registration"),
+            ("yaw", 0, checks.travel, "copy turned"),
+            ("root", [0, 0, 0], checks.travel, "copy travelled"),
+        ):
+            after = self.rows(42, 0.3)
+            after["host"]["copies"][0][field] = value
+            with self.subTest(field=field):
+                self.assertIn(problem, " ".join(compare(before["host"], after["host"])))
+                after["host"]["copies"][0][field] = None
+                with self.assertRaises(Missing):
+                    compare(before["host"], after["host"])
+
+    def test_a_release_or_second_grab_cannot_pass_as_a_refusal(self):
+        from coop_harness.checks import Missing, carry as checks
+        before = self.rows(0, 0)
+        for player, field, value in (("host", "held", True), ("guest", "held", False),
+                                     ("guest", "holder", 1), ("host", "carried_base", 4)):
+            after = self.rows(42, 0.3)
+            after[player][field] = value
+            with self.subTest(player=player, field=field):
+                # The same reading ends the live carry at once, before a later poll can hide it.
+                for problems in (checks.carrying_problems(after, before, 2),
+                                 checks.uninterrupted(after, before, 2, before)):
+                    self.assertIn(f"{player} {field}", " ".join(problems))
+                after[player][field] = None
+                with self.assertRaises(Missing):
+                    checks.carrying_problems(after, before, 2)
+
+
+class NativeArrival(unittest.TestCase):
+    def test_waits_for_the_dawnguard_grants_in_the_fresh_inn_fixture(self):
+        before = {"perks": [[33590847, 1]], "spells": [94493, 94495]}
+        perk = {"perks": before["perks"] + [[0x0200D83A, 1]]}
+        spell = {"spells": before["spells"] + [0x02012CCC]}
+        self.assertFalse(arrival.initialized(before))
+        self.assertFalse(arrival.initialized(before | perk))
+        self.assertFalse(arrival.initialized(before | spell))
+        self.assertTrue(arrival.initialized(before | perk | spell))
+
+    def test_character_readback_needs_identity_equipment_and_statistics(self):
+        record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3,
+                      base="a", race=54, perks=[[123, 1]], skills="c", spells=[456])
+        self.assertTrue(arrival.same_player(record, record | {"base_bytes": 192}))
+        for field, value in (("name", "Halla"), ("level", 10), ("gold", 0), ("worn", 1),
+                             ("favorites", 0), ("base_bytes", 0), ("globals", 0), ("base", "e"),
+                             ("perks", [[123, 2]]), ("skills", "g"), ("spells", [457]), ("race", 33)):
+            self.assertFalse(arrival.same_player(record, record | {field: value}))
+        self.assertFalse(arrival.same_player({}, {}))
+
+
+class NpcCopies(unittest.TestCase):
+    guest_only = 0xFF000800
+
+    @staticmethod
+    def player(number):
+        return dict(subject=(1 << 32) | number, form=0xFF000812, handle=72, base=0, mode="copy", registration=7, ready=True,
+                    dead=False, model=True, root=[0, 0, 0], position=[0, 0, 0], graph_tick=400, sit=0,
+                    state=True, looks=True, outfit=True, hands=True, process=True)
+
+    def rows(self, x=0, tick=100):
+        from coop_harness.checks.population import CHICKEN, ORGNAR
+        owner = dict(form=ORGNAR, handle=11, base=0x13479, subject=ORGNAR, mode="local", model=True,
+                     ready=False, dead=False, position=[x, 0, 0], root=[x, 0, 0], yaw=0, graph_tick=0,
+                     registration=0, sit=3)
+        # The two games independently chose the same temporary form.
+        bird = dict(owner, form=self.guest_only, base=CHICKEN, subject=2**63 + self.guest_only, sit=0)
+        hidden = dict(bird, subject=0, mode="hidden", model=False, root=None)
+        return [owner, bird, self.player(2)], [
+            dict(owner, mode="copy", registration=1, graph_tick=tick, ready=True), hidden,
+            dict(bird, form=self.guest_only + 1, handle=42, mode="copy", registration=2, ready=True), self.player(1)]
+
+    def test_guest_native_model_is_gone_and_each_host_actor_has_one_representative(self):
+        from coop_harness.checks.population import inn_problems
+        host, guest = self.rows()
+        self.assertFalse(inn_problems(host, guest))
+        for bad in (guest[1:], guest[:2] + guest[3:], guest + [dict(guest[0], form=99, subject=99)],
+                    guest + [dict(guest[2], form=100)], guest + [dict(guest[2], base=99, form=100)]):
+            self.assertTrue(inn_problems(host, bad))
+        for index, change in ((0, dict(form=99)), (0, dict(graph_tick=0)), (0, dict(sit=0)),
+                              (0, dict(yaw=1)), (0, dict(root=None)), (0, dict(position=[30, 0, 0])),
+                              (1, dict(mode="local")), (1, dict(model=True)), (1, dict(root=[0, 0, 0])), (1, dict(subject=7)),
+                              (2, dict(subject=99)), (2, dict(mode="local")), (2, dict(ready=False))):
+            with self.subTest(index=index, change=change):
+                bad = guest.copy()
+                bad[index] = dict(bad[index], **change)
+                self.assertTrue(inn_problems(host, bad))
+
+    def test_loaded_innkeeper_requires_matching_host_and_advancing_guest_graph(self):
+        from coop_harness.checks.population import innkeeper, playing
+        host, guest = self.rows()
+        first = innkeeper(host, guest)
+        self.assertEqual(first, guest[0])
+        self.assertIsNone(innkeeper([], guest))
+        self.assertIsNone(innkeeper(*self.rows(tick=0)))
+        self.assertFalse(playing(first, first))
+        self.assertTrue(playing(first, innkeeper(*self.rows(tick=351)), .25))
+        self.assertFalse(playing(first, dict(first, registration=22, graph_tick=501)))
+
+    def test_same_placed_model_moves_to_the_requested_spot_and_keeps_playing(self):
+        from coop_harness.checks.population import inn_problems
+        first = self.rows()[1][0]
+        host, guest = self.rows(96, 6000)
+        self.assertFalse(inn_problems(host, guest, first=first, target=96, seconds=5))
+        self.assertIn("expected over 10s", " ".join(inn_problems(host, guest, first=first, target=96, seconds=10)))
+        self.assertIn("expected within 8 of 96", " ".join(inn_problems(*self.rows(tick=6000), first=first, target=96)))
+        for change in (dict(registration=7), dict(subject=9), dict(graph_tick=100),
+                       dict(root=first["root"]), dict(position=[60, 0, 0])):
+            with self.subTest(change=change):
+                self.assertTrue(inn_problems(host, [dict(guest[0], **change), *guest[1:]], first=first, target=96))
+
+    def test_a_rendered_player_can_still_be_unready(self):
+        from coop_harness.checks.population import player_problems
+        row = self.player(2)
+        self.assertFalse(player_problems([row], 2))
+        self.assertTrue(player_problems([row], 1))
+        for change in (dict(state=False, ready=False, graph_tick=0), dict(ready=False), dict(state=False),
+                       dict(root=None), dict(graph_tick=0), dict(registration=0)):
+            self.assertTrue(player_problems([dict(row, **change)], 2))
+
+    def test_restoration_needs_the_original_two_references_with_models_and_no_surviving_copy(self):
+        from coop_harness.checks.population import restoration
+        host, guest = self.rows()
+        original, bird = [dict(a, subject=0) for a in host[:2]]
+        temporary = {row["form"]: row["handle"] for row in guest[2:]}
+        self.assertFalse(restoration([original, bird], original, self.guest_only, temporary))
+        for bad in ([original], [original, dict(bird, model=False)], [original, dict(bird, form=99)],
+                    [dict(original, registration=2), bird], [guest[0], bird], [original, bird, guest[2]],
+                    [original, bird, dict(guest[3], mode="local", subject=0, registration=0)]):
+            self.assertTrue(restoration(bad, original, self.guest_only, temporary))
+
+    def test_timeout_names_the_stuck_copy_and_state_difference_without_dumping_the_whole_town(self):
+        from coop_harness.checks.population import describe
+        _, guest = self.rows(-1213)
+        guest[-1].update(state=False, ready=False, graph_tick=0, observed={"level": 1}, expected={"level": 2})
+        detail = describe({"guest": dict(actors=guest + [guest[1]] * 2000, changed_models=1, pending_clips=0)})
+        self.assertIn("00013486", detail)
+        self.assertIn("root_x=-1213", detail)
+        self.assertIn("level=1 expected 2", detail)
+        self.assertLess(len(detail), 1024)
+
+    def test_quick_leave_needs_a_real_first_copy_and_an_empty_form_table_after_a_second_of_frames(self):
+        from coop_harness.checks.population import ORGNAR, retirement
+        row = dict(remaining=[], frames=453, left_frame=393, collected_frame=395, first_copy=0xFF000834)
+        self.assertFalse(retirement(dict(row, reused=[0xFF000834]), True))
+        self.assertTrue(retirement(dict(row, remaining=[dict(handle=123)], reused=[0xFF000834]), True))
+        for change in (dict(remaining=[dict(disabled=True, deleted=True)]), dict(frames=452),
+                       dict(first_copy=0), dict(first_copy=ORGNAR), dict(left_frame=0), dict(collected_frame=396)):
+            self.assertTrue(retirement(dict(row, **change), True))
+        self.assertTrue(retirement(dict(row, remaining=[dict(disabled=True, deleted=True)]), False))
+
+    def test_town_pairs_distinct_placed_npcs_even_when_distant_graphs_are_idle(self):
+        from coop_harness.checks.population import placed_npcs
+        host, guest = self.rows()
+        owners = [dict(host[0], form=i, subject=i) for i in range(100, 120)] + host[2:]
+        town = [dict(guest[0], form=i, subject=i, registration=i, graph_tick=0) for i in range(100, 120)] + guest[3:]
+        self.assertFalse(placed_npcs(owners, town))
+        for change in (dict(ready=False), dict(base=0), dict(form=101), dict(subject=101), dict(root=None)):
+            with self.subTest(change=change):
+                self.assertIn("00000064", " ".join(placed_npcs(owners, [dict(town[0], **change), *town[1:]])))
+        self.assertIn("outside the copies", " ".join(placed_npcs(owners, [*town, dict(host[0], form=300, subject=0)])))
+
+    def story(self, **changes):
+        """The registered scenario against two fake games. The shared door and walking actions have tests of their own."""
+        from coop_harness.actions import inn_visit
+        from coop_harness.test_actor_evidence import actor, inn_games, world
+        ctx, state = inn_games(self)
+        embry, guard = f"_{inn_visit.EMBRY}", f"_{inn_visit.PLAINS_GUARD}"
+        npcs = {embry: dict(number=7, name="Embry", leveled=False, sit=3), guard: dict(number=8, name="Guard", level=1000)}
+        people = {"host": {form: actor(**npc) for form, npc in npcs.items()},
+                  "guest": {form: actor(role="copy", **dict(npc, **changes.get("copies", {}))) for form, npc in npcs.items()}}
+        ctx.worlds.side_effect = lambda live: tuple(world(**people[who]) for who in ("host", "guest"))
+        released = ctx.actor_on.side_effect
+        ctx.actor_on.side_effect = lambda who, form: (people[who][guard] if form == inn_visit.PLAINS_GUARD else released(who, form))
+        ctx.actor_state.return_value = dict(mod=dict(fade_state=0))
+        ctx.unwatched = Session.unwatched.__get__(ctx)
+        state.film.update(changes.get("film", {}))
+        ctx.both_go.side_effect = lambda cell, command: state.calls.append(("travel", cell))
+
+        def door(ctx, leader, follower, ref, where):
+            state.calls.append((leader, ref))
+
+        def walks(ctx, cell, walked):
+            state.calls.append(("walks", cell))
+            walked.update(changes.get("walked", dict(host=200, client=200)))
+
+        flow = Session()
+        self.addCleanup(flow.close)
+        flow = flow.registry["npc-copies"]
+        self.assertEqual((flow.fixture, flow.cell), ("loaded", inn_visit.INN))
+        with patch.object(inn_visit, "through_door", door), patch.object(inn_visit, "watch_walks", walks):
+            try:
+                flow.run(ctx)
+            finally:
+                self.story_calls = state.calls
+        return ctx
+
+    def test_one_visit_covers_the_door_the_town_the_guard_and_both_departures(self):
+        ctx = self.story()
+        embry = "player.moveto 3550C"
+        copies = [("host", [0xFF000020]), ("guest", [0xFF000001, 0xFF000020])]
+        self.assertEqual([call for call in self.story_calls if call[1] != "jitter"], [
+            ("guest", "player.placeatme 000FA6D9 1"), ("host", "player.placeatme 000FA6D9 1"), ("host", "13486.setpos x 96"),
+            ("client", 0x13419), ("client", 0x13424), ("walks", "Riverwood"),
+            ("host", embry), ("guest", embry), ("host", "3550C.resetai"), ("host", "1348B.resetai"), ("host", "1348A.resetai"),
+            ("travel", "Whiterun plains"), ("host", "D8C56.enable"), ("walks", "RiverwoodSleepingGiantInn"),
+            ("guest", "copy_do_nothing"), ("guest", "disconnect"), *copies, ("guest", "leave_on_copy"), ("guest", [])])
+        self.assertEqual(ctx.expect_no_copy_races.call_count, 2)
+        ctx.expect_props.assert_called_once_with(least=1, seconds=15)
+        ctx.start_session.assert_called_once_with("join 10", _game=ctx.guest, until="disconnected")
+
+    def test_a_wrong_copy_stops_the_visit_and_an_unseen_walk_proves_nothing(self):
+        for changes, error, reason in (
+                (dict(copies=dict(sit=0)), TestFailure, "sit state"),
+                (dict(copies=dict(level=1)), TestFailure, "level"),
+                (dict(film=dict(place=dict(reversals=55))), TestFailure, "turned back 55"),
+                (dict(film=dict(furniture=0)), Inconclusive, "no copy moved in furniture"),
+                (dict(walked=dict(host=200)), Inconclusive, "client.*no actor walked")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(error, reason) as failure:
+                self.story(**changes)
+            self.assertEqual(failure.exception.verdict, error.verdict)
+            self.assertNotIn(("guest", "disconnect"), self.story_calls)
+
+
+class PlacedPickup(unittest.TestCase):
+    fresh = dict(ok=True, known=False, native_present=True, native_item=35, native_quantity=20, held=False,
+                 expected=3, carried=3, expected_base=5, carried_base=5)
+    gone = dict(ok=True, known=True, present=False, native_present=False, native_item=None, held=False,
+                item=35, quantity=20, expected=3, carried=3, expected_base=5, carried_base=5)
+
+    def setUp(self):
+        self.ctx = Session()
+        self.addCleanup(self.ctx.close)
+        controls = tempfile.TemporaryDirectory()
+        self.addCleanup(controls.cleanup)
+        self.ctx.new_run_dir = Mock(return_value=Path(controls.name))
+        self.ctx.trail_marks = self.ctx.failure_digest = Mock()
+        self.ctx.collect_logs = self.ctx.record_flow_history = Mock()
+        for game in self.ctx.games:
+            game.control = Path(controls.name) / (game.name or "host")
+            game.control.mkdir()
+            game.rpc = Mock(side_effect=AssertionError("unexpected command"))
+        self.ctx.hold_duo_for = Mock()
+        self.ctx.duo_finish = Mock()
+        self.ctx.check_for_crash = Mock()
+
+    @staticmethod
+    def status(player_id=0, request=""):
+        return dict(lock_status(), ok=True, pid=40 + player_id, player_id=player_id, unverified_callers=0, copy_waits={"timeouts": 0},
+                    player=dict(has_3d=True, position=[0, 10, 20], health=90),
+                    session=dict(state="ready" if player_id else "idle", request=request, world_ready=True,
+                                 port=4141 if player_id else 0),
+                    line=dict(online=bool(player_id), sent=260, received=190))
+
+    def scenario(self, *args):
+        argv = ["coop_test.py", "scenario", "placed-pickup", "--object", "0000ABCD", "--quantity", "20", *args]
+        with patch.object(sys, "argv", argv), patch("coop_harness.game.FRONTS", set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.ctx.cli()
+
+    def test_copy_display_checks_the_last_frame_on_both_games(self):
+        host, guest = self.ctx.games
+        for game in self.ctx.games:
+            game.rpc = Mock(return_value={"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 0}})
+        guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 1}}
+        with self.assertRaisesRegex(TestFailure, "revealed 1"):
+            self.ctx.check_copy_waits()
+        host.rpc.assert_called_once_with({"cmd": "status"})
+        guest.rpc.assert_called_once_with({"cmd": "status"})
+        guest.rpc.return_value = {"ok": True}
+        with self.assertRaisesRegex(TestFailure, "missing final copy counters"):
+            self.ctx.check_copy_waits()
+        guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 0, "count": 1}}
+        self.ctx.check_copy_waits()
+        for invalid in (None, False, "0", -1, 1):
+            guest.rpc.return_value["unverified_callers"] = invalid
+            with self.assertRaisesRegex(TestFailure, "unverified_callers"):
+                self.ctx.check_copy_waits()
+
+    def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
+        host, guest = self.ctx.games
+        host_id, guest_id = "a" * 32, "b" * 32
+        hosting = self.status(1, host_id)
+        joining = self.status(2, guest_id + " join 4141")
+        host.rpc.side_effect = [self.status(), self.status(1, "stale"), dict(hosting, player=None), hosting, hosting,
+                                self.fresh, self.gone, self.gone, hosting]
+        guest.rpc.side_effect = [self.status(), dict(joining, player_id=1), joining, joining,
+                                 dict(self.fresh, expected=0, carried=0, expected_base=2, carried_base=2),
+                                 {"ok": True}, dict(self.gone, carried=None, carried_base=None),
+                                 dict(self.gone, expected=20, carried=20, expected_base=22, carried_base=22), joining]
+        with patch("coop_harness.runtime.uuid.uuid4", side_effect=[Mock(hex=host_id), Mock(hex=guest_id)]):
+            self.scenario()
+        self.assertEqual((host.control / "session.txt").read_text(), host_id + "\n")
+        self.assertEqual((guest.control / "session.txt").read_text(), guest_id + " join 4141\n")
+        for game in self.ctx.games:
+            requests = [call.args[0] for call in game.rpc.call_args_list if call.args[0]["cmd"] != "status"]
+            read = {"cmd": "pickup_status", "object": 0xABCD}
+            activate = [{"cmd": "activate", "object": 0xABCD}] if game is guest else []
+            self.assertEqual(requests, [read, *activate, read, read])
+
+    def test_host_can_take_another_reference_in_a_ready_session(self):
+        host, guest = self.ctx.games
+        host.rpc.side_effect = [self.status(1), self.status(1), self.fresh, {"ok": True},
+                                dict(self.gone, expected_base=25, carried_base=25), self.status(1)]  # ownership changed the key
+        guest.rpc.side_effect = [self.status(2), self.status(2), self.fresh, self.gone, self.status(2)]
+        self.scenario("--taker", "host")
+        self.assertEqual(host.rpc.call_args_list[3].args[0], {"cmd": "activate", "object": 0xABCD})
+        self.assertFalse(any((game.control / "session.txt").exists() for game in self.ctx.games))
+
+    def test_both_loaded_games_need_an_actor_and_their_own_session_id_before_connecting(self):
+        legacy = self.status()
+        del legacy["player_id"]
+        for bad in (legacy, dict(legacy, player=0), dict(self.status(), player_id=False),
+                    dict(self.status(), player_id=2), dict(self.status(), player=None),
+                    dict(self.status(), player=dict(has_3d=False)), dict(self.status(2), player_id=1)):
+            with self.subTest(status=bad), self.assertRaises(TestFailure):
+                self.ctx.host.rpc.side_effect = [self.status(1)]
+                self.ctx.guest.rpc.side_effect = [bad]
+                pickup.connect(self.ctx)
+        for game in self.ctx.games:
+            self.assertFalse((game.control / "session.txt").exists())
+
+    def test_invalid_reference_or_mismatched_sessions_never_activate(self):
+        for value in ("0", "FF000001", "100000000"):
+            with self.subTest(ref=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.scenario("--object", value)
+        for game in self.ctx.games:
+            game.rpc.assert_not_called()
+        other = self.status(2)
+        other["session"]["port"] += 1
+        self.ctx.host.rpc.side_effect = [self.status(1), self.status(1)]
+        self.ctx.guest.rpc.side_effect = [other, other]
+        with contextlib.redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            self.scenario()
+        self.assertIn("port 4141", output.getvalue())
+
+    def test_a_refused_activation_stops_at_the_native_error(self):
+        self.ctx.host.rpc.side_effect = [self.status(1), self.status(1), self.fresh]
+        self.ctx.guest.rpc.side_effect = [self.status(2), self.status(2), self.fresh,
+                                          {"ok": False, "error": "no live reference"}]
+        with contextlib.redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            self.scenario()
+        self.assertIn("no live reference", output.getvalue())
+
+    def test_requires_a_live_baseline_and_proof_on_both_games(self):
+        before = dict(host=self.fresh, guest=self.fresh)
+        after = dict(host=self.gone, guest=dict(self.gone, expected=23, carried=23, expected_base=25, carried_base=25))
+        self.assertTrue(pickup.available(before, 20))
+        self.assertTrue(pickup.taken(before, after, "guest", 20))
+        for who in before:
+            for change in (dict(held=True), dict(native_present=None), dict(native_present=False),
+                           dict(native_item=9), dict(native_quantity=19), dict(expected_base=6),
+                           dict(carried=None), dict(carried_base=None), dict(known=True, present=False)):
+                with self.subTest(who=who, before=change):
+                    self.assertFalse(pickup.available({**before, who: {**before[who], **change}}, 20))
+            for change in (dict(known=False), dict(present=True), dict(native_present=None), dict(native_present=True),
+                           dict(held=True), dict(item=9), dict(quantity=1), dict(expected=None), dict(carried=None),
+                           dict(carried_base=None), dict(carried_base=after[who]["carried_base"] + 1)):
+                with self.subTest(who=who, after=change):
+                    self.assertFalse(pickup.taken(before, {**after, who: {**after[who], **change}}, "guest", 20))
+        self.assertFalse(pickup.taken(before, dict(host=self.gone, guest=self.gone), "guest", 20))
+
+    def test_launch_waits_for_the_expected_menu_or_loaded_actor(self):
+        ctx = self.ctx
+        menu = dict(ok=True, pid=40, player_id=0, menus=["Main Menu"], session=dict(world_ready=False))
+        solo = self.status()
+        vanilla = dict(pid=40, vanilla=True, game=dict(main_menu=False), session=dict(world_ready=True))
+
+        def wait(label, observe, timeout, launcher, **kwargs):
+            sample = observe() or observe()
+            self.assertTrue(sample, label)
+            return sample
+
+        for at_menu, baseline, loading, ready in (
+                (True, False, dict(menu, menus=["Main Menu", "Loading Menu"]), menu),
+                (False, False, dict(solo, player=None), solo),
+                (False, True, dict(vanilla, session=dict(world_ready=False)), vanilla)):
+            args = argparse.Namespace(save="Inn", main_menu=at_menu, vanilla=baseline, boot_timeout=1, world_timeout=1)
+            with self.subTest(main_menu=at_menu, vanilla=baseline), patch("coop_harness.runtime.VANILLA_HARNESS"), \
+                    patch.multiple(ctx, wait_for=wait, run_console=Mock(), apply_pack_world_memcap=Mock()), \
+                    patch.object(ctx.host, "read_status", side_effect=[loading, loading, ready]) as read:
+                ctx.await_launch(args, Mock(), _game=ctx.host)
+                self.assertEqual(read.call_count, 3)
+                self.assertEqual(ctx.run_console.call_count, int(not at_menu))
+
+    def test_creation_and_early_disconnect_do_not_wait_for_a_joined_player(self):
+        ctx = self.ctx
+        for state, command in (("creating", "create 4141"), ("disconnected", "join 4141")):
+            session = dict(request=f"nonce {command}", state=state, world_ready=False)
+            ctx.guest.rpc.side_effect = [dict(ok=True, session=session, player_id=0)]
+            with patch("coop_harness.runtime.uuid.uuid4", return_value=Mock(hex="nonce")):
+                self.assertEqual(ctx.start_session(command, _game=ctx.guest, until=state), session)
+
+    def test_load_only_uses_both_world_heartbeats_without_actor_setup(self):
+        ctx = self.ctx
+        args = argparse.Namespace(load_only=True, keep_running=True, save="Inn", cell=None, run_dir=ctx.host.control,
+                                  boot_timeout=1, world_timeout=1)
+        for player, game in enumerate(ctx.games, 1):
+            game.rpc.side_effect = None
+            game.rpc.return_value = self.status(player)
+        ctx.host.install = ctx.host.control
+        plugins = ctx.host.install / "Data/SKSE/Plugins"
+        (plugins / "SkyrimCoop").mkdir(parents=True)
+        (plugins / "SkyrimCoopLoader.dll").write_bytes(b"loader")
+        (plugins / "SkyrimCoop/SkyrimCoop.dll").write_bytes(b"deployed")
+        ctx.crash_logs = Mock(side_effect=lambda name: [Path("crash-old.log")] if name else [])
+        ctx.game_process = Mock(side_effect=lambda name: 52 if name else 39)
+        ctx.git_head = Mock(return_value="abcd")
+        args.run_dir = ctx.host.control / "run"
+        args.run_dir.mkdir()
+        with patch.multiple(ctx, check_prerequisites=Mock(), start_launch=Mock(), collect_logs=Mock(),
+                            run_console=Mock(), start_session=Mock()), contextlib.redirect_stdout(io.StringIO()):
+            ctx.command_duo(args)
+            self.assertEqual([call.args[0] for call in ctx.start_launch.call_args_list], [args, args])
+            ctx.start_session.assert_not_called()
+        boot = json.loads((ctx.host.control / "boot.json").read_text())
+        self.assertEqual(boot, json.loads((args.run_dir / "boot.json").read_text()))
+        self.assertEqual(boot["revision"], "abcd")
+        self.assertEqual(boot["save"], "Inn")
+        self.assertTrue(boot["load_only"])
+        self.assertEqual(boot["prior_crashes"]["client"], ["crash-old.log"])
+        self.assertEqual(boot["processes"], {"": 39, "client": 52})
+        self.assertEqual(boot["dll_sha256"]["SkyrimCoop/SkyrimCoop.dll"], hashlib.sha256(b"deployed").hexdigest())
+        self.assertEqual(boot["dll_sha256"]["SkyrimCoopLoader.dll"], hashlib.sha256(b"loader").hexdigest())
+        table = ctx.status_table()
+        self.assertIn("guest: ready port=4141", table)
+        self.assertIn("player_id=2", table)
+        self.assertIn("host's character", table)
+        self.assertRegex(table, r"host's character\s+hp\s+90")
+        self.assertNotIn("placed-pickup", ctx.scenario_names([], None))
+        self.assertNotIn("placed-pickup", ctx.scenario_names([], "inventory"))
 
 
 class DuoPlugins(unittest.TestCase):
@@ -880,9 +1383,9 @@ class LoadMenu(unittest.TestCase):
             if path.endswith("entryList.length"):
                 return 1
             return "$LOAD"
-        def wait_for(what, check, *_):
+        def wait_for(what, check, *_, explain=None):
             if not check():
-                raise TestFailure(what)
+                raise TestFailure(explain() if explain else what)
         ctx = MagicMock()
         ctx.failure.side_effect = lambda *args: TestFailure(*args)
         ctx.game.return_value.my_games = saves.parent
@@ -1298,7 +1801,7 @@ class GoalVerbs(unittest.TestCase):
 class McpDuo(unittest.TestCase):
     def test_crash_history_resets_on_a_new_hold_only(self):
         from coop_harness import mcp_tools
-        session = MagicMock()
+        session = MagicMock(REPRO_RECORDING=None)
         session.games = [argparse.Namespace(name=""), argparse.Namespace(name="client")]
         session.crash_logs.side_effect = lambda name: {f"old-{name or 'host'}.log"}
         booting = Mock()
@@ -1466,9 +1969,13 @@ class Scenes(unittest.TestCase):
 
     def expect_ctx(self):
         from coop_harness.actions.repro import ReproActions
+        from coop_harness.runtime import Runtime
         ctx = Mock()
         ctx.failure.side_effect = lambda *args: TestFailure(*args)
+        ctx.wait_for = lambda *args, **kw: Runtime.wait_for(ctx, *args, **kw)
         ctx.expect_actor = lambda *args: ReproActions.expect_actor(ctx, *args)  # the real check, through ctx
+        ctx.handles.return_value = {}
+        ctx.resolve.return_value = 1
         return ctx, ReproActions
 
     def test_expect_items_compares_what_both_games_hold(self):
@@ -1481,7 +1988,8 @@ class Scenes(unittest.TestCase):
 
     def test_expect_actor_reads_a_field_of_the_snapshot(self):
         ctx, actions = self.expect_ctx()
-        ctx.actor_row.side_effect = lambda instance, ref: {"ai": {"follow_target": 0 if instance else 20}}
+        ctx.worlds.return_value = ({"20": {}, "1": {"ai": {"follow_target": 20}}},
+                                   {"20": {}, "1": {"ai": {"follow_target": 0}}})
         self.assertEqual(actions.expect(ctx, "lydia", "actor", game="host", field="ai.follow_target", value="set"),
                          {"ai.follow_target": {"host": 20}})
         with self.assertRaisesRegex(TestFailure, "follow_target"):
@@ -1502,7 +2010,7 @@ class Scenes(unittest.TestCase):
                          ({**standing, "pose": None}, "no pose reading"),
                          (lifted, "skeleton lifted"),
                          ({**standing, "ragdoll": {"bodies": 18, "in_world": 18}}, "18 bodies still in the physics world")):
-            ctx.actor_row.side_effect = lambda instance, ref, row=row: row
+            ctx.worlds.return_value = ({"20": {}}, {"20": {}, "1": row})
             if why is None:
                 self.assertEqual(actions.expect(ctx, "guest_player", "stands", game="guest"), {"stands": ["guest"]})
             else:
@@ -1519,7 +2027,8 @@ class Scenes(unittest.TestCase):
         ctx.expect_faces = lambda *args: actions.expect_faces(ctx, *args)
         rows = {1: {"placement": {"position": [0, 0, 0], "rotation": [0, 0, math.pi / 2]}}, 2: {"placement": {"position": [-100, 0, 0]}}}
         ctx.resolve.side_effect = lambda value, game: 1 if value == "lydia" else 2
-        ctx.actor_row.side_effect = lambda instance, ref: rows[ref]
+        world = {"20": {}, "1": rows[1], "2": rows[2]}
+        ctx.worlds.return_value = (world, world)
         with self.assertRaisesRegex(TestFailure, "180.0 degrees|180.0}"):
             actions.expect(ctx, "lydia", "faces", within=20, of="guest_player")
 
@@ -1538,8 +2047,8 @@ class Scenes(unittest.TestCase):
         ctx, actions = self.expect_ctx()
         ctx.handles.return_value = {"guest_player": {"host": 0xFF000829, "guest": 0x14}}
         rows = {0xFF000829: {"mod": {"session_id": 2}}, 0x14: {"mod": {"session_id": 2}}, 7: {"ai_state": {"head_track": ["session 2"]}}}
-        ctx.actor_row.side_effect = lambda instance, ref: rows[7 if ref == "lydia" else ref]
-        ctx.resolve.side_effect = lambda value, game: "lydia" if value == "lydia" else ctx.handles()[value][game]
+        ctx.worlds.side_effect = lambda **kw: tuple({str(k): v for k, v in rows.items()} for _ in range(2))
+        ctx.resolve.side_effect = lambda value, game: 7 if value == "lydia" else ctx.handles()[value][game]
         self.assertEqual(actions.expect(ctx, "lydia", "actor", field="ai_state.head_track", value="guest_player"),
                          {"ai_state.head_track": {"host": ["session 2"], "guest": ["session 2"]}})
         rows[7] = {"ai_state": {"head_track": ["session 1"]}}
@@ -1576,7 +2085,7 @@ class Scenes(unittest.TestCase):
     def test_expect_actor_waits_up_to_its_seconds(self):
         ctx, actions = self.expect_ctx()
         readings = iter([0, 0, 20])
-        ctx.actor_row.side_effect = lambda instance, ref: {"ai": {"follow_target": next(readings)}}
+        ctx.worlds.side_effect = lambda **kw: ({"20": {}}, {"20": {}, "1": {"ai": {"follow_target": next(readings)}}})
         self.assertEqual(actions.expect(ctx, "lydia", "actor", game="guest", field="ai.follow_target", value="set", seconds=5),
                          {"ai.follow_target": {"guest": 20}})
 
@@ -2790,6 +3299,99 @@ class DuoNudgeTests(unittest.TestCase):
         self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
 
 
+class ClipLoads(unittest.TestCase):
+    def setUp(self):
+        self.ctx = MagicMock()
+        self.ctx.CLIP_LOADS_HELD = set()
+        self.ctx.failure = TestFailure
+
+    def test_clip_release_precedes_cleanup_that_can_fail(self):
+        from coop_harness.actions.repro import ReproActions
+        self.ctx.CLIP_LOADS_HELD = {"client"}
+        self.ctx.voice_unwatch.side_effect = TestFailure("observer unavailable")
+        with self.assertRaisesRegex(TestFailure, "observer unavailable"):
+            ReproActions.unstage(self.ctx)
+        self.ctx.hold_clip_loads.assert_called_once_with("client", False)
+
+    def test_missed_replies_leave_the_hold_for_unstage(self):
+        from coop_harness.actions.repro import ReproActions
+        self.ctx.player_command.side_effect = [TestFailure("timeout"), {"held": True}, {"held": False}]
+        with self.assertRaisesRegex(TestFailure, "timeout"):
+            ActorsActions.hold_clip_loads(self.ctx, "client")
+        with self.assertRaisesRegex(TestFailure, "did not confirm"):
+            ActorsActions.hold_clip_loads(self.ctx, "client", False)
+        self.assertEqual(self.ctx.CLIP_LOADS_HELD, {"client"})
+        self.ctx.hold_clip_loads.side_effect = lambda *args: ActorsActions.hold_clip_loads(self.ctx, *args)
+        self.ctx.staged.return_value = []
+        self.ctx.LINE_DELAY = 40
+        ReproActions.unstage(self.ctx)
+        self.assertFalse(self.ctx.CLIP_LOADS_HELD)
+        self.assertEqual(self.ctx.LINE_DELAY, 0)
+        ReproActions.unstage(self.ctx)
+        self.ctx.hold_clip_loads.assert_called_once_with("client", False)
+        self.ctx.line_delay.assert_called_once_with(0)
+        self.assertEqual([sent.args for sent in self.ctx.player_command.call_args_list], [
+            ("client", {"cmd": "clip_loads", "hold": held}) for held in (True, False, False)
+        ])
+
+    def test_clip_scenarios_try_to_release_on_failure_and_keep_an_unconfirmed_release_for_retry(self):
+        for name, observation in (("copy_deleted_while_clips_load", "copy_goes_while_turn_loads"),
+                                  ("instant_clip_load_replaced", "expect_instant_callbacks_held")):
+            with self.subTest(scenario=name):
+                ctx = Session()
+                self.addCleanup(ctx.close)
+                ctx.scene = Mock()
+                ctx.freeze_world = Mock()
+                ctx.player_command = Mock(side_effect=[{"held": True}, TestFailure("lost release"), {"held": False}])
+                setattr(ctx, observation, Mock(side_effect=TestFailure("observation failed")))
+                with self.assertRaisesRegex(TestFailure, "observation failed"):
+                    ctx.registry.launches[name].run(ctx)  # the second is a round of the first
+                self.assertEqual([sent.args for sent in ctx.player_command.call_args_list], [
+                    ("client", {"cmd": "clip_loads", "hold": True}),
+                    ("client", {"cmd": "clip_loads", "hold": False}),
+                ])
+                self.assertEqual(ctx.CLIP_LOADS_HELD, {"client"})
+                ctx.unstage()
+                self.assertEqual(ctx.player_command.call_count, 3)
+                ctx.player_command.assert_called_with("client", {"cmd": "clip_loads", "hold": False})
+                self.assertFalse(ctx.CLIP_LOADS_HELD)
+
+    def test_deletion_must_keep_the_same_copy_reader(self):
+        ctx = self.ctx
+        ctx.spawn_host_npc.return_value = (15, 3, 42)
+        ctx.graph_stream.return_value = {"actors": [{"form": 15, "role": "owner"}]}
+        ctx.host_npc_state.return_value = ctx.local_player.return_value = {"position": [1, 2, 3]}
+        ctx.game.return_value.rpc.side_effect = [None, {"ok": True, "deleted": True, "has_3d": False}]
+        ctx.wait_for.side_effect = lambda label, read, timeout: read() or read()
+        turn = dict(live=True, kind=47, copy=42, reader=7, owner_gone=False, callback_held=True)
+        other = dict(turn, copy=43, reader=8)
+        ctx.queued_clip_loads.side_effect = [[dict(turn, reader=1)], [], [other], [other, turn], [other, dict(turn, reader=9)]]
+        with self.assertRaisesRegex(TestFailure, "lost its queued turn reader"):
+            ActorsActions.copy_goes_while_turn_loads(ctx)
+        ctx.remove_host_npc.assert_called_once_with(15)
+        self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
+        self.assertEqual([call.args for call in ctx.hold_clip_loads.call_args_list], [("client", False), ("client",)])
+
+    def test_instant_loads_need_proof_of_the_callback(self):
+        for held, message in ((False, "lost a queued"), (None, "could not identify")):
+            self.ctx.queued_clip_loads.return_value = [dict(live=True, kind=4, owner=7, callback_held=held)]
+            with self.assertRaisesRegex(TestFailure, message):
+                ActorsActions.expect_instant_callbacks_held(self.ctx, "client")
+
+    def test_only_private_readers_count_and_release_waits_for_the_queue(self):
+        ctx = self.ctx
+        ambient = dict(live=True, kind=4, owner=21, callback_held=True)
+        first = dict(ambient, owner=0, copy=30, reader=7)
+        second = dict(first, reader=8)
+        ctx.queued_clip_loads.side_effect = [[ambient, first], [first, second], [second], []]
+        ctx.game_frame.side_effect = [0, 15, 30, 45]
+        ctx.wait_for.side_effect = lambda label, read, timeout: read() or read()
+        result = ActorsActions.expect_instant_callbacks_held(ctx, "client", seconds=0)
+        self.assertEqual(result, {"instant_loads": 2})
+        self.assertEqual(ctx.queued_clip_loads.call_count, 4)
+        ctx.hold_clip_loads.assert_called_once_with(instance="client", held=False)
+
+
 class WhoWakes(unittest.TestCase):
     def watch(self, poll_fails=False, stop_fails=False):
         ctx = MagicMock()
@@ -2805,6 +3407,63 @@ class WhoWakes(unittest.TestCase):
 
     def stops(self, ctx):
         return [call.args[1] for call in ctx.player_command.call_args_list if call.args[1].get("stop")]
+
+    def test_frame_observations_do_not_claim_zero_native_calls(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [
+            {"events": [], "callers_available": False},
+            {"events": [{"ref": 42, "what": "woke"}, {"ref": 42, "what": "slept"}]},
+        ]
+        result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual(result["woke"], {"2A": 1})
+        self.assertEqual(result["slept"], {"2A": 1})
+        for field in ("calls", "callers", "through"):
+            self.assertIsNone(result[field])
+        self.assertIn("60849", result["callers_error"])
+        self.assertIn("61525", result["callers_error"])
+
+    def test_an_idle_native_watch_can_report_zero_calls(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [{"events": [], "callers_available": True}, {"events": []}]
+        result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual((result["calls"], result["callers"], result["through"]), (0, [], {}))
+        self.assertNotIn("callers_error", result)
+
+    def test_native_watch_keeps_stacks_and_the_triggering_body_across_drains(self):
+        ctx = self.watch()
+        activate = {"ref": 42, "what": "activate", "stack": ["a"]}
+        island = {"ref": 42, "what": "mark_island", "stack": ["b", "a"],
+                  "through": {"ref": 20, "base": 12, "motion": 4}}
+        ctx.player_command.side_effect = [
+            {"events": [activate], "dropped": 2, "callers_available": True, "disabled_hooks": "one,two"},
+            {"events": [island, {"ref": 42, "what": "woke"}], "dropped": 3},
+            {"events": [activate, {"ref": 42, "what": "slept"}], "dropped": 1},
+        ]
+        with patch("coop_harness.actions.physics.time.monotonic", side_effect=[0, 0, 1]), \
+             patch("coop_harness.actions.physics.time.sleep"):
+            result = PhysicsActions.who_wakes(ctx, "", [42], seconds=1)
+        self.assertEqual([call.args for call in ctx.player_command.call_args_list], [
+            ("", {"cmd": "activate_watch", "refs": [42]}),
+            ("", {"cmd": "activate_watch"}),
+            ("", {"cmd": "activate_watch", "stop": True}),
+        ])
+        self.assertEqual(result["calls"], 3)
+        self.assertEqual(result["woke"], {"2A": 1})
+        self.assertEqual(result["slept"], {"2A": 1})
+        self.assertEqual(result["through"], {"14 (base C, motion 4)": 1})
+        self.assertEqual(result["callers"], [
+            {"what": "activate", "count": 2, "stack": "a"},
+            {"what": "mark_island", "count": 1, "stack": "b < a"},
+        ])
+        self.assertEqual(result["dropped"], 6)
+        self.assertEqual(result["hooks_left_out"], 2)
+
+    def test_a_missed_start_reply_still_stops_the_watch(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [TestFailure("start timed out"), TestFailure("stop refused")]
+        with self.assertRaisesRegex(TestFailure, "start timed out"):
+            PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual(len(self.stops(ctx)), 1)
 
     def test_a_failed_poll_still_stops_the_watch_and_keeps_its_error(self):
         ctx = self.watch(poll_fails=True)
@@ -2824,17 +3483,6 @@ class WhoWakes(unittest.TestCase):
 
 
 class KillMoveActions(unittest.TestCase):
-    def test_a_failed_swing_lets_go_of_every_button_pressed(self):
-        ctx = MagicMock()
-        ctx.death_state.return_value = {}
-        ctx.player_health.return_value = 100
-        ctx.face.side_effect = TestFailure("no face")
-        with patch("coop_harness.actions.combat.AnimTrace"):
-            self.assertFalse(CombatActions.kill_move_exchange(ctx, {"": 1, "client": 2}))
-        sent = [call.args for call in ctx.player_command.call_args_list]
-        for game, button in (("", "forward"), ("client", "strafe_left")):
-            self.assertIn((game, {"cmd": "input", "button": button, "down": False}), sent)
-
     def test_bare_hands_clear_a_spell_and_a_weapon_from_their_own_hands(self):
         ctx = MagicMock()
         hands = [{"state": {"hands": [0x12FCD, 0x12EB7]}}, {"state": {"hands": [0, 0]}}]
@@ -2908,96 +3556,82 @@ class KillMoveTableTests(unittest.TestCase):
 
 class SkippedClipTests(unittest.TestCase):
     def trace(self, *states):
-        from types import SimpleNamespace
-        return SimpleNamespace(entries=[{"kind": "clips", "game": "client", "who": "lucan", "detail": {name: state}} for name, state in states])
+        return [{"kind": "clips", "game": "client", "who": "lucan", "detail": {name: state}} for name, state in states]
 
     def test_a_clip_that_ends_without_its_file_is_named(self):
-        from coop_harness.scenarios.dialogue import skipped_clips
         trace = self.trace(("Enter", {"loaded": False, "at_end": False}), ("Enter", {"loaded": False, "at_end": True}),
                            ("Idle", {"loaded": True, "at_end": False}))
-        self.assertEqual(skipped_clips(trace), ["[client] lucan: Enter"])
+        self.assertEqual(dialogue.skipped_clips(trace), ["[client] lucan: Enter"])
 
     def test_a_clip_whose_file_arrives_in_time_is_not(self):
-        from coop_harness.scenarios.dialogue import skipped_clips
         trace = self.trace(("Enter", {"loaded": False, "at_end": False}), ("Enter", {"loaded": True, "at_end": True}))
-        self.assertEqual(skipped_clips(trace), [])
-
-    def test_only_idles_and_gestures_start_a_clip_of_their_own(self):
-        from coop_harness.scenarios.dialogue import is_clip_action
-        def action(event, at=2.0):
-            return {"kind": "action", "event": event, "time": at}
-        self.assertTrue(is_clip_action(action("IdleHDLeftAngry"), 1.0))
-        self.assertTrue(is_clip_action(action("DialogueNeutral"), 1.0))
-        self.assertFalse(is_clip_action(action("IdleStopInstant"), 1.0))
-        self.assertFalse(is_clip_action(action("moveStart"), 1.0))
-        self.assertFalse(is_clip_action(action("IdleHDLeftAngry", 0.5), 1.0))
+        self.assertEqual(dialogue.skipped_clips(trace), [])
 
 
 class ClipMismatchTests(unittest.TestCase):
     def trace(self, *rows):
-        from types import SimpleNamespace
-        return SimpleNamespace(entries=[{"kind": "clips", "game": game, "who": "lucan", "time": at, "clips": list(clips),
+        return [{"kind": "clips", "game": game, "who": "lucan", "time": at, "clips": list(clips),
                                          "detail": {c: {"local_time": t, "duration": 3.0} for c, t in clips.items()}}
-                                        for at, game, clips in rows])
+                                        for at, game, clips in rows]
+
+    def test_only_observed_idle_and_gesture_starts_count(self):
+        trace = self.trace((0.0, "", {"Idle": 1.0}), (2.0, "", {"IdleHDLeftAngry": 0.0}),
+                           (3.0, "", {"DialogueNeutral": 0.0}))
+        trace[1:1] = [dict(kind="action", game="", who="lucan", event=event, time=1.0)
+                      for event in ("IdleStopInstant", "moveStart", "IdleHDLeftAngry")]
+        self.assertEqual(dialogue.clip_starts(trace, "", "lucan"), [(2.0, "IdleHDLeftAngry"), (3.0, "DialogueNeutral")])
 
     def test_the_same_clip_a_moment_later_matches(self):
-        from coop_harness.scenarios.dialogue import clip_mismatches
         trace = self.trace((0.0, "", {"Idle": 1.0}), (0.1, "client", {"Idle": 1.0}), (5.0, "", {"Arms": 0.0}),
                            (5.3, "client", {"Arms": 0.0}), (9.0, "", {"Idle": 1.5}), (9.0, "client", {"Idle": 1.5}))
-        self.assertEqual(clip_mismatches(trace), ([], 0))
+        self.assertEqual(dialogue.clip_mismatches(trace), ([], 0))
 
     def test_an_action_playing_another_clip_is_named_on_both_sides(self):
-        from coop_harness.scenarios.dialogue import clip_mismatches
         trace = self.trace((0.0, "", {"Idle": 1.0}), (0.0, "client", {"Idle": 1.0}), (2.0, "", {"NPC_TurnLeft180": 0.0}),
                            (2.2, "client", {"NPC_TurnLeft90": 0.0}), (9.0, "", {"Idle": 1.5}), (9.0, "client", {"Idle": 1.5}))
-        self.assertEqual(clip_mismatches(trace)[0], ["lucan host NPC_TurnLeft180 at 2.0s", "lucan guest NPC_TurnLeft90 at 2.2s"])
+        self.assertEqual(dialogue.clip_mismatches(trace)[0], ["lucan host NPC_TurnLeft180 at 2.0s", "lucan guest NPC_TurnLeft90 at 2.2s"])
 
     def test_the_counter_loop_running_on_its_own_clock_is_named(self):
-        from coop_harness.scenarios.dialogue import clip_mismatches
         arms = "AnimObjectCounterRightToArm"
         trace = self.trace((0.0, "", {"Loop": 1.0}), (0.0, "client", {"Loop": 1.0}), (7.3, "client", {arms: 0.0}),
                            (26.7, "", {arms: 0.0}), (40.0, "", {"Loop": 1.5}), (40.0, "client", {"Loop": 1.5}))
-        self.assertEqual(sorted(clip_mismatches(trace)[0]), [f"lucan guest {arms} at 7.3s", f"lucan host {arms} at 26.7s"])
+        self.assertEqual(sorted(dialogue.clip_mismatches(trace)[0]), [f"lucan guest {arms} at 7.3s", f"lucan host {arms} at 26.7s"])
 
     def test_a_final_gesture_is_compared_once_watched_past_it(self):
-        from coop_harness.scenarios.dialogue import clip_mismatches
         rows = [(0.0, "", {"Idle": 1.0}), (0.1, "client", {"Idle": 1.0}), (2.0, "", {"ExpressiveE": 0.0}), (2.3, "client", {"ExpressiveH": 0.0})]
         trace = self.trace(*rows)
-        self.assertEqual(clip_mismatches(trace)[0], [])  # not watched past it: require_clips_match fails on `through`
+        self.assertEqual(dialogue.clip_mismatches(trace)[0], [])
         for game in ("", "client"):  # places, each frame, no clip changing
-            trace.entries.append({"kind": "pos", "game": game, "who": "lucan", "time": 5.0})
-        self.assertEqual(clip_mismatches(trace)[0], ["lucan host ExpressiveE at 1.9s", "lucan guest ExpressiveH at 2.2s"])
+            trace.append({"kind": "pos", "game": game, "who": "lucan", "time": 5.0})
+        self.assertEqual(dialogue.clip_mismatches(trace)[0], ["lucan host ExpressiveE at 1.9s", "lucan guest ExpressiveH at 2.2s"])
 
     def test_a_trace_stopped_before_its_last_clip_is_compared_fails(self):
-        from coop_harness.scenarios.dialogue import require_clips_match
-        from types import SimpleNamespace
-        trace = self.trace((0.0, "", {"Idle": 1.0}), (0.1, "client", {"Idle": 1.0}))
-        ctx = SimpleNamespace(failure=lambda message: AssertionError(message))
-        with self.assertRaisesRegex(AssertionError, "short of the last clip"):
-            require_clips_match(ctx, trace, through=3.0)
+        from coop_harness.checks.counter import watched_through
+        entries = self.trace((0.0, "", {"Idle": 1.0}), (0.1, "client", {"Idle": 1.0}))
+        row = dict(games=["", "client"], entries=entries)
+        self.assertEqual(len(watched_through(row, 3.0)), 2)
+        for game in row["games"]:
+            entries.append(dict(kind="pos", game=game, time=3.0))
+        self.assertFalse(watched_through(row, 3.0))
 
     def test_clips_before_since_are_not_compared(self):
-        from coop_harness.scenarios.dialogue import clip_mismatches
         trace = self.trace((0.0, "", {"Loop": 1.0}), (0.0, "client", {"Loop": 1.0}), (2.0, "client", {"Loop": 1.2, "Early": 0.0}),
                            (9.0, "", {"Loop": 1.5}), (9.0, "client", {"Loop": 1.5}))
-        self.assertEqual(clip_mismatches(trace, since=5.0), ([], 0))
+        self.assertEqual(dialogue.clip_mismatches(trace, since=5.0), ([], 0))
 
     def test_blended_clips_are_counted_not_compared(self):
-        from coop_harness.scenarios.dialogue import clip_mismatches
         trace = self.trace((0.0, "", {"Idle": 1.0}), (0.0, "client", {"Idle": 1.0}), (2.0, "", {"Idle": 1.5, "MT_WalkForwardLeft": 0.0}),
                            (9.0, "", {"Idle": 1.5}), (9.0, "client", {"Idle": 1.5}))
-        self.assertEqual(clip_mismatches(trace), ([], 1))
+        self.assertEqual(dialogue.clip_mismatches(trace), ([], 1))
 
     def test_a_clip_cut_short_and_begun_again_is_a_start_a_loop_is_not(self):
-        from coop_harness.scenarios.dialogue import clip_starts
         trace = self.trace((0.0, "", {"Turn": 1.0, "Idle": 2.9}), (0.5, "", {"Turn": 0.02, "Idle": 0.4}))
-        self.assertEqual(clip_starts(trace, "", "lucan"), [(0.5, "Turn")])
+        self.assertEqual(dialogue.clip_starts(trace, "", "lucan"), [(0.5, "Turn")])
 
     def test_a_restart_between_samples_shows_in_its_start_time(self):
-        from coop_harness.scenarios.dialogue import clip_starts
         # Skyrim: 0.02 at both samples, 0.58 s apart: the host's MT_IdleHHDRightEnter begun again by a moveStop.
         trace = self.trace((11.24, "", {"Enter": 0.02}), (11.82, "", {"Enter": 0.02}))
-        self.assertEqual(clip_starts(trace, "", "lucan"), [(11.82, "Enter")])
+        self.assertEqual(dialogue.clip_starts(trace, "", "lucan"), [(11.82, "Enter")])
 
 
 class GraphApartTests(unittest.TestCase):
@@ -3300,13 +3934,33 @@ class UiAssetsTests(unittest.TestCase):
         self.assertEqual(self.locate(None, True), (runtime.UI_SOURCE, 0))
 
 
+class GraphTraceObservers(unittest.TestCase):
+    def test_graph_trace_attaches_and_releases_each_native_observer(self):
+        # Graph events come from a sink. Input acceptance and actions come from separate observers.
+        play = Path(__file__).resolve().parents[1] / "Code/harness/TestHarness/Play"
+        fixture = (play / "GraphFixture.cpp").read_text()
+        self.assertIn('aCommand == "anim_trace"', fixture)
+        for call in ("Graphs::Trace(aRequest)", "Graphs::PollTrace()", "Graphs::StopTrace()"):
+            self.assertIn(call, fixture)
+        trace = (play / "GraphTrace.cpp").read_text()
+        for observer, callback in (("g_eventObserver", "Input"), ("g_actionObserver", "Action")):
+            with self.subTest(observer=observer):
+                self.assertIn(f"{observer}.store(&{callback})", trace)
+                self.assertIn(f"{observer}.store(nullptr)", trace)
+        self.assertIn("animationGraphEvents.RegisterSink(&s_listener)", trace)
+        self.assertIn("animationGraphEvents.UnRegisterSink(&s_listener)", trace)
+        for kind in ("graph", "input", "action"):
+            self.assertIn(f'"kind", "{kind}"', trace)
+        self.assertIn('"taken", aTaken', trace)
+
+
 class LockOrderPassThroughTests(unittest.TestCase):
     def test_every_pass_through_hook_fits_the_list(self):
         # A hook past the list reads as ours: the engine's own lock orders then fail flows.
         root = Path(__file__).resolve().parent.parent
-        header = (root / "Code/engine/BSCore/LockOrderAttribution.h").read_text()
+        header = (root / "Code/hooks/BSCore/LockOrderAttribution.h").read_text()
         limit = int(re.search(r"kMaxPassThrough = (\d+)", header).group(1))
-        calls = sum(path.read_text(errors="ignore").count("LockOrder::IgnoreFrames(") for layer in ("engine", "plugin", "harness") for path in (root / "Code" / layer).rglob("*.cpp"))
+        calls = sum(path.read_text(errors="ignore").count("LockOrder::IgnoreFrames(") for layer in ("hooks", "engine", "plugin", "harness") for path in (root / "Code" / layer).rglob("*.cpp"))
         self.assertGreater(calls, 0)
         self.assertLessEqual(calls, limit)
 
@@ -3449,34 +4103,98 @@ class RidersBadClips(unittest.TestCase):
                           "detail": {"idle": {"loaded": True}}}]
 
     def test_a_second_with_no_clip_then_recovery_is_a_problem(self):
-        from coop_harness.actions.mounts import bad_clip_spans
+        from coop_harness.checks.riders import bad_clip_spans
         problems = bad_clip_spans("client", self.samples(1.2))
         self.assertEqual(len(problems), 1)
         self.assertIn("no clip playing for 1.2", problems[0])
 
     def test_a_blink_shorter_than_the_limit_passes(self):
-        from coop_harness.actions.mounts import bad_clip_spans
+        from coop_harness.checks.riders import bad_clip_spans
         self.assertEqual(bad_clip_spans("client", self.samples(0.05)), [])
 
 
 class SourceTags(unittest.TestCase):
     def test_a_file_takes_its_listing_else_its_pattern_else_its_deepest_folder(self):
-        self.assertEqual(tags_for("Code/sync/core/ItemIds.h"), {"objects", "inventory"})  # listed, any extension
-        self.assertEqual(tags_for("Code/sync/core/ItemIds.cpp"), {"objects", "inventory"})
+        # SaveTransfer has its own tags even though it also matches *Save* inside join.
+        for suffix in ("h", "cpp"):
+            self.assertEqual(tags_for(f"Code/sync/join/SaveTransfer.{suffix}"),
+                             {"join", "load", "network", "save", "steam"})
+        self.assertEqual(tags_for("Code/sync/join/rules/SaveRequests.cpp"), {"join", "load", "save"})
         self.assertEqual(tags_for("Code/sync/combat/Brand_New.cpp"), {"combat"})
+        self.assertIn("core", tags_for("Code/sync/game/Actors.cpp"))
         self.assertEqual(tags_for("Code/plugin/Ui/Deep/Er/New.cpp"), {"session", "ui"})
         self.assertEqual(tags_for("Code/plugin/Diagnostics/New.cpp"), set())  # no duo flow
+        self.assertEqual(tags_for("Code/adapters/.clang-tidy"), set())
+        self.assertEqual(tags_for("Code/tests/unit/combat/fight_tests.cpp"), set())
         self.assertEqual(tags_for("scripts/anything.py"), {"core"})
         self.assertIsNone(tags_for("Elsewhere/New.cpp"))
+
+    def test_listings_still_match_sources_after_a_move(self):
+        from fnmatch import fnmatchcase
+        paths = [p.relative_to(ROOT) for p in (ROOT / "Code").rglob("*") if p.is_file()]
+        paths.extend(p.relative_to(ROOT) for p in ROOT.glob("*.lua"))
+        files = {p.as_posix() for p in paths}
+        stems = {p.with_suffix("").as_posix() for p in paths}
+        self.assertFalse(FILE_TAGS.keys() - files - stems)
+        for folder in FOLDER_TAGS:
+            self.assertTrue((ROOT / folder).is_dir(), folder)
+        for pattern, _ in PATTERN_TAGS:
+            self.assertTrue(any(fnmatchcase(path, pattern) for path in files), pattern)
 
     def test_a_features_files_select_its_flows(self):
         session = Session()
         self.addCleanup(session.close)
-        for path, flow in (("Code/sync/tools/DevCommands.cpp", "killmove-odds-every-swing"),
-                           ("Code/sync/travel/ArrivalStack.h", "party-stacks-on-arrival")):
+        session.validate_source_tags()
+        for path, flow in (
+            ("Code/sync/tools/rules/Developer.cpp", "native-tools"),
+            ("Code/sync/travel/rules/Travel.h", "party-stacks-on-arrival"),
+            ("Code/sync/holders/rules/Barter.cpp", "native-barter"),
+            ("Code/sync/head_tracking/rules/Looks.cpp", "npc-looks-at-guest-talker"),
+            ("Code/sync/party/rules/Rewards.cpp", "quest-gold-turn-in-guest"),
+            ("Code/sync/game/Actors.cpp", "copy-poses-every-frame-guest"),
+            ("Code/sync/game/Arrival.cpp", "quest-gold-turn-in-guest"),
+            ("Code/sync/game/Justice.cpp", "guest-guard-arrest-fine"),
+            ("Code/sync/game/Riding.cpp", "native-mounts"),
+            ("Code/sync/game/Transfers.cpp", "alias-item-guest-drops"),
+            ("Code/sync/game/Transfers.cpp", "native-physics"),
+            ("Code/sync/game/Transfers.cpp", "dialogue-picker-gets-speech-experience"),
+            ("Code/sync/game/Transfers.cpp", "native-barter"),
+            ("Code/adapters/Actors/Outfit.cpp", "player-equipment-guest"),
+            ("Code/adapters/Mounts/Bindings.cpp", "native-mounts"),
+            ("Code/hooks/Intercepts/FormIds.cpp", "party-save"),
+            ("Code/hooks/Intercepts/Pairs.cpp", "kill-moves-cross"),
+            ("Code/hooks/Intercepts/Stealth.h", "guest-eye-is-hosts"),
+            ("Code/encoding/Messages/SorceryMessages.h", "guest-summons-familiar"),
+            ("Code/encoding/Values/GraphPlayback.h", "copy-poses-every-frame-guest"),
+            ("Code/plugin/Play/Storage.cpp", "guest_keeps_own_state_on_reload"),
+            ("Code/harness/TestHarness/Play/MenuProbe.cpp", "guest-journal-keeps-world-running"),
+        ):
             with self.subTest(path):
-                self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags_for(path)))))
-        self.assertEqual(tags_for("Code/sync/combat/hit_rules_tests.cpp"), set())  # the gate runs unit tests
+                self.assertTrue((ROOT / path).is_file())
+                # As in command_affected, core recommends a full run and selects no individual scenario.
+                tags = tags_for(path) - {"core"}
+                self.assertTrue(tags, "an empty filter would list every scenario")
+                plan = session.scenario_plan([], ",".join(sorted(tags)))
+                self.assertIn(flow, set(plan.selected) | {f.name for f in plan.separate})
+
+    def test_affected_runs_only_targeted_flows_once_and_respects_fixture_and_account_limits(self):
+        session = Session()
+        self.addCleanup(session.close)
+        args = argparse.Namespace(check=False, run=True, dry_run=True, files=[
+            "Code/sync/game/Game.cpp", "Code/tests/games/anything.cpp", "docs/notes.md",
+            "Code/sync/mounts/Mounts.cpp", "Code/hooks/Intercepts/Mounts.h", "Code/adapters/Steam/Steam.cpp",
+        ])
+        output = io.StringIO()
+        with patch("coop_harness.runner.CLIENT_USER", ""), contextlib.redirect_stdout(output):
+            session.command_affected(args)
+        listed, dry_run = output.getvalue().split("Would run scenario --tag ")
+        self.assertIn("core changed:", listed)
+        self.assertNotIn("Code/tests/", listed)
+        self.assertNotIn("docs/", listed)
+        self.assertEqual(dry_run.splitlines()[0], "join,mounts,movement,steam")
+        self.assertEqual(dry_run.splitlines().count("  two-players-race-for-horse"), 1)
+        for excluded in ("native-mounts", "guest-horse-in-trap", "guest-joins-by-invite", "journey-first-session"):
+            self.assertNotIn(excluded, dry_run)
 
 
 class LocalPaths(unittest.TestCase):
@@ -3509,10 +4227,6 @@ class LocalPaths(unittest.TestCase):
             self.assertEqual(self.value(home, "COOP_DUO_USER", COOP_DUO_USER=""), "")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class VoiceWatching(unittest.TestCase):
     """coop_harness/voice_watch.py and the voice verbs: one watch's samples, layered lines, cleanup."""
 
@@ -3536,6 +4250,8 @@ class VoiceWatching(unittest.TestCase):
         session = Session.__new__(Session)
         session.voice = lambda instance, form: {"sound": form, "seconds": 1.0}
         session.resolve = lambda name, game: {"a": 11, "b": 22}[name]
+        session.freeze_world = Mock()
+        self.addCleanup(session.voice_unwatch)
         session.voice_mark("a")
         first = session.VOICE_WATCH
         session.voice_mark("b")
@@ -3543,16 +4259,22 @@ class VoiceWatching(unittest.TestCase):
         time.sleep(0.15)
         self.assertEqual(session.voice_lines()["sounds"], [22])
         session.voice_mark("a")
-        last = session.VOICE_WATCH
+        manual = session.VOICE_WATCH
         self.assertEqual(session.voice_unwatch()["sounds"], [11])
+        self.assertFalse(manual._thread.is_alive())
+        session.voice_mark("b")
+        last = session.VOICE_WATCH
+        session.unstage()
         self.assertFalse(last._thread.is_alive())
         self.assertIsNone(session.voice_unwatch())
+        session.freeze_world.assert_called_once_with(False)
 
     def test_expecting_needs_a_line_at_the_mark(self):
         session = Session.__new__(Session)
         session.voice = lambda instance, form: {"sound": -1}
         session.resolve = lambda name, game: 1
         session.failure = TestFailure
+        self.addCleanup(session.voice_unwatch)
         session.voice_mark("a", wait=0)
         with self.assertRaises(TestFailure):
             session.expect_no_line_layered()
@@ -3563,45 +4285,37 @@ class TestSpeedAndTiers(unittest.TestCase):
         self.session = Session()
         self.addCleanup(self.session.close)
 
-    def test_tiers_and_deleted_flows(self):
-        reg = self.session.registry
-        for gone in (
-            "green-flash-ivarstead-host", "green-flash-ivarstead-guest",
-            "green-flash-ivarstead-handoff", "green-flash-ivarstead-wine",
-            "steady-state", "remove-host-npc", "host-wait-reaches-guest",
-            "npc-counter-matches", "knockdown-lies-as-host", "guest-ivarstead-fine-mouse",
-        ):
-            self.assertNotIn(gone, reg)
+    def test_gate_includes_all_approved_launches_and_heavy_flows_stay_opt_in(self):
+        from coop_harness.suite import select
+        with (ROOT / "scripts/duo_scenarios.tsv").open() as ledger:
+            rows = csv.DictReader(ledger, delimiter="\t", quoting=csv.QUOTE_NONE)
+            approved = {row["destination"] for row in rows if row["gate_after"]}
+        gate = self.session.scenario_plan([], "gate")
+        self.assertEqual({flow.name for flow in select(self.session.registry, (), "gate")}, approved)
+        self.assertEqual(set(gate.selected) | {flow.name for flow in gate.separate}, approved)
         default_names = set(self.session.scenario_names([], None))
         heavy_names = set(self.session.scenario_names([], "heavy"))
-        gate_names = set(self.session.scenario_names([], "gate"))
-        self.assertEqual(len(heavy_names), 18)
-        self.assertEqual(len(gate_names), 42)
         self.assertFalse(default_names & heavy_names)
-        self.assertTrue(gate_names <= default_names)
+        self.assertTrue(set(gate.selected) <= default_names)
         self.assertIn("save-load-gate", heavy_names)
-        self.assertNotIn("save-load-gate", gate_names)
-        self.assertIn("dialogue-guest-barter-return-accepts-choice", gate_names)
+        self.assertNotIn("save-load-gate", approved)
+        self.assertIn("dialogue-guest-barter-return-accepts-choice", gate.selected)
         self.assertEqual(self.session.scenario_names(["kill-moves-every"], None), ["kill-moves-every"])
 
     def test_journey_tier_registration_and_selection(self):
-        from coop_harness.registrations import JOURNEY_FLOWS
-        reg = self.session.registry
+        expected = {"journey-first-session", "journey-town-visit", "journey-dungeon-trip"}
         journey_names = set(self.session.scenario_names([], "journey"))
         default_names = set(self.session.scenario_names([], None))
         gate_names = set(self.session.scenario_names([], "gate"))
         heavy_names = set(self.session.scenario_names([], "heavy"))
-        self.assertLessEqual(len(JOURNEY_FLOWS), 3)
-        self.assertEqual(journey_names, set(JOURNEY_FLOWS))
+        self.assertEqual(journey_names, expected)
         self.assertTrue(journey_names <= default_names)
         self.assertFalse(journey_names & heavy_names)
         self.assertFalse(journey_names & gate_names)
         self.assertEqual(set(self.session.scenario_names([], "gate,journey")), gate_names | journey_names)
-        for name in JOURNEY_FLOWS:
-            self.assertEqual(reg[name].fixture, "baseline")
-            self.assertIn("journey", reg[name].tags)
-        session_names = set(self.session.scenario_names([], "session"))
-        self.assertNotIn("journey-first-session", session_names)
+        for name in expected:
+            self.assertEqual(self.session.registry[name].fixture, "baseline")
+        self.assertNotIn("journey-first-session", self.session.scenario_names([], "session"))
 
     def test_flow_history_recording_and_admission_streak(self):
         from coop_harness.runner import FlowResult, read_history, summarize_history
@@ -3609,23 +4323,34 @@ class TestSpeedAndTiers(unittest.TestCase):
             path = Path(directory) / "flow-history.jsonl"
             self.session.history_path = lambda: path
             self.session.fold_local_history = lambda: None  # this checkout's own runs stay out of the count
+            self.session.registry.add("demo-flow", [], Mock(), doc="test")
+
+            def record(success, shuffled, commit):
+                failures = [] if success else [("action", TestFailure("boom"))]
+                result = FlowResult("demo-flow", 4.25, failures, True, {}, commit=commit, harness_commit=commit,
+                                    launch_dirty=False, harness_dirty=False)
+                self.session.record_flow_history(result, shuffled=shuffled, seed=123)
+
             for ok, shuf in ((True, False), (True, True), (False, True), *([(True, True)] * 5)):
-                res = FlowResult("demo-flow", 4.25, [] if ok else [("action", TestFailure("boom"))], True, {})
-                self.session.record_flow_history(res, shuffled=shuf, seed=123, commit="abc1234")
+                record(ok, shuf, "abc1234")
             records = read_history(path)
             self.assertEqual(len(records), 8)
             stats = summarize_history(records, gate_streak=5)["demo-flow"]
             self.assertEqual((stats["runs"], stats["passes"]), (8, 7))
             self.assertEqual(stats["shuffled_streak"], 5)
             self.assertTrue(stats["gate_ready"])
-            # The streak is one revision's: a new commit, or a failure that was not shuffled, starts it over.
-            res = FlowResult("demo-flow", 4.25, [], True, {})
-            self.session.record_flow_history(res, shuffled=True, seed=1, commit="def5678")
+            record(True, True, "def5678")
             stats = summarize_history(read_history(path), gate_streak=5)["demo-flow"]
             self.assertEqual((stats["shuffled_streak"], stats["gate_ready"]), (1, False))
-            res = FlowResult("demo-flow", 4.25, [("action", TestFailure("boom"))], True, {})
-            self.session.record_flow_history(res, shuffled=False, seed=None, commit="def5678")
+            record(False, False, "def5678")
             self.assertEqual(summarize_history(read_history(path), gate_streak=5)["demo-flow"]["shuffled_streak"], 0)
+
+    def test_history_without_clean_revision_evidence_never_qualifies(self):
+        from coop_harness.runner import summarize_history
+        for missing in ("commit", "gate_eligible"):
+            row = dict(name="old", passed=True, shuffled=True, commit="abc", gate_eligible=True)
+            row.pop(missing)
+            self.assertFalse(summarize_history([row] * 5)["old"]["gate_ready"])
 
     def test_flow_history_is_the_main_checkouts_and_interleaved_commits_keep_their_streaks(self):
         from coop_harness.runner import summarize_history
@@ -3643,7 +4368,7 @@ class TestSpeedAndTiers(unittest.TestCase):
                 self.session.fold_local_history()
                 self.assertEqual([r["name"] for r in read_history(shared / "flow-history.jsonl")], ["f"])
         # Two worktrees' shuffled passes at two commits, interleaved: each commit's streak counts its own.
-        records = [{"name": "f", "passed": True, "shuffled": True, "commit": c} for c in ("a", "b") * 3]
+        records = [{"name": "f", "passed": True, "shuffled": True, "commit": c, "gate_eligible": True} for c in ("a", "b") * 3]
         self.assertEqual(summarize_history(records)["f"]["shuffled_streak"], 3)
 
     def test_reset_clears_a_shout_the_baseline_has_none_of(self):
@@ -3756,7 +4481,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
         self.addCleanup(self.session.close)
 
     def test_strafe_stutters_skips_uneven_frames_and_catches_real_stutters(self):
-        from coop_harness.scenarios.movement import strafe_stutters
+        from coop_harness.checks.movement import strafe_stutters
         dt = 1.0 / 60.0
         owner = [(i * dt, i * dt * 400.0) for i in range(90)]
         owner_lengths = {t: dt for t, _ in owner}
@@ -3780,7 +4505,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
                                          copy_lengths={t: 0.04 for t, _ in slow}), ([], 0))
 
     def test_crime_spawn_npc_and_guest_theft_witness_bearing(self):
-        from coop_harness.scenarios import crime
+        from coop_harness.actions import theft as crime
         ctx = Mock()
         ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {"100": {}}}]
         ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
@@ -3794,14 +4519,8 @@ class TestAuditScenarioFixes(unittest.TestCase):
         crime.spawn_npc(ctx, 0x13479, spawned, at=None)
         self.assertEqual(ctx.console_on.call_args_list[0].args, ("", "player.placeatme 13479 1"))
 
-        # Check guest_theft's guest placement bearing (45 deg, not 20 deg) via an early sentinel after placement.
+        # Check the guest's placement bearing (45 deg, not 20 deg) via an early sentinel after placement.
         t_ctx = Mock()
-        t_ctx.player_cell.return_value = 0x123
-        t_ctx.player_command.side_effect = lambda game, req: (
-            {"references": [{"id": 0xC2CE8, "owner": 0}]} if req["cmd"] == "world_state"
-            else {"bounty": []} if req["cmd"] == "crime"
-            else {"level": 0}
-        )
         # The host east of Orgnar: north was blocked.
         t_ctx.local_player.return_value = {"local_actors": {"999": {"session_id": 1}}, "position": [100, 0, 0]}
         t_ctx.host_npc_state.return_value = {"session_id": 1, "position": [0, 0, 0]}
@@ -3809,7 +4528,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
         t_ctx.wait_for.side_effect = TestFailure("stop_after_placement")
         with patch.object(crime, "spawn_npc", return_value=0x999):
             with self.assertRaises(TestFailure):
-                crime.guest_theft(t_ctx)
+                crime.isolate_guest(t_ctx, [])
         client_places = [c for c in t_ctx.place_before.call_args_list if c.args[0] == "client"]
         # The guest 45 deg on from the host's side, not from a fixed north: a north fallback near the host bumps it.
         self.assertEqual(client_places[0].kwargs.get("bearing"), 135)
@@ -3836,33 +4555,35 @@ class TestAuditScenarioFixes(unittest.TestCase):
         self.assertEqual(placed()[1:], [("", "AB.setpos x -100"), ("", "AB.setpos y 0")])
 
     def test_crime_guard_arrest_stocks_the_chest_it_steals_from(self):
-        from coop_harness.scenarios import crime
-        ctx = Mock()
+        from unittest.mock import call
+        from coop_harness.actions import theft as crime
+        from coop_harness.scenarios.items import guest_guard_arrest_fine
+        ctx = Mock(cleanup_errors=[])
+        ctx.player_cell.return_value = 0x123
         ctx.container_items.return_value = {}
         ctx.item_count.return_value = 0
         ctx.player_golds.return_value = {"": 100, "client": 100}
         ctx.player_command.side_effect = lambda game, req: (
-            {"references": [{"id": crime.SMALL_CHEST, "owner": 0}]} if req["cmd"] == "world_state"
-            else {"level": 0} if req["cmd"] == "skill" else {"owner": 0x267EE})
-        ctx.crime_command.return_value = {"warnings": 0}
+            {"references": [{"id": crime.SMALL_CHEST, "owner": 0}]} if req["cmd"] == "world_state" else {"level": 0})
+        ctx.crime_command.return_value = {"warnings": 0, "sentence": 0, "bounty": []}
         ctx.local_player.return_value = {"position": [0, 0, 0], "local_actors": {}}
         ctx.host_npc_state.return_value = {"session_id": 1, "position": [0, 100, 0]}
-        ctx.menu_var.return_value = None
         def wait_for(what, fn, *_args, **_kw):
-            if what == "the offender's container menu is ready":
+            if what == "the guest's container menu lists the chest":
                 raise TestFailure("stop before the theft")
             return True
         ctx.wait_for.side_effect = wait_for
-        with patch.object(crime, "spawn_npc", return_value=0x999), \
-             patch.object(crime, "crime", return_value={"bounty": [], "level": 1, "sentence": 0}):
-            with self.assertRaises(TestFailure):
-                crime.guard_arrest(ctx, outcome="fine")
-        commands = [c.args for c in ctx.console_on.call_args_list]
-        stocked = ("", f"{crime.SMALL_CHEST:X}.additem {crime.SWEETROLL:X} 3")
+        with patch.object(crime, "spawn_npc", return_value=0x999):
+            with self.assertRaisesRegex(TestFailure, "stop before the theft"):
+                guest_guard_arrest_fine.run(ctx)
         # An emptied chest's take-all steals nothing (2026-12-05): the flow stocks it before the guest opens it.
-        self.assertIn(stocked, commands)
-        opened = [c.args for c in ctx.activate_on.call_args_list]
-        self.assertEqual(opened, [("client", crime.SMALL_CHEST)])
+        stocked = call.console_on("", f"{crime.SMALL_CHEST:X}.additem {crime.SWEETROLL:X} 3")
+        opened = call.activate_ref("client", crime.SMALL_CHEST, "chest")
+        self.assertIn(stocked, ctx.mock_calls)
+        self.assertEqual(ctx.mock_calls.count(opened), 1)
+        self.assertLess(ctx.mock_calls.index(stocked), ctx.mock_calls.index(opened))
+        ctx.tap_key.assert_not_called()
+        self.assertEqual(ctx.cleanup_errors, [])
 
     def test_hold_respawn_hides_host_only_when_guest_stands(self):
         ctx = Mock()
@@ -3892,7 +4613,9 @@ class TestAuditScenarioFixes(unittest.TestCase):
 
     def test_guest_cannot_load_checks_empty_load_list_and_closes_journal_on_error(self):
         from coop_harness.actions.join import JoinActions
-        from coop_harness.scenarios import join as join_scenarios
+        from coop_harness.actions.save_refusals import new_guest_visit
+        from coop_harness.common import ENTER_KEY, ESCAPE_KEY, LOAD_REFUSAL
+        from coop_harness.scenarios.session.guest_cannot_save import loads_are_refused
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             checkpoint = tmp / "host.ess"
@@ -3901,31 +4624,64 @@ class TestAuditScenarioFixes(unittest.TestCase):
             quick_target = tmp / "guest_quick.ess"
 
             def make_ctx(rows, saves=0):
-                checkpoint.write_bytes(b"ess")
-                checkpoint.with_suffix(".skse").write_bytes(b"skse")
+                checkpoint.write_bytes(b"TESV_SAVEGAME")
+                checkpoint.with_suffix(".skse").write_bytes(b"SKSE")
                 quick.write_bytes(b"qess")
                 quick.with_suffix(".skse").write_bytes(b"qskse")
-                ctx = Mock()
-                ctx.save_game.return_value = checkpoint
+                ctx = Mock(cleanup_errors=[])
+                ctx.journal_new_save.return_value = checkpoint
                 ctx.make_host_quicksave.return_value = quick
                 ctx.save_file.side_effect = lambda _inst, name: target if "GuestLoadRefused_" in name else quick_target
-                ctx.system_chat.side_effect = ["", "only the host can load", "only the host can loadonly the host can load"]
-                ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: True if callable(fn) and fn() else True
+                page = {"open": False, "system": [LOAD_REFUSAL]}
+
+                def key(_instance, code):
+                    if code == ENTER_KEY:
+                        page["open"] = True
+                    elif code == ESCAPE_KEY:
+                        page["open"] = False
+
+                def refuse(*_args):
+                    page["system"].append(LOAD_REFUSAL)
+
+                def wait_for(what, fn, timeout, *, explain=None):
+                    result = fn()
+                    self.assertTrue(result, what)
+                    return result
+
+                ctx.guest.read_status.return_value = heartbeat()
+                ctx.system_chat.return_value = []
+                ctx.session_ui.side_effect = lambda _instance: copy.deepcopy(page)
+                ctx.tap_key.side_effect = key
+                ctx.console_on.side_effect = refuse
+                ctx.press_key.side_effect = refuse
+                ctx.wait_for.side_effect = wait_for
                 ctx.journal_character_rows.return_value = {"rows": rows, "saves": saves}
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
                 ctx.game_state.return_value = {"online": True}
-                ctx.failure.side_effect = TestFailure
+                ctx.failure = TestFailure
                 return ctx
 
-            with patch.object(join_scenarios, "LOAD_REFUSAL", "only the host can load"):
-                join_scenarios.scenario_guest_cannot_load(make_ctx([]))
-                self.assertFalse(target.exists())
-                self.assertFalse(quick_target.exists())
-                with self.assertRaises(TestFailure):
-                    join_scenarios.scenario_guest_cannot_load(make_ctx(["0BADF00D"]))
-                with self.assertRaises(TestFailure):
-                    join_scenarios.scenario_guest_cannot_load(make_ctx([], saves=2))
+            for rows, saves in (([], 0), (["0BADF00D"], 0), ([], 2)):
+                with self.subTest(rows=rows, saves=saves):
+                    ctx = make_ctx(rows, saves)
+                    if rows or saves:
+                        with self.assertRaisesRegex(TestFailure, "Journal Load still lists"):
+                            with new_guest_visit(ctx) as guest:
+                                loads_are_refused(guest)
+                    else:
+                        with new_guest_visit(ctx) as guest:
+                            loads_are_refused(guest)
+                        self.assertEqual(ctx.takes_input.call_count, 4)
+                    self.assertFalse(ctx.cleanup_errors)
+                    self.assertEqual(ctx.tap_key.call_count, 6)
+                    self.assertFalse(ctx.session_ui("client")["open"])
+                    ctx.journal_character_rows.assert_called_once_with("client")
+                    for path in (checkpoint, target, quick_target):
+                        self.assertFalse(path.exists())
+                        self.assertFalse(path.with_suffix(".skse").exists())
+                    self.assertEqual(quick.read_bytes(), b"qess")
+                    self.assertEqual(quick.with_suffix(".skse").read_bytes(), b"qskse")
 
         # journal_character_rows closes the Journal whether its list or the way to it fails.
         for opening in ({"return_value": lambda _f: 0}, {"side_effect": TestFailure("no system tab")}):
@@ -3942,21 +4698,29 @@ class TestAuditScenarioFixes(unittest.TestCase):
     def test_finishes_join_waits_for_fader_menu_to_clear(self):
         from coop_harness.actions.join import JoinActions
         ctx = Mock()
-        ctx.join_status.return_value = {"state": "joined", "joining": False}
-        ctx.game_state.return_value = {"online": True}
-        ctx.both_see_each_other.return_value = True
+        ctx.host.read_status.return_value = dict(heartbeat("hosting", transfer=False), player_id=1)
+        ctx.guest.read_status.side_effect = [dict(heartbeat(), menus=["HUD Menu", "Fader Menu"]), heartbeat()]
+        ctx.player_record.return_value = {"key": KEPT["key"]}
+        ctx.both_see_each_other.return_value = {"host": {21: [1, 2, 3]}, "client": {22: [4, 5, 6]}}
         ctx.world_sync_problems.return_value = []
+        ctx.menus.side_effect = [{"HUD Menu", "Fader Menu"}, {"HUD Menu"}]
         waits = []
-        menus = iter([{"Fader Menu"}, set()])
-        ctx.menus.side_effect = lambda _inst: next(menus, set())
 
-        def fake_wait(what, fn, _timeout):
-            waits.append((what, fn()))
+        def fake_wait(what, fn, timeout, *, explain=None):
+            observations = [fn()]
+            if not observations[-1]:
+                observations.append(fn())
+            self.assertTrue(observations[-1], what)
+            waits.append((what, observations))
+            return observations[-1]
+
         ctx.wait_for.side_effect = fake_wait
-        JoinActions.finishes_join(ctx, "joins")
+        JoinActions.finishes_join(ctx, "joins", attempt=("current", 2468))
+        self.assertEqual(waits[0][1], [False, True])
+        ctx.player_record.assert_called_once_with("client")
         self.assertIn("fade is over", waits[-1][0])
-        self.assertFalse(waits[-1][1])  # first check sees Fader Menu open
-        self.assertEqual(ctx.menus("client"), set())  # next poll clears it
+        self.assertEqual(waits[-1][1], [False, True])
+        ctx.apply_pack_world_memcap.assert_called_once_with(_game=ctx.guest)
 
 
 class PackDuoTests(unittest.TestCase):
@@ -4196,15 +4960,24 @@ class PackDuoTests(unittest.TestCase):
             self.assertEqual(writes[0], ("memory.high", str(6 * (1 << 30))))
             self.assertEqual(writes[1], ("memory.high", str(2560 * (1 << 20))))
 
-            # finishes_join lowers guest memory.high.
-            guest_writes = []
-            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)), \
-                 patch.object(session, "wait_for", return_value=True), \
-                 patch.object(session, "join_status", return_value={"joining": False}), \
-                 patch.object(session, "game_state", return_value={"online": True}), \
+            # finishes_join lowers guest memory.high only after the admitted player is ready.
+            def ready(what, predicate, timeout, *, explain=None):
+                cap.assert_not_called()
+                result = predicate()
+                self.assertTrue(result, what)
+                return result
+
+            with patch.object(session, "apply_pack_world_memcap") as cap, \
+                 patch.object(session, "wait_for", side_effect=ready), \
+                 patch.object(game, "read_status", return_value=dict(heartbeat("hosting", transfer=False), player_id=1)), \
+                 patch.object(guest, "read_status", return_value=heartbeat()), \
+                 patch.object(session, "player_record", return_value={"key": KEPT["key"]}) as record, \
+                 patch.object(session, "both_see_each_other", return_value={"host": {21: [1, 2, 3]}, "client": {22: [4, 5, 6]}}), \
+                 patch.object(session, "menus", return_value={"HUD Menu"}), \
                  patch.object(session, "world_sync_problems", return_value=[]):
                 session.finishes_join("saved world")
-            self.assertEqual(guest_writes, [guest])
+                record.assert_called_once_with("client")
+                cap.assert_called_once_with(_game=guest)
 
             # start_game wrapper warns on failed cgroup.procs write and still execs Skyrim launcher.
             shim_dir = root / "bin"
@@ -4262,7 +5035,7 @@ class PackDuoTests(unittest.TestCase):
             pack_dir = Path(temp) / "gts"
             pack_dir.mkdir()
             (pack_dir / "pack.json").write_text(json.dumps({"name": "gts"}))
-            fake_session = MagicMock()
+            fake_session = MagicMock(REPRO_RECORDING=None)
             fake_session.games = [argparse.Namespace(name="", read_status=lambda: None), argparse.Namespace(name="client", read_status=lambda: None)]
             fake_session.duo_lock.return_value = None
             with patch.dict("os.environ", {"COOP_PACK": "0", "COOP_PACK_DIR": ""}), \
@@ -4416,71 +5189,6 @@ class PackDuoTests(unittest.TestCase):
         self.assertIn("events", loud)
         self.assertEqual((host_ref["open_state"], guest_ref["open_state"]), (1, 1))
 
-    def test_fus_ro_dah_stages_victim_in_clear_east_hall(self):
-        session = Session()
-        self.addCleanup(session.close)
-        commands = []
-        placements = []
-        frame = {"client": 10, "": 50}
-        state = {"knock": 0, "victim_pos": [700.0, 2048.0, 6978.0]}
-
-        session.actor_value = lambda *args: 1.0
-        session.word_state = lambda *args: (True, True)
-        session.actors_on = lambda game: {"99": {"other_player": True}}
-        session.other_player = lambda actors: 99
-        session.console_on = lambda *args: None
-        session.game_frame = lambda game: frame[game]
-        def player_command(game, req):
-            commands.append((game, req))
-            frame["client"] += 3
-            return {}
-        def local_player(game):
-            return {"character_state": 0, "selected_power": 0x13E07}
-        def actor_snapshot(game, actor):
-            if game == "" and actor == 99:
-                return {"placement": {"position": [700.0, 2048.0, 6978.0]}, "state": {"knock": state["knock"]}}
-            return {"state": {"knock": state["knock"]}}
-        def engine_events(game, since=0):
-            return ([{"kind": "spell_cast", "caster": 0x14, "spell": 0x13F3A}], 1) if since else ([], 1)
-        def press(game, key):
-            if key == "shout":
-                frame[""] += 120
-                state["knock"] = 2
-                state["victim_pos"] = [900.0, 2048.0, 6978.0]
-            elif key == "forward":
-                state["victim_pos"] = [940.0, 2048.0, 6978.0]
-
-        def wait_for(desc, pred, timeout=5):
-            if "gets up" in desc:
-                state["knock"] = 0
-            return pred() or (_ for _ in ()).throw(TestFailure(desc))
-
-        session.player_command = player_command
-        session.local_player = local_player
-        session.graph_bools = lambda game, *names: {"bInJumpState": False}
-        session.actor_snapshot = actor_snapshot
-        session.player_snapshot = lambda game: {"state": {"dead": False, "knock": 0}}
-        session.is_dead = lambda snap: False
-        session.place_before = lambda game, target, gap, bearing=None: placements.append((game, target, gap, bearing))
-        session.my_position = lambda game: list(state["victim_pos"])
-        session.engine_events = engine_events
-        session.press = press
-        session.release = lambda *args: None
-        session.face = lambda *args: None
-        session.wait_for = wait_for
-        session.player_cell = lambda game: 0x32AE7
-
-        session.fus_ro_dah_player("")
-        self.assertEqual(commands[0], ("client", {"cmd": "place", "position": [700.0, 2048.0, 6978.0]}))
-        self.assertEqual(placements, [("", 99, 300, 270)])
-
-        commands.clear()
-        placements.clear()
-        session.player_cell = lambda game: 0x13818
-        session.fus_ro_dah_player("")
-        self.assertEqual([c for c in commands if c[1].get("cmd") == "place"], [])
-        self.assertEqual(placements, [("", 99, 300, None)])
-
     def test_wait_cell_startup_animations_polls_buttons_to_ready(self):
         session = Session()
         self.addCleanup(session.close)
@@ -4536,7 +5244,8 @@ class PackDuoTests(unittest.TestCase):
             session.start_session = Mock(side_effect=StopBeforeSession())
             session.collect_logs = Mock()
             args = argparse.Namespace(save=None, cell="QASmoke", keep_running=True, run_dir=Path("/tmp"))
-            with patch("coop_harness.commands.PACK", pack):
+            with patch("coop_harness.commands.PACK", pack), tempfile.TemporaryDirectory() as folder:
+                session.host.control = session.host.install = Path(folder)
                 with self.assertRaises(StopBeforeSession):
                     session.command_duo(args)
             return session.wait_cell_startup_animations.call_count
@@ -4627,3 +5336,7 @@ class PackDuoTests(unittest.TestCase):
             ("", "FF000600.disable"),
             ("", "FF000600.markfordelete"),
         ])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,7 @@
 #include "Diagnostics/Folders.h"
 #include <ProcAddress.h>
-#include "tools/ReportPaths.h"
+#include "Diagnostics/ReportPaths.h"
+#include "Diagnostics/Retention.h"
 
 #include <BuildVersion.h>
 #include <PluginPaths.h>
@@ -61,7 +62,9 @@ CrashReports::Marks RunMarks() noexcept
     return {Coop() / ("run" + PluginPaths::InstanceSuffix()), static_cast<uint32_t>(GetCurrentProcessId())};
 }
 
-std::string ForPlayer(const std::filesystem::path& acPath) noexcept
+namespace
+{
+std::string DesktopPath(const std::filesystem::path& acPath) noexcept
 {
     // Wine's own export: the host system's path of a Windows one.
     using TUnixName = char*(__cdecl*)(LPCWSTR);
@@ -76,9 +79,28 @@ std::string ForPlayer(const std::filesystem::path& acPath) noexcept
     return acPath.string();
 }
 
+std::string WithNotice(const std::filesystem::path& aPath, std::string_view aNotice)
+{
+    auto text = DesktopPath(aPath);
+    if (!aNotice.empty())
+        text.append("\n").append(aNotice);
+    return text;
+}
+} // namespace
+
+std::string ForPlayer(const std::filesystem::path& acPath) noexcept
+{
+    return WithNotice(acPath, Retention::Notice(acPath / "note.txt"));
+}
+
+std::string ForPlayer(const ExportResult& aResult) noexcept
+{
+    return WithNotice(aResult.zip, aResult.notice);
+}
+
 void CopyToClipboard(const std::string& acText) noexcept
 {
-    const std::wstring cText = std::filesystem::path(acText).wstring();
+    const std::wstring cText = std::filesystem::path(acText.substr(0, acText.find('\n'))).wstring();
     if (!OpenClipboard(nullptr))
         return;
     EmptyClipboard();
@@ -92,26 +114,30 @@ void CopyToClipboard(const std::string& acText) noexcept
     CloseClipboard();
 }
 
-std::filesystem::path ExportNow(std::string_view aPlayer) noexcept
+ExportResult ExportNow(std::string_view aPlayer) noexcept
 {
-    const auto cMark = Coop() / "last_export";
+    const auto cMark = Coop() / ("last_export" + PluginPaths::InstanceSuffix());
     std::error_code error;
     // The first export: the last week.
     std::optional<std::filesystem::file_time_type> since = std::filesystem::file_time_type::clock::now() - std::chrono::days(7);
     if (const auto cTime = std::filesystem::last_write_time(cMark, error); !error)
         since = cTime;
+    const auto started = std::filesystem::file_time_type::clock::now();
     const auto cFiles = ExportFiles(Sources(), since);
     const std::string cId = NewReportId();
-    auto zip = Coop() / std::format("SkyrimCoop-{}-{}.zip", SafeName(aPlayer), cId);
+    const auto zip = Coop() / std::format("SkyrimCoop-{}-{}.zip", SafeName(aPlayer), cId);
     const std::string cInfo = std::format("build: {}\nplayer: {}\nexported: {}\nfiles: {}\n\nplugins.txt:\n{}", BuildCommit(), aPlayer, cId,
                                           cFiles.size(), ReadText(KnownFolder(FOLDERID_LocalAppData) / "Skyrim Special Edition" / "plugins.txt"));
-    if (!WriteExport(zip, cFiles, cInfo))
+    auto result = WriteExport(zip, cFiles, cInfo);
+    if (result.empty())
     {
         spdlog::error("Export: could not write {}", zip.string());
         return {};
     }
-    std::ofstream(cMark, std::ios::trunc) << cId;
+    // Another game can publish a note while the zip is being written.
+    if (Retention::WriteNew(cMark, cId) || Retention::File(cMark))
+        std::filesystem::last_write_time(cMark, started, error);
     spdlog::info("Export: {} files into {}", cFiles.size(), zip.string());
-    return zip;
+    return result;
 }
 } // namespace Diagnostics::Folders

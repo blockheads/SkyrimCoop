@@ -7,6 +7,8 @@ struct bhkCharacterController
     // flags (CommonLibSSE-NG CHARACTER_FLAGS).
     static constexpr uint32_t kHitDamage = 1u << 7;
     static constexpr uint32_t kSupport = 1u << 8;
+    // Player death sets this at 0x1406AB0B7. CharacterStep (78275) then keeps the Z input on land.
+    static constexpr uint32_t kKeepVerticalInput = 1u << 11;
     static constexpr uint32_t kFarAway = 1u << 18;
     static constexpr uint32_t kNotPushable = 1u << 14;
     static constexpr uint32_t kRecordHits = 1u << 21;

@@ -6,7 +6,7 @@ branch journal `docs/re/journal/1.7.104/agent-horse-riding.tsv` records each rea
 ## Getting on
 
 ```
-Actor::InitiateMountPackage (37905)            hooked: MountEvent (an own rider) -> a ride's ClaimRequest, once started
+Actor::InitiateMountPackage (37905)            hooked: MountEvent (an own rider) -> a ride's HoldRequest, once started
   returns false for a refusal and for the at-once attach; true for the package
   mount null -> the rider's ExtraHorse (0x7B, 12033), else FindNearbyFreeHorse (38045)
   Character::CanRide (38706) gates
@@ -145,13 +145,25 @@ the horse's copy on another game
   `SendGraphStream`); its `NotifyDismount` came back in a few ms and giving the horse up dropped the unsent ops,
   `PairEnd` among them. The host's copy replayed the guest's ops up to 57 ms before the `Detach`, then nothing.
 - Built: the rider's game hands the horse back once its next graph update after the `Detach` is recorded
-  (`ClaimService::GiveBack`, `GraphStreams::Updates`), sending its ops first; the give-back carries that update's
-  tick (`ActorGiveBackRequest`, `HostClaims`). The host's game waits until its copy has run every op through that
-  tick (`GraphReplayer::DoneThrough`, `ReplayState::TakesOverMount`, `ClaimService`'s take-over), then takes it. The
+  (`HoldService::TryEnd`, `GraphStreams::Updates`), sending its ops first; the hold's end carries that update's
+  tick (`HoldEndRequest`'s `Left`, `HostHolds`; one message for the whole hold since 2026-12-09). The host's game waits until its copy has run every op through that
+  tick (`GraphReplayer::DoneThrough`, `ReplayState::TakesOverMount`, `HoldService`'s take-over), then takes it. The
   host's `PairEnd` by hand is gone. Since 2026-11-20 this is every claim's give-back (a kill move's partner too):
-  a ride is an action claim on its horse (`ClaimRequest`, `HostCharacters`' ride rule), first rider wins.
+  a ride is an action claim on its horse (`HoldRequest`, `HostCharacters`' ride rule), first rider wins.
 - Measured with it: taken 235 ms after the hand-back, the host's next get-on accepted at the first try (one
   `MountRequest`, against five before).
+- **A retried get-on since 2026-12-09:** each 37905 after the first is told by the rider's game as `MountRequest`
+  (it holds the ride already), which the host passes on to the other games as `NotifyMount` (`HostRides::OnMount`):
+  the copy taken off between tries is seated again. The ride's hold is asked for once. Open: why the copy is taken
+  off at all (`docs/bugs.md`, "A rider's copy is unseated between tries of a get-on").
+- **Since 2026-12-09 there is no hand-back** (`hold-parts.md`): a ride's hold ends like any hold. The rider's game
+  sends `DismountRequest` with where it left the horse, then drops its hold (its unsent graph ops go first); the
+  host's game takes the horse as the hold ends (`HoldService::Move`), and at `NotifyDismount` puts it where its rider
+  left it and sends the `PairEnd` its copy never played (`ActorEndMountPair`, `MountService::OnNotifyDismount`).
+  Both waits above are gone. Covered by the GameTests flows `[hand-back]` and the mounted fast travel; not yet rerun
+  in Skyrim.
+- **A hold is never passed on** (2026-12-09): the first rider holds the horse; a passenger has no hold and gets off
+  with its driver (`MountService::OnNotifyDismount`). The paragraph below is how driving on worked until then.
 - **Not for a passenger who drives on** (measured, `party-shares-a-horse`): taken the same way, after its copy ran the
   old driver's `PairEnd` from the stream (`bIsSynced` off 200 ms later), the new driver's horse did not steer, nor after
   the harness's `take_reins` (slot, 40725, `EvaluatePackage`, `PairEnd`). Taken at once without a `PairEnd` it stayed in
@@ -221,7 +233,7 @@ the refusal, 23-40 ms after the activation (loopback): the player linked, its cl
   1.6 s after the guest's Activate, while its player still walked to the saddle (37905's flag on, 39669 not linked
   yet); the copy linked first, our player's link then replaced it on the horse and its get-on never ended. Built:
   `OnNotifyMount` holds the copy's link (`m_heldRides`, `HoldsRideOn`) while our player (not a passenger) has its own
-  ride on that horse unanswered (`m_riddenMount`), refused and not over (`m_refusedRide`), or is on it, and links it
+  ride on that horse unanswered (its ride's lease, `RiddenMount`), refused and not over (`m_refusedRide`), or is on it, and links it
   once none holds. The fake walks to the saddle too (`ApproachFrames`). Seen on the duo: held unlinked, the copy
   stepped toward its owner's saddle with its capsule colliding and shoved the horse; a held copy now counts as getting
   on (`MountService::RideHeld` into `ReplayState::GettingOnMount`) and collides with nothing, as a linked one does.

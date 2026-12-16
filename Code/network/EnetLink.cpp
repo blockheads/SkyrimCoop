@@ -1,4 +1,5 @@
 #include "Link.h"
+#include "LoopbackPort.h"
 
 #include <NoCopyMove.h>
 
@@ -46,6 +47,30 @@ struct EnetLink final : Link
         // such as the host's own 127.0.0.1 connection.
         m_pHost = enet_host_create(aDualStack ? ENET_ADDRESS_TYPE_ANY : cType, &address, aPeers, kChannels, 0, 0);
         return m_pHost != nullptr;
+    }
+
+    uint16_t ListenLocal(size_t aPeers) noexcept override
+    {
+        const auto address = LoopbackAddress(0);
+        m_pHost = enet_host_create(address.type, &address, aPeers, kChannels, 0, 0);
+        if (!m_pHost)
+            return 0;
+        // A loopback link may pass through Steam's unreliable transport. Leave room for
+        // the kind byte and framing so typical 1200-byte paths carry a whole datagram.
+        m_pHost->mtu = 1150;
+        const auto port = BoundLoopbackPort(m_pHost->socket);
+        if (!port)
+        {
+            enet_host_destroy(m_pHost);
+            m_pHost = nullptr;
+        }
+        return port;
+    }
+
+    bool OpenLocal(size_t aPeers) noexcept override
+    {
+        // ENet uses the same host for either role. ANY would require an IPv6 socket even for 127.0.0.1.
+        return ListenLocal(aPeers) != 0;
     }
 
     bool Open(size_t aPeers) noexcept override
@@ -123,6 +148,13 @@ struct EnetLink final : Link
         if (!cpPeer || cpPeer->state != ENET_PEER_STATE_CONNECTED)
             return std::nullopt;
         return ReadQuality(aConnection, *cpPeer);
+    }
+
+    [[nodiscard]] bool CanSendBackground(ConnectionId_t aConnection) const noexcept override
+    {
+        const auto* peer = PeerOf(aConnection);
+        // Bytes awaiting acknowledgement can coexist with a new chunk. Unsent reliable data goes first.
+        return peer && peer->state == ENET_PEER_STATE_CONNECTED && enet_list_empty(&peer->outgoingSendReliableCommands);
     }
 
     [[nodiscard]] uint16_t PeerPort(ConnectionId_t aConnection) const noexcept override { return PeerOf(aConnection)->address.port; }

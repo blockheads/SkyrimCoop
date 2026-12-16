@@ -6,7 +6,10 @@ loads the same files on Linux with fixtures and the stock GLFW/GL3 backend. No S
 | Location | Responsibility |
 |---|---|
 | `Code/ui_models` / `UiModels` | Engine-free models, shared player colors, party activity/fade policy and RmlUi bindings |
-| `UiService` | Game service reads, party order/health, chat history, expiry, keyboard input and commands |
+| `Presentation` | Plugin lifetime, native UI callbacks, publication and intent dispatch to the caller |
+| `UiSnapshot.h` | Plain values for the plugin, input callbacks and UI |
+| `UiService` | Published view, intent queue, document bindings, party order and chat expiry |
+| `UiInput` | Input capture, chat editing, picker keys, mouse buttons and spectator controls |
 | `assets/join.rml`, `join.rcss` | Monochrome connection box, loading bar and refusal/end details |
 | `assets/chat.rml`, `chat.rcss` | Compact transparent chat: AOL-style text and individually colored names |
 | `assets/party.rml`, `party.rcss` | RCT-style health faces next to player names and levels |
@@ -70,11 +73,10 @@ Chat uses a 500dp-wide transparent text area, with no title bar, beveled frame, 
 Send visual or extra hints. Names are bold and individually colored; normal text
 is light and shadowed so it stays readable over the game. `aol-text.rcss` defines chat's typography.
 Chat uses 1.1 line height with no extra line gap and a 4dp entry gap to keep it short.
-Chat keeps the existing behavior: six recent lines while closed, twelve while open, Enter to send,
-Escape to cancel, and the game's keyboard-layout typing/backspace/commands. `OnlineHost:` labels
-system lines as in AOL. Sending remains keyboard-driven.
-The preview contains selected lines; history and expiry remain in UiService. Member and chat-line
-bindings retain their previous names, so existing fixtures and game producers still work.
+Chat shows six recent lines while closed and twelve while open. Enter opens the line or submits it.
+Escape cancels. Typing follows the keyboard layout and Backspace removes a UTF-8 character.
+`OnlineHost:` labels system lines. The plugin supplies history and handles submitted lines, including
+commands. The UI displays only the supplied lines, with their original receipt times.
 
 ## Player colors and party visibility
 
@@ -87,22 +89,21 @@ a color. Levels remain gold, and unavailable characters remain dimmed.
 The party panel shows for eight seconds after someone joins/leaves, dies/revives, becomes available,
 or their health changes, then fades out over 400ms. A 0.1%-of-max-health threshold accumulates changes
 against the previous significant sample to ignore float jitter; death/revival always trigger, even
-below that threshold. Steady low health, level updates and row reordering do not keep the panel awake.
-Who joins, leaves or goes down is a chat line, not a panel notice (below). Disconnect clears activity.
+below that threshold. Steady low health and row reordering leave the timer unchanged.
+A level change updates the label immediately. On a faded panel the new level appears at the next wake.
+Chat announces arrivals, departures and deaths. Disconnect clears activity.
 
-`UiInput::IsHudVisible` reads the existing engine menu-system flag, HUD menu and blocking menus, then
-the native HUD's root/health-clip visibility. `HUDMenu.ShowElements` controls the health clip's
-`_visible` from HUD modes; its normal full-health fade happens inside the clip. This follows native
-menu/cinematic/hidden-HUD suppression while another player's health can still wake the party panel.
+The plugin supplies `hudVisible` from `Ui::HudVisibility::AllowsParty()` in `Code/ui_models/HudVisibility.h`.
+The observations include the menu-system flag, HUD and blocking menus, and the HUD root and clip visibility.
+`HUDMenu.ShowElements` controls the health clip's `_visible` from HUD modes. Its full-health fade happens
+inside that clip. This lets another player's health wake the party panel when the local player is healthy.
 See the [HUD mode implementation](https://github.com/Mardoxx/skyrimui/blob/master/src/hudmenu/HUDMenu.as).
 A replacement HUD missing those clips falls back to engine/menu visibility. Activity while the HUD
 is hidden is shown when it returns; merely opening a menu does not wake an inactive panel.
 
-`PartyModel.Visible` and `Opacity` bind as `visible` and `opacity`. Game harness
-state keeps the full `party_panel` data while hidden and reports `party_panel_visible` and
-`party_panel_opacity` separately. Party/chat rows expose `color` for live checks. The native timing
-policy and bindings are tested in the workbench; suppression through Skyrim's actual HUD still needs
-in-game validation after integration.
+`PartyModel.Visible` and `Opacity` bind as `visible` and `opacity`. Party and chat rows expose `color`.
+The workbench checks timing and bindings. Suppression through Skyrim's HUD still needs in-game
+validation after integration.
 
 ## Health faces
 
@@ -132,20 +133,21 @@ in the living faces' 54 by 50dp space, with the name column kept aligned. Its ex
 
 `Ui::JoinModel` binds the `join` model. Keep model objects in stable storage while bound documents
 use them. Bind once per context; dirty changed fields using `Handle`, or `Handle.DirtyAllVariables()`.
-Document reload does not recreate or rebind the models. The library has no engine, World, service or
-D3D includes.
+Document reload keeps the bound models alive. The library depends only on RmlUi and the standard library.
 
 | Field / binding | Meaning |
 |---|---|
 | `Visible` / `visible` | Show the connection box; default false |
-| `State` / `state` | idle, connecting, checking, receiving_world, creating_character, loading, joined, hosting, refused, ended |
+| `State` / `state` | idle, connecting, checking, receiving_world, choosing_character, creating_character, loading, reconnecting, joined, hosting, refused, ended |
 | `Step` / `step` | Current stage 0..6; retained as state data, no numbered stage list is drawn |
 | `Completed` / `completed` | Count of completed stages 0..6; retained for the session producer |
 | `Progress` / `progress` | Measured transfer fraction 0..1; -1 uses an activity bar, with no invented percentage |
 | `Address` / `address` | Retained for source compatibility; no manual address input is drawn |
 | `Reason` / `reason` | Stable refusal/end code supplied by the session and included in copied details |
-| `Message` / `message` | Current status sentence; refusal wording comes from the existing JoinRefusal producer |
+| `Message` / `message` | Final status or refusal sentence supplied by the plugin |
 | `Details` / `details` | Ordered plain-text error/difference lines |
+| `Characters` / `characters` | Numbered rows in the order supplied by the plugin |
+| `Selected` / `selected` | Local highlight shared by keyboard and pointer |
 | `Handle` | RmlUi dirty notifications |
 
 The join preview handles the Copy and Back example actions. Copy includes the stable reason,
@@ -165,51 +167,52 @@ platform hinting can differ slightly. Workbench MSAA is off; Skyrim owns its ren
 preview has a flat background; Skyrim supplies its actual world/menu background. Screenshot time
 is frozen; normal interactive and game clocks run normally. Fonts and image files reload as assets.
 
-The game loads the party, chat and join documents.
+## Plugin interface
 
-## In the game
+Build `Ui/*.cpp` into `SkyrimCoopObjects` and add its `UiModels` dependency. The plugin already
+includes the intercepts, native adapters, RmlUi and D3D11 dependencies. Use the deployed documents in
+`Data/SKSE/Plugins/SkyrimCoop/ui` or set `SKYRIMCOOP_UI_DIR`.
 
-- **Threads:** drawing reads no game state. `UiService`'s update (the main thread) fills a `Snapshot` (party, join,
-  death, the last chat lines); `Render` copies it under one mutex and is the only code touching the RmlUi context and
-  `UiInput`. It runs on the loading screen's thread during a load, which also polls input
-  ([main-loop-and-papyrus-vm.md](../../../docs/re/systems/main-loop-and-papyrus-vm.md)). A sent chat line and Back
-  reach the main thread through `World::Queue`.
-- **The join panel** follows `JoinService::GetStatus()` (`UiService::UpdateJoin`): shown while a join is on
-  its way (connecting, checking, receiving the world with its fraction, loading), while a guest that lost
-  its host reconnects, on a refusal and when a session ended (lost after its tries, or kicked); hidden
-  when joined or idle. A refusal brings its sentence and details (`JoinRefusal`); the steps on the way are
-  worded by the panel. Back hides the refusal until the status changes; Copy puts `JoinModel::CopyText`
-  (shared with the workbench) on the Windows clipboard.
-- **Input:** while the refusal's buttons or the character picker show, `UiInput` takes the left mouse
-  button and Escape from the game (the main menu gets neither), and for the picker the keys 1 to 9; the
-  menus' cursor (`MenuCursor`) moves RmlUi's pointer. Escape is Back, for a refusal or the picker over
-  gameplay, where no cursor is up. A row has one highlight: hovering it with the mouse moves it there, as Up and Down do, and Enter picks it. Up and Down scroll a long list to keep the highlighted row in view.
-- **Draw order:** while Skyrim's Cursor Menu is up, the documents draw just before the cursor's movie, so the
-  cursor stays on top. Otherwise they draw at the end of the frame
-  ([ui-rendering.md](../../../docs/re/systems/ui-rendering.md)).
-- **Chat lines about the session** (`SessionNoticeEvent`, worded by `SessionService`): "Lydia joined the
-  party." for a player arriving (`NotifyPlayerJoined::Arrived`; not for the players a newcomer is told
-  about), "Lydia left the party.", and "Lydia has perished." in red (`ChatLine::Perished`) on every game
-  when a player goes down (`PlayerDeathRequest`; the host's `HostDeath` sends `NotifyPlayerPerished`).
-- **Checks:** GameTests "A player joining, going down and leaving"; HostAuthorityTests (arrived, perished);
-  scenario `join-panel-shows-refusal` (harness `ui_element`, `clipboard`).
+Use `Coop::Presentation` from `Ui/Presentation.h` on the main thread.
 
-## V1 menu and character flow
+1. Call `Initialize()` once after the address database loads and before `Hooks::Initializer::RunAll()`.
+   The callback table stays fixed. A reloaded plugin attaches to the existing swap chain.
+2. Between frames (36564), call `Update(panel, std::move(content))` even in menus. Supply the
+   current `Coop::JoinPanel` from `DescribeJoin`. Advance its revision for each new session, offer or
+   notice, including replacement offers with identical labels. Keep it stable across ordinary updates.
+   `Ui::Content` supplies the other players, recent chat, death banner, leash countdown, connection
+   and spectating flags. Health is a fraction or -1 while absent. Preserve the last twelve chat
+   entries oldest first with their original steady-clock receipt times.
+3. Apply the returned intents on the serial gameplay update. `Update` filters older revisions.
+   Recheck the current panel and permissions after each action. Pass the current panel, input
+   revision and row (or `std::nullopt` for Back) to `DecideJoinAction`.
+4. Call `Shutdown()` between frames before removing hooks or shutting down logging. A false result
+   stops new UI work and asks for another attempt on a later frame. Finish unloading only after true.
 
-Skyrim owns its normal main menu and save/load screens. There are no added Host Game or Characters
-entries, custom save picker, standalone character export, or character editor of ours. Hosting setup
-stays with the session/Steam work.
+The adapter samples menus, HUD clips and the cursor during publication. The renderer pins one immutable
+view per [draw](../../../docs/re/systems/ui-rendering.md), including
+[loading frames](../../../docs/re/systems/main-loop-and-papyrus-vm.md). Input callbacks borrow one
+chain and forward plain buttons, including an empty span when chat owns a chain with no button events.
+When chat, a picker key or a guest transition takes the poll, the hook still forwards button releases.
+For example, a player who opens chat while walking can let go of W while typing.
+Drawing handles hit testing and scrolling. Copy runs on the next main-thread update.
 
-Steam joining owns entry into the co-op flow. Once the host's gate passes, the join panel's character
-picker (`choosing_character`, 2026-11-29, titled "Choose Your Character") lists the player's characters:
-each one the host's world keeps for this player ("Last seen in <host>'s world", the host's Steam name), the character of the game the invite reached, at the main menu each own character's
-newest save, and a new character (the bundled creation room and Skyrim's native menu, then the join goes
-on). A row's number key or a click picks it; Back (or Escape) ends the join and leaves the lobby. A single
-choice is taken at once (a first join from a game brings its character, an unknown friend with no saves
-goes straight to creation). Campaign character records remain authoritative for returning players: a
-player's characters in the host's save are its account key, then `<key>/2`, `/3`...
+| Intent | Plugin input |
+|---|---|
+| `Ui::SubmitChat` | Raw `text`, including slash commands. The plugin routes commands, help and ordinary chat. |
+| `Ui::PickCharacter` | Zero-based `row` in the published choice list. Keys 1–9, arrows and Enter, or a click select a row. |
+| `Ui::Back` | Back or Escape. The plugin decides whether to withdraw or dismiss a notice. |
+| `Ui::CycleSpectator` | `direction` of +1 for right arrow or left click, -1 for left arrow or right click. |
 
-The `creating_character` state keeps the join overlay hidden while Skyrim runs its native creator.
+## Character picker
+
+The session owns the offered characters and transitions. Publication copies only the display
+name and source of each [entry preview](../../../docs/requirements/features/session.md), in order.
+The original panel keeps the character records. The UI numbers the rows. Hover and Up/Down share one
+highlight. Arrow keys scroll long lists, so Enter works past the ninth row. The handler hides
+the panel during native creation.
+
+## Checks
 
 `scripts/check-ui.sh` builds the native workbench and checks every party/chat/join fixture at 720p,
 1080p and 1440p. It uses private Xvfb displays and never starts, deploys, connects to, or stops Skyrim.

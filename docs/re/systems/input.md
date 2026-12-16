@@ -7,7 +7,7 @@ How a key press becomes a player action, and how to inject one the way real inpu
 
 | Step | ID | What |
 |---|---|---|
-| `Main::Update` → `BSInputDeviceManager::PollInputDevices` | 68617 | Once a frame. **We hook it** (`Code/engine/BSInput/BSInputDeviceManager.cpp`) and skip it entirely while the game window is not in the foreground, so off-screen test games get no device input at all. |
+| `Main::Update` → `BSInputDeviceManager::PollInputDevices` | 68617 | Once a frame. **We hook it** (`Code/hooks/BSInput/BSInputDeviceManager.cpp`) and skip it entirely while the game window is not in the foreground, so off-screen test games get no device input at all. |
 | devices `Poll` (vfunc 2 of each of the 4 devices at `+0x60`) | | Keyboard, mouse, gamepad, virtual keyboard fill `BSInputEventQueue` (singleton 407374). |
 | `ControlMap::MapUserEvents` | 68542 | Gives each queued event with an **empty** `userEvent` the user event mapped to its (device, idCode) in the active input contexts; disabled controls get "Skip", then "". Events that already carry a `userEvent` keep it. |
 | `BSTEventSource<InputEvent*>::SendEvent` | 68655 | Sends the chain (`BSInputEventQueue+0x380` = head) to every sink of `BSInputDeviceManager` (singleton 402776; the event source is at offset 0). CommonLib inlines this template, so no community ID. |
@@ -97,6 +97,26 @@ the control map's, as in game menus:
   `_SubList2` (sliders). The race menu's movie sees no cursor moves of its own, so its category arrows take a click
   only with its pointer on them: [race-menu.md](race-menu.md).
 
+## Input while joining on Steam 1.7.104
+
+The [two reads](../journal/1.7.104/rewrite-input.tsv) confirm the typed intercepts in
+[Ui.cpp](../../../Code/hooks/Intercepts/Ui.cpp). CommonLibSSE-NG declares the input manager as a
+`BSTEventSource<InputEvent*>`. Its `SendEvent` takes a pointer to a const event and calls sink slot 1.
+
+* 68617 receives the manager in RCX and the frame delta in XMM1. It walks six device slots
+  starting at +0x60. It reads the head at queue +0x558 for mapping and again at 0x140cf965c,
+  copies the pointer into a local slot and passes its address to 68655 at 0x140cf966b.
+  Queue cleanup follows at 0x140cf9677. The earlier queue layout above is specific to that build.
+* 68655 saves the source in RDI and the address of the head in R12. At 0x140cfa7d5 it calls
+  `ProcessEvent(sink, chain, source)` synchronously. A stop result ends the walk. The poller
+  ignores the return register.
+
+The [join rule](../../../Code/sync/join/rules/JoinPanel.cpp) protects an admitted guest's old
+world while the host prepares the replacement. A single poll can contain both a new press and
+the release of an earlier key. In this state the hook forwards the button releases together
+and restores every borrowed link before the poller clears the queue. Check held controls across
+a pick and cancellation in game. This read cannot establish how a third-party sink retains events.
+
 ## Taking input (the chat line)
 
 We hook `BSTEventSource<InputEvent*>::SendEvent` (68655; verified in IDA 2026-10-13: `(source, InputEvent* const*
@@ -105,8 +125,10 @@ chain)`, each sink's `ProcessEvent` is vfunc 1 with `(sink, chain, source)`; its
 
 - Chat closed: an Enter press (scan code 0x1C, or 0x9C on the numpad) while only the HUD is up opens it;
   nothing else is touched.
-- Chat open: it keeps the keyboard presses and the chain goes nowhere, so the game gets no input at all
-  (no walking while typing, Escape opens no menu). A menu opening or the session ending closes it.
+- Chat takes the keyboard presses, including Escape. Skyrim still receives button releases from
+  that poll. The same filter applies to picker keys and guest transitions, so letting go of W
+  while typing can end the walk started before Enter. A menu opening or the session ending closes chat.
+  The `native-tools` scenario checks the character comes to rest and stays there after Escape.
 - Text: scan code → virtual key → `ToUnicodeEx` with the thread's keyboard layout, shift from the events
   and Caps Lock from Windows, as skymp's `InputConverter` does (`reference/plugins/skymp`). No dead keys
   or IME.

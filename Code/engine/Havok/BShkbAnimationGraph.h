@@ -1,6 +1,5 @@
 #pragma once
 
-#include <animation/PoseBlend.h>
 #include <Havok/hkbCharacter.h>
 #include <Primitives.h>
 
@@ -38,17 +37,26 @@ struct hkbGeneratorOutputTracks
 static_assert(sizeof(hkbGeneratorOutputTracks::Header) == 0x10);
 static_assert(offsetof(hkbGeneratorOutputTracks, headers) == 0x10);
 
+// A bone's transform (hkQsTransform): translation, rotation (x, y, z, w), scale.
+struct hkQsTransform
+{
+    float translation[4];
+    float rotation[4];
+    float scale[4];
+};
+static_assert(sizeof(hkQsTransform) == 48);
+
 struct hkbGeneratorOutput
 {
     hkbGeneratorOutputTracks* tracks; // 00
 
-    // Its pose track (2): a bone transform (hkQsTransform, 48 bytes) for each bone posed, as 63581/63582 read it.
-    [[nodiscard]] std::span<PoseBone> Pose() const noexcept
+    // Its pose track (2): a bone transform for each bone posed, as 63581/63582 read it.
+    [[nodiscard]] std::span<hkQsTransform> Pose() const noexcept
     {
         if (!tracks || tracks->numTracks <= 2)
             return {};
         const auto& cHeader = tracks->headers[2];
-        auto* pBones = reinterpret_cast<PoseBone*>(reinterpret_cast<uint8_t*>(tracks) + cHeader.dataOffset);
+        auto* pBones = reinterpret_cast<hkQsTransform*>(reinterpret_cast<uint8_t*>(tracks) + cHeader.dataOffset);
         return {pBones, static_cast<size_t>(std::max<int16_t>(cHeader.numData, 0))};
     }
 };

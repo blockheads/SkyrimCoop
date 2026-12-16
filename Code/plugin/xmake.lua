@@ -11,36 +11,32 @@ local function add_test_harness_define()
     end
 end
 
-local function build_client(name)
-target(name)
-    -- Objects, not a static archive: every .obj is linked into the DLL. From an archive the linker
-    -- dropped the ~38 files only referenced through self-registering Hooks::Initializer hooks
-    -- (ActorMagicCaster, SkyrimVM64, UI, ...), so their hooks never installed.
+target("SkyrimCoopObjects")
+    -- Link every object. A static library can drop an intercept that only registers at startup.
     set_kind("object")
     set_group("Client")
     add_rules("coop.strict")
-    add_includedirs(".", "../engine", "../harness")
+    add_includedirs(".", "../hooks", "../engine", "../harness")
     add_sysincludedirs("../external/")
-    set_pcxxheader("../engine/ClientPch.h")
+    set_pcxxheader("ClientPch.h")
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
 
-    -- The engine and plugin layers. The sync layer is its own target (Code/sync).
-    add_headerfiles("**.h", "../engine/**.h")
-    -- Unit tests sit beside what they test (*_tests.cpp) and build in UnitTests only.
-    add_files("**.cpp|skse_entry.cpp|**_tests.cpp", "../engine/**.cpp|**_tests.cpp")
-    -- HotReload/Handoff.h is used by production code either way: without the harness it is no-ops.
-    add_headerfiles("../harness/HotReload/Handoff.h")
+    -- Every file in adapters and every installed hook is linked into the real SKSE DLL.
+    add_headerfiles("**.h", "../hooks/**.h", "../adapters/**.h")
+    add_files("**.cpp|skse_entry.cpp", "../hooks/**.cpp", "../adapters/**.cpp")
+    -- Lifecycle bindings select their ordinary, non-reloading versions in the player build.
+    add_headerfiles("../harness/HotReload/Handoff.h", "../harness/HotReload/Log.h")
     add_test_harness_define()
     if has_config("test_harness") then
-        add_files("../harness/**.cpp|**_tests.cpp")
+        add_files("../harness/HotReload/*.cpp", "../harness/TestHarness/**.cpp")
         add_headerfiles("../harness/**.h")
     end
-    add_deps("SkyrimEncoding", "SkyrimCoopSync")
+    add_deps("UiModels")
+    add_deps("SkyrimEncoding", "SkyrimCoopEngine", "SkyrimCoopSync")
 
     -- Core dependencies (always needed)
     add_deps(
-        "UiModels",
         "CommonLib",
         "BaseLib",
         "Network",
@@ -58,7 +54,6 @@ target(name)
         "xbyak",
         "zydis",
         "nlohmann_json",
-        "snappy",
         "zlib",
         "zstd",
         "lz4")
@@ -69,10 +64,7 @@ target(name)
     -- RmlUi (the in-game UI, Code/plugin/Ui)
     add_packages("rmlui")
     add_syslinks("bcrypt", "d3dcompiler", "windowscodecs", "ole32", "version", "dbghelp", "kernel32", "dxguid", "dinput8", "d3d11", "shell32")
-end
-
-
-build_client("SkyrimCoopObjects")
+target_end()
 
 -- SKSE plugin DLL: links every client object and exports the SKSE entry points
 -- (SKSEPlugin_Version, SKSEPlugin_Load, DllMain).
@@ -94,6 +86,6 @@ target("SkyrimCoopPlugin")
     add_deps("SkyrimCoopObjects")
     add_syslinks("gdi32", "dwmapi")
     add_rules("coop.strict")
-    add_includedirs(".", "../engine", "../harness", "../sync", "..")
+    add_includedirs(".", "../hooks", "../engine", "../harness", "../sync", "..")
     add_sysincludedirs("../external/", "../external/mem")
 target_end()

@@ -1,0 +1,7 @@
+# Intercepts may forward or call the original. Keep every branch-heavy decision in a handler.
+InheritParentConfig: true
+Checks: >
+  readability-function-cognitive-complexity
+CheckOptions:
+  readability-function-cognitive-complexity.Threshold: 5
+  readability-function-cognitive-complexity.DescribeBasicIncrements: false

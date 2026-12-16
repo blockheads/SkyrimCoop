@@ -10,8 +10,12 @@
 
 namespace Net
 {
-// A UDP socket on 127.0.0.1, one end of a tunnel: an enet host in this process sends to it, and what comes through the
-// tunnel goes back to that host's port. Non-blocking; polled.
+// The local listener, dialer and Steam tunnel all use the same IPv4 endpoint.
+[[nodiscard]] ENetAddress LoopbackAddress(uint16_t aPort) noexcept;
+// Zero unless the socket is bound to 127.0.0.1.
+[[nodiscard]] uint16_t BoundLoopbackPort(ENetSocket aSocket) noexcept;
+
+// One end of a Steam tunnel.
 struct LoopbackPort
 {
     struct Datagram
@@ -30,8 +34,9 @@ struct LoopbackPort
     [[nodiscard]] uint16_t Port() const noexcept { return m_port; }
     [[nodiscard]] bool IsOpen() const noexcept { return m_port != 0; }
 
-    // Every datagram waiting.
-    std::vector<Datagram> Receive() noexcept;
+    // Poll for complete, nonempty ENet datagrams up to ENET_PROTOCOL_MAXIMUM_MTU bytes.
+    // Bound socket reads, including rejected datagrams. Leave the rest queued for the next frame.
+    std::vector<Datagram> Receive(size_t aBudget = 256) noexcept;
     bool SendTo(uint16_t aPort, const void* apData, size_t aSize) noexcept;
 
 private:

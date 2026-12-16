@@ -1,0 +1,22 @@
+time	op	id	rva	item
+2026-12-12T16:28:16Z	read	56332	0xa517d0	{"name":"SkyrimScript::SetMotionTypeFunctor::Run"}
+2026-12-12T16:28:23Z	read	35587	0x617dd0	{"name":"sub_140617DD0"}
+2026-12-12T16:28:29Z	read		0x2e0baf	{"name":"TESObjectREFR::SaveGame"}
+2026-12-12T16:28:41Z	read	19529	0x2e0c70	{"name":"TESObjectREFR::LoadGame"}
+2026-12-12T16:28:41Z	read	78089	0x1058d70	{"name":"bhkRigidBody::SetLinearVelocity"}
+2026-12-12T16:28:41Z	read	78090	0x1058e40	{"name":"bhkRigidBody::SetAngularVelocity"}
+2026-12-12T16:28:49Z	read	19527	0x2e0a40	{"name":"TESObjectREFR::CheckSaveGame"}
+2026-12-12T16:28:59Z	read	35570	0x616430	{"name":"BGSSaveLoadGame::StoreChangesOnUnload"}
+2026-12-12T16:28:59Z	read	523922	0x6210b0	{"name":"sub_1406210B0"}
+2026-12-12T16:28:59Z	read	56232	0xa491d0	{"name":"papyrus::ObjectReference::SetMotionType"}
+2026-12-12T16:28:59Z	read	63562	0xbca840	{"name":"BShkbAnimationGraph::UpdateRagdollPrePhysics"}
+2026-12-12T16:29:21Z	read	63551	0xbc9810	{"name":"GraphPhysicsStepListener::prePhysics"}
+2026-12-12T16:29:27Z	read	35715	0x620bf0	{"name":"BGSSaveFormBuffer::SaveRefLocation"}
+2026-12-12T16:29:33Z	read	19534	0x2e1810	{"name":"TESObjectREFR::sub_19534"}
+2026-12-12T16:29:42Z	read	77883	0x104d720	{"name":"NiAVObject::sub_77883"}
+2026-12-12T16:29:49Z	read	19533	0x2e1700	{"name":"TESObjectREFR::sub_19533"}
+2026-12-12T16:29:49Z	read	19537	0x2e2230	{"name":"sub_1402E2230"}
+2026-12-12T16:29:49Z	read	77851	0x104ac30	{"name":"bhkWorld::Step"}
+2026-12-12T16:29:55Z	read	19536	0x2e2150	{"name":"sub_1402E2150"}
+2026-12-12T16:30:04Z	read	19535	0x2e19a0	{"name":"TESObjectREFR::sub_19535"}
+2026-12-12T16:30:04Z	read	19538	0x2e2520	{"name":"sub_1402E2520"}

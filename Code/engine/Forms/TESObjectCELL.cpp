@@ -1,32 +1,7 @@
 #include <Forms/TESObjectCELL.h>
-#include <ExtraData/ExtraOwnership.h>
-#include <FormChangeRows.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
 #include <Functions/References.h>
-
-std::vector<TESObjectREFR*> TESObjectCELL::GetRefsByFormTypes(const std::vector<FormType>& aFormTypes) const noexcept
-{
-    std::vector<TESObjectREFR*> references{};
-
-    if (!refData.refArray)
-        return references;
-
-    for (uint32_t i = 0; i < refData.capacity; i++)
-    {
-        TESObjectREFR* pRef = refData.refArray[i].Get();
-        if (!pRef)
-            continue;
-
-        for (const FormType formType : aFormTypes)
-        {
-            if (pRef->baseForm->formType == formType)
-                references.push_back(pRef);
-        }
-    }
-
-    return references;
-}
 
 bool TESObjectCELL::GetGrid(int32_t& aX, int32_t& aY) const noexcept
 {
@@ -57,8 +32,7 @@ std::vector<TESObjectREFR*> TESObjectCELL::GetReferences() noexcept
 
 TESForm* TESObjectCELL::GetOwner() const noexcept
 {
-    const auto* pOwnership = static_cast<ExtraOwnership*>(extraData.GetByType(ExtraDataType::Ownership));
-    return pOwnership ? pOwnership->owner : nullptr;
+    return extraData.GetOwner();
 }
 
 void TESObjectCELL::SetOwner(TESForm* apOwner) noexcept
@@ -74,7 +48,7 @@ void* TESObjectCELL::GetbhkWorld() noexcept
 
 uint16_t TESObjectCELL::GetSavedFlags() const noexcept
 {
-    return static_cast<uint16_t>((cellFlags[0] | cellFlags[1] << 8) & FormChangeRows::cCellSavedFlags);
+    return static_cast<uint16_t>((cellFlags[0] | cellFlags[1] << 8) & kSavedFlags);
 }
 
 void TESObjectCELL::SetSavedFlags(uint16_t aFlags) noexcept

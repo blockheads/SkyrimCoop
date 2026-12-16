@@ -11,7 +11,11 @@ struct EffectItem;
 
 struct ActiveEffect
 {
-virtual ~ActiveEffect() = default;
+    enum Flag : uint32_t
+    {
+        kDispelled = 0x40000
+    };
+    virtual ~ActiveEffect() = default;
     // this ctor is used by seemingly all ActiveEffect child classes' Instantiate() methods
     // can be used to find individual Instantiate() methods
     // address: 0x140C4E350
@@ -44,12 +48,10 @@ virtual ~ActiveEffect() = default;
     virtual void sub_18();
 
     static ActiveEffect* Instantiate(Actor* apCaster, MagicItem* apSpell, EffectItem* apEffect);
-    // Ended (kDispelled 0x40000); aForce: finished now (ActiveEffect::Dispel 34061).
+    // 34061 marks kDispelled. A forced dispel also runs Update(0) immediately.
     void Dispel(bool aForce) noexcept;
     // Its embedded ActiveEffectReferenceEffectController (+0x08), a reference effect's pController while it plays.
     [[nodiscard]] const void* VisualsController() const noexcept { return pad8; }
-    // The magic effect's form id (its EffectItem's EffectSetting), 0 without one.
-    [[nodiscard]] uint32_t EffectFormId() const noexcept;
 
     uint8_t pad8[0x18 - 0x8];
     uint32_t hVisualsTarget; // 18 - its controller's (+0x08) target: GetVisualsTarget (vfunc 03), set by StartHitEffects

@@ -1,0 +1,286 @@
+
+#include <MinHook.h>
+#include <PluginOwner.h>
+
+#include <cstring>
+#include <initializer_list>
+#include <memory>
+#include <string>
+
+#include <Hooks/FunctionHook.h>
+#include <Hooks/Handoff.h>
+#include <Hooks/Memory.h>
+
+namespace Hooks
+{
+    namespace
+    {
+        HookObserver s_observer = nullptr;
+        // Observer stubs and probe slots live with the resident client that owns them.
+        std::vector<uint8_t*> s_stubPages;
+        std::vector<std::unique_ptr<void*>> s_probeSlots;
+        size_t s_stubPageUsed = 0;
+        constexpr size_t cStubPageSize = 4096;
+        constexpr size_t cStubSize = 128;
+
+        // A stub that calls the observer with the hook's name and first argument, keeping every
+        // argument register (rcx, rdx, r8, r9, xmm0-3) and the stack as they were, then jumps to
+        // the hook (or, with appTargetSlot, to wherever the slot points when called: a probe's
+        // trampoline, which MinHook writes after the stub exists). The hook sees the call exactly
+        // as the game made it.
+        void* BuildStub(void* apHook, void* const* appTargetSlot, const char* acpName) noexcept
+        {
+            if (s_stubPages.empty() || s_stubPageUsed + cStubSize > cStubPageSize)
+            {
+                auto* pPage = static_cast<uint8_t*>(VirtualAlloc(nullptr, cStubPageSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+                if (!pPage)
+                    return apHook;
+                s_stubPages.push_back(pPage);
+                s_stubPageUsed = 0;
+            }
+            uint8_t* pStub = s_stubPages.back() + s_stubPageUsed;
+            s_stubPageUsed += cStubSize;
+
+            size_t at = 0;
+            const auto emit = [&](std::initializer_list<uint8_t> aBytes) { for (const auto cByte : aBytes) pStub[at++] = cByte; };
+            const auto emit64 = [&](const void* apValue) { std::memcpy(pStub + at, &apValue, 8); at += 8; };
+
+            // On entry rsp = 8 (mod 16); 4 pushes and 0x68 bring it to 0 for the call.
+            emit({0x51, 0x52, 0x41, 0x50, 0x41, 0x51});             // push rcx, rdx, r8, r9
+            emit({0x48, 0x83, 0xEC, 0x68});                         // sub rsp, 0x68
+            emit({0x0F, 0x11, 0x44, 0x24, 0x20});                   // movups [rsp+0x20], xmm0
+            emit({0x0F, 0x11, 0x4C, 0x24, 0x30});                   // movups [rsp+0x30], xmm1
+            emit({0x0F, 0x11, 0x54, 0x24, 0x40});                   // movups [rsp+0x40], xmm2
+            emit({0x0F, 0x11, 0x5C, 0x24, 0x50});                   // movups [rsp+0x50], xmm3
+            emit({0x48, 0x89, 0xCA});                               // mov rdx, rcx (first argument)
+            emit({0x48, 0xB9}); emit64(acpName);                    // mov rcx, name
+            emit({0x48, 0xB8}); emit64(reinterpret_cast<void*>(s_observer)); // mov rax, observer
+            emit({0xFF, 0xD0});                                     // call rax
+            emit({0x0F, 0x10, 0x44, 0x24, 0x20});                   // movups xmm0, [rsp+0x20]
+            emit({0x0F, 0x10, 0x4C, 0x24, 0x30});                   // movups xmm1, [rsp+0x30]
+            emit({0x0F, 0x10, 0x54, 0x24, 0x40});                   // movups xmm2, [rsp+0x40]
+            emit({0x0F, 0x10, 0x5C, 0x24, 0x50});                   // movups xmm3, [rsp+0x50]
+            emit({0x48, 0x83, 0xC4, 0x68});                         // add rsp, 0x68
+            emit({0x41, 0x59, 0x41, 0x58, 0x5A, 0x59});             // pop r9, r8, rdx, rcx
+            if (appTargetSlot)
+            {
+                emit({0x48, 0xB8}); emit64(appTargetSlot);          // mov rax, slot
+                emit({0x48, 0x8B, 0x00});                           // mov rax, [rax]
+            }
+            else
+            {
+                emit({0x48, 0xB8}); emit64(apHook);                 // mov rax, hook
+            }
+            emit({0xFF, 0xE0});                                     // jmp rax
+            FlushInstructionCache(GetCurrentProcess(), pStub, at);
+            return pStub;
+        }
+
+        void* ObservedHook(void* apHook, const char* acpName) noexcept
+        {
+            if (!s_observer || !acpName)
+                return apHook;
+            return BuildStub(apHook, nullptr, acpName);
+        }
+
+        MH_STATUS CreateAndEnable(void* apTarget, void* apReplacement, void** appOriginal) noexcept
+        {
+            if (!apTarget)
+                return MH_ERROR_NOT_EXECUTABLE;
+            const auto create = [&] { return MH_CreateHook(apTarget, apReplacement, appOriginal); };
+            auto created = create();
+            if (created == MH_ERROR_MEMORY_ALLOC && ReleaseHookSpace())
+                created = create();
+            if (created != MH_OK)
+                return created; // A duplicate belongs to the first installer.
+            const auto enabled = MH_EnableHook(apTarget);
+            if (enabled != MH_OK)
+            {
+                // Direct calls to Real() still need the original after the trampoline is freed.
+                *appOriginal = apTarget;
+                MH_RemoveHook(apTarget);
+            }
+            return enabled;
+        }
+
+        // The DLL behind a jump or call target, through a 14-byte stub's absolute jump (FF 25).
+        std::string ModuleBehind(const uint8_t* apTarget) noexcept
+        {
+            if (apTarget && apTarget[0] == 0xFF && apTarget[1] == 0x25)
+            {
+                int32_t slot = 0;
+                std::memcpy(&slot, apTarget + 2, 4);
+                std::memcpy(&apTarget, apTarget + 6 + slot, sizeof(apTarget));
+            }
+            char module[MAX_PATH] = "unknown";
+            HMODULE handle = nullptr;
+            if (apTarget && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                               reinterpret_cast<LPCSTR>(apTarget), &handle))
+                GetModuleFileNameA(handle, module, sizeof(module));
+            const char* pModule = std::strrchr(module, '\\');
+            return pModule ? pModule + 1 : module;
+        }
+    }
+
+    void SetHookObserver(HookObserver aObserver) noexcept
+    {
+        s_observer = aObserver;
+    }
+
+    FunctionHook::FunctionHook() noexcept
+        : m_ppDetourFunction(nullptr)
+        , m_pSystemFunction(nullptr)
+        , m_pHookFunction(nullptr)
+        , m_pName(nullptr)
+    {
+    }
+
+    FunctionHook::FunctionHook(void** appSystemFunction, void* apHookFunction, const char* acpName) noexcept
+        : m_ppDetourFunction(appSystemFunction)
+        , m_pSystemFunction(*appSystemFunction)
+        , m_pHookFunction(ObservedHook(apHookFunction, acpName))
+        , m_pName(acpName)
+    {
+    }
+
+    FunctionHook::~FunctionHook() noexcept
+    {
+        if (m_ppDetourFunction != nullptr && !Coop::PluginDelete::terminating)
+        {
+            MH_DisableHook(m_pSystemFunction);
+            MH_RemoveHook(m_pSystemFunction);
+        }
+    }
+
+    FunctionHook::FunctionHook(FunctionHook&& aRhs) noexcept
+        : FunctionHook()
+    {
+        this->operator=(std::move(aRhs));
+    }
+
+    FunctionHook& FunctionHook::operator=(FunctionHook&& aRhs) noexcept
+    {
+        std::swap(m_ppDetourFunction, aRhs.m_ppDetourFunction);
+        std::swap(m_pSystemFunction, aRhs.m_pSystemFunction);
+        std::swap(m_pHookFunction, aRhs.m_pHookFunction);
+        std::swap(m_pName, aRhs.m_pName);
+
+        return *this;
+    }
+
+    FunctionHookManager::FunctionHookManager() noexcept
+    {
+        MH_Initialize();
+    }
+
+    FunctionHookManager::~FunctionHookManager() noexcept
+    {
+        // Do not run individual uninstalls from the hook destructors.
+        for (auto& hook : m_installedHooks)
+            hook.m_ppDetourFunction = nullptr;
+        if (!Coop::PluginDelete::terminating)
+            MH_Uninitialize();
+    }
+
+    void FunctionHookManager::InstallDelayedHooks() noexcept
+    {
+        for (auto& hook : m_delayedHooks)
+            Add(std::move(hook));
+        m_delayedHooks.clear();
+    }
+
+    bool FunctionHookManager::DisableForReload() noexcept
+    {
+        // Each client has its own MinHook. Leave its trampolines and observer stubs
+        // mapped with the retired DLL for workers already inside a detour.
+        const auto result = MH_DisableHook(MH_ALL_HOOKS);
+        if (result == MH_OK)
+            return true;
+
+        // MinHook can fail partway through the list. Keep the old client alive either way.
+        const auto restored = MH_EnableHook(MH_ALL_HOOKS);
+        spdlog::critical("Hot reload: disabling hooks failed ({}), restoring hooks returned {}",
+                         MH_StatusToString(result), MH_StatusToString(restored));
+        return false;
+    }
+
+    bool FunctionHookManager::AddProbe(void* apFunction, const char* acpName) noexcept
+    {
+        if (!s_observer || PatchesSuppressed())
+            return false;
+        auto pTrampoline = std::make_unique<void*>(nullptr); // read by the stub on every call: kept once hooked
+        void* pStub = BuildStub(nullptr, pTrampoline.get(), acpName);
+        if (!pStub || CreateAndEnable(apFunction, pStub, pTrampoline.get()) != MH_OK)
+            return false;
+        FunctionHook hook;
+        hook.m_ppDetourFunction = pTrampoline.get();
+        s_probeSlots.push_back(std::move(pTrampoline));
+        hook.m_pSystemFunction = apFunction;
+        hook.m_pHookFunction = pStub;
+        hook.m_pName = acpName;
+        m_installedHooks.emplace_back(std::move(hook));
+        return true;
+    }
+
+    void FunctionHookManager::RememberHead(void* apFunction) noexcept
+    {
+        std::array<uint8_t, 5> head{};
+        std::memcpy(head.data(), apFunction, head.size());
+        m_heads[apFunction] = head;
+    }
+
+    void FunctionHookManager::ReportPatchedOver() noexcept
+    {
+        const auto* pGame = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
+        for (const auto& hook : m_installedHooks)
+        {
+            const auto cHead = m_heads.find(hook.m_pSystemFunction);
+            if (cHead == m_heads.end() || std::memcmp(cHead->second.data(), hook.m_pSystemFunction, 5) == 0)
+                continue;
+            m_heads.erase(cHead);
+            const auto* pCode = static_cast<const uint8_t*>(hook.m_pSystemFunction);
+            // Their jump: E9 rel32, FF 25 (an absolute jump in place) or mov rax, imm64; jmp rax (48 B8 .. FF E0).
+            const uint8_t* pTarget = nullptr;
+            if (pCode[0] == 0xE9)
+            {
+                int32_t displacement = 0;
+                std::memcpy(&displacement, pCode + 1, 4);
+                pTarget = pCode + 5 + displacement;
+            }
+            else if (pCode[0] == 0xFF && pCode[1] == 0x25)
+                pTarget = pCode;
+            else if (pCode[0] == 0x48 && pCode[1] == 0xB8 && pCode[10] == 0xFF && pCode[11] == 0xE0)
+                std::memcpy(&pTarget, pCode + 2, sizeof(pTarget));
+            spdlog::warn("Hooks: {} (SkyrimSE.exe+0x{:X}) was patched over after ours by {}: {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} "
+                         "{:02X} {:02X}, to {}", hook.m_pName ? hook.m_pName : "?", pCode - pGame, ModuleBehind(pTarget),
+                         pCode[0], pCode[1], pCode[2], pCode[3], pCode[4], pCode[5], pCode[6], pCode[7],
+                         static_cast<const void*>(pTarget));
+        }
+    }
+
+    void FunctionHookManager::Add(FunctionHook aFunctionHook, const bool aDelayed) noexcept
+    {
+        if (PatchesSuppressed())
+        {
+            aFunctionHook.m_ppDetourFunction = nullptr;
+            return;
+        }
+        if (aDelayed)
+        {
+            m_delayedHooks.emplace_back(std::move(aFunctionHook));
+            return;
+        }
+        const auto result = CreateAndEnable(aFunctionHook.m_pSystemFunction, aFunctionHook.m_pHookFunction,
+                                            aFunctionHook.m_ppDetourFunction);
+        if (result != MH_OK)
+        {
+            ++m_missing;
+            aFunctionHook.m_ppDetourFunction = nullptr; // No target for the destructor to remove.
+            spdlog::error("Hooks: {} not installed: {}", aFunctionHook.m_pName ? aFunctionHook.m_pName : "?",
+                          MH_StatusToString(result));
+            return;
+        }
+        RememberHead(aFunctionHook.m_pSystemFunction);
+        m_installedHooks.emplace_back(std::move(aFunctionHook));
+    }
+}

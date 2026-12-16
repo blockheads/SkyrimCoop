@@ -1,7 +1,7 @@
 # Saving and loading a game (the join flow's engine side)
 
 IDA 1.6.1170, 2026-10-23; names from CommonLibSSE-NG (`BGSSaveLoadManager.h`) and SKSE (`GameData.h`). Used by
-`engine/SaveGameHooks.cpp` (guests refuse saves) and the join flow's save transfer
+`hooks/SaveGameHooks.cpp` (guests refuse saves) and the join flow's save transfer
 (`docs/design/join-flow.md`, "As built").
 
 ## One choke point for every save
@@ -212,7 +212,7 @@ JPEXS FFDec: `SystemPage`, `SaveLoadPanel`), read for "in a game, Load lists onl
 - **The filter.** Every save list is `BuildSaveList` (35743) with `{id, flags}`: flags bit 1 filters by id, bit 2 is
   the modded flag (`SaveListFilter__Matches` 35924), bit 0 picks the folder. 52892 passes the display character's,
   -1 for "Show all saves".
-- **Ours** (`engine/SaveListHooks.cpp`): `JoinService` sets a `SaveList::Limit` each update: every playthrough at the
+- **Ours** (`hooks/SaveListHooks.cpp`): `JoinService` sets a `SaveList::Limit` each update: every playthrough at the
   main menu, the current character in a game, nothing for a guest in a session. The 35743 hook replaces the filter
   with `{currentCharacterId, 2 | game modded}` (`SaveList::CurrentFilter`; for a guest it empties the list, 35746), so any row picked lists this
   playthrough. The 52917 hook drops the rows of other characters and "Show all saves" before Flash sees the list.
@@ -347,6 +347,17 @@ Found by `guest-makes-character-then-joins` (2026-10-24):
   overlay masks (`0xB30`, `GetTints` prefers them): the head shows the overlay's colours (a vampire's pale skin,
   `0x7A86A7` on a Nord) while the save keeps the own masks. Copies are painted from what the head shows
   (`GetPlayerFaceTints`); the join record keeps the own masks (`JoinBridge::ReadPlayer`).
+- **A perk added again (read 2026-12-11, IDA 1.7.104).** `PlayerCharacter::AddPerk` (40681) runs its worker
+  (`0x140761800`; a rank of 0 means the held rank + 1, refused above the perk's ranks), which walks the rank entries
+  (`+0x4C0`) with `AddPerkVisitor` (23828): an entry for the perk at another rank is changed in place and nothing is
+  appended; one at the same rank is passed over, so a new entry is appended (`0x1407618AA`). The perk goes into
+  `+0x4D8` only if it is not there.
+- **A new base loaded from save data (read 2026-12-11, IDA 1.7.104).** A new `TESNPC` (its constructor at
+  `0x1403BB820`, `TESNPC::InitializeData` 24659 at `0x1403BBDCD`) starts with no race (`TESRaceForm` 14890), class,
+  combat style, original race or outfits. `TESNPC::LoadGame` (24778) reads the class only under change flag 0x400
+  and the race (and original race) only under 0x2000000. The constructor also makes the spell list (`+0xA0`) with
+  no spell data (`+0xA8` null, `0x1401F0A70`) and the attack data form (`+0x128`) with no map (`+0x130` null,
+  `0x1401D19F0`); 24659 writes neither. Where a load fills them was not read.
 
 ## The VM drain is not a gameplay update (2026-10-29)
 
@@ -392,3 +403,38 @@ IDA 1.7.104, read for save sync (`docs/design/join-flow.md`, the world). Format 
   3-23% of 16 KiB content-defined blocks; the raw bodies, with the earlier save as a zstd prefix (level 9, long
   window), differ by 0.2 MB in one place and 1.1 MB after a move from an inn to the city. A raw body alone is 1.55 MB
   in zstd against 2.8 MB in the engine's LZ4.
+
+## The Journal's load: a fade, then the load (2026-12-11, IDA 1.7.104, read)
+
+```text
+JournalMenu::ProcessMessage (53315), the "LoadGame" update message (0x1409AC3C9)
+  FaderData 52848: a fade to black that stays (data +0x24 = 0, +0x25 = 1, +0x26 = 1), callback FadeThenLoadCallback
+  the Journal is not closed here
+FaderMenu::FadeDone (51526): a fade out with the stay flag (menu +0x39, set by 51527) queues no hide for the menu
+  the callback (53344) -> load by index -> LoadEntryRequest 0x50001000 -> Load_Impl (35728)
+```
+
+- `Load_Impl` (35728) answers 1 on every path (`0x140622FDC`), and its callers ignore the answer.
+- So from the menu's confirm to the load itself only the fade's callback acts: the Journal stays open and the Fader
+  Menu stays black, and nothing on this path takes either away. What closes them in a load that runs was not read.
+- A fade's callback runs at `FadeDone`, read here for this fade.
+
+### Observe a requested load, Steam 1.7.104
+
+IDA read 2026-12-12. LoadGame_HookTarget_Enter (442580, RVA 627de0) receives the manager,
+file pointer address, device, two bytes and the request word. Copy the name at file+BB0 before
+calling it. It can release the file and clear the pointer. SKSE 2.3.1 patches its call at 62812f
+to Thread::LoadGame_HookTarget (35600, RVA 618970). The caller places a pointer in [rsp+20h]
+and copies outer byte 5 into [rsp+28h] at 62810c. The callee reads the sixth argument at
+618a9d and passes its byte to ReadPluginList (442571). SKSE's five-argument declaration in
+skse64/Hooks_SaveLoad.cpp omits this last byte. Observe the outer caller and leave SKSE's
+patched call intact.
+
+The outer result can be true after a refusal. PrepareForLoad (35779, call at 618b1e) crosses
+the destructive boundary. For a transferred world, require that boundary, a completed call,
+the expected SKSE record, a load event and a usable player. A refusal before preparation can
+resume the previous game. A failure after preparation requires leaving the partially loaded world.
+
+Observed on Steam 1.7.104 in the inn on 2026-12-12, duo runs `062019` and `062409`.
+Load_Impl (35728) takes the save stem. On entry to 442580 the corresponding fileName
+is the leaf with a single `.ess` extension. It preserved the case of our generated stem.

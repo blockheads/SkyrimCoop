@@ -17,10 +17,9 @@ import threading
 import time
 import uuid
 from .common import (
+    BOOT_FILE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
-    BOOT_FILE,
-    duo_plugins,
     CLI_HELP,
     GAME,
     HOME_CELL,
@@ -36,8 +35,10 @@ from .common import (
 )
 from .duo_lock import TAKEOVER_ENV
 from . import game as game_module
-from .errors import TestFailure
+from .errors import Inconclusive, TestFailure
 from .follow import Follower
+from .observations import lock_audit_problem
+from .reporting import deployed_hashes
 from .comparisons import (
     active_states,
     describe_world_differences,
@@ -50,8 +51,8 @@ from .utilities import (
 
 
 # Commands that boot or drive the duo: they hold its lock while they run.
-DUO_COMMANDS = {"launch", "duo", "play", "scenario", "profile", "affected", "soak", "reload", "repro", "quest-walk", "flows"}
-BATCH_COMMANDS = {"scenario", "profile", "affected", "soak", "quest-walk", "flows"}  # end by themselves (capped_hold)
+DUO_COMMANDS = {"run", "launch", "duo", "play", "scenario", "profile", "affected", "soak", "reload", "repro", "quest-walk", "flows"}
+BATCH_COMMANDS = {"run", "scenario", "profile", "affected", "soak", "quest-walk", "flows"}  # end by themselves (capped_hold)
 
 
 class Commands:
@@ -168,10 +169,15 @@ class Commands:
                          explain=lambda seen=last: f"states={seen}")
 
     def command_duo(ctx, args):
-        """Two real Skyrim instances: host + client on one machine, each must show the other."""
+        """Load both games. A full duo also connects and checks each game's view of the other player."""
         _game = ctx.game()
+        load_only = getattr(args, "load_only", False)
         ctx.check_prerequisites()
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
+        keep = args.keep_running
+        if keep:
+            launch = dict(started=time.time(), prior_crashes={
+                game.name: [path.name for path in ctx.crash_logs(game.name)] for game in ctx.games})
         passed = False
         try:
             # Both games boot at once, then each is waited for.
@@ -181,12 +187,27 @@ class Commands:
                 log(f"--- {name or 'host'} ---")
                 # From a save, the guest waits at the main menu and joins with the host's world, as a friend does:
                 # a save it loaded itself would be its own world, which it hosts (SteamService::HostWorld).
-                launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if args.save and name else args
+                join_at_menu = args.save and name and not load_only
+                launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if join_at_menu else args
                 started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
+                if keep and not name:
+                    # Only a replacement duo invalidates restart options. Some flows restart just the host.
+                    (ctx.host.control / BOOT_FILE).unlink(missing_ok=True)
+                    launch["dll_sha256"] = deployed_hashes(ctx.host.install)
+                elif keep and launch["dll_sha256"] != deployed_hashes(ctx.host.install):
+                    # Both launches succeeded. Never leave a pair of uncertain provenance for the next command.
+                    keep = False
+                    raise Inconclusive("the deployed DLLs changed while the duo was starting")
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
+            if load_only:
+                if args.keep_running:
+                    ctx.record_boot(args, run_dir, launch)
+                passed = True
+                log("Both games are in the world. The scenario will start the session.")
+                return run_dir
             if not args.save and args.cell == HOME_CELL and not PACK:
                 ctx.wait_cell_startup_animations()
             _game = ctx.game('')
@@ -208,11 +229,12 @@ class Commands:
                     ctx.run_console(f"player.setlevel {args.level}", _game=_game)
             # Both players spawn on the same spot: step the client aside so each can see the other.
             _game = ctx.game('')
-            host_position = ((_game.read_status() or {}).get("player") or {}).get("position")
             if args.save:
                 ctx.wait_for("Late-save players see each other before placement", ctx.both_see_each_other, args.seconds, _game=_game)
                 ctx.place_before("client", ctx.player_copy("client"), 100)
-            elif host_position:
+            else:
+                host_position = ctx.wait_for("Host position for guest placement",
+                                             lambda: ctx.local_player("host").get("position"), args.seconds)
                 _game = ctx.game('client')
                 ctx.run_console(f"player.setpos x {host_position[0] + 200:.0f}", _game=_game)
                 ctx.run_console(f"player.setpos y {host_position[1]:.0f}", _game=_game)
@@ -223,13 +245,13 @@ class Commands:
                     log(f"{name} shows remote player {actor:08X} at ({position[0]:.0f}, {position[1]:.0f}, {position[2]:.0f})")
             if args.npc:
                 # Host-owned NPC: spawned in the host's game, must be replicated to the client.
-                _game = ctx.game('client')
-                before = set(ctx.other_players(_game=_game))
-                _game = ctx.game('')
-                ctx.run_console(f"player.placeatme {args.npc} 1", _game=_game)
-                _game = ctx.game('client')
-                new_actors = ctx.wait_for(f"Client shows the host's new NPC (base {args.npc})",
-                                      lambda: set(ctx.other_players(_game=_game)) - before, args.seconds, _game=_game)
+                actors = ctx.actors_on("guest")
+                if ctx.other_player(actors) is None:
+                    raise ctx.failure("The guest lost sight of the host before spawning the NPC")
+                before = ctx.remote_npcs(actors)
+                ctx.console_on("host", f"player.placeatme {args.npc} 1")
+                new_actors = ctx.wait_on("guest", f"shows the host's new NPC (base {args.npc})",
+                                         lambda actors: ctx.remote_npcs(actors) - before, args.seconds)
                 for actor in new_actors:
                     log(f"client shows host NPC {actor:08X}")
             passed = True
@@ -241,17 +263,17 @@ class Commands:
                     ctx.face_actor(next(iter(seen[name or "host"])), _game=_game)
                 ctx.save_home(cell_name=args.cell if not args.save else None)
                 ctx.save_baseline()
-                boot = {key: getattr(args, key, None) for key in ("cell", "save", "level", "npc", "seconds", "boot_timeout", "world_timeout")}
-                boot["plugins"] = duo_plugins(args) or []
-                atomic_write(ctx.game("").control / BOOT_FILE, json.dumps(boot) + "\n")
+                ctx.record_boot(args, run_dir, launch)
         except TestFailure as error:
-            print(f"\nFAIL: {error}\nLogs: {run_dir}", file=sys.stderr)
+            if getattr(args, "command", None) == "run":
+                raise
+            print(f"\n{error.verdict}: {error}\nLogs: {run_dir}", file=sys.stderr)
             raise SystemExit(1)
         finally:
             for name in ("", "client"):
                 _game = ctx.game(name)
                 ctx.collect_logs(run_dir, _game=_game)
-            if args.keep_running:
+            if keep:
                 log(f"Both games keep running. Watch: `{sys.argv[0]} watch` (host) / `{sys.argv[0]} watch --instance client`; "
                     f"end with `{sys.argv[0]} stop`")
             else:
@@ -471,25 +493,28 @@ class Commands:
             print(f"  {1 << bit:#010x}  {save_diff.flag_names('REFR', 1 << bit)[0]:24s} first on {ref:X}  ({stamp})")
 
     def command_locks(ctx, args):
-        _game = ctx.game()
         for name in ("", "client"):
             _game = ctx.game(name)
             status = _game.read_status()
             if not status:
                 print(f"{name or 'host'}: not running")
                 continue
-            lock_order = status.get("lock_order", {})
+            lock_order = status.get("lock_order")
+            if issue := lock_audit_problem(lock_order):
+                print(f"[{name or 'host'}] {issue}")
+                if not isinstance(lock_order, dict):
+                    continue
             print(f"{name or 'host'}: " + ", ".join(f"{k} {v}" for k, v in lock_order.items() if k not in ("reports", "overlaps")))
-            for report in lock_order.get("reports", []):
-                print("  " + report)
-            for overlap in lock_order.get("overlaps", []):
-                print("  overlap: " + overlap)
+            for field, prefix in (("reports", ""), ("overlaps", "overlap: ")):
+                if isinstance(lock_order.get(field), list):
+                    for line in lock_order[field]:
+                        print(f"  {prefix}{line}")
 
     def command_repro(ctx, args, *, _game=None):
         """Runs a crash recipe (REPROS, or --cell and console commands) and prints each crash's report."""
         _game = ctx.game(_game)
         if args.name in ("quit-main-menu", "quit-in-game", "quit-close-window"):
-            from .scenarios.quit import reproduce
+            from .actions.quit import reproduce
             return reproduce(ctx, args, main_menu=args.name == "quit-main-menu", game=_game,
                              close_window=args.name == "quit-close-window")
         if args.name in REPROS:
@@ -577,7 +602,10 @@ class Commands:
             if args.run:
                 print("The full suite was not run; --run selects only the other tags' scenarios.")
         tags = ",".join(sorted(set(reasons) - {'core'}))
-        names = ctx.scenario_names([], tags) if tags else []
+        plan = ctx.scenario_plan([], tags) if tags else None
+        names = plan.selected if plan else []
+        if plan and (not args.run or not args.dry_run or not names or uncovered):
+            ctx.describe_plan(plan)
         print(f"scenarios ({len(names)}):")
         for name in names:
             print(f"  {name}")
@@ -589,10 +617,11 @@ class Commands:
             ctx.command_scenario(argparse.Namespace(names=[], tag=tags, hold=0, repeat=1, shuffle=False,
                                                 seed=None, fail_fast=False, dry_run=args.dry_run))
         elif args.run:
-            print("No targeted scenarios to run.")
+            if not tags:
+                raise ctx.failure("No source tags select targeted scenarios. Check the changed files or run a named case.")
+            raise ctx.failure("No targeted scenarios can run together. Use the separate starts above.")
 
     def soak_snapshot(ctx):
-        _game = ctx.game()
         games = {}
         for name, role in (("", "host"), ("client", "guest")):
             _game = ctx.game(name)
@@ -603,9 +632,14 @@ class Commands:
                     status = json.loads((_game.control / "status.json").read_text())
                 except (OSError, ValueError):
                     status = {}
-            sample = {"frames": status.get("frames"), "locks": status.get("lock_order", {}).get("reports", []),
+            locks = status.get("lock_order")
+            reports = locks.get("reports") if isinstance(locks, dict) else None
+            sample = {"frames": status.get("frames"), "locks": reports if isinstance(reports, list) else [],
                       "heartbeat_ms": status.get("heartbeat_ms"), "memory": None, "stale_status": stale,
-                      "build": status.get("game", {}).get("build"), "generation": status.get("reload", {}).get("generation")}
+                      "build": status.get("game", {}).get("build"),
+                      "generation": (status.get("reload") or {}).get("generation")}
+            if issue := lock_audit_problem(locks):
+                sample["lock_audit_problem"] = issue
             try:
                 pid = ctx.game_process(name)
                 sample["memory"] = {"pid": pid, **ctx.process_memory(pid)}
@@ -627,23 +661,30 @@ class Commands:
         return result
 
     def soak_facts(ctx, rounds):
-        crashes, locks, failures = set(), set(), set()
+        crashes, locks, failures, incomplete = set(), set(), set(), set()
         for round_ in rounds:
             crashes.update(crash["signature"] for crash in round_.get("crashes", []))
             for sample in [round_.get("before", {}), round_.get("after", {})] + [
                     entry.get(phase, {}) for entry in round_.get("scenarios", []) for phase in ("before", "after")]:
                 for game in sample.values():
                     for report in game.get("locks", []):
+                        if not isinstance(report, str):
+                            continue
                         match = LOCK_PATTERN.match(report)
                         sites = match.group(3) if match else report
                         locks.add(" vs ".join(sorted(sites.split(" vs "))))
-            failures.update(entry["name"] for entry in round_.get("scenarios", []) if entry.get("result", "").startswith("FAIL"))
-        return crashes, locks, failures
+            for entry in round_.get("scenarios", []):
+                result = entry.get("result", "")
+                if result.startswith("FAIL"):
+                    failures.add(entry["name"])
+                elif result.startswith("INCONCLUSIVE"):
+                    incomplete.add(entry["name"])
+        return crashes, locks, failures, incomplete
 
     def soak_summary(ctx, rounds, previous, memory_rounds=None):
         facts, old = ctx.soak_facts(rounds), ctx.soak_facts(previous)
         summary = {key: sorted(current - known) for key, current, known in zip(
-            ("new_crash_signatures", "new_lock_patterns", "first_failures"), facts, old)}
+            ("new_crash_signatures", "new_lock_patterns", "first_failures", "first_inconclusive"), facts, old)}
         growth = []
         for role in ("host", "guest"):
             values = []
@@ -663,11 +704,12 @@ class Commands:
     def soak_summary_line(ctx, summary):
         findings = [f"{len(summary[key])} {label[:-1] if len(summary[key]) == 1 else label}" for key, label in (
             ("new_crash_signatures", "new crash signatures"), ("new_lock_patterns", "new lock patterns"),
-            ("first_failures", "first failures"), ("memory_growth", "memory growth trends"),
+            ("first_failures", "first failures"), ("first_inconclusive", "new inconclusive results"),
+            ("memory_growth", "memory growth trends"),
             ("round_errors", "round errors")) if summary[key]]
         return ", ".join(findings) or "nothing new"
 
-    def soak_crashes(ctx, before, directory):
+    def collect_crashes(ctx, before, directory):
         found = []
         for name, role in (("", "host"), ("client", "guest")):
             for path in ctx.crash_logs(name):
@@ -691,13 +733,17 @@ class Commands:
         return found
 
     def stop_duo(ctx):
-        _game = ctx.game()
-        for name in ("", "client"):
-            _game = ctx.game(name)
-            if not ctx.stop_game(_game=_game):
-                raise ctx.failure(f"{name or 'guest'}: could not stop the test game")
+        errors = []
+        for game in ctx.games:
+            try:
+                if not ctx.stop_game(_game=game):
+                    errors.append(f"{game.name or 'host'}: could not stop the test game")
+            except Exception as error:
+                errors.append(f"{game.name or 'host'}: {error}")
         for game in ctx.games:
             game.close()
+        if errors:
+            raise ctx.failure(" | ".join(errors))
 
     def command_soak(ctx, args):
         _game = ctx.game()
@@ -708,7 +754,8 @@ class Commands:
         hours = args.hours if args.hours is not None else (6 if args.rounds is None else None)
         if hours is not None and (not math.isfinite(hours) or hours <= 0):
             raise ctx.failure("--hours must be finite and positive")
-        names = ctx.scenario_names([], args.tag) if args.tag else ctx.with_accounts(list(ctx.registry))
+        names = ctx.scenario_names([], args.tag) if args.tag else ctx.with_accounts(
+            [name for name in ctx.registry if ctx.registry[name].fixture != "loaded"])
         if not names:
             raise ctx.failure("no scenarios selected")
         seed = args.seed if args.seed is not None else random.randrange(1 << 30)
@@ -802,7 +849,7 @@ class Commands:
                             entry["result"] = "FAIL (round aborted: " + round_.get("error", "interrupted") + ")"
                     round_["not_run"] = round_["order"][len(round_["attempted_order"]):]
                     round_["complete"] = not round_["not_run"] and len(round_["scenarios"]) == len(names)
-                    round_["crashes"] = ctx.soak_crashes(crash_before, round_dir)
+                    round_["crashes"] = ctx.collect_crashes(crash_before, round_dir)
                     for name in ("", "client"):
                         _game = ctx.game(name)
                         ctx.collect_logs(round_dir, _game=_game)
@@ -964,6 +1011,9 @@ class Commands:
                                       "(Code/vanilla_harness) runs the commands; the next normal launch redeploys ours")
             if name == "duo":
                 sub.add_argument("--seconds", type=float, default=30, help="how long to wait for the games to show each other")
+                sub.add_argument("--load-only", action="store_true",
+                                 help="load both games into --cell or --save, skipping session and actor setup "
+                                      "(use with --keep-running for placed-pickup)")
                 sub.add_argument("--keep-running", action="store_true", help="leave Skyrim open afterwards")
                 sub.add_argument("--plugins", default="", help="bundled mods (MOD_PLUGINS, comma separated) both games load, "
                                  "e.g. 'unofficial skyrim special edition patch.esp,alternate start - live another life.esp'")
@@ -994,10 +1044,19 @@ class Commands:
                                  help="raise both players to this level after loading (late saves are level 1)")
         reload = commands.add_parser("reload", help="swap the current build into a running duo and reconnect")
         reload.add_argument("--seconds", type=float, default=30, help="how long to wait for the players to reappear")
+        from .suite import add_commands
+        add_commands(commands)
         scenario = commands.add_parser("scenario", help="sync scenarios against a running `duo --keep-running`")
         scenario.add_argument("--hold", type=float, default=0,
                               help="pause N seconds after each synced step and face the camera at it (for watching)")
         scenario.add_argument("names", nargs="*", help=f"default: all of {', '.join(ctx.registry)}")
+        scenario.add_argument("--quit-to-desktop", choices=("guest", "host"),
+                              help="after guest-brings-character-into-hosts-world or party-save, quit one game via the Journal and check the survivor")
+        pickup = scenario.add_argument_group("placed-pickup on two loaded games", argument_default=argparse.SUPPRESS)
+        pickup.add_argument("--object", dest="ref", type=lambda value: int(value, 16), metavar="HEX",
+                            help="placed reference form ID")
+        pickup.add_argument("--taker", choices=("host", "guest"), help="player who activates the item (default guest)")
+        pickup.add_argument("--quantity", type=int, help="expected number of items in the placed stack (default 1)")
         scenario.add_argument("--shuffle", action="store_true", help="random order (scenarios must not depend on each other)")
         scenario.add_argument("--seed", type=int, help="with --shuffle: repeat a shuffled order")
         scenario.add_argument("--repeat", type=int, default=1, help="run the list N times")
@@ -1008,6 +1067,7 @@ class Commands:
         scenario.add_argument("--fail-fast", action="store_true", help="stop at the first scenario that fails")
         scenario.add_argument("--no-graph-watch", action="store_true", help="skip the per-flow owner-against-copy graph log")
         scenario.add_argument("--dry-run", action="store_true", help="print the selection without contacting Skyrim")
+        scenario.add_argument("--review", action="store_true", help="record both game displays with timed checkpoints")
         scenario.add_argument("--no-restart", action="store_true",
                               help="stop the batch when a scenario leaves the baseline broken (default: boot the duo again and go on)")
         affected = commands.add_parser("affected", help="select scenarios from changed source files")
@@ -1115,10 +1175,11 @@ class Commands:
         ctx.VISIBLE = getattr(args, "visible", False)
         _game = ctx.game('client' if getattr(args, 'instance', None) == 'client' else '')
         try:
-            ctx.hold_duo_for(args)
+            if args.command != "run":
+                ctx.hold_duo_for(args)
             ctx.run_command(args, _game)
         except TestFailure as error:
-            print(f"FAIL: {error}", file=sys.stderr)
+            print(f"{error.verdict}: {error}", file=sys.stderr)
             sys.exit(1)
         except KeyboardInterrupt:
             sys.exit(130)
@@ -1129,6 +1190,8 @@ class Commands:
         """Commands that boot or drive the duo hold its lock (coop_harness/duo_lock.py) while they run: they wait
         their turn, and a SIGTERM/SIGHUP still frees it."""
         command = args.command
+        if getattr(args, "offline", False):
+            return
         if command not in DUO_COMMANDS or getattr(args, "dry_run", False) or \
                 (command == "affected" and not args.run):
             return
@@ -1203,6 +1266,9 @@ class Commands:
             ctx.command_duo(args)
         elif args.command == "play":
             ctx.command_play(args)
+        elif args.command in ("list", "run"):
+            from .suite import execute
+            execute(ctx, args)
         elif args.command == "scenario":
             ctx.command_scenario(args)
         elif args.command == "profile":

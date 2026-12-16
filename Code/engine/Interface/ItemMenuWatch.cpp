@@ -44,16 +44,8 @@ uint32_t ListedHolder(Kind aKind) noexcept
 {
     switch (aKind)
     {
-    case Kind::Container:
-    {
-        const auto* pTarget = TESObjectREFR::GetByHandle(ContainerMenu::GetTargetRefHandle());
-        return pTarget ? pTarget->formID : 0;
-    }
-    case Kind::Barter:
-    {
-        const auto* pMerchant = TESObjectREFR::GetByHandle(BarterMenu::GetTargetRefHandle());
-        return pMerchant ? pMerchant->formID : 0;
-    }
+    case Kind::Container: return TESObjectREFR::FormIdByHandle(ContainerMenu::GetTargetRefHandle());
+    case Kind::Barter: return TESObjectREFR::FormIdByHandle(BarterMenu::GetTargetRefHandle());
     case Kind::Inventory: return 0;
     }
     return 0;
@@ -70,26 +62,12 @@ std::pair<ItemList*, uint32_t*> ListOf(Kind aKind, IMenu* apMenu) noexcept
     }
     return {};
 }
-} // namespace
 
-void Shown(Kind aKind, IMenu* apMenu) noexcept
-{
-    s_holder[static_cast<size_t>(aKind)].store(ListedHolder(aKind), std::memory_order_release);
-    s_open[static_cast<size_t>(aKind)].store(apMenu, std::memory_order_release);
-}
-
-void Hidden(Kind aKind) noexcept
-{
-    s_open[static_cast<size_t>(aKind)].store(nullptr, std::memory_order_release);
-}
-
-namespace
-{
-// Notes each open menu listing apHolder; the menus that do (a bit per Kind).
-uint32_t Note(const TESObjectREFR* apHolder) noexcept
+// A bit per open menu listing this holder.
+uint32_t Note(uint32_t aForm, bool aContainer) noexcept
 {
     uint32_t listed = 0;
-    if (!apHolder)
+    if (!aForm)
         return listed;
     for (size_t i = 0; i < s_open.size(); ++i)
         if (s_open[i].load(std::memory_order_acquire))
@@ -97,7 +75,7 @@ uint32_t Note(const TESObjectREFR* apHolder) noexcept
             const ItemMenuView cView{.Open = true,
                                      .Lists = {s_holder[i].load(std::memory_order_acquire), s_player.load(std::memory_order_acquire)},
                                      .AnyContainer = static_cast<Kind>(i) == Kind::Barter};
-            if (MustRebuildFirst(cView, apHolder->formID, apHolder->formType != FormType::Character))
+            if (MustRebuildFirst(cView, aForm, aContainer))
             {
                 s_changes.Note(i);
                 listed |= 1u << i;
@@ -165,10 +143,21 @@ void RebuildNoted() noexcept
 }
 } // namespace
 
-Change::Change(const TESObjectREFR* apHolder) noexcept
-    : m_pHolder(apHolder)
+void Shown(Kind aKind, IMenu* apMenu) noexcept
 {
-    const uint32_t cListed = Note(m_pHolder);
+    s_holder[static_cast<size_t>(aKind)].store(ListedHolder(aKind), std::memory_order_release);
+    s_open[static_cast<size_t>(aKind)].store(apMenu, std::memory_order_release);
+}
+
+void Hidden(Kind aKind) noexcept
+{
+    s_open[static_cast<size_t>(aKind)].store(nullptr, std::memory_order_release);
+}
+
+Change::Change(const TESObjectREFR* apHolder) noexcept
+    : m_form(apHolder ? apHolder->formID : 0), m_container(apHolder && apHolder->formType != FormType::Character)
+{
+    const uint32_t cListed = Note(m_form, m_container);
     if (!cListed)
         return;
     m_counted = true;
@@ -178,16 +167,16 @@ Change::Change(const TESObjectREFR* apHolder) noexcept
     {
         m_gated = true;
         if (!s_gate.RemovalBegin(Elapsed(), Pause))
-            spdlog::warn("ItemMenuWatch: a change to {:X} went on while the UI read its menu ({} us)", m_pHolder->formID, ItemMenuGate::kWaitMicros);
+            spdlog::warn("ItemMenuWatch: a change to {:X} went on while the UI read its menu ({} us)", m_form, ItemMenuGate::kWaitMicros);
     }
     // Ours only: the UI's own purchase (0x1401C2590) walks the stock and holds its next node.
-    if (m_gated && cListed & 1u << static_cast<uint32_t>(Kind::Barter) && m_pHolder->formID != s_player.load(std::memory_order_acquire))
-        ForgetStockLists(m_pHolder);
+    if (m_gated && cListed & 1u << static_cast<uint32_t>(Kind::Barter) && m_form != s_player.load(std::memory_order_acquire))
+        ForgetStockLists(apHolder);
 }
 
 Change::~Change()
 {
-    Note(m_pHolder);
+    Note(m_form, m_container);
     if (m_counted)
         --t_changeDepth;
     if (m_gated)

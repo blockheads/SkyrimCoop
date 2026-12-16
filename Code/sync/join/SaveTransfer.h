@@ -1,18 +1,18 @@
 #pragma once
 
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
+#include <join/TransferTypes.h>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
-// The host's save on its way to a guest (docs/design/join-flow.md, "Save sync"): its two files as a plain image, sent
-// as its difference from an image the guest already holds (zstd, that image as the prefix). No engine.
+// Pack the ESS and co-save together. A world the guest already holds can supply the zstd prefix.
+// See docs/re/systems/save-boundary.md for background distribution and load checks.
 namespace SaveTransfer
 {
-constexpr uint32_t kMaxSave = 256 * 1024 * 1024;
-
 // A save's two files: the game's (.ess) and SKSE's co-save (.skse).
 struct SaveFiles
 {
@@ -41,8 +41,14 @@ struct Image
 // None when the save is too large.
 [[nodiscard]] std::shared_ptr<const Image> MakeImage(const SaveFiles& acFiles) noexcept;
 
+enum class Purpose : uint8_t
+{
+    Load,
+    Background
+};
 // acTarget as what it does not share with acBase; with no base, compressed alone. Empty when it cannot be.
-[[nodiscard]] std::string Encode(std::string_view acTarget, std::string_view acBase = {}) noexcept;
+[[nodiscard]] std::string Encode(std::string_view acTarget, std::string_view acBase = {},
+                                 Purpose aPurpose = Purpose::Load) noexcept;
 // None unless acEncoded decodes against acBase to exactly aSize bytes.
 [[nodiscard]] std::optional<std::string> Decode(std::string_view acEncoded, std::string_view acBase, uint32_t aSize) noexcept;
 
@@ -76,6 +82,11 @@ struct Assembly
     bool Add(const NotifySaveChunk& acChunk) noexcept;
     [[nodiscard]] bool Complete() const noexcept { return m_total != 0 && m_stream.Data.size() == m_total; }
     [[nodiscard]] float Progress() const noexcept { return m_total ? static_cast<float>(m_stream.Data.size()) / static_cast<float>(m_total) : 0.f; }
+    [[nodiscard]] Stream Take() noexcept
+    {
+        m_total = 0;
+        return std::exchange(m_stream, {});
+    }
     [[nodiscard]] const Stream& Get() const noexcept { return m_stream; }
 
 private:

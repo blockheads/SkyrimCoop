@@ -22,7 +22,7 @@ With clang-cl all 199 struct-layout asserts pass, and the vtable layout is MSVC'
 These were written as `#ifdef __MINGW32__` but are really "loaded by SKSE" concerns, so they now
 apply to every Windows build:
 
-- `Code/engine/Hooks/Memory.h`: unprotect game code pages before patching, and branch through
+- `Code/hooks/Hooks/Memory.h`: unprotect game code pages before patching, and branch through
   SKSE trampolines (our DLL can be >2 GB from the game).
 - `Code/base/allocator/AllocatorSymbolOverride.cpp`: lazy rpmalloc init (static initializers run before
   `rpmalloc_initialize`; error 998 on load).

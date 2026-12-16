@@ -8,7 +8,7 @@ Sources, in priority order for names:
                                       (powerof3's fork first, alandtse's NG fills the gaps)
   3. SKSE source (game dir src/)      SKSE's own engine bindings for this exact exe version
   4. meh321 AddressLibraryDatabase    community names for Address Library IDs
-plus how *our* code uses each address (POINTER_SKYRIMSE / HOOK_ID: hook / patch / call / data), and which
+plus how *our* code uses each address (POINTER_SKYRIMSE / hook structs: hook / patch / call / data), and which
 SKSE plugins in reference/plugins hook or call it (names from their offsets only after meh321's).
 
 Outputs:
@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from skyrim_runtime import runtime_version, library_name, pe_version
 from address_library import load as load_address_library
+from check_layout import hook_sites, runtime_sites
 import journal
 import local_paths
 
@@ -36,7 +37,7 @@ GAME = Path(os.environ.get("SKYRIM_GAME_DIR", local_paths.STEAM_GAME))
 PLUGINS = ROOT / "reference/plugins"
 MEH_NAMES = ROOT / "reference/AddressLibraryDatabase/skyrimae.rename"
 # The plugin's own code: every layer that can name an engine address.
-SOURCES = [ROOT / "Code" / layer for layer in ("engine", "plugin", "sync", "harness")]
+SOURCES = [ROOT / "Code" / layer for layer in ("hooks", "adapters", "engine", "plugin", "sync", "harness")]
 IMAGE_BASE = 0x140000000
 
 
@@ -210,16 +211,11 @@ def load_ida_notes():
 
 
 def scan_our_code():
-    """Every engine address the client uses, classified: an ENGINE_SIGNATURE (the one typed declaration of an engine
-    function, Code/engine/Functions/), its calls (ENGINE_FUNCTION, Engine::Function, a Resolve only called) and hooks
-    (HOOK_ID, Hooks::Hook/Chain/HookNow), and data (POINTER_SKYRIMSE, VersionDbPtr). A call's or hook's type is its
-    signature's."""
+    """Collect typed calls, detours, direct patches and data references for the selected runtime."""
     pointer = re.compile(r"POINTER_SKYRIMSE\(\s*([^,]+?)\s*,\s*(\w+)\s*,\s*(\d+)\s*\)")
     signature = re.compile(r"^ENGINE_SIGNATURE\((\d+),\s*(.+)\);(?:\s*//\s*(.*))?$")
     function = re.compile(r"\bENGINE_FUNCTION\(\s*(\w+)\s*,\s*(\d+)\s*\)|\bEngine::Function<\s*(\d+)\s*>\s*(\w+)")
-    hook_call = re.compile(r'\bHooks::(?:Hook|Chain|HookNow)<\s*(\d+)\s*>\(\s*&?\s*([\w.]+)\s*,\s*&?(\w+)')
-    hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*([\w.]+)\s*,\s*&?(\w+)\s*\)")
-    resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*([\w.]+)\s*\)")
+    constants = runtime_sites(ROOT / "Code", EXE_VERSION)
     uses = defaultdict(list)
     for path in sorted(path for folder in SOURCES for path in folder.rglob("*")):
         if path.suffix not in (".h", ".cpp"):
@@ -246,7 +242,8 @@ def scan_our_code():
                 uses[int(ident)].append({"file": rel, "line": number, "var": var, "type": None, "kind": "call",
                                          "hook": None, "flags": []})
             direct = re.search(r"\bVersionDbPtr<(.+?)>\s+(.+)", line)
-            extras = []
+            extras = [(int(m[2]), m[1], "return site", "data") for m in
+                      re.finditer(r"\bEngine::(CallReturn|VirtualReturn)\(\s*(\d+)\s*,", line.partition("//")[0])]
             if direct:
                 extras += [(int(m[2]), m[1], direct[1], "data") for m in
                            re.finditer(r"([\w:]+)\s*[({]\s*(\d+)\s*[)}]", direct[2])]
@@ -275,21 +272,16 @@ def scan_our_code():
                 flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
                 uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": var,
                                     "type": type_name, "kind": kind, "hook": hook, "flags": flags})
-            for match in (*hook_call.finditer(line), *hook_macro.finditer(line)):
-                ident, real, hook = int(match.group(1)), match.group(2), match.group(3)
-                type_name = None
-                window = " ".join(lines[max(0, number - 3):number + 1])
-                flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
-                uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": real,
-                                    "type": type_name, "kind": "hook", "hook": hook, "flags": flags})
-            # Resolved now and only called through its trampoline (a hooked one is listed by its hook).
-            for match in resolve.finditer(line):
-                ident, real = int(match.group(1)), match.group(2)
-                if re.search(rf"\b(?:HOOK_ID(?:_IMMEDIATE)?\(\s*{ident}|Hooks::(?:Hook|Chain|HookNow)<\s*{ident}\s*>\()"
-                             rf"\s*,?\s*{re.escape(real)}\b", text):
-                    continue
-                uses[ident].append({"file": rel, "line": number, "var": real, "type": None, "kind": "call",
-                                    "hook": None, "flags": []})
+            # A redirected call uses the callee's signature without detouring the entire function.
+            code = line.partition("//")[0]
+            for site, name in re.findall(r"\bInstallCall<(\d+)>\([^;]*,\s*&(\w+)\s*\)", code):
+                uses[int(site)].append({"file": rel, "line": number, "var": "InstallCall", "type": None,
+                                        "kind": "hook", "hook": name, "flags": []})
+            for name, site in hook_sites(code, constants):
+                if not site.isdigit():
+                    raise ValueError(f"{rel}:{number}: unknown runtime hook {site}")
+                uses[int(site)].append({"file": rel, "line": number, "var": "Real (Detour)", "type": None,
+                                        "kind": "hook", "hook": name, "flags": []})
     for each in uses.values():
         declared = next((use["type"] for use in each if use["kind"] == "signature"), None)
         for use in each:

@@ -1,0 +1,590 @@
+#include <algorithm>
+#include <cmath>
+#include <fake/PlaybackGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frames over the real motion wire",
+                 "[copies][copy-clock][wire][req:general/close-enough:R2][req:general/close-enough:R3]")
+{
+    const int frame = GENERATE(7, 17, 33);
+    const auto period = GENERATE(7u, 16u, 33u);
+    auto sample = Start();
+    uint64_t sent = now;
+    for (unsigned i = 0; i < 150; ++i)
+    {
+        now += static_cast<unsigned>(frame);
+        while (sent <= now)
+        {
+            sample.tick = sent;
+            sample.place.x = static_cast<float>(sent - 900) * .125f;
+            host.Movement().Report({sample, {}});
+            host.UpdateAt(sent);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            sent += period;
+        }
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+        CHECK(away.positions.at(guard.actor).x == Approx(static_cast<float>(guest.Movement().Playback() - 900) * .125f));
+    }
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several frames and ends exactly at rest",
+                 "[copies][copy-clock][net][req:general/close-enough:R2][req:general/close-enough:R3]")
+{
+    auto sample = Start();
+    sample.tick = 1000;
+    sample.place.x = 10;
+    host.Movement().Report({sample, {}});
+    Frame();
+    now = 1150;
+    Frame();
+    const auto guessed = away.positions.at(guard.actor);
+    REQUIRE(guessed.x > 15);
+    sample.tick = 1100;
+    sample.place.y = 10;
+    host.Movement().Report({sample, {}});
+    now += 10;
+    Frame();
+    auto last = away.positions.at(guard.actor);
+    CHECK(std::hypot(last.x - guessed.x, last.y - guessed.y) < 3.f);
+    sample.tick = 1200;
+    host.Movement().Change({MotionChange::Rest, sample});
+    for (int i = 0; i < 30; ++i)
+    {
+        now += 10;
+        Frame();
+        const auto at = away.positions.at(guard.actor);
+        CHECK(std::hypot(at.x - last.x, at.y - last.y) < 3.f);
+        last = at;
+    }
+    CHECK(last == sample.place);
+    REQUIRE(guest.Movement().Current(guard.actor)->resting);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Late samples, loss and a quiet line change delay without changing the path",
+                 "[copies][copy-clock][net][req:general/close-enough:R3][req:general/close-enough:R4]")
+{
+    auto sample = Start();
+    uint64_t sent = now;
+    float previous{};
+    for (unsigned i = 0; i < 1500; ++i)
+    {
+        now += 7;
+        const uint64_t transit = i < 500 ? 130 + (i % 5) * 7 : 0;
+        while (sent + transit <= now)
+        {
+            sample.tick = sent;
+            sample.place.x = static_cast<float>(sent - 900) * .12f;
+            host.Movement().Report({sample, {}});
+            host.UpdateAt(sent);
+            for (auto& packet : host.Outgoing())
+                if (packet.reliable || sent % 80 != 8)
+                    guest.Bind(ana).Receive(std::move(packet.bytes));
+            sent += 16;
+        }
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+        const float x = away.positions.at(guard.actor).x;
+        if (i == 499)
+        {
+            const auto delay = now - guest.Movement().Playback();
+            CHECK(delay >= 130 + 60);
+            CHECK(delay <= 158 + 7 + 60);
+        }
+        CHECK(x >= previous - .001f);
+        previous = x;
+    }
+    // A good line still has up to one receiving frame of scheduling delay.
+    CHECK(now - guest.Movement().Playback() <= 67);
+    CHECK(previous == Approx(static_cast<float>(guest.Movement().Playback() - 900) * .12f));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A first airborne interval is placed and the jump rises and lands once",
+                 "[copies][copy-clock][copy-step][req:general/close-enough:R2]")
+{
+    auto sample = Start();
+    const auto send = [&](uint64_t aTick, float aHeight) {
+        sample.tick = aTick;
+        sample.place.z = aHeight;
+        sample.place.grounded = aHeight == 0;
+        host.Movement().Report({sample, {}});
+        Frame();
+    };
+    send(1000, 32);
+    CHECK(away.moves.back() == TravelStep::Place);
+    CHECK(away.positions.at(guard.actor).z == Approx(12.8f));
+    send(1100, 58);
+    float previous = away.positions.at(guard.actor).z;
+    for (now = 1010; now <= 1570; now += 10)
+    {
+        if (now == 1100)
+            send(1200, 74);
+        else if (now == 1200)
+            send(1300, 58);
+        else if (now == 1300)
+            send(1400, 32);
+        else if (now == 1400)
+            send(1500, 0);
+        else
+            Frame();
+        const auto z = away.positions.at(guard.actor).z;
+        if (now <= 1260)
+            CHECK(z >= previous);
+        else
+            CHECK(z <= previous);
+        CHECK(std::abs(z - previous) < 4.f);
+        previous = z;
+    }
+    CHECK(previous == 0);
+    CHECK(away.moves.back() == TravelStep::Drive);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A stalled game catches up over successive frames and a door cancels the correction",
+                 "[copies][copy-clock][req:general/close-enough:R4][req:features/movement:R1]")
+{
+    auto sample = Start();
+    sample.tick = 1000;
+    sample.place.x = 10;
+    host.Movement().Report({sample, {}});
+    Frame();
+    const auto before = away.positions.at(guard.actor);
+    now += 1400;
+    sample.tick = now;
+    sample.place.x = 150;
+    host.Movement().Report({sample, {}});
+    Frame();
+    CHECK(away.positions.at(guard.actor).x == Approx(before.x));
+    float last = before.x;
+    for (int i = 0; i < 8; ++i)
+    {
+        now += 16;
+        Frame();
+        const auto x = away.positions.at(guard.actor).x;
+        CHECK(x > last);
+        CHECK(x - last < 12);
+        last = x;
+    }
+    if (GENERATE(false, true))
+    {
+        sample.tick = ++now;
+        sample.place = {SubjectId{73}, -811, 500, 16};
+        host.Movement().Change({MotionChange::Teleport, sample});
+        Frame();
+        CHECK(away.positions.at(guard.actor) == sample.place);
+    }
+    else
+    {
+        now += 180;
+        Frame();
+        CHECK(away.positions.at(guard.actor).x == Approx(160));
+    }
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A slow grant does not turn a continuous guest run into repeated teleports",
+                 "[copies][copy-clock][net][req:general/close-enough:R3][req:features/movement:R1]")
+{
+    awayActors.player = Dressed(second);
+    away.player = Location{hall};
+    Frames(6);
+    const auto step = [&] {
+        now += 20;
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+    };
+    while (now < 1260)
+        step();
+    Frames(6);
+    const auto* rest = guest.Movement().Current(second.actor);
+    REQUIRE(rest);
+    REQUIRE(rest->resting);
+    away.player->x = 8;
+    step();
+    for (auto& packet : guest.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    host.UpdateAt(now);
+    auto response = host.Outgoing();
+    REQUIRE_FALSE(response.empty());
+    for (int i = 0; i < 12; ++i)
+    {
+        away.player->x += 8;
+        step();
+    }
+    for (auto& packet : response)
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    step();
+    const auto action = guest.Movement().Current(second.actor)->latest.action;
+    Frames(3);
+    REQUIRE(host.Movement().Current(second.actor));
+    CHECK(host.Movement().Current(second.actor)->latest.action == action);
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == away.player->x);
+    away.player->x += 100;
+    step();
+    Frames(3);
+    CHECK(host.Movement().Current(second.actor)->latest.action != action);
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == away.player->x);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at player cadence",
+                 "[copies][copy-clock][npc-copies][req:general/close-enough:R5]")
+{
+    const SubjectId outpost{410};
+    const SubjectId watcher{411};
+    constexpr uint32_t form = 0x12aaa;
+    homeActors.player = Dressed(first);
+    awayActors.player = Dressed(second);
+    home.player = Location{hall, 0, 0};
+    away.player = Location{watcher, 0, 30};
+    auto npc = Dressed({});
+    npc.state.drawn = false;
+    homeActors.population = std::vector<NpcObservation>{{form, 23, npc}};
+    auto& walker = home.locations[23];
+    walker = {outpost, 13000, 0};
+    now += 160;
+    Frames(14);
+    const SubjectId id{form};
+    REQUIRE(away.positions.contains(id));
+    const auto registration = awayActors.actors.at(id).key;
+    REQUIRE(awayActors.visible.at(id) == registration);
+    walker.x += 4;
+    now += 20;
+    Frames(3);
+    REQUIRE(guest.Movement().Current(id));
+    CHECK(guest.Movement().Current(id)->latest.place.x == 13000);
+    // Bring the guest, alone, into the neighbouring cell. The held sample is due immediately.
+    away.player->x = 13000;
+    Frames(6);
+    CHECK(guest.Movement().Current(id)->latest.place.x == walker.x);
+    for (int i = 0; i < 12; ++i)
+    {
+        walker.x += 4;
+        now += 20;
+        Frames(3);
+        REQUIRE(guest.Movement().Current(id));
+        CHECK(guest.Movement().Current(id)->latest.place.x == walker.x);
+    }
+    CHECK(away.positions.at(id).x > 13020);
+    CHECK(awayActors.actors.at(id).key == registration);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while its neighbour stays visible",
+                 "[copies][spawn-loading][req:general/arriving-later:R6][req:general/close-enough:R5]")
+{
+    REQUIRE(awayActors.actors.contains(guard.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    CHECK(awayActors.visible.at(guard.actor) == awayActors.actors.at(guard.actor).key);
+
+    awayActors.hasProcess = false;
+    host.Actors().Report(Dressed(first));
+    host.Movement().Change({MotionChange::Start, {first, {}, 920, {hall, 1}}});
+    Frames(8);
+    REQUIRE(awayActors.actors.contains(first.actor));
+    CHECK_FALSE(awayActors.visible.contains(first.actor));
+    CHECK(awayActors.visible.contains(guard.actor));
+    auto& arriving = awayActors.actors.at(first.actor);
+    const auto action = host.Movement().Current(first.actor)->latest.action;
+    const Location spot{hall, 888, 42, 6, .8f};
+    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    arriving.process = true;
+    guest.Actors().Changed({arriving.key, arriving.key});
+    Frames(10);
+    REQUIRE(awayActors.visible.contains(first.actor));
+    CHECK(away.positions.at(first.actor) == spot);
+    CHECK(arriving.hands == Dressed(first).hands);
+    CHECK(arriving.state == Dressed(first).state);
+    CHECK(awayActors.visible.size() == 2);
+
+    const auto old = arriving.key;
+    awayActors.Rebuild(first.actor);
+    away.positions[first.actor] = {hall, 885, 42, 6};
+    awayActors.changes.push_back({old, arriving.key});
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(first.actor));
+    CHECK(awayActors.visible.contains(guard.actor));
+    Frames(10);
+    CHECK(awayActors.visible.at(first.actor) == arriving.key);
+    CHECK(away.positions.at(first.actor) == spot);
+    CHECK(awayActors.visible.at(first.actor) != old);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An incoming graph and position must belong to the new model before it is seen",
+                 "[copies][animation][copy-clock][req:general/arriving-later:R6][req:general/close-enough:R6]")
+{
+    away.deferGraph = true;
+    const auto point = Loop();
+    Point(point);
+    Start();
+    Frames(3);
+    REQUIRE_FALSE(away.scheduled.expired());
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    const auto key = awayActors.actors.at(guard.actor).key;
+    {
+        const auto job = away.scheduled.lock();
+        REQUIRE(job);
+        static_cast<void>(job->Execute(key, away));
+    }
+    Frames(2);
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    CHECK(awayActors.visible.at(guard.actor) == key);
+    CHECK(away.graphs.at(guard.actor) == point);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    awayActors.changes.push_back({old, awayActors.actors.at(guard.actor).key});
+    Frames(10);
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    host.Actors().RetireNpc(guard);
+    Frames(5);
+    CHECK_FALSE(awayActors.actors.contains(guard.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Losing the motion packet at a gesture keeps the gesture on the interpolated stride",
+                 "[copies][copy-clock][wire][animation][req:general/close-enough:R3][req:general/close-enough:R6]")
+{
+    auto sample = Start();
+    const auto point = Loop();
+    Point(point);
+    sample.tick = 1000;
+    sample.place.x = 100;
+    host.Movement().Report({sample, {}});
+    host.UpdateAt(now);
+    REQUIRE_FALSE(host.Outgoing().empty()); // Lose this sample, keep the reliable graph.
+    sample.tick = 1100;
+    sample.place.x = 200;
+    host.Movement().Report({sample, {}});
+    home.Emit(source, {point.next, {Event(43), StepAt(1000)}});
+    Frames(3);
+    now = 1059;
+    Frame();
+    CHECK(away.events.empty());
+    CHECK(away.positions.at(guard.actor).x == Approx(99));
+    ++now;
+    Frame();
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.events.front().first == 43);
+    CHECK(away.positions.at(guard.actor).x == Approx(100));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A final reliable stop received during a hitch catches up without a one-frame leap",
+                 "[copies][copy-clock][req:general/close-enough:R3][req:general/close-enough:R4]")
+{
+    auto sample = Start();
+    sample.tick = 1000;
+    sample.place.x = 10;
+    host.Movement().Report({sample, {}});
+    Frame();
+    const auto last = away.positions.at(guard.actor);
+    sample.tick = 2000;
+    sample.place.x = 110;
+    host.Movement().Change({MotionChange::Rest, sample});
+    now += 1400;
+    Frame();
+    REQUIRE(guest.Movement().Current(guard.actor)->resting);
+    CHECK(away.positions.at(guard.actor) == last);
+    float previous = last.x;
+    for (int i = 0; i < 24; ++i)
+    {
+        now += 16;
+        Frame();
+        const auto x = away.positions.at(guard.actor).x;
+        CHECK(x >= previous);
+        CHECK(x <= previous + 7);
+        previous = x;
+    }
+    CHECK(away.positions.at(guard.actor) == sample.place);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Ending an unavailable graph releases only the waiting model",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    Point(Loop());
+    Start();
+    REQUIRE_FALSE(away.scheduled.expired());
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    home.local.erase(guard.actor);
+    Frames(4);
+    CHECK(away.scheduled.expired());
+    CHECK(awayActors.visible.at(guard.actor) == awayActors.actors.at(guard.actor).key);
+    CHECK(away.restores.empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An already dead placed NPC in the loaded cell has no living movement grant",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    const ActorLife body{SubjectId{0x10123}, LifeId{1}};
+    auto corpse = Dressed(body);
+    corpse.state.dead = true;
+    corpse.state.sneaking = false;
+    corpse.state.drawn = false;
+    corpse.hands = {};
+    host.Actors().Report(corpse);
+    Frames(10);
+    REQUIRE(awayActors.created.at(body.actor) == CopyKind::Placed);
+    CHECK_FALSE(guest.Movement().Current(body.actor));
+    CHECK(awayActors.actors.at(body.actor).state.dead);
+    CHECK(awayActors.visible.contains(body.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Changing only the graph of a walking copy does not warp its controller",
+                 "[copies][copy-step][req:general/close-enough:R2]")
+{
+    Start();
+    auto& key = awayActors.actors.at(guard.actor).key;
+    const auto old = key;
+    ++key.graph;
+    away.moves.clear();
+    awayActors.changes.push_back({old, key});
+    Frames(4);
+    REQUIRE_FALSE(away.moves.empty());
+    CHECK(std::ranges::find(away.moves, TravelStep::Place) == away.moves.end());
+    CHECK(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A model catches up work received during its first pose job before showing",
+                 "[copies][spawn-loading][req:general/arriving-later:R6][req:general/close-enough:R6]")
+{
+    away.deferGraph = true;
+    const auto point = Loop();
+    Point(point);
+    Start();
+    const auto& key = awayActors.actors.at(guard.actor).key;
+    const auto installing = away.scheduled.lock();
+    REQUIRE(installing);
+    home.Emit(source, {point.next, {StepAt(921), StepAt(933)}});
+    Frames(2);
+    REQUIRE(installing->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    const auto catchingUp = away.scheduled.lock();
+    REQUIRE(catchingUp);
+    REQUIRE(catchingUp != installing);
+    REQUIRE(catchingUp->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    CHECK(away.steps.size() == 2);
+    CHECK(awayActors.visible.at(guard.actor) == key);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "After missing the opening strides a held copy resumes without a single large step",
+                 "[copies][copy-clock][net][req:general/close-enough:R3][req:general/close-enough:R4]")
+{
+    auto sample = Start();
+    for (int i = 0; i < 20; ++i)
+    {
+        now += 16;
+        Frame();
+    }
+    REQUIRE(away.positions.at(guard.actor).x == 0);
+    sample.tick = now;
+    sample.place.x = 84;
+    host.Movement().Report({sample, {}});
+    Frame();
+    CHECK(away.positions.at(guard.actor).x == 0);
+    float previous{};
+    for (int i = 0; i < 23; ++i)
+    {
+        now += 16;
+        Frame();
+        const auto x = away.positions.at(guard.actor).x;
+        CHECK(x >= previous);
+        CHECK(x - previous < 10.f);
+        previous = x;
+    }
+    CHECK(previous == Approx(104));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an attackable copy invisible",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    const auto stuck = GENERATE("position", "pose", "state", "build");
+    const std::string_view reason = stuck;
+    if (reason == "pose")
+    {
+        away.deferGraph = true;
+        Point(Loop());
+    }
+    if (reason != "position")
+        Start();
+    if (reason == "state" || reason == "build")
+    {
+        awayActors.refuse = reason == "state" ? BuildStep::State : BuildStep::Hands;
+        auto& actor = awayActors.actors.at(guard.actor);
+        const auto old = actor.key;
+        awayActors.Rebuild(guard.actor);
+        awayActors.changes.push_back({old, actor.key});
+        Frames(10);
+    }
+    const auto& copies = guest.Actors();
+    REQUIRE(copies.Waiting().count == 1);
+    now += 999;
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    CHECK(copies.Waiting().oldestMs == 999);
+    CHECK(copies.Waiting().timeouts == 0);
+    ++now;
+    Frame();
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(copies.Waiting().count == 0);
+    CHECK(copies.Waiting().oldestMs == 0);
+    CHECK(copies.Waiting().timeouts == 1);
+    REQUIRE(awayActors.warnings.size() == 1);
+    CHECK(awayActors.warnings.front() == reason);
+    now += 1200;
+    Frames(3);
+    CHECK(awayActors.warnings.size() == 1);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A town-sized hitch lands once instead of sprinting across the missing street",
+                 "[copies][copy-clock][req:general/close-enough:R4][req:features/movement:R1]")
+{
+    auto sample = Start();
+    now += 2000;
+    sample.place.x = 1200;
+    sample.tick = now;
+    host.Movement().Report({sample, {}});
+    Frame();
+    CHECK(away.moves.back() == TravelStep::Place);
+    CHECK(away.positions.at(guard.actor).x > 1100);
+    CHECK_FALSE(away.targets.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A distant fighting creature and a player keep full cadence beside a coarse walker",
+                 "[copies][copy-clock][npc-copies][req:general/close-enough:R5]")
+{
+    homeActors.player = Dressed(first);
+    home.player = Location{hall};
+    auto npc = Dressed({});
+    npc.state.drawn = false;
+    NpcObservation fighter{0x122, 52, npc};
+    fighter.fighting = true;
+    homeActors.population = std::vector<NpcObservation>{{0x121, 51, npc}, fighter};
+    home.locations[51] = {hall, 3600};
+    home.locations[52] = {hall, 3800};
+    now += 160;
+    Frames(12);
+    int walks{}, fights{}, playerSteps{};
+    for (int i = 0; i < 12; ++i)
+    {
+        home.player->x += 2;
+        home.locations[51].x += 2;
+        home.locations[52].x += 2;
+        now += 17;
+        Frames(3);
+        const auto sent = [&](SubjectId aId) {
+            const auto* state = guest.Movement().Current(aId);
+            REQUIRE(state);
+            return state->latest.tick == now;
+        };
+        walks += sent(SubjectId{0x121});
+        fights += sent(SubjectId{0x122});
+        playerSteps += sent(first.actor);
+    }
+    CHECK(walks == 4);
+    CHECK(fights == 12);
+    CHECK(playerSteps == 12);
+}

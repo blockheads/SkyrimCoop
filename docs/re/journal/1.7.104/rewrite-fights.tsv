@@ -1,0 +1,10 @@
+time	op	id	rva	item
+2026-12-12T19:17:12Z	read	38462	0x6c4cb0	{"name":"sub_1406C4CB0","view":"decompile"}
+2026-12-12T19:17:12Z	read	38463	0x6c4e20	{"name":"ActorValueOwner::GetActorValueMax","view":"decompile"}
+2026-12-12T19:17:12Z	read	38464	0x6c4ef0	{"name":"ActorValueOwner::GetBaseActorValue_0","view":"decompile"}
+2026-12-12T19:17:12Z	read	38465	0x6c5030	{"name":"ActorValueOwner::SetBaseActorValue_0","view":"decompile"}
+2026-12-12T19:17:12Z	read	38468	0x6c5220	{"name":"Actor::SetActorValueModifiers","view":"decompile"}
+2026-12-12T19:17:12Z	read	38469	0x6c5440	{"name":"Actor::GetActorValueModifier","view":"decompile"}
+2026-12-12T19:17:49Z	read	38484	0x6c62e0	{"name":"Character::sub_38484","view":"decompile"}
+2026-12-12T19:17:49Z	read	39007	0x6e29f0	{"name":"sub_1406E29F0","view":"decompile"}
+2026-12-12T19:17:49Z	read	38470	0x6c54c0	{"name":"Actor::SendActorValueUpdate","view":"decompile"}

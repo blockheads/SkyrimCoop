@@ -1,32 +1,19 @@
--- Every game's client logic with no engine (tier 1, docs/design/testing.md): the pure halves of the client's
--- hooks, listed one by one; a file that needs the engine does not build here. Run: build/linux/x86_64/<mode>/UnitTests
 target("UnitTests")
     set_kind("binary")
     set_group("Tests")
-    set_languages("cxx23")
-    add_files("*.cpp|SaveTransferBench.cpp")
-    -- Each layer's unit tests, beside what they test.
-    add_files("../../sync/**_tests.cpp", "../../engine/**_tests.cpp", "../../plugin/**_tests.cpp", "../../harness/**_tests.cpp")
-    add_files("../../sync/core/Counters.cpp", "../../sync/core/ActorIndex.cpp")
-    add_files("../../sync/join/SaveTransfer.cpp", "../../sync/join/CharacterChoice.cpp", "../../engine/MainLoopTasks.cpp", "../../sync/core/TaskQueue.cpp", "../../sync/physics/PhysicsBodies.cpp",
-              "../../sync/combat/PartyThreat.cpp", "../../sync/tools/DevCommands.cpp")
-    add_files("../../sync/core/CharacterRecords.cpp", "../../sync/core/RecipeBook.cpp", "../../sync/core/CopyClock.cpp", "../../sync/core/CopyRecords.cpp", "../../sync/core/ItemsParts.cpp", "../../sync/core/PlayerOwn.cpp", "../../sync/dialogue/PartyOptionText.cpp",
-              "../../sync/core/MessageTrail.cpp", "../../plugin/Diagnostics/Perf.cpp", "../../sync/tools/ReportPaths.cpp", "../../plugin/Diagnostics/LogRing.cpp",
-              "../../plugin/Diagnostics/Zip.cpp", "../../plugin/Diagnostics/Export.cpp", "../../plugin/Diagnostics/CrashReports.cpp")
-    add_files("../../sync/scripts/PartyRules.cpp", "../../sync/scripts/ScriptTags.cpp", "../../sync/scripts/HostSight.cpp",
-              "../../sync/scripts/OwnEvents.cpp", "../../sync/scripts/StoryGifts.cpp", "../../sync/scripts/CodeReach.cpp",
-              "../../engine/Misc/PartyArrivals.cpp", "../../engine/Misc/JudgedRules.cpp",
-              "../../sync/scripts/StoryEventRules.cpp",
-              "../../sync/physics/BodyPrediction.cpp", "../../sync/physics/BodyMotions.cpp", "../../sync/physics/BodyPlayback.cpp",
-              "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../engine/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",
-              "../../sync/world/ConsoleCommandRules.cpp",
-              "../../sync/animation/GraphStream.cpp", "../../sync/animation/NodeMemory.cpp",
-              "../../sync/animation/GraphState.cpp")
-    add_includedirs("..", "../../sync", "../../engine", "../../plugin", "../../harness")
-    add_sysincludedirs("../../external")
-    add_deps("SkyrimEncoding")
-    add_packages("catch2", "zydis", "glm", "spdlog", "entt", "zlib", "snappy", "zstd", "lz4", "nlohmann_json")
-    if is_plat("windows") then add_syslinks("bcrypt") end
+    add_files("../main.cpp", "../unit/**.cpp")
+    add_files("../../sync/tools/KillMoveRolls.cpp", "../../plugin/Play/CoSave.cpp", "../../plugin/Play/LocalCharacters.cpp")
+    add_files("../../sync/join/PortableRecord.cpp", "../../sync/scripts/ScriptCallbacks.cpp", "../../sync/scripts/SightCallbacks.cpp")
+    add_files("../../sync/animation/PoseExchange.cpp", "../../plugin/Diagnostics/CrashReports.cpp", "../../plugin/Diagnostics/Export.cpp")
+    add_files("../../plugin/Diagnostics/Zip.cpp", "../../plugin/Diagnostics/ReportPaths.cpp", "../../plugin/Diagnostics/Perf.cpp")
+    add_files("../../plugin/Diagnostics/MessageTrail.cpp", "../../plugin/Ui/UiInput.cpp")
+    if is_plat("windows") then add_files("../../adapters/Saves/PrivateFiles.cpp") end
+    add_deps("SkyrimCoopRules", "SkyrimSaveTransfer", "Network")
+    add_packages("enet6")
+    add_includedirs("..")
+    add_files("../../plugin/Diagnostics/ReportFiles.cpp", "../../sync/join/Images.cpp", "../../sync/join/SaveLibrary.cpp")
+    add_includedirs("../../plugin")
+    add_packages("zlib", "spdlog", "catch2", "nlohmann_json")
 target_end()
 
 -- Compare actual save pairs offline, with the game's own image and encoding.
@@ -35,7 +22,8 @@ target("SaveTransferBench")
     set_optimize("fastest")
     set_group("Tools")
     set_languages("cxx23")
-    add_files("SaveTransferBench.cpp", "../../sync/join/SaveTransfer.cpp")
+    add_files("SaveTransferBench.cpp", "../../sync/join/SaveTransfer.cpp", "../../sync/join/SaveLibrary.cpp")
+    add_files("../../sync/join/rules/CoSaveFiles.cpp")
     add_includedirs("../../sync")
     add_sysincludedirs("../../external")
     add_deps("SkyrimEncoding")

@@ -1,0 +1,45 @@
+#pragma once
+#include <Functions/Interface.h>
+#include <Functions/References.h>
+
+struct TESObjectCELL;
+struct TESTrapHitEvent;
+struct TrapData;
+
+namespace Hooks
+{
+struct ObjectCallbacks
+{
+    bool (*choice)(uint32_t);
+    bool (*activate)(TESObjectREFR*, TESObjectREFR*, uint8_t, TESBoundObject*, int32_t, char,
+                     Engine::SignatureOf<19796>*);
+    void (*pick)(void*, Engine::SignatureOf<51968>*);
+    void (*lock)(TESObjectREFR*);
+    void (*open)(TESObjectREFR*, bool);
+    void (*snap)(TESObjectREFR*, NiControllerSequence*);
+    void (*animation)(TESObjectREFR*, BSFixedString*);
+    bool (*held)(const void*);
+    void (*damage)(TESObjectREFR*, float, bool, Engine::SignatureOf<19526>*);
+    void (*repair)(TESObjectREFR*);
+    bool (*contact)(const TESTrapHitEvent*);
+    bool (*hit)(Actor*, const TrapData&);
+    void (*loaded)(const TESObjectCELL*);
+};
+
+void SetObjectCallbacks(ObjectCallbacks aCallbacks);
+void WatchCells(bool aOn);
+// The harness simulates a physical press at the same boundary.
+Engine::SignatureOf<19796> PressReference;
+
+struct ReferenceCallbacks
+{
+    void (*finishAliases)(ExtraAliasInstanceArray*, void*, Engine::SignatureOf<12728>*);
+    bool (*removeAlias)(ExtraDataList*, void*);
+    void (*changed)(const TESForm*, uint32_t, bool);
+    void (*removed)(uint32_t, uint32_t);
+    void (*moved)(TESObjectREFR*, char);
+    void (*created)(uint32_t, bool aExplosion);
+};
+
+void SetReferenceCallbacks(ReferenceCallbacks aCallbacks);
+} // namespace Hooks

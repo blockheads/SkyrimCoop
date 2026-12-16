@@ -1,0 +1,334 @@
+"""Replay collision rounds and trap observations without an engine."""
+import copy
+import json
+import unittest
+from unittest.mock import MagicMock, Mock, call, patch
+
+from .actions import collisions as actions
+from .actions import physics
+from .actions.traps import DARTS, Trap, TrapActions, trap_round
+from .checks import Missing, collisions, traps
+from .errors import GameCrash, Inconclusive, TestFailure
+from .scenarios.physics import guest_push_mixed_like_vanilla
+
+
+def one_poll(label, predicate, seconds, *, explain):
+    if not predicate():
+        raise TestFailure(f"{label}: {explain()}")
+
+
+def context():
+    return Mock(failure=TestFailure, cleanup_errors=[], wait_for=one_poll)
+
+
+class VanillaTrials(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.vanilla = json.loads(actions.BASELINE.read_text())
+
+    def runs(self, kind):
+        """Use measured vanilla metrics. Pair each trial with the same resting positions."""
+        trial = self.vanilla[kind]
+        metrics = next(iter(trial["runs"].values()))
+        runs = []
+        for n, row in enumerate(metrics[:3]):
+            places = [[i, 1, 0] for i in range(len(trial["items"]))]
+            result = dict(objects=trial["items"], trace=f"trace{n}", host=copy.deepcopy(row), client=copy.deepcopy(row),
+                          rests=dict(host=places, client=copy.deepcopy(places)))
+            if "carried" in row:
+                result["held_to_the_end"] = True
+            if "released" in row:
+                result["slept_moving"] = dict(host=0, client=0)
+            runs.append(result)
+        return runs
+
+    def run_trial(self, kind, runs):
+        ctx = context()
+        ctx.collision_trial.side_effect = runs
+        return actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", kind)
+
+    def play_matrix(self, spoil):
+        """The scenario itself, each trial answered with vanilla's own measurements. `spoil` edits a row's rounds."""
+        ctx, rows = context(), []
+
+        def trials(walker, kind):
+            runs = self.runs(kind)
+            spoil(walker, kind, runs)
+            rows.append((walker, kind))
+            ctx.collision_trial.side_effect = runs
+            actions.CollisionActions.expect_collision_like_vanilla(ctx, walker, kind)
+
+        ctx.expect_collision_like_vanilla.side_effect = trials
+        try:
+            guest_push_mixed_like_vanilla.run(ctx)
+        finally:
+            ctx.unstage.assert_called_once()
+            self.rows = rows
+        return ctx
+
+    def test_both_players_make_every_move_three_times(self):
+        ctx = self.play_matrix(lambda *_: None)
+        kinds = ("push_mixed", "tavern", "carry_into_pile", "drop_on_pile", "drop_on_bottles", "drop_wheel_on_wheels",
+                 "pile_carry_release")
+        self.assertEqual(self.rows, [(walker, kind) for kind in kinds for walker in ("client", "")])
+        self.assertEqual(ctx.collision_trial.call_count, 3 * len(self.rows))
+        event = ctx.observe.call_args.kwargs
+        self.assertEqual(actions.vanilla_problems(json.loads(json.dumps(event["row"]))), event["differences"])
+
+    def test_one_jump_fails_its_row_and_the_others_still_run(self):
+        def jump(walker, kind, runs):
+            if (walker, kind) == ("", "drop_on_pile"):
+                runs[1]["client"]["all"]["jump"] = 1000
+
+        with self.assertRaisesRegex(TestFailure, "^host drops a bucket on a pile: .*jump 1000") as failure:
+            self.play_matrix(jump)
+        self.assertEqual((failure.exception.verdict, len(self.rows)), ("FAIL", 14))
+
+    def test_a_lost_row_is_inconclusive_unless_another_one_fails(self):
+        def lose(walker, kind, runs):
+            if kind == "tavern":
+                runs[2]["host"]["all"] = None
+
+        with self.assertRaisesRegex(Inconclusive, "guest walks through .* host walks through"):
+            self.play_matrix(lose)
+
+        def lose_and_part(walker, kind, runs):
+            lose(walker, kind, runs)
+            if kind == "push_mixed":
+                runs[0]["rests"]["client"][0][0] += 3
+
+        with self.assertRaisesRegex(TestFailure, "rests 3.0 units apart") as failure:
+            self.play_matrix(lose_and_part)
+        self.assertEqual(failure.exception.verdict, "FAIL")
+
+    def test_a_crash_ends_the_matrix_at_once(self):
+        def crash(*_):
+            raise GameCrash("crashed")
+
+        with self.assertRaises(GameCrash):
+            self.play_matrix(crash)
+        self.assertEqual(self.rows, [])
+
+    def test_rests_sleeps_and_median_fall_are_independent_findings(self):
+        kind = "drop_wheel_on_wheels"
+        runs = self.runs(kind)
+        runs[0]["client"]["released"]["fell"] = 0
+        runs[1]["rests"]["client"][0][0] += 2
+        self.run_trial(kind, copy.deepcopy(runs))
+        runs[1]["client"]["released"]["fell"] = 0
+        runs[2]["rests"]["client"][1][2] += 2.01
+        runs[0]["slept_moving"]["host"] = 1
+        with self.assertRaises(TestFailure) as failure:
+            self.run_trial(kind, runs)
+        for issue in ("round 1", "sleep", "round 3", "object 1", "fell 0.0"):
+            self.assertIn(issue, str(failure.exception))
+
+    def test_partial_pile_or_one_missing_round_cannot_pass(self):
+        for key in ("rest", "count", "metric", "group", "sleep"):
+            runs = self.runs("drop_on_pile")
+            bad = runs[-1]
+            if key == "rest":
+                bad["rests"]["host"][4] = None
+            elif key == "count":
+                bad["rests"]["client"].pop()
+            elif key == "metric":
+                del bad["client"]["released"]["fell"]
+            elif key == "group":
+                bad["host"]["all"] = None
+            else:
+                del bad["slept_moving"]
+            with self.subTest(key=key), self.assertRaises(Inconclusive):
+                self.run_trial("drop_on_pile", runs)
+        with self.assertRaises(Inconclusive):
+            actions.CollisionActions.expect_collision_like_vanilla(context(), rounds=0)
+
+    def test_interrupted_round_retains_earlier_jump_but_cannot_decide_a_median(self):
+        runs = self.runs("push_line")
+        runs[0]["client"]["0"]["moved"] = 10000
+        with self.assertRaises(Inconclusive):
+            self.run_trial("push_line", [runs[0], Inconclusive("trace full")])
+        runs[0]["client"]["0"]["jump"] = 1000
+        with self.assertRaisesRegex(TestFailure, "jump 1000") as failure:
+            self.run_trial("push_line", [runs[0], Inconclusive("trace full")])
+        self.assertEqual(failure.exception.verdict, "FAIL")
+        self.assertNotIn("moved", str(failure.exception))
+
+    def test_all_objects_must_have_the_same_frames_and_valid_velocities(self):
+        entries = [dict(id=ref, t=i * 17000, position_3d=[i, 0, 0], bodies=[dict(awake=True, velocity=[60, 0, 0])])
+                   for i in range(10) for ref in (6, 7)]
+        objects = [{"": ref, "client": ref} for ref in (6, 7)]
+        run = actions.measure_trial(context(), "stack_release", "client", objects, {"": entries, "client": entries},
+                                    "trace", dict(position=[0, 0, 25]), [[9, 0, 0], [9, 0, 0]])
+        self.assertEqual(run["client"]["released"]["fell"], 25)
+        self.assertEqual(run["host"]["released"]["moved"], 9)
+        self.assertFalse(collisions.round_problems(run, 2, actions.REST_APART, True))
+        for bad in ([], entries[1:], entries[:-1], entries[:4]):
+            with self.assertRaises(Missing):
+                collisions.paths(bad, [6, 7], "host")
+        del entries[0]["bodies"][0]["velocity"]
+        with self.assertRaises(Missing):
+            collisions.paths(entries, [6, 7], "host")
+
+    def test_stage_uses_the_matching_host_position_for_the_guest(self):
+        ctx = context()
+        objects = [{"": 1, "client": 2}, {"": 3, "client": 4}]
+        ctx.body_of.side_effect = [dict(awake=False, position=[x, 2035, 6976]) for x in (-243, -241, -193, -193)]
+        actions.CollisionActions.stage_objects(ctx, "push_line", objects, ["", "client"])
+        self.assertEqual(ctx.body_of.call_args_list, [call("", 1), call("client", 2), call("", 3), call("client", 4)])
+        self.assertEqual(ctx.player_command.call_count, 2)
+        ctx.body_of.side_effect = [dict(position=[0, 0, 0], awake=True)]
+        with self.assertRaisesRegex(Inconclusive, "awake"):
+            actions.CollisionActions.stage_objects(ctx, "push_line", objects, ["", "client"])
+        self.assertEqual(ctx.body_of.call_count, 5)
+
+    def test_drop_lifts_before_approach_and_pile_return_lifts_after_walk(self):
+        for kind, expected in (("drop_on_pile", ["turn_to", "carry", "carry"]),
+                               ("pile_carry_release", ["carry", "carry", "turn_to", "carry"])):
+            ctx = context()
+            ctx.local_player.return_value = {"grabbed": 0}
+            ctx.body_of.return_value = {"position": [0, 0, 80]}
+            ctx.camera_view.return_value = [0, 0, 15]
+            objects = [{"client": 7}, {"client": 8}]
+            actions.walk_trial(ctx, "client", kind, objects, "client")
+            methods = [m[0] for m in ctx.method_calls if m[0] in ("turn_to", "carry")]
+            self.assertEqual(methods, expected)
+            ctx.grab.assert_called_once_with("client", 7 if kind == "drop_on_pile" else 8)
+            ctx.tap.assert_called_once_with("client", "activate")
+
+    def test_walker_cannot_move_nothing_or_lose_the_bucket_before_release(self):
+        self.assertEqual(collisions.movement({"host": [0, 1], "guest": [1, 0]}), [])
+        self.assertEqual(len(collisions.movement({"host": [0], "guest": [0.99]})), 2)
+        ctx = context()
+        ctx.local_player.return_value = dict(grabbed=0)
+        with self.assertRaisesRegex(TestFailure, "grabbed"):
+            actions.walk_trial(ctx, "guest", "carry_into_pile", [{"client": 5}], "client")
+        ctx.tap.assert_not_called()
+
+    def test_vanilla_comparison_requires_the_saved_ranges(self):
+        with patch.object(actions, "BASELINE") as path:
+            path.read_text.return_value = '{"push_line":{"items":["ref:32AFE","ref:32AFF"],"ranges":{}}}'
+            with self.assertRaisesRegex(Inconclusive, "vanilla"):
+                self.run_trial("push_line", [])
+
+
+class TraceLifecycle(unittest.TestCase):
+    def setUp(self):
+        self.ctx = context()
+        self.refs = {"": [1], "client": [2]}
+        self.rows = {"": [], "client": []}
+        self.rpc = self.ctx.game.return_value.rpc
+        self.good = dict(ok=True, dropped=0, entries=[])
+        folder = patch.object(physics, "TRACES", MagicMock())
+        self.addCleanup(folder.stop)
+        folder.start()
+
+    def test_partial_start_stops_both_even_if_first_stop_raises(self):
+        self.rpc.side_effect = [self.good, dict(error="refused"), RuntimeError("stop"), self.good]
+        with self.assertRaisesRegex(Inconclusive, "refused"):
+            with physics.record_bodies(self.ctx, "trial", self.refs, self.rows):
+                self.fail("start failed")
+        self.assertEqual([c.args[0].get("stop") for c in self.rpc.call_args_list], [None, None, True, True])
+        self.assertEqual(str(self.ctx.cleanup_errors[0]), "stop")
+
+    def test_a_lost_drain_keeps_the_partial_trace_and_cannot_pass(self):
+        self.rpc.side_effect = [self.good, self.good, dict(ok=False, dropped=5, entries=[1]), self.good,
+                                self.good, dict(self.good, entries=[2])]
+        with self.assertRaisesRegex(Inconclusive, "dropped 5"):
+            with physics.record_bodies(self.ctx, "trial", self.refs, self.rows) as (_, drain):
+                drain()
+        self.assertEqual(self.rows, {"": [1], "client": [2]})
+
+    def test_a_stop_error_cannot_hide_the_action_failure(self):
+        self.rpc.side_effect = [self.good, self.good, None, self.good]
+        with self.assertRaisesRegex(GameCrash, "crashed"):
+            with physics.record_bodies(self.ctx, "trial", self.refs, self.rows):
+                raise GameCrash("crashed")
+        self.assertTrue(self.ctx.observe.call_args.kwargs["row"]["gaps"])
+
+
+class TrapEvidence(unittest.TestCase):
+    def test_small_burn_steps_add_up_but_a_walk_resets_the_reference(self):
+        trial = dict(before=100, actions=[99.6], watch=[99.4, 99.1, 98.9, 100, 99.5])
+        self.assertEqual(traps.damage(trial), [0.7])
+        trial["actions"] = [99.2, 98.4]
+        trial["watch"] = [98.4]
+        self.assertEqual(traps.damage(trial), [0.8, 0.8])
+        for watch in ([], [None], [False], [float("nan")]):
+            with self.assertRaises(Missing):
+                traps.damage(dict(trial, watch=watch))
+
+    def test_darts_need_one_hit_other_traps_need_every_round_and_no_empty_pass(self):
+        miss = dict(before=100, actions=[], watch=[99.5])
+        hit = dict(miss, watch=[99.2])
+        row = dict(results=[miss, hit, miss], rounds=3, least=1)
+        self.assertFalse(traps.hurt(row))
+        self.assertFalse(traps.hurt(dict(row, results=[hit, miss, {}])))
+        with self.assertRaises(Missing):
+            traps.hurt(dict(row, results=[miss, miss, {}]))
+        self.assertTrue(traps.hurt(dict(row, results=[miss, miss, {}], least=2)))
+        self.assertIn("1, 3", traps.hurt(dict(row, least=3))[0])
+        self.assertTrue(traps.hurt(dict(row, results=[miss] * 3)))
+        with self.assertRaises(Missing):
+            traps.hurt(dict(row, results=[]))
+
+    def test_walk_and_lever_inputs_are_once_and_diagnostics_use_one_event_window(self):
+        ctx = context()
+        ctx.player_health.side_effect = [100, 99.2, 98.4, 98.3, 98.4]
+        ctx.other_player_form.return_value = 7
+        ctx.actor_place.return_value = dict(position=[1, 2, 3])
+        events = [dict(kind="trap_hit", target=7, type=2), dict(kind="hit", target=20, cause=0)]
+        ctx.engine_events.side_effect = [([], 10), ([], 15), (events, 12), (events, 17)]
+        with patch.object(physics.time, "monotonic", side_effect=[0, 1, 5]), patch.object(physics.time, "sleep"):
+            result = trap_round(ctx, "client", None, 0, None, None, "78EE0", "FDA6B", 35, 4)
+        self.assertEqual(result["hits"], [0.8, 0.8])
+        self.assertEqual(result["samples"], [100, 99.2, 98.4, 98.3])
+        self.assertEqual(result["guest"], ["7:hit"])
+        self.assertEqual(result["struck"]["host"], ["14 by 0"])
+        ctx.reach.assert_called_once_with("client", "FDA6B", 35, False)
+        ctx.use.assert_called_once_with("", "trap_lever")
+        self.assertEqual(ctx.engine_events.call_count, 4)
+
+    def test_trap_restores_health_and_regeneration_after_an_interruption(self):
+        ctx = context()
+        ctx.put_player.side_effect = Inconclusive("no floor")
+        with self.assertRaisesRegex(Inconclusive, "floor"):
+            Trap(ctx, DARTS).set_off(victim="guest", by="guest")
+        for line in ("player.modav healrate 0.7", "player.setav health 100"):
+            self.assertIn(call("client", line), ctx.console_on.call_args_list)
+
+    def test_horse_keeps_first_health_and_rejects_a_second_hit_during_copy_wait(self):
+        for causes in ([0], [0, 0]):
+            ctx = context()
+            ctx.player_snapshot.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, 0]))
+            ctx.resolve.side_effect = [17, 27]
+            ctx.place_object.return_value = dict(host=8, guest=9)
+            ctx.actor_state.side_effect = [dict(values=dict(health=h)) for h in (100, 95, 95.9, 94)]
+            events = [dict(kind="hit", target=17, cause=c) for c in causes]
+            ctx.engine_events.side_effect = [([], 0), ([], 0), (events[:1], 1), ([], 0),
+                                             (events, len(events)), ([], 0)]
+            if len(causes) == 1:
+                self.assertEqual(TrapActions.rider_meets_trap(ctx, "client", "horse"), dict(before=100, after=95))
+            else:
+                with self.assertRaisesRegex(TestFailure, "exactly one"):
+                    TrapActions.rider_meets_trap(ctx, "client", "horse")
+            ctx.hold_key.assert_called_once_with("client", "w", 4.0)
+        self.assertTrue(traps.horse_copy(dict(owner=95, copy=96)))
+        self.assertEqual(len(traps.horse_hurt(dict(before=100, health=99.5, causes=[7]))), 2)
+
+    def test_lost_events_cannot_prove_a_single_hit(self):
+        ctx = context()
+        ctx.engine_events.return_value = ([dict(kind="hit", target=1, cause=0)], 17)
+        with self.assertRaisesRegex(Inconclusive, "incomplete engine events"):
+            physics.events_since(ctx, "client", 15)
+
+    def test_rocks_match_motion_and_place_on_guest_and_against_preload(self):
+        host = {"1A": dict(motion=4, position=[0, 0, 0])}
+        pair = dict(host=host, guest={"1A": dict(motion=4, position=[0, 0, 20])})
+        self.assertFalse(traps.as_host(pair, 20, host))
+        self.assertIn("no body in the guest", traps.as_host(dict(pair, guest={"1A": None}), 20)[0])
+        with self.assertRaises(Missing):
+            traps.as_host(dict(pair, host={"1A": None}), 20)
+        pair["guest"]["1A"].update(motion=2, position=[0, 0, 21])
+        self.assertEqual(len(traps.as_host(pair, 20, pair["guest"])), 4)
+        with self.assertRaises(Missing):
+            traps.as_host(dict(host={}, guest={}), 20)

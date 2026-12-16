@@ -1,6 +1,11 @@
 // skse_entry.cpp — the DLL entry points SKSE loads the plugin through
 // Bridges SKSE's plugin interface to the client's InitPlugin/StartPlugin
+#include <BuildVersion.h>
+#include <HotReload/Handoff.h>
+#include <Play/Storage.h>
+#include <adapters/Saves/Install.h>
 #include <windows.h>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -22,12 +27,9 @@
 #include "PluginPaths.h"
 #include "Startup.h"
 #include <hotreload/Exports.h>
-#include "core/RunningGame.h"
 #include "RuntimeVersion.h"
-#include "CoSave.h"
-#include "HotReload/Handoff.h"
 #if COOP_TEST_HARNESS
-#include "TestHarness/TestHarness.h"
+#include <TestHarness/TestHarness.h>
 #endif
 
 #define MAKE_EXE_VERSION_EX(major, minor, build, sub) \
@@ -86,22 +88,6 @@ const SKSEPluginVersionData SKSEPlugin_Version = {
     0,
 };
 
-
-namespace
-{
-// The resident hot-reload loader (Code/loader) loads a copy of this DLL from elsewhere and tells it
-// where the SKSE plugin directory is.
-std::filesystem::path s_pluginDirectory;
-} // namespace
-
-#if COOP_TEST_HARNESS
-// The hot reload loader (Code/hotreload/Loader.cpp) runs the client from a copy outside Plugins.
-extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
-{
-    s_pluginDirectory = apDirectory;
-}
-#endif
-
 namespace
 {
 // abort() fast-fails, which ends the process before any exception handler (ours or the hot reload
@@ -135,6 +121,15 @@ void InstallAbortLogging(const std::filesystem::path& acPluginDirectory)
     s_abortLogPath = acPluginDirectory / "logs" / ("SkyrimCoopAbort" + PluginPaths::InstanceSuffix() + ".log");
     _set_abort_behavior(0, _CALL_REPORTFAULT); // Raise SIGABRT instead of fast-failing.
     signal(SIGABRT, [](int) { LogAbort("abort()"); });
+    // The static CRT's invalid-argument path fails fast before CrashLogger or SIGABRT runs.
+    // Keep its original terminal behaviour even if diagnostics themselves fail validation.
+    _set_invalid_parameter_handler([](const wchar_t* apExpression, const wchar_t* apFunction,
+                                      const wchar_t* apFile, unsigned aLine, uintptr_t aReserved) {
+        static std::atomic_flag logging;
+        if (!logging.test_and_set())
+            LogAbort("CRT invalid parameter");
+        _invoke_watson(apExpression, apFunction, apFile, aLine, aReserved);
+    });
     std::set_terminate([] {
         LogAbort("std::terminate");
         std::_Exit(3);
@@ -155,37 +150,26 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     }
 
     // Data/SKSE/Plugins/SkyrimCoop.dll -> Skyrim root
-    std::filesystem::path pluginDirectory = s_pluginDirectory;
-    if (pluginDirectory.empty())
+    if (PluginPaths::GetDirectory().empty())
     {
         wchar_t dllPath[MAX_PATH]{};
         GetModuleFileNameW(s_dllInstance, dllPath, MAX_PATH);
-        pluginDirectory = std::filesystem::path(dllPath).parent_path();
+        PluginPaths::SetDirectory(std::filesystem::path(dllPath).parent_path());
     }
+    const auto& pluginDirectory = PluginPaths::GetDirectory();
     InstallAbortLogging(pluginDirectory);
     const std::filesystem::path gamePath = pluginDirectory.parent_path().parent_path().parent_path();
-    PluginPaths::SetDirectory(pluginDirectory);
-    RunningGame::SetVersions(apSkse->runtimeVersion, apSkse->skseVersion);
-    RunningGame::SetScriptExtender(reinterpret_cast<const void*>(apSkse->QueryInterface));
 #if COOP_TEST_HARNESS
-    // SKSETaskInterface (kTask = 4): { version, AddTask, AddUITask }.
-    struct TaskInterface
-    {
-        uint32_t Version;
-        void (*AddTask)(void*);
-        void (*AddUITask)(void*);
-    };
-    const auto* pTasks = static_cast<const TaskInterface*>(apSkse->QueryInterface(4));
-    TestHarness::Configure(pluginDirectory, pTasks ? pTasks->AddUITask : nullptr);
+    TestHarness::Configure(pluginDirectory, apSkse->QueryInterface);
 #endif
 
-    // SKSE's serialization interface (3) for the co-save. A hot reload's client gets the handle from the first.
-    const auto cHandedOff = CoopReload::TakeHandoff("skse_plugin_handle");
-    const uint32_t cHandle = cHandedOff ? static_cast<uint32_t>(std::strtoul(cHandedOff->c_str(), nullptr, 10)) : apSkse->GetPluginHandle();
-    if (!cHandedOff)
-        CoopReload::HandOff("skse_plugin_handle", std::to_string(cHandle));
-    CoSave::Start(apSkse->QueryInterface(3), cHandle, !cHandedOff);
-
+    const auto handoff = CoopReload::TakeHandoff("skse_plugin_handle");
+    const auto handle = handoff ? static_cast<uint32_t>(std::strtoul(handoff->c_str(), nullptr, 10)) :
+                                  apSkse->GetPluginHandle();
+    if (!Coop::CoSave::Attach(apSkse->QueryInterface, handle, !handoff, Coop::Runtime::Serialization()))
+        return false;
+    CoopReload::HandOff("skse_plugin_handle", std::to_string(handle));
+    Coop::Native::SetInstallInfo(BuildCommit(), {apSkse->runtimeVersion, apSkse->skseVersion});
     const std::string exeVersion(SkyrimRuntime::Name);
 
     InitPlugin(gamePath, exeVersion);
@@ -197,8 +181,9 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
 // NOLINTNEXTLINE(misc-use-internal-linkage): the CRT calls it (clang-cl gives it C linkage)
 BOOL WINAPI DllMain(HINSTANCE aInstance, DWORD aReason, LPVOID apReserved)
 {
-    (void)apReserved;
     if (aReason == DLL_PROCESS_ATTACH)
         s_dllInstance = aInstance;
+    else if (aReason == DLL_PROCESS_DETACH && apReserved)
+        Coop::PluginDelete::terminating = true; // VCRuntime calls DllMain before global destructors.
     return TRUE;
 }

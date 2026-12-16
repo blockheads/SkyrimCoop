@@ -1,0 +1,305 @@
+#pragma once
+#include <algorithm>
+#include <fake/FakeSave.h>
+#include <fake/FakeWorld.h>
+#include <fake/FixtureGame.h>
+#include <fake/PlaybackGames.h>
+#include <physics/BodyPort.h>
+
+namespace Coop::Tests
+{
+constexpr BodyId bucket{SubjectId{0x1263}}, saucer{SubjectId{0x1264}}, fallen{guard.actor, guard.life};
+
+struct FakeBodies final : BodyPort
+{
+    BodyScene scene;
+    // Graph events and physics presentation see the same native actor knock state.
+    std::map<SubjectId, uint8_t>* knock{};
+    std::map<SubjectId, uint32_t> exteriors;
+    [[nodiscard]] uint32_t Exterior(SubjectId aCell) const override
+    {
+        const auto it = exteriors.find(aCell);
+        return it == exteriors.end() ? 0 : it->second;
+    }
+    std::vector<BodyCommand> writes;
+    std::map<BodyId, BodyGroup> groups;
+    std::map<BodyId, int> reads;
+    std::map<SubjectId, BodySetting> applied;
+    std::set<BodyId> unloaded, keyframed;
+    std::map<BodyId, RigidPose> nodes;
+    float seconds{0.033f};
+    bool neighborMoving{};
+    bool blocked{};
+    bool graphPaused{};
+    int releases{};
+    int clears{};
+    BodyRead& Add(BodyId aId, float aX = 0, BodyPhase aPhase = BodyPhase::Loose)
+    {
+        auto& read = scene.reads[aId];
+        read = {{{aId.subject, aId.life}, {}, 0, aPhase, {hall, aX}}, 1};
+        if (aPhase != BodyPhase::Standing)
+            read.sample.parts = {{{aX, 0, 0}}};
+        else
+            read.model = 2; // Standing identifies the node, lying identifies the first bone.
+        if (aPhase == BodyPhase::Down || aPhase == BodyPhase::Dead)
+        {
+            read.sample.root.lying = true;
+            read.sample.parts.push_back({{aX, 0, 10}});
+        }
+        return read;
+    }
+    BodyRead& At(BodyId aId = bucket)
+    {
+        return scene.reads.at(aId);
+    }
+    void Move(BodyId aId, float aX)
+    {
+        auto& seen = At(aId);
+        seen.changed = seen.awake = true;
+        seen.sample.root.x = aX;
+        for (auto& part : seen.sample.parts)
+            part.position.x = aX;
+    }
+    [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override
+    {
+        const BodyId id{aObject};
+        if (!unloaded.contains(id) && !keyframed.contains(id) && scene.reads.contains(id))
+            return scene.reads.at(id);
+        return {};
+    }
+    BodyScene Read(const CopyView&, std::span<const ActorSource>, std::span<const BodyId> aWatch,
+                   std::span<const BodyId> aSleeping) override
+    {
+        BodyScene result;
+        if (blocked)
+            return result;
+        result.observed = true;
+        result.settings.swap(scene.settings);
+        for (auto& [id, read] : scene.reads)
+        {
+            if (knock && id.life != LifeId{} && read.sample.phase != BodyPhase::Dead)
+            {
+                const auto state = (*knock)[id.subject];
+                if (state == 2 && read.sample.phase == BodyPhase::Standing)
+                    Add(id, read.sample.root.x, BodyPhase::Down);
+                if (state == 5)
+                    read.sample.phase = BodyPhase::Rising;
+            }
+            if (id.life != LifeId{} && read.held)
+                result.grabbedActor = id;
+            const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
+                                std::ranges::binary_search(aSleeping, id);
+            if (!asleep && !unloaded.contains(id) && !keyframed.contains(id) &&
+                (id.life != LifeId{} || read.touched || read.changed || read.held ||
+                 std::ranges::find(aWatch, id) != aWatch.end()))
+            {
+                ++reads[id];
+                result.reads.emplace(id, read);
+            }
+            read.touched = read.changed = read.placed = false;
+            read.axis = {};
+        }
+        return result;
+    }
+    void Present(std::span<const BodyCommand> aCommands) override
+    {
+        groups.clear();
+        for (const auto& command : aCommands)
+        {
+            if (command.group != BodyGroup::Original)
+                groups[command.id] = command.group;
+            auto& read = At(command.id);
+            writes.push_back(command);
+            if (command.followNode)
+                read.nodeBehind = false;
+            if (command.release && read.held)
+            {
+                ++releases;
+                read.held = false;
+            }
+            if (command.knock == KnockStep::Knock)
+            {
+                Add(command.id, read.sample.root.x, BodyPhase::Down);
+                if (knock)
+                    (*knock)[command.id.subject] = 2;
+            }
+            if (command.knock == KnockStep::Rise)
+            {
+                read.sample.phase = BodyPhase::Rising;
+                if (knock)
+                    (*knock)[command.id.subject] = 5;
+            }
+            if (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
+            {
+                read.sample.parts = command.parts;
+                read.sample.root = command.root;
+                read.awake = true;
+            }
+            if (command.write == BodyWrite::Steer)
+            {
+                // Only the driver's graph pass consumes a staged bone correction.
+                if (command.id.life != LifeId{} && graphPaused)
+                    continue;
+                // One Havok step. Its duration is independent of the network clock.
+                REQUIRE(read.sample.parts.size() == command.parts.size());
+                for (size_t i = 0; i < command.parts.size(); ++i)
+                {
+                    auto& p = read.sample.parts[i];
+                    const auto& goal = command.parts[i];
+                    p.position.x += goal.linear.x * seconds;
+                    p.position.y += goal.linear.y * seconds;
+                    p.position.z += goal.linear.z * seconds;
+                    p.rotation = goal.rotation;
+                }
+                read.awake = true;
+            }
+            if (command.followNode || command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
+                nodes[command.id] = read.sample.parts.front();
+            if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
+                read.awake = neighborMoving;
+        }
+    }
+    [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override
+    {
+        const BodyId id{aId};
+        return !unloaded.contains(id) && scene.reads.contains(id) ? scene.reads.at(id).model : 0;
+    }
+    bool SetMotion(const BodySetting& aSetting) override
+    {
+        if (unloaded.contains({aSetting.object}))
+            return false;
+        applied[aSetting.object] = aSetting;
+        if (aSetting.motion == 4)
+            keyframed.insert({aSetting.object});
+        else
+            keyframed.erase(BodyId{aSetting.object});
+        return true;
+    }
+    void Clear(bool) override
+    {
+        ++clears;
+    }
+    [[nodiscard]] auto Count(BodyWrite aWrite) const
+    {
+        return std::ranges::count(writes, aWrite, &BodyCommand::write);
+    }
+};
+
+struct BodyGame
+{
+    PlayerId player;
+    ActorLife body;
+    FakeInventory items;
+    FakeCopies actors;
+    FakeBodies native;
+    FakeWorld objects;
+    FakeSave files{items, actors};
+    FakePlayback playback{actors};
+    FixtureGame game;
+    BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false, bool aAnimation = false)
+        : player(aPlayer), body(aBody),
+          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors,
+                .movement = aMovement ? &playback : nullptr, .animation = aAnimation ? &playback : nullptr,
+                .saves = &files, .physics = &native, .objects = &objects})
+    {
+        files.motions = &native.applied;
+        files.bodies = &native.scene;
+        items.objects[bucket.subject] = true;
+        items.stacks[bucket.subject] = {plainMug, 1};
+        native.Add(bucket);
+        native.Add(saucer);
+    }
+    [[nodiscard]] BodyTrack Track(BodyId aId = bucket) const
+    {
+        const auto* track = game.Physics().Current(aId);
+        REQUIRE(track);
+        return *track;
+    }
+};
+
+struct BodyGames
+{
+    BodyGame home{ana, first}, away{ben, second}, observer{cy, third};
+    FixtureGame& host = home.game;
+    uint64_t now{1000};
+    bool dropMotion{};
+    bool checkPhase{};
+    bool left{};
+    bool joined{};
+    int lost{};
+
+    explicit BodyGames(bool aMovement = false, bool aGuestMovement = false, bool aAnimation = false)
+        : home(ana, first, aMovement, aAnimation), away(ben, second, aGuestMovement, aAnimation)
+    {
+        if (aAnimation)
+            away.native.knock = &away.playback.knock;
+        home.files.OpenHost(host);
+        REQUIRE(host.Join(ben, {second}));
+        host.HostItems()->Place({bucket.subject, plainMug, true});
+        Frame(5);
+    }
+    void JoinObserver()
+    {
+        REQUIRE(host.Join(cy, {third}));
+        joined = true;
+    }
+    void Receive(BodyGame& aSender)
+    {
+        for (auto& packet : aSender.game.Outgoing())
+            if (!packet.reliable && dropMotion)
+                ++lost;
+            else
+                host.Bind(aSender.player).Receive(std::move(packet.bytes));
+    }
+    void Update(BodyGame& aGame)
+    {
+        const auto bodies = aGame.native.writes.size();
+        const auto hands = aGame.items.placements;
+        aGame.game.UpdateAt(now);
+        if (checkPhase)
+        {
+            CHECK(aGame.native.writes.size() == bodies);
+            CHECK(aGame.items.placements == hands);
+        }
+    }
+    void Frame(int aCount = 1)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            if (!left)
+                Receive(away);
+            if (joined)
+                Receive(observer);
+            Update(home);
+            for (auto& packet : host.Outgoing())
+            {
+                if (!packet.reliable && dropMotion)
+                    ++lost;
+                else
+                    (packet.destination == ben ? away : observer).game.Bind(ana).Receive(std::move(packet.bytes));
+            }
+            if (!left)
+                Update(away);
+            if (joined)
+                Update(observer);
+            host.BetweenFrames();
+            if (!left)
+                away.game.BetweenFrames();
+            if (joined)
+                observer.game.BetweenFrames();
+            now += 33;
+        }
+    }
+    void Fall(bool aDead)
+    {
+        auto npc = Dressed(guard);
+        npc.state.dead = aDead;
+        host.Actors().Report(npc);
+        Frame(6);
+        const auto phase = aDead ? BodyPhase::Dead : BodyPhase::Down;
+        home.native.Add(fallen, 150, phase).awake = true;
+        away.native.Add(fallen, 12, aDead ? phase : BodyPhase::Standing);
+        Frame(6);
+    }
+};
+} // namespace Coop::Tests

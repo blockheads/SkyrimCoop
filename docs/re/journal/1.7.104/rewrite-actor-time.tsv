@@ -1,0 +1,14 @@
+time	op	id	rva	item
+2026-12-12T22:38:59Z	read	41337	0x780eb0	{"name":"ProcessLists::GetSystemTimeClock"}
+2026-12-12T22:38:59Z	read	41338	0x780ec0	{"name":"ProcessLists::SetSystemTimeClock"}
+2026-12-12T22:38:59Z	read	38785	0x6d7850	{"name":"Character::UpdateMagicAndRegen"}
+2026-12-12T22:39:06Z	read	40485	0x749560	{"name":"PlayerCharacter::WaitStep"}
+2026-12-12T22:39:06Z	read	40445	0x744600	{"name":"Actor::FastTravel"}
+2026-12-12T22:39:06Z	read	40447	0x745200	{"name":"PlayerCharacter::Update"}
+2026-12-12T22:39:06Z	read	40450	0x746a10	{"name":"sub_140746A10"}
+2026-12-12T22:39:11Z	read	41296	0x77b470	{"name":"sub_14077B470"}
+2026-12-12T22:39:11Z	read	44301	0x8082d0	{"name":"GetPlayerTimeMult"}
+2026-12-12T22:39:23Z	read	36580	0x659e50	{"name":"Main::sub_36580"}
+2026-12-12T22:39:23Z	read	36564	0x658870	{"name":"ProcessEvents_Enter"}
+2026-12-12T22:45:48Z	read	39069	0x6e56d0	{"name":"Job_Process_lists"}
+2026-12-12T22:46:02Z	read	38824	0x6d9e40	{"name":"Actor::UpdatePowerCooldowns"}

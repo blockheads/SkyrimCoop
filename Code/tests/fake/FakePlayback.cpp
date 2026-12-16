@@ -1,0 +1,269 @@
+#include <algorithm>
+#include <fake/FakePlayback.h>
+#include <utility>
+
+namespace Coop::Tests
+{
+std::optional<ActorKey> FakePlayback::Resolve(SubjectId aId) const
+{
+    if (const auto it = local.find(aId); it != local.end())
+        return it->second;
+    if (const auto it = copies.actors.find(aId); it != copies.actors.end())
+        return it->second.key;
+    return {};
+}
+
+bool FakePlayback::Live(const ActorKey& aKey)
+{
+    if (const auto run = std::exchange(beforeWrite, {}))
+        run();
+    return Resolve(aKey.body.actor) == aKey;
+}
+
+std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBody) const
+{
+    if (const auto key = Resolve(aBody.actor))
+    {
+        const auto it = earlyClimbs.find(aBody.actor);
+        return Controller{*key, positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{},
+                          it != earlyClimbs.end() && it->second == *key};
+    }
+    return {};
+}
+
+bool FakePlayback::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
+{
+    const auto* source = std::get_if<ActorSource>(&aActor);
+    const auto key = source ? Resolve(source->body.actor) : std::optional{std::get<ActorKey>(aActor)};
+    if (!key || (source && source->body != key->body) || waitingForRagdoll || !Live(*key))
+        return false;
+    falls.push_back(*key);
+    positions[key->body.actor] = aPlace;
+    if (source)
+    {
+        if (source->handle)
+            locations[source->handle] = aPlace;
+        else
+            player = aPlace;
+    }
+    return true;
+}
+
+void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
+{
+    if (Live(aKey))
+    {
+        if (aArrival)
+            landings[aKey.body.actor] = aPlace;
+        moves.push_back(TravelStep::Place);
+        positions[aKey.body.actor] = aPlace;
+        if (aArrival && onLanding)
+            onLanding(aKey);
+    }
+}
+
+void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
+{
+    targets.clear();
+    earlyClimbs.clear();
+    for (const auto& [key, place, hasDriver] : aTargets)
+    {
+        if (!Live(key))
+            continue;
+        targets[key.body.actor] = place;
+        moves.push_back(TravelStep::Drive);
+        positions[key.body.actor] = place;
+        // The controller writes back its own floor after a grounded step.
+        if (const auto it = floor.find(key.body.actor); it != floor.end())
+        {
+            const auto step = StepHeight(place.x, place.y, it->second, place, hasDriver);
+            positions[key.body.actor].z = step.height;
+            if (step.earlyClimb)
+                earlyClimbs.emplace(key.body.actor, key);
+        }
+    }
+}
+
+std::optional<NativeGraph> FakePlayback::ObserveGraph(WorldId, ActorLife aBody) const
+{
+    if (const auto key = Resolve(aBody.actor))
+        return NativeGraph{*key, project};
+    return {};
+}
+
+void FakePlayback::RequestPoint(const ActorKey& aActor)
+{
+    if (recorder && Resolve(aActor.body.actor) == aActor)
+        recorder->RequestPoint();
+    else if (captured && Resolve(aActor.body.actor) == aActor)
+        Emit(aActor, *captured);
+}
+
+void FakePlayback::PresentAt(const PlaybackActor& aActor, uint64_t aTick)
+{
+    auto& skeleton = skeletons[aActor.Key().body.actor];
+    skeleton.playback = aTick;
+    skeleton.Present();
+}
+
+void FakePlayback::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)
+{
+    scheduled = aJob;
+    if (deferGraph)
+        return;
+    if (const auto job = aJob.lock(); job && job->Execute(aActor.Key(), *this) == GraphResult::Applied)
+        skeletons[aActor.Key().body.actor].Present();
+}
+
+bool FakePlayback::RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint)
+{
+    if (!Live(aActor))
+        return false;
+    graphs[aActor.body.actor] = aPoint;
+    restores.push_back(aPoint);
+    auto& skeleton = skeletons[aActor.body.actor];
+    skeleton.poses.Clear();
+    skeleton.elapsed = 0;
+    return true;
+}
+
+std::vector<GraphProp> FakePlayback::Props(const ActorKey& aActor) const
+{
+    const auto it = props.find(aActor.body.actor);
+    return it == props.end() ? std::vector<GraphProp>{} : it->second;
+}
+
+void FakePlayback::Unload(const ActorKey& aActor, uint32_t aForm)
+{
+    std::erase_if(props.at(aActor.body.actor), [aForm](const GraphProp& aProp) { return aProp.form == aForm; });
+}
+
+void FakePlayback::Hold(const ActorKey& aActor, GraphProp aProp)
+{
+    auto& held = props[aActor.body.actor];
+    if (std::ranges::find(held, aProp) == held.end())
+        held.push_back(aProp);
+}
+
+void FakePlayback::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent)
+{
+    auto& state = knock[aActor.Key().body.actor];
+    if (!NeedsBodyChange(aEvent, state))
+        return;
+    bodyChanges.push_back(aEvent);
+    state = aEvent == GraphEvent::Ragdoll ? 2 : 5;
+}
+
+GraphEvent FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables)
+{
+    if (!Live(aActor))
+        return GraphEvent::Missing;
+    operations.push_back(GraphOperation::Event);
+    events.emplace_back(aEvent, aVariables);
+    if (onInput)
+        onInput(aActor.body, {GraphOperation::Event, 0, 0, aEvent, aVariables});
+    if (const auto link = copies.linked.find(aActor.body.actor); link != copies.linked.end())
+        copies.delivered[link->second.form].push_back(aEvent);
+    graphs.at(aActor.body.actor).variables = aVariables;
+    const auto name = eventNames.find(aEvent);
+    return name == eventNames.end() ? GraphEvent::Sent : name->second;
+}
+
+bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
+{
+    if (!Live(aActor))
+        return false;
+    operations.push_back(GraphOperation::Update);
+    steps.push_back(aStep.step);
+    skeletons[aActor.body.actor].elapsed += aStep.step * 1000.f;
+    picks = aStep.picks;
+    auto& graph = graphs.at(aActor.body.actor);
+    graph.variables = aStep.variables;
+    ++graph.next.update;
+    graph.tick = aStep.tick;
+    if (onInput)
+        onInput(aActor.body, aStep);
+    return true;
+}
+
+bool FakePlayback::Generate(const ActorKey& aActor, uint64_t aTick)
+{
+    if (!Live(aActor))
+        return false;
+    operations.push_back(GraphOperation::Generate);
+    if (onInput)
+        onInput(aActor.body, {GraphOperation::Generate, aTick});
+    auto& skeleton = skeletons[aActor.body.actor];
+    skeleton.cleared = false;
+    skeleton.bone.translation[0] = skeleton.elapsed;
+    skeleton.poses.Add(aTick, std::as_bytes(std::span(&skeleton.bone, 1)));
+    return true;
+}
+
+FakePlayback::Job FakePlayback::TakeJob()
+{
+    const auto job = jobs.front();
+    jobs.pop_front();
+    return job;
+}
+
+uint64_t FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
+{
+    const uint64_t token = ++attempts;
+    if (!Live(aActor) || refuse)
+        return 0;
+    queued.push_back(aClip.event);
+    const Job job{std::make_shared<Reader>()};
+    readers.emplace(token, job.reader);
+    if (synchronous)
+        job.Complete(42);
+    else
+        jobs.push_back(job);
+    if (const auto run = std::exchange(onQueue, {}))
+        run();
+    return token;
+}
+
+std::optional<uint64_t> FakePlayback::PollClips(uint64_t aRequest)
+{
+    const auto reader = readers.at(aRequest);
+    if (!reader->unlocked.load())
+        return {};
+    readers.erase(aRequest);
+    return reader->set;
+}
+
+bool FakePlayback::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t)
+{
+    if (!Live(aActor))
+        return false;
+    bound.push_back(aClip.event);
+    return true;
+}
+
+void FakePlayback::ReleaseClips(uint64_t aSet)
+{
+    released.push_back(aSet);
+}
+
+void FakePlayback::StopAnimation()
+{
+    ++drains;
+    for (auto& [id, reader] : readers)
+        reader->detached = true;
+    if (onDrain)
+        onDrain();
+}
+
+bool FakePlayback::Reap()
+{
+    std::erase_if(readers, [this](const auto& aRow) {
+        const auto& reader = aRow.second;
+        if (!reader->detached || !reader->unlocked.load())
+            return false;
+        released.push_back(reader->set);
+        return true;
+    });
+    return readers.empty();
+}
+} // namespace Coop::Tests

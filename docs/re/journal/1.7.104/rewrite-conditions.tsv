@@ -1,0 +1,60 @@
+time	op	id	rva	item
+2026-12-12T17:36:43Z	read	29888	0x4a6e20	{"name":"TESCondition::IsTrue"}
+2026-12-12T17:36:43Z	read	29924	0x4a7b10	{"name":"TESConditionItem::IsTrue"}
+2026-12-12T17:36:51Z	read	29895	0x4a6fa0	{"name":"sub_1404A6FA0"}
+2026-12-12T17:37:43Z	read	361136	0x207eb20	{"name":"CommandTable CTDA 1 condition function"}
+2026-12-12T17:37:43Z	read	361295	0x207f340	{"name":"CommandTable CTDA 27 condition function"}
+2026-12-12T17:37:43Z	read	361325	0x207f4d0	{"name":"CommandTable CTDA 32 condition function"}
+2026-12-12T17:37:43Z	read	361547	0x207ffc0	{"name":"CommandTable CTDA 67 condition function"}
+2026-12-12T17:37:43Z	read	362542	0x20832b0	{"name":"CommandTable CTDA 230 condition function"}
+2026-12-12T17:37:43Z	read	362965	0x2084890	{"name":"CommandTable CTDA 300 condition function"}
+2026-12-12T17:37:43Z	read	363023	0x2084bb0	{"name":"CommandTable CTDA 310 condition function"}
+2026-12-12T17:37:43Z	read	363311	0x2085b00	{"name":"CommandTable CTDA 359 condition function"}
+2026-12-12T17:37:43Z	read	363318	0x2085b50	{"name":"CommandTable CTDA 360 condition function"}
+2026-12-12T17:37:43Z	read	363835	0x2087590	{"name":"CommandTable CTDA 444 condition function"}
+2026-12-12T17:37:43Z	read	365054	0x208b280	{"name":"CommandTable CTDA 639 condition function"}
+2026-12-12T17:37:43Z	read	19823	0x2f4120	{"name":"TESObjectREFR::GetDistance"}
+2026-12-12T17:37:47Z	read	21405	0x330290	{"name":"GameFunc::native::GetDistance"}
+2026-12-12T17:37:47Z	read	21422	0x330ca0	{"name":"GameFunc::native::GetLineOfSight"}
+2026-12-12T17:37:47Z	read	21406	0x330320	{"name":"GameFunc::native::GetWithinDistance"}
+2026-12-12T17:37:47Z	read	21476	0x333650	{"name":"GameFunc::native::GetInSameCell"}
+2026-12-12T17:37:47Z	read	21474	0x3334e0	{"name":"GameFunc::native::GetInCellParam"}
+2026-12-12T17:37:47Z	read	29891	0x4a6eb0	{"name":"sub_1404A6EB0"}
+2026-12-12T17:38:17Z	read	21577	0x337fe0	{"name":"GameFunc::native::IsInInterior"}
+2026-12-12T17:38:17Z	read	21475	0x333580	{"name":"GameFunc::native::GetInWorldspace"}
+2026-12-12T17:38:17Z	read	21652	0x33a490	{"name":"GameFunc::native::GetInCurrentLoc"}
+2026-12-12T17:38:17Z	read	21654	0x33a640	{"name":"GameFunc::native::GetInCurrentLocAlias"}
+2026-12-12T17:38:18Z	read	21653	0x33a520	{"name":"GameFunc::native::GetInCurrentLocFormList"}
+2026-12-12T17:41:52Z	read	53829	0x9d19f0	{"name":"Actor::HasLineOfSight"}
+2026-12-12T17:41:53Z	read	53830	0x9d1a40	{"name":"PlayerCharacter::sub_53830"}
+2026-12-12T17:41:53Z	read	54037	0x9e3870	{"name":"SkyrimVM::sub_54037"}
+2026-12-12T17:41:53Z	read	40520	0x74bbe0	{"name":"PlayerCharacter::GetLineOfSightImplementation"}
+2026-12-12T17:41:53Z	read	32330	0x532820	{"name":"coop_RealBuildEvent"}
+2026-12-12T17:49:21Z	read	363115	0x2085060	{"name":"CommandTable CTDA 325 condition function"}
+2026-12-12T17:49:21Z	read	363842	0x20875e0	{"name":"CommandTable CTDA 445 condition function"}
+2026-12-12T17:49:21Z	read	364554	0x2089a70	{"name":"CommandTable CTDA 562 condition function"}
+2026-12-12T17:49:21Z	read	364821	0x208a740	{"name":"CommandTable CTDA 603 condition function"}
+2026-12-12T17:49:21Z	read	364828	0x208a790	{"name":"CommandTable CTDA 604 condition function"}
+2026-12-12T17:49:27Z	read	21709	0x33cee0	{"name":"GameFunc::native::GetWithinPackageLocation"}
+2026-12-12T17:49:27Z	read	21402	0x330060	{"name":"GameFunc::native::GetInZone"}
+2026-12-12T17:49:27Z	read	21649	0x33a2c0	{"name":"GameFunc::native::LocationHasKeyword"}
+2026-12-12T17:49:27Z	read	21659	0x33aa60	{"name":"GameFunc::native::IsInSameCurrentLocAsRef"}
+2026-12-12T17:49:27Z	read	21660	0x33aad0	{"name":"GameFunc::native::IsInSameCurrentLocAsRefAlias"}
+2026-12-12T17:49:38Z	read	21801	0x340650	{"name":"TESObjectREFR::sub_21801"}
+2026-12-12T17:49:38Z	read	54698	0xa00d20	{"name":"papyrus::Actor::HasLOS"}
+2026-12-12T17:56:29Z	read	29889	0x4a6e70	{"name":"sub_1404A6E70"}
+2026-12-12T17:56:42Z	read	29619	0x49d800	{"name":"TESPackage::sub_29619"}
+2026-12-12T17:56:42Z	read	24126	0x3a7970	{"name":"BGSScene::UpdatePhase"}
+2026-12-12T17:56:42Z	read	32430	0x5371c0	{"name":"BGSStoryManagerQuestFinder::VisitQuest"}
+2026-12-12T17:57:04Z	read	24304	0x3adcc0	{"name":"sub_1403ADCC0"}
+2026-12-12T17:57:04Z	read	24305	0x3ade60	{"name":"sub_1403ADE60"}
+2026-12-12T17:59:50Z	read	361408	0x207f8e0	{"name":"CommandTable CTDA 45 condition function"}
+2026-12-12T17:59:50Z	read	363415	0x2086000	{"name":"CommandTable CTDA 375 condition function"}
+2026-12-12T17:59:50Z	read	363422	0x2086050	{"name":"CommandTable CTDA 376 condition function"}
+2026-12-12T17:59:50Z	read	363586	0x20868c0	{"name":"CommandTable CTDA 403 condition function"}
+2026-12-12T17:59:50Z	read	363931	0x2087a40	{"name":"CommandTable CTDA 459 condition function"}
+2026-12-12T17:59:50Z	read	21433	0x3315d0	{"name":"GameFunc::native::GetDetected"}
+2026-12-12T17:59:50Z	read	21705	0x33cbb0	{"name":"GameFunc::native::GetCrimeGoldViolent"}
+2026-12-12T17:59:50Z	read	21706	0x33cc60	{"name":"GameFunc::native::GetCrimeGoldNonviolent"}
+2026-12-12T17:59:50Z	read	21679	0x33b740	{"name":"GameFunc::native::GetRelationshipRank"}
+2026-12-12T17:59:50Z	read	21703	0x33ca30	{"name":"GameFunc::native::GetCrimeGold"}

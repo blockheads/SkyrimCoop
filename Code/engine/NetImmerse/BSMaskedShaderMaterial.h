@@ -5,7 +5,8 @@
 
 struct BSMaskedShaderMaterial
 {
-    uint8_t pad0[0xA0];
+    const void* vtable;
+    uint8_t pad8[0x98];
 
     NiPointer<NiTexture> renderedTexture; // BSLightingShaderMaterialFacegen::tintTexture (CommonLibSSE-NG)
 };

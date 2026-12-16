@@ -1,8 +1,13 @@
 # Main loop and Papyrus VM
 
-How the client gets a per-frame tick, and what it does inside the Papyrus VM.
+## Handler rewrite
 
-## Hooks (`Code/plugin/SkyrimVM64.cpp`)
+[Frames.cpp](../../../Code/hooks/Intercepts/Frames.cpp) calls [BetweenFrames](../../../Code/plugin/Plugin.cpp)
+before 36564 runs. Both OnlineFrame and the harness service their sessions here.
+The VM job at 53926 maintains window activity and profiling. The [frame order](lock-order.md#orders-the-frame-keeps-apart)
+still separates these callbacks. The following hook names describe the client at `dc4d621a2`.
+
+## Previous hooks (`Code/plugin/SkyrimVM64.cpp`)
 
 | ID | Engine function | Our hook | Notes |
 |---|---|---|---|
@@ -19,7 +24,7 @@ How the client gets a per-frame tick, and what it does inside the Papyrus VM.
 - Because the tick lives in `SkyrimVM64.cpp`, which nothing references directly, a static-archive
   link silently dropped it (see [plugin linking](plugin-linking.md)): the plugin loaded but never ran.
 
-## Native function registration (`Code/engine/Papyrus/VirtualMachine.cpp`)
+## Native function registration (`Code/hooks/Papyrus/VirtualMachine.cpp`)
 
 | ID | Engine function | Our hook | Notes |
 |---|---|---|---|

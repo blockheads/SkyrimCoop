@@ -10,6 +10,7 @@ includes("sync")
 -- The SKSE plugin: clang-cl targeting Windows (scripts/xmake-msvc.sh).
 if is_plat("windows") then
     includes("base")
+    includes("engine")
     includes("plugin")
 end
 

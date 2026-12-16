@@ -1,32 +1,27 @@
 #pragma once
+#include <combat/CombatTypes.h>
+#include <core/Session.h>
+#include <party/ActivityTypes.h>
 
-#include <Structs/CombatMessages.h>
-#include <NoCopyMove.h>
-#include <network/ENetInterface.h>
-
-struct HostCharacters;
-struct HostCombatGame;
-struct HostPlayers;
-struct HostRouter;
-
-// Blows between games: a player's stagger on another's actor, and traps (docs/design/traps.md).
-struct HostCombat
+namespace Coop
 {
-    using ConnectionId_t = Net::ConnectionId_t;
-
-    // Registers its rules with aRouter.
-    HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCombatGame& acGame) noexcept;
-    ~HostCombat() noexcept = default;
-    NO_COPY_MOVE(HostCombat);
+class HostCombat
+{
+  public:
+    explicit HostCombat(Session& aSession) : m_out(aSession)
+    {
+    }
+    void Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim,
+             ActionId aRide, ActionId aOtherRide);
+    void Report(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor, std::span<const ActorFacts> aEnemies);
+    [[nodiscard]] bool Fighting(ActorLife aPlayer) const;
+    void Gone(ActorLife aBody);
+    void Retire(ActorLife aBody);
+    void WriteSnapshot(PlayerId aRecipient);
 
   private:
-    void OnMeleeStagger(const MeleeStaggerRequest& acRequest, ConnectionId_t aSender) const noexcept;
-    // A trap touched a guest's player, from its own game; a trap's hit on a guest's player, from the host's.
-    void OnTrapContact(const TrapContactRequest& acRequest, ConnectionId_t aSender) const noexcept;
-    void OnTrapHit(const TrapHitRequest& acRequest, ConnectionId_t aSender) const noexcept;
-
-    const HostRouter& m_router;
-    const HostPlayers& m_players;
-    const HostCharacters& m_characters;
-    const HostCombatGame& m_game;
+    HostOutput m_out;
+    std::map<SubjectId, Fight> m_fights;
+    std::map<std::pair<SubjectId, LifeId>, uint64_t> m_last;
 };
+} // namespace Coop

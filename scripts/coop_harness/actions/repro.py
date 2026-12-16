@@ -13,10 +13,15 @@ import sys
 import time
 from pathlib import Path
 
-from ..common import BOOT_FILE, GAME, PACK, ROOT, TEST_HOME, WINDOWS
-from ..comparisons import body_problems, describe_world_differences, flatten
+from .. import controls
+from ..common import BOOT_FILE, GAME, INSTANCE, PACK, ROOT, TEST_HOME, WINDOWS
+from ..comparisons import actor_world, body_problems, flatten
+from ..checks import Missing, recorded
+from ..evidence import check as verify, sample, until
+from . import expectations
+from .expectations import screens, settled
 from ..duo_lock import IDLE_MINUTES
-from ..errors import TestFailure
+from ..errors import Inconclusive, TestFailure
 from ..utilities import log
 
 RECORDINGS = TEST_HOME / "mcp"
@@ -27,9 +32,9 @@ SETTLE_SECONDS = 8.0  # copies catch up after an arrival
 BRIEF_FIELDS = ("identity.name", "placement.position", "placement.cell", "state.dead", "state.bleeding_out",
                 "state.sit_sleep", "state.weapon_drawn", "state.knock", "values.health", "ai.combat_target",
                 "ai.running_package", "ai.package_target", "ai.follow_target", "ai_state.package", "ai_state.in_combat",
-                "animation.event")
+                "mod.pose_visibility.drawn")
 # Shown, not compared: a copy runs no AI, and a place is compared as `apart`.
-UNCOMPARED = ("ai.", "placement.position", "animation.")
+UNCOMPARED = ("ai.", "placement.position")
 
 
 def slug(name):
@@ -278,144 +283,107 @@ class ReproActions:
         return ctx.handles()[name]
 
     def graph_machines(ctx, who, name=""):
-        """A handle's state machines on both games, active or not (harness graph_machines): the state each holds and
-        the state its next activation enters (`start_override`), for machines whose name holds `name`."""
-        def read(game, label):
-            reply = ctx.game(game).rpc({"cmd": "graph_machines", "actor": ctx.resolve(who, label), "name": name}) or {}
-            return {f"{m['behaviour']}/{m['name']}": {k: m[k] for k in ("active", "state", "start_override", "clone", "template_active", "template_state", "template_start") if k in m}
-                    for m in reply.get("machines", [])}
-        return {"host": read("", "host"), "guest": read("client", "guest")}
+        """A handle's state machines and their next activation on both games."""
+        def read(game):
+            reply = ctx.player_command(game, {"cmd": "graph_machines", "actor": ctx.resolve(who, game), "name": name})
+            return {f"{m['behaviour']}/{m['name']}": {k: v for k, v in m.items() if k not in ("behaviour", "name")}
+                    for m in reply["machines"]}
+        return {game: read(game) for game in ("host", "guest")}
 
     def graph_stream(ctx, game, request, timeout=10):
-        """A game's graph_stream reply; fails at once when the check is off there (SKYRIMCOOP_GRAPH_CHECK=0)."""
+        """Fail on a refused or missing observation, including a disabled graph check."""
         reply = game.rpc({"cmd": "graph_stream", **request}, timeout=timeout) or {}
-        if reply.get("ok") is False:
-            raise ctx.failure(f"[{game.name or 'host'}] graph_stream: {reply.get('error')}")
+        field = "states" if "states_at" in request else "actors"
+        if reply.get("ok") is not True or not isinstance(reply.get(field), list):
+            raise ctx.failure(f"[{game.name or 'host'}] graph_stream {request}: {reply.get('error', 'no answer')}")
         return reply
 
     def graph_stream_check(ctx, seconds=60.0):
-        """The graph input stream's live check (docs/design/graph-input-stream.md): every streamed copy's graph states,
-        hashed after each update by its owner's update index, against its owner's, from both games for `seconds`: the
-        host's actors against their copies on the guest, and the guest's player against its copy on the host.
-        Fails at the first difference with both games' states then; returns each copy's updates compared."""
-        host, guest = ctx.game(""), ctx.game("client")
-        owners, copies, pending = {}, {}, []
-        compared = collections.Counter()
+        """Match each replay to the same owner's update in both directions. Count live copies at the end."""
+        games = (ctx.game(""), ctx.game("client"))
+        owners, copies, first = {}, {}, {}
+        hashes = collections.defaultdict(dict)
+        compared = collections.defaultdict(set)
+        pending = []
+        unmatched = 0
+
+        def take():
+            # The native actor key includes life and graph generation. A form number can be reused.
+            owners.clear()
+            copies.clear()
+            for side, game in enumerate(games):
+                for row in ctx.graph_stream(game, {"take": True})["actors"]:
+                    if row["role"] == "owner":
+                        key = side, row["actor"]
+                        owners[key] = row
+                        first.setdefault(key, row["last"])
+                    elif row["role"] == "copy":
+                        copies[1 - side, row["actor"]] = row
+
+        def difference(key, form, update, expected, actual):
+            side, actor = key
+            message = (f"[{games[1 - side].name or 'host'}] copy {form:X} (actor {actor}) left its owner's graph "
+                       f"at update {update} after {len(compared[key])} equal: owner {expected}, copy {actual}")
+            if key not in owners or key not in copies or copies[key]["form"] != form:
+                raise ctx.failure(f"{message}; channel retired")
+
+            def states(game, ref):
+                at = {"form": ref, "update": update}
+                return collections.Counter(ctx.graph_stream(game, {"states_at": at})["states"])
+            try:
+                owner = states(games[side], owners[key]["form"])
+                copy = states(games[1 - side], form)
+            except TestFailure as error:
+                raise ctx.failure(f"{message}; state read failed: {error}") from error
+            raise ctx.failure(f"{message}; owner only {list((owner - copy).elements())}, "
+                              f"copy only {list((copy - owner).elements())}")
+
+        # A take enables capture for three seconds and drains any previous check's history.
+        take()
         started = time.monotonic()
 
-        def states(game, form, update):
-            return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("states")
-
-        def events(game, form, update):
-            return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("events")
-
-        def words_apart(host, guest, owner_form, form, update):
-            # The variables owner and copy held differently as the update began and as it ended, by name.
-            owner = host.rpc({"cmd": "graph_stream", "states_at": {"form": owner_form, "update": update}}, timeout=10) or {}
-            copy = guest.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}
-            names = owner.get("names") or []
-            apart = {}
-            for when in ("before", "after"):
-                ours, theirs = (owner.get("words") or {}).get(when) or [], (copy.get("words") or {}).get(when) or []
-                apart[when] = {(names[i] if i < len(names) else str(i)): (f"{ours[i]:08X}", f"{theirs[i]:08X}")
-                               for i in range(min(len(ours), len(theirs))) if ours[i] != theirs[i]}
-            # The first update whose variables differed (an input the stream missed, or a node that reads the copy).
-            ask = {"update": update, "words_from": max(0, update - 300)}
-            ours = (host.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": owner_form}}, timeout=20) or {}).get("words_from") or {}
-            theirs = (guest.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": form}}, timeout=20) or {}).get("words_from") or {}
-            for key in sorted(theirs, key=int):
-                if key not in ours:
-                    continue
-                for when, side in (("before", 0), ("after", 1)):
-                    o, c = ours[key][side], theirs[key][side]
-                    diff = {(names[i] if i < len(names) else str(i)): (f"{o[i]:08X}", f"{c[i]:08X}") for i in range(min(len(o), len(c))) if o[i] != c[i]}
-                    if diff:
-                        apart["first apart"] = {"update": key, "when": when, "variables": diff}
-                        # Those variables around it, before and after each update, owner then copy.
-                        indices = [i for i in range(min(len(o), len(c))) if o[i] != c[i]]
-                        around = {}
-                        for k in [str(int(key) + d) for d in range(-4, 2)]:
-                            if k in ours and k in theirs:
-                                around[k] = {(names[i] if i < len(names) else str(i)): [f"{ours[k][0][i]:08X}>{ours[k][1][i]:08X}",
-                                                                                       f"{theirs[k][0][i]:08X}>{theirs[k][1][i]:08X}"] for i in indices}
-                        apart["around"] = around
-                        return apart
-            return apart
-
-        def times(host, guest, owner_form, form, update):
-            # The first update whose clip times differ (the start of a drift), and the last few.
-            ask = {"form": owner_form, "update": update, "times_from": max(0, update - 400)}
-            ours = (host.rpc({"cmd": "graph_stream", "states_at": ask}, timeout=10) or {}).get("times") or {}
-            theirs = (guest.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": form}}, timeout=10) or {}).get("times") or {}
-            apart = [key for key in sorted(theirs, key=int) if key in ours and ours[key] != theirs[key]]
-            first = apart[0] if apart else None
-            keys = sorted({first, str(update - 1), str(update)} - {None}, key=int)
-            return {"first apart": first, **{key: {"owner": ours.get(key), "copy": theirs.get(key)} for key in keys}}
-
-        def steps(host, guest, owner_form, form, update, around):
-            # Each side's real steps (58329), dt, force, LOD and countdowns from a few updates before `around`.
-            ask = {"form": owner_form, "update": update, "steps_from": max(0, around - 4)}
-            ask = {**ask, "handled_from": max(0, around - 4)}
-            ours = host.rpc({"cmd": "graph_stream", "states_at": ask}, timeout=10) or {}
-            theirs = guest.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": form}}, timeout=10) or {}
-            keys = sorted(set(ours.get("steps") or {}) & set(theirs.get("steps") or {}), key=int)
-            return {key: {"owner": ours["steps"][key], "copy": theirs["steps"][key],
-                          "handled": [(ours.get("handled") or {}).get(key), (theirs.get("handled") or {}).get(key)]}
-                    for key in keys if int(key) <= around + 1}
-
-        def handled(game, form, update):
-            return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("handled")
-
         def step():
-            taken = {game: ctx.graph_stream(game, {"take": True}).get("actors", []) for game in (host, guest)}
-            # Each direction: an owner's game and the game its copy is on; actors keyed by direction (session ids repeat).
-            for way, (owning, copying) in enumerate(((host, guest), (guest, host))):
-                for actor in taken[owning]:
-                    if actor["role"] == "owner":
-                        owner = owners.setdefault((way, actor["actor"]), {"form": actor["form"], "hashes": {}})
-                        owner["hashes"].update({update: value for update, value in actor.get("hashes", [])})
-                for actor in taken[copying]:
-                    if actor["role"] != "copy":
-                        continue
-                    copies[(way, actor["actor"])] = {key: actor[key] for key in ("form", "on_stream", "last")}
-                    pending.extend(((way, actor["actor"]), actor["form"], update, value) for update, value in actor.get("hashes", []))
+            nonlocal unmatched
+            take()
+            for key, row in owners.items():
+                hashes[key].update(row["hashes"])
+            for key, row in copies.items():
+                pending.extend((key, row["form"], update, digest) for update, digest in row["hashes"])
             waiting = []
-            for actor, form, update, value in pending:
-                expected = owners.get(actor, {}).get("hashes", {}).get(update)
+            for key, form, update, actual in pending:
+                # A replay can arrive between the owner and copy drains. Keep it for the next read.
+                expected = hashes[key].get(update)
                 if expected is None:
-                    waiting.append((actor, form, update, value))
-                elif expected != value:
-                    owning, copying = ((host, guest), (guest, host))[actor[0]]
-                    owner_form = owners[actor]["form"]
-                    owner_states = states(owning, owner_form, update) or []
-                    copy_states = states(copying, form, update) or []
-                    apart = words_apart(owning, copying, owner_form, form, update)
-                    first = int((apart.get("first apart") or {}).get("update", update))
-                    raise ctx.failure(f"[{copying.name or 'host'}] copy {form:X} (actor {actor[1]}) left its owner's graph at update {update} after "
-                                      f"{compared[actor]} equal: owner only {sorted(set(owner_states) - set(copy_states))}, "
-                                      f"copy only {sorted(set(copy_states) - set(owner_states))}; events before (update: "
-                                      f"name taken/refused) owner {events(owning, owner_form, update)}, copy "
-                                      f"{events(copying, form, update)}; variables apart (owner, copy) "
-                                      f"{apart}; steps {steps(owning, copying, owner_form, form, update, first)}; events handled (event <- sender) owner "
-                                      f"{handled(owning, owner_form, update)}, copy {handled(copying, form, update)}; clip times "
-                                      f"{times(owning, copying, owner_form, form, update)}")
+                    if key in owners and owners[key]["last"] < update:
+                        waiting.append((key, form, update, actual))
+                    else:
+                        unmatched += 1
+                elif expected != actual:
+                    difference(key, form, update, expected, actual)
                 else:
-                    compared[actor] += 1
+                    compared[key].add(update)
             pending[:] = waiting
-            return time.monotonic() - started >= seconds or None
+            return time.monotonic() - started >= seconds
 
-        ctx.wait_for(f"[both] {seconds:.0f} s of streamed copies' graphs against their owners'", step, seconds + 30,
-                     explain=lambda: f"copies {copies}, compared {dict(compared)}")
-        # Each copy's updates compared and its owner's in the window: a far owner steps in chunks (63587), not 30 a second.
-        side = lambda actor: "" if actor[0] == 0 else "host:"  # a copy on the host is the guest's player's
-        shown = lambda actor: f"{side(actor)}{copies.get(actor, {}).get('form', 0):X}"
-        return {"compared": {shown(actor): count for actor, count in compared.items()},
-                "coverage": {shown(actor): (count, len(owners[actor]["hashes"])) for actor, count in compared.items() if actor in owners},
-                "by_owner": {(owners[actor]["form"] if actor[0] == 0 else f"guest:{owners[actor]['form']}"): count
-                             for actor, count in compared.items() if actor in owners},
-                "owner_updates": {(value["form"] if actor[0] == 0 else f"guest:{value['form']}"): len(value["hashes"]) for actor, value in owners.items()},
-                "copies": {shown(actor): value for actor, value in copies.items()},
-                "unmatched": len(pending), "owners": len(owners)}
+        ctx.wait_for(f"[both] {seconds:g} s of streamed copies' graphs against their owners'", step, seconds + 30)
+
+        def owner(key):
+            form = owners[key]["form"]
+            return form if key[0] == 0 else f"guest:{form}"
+
+        def copy(key):
+            label = "host:" if key[0] else ""
+            return f"{label}{copies[key]['form']:X}"
+
+        # Missing hashes from partial drains still cost coverage. Replaying a step twice earns one match.
+        totals = {key: max(len(hashes[key]), row["last"] - first[key]) for key, row in owners.items()}
+        live = {key: len(compared[key]) for key in copies.keys() & owners.keys() if copies[key]["on_stream"]}
+        return {"compared": {copy(k): n for k, n in live.items()},
+                "coverage": {copy(k): (n, totals[k]) for k, n in live.items()},
+                "by_owner": {owner(k): n for k, n in live.items()},
+                "owner_updates": {owner(k): n for k, n in totals.items()},
+                "copies": {copy(k): {field: row[field] for field in ("form", "on_stream", "last")} for k, row in copies.items()},
+                "unmatched": unmatched + len(pending), "owners": len(owners)}
 
     def resolve(ctx, value, game):
         """A form id in that game for a handle name, "player", or a number (or hex string) as given."""
@@ -432,7 +400,7 @@ class ReproActions:
         try:
             return int(value, 16)
         except (TypeError, ValueError):
-            raise ctx.failure(f"unknown handle {value!r} (known: {', '.join(ctx.handles()) or 'none'})") from None
+            raise Inconclusive(f"unknown handle {value!r} (known: {', '.join(ctx.handles()) or 'none'})") from None
 
     # --- Retrying from a checkpoint: the host's save, the party loads with it ---
 
@@ -465,31 +433,38 @@ class ReproActions:
         RECORDINGS.mkdir(parents=True, exist_ok=True)
         ctx.REPRO_RECORDING = RECORDINGS / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}.jsonl"
         ctx.REPRO_RECORDING.write_text("")
+        ctx.REPRO_CONTROLS = controls.mark(ctx)
         if save := ctx.booted_save():  # a late save's flow: the test needs the duo booted from it
-            ctx.record_call("needs_save", {"save": save}, True)
+            ctx.record_call("needs_save", {"save": save}, True, setup=True)
         if scene := getattr(ctx, "REPRO_PLACE", None):  # the scene it was set in
-            ctx.record_call("scene", scene, True)
+            ctx.record_call("scene", scene, True, setup=True)
         for spec in getattr(ctx, "REPRO_SCENE", []):  # the scene as staged so far: the test starts from it too
-            ctx.record_call("stage", {"spec": spec}, True)
+            ctx.record_call("stage", {"spec": spec}, True, setup=True)
         return str(ctx.REPRO_RECORDING)
 
     def booted_save(ctx):
         """The save the running duo was booted from (its boot file), or None."""
         with contextlib.suppress(OSError, ValueError):
-            return json.loads((ctx.game("").control / BOOT_FILE).read_text()).get("save")
+            boot = json.loads((ctx.game("").control / BOOT_FILE).read_text())
+            return None if boot.get("load_only") else boot.get("save")
         return None
 
     def needs_save(ctx, save):
         """The duo was booted from `save`: a recorded late-save flow starts where it was recorded."""
         if ctx.booted_save() != save:
-            raise ctx.failure(f"this flow needs the duo booted from {save}: `coop_test.py duo --save {save} --keep-running`")
+            raise Inconclusive(f"this flow needs the duo booted from {save}: `coop_test.py duo --save {save} --keep-running`")
 
-    def record_call(ctx, tool, arguments, ok, result=None):
+    def record_call(ctx, tool, arguments, ok, result=None, *, setup=False):
         """One tool call, as the recorder keeps it (the JSON lines a scenario is exported from)."""
         path = getattr(ctx, "REPRO_RECORDING", None)
         if not path:
             return
         entry = {"time": time.time(), "tool": tool, "args": arguments, "ok": ok}
+        if setup:  # The pre-existing scene was not played during this recording.
+            entry["setup"] = True
+        else:
+            entry["controls"] = controls.evidence(ctx, ctx.REPRO_CONTROLS)
+            ctx.REPRO_CONTROLS = controls.mark(ctx)
         if result is not None:
             entry["result"] = result
         with path.open("a") as file:
@@ -523,10 +498,15 @@ class ReproActions:
 
     # --- stage: one call sets up a scene ---
 
-    def name_players(ctx):
+    def name_players(ctx, worlds=None):
         """The players' handles: host_player and guest_player, in both games."""
-        ctx.name_handle("host_player", {"host": 0x14, "guest": ctx.player_copy("client")})
-        ctx.name_handle("guest_player", {"guest": 0x14, "host": ctx.player_copy("")})
+        def copy(index, instance):
+            if worlds is None:
+                return ctx.player_copy(instance)
+            return next((int(k) for k, v in worlds[index].items() if k != "20" and v.get("player")), None)
+
+        ctx.name_handle("host_player", {"host": 0x14, "guest": copy(1, "client")})
+        ctx.name_handle("guest_player", {"guest": 0x14, "host": copy(0, "")})
 
     def staged(ctx):
         if not hasattr(ctx, "REPRO_STAGED"):
@@ -831,6 +811,10 @@ class ReproActions:
 
     def unstage(ctx):
         """Removes what stage made (objects, spawned NPCs, out of the follower slot first) in both games and thaws the world."""
+        held = getattr(ctx, "CLIP_LOADS_HELD", None)
+        for instance in held.copy() if isinstance(held, set) else ():
+            with contextlib.suppress(TestFailure):
+                ctx.hold_clip_loads(instance, False)
         ctx.voice_unwatch()
         with contextlib.suppress(TestFailure):
             ctx.freeze_world(False)
@@ -839,10 +823,6 @@ class ReproActions:
             with contextlib.suppress(TestFailure):
                 ctx.line_delay(0)
             ctx.LINE_DELAY = 0
-        held = getattr(ctx, "CLIP_LOADS_HELD", None)
-        for instance in held.copy() if isinstance(held, set) else ():
-            with contextlib.suppress(TestFailure):
-                ctx.hold_clip_loads(instance, False)
         ctx.unpin_world()
         for kind, ref in reversed(ctx.staged()):
             if kind == "item":  # an item stage gave a player: only the surplus still above its count before
@@ -924,8 +904,8 @@ class ReproActions:
         ctx.REPRO_PLACE, ctx.SCENE_KNOWN, ctx.REPRO_SEEN, ctx.REPRO_SCENE = None, set(), {}, []
         ctx.SCENE_KNOWN_WORLD = set()
 
-    def worlds(ctx):
-        return tuple((ctx.game(instance).read_status() or {}).get("world") or {} for instance in ("", "client"))
+    def worlds(ctx, *, live=False):
+        return tuple((ctx.game(instance).read_status(live=live) or {}).get("world") or {} for instance in ("", "client"))
 
     def nearby_shared(ctx):
         host, guest = ctx.worlds()
@@ -983,12 +963,11 @@ class ReproActions:
                 "character_state": (status.get("player") or {}).get("character_state"),
                 "nearby": sorted(around, key=lambda actor: actor["distance"])[:12]}
 
-    def refresh_handles(ctx):
+    def refresh_handles(ctx, worlds=None):
         """Follows the copies of what the handles name (`current_copies`); a repro's reads and verbs start with this."""
-        ctx.handles().update(current_copies(ctx.handles(), *ctx.worlds()))
+        ctx.handles().update(current_copies(ctx.handles(), *(worlds or ctx.worlds())))
         if "host_player" in ctx.handles():  # a player's copy is new after a death and respawn
-            with contextlib.suppress(TestFailure):
-                ctx.name_players()
+            ctx.name_players(worlds)
 
     def read_handle(ctx, name, full=False):
         """Each game's flat reading of a handle: an actor's snapshot, or a reference's row."""
@@ -1024,40 +1003,35 @@ class ReproActions:
         """The recording as scenarios/recorded/<name>.py."""
         entries = [json.loads(line) for line in ctx.REPRO_RECORDING.read_text().splitlines() if line]
         module = name.replace("-", "_")
+        if not module.isidentifier() or module.startswith("_") or name in ctx.registry.launches:
+            raise ctx.failure(f"choose an unused scenario name: {name!r}")
         path = ROOT / "scripts/coop_harness/scenarios/recorded" / f"{module}.py"
-        path.write_text(export_scenario(entries, name, doc, tags, recorded=ctx.REPRO_RECORDING.name))
+        text = export_scenario(entries, name, doc, tags, recorded=ctx.REPRO_RECORDING.name)
+        try:
+            with path.open("x", encoding="utf-8") as draft:
+                draft.write(text)
+        except FileExistsError:
+            raise ctx.failure(f"recording already exists: {path.name}") from None
         return {"scenario": str(path)}
 
     # --- observe and expect ---
 
-    def observe_one(ctx, name):
-        """What each game shows of a handle: an actor's status entry, or a reference's world-state row."""
-        shown = {}
-        for game, instance in (("host", ""), ("guest", "client")):
-            ref = ctx.handles().get(name, {}).get(game)
-            if not ref:
-                continue
-            actor = ctx.actors_on(instance).get(str(ref))
-            if actor is None and ref == 0x14:
-                actor = ctx.local_player(instance)
-            if actor is None:  # this game's own actors (the host's NPCs)
-                actor = (ctx.local_player(instance).get("local_actors") or {}).get(str(ref))
-            shown[game] = actor if actor is not None else ctx.world_state(instance, [ref]).get(ref)
-        return shown
-
     def reference_follows(ctx, name, field, seconds=300.0, within=5.0):
-        """Handle `name`'s reference field (dotted: graph.IsLoaded) changes on the host within `seconds`, then the
-        guest's takes the host's value within `within` seconds: a world object's state following what drives it."""
+        """Observe a real change, then require the guest to show that exact value."""
         def read(instance, game):
-            ref = ctx.handles().get(name, {}).get(game)
-            value = ctx.world_state(instance, [ref]).get(ref) or {}
+            ref = ctx.resolve(name, game)
+            value = ctx.world_state(instance, [ref]).get(ref)
             for key in field.split("."):
                 value = value.get(key) if isinstance(value, dict) else None
+            if value is None:
+                raise Missing(f"[{game}] {name} has no {field}")
             return value
-        start = read("", "host")
-        ctx.wait_for(f"[host] {name}'s {field} changes from {start}", lambda: read("", "host") != start, seconds)
-        ctx.wait_for(f"[client] {name}'s {field} follows the host's ({read('', 'host')})",
-                     lambda: read("client", "guest") == read("", "host"), within)
+
+        start = settled(ctx, f"[host] initial {name} {field}", lambda: read("", "host"), lambda _: [], 0)
+        change = until(ctx, f"[host] {name} {field} changes from {start}", lambda: read("", "host"),
+                       lambda current: [f"still {start!r}"] if recorded.equal(current, start) else [], seconds)
+        until(ctx, f"[guest] {name} {field} follows the change to {change!r}", lambda: read("client", "guest"),
+              lambda current: recorded.values({"guest": current}, change, field), within)
 
     def sky(ctx, instance, region=0):
         """That game's sky (the harness's sky command): weather, last (fading out), pct, override, default, region,
@@ -1080,7 +1054,7 @@ class ReproActions:
         """The correct behaviour, checked now: "same_place" (the two games within `within` units), "at" (that game's
         place within `within` of `value`), "at_rest_of" (that game's place within `within` of where the `of` game's body
         rested, as wait_rest saw it, all through `seconds`), "steady" (`game`'s body of `name` never jumped in a frame after its player moved
-        it, from moves_and_watches' trace), "stage" (quest `name` at stage value[0] in both games), "items" (container `name`
+        it, from moves_and_watches' trace), "stage" (both games reach quest stage value[0] within `seconds`), "items" (container `name`
         holds the same in both games), "crosshair" (that game's player, or each, faces `name` in first person and the engine's
         crosshair takes it within `seconds`), "actor" (`field` of the snapshot equals `value` in `game` or both, within `seconds`;
         value "set": anything but nothing; no value: the two games equal), "faces" (actor `name`'s body faces handle `of`
@@ -1093,181 +1067,39 @@ class ReproActions:
         `name`, its copy among them), "guest_npcs" (the guest shows no NPC of its own, all
         through `seconds`), "props" (every copy holds its owner's props within `seconds`, at least `value` owners holding one), "stolen" (item `name`,
         hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership), "party_tag" (item `name`, hex: each
-        game's player carries it and every stack is named "[Q] ...", within `seconds`), "party_carry" (item `name`, hex: every
-        player and copy in both games carries value [n] of it, within `seconds`), "trespass" (each player trespasses in its
+        game's player carries it and every stack is named "[Q] ...", within `seconds`), "party_carry" (item `name`, hex: both
+        players and the guest record show value [n] of it, within `seconds`), "trespass" (each player trespasses in its
         own game as the host's does there, both `value` if given, within `seconds`: the cell's flags, owner and friendship
         it read)."""
         if check == "faces":
             return ctx.expect_faces(name, of, game, within, seconds)
-        if check == "items":  # within `seconds`: a change reaches the other game a few frames later
-            def read():
-                return {g: ctx.container_items(i, ctx.resolve(name, g)) for g, i in (("host", ""), ("guest", "client"))}
-            held = read()
-            if seconds and held["host"] != held["guest"]:
-                try:
-                    ctx.wait_for(f"{name}: holds the same in both games", lambda: (h := read())["host"] == h["guest"], seconds)
-                except TestFailure:
-                    pass
-                held = read()
-            if held["host"] != held["guest"]:
-                raise ctx.failure(f"{name}: holds differently: " + ctx.item_differences(held["host"], held["guest"], "host", "guest"))
-            return {"items": len(held["host"])}
-        if check == "object":  # reference `name`'s graph: variable `field` reads `value` in both games (no field: all agree)
-            def graphs():
-                return {g: (ctx.world_state(i, [ctx.resolve(name, i)]).get(ctx.resolve(name, i)) or {}).get("graph") or {}
-                        for g, i in (("host", ""), ("guest", "client"))}
-            def holds(read):  # a graph read in both games, the field in both
-                if not all(read.values()):
-                    return False
-                return all(field in read[g] and read[g][field] == value for g in read) if field else read["host"] == read["guest"]
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"{name}: its graph agrees", lambda: holds(graphs()), seconds or 5)
-            read = graphs()
-            if not holds(read):
-                if not all(read.values()):
-                    raise ctx.failure(f"{name}: no graph read in {[g for g in read if not read[g]]}")
-                shown = {g: read[g].get(field) for g in read} if field else {k: (read["host"].get(k), read["guest"].get(k))
-                        for k in set(read["host"]) | set(read["guest"]) if read["host"].get(k) != read["guest"].get(k)}
-                raise ctx.failure(f"{name}: its graph {'variable ' + field + ' is ' if field else 'differs: '}{shown}"
-                                  f"{', not ' + repr(value) + ' in both games' if field else ''}")
-            return {"graph": read["host"]}
-        if check == "trespass":  # each player's own game: trespassing (IsTrespassing 18909) as the host's is, `value` if given
-            def states():
-                return {g: ctx.crime_command(i, "trespass_state", actor=0x14) for g, i in (("host", ""), ("guest", "client"))}
-            def holds(s):
-                return s["host"]["trespass"] == s["guest"]["trespass"] and (value is None or s["host"]["trespass"] == value)
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for("each player trespasses as the host's world says", lambda: holds(states()), seconds or 5)
-            read = states()
-            if not holds(read):
-                raise ctx.failure(f"trespassing: host {read['host']['trespass']}, guest {read['guest']['trespass']}; "
-                                  f"the rule's inputs: host {read['host']}, guest {read['guest']}")
-            return {"trespass": read["host"]["trespass"]}
-        if check == "bounty":  # `name` a crime faction (hex id): the host's bounty there at least value[0], the guest's the same
-            def rows():
-                return {g: sum(ctx.party_bounty()[g].get(f"{int(name, 16):X}", [0, 0])) for g in ("host", "guest")}
-            try:
-                ctx.wait_for(f"{name}: the party's bounty", lambda: rows()["host"] >= value[0] and rows()["host"] == rows()["guest"],
-                             seconds or 5)
-            except TestFailure:
-                raise ctx.failure(f"{name}: the bounty is {rows()}, not at least {value[0]} in both games") from None
-            return {"bounty": rows()}
-        if check == "stolen":  # item `name` (hex): `game`'s player holds at least value [n] of it owned by `of` (hex)
-            instance = "client" if game in ("guest", "client") else ""
-            item, owner = int(name, 16), int(of, 16)
-            def stolen():  # each stack's ExtraOwnership and ExtraCount, as item_stacks reads them (the engine's stolen mark)
-                stacks = ctx.game(instance).rpc({"cmd": "item_stacks", "object": 0x14}).get("stacks") or []
-                return sum(s.get("count", 1) for s in stacks if s.get("item") == item and s.get("owner") == owner)
-            want = (value or [1])[0]
-            try:
-                ctx.wait_for(f"[{game or 'host'}] the player's {name} is {of}'s", lambda: stolen() >= want, seconds or 5)
-            except TestFailure:
-                raise ctx.failure(f"[{game or 'host'}] the player holds {stolen()} of {name} owned by {of}, not {want}") from None
-            return {"stolen": stolen()}
-        if check == "party_tag":  # item `name` (hex): each game's player carries it, every stack named "[Q] ..." (the menus' name)
-            item = int(name, 16)
-            def names():  # each game's stacks' names; what no stack with extra data holds reads as the form's name ("")
-                read = {}
-                for g, i in (("host", ""), ("guest", "client")):
-                    stacks = [s for s in ctx.game(i).rpc({"cmd": "item_stacks", "object": 0x14}).get("stacks") or [] if s.get("item") == item]
-                    plain = (ctx.item_count(i, 0x14, item) or 0) - sum(s.get("count", 1) for s in stacks)
-                    read[g] = [s.get("name", "") for s in stacks] + [""] * max(0, plain)
-                return read
-            def tagged(read):
-                return all(read[g] and all(n.startswith("[Q] ") for n in read[g]) for g in read)
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"{name}: every player carries it as a party item", lambda: tagged(names()), seconds or 5)
-            if not tagged(read := names()):
-                raise ctx.failure(f"{name}: not every player's stack is tagged [Q]: {read}")
-            return {"party_tag": read}
-        if check == "party_carry":  # item `name` (hex): every player and copy in both games carries value [n] of it
-            item, want = int(name, 16), (value or [0])[0]
-            def counts():
-                return {who: c["all"] for who, c in ctx.party_carry(item).items()}
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"{name}: every player and copy carries {want}", lambda: list(counts().values()) == [want] * 4, seconds or 5)
-            if list((read := counts()).values()) != [want] * 4:
-                raise ctx.failure(f"{name}: not every player and copy carries {want}: {ctx.party_carry(item)}")
-            return {"party_carry": read}
-        if check == "wears":  # player `name` (host/guest) wears what the `of` player wears in its own game (armor and
-            # clothing), each in its own game, within `seconds`; value [hex ids]: only those
-            def worn(who):
-                instance = "client" if who in ("guest", "client") else ""
-                stacks = ctx.game(instance).rpc({"cmd": "item_stacks", "object": 0x14}).get("stacks") or []
-                return {s["item"] for s in stacks if s.get("worn") or s.get("worn_left")}
-            wanted = {int(v, 16) if isinstance(v, str) else int(v) for v in value} if value else worn(of)
-            try:
-                ctx.wait_for(f"[{name}] its player wears {', '.join(f'{i:X}' for i in sorted(wanted))}", lambda: wanted <= worn(name), seconds or 5)
-            except TestFailure:
-                raise ctx.failure(f"[{name}] its player wears {', '.join(f'{i:X}' for i in sorted(worn(name)))}, lacking "
-                                  f"{', '.join(f'{i:X}' for i in sorted(wanted - worn(name)))}") from None
-            return {"wears": sorted(f"{i:X}" for i in wanted)}
-        if check == "eye":  # `name` a player: the eye its own game shows is the one the other game's NPCs give its copy
-            def agree():  # and shows `value` when given
-                seen = ctx.eyes(name)
-                same = seen["host"]["shows"] == seen["guest"]["shows"]
-                return seen if same and (value is None or seen["host"]["shows"] == value) else None
-            try:
-                ctx.wait_for(f"{name}: one eye in both games", agree, seconds or 2)
-            except TestFailure:
-                raise ctx.failure(f"{name}: the eye differs: {ctx.eyes(name)}") from None
-            return {"eye": ctx.eyes(name)}
-        if check == "weather":  # the guest holds the weather the host gives its region (weather.md), within `seconds`;
-            # value true: and shows it, its region's list holding it, once the engine's fades ran (minutes at timescale 20)
-            def fits():
-                seen = ctx.weather_given()
-                held = seen["guest"]["override"] == seen["want"]
-                shown = seen["guest"]["weather"] == seen["want"] and not seen["guest"]["last"]
-                return seen if held and (not value or (shown and seen["guest"]["allowed"])) else None
-            try:
-                ctx.wait_for("[guest] holds the weather the host gives its region", fits, seconds or 10)
-            except TestFailure:
-                seen = ctx.weather_given()
-                raise ctx.failure(f"[guest] holds {seen['guest']['override']:X}, shows {seen['guest']['weather']:X} "
-                                  f"(fading out {seen['guest']['last']:X} at {seen['guest']['pct']:.2f}) in region "
-                                  f"{seen['guest']['region']:X} (allowed there: {seen['guest']['allowed']}), the host gives "
-                                  f"{seen['want']:X}; host {seen['host']['weather']:X} in region {seen['host']['region']:X}") from None
-            return ctx.weather_given()
-        if check == "weather_fading":  # the guest's weather fades into the one the host gives it (not cut), out of value [id] if given
-            seen = ctx.weather_given()
-            guest = seen["guest"]
-            if guest["override"] != seen["want"] or guest["weather"] != seen["want"] or not guest["last"] or guest["pct"] >= 1.0:
-                raise ctx.failure(f"[guest] not fading into {seen['want']:X}: holds {guest['override']:X}, shows "
-                                  f"{guest['weather']:X}, fading out {guest['last']:X} at {guest['pct']:.2f}")
-            if value and guest["last"] != int(str(value[0]), 16):
-                raise ctx.failure(f"[guest] fades out of {guest['last']:X}, not {value[0]}")
-            return seen
-        if check == "weather_fade":  # every change of `game`'s weather in `seconds` fades from the one before, at least value [n] (0: any)
-            instance = "" if game in ("host", "") else "client"
-            changes, cuts, before, unheld = 0, [], ctx.sky(instance), 0
-            given = {before["override"], before["weather"]} - {0}  # a guest's: what the host gave it
-            # Fades shorter than a read at a high time scale: cuts are judged at a normal one only.
-            judge_cuts = ctx.calendar("").get("scale", 20) <= 100
-            end = time.monotonic() + (seconds or 20)
-            want = (value or [1])[0]
-            while time.monotonic() < end and (not want or changes < want):  # value [0]: watched all through
-                now = ctx.sky(instance)
-                given.add(now["override"])
-                # A guest's held weather lapsed: gone on consecutive reads (mid-fade the engine may drop it for a frame,
-                # held again the next by GuestEngine::HoldWeather; no change starts mid-fade, 26231)
-                unheld = unheld + 1 if instance and not now["override"] else 0
-                if unheld >= 3:
-                    cuts.append(f"its held weather lapsed (showing {now['weather']:X})")
-                    break
-                if now["weather"] != before["weather"]:
-                    changes += 1
-                    if judge_cuts and now["last"] != before["weather"]:
-                        cuts.append(f"{before['weather']:X} -> {now['weather']:X} (fading out {now['last']:X}, at {now['pct']:.2f})")
-                    # A guest shows only weathers the host gave it: never its own game's roll (an expired override)
-                    if instance and now["weather"] not in given:
-                        cuts.append(f"{before['weather']:X} -> {now['weather']:X}, its own roll: given {sorted(given)}")
-                before = now
-                time.sleep(0.05)
-            if cuts:
-                raise ctx.failure(f"[{game or 'host'}] weather cut, not faded: {'; '.join(cuts)}")
-            if changes < (value or [1])[0]:
-                raise ctx.failure(f"[{game or 'host'}] its weather changed {changes} times in {seconds or 20} s, not {(value or [1])[0]}")
-            return {"changes": changes, "sky": ctx.sky(instance)}
+        if check == "items":
+            return expectations.items(ctx, name, seconds)
+        if check == "object":
+            return expectations.object_graph(ctx, name, field, value, seconds)
+        if check == "trespass":
+            return expectations.trespass(ctx, value, seconds)
+        if check == "bounty":
+            return expectations.bounty(ctx, name, value[0], seconds)
+        if check == "stolen":
+            return expectations.stolen(ctx, name, game, of, (value or [1])[0], seconds)
+        if check == "party_tag":
+            return expectations.party_tag(ctx, name, seconds)
+        if check == "party_carry":
+            return expectations.party_carry(ctx, name, (value or [0])[0], seconds)
+        if check == "wears":
+            return expectations.wears(ctx, name, of, value, seconds)
+        if check == "eye":
+            return expectations.eye(ctx, name, value, seconds)
+        if check == "weather":
+            return until(ctx, "[guest] holds the weather the host gives its region", ctx.weather_given,
+                         lambda row: recorded.weather(row, shown=value), seconds or 10)
+        if check == "weather_fading":
+            previous = int(str(value[0]), 16) if value else None
+            return verify(ctx, "[guest] weather is fading", ctx.weather_given(),
+                          lambda row: recorded.weather(row, fading=True, previous=previous))
+        if check == "weather_fade":
+            return expectations.weather_fade(ctx, game, value, seconds)
         if check == "actor":
             return ctx.expect_actor(name, field, game, value, seconds)
         if check == "stands":  # `name`'s body in `game` (or each) stands on its feet, its ragdoll out of the world
@@ -1285,134 +1117,46 @@ class ReproActions:
         if check == "stream":
             seconds = seconds or 60.0
             result = ctx.graph_stream_check(seconds)
-
-            def needed(owner_updates):
-                # Most of its owner's updates (the copy runs a little behind), and an owner that stepped: 4 a second at
-                # least, a far graph's longest chunks (fAnimInterpMaxTime 0.25 s).
-                return max(int(4 * seconds), int(0.9 * owner_updates))
-
-            if name:
-                owner = ctx.resolve(name, "host")
-                compared, owner_updates = result["by_owner"].get(owner, 0), result["owner_updates"].get(owner, 0)
-                if compared < needed(owner_updates):
-                    raise ctx.failure(f"{name}: its copy's graph compared on {compared} of its owner's {owner_updates} updates, "
-                                      f"{needed(owner_updates)} needed (on its owner's stream: {result['copies']})")
-            if (through := sum(count >= needed(updates) for count, updates in result["coverage"].values())) < (value or 1):
-                raise ctx.failure(f"{through} copies compared through the window, {value or 1} needed (compared, owner's "
-                                  f"updates): {result['coverage']}")
+            owner = ctx.resolve(name, "host") if name else None
+            verify(ctx, f"{name}: graph stream", result, lambda row: recorded.stream(row, owner, value or 1, seconds))
             return {"copies": len(result["compared"]), "least": min(result["compared"].values(), default=0)}
         if check == "graph":
-            owner, seconds = ctx.resolve(name, "host"), seconds or 60.0
-            watch = ctx.graph_watch_start(0.25, within, {owner}, None, field, strict=True)
-            watch["stop"].wait(seconds)
-            watch["stop"].set()
-            watch["thread"].join(10)
-            if error := watch["state"]["error"]:
-                raise ctx.failure(f"{name}: the graph watch stopped: {error}")
-            first, last, reads = watch["seen"].get(owner, (0.0, 0.0, 0))
-            failed = watch["failed"].get(owner, 0)
-            # Read through the interval (a second's slack), once a second at least: a pair lost early is no pass.
-            if reads < max(1.0, seconds) or last - first < seconds - 1.0:
-                raise ctx.failure(f"{name}: owner and copy both read {reads} times over {last - first:.1f} of {seconds:g} s "
-                                  f"({failed} failed)")
-            if (gap := watch["gaps"].get(owner, 0.0)) >= within:
-                raise ctx.failure(f"{name}: {gap:.1f} s without a reading of both graphs ({failed} failed): a run apart could hide there")
-            changed, entered = watch["changes"].get(owner, 0), watch["entered"].get(owner, 0)
-            if field and entered < int(value or 1):
-                raise ctx.failure(f"{name}: the owner entered {field} {entered} times, fewer than {int(value or 1)}: nothing to follow")
-            if not field and value and changed < int(value):
-                raise ctx.failure(f"{name}: the owner's graph changed {changed} times, fewer than {int(value)}: nothing to follow")
-            if runs := watch["apart"].finish(time.time()):
-                raise ctx.failure(f"{name}: owner and copy graphs apart for {within:g} s or more: " + " | ".join(
-                    f"{run['seconds']:.1f} s, owner {run.get('owner_only')}, copy {run.get('copy_only')}" for run in runs[:3]))
-            return {"samples": watch["apart"].samples, "owner_changes": changed, **({"entered": entered} if field else {}), "failed": failed}
+            return expectations.graph(ctx, name, within, field, value, seconds)
         if check == "dialogue":
-            if problems := ctx.check_dialogue_trace():
-                raise ctx.failure("the menus differ in a conversation: " + " | ".join(problems[:6]))
+            verify(ctx, "the menus agree in a conversation", ctx.check_dialogue_trace(), lambda issues: issues)
             return {"agree": True}
         if check == "guest_npcs":
             return ctx.expect_no_guest_npcs(seconds)
         if check == "props":
             return ctx.expect_props(value or 1, seconds or 10.0)
         if check == "agree":
-            ids = [f"{ref:08X}" for ref in ctx.handles().get(name, {}).values()]
-            problems = [p for p in ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())) if name == "all" or any(ref in p for ref in ids)]
-            # The world check too (state, pose, open state), as a scenario's end compares it.
-            # A placed reference's label starts with its id, a created one's names it as "(<id> on <game>)"
-            # (comparisons.reference_label).
-            refs = list(ctx.handles().get(name, {}).values())
-            def named(label):
-                return label.startswith(tuple(f"{ref:X} " for ref in refs)) or any(f"({ref:X} on " in label for ref in refs)
-            world = {label: fields for label, fields in ctx.check_world(getattr(ctx, "SCENE_KNOWN_WORLD", set())).items()
-                     if name == "all" or named(label)}
-            problems += describe_world_differences(world, 8)
-            if problems:
-                raise ctx.failure(f"{name}: the games disagree: " + " | ".join(problems[:8]))
-            return {"agree": True}
-        if check == "stage":  # `name` a quest's editor id, `value` [stage]: both games at it
-            stages = {}
-            for label, instance in (("host", ""), ("guest", "client")):
-                printed = " ".join(ctx.console_on(instance, f"getstage {name}") or [])
-                found = re.search(r">>\s*(-?[\d.]+)", printed)
-                stages[label] = float(found.group(1)) if found else None
-            if any(stage != float(value[0]) for stage in stages.values()):
-                raise ctx.failure(f"{name}: not at stage {value[0]:g} in both games: {stages}")
-            return {"stages": stages}
-        shown = ctx.observe_one(name)
+            return expectations.agreement(ctx, name)
+        if check == "stage":
+            return expectations.stage(ctx, name, float(value[0]), seconds)
+        screen = "guest" if game in ("guest", "client") else "host"
         if check == "steady":
-            game = "guest" if game in ("guest", "client") else "host"
-            snaps = getattr(ctx, "REPRO_SNAPS", {}).get((name, game))
+            snaps = getattr(ctx, "REPRO_SNAPS", {}).get((name, screen))
             if snaps is None:
-                raise ctx.failure(f"{name}: no trace of the {game}'s (moves_and_watches first)")
-            if snaps:
-                raise ctx.failure(f"{name}: the {game}'s jumps after its player moved it: {snaps} (s in, units)")
+                raise Inconclusive(f"{name}: no {screen} motion trace (moves_and_watches first)")
+            verify(ctx, f"{name}: {screen} motion after release", snaps, lambda row: [f"jump {jump}" for jump in row])
             return {"snaps": 0}
         if check == "at_rest_of":
-            game = "guest" if game in ("guest", "client") else "host"
             other = "guest" if of in ("guest", "client") else "host"
-            rest = getattr(ctx, "REPRO_RESTS", {}).get((name, other))
-            if rest is None:
-                raise ctx.failure(f"{name}: no rest seen in the {other}'s game (wait_rest first)")
-            ended = time.monotonic() + seconds  # with `seconds`: stays there all that time
-            while True:
-                body = ctx.body_of("client" if game == "guest" else "", ctx.resolve(name, game))
-                place = body and body["position"]
-                if place is None or math.dist(place, rest) > within:
-                    off = f"{math.dist(place, rest):.1f}" if place else "?"
-                    raise ctx.failure(f"{name}: the {game}'s is not where the {other}'s rested at {[round(v) for v in rest]}: "
-                                      f"at {[round(v) for v in place] if place else None}, {off} off (at most {within})")
-                if time.monotonic() >= ended:
-                    return {"off": round(math.dist(place, rest), 2)}
-                time.sleep(0.1)
+            return expectations.rest(ctx, name, screen, other, within, seconds)
         if check == "same_place":
-            places = {g: where(row) for g, row in shown.items() if row}
-            if len(places) < 2 or None in places.values():
-                raise ctx.failure(f"{name}: not shown in both games ({sorted(places)})")
-            apart = math.dist(places["host"], places["guest"])
-            if apart > within:
-                raise ctx.failure(f"{name}: the guest's is {apart:.1f} units from the host's (at most {within}): "
-                                  f"host {[round(v) for v in places['host']]}, guest {[round(v) for v in places['guest']]}")
-            return {"apart": round(apart, 2)}
+            places = settled(ctx, f"{name}: same place", lambda: expectations.places(ctx, name, screens(None)),
+                             lambda rows: recorded.places(rows, within), 0)
+            return {"apart": round(math.dist(places["host"], places["guest"]), 2)}
         if check == "at":
-            place = where(shown.get(game or "host") or {})
-            if seconds and (place is None or math.dist(place, value) > within):
-                # Gets there within `seconds` (a trip the host sends, a countdown first).
-                def there():
-                    nonlocal place
-                    place = where(ctx.observe_one(name).get(game or "host") or {})
-                    return place is not None and math.dist(place, value) <= within
-                ctx.wait_for(f"{name} within {within} of {value}", there, seconds,
-                             explain=lambda: f"in the {game or 'host'}'s game at {place}")
-            if place is None or math.dist(place, value) > within:
-                raise ctx.failure(f"{name}: in the {game or 'host'}'s game at {place}, not within {within} of {value}")
-            return {"at": place}
+            places = settled(ctx, f"{name} within {within} of {value}", lambda: expectations.places(ctx, name, screens(screen)),
+                             lambda rows: recorded.places(rows, within, value), seconds)
+            return {"at": places[screen]}
         raise ctx.failure(f"unknown check {check!r}")
-
 
     def expect_crosshair(ctx, name, game, seconds=2.0):
         """In `game` (or each), the player faces `name` in first person and the crosshair takes it (CrosshairPickData,
         written by PickCrosshairReference 40620): what a player needs for its name and Activate prompt."""
-        games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
+        games = screens(game)
         ctx.refresh_handles()
         taken = {}
         for label, instance in games:
@@ -1423,59 +1167,48 @@ class ReproActions:
                 ctx.wait_for(f"[{label}] first person", lambda: camera().get("state") == 0, 5)
             ctx.act(instance, {"name": f"aims at {name}", "ready": ["takes_input"], "turn": {"face": ref, "rate": 180},
                                "until": ["aimed"], "seconds": 3})
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"[{label}] the crosshair on {name}", lambda: camera().get("crosshair") == ref, seconds)
-            seen = camera()
-            if seen.get("crosshair") != ref:
-                looking = seen.get("looking") or {}
-                hit = f"{looking.get('ref') or 0:X} at {looking.get('distance', 0):.0f} units" if looking.get("hit") else "nothing"
-                raise ctx.failure(f"[{label}] the crosshair is on {seen.get('crosshair') or 0:X}, not {name} ({ref:X}); "
-                                  f"the camera's ray hits {hit}")
+            until(ctx, f"[{label}] the crosshair on {name}", camera, lambda row: recorded.crosshair(row, ref), seconds)
             taken[label] = f"{ref:X}"
         return {"crosshair": taken}
 
     def expect_faces(ctx, name, of, game, within, seconds=0.0):
         """Actor `name`'s heading points at `of` within `within` degrees in each game asked, within `seconds`."""
-        games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
+        games = screens(game)
+
         def off():
-            ctx.refresh_handles()
             angles = {}
-            for label, instance in games:
-                row = flatten(ctx.actor_row(instance, ctx.resolve(name, label)))
-                other = flatten(ctx.actor_row(instance, ctx.resolve(of, label)))
+            for label, world in expectations.worlds(ctx, games).items():
+                actor = expectations.actor(ctx, world, name, label)
+                target = expectations.actor(ctx, world, of, label)
+                if actor is None or target is None:
+                    angles[label] = None
+                    continue
+                row, other = flatten(actor), flatten(target)
                 here, there = row.get("placement.position"), other.get("placement.position")
                 heading = (row.get("placement.rotation") or [0, 0, None])[2]
                 if not here or not there or heading is None:
-                    angles[label] = None
-                    continue
+                    raise Missing(f"[{label}] incomplete placement of {name} or {of}")
                 angles[label] = round(facing_off(here, heading, there), 1)
             return angles
-        ended = time.monotonic() + seconds
-        wrong = lambda angles: any(a is None or a > within for a in angles.values())
-        while wrong(got := off()):
-            if time.monotonic() >= ended:
-                raise ctx.failure(f"{name}: its body is {got} degrees off facing {of}, expected within {within:g}")
-            time.sleep(0.2)
-        return {"degrees_off": got}
+
+        def problems(angles):
+            return [f"[{label}] {name} or {of} absent" if a is None
+                    else f"[{label}] {a} degrees off facing {of}, expected within {within:g}"
+                    for label, a in angles.items() if a is None or a > within]
+
+        return {"degrees_off": settled(ctx, f"{name}: faces {of}", off, problems, seconds)}
 
     def expect_stands(ctx, name, game, seconds=0.0):
-        """`name`, a player, stands on its feet as a person sees it in `game` (or each) within `seconds` (stand_problems)."""
-        games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
-        ctx.refresh_handles()
-        found = {}
-        def stands():  # judged on the last sample read: a second read could catch a moment the first did not
-            found.clear()
-            for label, instance in games:
-                if wrong := stand_problems(ctx.actor_row(instance, ctx.resolve(name, label))):
-                    found[label] = wrong
-            return not found
-        if not stands() and seconds:
-            try:
-                ctx.wait_for(f"{name}: stands on its feet", stands, seconds)
-            except TestFailure:
-                pass
-        if found:
-            raise ctx.failure(f"{name}: does not stand: " + " | ".join(f"[{label}] {'; '.join(p)}" for label, p in found.items()))
+        """Check the pose and ragdoll on the same reading of each player's body."""
+        games = screens(game)
+        def read():
+            return {label: expectations.actor(ctx, world, name, label)
+                    for label, world in expectations.worlds(ctx, games).items()}
+
+        def problems(rows):
+            return [f"[{label}] {issue}" for label, row in rows.items() for issue in stand_problems(row)]
+
+        settled(ctx, f"{name}: stands on its feet", read, problems, seconds)
         return {"stands": [label for label, _ in games]}
 
     def expect_skeleton(ctx, name, game, within=5.0, seconds=0.0):
@@ -1483,7 +1216,7 @@ class ReproActions:
         `within` units (at least 60: a stride) of its reference, seen from above. A skeleton the ragdoll driver holds stays
         where it was while its actor moves on (kill-moves.md, "A victim half cut short")."""
         from ..objects import AnimTrace
-        games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
+        games = screens(game)
         reach = max(within, 60.0)
         ctx.refresh_handles()
         trace = AnimTrace(ctx, f"skeleton-{name}", {instance: {ctx.resolve(name, label): "actor"} for label, instance in games}, video=False)
@@ -1500,6 +1233,7 @@ class ReproActions:
             if not read or len(read) < len(samples) or span < 0.8 * (seconds or 1.0):
                 raise ctx.failure(f"[{label}] {name}: its feet not read all through ({len(read)} of {len(samples)} readings, {span:.1f} s)")
             worst[label] = max(math.dist(foot[:2], e["pos"][:2]) for e in read for foot in e["feet"])
+        sample(ctx, f"{name}: feet follow the skeleton", worst, reach=reach)
         if wrong := {label: gap for label, gap in worst.items() if gap > reach}:
             raise ctx.failure(f"{name}: its skeleton is apart from the actor: " +
                               ", ".join(f"[{label}] a foot {gap:.1f} units off" for label, gap in wrong.items()) + f" (a stride {reach:g})")
@@ -1508,93 +1242,90 @@ class ReproActions:
     def expect_actor(ctx, name, field, game, value, seconds=0.0, stays=False):
         """`field` of a handle's snapshot (ai.follow_target, state.dead) as expected within `seconds`, or, with `stays`,
         all through them (read every 0.2 s); see `expect`."""
-        games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
-        ctx.refresh_handles()
-        read = lambda: {label: flatten(ctx.actor_row(instance, ctx.resolve(name, label))).get(field) for label, instance in games}
-        # A handle as the value of a target field (ai.combat_target, ai_state.head_track): that handle in each game.
-        target = isinstance(value, str) and value != "set" and (value == "player" or value in ctx.handles())
-        def as_target(label, instance):
-            form = ctx.resolve(value, label)
-            session = flatten(ctx.actor_row(instance, form)).get("mod.session_id")
-            return (form, f"session {session}", [f"session {session}"])
-        targets = {label: as_target(label, instance) for label, instance in games} if target else {}
-        # The worn equipment list has no order: compared sorted. Others keep theirs (state.hands is [left, right]).
-        unordered = lambda seen: sorted(seen) if field == "equipment" and isinstance(seen, list) else seen
-        def wrong(got):
-            if value is None:
-                return len(set(repr(unordered(seen)) for seen in got.values())) > 1
-            if target:
-                return any(seen not in targets[label] for label, seen in got.items())
-            if value == "set":
-                return not all(got.values())
-            # A float field (an engine rate reads 2.4999998): equal within a thousandth of the value.
-            if isinstance(value, float):
-                return any(not isinstance(seen, (int, float)) or abs(seen - value) > 1e-3 * max(1.0, abs(value))
-                           for seen in got.values())
-            return any(seen != value for seen in got.values())
-        ended, started = time.monotonic() + seconds, time.monotonic()
-        expected = 'the same in both' if value is None else repr(value)
-        if stays:  # the first reading, every 0.2 s, and one at the deadline
-            while True:
-                if wrong(got := read()):
-                    raise ctx.failure(f"{name}: {field} became {got} {time.monotonic() - started:.1f} s in, expected {expected} "
-                                      f"all through {seconds:g} s")
-                if time.monotonic() >= ended:
-                    return {field: got}
-                time.sleep(min(0.2, max(0.0, ended - time.monotonic())))
-                ctx.refresh_handles()
-        while wrong(got := read()):
-            if time.monotonic() >= ended:
-                raise ctx.failure(f"{name}: {field} is {got}, expected {expected}")
-            time.sleep(0.2)
-        return {field: got}
+        games = screens(game)
+        def read():
+            worlds = expectations.worlds(ctx, games)
+            target = isinstance(value, str) and value != "set" and (value == "player" or value in ctx.handles())
+            got, targets, absent = {}, {}, []
+            for label, world in worlds.items():
+                actor = expectations.actor(ctx, world, name, label)
+                if actor is None:
+                    absent.append(f"[{label}] {name} absent")
+                    continue
+                got[label] = flatten(actor).get(field)
+                if target:
+                    # Furniture is an object reference. Only actors have a session id.
+                    if field == "ai.furniture":
+                        targets[label] = [ctx.resolve(value, label)]
+                        continue
+                    other = expectations.actor(ctx, world, value, label)
+                    if other is None:
+                        absent.append(f"[{label}] {value} absent")
+                        continue
+                    form = ctx.resolve(value, label)
+                    session = flatten(other).get("mod.session_id")
+                    targets[label] = [form]
+                    if type(session) is int and session > 0:
+                        targets[label] += [f"session {session}", [f"session {session}"]]
+            return dict(values=got, targets=targets, absent=absent)
 
+        def differences(row):
+            return row["absent"] or recorded.actor(row["values"], field, value, row["targets"])
+
+        expected = "the same in both" if value is None else repr(value)
+        if not stays:
+            row = settled(ctx, f"{name}: {field} expected {expected}", read, differences, seconds)
+            return {field: row["values"]}
+
+        # A stay is a continuous assertion including the sample at the deadline.
+        start = time.monotonic()
+        def during(row):
+            issues = differences(row)
+            return [f"became {row['values']} {time.monotonic() - start:.1f} s in: {issue}" for issue in issues]
+
+        while True:
+            row = settled(ctx, f"{name}: {field} stays {expected}", read, during, 0)
+            elapsed = time.monotonic() - start
+            if elapsed >= seconds:
+                return {field: row["values"]}
+            time.sleep(min(0.2, seconds - elapsed))
 
     def expect_player(ctx, field, game, value, seconds=0.0, within=0.0):
-        """`field` of that game's player_state (its own state its save keeps: favorites, damage, timed effects, power
-        cooldowns, trainings, first person) equals `value` within `seconds`; in both games with no `game`. Numbers
-        (and lists of them, as damage) agree within `within`."""
-        games = [("guest", "client")] if game in ("guest", "client") else [("host", "")] if game else [("host", ""), ("guest", "client")]
-        read = lambda: {label: ctx.player_command(instance, {"cmd": "player_state"}).get(field) for label, instance in games}
-        number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-        def agrees(seen):
-            if number(value) and number(seen):
-                return abs(seen - value) <= within
-            if isinstance(value, list) and isinstance(seen, list) and len(seen) == len(value) and all(map(number, value)):
-                return all(number(a) and abs(a - b) <= within for a, b in zip(seen, value))
-            return seen == value
-        ended = time.monotonic() + seconds
-        while (got := read()) and not all(agrees(seen) for seen in got.values()):
-            if time.monotonic() >= ended:
-                raise ctx.failure(f"player_state {field} is {got}, expected {value!r}")
-            time.sleep(0.2)
-        return {field: got}
+        """Read each player's own saved state. Only numeric values have a tolerance."""
+        def read():
+            return {who: ctx.player_command(instance, {"cmd": "player_state"}).get(field)
+                    for who, instance in screens(game)}
+
+        rows = settled(ctx, f"player_state {field}", read, lambda r: recorded.player(r, field, value, within), seconds)
+        return {field: rows}
 
     def expect_kept(ctx, field, value, seconds=0.0):
-        """`field` of the guest's character record as the host keeps it for its saves (harness `records`, flattened)
-        equals `value` within `seconds`."""
+        """Read the host's saved state for this particular guest."""
         key = ctx.player_record("client")["key"]
-        read = lambda: flatten(ctx.kept_records("").get(key, {})).get(field)
-        ended = time.monotonic() + seconds
-        while (got := read()) != value:
-            if time.monotonic() >= ended:
-                raise ctx.failure(f"the host keeps the guest's {field} as {got!r}, expected {value!r}")
-            time.sleep(0.2)
-        return {field: got}
+
+        def read():
+            return flatten(ctx.kept_records("").get(key, {})).get(field)
+
+        row = settled(ctx, f"the host keeps the guest's {field}", read,
+                      lambda seen: recorded.values({"host": seen}, value, field), seconds)
+        return {field: row}
 
     def expect_no_guest_npcs(ctx, seconds=0.0):
-        """The host owns every NPC: no loaded actor on the guest is its own but its player, read every 0.5 s through
-        `seconds` (copy-contract.md, "A guest's own NPCs")."""
-        ended, started = time.monotonic() + seconds, time.monotonic()
+        """Read the guest's actual loaded world every half second, including both ends."""
+        start = time.monotonic()
         while True:
-            world = (ctx.game("client").read_status() or {}).get("world") or {}
-            own = sorted(f"{(row.get('identity') or {}).get('name') or '?'} {int(form_id):08X}"
-                         for form_id, row in world.items() if row.get("role") == "own" and not row.get("player"))
-            if own:
-                raise ctx.failure(f"the guest runs NPCs of its own, {time.monotonic() - started:.1f} s in: {', '.join(own)}")
-            if time.monotonic() >= ended:
+            try:
+                world = actor_world("guest", ctx.game("client").read_status(live=True))
+            except Missing as error:
+                raise Inconclusive(str(error)) from error
+            elapsed = time.monotonic() - start
+            actors = {form: row["identity"].get("name") or "?" for form, row in world.items()
+                      if row["role"] == "own" and not row["player"]}
+            verify(ctx, f"guest NPC ownership at {elapsed:.1f} s", dict(loaded=len(world), own=actors),
+                   lambda row: [f"guest runs its own {npc} {int(ref):08X}" for ref, npc in row["own"].items()])
+            if elapsed >= seconds:
                 return {"guest_npcs": 0, "loaded": len(world)}
-            time.sleep(min(0.5, max(0.0, ended - time.monotonic())))
+            time.sleep(min(0.5, seconds - elapsed))
 
     def expect_commanded(ctx, name, by, seconds=10.0):
         """Actor `name` is commanded by `by` (handles) in both games within `seconds`: a summon's caster, each game's
@@ -1604,24 +1335,25 @@ class ReproActions:
         def read():
             return {game: ctx.player_command(instance, {"cmd": "commanded", "actor": ctx.resolve(name, game)})["commander"]
                     for game, instance in games}
-        ctx.wait_for(f"[both] {name} is commanded by {by}", lambda: read() == wanted, seconds)
-        return {"commander": wanted}
+        got = until(ctx, f"[both] {name} is commanded by {by}", read,
+                    lambda rows: [f"[{g}] commander {n}, expected {wanted[g]}" for g, n in rows.items() if n != wanted[g]],
+                    seconds)
+        return {"commander": got}
 
     def expect_props(ctx, least=1, seconds=10.0):
-        """Every copy with 3D holds its owner's props (state.anim_objects, ANIO and drawn) within `seconds`, at least
-        `least` owners holding one compared (docs/re/systems/animation-objects.md)."""
-        ended = time.monotonic() + seconds
-        while True:
-            props_apart, compared = props_differences(ctx.game("").read_status(), ctx.game("client").read_status())
-            if not props_apart and compared >= least:
-                log(f"copies hold their owners' props: {compared} owners holding one compared")
-                return {"compared": compared}
-            if time.monotonic() >= ended:
-                if props_apart:
-                    raise ctx.failure("copies hold other props than their owners (owner, copy): " +
-                                      " | ".join(f"{who} {held}" for who, held in sorted(props_apart.items())))
-                raise ctx.failure(f"{compared} owners holding props compared, {least} needed: nothing was shown")
-            time.sleep(0.5)
+        """Each drawn copy holds its owner's props and at least one owner actually has a prop."""
+        def read():
+            worlds = {who: actor_world(who, ctx.game(game).read_status(live=True)) for who, game in expectations.GAMES}
+            apart, compared = props_differences({"world": worlds["host"]}, {"world": worlds["guest"]})
+            return dict(apart=apart, compared=compared)
+
+        def differences(row):
+            if not row["apart"] and row["compared"] < least:
+                raise Missing(f"{row['compared']} owners holding props compared, {least} needed")
+            return [f"{who}: owner and copy props differ {held}" for who, held in sorted(row["apart"].items())]
+
+        result = until(ctx, "copies hold their owners' props", read, differences, seconds)
+        return {"compared": result["compared"]}
 
 
 def props_differences(host_status, guest_status):
@@ -1649,15 +1381,8 @@ def facing_off(here, heading, there):
     return abs((math.degrees(bearing - heading) + 180) % 360 - 180)
 
 
-def where(row):
-    """A shown thing's place: an actor's actual or position, a reference's position."""
-    if not row:
-        return None
-    return row.get("actual") or row.get("position")
-
-
 # Recorded tool -> its scenario line; None: not part of the test (looking, the duo, the recorder).
-_INSTANCE = {"host": "", "guest": "client", "client": "client", "": ""}
+_INSTANCE = {**INSTANCE, "client": "client", "": ""}
 
 
 # Verbs that only read: left out of an exported scenario.
@@ -1674,6 +1399,9 @@ def _lines(say):
 
 def _line(tool, args):
     game = repr(_INSTANCE.get(args.get("game", "host"), ""))
+    # Export old recorded menu requests through the same player input as the menu tool.
+    if tool == "harness" and args["request"].get("cmd") == "menu":
+        tool, args = "menu", args["request"]
     match tool:
         case "scene":
             return f"ctx.scene(save={args.get('save') or None!r}, at={args.get('at') or None!r}, pin={args.get('pin', True)!r})"
@@ -1797,20 +1525,35 @@ def _replayed(entry):
 def export_scenario(entries, name, doc, tags, recorded=None):
     """A recorded session as a scenario module: its calls in order (failed ones left out, except expects: a failing
     expect is the bug), in a try that unstages and thaws the world. `recorded` (the session's file) stamps it."""
-    lines = [line for entry in entries if entry["ok"] or _is_expect(entry)
-             if (line := _line(entry["tool"], _replayed(entry)))]
+    lines = []
+    for entry in entries:
+        if not entry["ok"] and not _is_expect(entry):
+            continue
+        line = _line(entry["tool"], _replayed(entry))
+        if not line:
+            continue
+        used = entry.get("controls")
+        if entry.get("setup"):
+            line = "# Setup carried over from before recording\n" + line
+        elif used and (used["staging"] or used["unclassified"]):
+            line = f"# Recorded controls — {controls.describe(used)}\n{line}"
+        lines.append(line)
     if not lines:
         raise ValueError("nothing recorded to replay")
     if any(re.search(r"'(host|guest)_player'", line) for line in lines):  # named by scene_reset, which isn't recorded
         lines.insert(0, "ctx.name_players()")
     body = "\n".join("\n".join(f"        {part}" for part in line.split("\n")) for line in lines)
-    if any(entry["tool"] == "needs_save" for entry in entries):  # the runner's saved-story fixture
+    save = next((entry["args"]["save"] for entry in entries if entry["ok"] and
+                 entry["tool"] in ("needs_save", "scene") and entry["args"].get("save")), None)
+    if save:
         tags = [*tags, "late-save"]
-    if any(entry["tool"] == "scene" and (entry["args"].get("save") or entry["args"].get("at")) for entry in entries):
+    if any(entry["ok"] and entry["tool"] == "scene" and (entry["args"].get("save") or entry["args"].get("at"))
+           for entry in entries):
         tags = [*tags, "scene"]  # away from the baseline: the flow checks its own start (registry.py)
     stamp = f"# recorded: {recorded or 'unnamed session'}, {len(entries)} calls (scripts/check_scenarios.py)\n"
-    return (f'"""{doc}\n\nRecorded with the repro MCP (docs/design/repro-mcp.md)."""\n{stamp}'
-            f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\nDOC = {doc!r}\n\n\n"
+    start = f"SAVE = {save!r}\n" if save else ""
+    return (f"{doc!r}\n{stamp}"
+            f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\n{start}\n\n"
             f"def run(ctx):\n    try:\n{body}\n    finally:\n        ctx.unstage()\n")
 
 

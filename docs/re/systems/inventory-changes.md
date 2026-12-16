@@ -82,7 +82,7 @@ item's entry went from 1 to 0 and its roll list stayed, now with `ExtraCount` (t
   take reads right. That would be why the run on the first run's leftovers passed (its take was logged "1 moved").
 
 `TESObjectREFR::GetContainerCount` now counts as CommonLibSSE-NG's `GetInventory` does (what the menus show): the base
-count unless the entry is a roll's, plus the entry's, with no special case (`engine/ContainerCount.h`, UnitTests
+count unless the entry is a roll's, plus the entry's, with no special case (`hooks/ContainerCount.h`, UnitTests
 "A roll's item taken from a chest counts none, not one"). `guest-loots-hosts-roll` 3 of 3, 3 different fresh chests.
 GameTests "A guest takes a fresh roll's item: it gets it and the chest is empty on every game": the fake's chest keeps
 a roll's entry at 0 and counts through the same `ContainerCount` (control: with 16214's rule it never gets the item).
@@ -285,7 +285,7 @@ after it, reads a freed 16-byte node; not quarantined, that block is the busiest
   reused node can free blocks that are not its own, and a block freed twice is handed to two objects, the shape of
   [the worn list freed twice](#a-worn-item-removed-from-an-actor-with-no-process-the-list-freed-twice-2026-11-22).
 
-**The fix** (`engine/WornStacks.h`, `EquipManager::UnequipAll`): the worn stacks are read first, and each is found
+**The fix** (`hooks/WornStacks.h`, `EquipManager::UnequipAll`): the worn stacks are read first, and each is found
 again by address in a fresh walk before `UnequipObject` 38901 takes it (the visitor's slots and counts: 23607/23608,
 an ammo entry's delta); 38899 then runs with nothing worn for its walk, for the hands' spells. UnitTests
 `[worn-stacks]` model 16067's head removal: the engine's walk reads the freed node, ours does not.
@@ -436,7 +436,7 @@ count: no merchant on the host held the sword to buy back (`party-item-sold-gues
 
 ```text
 guest: BarterMenu__ItemSelect -> 19689(player, "[Q] Iron Sword", reason 2, list, target)
-  -> RequestInventoryChanges { -1, MovedWithActor = the merchant's session id (or a vendor chest's id) }
+  -> InventoryChangesRequest { -1, MovedWithActor = the merchant's session id (or a vendor chest's id) }
 host: HostPartyItems::Change -> PutWhereMoved (a host's NPC or a world object, not a player)
   -> HostEngine::TransferContainer's party put: the host's player's real stack moved there, alias and all
   -> NotifyPartyItem: every player's mirror gone; the merchant's copy follows by its reconcile
@@ -462,7 +462,7 @@ that to the event (`InventoryChangeEvent::MovedWith`), and a guest names an acto
 
 ```text
 guest: 13771 -> merchant copy's 19689(item, reason 2, list, target player) -> player's 37525(..., from = the copy)
-  -> RequestInventoryChanges { +1 "[Q] Iron Sword", MovedWithActor = the merchant's session id }
+  -> InventoryChangesRequest { +1 "[Q] Iron Sword", MovedWithActor = the merchant's session id }
 host: HostPartyItems::Change -> TookWhereMoved (a host's NPC, not a player)
   -> HostEngine::TransferContainer's take: an alias's stack moves to the host's player (MoveAliasStack), else it
      only leaves the merchant and the host's player gets one (AddPartyItem)
@@ -574,7 +574,7 @@ so the arrival is reported unworn and the worn state reaches copies through the 
 So an item a script equips into being raised no `InventoryChangeEvent`: the story's clothes stayed the host's own,
 never a party item. Our hook on 54661 compares the actor's count before and after the native and reports an added
 item (`ScriptEquips::Arrival`): the story's when the native's caller is a quest's script (`GuestScripts::StoryCalling`,
-the caller frame's handle as for `AddItem`), and then worn by the story (`RequestInventoryChanges::Wear`,
+the caller frame's handle as for `AddItem`), and then worn by the story (`InventoryChangesRequest::Wear`,
 `NotifyPartyItem::Wear`): every game's player puts its party copy on (`InventoryService::WearPartyItem`): that
 stack's own list through 38894 with `abForceEquip` off (`IFormBridge::ActorWearStack`), as the script's default
 `abPreventRemoval`, so no `ExtraCannotWear` keeps the player in it ("Worn on add").
@@ -624,7 +624,11 @@ So a record carries no key: a key found with another host stays with that world.
 
 ## Gold: income shared, a spend its spender's (2026-12-02, IDA 1.7.104, read)
 
-The party model (decided 2026-12-02): gold any player gains, every player gains; a spend (training, a purchase, a
+This section describes the December 2 model. For current tests, a console grant changes only the
+recipient's purse. [Story rewards](../../requirements/party/the-partys.md) reach every player,
+and [party payments](../../requirements/party/party-payment.md) split story charges among them.
+
+Under the original model, gold any player gains, every player gains; a spend (training, a purchase, a
 fine, a hire fee) comes only out of the spender's gold. Each player's gold is its own Gold001 (0xF), kept in its
 character (the host's save's record for a guest), and its copies carry it as any other item of its items part.
 
@@ -642,7 +646,7 @@ only. The other paths are our existing hooks' coverage, not read again for gold 
 through `TESObjectREFR::RemoveItem` (19689, which reports and keeps its nested 16059 quiet), adds through 19708 and
 37525, a pickup through 37521, a direct add through 19688. A guest's container take or put of gold is asked of the
 host (`HostItems::OnContainerTransfer`), which builds the change from the transfer's result. Each becomes an
-`InventoryChangeEvent` → `RequestInventoryChanges` to the host. Measured in Skyrim 2026-12-02: training, Brenuin's
+`InventoryChangeEvent` → `InventoryChangesRequest` to the host. Measured in Skyrim 2026-12-02: training, Brenuin's
 coin, Hulda's rent and a guest's fine take only the payer's gold; a chest take and a host script's reward on the
 guest's copy reach both players (the scenarios below). The host's rule
 (`HostPartyItems::Change`, the gold branch) only tells the games that do not have it yet, with `NotifyPartyGold`
@@ -677,3 +681,53 @@ Measured: the guest restarted, joined and loaded QASmoke; the cell's state carri
 `C2CE8` (taken by `guest-container-theft-is-stolen`). The guest logged a removal of each item, and its chest still
 held them all (`names-in-every-case`'s end comparison). `SetContainerCount` now makes the changes (16040) before it
 removes.
+
+## A worn item that stays worn through a removal (2026-12-11, IDA 1.7.104, read)
+
+- `ActorEquipManager` 38934's only caller is `UnequipObject` 38901, which ignores what it returns and answers
+  `EquipData`+0x24. `InventoryChanges::RemoveItem` (16059), given a worn extra list on an actor with a process,
+  unequips through 38901 (`0x140230287`) and then compares the entry's worn lists with those before (`0x140230359`,
+  `0x1402303A0`): unchanged, it removes nothing and returns.
+- `InventoryChanges::RemoveAllItems` (441567) walks the base container's items (441568) by asking for the head of an
+  entry's extra lists again and again through 441569, which with more than one list in the entry hands the head back
+  with no count test. A worn head list that stays worn, with another list behind it, is asked for without end. The
+  changes pass (441570, 441571) counts down and ends. So a refused unequip makes 16059 a no-op, and only that one
+  walk endless.
+
+## Adds and removes that skip the usual entry points (2026-12-11, IDA 1.7.104, read)
+
+- The alchemy menu's craft (51354, from 51377) gives the made potion or poison (`BGSCreatedObjectManager`) to the
+  player straight through `TESObjectREFR::AddToInventoryChanges` 19688 (`0x14091FC7A`), not through
+  `Actor::AddObjectToContainer` 37525. 19688's callers: 37525, 51354, `0x1401EE5B0` and `0x14023BEE0` (not read).
+- `Actor::TrapSoul` (38818): a gem the soul fills exactly, with a filled form of its own (`TESSoulGem`+0x100), is
+  swapped on the inventory changes themselves: the filled form added (16053) and the empty gem removed with
+  `InventoryChanges::RemoveItem` 16059, neither through 37525 or `TESObjectREFR::RemoveItem` 19689. Any other gem
+  keeps its entry and gets the soul written on it.
+
+## Equipping an item the actor does not carry (2026-12-11, IDA 1.7.104, read)
+
+`ActorEquipManager::EquipObject` (38894) does not ask whether the actor carries the item: it fills `EquipData` and
+calls 38929. 38929 puts an item that has an equip slot into the process's hands (`ActorProcess::AddEquippedObject`)
+when the actor has a process, then `Character::MarkEquippedWorn` (38001) counts the item
+(`InventoryChanges::GetItemCount`, `0x1406B2711`) and returns at 0: nothing is marked worn (no `AddWornItem` 16066)
+and no equip event is sent. So armour not carried is not put on; what a hand item not carried shows was not read
+further.
+
+## An add's count and its list (2026-12-11, IDA 1.7.104, read)
+
+- `TESObjectREFR::AddToInventoryChanges` 19688 (the add under `Actor::AddObjectToContainer` 37525) calls
+  `InventoryChanges::AddListFrom` 16053 with the list as given. With no entry for the object yet, the entry takes the
+  whole count (`0x14022C6C5`) and the list goes in as it is: 16053 never writes `ExtraCount` on it, and a list with
+  none counts 1 (`ExtraDataList::GetCount` 11704). So an add of two with such a list is one item with the list's data
+  and one plain. When the entry already holds a list with the same data, the whole count goes onto that list's
+  `ExtraCount` and the given list is not kept (`0x14022C970`); otherwise the list is put at the head of the entry's
+  lists as it is.
+- A pickup's add, `InventoryChanges::AddList` 16052 (from the reference, through 19687), differs: a new entry's
+  copied list gets `SetCount` when the count is over 1 (`0x14022C04E`).
+- `PlayerCharacter::PickUpObject` 40533 never tests the reference's deleted or disabled flag: it adds the item
+  (19687, 16052), then marks the reference deleted (vfunc 0x23, `0x14074CB1B`) and removes it (`0x14074CB21`). A
+  second call on the same reference adds its item again.
+- The equip workers read their actor with no null test. 38929 reads `Actor`+0xCC for an item with an equip slot
+  (`0x1406DE9C1`; 38928 and 38930 the same, the unequips 38933 to 38935 read the race at `+0x1F8` instead), and all
+  six (38928 to 38930, 38933 to 38935) end with a call (38557) that reads the process (`+0xF8`) whatever the item
+  (`0x1406DEC6C`): a null actor always faults.

@@ -1,34 +1,37 @@
-#include <Plugin.h>
 #include <Breadcrumbs.h>
-#include <VersionDb.h>
-
-#include <deque>
-#include <Hooks/FunctionHook.h>
-
-
-#include <SkyrimEngine.h>
-#include <core/World.h>
-#include <PluginPaths.h>
+#include <CrashHandler.h>
 #include <Diagnostics/Folders.h>
+#include <Diagnostics/Perf.h>
 #include <Diagnostics/LogRing.h>
+#include <HeapHistory.h>
+#include <Hooks/Diagnostics.h>
+#include <Hooks/FunctionHook.h>
+#include <Hooks/Initializer.h>
+#include <HotReload/Log.h>
+#include <Intercepts/FrameGuards.h>
+#include <Intercepts/Frames.h>
+#include <adapters/World/FrameGuards.h>
+#include <physics/rules/Step.h>
+#include <NvidiaUtil.h>
+#include <Play/Online.h>
+#include <Play/Runtime.h>
+#include <Play/Storage.h>
+#include <Plugin.h>
+#include <PluginPaths.h>
+#include <Startup.h>
+#include <VersionDb.h>
+#include <core/Profile.h>
+#include <deque>
+#include <spdlog/sinks/rotating_file_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
+#include <spdlog/spdlog.h>
 #if COOP_TEST_HARNESS
 #include <TestHarness/TestHarness.h>
 #endif
 
-#include <spdlog/spdlog.h>
-#include <spdlog/sinks/rotating_file_sink.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
-
-#include <RenderSystemD3D11.h>
-#include <Ui/UiService.h>
-
-
-#include <NvidiaUtil.h>
-#include <Hooks/Initializer.h>
-
 Plugin::Plugin()
 {
-    // Set console code page to UTF-8 so console known how to interpret string data
+    // Show UTF-8 names correctly in the console.
     SetConsoleOutputCP(CP_UTF8);
 
     const auto logPath = PluginPaths::GetDirectory() / "logs";
@@ -37,7 +40,8 @@ Plugin::Plugin()
     // Not in test games (coop_test.py), which are killed after every run.
     const auto cMarks = Diagnostics::Folders::RunMarks();
     const bool cReports = GetEnvironmentVariableA("SKYRIMCOOP_NO_CRASH_REPORTS", nullptr, 0) == 0;
-    const auto cLastRun = cReports ? Diagnostics::CrashReports::CollectLastRun(cMarks, Diagnostics::Folders::Sources(), PluginPaths::InstanceSuffix())
+    const auto cLastRun = cReports ? Diagnostics::CrashReports::CollectLastRun(cMarks, Diagnostics::Folders::Sources(),
+                                                                               PluginPaths::InstanceSuffix())
                                    : std::nullopt;
     if (cReports)
         Diagnostics::CrashReports::MarkRunning(cMarks);
@@ -45,12 +49,13 @@ Plugin::Plugin()
     std::error_code ec;
     create_directory(logPath, ec);
 
-    const auto rotatingLogger = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(logPath / ("tp_client" + PluginPaths::InstanceSuffix() + ".log"), 1048576 * 5, 3);
+    const auto rotatingLogger = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+        logPath / ("tp_client" + PluginPaths::InstanceSuffix() + ".log"), 1048576 * 5, 3);
     // rotatingLogger->set_level(spdlog::level::debug);
     const auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
     console->set_pattern("%^[%H:%M:%S.%e] [%l] [tid %t] %$ %v");
 
-    const auto logger = std::make_shared<spdlog::logger>("", spdlog::sinks_init_list{console, rotatingLogger, Diagnostics::MakePluginLogSink()});
+    const auto logger = CoopReload::MakeLogger({console, rotatingLogger, Diagnostics::MakePluginLogSink()});
     set_default_logger(logger);
     // e.g. SKYRIMCOOP_LOG_LEVEL=debug (set by scripts/coop_test.py)
     char level[16]{};
@@ -58,9 +63,9 @@ Plugin::Plugin()
         logger->set_level(spdlog::level::from_str(level));
     // Readable while the game runs (test harness, hangs); errors land before a crash dump.
     logger->flush_on(spdlog::level::warn);
-    spdlog::flush_every(std::chrono::seconds(1));
+    logger->flush();
 
-    // After a crash the zip to send is ready without starting a game (docs/design/bug-reports.md).
+    // Prepare the crash report at startup so it is available from the main menu.
     if (cLastRun)
     {
         spdlog::warn("The last run did not end cleanly: {}", cLastRun->string());
@@ -72,9 +77,6 @@ Plugin::~Plugin() = default;
 
 void Plugin::Start()
 {
-    CreateWorld();
-    World::Get().ctx().emplace<RenderSystemD3D11>(World::Get().ctx().at<UiService>());
-
     // TODO: Figure out a way to un-blacklist NvCamera64.dll (see DllBlocklist.cpp). Then this hack can be removed
     if (IsNvidiaOverlayLoaded())
         ApplyNvidiaFix();
@@ -82,28 +84,68 @@ void Plugin::Start()
 
 void Plugin::Update()
 {
-    // Reverting a change that used to be here to disable bUseFaceGenPreprocessedHeads==true (which is
-    // the default) handling. Extensive testing over months by multiple parties showed that enabling
-    // the flag introduces no issues WITH PROPERLY GENERATED CHARACTERS (in-game character generation
-    // or showracemenu). The shortcut of  "coc riverwood" from the main menu skips proper character generation.
-    //
-    // Plus, having it on  has some benefits like helping with neck seams. Comment to avoid revisiting.
-    //
-    // There are still some issues to track down, like hair color and maybe face tint not syncing correctly,
-    // but they are unrelated and unchanged by this flag.
-    //
-
     // Make sure the window stays active
     POINTER_SKYRIMSE(uint32_t, bAlwaysActive, 380768);
 
     *bAlwaysActive = 1;
 
-    // Not World::Get(): its thread check (World.cpp) counts this thread from inside the update.
-    entt::locator<World>::value().Update();
+    PROFILE_FRAME();
+    Profile::PlotFrame();
 }
 
 namespace
 {
+// Poll runs the same OnlineFrame before serving commands, unless the harness owns a loopback session.
+#if COOP_TEST_HARNESS
+constexpr auto kPoll = &TestHarness::Poll;
+#else
+constexpr auto kPoll = &Coop::Runtime::OnlineFrame;
+#endif
+
+void BetweenFrames()
+{
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    static auto previous = start;
+    CrashHandler::OnMainLoopTick();
+    // Keep the log readable during play without a periodic worker that joins on DLL teardown.
+    static auto lastFlush = start;
+    if (start - lastFlush >= std::chrono::seconds(1))
+    {
+        spdlog::default_logger_raw()->flush();
+        lastFlush = start;
+    }
+    (void)Coop::Runtime::FinishNativeJobs();
+    kPoll();
+    const auto end = Clock::now();
+    if (previous != start)
+    {
+        using Milliseconds = std::chrono::duration<float, std::milli>;
+        const auto time = std::chrono::duration_cast<std::chrono::milliseconds>(end.time_since_epoch()).count();
+        Diagnostics::Frames().Add(time, Milliseconds(end - previous).count(), Milliseconds(end - start).count());
+    }
+    previous = end;
+}
+
+void ConnectHooks() noexcept
+{
+    Coop::Runtime::ConnectHooks();
+    Coop::Runtime::InstallOnline();
+    Hooks::SetFrameGuards({
+        &Coop::Native::PositionEmitter,
+        [](float aSeconds) {
+            if (const auto step = Coop::HavokStep(aSeconds, Coop::Native::MaxPhysicsSteps()))
+                Coop::Native::SetPhysicsStep(*step);
+        },
+        &Coop::Native::ClearStaleRooms,
+    });
+    Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
+    HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
+                          .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,
+                          .SetSpinLockWait = &CrashHandler::SetSpinLockWait},
+                         HeapHistory::Connect());
+}
+
 // SKYRIMCOOP_PROBE=13408,36559: engine functions (Address Library IDs) whose calls leave crash
 // breadcrumbs ("probe:13408": calls, when, thread, first argument), to see whether and in what order
 // the engine ran them before a crash. No code change per investigation.
@@ -133,8 +175,10 @@ void InstallProbes()
 void Plugin::InstallHooks()
 {
     // Before any hook is added: each is wrapped so that its calls leave crash breadcrumbs.
-    Hooks::SetHookObserver(&Breadcrumbs::RecordHook, &Breadcrumbs::ObservesHook);
+    Hooks::SetHookObserver(&Breadcrumbs::RecordHook);
+    ConnectHooks();
     Hooks::Initializer::RunAll();
+    HOOK_COMMIT; // Probes install immediately. Give gameplay detours first claim on each target.
     InstallProbes();
 }
 

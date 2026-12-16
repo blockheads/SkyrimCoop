@@ -42,7 +42,7 @@ Checks: >
   readability-misleading-indentation,
   readability-redundant-*
 WarningsAsErrors: '*'
-HeaderFilterRegex: '(^|.*/)Code/(base|common|encoding|engine|harness|hotreload|network|plugin|sync|tests|ui_models|ui_workbench|vanilla_harness)/.*'
+HeaderFilterRegex: '(^|.*/)Code/(adapters|base|common|encoding|engine|harness|hooks|hotreload|network|plugin|sync|tests|ui_models|ui_workbench|vanilla_harness)/.*'
 CheckOptions:
   # Rule of five only where a class declares one of them: a defaulted set is fine.
   cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true

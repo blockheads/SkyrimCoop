@@ -1,0 +1,146 @@
+#include <animation/rules/Replay.h>
+#include <animation/rules/Variables.h>
+#include <catch2/catch.hpp>
+#include <fake/ActorModels.h>
+
+using namespace Coop;
+
+TEST_CASE("Graph zero follows the player's body through a camera switch and detects a real replacement",
+          "[animation][camera]")
+{
+    Tests::ActorModels player;
+    const auto* model = Engine::GraphModel(player);
+    CHECK(model == &player.body);
+    player.firstPerson = false;
+    CHECK(Engine::GraphModel(player) == model);
+    Tests::ActorModels replacement;
+    CHECK(Engine::GraphModel(replacement) != model);
+    Tests::ActorModels npc{99};
+    CHECK(Engine::GraphModel(npc) == npc.GetNiNode());
+}
+
+TEST_CASE("An idle drops obsolete props and replaces a shown prop that should be hidden", "[animation][props]")
+{
+    const std::vector<GraphProp> held{{7, true}, {8, true}, {9, true}};
+    CHECK(StaleProps(held, {{8, false}, {9, true}}) == std::vector<uint32_t>{7, 8});
+    CHECK(StaleProps(held, held).empty());
+}
+
+TEST_CASE("A busy copy presents at most four updates and their poses per graph job", "[animation][replay-time]")
+{
+    std::deque<TimedInput> queue;
+    for (uint64_t i = 1; i <= 5; ++i)
+    {
+        queue.push_back({{GraphOperation::Update}, i});
+        queue.push_back({{GraphOperation::Generate}, i});
+    }
+    const PlaybackFrame frame{{10}, {{0}, {0}}};
+    CHECK(DueInputs(queue, frame) == 8);
+    queue[4].input.kind = GraphOperation::Load;
+    CHECK(DueInputs(queue, frame) == 4);
+    queue[2].due.reset();
+    CHECK(DueInputs(queue, frame) == 2);
+}
+
+TEST_CASE("Only the writer for the current actor life owns the graph", "[animation][copies]")
+{
+    constexpr ActorLife body{SubjectId{21}, LifeId{7}};
+    constexpr PlayerId writer{3};
+    const ActorRole role{body, writer};
+    CHECK(OwnsGraph(role, writer, body));
+    CHECK_FALSE(OwnsGraph({}, writer, body));
+    CHECK_FALSE(OwnsGraph(role, PlayerId{2}, body));
+    CHECK_FALSE(OwnsGraph(role, writer, {body.actor, LifeId{8}}));
+}
+
+TEST_CASE("A graph point accepts only one set of each native clip kind", "[animation][clip-lifetime]")
+{
+    GraphPoint point;
+    point.next.stream.generation = 1;
+    point.project = 73;
+    point.state = "pose";
+    point.clips = {{3, "Attack"}, {4, "Hammer"}, {47, "Move"}};
+    CHECK(AcceptPoint(nullptr, point));
+    point.clips.push_back({47, "MoveAgain"});
+    CHECK_FALSE(AcceptPoint(nullptr, point));
+    point.clips.back().slot = 7;
+    CHECK_FALSE(AcceptPoint(nullptr, point));
+    point.clips = {{47, std::string("Idle\0Move", 9)}};
+    CHECK_FALSE(AcceptPoint(nullptr, point));
+}
+
+TEST_CASE("An interrupted graph asks again after a missing answer, once per retry interval",
+          "[animation][replay-start]")
+{
+    CHECK(RetryPoint(0, 0) == 2000);
+    CHECK_FALSE(RetryPoint(1999, 2000));
+    CHECK(RetryPoint(2000, 2000) == 4000);
+}
+
+TEST_CASE("Word edits are ordered, bounded and relative to a complete baseline", "[animation][replay-time]")
+{
+    const std::vector<uint32_t> last{0, 1, 3, 4};
+    const std::vector<uint32_t> current{0, 1, 0x7fc00023, 4};
+    const auto delta = ChangedWords(last, current);
+    REQUIRE(delta);
+    CHECK(*delta == std::vector<WordChange>{{2, 0x7fc00023}});
+    CHECK(ApplyChanges(last, *delta) == current);
+    CHECK_FALSE(ApplyChanges({}, *delta));
+    CHECK_FALSE(ApplyChanges(last, std::vector<WordChange>{{4, 0}}));
+    CHECK_FALSE(ChangedWords({}, current));
+    CHECK_FALSE(ChangedWords(last, std::vector<uint32_t>{1, 2, 3, 4}));
+    GraphInput sample;
+    sample.incremental = true;
+    sample.changes = {{2, 1}, {2, 2}};
+    CHECK_FALSE(ValidChanges(sample));
+    sample.changes = {{3, 1}, {1, 2}};
+    CHECK_FALSE(ValidChanges(sample));
+    sample.changes = *delta;
+    CHECK(ValidChanges(sample));
+    sample.variables.words = last;
+    CHECK_FALSE(ValidChanges(sample));
+    sample.incremental = false;
+    CHECK_FALSE(ValidChanges(sample));
+}
+
+TEST_CASE("A closed recording cannot restart until the next generation", "[animation][lifetime]")
+{
+    const GraphStreamId id{{SubjectId{18}, LifeId{3}}, 7};
+    StreamPosition last{{id, 27, 14}, 900};
+    CHECK(CanEndGraph(last, id));
+    CHECK_FALSE(CanEndGraph(last, {id.body, 6}));
+    last.state = GraphPhase::Ended;
+    CHECK_FALSE(CanEndGraph(last, id));
+    GraphPoint point{last.next, 901, 73, "walk"};
+    CHECK_FALSE(AcceptPoint(&last, point));
+    CHECK(DecideRun(&last, {last.next, {{GraphOperation::Update, 903, 0.02f}}}).step == Feed::Reject);
+    ++point.next.stream.generation;
+    CHECK(AcceptPoint(&last, point));
+}
+
+TEST_CASE("A graph step starts only the missing half of a knock or get-up", "[animation][knock]")
+{
+    for (uint8_t state = 0; state < 8; ++state)
+    {
+        CHECK(NeedsBodyChange(GraphEvent::Ragdoll, state) == (state == 0));
+        CHECK(NeedsBodyChange(GraphEvent::GetUpBegin, state) == (state >= 1 && state <= 4));
+        CHECK_FALSE(NeedsBodyChange(GraphEvent::Sent, state));
+    }
+    CHECK(NodeChoice({{5, 1}, {9, 0}}, 9, 1) == 0);
+    CHECK(NodeChoice({{5, 1}}, 9, -1) == -1);
+}
+
+TEST_CASE("An update at the operation limit still gets its own generate pass", "[animation][graph-stream]")
+{
+    std::deque<TimedInput> queue(63, TimedInput{{GraphOperation::Event}, 10});
+    const PlaybackFrame frame{{10}, {{0}, {0}}};
+    queue.push_back({{GraphOperation::Update}, 10});
+    queue.push_back({{GraphOperation::Generate}, 10});
+    queue.push_back({{GraphOperation::Generate}, 10});
+    CHECK(DueInputs(queue, frame) == 65);
+    queue[63].input.kind = GraphOperation::Event;
+    CHECK(DueInputs(queue, frame) == 64);
+    queue[63].input.kind = GraphOperation::Update;
+    queue[64].due = 11;
+    CHECK(DueInputs(queue, frame) == 64);
+}

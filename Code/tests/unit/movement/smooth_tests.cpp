@@ -1,0 +1,131 @@
+#include <catch2/catch.hpp>
+#include <copy/rules/Representation.h>
+#include <core/rules/Playback.h>
+#include <movement/rules/Motion.h>
+#include <movement/rules/Path.h>
+
+using namespace Coop;
+
+TEST_CASE("A fast display pays back fractional clock steps after jitter and stays current for an hour",
+          "[copy-clock][req:general/close-enough:R4]")
+{
+    auto time = AdvanceClock({}, 1000, {});
+    const Arrival late{1000, 650};
+    for (uint64_t now = 1007; now < 4000; now += 7)
+        time = AdvanceClock(time, now, {&late, 1});
+    CHECK(time.now - time.tick == 400);
+    const auto end = time.now + 3600000;
+    bool smooth = true;
+    while (time.now < end)
+    {
+        const auto next = AdvanceClock(time, time.now + 7, {});
+        smooth &= next.tick >= time.tick + 7 && next.tick <= time.tick + 8;
+        time = next;
+    }
+    CHECK(smooth);
+    CHECK(time.now - time.tick == 60);
+    CHECK(AdvanceClock(time, time.now - 1, {}).tick == time.tick);
+}
+
+TEST_CASE("Both ends must be grounded for a controller step and a turn takes the short arc",
+          "[copy-step][req:general/close-enough:R2]")
+{
+    const ActorSample first{{}, {}, 100, {SubjectId{1}, 0, 0, 0, 6.2f}};
+    const ActorSample next{{}, {}, 200, {SubjectId{1}, 0, 0, 40, .1f, 0, false}};
+    const auto half = Interpolate(first, next, 150);
+    CHECK_FALSE(half.grounded);
+    CHECK(half.yaw > 6.2f);
+    CHECK(half.z == 20);
+    CHECK(Interpolate(first, next, 200) == next.place);
+}
+
+TEST_CASE("Corrections expire on playback time and never sweep a doorway or a fall",
+          "[copy-clock][copy-correction][req:general/close-enough:R4]")
+{
+    const Location shown{SubjectId{1}, 10, 4, 2};
+    Location path{shown.cell, 25, 0, 0};
+    const auto offset = CorrectPath(shown, path, 700);
+    CHECK(FollowPath(path, offset, 700) == shown);
+    CHECK(FollowPath(path, offset, 750).x == Approx(17.5f));
+    CHECK(FollowPath(path, offset, 800) == path);
+    auto street = path;
+    street.x = 400;
+    CHECK(CorrectPath(shown, street, 700).duration == 0);
+    path.lying = true;
+    CHECK(CorrectPath(shown, path, 700).duration == 0);
+    path.lying = false;
+    path.cell = SubjectId{2};
+    CHECK(CorrectPath(shown, path, 700).duration == 0);
+}
+
+TEST_CASE("Coarse movement is safe only for an ordinary walker far from every player",
+          "[copies][req:general/close-enough:R5]")
+{
+    ActorRecord npc{};
+    const Location walking{SubjectId{1}, 10000, 10};
+    const Location players[]{{walking.cell, 7900}, {SubjectId{2}, 10200}};
+    CHECK(SampleInterval(&npc, walking, players, false) == 16);
+    CHECK(SampleInterval(&npc, walking, {players, 1}, false) > 16);
+    CHECK(SampleInterval(&npc, walking, {}, false) == 16);
+    CHECK(SampleInterval(&npc, walking, {players, 1}, true) == 16);
+    npc.actor.state.drawn = true;
+    CHECK(SampleInterval(&npc, walking, {players, 1}, false) == 16);
+    npc.actor.state.drawn = false;
+    npc.player = true;
+    CHECK(SampleInterval(&npc, walking, {players, 1}, false) == 16);
+}
+
+TEST_CASE("A pose from the previous registration cannot release a newly placed model",
+          "[copies][req:general/arriving-later:R6]")
+{
+    const ActorLife body{SubjectId{7}, LifeId{1}};
+    const ActorKey key{WorldId{2}, body, 13, 14, 15, 16};
+    GraphTime pose{key, 99};
+    CHECK_FALSE(ReadyToShow(key, false, {}, {}));
+    CHECK(ReadyToShow(key, true, {}, {}));
+    CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+    pose.tick = 101;
+    CHECK(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+    --pose.actor.model;
+    CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+
+    ActorCondition target;
+    target.sneaking = true;
+    auto seen = target;
+    seen.health.current = 99;
+    CHECK(DressedForDisplay(BuildStep::State, seen, target));
+    CHECK_FALSE(DressedForDisplay(BuildStep::Hands, seen, target));
+    seen.sneaking = false;
+    CHECK_FALSE(DressedForDisplay(BuildStep::State, seen, target));
+}
+
+TEST_CASE("An engine-created exterior cell is addressed by worldspace and signed grid", "[copies][movement]")
+{
+    const auto key = GeneratedCell(60, -5, 20);
+    CHECK(key > SubjectId{UINT32_MAX});
+    CHECK(key != GeneratedCell(61, -5, 20));
+    CHECK(key != GeneratedCell(60, -5, -20));
+    CHECK(key != GeneratedCell(60, 5, 20));
+    CHECK(GeneratedCell(0xff001234, 5, 20) == SubjectId{});
+    CHECK(GeneratedCell(60, 65535, 0) == SubjectId{});
+}
+
+TEST_CASE("One late arrival changes the shared delay immediately and expires after its own window",
+          "[copy-clock][req:general/close-enough:R4]")
+{
+    const auto before = AdvanceClock({}, 9984, {});
+    const Arrival heard[]{{10000, 9780}, {10000, 9980}, {10000, 10001}};
+    const auto spike = AdvanceClock(before, 10000, heard);
+    CHECK(spike.delay == 220 + 60);
+    CHECK(spike.tick > before.tick);
+    CHECK(spike.tick < before.tick + 16);
+    CHECK(AdvanceClock(spike, 10000, heard).tick == spike.tick);
+
+    // After a stall, jump to the delayed tick. Only the old spike ages out on the next frame.
+    const Arrival window[]{{10000, 9780}, {12990, 12970}};
+    const auto resumed = AdvanceClock(spike, 13000, window);
+    CHECK(resumed.tick == 13000 - 280);
+    const auto next = AdvanceClock(resumed, 13001, window);
+    CHECK(next.delay == 20 + 60);
+    CHECK(next.tick == resumed.tick + 1);
+}

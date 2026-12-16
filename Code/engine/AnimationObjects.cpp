@@ -1,6 +1,6 @@
 #include <AnimationObjects.h>
 
-#include <Forms/TESForm.h>
+#include <Forms/TESObjectANIO.h>
 #include <Primitives.h>
 #include <NetImmerse/NiAVObject.h>
 #include <TESObjectREFR.h>
@@ -71,6 +71,18 @@ std::vector<Held> Of(const TESObjectREFR& acRef) noexcept
                                                            cEntry.attached ? cEntry.attached->flags : 0)});
     lock.store(0, std::memory_order_release);
     return held;
+}
+
+void Unload(const TESObjectREFR& aRef, uint32_t aForm) noexcept
+{
+    ENGINE_FUNCTION(s_unload, 43577);
+    Singleton* pObjects = Get();
+    const TESForm* pObject = TESForm::GetById(aForm);
+    const uint32_t cHandle = aRef.GetHandle().handle.iBits;
+    if (!pObjects || !pObject || static_cast<uint8_t>(pObject->formType) != cAnimObjectType || !cHandle)
+        return;
+    const auto* pProp = static_cast<const TESObjectANIO*>(pObject);
+    s_unload.Get()(pObjects, &cHandle, &pProp->unloadEventName);
 }
 
 void Hold(const TESObjectREFR& aRef, const Held& acHeld) noexcept

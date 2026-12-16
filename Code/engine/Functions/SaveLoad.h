@@ -17,8 +17,10 @@ struct BGSSaveLoadManager;
 struct EffectItem;
 struct EnchantmentItem;
 struct GameplaySaveEntry;
+struct GFxMovie;
 struct TESForm;
 struct TESObjectREFR;
+struct UISaveLoadManager;
 
 ENGINE_SIGNATURE(15328, void(BGSDynamicPersistenceManager*, void* apList, TESForm*, GameArray<uint32_t>*)); // BGSDynamicPersistenceManager::PromoteList
 ENGINE_SIGNATURE(15330, bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*)); // BGSDynamicPersistenceManager::PromoteReference
@@ -28,17 +30,17 @@ ENGINE_SIGNATURE(35511, bool(void*, uint32_t, uint32_t)); // BGSSaveLoadGame::Re
 ENGINE_SIGNATURE(35577, bool(const BGSSaveLoadGame*, const TESForm*, uint32_t)); // BGSSaveLoadGame::GetChange
 ENGINE_SIGNATURE(35639, bool(uint32_t, BGSSaveFormBuffer*)); // BGSSaveLoadManager::SaveGlobalData
 ENGINE_SIGNATURE(35642, bool(uint32_t, BGSLoadFormBuffer*)); // BGSSaveLoadManager::LoadGlobalData
+ENGINE_SIGNATURE(35724, BGSSaveLoadFile**(BGSSaveLoadManager*, BGSSaveLoadFile**, const char*, bool, int32_t)); // BGSSaveLoadManager::CreateSaveFile
 ENGINE_SIGNATURE(35727, bool(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName)); // BGSSaveLoadManager::Save_Impl
 ENGINE_SIGNATURE(35728, bool(BGSSaveLoadManager*, const char*, int32_t, uint32_t, bool)); // BGSSaveLoadManager::Load_Impl
+ENGINE_SIGNATURE(35734, bool(BGSSaveLoadManager*)); // BGSSaveLoadManager::CanSaveGame, includes UI eligibility
 ENGINE_SIGNATURE(35740, uint8_t(void*)); // BGSSaveLoadManager::GetCurrentChangeFormVersion
-ENGINE_SIGNATURE(35743, uint64_t(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager__BuildSaveList
 ENGINE_SIGNATURE(35746, void(BGSSaveLoadManager*, GameArray<GameplaySaveEntry*>*)); // BGSSaveLoadManager::sub_35746
 ENGINE_SIGNATURE(35751, void(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager__SetCurrentCharacter
 ENGINE_SIGNATURE(35757, void(BGSSaveLoadManager*)); // BGSSaveLoadManager::GenerateCharacterID
 ENGINE_SIGNATURE(35760, void(BGSSaveLoadManager*)); // BGSSaveLoadManager::PopulateSaveList
 ENGINE_SIGNATURE(35769, void(BGSSaveLoadManager*, uint32_t)); // BGSSaveLoadManager::QueueSaveLoadRequest
 ENGINE_SIGNATURE(35779, uint64_t(BGSSaveLoadManager*, uint32_t)); // BGSSaveLoadManager__PrepareForLoad
-ENGINE_SIGNATURE(35789, BGSSaveLoadManager::SaveEntry*(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager::GetSaveEntry
 ENGINE_SIGNATURE(35984, void*(uint32_t*)); // BGSLoadFormData::Ctor
 ENGINE_SIGNATURE(35993, BGSLoadFormBuffer*(BGSLoadFormBuffer*)); // BGSLoadGameBuffer::Ctor
 ENGINE_SIGNATURE(35999, uint64_t(void*)); // BGSLoadGameBuffer::GetVersion
@@ -53,5 +55,10 @@ ENGINE_SIGNATURE(36165, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<Eff
 ENGINE_SIGNATURE(36166, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddArmorEnchantment
 ENGINE_SIGNATURE(36167, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPotion
 ENGINE_SIGNATURE(36168, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPoison
+ENGINE_SIGNATURE(36169, void(BGSCreatedObjectManager*, EnchantmentItem*, bool aWeapon)); // DestroyEnchantment
+ENGINE_SIGNATURE(36171, void(BGSCreatedObjectManager*, TESForm*)); // BGSCreatedObjectManager::DecrementRef
+ENGINE_SIGNATURE(442580, bool(BGSSaveLoadManager*, BGSSaveLoadFile**, int32_t, uint8_t, uint8_t, uint32_t)); // LoadGame_HookTarget_Enter, outside SKSE's call
+ENGINE_SIGNATURE(52893, void(UISaveLoadManager*, GFxMovie**)); // Prepare the Journal's row objects
+ENGINE_SIGNATURE(52928, void(GFxMovie**, bool aFirst, uint32_t aFilled, uint32_t aTotal)); // onSaveLoadBatchComplete
 ENGINE_SIGNATURE(109278, void*()); // BSWin32SaveDataSystemUtility::GetSingleton
 ENGINE_SIGNATURE(109357, int(void*, const char*, char*, bool, bool)); // BSWin32SaveDataSystemUtility::PrepareFileSavePath

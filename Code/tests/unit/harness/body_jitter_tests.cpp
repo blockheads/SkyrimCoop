@@ -1,0 +1,38 @@
+#include <catch2/catch.hpp>
+#include <harness/TestHarness/Play/BodyControl.h>
+
+TEST_CASE("A reversal counts both steps, a teleport breaks the comparison", "[harness][jitter]")
+{
+    TestHarness::Bodies::JitterPath path;
+    path.Add({10, 0, 0});
+    path.Add({12, 0, 0});
+    path.Add({11, 0, 0});
+    CHECK(path.path == 3);
+    CHECK(path.Net() == 1);
+    CHECK(path.reversals == 1);
+    CHECK(path.Add({311, 0, 0}) == 300);
+    path.Add({310, 0, 0});
+    path.Add({310.01f, 0, 0});
+    CHECK(path.reversals == 1);
+    CHECK(path.biggest == 2);
+    CHECK(path.path == Approx(4.01f));
+}
+
+TEST_CASE("A standing copy races across a cell but falls and missing frames split a sweep", "[harness][jitter]")
+{
+    TestHarness::Bodies::StandingTravel watch;
+    watch.Observe(1, 10, 0, true);
+    watch.Observe(2, 0, 100, false);
+    watch.Observe(3, 11, 300, true);
+    watch.Observe(4, 11, 60, true);
+    watch.Observe(5, 11, 50, true);
+    watch.Observe(6, 11, 110, false);
+    watch.Observe(7, 11, 40, true);
+    watch.Observe(9, 11, 40, true);
+    watch.Observe(10, 11, 32, true);
+    CHECK(watch.changes == 1);
+    CHECK(watch.cellFrames == 7);
+    CHECK(watch.sweep == 3);
+    CHECK(watch.warps == 3);
+    CHECK(watch.racing == 0);
+}

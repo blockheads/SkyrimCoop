@@ -45,8 +45,6 @@ struct MagicTarget
     struct AddTargetData
     {
 
-        bool ShouldSync();
-        bool IsForbiddenEffect(Actor* apTarget);
 
         TESObjectREFR* pCaster{}; // any reference: a statue or a trap casts too (CommonLibSSE-NG)
         MagicItem* pSpell{};
@@ -65,10 +63,13 @@ struct MagicTarget
     static_assert(offsetof(AddTargetData, eCastingSource) == 0x44);
 
     virtual ~MagicTarget();
+    virtual void Unk01();
+    virtual void Unk02();
+    virtual void Unk03();
+    virtual bool IsInvulnerable(); // 04, tested by Actor::DoDamage (37335) on the MagicTarget subobject
 
     Actor* GetTargetAsActor();
 
-    bool AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept;
     // this function actually adds the effect
     bool CheckAddEffect(AddTargetData& arData) noexcept;
 

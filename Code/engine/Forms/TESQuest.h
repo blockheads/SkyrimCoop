@@ -8,6 +8,7 @@
 #include <TESObjectREFR.h>
 
 struct BGSLocation;
+struct QuestStageItem;
 
 struct BGSScene : TESForm
 {
@@ -86,9 +87,14 @@ struct TESQuest : BGSStoryManagerTreeForm
         uint16_t stageIndex;
         uint8_t flags; // 1: done (TESQuest::LoadGame 25030 sets only this)
 
+        uint8_t pad03[5];
+        GameList<QuestStageItem> items;
+
         [[nodiscard]] bool IsDone() const noexcept { return flags & 1; }
         void SetDone(bool aDone) noexcept { flags = aDone ? (flags | 1) : (flags & ~1); }
     };
+
+    static_assert(offsetof(Stage, items) == 0x8);
 
     // TESForm change flags of a quest (CommonLibSSE-NG TESQuest::ChangeFlags).
     enum ChangeFlags : uint32_t
@@ -131,16 +137,10 @@ struct TESQuest : BGSStoryManagerTreeForm
     BGSBaseAlias* GetRefAlias(uint32_t aAliasId) noexcept;
     // ReferenceAlias.ForceRefTo (25052, CommonLibSSE-NG ForceRefIntoAlias): fills it, gives the reference the alias's data.
     void ForceRefIntoAlias(uint32_t aAliasId, TESObjectREFR* apRef) noexcept;
-    // ReferenceAlias.Clear (25051).
-    void ClearRefAlias(BGSBaseAlias* apAlias) noexcept;
     // The alias with that id, any kind.
     BGSBaseAlias* GetAlias(uint32_t aAliasId) noexcept;
     // A location alias's fill (LocationAlias.GetLocation: 25067, the quest's location fills under its alias lock).
     BGSLocation* GetAliasedLocation(uint32_t aAliasId) noexcept;
-    // LocationAlias.ForceLocationTo (25054): clears the old fill, fills it; a reference alias is left.
-    void ForceLocationIntoAlias(uint32_t aAliasId, BGSLocation* apLocation) noexcept;
-    // LocationAlias.Clear (25053).
-    void ClearLocationAlias(BGSBaseAlias* apAlias) noexcept;
 
     Stage* GetStage(uint16_t aIndex) noexcept;
 
@@ -152,23 +152,38 @@ struct TESQuest : BGSStoryManagerTreeForm
     // started with the game has no lines (TESTopicInfo forms) until then. A topic's loaded ones are kept.
     void LoadDialogue() noexcept;
 
-
-    void Disable() { flags &= ~Flags::Enabled; }
-
-    [[nodiscard]] bool IsEnabled() const { return flags & Flags::Enabled; }
-    [[nodiscard]] bool IsActive() const { return flags & Flags::Active; }
     [[nodiscard]] bool IsStopped() const { return (flags & (Flags::Enabled | Flags::StageWait)) == 0; } // & 0x81
-    // Running, not waiting on a stage: as TESTopic's line lookup (25544) asks of a topic's quest.
-    [[nodiscard]] bool IsRunning() const { return (flags & Flags::Enabled) && !(flags & Flags::StageWait); }
 
     bool SetStage(uint16_t stage);
-    // SetStage with each stage item's fragment skipped, as the VM skips an item without one (a guest
-    // applying the host's stage: the host's game ran it). docs/re/systems/quest-apply.md.
-    bool SetStageWithoutFragments(uint16_t aStage) noexcept;
 };
+
+// 25252 walks a stage's list. 25260 reads these fields on the selected journal item.
+struct QuestStageItem
+{
+    uint8_t pad00[0x15];
+    uint8_t index;
+    bool journal;
+    uint8_t pad17;
+    TESQuest* quest;
+    TESQuest::Stage* stage;
+};
+static_assert(offsetof(QuestStageItem, index) == 0x15);
+static_assert(offsetof(QuestStageItem, journal) == 0x16);
+static_assert(offsetof(QuestStageItem, quest) == 0x18);
+static_assert(offsetof(QuestStageItem, stage) == 0x20);
+
+// ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes.
+struct ObjectiveEvent
+{
+    TESQuest::Objective* objective;
+    uint32_t oldState;
+    uint32_t newState;
+};
+static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newState) == 0xC);
 
 static_assert(sizeof(TESQuest) == 0x268);
 static_assert(offsetof(TESQuest, fullName) == 0x28);
+static_assert(offsetof(TESQuest, currentInstanceID) == 0x50);
 static_assert(offsetof(TESQuest, aliases) == 0x58);
 static_assert(offsetof(TESQuest, flags) == 0xDC);
 static_assert(offsetof(TESQuest, startEvent) == 0xE0);

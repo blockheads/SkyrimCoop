@@ -1,7 +1,6 @@
 #pragma once
 
-// What Client and Server send and receive through: enet (EnetLink), or GameTests' in-memory line
-// (docs/design/testing.md, Test time). A connection is a ConnectionId_t; 0 is none.
+// Reliable state and unreliable samples share one connection. Zero is never a connection ID.
 #include "ConnectionQuality.h"
 #include "ENetInterface.h"
 
@@ -34,13 +33,19 @@ struct Link
 
     // The host's listener: up to aPeers connections on aPort (dual stack: IPv4 clients too).
     virtual bool Listen(uint16_t aPort, bool aDualStack, size_t aPeers) noexcept = 0;
+    // A listener for games on this machine only. Returns its ephemeral loopback port or zero.
+    [[nodiscard]] virtual uint16_t ListenLocal(size_t aPeers) noexcept = 0;
     // A game's outgoing side: aPeers enet peers, one per connection it holds at a time.
     virtual bool Open(size_t aPeers) noexcept = 0;
+    // Dial only on loopback. In-memory links have no socket family to select.
+    [[nodiscard]] virtual bool OpenLocal(size_t aPeers) noexcept { return Open(aPeers); }
     virtual ConnectionId_t Connect(const ENetAddress& acAddress) noexcept = 0;
 
     // The next event; false when there is none.
     virtual bool Poll(LinkEvent& aEvent) noexcept = 0;
     virtual bool Send(ConnectionId_t aConnection, const void* apData, uint32_t aSize, bool aReliable) noexcept = 0;
+    // Loopback fakes drain immediately. A real transport can reserve its queue for live traffic.
+    [[nodiscard]] virtual bool CanSendBackground(ConnectionId_t) const noexcept { return true; }
     virtual void Flush() noexcept = 0;
     // Ends it with aCode; Later: once what is queued for it is delivered.
     virtual void Disconnect(ConnectionId_t aConnection, uint32_t aCode, bool aLater = false) noexcept = 0;

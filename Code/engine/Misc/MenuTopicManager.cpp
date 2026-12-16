@@ -2,24 +2,10 @@
 
 #include <Forms/TESTopic.h>
 #include <Memory.h>
-#include <dialogue/DialogueMenuPolicy.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
 #include <Functions/Forms.h>
 #include <Functions/Misc.h>
-
-namespace
-{
-// Holds the manager's critical section for a scope (re-entrant on one thread, as a Windows critical section is).
-struct ListLock
-{
-    explicit ListLock(CRITICAL_SECTION& aSection) noexcept : m_section(aSection) { EnterCriticalSection(&m_section); }
-    ~ListLock() { LeaveCriticalSection(&m_section); }
-    NO_COPY_MOVE(ListLock);
-
-    CRITICAL_SECTION& m_section;
-};
-} // namespace
 
 MenuTopicManager* MenuTopicManager::Get() noexcept
 {
@@ -44,14 +30,6 @@ std::vector<MenuTopicManager::Dialogue*> MenuTopicManager::Options() noexcept
         if (pNode->data)
             options.push_back(pNode->data);
     return options;
-}
-
-bool MenuTopicManager::HasOptions() noexcept
-{
-    ENGINE_FUNCTION(s_firstOption, 35267);
-    const ListLock lock(criticalSection);
-    // 35267 moves selectedResponseNode, where the next build takes choices from: asked here, it moves nothing.
-    return DialogueMenuPolicy::AskKeepingPicked(selectedResponseNode, [this] { return s_firstOption.Get()(this, false); });
 }
 
 void MenuTopicManager::Pick(uint32_t aIndex) noexcept

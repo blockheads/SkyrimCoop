@@ -1,11 +1,14 @@
 """Actions for the co-op harness."""
 import argparse
+import html
 import time
+from contextlib import ExitStack, contextmanager
 from ..common import (
     ACTIVATE_KEY,
     FLAMES,
     HEALING,
     STORM_CALL,
+    TAB_KEY,
     UNRELENTING_FORCE,
     BOOT_TIMEOUT,
     WORLD_TIMEOUT,
@@ -13,11 +16,13 @@ from ..common import (
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
+    ENTER_KEY,
     ESCAPE_KEY,
     EYES_CATEGORY,
     FACE_CATEGORY,
     FINISH_NAMING_OK,
     HAIR_CATEGORY,
+    INSTANCE,
     HEAD_CATEGORY,
     JOURNAL_ROOT,
     JOURNAL_SYSTEM,
@@ -35,49 +40,544 @@ from ..common import (
     RACE_MENU,
     RACE_MENU_DONE_KEY,
     RACE_PANELS,
+    TYPED_KEYS,
     UP_KEY,
     WAR_PAINT_TINT,
 )
-from ..errors import TestFailure
+from . import native_save
+from .session import host_alone, party_visit
+from ..checks import Missing, join, visits
+from ..checks.session import differences, field
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, sample, until
+from ..game import between_visits, playing_as
 from ..comparisons import distance
-from ..utilities import log
 from ..objects import Watch
 
 
+# UiInput handles physical arrows. Skyrim's UP_KEY/DOWN_KEY menu bindings are W/S.
+PICK_UP, PICK_DOWN = 0xC8, 0xD0
+
+
+JOURNAL_LIST = "SaveLoadListHolder.List_mc."
+
+
+def _close_journal(ctx, instance):
+    """Back through one observed page per key."""
+    def page():
+        return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + "iCurrentState")
+
+    def read():
+        opened = "Journal Menu" in ctx.menus(instance)
+        return dict(open=opened, page=page() if opened else None)
+
+    for _ in range(4):
+        before = read()
+        if not before["open"]:
+            break
+        if before["page"] is None:
+            raise Inconclusive("Journal page unreadable before backing out")
+        ctx.tap_key(instance, TAB_KEY if before["page"] == 0 else ESCAPE_KEY)
+        until(ctx, "the Journal closes or backs out one page", read,
+              lambda row: ["page unchanged"] if row["open"] and field(row, "page") == before["page"] else [], 5)
+    ctx.wait_for("control returns after closing the Journal", lambda: ctx.takes_input(instance), 10)
+
+
+def _journal_category(ctx, instance, category):
+    def value(path):
+        return ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + path)
+
+    ctx.tap_key(instance, ESCAPE_KEY)
+    ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
+    ctx.move_cursor(instance, (910, 100))
+    ctx.click(instance)
+    until(ctx, "the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab"),
+          lambda tab: [] if tab == 2 else [f"current tab {tab}"], 5)
+    ctx.move_cursor(instance, (700, 300))
+    for _ in range(12):
+        selected = value("CategoryList.selectedIndex")
+        if not join.index(selected):
+            raise Inconclusive(f"Unreadable Journal category {selected}")
+        text = value(f"CategoryList.entryList.{int(selected)}.text")
+        if not isinstance(text, str):
+            raise Inconclusive(f"Unreadable category label at {selected}")
+        if text == category:
+            ctx.tap_key(instance, ACTIVATE_KEY)
+            return value
+        ctx.tap_key(instance, DOWN_KEY)
+        until(ctx, "the category highlight moves", lambda: value("CategoryList.selectedIndex"),
+              lambda now: join.highlight_problems(now, selected), 5)
+    raise ctx.failure(f"{category} is absent from the system menu")
+
+
+def _journal_page(ctx, value, *pages):
+    return until(ctx, f"Journal opens page {pages}", lambda: value("iCurrentState"),
+                 lambda page: [] if page in pages else [f"current state {page}"], 10)
+
+
+def _journal_length(ctx, value, page, seconds):
+    """The save thread populates an initially empty page. Only an observed zero can prove refusal."""
+    class EmptyPage(Exception):
+        pass
+
+    label = "the save rows arrive" if page == 1 else "the character rows arrive"
+    last = None
+
+    def populated():
+        nonlocal last
+        last = dict(page=value("iCurrentState"), length=value(JOURNAL_LIST + "entryList.length"))
+        if last["page"] == page and join.index(last["length"]):
+            return int(last["length"])
+
+    def deadline():
+        if last and last["page"] == page and join.index(last["length"]) and last["length"] == 0:
+            raise EmptyPage
+        raise Inconclusive(f"{label}: unreadable or replaced page {last}")
+
+    try:
+        return ctx.wait_for(label, populated, seconds, explain=deadline)
+    except EmptyPage:
+        return 0
+    finally:
+        sample(ctx, label, last)
+
+
+def _select_save(ctx, instance, value, row):
+    until(ctx, "the save list opens",
+          lambda: dict(page=value("iCurrentState"), length=value(JOURNAL_LIST + "entryList.length")),
+          lambda r: join.list_problems(r, row), 10)
+    ctx.move_cursor(instance, (700, 150))
+    for _ in range(40):
+        selected = value(JOURNAL_LIST + "selectedIndex")
+        if not join.index(selected):
+            raise Inconclusive(f"Unreadable save highlight {selected}")
+        if selected == row:
+            return
+        ctx.tap_key(instance, DOWN_KEY if selected < row else UP_KEY)
+        until(ctx, "the save highlight moves", lambda: value(JOURNAL_LIST + "selectedIndex"),
+              lambda now: join.highlight_problems(now, selected), 5)
+    raise ctx.failure(f"couldn't select save row {row}")
+
+
+def _journal_written(ctx, instance, value, folder, before):
+    def read():
+        status = ctx.player_command(instance, {"cmd": "status"})
+        return dict(menus=status.get("menus"), state=value("iCurrentState"),
+                    refusals=status.get("session", {}).get("save_refusals"))
+
+    def written():
+        changed = [p.name for p in folder.glob("*.ess") if before.get(p.name) != p.stat().st_mtime_ns]
+        return dict(read(), changed=changed)
+
+    until(ctx, "the journal closes on a successful save", read,
+          lambda r: ["Journal still open"] if "Journal Menu" in field(r, "menus", list) else [], 8)
+    row = until(ctx, "the host's journal writes its save", written,
+                lambda r: [] if r["changed"] else [f"no new save, refusals {r['refusals']}"], 15)
+    if len(row["changed"]) != 1:
+        raise Inconclusive(f"Cannot identify the Journal save among {row['changed']}")
+    saved = folder / row["changed"][0]
+    ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
+    return saved
+
+
+def _begin_join(ctx, *, choose=False):
+    port = ctx.session_port()
+    command = {"cmd": "join_world", "port": port}
+    if choose:
+        command["choose"] = True
+    request = ctx.player_command("client", command).get("request")
+    if not isinstance(request, str) or not request:
+        raise ctx.failure("[guest] join_world returned no request id")
+    return request, port
+
+
+def _observe_join(ctx, attempt):
+    """A status file can still describe the visit before the socket request."""
+    guest = ctx.guest.read_status(live=True)
+    if not guest or not isinstance(guest.get("session"), dict):
+        return {}, {}
+    session = guest["session"]
+    request = session.get("request")
+    if not isinstance(request, str) or not request or (attempt and (request, session.get("port")) != attempt):
+        return {}, {}
+    panel = (guest.get("game") or {}).get("join")
+    if not isinstance(panel, dict):
+        panel = {}
+    if issues := join.stopped(session, panel):
+        sample(ctx, "[guest] admission stopped", visits.status_view(guest), issues)
+        raise ctx.failure("[guest] " + " | ".join(issues))
+    return guest, panel
+
+
+def _creator(ctx, menus):
+    if RACE_MENU not in menus:
+        return dict(open=False)
+    index = ctx.race_panel("_SubList1.selectedIndex")
+    row = dict(open=True, index=index)
+    if type(index) in (int, float) and index >= 0:
+        row["loading"] = ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.LoadingIconInstance._visible")
+    return row
+
+
+def _check_pick(ctx, picked, expected, created_name):
+    """Two versions in the picker can share a key. Compare source and installed identity."""
+    record = ctx.player_record("client")
+    row = dict(picked=picked, expected=expected, created=created_name,
+               installed=record.get("key"), name=record.get("name"))
+    check(ctx, "[guest] picker row and installed character", row, join.pick_problems)
+
+
+def _pick_visible(ctx, what, read_panel, kind, name=None, key=None):
+    """Never navigate or press a number until exactly one rendered row matches."""
+    def read():
+        panel = read_panel()
+        if not panel:
+            return None
+        row = dict(panel=panel)
+        if panel.get("state") == "choosing_character" and panel.get("visible") is True:
+            matches = join.choices(panel, kind, name, key)
+            if len(matches) != 1:
+                check(ctx, f"[guest] {what} needs one {kind} row for {name!r} {key!r}", row,
+                      lambda r: [f"matched {matches} in {r['panel']['characters']}"])
+            index, = matches
+            element = ctx.ui_element("client", f"pick-{index}")
+            if isinstance(element, dict) and isinstance(element.get("text"), str):
+                element = dict(element, text=html.unescape(element["text"]))
+            row.update(index=index, element=element)
+        return row
+
+    shown = until(ctx, f"[guest] {what} shows the character in the picker", read, join.picker_problems, 30)
+    index, rows = shown["index"], shown["panel"]["characters"]
+    if index < 9:
+        ctx.tap_key("client", 0x02 + index)
+    else:
+        # Mouseover can change the initial highlight. Never press Enter on an unobserved row.
+        def highlighted():
+            selected = ctx.session_ui("client").get("selected")
+            if not isinstance(selected, str) or not selected.startswith("pick-") or not selected[5:].isdigit():
+                return None
+            return int(selected[5:])
+
+        start = until(ctx, "the picker highlights a character", highlighted,
+                      lambda i: [] if i < len(rows) else [f"invalid row {i}"], 5)
+        for _ in range(abs(index - start)):
+            ctx.tap_key("client", PICK_DOWN if start < index else PICK_UP)
+        until(ctx, "the intended character is highlighted", highlighted,
+              lambda i: [] if i == index else [f"highlight on {i}, expected {index}"], 10)
+        check(ctx, f"[guest] {what} keeps the offer during keyboard selection", read_panel(),
+              lambda panel: differences(panel, {"characters": rows}))
+        ctx.tap_key("client", ENTER_KEY)
+    accepted = ("creating_character", "receiving_world", "loading", "joined")
+    until(ctx, f"[guest] {what} accepts the key", read_panel,
+          lambda p: [] if field(p, "state", str) in accepted else [f"still {p['state']}"], 10)
+    return rows[index], rows
+
+
+def _session_sample(ctx, instance, command, **fields):
+    """Match an on-demand observation to the frame after this request, including at the main menu."""
+    request = {"cmd": command, "request": time.monotonic_ns(), **fields}
+    game = ctx.game(instance)
+
+    def read():
+        result = game.rpc(request)
+        if result is None:  # The main loop can be inside a native load.
+            return None
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            raise Inconclusive(f"[{instance or 'host'}] no {command} observation: {result}")
+        if result.get("request") != request["request"]:
+            raise ctx.failure(f"[{instance or 'host'}] {command} failed: {result}")
+        return None if result.get("pending") is True else result
+
+    def missing():
+        raise Inconclusive(f"[{instance or 'host'}] no completed {command} sample for request {request['request']}")
+
+    return ctx.wait_for(f"[{instance or 'host'}] fresh {command} observation", read, 90, _game=game, explain=missing)
+
+
+def _steam_status(ctx, instance):
+    status = ctx.steam_status(instance)
+    if issues := join.stopped(status.get("session", {}), status.get("join", {})):
+        sample(ctx, "Steam admission failed", status, issues)
+        raise ctx.failure("Steam admission failed: " + " | ".join(issues))
+    return status
+
+
+def _steam_exit(ctx, instance, sent):
+    """Choose at most one action from a rendered page. A notice can return to a picker."""
+    status = ctx.steam_status(instance)
+    room = field(field(status, "session", dict), "state", str)
+    panel = field(status, "join", dict)
+    stage = field(panel, "state", str)
+    row = dict(room=room, stage=stage, visible=field(panel, "visible", bool),
+               in_party=field(status, "in_party", bool), sent=sorted(sent))
+    if (room == "idle" and status["in_party"] is False and panel["visible"] is False
+            and stage in ("idle", "refused", "ended")):
+        view = ctx.game(instance).read_status(live=True)
+        if not view:
+            raise Missing("waiting for local game status")
+        row["local"] = visits.status_view(view)
+        if between_visits(view):
+            row["next"] = "done"
+    buttons = {"refused": "back", "ended": "back", "choosing_character": "back-out"}
+    if stage in buttons and panel["visible"] and stage not in sent:
+        row["button"] = ctx.ui_element(instance, buttons[stage])
+        if field(row["button"], "shown", bool):
+            row["next"] = stage
+    # Enter can pick a character while a further offer is still possible.
+    if (stage in ("hosting", "joined", "receiving_world") and "world" in status
+            and room not in ("idle", "failed") and "/leave" not in sent):
+        row.update(world=status["world"], input=ctx.takes_input(instance))
+        if row["input"]:
+            row["next"] = "/leave"
+    return row
+
+
+def _save_sync(ctx, visit):
+    """Read transfer and installed identity together, without a heartbeat fallback."""
+    guest = visits.status_view(ctx.player_command("client", {"cmd": "status"}))
+    check(ctx, "installed guest and save transfer", dict(guest=guest, visit=visit), join.save_problems)
+    return guest["game"]["save_sync"]
+
+
+def _new_key(ctx, key, rows):
+    check(ctx, "new character has a fresh key", dict(key=key, offered=[r["key"] for r in rows]),
+          lambda row: [f"New character reused an offered key {row['key']}"] if row["key"] in row["offered"]
+          else [] if join.valid_key(row["key"]) else [f"invalid new character key {row['key']}"])
+
+
+def face_view(ctx, copy):
+    return dict(guest=ctx.player_command("client", {"cmd": "session_face", "actor": 0x14}),
+                host=ctx.player_command("", {"cmd": "session_face", "actor": copy}))
+
+
+def base_view(ctx, copy, sections=None):
+    """Compare every recorded change flag, reusing sections read for the creator check."""
+    flags = ctx.form_save("client", 0x14, base=True).get("flags")
+    if type(flags) is not int or not 0 <= flags <= 0xFFFFFFFF:
+        raise Inconclusive(f"unreadable player base flags {flags}")
+    own = dict(sections or {})
+    changed = [1 << bit for bit in range(32) if flags & (1 << bit)]
+    for flag in changed:
+        if flag not in own:
+            own[flag] = ctx.form_save("client", 0x14, base=True, flags=flag).get("data")
+    theirs = {f: ctx.form_save("", copy, base=True, flags=f).get("data") for f in changed}
+    for flag in changed:
+        if not isinstance(own[flag], str) or not isinstance(theirs[flag], str):
+            raise Inconclusive(f"unreadable base section {flag:#x}")
+    if NPC_RACE in theirs:
+        # Only the race survives TESNPC::Create. The copy has no original race.
+        own[NPC_RACE], theirs[NPC_RACE] = own[NPC_RACE][:8], theirs[NPC_RACE][:8]
+    if NPC_SKILLS in theirs:
+        own[NPC_SKILLS] = join.unpadded_skills(own[NPC_SKILLS])
+        theirs[NPC_SKILLS] = join.unpadded_skills(theirs[NPC_SKILLS])
+    if NPC_FACTIONS in theirs:
+        # ExtraFactionChanges overrides the created base on the reference.
+        own[NPC_FACTIONS], theirs[NPC_FACTIONS] = ctx.factions_of("client", 0x14), ctx.factions_of("", copy)
+    return {f"{flag:#x}": dict(own=own[flag], copy=theirs[flag]) for flag in changed}
+
+
+def race_change(ctx, key, identity, worn):
+    index = ctx.race_panel("_SubList1.selectedIndex")
+    if not join.index(index) or type(worn) is not int or not worn:
+        raise Inconclusive(f"Cannot change race with highlight {index}, race {worn}")
+    ctx.tap_key("client", key)
+    until(ctx, "[guest] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex"),
+          lambda i: join.highlight_problems(i, index), 5)
+    return until(ctx, "[guest] the engine puts on the highlighted race", lambda: identity().get("race"),
+                 lambda r: [] if type(r) is int and r and r != worn else [f"race {r}, previously {worn}"], 15)
+
+
+def _show_both(ctx, description, seconds):
+    # both_see_each_other returns None when either player is absent.
+    until(ctx, description, lambda: ctx.both_see_each_other() or {}, join.visible_players, seconds)
+
+
+def prepare_party(ctx):
+    records = {who: ctx.player_record(instance) for who, instance in INSTANCE.items()}
+    keys = [record.get("key") for record in records.values()]
+    if not all(map(join.valid_key, keys)) or keys[0] == keys[1]:
+        raise Inconclusive(f"Expected two distinct character keys before saving the party, got {keys}")
+    try:
+        for record in records.values():
+            field(record, "level", int)
+            field(record, "name", str)
+            magic = field(record, "magic", dict)
+            field(magic, "left", str)
+            field(magic, "shout", str)
+    except Missing as error:
+        raise Inconclusive(f"Cannot stage a party save: {error}") from error
+    ctx.console_on("", "set gamehour to 12")
+    until(ctx, "both games reach noon before saving",
+          lambda: {who: ctx.calendar(instance) for who, instance in INSTANCE.items()}, join.clock_problems, 10, setup=True)
+    saved = {who: dict(position=ctx.player_rests(instance),
+                       saved={k: records[who][k] for k in ("key", "name", "level", "magic")})
+             for who, instance in INSTANCE.items()}
+    # Distinct equipment exposes a guest left wearing the host's magic after the load.
+    magic = records["guest"]["magic"]
+    spell = next(s for s in (FLAMES, HEALING) if magic["left"] != f"0:{s:X}")
+    shout = next(s for s in (UNRELENTING_FORCE, STORM_CALL) if magic["shout"] != f"0:{s:X}")
+    ctx.console_on("", f"player.equipspell {spell:X} left")
+    ctx.console_on("", f"player.addshout {shout:X}")
+    ctx.console_on("", f"player.equipshout {shout:X}")
+    saved["host"]["saved"]["magic"] = check(ctx, "[host] distinct equipment before saving",
+        ctx.player_record("").get("magic"),
+        lambda row: differences(row, dict(left=f"0:{spell:X}", shout=f"0:{shout:X}")), setup=True)
+    return saved
+
+
+def expect_party_restored(ctx, saved, visit):
+    """The verified save restores both characters, positions, equipment and the clock."""
+    check(ctx, f"guest reuses the verified save in {visit}", _save_sync(ctx, visit), join.reuse_problems)
+    ctx.party_restored(saved["guest"]["saved"]["level"])
+    rows = {}
+    for who, row in saved.items():
+        now = ctx.player_record(who)
+        rows[who] = dict(row, now={key: now.get(key) for key in row["saved"]}, at=ctx.my_position(who))
+    check(ctx, "both characters and places restored", rows, join.restored_problems)
+
+
 class JoinActions:
-    def client_accepts_steam_invite(ctx):
-        """The host's game makes its lobby and invites the client's account; the client's player accepts; returns once
-        the client's game is connected to the host over Steam."""
-        _game = ctx.game()
-        host_id, guest_id = ctx.steam_accounts()
-        _game = ctx.game('')
-        if ctx.steam_status("").get("session", {}).get("state") != "hosting":
-            if not (_game.rpc({"cmd": "steam_host"}) or {}).get("ok"):
-                raise ctx.failure(f"[host] could not host on Steam: {ctx.steam_status('')}")
-        ctx.wait_for("[host] its lobby is made and it listens",
-                 lambda: ctx.steam_status("").get("session", {}).get("state") == "hosting", 30, _game=_game)
-        lobby = ctx.steam_status("")["session"]["lobby"]
-        _game = ctx.game('')
-        if not (_game.rpc({"cmd": "steam_invite", "friend": guest_id}) or {}).get("ok"):
-            raise ctx.failure("[host] Steam refused the invite")
-        ctx.client_steam_opens(f"steam://joinlobby/489830/{lobby}/{host_id}")
-        session = lambda: ctx.steam_status("client").get("session", {})
+    def steam_status(ctx, instance, friend=None):
+        """Read the production Steam visit, independently of the local harness session."""
+        return _session_sample(ctx, instance, "steam_status", **({"friend": friend} if friend is not None else {}))
+
+
+    def session_ui(ctx, instance):
+        """One post-layout sample. Rml text is escaped, image sources are attribute values."""
+        view = _session_sample(ctx, instance, "session_ui")
         try:
-            ctx.wait_for("[client] joins the lobby and connects to the host", lambda: session().get("state") == "connected", 60, _game=_game)
-        except TestFailure:
-            raise ctx.failure(f"[client] Steam session {session().get('state')}: {session().get('error')}")
-        guest_name = ctx.steam_status("client").get("name")
-        ctx.wait_for(f"[host] has {guest_name}'s hello",
-                 lambda: any(p.get("name") == guest_name for p in ctx.steam_status("").get("session", {}).get("peers", [])), 10, _game=_game)
-        for name, game in (("host", ""), ("client", "client")):
-            log(f"[{name}] Steam peers: {ctx.steam_status(game)['session']['peers']}")
+            result = dict(open=field(view, "open", bool), draft=html.unescape(field(view, "draft", str)),
+                          selected=view.get("selected"))
+            for key in ("party", "system"):
+                lines = field(view, key, list)
+                if not all(isinstance(line, str) for line in lines):
+                    raise Missing(f"unreadable {key} lines")
+                result[key] = list(map(html.unescape, lines))
+            for key, labels in (("members", ("name", "badge", "level")), ("lines", ("speaker", "text"))):
+                if key in view:
+                    result[key] = [dict(row, **{k: html.unescape(field(row, k, str)) for k in labels})
+                                   for row in field(view, key, list)]
+        except Missing as error:
+            raise Inconclusive(f"[{instance or 'host'}] session_ui: {error}") from error
+        return result
 
 
-    def steam_sessions_end(ctx):
-        _game = ctx.game()
-        for game in ("client", ""):
-            _game = ctx.game(game)
-            _game.rpc({"cmd": "steam_leave"})
+    def check_arrival_panels(ctx):
+        """Read each party row while the HUD is showing the arrival."""
+        ctx.party_panel_lists_the_other("on arrival")
+
+
+    def steam_command(ctx, instance, text):
+        """Send a normal chat command and verify the actual typed text before submitting."""
+        if any(c.lower() not in TYPED_KEYS for c in text):
+            raise ctx.failure(f"Cannot type {text!r} with the configured keyboard layout")
+        until(ctx, "the solo or party HUD takes input", lambda: ctx.takes_input(instance),
+              lambda ready: [] if ready else ["HUD not ready for a chat command"], 30, setup=True)
+        check(ctx, "chat closed before a Steam command", ctx.session_ui(instance),
+              lambda view: differences(view, {"open": False}), setup=True)
+        ctx.tap_key(instance, ENTER_KEY)
+        until(ctx, "chat opens", lambda: ctx.session_ui(instance), lambda view: differences(view, {"open": True}), 5)
+        ctx.type_text(instance, text)
+        until(ctx, "the chat draft matches the command", lambda: ctx.session_ui(instance),
+              lambda view: differences(view, {"draft": text}), 10)
+        ctx.tap_key(instance, ENTER_KEY)
+        until(ctx, "chat closes after Enter", lambda: ctx.session_ui(instance),
+              lambda view: differences(view, {"open": False}), 10)
+
+
+    def invite_steam_friend(ctx, instance, friend):
+        """Inviting by exact Steam name starts hosting when needed. The game must confirm the invite."""
+        target = ctx.steam_status(friend)
+        owner = ctx.steam_status(instance, friend=target["id"])
+        name = owner.get("friend_name")
+        if (not name or name != name.strip() or not owner.get("id") or not target.get("id")
+                or owner["id"] == target["id"]):
+            raise ctx.failure(f"Cannot uniquely address Steam friend {target['id']} from {owner['id']}")
+        sent = "Steam invite sent."
+        before = ctx.session_ui(instance)["system"].count(sent)
+        ctx.steam_command(instance, f"/invite {name}")
+
+        def invited():
+            status = _steam_status(ctx, instance)
+            row = dict(status=status)
+            if not join.room_problems(status, "hosting", owner["id"]) and status.get("in_party") is True:
+                row["sent"] = ctx.session_ui(instance)["system"].count(sent)
+            return row
+
+        return until(ctx, f"Steam sends the invitation to {name}", invited,
+                     lambda row: join.invitation_problems(row, owner["id"], before), 30)["status"]
+
+
+    def client_accepts_steam_invite(ctx, kind="bring", key=None):
+        """Open the real invite, choose a displayed character and verify the authenticated arrival."""
+        host_id, guest_id = ctx.steam_accounts()
+        host = ctx.invite_steam_friend("", "client")
+        lobby = host["session"]["lobby"]
+        ctx.client_steam_opens(f"steam://joinlobby/489830/{lobby}/{host_id}")
+
+        def connected(guest):
+            return differences(guest, {"id": guest_id}) + join.room_problems(guest, "connected", host_id, lobby)
+
+        def panel():
+            guest = _steam_status(ctx, "client")
+            return {} if connected(guest) else guest["join"]
+
+        until(ctx, "the invited account connects to the correct Steam lobby",
+              lambda: _steam_status(ctx, "client"), connected, 60)
+        picked, rows = _pick_visible(ctx, "accepts the Steam invite", panel, kind, key=key)
+        appearance = ctx.makes_new_character() if kind == "new" else None
+        result = until(ctx, "the Steam visit installs and both games show the other player",
+                       lambda: dict(visit=ctx.steam_arrival(host_id, guest_id, lobby)),
+                       lambda row: [] if row["visit"] else ["waiting for both authenticated seats and copies"], 240)["visit"]
+        if kind == "new":
+            _new_key(ctx, result["key"], rows)
+        else:
+            check(ctx, "Steam admitted the chosen character", result,
+                  lambda row: differences(row, {"key": picked["key"]}))
+        return dict(result, appearance=appearance)
+
+
+    def steam_arrival(ctx, host_id, guest_id, lobby):
+        host, guest = _steam_status(ctx, ""), _steam_status(ctx, "client")
+        row = dict(owner=host_id, account=guest_id, lobby=lobby, host=host, guest=guest, placement={})
+        for who, instance in (("host", ""), ("guest", "client")):
+            copies = row[who].get("copies")
+            if (isinstance(copies, list) and len(copies) == 1 and isinstance(copies[0], dict)
+                    and copies[0].get("ready") is True):
+                form = copies[0].get("form")
+                if type(form) is int and form not in (0, 0x14):
+                    row["placement"][who] = ctx.actor_snapshot(instance, form).get("placement")
+        try:
+            issues = join.steam_problems(row)
+        except Missing as error:
+            sample(ctx, "Steam arrival", row, gap=str(error))
+            raise Inconclusive(f"Steam arrival: {error}") from error
+        sample(ctx, "Steam arrival", row, issues)
+        if issues:
+            return None
+        member = host["players"][0]
+        check(ctx, "reject the wrong Steam character", member, lambda r: join.steam_character(r, guest_id))
+        # ReadParty omits the local player. Each name comes from the other game's authenticated roster.
+        return dict(key=member["key"], copy=host["copies"][0]["form"], timings=guest["timings"],
+                    guest_name=member["name"], host_name=guest["players"][0]["name"], lobby=lobby, world=host["world"])
+
+
+    def leave_steam(ctx, instance):
+        deadline = time.monotonic() + 120
+        sent = set()
+        while True:
+            row = until(ctx, f"[{instance or 'host'}] leaves Steam and returns to solo play or the main menu",
+                        lambda: _steam_exit(ctx, instance, sent),
+                        lambda r: [] if "next" in r else [f"still in {r['room']} at {r['stage']}, sent {r['sent']}"],
+                        max(0, deadline - time.monotonic()))
+            action = row["next"]
+            if action == "done":
+                return
+            if action == "/leave":
+                ctx.steam_command(instance, action)
+            else:
+                ctx.tap_key(instance, ESCAPE_KEY)
+            sent.add(action)
 
 
     def save_files(ctx, instance):
@@ -87,327 +587,239 @@ class JoinActions:
         return {path.name for path in saves.glob("*.ess")} if saves.exists() else set()
 
 
-    def plant_other_playthrough_save(ctx, instance, character="0C0FFEE0"):
-        """Another playthrough's save in the game's Saves folder: the newest save's files under a name with another
-        character id (the id is only in the name, save-game.md)."""
-        saves = ctx.game(instance).my_games / "Saves"
-        newest = max(saves.glob("*.ess"), key=lambda path: path.stat().st_mtime)
-        name = f"Save900_{character}_0_4F74686572_Tamriel_000001_20260101120000_1_1"
-        for suffix in (".ess", ".skse"):
-            source = newest.with_suffix(suffix)
-            if source.exists():
-                (saves / (name + suffix)).write_bytes(source.read_bytes())
-        return {"planted": name, "from": newest.name}
-
-
-    def plant_save_from(ctx, instance, source, save, character="0BEEF001"):
-        """A save of the player's own in the game's Saves folder: the source game's save `save` copied under an engine
-        name of `character` (Save900_, dropped by drop_planted_saves). Its header's name and level are its player's."""
-        newest = ctx.game(source).my_games / "Saves" / f"{save}.ess"
-        # A console save is written on a main loop frame after the command.
-        ctx.wait_for(f"[{source or 'host'}] wrote {save}", newest.exists, 15)
-        saves = ctx.game(instance).my_games / "Saves"
-        saves.mkdir(parents=True, exist_ok=True)
-        name = f"Save900_{character}_0_4F776E_Tamriel_000001_20260101120000_1_1"
-        for suffix in (".ess", ".skse"):
-            if (path := newest.with_suffix(suffix)).exists():
-                (saves / (name + suffix)).write_bytes(path.read_bytes())
-        return {"planted": name, "from": newest.name}
-
-
-    def drop_save(ctx, instance, name):
-        """A save of that name (and its co-save) gone from the game's Saves folder."""
-        saves = ctx.game(instance).my_games / "Saves"
-        for suffix in (".ess", ".skse"):
-            (saves / (name + suffix)).unlink(missing_ok=True)
-
-
     def expect_plays(ctx, key, name=None):
         """The client plays the character of `key` in the host's save (its record there under that key, `name` if given)."""
         record = ctx.player_record("client")
-        if record["key"] != key or (name and record["name"] != name):
-            raise ctx.failure(f"[client] plays {record['name']} as {record['key']}, not {name or ''} as {key}")
-        ctx.wait_for(f"[host] keeps the client's character under {key}", lambda: key in ctx.kept_records(""), 20)
+        expected = {"key": key}
+        if name is not None:
+            expected["name"] = name
+        check(ctx, f"[guest] plays the chosen character {key}", {k: record.get(k) for k in expected},
+              lambda row: differences(row, expected))
+        until(ctx, f"[host] keeps the client's character under {key}", lambda: sorted(ctx.kept_records("")),
+              lambda keys: [] if key in keys else [f"kept keys {keys}"], 20)
 
 
     def scan_saves(ctx, instance):
         """The main menu's scan of every save (harness scan_saves: PopulateSaveList 35760, as Continue runs it), as a
         player coming from the main menu has had: the Journal's character map then knows every playthrough in the
         folder. The characters it saw."""
-        reply = ctx.game(instance).rpc({"cmd": "scan_saves"}) or {}
-        return {"characters": sorted({f"{int(c) & 0xFFFFFFFF:08X}" for c in reply.get("characters", [])})}
+        def scan():
+            # SessionProbe returns pending before PopulateSaveList. Never repeat a completed scan.
+            reply = ctx.player_command(instance, {"cmd": "scan_saves"})
+            return None if reply.get("pending") is True else reply
 
+        def busy():
+            raise Inconclusive("the save worker never let the catalogue scan start")
 
-    def expect_scan_sees(ctx, instance, characters):
-        """The scan of every save saw each of these characters (so vanilla's Character Selection would list them)."""
-        seen = ctx.scan_saves(instance)["characters"]
-        missing = [character for character in characters if character.upper() not in seen]
-        if missing:
-            raise ctx.failure(f"[{instance or 'host'}] the scan of every save saw {seen}, not {missing}")
-        return {"seen": seen}
-
-
-    def drop_planted_saves(ctx, instance):
-        """The saves plant_other_playthrough_save put in the game's Saves folder, gone."""
-        saves = ctx.game(instance).my_games / "Saves"
-        for path in saves.glob("Save900_*"):
-            path.unlink()
+        reply = ctx.wait_for("the save worker finishes and Skyrim scans its catalogue", scan, 30, explain=busy)
+        ids = reply.get("characters")
+        if not isinstance(ids, list) or any(type(c) is not int or not 0 <= c <= 0xFFFFFFFF for c in ids):
+            raise ctx.failure(f"Invalid save catalogue: {reply}")
+        catalogue = {"characters": sorted({f"{c:08X}" for c in ids})}
+        sample(ctx, f"[{instance or 'host'}] scanned playthroughs", catalogue)
+        return catalogue
 
 
     def journal_character_rows(ctx, instance):
         """The player opens Load, then the Journal's Character Selection (T, quest_journal.swf SystemPage): each row's
         character id (4294967295 for Show all saves) and how many saves the Load list showed first (None when the
         Journal went straight to the characters), the Journal then closed again."""
-        rows, saves = [], None
+        saves = None
         try:
             value = JoinActions.open_journal_load(ctx, instance)
-            ctx.wait_for("the load list or the character list opens", lambda: value("iCurrentState") in (1, 17), 10)
-            if value("iCurrentState") == 1:
-                try:  # its rows come after the same save-thread scan
-                    ctx.wait_for("the save rows arrive", lambda: int(value("SaveLoadListHolder.List_mc.entryList.length") or 0), 3)
-                except TestFailure:
-                    pass
-                saves = int(value("SaveLoadListHolder.List_mc.entryList.length") or 0)
-                ctx.tap_key(instance, 0x14)  # T: Character Selection
-            ctx.wait_for("the character list opens", lambda: value("iCurrentState") == 17, 10)
-            # The rows come after a save-thread scan (52882: 0x50000008, then 52890); vanilla always has Show all saves.
-            length = lambda: int(value("SaveLoadListHolder.List_mc.entryList.length") or 0)
-            try:
-                ctx.wait_for("the character rows arrive", length, 5)
-            except TestFailure:
-                pass
-            rows = [int(value(f"SaveLoadListHolder.List_mc.entryList.{i}.id")) & 0xFFFFFFFF
-                    for i in range(int(value("SaveLoadListHolder.List_mc.entryList.length") or 0))]
+            if _journal_page(ctx, value, 1, 17) == 1:
+                saves = _journal_length(ctx, value, 1, 3)
+                ctx.tap_key(instance, 0x14)  # T selects a character.
+            _journal_page(ctx, value, 17)
+            length = _journal_length(ctx, value, 17, 5)
+            rows = [value(f"{JOURNAL_LIST}entryList.{i}.id") for i in range(length)]
+            if any(type(x) not in (float, int) or not float(x).is_integer() for x in rows):
+                raise Inconclusive(f"Unreadable Journal character ids {rows}")
+            listing = dict(rows=[f"{int(x) & 0xFFFFFFFF:08X}" for x in rows], saves=saves)
+            sample(ctx, f"[{instance or 'host'}] Journal Load characters", listing)
+            return listing
         finally:
-            for _ in range(3):
-                if "Journal Menu" not in ctx.menus(instance):
-                    break
-                ctx.tap_key(instance, 0x01)
-                time.sleep(0.5)
-        return {"rows": [f"{row:08X}" for row in rows], "saves": saves}
+            with cleanup(ctx):
+                _close_journal(ctx, instance)
 
 
-    def expect_rows_only(ctx, instance):
-        """The Journal's character rows are exactly this playthrough's character's: no Show all saves, no other
-        character (character 0 never has a row: the folder scan, 35799, makes rows for nonzero ids only)."""
-        character = ctx.current_character(instance)["character"]
-        rows = ctx.journal_character_rows(instance)["rows"]
-        if rows != ([character] if int(character, 16) else []):
-            raise ctx.failure(f"[{instance or 'host'}] the Journal's character rows are {rows}, not only {character}")
-        return {"rows": rows}
-
-
-    def current_character(ctx, instance, character=None, modded=None):
-        """The engine's current character id (harness set_character), set first when given, as loading that
-        character's save would (SetCurrentCharacter 35751, with this game's modded flag, or `modded` when given: a
-        pair read before, put back); its id and modded flag."""
-        request = {"cmd": "set_character"}
-        if character is not None:
-            request.update(id=int(character, 16))
-        if character is not None and modded is not None:
-            request.update(modded=bool(modded))
-        reply = ctx.game(instance).rpc(request) or {}
-        return {"character": f"{int(reply.get('character', 0)) & 0xFFFFFFFF:08X}", "modded": bool(reply.get("modded"))}
+    def current_character(ctx, instance):
+        """Read Skyrim's current save catalogue pair and the flag used for the next save name."""
+        reply = ctx.player_command(instance, {"cmd": "current_character"})
+        character = reply.get("character")
+        if (type(character) is not int or not 0 <= character <= 0xFFFFFFFF
+                or type(reply.get("modded")) is not bool or type(reply.get("game_modded")) is not bool):
+            raise ctx.failure(f"Invalid save character: {reply}")
+        current = {"character": f"{character:08X}", "modded": reply["modded"], "game_modded": reply["game_modded"]}
+        sample(ctx, f"[{instance or 'host'}] save character and game flag", current)
+        return current
 
 
     def press_key(ctx, instance, scan, sample=None):
         """The player presses and releases a keyboard key (DirectInput scan code), through the game's input dispatch.
         Returns sample() as read right before the key-down."""
-        ctx.wait_for(f"[{instance or 'host'}] the game takes input", lambda: ctx.takes_input(instance), 10)
+        until(ctx, f"[{instance or 'host'}] the game takes input", lambda: ctx.takes_input(instance),
+              lambda ready: [] if ready else [f"not ready for key {scan}"], 10, setup=True)
         seen = sample() if sample else None
         ctx.player_command(instance, {"cmd": "key", "scan": scan, "down": True})
-        ctx.held_a_frame(instance)
-        ctx.player_command(instance, {"cmd": "key", "scan": scan, "down": False})
+        try:
+            ctx.held_a_frame(instance)
+        finally:
+            ctx.player_command(instance, {"cmd": "key", "scan": scan, "down": False})
         return seen
 
 
     def make_host_quicksave(ctx):
-        _game = ctx.game()
-        before = ctx.save_files("")
+        return JoinActions.make_quicksave(ctx, "")
+
+
+    def make_quicksave(ctx, instance):
+        _game = ctx.game(instance)
+        before = ctx.save_files(instance)
         # The engine saves no game while its player is down (CanSaveGame 35734): a refusal shows no file.
-        pressed = ctx.press_key("", QUICKSAVE_KEY, sample=lambda: {
-            instance or "host": ctx.death_state(instance).get("down") for instance in ("", "client")})
-        written = ctx.wait_for("the host's quicksave appears", lambda: ctx.save_files("") - before, 15, _game=_game,
-                               explain=lambda: {"down at the press": pressed})
-        _game = ctx.game('')
-        path = _game.my_games / "Saves" / next(iter(written))
+        pressed = ctx.press_key(instance, QUICKSAVE_KEY, sample=lambda: {
+            who: ctx.death_state(who).get("down") for who in ("host", "guest")})
+
+        def written():
+            names = sorted(name for name in ctx.save_files(instance) - before if name.casefold().startswith("quicksave"))
+            if len(names) > 1:
+                check(ctx, "Multiple new quicksaves after F5", names, lambda rows: [str(rows)])
+            return dict(names=names, down=pressed)
+
+        row = until(ctx, f"[{instance or 'host'}] the quicksave appears", written,
+                    lambda r: [] if r["names"] else [f"no new quicksave, down at the press {r['down']}"], 15)
+        path = _game.my_games / "Saves" / row["names"][0]
         ctx.wait_for("the quicksave and co-save finish writing", ctx.saves_written(path), 15, _game=_game)
         return path
 
 
-    def host_loads_party(ctx, quick, menu=False):
-        """The host's chosen save rolls back the whole party, keeping each character and saved place. Chosen by name or
-        in the Load menu, a newer save exists: the chosen one loads, not the latest."""
-        _game = ctx.game()
-        names = {instance: ctx.player_record(instance)["name"] for instance in ("", "client")}
-        guest_level = ctx.player_record("client")["level"]
-        ctx.console_on("", "set gamehour to 12")
-        # Each at rest first: a player still landing from an arrival is saved where it is not.
-        positions = {instance: ctx.player_rests(instance) for instance in ("", "client")}
-        # Save sync: each save the host makes goes ahead to the guest's store (My Games/.../SkyrimCoop/worlds).
-        worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
-        held = set(worlds.glob("*.world"))
-        # The host's player readies a left spell and a shout other than the guest's: the guest's load of the save applies
-        # its own record over the host's player, everything equipped off first (JoinBridge's ApplyItems).
-        magic = ctx.player_record("client")["magic"]
-        spell = next(s for s in (FLAMES, HEALING) if magic["left"] != f"0:{s:X}")
-        shout = next(s for s in (UNRELENTING_FORCE, STORM_CALL) if magic["shout"] != f"0:{s:X}")
-        ctx.console_on("", f"player.equipspell {spell:X} left")
-        ctx.console_on("", f"player.addshout {shout:X}")
-        ctx.console_on("", f"player.equipshout {shout:X}")
-        host = ctx.player_record("")["magic"]
-        if (host["left"], host["shout"]) != (f"0:{spell:X}", f"0:{shout:X}"):
-            raise ctx.failure(f"[host] did not ready {spell:X} and {shout:X} for the save: {host}")
-        if quick or menu:
-            chosen = ctx.make_host_quicksave()
-        else:
-            name = f"HostLoadSelected_{int(time.time())}"
-            checkpoint = ctx.save_game("", name)
-            ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(checkpoint), 15)
-        ctx.wait_for("the guest holds the host's new save", lambda: set(worlds.glob("*.world")) - held, 30)
-        ctx.moves_past_save(guest_level)
-        def timing():
-            """The guest's last join timings; None when its status is unreadable."""
-            status = ctx.join_status("client")
-            return status.get("timings") if status else None
-        before = ctx.wait_for("[client] its last join's timings read", lambda: (t := timing()) is not None and (t,), 10)[0]
-        if menu:
-            # A newer row above it, saved as a player saves: a console save's bare name is another playthrough's and
-            # a second quicksave replaces the first (save-game.md, "The Load menu's rows").
-            ctx.journal_new_save("")
-        elif not quick:
-            # A later save catches loading the latest (PreviousSave()) instead of the chosen one.
-            newer = ctx.save_game("", f"HostLoadNewer_{int(time.time())}")
-            ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
-        _, mark = ctx.log_trail("", 1 << 62)
-        if quick:
-            ctx.press_key("", QUICKLOAD_KEY)
-        elif menu:
-            ctx.load_latest_from_menu("", row=1)
-        else:
-            ctx.console_on("", f"load {name}")
-        # The last load's timings stay until the next: a load that never started is not judged by them.
-        ctx.wait_for("[host] its load reaches the guest", lambda: (t := timing()) is not None and t != before, 30)
-        loaded = [line["text"] for line in ctx.log_trail("", mark)[0] if "HostService: the party loads " in line["text"]]
-        wanted = chosen.stem if quick or menu else name
-        if not loaded or not loaded[-1].endswith(wanted):
-            raise ctx.failure(f"[host] the party loads another save than the chosen {wanted}: {loaded}")
-        ctx.wait_for("the guest loads the save from its store and rejoins",
-                     lambda: (t := timing()) is not None and t != before and t.get("from_store") and t.get("outcome") == "joined", 120)
-        if (done := timing() or {}).get("payload_bytes"):
-            raise ctx.failure(f"the guest held the save, and the load sent it again: {done}")
-        ctx.party_restored(guest_level)
-        if (now := ctx.player_record("client")["magic"]) != magic:
-            raise ctx.failure(f"[client] the load left it the host's magic: {now}, its own {magic}")
-        for instance in ("", "client"):
-            if ctx.player_record(instance)["name"] != names[instance]:
-                raise ctx.failure(f"[{instance or 'host'}] the load restored another player's character")
-            if distance(at := ctx.my_position(instance), positions[instance]) > 100:
-                raise ctx.failure(f"[{instance or 'host'}] did not return to its saved place: at "
-                                  f"{[round(v) for v in at]}, saved at {[round(v) for v in positions[instance]]}")
+    @contextmanager
+    def guest_receives_save(ctx):
+        """Begin before the host writes. The guest may finish verifying before the file wait returns."""
+        visit = party_visit(ctx)
+        before = _save_sync(ctx, visit)
+        yield visit
 
+        until(ctx, "the guest verifies the host's save during play",
+              lambda: dict(visit=visit, before=before, after=_save_sync(ctx, visit)), join.ahead_problems, 60)
+
+    def host_loads_party(ctx, quick, menu=False):
+        """Roll the party back to the chosen save, even when a newer one is available."""
+        saved = prepare_party(ctx)
+        with ExitStack() as files:
+            with ctx.guest_receives_save() as previous:
+                if quick or menu:
+                    ctx.make_host_quicksave()
+                else:
+                    chosen = native_save.write_save(ctx, files, "")
+            ctx.moves_past_save(saved["guest"]["saved"]["level"])
+            if menu:
+                # A newer row above it. Another quicksave would replace the chosen one.
+                ctx.journal_new_save("")
+            if quick:
+                ctx.press_key("", QUICKLOAD_KEY)
+            elif menu:
+                ctx.load_latest_from_menu("", row=1)
+            else:
+                native_save.write_save(ctx, files, "")
+                ctx.run_console(f"load {chosen}", timeout=195, _game=ctx.host)
+            expect_party_restored(ctx, saved, party_visit(ctx, previous))
 
     def player_rests(ctx, instance, frames=5, timeout=10):
         """That game's player has not moved for `frames` game frames; where it rests."""
         seen = {}
-        def rests():
-            frame, at = ctx.game_frame(instance), ctx.my_position(instance)
-            if "at" not in seen or distance(at, seen["at"]) >= 1:
+
+        def read():
+            status = ctx.game(instance).read_status(live=True)
+            if not status:
+                return None
+            frame = field(status.get("frames"), "frames", int)
+            at = join.point((status.get("player") or {}).get("position"))
+            if not seen or distance(at, seen["at"]) >= 1:
                 seen.update(frame=frame, at=at)
-            return frame >= seen["frame"] + frames and (at,)
-        return ctx.wait_for(f"[{instance or 'host'}] rests where it stands", rests, timeout)[0]
+            return dict(frame=frame, at=at, resting_since=seen["frame"], start=seen["at"])
+
+        row = until(ctx, f"[{instance or 'host'}] rests where it stands", read,
+                    lambda r: [] if r["frame"] >= r["resting_since"] + frames else [f"not still for {frames} frames"],
+                    timeout, setup=True)
+        return row["at"]
 
 
     def moves_past_save(ctx, guest_level):
-        """The party plays on beyond a save made at noon: later hour, the guest a level up."""
         ctx.console_on("client", f"player.setlevel {guest_level + 1}")
         ctx.console_on("", "set gamehour to 17")
-        ctx.wait_for("the party moves beyond the chosen save", lambda: ctx.game_state("client").get("time", {}).get("hour", 0) > 16, 10)
+
+        def read():
+            guest = ctx.game_state("client")
+            return dict(host=ctx.calendar(""), guest=dict(level=guest.get("level"), hour=guest.get("time", {}).get("hour")))
+
+        until(ctx, "both clocks and the guest's level advance past the chosen save", read,
+              lambda pair: join.clock_problems(pair, level=guest_level + 1, advanced=True), 10, setup=True)
 
 
     def party_restored(ctx, guest_level):
-        """Both games are back in the noon save with the guest's saved level, show each other, keep updating and can
-        spawn a fresh actor."""
-        def restored():
-            return all(ctx.game_state(instance).get("online") and
-                       abs(ctx.game_state(instance).get("time", {}).get("hour", 24) - 12) < 0.3
-                       for instance in ("", "client")) and ctx.player_record("client")["level"] == guest_level
-        ctx.wait_for("the whole party loads and rejoins in the saved world", restored, 120)
-        ctx.wait_for("both games show their restored characters", ctx.both_see_each_other, 30)
-        frames = {instance: ctx.game_frame(instance) for instance in ("", "client")}
-        ctx.wait_for("both games keep updating after restoration",
-                 lambda: all(ctx.game_frame(instance) > frame + 180 for instance, frame in frames.items()), 15)
+        """Both games show the saved characters, keep updating and can spawn a fresh actor."""
+        def clocks():
+            pair = {}
+            for who, instance in (("host", ""), ("guest", "client")):
+                game = ctx.game_state(instance)
+                pair[who] = dict(online=game.get("online"), hour=game.get("time", {}).get("hour"))
+            pair["guest"]["level"] = ctx.player_record("client").get("level")
+            return pair
+
+        until(ctx, "the whole party loads and rejoins in the saved world", clocks,
+              lambda pair: join.clock_problems(pair, level=guest_level), 120)
+        _show_both(ctx, "both games show their restored characters", 30)
+        frames = {who: ctx.game_frame(who) for who in ("", "client")}
+        if any(type(n) is not int or n <= 0 for n in frames.values()):
+            raise Inconclusive(f"unreadable starting frame after reload {frames}")
+        until(ctx, "both games keep updating after restoration",
+              lambda: dict(before=frames, now={who: ctx.game_frame(who) for who in frames}), join.frame_problems, 15)
         ctx.remove_host_npc(ctx.spawn_beside_host("0001A696"))
-        if ctx.player_record("client")["level"] != guest_level:
-            raise ctx.failure("the guest did not load its saved character: its later level survived")
+        check(ctx, "guest still has the saved level", {"level": ctx.player_record("client").get("level")},
+              lambda row: differences(row, {"level": guest_level}))
 
 
     def open_journal_load(ctx, instance):
         """The player opens the Journal's System tab and presses Load; the System page's menu variables."""
-        value = lambda field: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + field)
-        ctx.tap_key(instance, 0x01)
-        ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
-        ctx.move_cursor(instance, (910, 100))
-        ctx.click(instance)
-        ctx.wait_for("the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab") == 2, 5)
-        ctx.move_cursor(instance, (700, 300))
-        for _ in range(12):
-            selected = value("CategoryList.selectedIndex")
-            if value(f"CategoryList.entryList.{int(selected)}.text") == "$LOAD":
-                break
-            ctx.tap_key(instance, DOWN_KEY)
-            ctx.wait_for("the category highlight moves", lambda: value("CategoryList.selectedIndex") != selected, 5)
-        else:
-            raise ctx.failure("Load is absent from the system menu")
-        ctx.tap_key(instance, 0x12)  # E, the menu's Accept action
-        return value
+        return _journal_category(ctx, instance, "$LOAD")
 
 
-    def journal_new_save(ctx, instance):
+    def confirm_overwrite(ctx, instance, value, verify):
+        until(ctx, "the overwrite confirmation opens", lambda: value("iCurrentState"),
+              lambda page: [] if page == 2 else [f"Journal page {page}"], 5)
+        # The list can enter state 2 before its prompt starts accepting confirmation.
+        ctx.move_cursor(instance, (683, 561))
+        ctx.held_a_frame(instance)
+        check(ctx, "the overwrite prompt stays open for confirmation", value("iCurrentState"),
+              lambda page: [] if page == 2 else [f"Journal page {page}"])
+        verify(value("SaveLoadListHolder.List_mc.entryList.length"))
+        ctx.hold_key(instance, "Return", 0.16)
+
+
+    def journal_new_save(ctx, instance, *, verify_overwrite=None, only_new=False):
         """The player opens the Journal's System, Save and picks New Save, as a player saves (the engine names it:
         MakeSaveName 35749). The save written (.ess), or None when none was (a guest's refused)."""
         folder = ctx.save_file(instance, "menus").parent
         before = {p.name: p.stat().st_mtime_ns for p in folder.glob("*.ess")}
-        value = lambda field: ctx.menu_var(instance, "Journal Menu", JOURNAL_SYSTEM + field)
         try:
-            ctx.tap_key(instance, ESCAPE_KEY)
-            ctx.wait_for("the journal opens", lambda: "Journal Menu" in ctx.menus(instance), 5)
-            ctx.move_cursor(instance, (910, 100))
-            ctx.click(instance)
-            ctx.wait_for("the system tab opens", lambda: ctx.menu_var(instance, "Journal Menu", JOURNAL_ROOT + ".iCurrentTab") == 2, 5)
-            ctx.move_cursor(instance, (700, 300))
-            for _ in range(12):
-                selected = value("CategoryList.selectedIndex")
-                if value(f"CategoryList.entryList.{int(selected)}.text") == "$SAVE":
-                    break
-                ctx.tap_key(instance, DOWN_KEY)
-                ctx.wait_for("the category highlight moves", lambda: value("CategoryList.selectedIndex") != selected, 5)
-            else:
-                raise ctx.failure("Save is absent from the system menu")
+            value = _journal_category(ctx, instance, "$SAVE")
+            _select_save(ctx, instance, value, 1 if verify_overwrite else 0)
+            if only_new:
+                check(ctx, "Expected only New Save in the Journal", value(JOURNAL_LIST + "entryList.length"),
+                      lambda count: [] if count == 1 else [f"saw {count} rows"])
+            if verify_overwrite:
+                verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
             ctx.tap_key(instance, ACTIVATE_KEY)
-            ctx.wait_for("the save list opens", lambda: value("iCurrentState") == 1 and
-                         value("SaveLoadListHolder.List_mc.entryList.length"), 10)
-            ctx.move_cursor(instance, (700, 150))
-            for _ in range(40):
-                selected = value("SaveLoadListHolder.List_mc.selectedIndex")
-                if selected == 0:
-                    break
-                ctx.tap_key(instance, DOWN_KEY if selected < 0 else UP_KEY)
-                ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
-            else:
-                raise ctx.failure("couldn't select New Save")
-            ctx.tap_key(instance, ACTIVATE_KEY)
+            if verify_overwrite:
+                JoinActions.confirm_overwrite(ctx, instance, value, verify_overwrite)
             if instance:
                 return None
-            saved = ctx.wait_for("the host's journal writes its save", lambda: next((p for p in folder.glob("*.ess")
-                                 if before.get(p.name) != p.stat().st_mtime_ns), None), 15)
-            ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
-            return saved
+            return _journal_written(ctx, instance, value, folder, before)
         finally:
-            # A save may already have closed the journal. Force-hide only cleans up a refused save's list.
-            if "Journal Menu" in ctx.menus(instance):
-                ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
-                ctx.wait_for("the journal closes after saving", lambda: "Journal Menu" not in ctx.menus(instance), 10)
+            if instance:
+                with cleanup(ctx):
+                    _close_journal(ctx, instance)
 
 
     def journal_load_list(ctx, instance):
@@ -416,39 +828,29 @@ class JoinActions:
         names = []
         try:
             value = JoinActions.open_journal_load(ctx, instance)
-            ctx.wait_for("the load list opens", lambda: value("iCurrentState") in (1, 17), 10)
-            if value("iCurrentState") == 1:
-                entry = "SaveLoadListHolder.List_mc.entryList"
-                ctx.wait_for("the save rows arrive", lambda: int(value(entry + ".length") or 0), 5)
-                names = [{field: value(f"{entry}.{i}.{field}") for field in ("text", "fileNum")}
-                         for i in range(int(value(entry + ".length") or 0))]
+            if _journal_page(ctx, value, 1, 17) == 1:
+                entry = JOURNAL_LIST + "entryList"
+                count = until(ctx, "the save rows arrive", lambda: value(entry + ".length"),
+                              lambda n: [] if join.index(n) and n > 0 else [f"save count {n}"], 5)
+                names = [{key: value(f"{entry}.{i}.{key}") for key in ("text", "fileNum")} for i in range(int(count))]
+                if any(None in row.values() for row in names):
+                    raise Inconclusive(f"Unreadable save rows {names}")
         finally:
-            if "Journal Menu" in ctx.menus(instance):
-                ctx.player_command(instance, {"cmd": "menu", "name": "Journal Menu", "show": False})
-                ctx.wait_for("the journal closes after the list", lambda: "Journal Menu" not in ctx.menus(instance), 10)
+            with cleanup(ctx):
+                _close_journal(ctx, instance)
         return {"rows": names}
 
 
     def load_latest_from_menu(ctx, instance, row=0):
-        """The player opens System, Load, selects the newest save (or the `row`th below it) and confirms through menu
-        input."""
+        """Select the intended row below the newest save and confirm through native menu input."""
         value = JoinActions.open_journal_load(ctx, instance)
-        # With no save of this character the Journal shows the character list (state 17): E takes the first.
-        ctx.wait_for("the load list opens", lambda: value("iCurrentState") in (1, 17), 10)
-        if value("iCurrentState") == 17:
-            ctx.tap_key(instance, 0x12)
-        ctx.wait_for("the load list opens", lambda: value("SaveLoadListHolder.List_mc.entryList.length") and value("iCurrentState") == 1, 10)
-        ctx.move_cursor(instance, (700, 150))
-        for _ in range(40):
-            selected = value("SaveLoadListHolder.List_mc.selectedIndex")
-            if selected == row:
-                break
-            ctx.tap_key(instance, DOWN_KEY if selected < row else UP_KEY)
-            ctx.wait_for("the save highlight moves", lambda: value("SaveLoadListHolder.List_mc.selectedIndex") != selected, 5)
-        else:
-            raise ctx.failure(f"couldn't select save row {row}")
-        ctx.tap_key(instance, 0x12)
-        ctx.wait_for("the load confirmation opens", lambda: value("iCurrentState") == 2, 5)
+        # With no save of this character the Journal goes straight to the character list.
+        if _journal_page(ctx, value, 1, 17) == 17:
+            ctx.tap_key(instance, ACTIVATE_KEY)
+        _select_save(ctx, instance, value, row)
+        ctx.tap_key(instance, ACTIVATE_KEY)
+        until(ctx, "the load confirmation opens", lambda: value("iCurrentState"),
+              lambda page: [] if page == 2 else [f"Journal page {page}"], 5)
         ctx.move_cursor(instance, (700, 560))  # the confirmation's Yes button
         ctx.click(instance)
 
@@ -464,44 +866,54 @@ class JoinActions:
 
 
     def session_port(ctx):
-        _game = ctx.game('')
-        port = ((_game.read_status() or {}).get("session") or {}).get("port")
-        if not port:
-            raise ctx.failure("[host] no session port")
+        host = ctx.host.read_status(live=True) or {}
+        port = host.get("session", {}).get("port")
+        if not playing_as(host, guest=False) or type(port) is not int or not 1 <= port <= 65535:
+            raise ctx.failure("[host] no ready local session")
         return port
 
 
-    def joins_with_world(ctx, what, timeout=240, make_character=False):
-        """The client's game joins the host's session with the host's world (harness `join_world`, as the join screen
-        will): gate, the host's save received and loaded, its character put on, then the session. With
-        make_character, a world that has no character of this player's (a late save's first join) gets a new one
-        made in the creator the join opens."""
-        ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
-        ctx.wait_for(f"[client] {what}: the host's gate passes", lambda: ctx.join_status("client").get("state") in
-                 ("receiving_world", "loading", "connecting", "joined") or ctx.game_state("client").get("online")
-                 or (make_character and ctx.race_panel("_SubList1.selectedIndex") is not None), 30)
-        if make_character:
-            def creating_or_joined():
-                if ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"):
-                    return "joined"
-                return "creating" if ctx.race_panel("_SubList1.selectedIndex") is not None else None
-            if ctx.wait_for(f"[client] {what}: joins, or the creator opens", creating_or_joined, timeout) == "creating":
-                ctx.finishes_race_menu(f"{what}: names a new character", "Courier")
-        ctx.finishes_join(what, timeout)
+    def joins_with_world(ctx, what, timeout=240, make_character=False, *, expected=None):
+        """Bring the loaded character or accept the first menu row. An expected kind and key only check the result."""
+        ctx.finishes_join(what, timeout, attempt=_begin_join(ctx), make_character=make_character, expected=expected)
 
 
-    def finishes_join(ctx, what, timeout=240):
-        """The client's join goes on to the session: the host's save loaded, its character on, both games see each other."""
-        def joined():
-            status = ctx.join_status("client")
-            if status.get("state") == "refused":
-                raise ctx.failure(f"[client] couldn't join ({status.get('reason')}): {status.get('message')}")
-            return ctx.game_state("client").get("online") and not status.get("joining")
-        ctx.wait_for(f"[client] {what}: receives and loads the host's save, then joins", joined, timeout)
-        ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60)
-        ctx.wait_for(f"[client] {what}: takes the host's weather and calendar after its load", lambda: not ctx.world_sync_problems(), 30)
-        ctx.wait_for(f"[client] {what}: the join's fade is over", lambda: "Fader Menu" not in ctx.menus("client"), 15)
-        ctx.apply_pack_world_memcap(_game=ctx.game("client"))
+    def finishes_join(ctx, what, timeout=240, *, attempt=None, make_character=False, expected=None, customize=False):
+        """Follow one admission through the creator, installation and arrival in the host's current world."""
+        created_name = appearance = None
+
+        def read():
+            status, panel = _observe_join(ctx, attempt)
+            if not status:
+                return None
+            row = dict(guest=visits.status_view(status))
+            if panel.get("state") == "creating_character" and not created_name:
+                if not make_character:
+                    check(ctx, f"[guest] {what}", row, lambda r: ["opened the creator instead of an existing character"])
+                row["creator"] = _creator(ctx, field(status, "menus", list))
+            elif panel.get("state") == "joined":
+                row["host"] = visits.status_view(ctx.host.read_status(live=True))
+            return row
+
+        def installed(label):
+            return until(ctx, f"[guest] {what} {label}", read, lambda row: join.admission_problems(row, RACE_MENU), timeout)
+
+        row = installed("in the host's world")
+        if "creator" in row:
+            if customize:
+                appearance = ctx.makes_new_character()
+                created_name = NEW_CHARACTER_NAME
+            else:
+                created_name = "Courier"
+                ctx.finishes_race_menu(f"{what} and names a new character", created_name)
+            row = installed("with the new character")
+        _check_pick(ctx, row["guest"]["game"]["join"].get("picked"), expected, created_name)
+        _show_both(ctx, "Each game shows the other player", 60)
+        until(ctx, f"[guest] {what} with the host's weather and calendar", ctx.world_sync_problems, list, 30)
+        until(ctx, f"[guest] {what} once the fade is over", lambda: sorted(ctx.menus("client")) or None,
+              lambda menus: ["fade still visible"] if "Fader Menu" in menus else [], 15)
+        ctx.apply_pack_world_memcap(_game=ctx.guest)
+        return appearance
 
 
     def picker_rows(ctx, instance="client"):
@@ -510,32 +922,29 @@ class JoinActions:
 
 
     def joins_picking(ctx, what, kind, name=None, timeout=240, key=None):
-        """The client's game joins as a Steam invite does: the host's gate answers with the player's characters, the
-        join panel lists them, and the player presses the number of the first row of `kind` (and `name`, `key`: the
-        character's id, for characters sharing a name); then the join
-        goes on with it. Returns the rows shown."""
-        ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port(), "choose": True})
-        ctx.wait_for(f"[client] {what}: the host's gate answers with its characters; the picker shows",
-                     lambda: ctx.join_status("client").get("state") == "choosing_character", 30)
-        rows = ctx.picker_rows()
-        index = next((i for i, row in enumerate(rows) if row["kind"] == kind and (name is None or row["name"] == name)
-                      and (key is None or row.get("key") == key)), None)
-        if index is None or index > 8:
-            raise ctx.failure(f"[client] {what}: no {kind} row {name or ''} among the first nine: {rows}")
-        element = ctx.ui_element("client", f"pick-{index}")
-        if not element.get("shown") or (rows[index]["name"] and rows[index]["name"] not in element.get("text", "")):
-            raise ctx.failure(f"[client] {what}: the join panel does not show row {index + 1} ({rows[index]}): {element}")
-        ctx.tap_key("client", 0x02 + index)  # its number key, through the game's input dispatch
-        ctx.wait_for(f"[client] {what}: the panel takes the press", lambda: ctx.join_status("client").get("state") != "choosing_character", 10)
-        ctx.finishes_join(what, timeout)
+        """Pick a row through the game's input dispatch, then verify the installed character."""
+        attempt = _begin_join(ctx, choose=True)
+        picked, rows = _pick_visible(ctx, what, lambda: _observe_join(ctx, attempt)[1], kind, name, key)
+        ctx.finishes_join(what, timeout, attempt=attempt, make_character=kind == "new", expected=picked)
         return rows
 
 
-    def restart_client_at_main_menu(ctx):
+    def joins_creating(ctx, what):
+        """Create a distinct character even when this account already has local or kept characters."""
+        attempt = _begin_join(ctx, choose=True)
+        picked, rows = _pick_visible(ctx, what, lambda: _observe_join(ctx, attempt)[1], "new")
+        appearance = ctx.finishes_join(what, attempt=attempt, make_character=True, expected=picked, customize=True)
+        key = ctx.player_record("client")["key"]
+        _new_key(ctx, key, rows)
+        return appearance
+
+
+    def restart_client_at_main_menu(ctx, *, steam=False):
         """The client's game starts again and stays at the main menu (no save loaded), as a friend's game before joining."""
         _game = ctx.game('client')
         ctx.stop_game(_game=_game)
-        ctx.wait_for("[host] drops the client whose game ended", lambda: not ctx.game_state("").get("players"), 40, _game=_game)
+        if not steam:
+            host_alone(ctx, "[host] drops the guest whose game ended", 40)
         _game = ctx.game('client')
         ctx.launch(argparse.Namespace(cell=None, save=None, main_menu=True, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                ctx.new_run_dir("main-menu"), _game=_game)
@@ -567,42 +976,53 @@ class JoinActions:
         clicks again (docs/re/systems/race-menu.md)."""
         target, arrow = (BACK_TAB, "LeftClickInstance") if back else (BODY_TAB, "RightClickInstance")
         ctx.move_cursor("client", target)
-        on_arrow = lambda: all(v is not None and abs(v - t) <= 2 for v, t in zip(ctx.race_pointer(), target))
-        state = lambda: ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state")
+        def state():
+            return ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.{arrow}.state")
+
         for _ in range(2):
             ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": True})
             try:
-                ctx.wait_for("[client] the race menu's pointer is on the arrow", on_arrow, 5, explain=ctx.race_menu_state)
-                pressed = ctx.wait_for(f"[client] the race menu's {arrow} state reads", state, 5, explain=ctx.race_menu_state) == "down"
+                until(ctx, "[guest] race menu pointer is on the arrow",
+                      lambda: dict(pointer=ctx.race_pointer(), target=target), join.arrow_problems, 5)
+                pressed = until(ctx, f"[guest] the race menu's {arrow} state reads", state,
+                                lambda value: [] if value else ["unreadable arrow state"], 5)
             finally:
                 ctx.player_command("client", {"cmd": "mouse", "button": 0, "down": False})
-            if pressed:
+            if pressed == "down":
                 return
-        raise ctx.failure(f"[client] the race menu's {arrow} took no press with the pointer on it ({ctx.race_menu_state()})")
+        raise ctx.failure(f"[guest] {arrow} took no press with the pointer on it, last state {pressed!r}")
 
 
     def press_until(ctx, what, code, done, presses=12):
-        """The client's player presses the key until done() holds, each press waiting for the menu to move."""
+        """Navigate a list or slider. Wait for a real change before sending another key."""
+        current = done.watch()
         for _ in range(presses):
-            if done():
+            if done.test(current):
                 return
-            before = done.watch()
+            if current is None:
+                raise Inconclusive(f"[guest] missing initial value for {what}")
             ctx.tap_key("client", code)
-            ctx.wait_for(f"[client] {what}: the menu takes the press", lambda: done.watch() != before, 5)
-        if not done():
-            raise ctx.failure(f"[client] {what}: not reached after {presses} presses")
+            current = until(ctx, f"[guest] {what}: the menu takes the press", done.watch,
+                            lambda now: [] if now != current else [f"still at {current!r}"], 5)
+        if not done.test(current):
+            raise ctx.failure(f"[guest] {what}: still at {current!r} after {presses} presses")
 
 
     def race_category(ctx, index):
-        """The client's player clicks the next category's tab until category `index` is open."""
+        def category():
+            return ctx.race_panel("_CategoriesList.selectedIndex")
+
+        current = category()
         for _ in range(8):
-            before = ctx.race_panel("_CategoriesList.selectedIndex")
-            if before == index:
+            if not join.index(current):
+                raise Inconclusive(f"unreadable race category {current}")
+            if current == index:
                 return
             ctx.clicks_race_tab()
-            ctx.wait_for(f"[client] the race menu opens its next category (for {index})",
-                     lambda: ctx.race_panel("_CategoriesList.selectedIndex") != before, 10, explain=ctx.race_menu_state)
-        raise ctx.failure(f"[client] the race menu never opened category {index}")
+            current = until(ctx, f"[guest] the race menu opens its next category (for {index})",
+                            category, lambda now: join.highlight_problems(now, current), 10)
+        if current != index:
+            raise ctx.failure(f"[guest] the race menu never opened category {index}")
 
 
     def race_option(ctx, text):
@@ -639,43 +1059,23 @@ class JoinActions:
         """The client's player finishes the race menu and names the character."""
         ctx.tap_key("client", RACE_MENU_DONE_KEY)
         ctx.clicks_box_button(what, FINISH_NAMING_OK)
-        ctx.wait_for("[client] the name box takes text", lambda: ctx.input_state("client")["text_entry"] > 0, 10)
+        until(ctx, "[guest] the name box takes text", lambda: ctx.input_state("client").get("text_entry"),
+              lambda count: [] if type(count) is int and count > 0 else [f"text entry depth {count}"], 10)
         ctx.player_command("client", {"cmd": "char", "text": name})
         ctx.move_cursor("client", NAME_ACCEPT)
         ctx.click("client")
 
 
     def tint_key(ctx, tint):
-        return tint["name"], tint["color"], round(tint["alpha"], 3)
+        return join.tint_key(tint)
 
 
     def copy_face_differences(ctx, copy):
-        """How the host's copy's head differs from the client's player's: painted with other tints than the client's head
-        shows ("" when none)."""
-        _game = ctx.game()
-        shows = sorted(map(ctx.tint_key, ((ctx.player_snapshot("client").get("mod") or {}).get("face") or {}).get("tints") or []))
-        _game = ctx.game('')
-        face = ((((_game.read_status() or {}).get("world") or {}).get(str(copy)) or {}).get("mod") or {}).get("face") or {}
-        if not face.get("painted"):
-            return f"its head is not painted (head {face.get('head')}, painted {face.get('paints')} times)"
-        painted = sorted(map(ctx.tint_key, face.get("tints") or []))
-        if painted == shows:
-            return ""
-        lacks, extra = sorted(set(shows) - set(painted))[:4], sorted(set(painted) - set(shows))[:4]
-        return f"{len(painted)} tints painted, the client shows {len(shows)}; lacks {lacks}, also {extra}"
+        return " | ".join(join.face_problems(face_view(ctx, copy)))
 
 
     def waits_until_same(ctx, what, differences, timeout):
-        """Waits until differences() is "", failing with the last ones it found."""
-        last = [""]
-
-        def same():
-            last[0] = differences()
-            return not last[0]
-        try:
-            ctx.wait_for(what, same, timeout)
-        except TestFailure:
-            raise ctx.failure(f"{what}: {last[0]}") from None
+        until(ctx, what, differences, lambda text: [text] if text else [], timeout)
 
 
     def copy_looks_differences(ctx, copy):
@@ -688,35 +1088,35 @@ class JoinActions:
         ctx.move_cursor("client", (button[0], button[1] + 80))
         ctx.move_cursor("client", button)
         ctx.click("client")
-        ctx.wait_for(f"[client] {what}: the box is closed", lambda: "MessageBoxMenu" not in ctx.menus("client"), 10)
+        until(ctx, f"[guest] {what}: the box is closed", lambda: sorted(ctx.menus("client")) or None,
+              lambda menus: ["message box still open"] if "MessageBoxMenu" in menus else [], 10)
 
 
     def selects_race(ctx, race, identity):
         """Up through the race list until the engine wears `race`. Each press must move the list's highlight (the menu took
         it), then the engine must put that race on (it loads the race's body behind the fade)."""
+        worn = identity().get("race")
         for _ in range(12):
-            if identity().get("race") == race:
+            if worn == race:
                 return
-            index, worn = ctx.race_panel("_SubList1.selectedIndex"), identity().get("race")
-            ctx.tap_key("client", UP_KEY)
-            ctx.wait_for("[client] the race list takes the press", lambda: ctx.race_panel("_SubList1.selectedIndex") != index, 5,
-                         explain=ctx.race_menu_state)
-            ctx.wait_for("[client] the engine puts on the highlighted race", lambda: identity().get("race") != worn, 15)
-        raise ctx.failure(f"[client] race {race:X} not reached after 12 presses")
+            worn = race_change(ctx, UP_KEY, identity, worn)
+        if worn != race:
+            raise ctx.failure(f"[guest] race {race:X} not reached after 12 presses")
 
 
     def makes_new_character(ctx, race=KHAJIIT_RACE):
         """Customize and name the creator opened by joining, without manual New Game or startup prompts."""
-        ctx.wait_for("[client] joining opens character creation", lambda: ctx.race_panel("_SubList1.selectedIndex") is not None, 90)
+        until(ctx, "[guest] joining opens character creation", lambda: _creator(ctx, ctx.menus("client")),
+              join.creator_problems, 90)
         identity = lambda: ctx.player_snapshot("client").get("identity") or {}
         ctx.selects_race(race, identity)
         ctx.clicks_race_tab()
-        ctx.wait_for("[client] the Body category is open", lambda: ctx.race_panel("_CategoriesList.selectedIndex") == BODY_CATEGORY, 10,
-                     explain=ctx.race_menu_state)
+        until(ctx, "[guest] the Body category is open", lambda: ctx.race_panel("_CategoriesList.selectedIndex"),
+              lambda index: [] if index == BODY_CATEGORY else [f"category {index}"], 10)
         ctx.press_until("female", MENU_RIGHT_KEY, Watch(ctx, lambda: identity().get("female"), bool))
         ctx.styles_character()
         # Naming resumes joining immediately: capture the chosen face before confirming it.
-        made = identity()
+        made = dict(identity())
         sections = {flag: ctx.form_save("client", 0x14, base=True, flags=flag)["data"]
                     for flag in (NPC_FACE, NPC_RACE, 0x1000000)}
         tints = ctx.player_record("client")["tints"]
@@ -727,34 +1127,15 @@ class JoinActions:
 
     def section_shown(ctx, data):
         """A save section's hex in a failure: whole when short."""
-        return data if len(data) <= 128 else f"{len(data) // 2} bytes"
+        return join.section_shown(data)
 
 
     def unpadded_skills(ctx, data):
-        """The skills section's hex without the bytes TESNPC::SaveGame (24777) never fills: it builds the 52 bytes on its
-        stack and leaves 0x2A-0x2B and 0x31-0x33 as they were, so each save has other garbage there."""
-        raw = bytearray(bytes.fromhex(data))
-        for offset in (*range(0x2A, 0x2C), *range(0x31, 0x34)):
-            if offset < len(raw):
-                raw[offset] = 0
-        return raw.hex()
+        return join.unpadded_skills(data)
 
 
     def copy_base_differences(ctx, copy):
-        """Where the host's copy's base saves other bytes than the client's player's base, section by section of the client's
-        recorded change flags ("" when none). The race section only by its race: a copy's base has no original race
-        (TESNPC::Create clears it for facegen). The factions section as the engine reads them, base and reference."""
-        recorded = ctx.form_save("client", 0x14, base=True)["flags"]
-        own = {1 << bit: ctx.form_save("client", 0x14, base=True, flags=1 << bit)["data"] for bit in range(32) if recorded & (1 << bit)}
-        theirs = {flag: ctx.form_save("", copy, base=True, flags=flag)["data"] for flag in own}
-        if NPC_RACE in own:
-            own[NPC_RACE], theirs[NPC_RACE] = own[NPC_RACE][:8], theirs[NPC_RACE][:8]
-        if NPC_SKILLS in own:
-            own[NPC_SKILLS], theirs[NPC_SKILLS] = ctx.unpadded_skills(own[NPC_SKILLS]), ctx.unpadded_skills(theirs[NPC_SKILLS])
-        if NPC_FACTIONS in own:
-            # A created base's faction writes go to its reference (37677, ExtraFactionChanges): read both, as the engine.
-            own[NPC_FACTIONS], theirs[NPC_FACTIONS] = ctx.factions_of("client", 0x14), ctx.factions_of("", copy)
-        return ", ".join(f"{flag:#x} ({ctx.section_shown(own[flag])} -> {ctx.section_shown(theirs[flag])})" for flag in own if theirs[flag] != own[flag])
+        return ", ".join(join.base_problems(base_view(ctx, copy)))
 
 
     def factions_of(ctx, instance, actor):

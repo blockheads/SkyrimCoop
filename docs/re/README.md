@@ -147,4 +147,6 @@ logs the main thread's stack to `tp_client.log` after 10s.
   misleading (e.g. `cVMDestructor` is really `PlayerCharacter::dtor_impl`).
 - A struct field offset we depend on gets a `static_assert` and, if it came from CommonLib or
   IDA, a comment saying so.
+- Engine structs and their functions live in `Code/engine/`; what we do with them (hooks, our calls,
+  the bridges) in `Code/hooks/`. `ENGINE_REFERENCE.md` scans both (`scripts/re/build_re_data.py`).
 - New hook: add a note to the matching `systems/` page (why, what it replaces, SKSE overlap).

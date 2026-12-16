@@ -1,76 +1,131 @@
-#include <core/HostRouter.h>
-#include <characters/HostCharacters.h>
-#include <crime/HostCrime.h>
-#include <crime/HostCrimeGame.h>
-#include <crime/CrimeRules.h>
-#include <core/HostNetwork.h>
-#include <core/HostPlayers.h>
+#include <Messages/JusticeMessages.h>
+#include <algorithm>
+#include <crime/Crime.h>
+#include <utility>
 
-HostCrime::HostCrime(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& aPlayers,
-                     const HostCharacters& aCharacters, const HostCrimeGame& aGame) noexcept
-    : m_network(aNetwork), m_players(aPlayers), m_characters(aCharacters), m_game(aGame)
+namespace Coop
 {
-    aRouter.On(*this, &HostCrime::OnRequest);
+void HostCrime::Request(GameLoop, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
+                        const ActorFacts& aVictim)
+{
+    // The real player's 37423 and 51981 already run on the host.
+    if (!m_port || aSender == m_host)
+        return;
+    auto& last = m_last[aSender];
+    if (!ValidAlarm(aSender, aAlarm, aPlayer, aVictim, last.sequence))
+        return;
+    last.sequence = aAlarm.sequence;
+    m_alarms.emplace_back(Proposal{aSender, aAlarm});
 }
 
-void HostCrime::OnRequest(const CrimeRequest& aRequest, ConnectionId_t aSender) noexcept
+void HostCrime::TakenBy(GameLoop, const Taken& aTaken, ActorLife aPlayer)
 {
-    if (!m_players.IsPlayer(aSender) || aSender == m_players.Host() || !m_game.JudgeCrime || !CrimeRules::ValidRequest(aRequest) ||
-        aRequest.Sequence <= m_sequences[aSender])
+    // The host's actual 40533 raises its own alarm. Judge the guest's grant before the host deletes the ref.
+    if (m_port && aTaken.theft && aTaken.winner != m_host && !aTaken.stack.item.HasBinding())
+        m_alarms.emplace_back(Theft{aPlayer, aTaken.object, aTaken.stack});
+}
+
+void HostCrime::Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
+                        const Amount& aMoved)
+{
+    if (auto theft = ContainerAlarm(aPlayer, aHolder, aAction, aOwner, aMoved))
+        m_port->Steal(*theft);
+}
+
+std::vector<JailSentence> HostCrime::Update(GameLoop, CrimeInput& aInput)
+{
+    for (const auto line : aInput.lines.Drain())
+        m_out.Broadcast(MessageFrom<NotifyBountyLine>(line), m_host);
+    auto sentences = aInput.sentences.Drain();
+    for (const auto sentence : sentences)
+        m_out.Broadcast(MessageFrom<NotifyServedTime>({sentence.bounty}), m_host);
+    return sentences;
+}
+
+void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, CharacterId aCharacter, ActorLife aBody,
+                        const Bag& aBag)
+{
+    if (aPlayer == m_host || (aOrder.thief != ActorLife{} && aOrder.thief != aBody))
         return;
-    const auto actor = m_characters.PlayerCharacterOf(aSender);
-    if (!actor)
-        return;
-    m_sequences[aSender] = aRequest.Sequence;
-    const bool lock = aRequest.Action == CrimeAction::Lockpick;
-    // The native menu can check repeatedly as the pick turns. Once caught, this attempt is
-    // already charged; another check only repeats its answer. Leaving discards the attempt.
-    const bool caught = (lock && m_caughtLocks[aSender] == aRequest.Count) || m_game.JudgeCrime(actor, aRequest);
-    if (aRequest.Action == CrimeAction::Lockpick && caught)
+    for (const auto& [key, count] : aBag)
+        if (count > 0 && Evidence(key, aOrder.owner))
+            m_evidence.push_back({aPlayer, aCharacter, aOrder.destination, {key, count}});
+}
+
+bool HostCrime::Returning(CharacterId aCharacter) const
+{
+    return std::ranges::find(m_evidence, aCharacter, &Return::character) != m_evidence.end();
+}
+
+void HostCrime::Alarm(GameLoop)
+{
+    for (const auto& deed : std::exchange(m_alarms, {}))
     {
-        m_caughtLocks[aSender] = aRequest.Count;
-        NotifyLockCrime result;
-        result.Attempt = aRequest.Count;
-        m_network.Send(aSender, result);
-    }
-    Update();
-}
-
-void HostCrime::Update() noexcept
-{
-    if (m_game.TakeCrimeConfiscations)
-        for (const auto& due : m_game.TakeCrimeConfiscations())
+        if (const auto* theft = std::get_if<Theft>(&deed))
         {
-            const auto owner = m_characters.OwnerOf(due.Actor);
-            if (!owner || owner == m_players.Host())
-                continue;
-            NotifyCrimeConfiscation message;
-            message.Id = ++m_confiscationId;
-            message.Faction = due.Faction;
-            message.Owner = due.Owner;
-            message.To = due.To;
-            message.ToActor = due.ToActor;
-            m_network.Send(owner, message);
+            m_port->Steal(*theft);
+            continue;
         }
-    if (!m_game.ReadCrimeGold)
-        return;
-    auto gold = m_game.ReadCrimeGold();
-    // The host's engine showed its bounty line; every other game shows it with the new totals.
-    auto reports = m_game.TakeCrimeReports ? m_game.TakeCrimeReports() : std::vector<CrimeReport>{};
-    if (gold == m_gold && reports.empty())
-        return;
-    m_gold = std::move(gold);
-    NotifyCrimeState state;
-    state.Gold = m_gold;
-    state.Reports = std::move(reports);
-    m_players.SendToOthers(state, m_players.Host());
+        const auto& [sender, alarm] = std::get<Proposal>(deed);
+        const auto player = m_last.find(sender);
+        if (player == m_last.end())
+            continue;
+        if (!alarm.lock)
+        {
+            m_port->Pickpocket(alarm.player, alarm.victim);
+            continue;
+        }
+        if (!CheckLock(alarm, player->second.roll))
+            continue;
+        player->second.roll = {alarm.lock, alarm.opening};
+        if (m_port->TryLock(alarm.player, alarm.lock))
+        {
+            // The native call can close the connection.
+            if (const auto it = m_last.find(sender); it != m_last.end())
+            {
+                it->second.roll.caught = true;
+                m_out.SendTo(sender, MessageFrom<NotifyLockCaught>({alarm.opening}));
+            }
+        }
+    }
 }
 
-void HostCrime::Entered(ConnectionId_t aPlayer) noexcept
+void HostCrime::Returned(GameLoop, int32_t aRequested, int32_t aCount)
 {
-    if (aPlayer == m_players.Host() || !m_game.ReadCrimeGold)
-        return;
-    NotifyCrimeState state;
-    state.Gold = m_game.ReadCrimeGold();
-    m_network.Send(aPlayer, state);
+    auto& next = m_evidence.front();
+    // A crossing spend or another confiscation can have consumed some or all of this key.
+    if (aRequested && !aCount)
+        m_port->FailedDeposit(next.destination, {next.due.item, aRequested});
+    if (!aCount || aCount >= aRequested)
+        m_evidence.pop_front();
+    else
+        next.due.count = aRequested - aCount;
 }
+
+bool HostCrime::Observe(PartyCrime aState)
+{
+    const bool changed = m_state != aState;
+    if (changed)
+    {
+        m_state = std::move(aState);
+        m_out.Publish(MessageFrom<NotifyPartyCrime>(*m_state));
+    }
+    return changed;
+}
+
+void HostCrime::Snapshot(GameLoop, PlayerId aPlayer)
+{
+    if (m_state && aPlayer != m_host)
+        m_out.SendTo(aPlayer, MessageFrom<NotifyPartyCrime>(*m_state));
+}
+
+void HostCrime::Leave(GameLoop, PlayerId aPlayer)
+{
+    m_last.erase(aPlayer);
+    // An accepted pickup is already in the departing character's bag.
+    std::erase_if(m_alarms, [=](const auto& aRow) {
+        const auto* proposal = std::get_if<Proposal>(&aRow);
+        return proposal && proposal->sender == aPlayer;
+    });
+}
+} // namespace Coop

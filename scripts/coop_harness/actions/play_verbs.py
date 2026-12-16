@@ -640,11 +640,59 @@ class PlayerVerbs:
         return {"picked": before[index] if index < len(before) else index, **said}
 
     def menu(ctx, instance, name, show=True):
-        """Opens or closes a menu in that game, as the game does."""
-        reply = ctx.player_command(instance, {"cmd": "menu", "name": name, "show": show})
-        if not reply or not reply.get("ok"):
-            raise ctx.failure(f"[{instance or 'host'}] menu {name} refused: {reply}")
-        return reply
+        """Use player input once and wait for the native menu stack to confirm the transition."""
+        from ..common import ESCAPE_KEY, QUICK_MAP_KEY, TAB_KEY, TYPED_KEYS
+        keys = {"Console": 0x29,  # DirectInput grave
+                "Journal Menu": ESCAPE_KEY, "MapMenu": QUICK_MAP_KEY,
+                "TweenMenu": TAB_KEY, "FavoritesMenu": TYPED_KEYS["q"][0]}
+        back = {"ContainerMenu", "BarterMenu", "Lockpicking Menu", "Training Menu", "Crafting Menu", "Book Menu"}
+        who = f"[{instance or 'host'}]"
+        if name not in keys and name != "InventoryMenu" and name not in back:
+            raise ctx.failure(f"{who} no player menu key for {name}")
+
+        def reached():
+            state = ctx.menu_flags(instance, name)
+            return state if (state["flags"] is not None) == show else None
+
+        if current := reached():
+            return current
+        if not show:
+            ctx.tap_key(instance, keys[name] if name == "Console" else TAB_KEY)
+        elif name in back:
+            raise ctx.failure(f"{who} open {name} by interacting with its target")
+        elif name == "InventoryMenu":
+            ctx.open_inventory(instance, category=None)
+        else:
+            ctx.can_play(instance)
+            ctx.tap_key(instance, keys[name])
+        return ctx.wait_for(f"{who} {name} {'opens' if show else 'closes'}", reached, 5)
+
+    def menu_flags(ctx, instance, name):
+        """Read one native menu snapshot. Only lock contention is a reason to wait for a later frame."""
+        game = ctx.game(instance)
+        def read():
+            reply = game.rpc({"cmd": "menu_flags", "name": name}) or {}
+            if reply.get("busy"):
+                return None
+            if not reply.get("ok"):
+                raise ctx.failure(f"[{instance or 'host'}] {name} read failed: {reply.get('error', 'no answer')}")
+            return reply
+        return read() or ctx.wait_for(f"[{instance or 'host'}] {name} stack readable", read, 2)
+
+    def wait_for_lockpick(ctx, instance):
+        """A visible movie can still be waiting for Skyrim to build its lock and pick (51950)."""
+        who = f"[{instance or 'host'}]"
+        def built():
+            state = ctx.menu_flags(instance, "Lockpicking Menu")
+            if state["flags"] is None:
+                raise verb_failure(ctx, "lock_not_built", f"{who} the lockpicking menu closed before building its lock")
+            return state["lockpick_built"] is True
+        try:
+            ctx.wait_for(f"{who} the lock and pick are built (51950)", built, 5)
+        except TestFailure as error:
+            if str(error).startswith("Timed out") and "51950" in str(error):
+                error.outcome = {"why": "lock_not_built"}
+            raise
 
     # --- Goal verbs: what a repro asks for; each checks itself and says why it stopped ---
 
@@ -785,11 +833,7 @@ class PlayerVerbs:
         ctx.activate_ref(instance, ref, target)
         who = f"[{instance or 'host'}]"
         ctx.wait_for(f"{who} the lockpicking menu opens", lambda: "Lockpicking Menu" in ctx.menus(instance), 5)
-        ended = time.monotonic() + 5
-        while not ctx.player_command(instance, {"cmd": "menu_flags", "name": "Lockpicking Menu"})["lockpick_built"]:
-            if time.monotonic() > ended:
-                raise verb_failure(ctx, "lock_not_built", f"{who} the lockpicking menu is open with no lock or pick: its 3D never built (51950)")
-            time.sleep(0.1)
+        ctx.wait_for_lockpick(instance)
         ctx.player_command(instance, {"cmd": "crime", "action": "lock_unlock"})
         ctx.wait_for(f"{who} the lockpicking menu closes on the pick", lambda: "Lockpicking Menu" not in ctx.menus(instance), 5)
         ctx.wait_for(f"{who} {target} reads unlocked in both games", lambda: all(locked(game) is False for game in refs), 10)
@@ -907,7 +951,7 @@ class PlayerVerbs:
 
     def open_inventory(ctx, instance, category="$Apparel"):
         """The player opens its inventory (Tab, the character menu's Items, real input) at `category`'s list, and
-        leaves it open."""
+        leaves it open. With category=None, stop at the category picker."""
         from ..common import ACTIVATE_KEY, ITEM_LISTS, MENU_RIGHT_KEY, TAB_KEY
         who = f"[{instance or 'host'}]"
         ctx.can_play(instance)
@@ -916,6 +960,8 @@ class PlayerVerbs:
         ctx.tap_key(instance, MENU_RIGHT_KEY)
         ctx.tap_key(instance, ACTIVATE_KEY)
         ctx.wait_for(f"{who} the inventory opens", lambda: "InventoryMenu" in ctx.menus(instance), 5)
+        if category is None:
+            return
         ctx.select_entry(instance, "InventoryMenu", ITEM_LISTS + ".CategoriesList", category)
         ctx.tap_key(instance, MENU_RIGHT_KEY)
         ctx.wait_for(f"{who} the {category} list opens",

@@ -4,16 +4,813 @@ Use small game flows: create a world, perform meaningful actions, advance it, an
 and agreement between owners and copies. The model comes from [Factorio's testing description](https://factorio.com/blog/post/fff-60).
 Fake-engine and Skyrim coverage exercise different boundaries; neither replaces the other automatically.
 
+## Handler rewrite
+
+Use `GameTests` for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite) and
+[`scripts/check.sh`](../../scripts/check.sh) for the unified offline gate. The default target is
+Steam 1.7.104. Keep the optional 1.6.1170 configuration dormant until explicitly requested.
+No offline step starts Skyrim or reserves the duo. Keep the [native checks](#native-slice-checks)
+for integration with matching DLLs and fresh fixtures. Network, party save and character formats
+can change between revisions.
+
+| Command | Scope |
+|---|---|
+| `scripts/check.sh` | Four suites on the host platform, native tools, Python and source checks, Windows DLL and loader, dead code and both lint passes. Linux also runs the four Windows suites under Proton. |
+| `scripts/check.sh --no-dll` | Host-platform suites, tools, Python and source checks and handler lint. Skips Proton, both DLLs, the link check and plugin lint. |
+| `scripts/check_windows_tests.sh` | Windows suites alone under Proton on Linux. See [Windows test gate](#windows-test-gate). |
+
+`--rewrite` remains an alias on `check.sh`. With only Markdown or RE journal changes since the
+`origin/dev` merge base, including staged, unstaged and untracked files, the script runs
+`check_layout.py --strict` followed by `check_re.py` and exits. `CHECK_FORCE=1` disables that
+shortcut. An empty diff takes the normal path.
+The gate configures missing Xmake builds and writes per-step logs to `build/check/`.
+On Linux the gate and Windows runner share a per-checkout lock.
+
+- Each suite runs in one process per platform. The [Catch2 reporter](../../Code/tests/main.cpp)
+  must print a completion line with a positive case count and zero failures. A nonzero exit fails too.
+  The old 1.5–3 minute estimate used eight `GameTests` shards with separate `GAMETESTS_PORT` values.
+  Use the gate's printed timings for the current unsharded run.
+- The gate reporter records each registered case and the sections Catch2 entered. [`check_sections.py`](../../scripts/check_sections.py)
+  checks the source lines against the four logs. An early return inside the first section can prevent
+  Catch2 from discovering the others. Group the paths under separate sections or give each one its own
+  check. Each path needs an assertion after entering its last section. A section can set up a condition
+  and share assertions later in the case.
+- [`check_game_requirements.py`](../../scripts/check_game_requirements.py) asks the native `GameTests`
+  binary for its cases and tags. See `build/check/game-requirements.log`. Link each gameplay case to
+  the exact rules it exercises, e.g. `[req:features/physics:R2]`. Use `[infrastructure]` only for cases
+  without gameplay assertions. Missing or unknown links fail, as does losing the last case for
+  a numbered requirement. Engine facts can require native evidence. Review assertions separately.
+- The gate builds `coop_peer`, `SaveTransferBench` and `UiWorkbench` and runs `UiWorkbench --check`.
+  It runs the [Python checks](#python-ownership), scenario origin and affected-tag checks,
+  [strict layout](../architecture.md#the-layers), copy and dialogue placement checks, and
+  [RE and lint checks](lint.md). A tool build supplies no benchmark or live evidence.
+
+For one short Linux iteration use the same sanitized configuration.
+
+```bash
+export COOP_SANITIZE=1
+scripts/xmake-linux.sh f
+scripts/xmake-linux.sh build -j8 GameTests
+build/sanitize/linux/x86_64/debug/GameTests '[physics]'
+```
+
+Keep cases under `Code/tests/`. [UnitTests](../../Code/tests/client/xmake.lua) includes `unit/**.cpp`,
+[HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) includes its local cases and selected fakes,
+and [TPTests](../../Code/tests/xmake.lua) covers Wire and recorded bytes.
+[GameTests](../../Code/tests/games/xmake.lua) includes `games/**.cpp` and `fake/**.cpp`.
+[The binary check](../../scripts/check_game_requirements.py) matches visible game cases under
+`Code/tests/games/` against the names Catch2 lists. A missing case fails even if another test
+still covers the same requirement. Rebuild if a removed case remains in the binary.
+The [migration ledger](../../scripts/rewrite_coverage.tsv) and
+[`rewrite_coverage.py`](../../scripts/rewrite_coverage.py) compare source declarations with
+`dc4d621a2`. Preserve unported cases. A matching title alone cannot establish equivalent assertions
+or a passing run. Report coverage per target. The `rewrite coverage` step of `scripts/check.sh`
+validates the table, active cases and documentation. When the old commit is absent it reports
+that the historical comparison was skipped. Run `python3 scripts/rewrite_coverage.py --holes`
+to find unlinked rules, inherited bullets and stale GameTests filters in the requirements' original
+“Checked by” lists. Use `--requirements` for the case and evidence behind each inherited bullet.
+When a bullet cites numbered rules, use one of its own citations, including links to another
+feature. For an uncited bullet, choose the governing general or party rule. The report fails on
+a mismatched citation, an unmapped bullet, an empty documented filter or an unaccounted legacy case.
+A link can cover the sync side of an engine behavior. Read its note for remaining native checks.
+
+### Harness observers
+
+One native address has one intercept. Both builds run the same gameplay callback and native call.
+Where an existing hook or adapter must expose a fact, a `#if COOP_TEST_HARNESS` block loads
+a harness-owned callback and calls it once. It can check that a pointer is valid or that an
+action completed. Callbacks return `void`. Keep all recording, filtering, locks, and thread-local
+diagnostics in `Code/harness/TestHarness`. Publish module-lifetime callbacks and borrow native
+arguments only for the call. [Hot reload](../../Code/harness/HotReload/PluginUnload.cpp) requires
+idle saves, successful departure and finished native jobs before removing hooks.
+The resident loader checks one candidate DLL before starting departure. Keep the current
+game loop and control socket running until `SkyrimCoop_PrepareUnload` returns no reason.
+The loader then calls `SkyrimCoop_TryUnload` on that frame. If either set of hooks fails to
+disable, the old client keeps running outside the visit, tries to restore the hooks and refuses the swap.
+Restart after this error. If preparation stays blocked for 20 seconds,
+it discards the unstarted candidate, reports what it was waiting for and preserves the
+running client's generation. A visit that already ended stays closed. Use matching loader
+and plugin builds. An older running loader needs a fresh launch to pick up this interface.
+The loader and client link MinHook separately. Each retired client keeps its disabled
+trampolines, probe slots and observer stubs alive with its mapped image. A worker that
+entered before the swap can still need them to call the original engine function.
+This costs memory on every harness swap. The player build has no hot reload path.
+The loader reserves up to 256 nearby 64 KiB address ranges with no committed pages.
+The budget of seven per swap allows six blocks for the client and one for the loader.
+Optional probes can spend more. A loader below budget refuses before asking the current
+client to leave. If MinHook runs out during creation, the installer releases a reservation
+and retries immediately. A partial set of required hooks blocks hosting and joining.
+
+In run `20261213-041825-duo` both loader logs show 27,733 free ranges at boot,
+42 before the reload and all 256 reservations left after it. This measured an ordinary
+swap. It did not trigger the retry. The [Windows reservation tests](../../Code/tests/unit/harness/reload_tests.cpp)
+exercise the allocator. Injection of a real MinHook failure remains a separate check.
+
+For lock diagnostics, sample `lock_order.tracked_depth` over several idle frames on each
+side of the swap. This sums the observed thread depths, including pending acquisitions.
+A zero sample rules out a persistent entry throughout the interval. A positive minimum
+warrants checking the held locks by thread. One reading cannot distinguish a stale
+observation from a lock in use.
+
+Observation order matters on Steam 1.7.104.
+
+| Observation | Boundary |
+| --- | --- |
+| Combat and speech | Report the observed actor mode, landed damage, projectile launch and permitted line. Only the harness filters these facts or updates counters. A permitted line does not prove that audio finished. |
+| Graph owner | Capture the outer 58329 return before `EndUpdate` lets the frame thread drain it. Match samples to actual published inputs. |
+| Graph copy | Bracket 63587 and nested 58329 calls. Sample the first matching outer return before 63587 continues. Report a missing step if 63587 skipped it. Clear history on stream changes and rewinds. Key each track by its channel so late workers cannot update its replacement. |
+| Quests | Record the substituted marker handle, stage decision, story visit request and actual visit separately. A suppressed visit has only the request. |
+| Input, combat and UI | Keep the input and graph routing decisions, swing result, completed action and HUD text after filtering. Inspect the live UI on the rendering thread after layout. |
+| Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
+
+The [layout check](../../scripts/check_layout.py) currently counts **53 production
+`#if COOP_TEST_HARNESS` blocks in 20 files**, including guarded includes. `HARNESS_LIMIT` caps
+the blocks at 53. Lower it as guards disappear. Keep the ceiling fixed for new commands. Reuse
+or replace an observation, or install a harness-only trace where production has no intercept.
+The check pins the reviewed observer headers and slots to their files and rejects unguarded uses.
+
+- Four guards cover the includes and two production lifecycle bindings, [`Configure`](../../Code/plugin/skse_entry.cpp) and
+  [`Poll`](../../Code/plugin/Plugin.cpp). The other 49 cover observers in 18 files.
+  Harness `Poll` drives local play or the same
+  `OnlineFrame` as a player build, then serves commands. The harness-only
+  [unload path](../../Code/harness/HotReload/PluginUnload.cpp) calls `Shutdown`. There is no
+  separate harness update in production.
+- [NativeProbes](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs seven
+  [trace detours](../../Code/hooks/Intercepts/TraceDetours.h) in harness builds. They cover fragment
+  lookup (53429), story outcomes (32374), console output and execution (51110 and 442673),
+  Havok activation (60849 and 61525) and animation file jobs (63980). The last can hold a job
+  at a scenario's request. Shutdown and world loss release it. Check actual installation before
+  claiming an observation is available.
+
+**Shop tests.** [ShopGames](../../Code/tests/fake/ShopGames.h) puts a merchant in the host's NPC
+population. Each customer supplies their own menu handle and price. Both the
+[commerce cases](../../Code/tests/games/commerce_flows.cpp) and
+[holder cases](../../Code/tests/games/holder_transfer_flows.cpp) submit `HolderInput` and check
+the resulting lists. The [rewind case](../../Code/tests/games/restore_flows.cpp) restores the
+merchant's native inventory separately from the party record, as Skyrim does.
+
+**Separate test access.** The protected `Game::Active()` is available to derived classes.
+It lends the current world's seats to
+host startup and to [FixtureGame](../../Code/tests/fake/FixtureGame.h). Only the fixture can
+seat test players directly with a default character ID. This skips authentication and save transfer.
+Use the [transport flows](../../Code/tests/games/transport_flows.cpp) to exercise those steps.
+A host reload prepares the same seats on the new world before it replaces the old one.
+
+The online callback sees only the account and friend queries in `SteamDirectory`, the room,
+the game and the join panel. It cannot accept a Steam invite or poll the transport. Tests drive
+admission through the normal UI and chat requests.
+
+Two other controls wrap existing callbacks. After the plugin connects callbacks and before
+hook commit, the harness wraps the existing device poll and console line callbacks. Suppress physical
+polling only while automated controls request it. Injected input still reaches the normal input chain.
+A queued console ticket can select a reference. A missing target fails that ticket. All lines that
+run still pass through the production compiler callback. The shared detours for 68617 and 441582
+contain no harness branch.
+
+### Reading harness evidence
+
+[`TestHarness.cpp`](../../Code/harness/TestHarness/TestHarness.cpp) serves newline-delimited JSON
+through [CommandServer](../../Code/harness/TestHarness/CommandServer.cpp) between frames.
+`status` returns the snapshot directly. The 250 ms file poll also writes `status.json`.
+[`Game.read_status`](../../scripts/coop_harness/game.py) prefers the socket and accepts a fallback
+heartbeat within three seconds. A heartbeat can predate the action. Wait for its specific effect.
+
+- `player_id` is numeric, zero without a session view. With a ready world, look for the `player`
+  observation and `kill_camera`. `session.world_ready` alone does not establish admission.
+  Check the request, state, transfer and world for the expected visit.
+- The [control labels](testing-controls.md) distinguish observations and input from staging.
+  Check `harness.route` and `harness.staging`, the transcript and the resulting native state.
+  For example, `store` can stage inventory directly. It cannot demonstrate that the menu works.
+- The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
+  `copy_waits.timeouts` on both games. A nonzero counter fails the run. An absent
+  counter makes it inconclusive. Both outcomes exit nonzero.
+- A [loaded fixture](../../scripts/coop_harness/loaded.py) takes a fresh socket reading
+  on each game after the action, even when the action failed. It checks the counters and
+  the lock reports from startup onward. An intentional quit checks both games before
+  closing one and checks the survivor again. These games have no baseline to restore
+  and no batch graph monitor. See the [run files](duo-investigations.md#fresh-world-results).
+
+#### Lock and freeze reports
+
+Use `coop_test.py locks` for both games' `lock_order` counters, reports and overlap summaries.
+[The tracker](../../Code/hooks/BSCore/LockOrder.cpp) verifies the five installed hooks and stack
+capture callback, retrying until verified. [Status](../../Code/harness/TestHarness/Play/DiagnosticProbe.cpp)
+reads counters first. With no reports it skips report collection. It refreshes report text as it
+arrives and samples overlap counters on new text or after 250 ms.
+
+[Batch comparison](../../scripts/coop_harness/observations.py) fails on missing or incomplete audit
+evidence, retrying once when text trails the count. Only the first 64 patterns have text.
+`SKYRIMCOOP_LOCKORDER=0` is a visible opt-out. An unmeasured pass-through hook fails even if
+present at baseline. New live inversions fail regardless of attribution or reviewed sites.
+Other unreviewed `[ours]` reports fail unless the frame still keeps the stretches apart.
+The tag describes the reporting stack. Inspect both stacks in the plugin log when available.
+
+After a ten-second main-loop stall the [watchdog](../../Code/plugin/CrashHandler.cpp) logs stacks
+and invokes the registered held-lock dump. Threads have resumed, so the dump compares two bounded
+copies of each occupied thread's tracked entries. It reports held and waiting addresses, modes
+and callers or flags an unstable read. It never reads the named locks themselves. This sample
+cannot show acquisition age, establish a freed owner or prove the absence of a deadlock.
+
+### Windows test gate
+
+Only the Windows `UnitTests` binary exercises `[private-files]`. The Windows tests step of
+`scripts/check.sh` runs it through `scripts/check_windows_tests.sh` on Linux. It uses disposable
+directories and real Windows file handles for transfer reservation, publication and cleanup.
+`check_layout.py` permits that single helper header to reach tests. It contains no engine types
+and is called by the save adapter. Pointing the adapter at a plugin helper would reverse the
+plugin's dependency on adapters.
+
+On Linux the full gate runs the suites first with ASan and UBSan, then with the Windows
+plugin's clang-cl, MSVC STL and static CRT under Proton. The Windows pass requires neither
+Steam nor a Skyrim installation. In Git Bash the suites run once as native Windows executables.
+
+On Linux the Windows pass needs Proton with `files/bin/wine64`, GNU `timeout` and `flock`. Set
+`SKYRIM_PROTON_DIR` in the environment or `~/.config/skyrimcoop/paths.env` if Proton is
+outside `$SKYRIM_STEAM_LIBRARY/Proton 10.0`. Missing Proton fails the gate. The usual
+`scripts/toolchain/setup_msvc_toolchain.sh` supplies the SDK and CRT. The runner refreshes
+`build/windows-tests-config` with `COOP_MSVC_TESTS=1`, disables the harness and Tracy, and
+keeps incremental objects in `build/windows-tests`. It uses only `build/wine-msvc-tests`
+as its Wine prefix. Run one gate at a time per checkout.
+
+Use `build/check/run-<target>.log` for the native count and `build/check/windows/<target>.log`
+for the Proton count and assertions. The Windows runner gives each suite five minutes. A Windows
+CRT invalid parameter prints the available function, file, line and module-relative stack addresses
+before termination. Keep the matching executable and PDB from `build/windows-tests/windows/x64/debug`
+to resolve those addresses.
+
+For historical comparison, at `35c109a73` each platform selected 521 case declarations in source
+(204 unit, 26 host authority, 23 Wire and 268 game cases). Use the reporter for actual run counts.
+
+The first portable guest record in `20261212-074118-duo` exposed the difference. The Windows
+CRT rejected `ios::noreplace` with `0xc0000409` in the game flow and the record unit case
+under Proton. Both cases had passed on Linux.
+
+### Player package
+
+Run `scripts/package.sh` from a clean checkout to build the Steam 1.7.104 player DLL and
+an installable zip directly under `build/package/`. Before building, the script rejects untracked
+`.cpp` files in player source folders, including ignored files that the build would still pick up.
+This check applies only to packaging. The player package disables both the test harness
+and Tracy. A slash in a Git tag becomes a dash in the filename. The join check still
+uses the full Git build ID. Keep the adjacent `-symbols` directory for crash reports.
+
+`scripts/test_package.py` checks archive discovery, symbol placement, UI contents and
+rejection of development binaries with a small temporary fixture. The offline archive
+check cannot show that the game loads the installed assets. The separate
+[`package_check.py`](../../scripts/package_check.py) runs a local mod sync, starts
+Skyrim and reads the UI path back from its log. It needs the [duo lock](#the-duo-lock).
+
+### Native slice checks
+
+After the offline gate passes, exercise the new engine path once on Steam 1.7.104. Pick one action for
+which both games can report a concrete result. Record the source revision, fixture, input and native
+observations from both games. Keep the scenario output alongside the launch logs, including on failure.
+A heartbeat establishes startup. A command acknowledgement establishes dispatch. Check the resulting
+world and player state separately.
+
+Use the shared duo queue and check ownership before each launch and scenario. Stop your pair and release
+the duo before offline diagnosis or rebuilding. Turn a gameplay failure into a fast regression case.
+Skip baseline comparisons and routine reruns between edits.
+
+#### Native player animation
+
+Run the same keyboard carry described below on a matching pair of harness DLLs. Before the
+script turns the player, the harness records both foot bones relative to the rendered root on
+each drawn frame. It checks that the same registration, model and graph advanced on the host.
+The short walk needs at least five visible steps between frames, 40 units of visible travel
+and average foot motion of at least 35% of that travel. A teleport or a culled step cannot add
+travel. See [the gait measurement](../../Code/harness/TestHarness/GaitMeasure.h) and
+[the independent sliding-copy check](../../scripts/test_coop_harness.py).
+
+Steam 1.7.104 on `db8b0f3c8`, run `20261212-033203-duo`. The guest used first person. The host's
+copy travelled 43.65 units in the sampled window. Its feet moved 18.00 units relative to the
+root over 18 visible steps, with no hidden steps. The applied animation tick advanced 398 ms.
+Both logs show 42 active nodes on each restore, 28 of 28 runtime records installed, and no
+missing active nodes or state-machine mismatches. The guest kept the tankard through the host's
+refused hold. The host's next tap credited one tankard and both hands cleared.
+
+The plugin logs append across launches. Count from the latest `LockOrder: tracking` line. Each
+game had eight inversions before ENet. The host had none afterward. The guest had three in
+the first 230 ms after ENet started. The linker map attributes the reporting worker's plugin
+frames to the lock tracker and the forwarding `UpdateAI` and `CheckForNewPackage` hooks.
+The reciprocal acquisition was recorded on the main loop. Its original full stack is missing.
+Keep these reports visible. This run establishes walking during a carry in the inn. It leaves
+file-load lifetime, sitting, paired animation, ragdoll recovery and sustained playback to
+separate checks.
+
+Steam 1.7.104 on `c95753715`, run `20261212-035537-duo`, repeated the keyboard carry with
+sparse graph updates. The host measured 56.83 units of travel and 30.28 units of foot motion
+over 27 visible steps and no hidden steps. Playback advanced 429 ms. The guest held the tankard
+through the refused hold and the host alone received it on the tap. Over roughly 4.15 s the
+host sent 38,926 bytes and the guest sent 28,256 bytes across all session traffic. These numbers
+cover one player copy in each game. They cannot establish the cost of a populated town.
+
+The two-sided lock trace in this run identifies all three reports per game after ENet began.
+Each worker read `ExtraAliasInstanceArray` then `TESQuest` (two call sites) or `ExtraDataList`
+(one). All six earlier reverse paths were writes during the harness's boot `CenterOnCell` call.
+The worker frames in our DLL are the lock tracker and the two forwarding AI hooks. The engine
+takes both orders. There was no reported live overlap. Keep the warnings enabled for actor
+work, and investigate any new paths or concurrent waits. The host also logged eight inversions
+before ENet, the guest seven. The run folder includes the linker map, DLL digest, revision,
+keyboard transcript and logs through the end of the scenario.
+
+#### Copies and movement
+
+The [keyboard carry](../../scripts/coop_harness/scenarios/movement/keyboard_carry.py) uses XTEST on each game's display.
+Use the default E binding for Activate, S for walking backward and F for switching views. The console
+positions the players and turns them. The scenario checks the crosshair before pressing Activate.
+[The harness](../../Code/harness/TestHarness/Play/Carry.cpp) reads the copy's registration, rendered root,
+actor position and yaw, the tankard's Havok body and the actual grab. It compares the two native
+inventories with their reported counts. Run this on two fresh games through the shared queue.
+Check ownership before launch and before the scenario, then stop your own pair even on failure.
+
+```bash
+python3 scripts/coop_test.py duo --load-only --keep-running --cell RiverwoodSleepingGiantInn
+python3 scripts/coop_test.py scenario keyboard-carry
+python3 scripts/coop_test.py stop
+```
+
+**Recorded run.** Steam 1.7.104, 2026-12-12, `4faeac418`, tankard `00060185`. The raw transcript,
+launch logs, commit ID, DLL checksum and linker map are in
+`rewrite-handlers/build/coop-test/runs/20261212-014736-duo/`. The transcript is `keyboard-carry.log`.
+Both games showed one ready player copy with matching appearance, outfit and hands. The host saw
+the same registration throughout the carry. The check measured root movement and facing. It did
+not measure foot motion or clip playback. Positions below are host observations in game units,
+rounded to one decimal.
+
+| Observation | Guest copy root on host | Yaw | Tankard body on host | Host / guest counts |
+|---|---|---|---|---|
+| Guest holds E for 1.036 s | (−340.0, −337.0, 0.3) | 269.84° | (−450.0, −337.3, 63.4) | 0 / 0 |
+| Guest backs up for 0.454 s and turns | (−258.5, −336.8, 0.3) | 285.84° | (−357.1, −308.8, 71.0) | 0 / 0 |
+| Host holds E for 1.041 s | (−258.5, −336.8, 0.0) | 285.84° | Guest still holds it | 0 / 0 |
+| Host taps E for 0.155 s | Same registration | 285.84° | Gone on both games, both hands clear | 1 / 0 |
+
+The durations include XTEST focus and command overhead. This is one interior and one default character
+per game. Both reports had zero tint layers. The run leaves custom face painting, mid-session outfit
+changes, rapid regrab, doors and mismatched leveled rolls for separate checks. The offline
+[door case](../../Code/tests/games/motion_playback_flows.cpp) covers returning from an unloaded room.
+
+**Lock diagnostics.** The launch command saved the logs before joining. Each snapshot contains eight
+lock-order reports from this launch, two tagged `[ours]`. The longer logs recovered from the installation
+are preserved separately as `host-tp_client-through-carry.log` and `client-tp_client-through-carry.log`
+in the same folder. Each starts with the exact archived bytes. Each has three more reports before ENet
+initialization, bringing the total to eleven per game, five tagged. All five point to the same DLL return
+address `0xe7d49`, the call to Skyrim's original package check in `CheckForNewPackage`.
+
+Neither longer log contains a new inversion after ENet starts. The last logged commands are camera turns.
+The logs do not establish coverage through the last tap or shutdown. The later change in `c8feeaf76`
+excludes the forwarding frame from attribution. It leaves the underlying lock order unchanged.
+The door fix in `9001a8700` also postdates this run.
+
+#### Carry through a plugin reload
+
+`20261212-202351-duo` and `202548` timed out on the first hold. The keyboard log recorded
+both edges of Activate. In the latter run the guest's Fader Menu covered the whole press.
+Wait for `takes_input` before a physical key. That run also demonstrated the one-frame loader
+refusal while the old visit was still closing.
+
+At `1f1d1594e`, Steam 1.7.104 run `20261212-204041-duo` used the new loader with the
+same client DLL before and after the swap. The host saw the guest's rendered feet move
+28.8 units relative to a root that travelled 57.7 units over 27 frames. The animation
+clock advanced 451 ms. The guest kept the tankard through the host's hold. The host's
+following tap took it once. `keyboard-carry.log` records the inputs and observations.
+
+`reload --seconds 60` then took 5.0 s for the swap and 8.0 s including reconnection.
+One request per game changed both loader generations from 0 to 1. Both process IDs
+were unchanged. The host loaded its candidate 31 ms before beginning teardown. The
+guest took 1.35 s. Both games showed replacement player copies with different handles,
+correct appearance, outfit and hands and advancing graph clocks. See `reload-evidence.log`,
+`copies-before.json`, `copies-after.json` and the two `SkyrimCoopLoader` logs. The run
+directory includes both DLL hashes, revision and client linker map.
+
+The guest log recorded a read-to-write warning 749 ms after the guest swap, before
+the next private load. The acquisition stack was in
+[Skyrim's audio thread](../re/systems/audio.md) at `0xCCF6BC` and `0xCCF737`. The
+two plugin frames resolved to `BeginAcquire` and `LockForWrite::Hook`. The report
+records an attempted acquisition. It cannot tell whether the audio worker returned.
+`bf34c0a3e` installs unlock observers first to avoid missing a release while the
+other hooks are going live. The historical warnings remain in the logs.
+
+#### Native NPC copies
+
+Use `npc-copies` and `npc-fast-leave` from fresh games in `RiverwoodSleepingGiantInn`.
+Use `npc-copies-exterior` in `WhiterunOrigin`. Start both games with `duo --load-only --keep-running --cell <cell>`
+and invoke one scenario per launch. The [scenario](../../scripts/coop_harness/scenarios/movement/npc_copies.py)
+reads each game's process lists, models and graph clocks. The departure checks additionally look up the
+spawned forms by ID. A disabled actor can leave the process list without leaving the form table.
+
+On Steam 1.7.104, revision `1a473671f` and harness SHA-256
+`d6147d91da89f8686ec2dad22986e5a245a4746dc0aa6e690903bda2679bb2a0`:
+
+| Local run on 2026-12-12 | Observations over 15 seconds | Sent by host / guest |
+|---|---|---|
+| `044309-duo` | Both player copies ready. Orgnar stayed seated on registration 4. His guest root went from x = −1213.2 to −1117.0 as his graph tick advanced from 636275756 to 636275888. Two shared references kept their models. The guest's own chicken was hidden and returned on departure. | 15.0 / 7.0 kB/s |
+| `044405-duo` | All 27 common placements represented, 36 placed copies in total. Seven guest roots differed from the pre-join sample. The count was stable. The sample excluded hidden actors and did not record which bases changed. Eight pending clips at join, zero at all three later samples. | 165.9 / 19.2 kB/s |
+
+The inn sampled 17.95–18.91 ms per frame and the market 18.22–21.77 ms. These are whole-game
+frame intervals. Neither check timed individual hooks. Neither looked up the old temporary forms.
+The later `045113-duo` on `159822388` reproduced a retained form after 433 frames.
+On `045724-duo` (`26aa6cfc2`) the guest left on frame 47 and the copy was absent by frame 107.
+On `050048-duo` (`5a0ad0c64`) lookup first failed two frames after departure (50 to 52), then a live
+form used the same number. That run failed the numeric-only check. The probe now follows the
+original generation of the handle as well.
+
+On `d6fe594bd` (harness SHA-256 `29a1c4c39b3fe6e4f44aea17500ade63b0b427392a16d50587535ca1b1e09f20`),
+`051812-duo` passed rapid departure. The guest left on frame 45, the actor was gone on frame 47 and it
+remained absent through frame 107. In `051846-duo`, Orgnar moved 96.2 units with his graph advancing.
+Both placed models stayed intact for 15 seconds. The hidden chicken returned on departure. The three
+spawned actors disappeared, with the guest's former actor number `FF000819` now naming a type 79 form.
+The inn's host reported 19–20 process checks per frame, taking 6–9 µs per frame including both clock
+reads. These are upper bounds on time inside callbacks. They cannot measure contention on other threads.
+Neither run logged a live lock overlap or critical error. The latter recorded four host lock order
+inversions after ENet startup, including paths through model completion and AI during normal forwarding.
+The complete `051846-duo` host log has seven reports before ENet starts and these four later reports.
+All four reverse stacks lead through the harness's boot command `CenterOnCell`. The guest has eight
+before and zero after. Both orders below are Skyrim SE 1.7.104 RVAs. The hook names identify where our
+frames occur after removing the lock tracker itself.
+
+| Later order | Earlier reverse order | Later call | Earlier call |
+|---|---|---|---|
+| 17014d → 10587a6 | 1b5bfa → 17e87d | CompleteModel forwards | CenterOnCell |
+| 187a10 → 3d85c7 | 3d9288 → 18772f | UpdateAI → CheckForNewPackage forwards | CenterOnCell |
+| 187a10 → 167487 | 17294b → 18772f | UpdateAI → CheckForNewPackage forwards | CenterOnCell |
+| 187a10 → 3d863f | 3d9288 → 18772f | UpdateAI → CheckForNewPackage forwards | CenterOnCell |
+
+The engine acquires both locks in each direction. Our boot caller and intercepts are on the stacks.
+No adapter holding a lock across a callback appears in either direction. These are observed orders
+at different times. Revisit any simultaneous overlap, stall or new caller.
+See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
+
+#### Which profiles can be compared
+
+Discard frame times, callback timings (including `actor_timings`), hook rates and per-hook crash names
+on `feature/ownership` and its descendants between `132469cda` and the fix `906d9d1bc`. That includes
+the inn and market samples above. Every detour reported `const`, so even the lock hooks entered the
+recorder's shared spinlock. This changed timing and scheduling. The observed lock orders and byte
+counts remain evidence. The timing problem did not affect `dev`. See the
+[recorder investigation](../re/systems/breadcrumbs-cost.md).
+
+On Steam 1.7.104, run `054014-duo` at `906d9d1bc`, SHA-256
+`f80d108791ae347bcf9a8fe655b3ec3ba65c916ee6263a9cae90fcd2e4fcc8bc`, repeated the market check.
+All 28 common actors were represented at join. All 27 remaining were represented at 5, 10 and 15 s.
+All seven changed roots had different base templates. No clip remained pending at those three samples.
+
+Six seconds of `profile --stacks --seconds 6 --instance both --no-tracy` in `20261212-054052`:
+
+| Game | Median frame | 95th | 99th | Frames ≥100 ms | Recorded calls/s |
+|---|---:|---:|---:|---:|---:|
+| Host | 16.4 ms | 31.3 ms | 36.3 ms | 0 | 17,764 |
+| Guest | 18.0 ms | 31.7 ms | 35.1 ms | 0 | 107,679 |
+
+Both logs had five order inversions before ENet and two afterwards. The later engine paths were
+`17fa69 → 1047ff2` vs `104ad57 → 17e87d` or `104ad57 → 170bad`. Only the lock tracker appeared
+from the plugin. No simultaneous overlap was reported. A short capture cannot rule out a rare stall.
+
+#### Native character transfer
+
+Steam 1.7.104 on two isolated games in RiverwoodSleepingGiantInn with loopback accounts.
+`native-arrival` runs admission, real save, SKSE projection, ENet transfer, Skyrim load and
+character installation. It skips Steam invites and the interactive picker.
+
+- Run `20261212-062019-duo` on `b56719b12` took 90 ms to save the host. The guest prepared,
+  loaded and returned with matching records after 972 ms. We stopped the scenario because it
+  remained in joining. Skyrim supplied the file extension. The guard compared the whole leaf
+  with the stem. The fake and admission flow now cover that leaf and an unrelated one.
+- Run `20261212-062409-duo` on `393c9976d` took 104 ms to save. The guest reported entry
+  after 3 seconds. The comparison exited early on a different host perk digest. The next
+  check waits for both starting characters to settle, records perk IDs and reads both players
+  before comparing them.
+
+- Run `20261212-062637-duo` on `bd6ddb6a5` identified the two additional grants on both
+  games. Dawnguard.esm's DLC1Init quest (02002C09) references perk 0200D83A and ability
+  02012CCC in its VMAD. A quiet interval did not predict completion. The inn fixture now
+  waits for those exact grants before recording either player.
+- **Passed** on `946f7c9c1`, run `20261212-062758-duo`. The host saved in 81 ms and the guest
+  reported matching name, prepare, return, world and records after 957 ms. All sampled host
+  fields stayed unchanged. The guest retained its Breton race, NPC base digest, skill digest
+  after Alchemy progress, perk and spell lists, level 9, 177 gold and five worn stacks. The
+  host had level 1 and 140 gold. Both player copies animated. Both logs recorded 11 lock
+  order inversions before ENet, none afterward, and no live overlap. Use the final logs
+  alongside the launch transcript, binary digest, source revision and linker map.
+
+This does not exercise a late save, interruption after preparation, new character creation,
+a populated favourites list, active effects or cooldowns.
+
+#### Solo save routes on Steam 1.7.104
+
+`solo-save` needs an empty Saves directory inside the isolated host prefix, a fresh Sleeping
+Giant Inn start and no network session. The scenario checks both file headers and rechecks the
+original pair before confirming an overwrite. It removes only the files it created and still
+recognises. Do not point this at a player's directory.
+
+Run `20261212-073315-duo` passed on `5f58c2d75`. Journal New restored 140 gold, Overwrite
+replaced the first pair and restored 157, F5 then F9 restored 174, and Continue from the
+main menu restored the load door's Tamriel autosave with 191. Each load followed another grant
+of 17. All refusal counters stayed at zero. Earlier runs caught input during the load fade
+and a confirmation left open by injected menu events. Wait for gameplay input and press Return
+through the game window on the overwrite prompt. The final logs contain 15 host and 7 idle
+client lock inversions including COC and native load stacks, no live overlap or critical log.
+This checks a never-hosted game. No party records were required.
+
+#### Host console reload on Steam 1.7.104
+
+`native-save` starts two fresh Sleeping Giant Inn games. It changes the guest, transfers a
+real world, saves through the host's console and tries both commands as a guest. The scenario
+changes both players after the save, then asks the host to load. It checks a different shared
+world ID, the native players and the host's records, plus model and graph readiness.
+
+- Run `20261212-074118-duo` diagnosed the Windows CRT abort on the guest's first portable
+  checkpoint. Both Windows regression binaries reproduced it. Run `20261212-074829-duo`
+  on `35c109a73` wrote that checkpoint and restored the values but stalled rebuilding copies.
+  The fake had erased the registrations itself. Now it preserves them until the adapter clears
+  them and refuses to reuse a registered subject across worlds.
+- Run `20261212-075928-duo` passed on `4a6dfdc65`. Both guest refusals fired once. The
+  host restored 140 gold at level 1 and the guest restored 200 at level 9. Player copy
+  registrations advanced from 1 to 4 on the host and 7 to 16 on the guest. Orgnar's copy
+  advanced from 4 to 13. The tick in this report measures playback, so it is zero on the
+  native owner. The logs counted 10 host and 11 guest lock-order inversions before ENet,
+  then three host inversions during native load. No overlaps or critical entries were logged.
+  This run sampled the restored graphs once. The scenario now also checks two readings
+  of the same placed NPC on the guest to verify that playback keeps advancing.
+
+- Run `20261212-081451-duo` on `ad71de22f` restored both characters and three copies
+  on the guest. Orgnar's copy advanced from tick 648986063 to 648986400 on registration
+  13. Both games had zero changed models and no hidden actors. The logs counted 8 and
+  11 inversions before ENet and three on the host after it, with no overlap. The fourth
+  actor on the host exposed a gap in the assertions. Run `20261212-081828-duo` on
+  `ee06b2f24` confirmed a surviving [guest actor](../re/systems/copy-lifecycle.md).
+  Its registration was gone but its live handle remained. Check both the save's change
+  forms and the original reference on every reload.
+
+#### Session checks at final integration
+
+Runs `20261212-083836-duo` and `084343` reached Skyrim's corrupt-save message after a
+reload. Replaying the host and guest files separately in `084753` reproduced it on
+both games. [The VM queue reader](../re/systems/deletion-queue.md) found a queued delete
+naming an omitted player in each failed file. The pass at `075928` predates the check for
+a surviving actor.
+
+**Reload and background distribution.** Steam 1.7.104, Proton, `5ce4e29ec`, harness SHA-256
+`100e6baaddc64a09a14cbe9f790d58e805cd94a1b3ceaeed6a34bed8f15d99b9`.
+In `20261212-201928-duo`, `native-save` first transferred 1,378,028 world bytes.
+The guest then verified two saves during play. The host reloaded each after a further
+change to the guest's private record. Both loads used the verified files without a retry.
+
+| Load | Cumulative background bytes | World bytes on load | Guest gold after load | Registered private bases per game |
+|---|---:|---:|---:|---:|
+| First | 98,542 | 0 | 200 | 2 |
+| Second | 1,223,897 | 0 | 223 | 3 |
+
+These are world payload counters. The new character records and session messages still
+crossed the connection. The two characters returned to their separate saved positions,
+each old temporary actor handle retired and Orgnar's copy continued playing on the guest.
+One private base was registered on each game before saving. The count rose on both loads.
+[An actor and its base have different lifetimes](../re/systems/copy-lifecycle.md).
+The nine archived `.ess` files each had four empty VM queues. See `native-save.log`,
+`transfers.log`, `transfer-check/` and the [two quit checks](#quitting-to-desktop).
+
+Both games recorded ten historical lock-order inversions before ENet startup and three
+after it. Six and two respectively included a plugin frame. The latter calls went through
+condition evaluation and native load. The pairs appear in the
+[reviewed list](../../scripts/lock_order_known-1.7.104.txt). No live overlap was recorded.
+Keep the original reports and conservative tagging.
+
+**Physics, reload and seats.** Steam 1.7.104, Proton, `74f46884e`, harness SHA-256
+`44a919f9e38da5c1119c12b861695951941d4ec939e82859c199badec1521bdc`.
+The matching loader was `eabc5d3e0bd55d4b10e56f8296fcdf5c070821a9e906588345c473beb98494cd`.
+
+- `20261213-041825-duo` passed `native-physics`. The guest held E to lift the tankard,
+  tapped E to release and wrote its flight. Both games held the same rest position and
+  rotation. The subsequent harness reload reconnected in 8.1 s. Both PIDs survived,
+  generations changed from 0 to 1 and new copies played on advancing clocks. Each process
+  recorded zero tracked lock depth in 16 distinct frames on each side of the swap.
+  Historical lock-order reports remain in the logs. No live overlap was reported.
+  The [earlier texture release crash](../re/systems/copy-face-tints.md#texture-release-during-reload)
+  remains unexplained.
+- `20261213-042025-duo` reached two complete seats on both games. The host drove with W.
+  The guest measured 13 hoof samples as playback advanced from 721320116 to 721320855.
+  Both riders travelled 300 units, stopped, dismounted with E, retired both seats and
+  resumed ordinary horse playback. The guest's remount attempt targeted the host's form
+  4278193650. The staging point was within 30 units of the previous rider. The harness now
+  chooses an unoccupied side and waits for the camera before aiming. The second ride remains open.
+
+**Barter and scripted gifts.** Steam 1.7.104, Proton, `ccfba3519`, harness SHA-256
+`650b37a90b5db03209354173d03b81feb37681bae169a96ff6840b7ae3fc189d`.
+The loader was `8e11bb29105b2f6fdf2e61abc1c8138e3d473108f093400f392b1b8c09b92081`.
+
+In `20261213-095955-duo`, both players kept Belethor's shop open for all four purchases.
+The transcript in `native-barter.log` records the host's guest record alongside the guest's
+actual bag, both stock counts, and the buyer's visible gold and till. They agreed after every
+purchase. Each player received one sweet roll for each press.
+
+| Buyer | Host gold | Guest gold | Rolls left | Till |
+| --- | ---: | ---: | ---: | ---: |
+| Before shopping | 640 | 640 | 4 | 755 |
+| Guest | 640 | 634 | 3 | 761 |
+| Guest | 640 | 628 | 2 | 767 |
+| Host | 634 | 628 | 1 | 773 |
+| Guest | 634 | 622 | 0 | 779 |
+
+The [watched shop](duo-investigations.md#a-purchase-with-both-shops-open) also checks
+the actual vendor chest and different Speech prices. In `20261214-055756-review`
+the host paid 4 instead of 6. Both tills ended at 777.
+
+This checks purchases. Sales, races for the last item and a shop interrupted by dialogue
+still need native checks. Both games logged historical lock orders during startup and play.
+No live overlap was reported.
+
+The gift scenarios used the same DLL. `100115` reached Valdr on both games but his quest
+remained at stage 0. With the revised setup at `4afaa74eb`, `100539` found the quest still
+stopped after `startquest 376EE` on the solo host in QASmoke. Neither run reached a potion
+selection. First establish Valdr in alias 3 at stage 10 before connecting a guest.
+
+| Scenario | Native evidence still needed |
+| --- | --- |
+| Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
+| `native-mounts` | The [watched ride](duo-investigations.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
+| `native-mounts-bank` | Both drives on the [original Riverwood route](duo-investigations.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. The guest's drawn horse dipped 39.2 and 26.6 units below its reference for one frame each. |
+| `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
+| `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
+| `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
+| `native-tools` | Release W with a chat draft open and check the player stops. Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
+| `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
+| Guest resources | Save while the guest regenerates between character updates and again after spending. Compare the two reloads, including temporary effects and their remaining times. |
+| `native-pairs` | Interrupt an active pair. Leave while the victim has a queued task and check that the surviving actor clears `queued` and can act again. Check the actual statistic, a scripted disintegration and a creature that never enters ragdoll. |
+| `native-gift` | Follow Valdr's potion line through stage 20. Also check Back without selecting and a host save while the picker transfers. |
+| `native-gift-interrupt` | Start the same potion line as the host. Force Lydia's greeting while the gift window is open. Verify both speakers, completion of the host script, both potion counts and stage 10. Separately check a press racing the interruption. |
+| `native-supplies` | Ask Alvor for supplies. Check that the guest's menu has the host stock, then compare both players, Alvor and the host roster. Stage 47 can precede the choice. |
+| `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
+| `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Both games must attach the same exterior cell with 3D ready and return to that worldspace and cell on reload. Overwrite once more as a solo host, then reload and rejoin with the retained character. |
+| `create-guest` | Check actual RaceMenu confirmation and starting equipment, skills and startup effects before and after transfer. |
+| Copies after transfer | With only the exclusion bit set, activate a copy, leave the cell and return, then let exterior cells unload. Check visibility, live handles, private bases and cleanup after interrupted loads. |
+
+The fake models delayed collection, stale handles, an interrupted load and restoration of a
+private backup. It cannot establish when Skyrim processes its VM queue with a menu open or
+whether a cell change keeps an actor alive. A process loss during transfer, Steam relay
+closure, guest preference restoration and checking the two character sources after a
+restart also need native coverage. Local ENet runs cannot prove the two-account Steam path.
+
+#### Guest kill move on Steam 1.7.104
+
+Run `20261213-041935-duo` passed on the same `74f46884e` build as the physics check.
+On action 77829 the guest recorded one accepted job, one delivery and one award. Both
+games observed one dying and one terminal death event. The guest wrote the fall and
+the host took the resting body. The guest walked away and sheathed. This closes the
+missing guest death event from `20261212-210141-duo`. See `native-pairs.log` and
+[the engine sequence](../re/systems/rewrite-pairs.md).
+
+The [recorded pair](duo-investigations.md#one-paired-animation-through-the-next-inputs) in
+`20261214-041209-review` also checks the order of the two clips, control recovery
+and movement on the host after the guest walks away. Add `--review` to the
+scenario command to keep both screens and the timeline.
+
+With the [duo lock](#the-duo-lock) and the harness build under test, start isolated loaded
+games and run the [registered scenario](../../scripts/coop_harness/scenarios/combat/native_pairs.py).
+
+```sh
+python3 scripts/coop_test.py duo --load-only --keep-running --cell QASmoke
+python3 scripts/coop_test.py scenario native-pairs
+```
+
+The fixture connects the loaded games, places a restrained, AI-enabled host wolf at 3 HP and
+checks the guest's vanilla eligibility at a 90-unit gap. A short mouse press starts the attack.
+`pair_status` observes the same two lives through native entry, KillActor, death and recovery.
+Expect one accepted and delivered guest job, one local award, one dying and one death event on
+each game, null native credit on the guest and the guest's actor as killer on the host. Check
+the guest owns the fall before host rest and that the two roots end within 25 units. Keep the
+listeners active while the guest walks and sheaths the sword.
+
+Compare the visible bones as well as the reported roots after a few physics steps. Check the
+player's miscellaneous statistic directly. The award counter measures calls to the sink. Follow
+with a ledge or slope, a mid-fall drag, a blocked sweep and the
+[remaining native checks](../re/systems/rewrite-pairs.md#outstanding-checks). The offline coverage
+includes `GameTests "[kill-move]"`, the host authority cases, the movement and pair rules and
+`test_native_pairs.py`.
+
+#### Repeating the animation and NPC checks
+
+1. **[Player animation](#native-player-animation).** First exercise capture, delivery and replay over the two-game transport with
+   clocks two minutes apart. Verify a graph update plays at the same local time as its movement, including
+   after the copy's graph is rebuilt. In Skyrim, repeat `keyboard-carry` on the build under test.
+   During the walk, compare the owner's third-person gait with the remote copy's advancing clip and
+   foot motion relative to its root. Verify the copy returns to idle. A translated root alone can slide.
+2. **[Host-controlled NPCs](#native-npc-copies).** Follow one placed NPC by identity. Show that the guest suppresses its local
+   simulation and presents exactly one actor following the host through movement, a cell change and return.
+   Confirm host control of a horse before testing a mounted driver.
+
+For each run keep the startup snapshot and a separate log from each game through the end of play.
+Correlate the connection, action and final observation with timestamps. Count all lock-order reports,
+including untagged ones, separately before and during play. Save the tested revision and DLL hash.
+Check [arrival and restore](#native-character-transfer) before a run that depends on a mounted or paired actor.
+
+### Local pickup path
+
+The [transport flows](../../Code/tests/games/transport_flows.cpp) and the UnitTests loopback cases use
+real IPv4 UDP sockets on 127.0.0.1 with OS-assigned ports. They require local sockets but no external service. Each game gets its own fake engine. They use real ENet packets and exercise admission,
+two competing guests, release and regrab, late arrival, load replacement and disconnect. The
+[stack cases](../../Code/tests/games/stack_pickup_flows.cpp) cover numbered stacks, different placed rolls,
+an inventory reader and scripts that change or consume a pickup.
+
+On 2026-12-12 the [scenario](../../scripts/coop_harness/scenarios/physics/guest_drop_reaches_host.py) passed on the original harness
+at `6c3937c6c` and again after the cleanup at `2e6bea602`. Each run started two fresh Steam 1.7.104 games
+with the same plugin order. Both reported a heartbeat and a loaded world. The harness connected them
+once per run and activated three placed references in order. Both games lost each reference and read back
+the same counts on both runs.
+
+The inventory counts below come from the harness's `pickup_status` replies. In `rewrite-handlers` the original
+console captures are `build/duo-pickup-<ref>.log` and `build/duo-final-<ref>.log`. The review copied them
+unchanged into the matching local folders under `build/coop-test/runs/`. Each folder contains
+`pickup-launch.log` and `placed-pickup-<ref>.log` for each reference below. These are local build artifacts.
+
+| Revision | Launch folder | Run |
+|---|---|---|
+| `6c3937c6c` | `20261211-235856-duo` | First session, which loaded after midnight |
+| `2e6bea602` | `20261212-001914-duo` | Same three actions after cleanup |
+
+| Taker | Fort Greenwall reference | Host before → after | Guest before → after |
+|---|---|---|---|
+| Guest | Tankard `000F83CC` | 0 → 0 | 0 → 1 |
+| Guest | Stack of three arrows `0008A8EE` | 23 → 23 | 23 → 26 |
+| Host | Tankard `000F83CD` | 0 → 1 | 1 → 1 |
+
+The startup logs show lock-order reports before the pickups. None is marked `[ours]` or
+`live lock order inversion` by the [lock tracker](../../Code/hooks/BSCore/LockOrder.cpp).
+This check cannot establish lock safety.
+
+To repeat on fresh saves, check shared ownership before launch and each scenario. The harness queues
+and claims the duo. Stop your own pair as soon as the check ends, including on failure.
+
+```bash
+python3 scripts/coop_test.py duo --load-only --keep-running --cell FortGreenwall01
+python3 scripts/coop_test.py scenario placed-pickup --object 000F83CC --taker guest
+python3 scripts/coop_test.py scenario placed-pickup --object 0008A8EE --taker guest --quantity 3
+python3 scripts/coop_test.py scenario placed-pickup --object 000F83CD --taker host
+python3 scripts/coop_test.py stop
+```
+
+Save the terminal output of each scenario with its launch logs. The separate scenario process prints
+the before and after readings to stdout. The plugin startup logs do not contain those readings.
+
+The scenario checks both native quantities, activates once and waits for the reference to disappear on both
+games. The taker's count must rise by the stack size and the other count must stay unchanged. The default
+quantity is one. The scenario requires a specified reference and runs separately from scenario batches.
+
+The [local session](../../Code/harness/TestHarness/Play/LocalSession.cpp) reads `session.txt`.
+A fresh 32-character lowercase hex ID hosts. Append ` join <port>` to the guest's fresh ID.
+Both this form and the older explicit `transfer` spelling use the host world. The guest
+selects a character and installs the transferred save through the production session path.
+[LocalPlay](../../Code/harness/TestHarness/Play/LocalPlay.cpp) supplies loopback identities.
+It cannot verify Steam authentication. See [Session.h](../../Code/harness/TestHarness/Play/Session.h)
+for creation and returning-character selections. Player builds omit local admission.
+
+The command server accepts `activate` and `pickup_status` with the placed reference's
+unsigned numeric form ID in `object`. Activation goes through Skyrim. The reply acknowledges the call.
+Verify the result separately.
+
+- Check `pickup_status` on both games. Wait for `known` and check both `present` and `native_present`.
+  A null native result means unresolved. It cannot establish removal. Check `held` independently.
+- Compare the winner's count before and after. `carried` counts the original stack. `carried_base` includes
+  new ownership and equipped variants. Compare them to `expected` and `expected_base` respectively.
+  Null means an active reader prevented observation.
+- Activation through the command server bypasses button timing. Use the [keyboard check](#copies-and-movement)
+  for a refused hold, movement and a fresh tap. Test a different leveled roll separately.
+  A placed pickup alone cannot verify Steam admission, newly dropped items or crafted potions.
+
+### Evidence from the implemented milestones
+
+| Requirement | Offline checks | Still to verify in the game |
+|---|---|---|
+| [Own game first R4–5](../requirements/general/own-game-first.md) | [Host ordering](../../Code/tests/host_authority/pickup_tests.cpp) covers a guest arriving first, a frozen update, an old life and a departed sender. | Delivery from the live transport and the VM update. |
+| [Physics R1](../requirements/features/physics.md) | [Transport flows](../../Code/tests/games/transport_flows.cpp) check movement, rotation, a stationary hold and disconnect. | Rapid regrab and cleanup when the held body unloads. |
+| [Physics R2](../requirements/features/physics.md) | [Pickup flows](../../Code/tests/games/pickup_flows.cpp) exercise both players holding the cup, release before approval, lost motion and a later arrival. | Repeated holds and release before the host answers. |
+| [Items E4 and E17](../requirements/features/items.md) | [Alias flows](../../Code/tests/games/alias_flows.cpp) cover reentry, uncertain results, a reader and competing requests. Pickup flows check cleanup after a grip changes. | The Golden Claw advances its quest, and a menu reader releases its native references safely. |
+| [Party payment R1–5](../requirements/party/party-payment.md) | [Arithmetic](../../Code/tests/unit/inventory/payment_tests.cpp), [host decisions](../../Code/tests/host_authority/commerce_tests.cpp) and [two-game flows](../../Code/tests/games/commerce_flows.cpp) cover shortfalls, odd items, personal sales and two charges in flight. | Actual script filters and counts, dialogue checks and menu operations. |
+| [Actors](../requirements/features/actors.md) and [head tracking](../requirements/features/head-tracking.md) | [Representation](../../Code/tests/games/representation_flows.cpp) covers a missing process, reentry, rebuilding a face, new lives and continuously changing health. [Host authority](../../Code/tests/host_authority/actor_authority_tests.cpp) rejects a report from the wrong player. | A nonempty tint set, a changed outfit, gaze, teardown and suppression of simulation on other games. |
+| [Movement R1–2](../requirements/features/movement.md) | [Worker samples](../../Code/tests/games/sample_flows.cpp) and [motion playback](../../Code/tests/games/motion_playback_flows.cpp) cover late packets, teleport, a missing model across doors, handoff, driver loss, collision and rest. | Controller movement across doors and furniture, interpolation and the timing of native physics writes. |
+| [Animation R3–4 and E16](../requirements/features/animation.md) | [Graph playback](../../Code/tests/games/graph_playback_flows.cpp) checks a shared clock, missing inputs and graph replacement. [Clip lifetime](../../Code/tests/games/clip_lifetime_flows.cpp) checks synchronous completion, replacement, a concurrent reader and shutdown. | Verify the native requester lock and callback lifetime through file completion and unload. Check random state, loop phase and graph updates in the game. |
+| [Session R1–3](../requirements/features/session.md) | [Arrival](../../Code/tests/games/arrival_flows.cpp) changes the world before capture, before file pickup and during transfer. [Restore](../../Code/tests/games/restore_flows.cpp) covers rewinds, missing and returning characters, refusal and failure after reversion. [Connection](../../Code/tests/games/connection_flows.cpp) keeps the same listener and delivers an old packet after a rewind. | Record the actual save boundary and co-save section. Verify the real file job, load callbacks, inventory, UI, Steam session and listener across loads. |
+| [Arriving later R1–3](../requirements/general/arriving-later.md) | [Host decisions](../../Code/tests/host_authority/arrival_authority_tests.cpp) cover early requests and grant overflow. [Character selection](../../Code/tests/unit/join/arrival_tests.cpp) and [inventory checks](../../Code/tests/unit/join/saved_inventory_tests.cpp) cover reward progress and contradictory records. | Confirm native removal of host-only items and absence of repeated quest effects. |
+| [Mounts R1–3](../requirements/features/mounts.md) | [Ride starts](../../Code/tests/games/riding_flows.cpp) and [authority](../../Code/tests/host_authority/ride_authority_tests.cpp) cover a lost race, stale inputs and motion handoff. [Passengers](../../Code/tests/games/passenger_flows.cpp) and [seat recovery](../../Code/tests/games/seat_recovery_flows.cpp) cover two passengers, late arrival, interruption, detach and a missing driver slot. | Check the actual 41532 attach, 41539 detach, graph and controller lifetime, steering, and the final position on a border. |
+| [Kill moves R1–3](../requirements/features/kill-moves.md) | [Selection](../../Code/tests/games/kill_move_flows.cpp), [authority](../../Code/tests/host_authority/pair_authority_tests.cpp), [callback order](../../Code/tests/games/blow_flows.cpp) and [recovery](../../Code/tests/games/pair_recovery_flows.cpp) cover conflicting actors, blocked replay, controls, credit, release and motion after death. [Restore](../../Code/tests/games/restore_flows.cpp) checks a body loaded from a save and dragged afterward. | Verify the real action selection and timing, both native instances and flags, layout sweep, victim controls and camera. Trace the precise native job through enqueue, cancellation or delivery and check actual credit and fall. |
+
+The blocked grabs in `dc4d621a2:Code/tests/games/physics_flows.cpp` concern `TryGrab`.
+The [current pickup case](../../Code/tests/games/pickup_flows.cpp) checks both the refused hold
+and a fresh tap. Preserve the situation and document any changed expectation against its requirement.
+
 ## Choose a layer
 
 | Layer | Location | Purpose | When |
 |---|---|---|---|
-| Unit | `*_tests.cpp` beside the code (and `Code/tests/client` for those spanning layers), `host_authority`, encoding tests | Pure rules, state transitions, wire encoding | Every change |
-| In-process games | `Code/tests/games` | Real services and transport on a fake engine | Every change |
-| Skyrim | `scripts/coop_harness/scenarios` | Real engine behavior, input, integration | Target affected flows |
+| Unit, authority and Wire | `Code/tests/unit/`, `host_authority/`, `encoding*.cpp` | Rules, ordering, sender checks and bytes | Every change |
+| In-process games | `Code/tests/games/` and `Code/tests/fake/` | Production features with fake native operations, including loopback cases | Every change |
+| Skyrim | `scripts/coop_harness/scenarios/` | Real engine behavior, input, integration | Target affected flows |
 | Soak | The same Skyrim flows with fresh launches and shuffle | Crashes and order dependence | Release acceptance |
 
 ## The bug-fix flow (2026-10-30, the user: the most important rule)
+
+For ordinary fixes follow [the project guide](../../CLAUDE.md#the-bug-fix-flow-the-most-important-rule-here),
+including understanding the engine path first. During the handler rewrite use the
+[scoped workflow](../../CLAUDE.md#handler-rewrite).
 
 ```
 1 a coop scenario recreates the bug        tier 3, once; by default played through the MCP and exported
@@ -25,23 +822,9 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
      scenarios with the others              possibly another agent
 ```
 
-The fake engine is `FakeEngine` (`Code/tests/games/FakeEngine.h`), its code in files by topic: `FakeMovement.cpp`,
-`FakeCombat.cpp`, `FakeMagic.cpp`, `FakeAnimation.cpp`, `FakeInventory.cpp`, `FakeObjects.cpp`, `FakePhysics.cpp`,
-`FakeScripts.cpp`, `FakeJoin.cpp`, `FakePlayer.cpp`, `FakeActorState.cpp`; identity and the rest in `FakeEngine.cpp`.
-Where a hook decides something, the fake calls the same rule (`HitRules`, `EffectRules`, `ActionRules`).
-
-
-The duo is one shared pair of games and costs minutes a run; a fix iterated in tiers 1-2 costs seconds and leaves a
-test that keeps catching the bug. Also in [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md).
-
-```bash
-scripts/check.sh                  # native tests, harness checks, UI, Windows DLL and launcher (Linux or Windows)
-scripts/check.sh --no-dll         # same checks without the Windows build
-```
-
-A run takes about 1.5-3 minutes in a worktree. It first configures whichever xmake build has no `xmake.conf` yet, and
-prints each step's name as it starts. Logs are in `build/check/`. GameTests runs in eight shards, with separate `GAMETESTS_PORT` values, and the gate
-checks that every discovered case ran. Unit-test organization is unchanged by the flow refactor.
+Model the observed engine fact in the relevant [fake port](#in-process-game-flows).
+Release the shared duo as soon as Skyrim is no longer needed. Iterate offline and retain
+the regression case. See [CLAUDE.md](../../CLAUDE.md) and [AGENTS.md](../../AGENTS.md).
 
 ## Discover and select
 
@@ -54,38 +837,46 @@ python3 scripts/coop_test.py --help
 python3 scripts/coop_test.py scenario --dry-run
 python3 scripts/coop_test.py scenario --tag inventory,hands --dry-run
 python3 scripts/coop_test.py affected --check
-python3 scripts/coop_test.py affected --files Code/sync/items/InventoryService.cpp
+python3 scripts/coop_test.py affected --files Code/sync/inventory/Pickup.cpp
 build/linux/x86_64/debug/GameTests --list-test-names-only
 ```
 
-A flow has one registration in `scripts/coop_harness/registrations.py`: name, tags, fixture requirement and callable.
-Multiple matching tags select it once. Explicit duplicate names also select it once; `--repeat` controls repetitions.
-Unknown names or tags fail. The six former equip/draw/drift scenarios are replaced by:
+The [authoring guide](duo-tests.md) describes the feature modules and test tiers.
+[The migration ledger](../../scripts/duo_scenarios.tsv) maps each name in the
+[December review](../audit/duo-scenario-review-2026-12-15.md) to its destination or cut reason.
+The earlier [native checks](#native-slice-checks) document historical runs and use their original names.
 
-| Canonical flow | Checkpoints |
-|---|---|
-| `player-equipment-guest` | Equip, draw, sheathe, remove; observe owner and host copy (the host's side: GameTests) |
-| `npc-equipment-lifecycle` | Equip, remove, strip the copy, wait for snapshot repair on the same NPC |
+```bash
+scripts/coop_test.py list --tag items
+scripts/coop_test.py run --tag mounts --dry-run
+scripts/coop_test.py run native-chest --offline
+scripts/coop_test.py run --tag gate,journey --dry-run
+```
 
-There are no aliases for removed names. The old destinations are in the coverage ledger (`docs/design/test-coverage.md`
-at `b7b43a3bd`) up to 2026-11-26, and in [the full run's audit](../audit/full-run-2026-12-02.md) after.
-Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
+Use `run` for complete scenarios. It chooses every required start, including extra rounds
+that need a fresh reference or a different save. A comma-separated filter accepts any of the
+named features or tags. Duplicate names and multiple matches select the same scenario once.
+Unknown names, unknown tags and empty selections fail. An unavailable second account makes
+its scenario inconclusive. Use `--repeat` for multiple passes and `--shuffle --seed NUMBER`
+to reproduce a particular order. The [history](../../scripts/coop_harness/runner.py) records
+each complete result and links the observations for each launch. A new gate or journey
+candidate needs five shuffled passes on one clean revision.
 
-The default Skyrim selection omits `input`, `late-save`, `heavy`, and scenarios requiring two accounts. A tag run omits
-`restart` unless `restart`, `gate`, `heavy`, or `journey` is requested or a named scenario requires it. `late-save` flows require
-the saved story fixture documented by that flow (`duo --save NAME`); they cannot run against the empty QASmoke baseline.
+Use `scenario` for manual playback on an already running pair. Its default connected batch
+omits late saves, heavy flows and input scenarios outside the gate. Two-account flows
+require a configured guest account or an explicit name. A filtered batch includes restarts
+only by name or through the restart, gate, heavy or journey tags. The dry run lists
+separately launched fixtures and the reasons for exclusions. Start each loaded fixture on a
+fresh pair and run it by name. Run scenes by name too. An empty manual batch exits nonzero,
+including when every matching scenario needs a separate launch.
 
-Skyrim scenarios are organized in tiers:
-- **`gate`** (`--tag gate`): one flow per engine seam the fake engine cannot show (37 flows): a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
-- **`journey`** (`--tag journey`): at most three end-to-end player journeys (`journey-first-session`, `journey-dungeon-trip`, `journey-town-visit`) that sit beside the seam-by-seam gate and exercise a full session across systems. They follow the same **5/5 under `--shuffle`** admission rule as `gate`, run with it (`--tag gate,journey`), and are part of the default `scenario` run.
-- **`full`** (default `scenario` run): all non-`heavy` flows, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
-- **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
-
-For bug-fix Step 1 repros: record and play the bug in Skyrim first to prove it and teach `FakeEngine`. Every fix keeps its Step 1 scenario in the default run; it joins `gate` only when the bug lives at a real Skyrim engine boundary (`FakeEngine` cannot emulate it) or add it as a checkpoint in an existing canonical flow.
+For ordinary bug-fix step 1, record and play the bug in Skyrim first. Teach the fake the missing
+fact. Keep the scenario in the default run. Add a gate checkpoint or a new gate flow only for a
+real engine boundary the fake cannot exercise.
 
 ## Run targeted Skyrim flows
 
-The duo is shared by every agent and worktree; its lock (below) is automatic. In a worktree, link the main checkout's
+Every worktree shares the same duo and automatic lock. In a worktree, link the main checkout's
 `build/coop-test/CHAT.md` and `DUO.md` individually, keeping prefixes and evidence isolated. Use `:99` / `:100`,
 `stop` when Skyrim is no longer needed, and never stop games another checkout holds (`stop` refuses).
 
@@ -150,6 +941,9 @@ command ends
   takeover, the MCP's hold, the keeper, leaving the queue, a stale head skipped, a live waiter kept, the cap) and
   `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge).
 
+On Linux both games use **your Steam account by default**. Check the [account settings](#two-steam-accounts)
+before launching the duo.
+
 ```bash
 python3 scripts/coop_test.py duo --keep-running
 python3 scripts/coop_test.py scenario player-equipment-guest npc-equipment-lifecycle
@@ -160,11 +954,11 @@ python3 scripts/coop_test.py stop
 
 `duo` deploys the current harness DLL and loader and records each player's home. Use `duo --save NAME --level N`
 for a saved story. `reload` swaps a rebuilt DLL into a running duo and reconnects it; it needs the resident loader.
-Games use their own Proton prefixes under `build/coop-test`, never ordinary player saves. This machine's paths
-(`SKYRIM_STEAM_LIBRARY`, `SKYRIM_STEAM_GAME_DIR`, `IDA_DIR`, `COOP_DUO_USER`) come from the environment or
-`~/.config/skyrimcoop/paths.env` (`KEY=value` lines), else Steam's default folder (`scripts/local_paths.py`).
-`COOP_DUO_USER` runs both games as another OS user with its own Steam (unset: yours). `SKYRIM_GAME_DIR`,
-`SKYRIM_PROTON_DIR`, `SKYRIM_RUNTIME_DIR` and `COOP_DLL` override installation paths. `--visible` shows the games on
+On Linux each game has its own saves in a separate Proton prefix under `build/coop-test`. To override
+`SKYRIM_STEAM_LIBRARY`, `SKYRIM_STEAM_GAME_DIR`, `IDA_DIR` or the account settings, use the environment
+or `~/.config/skyrimcoop/paths.env` (`KEY=value` lines). [Environment values](../../scripts/local_paths.py)
+take precedence, even when empty. `SKYRIM_GAME_DIR`, `SKYRIM_PROTON_DIR`, `SKYRIM_RUNTIME_DIR` and
+`COOP_DLL` override installation paths. `--visible` shows the games on
 the desktop. `watch --instance both`, `screenshot`, `look`, `status`, `desync` and `world-diff` inspect a live duo.
 
 To play by hand, `play [--control host|guest] [--cell CELL]` (default the Sleeping Giant Inn) boots the duo with only
@@ -227,6 +1021,36 @@ flow cleaned up its actors before returning. `report`, `crash` and the original 
 
 ### Quitting to desktop
 
+A disconnect destroys the session while Skyrim is still running. A harness unload must also drain
+native jobs and explicitly stop its workers before the DLL goes away. Quitting the process uses a
+different path. [DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain) marks process
+termination only on detach with a non-null reserved argument.
+[The Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/build/run-time-library-behavior?view=msvc-170)
+calls this entry point before global destructors. `PluginOwner` then leaves resources that need live
+game services or other threads to the OS. In particular, a rider must never detach a graph during
+process teardown. The quit flag does no work in the loader beyond the assignment.
+
+`UnitTests "[join][exit]"` checks ownership during reset, normal destruction and simulated termination.
+It cannot prove loader behavior. A live check needs a player quitting during a visit, the process
+exiting without a crash report and the other player returning to a usable game. Check both directions.
+`scenario party-save --quit-to-desktop guest` and `scenario guest-brings-character-into-hosts-world --quit-to-desktop host`
+use separate fresh, loaded pairs. The harness confirms the active visit just before the last click.
+On Windows it checks the process exit code. Under Proton it requires the PID to exit within
+30 seconds, no new crash report and an intact surviving process. A zero exit code is unverified there.
+On Steam 1.7.104 under Proton, both scenarios passed at `5ce4e29ec` using the
+[reload check's DLL](#session-checks-at-final-integration). Times in seconds are from
+acknowledgement of the final click. The last column includes the time to confirm retirement of
+the old copy and that the surviving player can give input.
+
+| Local run on 2026-12-12 | Quitter | PID gone | Surviving game |
+|---|---|---:|---|
+| `201928-duo` | Guest after two host loads | 3.11 | Host saw the departure, 5.19 s |
+| `202125-duo` | Host during a visit | 2.76 | Guest dismissed the disconnect notice and recovered their solo character, 9.76 s |
+
+Neither run produced a new crash report. The quitting process logged `ExitProcess(0)`
+with a stack. The check used PID disappearance and the surviving game's behavior.
+`test_hook_install.py` checks source ordering only. It never exercises MinHook failure.
+
 The solo process-lifecycle scenarios launch a fresh game, use native menu input to select Quit and confirm it,
 and require Skyrim itself to exit without a new crash report. Wine helpers are stopped during cleanup:
 
@@ -236,39 +1060,53 @@ python3 scripts/coop_test.py repro quit-in-game
 python3 scripts/coop_test.py repro quit-close-window   # the window's X / Alt+F4 (WM_CLOSE), docs/re/systems/game-window.md
 ```
 
-**Heap tools on the duo** (`Code/plugin/HeapHistory.h`): boot with `SKYRIMCOOP_HEAP_HISTORY=2` (the MCP's
-`duo_start heap_history=2`) and the games record the engine's allocations and frees and count double frees: the
-harness's `heap` readout, the verb `expect_no_double_free`, a `DOUBLE FREE` log entry with both frees' stacks (the
-second free is not passed on). The quarantine is on in every duo game (`SKYRIMCOOP_HEAP_QUARANTINE=256`, set by
-`game_env`; about 500 MB a game, no cost in frames; `SKYRIMCOOP_HEAP_QUARANTINE=0` turns it off): a use after free
-stops at once, and a hang on a lock in freed memory names who freed it in the watchdog's report.
+**Heap tools on the duo.** `SKYRIMCOOP_HEAP_HISTORY=2` (MCP `duo_start heap_history=2`)
+requests the last two million engine allocations and frees with stacks. Check the `heap`
+readout, `expect_no_double_free` and `DOUBLE FREE` logs. The Linux harness normally sets
+`SKYRIMCOOP_HEAP_QUARANTINE=256` to fill freed blocks and delay reuse. Set it to zero to disable.
+The previous guide estimated about 500 MB per game. Inspect heap history separately when
+a [freeze report](#lock-and-freeze-reports) names a suspect address.
 
-They use the same duo reservation, off-screen display and prefix ownership rules. The corresponding GameTests
-flow is `[quit-desktop]`; `[native-lifetime]` checks deletion of independently registered VM natives.
+These repros use the same duo reservation, display and process ownership rules.
+The [original quit regression](../re/crashes/2026-11-01-quit-native-heap.md) records the
+`[quit-desktop]` and `[native-lifetime]` assertions. Those tags are absent from the current suites.
 
 ### Two Steam accounts
 
-Since 2026-10-31 (the user: keep the player's Steam free) both duo games run as Linux user `coop2` (`COOP_DUO_USER`)
-with its own Steam account in netns `coop2`, and from the duo's own game folder `build/coop-test/game` (the Steam
-install's files linked, its own `Data/SKSE/Plugins`): the player's Steam and Skyrim folder are never used. The
-client joins the host over loopback inside the namespace. `coop_peer` (stand-in hosts and joiners) runs there too, beside the host's game. `COOP_DUO_USER=` runs them as this user, on its Steam.
+The default Linux duo links files from the Steam install into `build/coop-test/game` and has its own
+`Data/SKSE/Plugins`. Both [user settings](../../scripts/coop_harness/common.py) default to empty.
+[The harness](../../scripts/coop_harness/runtime.py) uses each Linux user's Steam account.
+
+| Linux settings | Host | Guest |
+|---|---|---|
+| Both empty | Current user | Current user |
+| Only `COOP_DUO_USER=coop2` | `coop2` | `coop2` |
+| `COOP_CLIENT_USER=coop2` with any `COOP_DUO_USER` | Current user | `coop2` |
+
+Keep Steam running for the current user when either game uses it. The 2026-10-31 setup used
+`COOP_DUO_USER=coop2` alone to keep the player's Steam free. Both games shared one account and connected
+over loopback in the `coop2` network namespace. `coop_peer` runs in the host's namespace.
+
+Invite and lobby scenarios need `COOP_CLIENT_USER`, two signed-in Steam accounts and a guest prefix
+owned by the guest user. The harness prepares the `coop2` namespace as needed. Without `COOP_CLIENT_USER`,
+the [runner](../../scripts/coop_harness/runner.py) skips `two-accounts` scenarios unless named explicitly.
+Restore prefix ownership and test launch options afterwards.
+
 As `coop2` a game has no sound server, and Wine's ALSA driver took this user's sound card itself (2026-11-01). With
 no audio driver at all, though, Skyrim queues voice lines that never start, and every scenario waiting on one fails
 (`dive-*`, `copy-ends-voice-line`, 2026-11-03). So Wine's Pulse driver is off and its ALSA driver plays to ALSA's
 null device (`ALSA_CONFIG_PATH`, `/tmp/skyrimcoop-alsa-null.conf`, `game_env`): it discards the sound and keeps
 time, and never touches a sound card. The games are muted anyway.
-The ordinary duo uses one account and the session network. Invite/lobby flows need `COOP_CLIENT_USER=coop2`, that
-user's Steam account, a client prefix it owns and the existing `coop2` network namespace setup. The harness prepares
-the namespace when needed. Restore prefix ownership and test launch options afterwards. Those flows run only when
-named or when a second-account configuration is present; they are not part of an ordinary smoke test.
 
 ### The pack duo
 
-`COOP_PACK=1` (or a pack name/directory, and MCP `duo_start(pack=true)` or `pack="<name>"`) runs the Linux Proton duo
-(`coop2` / host+guest prefixes) on any mod pack, at the pack's detected runtime (`1.7.104` or `1.6.1170` from
-`SkyrimSE.exe` unless `COOP_SKYRIM_VERSION` overrides it) and with its own SKSE, load order and INIs. SkyrimCoop itself
-stays modpack-agnostic: pack preparation and per-pack optimizations live outside SkyrimCoop (for example `SSESlopTweaks`
-`scripts/prepare-pack.sh`).
+`COOP_PACK=1` (or a pack name/directory, MCP `duo_start(pack=true)` or `pack="<name>"`)
+uses the pack's SKSE, load order and INIs. The Linux harness detects the runtime from `SkyrimSE.exe`
+unless overridden. Verify Steam 1.7.104 before normal development runs. Historical pack timings
+below describe a different runtime. The configured `gts` pack reported 1.6.1170 on 2026-12-12.
+Keep its launch check with the deferred compatibility work until a 1.7.104 pack is available or
+legacy validation is requested. Pack preparation and optimization stay outside SkyrimCoop
+(for example `SSESlopTweaks/scripts/prepare-pack.sh`).
 
 - **Lookup order (`COOP_PACK`)**:
   - `COOP_PACK=1`: uses `COOP_PACK_DIR` (from the environment or `~/.config/skyrimcoop/paths.env`) if it contains
@@ -295,8 +1133,9 @@ stays modpack-agnostic: pack preparation and per-pack optimizations live outside
 - Don't swap the pack (`playtest --modded`, `sms disable`) while it runs.
 - A real New Game: `vanilla_start(plugin=true, main_menu=true, pack=true)` boots one game to the main menu (no `coc`);
   `press` and `screenshot` then drive New Game and the race menu.
-- Pack mode switches off the lock-order checker and the heap quarantine (set `SKYRIMCOOP_LOCKORDER=1` or
-  `SKYRIMCOOP_HEAP_QUARANTINE=256` to turn them on).
+- Pack mode defaults lock-order tracking, graph comparison and heap quarantine to off.
+  Their overrides are `SKYRIMCOOP_LOCKORDER=1`, `SKYRIMCOOP_GRAPH_CHECK=1` and
+  `SKYRIMCOOP_HEAP_QUARANTINE=256`.
 - Measured on Gate to Sovngarde (2,551 plugins, SkyrimSE `1.6.1170`):
   - 2026-11-29 (unprepared GTS, single game to `QASmoke`): vanilla 2:42 (1:58 to menu + 0:35 `coc`); ours with
     lock-order/quarantine 4:30 (`coc` 2:20); ours in pack mode 2:27.
@@ -306,9 +1145,10 @@ stays modpack-agnostic: pack preparation and per-pack optimizations live outside
 
 ### On Windows
 
-The duo runs natively on Windows (`scripts/coop_harness/windows.py`); first set up 2026-11-28 on Windows 10.
-You can build the plugin, run `scripts/check.sh` (since 2026-11-28: the native tests build with clang-cl in
-`build/windows-tests-config`, without Tracy, into `build/windows/x64/debug`), and run the duo, scenarios and `profile`.
+The duo runs natively on Windows ([windows.py](../../scripts/coop_harness/windows.py)),
+first set up on Windows 10 on 2026-11-28. Git Bash runs `scripts/check.sh` with the
+`build/windows-tests-config` test configuration and `build/windows/x64/debug` binaries.
+The [Windows test gate](#windows-test-gate) is independent of the Steam and SKSE setup for live play.
 
 **What you need**
 
@@ -345,10 +1185,10 @@ python scripts/coop_test.py profile --load wolves=15
 python scripts/coop_test.py stop
 ```
 
-The games show side by side on your desktop (960x540 each, host on the left) so you can watch them. They ignore
-your keyboard and mouse: the harness sets `SKYRIMCOOP_IGNORE_DEVICES=1` for each game, and the harness's
-`DeafDevices` (`docs/re/systems/input.md`, Deaf to the desktop) then empties DirectInput's reads. To give both games
-your input, put `SKYRIMCOOP_IGNORE_DEVICES=0` before the `duo` command. `play` is Linux only.
+The games show side by side (960×540 each, host on the left). The harness defaults
+`SKYRIMCOOP_IGNORE_DEVICES=1` on Windows. [PlayerInput](../../Code/harness/TestHarness/Play/PlayerInput.cpp)
+wraps the device poll while preserving the UI callback. To allow physical input in both games,
+set `SKYRIMCOOP_IGNORE_DEVICES=0` before `duo`. `play` is Linux only.
 
 **Unlike Linux**
 
@@ -389,7 +1229,7 @@ walk_to / steer_to                  navmesh walks (AI-driven, PathToReference, i
 talk_to / pick / menu               conversations by Activate (pick waits for the response); menus
 travel / arrives_with_party         a far trip (coc) and the party tether's arrival
 needs_save                          a recording on a late save starts by checking the duo was booted from it
-counters / network / press_to_motion   readouts (sync/core/Counters.h, round trips and clock syncs, press timing)
+counters / network / press_to_motion   readouts (harness counters, network observations, press timing)
 vanilla_start / quest_walk / job_wait  the vanilla stand-in; a quest walk on a duo booted from a late save
 harness                             any raw harness command
 verb spawn_horse                    that game's player types /spawn horse; the party's horse is named `horse`
@@ -427,16 +1267,17 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - `--route whiterun` walks one console route through the window (the guest follows); it also works on the vanilla
   stand-in (`vanilla_start`), so the same run with and without our plugin tells the machine from us.
 - `--budget` fails the run over the given frame percentiles or stalls a minute. The MCP's `profile` tool runs the same.
-- For memory and CPU as players have them, boot the duo with `SKYRIMCOOP_GRAPH_CHECK=0 coop_test.py duo`: the
-  harness's graph stream check (`harness/TestHarness/GraphStreamCheck.cpp`) keeps every streamed actor's graph
-  states as text and never forgets an actor, about 300 MB a game after a 3-minute Whiterun walk (2026-11-28). With it
-  off, `graph_stream` answers with an error, so scenarios that compare graphs fail instead of passing unchecked.
+- Record instrumentation settings alongside timings. `SKYRIMCOOP_GRAPH_CHECK=0` disables
+  [graph comparison](../../Code/harness/TestHarness/Play/GraphStream.cpp). Then `graph_stream` returns
+  an error. The old `GraphStreamCheck.cpp` retained text for every actor, about 300 MB per game
+  after a three-minute Whiterun walk on 2026-11-28. The current observer retires expired channels.
+  See [which profiles can be compared](#which-profiles-can-be-compared).
 
 | Section | From |
 |---|---|
-| fps, frame-time and our update's percentiles | the plugin's `perf` command (`Diagnostics::PerfStatus`, `plugin/Diagnostics/Perf.h`) |
+| fps, frame-time and our update's percentiles | [`perf`](../../Code/harness/TestHarness/Play/Profiling.cpp) over `Diagnostics::Frames()` |
 | CPU and memory | the game's process (psutil / `/proc`) |
-| messages by name and way, KB/s | the message trail (`sync/core/MessageTrail.h`) |
+| messages by name and way, KB/s | [message trail](../../Code/plugin/Diagnostics/MessageTrail.h) and cumulative local session bytes |
 | each hook's calls per second | the breadcrumb counters (`Breadcrumbs::Totals`) |
 | our zones: total, self, mean, max | a Tracy capture (`<game>.tracy`, `tracy-csvexport`) |
 | call stacks, engine and ours | `--stacks`: the plugin's sampler (`harness/TestHarness/Sampler.cpp`) |
@@ -445,8 +1286,8 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - On in `scripts/xmake-msvc.sh f`; off in player packages unless `--profiler=y`.
 - It is idle until a viewer connects, listens on localhost only (`TRACY_PORT`: the host 8086, the guest 8087), and is
   started and stopped by the plugin (`sync/core/Profile.h`), so hot reload works.
-- Zones go only in our update (one `PROFILE_ZONE` per service update, `HostAuthority::Update`), never in hooks.
-- Plots: each hook's calls per frame, memory and the guest's line.
+- Keep zones in the update and out of hooks. [Profile.cpp](../../Code/plugin/Diagnostics/Profile.cpp)
+  plots hook calls per frame and periodically samples the working set.
 - It has no call stacks: resolving them would hold our PDB open in the game and block relinking.
 - To dig in, open a `.tracy` in Tracy's viewer (`build/third_party/tracy-0.11.1/tracy-profiler.exe` on Windows), or
   connect the viewer to a running game's port.
@@ -463,19 +1304,17 @@ python3 scripts/coop_test.py profile --route whiterun --seconds 60 --budget p95=
 - A flame graph per game: `<game>-stacks.speedscope.json` (open at speedscope.app).
 - Under Wine an unwind can fault on a suspended thread; `CrashHandler::Backtrace` then stops instead of crashing.
 
-**Player builds** keep the cheap part:
-- A bug report's `snapshot.json` has `perf`: the last minute's frame and update percentiles, messages by name,
-  memory and CPU time.
-- The debug overlay has a Performance window.
+`perf` and `sample` need a profiler-enabled harness. A player build can still produce a
+[bug report](../../Code/plugin/Play/Reports.cpp) with a snapshot and message trail.
 
 **Open:** `profile` on the Linux duo (Proton, netns `coop2`): the capture runs in the namespace through
 `as_instance_user`, and the Tracy tools are built from source there (any worktree, no D-Bus, since 2026-11-18). The
 capture still records nothing there ("no Tracy capture ()", 2026-11-18); the plugin's readouts and `--stacks` work.
 
 The first finding is in [breadcrumbs-cost](../re/systems/breadcrumbs-cost.md).
-The harness's own cost: [harness-cost](../re/systems/harness-cost.md) (each command's main-thread time is in the
-Counters table as `harness <cmd> us`; a command with a large reply builds it off the main thread, `Command::Gather`).
-
+[Harness cost](../re/systems/harness-cost.md) records the older `Command::Gather` path.
+Current [dispatch](../../Code/harness/TestHarness/TestHarness.cpp) builds and serializes replies
+in the poll. Include polling and reply sizes when investigating frame costs.
 
 ## Python ownership
 
@@ -489,59 +1328,52 @@ resolve host/guest names through the session. Diagnostic scripts use `Game` hand
 | `game.py`, `runtime.py` | Paths, connections, processes, deployment, display and status |
 | `session.py`, `fixtures.py`, `objects.py` | Session ownership, baselines, cleanup, trace objects |
 | `actions/`, `observations.py` | Input, console, actor lookup, sampling and state-based waits |
-| `comparisons.py` | Pure comparisons of supplied actor/world snapshots |
-| `registry.py`, `registrations.py`, `runner.py`, `reporting.py`, `commands.py` | Selection, repetitions, phases, evidence and CLI commands |
-| `scenarios/` | Gameplay flows and their domain fixtures/helpers |
+| `checks/`, `comparisons.py` | Pure comparisons of supplied actor/world snapshots |
+| `registry.py`, `registrations.py`, `suite.py`, `runner.py`, `reporting.py`, `commands.py` | Selection, repetitions, phases, evidence and CLI commands |
+| `scenarios/` | Gameplay stories, required fixtures and associated tests |
 
 Pass the `Session` into flows. Drive player actions through the existing input dispatch and wait for state, including
 animation completion. A console setup command is not a substitute for the player action under test. When adding
 checks, assert an expected result and synchronized state: two games doing nothing must not count as success.
-The harness must not widen production bridge interfaces or introduce unverified engine facts.
+Keep fixture APIs out of production and use verified engine facts.
 
-Narrow harness checks run in the gate: `python3 -m unittest discover -s scripts -p test_coop_harness.py`. Existing
-world, late-save baseline and ragdoll comparison checks remain separate and retain their original assertions.
+The gate runs `scripts/test_*.py` with `PYTHONPATH=scripts` and discovers `test*.py` under
+`scripts/coop_harness/` with `-t scripts`. The default 1.7.104 pass excludes
+`test_skyrim_runtime.py` because it switches runtimes. For a focused harness check use
+`python3 -m unittest discover -s scripts/coop_harness -t scripts -p 'test_lock_orders.py'`.
+The gate also runs `ruff check scripts`, `check_scenarios.py` and `coop_test.py affected --check`.
 
 ## In-process game flows
 
-`Party.h` exposes game lifecycle, stepping and waiting; implementations live in `Party.cpp`. `Comparisons.cpp`
-compares world references and owned actors with copies, retaining equipment, carried-item, drawn-state, placement,
-death and copy-flag checks. `Fixtures` shares cell setup and player-copy lookup while specialized fixtures keep
-their own cell IDs and initial state. Fake-engine implementation is split into existing script, object, inventory,
-progress and physics domains; this does not change its state or timing model.
+Build the production games with the [fake ports](../../Code/tests/fake/) needed for the case.
+A fake supplies observations and native results, including reentry, refusal, partial work,
+stale handles and late callbacks. Drive the action through the production entry point.
+Check the expected outcome on the owner and the other games. Agreement alone can hide a no-op.
 
-```bash
-scripts/xmake-linux.sh build -j8 GameTests
-build/linux/x86_64/debug/GameTests '[items],[equipment]'
-```
-
-Use sequential checkpoints when actions belong to one lifecycle. Catch2 `SECTION`/`WHEN`/`THEN` rebuild the fixture
-for each branch and belong only where fresh initial state is required. Use `Party::Until` / `Agree` and explicit
-expected results after each meaningful action. `Step(game)` is for deliberate message ordering; retain those
-regressions separately. `COOP_NET` still selects the existing delay/jitter/loss transport profiles. Run the network
-stress script only when specifically warranted, never routinely as an audit.
+- [Party](../../Code/tests/fake/Party.h) connects two `Game` instances. `Step()` delivers the
+  guest's outgoing bytes to `host.Bind(ben)`, updates the host, delivers its replies to
+  `guest.Bind(ana)`, updates the guest and calls both `BetweenFrames()` methods. `Settle()`
+  runs five steps. Use `Receive()` and `Send()` separately to exercise crossing packets.
+- [TransportGames](../../Code/tests/fake/TransportGames.h) connects `NetworkGame` and
+  `PlaySession` over real loopback ENet with port-to-account mappings. The
+  [Steam tunnel cases](../../Code/tests/games/steam_transport_flows.cpp) exercise ENet over
+  `FakeSteam`. Neither establishes real Steam relay or lobby behavior.
+- Keep sequential checkpoints in one lifecycle. Catch2 `SECTION`/`WHEN`/`THEN` rebuild the
+  fixture per branch. Use them when fresh state matters.
 
 ### Test time
 
-GameTests run on the test's clock, not the machine's: a busy machine changes nothing a test sees (2026-12-04; before,
-the gate failed now and then under load). Two seams make it so:
+Pass explicit ticks to `Game::UpdateAt` for time-sensitive cases. `Game::Update` reuses the
+current tick. [PairGames](../../Code/tests/fake/PairGames.h) and
+[BodyGames](../../Code/tests/fake/BodyGames.h) drive their own clocks. `TransportGames::Step`
+advances its time by one millisecond and can offset the guest. Its `Until` checks a predicate
+for up to 1,000 steps. Never use `sleep` or `steady_clock::now()` to drive gameplay time.
+Bound waits for real socket I/O separately.
 
-1. `GameClock::Now()` (`Code/common/GameClock.h`): every game-time read in `Code/sync` and `Code/network` (the session
-   tick, `SynchronizedClock`, timeouts, waits). The plugin reads `steady_clock`; GameTests' `main` sets the test's
-   source (`MemoryLine.cpp`, `TestTime::Install`).
-2. `Net::Link` (`Code/network/Link.h`) under `Net::Client` and `Net::Server`: enet in the plugin (`EnetLink.cpp`), an
-   in-memory line in GameTests (`MemoryLink`). It keeps enet's order (reliable in order, unreliable sequenced), and
-   draws a `NetConditions`' delay, jitter and loss from its seed (`Party::Join`).
-
-Each `Party::Frame()` advances the clock a 60 fps frame (`Party::kFrameMs`), then steps every game. So:
-
-- Wait for game state with `Until` (30 s of test time by default), and run time with `party.Run(ms)`,
-  `party.FrameAt(start, ms)` or `party.TimeTo(point)`; never `sleep` or `steady_clock::now()` in a test.
-- Fake timers counted in frames are frames of a real game (`PairBlowFrames = 72` is 1.2 s, a loop of 48 frames 0.8 s).
-- The same seed and steps give the same run: a failure repeats.
-
-Real sockets stay where they are the point: `COOP_NET` (`scripts/net_check.sh`) runs the games on the wall clock over
-enet through `UdpRelay`, `steam_flows.cpp` puts enet on loopback under test time (`EnetLine`: the Steam tunnel carries
-enet's datagrams), and the duo plays Skyrim.
+The 2026-12-04 suite used a shared test clock and an in-memory line to avoid machine-load
+dependencies. The current fixtures no longer consume `COOP_NET`. [`net_check.sh`](../../scripts/net_check.sh)
+still sets it, so a pass cannot establish delay, jitter or loss coverage. Reserve network stress
+work for specific needs and never run it routinely as an audit.
 
 ## Sanitizers and fuzzing
 
@@ -551,8 +1383,8 @@ way on Linux: any report fails the gate (`docs/design/lint.md`). The fuzzer runs
 or goes in `docs/bugs.md`. The tests link no allocator override (rpmalloc is the plugin's only).
 
 ```bash
-COOP_SANITIZE=1 scripts/xmake-linux.sh f && COOP_SANITIZE=1 scripts/xmake-linux.sh build -j8 UnitTests
-build/sanitize/linux/x86_64/debug/UnitTests
+COOP_SANITIZE=1 scripts/xmake-linux.sh f
+COOP_SANITIZE=1 scripts/xmake-linux.sh build -j8 FuzzMessages
 mkdir -p build/sanitize/fuzz/corpus && build/sanitize/linux/x86_64/debug/FuzzMessages build/sanitize/fuzz/corpus \
     -max_total_time=600 -timeout=5 -rss_limit_mb=2048 -artifact_prefix=build/sanitize/fuzz/
 ```

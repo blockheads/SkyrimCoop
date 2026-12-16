@@ -5,10 +5,7 @@
 #include <TESObjectREFR.h>
 
 #include <atomic>
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
 #include <VersionDb.h>
-#include <HookSwitch.h>
 #include <ScopedSet.h>
 #include <Functions/References.h>
 
@@ -36,80 +33,6 @@ uint32_t Mod::GetFormId(uint32_t aBaseId) const noexcept
     return aBaseId;
 }
 
-namespace
-{
-Hooks::TrampolineOf<13723> RealSpawnNewREFR;
-
-std::atomic<void (*)(uint32_t)> s_createdWatcher{nullptr};
-} // namespace
-
-// Explosion::Initialize (43830, vfunc 0xA2): places its BGSExplosion +0xB8 object (a hazard) through 13723.
-namespace
-{
-Hooks::TrampolineOf<43830> RealExplosionInitialize;
-} // namespace
-thread_local bool t_explosionPlaces = false;
-
-namespace
-{
-void ExplosionInitialize(void* apExplosion)
-{
-    const ScopedSet cScope(t_explosionPlaces, true);
-    RealExplosionInitialize(apExplosion);
-}
-
-uint32_t& SpawnNewREFR(ModManager* apThis, uint32_t& aRefHandleOut, TESForm* apBaseForm, NiPoint3* apPosition, NiPoint3* apRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apActor, uintptr_t a9, uintptr_t a10, char aForcePersist, char a12)
-{
-    uint32_t& handle = RealSpawnNewREFR(apThis, aRefHandleOut, apBaseForm, apPosition, apRotation, apParentCell, apWorldSpace, apActor, a9, a10, aForcePersist, a12);
-    const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
-    if (const auto cWatcher = s_createdWatcher.load(std::memory_order_acquire); cWatcher && pSaveLoad && !pSaveLoad->IsSavingOrLoading())
-        if (const TESObjectREFR* pRef = TESObjectREFR::GetByHandle(handle))
-            cWatcher(pRef->formID);
-    return handle;
-}
-} // namespace
-
-uint32_t ModManager::CreateReference(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
-                                     TESWorldSpace* apWorldSpace) noexcept
-{
-    uint32_t handle = 0;
-    NiPoint3 position = acPosition;
-    NiPoint3 rotation = acRotation;
-    uint32_t noRoom = 0;
-    RealSpawnNewREFR(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
-    return handle;
-}
-
-uint32_t ModManager::Place(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
-                           TESWorldSpace* apWorldSpace) noexcept
-{
-    uint32_t handle = 0;
-    NiPoint3 position = acPosition;
-    NiPoint3 rotation = acRotation;
-    uint32_t noRoom = 0;
-    SpawnNewREFR(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
-    return handle;
-}
-
-bool ModManager::ExplosionPlaces() noexcept
-{
-    return t_explosionPlaces;
-}
-
-void ModManager::WatchCreated(void (*apWatcher)(uint32_t aFormId)) noexcept
-{
-    s_createdWatcher.store(apWatcher, std::memory_order_release);
-}
-
-uint32_t ModManager::Spawn(NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apCharacter) noexcept
-{
-    uint32_t refrHandle = 0;
-
-    RealSpawnNewREFR(this, refrHandle, apCharacter->baseForm, &aPosition, &aRotation, apParentCell, apWorldSpace, apCharacter, 0, 0, static_cast<char>(0), static_cast<char>(1));
-
-    return refrHandle;
-}
-
 Mod* ModManager::GetByName(const char* acpName) const noexcept
 {
     auto pEntry = &mods.entry;
@@ -124,14 +47,3 @@ Mod* ModManager::GetByName(const char* acpName) const noexcept
 
     return nullptr;
 }
-
-namespace
-{
-Hooks::Initializer s_tesHooks(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        HOOK_ID(13723, RealSpawnNewREFR, SpawnNewREFR);
-        HOOK_ID(43830, RealExplosionInitialize, ExplosionInitialize);
-    });
-} // namespace

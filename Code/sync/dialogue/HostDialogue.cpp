@@ -1,433 +1,218 @@
-#include <dialogue/HostDialogue.h>
-
-#include <core/HostNetwork.h>
-#include <core/HostChat.h>
-#include <core/HostRouter.h>
-#include <characters/HostCharacters.h>
-#include <core/HostPlayers.h>
-
-#include <Structs/SessionMessages.h>
-#include <Structs/DialogueMessages.h>
-#include <dialogue/PartyOptionText.h>
-
+#include <Messages/ConversationMessages.h>
+#include <Messages/PartyToolsMessages.h>
 #include <algorithm>
+#include <dialogue/HostDialogue.h>
+#include <dialogue/rules/Lines.h>
 
-HostDialogue::HostDialogue(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
-                           const HostCharacters& acCharacters) noexcept
-    : m_network(aNetwork)
-    , m_players(acPlayers)
-    , m_characters(acCharacters)
+namespace Coop
 {
-    aRouter.Relay<DialogueRequest, NotifyDialogue>(HostRouter::Delivery::FromAnyone);
-    aRouter.Relay<SubtitleRequest, NotifySubtitle>(HostRouter::Delivery::FromAnyone);
-    aRouter.On(*this, &HostDialogue::OnStart);
-    aRouter.On(*this, &HostDialogue::OnOpened);
-    aRouter.On(*this, &HostDialogue::OnOptions);
-    aRouter.On(*this, &HostDialogue::OnPick);
-    aRouter.On(*this, &HostDialogue::OnClose);
-    aRouter.On(*this, &HostDialogue::OnJoin);
-    aRouter.On(*this, &HostDialogue::OnStartFailed);
-    aRouter.On(*this, &HostDialogue::OnHighlight);
-    aRouter.On(*this, &HostDialogue::OnSkip);
-}
-
-DialogueOptions MergeDialogueLists(const DialogueOptions& acBase, const std::vector<PartyDialogueList>& acMembers)
+void HostDialogue::Present(GameLoop, PlayerId aPlayer, bool aAlive)
 {
-    DialogueOptions merged;
-    const auto cAdd = [&](const DialogueOption& acOption) {
-        if (SameOptionIn(acOption, merged))
-            return;
-        DialogueOption option = acOption;
-        option.Players.clear();
-        for (const auto& cMember : acMembers)
-            if (SameOptionIn(acOption, *cMember.pOptions))
-                option.Players.push_back(cMember.PlayerId);
-        if (option.Players.empty())
-            return; // nobody in it has this one
-        if (option.Players.size() == acMembers.size())
-            option.Players.clear(); // everyone's
-        merged.push_back(std::move(option));
-    };
-    // Each of the host's topics in its order, with every line of it the players have (Lucan's claw: one each).
-    for (const auto& cOption : acBase)
-    {
-        cAdd(cOption);
-        for (const auto& cMember : acMembers)
-            for (const auto& cOwn : *cMember.pOptions)
-                if (cOwn.Topic == cOption.Topic)
-                    cAdd(cOwn);
-    }
-    for (const auto& cMember : acMembers)
-        for (const auto& cOption : *cMember.pOptions)
-            cAdd(cOption);
-    return merged;
-}
-
-const DialogueOption* SameOptionIn(const DialogueOption& acOption, const DialogueOptions& acList)
-{
-    const auto cSame = std::ranges::find_if(acList, [&](const DialogueOption& acListed) {
-        return acListed.Topic == acOption.Topic && (acListed.Info == acOption.Info || acListed.Text == acOption.Text);
-    });
-    return cSame != acList.end() ? &*cSame : nullptr;
-}
-
-const DialogueOption* DialogueLineFor(const GameId& acTopic, const GameId& acInfo, const DialogueOptions& acOwn)
-{
-    const auto cLine = std::ranges::find_if(acOwn, [&](const DialogueOption& acOption) {
-        return acOption.Topic == acTopic && acOption.Info == acInfo;
-    });
-    return cLine != acOwn.end() ? &*cLine : nullptr;
-}
-
-void HostDialogue::OnStart(const DialogueStartRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    const ConnectionId_t cHost = m_players.Host();
-    // Only the host's NPCs talk: a player's character (the host's own too) is nobody to start a conversation with.
-    if (!cHost || m_characters.OwnerOf(acRequest.NpcId) != cHost || m_characters.IsPlayerCharacter(acRequest.NpcId))
-    {
-        spdlog::debug("HostDialogue: {:x} asked to talk to {:x}, not the host's", aSender, acRequest.NpcId);
-        Refuse(aSender, acRequest.NpcId, nullptr);
+    if (m_current.turn.conversation == ActionId{})
         return;
-    }
-    // Talking to the NPC of the conversation under way joins it: the asker is told, at its step.
-    if (m_conversation)
+    if (aAlive && m_current.forced && !m_current.goodbye && !Participating(m_current, aPlayer))
     {
-        if (m_conversation->NpcId != acRequest.NpcId)
+        m_current.participants.push_back(aPlayer);
+        return Publish();
+    }
+    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current, false, false, m_out.NewAction()}));
+}
+
+void HostDialogue::Publish()
+{
+    if (m_sent == m_current)
+        return;
+    m_sent = m_current;
+    m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, false, m_out.NewAction()}), m_host);
+}
+
+void HostDialogue::Restore(PlayerId aPlayer)
+{
+    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current, true, false, m_out.NewAction()}));
+}
+
+void HostDialogue::Refuse(PlayerId aPlayer, std::string aReason)
+{
+    m_out.SendTo(aPlayer, MessageFrom<NotifyChatLine>({{}, std::move(aReason)}));
+}
+
+void HostDialogue::Finish(DialoguePort& aPort)
+{
+    aPort.End();
+    m_current = {};
+    m_rows.clear();
+    m_skipped.reset();
+    m_canSkip = false;
+    m_build = 0;
+}
+
+void HostDialogue::Begin(DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest)
+{
+    if (m_current.turn.conversation != ActionId{})
+        Finish(aPort);
+    const auto& [sender, vote] = aRequest;
+    m_current.turn = {m_out.NewAction(), 1};
+    m_current.speaker = vote.speaker;
+    m_current.forced = vote.action == DialogueAction::Force;
+    if (m_current.forced)
+    {
+        for (auto& member : aParty)
         {
-            Refuse(aSender, acRequest.NpcId, "Someone else is in a conversation already.");
-            return;
+            member.distance = aPort.Distance(vote.speaker, member.body);
+            m_current.participants.push_back(member.player);
         }
-        if (!m_conversation->Has(aSender))
-            m_conversation->Players.push_back(aSender);
-        spdlog::debug("HostDialogue: {:x} asks for {:x}, already in conversation {}: it joins", aSender, acRequest.NpcId, m_conversation->Id);
-        SendOpen(aSender);
-        Merge();
-        return;
+        m_current.target = AnswerTo(aParty, m_current, m_host);
     }
-
-    // The host's game starts it; its conversation opening opens it for everyone, the asker in it (OnOpened).
-    // One start at a time: another ask for the same NPC joins it, one for another NPC is refused.
-    if (m_asked)
+    else
     {
-        const uint32_t cStarting = m_asked->NpcId;
-        if (cStarting != acRequest.NpcId)
-            Refuse(aSender, acRequest.NpcId, "Someone else is in a conversation already.");
-        else if (std::ranges::find(m_asked->Players, aSender) == m_asked->Players.end())
-            m_asked->Players.push_back(aSender);
-        spdlog::debug("HostDialogue: {:x} asks to talk to {:x} while {:x} is being started", aSender, acRequest.NpcId, cStarting);
-        return;
+        m_current.target = sender;
+        m_current.participants.push_back(sender);
     }
-    spdlog::debug("HostDialogue: {:x} asks to talk to {:x}", aSender, acRequest.NpcId);
-    m_abandoned.reset();
-    m_asked = Asked{{aSender}, acRequest.NpcId};
-    NotifyDialogueStart start;
-    start.NpcId = acRequest.NpcId;
-    start.PlayerId = m_players.PlayerIdOf(aSender);
-    m_network.Send(cHost, start);
-}
-
-void HostDialogue::OnOpened(const DialogueOpenedRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    if (aSender != m_players.Host())
+    m_current.greeting = m_current.forced ? vote.greeting : 0;
+    const auto cause = CauseOf(m_current, aParty, {.info = m_current.greeting});
+    if (aPort.Start(cause, m_current.forced))
     {
-        spdlog::warn("HostDialogue: {:x} is not the host and sent a dialogue opening", aSender);
-        return;
+        aPort.Face(cause);
+        Refresh(aPort, aParty);
     }
-    // The host's player turned to another NPC: the engine ended the first conversation.
-    if (m_conversation)
-        End(aSender);
+    else
+        Finish(aPort);
+    if (m_current.turn.conversation == ActionId{})
+        Refuse(sender, "They have nothing to say.");
+}
 
-    m_conversation = Conversation{};
-    m_conversation->Id = ++m_lastId;
-    m_conversation->NpcId = acRequest.NpcId;
-    m_conversation->Greeting = acRequest.Greeting;
-    if (!acRequest.Everyone && std::exchange(m_abandoned, std::nullopt) == acRequest.NpcId)
+void HostDialogue::Refresh(DialoguePort& aPort, std::span<Talker> aParty)
+{
+    const auto reading = aPort.Read(m_current.speaker);
+    if (!reading.active)
+        return Finish(aPort);
+    std::erase_if(m_current.participants, [&](PlayerId aPlayer) {
+        return std::ranges::find(aParty, aPlayer, &Talker::player) == aParty.end();
+    });
+    if (m_current.participants.empty())
+        return Finish(aPort);
+    if (!Participating(m_current, m_current.target))
     {
-        spdlog::debug("HostDialogue: conversation {} with {:x} opens with its askers gone: it ends", m_conversation->Id, acRequest.NpcId);
-        End();
-        return;
+        for (auto& member : aParty)
+            member.distance = aPort.Distance(m_current.speaker, member.body);
+        m_current.target = AnswerTo(aParty, m_current, m_host);
+        aPort.Face(CauseOf(m_current, aParty));
     }
-    // Asking for it is joining it, and an NPC greeting the party puts every other player in it: each game leaves it
-    // if its menu does not open.
-    if (acRequest.Everyone)
+    if (!m_current.greeting)
+        m_current.greeting = reading.greeting;
+    m_current.goodbye = reading.goodbye;
+    m_current.turn.response = reading.response;
+    m_canSkip = reading.canSkip && m_skipped != reading.response;
+    auto rows = OfferLines(reading) ? MergeLines(aParty, reading.lines) : std::vector<JudgedRow>{};
+    if (m_build == reading.build && m_rows == rows && m_current.choices == reading.choices)
+        return;
+    m_build = reading.build;
+    ++m_current.turn.list;
+    m_current.choices = reading.choices;
+    m_current.highlight = KeepHighlight(m_current, rows);
+    m_rows = std::move(rows);
+    m_current.rows.clear();
+    for (const auto& row : m_rows)
+        m_current.rows.push_back(row.display);
+    if (!m_rows.empty())
+        m_current.picked.clear();
+}
+
+void HostDialogue::Observe(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const ActorFacts& aSpeaker)
+{
+    if (m_current.turn.conversation == ActionId{})
+        return;
+    if (aSpeaker.body != m_current.speaker || !aSpeaker.alive)
+        Finish(aPort);
+    else
+        Refresh(aPort, aParty);
+    Publish();
+}
+
+void HostDialogue::Reply(DialoguePort& aPort, std::span<Talker> aParty, PlayerId aPlayer, const DialogueLine& aLine)
+{
+    const auto previous = m_current.target;
+    m_current.target = aPlayer;
+    auto cause = CauseOf(m_current, aParty, aLine);
+    ++cause.step;
+    if (!aPort.Say(cause))
     {
-        for (const ConnectionId_t cPlayer : m_players.Connections())
-            if (cPlayer != aSender)
-                m_conversation->Players.push_back(cPlayer);
+        m_current.target = previous;
+        Restore(aPlayer);
+        return;
     }
-    else if (m_asked && m_asked->NpcId == acRequest.NpcId)
-        m_conversation->Players = m_asked->Players;
-    m_conversation->Facing = m_asked && m_asked->NpcId == acRequest.NpcId ? m_asked->Players.front() : aSender;
-    spdlog::debug("HostDialogue: conversation {} with {:x} opens, {} player(s) in it", m_conversation->Id, acRequest.NpcId,
-                  m_conversation->Players.size());
-    m_asked.reset();
-
-    m_conversation->Everyone = acRequest.Everyone;
-    for (const ConnectionId_t cPlayer : m_players.Connections())
-        SendOpen(cPlayer);
+    aPort.Face(cause);
+    m_current.turn.step = cause.step;
+    ++m_current.turn.list;
+    m_rows.clear();
+    m_current.rows.clear();
+    m_current.highlight = 0;
+    m_current.picked = aLine.text;
+    m_out.Broadcast(MessageFrom<NotifyChatLine>({aPlayer, PickedChat(aLine.text)}));
+    Refresh(aPort, aParty);
 }
 
-void HostDialogue::SendOpen(ConnectionId_t aPlayer) const noexcept
+VoteResult HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest,
+                             const ActorFacts& aSpeaker)
 {
-    if (!m_conversation)
-        return;
-    NotifyDialogueOpen open;
-    open.Conversation = m_conversation->Id;
-    open.NpcId = m_conversation->NpcId;
-    open.Everyone = m_conversation->Everyone;
-    open.InIt = m_conversation->Has(aPlayer);
-    open.Greeting = m_conversation->Greeting;
-    open.Step = m_conversation->Step;
-    open.Picked = m_conversation->Picked;
-    m_network.Send(aPlayer, open);
-}
-
-void HostDialogue::OnOptions(const DialogueOptionsRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
-    if (!pConversation || aSender != m_players.Host())
-        return;
-    pConversation->Options = acRequest.Options;
-    pConversation->Picked.clear();
-    pConversation->PlayerOptions.clear();
-    for (const auto& cPlayer : acRequest.Players)
-        pConversation->PlayerOptions[cPlayer.PlayerId] = cPlayer.Options;
-    pConversation->Choices = acRequest.Choices;
-    Merge();
-}
-
-void HostDialogue::OnPick(const DialoguePickRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
-    // A pick that is not said (another player picked first, the list not shown yet, not its own option) gets the
-    // picker's menu the current list again; one of another player's options also gets its chat the reason (its game
-    // told it already: this is the backstop).
-    const DialogueOption* pListed = pConversation && pConversation->Options
-                                        ? DialogueLineFor(acRequest.Topic, acRequest.Info, pConversation->Merged) : nullptr;
-    const bool cListed = pListed != nullptr;
-    const DialogueOptions* pOwn = pConversation ? OptionsFor(aSender) : nullptr;
-    // The picker's own line of that option: the listed one, or its own of the same text (a topic's random lines).
-    const DialogueOption* pLine = cListed && pOwn && pConversation->Has(aSender) ? SameOptionIn(*pListed, *pOwn) : nullptr;
-    if (!pLine)
+    const auto& [sender, vote] = aRequest;
+    const bool valid = aSpeaker.alive && !aSpeaker.player && aSpeaker.body == vote.speaker && aSpeaker.owner == m_host;
+    // A native rebuild can precede the click by less than one network frame.
+    if (vote.action == DialogueAction::Pick && m_current.turn.conversation != ActionId{})
+        Refresh(aPort, aParty);
+    const auto decision = DecideVote(m_current, m_rows, aRequest, aParty, m_host, valid, m_canSkip);
+    switch (decision.result)
     {
-        spdlog::info("HostDialogue: {:x}'s pick of {:X} at step {} is not said ({})", aSender, acRequest.Topic.BaseId,
-                     acRequest.Step, !pConversation ? "another step or conversation" : !pConversation->Options ? "no list yet"
-                     : !pConversation->Has(aSender) ? "not in it" : !cListed ? "not in the party's list" : "not its own option");
-        if (const Conversation* pOpen = Current(acRequest.Conversation); pOpen && pOpen->Has(aSender))
-            SendList(aSender);
-        if (cListed && pConversation->Has(aSender))
-        {
-            NotifyChatMessageBroadcast line;
-            line.MessageType = kSystemMessage;
-            line.ChatMessage = ChatText(CannotSayText(m_players.PlayerNameOf(aSender)));
-            m_network.Send(aSender, line);
-        }
-        return;
+    case VoteResult::Ignore:
+        break;
+    case VoteResult::Busy:
+        Refuse(sender, "You can't start another conversation right now.");
+        break;
+    case VoteResult::Private:
+        Refuse(sender, "Only the named player can say that.");
+        Restore(sender);
+        break;
+    case VoteResult::Restore:
+        Restore(sender);
+        break;
+    case VoteResult::Force:
+        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}), m_host);
+        [[fallthrough]];
+    case VoteResult::Start:
+        Begin(aPort, aParty, aRequest);
+        break;
+    case VoteResult::Join:
+        m_current.participants.push_back(sender);
+        break;
+    case VoteResult::Leave:
+        std::erase(m_current.participants, sender);
+        Refresh(aPort, aParty);
+        break;
+    case VoteResult::Highlight:
+        ++m_current.highlightChange;
+        m_current.highlight = vote.row;
+        break;
+    case VoteResult::Pick:
+        if (decision.line)
+            Reply(aPort, aParty, sender, *decision.line);
+        break;
+    case VoteResult::Skip:
+        m_skipped = m_current.turn.response;
+        m_out.Broadcast(MessageFrom<NotifyNpcSpeech>({m_current.speaker, SpeechPart::Stop}), m_host);
+        aPort.Skip();
+        Refresh(aPort, aParty);
+        break;
     }
-    // Copied: the step's lists go below.
-    const GameId cInfo = pLine->Info;
-    const std::string cText = pLine->Text;
-
-    NotifyDialoguePicked picked;
-    picked.Conversation = pConversation->Id;
-    picked.Step = pConversation->Step + 1;
-    picked.Topic = acRequest.Topic;
-    picked.Info = cInfo;
-    picked.PlayerId = m_players.PlayerIdOf(aSender);
-    picked.Text = acRequest.Text;
-
-    // The next step's list is the host's game's once the NPC has answered.
-    pConversation->Step = picked.Step;
-    pConversation->Picked = picked.Text;
-    pConversation->Facing = aSender;
-    pConversation->Options.reset();
-    pConversation->PlayerOptions.clear();
-    pConversation->Merged.clear();
-
-    // Every game, the host's too: the host's game says the line.
-    m_players.SendToAll(picked);
-
-    // Who said what, in everyone's chat ("Lydia: I found Lucan's claw.").
-    NotifyChatMessageBroadcast line;
-    line.MessageType = kPlayerChat;
-    line.PlayerName = ChatText(m_players.PlayerNameOf(aSender));
-    line.ChatMessage = ChatText(cText);
-    m_players.SendToAll(line);
+    Publish();
+    return decision.result;
 }
 
-void HostDialogue::OnClose(const DialogueCloseRequest& acRequest, ConnectionId_t aSender) noexcept
+void HostDialogue::Speech(GameLoop, NpcSpeech aSpeech, const ActorFacts& aSpeaker)
 {
-    if (!m_conversation)
+    if (aSpeaker.body != aSpeech.speaker || aSpeaker.player || aSpeaker.owner != m_host || !ValidSpeech(aSpeech))
         return;
-    // The host's game is always in the current conversation: its end is the conversation's, sent before it learnt
-    // the id too.
-    if (aSender == m_players.Host() && acRequest.Ended)
-        End(aSender);
-    else if (Current(acRequest.Conversation))
-        Leave(aSender);
+    if (aSpeech.part == SpeechPart::Subtitle && aSpeech.speaker == m_current.speaker)
+        aSpeech.force = true;
+    m_out.Broadcast(MessageFrom<NotifyNpcSpeech>(aSpeech), m_host);
 }
-
-void HostDialogue::OnJoin(const DialogueJoinRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    if (Conversation* pConversation = Current(acRequest.Conversation); pConversation && !pConversation->Has(aSender))
-    {
-        pConversation->Players.push_back(aSender);
-        spdlog::debug("HostDialogue: {:x} joins conversation {} ({} in it)", aSender, pConversation->Id, pConversation->Players.size());
-        Merge();
-    }
-}
-
-void HostDialogue::OnHighlight(const DialogueHighlightRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    const Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
-    if (!pConversation || !pConversation->Has(aSender))
-        return;
-    NotifyDialogueHighlight moved;
-    static_cast<Payloads::DialogueHighlight&>(moved) = acRequest;
-    moved.PlayerId = m_players.PlayerIdOf(aSender);
-    // To every menu, the mover's too: the order moves reach the host is the one every menu ends on.
-    for (const ConnectionId_t cPlayer : pConversation->Players)
-        m_network.Send(cPlayer, moved);
-}
-
-void HostDialogue::OnSkip(const DialogueSkipRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    const Conversation* pConversation = Current(acRequest.Conversation, acRequest.Step);
-    if (!pConversation || !pConversation->Has(aSender))
-        return;
-    NotifyDialogueSkip skip;
-    static_cast<Payloads::DialogueSkip&>(skip) = acRequest;
-    // A host that pressed has moved on already; every copy of the NPC goes quiet with it, heard from anywhere.
-    m_players.SendToOthers(skip, aSender == m_players.Host() ? aSender : 0);
-}
-
-void HostDialogue::OnStartFailed(const DialogueStartFailedRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    if (aSender != m_players.Host() || !m_asked || m_asked->NpcId != acRequest.NpcId)
-        return;
-    spdlog::debug("HostDialogue: the host's game did not start {:x}: {} ask(s) refused", acRequest.NpcId, m_asked->Players.size());
-    for (const ConnectionId_t cPlayer : m_asked->Players)
-        Refuse(cPlayer, acRequest.NpcId, acRequest.NothingToSay ? "They have nothing to say." : "The host can't talk to them right now.");
-    m_asked.reset();
-}
-
-void HostDialogue::Refuse(ConnectionId_t aPlayer, uint32_t aNpcId, const char* acpWhy) noexcept
-{
-    NotifyDialogueRefused refused;
-    refused.NpcId = aNpcId;
-    m_network.Send(aPlayer, refused);
-    if (!acpWhy)
-        return;
-    NotifyChatMessageBroadcast line;
-    line.MessageType = kSystemMessage;
-    line.ChatMessage = acpWhy;
-    m_network.Send(aPlayer, line);
-}
-
-const DialogueOptions* HostDialogue::OptionsFor(ConnectionId_t aPlayer) const noexcept
-{
-    if (!m_conversation || !m_conversation->Options)
-        return nullptr;
-    const auto it = m_conversation->PlayerOptions.find(m_players.PlayerIdOf(aPlayer));
-    return it != m_conversation->PlayerOptions.end() ? &it->second : &*m_conversation->Options;
-}
-
-std::vector<PartyDialogueList> HostDialogue::Members() const noexcept
-{
-    if (!m_conversation)
-        return {};
-    std::vector<PartyDialogueList> members;
-    for (const ConnectionId_t cPlayer : m_conversation->Players)
-        if (const DialogueOptions* pOptions = OptionsFor(cPlayer))
-            members.push_back({m_players.PlayerIdOf(cPlayer), pOptions});
-    return members;
-}
-
-void HostDialogue::Merge() noexcept
-{
-    if (!m_conversation || !m_conversation->Options)
-        return;
-    m_conversation->Merged = MergeDialogueLists(*m_conversation->Options, Members());
-    for (const ConnectionId_t cPlayer : m_conversation->Players)
-        SendList(cPlayer);
-}
-
-void HostDialogue::SendList(ConnectionId_t aPlayer) noexcept
-{
-    if (!m_conversation || !m_conversation->Options)
-        return;
-    NotifyDialogueList list;
-    list.Conversation = m_conversation->Id;
-    list.Step = m_conversation->Step;
-    list.Choices = m_conversation->Choices;
-    list.Options = m_conversation->Merged;
-    m_network.Send(aPlayer, list);
-}
-
-void HostDialogue::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
-{
-    if (m_asked && std::erase(m_asked->Players, aPlayer) && m_asked->Players.empty())
-    {
-        m_abandoned = m_asked->NpcId;
-        m_asked.reset();
-    }
-    if (m_conversation)
-        Leave(aPlayer);
-}
-
-void HostDialogue::SendCurrent(ConnectionId_t aJoiner) const noexcept
-{
-    if (m_conversation)
-        SendOpen(aJoiner);
-}
-
-void HostDialogue::Leave(ConnectionId_t aPlayer) noexcept
-{
-    if (!m_conversation)
-        return;
-    // The host's game is in it without being listed: its player leaving ends nothing.
-    const bool cListed = std::erase(m_conversation->Players, aPlayer) != 0;
-    spdlog::debug("HostDialogue: {:x} leaves conversation {} ({}, {} left in it)", aPlayer, m_conversation->Id, cListed ? "listed" : "not listed",
-                  m_conversation->Players.size());
-    if (cListed && m_conversation->Players.empty())
-    {
-        End();
-        return;
-    }
-    if (m_conversation->Facing == aPlayer && !m_conversation->Players.empty())
-        Face(m_conversation->Players.front());
-    if (cListed)
-        Merge(); // its options leave the party's list
-}
-
-void HostDialogue::Face(ConnectionId_t aPlayer) noexcept
-{
-    if (!m_conversation)
-        return;
-    m_conversation->Facing = aPlayer;
-    NotifyDialogueFace face;
-    face.Conversation = m_conversation->Id;
-    face.PlayerId = m_players.PlayerIdOf(aPlayer);
-    m_network.Send(m_players.Host(), face);
-}
-
-HostDialogue::Conversation* HostDialogue::Current(uint32_t aId) noexcept
-{
-    return m_conversation && m_conversation->Id == aId ? &*m_conversation : nullptr;
-}
-
-HostDialogue::Conversation* HostDialogue::Current(uint32_t aId, uint32_t aStep) noexcept
-{
-    Conversation* pConversation = Current(aId);
-    return pConversation && pConversation->Step == aStep ? pConversation : nullptr;
-}
-
-void HostDialogue::End(ConnectionId_t aExcept) noexcept
-{
-    if (!m_conversation)
-        return;
-    NotifyDialogueClosed closed;
-    closed.Conversation = m_conversation->Id;
-    m_conversation.reset();
-    m_players.SendToOthers(closed, aExcept);
-}
+} // namespace Coop

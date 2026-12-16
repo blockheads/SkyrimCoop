@@ -4,6 +4,10 @@
 #include <cstdint>
 
 struct _CONTEXT;
+namespace HookDiagnostics
+{
+struct Heap;
+}
 
 /**
  * @brief Who allocated and who freed the engine's memory, for crashes on freed memory (an object
@@ -33,27 +37,11 @@ struct _CONTEXT;
  */
 namespace HeapHistory
 {
-// Whether any of it is on; sets it up on first call. The allocator hooks call the rest only then.
-bool Start() noexcept;
-void OnAllocate(const void* apBlock, size_t aSize) noexcept;
-void OnFree(const void* apBlock) noexcept;
-// With the history or the quarantine on: true for a block freed already and not allocated since (logged with its
-// story and counted); the caller must not free it again.
-bool DoubleFree(const void* apBlock) noexcept;
+// Empty when no diagnostic was requested. Normal play installs no allocator hooks.
+[[nodiscard]] HookDiagnostics::Heap Connect() noexcept;
 uint64_t DoubleFrees() noexcept;
 // Whether double frees are being counted.
 bool Recording() noexcept;
-// With the quarantine on: takes the block (true; the caller must not free it) unless its size is
-// unknown (allocated before our hooks).
-bool Quarantine(void* apBlock, bool aAligned) noexcept;
-// A block the quarantine let go of, for the caller to free now.
-bool TakeEvicted(void*& apBlock, bool& aAligned) noexcept;
-// With the guard on: a page of its own for a block of a guarded size (else null: the engine's).
-void* GuardAllocate(size_t aSize) noexcept;
-// A guarded block's size (0: not a live guarded block).
-size_t GuardedSize(const void* apBlock) noexcept;
-// Frees a guarded block (true), leaving its page inaccessible; false: not one.
-bool GuardFree(void* apBlock) noexcept;
 // Into the log: the story of every block the crash's registers and stack point into, and whether
 // the faulting access (aFaultAddress) hit a freed guarded block.
 void Dump(const _CONTEXT& acContext, uintptr_t aFaultAddress) noexcept;

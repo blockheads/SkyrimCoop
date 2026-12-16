@@ -1,0 +1,116 @@
+# Requirements
+
+The “Checked by” notes include original duo names. The [migration ledger](../../scripts/duo_scenarios.tsv)
+tracks their current scenarios and the [review](../audit/duo-scenario-review-2026-12-15.md)
+explains the decisions. See the [duo guide](../design/duo-tests.md) for validation commands.
+
+These files describe what players should experience. We extracted them from tests and
+engine notes starting on 2026-12-10. The numbered rules define the behavior of the rewrite.
+
+**Reading the evidence.** References to “today”, “new”, missing checks and opposite
+assertions describe the original build at `dc4d621a2`. For current coverage run
+`python3 scripts/rewrite_coverage.py --requirements`. The [migration ledger](../../scripts/rewrite_coverage.tsv)
+maps each earlier game case to its replacement or explains why it needs the engine.
+The [testing guide](../design/testing.md#session-checks-at-final-integration) separates
+what has run in Skyrim from what still needs a live check.
+
+## The base
+
+Skyrim's own behaviour in a single-player game is the requirement unless a file says otherwise. A file lists only
+what playing together adds or has to choose.
+
+A requirement is true of any design. Three tests before writing one:
+
+- It names nothing we invented (a pair, a lock, a copy's stream, a message). Skyrim's own words are fine.
+- It would still be needed if the feature were built another way.
+- It is in the right file: said once, in the most general file it is true of.
+
+The project's standing constraints (the host's game is the only authority, no server, both runtimes) are in
+`CLAUDE.md` and are not repeated here.
+
+## The three layers
+
+A requirement goes in the first layer it fits.
+
+1. **General rules** (`general/`): true of every feature, written once.
+2. **The party** (`party/`): who owns what when several players are the one Dragonborn.
+3. **Features** (`features/`): only what that feature adds beyond the first two.
+
+### General rules
+
+- [same-on-every-game.md](general/same-on-every-game.md): what there is, and how it is, is the same on every game.
+- [arriving-later.md](general/arriving-later.md): whoever arrives later finds everything as it is now.
+- [once.md](general/once.md): what happens, happens once.
+- [own-game-first.md](general/own-game-first.md): a player's own actions answer at once; in doubt the player is
+  trusted.
+- [close-enough.md](general/close-enough.md): alike to the eye, smoothly, a poor connection only makes it later.
+
+### The party
+
+- [the-partys.md](party/the-partys.md): what is shared (the story, quest items, the bounty, a fight, cutscenes).
+- [each-players-own.md](party/each-players-own.md): what is one player's (character, loot, spending, experience).
+- [between-players.md](party/between-players.md): what one player's character is to another player.
+- [who-the-player-is.md](party/who-the-player-is.md): what "the player" means to quests and scripts.
+- [which-player.md](party/which-player.md): the one ladder that picks a player where one of several has to be.
+- [party-payment.md](party/party-payment.md): a price the whole party pays together. **New**
+
+### Features
+
+Status: `done`, `todo`.
+
+- [session.md](features/session.md): hosting, joining, leaving, saves and loads. `done`
+- [actors.md](features/actors.md): who exists, how they look and what they are made of. `done`
+- [animation.md](features/animation.md): what an actor's body plays. `done`
+- [movement.md](features/movement.md): where an actor is and how it gets there. `done`
+- [physics.md](features/physics.md): loose objects, ragdolls, bodies. `done`
+- [combat.md](features/combat.md): hits and who an NPC goes for. `done`
+- [stealth.md](features/stealth.md): sneaking and being detected. `done`
+- [crime.md](features/crime.md): witnesses, guards, fines and jail. `done`
+- [death.md](features/death.md): an actor dying; a player's real death. `done`
+- [spectating.md](features/spectating.md): what a dead player does. `done`
+- [respawn.md](features/respawn.md): coming back, and the party's wipe. `done`
+- [kill-moves.md](features/kill-moves.md): finishing animations. `done`
+- [magic.md](features/magic.md): spells, shouts, summons. `done`
+- [items.md](features/items.md): containers, loose items, what an item is. `done`
+- [world.md](features/world.md): quests, scripts, the world's objects. `done`
+- [dialogue.md](features/dialogue.md): talking to NPCs. `done`
+- [head-tracking.md](features/head-tracking.md): where an actor looks. `done`
+- [travel.md](features/travel.md): load doors, fast travel, the party kept together, where an arriver is put. `done`
+- [time.md](features/time.md): the clock, the weather, waiting and sleeping, menus, time slowed. `done`
+- [mounts.md](features/mounts.md): riding, a second rider. `done`
+- [followers.md](features/followers.md): the party's follower. `done`
+- [tools.md](features/tools.md): chat, the party's list, map markers, the difficulty; dev tools best effort. `done`
+
+## A file
+
+No file says how the mod is built today: no decisions, no messages, no faults of the current design. A file has to
+read the same after a rewrite.
+
+A general or party file has **Requirements** (R), what checks them, its **Engine facts** (E) and its **Open
+questions**, as parts 2 to 5 below.
+
+A file or requirement marked **new** describes a change from the original build.
+
+A feature file has up to five parts:
+
+1. **From the general rules.** The list of what the general rules and the party already say that applies to this
+   feature, each with a pointer to the rule. Said there, not again here.
+2. **Requirements (R).** Only what this feature adds beyond the general rules and the party. A requirement that
+   only repeats or points at another file's is a line of part 1 instead; a feature may have none of its own.
+3. **Checked by.** The fast tests' tags and the duo scenarios, by name only, for the list and for each R. A duo
+   scenario alone is a baseline, not proof; what nothing checks is said. Where an existing test asserts the
+   opposite of an R, the R wins: the paragraph names the test as holding today's opposite, and the rewrite keeps the
+   test's situation and replaces its assertion.
+4. **Engine facts (E).** What Skyrim does that no design can change, each with its function id and how it is
+   known: **read** (the code in IDA, with the date) or **measured** (seen on the duo). A sentence with "cannot" or
+   "has to" in it is a conclusion of ours and does not belong, unless the code read says so.
+5. **Open questions.** What the sources do not settle and a person has to decide, each asked once, in the file
+   whose requirement the answer changes. Answered ones are written into the requirements and removed.
+
+## How a file is extracted
+
+- The test names and the scenarios' `DOC` lines are the raw statements. Most describe mechanism: about four in five
+  fold into a requirement or are dropped.
+- A statement that names a message, a component or a service is never a requirement.
+- Before writing a requirement, check the general rules and the party: most "the same on every game", "once" and
+  "whose is it" statements are already there, and the feature only adds a line to its list.

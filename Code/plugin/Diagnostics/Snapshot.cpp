@@ -1,651 +1,393 @@
-#include "Diagnostics/Snapshot.h"
-#include <ProcAddress.h>
-#include "Diagnostics/EngineReads.h"
-#include "Diagnostics/HeadTrackRead.h"
-
-#include <death/DeathService.h>
-#include <core/HostNetwork.h>
-
-#include <core/World.h>
-#include <movement/InterpolationSystem.h>
-#include <join/JoinService.h>
-#include <animation/LocalAnimationComponent.h>
-#include <animation/RemoteAnimationComponent.h>
-#include <core/FormIdComponent.h>
-#include <movement/InterpolationComponent.h>
-#include <core/LocalComponent.h>
-#include <core/RemoteComponent.h>
-#include <characters/FaceGenComponent.h>
-#include <characters/WaitingFor3D.h>
-#include <actorstate/ActorValuesComponent.h>
-#include <core/PlayerComponent.h>
-#include <ports/IActorBridge.h>
-#include <ports/IFormBridge.h>
-#include <ports/IPlayerBridge.h>
-#include <ports/IWorldBridge.h>
-#include <core/SessionService.h>
-#include <core/TransportService.h>
-#include <game/HostService.h>
-#include <join/SteamService.h>
-#include <Ui/UiService.h>
-#include <Ui/UiInput.h>
-#include <BSCore/LockOrder.h>
-#include <BuildVersion.h>
-#include <core/FormIds.h>
-#include <Breadcrumbs.h>
-#include "core/MessageTrail.h"
-#include "Diagnostics/Perf.h"
-
-#include <psapi.h>
+#include <AI/AIProcess.h>
+#include <AnimationObjects.h>
+#include <Camera/PlayerCamera.h>
+#include <Components/TESContainer.h>
+#include <Diagnostics/ActorIndex.h>
+#include <Diagnostics/EngineReads.h>
+#include <Diagnostics/HeadTrackRead.h>
+#include <Diagnostics/Snapshot.h>
+#include <Effects/ActiveEffect.h>
+#include <ExtraData/ExtraContainerChanges.h>
+#include <ExtraData/ExtraDataList.h>
+#include <Forms/EffectSetting.h>
+#include <Forms/TESNPC.h>
+#include <Forms/TESObjectCELL.h>
+#include <Forms/TESPackage.h>
+#include <Forms/TESRace.h>
+#include <Forms/TESWorldSpace.h>
+#include <Functions/AI.h>
+#include <Functions/Actor.h>
+#include <Functions/References.h>
+#include <Magic/ActorMagicCaster.h>
+#include <Magic/EffectItem.h>
+#include <Misc/MiddleProcess.h>
+#include <Misc/SubtitleManager.h>
+#include <NetImmerse/NiNode.h>
+#include <PlayerCharacter.h>
+#include <RTTI.h>
+#include <TES.h>
+#include <adapters/Actors/Reference.h>
+#include <format>
+#include <scripts/BodyTypes.h>
+#include <set>
 
 namespace Diagnostics
 {
-// The client's frame timing: frames, stalls, the longest frame and update.
-nlohmann::json FrameStatus()
-{
-    if (!entt::locator<World>::has_value())
-        return {};
-    const auto& cStats = World::Get().GetFrameStats();
-    return {{"frames", cStats.Frames}, {"stalls", cStats.Stalls}, {"longest_frame_ms", cStats.LongestFrameMs},
-            {"longest_update_ms", cStats.LongestUpdateMs}};
-}
-
-nlohmann::json LockOrderStatus()
-{
-    const auto cStats = LockOrder::GetStats();
-    return {{"enabled", cStats.Enabled}, {"edges", cStats.Edges}, {"reports", LockOrder::GetReports()},
-            {"overlaps", LockOrder::GetOverlaps()}, {"report_count", cStats.Reports}, {"too_deep", cStats.TooDeep},
-            {"table_full", cStats.TableFull}, {"table_resets", cStats.TableResets}, {"stretches_overlapped", cStats.StretchesOverlapped},
-            {"unmeasured_hooks", cStats.Unmeasured}};
-}
-
-// Game form IDs of the items an actor has equipped (worn armor, weapons, spells).
-nlohmann::json EquippedItems(uint32_t aFormId)
-{
-    auto& world = World::Get();
-    auto items = nlohmann::json::array();
-    for (const auto& entry : world.GetFormBridge().GetActorEquipment(aFormId).Entries)
-        if (entry.IsWorn())
-            items.push_back(ToGame(entry.BaseId));
-    return items;
-}
-
 namespace
 {
-// Why stamina does or doesn't regenerate (EngineReads::StaminaRegen).
-nlohmann::json StaminaRegen(uint32_t aFormId)
+using Json = nlohmann::json;
+
+uint32_t Id(const TESForm* apForm)
 {
-    const auto cRegen = EngineReads::GetStaminaRegen(aFormId);
-    if (!cRegen)
+    return apForm ? apForm->formID : 0;
+}
+
+Json SharedName(const ActorIndex& aIndex, uint32_t aForm)
+{
+    if (!aForm)
         return nullptr;
-    return {{"delay", cRegen->Delay}, {"damaged", cRegen->Damaged}, {"rate", cRegen->Rate},
-            {"sprinting", cRegen->Sprinting}, {"bow_zoomed", cRegen->BowZoomed}};
+    if (const auto it = aIndex.find(aForm); it != aIndex.end())
+        return std::format("session {}", static_cast<uint64_t>(it->second.body.actor));
+    return std::format("{:08X}", aForm);
 }
 
-// The worn stacks marked WornLeft (ExtraWornLeft): 24736 holds a WornLeft torch or weapon left, a Worn one right.
-nlohmann::json WornLeftItems(uint32_t aFormId)
+Json Identity(Actor& aActor)
 {
-    auto items = nlohmann::json::array();
-    for (const auto& entry : World::Get().GetFormBridge().GetActorEquipment(aFormId).Entries)
-        if (entry.ExtraWornLeft)
-            items.push_back(ToGame(entry.BaseId));
-    return items;
-}
-} // namespace
-
-// Spell being cast per casting source: [left hand, right hand, other, instant].
-nlohmann::json CastingSpells(uint32_t aFormId)
-{
-    const auto& actors = World::Get().GetActorBridge();
-    return {actors.GetCastingSpellFormId(aFormId, 0), actors.GetCastingSpellFormId(aFormId, 1),
-            actors.GetCastingSpellFormId(aFormId, 2), actors.GetCastingSpellFormId(aFormId, 3)};
-}
-
-namespace
-{
-nlohmann::json ActorRotation(uint32_t aFormId)
-{
-    float rotation[3]{};
-    World::Get().GetActorBridge().GetActorRotation(aFormId, rotation[0], rotation[1], rotation[2]);
-    return {rotation[0], rotation[1], rotation[2]};
-}
-
-// The session id the mod links this game actor to (-1 if none; ids start at 1), so the harness
-// can pair an owned actor with its copy in the other game.
-int64_t SessionId(uint32_t aFormId)
-{
-    auto& world = World::Get();
-    const auto cEntity = world.GetActorIndex().ByForm(aFormId);
-    if (cEntity == entt::null)
-        return -1;
-    if (const auto* pLocal = world.try_get<LocalComponent>(cEntity))
-        return pLocal->Id;
-    if (const auto* pRemote = world.try_get<RemoteComponent>(cEntity))
-        return pRemote->Id;
-    return -1;
-}
-
-// A reference as every game names it: an actor in the session by its session id, else its form id.
-nlohmann::json SharedName(uint32_t aFormId)
-{
-    if (!aFormId)
-        return nullptr;
-    if (const int64_t cSessionId = SessionId(aFormId); cSessionId >= 0)
-        return std::format("session {}", cSessionId);
-    return std::format("{:08X}", aFormId);
-}
-
-// What the engine reads of its headtrack slots ("unread": nothing now), as every game names it.
-// A base's tint layers, null when it has no array (EngineReads::GetBaseTintLayers).
-nlohmann::json BaseLayersOf(uint32_t aFormId)
-{
-    const auto cLayers = EngineReads::GetBaseTintLayers(aFormId);
-    if (!cLayers)
-        return nullptr;
-    nlohmann::json layers = nlohmann::json::array();
-    for (const auto& cLayer : *cLayers)
-        layers.push_back({{"index", cLayer.Index}, {"color", std::format("{:06X}", cLayer.Color)}, {"preset", cLayer.Preset},
-                          {"interpolation", cLayer.Interpolation}});
-    return layers;
-}
-
-nlohmann::json HeadTrackReadBy(const EngineReads::AiReadout& acAi, uint32_t aFormId)
-{
-    if (acAi.HeadTrackShutBy)
-        return "unread";
-    auto names = nlohmann::json::array();
-    for (const uint32_t cTarget : HeadTrackRead::Targets(acAi.HeadTrack, aFormId, acAi.HeadTrackAlternates))
-        names.push_back(SharedName(cTarget));
-    return names;
-}
-
-nlohmann::json TintsOf(const Tints& acTints)
-{
-    auto tints = nlohmann::json::array();
-    for (const auto& cTint : acTints.Entries)
-        tints.push_back({{"name", cTint.Name}, {"type", cTint.Type}, {"color", cTint.Color}, {"alpha", cTint.Alpha}});
-    return tints;
-}
-
-// What the actor is, to catch a copy built from the wrong record (e.g. a blank custom actor).
-nlohmann::json Identity(uint32_t aFormId)
-{
-    const auto& actors = World::Get().GetActorBridge();
-    nlohmann::json identity = {{"base", actors.GetActorBaseFormId(aFormId)}, {"name", actors.GetActorDisplayName(aFormId)},
-                               {"race", actors.GetActorRaceFormId(aFormId)}};
-    if (const auto cLooks = EngineReads::GetBaseLooks(aFormId))
-        identity.update({{"female", cLooks->Female}, {"weight", cLooks->Weight}, {"level", cLooks->Level}});
-    return identity;
-}
-
-// Active magic effects: abilities and worn enchantments are permanent (duration 0), spells and
-// hits are timed. Flags: 0x8000 inactive, 0x40000 dispelled.
-nlohmann::json ActiveEffects(uint32_t aFormId)
-{
-    auto effects = nlohmann::json::array();
-    for (const auto& cEffect : World::Get().GetActorBridge().GetActorActiveEffects(aFormId))
-        effects.push_back({{"effect", cEffect.EffectFormId}, {"spell", cEffect.SpellFormId},
-                           {"caster", cEffect.CasterFormId}, {"magnitude", cEffect.Magnitude},
-                           {"duration", cEffect.Duration}, {"elapsed", cEffect.Elapsed}, {"flags", cEffect.Flags}});
-    return effects;
-}
-} // namespace
-
-// Everything this game knows about one actor, for the desync checker (coop_test.py desync): the
-// harness pairs an owner's snapshot with its copy's in the other game and reports every field
-// that differs. Add a field here and it is checked automatically.
-nlohmann::json ActorSnapshot(uint32_t aFormId)
-{
-    auto& world = World::Get();
-    const auto& actors = world.GetActorBridge();
-    float position[3]{};
-    actors.GetActorPosition(aFormId, position[0], position[1], position[2]);
-
-    nlohmann::json mod = {{"session_id", SessionId(aFormId)}};
-    // The last action the actor's graph took: an owner's own, or a copy's accepted replay or forced action.
-    const ActionEvent latest = actors.GetActorLatestAnimation(aFormId);
-    if (const auto entity = world.GetActorIndex().ByForm(aFormId); entity != entt::null)
+    const auto* base = Cast<TESNPC>(aActor.baseForm);
+    Json info{{"name", aActor.GetDisplayFullName()},
+              {"base", Id(aActor.baseForm)},
+              {"race", Id(aActor.race)},
+              {"mount", aActor.IsMount()},
+              {"temporary_base", base && base->IsTemporary()},
+              {"template_base", base && base->IsTemporary() ? Id(base->GetTemplateBase()) : 0}};
+    if (base)
     {
-        auto components = nlohmann::json::array();
-        const auto has = [&](auto* apType, const char* apName) {
-            if (world.all_of<std::remove_pointer_t<decltype(apType)>>(entity))
-                components.push_back(apName);
-        };
-        has(static_cast<LocalComponent*>(nullptr), "Local");
-        has(static_cast<RemoteComponent*>(nullptr), "Remote");
-        has(static_cast<WaitingFor3D*>(nullptr), "WaitingFor3D");
-        has(static_cast<InterpolationComponent*>(nullptr), "Interpolation");
-        has(static_cast<LocalAnimationComponent*>(nullptr), "LocalAnimation");
-        has(static_cast<RemoteAnimationComponent*>(nullptr), "RemoteAnimation");
-        has(static_cast<FaceGenComponent*>(nullptr), "FaceGen");
-        has(static_cast<ActorValuesComponent*>(nullptr), "ActorValues");
-        has(static_cast<PlayerComponent*>(nullptr), "Player");
-        mod["components"] = components;
-        if (const auto* pAnimation = world.try_get<RemoteAnimationComponent>(entity))
+        info["female"] = (base->actorData.flags & TESActorBaseData::IS_FEMALE) != 0;
+        info["weight"] = base->weight;
+        info["level"] = base->actorData.level;
+    }
+    return info;
+}
+
+Json Placement(Actor& aActor)
+{
+    const bool linked = aActor.extraData.Contains(ExtraDataType::Interaction);
+    const auto& p = aActor.position;
+    const auto& r = aActor.rotation;
+    return {{"position", {p.x, p.y, p.z}},
+            {"rotation", {r.x, r.y, r.z}},
+            {"cell", Id(aActor.parentCell)},
+            {"worldspace", Id(aActor.GetWorldSpace())},
+            {"has_3d", aActor.GetNiNode() != nullptr},
+            {"disabled", aActor.IsDisabled()},
+            {"riding", linked && !aActor.IsMount()},
+            {"ridden", linked && aActor.IsMount()},
+            {"getting_on_off", (aActor.flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0}};
+}
+
+Json StaminaRegen(Actor& aActor)
+{
+    const auto* process = aActor.currentProcess;
+    if (!process)
+        return nullptr;
+    ENGINE_FUNCTION(rate, 38460);
+    const auto* camera = aActor.formID == 0x14 ? PlayerCamera::Get() : nullptr;
+    return {{"delay", process->highProcess ? process->highProcess->staminaRegenDelay : 0.f},
+            {"damaged", process->cachedValues && (process->cachedValues->flags & CachedValues::kStaminaDamaged)},
+            {"rate", rate(&aActor, 26)},
+            {"sprinting", aActor.actorState.IsSprinting()},
+            {"bow_zoomed", camera && camera->bowZoomedIn}};
+}
+
+Json Voice(const Actor& aActor)
+{
+    const auto* process = aActor.currentProcess;
+    auto* high = process ? process->highProcess : nullptr;
+    auto* sound = high ? &high->soundHandles[0] : nullptr;
+    ENGINE_FUNCTION(duration, 67630);
+    return {{"callback", aActor.soundCallBackSet},
+            {"seconds", aActor.fVoiceTimer},
+            {"sound", sound ? static_cast<int32_t>(sound->soundID) : -1},
+            {"duration_ms", sound && sound->soundID != UINT32_MAX ? duration(sound) : 0}};
+}
+
+std::map<uint32_t, std::string> Subtitles()
+{
+    std::map<uint32_t, std::string> result;
+    if (auto* manager = SubtitleManager::Get())
+    {
+        const BSScopedLock<BSRecursiveLock> guard(manager->lock);
+        for (const auto& entry : manager->subtitles)
+            if (const auto* text = entry.text.AsAscii())
+                result.try_emplace(entry.speakerHandle, text);
+    }
+    return result;
+}
+
+struct Frame
+{
+    ActorRead read;
+    ActorIndex index;
+    std::vector<Visual> visuals = Visuals();
+    std::map<uint32_t, std::string> subtitles = Subtitles();
+};
+
+Json Condition(Actor& aActor)
+{
+    const auto* process = aActor.currentProcess;
+    const auto* middle = process ? process->middleProcess : nullptr;
+    const auto& state = aActor.actorState;
+    std::array<uint32_t, 4> casting{};
+    for (size_t i = 0; i < casting.size(); ++i)
+        if (const auto* caster = aActor.casters[i])
+            casting[i] = Id(caster->pCurrentSpell);
+    auto props = Json::array();
+    for (const auto& object : AnimationObjects::Of(aActor))
+        props.push_back({object.AnimObject, object.Drawn});
+    ENGINE_FUNCTION(queued, 40011);
+    return {{"dead", aActor.IsDead()},
+            {"bleeding_out", state.IsBleedingOut()},
+            {"weapon_drawn", state.IsWeaponDrawn()},
+            {"weapon_state", state.GetWeaponState()},
+            {"sneaking", state.IsSneaking()},
+            {"noise", aActor.iActionValue},
+            {"sit_sleep", state.GetSitSleepState()},
+            {"knock", state.GetKnockState()},
+            {"deferred_kill", aActor.IsInDeferredKill()},
+            {"kill_queued", process && queued(process)},
+            {"alpha", middle ? middle->alphaMult : -1.f},
+            {"casting", casting},
+            {"anim_objects", std::move(props)},
+            {"hands", {process ? Id(process->equippedObject[0]) : 0, process ? Id(process->equippedObject[1]) : 0}}};
+}
+
+void Equipment(const Actor& aActor, Json& aRow)
+{
+    std::multiset<uint32_t> worn, left;
+    const auto* changes = aActor.FindContainerChanges();
+    if (changes && changes->entries)
+        for (const auto* row : *changes->entries)
         {
-            mod["animation_queue"] = pAnimation->TimePoints.size();
-            mod["animation_graph_ready"] = actors.IsAnimationGraphReady(aFormId);
-        }
-        if (const auto* pInterpolation = world.try_get<InterpolationComponent>(entity))
-            mod["interpolation_points"] = pInterpolation->TimePoints.size();
-        // A copy's head, painted from its owner's tints (FaceGenSystem): compared by the scenarios.
-        if (const auto* pFace = world.try_get<FaceGenComponent>(entity))
+            if (!row || !row->form || !row->dataList)
+                continue;
+            for (const auto* list : *row->dataList)
             {
-            const auto cHead = EngineReads::GetFaceHead(aFormId);
-            mod["face"] = {{"painted", actors.IsActorFacePainted(aFormId)}, {"tints", TintsOf(pFace->FaceTints)},
-                           {"paints", pFace->Paints},
-                           {"head", {{"geometry", cHead.Geometry}, {"material", cHead.Material}, {"tint", cHead.Tint}}},
-                           {"base_layers", BaseLayersOf(aFormId)}};
+                if (!list)
+                    continue;
+                const bool offHand = list->Contains(ExtraDataType::WornLeft);
+                if (offHand || list->Contains(ExtraDataType::Worn))
+                    worn.insert(row->form->formID);
+                if (offHand)
+                    left.insert(row->form->formID);
+            }
         }
-    }
-
-    // This game's player's head: the tints it shows (a vampire's overlay ones, else its own), as its copies get them.
-    if (aFormId == world.GetPlayerBridge().GetPlayerFormId())
-        mod["face"] = {{"tints", TintsOf(world.GetPlayerBridge().GetPlayerFaceTints())}, {"base_layers", BaseLayersOf(aFormId)}};
-
-    // The voice line, shown and not compared: a copy's starts a little after its owner's, and the
-    // callback state can rest at 3 once a line is over (the audio system's late callback).
-    const auto cVoiceSound = EngineReads::GetVoiceSound(aFormId);
-    mod["voice"] = {{"callback", EngineReads::GetVoiceLineState(aFormId)}, {"seconds", EngineReads::GetVoiceTimer(aFormId)},
-                    {"sound", static_cast<int64_t>(static_cast<int32_t>(cVoiceSound.Id))}, {"duration_ms", cVoiceSound.DurationMs}};
-    // The hands' selected spells (Actor::selectedSpells), apart from what they hold (state.hands): shown, not compared.
-    const auto cMagic = world.GetFormBridge().GetActorEquipment(aFormId).CurrentMagicEquipment;
-    mod["selected_spells"] = {ToGame(cMagic.LeftHandSpell), ToGame(cMagic.RightHandSpell)};
-    mod["process_level"] = EngineReads::GetProcessLevel(aFormId);
-    mod["fade_state"] = EngineReads::GetFadeState(aFormId);
-    // Its third-person 3D hidden (kHidden): a first-person player's is, by its camera; shown, not compared.
-    mod["body_hidden"] = EngineReads::IsBodyHidden(aFormId);
-    mod["process_me"] = EngineReads::IsProcessMe(aFormId);
-    mod["package_type"] = EngineReads::GetPackageType(aFormId);
-    mod["subtitle"] = EngineReads::GetSubtitle(aFormId);
-    // With the finished ones still fading out (one-shot hit visuals), shown and not compared: a flash is brief.
-    mod["visuals_shown"] = EngineReads::GetShownVisualFormIds(aFormId);
-    // At this game's camera (FXCameraAttachScript's fluff), shown and not compared: a copy has none.
-    mod["camera_visuals"] = EngineReads::GetCameraVisualFormIds(aFormId);
-    if (actors.IsActorMount(aFormId))
-        mod["player_can_ride"] = EngineReads::PlayerCanRide(aFormId);
-    // Water, shown and not compared: a copy's height follows its owner's a little late.
-    const auto cWater = EngineReads::GetWater(aFormId);
-    mod["water"] = {{"submerged", cWater.Submerged}, {"swimming", cWater.Swimming}, {"head_under", cWater.HeadUnder},
-                    {"seconds_under", cWater.SecondsUnder}};
-
-    const auto cAi = EngineReads::GetAiReadout(aFormId);
-    nlohmann::json identity = {{"base", actors.GetActorBaseFormId(aFormId)}, {"name", actors.GetActorDisplayName(aFormId)},
-                               {"race", actors.GetActorRaceFormId(aFormId)},
-                               {"template_base", actors.GetActorNpcTemplateBaseFormId(aFormId)},
-                               {"temporary_base", actors.IsActorNpcTemporary(aFormId)},
-                               {"mount", actors.IsActorMount(aFormId)}};
-    if (const auto cLooks = EngineReads::GetBaseLooks(aFormId))
-        identity.update({{"female", cLooks->Female}, {"weight", cLooks->Weight}, {"level", cLooks->Level}});
-    // Its ragdoll now: how many bodies are in the physics world and awake, and the fastest one's speed (a body still
-    // moving or jittering). A standing actor's are out of the world.
-    nlohmann::json ragdoll;
-    if (const auto cBodies = EngineReads::GetRagdoll(aFormId); cBodies && !cBodies->empty())
-    {
-        int awake = 0, inWorld = 0;
-        float fastest = 0.f;
-        for (const auto& cBody : *cBodies)
-        {
-            inWorld += cBody.InWorld;
-            awake += cBody.Awake;
-            fastest = std::max(fastest, std::hypot(cBody.Velocity[0], cBody.Velocity[1], cBody.Velocity[2]));
-        }
-        ragdoll = {{"bodies", cBodies->size()}, {"in_world", inWorld}, {"awake", awake}, {"fastest", fastest}};
-    }
-    nlohmann::json pose; // null: no 3D or no floor found
-    if (const auto cPose = EngineReads::GetBodyPose(aFormId))
-        pose = {{"floor_gap", cPose->FloorGap}, {"root", cPose->Root}, {"skeleton", cPose->Skeleton}, {"pelvis", cPose->Pelvis},
-                {"head", cPose->Head}, {"floor", cPose->Floor}};
-    return {
-        {"identity", identity},
-        // How its body stands, compared: a copy stuck half down or floating differs from its owner.
-        {"pose", pose},
-        {"ragdoll", ragdoll},
-        {"placement", {{"position", {position[0], position[1], position[2]}}, {"rotation", ActorRotation(aFormId)},
-                       {"cell", actors.GetActorParentCellFormId(aFormId)},
-                       {"riding", !actors.IsActorMount(aFormId) && EngineReads::HasMountInteraction(aFormId)},
-                       {"ridden", actors.IsActorMount(aFormId) && EngineReads::HasMountInteraction(aFormId)},
-                       {"getting_on_off", EngineReads::IsGettingOnOrOffMount(aFormId)},
-                       {"worldspace", actors.GetActorWorldSpaceFormId(aFormId)},
-                       {"has_3d", actors.ActorHas3D(aFormId)}, {"disabled", actors.IsActorDisabled(aFormId)}}},
-        {"state", {{"dead", actors.IsActorDead(aFormId)}, {"bleeding_out", actors.IsBleedingOut(aFormId)},
-                   {"weapon_drawn", actors.IsWeaponDrawn(aFormId)},
-                   {"weapon_state", static_cast<int>(actors.GetWeaponState(aFormId))},
-                   {"sneaking", EngineReads::IsSneaking(aFormId)},
-                   {"noise", EngineReads::GetActionNoise(aFormId)},
-                   {"sit_sleep", EngineReads::GetSitSleepState(aFormId)},
-                   {"knock", EngineReads::GetKnockState(aFormId)},
-                   {"deferred_kill", EngineReads::GetKillState(aFormId).Deferred},
-                   {"kill_queued", EngineReads::GetKillState(aFormId).Queued},
-                   {"alpha", EngineReads::GetAlpha(aFormId)},
-                   {"casting", CastingSpells(aFormId)},
-                   {"hands", {actors.GetEquippedWeaponFormId(aFormId, 0), actors.GetEquippedWeaponFormId(aFormId, 1)}},
-                   // The props its graph shows (ANIO, drawn): a copy holds its owner's (Alvor's hammer).
-                   {"anim_objects", EngineReads::GetAnimObjects(aFormId)}}},
-        {"values", {{"health", actors.GetActorValue(aFormId, 24)}, {"magicka", actors.GetActorValue(aFormId, 25)},
-                    {"stamina", actors.GetActorValue(aFormId, 26)},
-                    {"max_health", actors.GetActorPermanentValue(aFormId, 24)},
-                    {"max_magicka", actors.GetActorPermanentValue(aFormId, 25)},
-                    {"max_stamina", actors.GetActorPermanentValue(aFormId, 26)}, {"stamina_regen", StaminaRegen(aFormId)}}},
-        {"equipment", EquippedItems(aFormId)},
-        {"worn_left", WornLeftItems(aFormId)},
-        {"effects", ActiveEffects(aFormId)},
-        {"visuals", EngineReads::GetPlayingVisualFormIds(aFormId)},
-        {"animation", {{"event", latest.EventName.c_str()}, {"target_event", latest.TargetEventName.c_str()},
-                       {"action", latest.ActionId}, {"idle", latest.IdleId},
-                       {"state1", latest.State1}, {"state2", latest.State2}}},
-        {"mod", mod},
-        // AI runs only on the owner (a copy's is disabled), so this is shown, not compared.
-        {"ai", {{"combat_target", actors.GetCombatTargetFormId(aFormId)}, {"killer", actors.GetKillerFormId(aFormId)},
-                {"running_package", EngineReads::GetRunningPackage(aFormId)}, {"package_target", cAi.PackageTarget}, {"furniture", cAi.Furniture}, {"follow_target", cAi.FollowTarget},
-                // A copy's own voice line state, which trails its owner's (not compared).
-                {"talking", EngineReads::IsTalking(aFormId)},
-                // The raw slots, and why the engine reads none of them now (null: it does).
-                {"head_track_slots", {SharedName(cAi.HeadTrack[0]), SharedName(cAi.HeadTrack[1]), SharedName(cAi.HeadTrack[2]),
-                                      SharedName(cAi.HeadTrack[3]), SharedName(cAi.HeadTrack[4]), SharedName(cAi.HeadTrack[5])}},
-                {"head_track_shut", cAi.HeadTrackShutBy ? nlohmann::json(cAi.HeadTrackShutBy) : nlohmann::json()}}},
-        // The AI state every game reads 1:1: a copy holds its owner's (AiStateService), compared.
-        {"ai_state", {{"package", cAi.Package}, {"scene", cAi.Scene},
-                      {"combat", cAi.Combat}, {"combat_target", cAi.CombatTarget},
-                      {"head_track", HeadTrackReadBy(cAi, aFormId)},
-                      {"in_combat", EngineReads::IsInCombat(aFormId)}}},
-    };
+    aRow["equipment"] = worn;
+    aRow["worn_left"] = left;
 }
 
-// Snapshots of every loaded actor, keyed by this game's form id. "role": "own" for actors this
-// game simulates (its player, and on the host every NPC), "copy" for actors mirrored from another.
-nlohmann::json WorldSnapshot()
+Json Effects(Actor& aActor)
 {
-    const auto& actors = World::Get().GetActorBridge();
-    auto result = nlohmann::json::object();
-    std::vector<uint32_t> ids = actors.GetLoadedActorFormIds();
-    if (actors.ActorHas3D(0x14))
-        ids.push_back(0x14);
-    for (const uint32_t cFormId : ids)
-    {
-        auto snapshot = ActorSnapshot(cFormId);
-        snapshot["role"] = actors.IsActorCopy(cFormId) ? "copy" : "own";
-        snapshot["player"] = cFormId == 0x14 || actors.IsOtherPlayer(cFormId);
-        result[std::to_string(cFormId)] = std::move(snapshot);
-    }
-    return result;
-}
-
-// Loaded actors this game simulates itself (on the host: every NPC it owns), with health.
-nlohmann::json LocalActors()
-{
-    const auto& actors = World::Get().GetActorBridge();
-    auto result = nlohmann::json::object();
-    for (const uint32_t cFormId : actors.GetLoadedActorFormIds())
-        if (!actors.IsActorCopy(cFormId))
+    auto result = Json::array();
+    if (auto* effects = aActor.GetActiveEffects())
+        for (const auto* effect : *effects)
         {
-            float position[3]{};
-            actors.GetActorPosition(cFormId, position[0], position[1], position[2]);
-            result[std::to_string(cFormId)] = {{"health", actors.GetActorValue(cFormId, 24)},
-                                               {"dead", actors.IsActorDead(cFormId)},
-                                               {"position", {position[0], position[1], position[2]}},
-                                               {"session_id", SessionId(cFormId)},
-                                               {"identity", Identity(cFormId)}};
+            if (!effect)
+                continue;
+            const auto* item = static_cast<const EffectItem*>(effect->pEffect);
+            result.push_back({{"effect", item ? Id(item->pEffectSetting) : 0},
+                              {"spell", Id(effect->pSpell)},
+                              {"caster", TESObjectREFR::ActorIdByHandle(effect->hCaster)},
+                              {"magnitude", effect->fMagnitude},
+                              {"elapsed", effect->fElapsedSeconds},
+                              {"duration", effect->fDuration},
+                              {"flags", effect->uiFlags}});
         }
     return result;
 }
 
-// Session-wide state each game holds: its clock, weather, the other players and connection.
-nlohmann::json GameStatus()
+void Ai(Actor& aActor, const Frame& aFrame, Json& aRow)
 {
-    auto& world = World::Get();
-    const auto& bridge = world.GetWorldBridge();
-    nlohmann::json players = nlohmann::json::array();
-    for (const auto& [cId, cPlayer] : world.GetSessionService().GetPlayers())
-        players.push_back({{"id", cId}, {"name", cPlayer.Name.c_str()}, {"host", cPlayer.IsHost}, {"level", cPlayer.Level}});
-    // The party panel as drawn: null when the UI is not up (no device yet, or no document).
-    nlohmann::json party = nullptr;
-    if (const auto* pUi = world.ctx().find<UiService>(); pUi && pUi->IsPartyPanelShown())
-    {
-        party = nlohmann::json::array();
-        for (const auto& cMember : pUi->GetPartyMembers())
-            party.push_back({{"name", cMember.Name}, {"host", cMember.IsHost}, {"level", cMember.Level}, {"health", cMember.Health}, {"color", cMember.Color}});
-    }
-    // The chat: every line received, whether its line is open and what is typed in it.
-    nlohmann::json chat = nullptr;
-    if (const auto* pUi = world.ctx().find<UiService>())
-    {
-        nlohmann::json lines = nlohmann::json::array();
-        for (const auto& cLine : pUi->GetChatLines())
-            lines.push_back({{"name", cLine.Name}, {"text", cLine.Text}, {"system", cLine.System}, {"color", cLine.Color}, {"perished", cLine.Perished}});
-        chat = {{"open", pUi->IsChatOpen()}, {"draft", pUi->GetChatDraft()}, {"lines", lines}};
-    }
-    // The last attempt to join, and if it was refused, why.
-    const auto& cJoin = world.ctx().at<JoinService>().GetStatus();
-    nlohmann::json join = {{"state", ToString(cJoin.Current)}, {"reason", cJoin.Reason}, {"message", cJoin.Message},
-                                 {"details", cJoin.Details}, {"progress", cJoin.Progress}, {"joining", world.ctx().at<JoinService>().IsJoining()},
-                                 {"key", world.ctx().at<JoinService>().PlayerKey()}};
-    // The character picker's rows (choosing_character).
-    nlohmann::json characters = nlohmann::json::array();
-    constexpr const char* cKinds[] = {"kept", "mine", "bring", "new"};
-    for (const CharacterOption& cOption : cJoin.Options)
-        characters.push_back({{"kind", cKinds[static_cast<size_t>(cOption.Type)]}, {"key", std::format("{:016x}", cOption.Id)}, {"name", cOption.Name},
-                              {"level", cOption.Level}});
-    join["characters"] = std::move(characters);
-    const auto& cTiming = world.ctx().at<JoinService>().GetMetrics();
-    join["timings"] = {{"outcome", cTiming.Outcome}, {"total_ms", cTiming.TotalMs}, {"check_ms", cTiming.CheckMs}, {"creation_ms", cTiming.CreationMs},
-        {"wait_for_world_ms", cTiming.WaitForWorldMs}, {"transfer_ms", cTiming.TransferMs}, {"decode_ms", cTiming.DecodeMs},
-        {"write_ms", cTiming.WriteMs}, {"load_ms", cTiming.LoadMs}, {"apply_character_ms", cTiming.ApplyMs},
-        {"world_bytes", cTiming.WorldBytes}, {"payload_bytes", cTiming.PayloadBytes}, {"pieces", cTiming.Chunks},
-        {"held_saves", cTiming.HeldSaves}, {"against_held", cTiming.AgainstHeld}, {"from_store", cTiming.FromStore}};
-    nlohmann::json cursor = nullptr;
-    if (const auto cCursor = EngineReads::GetMenuCursor())
-        cursor = {cCursor->first, cCursor->second};
-    // The player's map marker.
-    nlohmann::json mapMarker = nullptr;
-    if (const auto cMarker = EngineReads::GetPlayerMapMarker())
-        mapMarker = {{"position", {cMarker->X, cMarker->Y, cMarker->Z}}, {"world", cMarker->WorldOrCell}};
-    // The Sleep/Wait Menu's hours, while it is open.
-    nlohmann::json waitHours = nullptr;
-    if (const auto cHours = EngineReads::GetWaitMenuHours())
-        waitHours = *cHours;
-    constexpr uint32_t cGameDaysPassed = 0x39;
-    const auto* pPartyUi = world.ctx().find<UiService>();
-    const auto cHud = UiInput::GetHudVisibility();
-    const auto nullable = [](std::optional<bool> value) -> nlohmann::json {
-        return value ? nlohmann::json(*value) : nlohmann::json(nullptr);
-    };
-    const auto& death = world.ctx().at<DeathService>();
-    const nlohmann::json hud = {{"menu_system_visible", cHud.MenuSystemVisible}, {"hud_menu_open", cHud.HudMenuOpen},
-        {"movie_ready", cHud.MovieReady}, {"blocking_menu", cHud.BlockingMenu},
-        {"root_visible", nullable(cHud.RootVisible)}, {"hud_clip_visible", nullable(cHud.HudClipVisible)},
-        {"health_clip_visible", nullable(cHud.HealthClipVisible)}, {"allows_party", cHud.AllowsParty()}};
-    return {{"time", {{"hour", bridge.GetGameTimeHours()}, {"day", bridge.GetGameDay()}, {"month", bridge.GetGameMonth()},
-                      {"year", bridge.GetGameYear()}, {"scale", bridge.GetGameTimeScale()},
-                      {"days_passed", EngineReads::GetGlobalValue(cGameDaysPassed).value_or(0.f)}, {"raw_days", EngineReads::GetRawDaysPassed()}}},
-            {"wait_hours", waitHours}, {"menu_pause_count", EngineReads::GetMenuPauseCount()},
-            {"weather", bridge.GetCurrentWeatherId()}, {"level", world.GetPlayerBridge().GetPlayerLevel()}, {"difficulty", world.GetPlayerBridge().GetDifficulty()},
-            {"players", players}, {"party_panel", party},
-            {"party_panel_visible", pPartyUi && pPartyUi->IsPartyPanelVisible()},
-            {"party_panel_opacity", pPartyUi ? pPartyUi->PartyPanelOpacity() : 0.f},
-            {"hud", hud},
-            {"chat", chat}, {"join", join}, {"map_marker", mapMarker}, {"map_ready", EngineReads::IsMapReady()}, {"cursor", cursor},
-            {"death", {{"down", death.IsDown()},
-                       {"generation", death.DownGeneration()},
-                       {"spectating", death.Spectating()},
-                       {"name", death.SpectatingName()},
-                       {"status", death.Status()}}},
-            {"build", BuildCommit()}, {"online", world.GetTransport().IsOnline()}, {"hosting", world.IsHosting()},
-            {"main_menu", EngineReads::IsMenuOpen("Main Menu")}, {"character_id", EngineReads::GetCurrentCharacterId()}};
+    const auto seen = ReadAttention(aActor, aFrame.read);
+    const auto* process = aActor.currentProcess;
+    const auto* running = process ? process->currentPackage.package : nullptr;
+    auto slots = Json::array();
+    for (const auto form : seen.slots)
+        slots.push_back(SharedName(aFrame.index, form));
+    auto targets = Json::array();
+    if (seen.shut)
+        targets = "unread";
+    else
+        for (const auto form : HeadTrackRead::Targets(seen.slots, aActor.formID, seen.alternates))
+            targets.push_back(SharedName(aFrame.index, form));
+    ENGINE_FUNCTION(talking, 37266);
+    ENGINE_FUNCTION(inCombat, 21576);
+    double fighting{};
+    inCombat(&aActor, nullptr, nullptr, &fighting);
+    aRow["ai"] = {{"combat_target", seen.combatTarget},
+                  {"killer", TESObjectREFR::ActorIdByHandle(aActor.killerHandle)},
+                  {"running_package", Id(running)},
+                  {"package_target", seen.packageTarget},
+                  {"furniture", seen.furniture},
+                  {"follow_target", seen.follow},
+                  {"talking", process && talking(&aActor)},
+                  {"head_track_slots", std::move(slots)},
+                  {"head_track_shut", seen.shut ? Json(seen.shut) : nullptr}};
+    aRow["ai_state"] = {{"package", seen.package},
+                        {"scene", aFrame.read == ActorRead::Gameplay ? Json(seen.scene) : Json(nullptr)},
+                        {"combat", aActor.GetCombatState()},
+                        {"combat_target", seen.combatTarget},
+                        {"in_combat", fighting == 1.0},
+                        {"head_track", std::move(targets)}};
 }
 
-
-// The copies this game shows of other games' actors (players and NPCs), read from the engine: where
-// the mod puts each one ("requested") and where the engine has it ("actual").
-nlohmann::json Copies()
+void Details(Actor& aActor, const ActorLink& aLink, const Frame& aFrame, Json& aRow)
 {
-    auto& world = World::Get();
-    const auto& actors = world.GetActorBridge();
-    const auto cUnixMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    auto result = nlohmann::json::object();
-    for (const auto cEntity : world.view<FormIdComponent, RemoteComponent>())
+    const auto* process = aActor.currentProcess;
+    const auto* package = process ? process->currentPackage.package : nullptr;
+    const auto* model = aActor.GetNiNode();
+    const auto* body = aActor.Get3D1(false);
+    const auto handle = aActor.GetHandle().handle.iBits;
+    std::set<uint32_t> camera, shown, playing;
+    const auto line = aFrame.subtitles.find(handle);
+    for (const auto& effect : aFrame.visuals)
+        if (effect.target == handle && effect.form)
+        {
+            shown.insert(effect.form);
+            if (!effect.finished)
+                (effect.camera ? camera : playing).insert(effect.form);
+        }
+    aRow["visuals"] = playing;
+    ENGINE_FUNCTION(fade, 39451);
+    ENGINE_FUNCTION(submerged, 37448);
+    const auto& state = aActor.actorState;
+    Json mod{{"session_id", -1},
+             {"life", static_cast<uint32_t>(aLink.body.life)},
+             {"process_level", process ? int(process->processLevel) : -1},
+             {"package_type", package ? int(package->packType) : -1},
+             {"fade_state", process ? fade(aActor.currentProcess) : 0},
+             {"selected_spells", {Id(aActor.magicItems[0]), Id(aActor.magicItems[1])}},
+             {"process_me", (aActor.flags1 & Actor::kProcessMe) != 0},
+             {"body_hidden", body && (body->flags & NiAVObject::kHidden)},
+             {"visuals_shown", shown},
+             {"camera_visuals", camera},
+             {"voice", Voice(aActor)},
+             {"subtitle", line == aFrame.subtitles.end() ? "" : line->second},
+             {"water",
+              {{"swimming", state.IsSwimming()},
+               {"head_under", (aActor.flags2 & Actor::kUnderwater) != 0},
+               {"seconds_under", aActor.fUnderWaterTimer},
+               {"submerged", aActor.parentCell ? submerged(&aActor, aActor.position.z, aActor.parentCell) : 0.f}}},
+             {"pose_visibility",
+              {{"drawn", model && !(model->flags & NiAVObject::kNotVisible)},
+               {"was_in_frustum", (aActor.flags1 & (1u << 21)) != 0},
+               {"culling_state", aActor.cullingState & 0xFu},
+               {"last_seen", aActor.iLastSeenTime}}},
+             {"runtime",
+              {{"life_state", ActorState::LifeStateOf(state.flags1)},
+               {"state1", state.flags1},
+               {"state2", state.flags2},
+               {"persistent", aActor.IsPersistent()},
+               {"extra_package", aActor.extraData.Contains(ExtraDataType::Package)},
+               {"extra_package_data", HasPackageData(aActor)}}}};
+    if (aLink.body.actor != Coop::SubjectId{})
+        mod["session_id"] = static_cast<uint64_t>(aLink.body.actor);
+    if (aActor.IsMount())
     {
-        const uint32_t cFormId = world.get<FormIdComponent>(cEntity).Id;
-        if (!actors.ActorExists(cFormId))
+        ENGINE_FUNCTION(ride, 38706);
+        mod["player_can_ride"] = ride(PlayerCharacter::Get(), &aActor);
+    }
+    aRow["mod"] = std::move(mod);
+}
+
+Json Observe(Actor& aActor, const Frame& aFrame)
+{
+    const auto it = aFrame.index.find(aActor.formID);
+    const auto link = it == aFrame.index.end() ? ActorLink{} : it->second;
+    Json row{{"role", link.copy ? "copy" : "own"},
+             {"player", link.player || aActor.formID == 0x14},
+             {"identity", Identity(aActor)},
+             {"placement", Placement(aActor)},
+             {"state", Condition(aActor)},
+             {"values",
+              {{"health", aActor.GetActorValue(24)},
+               {"magicka", aActor.GetActorValue(25)},
+               {"stamina", aActor.GetActorValue(26)},
+               {"max_health", aActor.GetActorPermanentValue(24)},
+               {"max_magicka", aActor.GetActorPermanentValue(25)},
+               {"max_stamina", aActor.GetActorPermanentValue(26)},
+               {"stamina_regen", StaminaRegen(aActor)}}},
+             {"effects", Effects(aActor)}};
+    Details(aActor, link, aFrame, row);
+    Ai(aActor, aFrame, row);
+    Equipment(aActor, row);
+    if (aActor.GetNiNode())
+    {
+        row["pose"] = BodyPose(aActor);
+        row["ragdoll"] = Ragdoll(aActor);
+    }
+    return row;
+}
+} // namespace
+
+nlohmann::json ActorSnapshot(uint32_t aForm, const Coop::CopyView* apView)
+{
+    auto* actor = Cast<Actor>(TESForm::GetById(aForm));
+    if (!actor || actor->IsDeleted() || actor->IsStillLoading() || !PlayerCharacter::Get())
+        return nullptr;
+    const Coop::Native::Reference ref(actor->GetHandle().handle.iBits, actor, aForm);
+    return ref.Get() ? Observe(*actor, Frame{ActorRead::Gameplay, IndexActors(apView)}) : Json(nullptr);
+}
+
+nlohmann::json ScriptSnapshot(const Coop::ScriptStatus& aStatus)
+{
+    auto dropped = Json::object();
+    for (size_t i = 0; i < Coop::kBodyDropNames.size(); ++i)
+        dropped[std::string(Coop::kBodyDropNames[i])] = aStatus.dropped[i];
+    const auto rows = [](const Coop::ScriptCapture& aRead) {
+        return Json{{"candidates", aRead.candidates}, {"quests", aRead.quests}, {"rows", aRead.rows},
+                    {"omitted", aRead.omittedQuests}, {"overflow", aRead.overflowQuests}};
+    };
+    const auto& samples = aStatus.samples;
+    auto methods = Json::array();
+    for (const auto& method : aStatus.npcMethods.named)
+        methods.push_back({{"type", method.type}, {"name", method.name}, {"calls", method.calls}});
+    return {{"learned_quests", aStatus.learned},
+            {"dropped", std::move(dropped)},
+            {"skipped", aStatus.skippedState},
+            {"refused_fields", aStatus.refusedFields},
+            {"capture", rows(aStatus.capture)},
+            {"samples", {{"last", rows(samples.last)}, {"count", samples.count}, {"last_us", samples.lastMicros},
+                         {"total_us", samples.totalMicros}, {"peak_us", samples.peakMicros}}},
+            {"restore", {{"unrestored_quests", aStatus.restore.unrestoredQuests},
+                         {"unrestored_rows", aStatus.restore.unrestoredRows},
+                         {"unmatched_rows", aStatus.restore.unmatchedRows}}},
+            {"npc_methods", std::move(methods)},
+            {"other_methods", aStatus.npcMethods.other}};
+}
+
+nlohmann::json WorldSnapshot(const Coop::CopyView* apView, ActorRead aRead)
+{
+    Json world = Json::object();
+    const auto* lists = ProcessLists::Get();
+    auto* player = PlayerCharacter::Get();
+    if (!player || !lists || player->IsStillLoading())
+        return world;
+
+    // Copy both tiers before looking up handles. A query can change the process lists.
+    std::set<uint32_t> handles;
+    for (const auto* list : {&lists->highActorHandleArray, &lists->middleHighActorHandleArray})
+        if (list->data && list->length)
+            handles.insert(list->data, list->data + list->length);
+    const Frame frame{aRead, IndexActors(apView)};
+    world["20"] = Observe(*player, frame);
+    for (const auto handle : handles)
+    {
+        const Coop::Native::Reference ref(handle);
+        auto* actor = ref.Get();
+        if (!actor || actor == player || actor->IsStillLoading() || !actor->GetNiNode())
             continue;
-        float position[3]{};
-        actors.GetActorPosition(cFormId, position[0], position[1], position[2]);
-        nlohmann::json copy = {
-            {"session_id", world.get<RemoteComponent>(cEntity).Id},
-            {"identity", Identity(cFormId)},
-            {"observed_ms", cUnixMs},
-            {"has_3d", actors.ActorHas3D(cFormId)},
-            {"actual", {position[0], position[1], position[2]}},
-            {"equipped", EquippedItems(cFormId)},
-            {"rotation", ActorRotation(cFormId)},
-            {"other_player", actors.IsOtherPlayer(cFormId)},
-            {"weapon_drawn", actors.IsWeaponDrawn(cFormId)},
-            {"casting", CastingSpells(cFormId)},
-            {"health", actors.GetActorValue(cFormId, 24 /* kHealth */)},
-            {"dead", actors.IsActorDead(cFormId)}};
-        if (const auto* pInterpolation = world.try_get<InterpolationComponent>(cEntity))
-        {
-            // Once the mod has moved it (two movement snapshots in).
-            if (pInterpolation->TimePoints.size() >= 2)
-                copy["requested"] = {pInterpolation->Position.x, pInterpolation->Position.y, pInterpolation->Position.z};
-            // How far behind its owner it shows (CopyPlayback), and how often its owner sends it.
-            const uint64_t cShown = InterpolationSystem::PlaybackTick(world, cEntity);
-            copy["behind_ms"] = world.GetTick() > cShown ? world.GetTick() - cShown : 0;
-            copy["send_interval_ms"] = pInterpolation->Playback.TargetInterval();
-        }
-        result[std::to_string(cFormId)] = std::move(copy);
+        world[std::to_string(actor->formID)] = Observe(*actor, frame);
     }
-    return result;
-}
-
-// Frame times and serialized application traffic; local routes are reported separately from network traffic.
-nlohmann::json PerfStatus(bool aHooks, int64_t aWindowMs)
-{
-    const int64_t cWindowMs = std::clamp<int64_t>(aWindowMs, 1, 60000);
-    const auto cFrames = Frames().Last(cWindowMs);
-    nlohmann::json result = {
-        {"window_s", cFrames.Seconds},
-        {"frames", cFrames.Frames},
-        {"frame_ms", {{"p50", cFrames.FrameP50}, {"p95", cFrames.FrameP95}, {"p99", cFrames.FrameP99}, {"max", cFrames.FrameMax}}},
-        {"update_ms", {{"p50", cFrames.UpdateP50}, {"p95", cFrames.UpdateP95}, {"max", cFrames.UpdateMax}}}};
-
-    const auto cNowMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    nlohmann::json messages = nlohmann::json::array(), localMessages = nlohmann::json::array();
-    uint64_t bytes = 0, localBytes = 0;
-    for (const auto& cRow : Traffic(Messages().Since(), cNowMs - cWindowMs))
-    {
-        if (cRow.Local)
-            localBytes += cRow.Bytes;
-        else
-            bytes += cRow.Bytes;
-        auto& rows = cRow.Local ? localMessages : messages;
-        if (rows.size() < 25)
-            rows.push_back({{"name", cRow.Name}, {"way", std::string(1, static_cast<char>(cRow.Way))}, {"count", cRow.Count}, {"bytes", cRow.Bytes}, {"connection", cRow.Peer}, {"local", cRow.Local}});
-    }
-    result["messages"] = {{"bytes", bytes}, {"local_bytes", localBytes}, {"window_s", static_cast<double>(cWindowMs) / 1000.0},
-        {"bytes_per_second", static_cast<double>(bytes) * 1000.0 / static_cast<double>(cWindowMs)}, {"layer", "serialized_before_transport_compression"},
-        {"top", std::move(messages)}, {"local_top", std::move(localMessages)}};
-
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory)))
-        result["memory_mb"] = {{"working_set", memory.WorkingSetSize >> 20}, {"private", memory.PrivateUsage >> 20},
-                               {"peak_working_set", memory.PeakWorkingSetSize >> 20}};
-    FILETIME created{}, exited{}, kernel{}, user{};
-    if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
-    {
-        const auto cSeconds = [](const FILETIME& acTime) { return static_cast<double>(static_cast<uint64_t>(acTime.dwHighDateTime) << 32 | acTime.dwLowDateTime) / 1e7; };
-        FILETIME now{};
-        GetSystemTimeAsFileTime(&now);
-        result["cpu_s"] = cSeconds(kernel) + cSeconds(user);
-        result["uptime_s"] = cSeconds(now) - cSeconds(created);
-    }
-
-    if (aHooks)
-    {
-        const char* what[512];
-        uint64_t total[512];
-        nlohmann::json hooks = nlohmann::json::object();
-        for (size_t i = 0, cCount = Breadcrumbs::Totals(what, total, 512); i < cCount; ++i)
-            hooks[what[i]] = total[i];
-        result["calls"] = std::move(hooks);
-    }
-    return result;
-}
-
-nlohmann::json LineStatus()
-{
-    auto& world = World::Get();
-    const auto cStats = world.GetTransport().GetStatistics();
-    const auto* pHostNetwork = world.GetHostService().GetNetwork();
-    nlohmann::json connections = nlohmann::json::array();
-    const auto add = [&](const Net::ConnectionQuality& acLine, const std::string& acName) {
-        connections.push_back({{"connection", acLine.Connection}, {"player", acName}, {"rtt_ms", acLine.RoundTripMs},
-            {"rtt_variation_ms", acLine.VariationMs}, {"loss_percent", acLine.LossPercent},
-            {"reliable_in_flight_bytes", acLine.ReliableInFlight}, {"queued_reliable_commands", acLine.QueuedReliable}});
-    };
-    if (pHostNetwork)
-        for (const auto& cConnection : pHostNetwork->GetConnections())
-            add(cConnection, pHostNetwork->ConnectionName(cConnection.Connection));
-    else if (const auto cConnection = world.GetTransport().GetConnectionQuality())
-        add(*cConnection, "host");
-    const auto cWire = pHostNetwork ? pHostNetwork->GetWireTotals() : world.GetTransport().GetWireTotals();
-    return {{"sent_bytes", cStats.SentBytes}, {"recv_bytes", cStats.RecvBytes},
-            {"sent_uncompressed", cStats.UncompressedSentBytes}, {"recv_uncompressed", cStats.UncompressedRecvBytes},
-            {"connections", std::move(connections)},
-            {"wire_totals", {{"sent_bytes", cWire.SentBytes}, {"received_bytes", cWire.ReceivedBytes},
-                {"sent_packets", cWire.SentPackets}, {"received_packets", cWire.ReceivedPackets},
-                {"counter_bits", 32}, {"layer", "enet_datagrams_before_steam_tunnel"}}}};
-}
-
-// The Steam account this game signed in as, from Skyrim's steam_api64 (flat API, SDK 1.5x); empty without Steam.
-nlohmann::json SteamStatus()
-{
-    const HMODULE cSteam = GetModuleHandleW(L"steam_api64.dll");
-    if (!cSteam)
-        return nlohmann::json::object();
-    using TAccessor = void* (*)();
-    const auto pUser = ProcAddress<TAccessor>(cSteam, "SteamAPI_SteamUser_v021");
-    const auto pFriends = ProcAddress<TAccessor>(cSteam, "SteamAPI_SteamFriends_v017");
-    const auto pGetId = ProcAddress<uint64_t (*)(void*)>(cSteam, "SteamAPI_ISteamUser_GetSteamID");
-    const auto pGetName = ProcAddress<const char* (*)(void*)>(cSteam, "SteamAPI_ISteamFriends_GetPersonaName");
-    nlohmann::json status = nlohmann::json::object();
-    if (void* pSteamUser = pUser && pGetId ? pUser() : nullptr)
-        status["id"] = std::to_string(pGetId(pSteamUser));
-    if (void* pSteamFriends = pFriends && pGetName ? pFriends() : nullptr)
-        status["name"] = pGetName(pSteamFriends);
-    const auto& cSession = World::Get().ctx().at<SteamService>().GetStatus();
-    nlohmann::json peers = nlohmann::json::array();
-    for (const auto& cPeer : cSession.Peers)
-        peers.push_back({{"id", std::to_string(cPeer.Id)}, {"name", cPeer.Name}, {"relayed", cPeer.Relayed}});
-    status["session"] = {{"state", cSession.State}, {"error", cSession.Error}, {"lobby", std::to_string(cSession.Lobby)},
-                         {"host", std::to_string(cSession.Host)}, {"host_name", cSession.HostName}, {"peers", peers}};
-    return status;
-}
-
-nlohmann::json Report()
-{
-    const auto& actors = World::Get().GetActorBridge();
-    nlohmann::json player = nullptr;
-    if (actors.ActorHas3D(0x14))
-    {
-        float position[3]{};
-        actors.GetActorPosition(0x14, position[0], position[1], position[2]);
-        player = {{"position", {position[0], position[1], position[2]}}, {"rotation", ActorRotation(0x14)},
-                  {"cell", actors.GetActorParentCellFormId(0x14)}, {"worldspace", actors.GetActorWorldSpaceFormId(0x14)}};
-    }
-    return {{"player", player},
-            {"game", GameStatus()},
-            {"actors", Copies()},
-            {"world", WorldSnapshot()},
-            {"menus", EngineReads::GetOpenMenus()},
-            {"subtitle_on_screen", EngineReads::GetSubtitleOnScreen()},
-            {"kill_cam", EngineReads::IsKillCamPlaying()},
-            {"clock_speed", EngineReads::GetGlobalTimeMultiplier()},
-            {"copy_clock", {{"network_ms", World::Get().GetCopyClock().Network()}, {"delay_ms", World::Get().GetCopyClock().Delay()}}},
-            {"line", LineStatus()},
-            {"frames", FrameStatus()},
-            {"perf", PerfStatus()},
-            {"lock_order", LockOrderStatus()},
-            {"steam", SteamStatus()}};
+    return world;
 }
 } // namespace Diagnostics

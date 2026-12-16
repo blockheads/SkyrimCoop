@@ -4,6 +4,160 @@ Read in IDA on 1.7.104 unless it says measured (the duo, 2026-11-06). Searched `
 write-up covers a speaker losing its process. Closest: SkyrimSoulsRE's `AutoCloseManager` closes a menu whose target is
 disabled or marked for deletion. `UpdateInDialogue`'s signature is CommonLib's (`Actor.h`, `DialogueResponse*, bool`).
 
+## Releasing a spawned copy
+
+Both games in `20261212-043407-duo` faulted at `SkyrimSE.exe+0x7964f2` immediately after
+a disconnect. The stacks agree from task processing down to the fault. Read in IDA on Steam
+1.7.104 on 2026-12-12 and recorded in `rewrite-handlers.tsv`.
+
+1. Virtual actor disable (37267) asks 36978 to enqueue task 80. The task holds a reference.
+2. The task handler (36991) later calls the reference disable (19801). At `+0x2f30e3` and
+   `+0x2f30eb` it releases the movement controller (37794) and requests a new unloaded one
+   (37796 → 38065). The constructor (41691) looks the actor up by form ID. It stores a null
+   owner when that lookup fails.
+3. Switching to the unloaded set (41702) dereferences that owner unconditionally at the fault.
+   A reference keeping the allocation alive cannot guarantee that the form lookup still works.
+
+**Where the lookup goes away.** The actor's SetDelete (37564) calls 19565 and 14636 to set
+the deleted flag. The call to 35583 deals with save changes. The form is still registered.
+At `+0x690e73` the actor enters the temporary change list (41343). The actor override returns
+the result of this call. Check the actual flags for success.
+
+On the next process-list review, 41294 sends a deleted, nonpersistent fileless reference to
+36459 at `+0x77b0ea`. This releases the handle, then calls virtual slot `+0x1c0` with
+`(0, true)` at `+0x64de0d`. The actor inherits 14666. For a normal registered form it erases
+the old ID from `gFormMap` through 14710 at `+0x1e6c6c` before setting its ID to zero.
+Task 80 can therefore retain the allocation while 41691's lookup through 14617 fails.
+
+**Do not disable before deleting.** A synchronous 19801 avoided the crash on the two
+initial live checks but left the actor registered. The disabled branch of 41294 at
+`+0x77ae56` comes first. It takes the actor off the process list and bypasses collection.
+In `20261212-045113-duo` the guest left at frame 51. The deleted and disabled player copy
+still resolved at frame 484. Direct SetDelete alone passed the next quick leave
+(`045724-duo`). It omits the model teardown and the second collection path in the engine's native.
+
+**Use ObjectReference.Delete (56154) on our temporary actors.** This is the native the old
+bridge called. The port calls its typed address with the live VM and stack 0. This works without
+intercepting VM native registration. It marks deletion through the same 37564 at `+0xa453a2`,
+then drops the model via 12358 or task 24 (36943). It sets temporary-reference flags through
+14664. Unless persistent it queues a DeleteFunctor at `+0xa45484` for after rendering. Its
+56116 resolves the handle again and calls 36459 if the reference still exists and is not persistent.
+This handles an already disabled actor without changing the disabled flag. Never enqueue task 80
+for deletion. Adopted placed actors stay registered. A quest alias can make a temporary actor
+persistent. Both paths skip collection in that case. Check alias ownership on release when the
+quest adapter lands and inspect the retirement report for a surviving form.
+
+The Papyrus declaration has no value result. The native returns the scheduling result in AL
+(`+0xa45489`, `+0xa454b3`). It returns 1 at `+0xa454ef` after reporting immediate completion to
+the VM with the supplied stack ID. A player refusal first logs with that same ID at `+0xa454d6`.
+A deferred failure passes the stored ID to the VM in 56116. The old wrapper also used 0.
+The adapter checks the deleted flag, independently of the scheduling result.
+
+The disable slot (`+0x448`) on an ordinary reference resolves to 19801 itself. The loose
+object in `PlacedItems` has no actor task 80. A model rebuild also uses 19801 synchronously,
+then enables the same reference without deleting it. These reads cover the disable we issue.
+The fast-leave check also exercises a departure while a new model may still be loading.
+It cannot establish the lifetime of every engine job.
+
+## When a deletion stops blocking saves
+
+Steam 1.7.104, static read. A pending [DeleteFunctor](deletion-queue.md) can name a
+copy absent from the save. Publish the guard before calling 56154. At `+0xA45484`
+it calls QueuePostRenderCall (53955), returning to `+0xA45489`. Only that caller and
+the scoped deletion's handle identify the job. Record its address before forwarding
+because a worker can receive it as soon as the VM publishes it.
+
+54069 calls TryPop at `+0x9E7EFD`, releases the queue lock, then calls the functor
+at `+0x9E7F4C`. Its requeue check at `+0x9E7F71` uses slot 3. For DeleteFunctor that
+slot is 53417, which returns false. Both DeleteFunctor (type 5) and
+NonLatentDeleteFunctor (type 9, 56284) use 56116. Capture the handle before 56116
+passes it by address to 12331 at `+0xA42DD4`. A failed lookup can zero it at
+`+0x17EC9A`. After 56116 returns, acknowledge only the same job address and
+handle. The VM keeps its reference through that call. This proves
+the queued work finished even if the actor became persistent and escaped collection.
+Only the frame thread retires the guard. No callback walks or locks the VM queues.
+
+56154 returns the queue's boolean at `+0xA454B6`. A failed submission leaves no
+job to wait for. A persistent actor takes the success branch at `+0xA45416`
+without submitting anything. If a job was observed, always wait for it even if
+the actor subsequently became persistent. A missing callback on an ordinary
+successful delete still requires the weak handle to stop naming that actor.
+This fallback also covers a queue discarded during load. No timeout bypasses it.
+
+56116 forwards to the VM before acknowledging the job. The lock tracker skips the
+forwarding frame so a lock acquired inside Skyrim's original call keeps its native
+attribution. The completion callback only compares published values. Close menus
+and resume play if the VM is paused. Timing still needs a live check.
+
+The oldest outstanding deletion warns once after five seconds on a settled frame.
+Harness status reports `session.pending_deletions` and `session.save_refusals.cleaning_up`.
+
+## A skipped player copy can survive a host load
+
+Measured on Steam 1.7.104 in `20261212-081828-duo`. The host's temporary guest actor
+`FF00083F` and its private base `FF00083C` were both absent from the ESS change forms
+(`scripts/re/save_diff.py`). After the host reloaded, the actor still had handle
+`0010FFFD`, the same private base and in-game flags `FFFF`. It had moved, was still
+rendered, and appeared as a local actor beside the new guest copy. Eight seconds later
+the old handle was still registered. The change flags went from `70000022` to
+`80000001`. The observation does not isolate which flag affected the load.
+
+Read on the same build, recorded in `rewrite-handlers.tsv`. The engine's
+`RevertFormsNotInSave` (35566) walks a change map. For a temporary form it found,
+`+0x615840` calls ClearForm (35588). Its reference cases at `+0x617E3E` go to
+35590, which removes the reference from its cell if present and tails to the garbage
+collector. This is no guarantee for every fileless actor in the process lists.
+
+Withdraw the movement, overlap and graph views at preparation. Once a replacement
+world is usable, resolve a spawned actor through its original handle and require the
+same address, form, base and spawn marker before calling the existing delete path.
+Never delete a placed reference. A confirmed reload retires the old identities before
+the same frame's NPC scan. Otherwise that scan could report a survivor as a new NPC.
+If a replacement is interrupted, detach now and keep weak identities until the first
+settled world or main menu. The plugin drains them even after the harness has destroyed
+its play session. Retry failed deletes at half-second intervals for up to eight attempts,
+without holding up play. File readers retain their storage until completion.
+
+### Which flag controls the save
+
+Steam 1.7.104, IDA reads in `rewrite-handlers.tsv`. In `TESObjectREFR::CheckSaveGame`
+(19527, `+0x2E0ADC..+0x2E0AF5`) the high bit of the byte at `+0x18` forces a false
+result. Set only `0x0080` just after constructing the spawn. Other in-game flags can
+change during reset and deletion. The mask alone is never proof of ownership.
+CommonLib names bit 7 `kRefPermanentlyDeleted`. The earlier `FFFF` also set
+`kWantsDelete`, `kForcedPersistent`, `kNoFavorAllowed`, `kIsSkyObject` and
+`kRefOriginalPersistent` (bits 0, 1, 4, 5 and 6). They are independent of 19527's test.
+
+On a false result from virtual slot `0x0D`, the save writer (35599 at `+0x6187A7`)
+and StoreChangesOnUnload (35570 at `+0x6165EC`) remove the entry through 35510. That
+can take it out of 35566's walk. A change can be added again later. Keep this flag
+separate from `+0x10 & 0x4000`. That bit bypasses change admission (35576) and
+unregistration (14627). Using it to suppress saves would risk stale form pointers.
+
+The ordinary player copy's private NPC base can outlive its actor. At destruction
+19502 clears the reference. The temporary-base destructor path in 19504 at
+`+0x2DDD9B` requires IsLeveled (20229), which an ordinary factory-created player
+base does not satisfy. No later collection of that base is established. Leave it
+to Skyrim while queued head readers may still use it (see `leveled-copy-base.md`).
+These use the temporary `FFxxxxxx` form range. The harness population query reports how
+many observed private bases still resolve to the same address. This is a lower bound
+across samples. In the [two guarded loads](../../design/testing.md#session-checks-at-final-integration)
+on `5ce4e29ec`, each game reported one such base before saving, two after the
+first load and three after the second. The original actors' handles were gone.
+This run does not establish a bound or whether the bases are collected later.
+
+The two host saves in `20261212-201928-duo/transfer-check` each had 98 created
+`REFR` and six `ACHR` change forms. Neither had a created NPC base. In order,
+the private base and actor IDs were `FF000834` and `FF000837`, then `FF000837` and
+`FF000DD5`. Neither form had its own change record in the corresponding save. The
+reuse of the first actor's ID for a base matters when comparing successive worlds.
+
+A search in [decompressed change payloads](../../../scripts/re/save_diff.py) found
+the three bytes for the current actor's created RefID twice each in the `ACHR` records
+for `00013485`, `00013486` and `FF00083B`. The first actor's pattern was absent in the
+second save. The fields have not been decoded. This observation is separate from the
+[VM queue](deletion-queue.md) and does not prove a stale reference survives loading.
+
 ## How an actor loses its process or its form
 
 ```
@@ -58,7 +212,7 @@ SummonCreatureEffect::Finish     high process (37965 == 0): QueueKill unless dea
 ```
 
 Once the NiNode or handle is gone, the host's `RunActorDiscovery` raises `ActorRemovedEvent`,
-`RequestRemoveCharacter` reaches `HostCharacters::RemoveCharacter`, and `HostAuthority::ActorRemoved` forgets it in
+`RemoveCharacterRequest` reaches `HostCharacters::RemoveCharacter`, and `HostAuthority::ActorRemoved` forgets it in
 `HostRecords` and `HostDeath` (`Forget`). `RemoveCharacter` erases the character first, so `StandingPlayerFights`
 already skipped it (`OwnerOf` 0), but nothing made `HostDeath` reconsider: until 2026-11-29 the cached combat flag
 stayed on and the recovery timer never started, so a downed player waited for good (seen with `unstage` in
@@ -69,6 +223,13 @@ stayed on and the recovery timer never started, so a downed player waited for go
 - **Measured:** a persistent reference outdoors out of the loaded cells has no parent cell, only a worldspace and a
   position (Olava `1A699`, Skulvar `1A69C`: `cell` 0, `worldspace` 60 or 107119). `ReadWhereabouts` read that as "no
   whereabouts", and the guest's copy stayed where it stood with no owner (`held-copy-goes-with-owner`, the entry's message).
+- **Read (2026-12-11, IDA 1.7.104):** where that comes from. A cell's destructor clears its references (18877, 19410),
+  and the functor for each (19468, `0x1402DC620`) gives a persistent reference in an exterior cell that is not itself
+  persistent (18903, the cell's flag `0x400`) `SetParentCell(null)` (19818) and leaves it alive; a non-persistent one,
+  or any in an interior, gets null and goes to `GarbageCollector::Add`. `GetWorldSpace` (19816) of a reference with no
+  parent cell asks `GetSaveParentCell` (19817), which for a persistent one returns its `ExtraPersistentCell`, and
+  answers that cell's worldspace. A cell's unload alone (19113, 19230) leaves persistent references in it, still
+  parented; when an unloaded exterior cell is destroyed was not read.
 - **Measured:** a plugin's non-persistent reference that follows to a cell the guest has not loaded stops existing:
   `TESForm::GetById` finds nothing (guard `D8C56`, sent to cell `9A26`; the host's stayed, with 3D). That it was
   `UpdateProcessLevel` that freed it is inferred from the read above; nothing traced the call. The plugin brings the

@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from .. import controls
 from ..common import TEST_HOME
 from ..comparisons import actor_of, classify_problem
 from ..errors import TestFailure
@@ -36,6 +37,7 @@ class StepResult:
     visible: list = field(default_factory=list)
     cosmetic: list = field(default_factory=list)
     perf: dict = field(default_factory=dict)
+    controls: dict = field(default_factory=dict)
 
 
 def checkpoint_name(flow, step):
@@ -200,6 +202,7 @@ def run_flow(ctx, flow, start=None):
     results = []
     for step in flow.STEPS[index:]:
         began = time.monotonic()
+        ctx.control_start = controls.mark(ctx)
         ctx.CURRENT_STEP.update(description=f"{flow.NAME}/{step.name}", time=time.time())
         try:
             step.do(ctx)
@@ -218,7 +221,8 @@ def run_flow(ctx, flow, start=None):
                 evidence = str(ctx.keep_failure(f"{flow.NAME}/{step.name}", error))
             except Exception as capture:
                 evidence = f"(evidence capture failed: {capture})"
-            results.append(StepResult(step.name, "FAIL", round(time.monotonic() - began, 1), str(error), evidence))
+            results.append(StepResult(step.name, "FAIL", round(time.monotonic() - began, 1), str(error), evidence,
+                                      controls=controls.evidence(ctx, ctx.control_start)))
             break
         known |= set(problems)  # each difference is reported at the step it appeared
         for check in step.sees:
@@ -227,7 +231,8 @@ def run_flow(ctx, flow, start=None):
             except TestFailure as error:
                 visible.append(str(error))
         results.append(StepResult(step.name, "SEEN" if visible else "PASS", round(time.monotonic() - began, 1),
-                                  visible=visible, cosmetic=cosmetic, perf=perf))
+                                  visible=visible, cosmetic=cosmetic, perf=perf,
+                                  controls=controls.evidence(ctx, ctx.control_start)))
     return results
 
 
@@ -252,6 +257,8 @@ def summary(flow, results, start=None, seconds=0.0):
             continue
         extra = f": {result.error}" if result.error else f" ({len(result.visible)} seen by players)" if result.visible else ""
         lines.append(f"- {step.name}: {result.verdict} {result.seconds:.0f} s{extra}")
+        if result.controls:
+            lines.append(f"  - Controls — {controls.describe(result.controls)}")
     for result in results:
         if not (result.error or result.visible or result.cosmetic):
             continue

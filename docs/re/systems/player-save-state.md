@@ -139,3 +139,18 @@ Verified in both 1.7.104 and 1.6.1170 unpacked binaries (flows `host-loads-party
 - `PlayerEffectRules::ShouldCarryTimedEffect` excludes `kSummonCreature` (`18`), `CONCENTRATION` (`2`), `AIMED` (`2`),
   and `TARGET_LOCATION` (`4`) in both `PlayerSaveState::Read` and `ApplyEffects`, and `ApplyEffects` calls
   `pCaster->FinishCast()` if `pCurrentSpell` remains non-null after `CastSpellImmediate`.
+
+### Borrowed favorite entry, Steam 1.7.104
+
+Read in IDA on 2026-12-12. InventoryChanges::SetFavorite (16098, RVA 2374c0) borrows the menu
+entry for this call. It matches its form against the changes list at 23757f, or allocates a real
+entry from the form at 2375e1. For a matching non-null extra list (23767e), it dereferences the
+first list of the supplied menu entry at 237684 and sets the hotkey on that game-owned extra
+list (23769a). The other path allocates a new list and copies the count (237921).
+Neither branch retains or frees the supplied entry or its list wrapper. The adapter therefore supplies
+a one-list view and looks up the tagged stack again after the call.
+
+Character installation checks the selected forms and spell effects before use. Automatic recasts
+cover self-targeted fire-and-forget spells made only of value, dual or peak value, invisibility,
+light and night-eye effects. Recasting a script, transformation or summon could run its start
+behavior again. Other timed effects still need a safe restore mechanism.

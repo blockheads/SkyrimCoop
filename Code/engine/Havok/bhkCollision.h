@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Primitives.h>
-#include <physics/BodyRead.h>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
@@ -169,11 +168,6 @@ struct bhkBlendCollisionObject : bhkNiCollisionObject
 static_assert(offsetof(bhkBlendCollisionObject, blendStrength) == 0x28);
 static_assert(offsetof(bhkBlendCollisionObject, motionType) == 0x30);
 
-// Every physics body under the 3D comes to a stop (bhkRigidBody::SetLinearVelocity 78089, SetAngularVelocity 78090)
-// and stays there: keyframed (NiAVObject::SetMotionType 77866, as Papyrus SetMotionType(Motion_Keyframed)), moved only
-// by its reference's position.
-void HoldBodies(NiAVObject& aRoot) noexcept;
-
 // Havok's units to the game's (bhkWorld's scale, 0.0142875).
 constexpr float cHavokToGame = 1.f / 0.0142875f;
 
@@ -188,21 +182,25 @@ constexpr float cHavokToGame = 1.f / 0.0142875f;
 // for it (a keyframed body's collision object has it off: 78182).
 void FollowBody(bhkNiCollisionObject& aCollision) noexcept;
 
-// A rigid body's read (sync/physics/BodyRead.h), under its world's read lock.
-[[nodiscard]] bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept;
+// The physics world it is in (hkpWorld::userData), null out of one.
+[[nodiscard]] bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept;
 
 // Put there exactly, keyframed unless aSimulated (a ragdoll keeps its dynamic motion), moving so: its own
 // SetPositionAndRotation (78082, which takes the lock), then 78089, 78090. Each frame for a body played back: a
 // keyframe toward a pose over the frame's time (applyHardKeyFrame) overshoots when Havok's step is longer.
 bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::quat& acRotation, const glm::vec3& acLinearVelocity = {},
                const glm::vec3& acAngularVelocity = {}, bool aSimulated = false) noexcept;
+// Translate a connected ragdoll as a unit, preserving rotations, velocities and motion types.
+[[nodiscard]] bool TranslateRagdoll(const std::vector<bhkWorldObject*>& aBodies, const glm::vec3& aShift) noexcept;
 // Moving so, simulated as it is: woken, its velocities set (78089, 78090 take the world's write lock). A copy's ragdoll
 // body is steered so each update, which its ragdoll driver keeps (Find in BodyBridge).
 bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept;
 // Puts a dynamic body to sleep with its whole island (60850, 61523) when the rest of it is still and none is one
 // acKeepsAwake names; whether it sleeps now (docs/re/systems/physics.md, "A pile sleeps together"). acOwnMotion: bodies
 // whose motion does not count (a copy's ragdoll's own, pushed by their joints as they settle).
-bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+// apStill: whether another body of the island counts as still, from its speeds (game units/s, radians/s).
+using TStillToSleep = bool (*)(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept;
+bool SleepBody(const bhkWorldObject& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept;
 // Its mass (hkpMotion::getMass 60959 on its motion); 0 for a keyframed or fixed body.
 [[nodiscard]] float BodyMass(const bhkWorldObject& acBody) noexcept;
@@ -216,9 +214,6 @@ struct CollisionPartner
 [[nodiscard]] std::vector<CollisionPartner> CollisionPartnersOf(const bhkWorldObject& acBody) noexcept;
 // The dynamic bodies Havok paired with it (its collidable's collision entries), read under the world's read lock.
 [[nodiscard]] std::vector<const hkpRigidBody*> TouchingOf(const bhkWorldObject& acBody) noexcept;
-// Keyframed and moving so: Havok carries it over the next step (swept, pushing what it meets at that speed), where
-// placing it each frame (60898) starts its contacts over every frame.
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept;
 // Its collision group (filter info's high 16 bits) set, and its world told (bhkWorldObject::UpdateCollisionFilter
 // 77794); the group it had, none if it is not in a world.
 std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noexcept;
@@ -226,12 +221,6 @@ std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noe
 inline constexpr uint8_t kNonCollidableLayer = 15;
 // Its collision layer (filter info's low 7 bits) set, its world told as SetBodyGroup; false if it is not in a world.
 bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept;
-// Simulated again as aMotion (the type it had before it was keyframed), moving so: through its collision object
-// (bhkCollisionObject::SetMotionType 78182, vfunc 0x2E), which sets kSetLocal back for a dynamic body, then 78089,
-// 78090; aAsleep: still, never woken (hkpRigidBody::setMotionType 60908 not activating; hkpEntity::deactivate 60850)
-// until something touches it.
-bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity = {},
-              const glm::vec3& acAngularVelocity = {}, bool aAsleep = false) noexcept;
 
 // What a contact listener hears (hkpContactPointEvent; contactPointCallback 63092).
 struct hkpContactPointEvent
@@ -246,8 +235,13 @@ struct BSRagdollContactListener
 {
     uint8_t pad0[0x20];
     bool triggered; // 20, modifier +0x70: Modify sends its event
+    uint8_t pad21[7];
+    const hkpRigidBody* const* watched; // 28, bodies registered by this listener (63092)
+    int32_t count;                       // 30
 };
 static_assert(offsetof(BSRagdollContactListener, triggered) == 0x20);
+static_assert(offsetof(BSRagdollContactListener, watched) == 0x28);
+static_assert(offsetof(BSRagdollContactListener, count) == 0x30);
 
 struct TESObjectREFR;
 // TESHavokUtilities::FindCollidableRef (26003): the reference a collidable (hkpCollidable) belongs to, or null.

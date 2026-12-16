@@ -1,169 +1,262 @@
-// The stealth eye (docs/re/systems/stealth.md): another player's copy is never a witness of this game's player.
-#include "Fixtures.h"
+#include <fake/FightGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
 
-namespace
+TEST_CASE_METHOD(FightGames, "A guest's bump, light and muffle reach the host's copy",
+                 "[stealth][actor-state][req:features/stealth:R1]")
 {
-std::string Knows(FakeEngine& aEngine, uint32_t aWitness)
-{
-    const auto& known = aEngine.KnowledgeOfPlayer[aWitness];
-    return std::format("{}: eye {}, its copy's state {}, {} frames old, queued {}", aEngine.Name, aEngine.StealthEye(),
-                       known.State ? std::to_string(known.State->Level) : "none",
-                       aEngine.DetectionFrame - known.UpdatedAt, known.Queued);
+    guest.stealth.local = Exposure{second, 100, 37, .25f};
+    Frames();
+    CHECK(home.stealth.received.at(second.actor) == *guest.stealth.local);
+    REQUIRE(guest.actors.actors.contains(guard.actor));
+    CHECK_FALSE(home.stealth.received.contains(guard.actor));
+    CHECK(guest.stealth.received.empty());
+    CHECK(guest.stealth.scans.empty());
+    CHECK_FALSE(home.stealth.scans.contains(guard.actor));
+    // 38603 -> 37711 can try to replace the owner's bump with a replayed swing.
+    auto& copy = home.stealth.received.at(second.actor);
+    if (StealthCallbacks::AcceptNoise(home.actors.created.at(second.actor) == CopyKind::Player))
+        copy.noise = 20;
+    CHECK(copy.noise == 100);
+    guest.stealth.local->noise = 0;
+    guest.stealth.local->light = 4;
+    Frames();
+    CHECK(home.stealth.received.at(second.actor) == *guest.stealth.local);
+    host.Leave(ben);
+    Frames();
+    CHECK(home.stealth.received.empty());
 }
-} // namespace
 
-SCENARIO("The other player looking at a sneaking player: its copy never raises the eye", "[stealth][copies]")
+TEST_CASE_METHOD(FightGames, "Bumping another player stays quiet, bumping the guard alerts the host",
+                 "[stealth][bump][req:party/between-players:R5]")
 {
-    Party party(1, GameTest::SmokeWorld);
-    for (World* pGame : {&party.Host(), &party.Guest()})
+    guest.stealth.local = Exposure{second, 0, 37, 1.f};
+    const auto bump = [&](ActorLife aBody) {
+        const bool player = guest.actors.created.at(aBody.actor) == CopyKind::Player;
+        if (StealthCallbacks::AcceptNoise(player))
+            guest.stealth.local->noise = 100;
+        Frames();
+        return home.stealth.received.at(second.actor).noise;
+    };
+    CHECK(bump(first) == 0);
+    CHECK(bump(guard) == 100);
+}
+
+TEST_CASE_METHOD(FightGames, "A guest's eye follows the host's witnesses and combat groups alone",
+                 "[stealth][eye][req:features/stealth:R2]")
+{
+    auto& seen = home.stealth.witnesses[second.actor];
+    seen.witnesses = {{guard, -20}};
+    guest.stealth.witnesses[second.actor].witnesses = {{guard, 40, true}};
+    Frames();
+    REQUIRE(guest.stealth.eye);
+    CHECK(guest.stealth.eye->Level == -20);
+    CHECK(guest.stealth.Eye(false) == 0);
+    seen.witnesses.front() = {guard, 31, true};
+    Frames();
+    CHECK(guest.stealth.eye->Level == 31);
+    CHECK(guest.stealth.Eye(false) == 100);
+    CHECK(guest.stealth.Eye(true) == 0);
+    seen.stealth = 0.f;
+    Frames();
+    CHECK(guest.stealth.Eye(true) == 100);
+    CHECK(guest.stealth.eye->Seeing == 1);
+    seen.witnesses.front().teammate = true;
+    Frames();
+    CHECK(guest.stealth.eye->Level == EyeReading::kUnseen);
+    CHECK(guest.stealth.Eye(false) == 0);
+    seen.witnesses.front().teammate = false;
+    seen.stealth = 79.7f;
+    Frames();
+    CHECK(guest.stealth.Eye(false) == 100);
+    CHECK(guest.stealth.eye->Stealth == 79.7f);
+    CHECK(guest.stealth.Eye(true) == 21);
+    home.stealth.witnesses.clear();
+    Frames();
+    CHECK(guest.stealth.eye == EyeReading{.body = second});
+    CHECK_FALSE(home.stealth.eye);
+}
+
+TEST_CASE_METHOD(FightGames, "Another player looking or forcing detection never opens the eye",
+                 "[stealth][copies][req:party/between-players:R7]")
+{
+    JoinThird();
+    home.stealth.witnesses[second.actor].witnesses = {{first, 50, true, true}, {third, 100, true, true}};
+    home.stealth.witnesses[third.actor].witnesses = {{second, 100, true, true}};
+    Frames();
+    for (const auto& [game, witness] : {std::pair{&home, second}, std::pair{&guest, first}})
     {
-        FakeEngine& engine = Party::Engine(*pGame);
-        party.Until([&] { return GameTest::PlayerCopy(engine) != 0; },
-                    std::format("{} shows the other player", engine.Name));
-        const uint32_t cCopy = GameTest::PlayerCopy(engine);
-
-        // It faces the player, and judged it seen in a pass before (Skyrim kept that level at any age, 42702).
-        engine.Sees[cCopy] = 50;
-        engine.JudgedPlayer(cCopy, 50);
-        REQUIRE(engine.StealthEye() == DetectionRules::kUnseen);
-        // A crime check asks the copy itself (37764): its next pass answers unseen.
-        party.Until(
-            [&] {
-                const auto* cpState = engine.FreshState(cCopy);
-                return engine.StealthEye() == DetectionRules::kUnseen && cpState &&
-                       cpState->Level == DetectionRules::kUnseen;
-            },
-            std::format("{}'s copy answers unseen and its eye shows nobody", engine.Name),
-            [&] { return Knows(engine, cCopy); });
+        const bool player = game->actors.created.at(witness.actor) == CopyKind::Player;
+        REQUIRE(player);
+        // A fresh pass must replace even an old positive answer, including all its sight flags.
+        const bool hidden = StealthCallbacks::HidePass(true, player, true, true);
+        CHECK(StealthCallbacks::Pass(hidden, {50, true, true, 1}) == DetectionPass{});
     }
-}
-
-SCENARIO("The player talks to the other player's copy: its forced detection never shows on the eye",
-         "[stealth][copies]")
-{
-    Party party(1, GameTest::SmokeWorld);
-    for (World* pGame : {&party.Host(), &party.Guest()})
-    {
-        FakeEngine& engine = Party::Engine(*pGame);
-        party.Until([&] { return GameTest::PlayerCopy(engine) != 0; },
-                    std::format("{} shows the other player", engine.Name));
-        const uint32_t cCopy = GameTest::PlayerCopy(engine);
-        party.Until([&] { return engine.FreshState(cCopy) != nullptr; },
-                    std::format("{}'s copy is asked about its player", engine.Name));
-
-        // Skyrim: 37765 sets 100 without a detection pass; 41408 skips an actor with kDoNotShowOnStealthMeter.
-        engine.ForcesDetected(cCopy);
-        for (int frame = 0; frame < 180; ++frame)
-        {
-            INFO(std::format("frame {}: {}", frame, Knows(engine, cCopy)));
-            REQUIRE(engine.StealthEye() == DetectionRules::kUnseen);
-            party.Frame();
-        }
-    }
-}
-
-SCENARIO("A player's copy keeps its owner's look at this game's player, whom it never detects", "[stealth][copies][headtrack]")
-{
-    // Skyrim (duo, guest-rides-host-horse, 2026-11-10): "head_track: client (owner) ['session 1'] vs host copy []".
-    // The guest's player looked at the host's; its copy on the host got that slot and lost it every frame.
-    // ProcessTracking (38009) drops a look at this game's player its tracker does not detect, and a player's copy
-    // holds an unseen state of that player (DetectionRules::Installed). A copy's look is not its own to judge.
-    Party party(1, GameTest::SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    FakeEngine& guest = Party::Engine(party.Guest());
-    party.Until([&] { return GameTest::PlayerCopy(host) != 0 && GameTest::PlayerCopy(guest) != 0; }, "each game shows the other player");
-    const uint32_t cGuestOnHost = GameTest::PlayerCopy(host);
-    const auto cLook = [&] { return host.GetActorAiFields(cGuestOnHost).HeadTrackIds[0]; };
-
-    party.As(party.Guest(), [&] { guest.LooksAt(FakeEngine::kPlayer, 0, GameTest::PlayerCopy(guest)); });
-    party.Until([&] { return cLook() == FakeEngine::kPlayer; }, "the copy on the host looks at the host's player");
-    // Its own detection of that player is asked, queued, and answered unseen within these frames.
+    CHECK(StealthCallbacks::HidePass(true, false, true, true));
+    CHECK(StealthCallbacks::HidePass(false, true, true, false));
+    // 37765 can also force 100 without a new pass. The host's guest meter excludes both types.
     for (int frame = 0; frame < 180; ++frame)
     {
-        INFO(std::format("frame {}: {}", frame, Knows(host, cGuestOnHost)));
-        REQUIRE(cLook() == FakeEngine::kPlayer);
-        party.Frame();
+        Frames(1);
+        REQUIRE(guest.stealth.eye == EyeReading{.body = second});
+        REQUIRE(other.stealth.eye == EyeReading{.body = third});
     }
-    party.Until([&] { return host.FreshState(cGuestOnHost) != nullptr; }, "the copy holds a state of the host's player");
-    CHECK(host.FreshState(cGuestOnHost)->Level == DetectionRules::kUnseen);
-    for (int frame = 0; frame < 30; ++frame)
-        party.Frame();
-    CHECK(cLook() == FakeEngine::kPlayer);
 }
 
-SCENARIO("An NPC that does not detect its game's player drops its default look at that player", "[stealth][headtrack]")
+TEST_CASE_METHOD(FightGames, "A guard can lose sight of one guest and discover the other independently",
+                 "[stealth][eye][req:party/each-players-own:R10][req:features/stealth:R1]")
 {
-    // ProcessTracking (38009), read in IDA: target the player's handle, a fresh state of level 0 or less, slot 0 cleared.
-    Party party(1, GameTest::SmokeWorld);
-    FakeEngine& host = Party::Engine(party.Host());
-    uint32_t npc = 0;
-    party.As(party.Host(), [&] { npc = host.LoadNpc(0x0001A67C, 0x00031D2E, {30.f, 40.f, 0.f}); });
-    const auto cLook = [&] { return host.GetActorAiFields(npc).HeadTrackIds[0]; };
-    party.As(party.Host(), [&] {
-        host.Sees[npc] = 50;
-        host.LooksAt(npc, 0, FakeEngine::kPlayer);
-    });
-    for (int frame = 0; frame < 30; ++frame)
-        party.Frame();
-    CHECK(cLook() == FakeEngine::kPlayer); // detected: it keeps looking
-    party.As(party.Host(), [&] { host.Sees[npc] = DetectionRules::kUnseen; });
-    party.Until([&] { return cLook() == 0; }, "it looks away once its state of the player is unseen");
+    JoinThird();
+    auto& one = home.stealth.witnesses[second.actor];
+    auto& two = home.stealth.witnesses[third.actor];
+    one.witnesses = {{guard, 31, true}};
+    one.stealth = 0.f;
+    two.witnesses = {{guard, -20, false}};
+    for (int turn = 0; turn < 2; ++turn)
+    {
+        Frames();
+        const auto& seen = turn ? other.stealth : guest.stealth;
+        const auto& hidden = turn ? guest.stealth : other.stealth;
+        REQUIRE(seen.eye);
+        REQUIRE(hidden.eye);
+        CHECK(seen.eye->Seeing == 1);
+        CHECK(hidden.eye->Seeing == 0);
+        CHECK(StealthCallbacks::StrikeLevel(&*seen.eye, guard) > 0);
+        CHECK(StealthCallbacks::StrikeLevel(&*hidden.eye, guard) < 0);
+        for (const bool combat : {false, true})
+        {
+            CHECK(seen.Eye(combat) == 100);
+            CHECK(hidden.Eye(combat) == 0);
+        }
+        std::swap(one, two);
+    }
 }
 
-SCENARIO("A guest's bump is heard on the host: its copy makes its noise", "[stealth][actor-state]")
+TEST_CASE_METHOD(FightGames, "An NPC fighting one player detects a different striker independently of the eye",
+                 "[stealth][eye][req:features/stealth:R3][req:general/own-game-first:R3]"
+                 "[req:general/same-on-every-game:R4]")
 {
-    // The guest's player walks into an NPC: its own engine gives it iSoundLevelLoud for 5 s (PlayerCharacter::Update,
-    // 37711). The host's NPCs judge its copy (37774's sound term), so the copy carries that noise while its owner does.
-    Party party(1, GameTest::SmokeWorld);
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
-    party.Until([&] { return GameTest::PlayerCopy(host) != 0; }, "the host shows the guest's player");
-    const auto& cCopy = host.Actors.at(GameTest::PlayerCopy(host));
-
-    party.As(party.Guest(), [&] { guest.Actors.at(FakeEngine::kPlayer).Noise = 100; });
-    party.Until([&] { return cCopy.Noise == 100; }, "the host's copy of the guest makes its bump's noise",
-                [&] { return std::format("copy's noise {}", cCopy.Noise); });
-    // A swing replayed on the copy (38603 -> 37711) is its own engine's: it keeps its owner's.
-    party.As(party.Host(), [&] { host.SetActionValue(GameTest::PlayerCopy(host), 20); });
-    CHECK(cCopy.Noise == 100);
-    party.As(party.Guest(), [&] { guest.Actors.at(FakeEngine::kPlayer).Noise = 0; });
-    party.Until([&] { return cCopy.Noise == 0; }, "its noise ends with its owner's");
-}
-
-SCENARIO("A guest's eye is what the host's NPCs see of it, in a fight and out of one", "[stealth][eye]")
-{
-    // The guest's NPC copies judged its player in their own passes, and its game has no fight of theirs (46877: none):
-    // its eye showed that estimate, closed in a fight (scenario guest-eye-is-hosts). The host's NPCs decide (piece 8).
-    constexpr uint32_t cCell = 0x31D2E, cGuard = 0xD8C56, cGuardBase = 0x3DEE0;
-    Party party(1, [](FakeEngine& aEngine) {
-        GameTest::SmokeWorld(aEngine);
-        aEngine.PlaceNpc(cGuard, cGuardBase, cCell, {});
-    });
-    auto& host = Party::Engine(party.Host());
-    auto& guest = Party::Engine(party.Guest());
-    party.Until([&] { return guest.IsActorCopy(cGuard) && GameTest::PlayerCopy(host) != 0; }, "the guest has the guard's copy");
-    const uint32_t cCopy = GameTest::PlayerCopy(host);
-    const auto cEyes = [&] {
-        return std::format("guest's eye {}, host's guard of its copy {}", guest.EyeShows(),
-                           host.DetectionOf[cCopy][cGuard].State ? host.DetectionOf[cCopy][cGuard].State->Level : 0);
+    JoinThird();
+    const ActorLife wolf{SubjectId{999}, LifeId{1}};
+    host.Actors().Report(Dressed(wolf));
+    auto& watched = home.stealth.witnesses[second.actor];
+    watched.witnesses = {{guard, -12}, {wolf, 50, true}};
+    home.stealth.witnesses[third.actor].witnesses = {{guard, 50, true}};
+    Frames();
+    REQUIRE(guest.stealth.eye);
+    REQUIRE(other.stealth.eye);
+    const auto seen = [&](const Fighter& aPlayer) {
+        return StealthCallbacks::StrikeLevel(&*aPlayer.stealth.eye, guard) > 0;
     };
+    CHECK_FALSE(seen(guest));
+    CHECK(seen(other));
+    watched.witnesses.front().level = 12;
+    Frames();
+    CHECK(seen(guest));
+    CHECK(guest.stealth.eye->Level == 50);
+    CHECK(StealthCallbacks::StrikeLevel(&*guest.stealth.eye, {guard.actor, LifeId{99}}) <= 0);
+    host.SetPlayer(ben, {{second.actor, LifeId{2}}});
+    home.stealth.witnesses.clear();
+    Frames();
+    CHECK_FALSE(guest.stealth.eye);
+}
 
-    // The guard's copy would see it; the host's guard does not.
-    guest.Sees[cGuard] = 40;
-    host.SeesOf[cCopy][cGuard] = -20;
-    party.Until([&] { return guest.EyeShows() == 0; }, "the guest's eye is closed: the host's guard does not see it", cEyes);
-    host.SeesOf[cCopy][cGuard] = 31;
-    party.Until([&] { return guest.EyeShows() == 100; }, "the host's guard sees it: its eye opens", cEyes);
-    // A follower of the party is off a player's eye (41408 skips teammates, for the real player only): so for the guest.
-    host.Actors.at(cGuard).Teammate = true;
-    party.Until([&] { return guest.EyeShows() == 0; }, "a follower seeing it leaves its eye closed", cEyes);
-    host.Actors.at(cGuard).Teammate = false;
-    party.Until([&] { return guest.EyeShows() == 100; }, "the guard again", cEyes);
+TEST_CASE_METHOD(FightGames, "A moving guest earns Sneak use near an unaware witness, never once detected",
+                 "[stealth][eye][experience][req:features/stealth:R2]")
+{
+    auto& seen = home.stealth.witnesses[second.actor];
+    seen.witnesses = {{guard, -20, true}};
+    // The guest's own NPC copy has an unseen pass with no Seen flag.
+    guest.stealth.witnesses[second.actor].witnesses = {{guard, EyeReading::kUnseen, false}};
+    Frames();
+    REQUIRE(guest.stealth.eye);
+    guest.stealth.Sneak(1.f, true);
+    const auto initial = guest.stealth.sneakUse;
+    CHECK(initial == .5f);
+    guest.stealth.Sneak(1.f, false);
+    CHECK(guest.stealth.sneakUse == initial);
+    for (const int level : {-1, 0, 1})
+    {
+        seen.witnesses.front().level = level;
+        Frames();
+        REQUIRE(guest.stealth.eye->Level == level);
+        guest.stealth.Sneak(1.f, true);
+        CHECK(guest.stealth.sneakUse == initial + .5f);
+    }
+    seen.witnesses.front() = {guard, -20, false};
+    Frames();
+    guest.stealth.Sneak(1.f, true);
+    CHECK(guest.stealth.sneakUse == initial + .5f);
+    seen.witnesses.front() = {guard, -20, true};
+    Frames();
+    guest.stealth.Sneak(1.f, true);
+    CHECK(guest.stealth.sneakUse == initial + 1.f);
+    CHECK(home.stealth.sneakUse == 0.f);
+}
 
-    // The guard fights it: the host's fight has it at 0 stealth points; the guest's game has none of its own.
-    host.StealthPoints[cCopy] = 0.f;
-    guest.PlayerInCombat = true;
-    party.Until([&] { return guest.EyeShows() == 100; }, "in the fight its eye is the host's guard's", cEyes);
-    host.StealthPoints[cCopy] = 79.7f;
-    party.Until([&] { return guest.EyeShows() == 21; }, "and follows its stealth points", cEyes);
+TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's whole witness list", "[stealth][eye][req:features/stealth:R2]")
+{
+    JoinThird();
+    auto& senses = home.stealth;
+    senses.passes.emplace();
+    // Start just after an idle refresh.
+    const auto before = senses.scans[third.actor];
+    for (unsigned i = 0; i < 12 && senses.scans[third.actor] == before; ++i)
+        Frames(1);
+    REQUIRE(senses.scans[third.actor] > before);
+    senses.scans.clear();
+    for (unsigned i = 0; i < 6; ++i)
+    {
+        senses.passes->insert(second.actor);
+        Frames(1);
+    }
+    CHECK(senses.scans[second.actor] == 3);
+    CHECK(senses.scans[third.actor] == 0);
+    Frames(5);
+    CHECK(senses.scans[third.actor] == 1);
+}
+
+TEST_CASE("Light still changes after a guest's movement stream closes at rest", "[stealth][movement][req:features/stealth:R1]")
+{
+    FightGames games(true);
+    auto& guest = games.guest;
+    const auto& received = games.home.stealth.received;
+    guest.playback.player = Location{cup};
+    guest.stealth.local = Exposure{second, 0, 30, 1.f};
+    games.Frames(6);
+    const auto* track = guest.game.Movement().Current(second.actor);
+    REQUIRE(track);
+    REQUIRE(track->resting);
+    const auto rest = track->latest;
+    REQUIRE(received.at(second.actor).light == 30);
+    for (int i = 0; i < 5; ++i)
+    {
+        guest.stealth.local->light = 10 + i;
+        games.Frames(2);
+        CHECK(received.at(second.actor).light == 30);
+    }
+    games.Frames(10);
+    CHECK(received.at(second.actor).light == 14);
+    REQUIRE(guest.game.Movement().Current(second.actor));
+    CHECK(guest.game.Movement().Current(second.actor)->latest == rest);
+    guest.stealth.local->movementNoise = .5f;
+    games.Frames(4);
+    CHECK(received.at(second.actor).movementNoise == .5f);
+}
+
+TEST_CASE("The host sees a moving guest enter light before the reliable repair", "[stealth][movement][req:features/stealth:R1]")
+{
+    FightGames games(true);
+    auto& guest = games.guest;
+    guest.stealth.local = Exposure{second, 0, 7, 1.f};
+    guest.playback.player = Location{cup};
+    games.Frames(4);
+    REQUIRE(games.home.stealth.received.at(second.actor).light == 7);
+    guest.stealth.local->light = 66;
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        guest.playback.player->x += 4;
+        games.Frames(1);
+    }
+    CHECK(games.home.stealth.received.at(second.actor).light == 66);
 }

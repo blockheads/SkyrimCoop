@@ -1,14 +1,15 @@
 """Actions for the co-op harness."""
+import math
 import os
 import subprocess
 import time
+from ..errors import Inconclusive
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
     CONCENTRATION_SPELLS,
-    COOKING_SPIT,
-    FLAMES,
-    IN_FURNITURE,
+    HUNTING_BOW,
+    IRON_ARROW,
     IRON_SWORD,
     ON_GROUND,
     RIGHT_HAND,
@@ -16,6 +17,7 @@ from ..common import (
     WEAPON_SHEATHED,
 )
 from ..comparisons import distance
+from ..game import player_loaded
 from ..utilities import log
 
 # Key names as xdotool's keysyms spell them, by any case.
@@ -24,10 +26,34 @@ KEYSYMS = {name.lower(): name for name in ("Tab", "Escape", "Return", "BackSpace
 KEYSYMS.update({"esc": "Escape", "enter": "Return", "shift": "Shift_L", "ctrl": "Control_L", "alt": "Alt_L"})
 
 
+def aim_angles(eye, body, lift):
+    x, y, z = (b - a for a, b in zip(eye, body))
+    return math.degrees(math.atan2(x, y)) % 360, -math.degrees(math.atan2(z + lift, math.hypot(x, y)))
+
+
+def key(ctx, who, button, seconds):
+    # XTEST on this game's own display. The normal input handler sees the hold and its release.
+    # A usable crosshair can appear before the arrival fade stops swallowing input.
+    ctx.wait_for(f"[{who}] the game takes input", lambda: ctx.takes_input(who), 10)
+    log(f"[{who}] {button} down for {seconds:.2f}s")
+    start = time.monotonic()
+    requested_us = ctx.hold_key(who, button, seconds)
+    log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
+    return requested_us
+
+
 class InputActions:
-    def actors_on(ctx, instance):
-        _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("actors", {})
+    def actors_on(ctx, instance, *, live=False):
+        game = ctx.game(instance)
+        if not live:
+            return (game.read_status() or {}).get("actors", {})
+        status = game.read_status(live=True) or {}
+        copies, world = status.get("actors"), status.get("world")
+        # ActorObservations fills the list only when the local player has loaded 3D.
+        if not (isinstance(copies, dict) and isinstance(status.get("player"), dict)
+                and isinstance(world, dict) and isinstance(world.get("20"), dict)):
+            raise Inconclusive(f"[{instance or 'host'}] no live player and copy list")
+        return copies
 
 
     def wait_on(ctx, instance, description, predicate, timeout=15):
@@ -66,7 +92,7 @@ class InputActions:
 
 
     def remote_npcs(ctx, actors):
-        return {int(a) for a, s in actors.items() if not s.get("other_player") and s.get("has_3d")}
+        return {int(a) for a, s in actors.items() if s.get("other_player") is False and s.get("has_3d") is True}
 
 
     def comes_to_rest(ctx, read, still=0.5, within=2.0):
@@ -112,7 +138,9 @@ class InputActions:
         _game = ctx.game(instance)
         status = _game.read_status() or {}
         # LoadWaitSpinner can stay listed after a coc with nothing on screen, and keys still move the player.
-        return not set(status.get("menus") or []) - {"HUD Menu", "LoadWaitSpinner"} and not status.get("kill_cam")
+        menus = status.get("menus")
+        return (player_loaded(status) and status.get("kill_camera") is False
+                and isinstance(menus, list) and set(menus) <= {"HUD Menu", "LoadWaitSpinner"})
 
 
     def press(ctx, instance, button):
@@ -139,7 +167,7 @@ class InputActions:
         """No draw or sheathe animation playing: until it ends, the game ignores Ready Weapon (a player's
         press as much as ours)."""
         me = ctx.local_player(instance)
-        return not me.get("equipping") and not me.get("unequipping")
+        return me.get("equipping") is False and me.get("unequipping") is False
 
 
     def ready_weapon(ctx, instance, state, what):
@@ -267,6 +295,25 @@ class InputActions:
                       IRON_SWORD, "holds the sword")
 
 
+    def give_bow(ctx, instance):
+        ctx.console_on(instance, f"player.additem {IRON_ARROW:08X} 20")
+        ctx.console_on(instance, f"player.equipitem {IRON_ARROW:08X}")
+        ctx.equip_in_hand(instance, [f"player.additem {HUNTING_BOW:08X} 1", f"player.equipitem {HUNTING_BOW:08X}"],
+                      HUNTING_BOW, "holds the bow")
+
+
+    def shoot(ctx, instance, target):
+        """One arrow at `target`: the attack button held until the draw starts (IsAttacking), then let go: the bow looses
+        the arrow at that draw, as a player's quick shot."""
+        ctx.face(instance, target)
+        ctx.wait_for(f"[{instance or 'host'}] the last shot is over", lambda: not ctx.graph_bools(instance, "IsAttacking")["IsAttacking"], 3)
+        ctx.press(instance, "right")
+        try:
+            ctx.wait_for(f"[{instance or 'host'}] draws the bow", lambda: ctx.graph_bools(instance, "IsAttacking")["IsAttacking"], 3)
+        finally:
+            ctx.release(instance, "right")
+
+
     def take_back(ctx, instance, item, count):
         """The player carries `count` of `item` again: what a flow gave (give_sword) taken back, its copy following."""
         if (extra := (ctx.item_count(instance, 0x14, item) or 0) - count) > 0:
@@ -278,9 +325,12 @@ class InputActions:
                                  "player.restoreav magicka 1000"], spell, "holds the spell")
 
 
-    def graph_bools(ctx, instance, *names):
-        """The player's behavior graph booleans by name."""
-        return ctx.player_command(instance, {"cmd": "graph_bool", "names": list(names)})["values"]
+    def graph_bools(ctx, instance, *names, actor=0x14):
+        """A missing graph variable also has a false placeholder in values."""
+        reply = ctx.player_command(instance, {"cmd": "graph_bool", "actor": actor, "names": list(names)})
+        if reply["missing"]:
+            raise ctx.failure(f"[{instance or 'host'}] {actor:X} lacks graph variables {reply['missing']}")
+        return reply["values"]
 
 
     def cast_spell(ctx, instance, target, spell):
@@ -328,43 +378,10 @@ class InputActions:
         ctx.wait_for(f"[{instance or 'host'}] {'sneaks' if down else 'stands up'}", lambda: ctx.sneaking(instance) == down, 5)
 
 
-    def sneak_roundtrip(ctx, actor_instance, observer, label):
-        """Player sneaks then stands up; the other game's copy must follow and stay there. A copy runs
-        Actor::Update, which decides whether its actor should sneak (package, combat, teammate rules) and
-        toggles it if not: on a copy that toggle is an action our PerformAction hook refuses, so it keeps
-        its owner's state (docs/re/systems/actor-ai-and-copies.md, "Actor::Update")."""
-        ctx.show(observer, ctx.other_player)
-        ctx.sneak(actor_instance, True)
-        ctx.wait_for(f"[{observer or 'host'}] {label} sneaks", lambda: ctx.copy_sneaking(observer) is True, 5)
-        # Held for a while: Actor::Update runs every frame on the copy.
-        stable_until = time.time() + 1.0
-        ctx.wait_for(f"[{observer or 'host'}] {label} still sneaks after 1s",
-                 lambda: ctx.copy_sneaking(observer) is True and time.time() >= stable_until, 3)
-        ctx.hold()
-        ctx.sneak(actor_instance, False)
-        ctx.wait_for(f"[{observer or 'host'}] {label} stands up", lambda: ctx.copy_sneaking(observer) is False, 5)
-
-
     def sit_state(ctx, instance, form_id):
         _game = ctx.game(instance)
         world = (_game.read_status() or {}).get("world") or {}
         return (((world.get(str(form_id)) or {}).get("state")) or {}).get("sit_sleep")
-
-
-    def furniture_roundtrip(ctx, actor_instance, observer, label):
-        """The player gets into furniture and out again; the other game's copy must follow both ways by
-        replay, while loaded (a copy spawned later starts in its owner's graph state instead)."""
-        ctx.show(observer, ctx.other_player)
-        copy = ctx.other_player(ctx.actors_on(observer))
-        ctx.console_on(actor_instance, f"player.moveto {COOKING_SPIT:08X}")
-        ctx.wait_for(f"[{actor_instance or 'host'}] player is at the cooking spit", lambda: ctx.sit_state(actor_instance, 0x14) == IN_FURNITURE, 5)
-        ctx.wait_for(f"[{observer or 'host'}] {label} is at the cooking spit", lambda: ctx.sit_state(observer, copy) == IN_FURNITURE, 5)
-        ctx.hold()
-        ctx.activate_on(actor_instance, COOKING_SPIT)
-        ctx.wait_for(f"[{actor_instance or 'host'}] player leaves it", lambda: ctx.sit_state(actor_instance, 0x14) == 0, 5)
-        ctx.wait_for(f"[{observer or 'host'}] {label} leaves it", lambda: ctx.sit_state(observer, copy) == 0, 5)
-        if ctx.other_player(ctx.actors_on(observer)) != copy:
-            raise ctx.failure(f"{label} was respawned on the way: the state was not replayed")
 
 
     def copy_casting(ctx, spell, expected):
@@ -372,55 +389,6 @@ class InputActions:
             target = ctx.other_player(actors)
             return target is not None and (actors[str(target)]["casting"][RIGHT_HAND] == spell) == expected
         return check
-
-
-    def cast_roundtrip(ctx, actor_instance, observer, label):
-        """Player casts Flames (a held stream) by holding the attack button, and lets go; the other
-        game's copy must cast, then stop."""
-        ctx.give_spell(actor_instance, FLAMES)
-        ctx.show(observer, ctx.other_player)
-        ctx.draw(actor_instance)
-        ctx.cast_spell(actor_instance, None, FLAMES)
-        try:
-            ctx.wait_for(f"[{actor_instance or 'host'}] player casts Flames",
-                     lambda: ctx.local_player(actor_instance).get("casting", [0, 0])[RIGHT_HAND] == FLAMES, 5)
-            ctx.wait_on(observer, f"{label} casts Flames", ctx.copy_casting(FLAMES, True), 5)
-            ctx.hold()
-        finally:
-            ctx.stop_casting(actor_instance)
-        ctx.wait_on(observer, f"{label} stops casting", ctx.copy_casting(FLAMES, False), 5)
-        ctx.sheathe(actor_instance)
-
-
-    def quick_sheathe(ctx, actor_instance, observer, label):
-        """Player raises a spell and lowers it as soon as the game lets it, a few times. The owner's
-        engine fires a late 'MRh_Equipped_Event' it refuses itself: sent anyway, the copy took it after
-        the sheathe and kept showing the spell ready."""
-        ctx.give_spell(actor_instance, FLAMES)
-        for _ in range(3):
-            ctx.draw(actor_instance)
-            ctx.sheathe(actor_instance)
-        ctx.wait_on(observer, f"{label}'s copy has the hands down", ctx.copy_drawn(False), 5)
-        # The late event reaches the copy a few hundred ms after the sheathe: still down after it.
-        end = time.monotonic() + 1.5
-        while time.monotonic() < end:
-            if not ctx.copy_drawn(False)(ctx.actors_on(observer)):
-                raise ctx.failure(f"{label}'s copy raised the hands again after the sheathe")
-            time.sleep(0.1)
-
-
-    def hands_survive_reload(ctx, actor_instance, observer, label):
-        """The player keeps its hands up through a hot reload, then lowers them and reloads again: each
-        time the other game respawns its copy, which must show the hands as they are."""
-        _game = ctx.game()
-        ctx.give_spell(actor_instance, FLAMES)
-        for up, verb in ((True, "raised"), (False, "lowered")):
-            ctx.draw(actor_instance) if up else ctx.sheathe(actor_instance)
-            ctx.wait_on(observer, f"{label}'s copy has the hands {verb}", ctx.copy_drawn(up), 5)
-            ctx.reload_games()
-            if bool(ctx.local_player(actor_instance).get("weapon_drawn")) != up:
-                raise ctx.failure(f"the reload changed the {actor_instance or 'host'} player's hands")
-            ctx.wait_on(observer, f"{label}'s respawned copy has the hands {verb}", ctx.copy_drawn(up))
 
 
     def game_window(ctx, instance):
@@ -437,10 +405,18 @@ class InputActions:
         the game polls the keyboard once a frame, so a quick synthetic press can fall between two)."""
         key = KEYSYMS.get(key.lower(), key)  # xdotool drops a misspelt keysym ("tab") without an error
         env, window = ctx.game_window(instance)
-        for command in (["windowfocus", window], ["keydown", key]):
-            subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
-        time.sleep(seconds)
-        subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
+        subprocess.run(["xdotool", "windowfocus", window], env=env, check=True, stderr=subprocess.DEVNULL)
+        requested_us = time.time_ns() // 1000
+        try:
+            subprocess.run(["xdotool", "keydown", key], env=env, check=True, stderr=subprocess.DEVNULL)
+            ctx.game(instance).controls.external("keyboard")
+            time.sleep(seconds)
+        finally:
+            subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
+        if hasattr(ctx, "review_dir"):
+            ctx.observe("key", requested_us=requested_us, screen="guest" if ctx.game(instance).name else "host",
+                        button=key, seconds=seconds)
+        return requested_us
 
 
     def key_on(ctx, instance, key):
@@ -451,6 +427,16 @@ class InputActions:
         """mousedown/mouseup in an instance's game window (button 1 = attack/cast with the right hand).
         Wine's DirectInput mouse ignores synthetic per-window events: real (XTEST) input."""
         env, window = ctx.game_window(instance)
-        for command in (["windowfocus", window], ["mousemove", "--window", window, "640", "360"], [action, str(button)]):
+
+        def send(*command):
             subprocess.run(["xdotool", *command], env=env, check=True, stderr=subprocess.DEVNULL)
 
+        send("windowfocus", window)
+        send("mousemove", "--window", window, "640", "360")
+        requested_us = time.time_ns() // 1000
+        send(action, str(button))
+        game = ctx.game(instance)
+        game.controls.external("mouse")
+        if hasattr(ctx, "review_dir"):
+            ctx.observe("mouse", requested_us=requested_us, screen="guest" if game.name else "host",
+                        action=action, button=button)

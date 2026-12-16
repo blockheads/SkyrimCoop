@@ -1,5 +1,4 @@
-"""Actions for the co-op harness."""
-import collections
+"""Scripts, quests, crafting and gold on the two games."""
 from ..common import (
     ACTIVATE_KEY,
     CLAW_DOOR_CELL,
@@ -16,15 +15,63 @@ from ..common import (
     PLATE_SCRIPT,
     SHRINES,
     SOLJUND_FIRE,
-    SOLJUND_SCRIPT,
-    SOLJUND_TRIGGER,
     SYNCED_QUEST_FLAGS,
     TAB_KEY,
     UP_KEY,
 )
-from ..errors import TestFailure
-from ..comparisons import reference_differences
+from ..checks import Missing, inventory, magic, quests, story
+from ..checks.story import expected
+from ..errors import Inconclusive
+from ..evidence import check, require_reading, until
+from .inventory import bags, count_now, open_menus, purses, wait_menu
+from .magic import reading
+from .world import script_state
 from ..utilities import log
+
+
+def story_trace(ctx, instance):
+    """A drain consumes events. Never lose the distinction between no decisions and no node probe."""
+    trace = ctx.player_command(instance, {"cmd": "story_trace"})
+    captured = trace.get("captured")
+    outcomes = trace.get("outcomes")
+
+    def complete(rows, fields):
+        return isinstance(rows, list) and all(
+            isinstance(row, list) and len(row) == fields and all(type(n) is int for n in row) for row in rows)
+
+    if (not complete(captured, 4) or "outcomes" not in trace
+            or (outcomes is not None and not complete(outcomes, 3))):
+        raise Inconclusive(f"[{instance or 'host'}] incomplete story trace")
+    return captured, outcomes
+
+
+def crafting_count(ctx, instance):
+    count = ctx.crafting_entries(instance, "entryList.length")
+    if type(count) not in (int, float) or count < 0 or not float(count).is_integer():
+        raise Inconclusive(f"unreadable crafting list length {count!r}")
+    return int(count)
+
+
+def script_frames(ctx, prefix):
+    reply = reading(ctx, "", "script_stacks")
+    with require_reading():
+        return story.running_stacks(reply, prefix)
+
+
+def active_spells(ctx, instance):
+    try:
+        return set(magic.active_spells(ctx.player_snapshot(instance).get("effects")))
+    except Missing as error:
+        raise Inconclusive(f"[{instance or 'host'}] {error}") from error
+
+
+def wait_for_answer(ctx, instance, call, what):
+    if type(call) is not int or call <= 0:
+        raise Inconclusive(f"no Papyrus call id for {what}")
+    reply = until(ctx, f"[{instance or 'host'}] {what} returns",
+                  lambda: ctx.player_command(instance, {"cmd": "papyrus_result", "id": call}),
+                  story.call_returned, 5)
+    return reply["value"]
 
 
 class StoryActions:
@@ -32,7 +79,9 @@ class StoryActions:
         _game = ctx.game(instance)
         response = _game.rpc({"cmd": "global", "global": global_id}) or {}
         if not response.get("ok"):
-            raise ctx.failure(f"[{instance or 'host'}] global {global_id:08X}: {response.get('error', 'no answer')}")
+            raise Inconclusive(f"[{instance or 'host'}] global {global_id:08X}: {response.get('error', 'no answer')}")
+        if type(response.get("value")) not in (int, float):
+            raise Inconclusive(f"unreadable global {global_id:X}")
         return response["value"]
 
 
@@ -40,59 +89,65 @@ class StoryActions:
         """What quest sync carries of a quest on that game: flags, stage, done stages, objectives, reference fills by id
         (a created reference by its base: each game has its own id for it) and location fills."""
         state = ctx.quest_snapshot(instance, quest)
+        if type(state.get("flags")) is not int or not isinstance(state.get("aliases"), dict):
+            raise Inconclusive(f"quest {quest:X} missing flags or alias list")
+
         def fill(alias, ref):
-            return ("created", state["bases"].get(alias)) if ref >= CREATED_ID else ref
+            if type(ref) is not int:
+                raise Inconclusive(f"quest {quest:X} alias {alias} has no reference reading")
+            if ref < CREATED_ID:
+                return ref
+            base = (state.get("bases") or {}).get(alias)
+            if type(base) is not int or not base:
+                raise Inconclusive(f"quest {quest:X} missing created base for alias {alias}")
+            return ("created", base)
         return {"flags": state["flags"] & SYNCED_QUEST_FLAGS, "stage": state["stage"], "done": state["done"],
                 "objectives": state["objectives"], "locations": state["locations"],
                 "aliases": {alias: fill(alias, ref) for alias, (ref, _) in state["aliases"].items()}}
 
 
     def quest_fragments(ctx, instance, quest):
-        _game = ctx.game(instance)
-        return (_game.rpc({"cmd": "quest_fragments", "quest": quest}) or {}).get("runs")
+        """Successful native fragment lookups since reset. A missing probe cannot prove a quiet guest."""
+        runs = ctx.player_command(instance, {"cmd": "quest_fragments", "quest": quest}).get("runs")
+        if type(runs) is not int or runs < 0:
+            raise Inconclusive(f"[{instance or 'host'}] missing fragment count for quest {quest:X}")
+        return runs
 
 
     def reset_quest_fragments(ctx):
-        _game = ctx.game()
         for instance in ("", "client"):
-            _game = ctx.game(instance)
-            _game.rpc({"cmd": "quest_fragments_reset"})
+            ctx.player_command(instance, {"cmd": "quest_fragments_reset"})
 
 
     def client_quest_matches(ctx, quest, label):
-        def matches():
-            return ctx.synced_quest("client", quest) == ctx.synced_quest("", quest)
-        ctx.wait_for(f"[client] {label} as on the host", matches, 5)
-
-
-    def arrival_story_events(ctx, instance, actor=0x14):
-        """The location change story events raised in that game for an actor (this game's player by default) since the
-        last call (harness story_trace), as (old location, new location, event id)."""
-        _game = ctx.game(instance)
-        return [event[:3] for event in (_game.rpc({"cmd": "story_trace"}) or {}).get("captured", []) if event[3] == actor]
-
+        def journals():
+            return dict(guest=ctx.synced_quest("client", quest), host=ctx.synced_quest("", quest))
+        return until(ctx, f"[guest] {label} as on the host", journals,
+                     lambda rows: quests.journal_problems(rows, synced=True), 5)
 
     def story_event_outcome(ctx, instance, event_id, since):
-        """Whether this game's story manager started a quest for that event; None until it has handled it."""
-        for event in ctx.engine_events(instance, since)[0]:
-            if event["kind"] == "story_event_processed" and event["event"] == event_id:
-                return event["started_quest"]
-        return None
-
-
-    def story_trace_read(ctx, instance):
-        """That game's story trace since the last read: the location changes raised there (old, new, event id, actor) and
-        the story manager's outcomes (event id, code, node or quest; STORY_NODE_PASSED, STORY_QUEST_STARTED)."""
-        _game = ctx.game(instance)
-        response = _game.rpc({"cmd": "story_trace"}) or {}
-        return response.get("captured", []), response.get("outcomes", [])
-
+        """Return None only while the event has no processed result. False is decisive."""
+        order = ctx.story_processing_order(instance, {event_id}, since)
+        return order[0][1] if order else None
 
     def story_processing_order(ctx, instance, event_ids, since):
-        """The order that game's story manager finished those events in, as [(event id, started a quest)]."""
-        return [(e["event"], e["started_quest"]) for e in ctx.engine_events(instance, since)[0]
-                if e["kind"] == "story_event_processed" and e["event"] in event_ids]
-
+        """Ordered native finishes for this game's event IDs."""
+        trace = ctx.player_command(instance, {"cmd": "engine_events", "since": since})
+        if trace.get("truncated") is not False or not isinstance(trace.get("events"), list):
+            raise Inconclusive(f"[{instance or 'host'}] incomplete engine events since {since}")
+        order = []
+        for event in trace["events"]:
+            if not isinstance(event, dict) or not event.get("kind"):
+                raise Inconclusive("unreadable engine event")
+            if event["kind"] != "story_event_processed":
+                continue
+            if type(event.get("event")) is not int:
+                raise Inconclusive("missing processed story event id")
+            if event["event"] in event_ids:
+                if type(event.get("started_quest")) is not bool:
+                    raise Inconclusive(f"unknown quest outcome for {event['event']}")
+                order.append((event["event"], event["started_quest"]))
+        return order
 
     def crafting_entries(ctx, instance, path):
         """A crafting menu list's field (CRAFTING_LIST): its entries, the selection."""
@@ -100,73 +155,62 @@ class StoryActions:
 
 
     def open_crafting_station(ctx, instance, station, what):
-        """That game's player uses a crafting station as a player does: from a side whose crosshair is on it, E opens its
-        menu, E takes its item list (InventoryLists' state 2)."""
-        tag = "[host]" if instance == "" else "[guest]"
+        """Find a side with the station targeted, then enter its menu and recipe list with E."""
+        tag = f"[{instance or 'host'}]"
         for bearing in (0, 90, 180, 270):
             ctx.place_before(instance, station, 90, bearing)
             ctx.face(instance, station)
             if ctx.camera(instance).get("crosshair") == station:
                 break
         else:
-            raise ctx.failure(f"{tag} no side of the {what} puts the crosshair on it: {ctx.camera_report(instance)}")
+            raise Inconclusive(f"{tag} no side of the {what} puts the crosshair on it")
         ctx.tap_key(instance, ACTIVATE_KEY)
-        ctx.wait_for(f"{tag} the {what}'s menu opens", lambda: "Crafting Menu" in ctx.open_menus(instance), 10)
-        lists = lambda: ctx.menu_var(instance, "Crafting Menu", f"{CRAFTING_LISTS}.currentState")
-        ctx.wait_for(f"{tag} the menu is in, its categories take the keys", lambda: lists() == 1, 5)
+        wait_menu(ctx, instance, "Crafting Menu", True, 10, description=f"{tag} the {what}'s menu opens")
+
+        def state():
+            return ctx.menu_var(instance, "Crafting Menu", f"{CRAFTING_LISTS}.currentState")
+
+        until(ctx, f"{tag} the categories take the keys", state, lambda value: expected(value, 1, "list state"), 5)
         ctx.tap_key(instance, ACTIVATE_KEY)
-        ctx.wait_for(f"{tag} the item list takes the keys", lambda: lists() == 2, 5)
+        until(ctx, f"{tag} the item list takes the keys", state, lambda value: expected(value, 2, "list state"), 5)
 
+    def select_crafting_entry(ctx, instance, target, *, count=None):
+        """Each press must move the actual selection before another key can be sent."""
+        def selected():
+            value = ctx.crafting_entries(instance, "selectedIndex")
+            if type(value) not in (int, float) or not float(value).is_integer():
+                raise Inconclusive(f"unreadable crafting index {value!r}")
+            return int(value)
 
-    def select_crafting_entry(ctx, instance, target):
-        """Up or Down until the list's selection is at that index (the list does not wrap)."""
-        tag = "[host]" if instance == "" else "[guest]"
-        for _ in range(int(ctx.crafting_entries(instance, "entryList.length") or 0)):
-            at = int(ctx.crafting_entries(instance, "selectedIndex"))
+        if count is None:
+            count = crafting_count(ctx, instance)
+        at = selected()
+        for _ in range(count):
             if at == target:
                 return
             ctx.tap_key(instance, DOWN_KEY if at < target else UP_KEY)
-            ctx.wait_for(f"{tag} the selection moves", lambda: int(ctx.crafting_entries(instance, "selectedIndex")) != at, 3)
-
-
-    def select_makeable_crafting_entry(ctx, instance):
-        """Selects the first recipe the player can make (the list greys the rest: enabled 0); returns its index."""
-        count = int(ctx.crafting_entries(instance, "entryList.length") or 0)
-        target = next((i for i in range(count) if ctx.crafting_entries(instance, f"entryList.{i}.enabled")), None)
-        if target is None:
-            raise ctx.failure(f"[{instance or 'host'}] none of the {count} recipes can be made")
-        ctx.select_crafting_entry(instance, target)
-        return target
-
+            at = until(ctx, f"[{instance or 'host'}] crafting selection moves", selected,
+                       lambda value: story.changed(value, at), 3)
+        check(ctx, "crafting selection", at, lambda index: expected(index, target, "index"))
 
     def leave_crafting_station(ctx, instance, what):
-        """Tab out of a crafting menu, answering its boxes with their first button (alchemy's "Created ... Discovered
-        effects" note and "Quit alchemy?"), and stand up."""
-        tag = "[host]" if instance == "" else "[guest]"
+        """Tab out, answer each box with its first button and wait for the exit animation."""
+        tag = f"[{instance or 'host'}]"
+        menus = open_menus(ctx, instance)
         for _ in range(6):
-            menus = ctx.open_menus(instance)
+            if menus is None:
+                raise Inconclusive(f"{tag} cannot read crafting menus")
             if "Crafting Menu" not in menus:
                 break
             if "MessageBoxMenu" in menus:
                 ctx.presses_box_button(instance, 0)
-                ctx.wait_for(f"{tag} the box closes", lambda: "MessageBoxMenu" not in ctx.open_menus(instance), 3)
-                continue
-            ctx.tap_key(instance, TAB_KEY)
-            ctx.wait_for(f"{tag} the menu closes or asks to quit",
-                     lambda: "Crafting Menu" not in ctx.open_menus(instance) or "MessageBoxMenu" in ctx.open_menus(instance), 3)
-        # An alchemy lab's exit animation runs past 10 s.
-        ctx.wait_for(f"{tag} stands up from the {what}", lambda: ctx.sit_state(instance, 0x14) == 0, 30)
-
-
-    def created_by_base(ctx, instance):
-        """The references that game created, counted by base."""
-        return collections.Counter(r["base"] for i, r in ctx.world_state(instance).items() if i >= CREATED_ID)
-
-
-    def steam_status(ctx, instance):
-        """The game's Steam account and session (harness status `steam`)."""
-        _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("steam") or {}
+                menus = wait_menu(ctx, instance, "MessageBoxMenu", False, 3, description=f"{tag} the box closes")
+            else:
+                ctx.tap_key(instance, TAB_KEY)
+                menus = until(ctx, f"{tag} the menu closes or asks to quit",
+                              lambda: open_menus(ctx, instance), story.crafting_exit, 3)
+        until(ctx, f"{tag} stands up from the {what}", lambda: ctx.sit_state(instance, 0x14),
+              lambda sit: expected(sit, 0, "sit state"), 30)
 
 
     def client_steam_opens(ctx, url):
@@ -178,13 +222,15 @@ class StoryActions:
             raise ctx.failure("the client game shares the host's Steam account: no second account (COOP_CLIENT_USER)")
         result = ctx.sudo("ip", "netns", "exec", CLIENT_NETNS, "sudo", "-u", user, "-H", "env", f"DISPLAY={ctx.game_env(_game=_game)['DISPLAY']}",
                       f"DBUS_SESSION_BUS_ADDRESS=unix:path={ctx.user_bus(user)}", "/usr/games/steam", url)
-        log(f"[client] Steam opened {url}" + (f" ({result.stderr.strip()[-200:]})" if result.returncode else ""))
+        if result.returncode:
+            raise ctx.failure(f"Steam could not open {url}: {result.stderr.strip()[-200:]}")
+        log(f"[guest] Steam opened {url}")
 
 
     def steam_accounts(ctx):
         """(host's SteamID64, client's): two accounts, or the scenario cannot run."""
         host_id, guest_id = ctx.steam_status("").get("id"), ctx.steam_status("client").get("id")
-        if not host_id or not guest_id:
+        if any(type(user) is not int or user <= 0 for user in (host_id, guest_id)):
             raise ctx.failure(f"a game reports no Steam account (host {host_id}, client {guest_id})")
         if host_id == guest_id:
             raise ctx.failure(f"both games signed into the same Steam account {host_id}: the client needs its own "
@@ -193,8 +239,7 @@ class StoryActions:
 
 
     def plate_state(ctx, instance):
-        _game = ctx.game(instance)
-        return ((_game.rpc({"cmd": "script_state", "object": KOLBJORN_PLATE, "script": PLATE_SCRIPT}) or {}).get("state") or "").lower()
+        return script_state(ctx, instance, KOLBJORN_PLATE, PLATE_SCRIPT)
 
 
     def ref_enabled(ctx, instance, ref):
@@ -208,98 +253,48 @@ class StoryActions:
 
 
     def client_on_host(ctx):
-        return ctx.wait_on("", "shows the client's character", ctx.other_player)
+        return until(ctx, "host shows the guest's character", lambda: ctx.other_player(ctx.actors_on("")),
+                     lambda ref: [] if ref else ["no guest copy"], 15, setup=True)
 
 
     def carried_gold(ctx):
-        """What each player carries: each game's own player and its copy of the other's, by name."""
-        carried = {}
-        for name in ("", "client"):
-            for who, holder in (("player", 0x14), ("copy", ctx.player_copy(name))):
-                if holder is not None:
-                    carried[f"{name or 'host'} {who}"] = ctx.item_count(name, holder, GOLD)
-        return carried
-
+        """One native purse per owner and the host's record of the guest."""
+        return bags(ctx, GOLD)
 
     def golds(ctx):
-        """Each player's gold by game name ("" the host), or None while a copy of it carries other than its player."""
-        carried = ctx.carried_gold()
-        other = {"": "client", "client": ""}
-        golds = {}
-        for name in ("", "client"):
-            own = carried.get(f"{name or 'host'} player")
-            copy = carried.get(f"{other[name] or 'host'} copy")
-            if own is None or (copy is not None and copy != own):
-                return None
-            golds[name] = own
-        return golds
-
+        """Owner counts when the guest record agrees, otherwise None."""
+        row = ctx.carried_gold()
+        try:
+            if not inventory.balances(row):
+                return {"": row["host"], "client": row["guest"]}
+        except Missing:
+            return None
 
     def party_gold(ctx, timeout=10):
-        """The host's player's gold, once every copy carries what its player does (inventory-changes.md, "Gold")."""
-        try:
-            return ctx.wait_for("every copy carries its player's gold", lambda: (g := ctx.golds()) and [g[""]], timeout)[0]
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
-
+        return ctx.player_golds(timeout)[""]
 
     def player_golds(ctx, timeout=10):
-        """Each player's gold by game name, once every copy carries what its player does."""
-        try:
-            return ctx.wait_for("every copy carries its player's gold", lambda: ctx.golds(), timeout)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
-
+        return purses(ctx, timeout)
 
     def wait_golds(ctx, description, counts, timeout=10):
-        """Each named player (its game's own and the other's copy of it) carries its count, the failure naming all."""
-        try:
-            ctx.wait_for(description, lambda: (g := ctx.golds()) and all(g[n] == c for n, c in counts.items()), timeout)
-        except TestFailure as error:
-            raise ctx.failure(f"{error}: {ctx.carried_gold()}") from error
+        until(ctx, description, ctx.carried_gold, lambda row: inventory.balances(row, counts), timeout)
 
-
-    def wait_party_gold(ctx, description, count, timeout=10):
-        """Every player carries count gold, the failure naming what each carries."""
-        ctx.wait_golds(description, {"": count, "client": count}, timeout)
-
-
-    def set_party_gold(ctx, count, wait=True):
-        """Every player carries count gold: each game's console empties its own player's (a spend is only its own),
-        then the host's adds count (income is every player's)."""
-        for name in ("", "client"):
-            if have := ctx.item_count(name, 0x14, GOLD):
-                ctx.console_on(name, f"player.removeitem f {have}")
-        ctx.wait_party_gold("every player's gold is empty", 0)
-        if count:
-            ctx.console_on("", f"player.additem f {count}")
-        if wait:
-            ctx.wait_party_gold(f"every player carries {count} gold", count)
-
+    def set_party_gold(ctx, count):
+        """Every player carries `count` gold of its own."""
+        ctx.set_golds({"": count, "client": count})
 
     def set_golds(ctx, golds, wait=True):
-        """Each player back to its own count (a player_golds() snapshot): the host adds the most (every player gains
-        it), then each spends down to its own (a spend is only its own)."""
-        most = max(golds.values())
-        ctx.set_party_gold(most)
+        """Each player's own count, as player_golds() gives it. Console gold stays with the player whose game adds it:
+        only the story's gold reaches everyone."""
+        for name in golds:
+            if have := count_now(ctx, name, 0x14, GOLD):
+                ctx.console_on(name, f"player.removeitem f {have}")
+        ctx.wait_golds("every player's purse is empty", dict.fromkeys(golds, 0))
         for name, count in golds.items():
-            if count < most:
-                ctx.console_on(name, f"player.removeitem f {most - count}")
+            if count:
+                ctx.console_on(name, f"player.additem f {count}")
         if wait:
-            ctx.wait_golds("every player carries its own gold again", golds)
-
-
-    def copy_equips(ctx, instance, copy, since):
-        """The items that game equipped on the copy itself since that trail number (EquipManager's "Copy X equip Y: ours")."""
-        lines, _ = ctx.log_trail(instance, since)
-        prefix = f"Copy {copy:X} equip "
-        return {int(line["text"][len(prefix):].split(":")[0], 16) for line in lines
-                if line["text"].startswith(prefix) and line["text"].endswith(": ours")}
-
-
-    def boss_trigger_state(ctx, instance):
-        _game = ctx.game(instance)
-        return ((_game.rpc({"cmd": "script_state", "object": SOLJUND_TRIGGER, "script": SOLJUND_SCRIPT}) or {}).get("state") or "").lower()
+            ctx.wait_golds("every player carries its own gold", golds)
 
 
     def fire_hits(ctx, since):
@@ -308,92 +303,45 @@ class StoryActions:
         return {e["target"] for e in events if e.get("kind") == "hit" and e.get("source") == SOLJUND_FIRE}
 
 
-    def claw_door_state(ctx, instance, ref):
-        _game = ctx.game(instance)
-        script = "HallofStoriesKeyholeScript" if ref == CLAW_KEYHOLE else "HallofStoriesDiskScript"
-        return ((_game.rpc({"cmd": "script_state", "object": ref, "script": script}) or {}).get("state") or "").lower()
-
-
     def before_claw_door(ctx):
         ctx.both_go(CLAW_DOOR_CELL)
         ctx.place_before("", CLAW_KEYHOLE, 450, bearing=90)
         ctx.place_before("client", CLAW_KEYHOLE, 300, bearing=90)
 
 
-    def ring_looks_alike(ctx, ring):
-        """The ring's pose and record on the client are the host's (world_state's pose: its nodes' rotations)."""
-        return not reference_differences(ctx.world_state("", [ring])[ring], ctx.world_state("client", [ring])[ring])
-
-
     def close_message_box(ctx, instance):
-        """The player points at the box's one button and clicks it (vanilla message boxes take only the mouse, and a
-        button takes a click once the cursor came onto it)."""
+        """Enter the button with the cursor before clicking it."""
         ctx.move_cursor(instance, (MESSAGE_BOX_OK[0], MESSAGE_BOX_OK[1] + 80))
         ctx.move_cursor(instance, MESSAGE_BOX_OK)
         ctx.click(instance)
-        ctx.wait_for(f"[{instance or 'host'}] the message box is closed", lambda: "MessageBoxMenu" not in ctx.menus(instance), 5)
-
+        wait_menu(ctx, instance, "MessageBoxMenu", False, 5,
+                  description=f"[{instance or 'host'}] the message box is closed")
 
     def word_state(ctx, instance, word):
-        """Whether that game's player knows the word and has it unlocked."""
         form = ctx.player_command(instance, {"cmd": "form", "form": word})
-        return bool(form.get("known")), bool(form.get("unlocked"))
-
-
-    def console_teaches_own_word(ctx, instance, word, seconds=5):
-        """`instance`'s console teachword and unlockword `word`: its own player knows and has unlocked it, the other
-        game's player neither (docs/re/systems/console.md). Both start without it; both are restored after."""
-        other = "" if instance else "client"
-        saved = {name: ctx.word_state(name, word) for name in ("", "client")}
-        try:
-            for name in ("", "client"):
-                ctx.player_command(name, {"cmd": "form_known", "form": word, "known": False, "unlocked": False})
-            ctx.console_on(instance, f"player.teachword {word:X}")
-            ctx.console_on(instance, f"player.unlockword {word:X}")
-            ctx.wait_for(f"[{instance or 'host'}] its player knows and has unlocked word {word:X}",
-                         lambda: ctx.word_state(instance, word) == (True, True), seconds,
-                         explain=lambda: f"own {ctx.word_state(instance, word)}, other {ctx.word_state(other, word)}")
-            # A line sent to the other game runs there within a few frames: wait them out before reading it.
-            frame = ctx.game_frame(other)
-            ctx.wait_for(f"[{other or 'host'}] 60 frames run", lambda: ctx.game_frame(other) >= frame + 60, seconds)
-            if ctx.word_state(other, word) != (False, False):
-                raise ctx.failure(f"[{other or 'host'}] its player took word {word:X} too: {ctx.word_state(other, word)}")
-        finally:
-            for name, (known, unlocked) in saved.items():
-                ctx.player_command(name, {"cmd": "form_known", "form": word, "known": known, "unlocked": unlocked})
-
+        if any(type(form.get(k)) is not bool for k in ("known", "unlocked")):
+            raise Inconclusive(f"[{instance or 'host'}] no word state for {word:X}")
+        return form["known"], form["unlocked"]
 
     def expect_word_wall_read(ctx, word, enables=None, seconds=15):
-        """A word wall was read: each game's player knows `word` within `seconds`, and the wall's script enabled
-        `enables` (WordWallTriggerScript's myEnabler) in each game."""
         def seen():
-            return {name or "host": (ctx.word_state(name, word)[0], enables is None or bool(ctx.ref_enabled(name, enables)))
+            return {name or "host": dict(known=ctx.word_state(name, word)[0],
+                                        enabled=True if enables is None else ctx.ref_enabled(name, enables))
                     for name in ("", "client")}
-        ctx.wait_for(f"both players know word {word:X}" + (f" and {enables:X} is enabled" if enables else ""),
-                     lambda: all(known and enabled for known, enabled in seen().values()), seconds,
-                     explain=lambda: f"(known, enabled) per game: {seen()}")
-
+        until(ctx, f"both players read word {word:X}" + (f" and enable {enables:X}" if enables else ""),
+              seen, story.word_wall, seconds)
 
     def expect_wall_waits(ctx, instance, look_target, word, script="WordWallTriggerScript"):
-        """A word wall's loop runs on the host for that game's player alone, who does not look at `look_target` (its own
-        HasLOS says no), and no player knows `word` yet: what follows is another player's look."""
-        ctx.wait_for(f"the host runs {script}'s OnUpdate loop", lambda: any(
-            f"{script}.OnUpdate[" in line for line in ctx.script_stacks_of("", script)), 10)
+        until(ctx, f"the host runs {script}'s OnUpdate loop", lambda: ctx.script_stacks_of("", script),
+              lambda lines: [] if any(f"{script}.OnUpdate[" in line for line in lines)
+              else [f"no OnUpdate in {lines}"], 10)
         sees = ctx.script_answer(instance, "Actor", "HasLOS", [{"form": look_target}], on=0x14, player_action=True)
-        known = {name or "host": ctx.word_state(name, word)[0] for name in ("", "client")}
-        if sees or any(known.values()):
-            raise ctx.failure(f"[{instance or 'host'}] the wall should wait: its player sees the word {sees}, known {known}")
-
+        check(ctx, f"[{instance or 'host'}] wall waits for another player's look",
+              dict(sees=sees, host=ctx.word_state("", word)[0], guest=ctx.word_state("client", word)[0]),
+              story.waiting_wall)
 
     def dragon_souls(ctx, instance):
         return ctx.actor_value(instance, 0x14, DRAGON_SOULS)
-
-
-    def own_race(ctx, instance):
-        """The race of that game's own player, as its game has it."""
-        _game = ctx.game(instance)
-        return next(((s.get("identity") or {}).get("race") for s in ((_game.read_status() or {}).get("world") or {}).values()
-                     if s.get("role") == "own" and (s.get("identity") or {}).get("base") == 7), None)
 
 
     def screen(ctx, instance):
@@ -419,26 +367,23 @@ class StoryActions:
 
 
     def screen_marker(ctx, instance, other):
-        """A party call after the calls before it (a shake, from a script with no player behind it): once `other`
-        shakes, any of the earlier calls sent to it has arrived and run too (one session, in order)."""
-        ctx.wait_for(f"[{other or 'host'}] no shake before the marker", lambda: ctx.screen(other)["shake"]["seconds"] <= 0, 5)
+        """An ordered party shake marks delivery of the preceding calls."""
+        until(ctx, f"[{other or 'host'}] no shake before the marker", lambda: ctx.screen(other),
+              lambda row: story.shake(row, False), 5, setup=True)
         ctx.script_call(instance, "Game", "ShakeCamera", [None, 0.5, 2.0])
-        ctx.wait_for(f"[{other or 'host'}] the marker's shake arrives", lambda: ctx.screen(other)["shake"]["seconds"] > 0, 5)
+        return until(ctx, f"[{other or 'host'}] the marker's shake arrives", lambda: ctx.screen(other),
+                     lambda row: story.shake(row, True), 5)
 
     def needs_quest(ctx, quest, label, save):
-        """The duo was booted from the save the scenario needs: its quest is there to drive."""
-        if not ctx.quest_snapshot("", quest).get("flags", 0) & 1 and not ctx.quest_snapshot("", quest).get("done"):
-            raise ctx.failure(f"{label} is not under way here: boot the duo with `duo --save {save}`")
-
-
-    def mirrored_here(ctx, instance, mark, call):
-        """That game ran another game's party call `call` (Class.Function) on its own player since `mark`."""
-        return any(f"another game's script runs {call} here" in line["text"] for line in ctx.log_trail(instance, mark)[0])
-
+        check(ctx, f"{label} in {save}", ctx.quest_snapshot("", quest),
+              lambda row: quests.underway(row, save), setup=True)
 
     def hud_messages(ctx, instance):
         """The HUD's latest notifications on that game, the newest last (the harness's hud_messages)."""
-        return ctx.player_command(instance, {"cmd": "hud_messages"}).get("messages") or []
+        messages = ctx.player_command(instance, {"cmd": "hud_messages"}).get("messages")
+        if not isinstance(messages, list):
+            raise Inconclusive(f"[{instance or 'host'}] no HUD message list")
+        return messages
 
 
     def box_button(ctx, instance, index):
@@ -447,7 +392,7 @@ class StoryActions:
         def at(path):
             value = ctx.menu_var(instance, "MessageBoxMenu", f"_root.MessageMenu.{path}")
             if value is None:
-                raise ctx.failure(f"[{instance or 'host'}] the message box has no {path}")
+                raise Inconclusive(f"[{instance or 'host'}] the message box has no {path}")
             return value
         return (round(at("_x") + at("Buttons._x") + at(f"Buttons.Button{index}._x")),
                 round(at("_y") + at("Buttons._y") + at(f"Buttons.Button{index}._y")))
@@ -467,22 +412,10 @@ class StoryActions:
         if on is not None:
             request["self"] = on
         call = ctx.player_command(instance, request)["id"]
-        return ctx.wait_for(f"[{instance or 'host'}] {klass}.{function} returns",
-                        lambda: (r := ctx.player_command(instance, {"cmd": "papyrus_result", "id": call})).get("done") and [r["value"]], 5)[0]
-
+        return wait_for_answer(ctx, instance, call, f"{klass}.{function}")
 
     def blessings(ctx, instance):
-        """The shrine blessings on that game's player."""
-        _game = ctx.game(instance)
-        effects = (((_game.read_status() or {}).get("world") or {}).get("20") or {}).get("effects") or []
-        return {e.get("spell") for e in effects} & {blessing for _, blessing in SHRINES.values()}
-
-
-    def host_quest(ctx, quest):
-        _game = ctx.game('')
-        response = _game.rpc({"cmd": "quest", "quest": quest}) or {}
-        return response.get("current_stage"), {stage for stage, done in response.get("stages", []) if done}
-
+        return active_spells(ctx, instance) & {blessing for _, blessing in SHRINES.values()}
 
     def is_current_package(ctx, instance, actor, package):
         """The condition GetIsCurrentPackage on the actor in that game, as a dialogue line reads it."""
@@ -517,4 +450,3 @@ class StoryActions:
     def container_items(ctx, instance, chest):
         """What the chest holds in that game: {item: count}, none of 0."""
         return {i["item"]: i["count"] for i in ctx.player_command(instance, {"cmd": "container_items", "object": chest})["items"] if i["count"]}
-

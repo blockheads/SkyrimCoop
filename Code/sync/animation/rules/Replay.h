@@ -1,0 +1,26 @@
+#pragma once
+#include <animation/ReplayTypes.h>
+#include <copy/CopyTypes.h>
+#include <core/rules/Playback.h>
+#include <deque>
+
+namespace Coop
+{
+// An interrupted stream asks again if the response never arrives.
+[[nodiscard]] std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter);
+[[nodiscard]] std::vector<uint32_t> StaleProps(const std::vector<GraphProp>& aHeld,
+                                               const std::vector<GraphProp>& aTarget);
+[[nodiscard]] bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph);
+[[nodiscard]] bool OwnsGraph(const ActorRole& aActor, PlayerId aSender, ActorLife aBody);
+[[nodiscard]] bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph,
+                              GraphStreamId aStream);
+[[nodiscard]] bool CanEndGraph(const StreamPosition& aCurrent, GraphStreamId aStream);
+[[nodiscard]] bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint);
+[[nodiscard]] RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun);
+[[nodiscard]] ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
+                                      const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint,
+                                      const TimedInput* apInput, PlaybackFrame aFrame);
+// The next graph job stops at a file load or the first operation beyond the presentation clock.
+[[nodiscard]] size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame);
+[[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint);
+} // namespace Coop

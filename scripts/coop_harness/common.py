@@ -22,6 +22,9 @@ See docs/design/testing.md for fixtures, ownership, selection and reporting.
 ROOT = Path(__file__).resolve().parents[2]
 TEST_HOME = (ROOT / "build/coop-test").resolve()
 
+# Player roles in scenarios map to the instance names used by traces and game commands.
+INSTANCE = {"host": "", "guest": "client"}
+
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _CGROUP_SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMG]?)$", re.IGNORECASE)
 
@@ -277,7 +280,9 @@ LOADER = DLL.with_name("SkyrimCoopLoader.dll")
 VANILLA_HARNESS = DLL.with_name("SkyrimCoopVanillaHarness.dll")
 # The stand-in game (coop_peer), from the native tests' build: scripts/xmake-linux.sh, or on Windows the clang-cl one.
 PEER = ROOT / ("build/windows/x64/debug/coop_peer.exe" if WINDOWS else "build/linux/x86_64/debug/coop_peer")
-PEER_BUILD = ("COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh" if WINDOWS else "scripts/xmake-linux.sh") + " build -j8 coop_peer"
+if not WINDOWS and (ROOT / "build/sanitize/linux/x86_64/debug/coop_peer").is_file():
+    PEER = ROOT / "build/sanitize/linux/x86_64/debug/coop_peer"
+PEER_BUILD = ("COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh" if WINDOWS else "COOP_SANITIZE=1 scripts/xmake-linux.sh") + " build -j8 coop_peer"
 # Windows: the window each duo game gets (SkyrimPrefs.ini, written before each launch), side by side.
 WINDOW_SIZE = (960, 540)
 PLUGINS = GAME / "Data/SKSE/Plugins"
@@ -318,6 +323,7 @@ CONSOLE_ERRORS = re.compile(r"not found|Syntax error|Missing parameter|Compiled 
 CONSOLE_ON_REFERENCE = re.compile(r"^([0-9A-Fa-f]{1,8})\.(\S.*)$")
 GAME_MEMORY_LIMIT_MB = 10000 if PACK else 6000
 IRON_SWORD = 0x00012EB7
+HUNTING_BOW, IRON_ARROW = 0x00013985, 0x0001397D
 FIRE_DAMAGE_ENCHANTMENT = 0x49BB7
 FLAMES = 0x00012FCD
 HEALING = 0x00012FCC
@@ -356,7 +362,6 @@ SALT_PILE, RAW_BEEF, COOKED_BEEF = 0x34CDF, 0x65C99, 0x721E8
 CRAFTING_LISTS = "_root.Menu.InventoryLists"
 CRAFTING_LIST = "_root.Menu.ItemList"
 CREATE_YES = 0
-CRAFT_RAISED = re.compile(r"HostEngine: story event (\d+) \(CRFT\) raised for ([0-9A-F]+)")
 CRITTER_SPAWNER = 0x6B45C
 VALDR, VALDR_QUEST = 0x411BA, 0x376EE
 STAGE_ON_DEATH = "defaultSetStageOnDeath"
@@ -431,7 +436,7 @@ TRAINING_MENU = "Training Menu"
 CLEAR_WEATHER, OTHER_WEATHER = 0x81A, 0x10E1F1
 OUTDOOR_CELL, HOME_CELL = "Riverwood", "QASmoke"
 INN = "RiverwoodSleepingGiantInn"
-RIVER_CELL, RIVER_SPOT, RIVER_BANK = "cow Tamriel 7 -8", (30592, -29696, -1300), (30592, -29200, -1100)
+RIVER_CELL = "cow Tamriel 7 -8"
 DIVE_SECONDS = 6
 SURFACE_PACKAGE = 29
 INN_DOOR_INSIDE, INN_DOOR_OUTSIDE = 0x13419, 0x13424
@@ -447,16 +452,10 @@ STORM_CALL = 0x7097D
 UNRELENTING_FORCE_THREE = 0x13F3A
 UNRELENTING_FORCE_WORDS = (0x13E22, 0x13E23, 0x13E24)
 TURN_UN_DISINTEGRATE = 0x8C1A9  # the ash pile scripts' shader (TurnUnDisintegrate01FXS)
-KILL_MOVE_RANDOM = 50
 TRUNK_BONES = (1, 2, 3, 0)  # a humanoid ragdoll's spine, then its pelvis: by the pelvis a corpse pulled sideways pivots (physics.md)
-KILL_MOVE_LAG = 0.6
 KILL_MOVE_BLOW_WINDOW = 5.0  # past every crossed clip's blow (HitFrame) and KillActor
-KILL_MOVE_DROP = 0.6  # s from a victim's clip's KillActor to its death on any game: the hand-back's round trip, no hold
-KILL_MOVE_APART = 25.0  # units: how differently two games may show a kill move's partners (gap or height), clip for clip
 KILL_MOVE_SETTLE_S = 0.4  # s of the attacker's slide to its mark (0.3 measured), where the games differ by a copy's lag
 KILL_MOVE_ALIGN_S = 2.0  # s of each game's clip compared (the pair's start to its blow, most kill moves)
-PAIR_TOLERANCE = 15
-BLOW_TOLERANCE = 0.35
 CHARITY_SHADER = 0x4E220
 DOOR_OPEN, DOOR_OPENING, DOOR_CLOSED, DOOR_CLOSING = 1, 2, 3, 4
 KOLBJORN_CELL, KOLBJORN_PLATE, PLATE_SCRIPT = "DLC2KolbjornBarrow01", 0x0401DC12, "DLC2dunKolbjornPressureTileScript"
@@ -570,6 +569,7 @@ LEAVE_IT_BUTTON, REMOVE_IT_BUTTON = (630, 393), (746, 393)
 WAIT_KEY, MENU_RIGHT_KEY, MENU_ACCEPT_KEY = 0x14, 0x20, 0x12
 HOME_FILE = "home.json"
 BOOT_FILE = "boot.json"  # the duo's boot arguments, to boot it again when a scenario breaks the baseline
+BOOT_OPTIONS = ("cell", "save", "level", "npc", "seconds", "boot_timeout", "world_timeout", "plugins")
 BASELINE_SAVE = "coop-baseline"  # the host's save of the settled baseline (runner.restore_baseline)
 HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and durations (admission, flake rate, LPT)
 # Winterhold wind banners (MSTT B6336) and Riverwood's sawmill log (FURN 71C47): taken as animated on each game's

@@ -1,5 +1,11 @@
 # Recovering a refused copy action
 
+> **History (2026-12-10):** Plain action replay, the replay step machine (`ReplayStep.h`, `RunAnimationReplayStep`),
+> refused-action graph recovery (`ReplayGraph::Recover`), and `ActionEvent::GraphState` are deleted. Copies are animated
+> by their owners' graph input streams alone; `CopyAnimation` (`Code/sync/copy/Animation.cpp`) only starts pairs
+> with this game's own actor (`IAnimationBody::StartPair`) and applies non-graph bookkeeping. `ActionClips::Request`
+> remains for the graph stream's own clip loading. The notes below are kept as history and engine findings.
+
 Native `follower-switches-anchor` still reproduced after the idle-query capture fix. Full graph snapshots immediately before and after native calls, matched by action/idles/tick, showed Lydia's owner in StandingIdlesBehavior's DialogueGeneric (44), while her copy had returned to MotionDrivenDialogue (43), with different IdleBaseA/IdleBaseB clip phases. The copy refused IdleStopInstant and retained the old latest gesture. Other samples accepted the same action without changing the owner's graph; a refusal count alone does not establish a visible fault.
 
 The vanilla behavior files confirm that clip annotations advance these machines independently (MotionDrivenDialogueNextClip). `bForceIdleStop` differed too, but BSIsActiveModifier writes it in idlebehavior/mt_behavior; it is not a missing engine input to force. Additional native action-output result, sequence and index fields were zero on both sides in the matched dialogue capture; they do not explain it. Evidence: ignored `build/branch-actions.json`, `build/output-actions.json`, their full host/guest logs and original diagnostic DLL/PDB.
@@ -478,6 +484,16 @@ ExitCurrentState (59411): +0x102 bit 0 set -> states[+0x102 >> 1]'s exit (59366)
   replays) hold the same manager lock (+0xA0): a replay and the game's own events on one graph do not overlap.
 - Readout: `Give` warns of a machine whose index is past its states (or whose states array is null) after a restore,
   following no pointer.
+
+### A node's sync info (read 2026-12-11, IDA 1.7.104)
+
+- A node info (0x90) made in `hkbBehaviorGraph` 59327 is appended to a grown array and not zeroed: only `+0x50` up is
+  written (`0x140AF15B2`). Its sync info (`+0x00` to `+0x50`: eight sync points, then base frequency, local time,
+  speed, the count of points at `+0x4C`, flags) is copied from the node's previous entry when it had one, else left
+  as the memory was until the node's `UpdateSync` (vfunc 0x19, `0x140AF17C0`).
+- The default `UpdateSync` 58538 writes base frequency 0, local time 0, speed 1, count and flags 0. A state machine
+  (59348), behaviour graph (58336), behaviour reference (59242) and manual selector (59553) write only `+0x89` and
+  `+0x68` (their child's entry): their own sync info, count included, is never written.
 
 ## Why copies refuse (2026-11-09)
 

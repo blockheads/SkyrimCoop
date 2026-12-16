@@ -1,6 +1,5 @@
 """Both players acting at once (docs/design/repro-mcp.md, "together"), and the dialogue verbs its lanes use."""
 import collections
-import re
 import threading
 import time
 from ..common import ACTIVATE_KEY, CLIENT_NETNS, DOWN_KEY, UP_KEY
@@ -8,7 +7,6 @@ from ..errors import TestFailure
 from .. import game as game_module
 from ..voice_watch import VoiceWatch, layered
 
-GAME_PORT = 10578  # the host's enet port (HostService::StartHosting)
 # How far ahead the shared moment is: each lane reads its game's clock and queues its input before it.
 LEAD_SECONDS = 0.4
 FRAME_MS = 40.0  # each input runs in its game's first frame past the moment: one slow frame (25 fps) apart at most
@@ -75,6 +73,8 @@ class TogetherActions:
         players over the internet meet. The link is the duo's: refused without a current hold, so a stale session never
         changes another's."""
         game_module.check_duo_held({"cmd": "line_delay"})
+        # ListenLocal binds a free UDP port. Resolve it before changing any queues, never during cleanup.
+        port = ctx.session_port() if ms or jitter_ms else None
         netem = ["netem", "delay", f"{ms}ms", *([f"{jitter_ms}ms"] if jitter_ms else [])]
         inside = ["ip", "netns", "exec", CLIENT_NETNS]
         for device, prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
@@ -83,12 +83,13 @@ class TogetherActions:
                 continue
             if device != "lo":
                 commands = [["tc", "qdisc", "add", "dev", device, "root", *netem]]
-            else:  # only the game's packets: a prio band with netem, chosen by the port (GAME_PORT) either way
+            else:  # Both directions on the local ENet connection, leaving TCP commands alone.
                 commands = [["tc", "qdisc", "add", "dev", "lo", "root", "handle", "1:", "prio", "bands", "4",
                              "priomap", *["1"] * 16],
                             ["tc", "qdisc", "add", "dev", "lo", "parent", "1:4", "handle", "40:", *netem],
                             *[["tc", "filter", "add", "dev", "lo", "parent", "1:0", "protocol", "ip", "prio", "1", "u32",
-                               "match", "ip", direction, str(GAME_PORT), "0xffff", "flowid", "1:4"]
+                               "match", "ip", "protocol", "17", "0xff",
+                               "match", "ip", direction, str(port), "0xffff", "flowid", "1:4"]
                               for direction in ("dport", "sport")]]
             for command in commands:
                 if (result := ctx.sudo(*prefix, *command)).returncode != 0:
@@ -141,7 +142,7 @@ class TogetherActions:
 
     def dialogue_hover(ctx, instance, index):
         """That game's player puts the mouse over option `index` (its row on screen), without clicking."""
-        from ..scenarios import dialogue_mouse
+        from . import dialogue_mouse
         # Calibrating moves the mouse too: together's shared moment is for the hover itself.
         armed, game_module.SCHEDULE.at = getattr(game_module.SCHEDULE, "at", None), None
         scale = dialogue_mouse.calibrate(ctx, instance)
@@ -172,7 +173,7 @@ class TogetherActions:
 
     def dialogue_sweep(ctx, instance, rounds=2):
         """That game's player runs the mouse over every option, top to bottom, `rounds` times, without clicking."""
-        from ..scenarios import dialogue_mouse
+        from . import dialogue_mouse
         armed, game_module.SCHEDULE.at = getattr(game_module.SCHEDULE, "at", None), None
         scale = dialogue_mouse.calibrate(ctx, instance)
         game_module.SCHEDULE.at = armed
@@ -185,9 +186,15 @@ class TogetherActions:
         return {"swept": rounds * count}
 
     def dialogue_mark(ctx):
-        """Where the host's log is now: expect_lines_said counts the picks said after it."""
-        ctx.DIALOGUE_MARK = ctx.log_trail("", 1 << 62)[1]
-        return {"mark": ctx.DIALOGUE_MARK}
+        """Keep the displayed rows for the next answer, even when the host has no movie."""
+        host = ctx.dialogue("")
+        menu = host if host["menu"] else ctx.dialogue("client")
+        turn = host["shared"]
+        if (not turn["id"] or not menu["menu"] or not menu["options"]
+                or any(menu["shared"][k] != turn[k] for k in ("id", "step", "list"))):
+            raise ctx.failure(f"No shared dialogue list to mark: {host}, {menu}")
+        ctx.DIALOGUE_MARK = dict(turn=turn, options=menu["options"], said=[])
+        return {"mark": turn["step"]}
 
     def voice_mark(ctx, name, game="host", wait=5.0):
         """Starts watching the actor's voice line in that game (coop_harness/voice_watch.py): each sound its voice handle
@@ -246,17 +253,31 @@ class TogetherActions:
             time.sleep(0.2)
 
     def lines_said(ctx):
-        """The picks the host's game said since dialogue_mark: [{player, topic, info}]."""
-        lines, _ = ctx.log_trail("", getattr(ctx, "DIALOGUE_MARK", 0))
-        found = (re.search(r"Dialogue: player (\d+) picked topic ([0-9A-F]+) \(info ([0-9A-F]+)\)", row["text"]) for row in lines)
-        return [{"player": int(m[1]), "topic": int(m[2], 16), "info": int(m[3], 16)} for m in found if m]
+        """Keep each observed host answer once. A missed step cannot be reconstructed from a later menu."""
+        mark = ctx.DIALOGUE_MARK
+        before, said = mark["turn"], mark["said"]
+        host = ctx.dialogue("")
+        turn = host["shared"]
+        if not turn["id"] and said:
+            return said
+        extra = turn["step"] - before["step"] - len(said)
+        if turn["id"] != before["id"] or extra not in (0, 1):
+            raise ctx.failure(f"Lost the marked dialogue turn: {before} -> {turn}, observed {said}")
+        if extra == 1:
+            if not turn["picked"]:
+                raise ctx.failure(f"Missed the host's answer at step {turn['step']}")
+            info = host["current_info"]
+            option = next((row for row in mark["options"] if row["info"] == info), None)
+            if option and info:
+                said.append({"player": turn["target"], "topic": option["topic"], "info": info})
+        elif host["menu"] and host["options"]:
+            mark["options"] = host["options"]
+        return said
 
     def expect_lines_said(ctx, count=1, seconds=10.0):
-        """The host's game says exactly `count` picks since dialogue_mark: within `seconds`, and no more after."""
-        try:
-            ctx.wait_for(f"the host's game says {count} line(s)", lambda: len(ctx.lines_said()) >= count, seconds)
-        except TestFailure:
-            raise ctx.failure(f"the host's game said {len(ctx.lines_said())} line(s), not {count}: {ctx.lines_said()}")
+        """The host's game says exactly count picks since dialogue_mark, including through list recovery."""
+        ctx.wait_for(f"the host's game says {count} line(s)", lambda: len(ctx.lines_said()) >= count, seconds,
+                     explain=lambda: f"observed {ctx.DIALOGUE_MARK}, host {ctx.dialogue('')}")
         # A long answer on the duo's silent device runs about twice its spoken length (dialogue.md, how long a line lasts).
         ctx.wait_for("both menus take a pick again or the conversation is over", lambda: all(
             ctx.menu_takes_pick(game) or not ctx.dialogue(game).get("menu") for game in ("", "client")), 90)
@@ -296,7 +317,8 @@ class TogetherActions:
                               "player's mouse")
         said = ctx.lines_said()
         wanted = pressed["option"]
-        if not said or (said[-1]["topic"], said[-1]["info"]) != (wanted["topic"], wanted["info"]):
+        player = ctx.player_command(who, {"cmd": "status"})["player_id"]
+        if not said or said[-1] != dict(player=player, topic=wanted["topic"], info=wanted["info"]):
             raise ctx.failure(f"[{who}] pressed on {wanted}, the host's game said {said}")
         return {"said": said[-1]}
 
@@ -307,23 +329,17 @@ class TogetherActions:
         return {"pressed": True}
 
     def voice_log_mark(ctx):
-        """Where each game's plugin log ends now: voice_starts reads the `Voice:` lines after it. Each log is flushed
-        first: buffered lines written later would land after the mark."""
-        for name in ("", "client"):
-            ctx.player_command(name, {"cmd": "flush_log"})
-        ctx.VOICE_LOG_MARK = {name: ctx.plugin_log(name).stat().st_size for name in ("", "client")}
+        """Mark each game's native speech calls before the dialogue choice."""
+        ctx.VOICE_LOG_MARK = {name: ctx.player_command(name, {"cmd": "flush_log", "voice_mark": True})["next_voice"]
+                              for name in ("", "client")}
         return ctx.VOICE_LOG_MARK
 
     def voice_starts(ctx, instance, form):
-        """The voice files that game started on the actor since voice_log_mark, counted: its engine's (the host's NPC,
-        "Voice: <form> (local) says") or the lines relayed to its copy ("Voice: copy <form> says its owner's")."""
+        """Each allowed Speak call on this actor, including repeats between polls."""
         name = "client" if instance in ("client", "guest") else ""
-        ctx.player_command(name, {"cmd": "flush_log"})
-        with open(ctx.plugin_log(name), "rb") as log:
-            log.seek(getattr(ctx, "VOICE_LOG_MARK", {}).get(name, 0))
-            text = log.read().decode("utf-8", "replace")
-        pattern = (rf"Voice: copy {form:X} says its owner's (.+)$" if name else rf"Voice: {form:X} \(local\) says (.+)$")
-        return collections.Counter(match.group(1).strip() for match in re.finditer(pattern, text, re.M))
+        reply = ctx.player_command(name, {"cmd": "flush_log", "voices_since": ctx.VOICE_LOG_MARK[name]})
+        return collections.Counter(row["file"] for row in reply["voices"]
+                                   if row["actor"] == form and row["replay"] is bool(name))
 
     def expect_same_voice_starts(ctx, name):
         """Every voice file the host's engine started on the NPC since voice_log_mark reached the guest's copy as often,

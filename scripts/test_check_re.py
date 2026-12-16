@@ -2,11 +2,40 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent / "re")]
 import check_re  # noqa: E402
 import journal  # noqa: E402
+
+class ReferenceScan(unittest.TestCase):
+    def test_hooks_include_scoped_detours_named_sites_and_typed_instantiations(self):
+        import build_re_data
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            code = root / "Code"
+            (code / "engine").mkdir(parents=True)
+            (code / "engine/RuntimeVersion.h").write_text(
+                "inline constexpr uint32_t SleepWaitOk = Version == std::array{1, 7, 104, 0} ? 524025 : 0;")
+            (code / "hooks.cpp").write_text(
+                "struct FinishAliases : Detour<12728> {};\n"
+                "struct RemoveAlias : Hooks::Detour<12047> {}; // Install<Old<12>>();\n"
+                "struct Confirm : Detour<SkyrimRuntime::SleepWaitOk> {};\n"
+                "Install<EquipmentTask<38928, MagicEquipData>>();\n"
+                "Hooks::Install<Axis<22053>>();\n"
+                "InstallCall<82256>(51668, SkyrimRuntime::CompassCall, s_compass, &Compass);\n"
+                "Engine::CallReturn(43830, offset, 13723); // Engine::CallReturn(33, offset, 6)\n"
+                "Engine::VirtualReturn(36775, offset, instruction);\n")
+            with mock.patch.multiple(build_re_data, ROOT=root, SOURCES=[code], EXE_VERSION="1.7.104.0"):
+                sites = build_re_data.scan_our_code()
+            for caller in (43830, 36775):
+                site, = sites.pop(caller)
+                self.assertEqual((site["kind"], site["type"]), ("data", "return site"))
+            self.assertEqual({address: rows[0]["hook"] for address, rows in sites.items()},
+                             {12728: "FinishAliases", 12047: "RemoveAlias", 524025: "Confirm",
+                              38928: "EquipmentTask", 22053: "Axis", 82256: "Compass"})
+
 
 LIBRARY = {"1.7.104": {37507: 0x689370}}
 NOTES = "docs/re/ida_notes_1.7.104.tsv"
@@ -62,7 +91,7 @@ class EngineFunctions(unittest.TestCase):
 
     def test_a_signature_called_or_hooked_holds_up(self):
         uses = {37612: [self.use(self.TABLE, "signature"), self.use("Code/engine/AI/AIProcess.cpp")],
-                37537: [self.use(self.TABLE, "signature", 2), self.use("Code/engine/ActorHooks/Combat.cpp", "hook")]}
+                37537: [self.use(self.TABLE, "signature", 2), self.use("Code/hooks/ActorHooks/Combat.cpp", "hook")]}
         self.assertEqual(self.problems(uses), [])
 
     def test_a_signature_outside_the_table_fails(self):
@@ -87,7 +116,7 @@ class EngineFunctions(unittest.TestCase):
                                       "    MH_CreateHook(update.GetPtr(), &Hook, &Real);\n"
                                       "    AddChained(Hooks::FunctionHook(slot, hook));\n"
                                       "    // Hooks::Trampoline<void()> in a comment\n",
-                 "Code/engine/Hooks/FunctionHook.h": "struct Trampoline; Hooks::Trampoline<Ret(Args...)> x; FunctionHook(\n",
+                 "Code/hooks/Hooks/FunctionHook.h": "struct Trampoline; Hooks::Trampoline<Ret(Args...)> x; FunctionHook(\n",
                  "Code/hotreload/Loader.cpp": "MH_CreateHook(main.GetPtr(), &Hook, &Real);\n"}
         found = self.problems({}, texts)
         self.assertEqual([each.split(": ")[0] for each in found], ["Code/engine/A.cpp:1", "Code/engine/A.cpp:3",

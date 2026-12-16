@@ -73,15 +73,14 @@ TABLE = "Code/engine/Functions/"
 # engine address. Call-site trampolines (SwapCall, PutCall) hook a call, not an ID, and keep their own type.
 UNTYPED = (
     (re.compile(r"\bHooks::Trampoline<(?!\s*Engine::SignatureOf<)"), "a trampoline typed apart from its ID: "
-     "Hooks::TrampolineOf<id> (or Hooks::Trampoline<Engine::SignatureOf<id>> shared by IDs of one signature)"),
-    (re.compile(r"\bMH_CreateHook\(\s*\w+\.GetPtr\(\)"), "an engine function hooked through MinHook: Hooks::HookNow<id>"),
-    (re.compile(r"\bFunctionHook\("), "a FunctionHook built by hand: HOOK_ID, Hooks::Chain or Hooks::HookNow"),
+     "a hook struct (Hooks/Detour.h) or Hooks::TrampolineOf<id>"),
+    (re.compile(r"\bMH_CreateHook\(\s*\w+\.GetPtr\(\)"), "an engine function hooked through MinHook: use Hooks::Detour<id>"),
+    (re.compile(r"\bFunctionHook\("), "a FunctionHook built by hand: use Hooks::Detour<id>"),
 )
 
 
 def engine_function_problems(uses, texts):
-    """What breaks the one-signature rule, as lines. `uses` is build_re_data.scan_our_code()'s {id: [use]} (both
-    runtimes' merged), `texts` {path: source} of Code/. Each engine function has one ENGINE_SIGNATURE, in
+    """What breaks the one-signature rule, as lines. `uses` is build_re_data.scan_our_code()'s {id: [use]} for the selected runtime, `texts` {path: source} of Code/. Each engine function has one ENGINE_SIGNATURE, in
     Code/engine/Functions/, that something calls or hooks; every hook takes its type from there (the compiler checks
     a hook's type against it: FunctionHook.h)."""
     found = []
@@ -96,7 +95,7 @@ def engine_function_problems(uses, texts):
             found.append(f"{signatures[0]['file']}:{signatures[0]['line']}: ENGINE_SIGNATURE({ident}) is neither "
                          "called nor hooked: delete it")
     for path, text in sorted(texts.items()):
-        if path.startswith("Code/engine/Hooks/") or not path.startswith(("Code/engine/", "Code/plugin/", "Code/harness/")):
+        if path.startswith("Code/hooks/Hooks/") or not path.startswith(("Code/hooks/", "Code/engine/", "Code/plugin/", "Code/adapters/", "Code/harness/")):
             continue
         for number, line in enumerate(text.splitlines(), 1):
             found += [f"{path}:{number}: {why}" for pattern, why in UNTYPED
@@ -171,19 +170,6 @@ def journaled_types(version="1.7.104"):
             if row.op == "type" and row.id is not None and row.item.get("kind") == "function"}
 
 
-def scan_both_runtimes():
-    """scan_our_code() for each runtime, merged: an ID one runtime's #if leaves out is still used by the other."""
-    import build_re_data
-    merged = {}
-    for runtime in ("1.7.104", "1.6.1170"):
-        build_re_data.configure_runtime(runtime)
-        for ident, each in build_re_data.scan_our_code().items():
-            seen = merged.setdefault(ident, [])
-            seen += [use for use in each if use not in seen]
-    build_re_data.configure_runtime()
-    return merged
-
-
 def our_sources():
     return {str(path.relative_to(ROOT)): path.read_text(errors="replace") for path in sorted((ROOT / "Code").rglob("*"))
             if path.suffix in (".h", ".cpp")}
@@ -212,22 +198,24 @@ def library(version):
 
 
 def main():
-    uses = scan_both_runtimes()
+    import build_re_data
+    version = build_re_data.EXE_VERSION.removesuffix(".0")
+    uses = build_re_data.scan_our_code()
     if found := engine_function_problems(uses, our_sources()):
         print("Engine functions not typed once in Code/engine/Functions/ (docs/re/systems/engine-functions.md):")
         for each in found:
             print(f"  {each}")
         return 1
-    if found := prototype_problems(uses, journaled_types()):
+    if found := prototype_problems(uses, journaled_types(version)):
         print("Engine signatures that disagree with IDA's hand-set types (docs/re/systems/engine-functions.md):")
         for each in found:
             print(f"  {each}")
         return 1
-    base =git("merge-base", "HEAD", "origin/dev").strip()
+    base = git("merge-base", "HEAD", "origin/dev").strip()
     if not base:
         print("check_re: no origin/dev to compare with; skipped")
         return 0
-    added = added_lines(base)
+    added = {path: lines for path, lines in added_lines(base).items() if version_of(path) in (None, version)}
     versions = {version_of(path) for path in added} - {None}
     libraries = {version: library(version) for version in versions}
     if found := problems(added, libraries):

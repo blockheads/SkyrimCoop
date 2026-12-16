@@ -1,0 +1,452 @@
+"""Small, replayable samples of loose bodies, ragdolls and shared references."""
+import contextlib
+import json
+import math
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import MagicMock, Mock, call, patch
+
+from .actions import physics as actions
+from .checks import Missing, bodies
+from .errors import GameCrash, Inconclusive, TestFailure
+from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_changes
+from .common import FIREBOLT, WORLD_CHANGES
+from .scenarios.combat import ragdoll_lies_as_host
+from .scenarios.items import guest_loots_hosts_roll, world_changes_reach_guest
+from .scenarios.physics import guest_holds_into_npc, native_physics as native_physics_scenario
+
+
+def one_poll(label, read, seconds, *, explain=None):
+    if not read():
+        raise TestFailure(f"Timed out after {seconds}s: {label} {explain() if explain else ''}")
+
+
+def context():
+    return Mock(failure=TestFailure, wait_for=one_poll, cleanup_errors=[])
+
+
+def part(x=0, **changes):
+    return dict(dict(position=[x, 0, 0], rotation=[0, 0, 0, 1], bone=[x, 0, 0], awake=False, motion=2), **changes)
+
+
+def tankard(**changes):
+    return dict(dict(native_item=12, native_quantity=1, native_present=True, item=12, expected=0,
+                     carried=0, carried_base=1, expected_base=1, held=False, holder=0, known=True,
+                     present=True, quantity=1, body=[1, 2, 3], rotation=[0, 0, 0, 1], speed=0, turn_speed=0,
+                     physics=dict(writer=1, rest=True, action=9, tick=900)), **changes)
+
+
+class LooseBodies(unittest.TestCase):
+    def test_release_and_reliable_rest_compare_every_field_and_final_action(self):
+        right = {"host": tankard(), "guest": tankard()}
+        self.assertEqual(bodies.reliable_rest(right, 8, 13, 9), [])
+        self.assertTrue(bodies.flight(right, 2))
+        for item in right.values():
+            item["physics"].update(writer=2, rest=False)
+        self.assertEqual(bodies.flight(right, 2), [])
+        right["host"]["physics"]["action"] = 0
+        self.assertEqual(len(bodies.flight(right, 2)), 2)
+
+        rows = dict(host=tankard(holder=5, speed=2), guest=tankard(turn_speed=0.1, rotation=[0, 0, 1, 0], body=[9, 0, 6]))
+        problems = bodies.reliable_rest(rows, 8, 14, 10)
+        for field in ("rest action", "holder", "speed", "turn_speed", "fell", "apart", "rad"):
+            self.assertIn(field, " ".join(problems))
+
+    def test_missing_tick_body_or_non_finite_read_is_inconclusive(self):
+        for change in (dict(physics={}), dict(speed=math.nan), dict(body=[]), dict(rotation=[1]), dict(holder=False)):
+            with self.subTest(change=change), self.assertRaises(Missing):
+                bodies.reliable_rest(dict(host=tankard(), guest=tankard(**change)), 8, 13)
+        self.assertTrue(bodies.displaced(part(5), [0, 0, 0], 5))
+        self.assertFalse(bodies.displaced(part(5.01), [0, 0, 0], 5))
+
+    def test_keyframed_hold_compares_both_bodies_once_and_always_releases_movement(self):
+        ctx = context()
+        ctx.clear_way.return_value = 180
+        ctx.my_position.return_value = [0, -121, 0]
+        ctx.body_of.side_effect = [part(20), part()]
+        with self.assertRaisesRegex(TestFailure, "position .*still simulated"):
+            actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
+        self.assertEqual(ctx.body_of.call_args_list, [call("", 10), call("client", 10)])
+        ctx.release.assert_called_once_with("client", "back")
+        ctx.tap.assert_not_called()
+
+    def test_an_empty_put_back_reading_cannot_restore_an_object(self):
+        ctx = context()
+        ctx.world_state.return_value = {}
+        with self.assertRaises(Inconclusive):
+            actions.PhysicsActions.put_back(ctx, {2: ([0, 0, 0], [0, 0, 0])})
+        ctx.world_state.assert_called_once_with("", [2])
+
+
+class BucketChecks(unittest.TestCase):
+    def test_a_set_down_bucket_keeps_a_fall_the_other_game_later_corrected(self):
+        ctx = context()
+        bucket = native_physics.Bucket(ctx, {"": 5, "client": 6})
+        ctx.body_of.side_effect = [part(), part(1)]
+        bucket.expect_rests_on_both_games()
+        self.assertEqual(bucket.rest, [0, 0, 0])
+        fallen = part(position=[1, 0, -40])
+        for last, verdict in ((part(1), TestFailure), (None, Inconclusive)):
+            ctx.body_of.side_effect = [fallen if verdict is TestFailure else None, last, part()]
+            with (patch.object(native_physics.time, "monotonic", side_effect=[0, 0, 0, 5, 5, 11]),
+                  patch.object(native_physics.time, "sleep"), self.assertRaises(verdict) as failure):
+                bucket.expect_stays_there()
+            self.assertIs(type(failure.exception), verdict)
+
+    def test_a_thrown_ladle_is_judged_by_the_throwers_frames_and_rest(self):
+        ctx = context()
+        ctx.moves_and_watches.return_value = dict(object="1F", rest=[0, 0, 0], snaps=[])
+        with native_physics.loose_ladle(ctx) as ladle:
+            ladle.guest_throws_while_walking()
+            ladle.expect_smooth_flight()
+            ctx.body_of.side_effect = [part(1.9), part(2), None]
+            ladle.expect_rests_on_both_games()
+            with self.assertRaisesRegex(TestFailure, "2.0 from the rest"):
+                ladle.expect_rests_on_both_games()
+            with self.assertRaises(Inconclusive):
+                ladle.expect_rests_on_both_games()
+            ladle.snaps = [(0.4, 10.2)]
+            with self.assertRaisesRegex(TestFailure, "jumped"):
+                ladle.expect_smooth_flight()
+        ctx.moves_and_watches.assert_called_once_with("client", how="throw", name="ladle")
+        ctx.unstage.assert_called_once()
+
+    def test_the_throw_round_stops_at_a_bad_flight_before_the_bucket(self):
+        ctx = context()
+        ctx.moves_and_watches.return_value = dict(object="1F", rest=[0, 0, 0], snaps=[(1, 9)])
+        with patch.object(native_physics, "shared_bucket") as bucket, self.assertRaisesRegex(TestFailure, "jumped"):
+            native_physics_scenario.throw_and_set_down(ctx)
+        bucket.assert_not_called()
+        ctx.unstage.assert_called_once()
+
+    def test_both_players_swing_and_press_with_their_own_bucket(self):
+        done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
+        hold = dict(status="done", frame=2, series=[[10, 30, 60, 90], [20, 30, 60, 90]])
+        for fault, verdict, text in ((None, None, ""), ([[10, 90], [20, 79]], TestFailure, "fell 1 times"),
+                                     ([], Inconclusive, "no watch samples")):
+            ctx = context()
+            ctx.spawn_host_npc.return_value = (1, 2, 3)
+            ctx.my_position.return_value, ctx.body_of.return_value = [0, 0, 0], part(40)
+            ctx.host_npc_state.return_value = dict(position=[0, 0, 0])
+            ctx.actors_on.return_value = {"3": dict(actual=[0, 0, 0])}
+            ctx.act.return_value = done
+            shown = dict(status="done", frame=2, series=[[10, 90], [20, 90]] if fault is None else fault)
+            ctx.act_both.side_effect = lambda specs, **kw: {
+                game: shown if "watches" in spec["name"] else hold for game, spec in specs.items()}
+            with (patch.object(held_bucket, "shared_bucket") as bucket, patch.object(held_bucket, "place_before"),
+                  patch.object(held_bucket.bodies, "stood", return_value=[])):
+                bucket.return_value.__enter__.return_value = {"": 5, "client": 6}
+                bucket.return_value.__exit__.return_value = False
+                if verdict:
+                    with self.assertRaisesRegex(verdict, text) as failure:
+                        guest_holds_into_npc.run(ctx)
+                    self.assertIs(type(failure.exception), verdict)
+                else:
+                    guest_holds_into_npc.run(ctx)
+                    self.assertEqual([c.args for c in ctx.grab.call_args_list],
+                                     [("client", 6), ("client", 6), ("", 5), ("", 5)])
+                    self.assertEqual(ctx.act_both.call_count, 2)
+                    self.assertEqual(ctx.remove_host_npc.call_count, 4)
+                self.assertFalse(ctx.cleanup_errors)
+
+    def test_sideways_and_vertical_snap_back_cannot_hide_in_a_ten_second_watch(self):
+        rest = dict(seconds=0, **part())
+        row = dict(rest=[0, 0, 0], watch=[rest, dict(rest, position=[0, 0, -5])], placer=[1, 2, 3])
+        self.assertFalse(bodies.stayed_put(row))
+        row["watch"] = [rest, dict(rest, position=[5, 0, -1]), dict(rest, position=[0, 0, -6]), rest]
+        self.assertEqual(len(bodies.stayed_put(row)), 2)
+        with self.assertRaises(Missing):
+            bodies.stayed_put(dict(row, watch=[]))
+
+    def test_capsule_clearance_and_two_separate_drops_survive_a_clean_last_frame(self):
+        swing = dict(frame=2, series=[[1, 1, 128], [2, 15, 50]])
+        self.assertFalse(bodies.outside_capsule(bodies.swing_measurements(swing, None, None, 128), 15))
+        pressed = dict(frame=4, series=[[t, 14, 20, 100] for t in (11, 21, 31, 41)])
+        shown = dict(frame=4, series=[[10, 89], [20, 90], [30, 80], [40, 100]])
+        result = bodies.swing_measurements(swing, pressed, shown, 128)
+        self.assertEqual((result["falls"], result["worst"], result["matched"]), (2, 20, 4))
+        self.assertEqual(len(bodies.outside_capsule(result, 15)), 2)
+        for bad in ({}, dict(frame=2, series=[[10, 90]]), dict(frame=1, series=[[10, None]])):
+            with self.assertRaises(Missing):
+                bodies.outside_capsule(bodies.swing_measurements(swing, dict(frame=1, series=[[10, 20, 10, 99]]), bad, 128), 15)
+
+    def test_refusal_requires_both_checked_actions(self):
+        done = dict(status="done")
+        self.assertFalse(bodies.exclusive(dict(host=done, guest=done)))
+        dropped = dict(status="failed", reason="holding broke", frame=7)
+        self.assertEqual(len(bodies.exclusive(dict(host=dropped, guest=dropped))), 2)
+        with self.assertRaises(Missing):
+            bodies.exclusive(dict(host=done))
+
+
+class RagdollChecks(unittest.TestCase):
+    def test_matching_requires_simulation_sleep_pose_and_visible_bones(self):
+        rest = dict(dead=True, parts=[part()])
+        self.assertFalse(bodies.ragdoll_rest(rest, {2}))
+        self.assertEqual(len(bodies.ragdoll_rest(dict(rest, parts=[part(awake=True, motion=4)]), {2})), 2)
+        row = dict(rest=rest, copy=dict(dead=True, parts=[part(2, bone=[10, 0, 0])]))
+        self.assertEqual(bodies.lying(row, 15, 10), [])
+        row["copy"] = dict(dead=False, parts=[part(3, rotation=[1, 0, 0, 0], bone=[19, 0, 0])])
+        self.assertEqual(len(bodies.lying(row, 15, 10)), 5)
+        for parts in ([], [part(bone=None)], [part(rotation=[])], [part(position=None)]):
+            with self.assertRaises(Missing):
+                bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 15, 10)
+
+    def test_timeout_uses_the_same_driver_and_bones_without_another_rpc(self):
+        ctx = context()
+        ctx.resolve.side_effect = [1, 2]
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        ctx.game.return_value.rpc.side_effect = [dict(ok=True, bodies=[part()], driver=dict(powered=True)),
+                                                  dict(ok=True, bodies=[part(40)], driver=dict(powered=False))]
+        with self.assertRaisesRegex(TestFailure, "bone 0"):
+            actions.PhysicsActions.ragdoll_lies_as_owner(ctx, "", 1, "client", 2)
+        event = ctx.observe.call_args.kwargs
+        self.assertTrue(event["row"]["rest"]["driver"]["powered"])
+        self.assertFalse(event["row"]["copy"]["driver"]["powered"])
+        self.assertEqual(event["differences"], bodies.lying(event["row"], actions.BONE_ON_BODY, actions.BONE_APART))
+        self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
+
+    def test_knockdown_needs_a_real_delayed_pose_and_one_state_per_actor_per_poll(self):
+        for delay in (0.05, 0.6):
+            with self.assertRaises(Missing):
+                bodies.knockdown_pose(dict(owner=[part()], copy=[part()], age=delay))
+        for parts, expected in (([part(4)], None), ([part(5)], TestFailure), ([], Inconclusive)):
+            ctx = context()
+            ctx.actor_snapshot.side_effect = [dict(state=dict(knock=k)) for k in (1, 1, 1, 1, 0, 0)]
+            ctx.ragdoll_of.side_effect = [[part()], parts, [part()], parts]
+            ctx.wait_for = lambda label, read, timeout, **kw: any(read() for _ in range(3))
+            with patch.object(actions.time, "monotonic", side_effect=[0, 0.12, 1.1]):
+                if expected:
+                    with self.assertRaises(expected) as failure:
+                        actions.follow_fall(ctx, "", 1, "client", 2)
+                    self.assertIs(type(failure.exception), expected)
+                else:
+                    actions.follow_fall(ctx, "", 1, "client", 2)
+                    self.assertEqual(ctx.actor_snapshot.call_count, 4)
+
+    def test_every_killer_and_body_is_followed_and_lydia_goes_down_three_times(self):
+        ctx = context()
+        rows, killers = [], []
+
+        def wounded(kind):
+            def stage(ctx, killer):
+                killers.append((killer, kind))
+                body = MagicMock()
+                body.__enter__.return_value = rows.append(Mock(recorded=MagicMock())) or rows[-1]
+                body.__exit__.return_value = False
+                return body
+            return stage
+
+        kinds = ("wolf", "bandit", "other_player")
+        with (patch.multiple(ragdoll_lies_as_host, **{k: wounded(k) for k in kinds}),
+              patch.object(ragdoll_lies_as_host, "lydia") as lydia):
+            ragdoll_lies_as_host.run(ctx)
+        self.assertEqual(killers, [(who, kind) for who in ("host", "guest") for kind in kinds])
+        for body in rows:
+            for step in (body.struck_down, body.expect_dead_on_both_games, body.expect_lies_the_same,
+                         body.expect_fell_the_same):
+                step.assert_called_once_with()
+        npc = lydia.return_value.__enter__.return_value
+        self.assertEqual([c.args[0] for c in npc.turn_to_host.call_args_list], ["front", "back", "front"])
+        self.assertEqual(npc.expect_fell_and_rose_the_same.call_count, 3)
+
+    def test_a_fallen_player_is_struck_once_and_gets_up_before_the_next_body(self):
+        for killer, survivor, owner in (("host", "", "client"), ("guest", "client", "")):
+            ctx = context()
+            ctx.other_player.return_value = 9
+            ctx.hold_respawn.return_value = 0x77
+            with (patch.object(ragdolls.play, "wound_player") as wound, patch.object(ragdolls.play, "copy_near_death"),
+                  patch.object(ragdolls.play, "wait_down") as up, patch.object(ragdolls, "place_before")):
+                with ragdolls.other_player(ctx, killer) as victim:
+                    victim.trace = Mock()
+                    self.assertEqual(victim.pair, (owner, 0x14, survivor, 9))
+                    victim.struck_down()
+                    up.assert_not_called()
+            ctx.hold_respawn.assert_called_once_with(standing=survivor)
+            wound.assert_called_once_with(ctx, owner)
+            ctx.cast_spell.assert_called_once_with(survivor, 9, FIREBOLT)
+            up.assert_called_once()
+            self.assertIn(call("", "00000077.markfordelete"), ctx.console_on.call_args_list)
+
+    def test_long_waits_drain_the_trace_and_a_dropped_frame_is_a_gap(self):
+        for dropped in (0, 5):
+            ctx = context()
+            ctx.game.return_value.rpc.side_effect = lambda request, **kw: dict(
+                ok=True, entries=[], dropped=0 if "refs" in request or request.get("stop") else dropped)
+            body = ragdolls.Body(ctx, "host kills wolf", {"": 1, "client": 2}, owner="")
+            body.killer, body.spell = "", 3
+            with (tempfile.TemporaryDirectory() as folder, patch.object(actions, "TRACES", Path(folder)),
+                  patch.object(ragdolls.play, "actor_dead")):
+                with self.assertRaisesRegex(Inconclusive, "dropped 5") if dropped else contextlib.nullcontext():
+                    with body.recorded():
+                        body.struck_down()
+                        body.expect_dead_on_both_games()
+                        body.expect_lies_the_same()
+            drains = [c for c in ctx.game.return_value.rpc.call_args_list if c.args[0] == {"cmd": "body_trace"}]
+            self.assertEqual(len(drains), 4)
+            ctx.ragdoll_lies_as_owner.assert_called_once_with("", 1, "client", 2, trace=body.trace)
+
+    def test_a_replaced_copy_or_missing_frames_cannot_pass_as_one_fall(self):
+        def frames(actor, **changes):
+            return [dict(dict(t=t, id=actor, flags_3d=0, knock=0, position=[0, 0, 0], bodies=[part()],
+                              registration=4), **(changes if t == 3 else {})) for t in (1, 2, 3)]
+
+        def judge(copy):
+            ctx = context()
+            body = ragdolls.Body(ctx, "host kills wolf", {"": 1, "client": 2}, owner="")
+            body.trace = Mock(samples={"": frames(1), "client": copy}, folder="trace")
+            body.trace.report.return_value, body.trace.beyond_owner.return_value = "", None
+            body.expect_fell_the_same()
+
+        judge(frames(2))
+        with self.assertRaisesRegex(TestFailure, "copy changed registration") as failure:
+            judge(frames(2, registration=5))
+        self.assertNotIsInstance(failure.exception, Inconclusive)
+        for gap in ([], frames(2)[:2], frames(2, bodies=None)):
+            with self.assertRaises(Inconclusive):
+                judge(gap)
+
+    def test_skeleton_comparison_retains_spin_timing_jitter_and_snaps_together(self):
+        def frame(time, x):
+            return dict(t=time, flags_3d=0, knock=5, bodies=[part(x)])
+
+        frames = [dict(frame(t, x), id=1, position=[x, 0, 0]) for t, x in [(0, 0), (50000, 20)]]
+        with self.assertRaises(Missing):
+            bodies.fall_frames([dict(frames[0], bodies=None)], 1)
+        measures = bodies.skeleton(bodies.fall_frames(frames, 1), [frame(200000, 45)], [100000, 360000])
+        view = dict(frames=4, bodies=2)
+        row = dict(owner=view, copy=view, motion=dict(spins=[], getups=[(1, 1.25)]), snaps=[], **measures)
+        self.assertEqual(bodies.trace_problems(row, getup=0.25, stray=25), [])
+        with self.assertRaises(Missing):
+            bodies.trace_problems(dict(row, compared=0), getup=0.25, stray=25)
+        row.update(jitter="shake", worst=26, snaps=[dict(jump=14)],
+                   motion=dict(spins=[dict(start=0.1, worst=31)], getups=[(1, None)]))
+        self.assertEqual(len(bodies.trace_problems(row, getup=0.25, stray=25)), 5)
+        with self.assertRaises(Missing):
+            bodies.trace_problems(dict(owner=view, copy=dict(frames=5, bodies=0)))
+
+
+class SharedWorld(unittest.TestCase):
+    def test_known_fields_and_a_transient_difference_leave_only_the_persistent_one(self):
+        ctx = context()
+        quick = {"1": dict(hidden="yes", base="a"), "2": dict(lock="closed")}
+        ctx.shared_world_differences.side_effect = [quick, quick, {"1": dict(hidden="no", base="b"), "2": dict(items="late")}]
+        with patch.object(actions.time, "monotonic", side_effect=[1, 2, 5]):
+            result = actions.PhysicsActions.check_world(ctx, {("1", "hidden")})
+        self.assertEqual(result, {"1": dict(base="b")})
+        self.assertEqual(ctx.observe.call_args.kwargs["row"]["persistent"], result)
+        ctx.shared_world_differences.side_effect = [{}]
+        self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
+
+    def test_an_empty_world_is_not_agreement_but_an_absent_requested_object_is_readable(self):
+        ctx = context()
+        ctx.game.return_value.rpc.return_value = dict(ok=True, references=[])
+        with self.assertRaises(Inconclusive):
+            actions.PhysicsActions.world_state(ctx, "")
+        self.assertEqual(actions.PhysicsActions.world_state(ctx, "", [10]), {})
+        ctx.sample_worlds.return_value = ({1: dict(cell=1)}, {2: dict(cell=2)}, [], [])
+        with self.assertRaises(Inconclusive):
+            actions.PhysicsActions.shared_world_differences(ctx)
+
+    def test_event_timeout_keeps_order_and_both_sides_without_rereading(self):
+        ctx = context()
+        ctx.object_events.side_effect = [["open", "close"], ["close", "open"]]
+        differences = actions.change_events(ctx, {"": 2, "client": 3}, 12, "open")
+        self.assertIn("events", differences)
+        self.assertEqual(ctx.object_events.call_count, 2)
+        self.assertEqual(ctx.observe.call_args.kwargs["row"]["guest"], ["close", "open"])
+        ctx.object_events.side_effect = [GameCrash("lost")]
+        with self.assertRaises(GameCrash):
+            actions.change_events(ctx, {"": 2, "client": 3}, 12, "open")
+
+    def test_change_requires_the_target_field_even_if_the_world_has_moved(self):
+        before = dict(flags=0, position=[0, 0, 0])
+        moved = dict(before, position=[0, 0, 64])
+        self.assertFalse(actions.host_change("move", before, moved))
+        self.assertIn("test", actions.host_change("disable", before, moved))
+        self.assertFalse(actions.host_change("disable", before, dict(moved, flags=actions.FORM_DISABLED)))
+
+    def test_host_undo_with_a_stale_count_is_not_issued_twice(self):
+        ctx = context()
+        ctx.world_state.return_value = {10: dict(items={"F": 14})}
+        ctx.guest_matches.return_value = {}
+        fields = {}
+        actions.undo_change(ctx, 10, dict(items={"F": 7}), ["{r}.removeitem F 7"], dict(r="A"), fields)
+        self.assertIn("restore host", fields)
+        ctx.console_on.assert_called_once_with("", "A.removeitem F 7")
+        ctx.world_state.assert_called_once_with("", [10])
+
+    def test_bad_setup_is_inconclusive_and_a_real_difference_takes_priority(self):
+        self.assertCountEqual(world_changes_reach_guest.CHANGES, [row[0] for row in WORLD_CHANGES])
+        for fields, verdict in (({}, None), (dict(stage="blocked"), Inconclusive),
+                                (dict(gap="missing", lock="bad"), TestFailure)):
+            ctx = context()
+            ctx.world_state.return_value = {1: dict(base=2)}
+            ctx.sample_worlds.return_value = ({1: dict(id=1)}, {1: dict(id=1)}, [], [])
+            ctx.world_change_reaches_guest.return_value = fields
+            ctx.pick_reference.return_value = 1
+            ctx.created_reaches_guest.return_value = {}
+            with patch.object(world_changes, "compare_worlds", return_value=[]) as compared:
+                if verdict:
+                    with self.assertRaises(verdict) as failure:
+                        world_changes_reach_guest.run(ctx)
+                    self.assertIs(type(failure.exception), verdict)
+                else:
+                    world_changes_reach_guest.run(ctx)
+            self.assertEqual(compared.call_count, 2)
+            self.assertEqual(ctx.world_change_reaches_guest.call_count, len(WORLD_CHANGES))
+            ctx.created_reaches_guest.assert_called_once()
+
+    def test_a_lasting_difference_after_restoration_fails_even_when_every_change_arrived(self):
+        ctx = context()
+        ctx.world_change_reaches_guest.return_value = ctx.created_reaches_guest.return_value = {}
+        ctx.world_state.return_value, ctx.pick_reference.return_value = {1: dict(base=2)}, 1
+        with (patch.object(world_changes, "compare_worlds", side_effect=[[], ["1 lock"]]),
+              self.assertRaisesRegex(TestFailure, "after putting everything back: 1 lock")):
+            world_changes_reach_guest.run(ctx)
+
+    def test_loot_goes_to_the_guest_and_its_record_and_never_to_the_host(self):
+        roll = {12: 3, 34: 1}
+        bags = {who: {12: 0, 34: 4} for who in ("host", "guest", "guest record")}
+        gained = {12: 3, 34: 5}
+        row = dict(roll=roll, before=bags, after=dict(bags, **{"guest": gained, "guest record": gained}))
+        self.assertEqual(bodies.looted(json.loads(json.dumps(row))), [])
+        for who, after in (("host", gained), ("guest", {12: 2, 34: 6}), ("guest record", bags["host"])):
+            self.assertEqual(len(bodies.looted(dict(row, after=dict(row["after"], **{who: after})))), 2)
+        for broken in (dict(row, roll={}), dict(row, before=dict(bags, guest={12: None, 34: 4})),
+                       dict(row, after=dict(row["after"], **{"guest record": {}}))):
+            with self.assertRaises(Missing):
+                bodies.looted(broken)
+
+    def test_loot_path_opens_once_takes_once_and_ends_with_an_empty_container(self):
+        model = dict(base=44, has_3d=True, hidden=False, pose={}, changes=128)
+        for left, verdict in (({}, None), ({12: 1}, TestFailure)):
+            ctx = context()
+            ctx.world_state.side_effect = [{1: dict(id=1, leveled=2, has_3d=True, flags=0, items={"C": 2})},
+                                           {7: model}, {7: model}, {7: model}]
+            ctx.container_items.side_effect = [{12: 2}, {12: 2}, left]
+            ctx.item_count.side_effect = [0, 0, 0, 2]
+            ctx.player_command.side_effect = [dict(count=0), dict(count=2)]
+            ctx.menu_var.return_value = 1
+            if verdict:
+                with self.assertRaisesRegex(verdict, "is empty"):
+                    guest_loots_hosts_roll.run(ctx)
+                self.assertEqual(ctx.both_go.call_args_list, [call(leveled_loot.INN), call(leveled_loot.HOME_CELL)])
+            else:
+                guest_loots_hosts_roll.run(ctx)
+                self.assertEqual(ctx.both_go.call_count, 4)
+            ctx.activate_on.assert_called_once_with("client", 1)
+            ctx.take_from_open_container.assert_called_once_with("client")
+
+    def test_picked_bases_collect_all_fields_and_restore_home_on_a_gap(self):
+        model = dict(base=44, has_3d=True, hidden=False, nodes=["A"])
+        pair = dict(host=model, guest=dict(model, base=55, hidden=True, nodes=["B"]))
+        self.assertEqual(len(bodies.picked_bases({"1": pair, "2": dict(pair, guest=None)})), 4)
+        self.assertFalse(bodies.picked_bases({"1": dict(host=model, guest=model)}))
+        ctx = context()
+        ctx.world_state.side_effect = [{1: dict(changes=128)}, {}, {}]
+        with self.assertRaises(Inconclusive):
+            with leveled_loot.placed_leveled_items(ctx) as items:
+                items.expect_same_items_on_guest()
+        self.assertEqual(ctx.both_go.call_args_list[-1], call(leveled_loot.HOME_CELL))

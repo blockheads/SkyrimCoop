@@ -2,7 +2,6 @@
 
 #include "Forms/MagicItem.h"
 
-#include <Structs/Recipe.h>
 
 #include <optional>
 
@@ -27,12 +26,6 @@ struct AlchemyItem : MagicItem
     };
     static_assert(sizeof(Data) == 0x20);
 
-    // A player-made potion or poison's recipe; none for a plugin's form, food, or effects another game cannot make
-    // (a created effect, a condition).
-    [[nodiscard]] static std::optional<Recipe> RecipeOf(const TESForm* apForm) noexcept;
-    // This game's potion or poison for it, as the alchemy menu makes one (AddPotion 36167, AddPoison 36168): the
-    // engine's own when it has one with the same effects. Its reference is kept, as any inventory may hold the form.
-    [[nodiscard]] static AlchemyItem* Make(const Recipe& acRecipe) noexcept;
 
     [[nodiscard]] bool IsPoison() const noexcept { return (data.flags & kPoison) != 0; }
     [[nodiscard]] bool IsFood() const noexcept { return (data.flags & kFood) != 0 && !IsPoison(); }

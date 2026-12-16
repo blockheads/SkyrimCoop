@@ -1,114 +1,291 @@
-#include <followers/HostFollowers.h>
-
-#include <core/FormIds.h>
-#include <Structs/FollowerMessages.h>
-#include <Structs/SessionMessages.h>
-#include <core/HostRouter.h>
-#include <characters/HostCharacters.h>
-#include <death/HostDeath.h>
-#include <followers/HostFollowersGame.h>
-#include <core/HostNetwork.h>
-#include <core/HostPlayers.h>
+#include <Messages/FollowerMessages.h>
 #include <algorithm>
+#include <core/Lookup.h>
+#include <followers/Followers.h>
+#include <followers/rules/Orders.h>
+#include <set>
+#include <utility>
 
-HostFollowers::HostFollowers(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers,
-                             const HostCharacters& acCharacters, const HostDeath& acDeath,
-                             const HostFollowersGame& acGame) noexcept
-    : m_network(aNetwork), m_players(acPlayers), m_characters(acCharacters), m_death(acDeath), m_game(acGame)
+namespace Coop
 {
-    aRouter.On(*this, &HostFollowers::OnTradeClosed);
+void HostFollowers::WriteSnapshot(PlayerId aPlayer)
+{
+    for (const auto& [id, follower] : m_shown)
+        m_out.SendTo(aPlayer, MessageFrom<NotifyFollower>(follower));
 }
 
-void HostFollowers::Update(uint64_t aTick) noexcept
+void HostFollowers::Send(std::map<SubjectId, PartyFollower> aNext)
 {
-    if (!m_game.ReadFollowers || !m_game.FollowerAnchors || !m_game.SetFollowerTargets)
+    for (const auto& [id, before] : m_shown)
+        if (!aNext.contains(id))
+            m_out.Publish(MessageFrom<NotifyFollower>({before.body}));
+    for (const auto& [id, follower] : aNext)
+        if (const auto* before = Find(m_shown, id); !before || *before != follower)
+            m_out.Publish(MessageFrom<NotifyFollower>(follower));
+    m_shown = std::move(aNext);
+}
+
+namespace
+{
+std::set<CharacterId> SavedCharacters(const WorldSave& aRecords)
+{
+    std::set<CharacterId> ids;
+    for (const auto& character : aRecords.characters)
+        ids.insert(character.id);
+    return ids;
+}
+} // namespace
+
+void HostFollowers::Save(WorldSave& aRecords) const
+{
+    if (m_members.empty() && m_horses.empty())
         return;
-    if (m_game.TakeFollowerOrders)
-        for (const auto& cOrder : m_game.TakeFollowerOrders())
-        {
-            m_pending.push_back({cOrder, aTick + 10000});
-        }
-    const auto cFollowers = m_game.ReadFollowers();
-    if (!cFollowers)
-        return; // alias data is not ready during a load
-    auto& anchors = m_game.FollowerAnchors();
-    std::vector<uint32_t> active;
-    for (const auto& cFollower : *cFollowers)
-        if (!cFollower.Dead)
-            active.push_back(cFollower.Reference);
-    anchors.Retain(active);
-    std::erase_if(m_trading, [&](const auto& acTrade) {
-        return !m_players.IsPlayer(acTrade.second) || std::ranges::none_of(*cFollowers, [&](const auto& acFollower) {
-            return !acFollower.Dead && acFollower.Session == acTrade.first;
-        });
-    });
+    const auto ids = SavedCharacters(aRecords);
+    for (const auto& [form, member] : m_members)
+        if (ids.contains(member.prefers))
+            aRecords.followers.push_back({form, member.ref.base, member.prefers});
+    for (const auto& [character, horse] : m_horses)
+        if (ids.contains(character))
+            aRecords.horses.push_back({horse.form, horse.base, character});
+}
 
-    // Teammate recruitment precedes ForceRefTo; keep the cause until the alias actually fills.
-    std::erase_if(m_pending, [&](const Pending& acPending) {
-        const auto& cOrder = acPending.Order;
-        if (std::ranges::find(active, cOrder.Reference) == active.end())
-            return aTick >= acPending.Until;
-        const auto* pPlayer = m_players.Find(m_characters.OwnerOf(cOrder.Character));
-        if (!pPlayer || pPlayer->Key.empty())
-            return true;
-        if (cOrder.What == Followers::Command::Trade)
-        {
-            const auto it = std::ranges::find(*cFollowers, cOrder.Reference, &Followers::State::Reference);
-            if (!it->Session)
-                return aTick >= acPending.Until;
-            GrantTrade(*it, m_characters.OwnerOf(cOrder.Character));
-        }
-        if (cOrder.What == Followers::Command::Follow || cOrder.What == Followers::Command::Recruit)
-            anchors.Follow(cOrder.Reference, pPlayer->Key);
-        return true;
-    });
+void HostFollowers::Restore(const WorldSave& aRecords)
+{
+    const auto ids = SavedCharacters(aRecords);
+    for (const auto& saved : aRecords.followers)
+        if (ids.contains(saved.character))
+            m_members[saved.form] = {{saved.form, saved.base}, saved.character};
+    for (const auto& horse : aRecords.horses)
+        if (ids.contains(horse.character))
+            m_horses[horse.character] = {horse.form, horse.base};
+}
 
-    std::vector<Followers::Member> members;
-    m_players.ForEach([&](auto aConnection, const HostPlayers::Player& acPlayer) {
-        const uint32_t cCharacter = m_characters.PlayerCharacterOf(aConnection);
-        const auto cAt = m_characters.Arrivals().CharacterPlace(cCharacter);
-        Followers::Member member{
-            acPlayer.Key, cCharacter, acPlayer.IsHost, m_death.Standing(aConnection) && cAt.has_value(), {}};
-        if (cAt)
-            member.At = {
-                ToGame(cAt->WorldSpaceId), ToGame(cAt->CellId), {cAt->Position.x, cAt->Position.y, cAt->Position.z}};
-        members.push_back(std::move(member));
-    });
-    const auto* pHost = m_players.Find(m_players.Host());
-    std::vector<Followers::Target> targets;
-    for (const auto& cFollower : *cFollowers)
+void HostFollowers::Changed(FollowerEvent aEvent)
+{
+    if (m_port && (aEvent.world == WorldId{} || aEvent.world == m_world) && aEvent.form && aEvent.form != 0x14 &&
+        aEvent.handle)
+        m_events.push_back(aEvent);
+}
+
+void HostFollowers::Press(const FollowerRequest& aRequest, ActorFacts aPlayer, ActorFacts aTarget)
+{
+    if (m_port && AcceptPress(aRequest, m_numbers[aRequest.sender], aPlayer, aTarget, m_host))
     {
-        if (cFollower.Dead)
+        m_numbers[aRequest.sender] = aRequest.press.number;
+        m_presses.push_back(aRequest);
+    }
+}
+
+void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader> aParty)
+{
+    // A missing reference (unloaded cell) says nothing about membership. A different reference does.
+    for (const auto& [form, actor] : aScene.actors)
+    {
+        if (const auto* old = Find(m_members, form); old && (!IsFollower(actor) || old->ref.base != actor.ref.base ||
+                                                             (old->ref.handle && old->ref.handle != actor.ref.handle)))
+        {
+            m_changed |= old->prefers != CharacterId{};
+            m_members.erase(form);
+        }
+        if (IsFollower(actor))
+            m_members[form].ref = actor.ref;
+    }
+    std::set<uint32_t> pressed;
+    for (const auto& request : std::exchange(m_presses, {}))
+    {
+        const auto player = std::ranges::find(aParty, request.sender, &Leader::player);
+        if (player == aParty.end() || player->body != request.press.player || !player->alive || !player->handle)
             continue;
-        if (anchors.Desired(cFollower.Reference).empty() && pHost)
-            anchors.Follow(cFollower.Reference, pHost->Key);
-        const uint32_t cTarget = cFollower.Waiting ? 0 : anchors.Choose(cFollower.Reference, cFollower.At, members);
-        targets.push_back({cFollower.Reference, cTarget});
+        for (const auto& [form, actor] : aScene.actors)
+        {
+            if (actor.body != request.press.target || !RequestActivation(actor) || !pressed.insert(form).second)
+                continue;
+            m_port->Activate(actor.ref, player->handle);
+            break;
+        }
     }
-    m_game.SetFollowerTargets(targets);
 }
 
-void HostFollowers::GrantTrade(const Followers::State& acFollower, Net::ConnectionId_t aPicker) noexcept
+void HostFollowers::Orders(const CompanionScene& aScene, std::span<const Leader> aParty)
 {
-    if (m_characters.OwnerOf(acFollower.Session) != m_players.Host() ||
-        m_characters.IsPlayerCharacter(acFollower.Session))
-        return;
-    if (m_trading.contains(acFollower.Session))
+    for (const auto& event : std::exchange(m_events, {}))
     {
-        NotifyChatMessageBroadcast busy;
-        busy.ChatMessage = "Someone is already trading with this follower.";
-        m_network.Send(aPicker, busy);
-        return;
+        const auto* actor = Find(aScene.actors, event.form);
+        auto* member = Find(m_members, event.form);
+        if (!actor || actor->ref.handle != event.handle)
+            continue;
+        if (event.write == FollowerWrite::StartProcedure && StoryFollow(*actor, event.package))
+        {
+            auto& pursuit = m_story[event.form];
+            if (pursuit.ref != actor->ref || pursuit.package != event.package)
+                pursuit = {actor->ref, event.package};
+            continue;
+        }
+        if (!member || member->ref.handle != event.handle)
+            continue;
+        if (event.write == FollowerWrite::StartProcedure)
+        {
+            member->package = event.package;
+            continue;
+        }
+        if (event.write == FollowerWrite::Dismiss)
+        {
+            m_changed |= member->prefers != CharacterId{};
+            member->prefers = {};
+            continue;
+        }
+        const auto leader = FollowOrder(event, *actor, aParty);
+        if (leader != CharacterId{} && leader != member->prefers)
+        {
+            member->prefers = leader;
+            m_changed = true;
+        }
     }
-    m_trading[acFollower.Session] = aPicker;
-    NotifyFollowerTrade open;
-    open.NpcId = acFollower.Session;
-    m_network.Send(aPicker, open);
 }
 
-void HostFollowers::OnTradeClosed(const FollowerTradeClosedRequest& acRequest, Net::ConnectionId_t aSender) noexcept
+void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader> aParty, uint64_t aNow)
 {
-    const auto it = m_trading.find(acRequest.NpcId);
-    if (it != m_trading.end() && it->second == aSender)
-        m_trading.erase(it);
+    FollowTargets targets;
+    std::vector<CompanionRef> restart;
+    std::map<SubjectId, PartyFollower> visible;
+    for (auto& [form, member] : m_members)
+    {
+        const auto* actor = Find(aScene.actors, form);
+        if (!actor)
+        {
+            member.retry = {};
+            continue;
+        }
+        const auto* leader = actor->waiting ? nullptr : FollowWhom(aParty, member.prefers, m_host, actor->place);
+        if (actor->body != ActorLife{})
+            visible[actor->body.actor] = {actor->body, leader ? leader->body : ActorLife{}, true, actor->waiting};
+        if (!leader)
+        {
+            member.retry = {};
+            continue;
+        }
+        targets[form] = {actor->ref, leader->handle, leader->sneaking};
+        const auto* previous = Find(m_targets, form);
+        const bool changed = !previous || previous->leader != leader->handle || previous->follower != actor->ref;
+        const auto step = NextFollow(*actor, member.package, leader->handle, changed, member.retry, aNow);
+        member.retry = step.retry;
+        if (step.restart)
+            restart.push_back(actor->ref);
+    }
+    // A non-teammate's Follow(PlayerRef) has no recruitment, travel, sneak or save consequences.
+    std::erase_if(m_story, [&](auto& row) {
+        const auto& [form, pursuit] = row;
+        const auto* actor = Find(aScene.actors, form);
+        return !actor || actor->ref != pursuit.ref || !StoryFollow(*actor, pursuit.package);
+    });
+    for (auto& [form, pursuit] : m_story)
+    {
+        const auto& actor = aScene.actors.at(form);
+        const auto* leader = SeekPlayer(aParty, pursuit.chosen, actor.place);
+        if (!leader)
+        {
+            pursuit.chosen = {};
+            pursuit.retry = {};
+            continue;
+        }
+        const auto* previous = Find(m_targets, form);
+        const bool changed = pursuit.chosen != leader->body || !previous || previous->leader != leader->handle;
+        pursuit.chosen = leader->body;
+        targets[form] = {actor.ref, leader->handle, false, pursuit.package};
+        const auto step = NextFollow(actor, pursuit.package, leader->handle, changed, pursuit.retry, aNow);
+        pursuit.retry = step.retry;
+        if (step.restart)
+            restart.push_back(actor.ref);
+    }
+    // EvaluatePackage can synchronously resolve the new target.
+    if (targets != m_targets)
+    {
+        m_targets = std::move(targets);
+        m_port->Publish(m_targets);
+    }
+    for (const auto& actor : restart)
+        m_port->Restart(actor);
+    Send(std::move(visible));
 }
+
+bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSources,
+                                  std::span<const ActorSource> aTeammates, std::span<Leader> aParty, uint64_t aNow)
+{
+    if (!m_port)
+        return false;
+    const auto due = [aNow](const auto& aRow) {
+        const auto& retry = aRow.second.retry;
+        return retry.remaining && retry.due <= aNow;
+    };
+    if (m_events.empty() && m_presses.empty() && m_rides.empty() && !m_departure && !m_trip.landed &&
+        std::ranges::equal(m_party, aParty) && std::ranges::equal(m_teammates, aTeammates) &&
+        std::ranges::none_of(m_members, due) && std::ranges::none_of(m_story, due) &&
+        (m_story.empty() || aNow < m_checkStory))
+        return false;
+    // Recheck only observed story pursuits every two seconds, even without a roster change.
+    m_checkStory = aNow + 2000;
+
+    // Compare the serial roster before adding native handles and positions for this pick.
+    m_party.assign(aParty.begin(), aParty.end());
+    m_teammates.assign(aTeammates.begin(), aTeammates.end());
+    for (auto& player : aParty)
+        if (player.alive)
+            m_port->Locate(player, player.player == m_host);
+    std::vector<uint32_t> watch;
+    watch.reserve(m_members.size() + m_events.size() + m_horses.size() + m_presses.size() +
+                  m_trip.members.size() + m_rides.size() + aTeammates.size());
+    for (const auto& source : aTeammates)
+        watch.push_back(source.form);
+    for (const auto& [form, member] : m_members)
+        watch.push_back(form);
+    for (const auto& [form, pursuit] : m_story)
+        watch.push_back(form);
+    for (const auto& event : m_events)
+        watch.push_back(event.form);
+    for (const auto& [player, horse] : m_horses)
+        watch.push_back(horse.form);
+    for (const auto& [form, member] : m_trip.members)
+        watch.push_back(form);
+    const auto include = [&](ActorLife aBody) {
+        const auto source = std::ranges::find(aSources, aBody, &ActorSource::body);
+        if (source != aSources.end() && source->handle)
+            watch.push_back(source->form);
+    };
+    for (const auto& request : m_presses)
+        include(request.press.target);
+    for (const auto& [driver, horse] : m_rides)
+        include(horse);
+    std::ranges::sort(watch);
+    watch.erase(std::unique(watch.begin(), watch.end()), watch.end());
+    const auto scene = m_port->Read(aSources, watch);
+    Observe(scene, aParty);
+    Orders(scene, aParty);
+    Horses(scene, aParty);
+    Follow(scene, aParty, aNow);
+    Travel(scene, aNow);
+    return std::exchange(m_changed, false);
+}
+
+void HostFollowers::Shutdown(GameLoop, bool aReplaced)
+{
+    if (!m_port || m_targets.empty())
+        return;
+    m_port->Publish({});
+    if (!aReplaced)
+    {
+        std::vector<uint32_t> forms;
+        for (const auto& [form, target] : m_targets)
+            forms.push_back(form);
+        const auto scene = m_port->Read({}, forms);
+        Leader local;
+        m_port->Locate(local, true);
+        for (const auto& [form, target] : m_targets)
+            if (const auto* actor = Find(scene.actors, form);
+                actor && actor->ref == target.follower && actor->teammate == !target.storyPackage &&
+                RestartFollow(*actor, target.storyPackage ? target.storyPackage : m_members.at(form).package,
+                              local.handle))
+                m_port->Restart(target.follower);
+    }
+    m_targets.clear();
+}
+} // namespace Coop

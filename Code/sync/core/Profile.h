@@ -1,4 +1,5 @@
 #pragma once
+#include <core/ProfileTypes.h>
 
 // Tracy, when built with the profiler option (COOP_PROFILER; docs/design/testing.md, Profiling). Idle until a
 // profiler connects. Zones and plots only inside our update (World::Update, run from the VM update's job), never in

@@ -21,6 +21,7 @@ enum class ExtraDataType : uint32_t
     Teleport = 0x2B,
     LeveledCreature = 0x2D,
     LeveledItem = 0x2E,
+    MagicCaster = 0x31, // TESObjectREFR::GetMagicCaster, 19710
     CannotWear = 0x3D,
     Poison = 0x3E,
     Hotkey = 0x49, // a favorited stack and its number key (ExtraHotkey)
@@ -32,6 +33,7 @@ enum class ExtraDataType : uint32_t
     AliasInstanceArray = 0x88,
     PromotedRef = 0x8C, // ExtraPromotedRef: the owners holding the reference persistent (15330, 12059)
     OutfitItem = 0x8E,
+    LeveledItemBase = 0x90, // XLIB on a placed reference, read by PickLeveledBase 20232
     TextDisplayData = 0x99,
     Enchantment = 0x9B,
     Soul = 0x9C,

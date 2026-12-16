@@ -1,13 +1,131 @@
 """Reporting for the co-op harness."""
+from dataclasses import dataclass, field
+from pathlib import Path
+import hashlib
+import json
+import subprocess
 import sys
 from .common import (
+    BOOT_FILE,
+    BOOT_OPTIONS,
     DLL,
+    LOADER,
     ROOT,
+    SKYRIM_VERSION,
+    VANILLA_HARNESS,
+    duo_plugins,
 )
-from .errors import TestFailure
+from .errors import GameCrash, Inconclusive, TestFailure
+from .evidence import observing
+from .utilities import atomic_write
+
+
+@dataclass
+class FlowResult:
+    name: str
+    seconds: float
+    failures: list
+    restored: bool | None
+    checkpoint: dict
+    controls: dict = field(default_factory=dict)
+    action_controls: dict = field(default_factory=dict)
+    directory: Path | None = None
+    commit: str = ""
+    launch_dirty: bool | None = None
+    harness_commit: str = ""
+    harness_dirty: bool | None = None
+    notes: list = field(default_factory=list)
+    rounds: list = field(default_factory=list)
+
+    @property
+    def shutdown_failed(self):
+        return any(phase == "shutdown" for phase, _ in self.failures)
+
+    @property
+    def verdict(self):
+        if not self.failures:
+            return "PASS"
+        for phase, error in self.failures:
+            if isinstance(error, GameCrash):
+                return "FAIL"
+            if phase not in ("launch", "baseline", "setup", "startup locks", "log trail", "recording"):
+                if isinstance(error, TestFailure) and error.verdict == "FAIL":
+                    return "FAIL"
+        return "INCONCLUSIVE"
+
+    @property
+    def status(self):
+        """Keep the gameplay verdict separate from a problem in the harness."""
+        if self.verdict != "FAIL" and any(not isinstance(error, TestFailure) for _, error in self.failures):
+            return "ERROR"
+        return self.verdict
+
+    @property
+    def text(self):
+        details = " | ".join(f"{phase}: {error}" for phase, error in self.failures)
+        return f"{self.verdict} ({details})" if details else self.verdict
+
+
+def deployed_hashes(install):
+    """Hash the DLLs in the shared test install. A build may already have changed."""
+    plugins = install / "Data/SKSE/Plugins"
+    loader = plugins / LOADER.name
+    paths = [loader, plugins / "SkyrimCoop" / DLL.name] if loader.is_file() else [plugins / "SkyrimCoop.dll"]
+    paths.append(plugins / VANILLA_HARNESS.name)
+    return {path.relative_to(plugins).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in paths if path.is_file()}
 
 
 class Reporting:
+    def checkout_dirty(ctx):
+        try:
+            result = subprocess.run(["git", "--no-optional-locks", "-C", str(ROOT), "status", "--porcelain"],
+                                    capture_output=True, timeout=5)
+            return bool(result.stdout) if result.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    def record_reload(ctx, hashes, generations):
+        """Both loaders acknowledged the swap. A partial swap must never claim a new deployment."""
+        path = ctx.host.control / BOOT_FILE
+        if not path.is_file():
+            return
+        if hashes != deployed_hashes(ctx.host.install):
+            raise Inconclusive("deployed DLLs changed during reload")
+        boot = json.loads(path.read_text())
+        old = {key: boot.get(key) for key in ("revision", "dirty", "dll_sha256")}
+        if hashes != old["dll_sha256"]:
+            boot.update(dll_sha256=hashes, revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty())
+        change = dict(previous=old, generations=generations, revision=boot["revision"], dll_sha256=hashes)
+        boot.setdefault("reloads", []).append(change)
+        atomic_write(path, json.dumps(boot, indent=2) + "\n")
+        ctx.observe("reload", **change)
+
+    def record_restart(ctx, game, folder):
+        """A scenario deliberately launched one game again. Only that process may change."""
+        path = ctx.host.control / BOOT_FILE
+        if not path.is_file():
+            return
+        boot = json.loads(path.read_text())
+        pid = ctx.game_process(game.name)
+        if not pid or boot.get("dll_sha256") != deployed_hashes(ctx.host.install):
+            raise Inconclusive("could not verify the restarted game against the original launch")
+        previous = boot["processes"].get(game.name)
+        boot["processes"][game.name] = pid
+        restart = dict(game=game.name or "host", previous=previous, pid=pid, folder=str(folder))
+        boot.setdefault("restarts", []).append(restart)
+        atomic_write(path, json.dumps(boot, indent=2) + "\n")
+        ctx.observe("relaunch", **restart)
+
+    def record_boot(ctx, args, folder, launch):
+        boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
+        boot.update(launch, plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
+                    folder=str(folder), revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty(), runtime=str(SKYRIM_VERSION),
+                    processes={game.name: ctx.game_process(game.name) for game in ctx.games})
+        text = json.dumps(boot, indent=2) + "\n"
+        atomic_write(folder / BOOT_FILE, text)
+        atomic_write(ctx.host.control / BOOT_FILE, text)
+
     def log_trail(ctx, instance, since=0):
         """That game's plugin log lines (info and up) numbered `since` and later, and the next number (harness log_trail)."""
         response = ctx.player_command(instance, {"cmd": "log_trail", "since": since})
@@ -97,10 +215,29 @@ class Reporting:
                 out.append(f"  {mark} {at - started:6.2f}s {level}{ctx.symbolized(line['text'])}")
         return "\n".join(out)
 
-    def engine_events(ctx, instance, since=0):
-        """That game's engine script events from number `since` on (harness EngineEvents), and the next number."""
-        response = ctx.player_command(instance, {"cmd": "engine_events", "since": since})
-        return response["events"], response["next"]
+    def engine_events(ctx, instance, since=0, *, strict=False):
+        """Read events and the next cursor. Use strict=True from a saved cursor to prove absence."""
+        label = f"[{instance or 'host'}] engine events"
+        if type(since) is not int or since < 0:
+            raise Inconclusive(f"{label}: invalid starting cursor {since!r}")
+        with observing(label):
+            response = ctx.player_command(instance, {"cmd": "engine_events", "since": since})
+        if not isinstance(response, dict):
+            raise Inconclusive(f"{label}: no reply since {since}")
+        events, end = response.get("events"), response.get("next")
+        if not isinstance(events, list) or type(end) is not int or end < 0:
+            raise Inconclusive(f"{label}: unreadable history since {since}, next {end!r}")
+        if strict:
+            window = f"{label} [{since}, {end})"
+            if end < since:
+                raise Inconclusive(f"{label}: cursor reset from {since} to {end}")
+            if response.get("truncated") is not False or len(events) != end - since:
+                raise Inconclusive(f"{window}: got {len(events)} events, truncated={response.get('truncated')!r}")
+            for seq, event in enumerate(events, since):
+                if (not isinstance(event, dict) or type(event.get("seq")) is not int or event["seq"] != seq
+                        or not isinstance(event.get("kind"), str) or not event["kind"]):
+                    raise Inconclusive(f"{window}: expected event {seq}, got {event!r}")
+        return events, end
 
     def race_of(ctx, instance, actor):
         status = ctx.game(instance).read_status() or {}

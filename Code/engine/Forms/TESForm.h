@@ -2,34 +2,57 @@
 
 #include <Components/BaseFormComponent.h>
 #include <Misc/BSFixedString.h>
-#include <Wire/Buffer.h>
 
 enum class FormType : uint8_t
 {
+    TextureSet = 7,
+    Global = 9,
+    Faction = 11,
+    HeadPart = 12,
+    Color = 13,
+    Race = 14,
     Spell = 22, // SpellItem (SPEL)
+    Scroll = 23,
     Activator = 24, // TESObjectACTI
     Armor = 26,
     Book = 27,
     Container = 28,
     Door = 29,
-    Furniture = 40,
     Ingredient = 30,
+    Light = 31,
+    Misc = 32,
+    Static = 34,
+    MovableStatic = 36,
+    Tree = 38,
+    Flora = 39,
+    Furniture = 40,
     Weapon = 41,
     Ammo = 42,
     Npc = 43,
     LeveledCharacter = 44,
+    Key = 45,
     Alchemy = 46,
+    Projectile = 50, // BGSProjectile (PROJ)
+    Hazard = 51,     // BGSHazard (HAZD), the base of a placed PHZD
+    SoulGem = 52,
     LeveledItem = 53,
     Cell = 60,
     Reference = 61,
     Character = 62,
     PlacedHazard = 70,  // a hazard in the world (Hazard)
     WorldSpace = 71,
+    TopicInfo = 76, // INFO
     Quest = 77,
     QuestItem = Quest,
+    EffectShader = 85,
+    ImageAdapter = 90, // IMAD
+    FormList = 91,     // FLST
     Message = 105,     // CommonLibSSE-NG FormType::Message (MESG, 0x69)
+    MusicType = 109,   // MUSC
     WordOfPower = 118, // CommonLibSSE-NG FormType::WordOfPower (WOOP)
     Shout = 119,
+    Scene = 122, // SCEN
+    ArtObject = 125,
     Count = 0x87
 };
 
@@ -134,7 +157,6 @@ struct TESForm : BaseFormComponent
     virtual void unk_3A();
 
     // void CopyFromEx(TESForm* rhs);
-    void SetSkipSaveFlag(bool aSet) noexcept;
     [[nodiscard]] uint32_t GetChangeFlags() const noexcept;
     // Its changes sit in a stored buffer (StoreChangesOnUnload): kept, though no live flag shows them.
     [[nodiscard]] bool HasStoredChanges() const noexcept;
@@ -151,6 +173,7 @@ struct TESForm : BaseFormComponent
     [[nodiscard]] bool IsStillLoading() const noexcept { return (formFlags & STILL_LOADING) != 0; }
     [[nodiscard]] bool IsDisabled() const noexcept { return (formFlags & DISABLED) != 0; }
     [[nodiscard]] bool IsDeleted() const noexcept { return (formFlags & DELETED) != 0; }
+    [[nodiscard]] bool IsPersistent() const noexcept { return (formFlags & PERSISTENT) != 0; }
     void SetPersistent() noexcept { formFlags |= PERSISTENT; }
     [[nodiscard]] bool IsTemporary() const noexcept { return formID >= 0xFF000000; }
     [[nodiscard]] bool IsConsumable() const noexcept { return formType == FormType::Ingredient || formType == FormType::Alchemy; }

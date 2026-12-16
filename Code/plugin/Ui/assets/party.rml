@@ -12,7 +12,11 @@
                 <img class="mood" data-attr-src="member.face"/>
                 <div class="player-info">
                     <div class="name" data-style-color="member.color">{{ member.name }}</div>
-                    <div class="level" data-if="member.level > 0 || member.health &lt; 0"><span data-if="member.level > 0">Level {{ member.level }}</span><span class="status" data-if="member.health &lt; 0">{{ member.level > 0 ? ' · Loading' : 'Loading' }}</span></div>
+                    <div class="details" data-if="member.host || member.level > 0 || member.health &lt; 0">
+                        <span class="host" data-if="member.host">Host</span>
+                        <span class="level" data-if="member.level > 0">Level {{ member.level }}</span>
+                        <span class="status" data-if="member.health &lt; 0">{{ member.level > 0 ? '· Loading' : 'Loading' }}</span>
+                    </div>
                 </div>
             </div>
         </div>

@@ -6,8 +6,6 @@
 // checked before it is read (our crash handler takes any access violation for a crash).
 namespace Rtti
 {
-// "Actor" from ".?AVActor@@" into apOut; false when it is not (yet) an object of the game's.
-bool ClassName(const void* apObject, char* apOut, size_t aSize) noexcept;
-// Both at the cost of one check of the address (VirtualQuery: slow in a game this size).
+// Read the class name and check for a TESForm base with one address check.
 bool ClassName(const void* apObject, char* apOut, size_t aSize, bool& aIsForm) noexcept;
 } // namespace Rtti

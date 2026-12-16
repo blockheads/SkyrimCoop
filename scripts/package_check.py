@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish, sync, load, boot and unload the package through sms (docs/design/launcher.md). Run it with
+"""Publish, sync, load, boot and unload the package through sms (docs/design/testing.md, Player package). Run it with
 `scripts/duo.py run -- python3 scripts/package_check.py [ZIP]`; SKYRIM_MOD_SYNC names the sms binary."""
 import hashlib
 import json

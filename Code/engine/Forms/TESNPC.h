@@ -19,7 +19,6 @@ struct TESNPC : TESActorBase
 {
     static constexpr FormType Type = FormType::Npc;
 
-    static TESNPC* Create(const std::string& acBuffer, uint32_t aChangeFlags) noexcept;
     // The engine's leveled build (14375): a new temporary NPC copied from apOriginal, then from apPick's templates.
     static TESNPC* BuildLeveled(TESNPC* apOriginal, TESNPC* apPick) noexcept;
 
@@ -105,8 +104,6 @@ struct TESNPC : TESActorBase
     // The part its head is built with: a base overlay's when it has overlays (a vampire keeps its old face,
     // TESNPC::HasOverlays 24790), else its own (CommonLibSSE-NG GetCurrentHeadPartByType).
     BGSHeadPart* GetCurrentHeadPart(uint32_t aType);
-    void Deserialize(const std::string& acBuffer, uint32_t aChangeFlags) noexcept;
-    void Initialize() noexcept;
 };
 
 static_assert(offsetof(TESNPC, npcClass) == 0x1C0);

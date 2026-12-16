@@ -1,63 +1,91 @@
-#include <join/SaveLibrary.h>
-
-#include <join/IJoinBridge.h>
-
 #include <algorithm>
+#include <join/SaveLibrary.h>
+#include <join/rules/CoSaveFiles.h>
 
-SaveLibrary::SaveLibrary(IJoinBridge& aBridge) noexcept
-    : m_bridge(aBridge)
+namespace Coop
 {
-}
-
-std::string SaveLibrary::Add(std::shared_ptr<const SaveTransfer::Image> apImage) noexcept
+SharedImage ShareWorld(const NativeSave& aFiles)
 {
-    if (!apImage)
+    if (aFiles.game.empty())
         return {};
-    auto& images = m_pState->Images;
-    const std::string cId = apImage->Id;
-    std::erase_if(images, [&](const auto& acpImage) { return acpImage->Id == cId; });
-    images.push_back(std::move(apImage));
-    while (images.size() > kKept)
-    {
-        const std::string cGone = images.front()->Id;
-        images.pop_front();
-        std::erase_if(m_pState->Streams, [&](const auto& acStream) { return acStream.first.first == cGone || acStream.first.second == cGone; });
-    }
-    return cId;
+    auto container = WithoutParty(aFiles.coSave);
+    return container ? SaveTransfer::MakeImage({aFiles.game, std::move(*container)}) : nullptr;
 }
 
-std::shared_ptr<const SaveTransfer::Stream> SaveLibrary::Encode(const std::string& acSave, const std::vector<std::string>& acHeld) noexcept
+PreparedWorld PrepareWorld(const NativeSave& aFiles, const SharedImage& aBase)
 {
-    const auto& cImages = m_pState->Images;
-    const auto cImage = std::ranges::find(cImages, acSave, [](const auto& acpImage) { return acpImage->Id; });
-    if (cImage == cImages.end())
-        return std::make_shared<SaveTransfer::Stream>();
-    std::shared_ptr<const SaveTransfer::Image> pBase;
-    for (auto i = cImages.rbegin(); i != cImages.rend() && !pBase; ++i)
-        if ((*i)->Id != acSave && std::ranges::find(acHeld, (*i)->Id) != acHeld.end())
-            pBase = *i;
-
-    const Key cKey{acSave, pBase ? pBase->Id : std::string{}};
-    if (const auto cStream = m_pState->Streams.find(cKey); cStream != m_pState->Streams.end())
-        return cStream->second;
-    if (!m_pState->Encoding.insert(cKey).second)
-        return nullptr;
-    m_bridge.OffThread([pImage = *cImage, pBase, cKey, pWeak = std::weak_ptr(m_pState)] -> std::function<void()> {
-        const auto pStream = std::make_shared<SaveTransfer::Stream>();
-        pStream->Save = pImage->Id;
-        pStream->Base = cKey.second;
-        pStream->Size = static_cast<uint32_t>(pImage->Data.size());
-        pStream->Data = SaveTransfer::Encode(pImage->Data, pBase ? std::string_view(pBase->Data) : std::string_view{});
-        return [pStream, cKey, pWeak] {
-            const auto pState = pWeak.lock();
-            if (!pState)
-                return;
-            pState->Encoding.erase(cKey);
-            // Still kept: an image dropped meanwhile would never be asked for.
-            if (std::ranges::find(pState->Images, cKey.first, [](const auto& acpImage) { return acpImage->Id; }) != pState->Images.end())
-                pState->Streams[cKey] = pStream;
-        };
-    });
-    const auto cStream = m_pState->Streams.find(cKey);
-    return cStream != m_pState->Streams.end() ? cStream->second : nullptr;
+    const auto image = ShareWorld(aFiles);
+    if (!image)
+        return {};
+    if (aBase && image->Id == aBase->Id)
+        return {aBase, {}};
+    const std::string_view prefix = aBase ? std::string_view{aBase->Data} : std::string_view{};
+    auto bytes = SaveTransfer::Encode(image->Data, prefix, SaveTransfer::Purpose::Background);
+    if (bytes.empty() || bytes.size() > SaveTransfer::kMaxSave)
+        return {};
+    return {image, {image->Id, aBase ? aBase->Id : std::string{}, static_cast<uint32_t>(image->Data.size()),
+                    std::move(bytes)}};
 }
+
+void SaveLibrary::Keep(SharedImage aImage)
+{
+    if (!aImage || aImage->Data.empty() || aImage->Data.size() > SaveTransfer::kMaxSave)
+        return;
+    Forget(aImage->Id);
+    m_bytes += aImage->Data.size();
+    m_recent.push_front(std::move(aImage));
+    while (m_recent.size() > SaveHeldRequest::kMaxSaves || m_bytes > SaveTransfer::kMaxSave)
+    {
+        m_bytes -= m_recent.back()->Data.size();
+        m_recent.pop_back();
+    }
+}
+
+void SaveLibrary::Forget(std::string_view aId)
+{
+    const auto found = std::ranges::find(m_recent, aId, &SaveTransfer::Image::Id);
+    if (found == m_recent.end())
+        return;
+    m_bytes -= (*found)->Data.size();
+    m_recent.erase(found);
+}
+
+std::vector<std::string> SaveLibrary::Held() const
+{
+    std::vector<std::string> result;
+    result.reserve(m_recent.size());
+    for (const auto& image : m_recent)
+        result.push_back(image->Id);
+    return result;
+}
+
+SharedImage SaveLibrary::Base(std::string_view aWanted, std::span<const std::string> aHeld) const
+{
+    SharedImage other;
+    for (const auto& image : m_recent)
+    {
+        if (std::ranges::find(aHeld, image->Id) == aHeld.end())
+            continue;
+        if (image->Id == aWanted)
+            return image;
+        if (!other)
+            other = image;
+    }
+    return other;
+}
+
+SharedImage SaveLibrary::Lookup(std::string_view aId) const
+{
+    const auto found = std::ranges::find(m_recent, aId, &SaveTransfer::Image::Id);
+    return found == m_recent.end() ? nullptr : *found;
+}
+
+SharedImage SaveLibrary::Verified(std::string_view aId)
+{
+    auto image = Lookup(aId);
+    if (!image || SaveTransfer::Digest(image->Data) == aId)
+        return image;
+    Forget(aId);
+    return {};
+}
+} // namespace Coop

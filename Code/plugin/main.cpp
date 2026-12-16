@@ -3,11 +3,10 @@
 #include <Startup.h>
 #include <windows.h>
 #include <shellapi.h>
-#include <Hooks/FunctionHook.h>
 #include <VersionDb.h>
 #include <core/Profile.h>
 
-std::unique_ptr<Plugin> g_plugin{nullptr};
+Coop::PluginOwner<Plugin> g_plugin;
 
 namespace
 {
@@ -29,11 +28,10 @@ void InitPlugin(const std::filesystem::path& acGamePath, const std::string& aExe
         ShowAddressLibraryError(acGamePath.c_str());
     }
 
-    g_plugin = std::make_unique<Plugin>();
+    g_plugin = Coop::MakePluginOwner<Plugin>();
 
     Profile::Start(); // before any hook of ours runs
     Plugin::InstallHooks();
-    HOOK_COMMIT;
 }
 
 void StartPlugin()

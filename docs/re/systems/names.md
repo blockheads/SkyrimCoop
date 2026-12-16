@@ -14,6 +14,11 @@ duo, "fast" is `GameTests [names]`.
   (`TESForm::GetFormName`, 14720).
 - `ExtraTextDisplayData` is either a custom name (alias `-2`, pooled text) or a quest alias's message
   (`GenerateName`, 12775). It saves with the reference (12773, 12774).
+- **A tempered item's name (read 2026-12-11).** 12768 keeps the generated name in `+0x10` and makes it again when the
+  temper factor it is asked with differs from the one it kept (`+0x2C`): a custom name is first cut back to its own
+  length (`usCustomNameLength`, `+0x30`; `TrimCustomName` 12776), then 12775 appends `" (%s)"`, the temper level's
+  text, for a factor above 0 other than 1. So the stored display string can hold the suffix; `+0x30` is the name's
+  own length.
 - **The name is not always in the save data.** `TESActorBase::SaveGame` (24387) writes `TESFullName` only with change flag
   `0x20`, and `RaceSexMenu::ChangeName` (52415) is what marks it for the player. A character nobody named this
   session has no `0x20`.
@@ -24,7 +29,7 @@ duo, "fast" is `GameTests [names]`.
 ## How a name travels
 
 One rule (since 2026-11-18, one-simulator.md piece 2): a copy's name is its record's `kName` part, declared by the
-actor's owner (`ActorStateService`) and applied one way: overlaid on the reference (`ExtraTextDisplayData`, never the
+actor's owner (a row, `Code/hooks/Copy/Names.cpp`) and applied one way: overlaid on the reference (`ExtraTextDisplayData`, never the
 shared base) only if it reads differently, compared as the engine's pool does ([engine names](engine-names.md)).
 
 1. **Its owner reads it after each frame** (`GetDisplayFullName` 19781 of each actor it owns) and declares it when it
@@ -44,7 +49,7 @@ shared base) only if it reads differently, compared as the engine's pool does ([
    (a horse a guest rides): `NotifyActorName` to that owner alone, which names its actor; its part carries that on. A
    guest's own quest naming a copy stays on that guest until the owner's next declared name.
 5. **A guest's kept character** (`GuestRecord`) is saving, not sync: it reaches the host at most every few seconds, at once after
-   the race menu closes and at once when its player's name part changes (`PlayerRenamedEvent`), or a save right after a
+   the race menu closes and at once when its player's name part changes (`RecordDeclaredEvent`, kind `kName`), or a save right after a
    rename would keep the old name and the load bring it back (seen in `names-in-every-case`: the race menu's name box
    sets the base's name before the menu closes, and the lists follow it at once).
 
@@ -101,6 +106,6 @@ ExtraTextDisplayData::GetDisplayName (12768): cache empty -> GenerateName (12775
 - `CrosshairPickData::CanPickRef` (26130, read for dialogue.md) refuses a reference with no display name: the
   guest's crosshair ignored the horse (measured: the camera's ray hit it 158 units away) and it could not get on
   (`party-buys-horse-host`'s "the crosshair is on nothing").
-- Built: `HookClearCachedName` (12769, `AliasNames.cpp`) keeps a custom name (`DisplayNames::CacheClears`). Vanilla
-  only loses a custom name there too (an SKSE `SetDisplayName` on a reference a text-storing quest names); a message
-  name is cleared as before. GameTests "A bought horse keeps its name on the guest when the stable's alias takes it".
+- The rewrite [limits the 12769 guard to the copy's own write](form-state.md#display-names-on-guest-copies-17104).
+  GameTests "The Stables role and a native alias fill keep the bought horse pickable" checks both named-slot
+  paths, an unrelated horse with identical text and a subsequent local rename.

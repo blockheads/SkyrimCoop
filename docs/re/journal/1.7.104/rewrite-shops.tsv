@@ -1,0 +1,4 @@
+time	op	id	rva	item
+2026-12-12T20:09:48Z	read	11822	0x169c60	{"name":"coop_setPoison"}
+2026-12-12T20:10:04Z	read	12354	0x17f8b0	{"name":"ExtraDataList::RemoveByType"}
+2026-12-12T20:10:04Z	read		0x184b90	{"name":"sub_140184B90"}

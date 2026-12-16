@@ -1,0 +1,56 @@
+time	op	id	rva	item
+2026-12-08T05:42:47Z	read	37577	0x691aa0	{"name": "Character::sub_37577"}
+2026-12-08T05:42:53Z	read	33232	0x561300	{"name": "sub_140561300"}
+2026-12-08T05:42:54Z	read	39893	0x723600	{"name": "sub_140723600"}
+2026-12-08T05:45:57Z	read	28529	0x4696e0	{"name": "sub_1404696E0"}
+2026-12-08T05:45:58Z	read		0x46a950	{"name": "BGSProcedureFleeExecState::sub_28538"}
+2026-12-08T05:46:04Z	name	37577	0x691aa0	{"addr": "0x140691aa0", "name": "Actor__IsFleeing"}
+2026-12-08T05:46:04Z	name	33232	0x561300	{"addr": "0x140561300", "name": "CombatController__IsFleeing"}
+2026-12-08T05:46:04Z	name	39893	0x723600	{"addr": "0x140723600", "name": "AIProcess__IsFleeing"}
+2026-12-08T05:46:04Z	name	39892	0x7235e0	{"addr": "0x1407235e0", "name": "AIProcess__SetFleeing"}
+2026-12-08T05:46:04Z	name	28529	0x4696e0	{"addr": "0x1404696E0", "name": "BGSProcedureFleeExecState__Start"}
+2026-12-08T05:46:04Z	name		0x46a950	{"addr": "0x14046a950", "name": "BGSProcedureFleeExecState__End"}
+2026-12-08T05:46:32Z	read	48537	0x89ed20	{"name": "sub_14089ED20"}
+2026-12-08T05:46:33Z	read		0x8a7040	{"name": "CombatBehaviorTreeConditionalNode_CombatBehaviorExpression_CombatBehaviorMemberFunc_CombatBehaviorContextFlee_bool__CombatBehaviorContextFlee_________::Func2_48722"}
+2026-12-08T05:46:33Z	read	48735	0x8a75f0	{"name": "sub_1408A75F0"}
+2026-12-08T05:46:56Z	read	37555	0x690420	{"name": "Actor::InitiateFlee"}
+2026-12-08T05:47:14Z	read	39360	0x6f5730	{"name": "sub_1406F5730"}
+2026-12-08T05:47:30Z	name	48537	0x89ed20	{"addr": "0x14089ED20", "name": "CombatBehaviorContextFlee__Enter"}
+2026-12-08T05:47:30Z	name		0x89ed80	{"addr": "0x14089ed80", "name": "CombatBehaviorContextFlee__Leave"}
+2026-12-08T05:47:30Z	name	48735	0x8a75f0	{"addr": "0x1408A75F0", "name": "CombatBehaviorTreeCreateContextNode_Flee__Exit"}
+2026-12-08T05:47:30Z	name	39360	0x6f5730	{"addr": "0x1406F5730", "name": "AIProcess__FightOrFlee"}
+2026-12-08T05:47:30Z	read		0x6cd0a0	{"name": "fUnk_Attacked"}
+2026-12-08T05:48:31Z	read	37335	0x6797c0	{"name": "Actor::DoDamage"}
+2026-12-08T05:48:47Z	read	54660	0x9fff30	{"name": "papyrus::Actor::DamageActorValue"}
+2026-12-08T05:48:48Z	read	38606	0x6cc3d0	{"name": "Actor__HandleHealthDamage"}
+2026-12-08T05:49:09Z	read	56107	0xa42590	{"name": "SkyrimScript::DamageObjectFunctor::Func1_56107"}
+2026-12-08T05:50:20Z	read	42827	0x7ccc80	{"name": "CameraOverrideStopHandler::Handle"}
+2026-12-08T05:50:20Z	read	37783	0x6a4a10	{"name": "Actor::sub_37783"}
+2026-12-08T05:50:29Z	read	42828	0x7cccc0	{"name": "HitFrameHandler::Handle"}
+2026-12-08T05:50:29Z	read	38608	0x6cc490	{"name": "Actor_GetTarget"}
+2026-12-08T05:50:30Z	read	38614	0x6cc840	{"name": "Character::EndKillMove"}
+2026-12-08T05:50:34Z	read	12037	0x172410	{"name": "sub_140172410"}
+2026-12-08T05:50:34Z	read	40036	0x728620	{"name": "sub_140728620"}
+2026-12-08T05:52:17Z	comment	37577	0x691aa0	{"addr": "0x140691aa0", "comment": "Actor::IsFleeing (37577). True if: the combat controller (+0x160), not inactive (+0x43) nor ignoring combat (+0x42), has CombatState+0x4 set (the combat tree's flee context); else MiddleHighProcessData+0x32B (the Flee procedure); else the running package's type (TESPackage+0x24) is Flee 22 or FleeNotCombat 10. docs/re/systems/combat-damage.md"}
+2026-12-08T05:52:17Z	comment	39892	0x7235e0	{"addr": "0x1407235e0", "comment": "AIProcess::SetFleeing: MiddleHighProcessData+0x32B := a2. Only callers: BGSProcedureFleeExecState start (28529) and end (28538): set only while a Flee procedure runs, which runs only from UpdateHighProcessAI 39637."}
+2026-12-08T05:52:17Z	comment	48537	0x89ed20	{"addr": "0x14089ED20", "comment": "Combat behavior tree, Flee context entered: the current CombatController's CombatState+0x4 (isFleeing) := 1. Cleared by 0x14089ED80 / 0x1408A75F0. Runs only inside CombatBehaviorController::Update (UpdateCombat 38565), which copies skip."}
+2026-12-08T05:52:17Z	comment		0x89ed80	{"addr": "0x14089ed80", "comment": "Combat behavior tree, Flee context left: CombatState+0x4 := 0."}
+2026-12-08T05:52:17Z	comment	39360	0x6f5730	{"addr": "0x1406F5730", "comment": "An actor with no combat style to use flees instead of fighting: Actor::InitiateFlee (vfunc 0xDD, 37555) or refreshes a running Flee package's target. Called from StartCombat 38561 and UpdateHighProcessAI."}
+2026-12-08T05:52:17Z	comment	37555	0x690420	{"addr": "0x140690420", "comment": "Actor::InitiateFlee (vfunc 0xDD): builds a FleePackage (type 22) and puts it (vfunc 0xDF PutCreatedPackage). Callers by vtable: ForceFlee (Papyrus/console), StartAlarm, ReactToDetection, AIProcess__FightOrFlee, two high-process AI updates. Nothing here excludes the player; it is refused if dead or life state 3/6."}
+2026-12-08T05:52:17Z	comment	37335	0x6797c0	{"addr": "0x1406797c0", "comment": "DoDamage(actor, damage, hitter, dontAdjustDifficulty): the 4th argument is CommonLib's a_dontAdjustDifficulty, not a kill move: the difficulty multiplier is applied unless it is set AND the multiplier >= 1. Only the landing's fall damage (0x1406B226B) passes 1. docs/re/systems/combat-damage.md lists every caller."}
+2026-12-08T05:52:17Z	comment		0x6b2277	{"addr": "0x1406b2277", "comment": "Fall damage on landing: DoDamage(actor, TESObjectREFR_CalcFallDamage, no hitter, dontAdjustDifficulty = 1)."}
+2026-12-08T05:52:17Z	comment		0x669e65	{"addr": "0x140669e65", "comment": "Task 9 (QueueUpdateDestructibleObject, e.g. Papyrus DamageObject off the main thread): an actor takes DoDamage with no hitter."}
+2026-12-08T05:52:17Z	comment		0x67b0dd	{"addr": "0x14067b0dd", "comment": "Drowning: the player only, DoDamage with no hitter."}
+2026-12-08T05:52:17Z	comment		0x67b8a6	{"addr": "0x14067b8a6", "comment": "Harmful water: damage per second, DoDamage with no hitter."}
+2026-12-08T05:52:17Z	comment		0x5e787e	{"addr": "0x1405e787e", "comment": "Health damage from an effect: hitter = the effect's caster (+0x34) only if the effect is hostile (Effect::IsHostile), else none."}
+2026-12-08T05:52:17Z	comment		0x6cab13	{"addr": "0x1406cab13", "comment": "ProcessHit's damage: hitter = HitData+0x18 (the aggressor): the attacker (DealDamage), the explosion's cause, none for traps and object-shot projectiles."}
+2026-12-08T05:52:17Z	comment		0x6cd7b4	{"addr": "0x1406cd7b4", "comment": "Reflected damage: DoDamage(attacker, ..., hitter = the target)."}
+2026-12-08T05:52:17Z	comment	42828	0x7cccc0	{"addr": "0x1407cccc0", "comment": "HitFrame anim event: SpendAttackStaminaAndHit(actor, leftHand = event is the left hit frame, 1). The only source of a melee blow, kill-move clips included; carries no clip identity."}
+2026-12-08T05:52:17Z	comment	38608	0x6cc490	{"addr": "0x1406cc490", "comment": "Actor_GetTarget: ExtraForcedTarget (0x9D, set only by the UseWeapon procedure 29379/29387) unless vfunc 0xE3; else a reach search by the attack data (47272)."}
+2026-12-08T05:52:17Z	comment	49044	0x8b2d00	{"addr": "0x1408B2D00", "comment": "Combat behavior node: a chance hit (lower odds against a fleeing target) built as HitData and applied by ProcessHit, no swing. Runs only in the attacker's combat AI (not on copies)."}
+2026-12-08T05:52:20Z	name	49044	0x8b2d00	{"addr": "0x1408B2D00", "name": "CombatBehavior__ChanceHit"}
+2026-12-08T05:52:20Z	name	12037	0x172410	{"addr": "0x140172410", "name": "ExtraDataList__GetForcedTargetHandle"}
+2026-12-08T05:52:20Z	name	12036	0x1722f0	{"addr": "0x1401722F0", "name": "ExtraDataList__SetForcedTarget"}
+2026-12-08T05:52:20Z	name	40036	0x728620	{"addr": "0x140728620", "name": "AIProcess__EndDeferredKill_Inline"}
+2026-12-08T05:52:27Z	name	40036	0x728620	{"addr": "0x140728620", "name": "ActorProcess__EndDeferredKill"}
+2026-12-08T05:52:27Z	name	28538	0x46a940	{"addr": "0x14046a940", "name": "BGSProcedureFleeExecState__End_28538"}

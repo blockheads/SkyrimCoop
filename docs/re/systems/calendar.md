@@ -57,7 +57,7 @@ is overwritten on the next frame by `rawDaysPassed + GameHour / 24`. Wait, sleep
 
 ## The Sleep/Wait menu (shared rest)
 
-How the party rests together: `docs/design/shared-wait-sleep.md`. The hooks are in `engine/Bridges/WaitBridge.cpp`,
+How the party rests together: `docs/design/shared-wait-sleep.md`. The hooks are in `hooks/Bridges/WaitBridge.cpp`,
 the layouts in `Interface/Menus/SleepWaitMenu.h` and `PlayerCharacter::sleepSeconds`. Checked against the AE
 1.6.1170 disassembly, CommonLibSSE-NG's `SleepWaitMenu` and `FxDelegateArgs`, and SkyrimSoulsRE's OK callback.
 
