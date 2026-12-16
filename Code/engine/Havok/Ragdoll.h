@@ -44,6 +44,8 @@ bool QueueRagdollOutOfWorld(TESObjectREFR& aActor) noexcept;
 // bodies (63562). The engine detaches every graph in furniture (40063) and attaches them again as the actor gets up (39912).
 // None without a graph.
 [[nodiscard]] std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept;
+// Its ragdoll passes at this frame's physics steps (63562, 63563), as 63587 lists it. Call only in place of 63587.
+void ListForPhysicsStep(struct BShkbAnimationGraph& aGraph) noexcept;
 enum class RagdollReset
 {
     Reset,

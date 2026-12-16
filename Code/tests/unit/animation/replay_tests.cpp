@@ -5,6 +5,14 @@
 
 using namespace Coop;
 
+TEST_CASE("A copy lists an active ragdoll once even between graph updates", "[animation][ragdoll-passes]")
+{
+    CHECK(NeedsRagdollPass(false, true, false));
+    CHECK_FALSE(NeedsRagdollPass(true, true, false));
+    CHECK_FALSE(NeedsRagdollPass(false, false, false));
+    CHECK_FALSE(NeedsRagdollPass(false, true, true));
+}
+
 TEST_CASE("Graph zero follows the player's body through a camera switch and detects a real replacement",
           "[animation][camera]")
 {

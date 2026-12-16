@@ -1,0 +1,65 @@
+time	op	id	rva	item
+2026-12-06T19:24:53Z	read	58291	0xac6fb0	{"name": "hkbRagdollDriver::driveToPose"}
+2026-12-06T19:26:05Z	read	64100	0xbf0fe0	{"name": "sub_140BF0FE0"}
+2026-12-06T19:26:12Z	name	64100	0xbf0fe0	{"addr": "0x140bf0fe0", "name": "hkaRagdollRigidBodyController_driveToPose"}
+2026-12-06T19:26:12Z	name	65268	0xc452c0	{"addr": "0x140c452c0", "name": "hkaKeyFrameHierarchyUtility_applyKeyFrame"}
+2026-12-06T19:26:12Z	name	64103	0xbf1240	{"addr": "0x140bf1240", "name": "hkaRagdollRigidBodyController_setBoneWeights"}
+2026-12-06T19:26:12Z	read	64103	0xbf1240	{"name": "hkaRagdollRigidBodyController_setBoneWeights"}
+2026-12-06T19:28:01Z	read	25857	0x3fd450	{"name": "hkpRigidBody::OnActivated__our_name_"}
+2026-12-06T19:28:59Z	read	25952	0x401ce0	{"name": "sub_140401CE0"}
+2026-12-06T19:29:27Z	read		0x3fd19b	{"name": "FOIslandActivationListener::islandDeactivatedCallback"}
+2026-12-06T19:30:16Z	read	19339	0x2d4580	{"name": "sub_1402D4580"}
+2026-12-06T19:30:17Z	read	19413	0x2d77d0	{"name": "sub_1402D77D0"}
+2026-12-06T19:30:22Z	name	19339	0x2d4580	{"addr": "0x1402D4580", "name": "TESObjectCELL_GetDynamicNode"}
+2026-12-06T19:30:22Z	name	19413	0x2d77d0	{"addr": "0x1402D77D0", "name": "TESObjectCELL_AttachReference3D"}
+2026-12-06T19:30:22Z	name	25952	0x401ce0	{"addr": "0x140401CE0", "name": "bhkRigidBody_FreezeKeyframedWriteNode"}
+2026-12-06T19:30:27Z	comment	19339	0x2d4580	{"addr": "0x1402D4580", "comment": "TESObjectCELL::GetDynamicNode (19339, our name): cell->loadedData(+0x130)->cell3D(+8)->children[4] (CELL_NODE_TYPE kDynamic), else null. Read 2026-12-06."}
+2026-12-06T19:30:27Z	comment	19413	0x2d77d0	{"addr": "0x1402D77D0", "comment": "(19413, our name, inferred from its caller) Attaches a reference's 3D in its cell. islandDeactivatedCallback (25850) calls it (cell, ref, 0) for a body whose 3D sits under the cell's DynamicNode: the sleeping reference's 3D leaves DynamicNode. Not read in full."}
+2026-12-06T19:30:27Z	comment	25952	0x401ce0	{"addr": "0x140401CE0", "comment": "(25952, our name) Not on the drag/pile path: sets a body keyframed (4) and deactivated, writes its node once from the body (78382) and zeroes its velocities."}
+2026-12-06T19:30:27Z	comment		0x3fcf8f	{"addr": "0x1403fcf8f", "comment": "A sleeping island's body whose 3D parent is the cell's DynamicNode (19339): its 3D is attached elsewhere in the cell (19413), so the per-frame scene update stops writing its node from its body until an island activation (25857) moves it back under DynamicNode. Read 2026-12-06 (pile release, physics.md)."}
+2026-12-06T19:38:02Z	comment		0xac8055	{"addr": "0x140ac8055", "comment": "While the rigid body track (+0xC8, output track 4) is on: hkaRagdollRigidBodyController::driveToPose sets every ragdoll body's velocities toward this game's own animation pose (hkaKeyFrameHierarchyUtility applyKeyFrame), each call. A copy's steer after 58291 overrides them only in the updates it has a frame for (knockdown get-up, read 2026-12-06)."}
+2026-12-06T19:38:02Z	comment	64100	0xbf0fe0	{"addr": "0x140bf0fe0", "comment": "hkaRagdollRigidBodyController::driveToPose (our name; Havok 2010 hkaRagdollRigidBodyController): (controller, dt, poseLocal, worldFromModel, output) -> hkaKeyFrameHierarchyUtility::applyKeyFrame (0x140C452C0): velocities that pull each body toward the pose. Called from hkbRagdollDriver::driveToPose (58291) at 0x140AC8055. Read 2026-12-06."}
+2026-12-06T20:16:28Z	read		0xbcaa96	{"name": "BShkbAnimationGraph::UpdateRagdollPrePhysics"}
+2026-12-06T20:16:33Z	read		0xbd3c92	{"name": "BShkbAnimationGraph::Func6_63625"}
+2026-12-06T20:16:37Z	read		0xbc98a5	{"name": "GraphPhysicsStepListener::prePhysics"}
+2026-12-06T20:16:52Z	comment		0xbc9854	{"addr": "0x140bc9854", "comment": "GraphPhysicsStepListener slot 1 (prePhysics): UpdateRagdollPrePhysics (63562) on each listed graph, once per Havok step. Measured 2026-12-06 (knockdown-front-and-back, a copy's driveToPose hook): two calls in most game frames, the second in the same frame on the same thread. So a ragdoll's driveToPose (58291) and its controllers run every step, not every frame."}
+2026-12-07T05:25:38Z	read		0x753530	{"name": "PlayerCharacter::sub_40555"}
+2026-12-07T05:27:10Z	read	40505	0x74a530	{"name": "sub_14074A530"}
+2026-12-07T05:27:17Z	name	40505	0x74a530	{"addr": "0x14074a530", "name": "PlayerCharacter::GetEyeVector"}
+2026-12-07T05:27:17Z	name	40556	0x753580	{"addr": "0x140753580", "name": "PlayerCharacter::UpdateGrab_40556"}
+2026-12-07T05:27:21Z	comment		0x74a55c	{"addr": "0x14074a55c", "comment": "Actor vfunc 0xC2 GetEyeVector: origin = the first-person camera node (rides the head's idle animation, so a grab's hold height swings ~5 units with the idle's phase: duo 2026-12-06), direction from heading (vfunc 0x148) and pitch (GetRotationX)"}
+2026-12-07T05:27:21Z	comment		0x753a8c	{"addr": "0x140753a8c", "comment": "grab's held point (the spring's pivot on the body) to the hand's target (eye + look * grab distance +0x8E0), game units: over 96 the grab lets go (DestroyMouseSprings); also when standing on the held body"}
+2026-12-07T05:27:21Z	comment		0x753e2f	{"addr": "0x140753e2f", "comment": "the hand's target: eye origin + look direction * grab distance (+0x8E0, shortened by the ray's hits on other references); goes to each hkpMouseSpringAction (62469)"}
+2026-12-07T06:33:31Z	read	63551	0xbc9810	{"name": "GraphPhysicsStepListener::prePhysics"}
+2026-12-07T06:34:32Z	comment		0xbc984b	{"addr": "0x140bc984b", "comment": "xmm2 (prePhysics' second float, the step's delta: inferred from its use) goes to 63562 as its third argument and from there unchanged (xmm8) to driveToPose 58291 / 58292 as aDelta: each step's own simulated time"}
+2026-12-07T06:35:16Z	read	78612	0x10815c0	{"name": "bhkRigidBodyT::Func55_78612"}
+2026-12-07T07:19:09Z	read	78178	0x105d0e0	{"name": "bhkCollisionObject::Func44_78178"}
+2026-12-07T07:19:09Z	read	78100	0x1059920	{"name": "bhkRigidBody::sub_78100"}
+2026-12-07T07:30:09Z	read	78082	0x1058a40	{"name": "bhkRigidBody::SetPositionAndRotation"}
+2026-12-07T07:30:34Z	read		0xe4b2c0	{"name": "sub_140E4A3C0"}
+2026-12-07T07:30:41Z	read	77851	0x104ac30	{"name": "bhkWorld::Func50_77851"}
+2026-12-07T07:33:07Z	read	62478	0xb9a9c0	{"name": "hkpKeyFrameUtility::applyHardKeyFrame"}
+2026-12-07T07:33:32Z	comment		0xb9aa82	{"addr": "0x140b9aa82", "comment": "Linear velocity = (pos + rot * centerOfMassLocal (+0x1F0) - centerOfMass1 (+0x1C0)) * invDt: the centre of mass is steered, and the angular velocity (from rotation1 +0x1E0) turns the body about it. A steer that aims the origin moves it by w x (origin - centre) too (physics.md, \"Steering aims the centre of mass\")."}
+2026-12-07T07:33:32Z	comment		0x104b1c9	{"addr": "0x14104b1c9", "comment": "After the frame's substeps: every active keyframed entity (motion 4) not on layer 8, 32 or 33 (biped, dead biped, biped no CC) gets its linear and angular velocity zeroed (activated first). So a keyframed clutter body's velocity lasts one frame's step: set it each frame before the step. Read 2026-12-07."}
+2026-12-07T07:42:16Z	read	78109	0x105a590	{"name": "sub_14105A590"}
+2026-12-07T14:50:25Z	read	58293	0xac8b80	{"name": "hkbRagdollDriver::postPhysics"}
+2026-12-07T14:50:35Z	read		0xac9f20	{"name": "hkbRagdollDriver::sub_58307"}
+2026-12-07T14:50:43Z	read	58311	0xaca440	{"name": "hkbRagdollDriver::sub_58311"}
+2026-12-07T15:03:05Z	name	58311	0xaca440	{"addr": "0x140aca440", "name": "hkbRagdollDriver::extractRagdollPose_58311"}
+2026-12-07T15:03:09Z	comment	58311	0xaca440	{"addr": "0x140aca440", "comment": "58311 hkbRagdollDriver::extractRagdollPose (our name, from Havok's): (driver, context, output, rigidBodyOnFraction a4, poweredOnFraction a5, blend a6, computeWorldFromModel, 3 bones). Maps the ragdoll's bodies into the output's pose (track 2). With a6 and a control's fraction falling since the last postPhysics (+0xB4 rigid body, +0xB8 powered): (a4 < last && a5 == 0) || (a5 < last && a4 == 0) || both lower, the pose is hkbBlendPoses(ragdoll pose, the graph's animation pose, weight 1 - max(a4, a5)) at 0x140ACAA9D; else the ragdoll's pose alone. So the frame powered falls before rigid body is on (lying -> getting up) shows the skeleton part way to the animation pose for that frame."}
+2026-12-07T15:03:09Z	comment		0xacaa9d	{"addr": "0x140acaa9d", "comment": "weight = 1 - max(rigidBodyOnFraction, poweredOnFraction): the ragdoll's pose blended toward the animation's as a control fades"}
+2026-12-07T15:22:22Z	read	58289	0xac6f10	{"name": "sub_140AC6F10"}
+2026-12-07T15:22:26Z	read		0xb15ec4	{"name": "hkbExtractRagdollPoseModifier::Func23_59846"}
+2026-12-07T15:27:52Z	read	58290	0xac6f60	{"name": "hkbRagdollDriver::sub_58290"}
+2026-12-07T15:27:53Z	read	63761	0xbd9ad0	{"name": "GraphPhysicsStepListener::AddGraph"}
+2026-12-07T15:27:53Z	read	63552	0xbc9920	{"name": "GraphPhysicsStepListener::postPhysics"}
+2026-12-07T15:28:57Z	name	58290	0xac6f60	{"addr": "0x140ac6f60", "name": "hkbRagdollDriver::resetFrameFlags_58290"}
+2026-12-07T15:28:57Z	name	58289	0xac6f10	{"addr": "0x140AC6F10", "name": "hkbRagdollDriver::extractRagdollPoseUnblended_58289"}
+2026-12-07T15:28:57Z	name	77924	0x104fa60	{"addr": "0x14104fa60", "name": "bhkWorldM::AddStepListener_77924"}
+2026-12-07T15:28:57Z	data			{"old": "off_1420C5B40", "new": "g_graphPhysicsStepListener"}
+2026-12-07T15:28:57Z	read	77924	0x104fa60	{"name": "bhkWorldM::AddStepListener_77924"}
+2026-12-07T15:29:06Z	comment	58290	0xac6f60	{"addr": "0x140ac6f60", "comment": "58290 (our name): before a frame's ragdoll passes, clears the driver's controller flags (+0xC7 powered, +0xC8 rigid body) and pose flags (+0xCA pose was used, +0xCB all bones keyframed). The graph update 63587 calls it as it lists the graph for the step (0x140BCF187)."}
+2026-12-07T15:29:06Z	comment	58289	0xac6f10	{"addr": "0x140AC6F10", "comment": "58289 (our name): extractRagdollPose 58311 with both fractions 0 and no blend; hkbExtractRagdollPoseModifier's modify (59846) calls it during generate."}
+2026-12-07T15:29:06Z	comment	77924	0x104fa60	{"addr": "0x14104fa60", "comment": "77924 (our name): the listener into the world's step listeners (bhkWorldM +0xC530), once. 63587 adds g_graphPhysicsStepListener (385965) each time it lists a graph."}
+2026-12-07T15:29:06Z	comment		0xbcf146	{"addr": "0x140bcf146", "comment": "The only place a graph is listed for the physics step: 63564 (a world, its ragdoll in one) and +0x243 clear (LoadState sets it) -> 58290, GraphPhysicsStepListener::AddGraph 63761, the listener into the world 77924. The listener's postPhysics (63552) empties the list after every step. So a graph whose 63587 does not run in a frame gets no ragdoll pass that frame: no driveToPose before the step, no skeleton pose from the ragdoll after it (measured 2026-12-07: a copy on its owner's stream with no op due, its 18 bones unmoved for the frame while its bodies moved, 4% of frames; the host's own NPC 0.03%)."}
+2026-12-07T15:29:06Z	comment	63552	0xbc9920	{"addr": "0x140bc9920", "comment": "63552 GraphPhysicsStepListener::postPhysics: UpdateRagdollPostPhysics (63563) on each listed graph, then the list emptied (+0x10 count, +0x108 array)."}

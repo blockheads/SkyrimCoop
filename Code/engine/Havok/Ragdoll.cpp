@@ -2,6 +2,8 @@
 
 #include <BSAnimationGraphManager.h>
 #include <Forms/TESObjectCELL.h>
+#include <Havok/bhkWorldM.h>
+#include <Havok/hkEventContext.h>
 #include <Misc/TaskQueueInterface.h>
 #include <TESObjectREFR.h>
 #include <Utils.h>
@@ -31,6 +33,21 @@ bool QueueRagdollOutOfWorld(TESObjectREFR& aActor) noexcept
         return false;
     pQueue->QueueRemoveFromWorld(p3D);
     return true;
+}
+
+void ListForPhysicsStep(BShkbAnimationGraph& aGraph) noexcept
+{
+    ENGINE_FUNCTION(inWorld, 63564);
+    if (!aGraph.hkWorldM || !inWorld(&aGraph))
+        return;
+    ENGINE_FUNCTION(clearFlags, 58290);
+    ENGINE_FUNCTION(addGraph, 63761);
+    ENGINE_FUNCTION(addListener, 77924);
+    POINTER_SKYRIMSE(void, listener, 385965); // GraphPhysicsStepListener
+    hkEventContext context(&aGraph.character, aGraph.hkWorldM->GetWorld());
+    clearFlags(aGraph.character.ragdollDriver, &context);
+    addGraph(listener.Get(), &aGraph);
+    addListener(aGraph.hkWorldM, listener.Get());
 }
 
 std::optional<bool> GraphsStepPhysics(const TESObjectREFR& acActor) noexcept

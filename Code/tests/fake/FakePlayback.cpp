@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <animation/ReplayTypes.h>
 #include <fake/FakePlayback.h>
 #include <utility>
 
@@ -103,6 +104,8 @@ void FakePlayback::PresentAt(const PlaybackActor& aActor, uint64_t aTick)
 {
     auto& skeleton = skeletons[aActor.Key().body.actor];
     skeleton.playback = aTick;
+    // PresentAt runs before any submitted job. Without a job this is the frame's only presentation.
+    skeleton.listedForPhysics = NeedsRagdollPass(false, skeleton.ragdoll, false);
     skeleton.Present();
 }
 
@@ -175,7 +178,9 @@ bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
         return false;
     operations.push_back(GraphOperation::Update);
     steps.push_back(aStep.step);
-    skeletons[aActor.body.actor].elapsed += aStep.step * 1000.f;
+    auto& skeleton = skeletons[aActor.body.actor];
+    skeleton.elapsed += aStep.step * 1000.f;
+    skeleton.listedForPhysics = skeleton.ragdoll; // 63587 normally registers the passes.
     picks = aStep.picks;
     auto& graph = graphs.at(aActor.body.actor);
     graph.variables = aStep.variables;

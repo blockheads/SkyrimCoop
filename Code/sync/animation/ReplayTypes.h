@@ -14,6 +14,8 @@ enum class GraphEvent : uint8_t
     GetUpBegin
 };
 
+// 63587 registers the graph when it runs. Loading a graph can suspend its ragdoll passes.
+[[nodiscard]] bool NeedsRagdollPass(bool aUpdated, bool aHasDriver, bool aSuspended);
 [[nodiscard]] bool CanTakePoint(bool aPaired, bool aKillMove);
 [[nodiscard]] bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock);
 [[nodiscard]] int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t aFallback);

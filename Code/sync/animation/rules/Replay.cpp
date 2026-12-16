@@ -15,6 +15,11 @@ bool ValidClip(const ClipSet& aClip)
 }
 } // namespace
 
+bool NeedsRagdollPass(bool aUpdated, bool aHasDriver, bool aSuspended)
+{
+    return !aUpdated && aHasDriver && !aSuspended;
+}
+
 bool CanTakePoint(bool aPaired, bool aKillMove)
 {
     return !aPaired && !aKillMove;

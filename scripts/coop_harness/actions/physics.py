@@ -2,6 +2,7 @@
 import collections
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+from itertools import chain
 import json
 import math
 import time
@@ -791,8 +792,10 @@ class PhysicsActions:
 
         rest = until(ctx, f"[{owner or 'host'}] the ragdoll of {actor:X} comes to rest",
                      lambda: read(owner, actor), lambda row: bodies.ragdoll_rest(row, DYNAMIC_MOTIONS), 30)
+        owners = chain([rest], iter(lambda: read(owner, actor), None))
         until(ctx, f"[{other or 'host'}] copy {copy:X} lies as the owner's body",
-              lambda: dict(rest=rest, copy=read(other, copy)), lambda row: bodies.lying(row, BONE_ON_BODY, BONE_APART), 10)
+              lambda: dict(rest=next(owners), copy=read(other, copy)),
+              lambda row: bodies.lying_now(row, len(rest["parts"]), DYNAMIC_MOTIONS, BONE_ON_BODY, BONE_APART), 10)
 
 
     def ragdoll_apart(ctx, host, guest, units=2.0, turn=0.05):

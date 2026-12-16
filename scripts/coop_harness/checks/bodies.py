@@ -357,6 +357,13 @@ def lying(row, on_body, apart):
     return problems
 
 
+def lying_now(row, count, dynamic, on_body, apart):
+    """Against the owner's body as it lies now. It can be moved again after its first rest."""
+    owner = row["rest"]
+    return ([f"owner {p}" for p in ragdoll_rest(owner, dynamic)] + equals(len(owner["parts"]), count, "owner bones")
+            + lying(row, on_body, apart))
+
+
 def knockdown_pose(row):
     """The copy can follow any of the owner's poses strictly between 50 and 600 ms earlier."""
     if row is None or not 0.05 < row["age"] < 0.6:

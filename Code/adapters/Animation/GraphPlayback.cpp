@@ -6,6 +6,7 @@
 #include <Functions/Misc.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/BShkbHkxDB.h>
+#include <Havok/Ragdoll.h>
 #include <Havok/bhkWorldM.h>
 #include <Havok/hkEventContext.h>
 #include <Havok/hkbBehaviorGraph.h>
@@ -17,6 +18,7 @@
 #include <adapters/Animation/GraphObserver.h>
 #endif
 #include <adapters/Animation/GraphPicks.h>
+#include <animation/ReplayTypes.h>
 #include <optional>
 #include <utility>
 
@@ -184,6 +186,7 @@ class SkyrimGraph final : public GraphTarget
             observe->begin(m_poses);
 #endif
         m_result = m_calls.update(&m_graph, &data, m_pScratch);
+        m_updated = true;
 #if COOP_TEST_HARNESS
         if (const auto* observe = g_graphObserver.load())
             observe->end();
@@ -200,6 +203,9 @@ class SkyrimGraph final : public GraphTarget
 
     char Present(uint64_t aTick)
     {
+        // Only 63587 lists a graph for the ragdoll passes. Without them its bodies move and its bones stay.
+        if (NeedsRagdollPass(m_updated, m_graph.character.ragdollDriver != nullptr, m_graph.noRagdollPasses))
+            ListForPhysicsStep(m_graph);
         // 63589 must not generate again. With an empty pose, 63581's foot IK reads invalid scratch.
         m_graph.behaviourUpdated = false;
         if (!m_poses.Show(aTick, Bones()))
@@ -241,6 +247,7 @@ class SkyrimGraph final : public GraphTarget
     void* m_pScratch;
     PoseTimeline& m_poses;
     char m_result{};
+    bool m_updated{};
 };
 } // namespace
 

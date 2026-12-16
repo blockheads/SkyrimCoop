@@ -23,6 +23,7 @@ struct InteractionEvent;
 struct InteractionResult;
 struct SwingCollector;
 struct bhkCharacterController;
+struct bhkWorldM;
 struct bhkWorldObject;
 struct hkEventContext;
 struct hkbBehaviorGraph;
@@ -43,6 +44,7 @@ ENGINE_SIGNATURE(38087, void(void* apHolder, void* apArgument)); // IAnimationGr
 ENGINE_SIGNATURE(38275, void(AnimationClipSet*, bool));
 ENGINE_SIGNATURE(57010, void(void*)); // hkReferencedObject::AddReference
 ENGINE_SIGNATURE(57011, void(void*)); // hkReferencedObject::RemoveReference
+ENGINE_SIGNATURE(58290, void(hkbRagdollDriver*, hkEventContext*)); // hkbRagdollDriver: the frame's controller and pose flags cleared
 ENGINE_SIGNATURE(58329, void(hkbBehaviorGraph*, hkEventContext*, float)); // hkbBehaviorGraph::sub_58329
 ENGINE_SIGNATURE(59318, void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*)); // coop_hkbBehaviorGraph_ActivateNodes
 ENGINE_SIGNATURE(59319, void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*)); // coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst
@@ -61,10 +63,12 @@ ENGINE_SIGNATURE(63587, char(BShkbAnimationGraph*, BSAnimationUpdateData*, void*
 ENGINE_SIGNATURE(63591, bool(BShkbAnimationGraph*, const BSFixedString*)); // BShkbAnimationGraph::SendEvent
 ENGINE_SIGNATURE(63601, bool(BShkbAnimationGraph*, AnimationStreamWriter* apStream, bool aFullSave)); // BShkbAnimationGraph::SaveState
 ENGINE_SIGNATURE(63602, bool(BShkbAnimationGraph*, AnimationStreamReader* apStream)); // BShkbAnimationGraph::LoadState
+ENGINE_SIGNATURE(63761, char(void* apListener, BShkbAnimationGraph*)); // GraphPhysicsStepListener::AddGraph
 ENGINE_SIGNATURE(63865, hkbNodeIterator*(hkbNodeIterator*, uint32_t, hkbNode*)); // hkbNodeIterator::ctor
 ENGINE_SIGNATURE(63867, hkbNode*(hkbNodeIterator*)); // hkbNodeIterator::Next
 ENGINE_SIGNATURE(63895, void(void*)); // hkbNodeIterator::FreeLists
 ENGINE_SIGNATURE(77794, void(bhkWorldObject*)); // bhkWorldObject::UpdateCollisionFilter
+ENGINE_SIGNATURE(77924, int64_t(bhkWorldM*, void* apListener)); // bhkWorldM: a step listener added, once
 ENGINE_SIGNATURE(78077, bool(bhkWorldObject*, uint32_t)); // bhkRigidBody::SetMotionType
 ENGINE_SIGNATURE(78082, void(bhkWorldObject*, const HavokVector*, const HavokVector*)); // bhkRigidBody::SetPositionAndRotation
 ENGINE_SIGNATURE(78089, void(bhkWorldObject*, const HavokVector*)); // bhkRigidBody::SetLinearVelocity

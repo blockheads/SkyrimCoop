@@ -69,6 +69,8 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         float elapsed{};
         uint64_t playback{};
         bool cleared{};
+        bool ragdoll{};
+        bool listedForPhysics{};
         int writes{};
         void Present()
         {

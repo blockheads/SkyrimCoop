@@ -78,6 +78,28 @@ TEST_CASE_METHOD(PlaybackGames, "A walking player advances a bone every viewer f
     }
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A fallen copy still follows its bodies between owner graph updates",
+                 "[animation][physics][ragdoll-passes][req:features/animation:R4]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    Update(*home.recorder, 860, .02f);
+    Frames(3);
+    REQUIRE(away.steps.size() == 1);
+    auto& skeleton = away.skeletons.at(guard.actor);
+    skeleton.ragdoll = true;
+    for (int frame = 0; frame < 5; ++frame)
+    {
+        now += 5;
+        Frame();
+        CHECK(skeleton.listedForPhysics);
+        CHECK(away.steps.size() == 1);
+    }
+    skeleton.ragdoll = false;
+    now += 5;
+    Frame();
+    CHECK_FALSE(skeleton.listedForPhysics);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "Every generate in a catch-up job contributes a pose to the next quiet frame",
                  "[animation][pose-blend][req:features/animation:R4]")
 {

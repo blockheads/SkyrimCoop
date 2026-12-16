@@ -207,6 +207,39 @@ class RagdollChecks(unittest.TestCase):
         self.assertEqual(event["differences"], bodies.lying(event["row"], actions.BONE_ON_BODY, actions.BONE_APART))
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
 
+    @staticmethod
+    def lies_after(owner, copy):
+        """What each game's ragdoll reads in turn, the owner's first rest first. One copy a poll."""
+        ctx = context()
+        ctx.resolve.side_effect = [1, 2]
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        reads = {1: iter(owner), 2: iter(copy)}
+        ctx.game.return_value.rpc.side_effect = lambda request: dict(ok=True, bodies=next(reads[request["actor"]]))
+
+        def wait(label, predicate, seconds, *, explain):
+            if not any(predicate() for _ in range(len(copy) if "lies as" in label else 1)):
+                raise TestFailure(f"{label}: {explain()}")
+
+        ctx.wait_for = wait
+        actions.PhysicsActions.ragdoll_lies_as_owner(ctx, "", 1, "client", 2)
+
+    def test_the_copy_follows_an_owner_moved_after_its_first_rest(self):
+        # The drag's owner, 2026-12-07: moved again once at rest.
+        self.lies_after([[part()], [part(40)]], [[part(20)], [part(40)]])
+
+    def test_a_copy_that_reaches_only_the_owners_first_rest_fails(self):
+        with self.assertRaisesRegex(TestFailure, "bone 0"):
+            self.lies_after([[part()], [part(40)]], [[part(20)], [part()]])
+
+    def test_an_owner_awake_or_without_its_whole_simulated_ragdoll_proves_nothing(self):
+        for now, copy, expected in (([part(awake=True)], [part()], "owner body 0 awake"),
+                                    ([part(motion=4)], [part()], "no simulated body"),
+                                    ([part(), part()], [part(), part()], "owner bones")):
+            with self.subTest(expected), self.assertRaisesRegex(TestFailure, expected):
+                self.lies_after([[part()], now], [[part(40)], copy])
+        with self.assertRaises(Inconclusive):
+            self.lies_after([[part()], []], [[part(40)], []])
+
     def test_knockdown_needs_a_real_delayed_pose_and_one_state_per_actor_per_poll(self):
         for delay in (0.05, 0.6):
             with self.assertRaises(Missing):
