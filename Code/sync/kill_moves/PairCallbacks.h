@@ -26,6 +26,14 @@ struct PairCallbacks
     void Cancelled(CancelKill aJob);
     void Ended(PairEnded aEnd);
 
+    [[nodiscard]] static bool AdmitsSwing(const SwingMark& aMark, const Attack& aAttack, bool aTargetPresent);
+    [[nodiscard]] static bool SwingStillOpen(const SwingMark& aMark, uint64_t aSwing);
+    [[nodiscard]] static bool CanEnterPair(const PairBody& aBody);
+    [[nodiscard]] static bool LeavesFirstPerson(const PairCamera& aCamera);
+    [[nodiscard]] static bool Undoes(RestoreStep aStep, const RestoreFacts& aFacts);
+    [[nodiscard]] static HoldRelease Release(const DeathHold& aHold);
+    [[nodiscard]] static KillQueueStep Queue(const KillQuery& aKill);
+
   private:
     // Borrow only for the immediate ownership comparison. No nested callbacks.
     [[nodiscard]] virtual const PairView* Published() const = 0;

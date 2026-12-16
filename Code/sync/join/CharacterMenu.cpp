@@ -36,7 +36,7 @@ void CharacterMenu::Reset(MenuPhase aPhase)
 
 void CharacterMenu::Start(uint64_t aAccount)
 {
-    if (Creating())
+    if (BeginChoice(m_phase) == StartChoice::Cancel)
         return Stop();
     Reset(MenuPhase::Waiting);
     m_account = aAccount;
@@ -45,14 +45,15 @@ void CharacterMenu::Start(uint64_t aAccount)
 
 void CharacterMenu::End(GuestDeparture aCause)
 {
-    if (m_phase == MenuPhase::Cancelling)
+    const auto exit = EndChoice(m_phase, aCause);
+    if (!exit)
         return;
-    Reset(Creating() ? MenuPhase::Cancelling : MenuPhase::Idle);
-    if (aCause == GuestDeparture::Quit)
+    Reset(exit->next);
+    if (exit->clearReason)
         Notice(JoinReason::None);
     else
         ++m_revision;
-    if (Creating())
+    if (exit->cancel)
         m_port.CancelCreation();
     m_port.Leave(aCause);
 }
@@ -72,29 +73,31 @@ void CharacterMenu::Refresh(const MenuStatus& aStatus)
     const auto revision = m_revision;
     auto offer = m_port.Offer();
     // Closing the inventory retries only the missing preview on the existing offer.
-    const bool replace = offer != m_offer;
+    const auto plan = RefreshChoice(aStatus, offer == m_offer, m_current.has_value(), m_created.has_value());
     std::vector<Character> local;
-    if (replace)
+    if (plan.profiles)
         local = m_port.LoadProfiles(m_account);
     PlayerCapture capture;
-    const bool read = aStatus.inGame && !m_current && !m_created;
-    if (read)
+    if (plan.preview)
         capture = m_port.Capture(m_account, CharacterSourceRow::Current);
-    if (revision != m_revision || !offer || offer != m_port.Offer())
+    if (!CurrentChoice(revision, m_revision, offer && offer == m_port.Offer()))
         return;
 
-    if (replace)
+    if (plan.profiles)
     {
         m_offer = std::move(offer);
         m_local = std::move(local);
     }
-    if (read)
+    if (plan.preview)
     {
-        if (capture.player && DescribeCharacter(*capture.player))
+        const auto preview = CheckPreview(capture, aStatus);
+        if (preview.keep)
             m_current = std::move(capture.player);
-        m_waitForItems = !m_current && aStatus.readingItems;
-        m_warning = m_current ? std::string_view{} : PickerProblem(capture.problem);
+        m_waitForItems = preview.waitForItems;
+        m_warning = preview.warning;
     }
+    if (!m_offer)
+        return;
     m_rows = Choices(*m_offer, m_local, m_current ? &*m_current : nullptr, m_created ? &*m_created : nullptr);
     m_phase = MenuPhase::Choosing;
     Notice(JoinReason::None);
@@ -102,18 +105,17 @@ void CharacterMenu::Refresh(const MenuStatus& aStatus)
 
 bool CharacterMenu::Select(const PickRow& aRow)
 {
-    if (!m_offer || m_offer != m_port.Offer())
+    if (!SameOffer() || !m_offer)
         return false;
     const auto choice =
         Pick(aRow, *m_offer, m_local, m_current ? &*m_current : nullptr, m_created ? &*m_created : nullptr);
     const auto revision = m_revision;
-    if (!choice || !m_port.Choose(*choice))
-        return false;
-    if (m_revision != revision)
-        return true;
-    // Choose consumes the catalogue. Even an identical answer is a new offer.
+    const bool submitted = choice && m_port.Choose(*choice);
+    const auto result = SubmittedChoice(submitted, revision, m_revision);
+    if (!result.selected)
+        return result.reason == JoinReason::None;
     ClearOffer();
-    m_phase = MenuPhase::Sent;
+    m_phase = result.phase;
     Notice(JoinReason::None);
     m_port.Selected();
     return true;
@@ -121,18 +123,20 @@ bool CharacterMenu::Select(const PickRow& aRow)
 
 void CharacterMenu::Create()
 {
-    if (!m_port.StartCreation())
-        return Notice(JoinReason::CreationUnavailable);
-    m_phase = MenuPhase::Creating;
+    const auto result = StartedCreation(m_port.StartCreation());
+    if (!result.selected)
+        return Notice(result.reason);
+    m_phase = result.phase;
     ++m_revision;
     m_port.Selected();
 }
 
 void CharacterMenu::FailCreation(std::string_view aProblem)
 {
-    if (m_reason == JoinReason::None)
+    const auto failure = FailedCreation(m_reason);
+    if (failure.report)
         Notice(JoinReason::CreationFailed, aProblem);
-    End(GuestDeparture::FailedArrival);
+    End(failure.cause);
 }
 
 void CharacterMenu::Pump()
@@ -158,14 +162,15 @@ void CharacterMenu::Pump()
     m_phase = MenuPhase::Waiting;
     const auto revision = m_revision;
     auto capture = m_port.Capture(m_account, CharacterSourceRow::Created);
-    if (revision != m_revision)
+    const auto step = AfterCreation(revision, m_revision, capture.player.has_value(), SameOffer());
+    if (step == CreatedChoice::Ignore)
         return;
-    if (!capture.player || !m_offer || m_offer != m_port.Offer())
+    if (step == CreatedChoice::Fail || !capture.player || !m_offer)
         return FailCreation(capture.problem);
     const auto& created = m_created.emplace(std::move(*capture.player));
     const auto rows = Choices(*m_offer, m_local, m_current ? &*m_current : nullptr, &created);
-    const auto row = std::ranges::find(rows, CharacterSourceRow::Created, &PickRow::source);
-    if (row == rows.end() || !Select(*row))
+    const auto row = CreatedRow(rows);
+    if (!row || !Select(*row))
         FailCreation();
 }
 
@@ -238,23 +243,20 @@ void CharacterMenu::Respond(const JoinDecision& aInput)
         break;
     }
 
-    const auto backup = DecideBackup(status, m_created.has_value());
-    if (backup == BackupStep::InvalidRecords)
-        return Notice(response == MenuResponse::Create ? JoinReason::CreationUnavailable : JoinReason::Refused,
-                      "SkyrimCoop can't read this save's party record. Load another save or join from the main menu.");
-    if (backup != BackupStep::Keep && status.hasBackup)
+    auto choice = PrepareChoice(response, DecideBackup(status, m_created.has_value()), status.hasBackup);
+    if (choice.forget)
         m_port.ForgetBackup();
-    if (backup == BackupStep::Take)
+    if (choice.save)
     {
         const auto revision = m_revision;
         const bool saved = m_port.BackUp();
-        if (revision != m_revision || !SameOffer())
-            return;
-        if (!saved)
-            return Notice(response == MenuResponse::Create ? JoinReason::CreationUnavailable : JoinReason::Refused,
-                          "Skyrim couldn't save your current game. Try again when you can save.");
+        choice = AfterChoiceBackup(response, saved, revision, m_revision, SameOffer());
     }
-    if (response == MenuResponse::Create)
+    if (choice.reason != JoinReason::None)
+        return Notice(choice.reason, choice.warning);
+    if (choice.stop)
+        return;
+    if (choice.create)
         return Create();
     if (!aInput.character || !Select(*aInput.character))
         Notice(JoinReason::Refused);
@@ -262,15 +264,8 @@ void CharacterMenu::Respond(const JoinDecision& aInput)
 
 JoinFacts CharacterMenu::View(RoomState aRoom, const MenuStatus& aStatus) const
 {
-    const bool offered = m_phase == MenuPhase::Choosing && CanPick(aStatus) && SameOffer();
-    std::string_view message = m_detail;
-    if (m_reason == JoinReason::None)
-    {
-        if (offered)
-            message = m_warning;
-        else if (m_phase == MenuPhase::Waiting && (aStatus.loading || m_unreadySince))
-            message = "Waiting for Skyrim to finish loading your game...";
-    }
+    const auto [offered, message] =
+        DisplayChoice(m_phase, aStatus, SameOffer(), m_reason, m_unreadySince.has_value(), m_detail, m_warning);
     return {.room = aRoom,
             .hasGame = aStatus.hasGame,
             .hasOffer = offered,

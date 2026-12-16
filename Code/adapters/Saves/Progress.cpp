@@ -8,6 +8,7 @@
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <atomic>
+#include <join/CharacterTypes.h>
 
 namespace Coop::Native
 {
@@ -24,14 +25,24 @@ struct MenuChanges final : BSTEventSink<MenuOpenCloseEvent>
     {
         if (!apEvent || apEvent->opening)
             return BSTEventResult::kOk;
-        const auto& name = apEvent->menuName;
-        if (s_bagClosed && (name.Is("InventoryMenu") || name.Is("FavoritesMenu") || name.Is("Crafting Menu") ||
-                            name.Is("GiftMenu") || name.Is("BarterMenu") || name.Is("ContainerMenu")))
-            s_bagClosed();
-        if (name.Is("RaceSex Menu") || name.Is("InventoryMenu") || name.Is("MagicMenu") || name.Is("FavoritesMenu") ||
-            name.Is("Crafting Menu") || name.Is("Book Menu") || name.Is("Training Menu") || name.Is("StatsMenu") ||
-            name.Is("ContainerMenu") || name.Is("BarterMenu"))
-            SignalProgress();
+        static constexpr std::pair<std::string_view, ProgressMenu> names[]{
+            {"InventoryMenu", ProgressMenu::Inventory}, {"FavoritesMenu", ProgressMenu::Favorites},
+            {"Crafting Menu", ProgressMenu::Crafting}, {"GiftMenu", ProgressMenu::Gift},
+            {"BarterMenu", ProgressMenu::Barter}, {"ContainerMenu", ProgressMenu::Container},
+            {"RaceSex Menu", ProgressMenu::Race}, {"MagicMenu", ProgressMenu::Magic},
+            {"Book Menu", ProgressMenu::Book}, {"Training Menu", ProgressMenu::Training},
+            {"StatsMenu", ProgressMenu::Stats}};
+        for (const auto& [name, menu] : names)
+        {
+            if (!apEvent->menuName.Is(name))
+                continue;
+            const auto signals = MenuSignals::Closed(menu);
+            if (signals.bag && s_bagClosed)
+                s_bagClosed();
+            if (signals.progress)
+                SignalProgress();
+            break;
+        }
         return BSTEventResult::kOk;
     }
 };

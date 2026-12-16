@@ -216,15 +216,15 @@ std::optional<GroundStack> PlacedItems::InspectDrop(NativeDrop aRef)
 
 DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal)
 {
-    const Quantity stack{aItem.item, aItem.count};
-    if (!aItem.drop || !aItem.drop->site.WellFormed() || !stack.ValidDrop())
+    const auto step = m_placeDrop(aItem, aOriginal.has_value());
+    if (step == DropPlacement::Invalid || !aItem.drop)
         return {};
-    const auto image = aItem.drop->image;
-    if (!image && !aOriginal)
+    const Quantity stack{aItem.item, aItem.count};
+    if (step == DropPlacement::Spawn || step == DropPlacement::MoveBinding)
     {
         if (!InWorld())
             return {DropState::Unloaded};
-        if (!stack.item.HasBinding())
+        if (step == DropPlacement::Spawn)
             return Spawn(aItem, aItem.drop->site);
         if (ReadingItems())
             return {DropState::Unloaded};
@@ -238,10 +238,15 @@ DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop
     }
 
     NativeDrop local{};
-    if (aOriginal)
+    if (step == DropPlacement::Original)
+    {
+        if (!aOriginal)
+            return {};
         local = *aOriginal;
+    }
     else
     {
+        const auto image = aItem.drop->image;
         auto* object = image >= 0xff000000 ? Cast<TESObjectREFR>(TESForm::GetById(image)) : nullptr;
         if (!object || object->IsStillLoading())
             return {DropState::Unloaded};
@@ -265,7 +270,7 @@ bool PlacedItems::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)
             auto* player = PlayerCharacter::Get();
             if (player && player->grabMode && player->grabbedObject == aRef.handle)
                 return false;
-            if (apWithdraw->item.HasBinding())
+            if (m_withdraw(*apWithdraw) == DropWithdrawal::Recover)
             {
                 if (!player || !InWorld() || ReadingItems() || !AliasGone(apWithdraw->item))
                     return false;

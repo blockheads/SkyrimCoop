@@ -23,7 +23,7 @@ TEST_CASE_METHOD(FightGames, "An idle NPC looks at the nearest detected player o
     home.tracking.candidates = {{first, 200.f, true}, {second, 20.f, false}};
     Speaker(*this);
     REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
-    home.tracking.candidates.back().eligible = true;
+    home.tracking.candidates.back().detected = true;
     Frames(4);
     CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == first);
     Frames(30);

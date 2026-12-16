@@ -6,7 +6,7 @@
 #include <core/Session.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
-#include <holders/rules/Transfer.h>
+#include <holders/rules/Menu.h>
 #include <utility>
 
 namespace Coop
@@ -34,19 +34,19 @@ void Holders::Changed(uint32_t aForm)
 void Holders::RequestList(ActorLife aViewer, const std::optional<HolderTarget>& aTarget,
                           std::shared_ptr<HolderList> aList, bool aBarter)
 {
-    const bool closing = m_open.has_value();
-    if (m_open && m_open->id.life == LifeId{})
+    const auto change = ChangeMenu(m_open, aTarget, aList != nullptr, aBarter);
+    if (change.evict && m_open)
         m_replicas.erase(m_open->id);
     CloseMenu();
-    if (closing || aTarget)
+    if (change.send)
     {
         HolderRequest open{aViewer, aTarget ? aTarget->id : HolderId{}, ++m_press};
-        if (aTarget && aBarter)
+        if (change.shop)
         {
             open.barter.emplace();
             m_opening = open.press;
         }
-        else if (aTarget && aList)
+        else if (change.waitList)
             m_pendingList = open.press;
         m_session.Send(MessageFrom<RequestHolder>(open));
     }
@@ -56,7 +56,7 @@ void Holders::RequestList(ActorLife aViewer, const std::optional<HolderTarget>& 
 
 void Holders::RefuseList(Reason aReason)
 {
-    if (m_list && m_list->gift && m_gift && m_list->gift == m_gift->offer.ticket)
+    if (m_gift && GiftList(m_list ? m_list->gift : 0, m_gift))
         m_gift->step = GiftStep::StockRefused;
     else
         m_refusal = aReason;
@@ -86,40 +86,36 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
 {
     if (const auto* offer = MessageAs<NotifyGiftMenu>(aNotice))
         GiftNotice(*offer);
-    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && aView.local != *body)
+    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && NewHolderLife(aView.local, *body))
     {
-        if (std::ranges::any_of(m_inputs, [](const HolderInput& aInput) { return aInput.move || aInput.unreadable; }))
+        if (std::ranges::any_of(m_inputs, [](const HolderInput& aInput) {
+                return LostSelection(aInput.move, aInput.unreadable);
+            }))
             m_refusal = Reason::Ineligible;
         m_inputs.clear();
         CloseMenu();
     }
     if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
         RefuseList(refusal->reason);
-    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
-    {
-        const HolderId id{gone->actor, gone->life};
-        m_replicas.erase(id);
-        std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
-        if (m_open && m_open->id == id)
-            CloseMenu();
-    }
-    if (const auto* object = MessageAs<NotifyObjectState>(aNotice); m_pPort && object && object->id.birth != ActionId{})
-    {
-        const bool gone = (object->fields & ObjectFlags) && object->state.flags.deleted;
-        // A saved chest comes with its contents. Seed only a new roll and retire its watch on deletion.
-        if (aView.here == aView.host && (gone || (!object->snap && (object->fields & ObjectCreate))))
-            m_births.insert(object->id);
-        if (gone)
+    const auto retire = [&](const HolderRemoval& aPlan) {
+        if (aPlan.retire)
         {
-            const HolderId id{SubjectId{object->id.form}, {}, object->id.birth};
-            m_replicas.erase(id);
-            std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
-            if (m_open && m_open->id == id)
-            {
-                m_refusal = Reason::Gone;
-                CloseMenu();
-            }
+            m_replicas.erase(*aPlan.retire);
+            std::erase_if(m_bindings, [&](const auto& aRow) { return aRow.holder == *aPlan.retire; });
         }
+        if (aPlan.close)
+            CloseMenu();
+    };
+    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
+        retire(RetireHolder({gone->actor, gone->life}, m_open));
+    if (const auto* object = MessageAs<NotifyObjectState>(aNotice); m_pPort && object)
+    {
+        const auto plan = ChestChange(*object, aView, m_open);
+        if (plan.refresh)
+            m_births.insert(object->id);
+        if (plan.close)
+            m_refusal = Reason::Gone;
+        retire(plan);
     }
     ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)
@@ -138,11 +134,11 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
             return;
         auto& row = m_replicas[contents->holder];
         // A reopen after a local reset can reuse the same revision.
-        if (contents->revision >= row.contents.revision)
+        if (AcceptList(row.contents.revision, contents->revision))
         {
             row.contents = *contents;
             row.dirty = true;
-            if (m_list && m_open && m_open->id == contents->holder)
+            if (ListedHolder(m_list != nullptr, m_open, contents->holder))
                 m_list->ready = false;
         }
     }
@@ -158,49 +154,46 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
         {
             const auto id = aCreated.shared(input.menu.form);
             target = CreatedTarget(id, aCreated.here(id));
-            if (target && (target->form != input.menu.form || target->handle != input.menu.handle))
-                target.reset();
         }
-        if (input.unreadable)
-            m_refusal = Reason::TransferFailed;
-        else if (input.move)
+        auto plan = PlanMenu(input.menu, input.unreadable, input.move, input.barter.has_value(),
+                             target, m_open, m_opening, m_revision);
+        if (plan.step == HolderMenuStep::Read && plan.target)
+            plan = ResolveOpening(*plan.target, m_pPort->Read(*plan.target));
+        switch (plan.step)
         {
-            if (target && !input.barter && IsGift(input.move->action))
-            {
-                HolderRequest press{aView.local, target->id, ++m_press, input.move};
-                if (m_gift)
-                    press.gift = m_gift->offer.ticket;
-                m_session.Send(MessageFrom<RequestHolder>(press));
-            }
-            else if (!target || !SameMenu(*target, m_open) || input.barter.has_value() != (m_opening != 0))
-                m_refusal = Reason::Gone;
-            else if (input.barter && m_revision == ActionId{})
-                m_shopRefusal = Reason::StaleOffer;
-            else
-            {
-                HolderRequest press{aView.local, target->id, ++m_press, input.move, input.barter};
-                if (press.barter)
-                {
-                    press.barter->revision = m_revision;
-                    m_speech.emplace(press.press, input.speech);
-                }
-                m_session.Send(MessageFrom<RequestHolder>(press));
-            }
-        }
-        else
-        {
-            // Recheck the local menu on open. Take All can then send every row under that same registration.
-            if (target)
-            {
-                const auto current = m_pPort->Read(*target);
-                if (!current)
-                    return;
-                if (current->handle != target->handle)
-                    target.reset();
-            }
-            RequestList(aView.local, target, input.list, input.barter.has_value());
+        case HolderMenuStep::Wait:
+        case HolderMenuStep::Read:
+            return;
+        case HolderMenuStep::Open:
+            RequestList(aView.local, plan.target, input.list, input.barter.has_value());
             if (m_list && !m_open)
                 m_refusal = Reason::Gone;
+            break;
+        case HolderMenuStep::Gone:
+            m_refusal = Reason::Gone;
+            break;
+        case HolderMenuStep::Refuse:
+            m_refusal = Reason::TransferFailed;
+            break;
+        case HolderMenuStep::Stale:
+            m_shopRefusal = Reason::StaleOffer;
+            break;
+        case HolderMenuStep::Gift:
+        case HolderMenuStep::Barter:
+        case HolderMenuStep::Submit: {
+            if (!plan.target)
+                break;
+            HolderRequest press{aView.local, plan.target->id, ++m_press, input.move, input.barter};
+            if (plan.step == HolderMenuStep::Gift && m_gift)
+                press.gift = m_gift->offer.ticket;
+            if (plan.step == HolderMenuStep::Barter && press.barter)
+            {
+                press.barter->revision = m_revision;
+                m_speech.emplace(press.press, input.speech);
+            }
+            m_session.Send(MessageFrom<RequestHolder>(press));
+            break;
+        }
         }
         m_inputs.pop_front();
     }
@@ -210,128 +203,85 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
 {
     for (auto& [id, row] : m_replicas)
     {
-        if (!Visible(id, aView))
+        if (!VisibleHolder(id, m_chest, m_open, aView))
             continue;
         auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
         if (id.birth != ActionId{})
             target = aCreated.Resolve(id);
-        if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
+        const auto step = PlanReplica(id, target, row.dirty, row.binding, target && m_changed.contains(target->form),
+                                      m_open, m_list != nullptr, m_pendingList);
+        if (step == ReplicaStep::Skip || !target)
             continue;
-        const bool listed = m_list && m_open && m_open->id == id;
-        // The shared contents can arrive before the host has even seen our opening.
-        if (listed && m_pendingList)
-            continue;
-        if (listed)
+        if (m_list && (step == ReplicaStep::Listed || step == ReplicaStep::Pending))
             m_list->ready = false;
-        if (!target)
+        if (step == ReplicaStep::Pending)
         {
-            if (listed)
-                row.dirty = true;
+            row.dirty = true;
             continue;
         }
         row.binding = target->copy;
-        Reconcile(row, *target, listed);
+        Reconcile(row, *target, step == ReplicaStep::Listed);
     }
-    // Keep an open menu current. A bystander's copy needs only the pending native edit.
     std::erase_if(m_replicas, [&](const auto& aRow) {
-        return !Visible(aRow.first, aView) ||
-               (!aRow.second.dirty && (aRow.first.life != LifeId{} || aRow.first.birth != ActionId{}) &&
-                (!m_open || m_open->id != aRow.first));
+        return ForgetHolder(aRow.first, m_chest, m_open, aView, aRow.second.dirty);
     });
 }
 
 void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
 {
-    auto seen = aTarget.id.birth == ActionId{} ? m_pPort->Read(aTarget) : m_pPort->PrepareHolder(aTarget);
-    aRow.dirty = !seen;
-    if (!seen)
-        return;
-    aTarget.handle = seen->handle;
-    if (!aTarget.handle || (aListed && !SameMenu(aTarget, m_open)))
-    {
-        if (aListed)
-            RefuseList(Reason::Gone);
-        return;
-    }
-
-    // Yield between batches. Waiting for a reader or making progress costs no mismatch attempts.
+    auto seen = PrepareReplica(aTarget.id) ? m_pPort->PrepareHolder(aTarget) : m_pPort->Read(aTarget);
+    auto step = BeginReconcile(seen, aTarget, aListed, m_open);
+    aRow.dirty = false;
+    if (seen)
+        aTarget.handle = seen->handle;
     unsigned edits = 0;
-    while (const auto edit = NextHolderEdit(*seen, aRow.contents.items))
+    while (step == ReconcileStep::Edit && seen)
     {
-        if (aListed && edit == m_submitted)
+        const auto edit = NextHolderEdit(*seen, aRow.contents.items);
+        step = ContinueReconcile(edit, aListed, m_submitted, edits);
+        if (step != ReconcileStep::Edit || !edit)
             break;
-        if (++edits > 32)
-        {
-            aRow.dirty = true;
-            return;
-        }
         auto after = m_pPort->Change(aTarget, *edit);
-        if (!after)
-        {
-            aRow.dirty = true;
-            return;
-        }
-        if (after->handle != aTarget.handle)
-        {
-            if (aListed)
-                RefuseList(Reason::Gone);
-            return;
-        }
-        const bool moved = ObservedMove(*edit, *seen, *after) != 0;
-        const bool changed = !after->attempted && after->items != seen->items;
+        ++edits;
+        const auto result = ResolveReconcile(*edit, aListed, *seen, after);
+        if (result.remember)
+            m_submitted = edit;
+        step = result.step;
+        aRow.dirty = result.dirty;
         seen = std::move(after);
-        if (!moved)
-        {
-            // A submitted call with no visible effect may still arrive. Only retry unsubmitted edits.
-            if (aListed && seen->attempted)
-                m_submitted = edit;
-            aRow.dirty = changed;
-            break;
-        }
     }
-    if (aListed)
+    if (step == ReconcileStep::Retry)
+        aRow.dirty = true;
+    if (step == ReconcileStep::Refuse)
+        RefuseList(Reason::Gone);
+    if (step == ReconcileStep::Check && seen && m_list)
         CheckList(aRow, aTarget, *seen);
 }
 
 void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const HolderRead& aSeen)
 {
-    aRow.dirty = false;
-    auto mismatch = FirstLootMismatch(aSeen.items, aRow.contents.items);
-    if (!mismatch)
-    {
-        m_unmatched = 0;
+    const auto check = CheckLoot(aTarget.id, aSeen, aRow.contents.items, m_unmatched);
+    m_unmatched = check.attempts;
+    aRow.dirty = check.retry;
+    if (!check.attempts)
         m_submitted.reset();
-        m_list->ready = true;
-        return;
-    }
-    constexpr unsigned kChecks = 8;
-    const bool reported = m_unmatched == kChecks;
-    if (!reported && ++m_unmatched < kChecks)
+    if (check.report)
     {
-        aRow.dirty = true;
-        return;
-    }
-
-    // A refresh closes the gate again, even if the same discrepancy was already reported.
-    mismatch->canSubmit = CanSubmitUnmatched(aTarget.id, aSeen.dead);
-    if (!reported)
-    {
-        m_pPort->UnmatchedLoot(aTarget, *mismatch);
-        if (!mismatch->canSubmit)
+        m_pPort->UnmatchedLoot(aTarget, *check.report);
+        if (!check.ready)
             RefuseList(Reason::Gone);
     }
-    m_list->ready = mismatch->canSubmit;
+    m_list->ready = check.ready;
 }
 
 ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& aCreated)
 {
-    if (m_bindings.empty() || !m_session.AcceptingInput())
-        return {};
+    const bool playing = m_session.AcceptingInput();
     // A late actor blocks only its own list. Preserve store and buyback order for each binding.
     std::set<SubjectId> waiting;
     for (auto it = m_bindings.begin(); it != m_bindings.end(); ++it)
     {
-        if (!waiting.insert(it->move.stack.item.alias).second)
+        if (!TryBinding(playing, !waiting.insert(it->move.stack.item.alias).second))
             continue;
         const auto target = it->holder.birth == ActionId{} ? LocalTarget(it->holder, aView)
                                                            : aCreated.Resolve(it->holder);
@@ -339,11 +289,12 @@ ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& a
             continue;
         const auto edit = BindingEdit(it->move);
         const auto after = m_pPort->Change(*target, edit);
-        if (!after)
+        const auto bound = BoundResult(it->move, after);
+        if (!bound)
             return {};
         // Only a wait before submission can retry the move. The bag reports the actual result.
         m_bindings.erase(it);
-        return edit.item.base;
+        return *bound;
     }
     return {};
 }
@@ -363,17 +314,20 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
     }
     else
         Present(aView, aCreated);
-    if (m_inputs.empty())
+    const auto finish = FinishMenu(m_inputs.size());
+    if (finish.showGift)
         ShowGift(aView, aSources, aNow);
     m_changed.clear();
     for (const auto earned : m_earned)
         m_pPort->EarnSpeech(earned);
     m_earned.clear();
-    if (const auto reason = std::exchange(m_shopRefusal, {}))
-        m_pPort->Notify(BarterRefusal(*reason));
-    // One message for a whole batch of refused Take All rows.
-    if (const auto reason = std::exchange(m_refusal, {}))
-        m_pPort->Notify(HolderRefusal(*reason));
+    // A notification can trigger another callback. Read each refusal immediately before use.
+    for (const auto notice : finish.notices)
+    {
+        auto& pending = notice == MenuNotice::Barter ? m_shopRefusal : m_refusal;
+        if (const auto reason = std::exchange(pending, {}))
+            m_pPort->Notify(notice == MenuNotice::Barter ? BarterRefusal(*reason) : HolderRefusal(*reason));
+    }
     return PresentBinding(aView, aCreated);
 }
 } // namespace Coop

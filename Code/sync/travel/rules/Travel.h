@@ -41,15 +41,16 @@ enum class OrderStep : uint8_t
     Deed,
     Settle
 };
-[[nodiscard]] OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove);
+[[nodiscard]] OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove,
+                                    ActionId aLastDeed = {});
 
-enum class LandingStep : uint8_t
+enum class TravelLandingStep : uint8_t
 {
     Wait,
     Follow,
     Align,
     Done
 };
-[[nodiscard]] LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow,
-                                        bool aRiding = false);
+[[nodiscard]] TravelLandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere,
+                                              uint64_t aNow, bool aRiding = false);
 } // namespace Coop

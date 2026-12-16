@@ -1,6 +1,7 @@
 #include <Messages/JusticeMessages.h>
 #include <algorithm>
 #include <crime/Crime.h>
+#include <crime/rules/Punishment.h>
 #include <utility>
 
 namespace Coop
@@ -8,21 +9,21 @@ namespace Coop
 void HostCrime::Request(GameLoop, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
                         const ActorFacts& aVictim)
 {
-    // The real player's 37423 and 51981 already run on the host.
-    if (!m_port || aSender == m_host)
+    if (!m_port)
         return;
-    auto& last = m_last[aSender];
-    if (!ValidAlarm(aSender, aAlarm, aPlayer, aVictim, last.sequence))
+    const auto known = m_last.find(aSender);
+    if (!AcceptAlarm(m_host, aSender, aAlarm, aPlayer, aVictim, known == m_last.end() ? 0 : known->second.sequence))
         return;
-    last.sequence = aAlarm.sequence;
+    m_last[aSender].sequence = aAlarm.sequence;
     m_alarms.emplace_back(Proposal{aSender, aAlarm});
 }
 
 void HostCrime::TakenBy(GameLoop, const Taken& aTaken, ActorLife aPlayer)
 {
-    // The host's actual 40533 raises its own alarm. Judge the guest's grant before the host deletes the ref.
-    if (m_port && aTaken.theft && aTaken.winner != m_host && !aTaken.stack.item.HasBinding())
-        m_alarms.emplace_back(Theft{aPlayer, aTaken.object, aTaken.stack});
+    if (!m_port)
+        return;
+    if (auto theft = PickupAlarm(m_host, aTaken, aPlayer))
+        m_alarms.emplace_back(std::move(*theft));
 }
 
 void HostCrime::Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
@@ -45,11 +46,8 @@ std::vector<JailSentence> HostCrime::Update(GameLoop, CrimeInput& aInput)
 void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, CharacterId aCharacter, ActorLife aBody,
                         const Bag& aBag)
 {
-    if (aPlayer == m_host || (aOrder.thief != ActorLife{} && aOrder.thief != aBody))
-        return;
-    for (const auto& [key, count] : aBag)
-        if (count > 0 && Evidence(key, aOrder.owner))
-            m_evidence.push_back({aPlayer, aCharacter, aOrder.destination, {key, count}});
+    for (auto& due : CollectEvidence(m_host, aPlayer, aBody, aOrder, aBag))
+        m_evidence.push_back({aPlayer, aCharacter, aOrder.destination, std::move(due)});
 }
 
 bool HostCrime::Returning(CharacterId aCharacter) const
@@ -93,13 +91,13 @@ void HostCrime::Alarm(GameLoop)
 void HostCrime::Returned(GameLoop, int32_t aRequested, int32_t aCount)
 {
     auto& next = m_evidence.front();
-    // A crossing spend or another confiscation can have consumed some or all of this key.
-    if (aRequested && !aCount)
+    const auto progress = CountReturned(aRequested, aCount);
+    if (progress.failed)
         m_port->FailedDeposit(next.destination, {next.due.item, aRequested});
-    if (!aCount || aCount >= aRequested)
-        m_evidence.pop_front();
+    if (progress.left)
+        next.due.count = progress.left;
     else
-        next.due.count = aRequested - aCount;
+        m_evidence.pop_front();
 }
 
 bool HostCrime::Observe(PartyCrime aState)
@@ -122,10 +120,9 @@ void HostCrime::Snapshot(GameLoop, PlayerId aPlayer)
 void HostCrime::Leave(GameLoop, PlayerId aPlayer)
 {
     m_last.erase(aPlayer);
-    // An accepted pickup is already in the departing character's bag.
     std::erase_if(m_alarms, [=](const auto& aRow) {
         const auto* proposal = std::get_if<Proposal>(&aRow);
-        return proposal && proposal->sender == aPlayer;
+        return WithdrawsAlarm(proposal ? std::optional{proposal->sender} : std::nullopt, aPlayer);
     });
 }
 } // namespace Coop

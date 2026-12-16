@@ -329,7 +329,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::mutex m_factionLock;
     std::set<uint32_t> m_changedFactions;
     std::mutex m_modelLock;
-    void RecordRevival(Actor* apActor);
+    void RecordRevival(Actor* apActor, bool aWasDead);
     std::map<uint32_t, const Actor*> m_revived;
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;

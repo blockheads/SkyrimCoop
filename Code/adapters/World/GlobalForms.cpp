@@ -57,13 +57,16 @@ GlobalReading Read(const TESGlobal& aGlobal, bool aPersonal, bool aBeastPoints =
 bool Personal(uint32_t aForm)
 {
     const auto* data = ModManager::Get();
-    if (!data || !data->globals.length)
-        return true;
-    const auto& defaults = Defaults(*data);
-    if (std::ranges::find(defaults, aForm) != defaults.end())
-        return true;
-    const std::lock_guard lock(s_counterLock);
-    return s_counters.forms.contains(aForm);
+    const bool table = data && data->globals.length;
+    std::span<const uint32_t> defaults;
+    if (table)
+        defaults = Defaults(*data);
+    bool known{};
+    {
+        const std::lock_guard lock(s_counterLock);
+        known = s_counters.forms.contains(aForm);
+    }
+    return Queries().personal(aForm, table, defaults, known);
 }
 
 std::set<uint32_t> Snapshot(const ModManager& aData)
@@ -164,9 +167,7 @@ void RememberCounters(const std::map<uint32_t, float>& aValues)
     const auto pools = PointPools();
     const std::array<uint32_t, 2> shared{pools[0] ? pools[0]->formID : 0, pools[1] ? pools[1]->formID : 0};
     const std::lock_guard lock(s_counterLock);
-    s_counters.Seed(defaults, aValues);
-    for (const auto id : shared)
-        s_counters.forms.erase(id);
+    s_counters.Seed(defaults, aValues, shared);
 }
 
 std::optional<std::map<uint32_t, float>> ReadCounters()
@@ -188,11 +189,8 @@ std::optional<std::map<uint32_t, float>> ReadCounters()
 bool RestoreCounters(const std::map<uint32_t, float>& aValues)
 {
     const auto* data = ModManager::Get();
-    if (!data || !data->globals.length || aValues.size() > kMaxPersonalCounters)
+    if (!data || !data->globals.length || !Queries().complete(Defaults(*data), aValues))
         return false;
-    for (const auto form : Defaults(*data))
-        if (!aValues.contains(form))
-            return false;
 
     // Learned counters can be new to this game. Check every destination before the first write.
     std::vector<std::pair<TESGlobal*, float>> pending;
@@ -200,10 +198,12 @@ bool RestoreCounters(const std::map<uint32_t, float>& aValues)
     for (const auto& [id, value] : aValues)
     {
         auto* item = Global(TESForm::GetById(id));
-        if (!item || item->IsDeleted() || !Read(*item, true).Mutable() || !std::isfinite(value))
+        if (!item || item->IsDeleted())
             return false;
-        // Older sheets included both pools. The party's current totals came from the host file.
-        if (PointPool(*item))
+        const auto step = Queries().restore(Read(*item, true, PointPool(*item)), value);
+        if (step == CounterRestore::Reject)
+            return false;
+        if (step == CounterRestore::PreservePool)
             continue;
         pending.emplace_back(item, value);
         ids.forms.insert(id);

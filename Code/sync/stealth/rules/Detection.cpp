@@ -16,6 +16,98 @@ bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& a
            aReport.noise >= 0 && std::isfinite(aReport.movementNoise);
 }
 
+LitExposure MergeExposure(const Exposure* apCurrent, uint64_t aLightTick, const Exposure& aReport, uint64_t aTick)
+{
+    LitExposure next{aReport, aTick};
+    if (apCurrent && apCurrent->body == aReport.body && aLightTick > aTick)
+    {
+        next.exposure.light = apCurrent->light;
+        next.lightTick = aLightTick;
+    }
+    return next;
+}
+
+bool TakesLight(PlayerId aFrom, ActorLife aBody, const Exposure* apCurrent, const ActorFacts& aActor,
+                uint64_t aLightTick, uint64_t aTick)
+{
+    return apCurrent && apCurrent->body == aBody && AcceptExposure(aFrom, *apCurrent, aActor) && aTick > aLightTick;
+}
+
+std::optional<uint64_t> NextExposure(uint64_t aNow, uint64_t aDue)
+{
+    constexpr uint64_t kSampleMs = 100;
+    return aNow < aDue ? std::nullopt : std::optional{aNow + kSampleMs};
+}
+
+ExposureSample SampleExposure(const std::optional<Exposure>& aSeen, const Exposure& aNow, ExposureSample aLast,
+                              uint64_t aTime)
+{
+    constexpr uint64_t kRepairMs = 1000;
+    const bool changed = !aSeen || ChangedExposure(*aSeen, aNow);
+    const bool light = aLast.lightChanged || (aSeen && aSeen->light != aNow.light);
+    // RecordMovement stops sending after Rest. Light can still change while the player stands still.
+    if (changed || (light && aTime >= aLast.repair))
+        return {true, false, aTime + kRepairMs};
+    return {false, light, aLast.repair};
+}
+
+std::optional<uint64_t> NextRefresh(uint64_t aNow, uint64_t aDue)
+{
+    // Even an idle witness needs a fresh request before its knowledge ages out, and a combat
+    // group can change without a detection job.
+    constexpr uint64_t kRefreshMs = 500;
+    return aNow < aDue ? std::nullopt : std::optional{aNow + kRefreshMs};
+}
+
+EyeStep DecideEye(const ActorRecord& aRecord, PlayerId aHere)
+{
+    if (!aRecord.player || aRecord.owner == aHere)
+        return EyeStep::Skip;
+    return aRecord.actor.state.dead ? EyeStep::Clear : EyeStep::Watch;
+}
+
+bool InspectsEye(bool aChanged, bool aRefresh)
+{
+    return aChanged || aRefresh;
+}
+
+std::optional<EyeReading> EyeNotice(ActorLife aBody, const std::optional<Detection>& aSeen, const EyeReading* apSent)
+{
+    if (!aSeen && !apSent)
+        return {};
+    auto eye = aSeen ? ReadEye(aBody, *aSeen) : EyeReading{.body = aBody};
+    if (apSent && !EyeChanged(*apSent, eye))
+        return {};
+    return eye;
+}
+
+std::optional<MeterReading> ReadMeter(bool aGuest, bool aLocalTarget, const std::optional<EyeReading>& aEye)
+{
+    if (!aGuest || !aLocalTarget)
+        return {};
+    return aEye ? MeterReading{aEye->Level, aEye->Seeing, aEye->Stealth} : MeterReading{};
+}
+
+bool DetectsAsPlayer(bool aNative, CombatSide aSide)
+{
+    return aNative || aSide == CombatSide::OtherPlayer;
+}
+
+bool AsksWitness(const WitnessFacts& aWitness)
+{
+    return !aWitness.target && !aWitness.dead && !aWitness.loading && aWitness.processed && !aWitness.skipsMeter;
+}
+
+bool AppliesExposure(ActorLife aBody, ActorLife aLocal, const Exposure* apExposure)
+{
+    return aBody != aLocal && apExposure && apExposure->body == aBody;
+}
+
+float PlayerSneak(const SneakScale& aScale, float aSkill)
+{
+    return aScale.offset + aScale.multiplier * aSkill;
+}
+
 EyeReading ReadEye(ActorLife aBody, const Detection& aDetection)
 {
     EyeReading eye{.Stealth = aDetection.stealth, .body = aBody};

@@ -2,6 +2,7 @@
 #include <core/Lookup.h>
 #include <tools/DeveloperPort.h>
 #include <tools/PartyTools.h>
+#include <tools/rules/Spawning.h>
 #include <utility>
 
 namespace Coop
@@ -10,11 +11,14 @@ namespace
 {
 void Spawn(DeveloperPort& aPort, const Dev::Command& aCommand, const CopyView& aView, ActorLife aAt)
 {
-    const ActorKey* copy = nullptr;
-    if (aAt != aView.local)
+    const auto* actor = Find(aView.actors, aAt.actor);
+    const auto place = DecideSpawn(aAt, aView.local, actor);
+    if (place == SpawnPlace::Nowhere)
+        return;
+    const ActorKey* copy{};
+    if (place == SpawnPlace::Copy)
     {
-        const auto* actor = Find(aView.actors, aAt.actor);
-        if (!actor || !actor->binding || actor->binding->body != aAt || !actor->record.player)
+        if (!actor || !actor->binding)
             return;
         copy = &*actor->binding;
     }

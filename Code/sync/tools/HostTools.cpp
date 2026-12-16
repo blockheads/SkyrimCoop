@@ -5,6 +5,7 @@
 #include <tools/rules/Chat.h>
 #include <tools/rules/Developer.h>
 #include <tools/rules/Difficulty.h>
+#include <tools/rules/Requests.h>
 #include <tools/rules/Roster.h>
 #include <utility>
 
@@ -63,7 +64,7 @@ void HostTools::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive,
     const bool entering = m_entering.erase(aPlayer) != 0;
     auto& member = m_members[aPlayer];
     member = DescribeMember(aPlayer, aBody, aAlive, aSheet ? &*aSheet : nullptr, apActor);
-    m_out.Announce(MessageFrom<NotifyPartyMember>({aPlayer, member, aDirect || entering}), aPlayer);
+    m_out.Announce(MessageFrom<NotifyPartyMember>({aPlayer, member, AnnouncesJoin(aDirect, entering)}), aPlayer);
     if (m_difficulty)
         m_out.SendTo(aPlayer, MessageFrom<NotifyDifficulty>({*m_difficulty}));
 }
@@ -123,29 +124,29 @@ bool HostTools::OnRequest(GameLoop aLoop, PlayerId aSender, const RequestMessage
     if (const auto* report = MessageAs<BugReportRequest>(aMessage))
     {
         const auto* member = Find(m_members, aSender);
-        if (!member || m_entering.contains(aSender) || !ValidReport(report->text))
-            return true;
-        // A shared request can copy a whole save. Coalesce bursts before they reach disk.
-        if (aNow < m_nextReport)
-            Refuse(aLoop, aSender, "A party report just started. Try again in a moment.");
-        else
+        switch (DecidePartyReport(member, m_entering.contains(aSender), report->text, aNow, m_nextReport))
         {
-            m_nextReport = aNow + 5000;
+        case ReportStep::Ignore:
+            break;
+        case ReportStep::Wait:
+            Refuse(aLoop, aSender, "A party report just started. Try again in a moment.");
+            break;
+        case ReportStep::Publish:
+            m_nextReport = aNow + kReportPauseMs;
             m_out.Broadcast(MessageFrom<NotifyBugReport>({m_out.NewAction(), member->name, report->text, aNow}));
+            break;
         }
         return true;
     }
     if (const auto* request = MessageAs<DevCommandRequest>(aMessage))
     {
         const auto* member = Find(m_members, aSender);
-        if (!member || !member->alive || member->body != request->body || m_entering.contains(aSender))
-            return true;
-        const auto parsed = Dev::Parse(request->line);
-        if (!parsed.run || ChatText(request->line) != request->line)
+        const auto step = DecideDeveloper(member, m_entering.contains(aSender), request->body, request->line);
+        if (step == DeveloperStep::Ignore)
             return true;
         Command(aLoop, aSender, request->line);
         const auto notice = MessageFrom<NotifyDevCommand>(*request);
-        if (Dev::IsWorld(parsed.run->kind))
+        if (step == DeveloperStep::Host)
             m_out.SendTo(m_host, notice);
         else
             m_out.Broadcast(notice);

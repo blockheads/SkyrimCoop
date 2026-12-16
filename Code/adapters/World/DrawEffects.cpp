@@ -186,7 +186,7 @@ bool WorldRefs::Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAd
     if (aVisual.snapshot)
     {
         const auto playing = lists->GetPlayingVisualFormIds(ref->GetHandle().handle.iBits);
-        if (std::ranges::find(playing, aVisual.form) != playing.end())
+        if (Queries().existing(aVisual, playing))
             return true;
     }
     const DrawTarget face(m_actors, aFacing);

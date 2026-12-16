@@ -1,5 +1,7 @@
 #pragma once
 #include <combat/CombatPort.h>
+#include <combat/rules/Credits.h>
+#include <combat/rules/Groups.h>
 #include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
@@ -63,19 +65,12 @@ class Combat
     CombatPort* m_pPort;
     std::shared_ptr<Input> m_input{std::make_shared<Input>()};
     CombatLosses m_losses;
-    struct Display
-    {
-        ActorKey binding;
-        uint64_t until{};
-        bool dead{};
-        bool ready{};
-    };
-    std::map<SubjectId, Display> m_display;
+    std::map<SubjectId, FightDisplay> m_display;
     std::set<SubjectId> m_changed;
     std::map<SubjectId, Fight> m_seen;
     std::map<SubjectId, Fight> m_fights;
     std::vector<Pending> m_pending;
-    std::set<std::pair<SubjectId, LifeId>> m_credited;
+    CreditedLives m_credited;
     struct Defeat
     {
         KillCredit credit;
@@ -84,19 +79,11 @@ class Combat
     };
     std::vector<Defeat> m_defeats;
     std::vector<Defeat> m_unconfirmed;
-    using LifeKey = std::pair<SubjectId, LifeId>;
     std::map<LifeKey, uint64_t> m_received;
     std::map<std::pair<LifeKey, LifeKey>, FriendlyHits> m_friendly;
     Opponents m_enemies;
     std::map<SubjectId, ActorLife> m_pardoned;
-    struct Meter
-    {
-        ActorLife body;
-        float before{};
-        uint64_t until{};
-        bool shown{};
-    };
-    std::optional<Meter> m_health;
+    std::optional<HealthMeter> m_health;
     uint64_t m_sequence{};
     uint64_t m_next{};
 };

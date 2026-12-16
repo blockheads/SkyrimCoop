@@ -105,11 +105,11 @@ LocalTime Time::ReadTime()
 
 bool Time::Skip(const TimeData& aTime, float aSeconds) const
 {
-    if (!m_guest)
-        return false;
-    if (aTime.TimeScale)
-        TravelClock::Skipped(aSeconds * aTime.TimeScale->f / 3600.f);
-    return true;
+    const auto scale = aTime.TimeScale ? std::optional{aTime.TimeScale->f} : std::nullopt;
+    const auto step = CalendarSkip::Decide(m_guest, s_travel != nullptr, aSeconds, scale);
+    if (step.travelHours)
+        TravelClock::Skipped(*step.travelHours);
+    return step.suppress;
 }
 
 void Time::Advance(float aHours)
@@ -151,8 +151,8 @@ uint32_t Time::RegionWeather(uint32_t aRegion, uint32_t aShown)
     auto* region = Cast<TESRegion>(TESForm::GetById(aRegion));
     if (!region)
         return 0;
-    if (!region->pCurrentWeather)
-        if (auto* shown = Cast<TESWeather>(TESForm::GetById(aShown)))
+    if (const auto seed = SkyView::SeedRegion(region->pCurrentWeather != nullptr, aShown))
+        if (auto* shown = Cast<TESWeather>(TESForm::GetById(*seed)))
             region->SetCurrentWeather(shown);
     return Id(region->pCurrentWeather);
 }

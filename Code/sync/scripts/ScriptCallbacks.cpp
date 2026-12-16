@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <scripts/ScriptCallbacks.h>
-#include <scripts/rules/Body.h>
+#include <core/Lookup.h>
+#include <scripts/rules/Dispatch.h>
 #include <scripts/rules/Invocation.h>
-#include <scripts/rules/Orders.h>
+#include <scripts/rules/Placement.h>
+#include <scripts/rules/Waits.h>
 #include <utility>
 
 namespace Coop
@@ -46,37 +48,17 @@ std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optio
 {
     // One delivery can fan out to multiple queries for the same handle.
     const auto timer = TakeTimer(aEvent.handle, UpdateFor(aEvent.name));
-    if (BodyQuest(aEvent.handle))
-    {
-        // Synthetic inventory changes on the host are for the story aliases only.
-        if (aEvent.fromPlugin && aParent && !aParent->personal)
-            return {};
-        return LocalScript(*View(), aEvent.name);
-    }
-    // The wearer is available only after the VM packs the event's arguments.
-    if ((aEvent.handle >> 32) == 0xffff && ScriptMethod{{}, aEvent.name}.Equipment())
-        return ScriptCause{View()->world};
-    return DeliverScript(*View(), aEvent, aParent, timer);
+    return Records().Event(*View(), aEvent, aParent, timer);
 }
 
 void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf,
                             std::span<const uint32_t> aArguments, std::string_view aName)
 {
     const auto view = View();
-    uint32_t actor{};
-    for (const auto form : aArguments)
-        if (ScriptPlayer(*view, form))
-        {
-            actor = form;
-            break;
-        }
     // The VM can queue a timer or lifecycle event without going through SendEvent.
     if (!aParent)
         aParent = TakeTimer(aSelf, UpdateFor(aName));
-    const bool local = BodyQuest(aSelf) || Named(aName, "OnPlayerLoadGame") ||
-                       (ScriptMethod{{}, aName}.Equipment() && !aArguments.empty() && aArguments.front() == 0x14);
-    const auto cause = local ? LocalScript(*view, aName)
-                             : MarkSetup(Invocation(*view, aParent, aSelf, actor, aName), aName);
+    const auto cause = Records().Query(*view, aParent, aSelf, aArguments, aName);
     std::lock_guard lock(m_lock);
     m_queries.insert_or_assign(aQuery, cause);
 }
@@ -92,7 +74,7 @@ void ScriptCallbacks::Start(uintptr_t aQuery, uintptr_t aStack)
     std::lock_guard lock(m_lock);
     if (const auto it = m_queries.find(aQuery); it != m_queries.end())
     {
-        m_stacks.insert_or_assign(aStack, StackState{it->second});
+        m_stacks.insert_or_assign(aStack, ScriptStack{it->second});
         m_queries.erase(it);
     }
     else
@@ -104,17 +86,15 @@ void ScriptCallbacks::End(uintptr_t aStack)
     sight.End(aStack);
     std::lock_guard lock(m_lock);
     m_stacks.erase(aStack);
+    const EndedStack end{aStack};
     for (auto& [_, wait] : m_gifts)
-        if (wait.stack.instance == aStack)
-            wait.step = GiftStep::Abandoned;
-    if (!m_stats.empty())
-        std::erase_if(m_stats, [&](const auto& wait) { return wait.stack.instance == aStack; });
-    if (!m_returned.empty())
-        std::erase_if(m_returned, [&](const auto& row) { return row.second.stack.instance == aStack; });
+        wait.step = end.Gift(wait);
+    std::erase_if(m_stats, [&](const auto& wait) { return end.Forget(wait.stack); });
+    std::erase_if(m_returned, [&](const auto& row) { return end.Forget(row.second.stack); });
     if (m_placing.empty())
         return;
-    std::erase_if(m_placing, [&](const auto& row) { return row.second.instance == aStack; });
-    std::erase_if(m_places, [&](const auto& post) { return post.action == PlacementAction::Create && !m_placing.contains(post.ticket); });
+    std::erase_if(m_placing, [&](const auto& row) { return end.Forget(row.second); });
+    std::erase_if(m_places, [&](const auto& post) { return EndedStack::Withdraw(post, m_placing); });
 }
 
 ScriptPost ScriptCallbacks::WaitForPlacement(WaitingStack aStack, ScriptPlace aRequest)
@@ -122,9 +102,7 @@ ScriptPost ScriptCallbacks::WaitForPlacement(WaitingStack aStack, ScriptPlace aR
     const std::lock_guard lock(m_lock);
     if (m_closed)
         return *m_closed;
-    if (!aStack.instance || !aStack.number || aRequest.action != PlacementAction::Create || m_placing.size() >= kMaxPlacements)
-        return ScriptPost::Refused;
-    if (std::ranges::any_of(m_placing, [&](const auto& row) { return row.second == aStack; }))
+    if (!AdmitPlacement(aStack, aRequest.action, m_placing))
         return ScriptPost::Refused;
     aRequest.ticket = ++m_ticket;
     m_placing.emplace(aRequest.ticket, aStack);
@@ -144,10 +122,10 @@ std::optional<WaitingStack> ScriptCallbacks::FinishPlacement(const ScriptPlaced&
     const auto waiting = m_placing.extract(aReply.ticket);
     if (waiting.empty())
         return {};
-    if (aReply.marker && aLocal.form)
+    if (RememberMarker(aReply, aLocal))
     {
         m_returned.emplace(aReply.ticket, ReturnedMarker{waiting.mapped(), aReply.player, aLocal.form});
-        if (m_returned.size() > kMaxPlacements)
+        if (TrimMarkers(m_returned.size()))
             m_returned.erase(m_returned.begin());
     }
     return waiting.mapped();
@@ -157,7 +135,7 @@ bool ScriptCallbacks::DisablePlaced(WaitingStack aStack, uint32_t aForm)
 {
     const std::lock_guard lock(m_lock);
     const auto it = std::ranges::find_if(m_returned, [&](const auto& row) {
-        return row.second.stack == aStack && row.second.form == aForm;
+        return CanDisable(row.second, aStack, aForm);
     });
     if (it == m_returned.end())
         return false;
@@ -166,11 +144,11 @@ bool ScriptCallbacks::DisablePlaced(WaitingStack aStack, uint32_t aForm)
     return true;
 }
 
-std::map<uint64_t, WaitingStack> ScriptCallbacks::ClosePlacements(bool aReplaced)
+std::map<uint64_t, WaitingStack> ScriptCallbacks::ClosePlacements(ScriptPost aClosed)
 {
     const std::lock_guard lock(m_lock);
     if (!m_closed)
-        m_closed = aReplaced ? ScriptPost::Replaced : ScriptPost::Refused;
+        m_closed = aClosed;
     m_places.clear();
     m_returned.clear();
     return std::exchange(m_placing, {});
@@ -187,34 +165,22 @@ std::optional<ScriptCause> ScriptCallbacks::Stack(uintptr_t aStack) const
 
 bool ScriptCallbacks::SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const
 {
-    constexpr uint32_t playerRef = 0x14;
-    if (aLeft != playerRef && aRight != playerRef)
+    const auto form = ComparedPlayer(aLeft, aRight);
+    if (!form)
         return false;
     const auto cause = Stack(aStack);
-    const auto view = View();
-    const auto* actor = cause ? Addressed(*view, *cause) : nullptr;
-    return actor && actor->copy && actor->copy->form == (aLeft == playerRef ? aRight : aLeft);
+    return MatchesPlayer(*View(), cause, *form);
 }
 
 ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller, uint32_t aQuest) const
 {
     const auto view = View();
-    bool owned{};
+    ScriptOrigin origin;
     {
         const std::lock_guard lock(m_lock);
-        owned = aQuest && BodyQuest(aQuest);
-        const auto it = m_stacks.find(aStack);
-        if (it != m_stacks.end() && it->second.cause.personal)
-            return {view, it->second.cause, it->second.seller, owned};
-        if (BodyQuest(aCaller))
-            return {view, LocalScript(*view, {}), {}, owned};
-        if (it != m_stacks.end())
-            return {view, it->second.cause, it->second.seller, owned};
+        origin = Records().Native(*view, Find(m_stacks, aStack), aCaller, aQuest);
     }
-    // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
-    auto cause = Invocation(*view, {}, aCaller, 0);
-    cause.untracked = true;
-    return {view, cause, {}, owned};
+    return {view, origin.stack.cause, origin.stack.seller, origin.owned};
 }
 
 void ScriptCallbacks::RememberSeller(uintptr_t aStack, PlayerId aSeller)
@@ -261,53 +227,30 @@ std::optional<DelayedScript> ScriptCallbacks::Run(uintptr_t aFunctor, uint32_t a
 
 void ScriptCallbacks::CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun)
 {
-    const auto action = CompletedItem(*View(), aJob, aRun);
-    if (!action)
+    Post(CompletedItem(*View(), aJob, aRun));
+}
+
+void ScriptCallbacks::Post(std::optional<ScriptAction> aAction)
+{
+    if (!aAction)
         return;
-    std::lock_guard lock(m_lock);
-    m_pending.push_back(*action);
+    const std::lock_guard lock(m_lock);
+    m_pending.push_back(*aAction);
 }
 
 void ScriptCallbacks::Dress(const NativePlan& aPlan)
 {
-    const auto view = View();
-    if (!aPlan.items || aPlan.items->operation != ScriptOp::Dress || view->local != view->host ||
-        aPlan.cause.world != view->world)
-        return;
-    std::lock_guard lock(m_lock);
-    m_pending.push_back(*aPlan.items);
+    Post(CompletedDress(*View(), aPlan));
 }
 
 void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch)
 {
-    const auto view = View();
-    const auto* actor = Addressed(*view, aCause);
-    if (view->local != view->host || view->world != aCause.world || !aCount || aItem == ItemId{})
-        return;
-    const auto op = aCause.personal ? ScriptOp::Personal : ScriptOp::Price;
-    const bool party = op == ScriptOp::Price && PartyCost(aItem, aWatch);
-    const bool stale = aCause.line.player != PlayerId{} &&
-                       (!actor || actor->player != aCause.line.player || actor->body != aCause.line.character);
-    if (!party && (!actor || aCause.departed || stale))
-        return;
-    const auto player = party ? aCause.line.player : actor->player;
-    const auto body = party ? aCause.line.character : actor->body;
-    std::lock_guard lock(m_lock);
-    m_pending.push_back({op, player, body, {}, aItem, aCount, aWatch});
+    Post(RemovedItem(*View(), aCause, aItem, aCount, aWatch));
 }
 
 void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget)
 {
-    const auto view = View();
-    const auto* actor = Addressed(*view, aCause);
-    const auto target = view->targets.find(aTarget);
-    if (view->local != view->host || !actor || target == view->targets.end())
-        return;
-    const auto op = aTask == NativeTask::Training    ? ScriptOp::Training
-                    : aTask == NativeTask::Inventory ? ScriptOp::Inventory
-                                                     : ScriptOp::Barter;
-    std::lock_guard lock(m_lock);
-    m_pending.push_back({op, actor->player, actor->body, target->second});
+    Post(OpenMenu(*View(), aCause, aTask, aTarget));
 }
 
 uint32_t ScriptCallbacks::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested)
@@ -335,13 +278,7 @@ std::vector<uint32_t> ScriptCallbacks::BodyQuests() const
 
 bool ScriptCallbacks::BodyQuest(uint64_t aHandle) const
 {
-    // A form or alias contains the owning quest in the low word. An effect contains its actor.
-    if (!aHandle || (aHandle >> 48))
-        return false;
-    const auto quest = static_cast<uint32_t>(aHandle);
-    if (quest == kVampireQuest || quest == kWerewolfQuest)
-        return true;
-    return m_bodyQuests.contains(quest);
+    return Records().Personal(aHandle);
 }
 
 void ScriptCallbacks::Dropped(BodyDrop aReason)
@@ -359,32 +296,15 @@ uint32_t ScriptCallbacks::TakeWarnings()
 
 bool ScriptCallbacks::InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod, std::optional<BodyDrop> aProblem)
 {
-    const auto view = View();
-    bool here{}, addressed{};
-    for (const auto& member : view->party)
+    const auto plan = Records().Invoke(*View(), aCause, aMethod, aProblem);
+    for (const auto reason : plan.drops)
+        Dropped(reason);
+    for (const auto body : plan.send)
     {
-        if (!ReceivesBody(*view, member, aCause, aMethod))
-            continue;
-        addressed = true;
-        if (member.travelling)
-            Dropped(BodyDrop::Travelling);
-        else if (member.player == view->local)
-            here = true; // A local method does not have to fit the wire.
-        else if (!BodyQuest(aMethod.quest))
-            Dropped(BodyDrop::Owner);
-        else if (aProblem)
-            Dropped(*aProblem);
-        else if (!ValidMethod(aMethod))
-            Dropped(BodyDrop::Argument);
-        else
-        {
-            const std::lock_guard lock(m_lock);
-            m_bodies.push_back({member.body, aMethod});
-        }
+        const std::lock_guard lock(m_lock);
+        m_bodies.push_back({body, aMethod});
     }
-    if (!addressed)
-        Dropped(BodyDrop::Owner);
-    return here;
+    return plan.local;
 }
 
 std::vector<BodyCall> ScriptCallbacks::DrainBodies()
@@ -395,16 +315,7 @@ std::vector<BodyCall> ScriptCallbacks::DrainBodies()
 
 void ScriptCallbacks::RequestStage(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aQuest, uint32_t aStage)
 {
-    const auto view = View();
-    if (!aOrigin || !aQuest || aQuest >= 0xff000000 || aStage >= UINT16_MAX || !aCause.personal ||
-        aCause.setup || aCause.departed || view->host == view->local || aCause.line.player != view->local ||
-        !Addressed(*view, aCause))
-        return;
-    ScriptAction order{ScriptOp::Stage, view->local, aCause.line.character};
-    order.stage = {aOrigin, aQuest, static_cast<uint16_t>(aStage)};
-    const std::lock_guard lock(m_lock);
-    if (BodyQuest(aOrigin) && !BodyQuest(aQuest))
-        m_pending.push_back(order);
+    Post(Records().RequestStage(*View(), aCause, aOrigin, aQuest, aStage));
 }
 
 void ScriptCallbacks::Granted(ScriptGrant aGrant)
@@ -419,19 +330,16 @@ std::vector<ScriptGrant> ScriptCallbacks::DrainGrants()
     return std::exchange(m_grants, {});
 }
 
-bool ScriptCallbacks::PendingWork() const
+ScriptWaits ScriptCallbacks::Waiting() const
 {
-    return !m_placing.empty() || !m_places.empty() || !m_stats.empty() || !m_grants.empty() ||
-           std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
+    return {!m_placing.empty(), !m_places.empty(), !m_stats.empty(), !m_grants.empty(), !m_gifts.empty(), m_pending};
 }
 
 bool ScriptCallbacks::SavePending() const
 {
-    // A suspended remote call has no native functor to finish it after load.
-    if (sight.Waiting())
-        return true;
+    const bool sightPending = sight.Waiting();
     const std::lock_guard lock(m_lock);
-    return PendingWork() || !m_gifts.empty();
+    return SaveScripts(Waiting(), sightPending, false, 0).pending;
 }
 
 std::vector<ScriptAction> ScriptCallbacks::Drain()

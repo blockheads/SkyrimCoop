@@ -63,20 +63,18 @@ void UpdateGuestTrespass(Actor* aActor)
     ENGINE_FUNCTION(add, 11635);
     static const VersionDbPtr<uint32_t> warningTime(371115);
     TESObjectCELL* cell = aActor->GetParentCellEx();
-    // Property permissions belong to the party's player. A copy's created NPC base
-    // is not base 7, so checking it directly mislabels the party's own home.
-    if (cell && cell->IsTrespassing(PlayerCharacter::Get()))
-    {
-        aActor->flags2 |= SkyrimRuntime::Trespassing;
-        if (!extra(&aActor->extraData))
-            if (void* memory = Memory::Allocate(256))
-                add(&aActor->extraData, create(memory, aActor, owner(cell), *warningTime.Get()));
-    }
-    else
+    const auto mark = CrimeCallbacks::Trespass(cell != nullptr, cell && cell->IsTrespassing(PlayerCharacter::Get()),
+                                               extra(&aActor->extraData) != nullptr);
+    if (mark == TrespassMark::Clear)
     {
         aActor->flags2 &= ~SkyrimRuntime::Trespassing;
         clear(&aActor->extraData);
+        return;
     }
+    aActor->flags2 |= SkyrimRuntime::Trespassing;
+    if (mark == TrespassMark::Warn)
+        if (void* memory = Memory::Allocate(256))
+            add(&aActor->extraData, create(memory, aActor, owner(cell), *warningTime.Get()));
 }
 } // namespace
 
@@ -200,13 +198,15 @@ void Justice::Maintain(ActorLife aCopy, bool aChanged, bool aDetect)
     if (!actor || !Copy(actor))
         return;
     ENGINE_FUNCTION(reset, 37668);
-    const bool attack = ((actor->flags2 ^ player->flags2) & SkyrimRuntime::AttackOnSight) != 0;
-    if (attack)
+    const auto plan = CrimeCallbacks::Upkeep((actor->flags2 & SkyrimRuntime::AttackOnSight) != 0,
+                                             (player->flags2 & SkyrimRuntime::AttackOnSight) != 0, aChanged, aDetect,
+                                             actor->currentProcess != nullptr);
+    if (plan.copyAttack)
         actor->flags2 =
             (actor->flags2 & ~SkyrimRuntime::AttackOnSight) | (player->flags2 & SkyrimRuntime::AttackOnSight);
-    if (attack || aChanged)
+    if (plan.reset)
         reset(actor, true);
-    if (aDetect && actor->currentProcess)
+    if (plan.detect)
     {
         UpdateGuestTrespass(actor);
         if (auto* lists = ProcessLists::Get())
@@ -219,22 +219,24 @@ void Justice::Maintain(ActorLife aCopy, bool aChanged, bool aDetect)
 
 bool Justice::Grudge(Actor* apWitness, Actor* apTarget) const
 {
-    if (!apWitness || !apTarget || !m_combat.Copy(apTarget) || !Copy(apTarget) || Copy(apWitness) ||
-        apWitness == PlayerCharacter::Get())
+    // Nearly every reaction in the game concerns no copy at all.
+    if (!apWitness || !apTarget || !m_combat.Copy(apTarget))
         return false;
     const auto world = m_world.load();
-    if (!world || !world->host || !m_canAct())
+    if (!world || !CrimeCallbacks::MayHoldGrudge({world->host, m_canAct(), Copy(apTarget),
+                                                  Copy(apWitness) || apWitness == PlayerCharacter::Get()}))
         return false;
     ENGINE_FUNCTION(crimes, 11726);
-    const auto* known = crimes(&apWitness->extraData);
-    if (CrimeCallbacks::Grudge(PlayerEnemy(apWitness->GetCrimeFaction()),
-                               known && (known->entry.data || known->entry.next), apWitness->IsAngryWithPlayer(),
-                               false))
+    const auto* found = crimes(&apWitness->extraData);
+    const bool enemy = PlayerEnemy(apWitness->GetCrimeFaction());
+    const bool victim = found && (found->entry.data || found->entry.next);
+    const bool angry = apWitness->IsAngryWithPlayer();
+    if (CrimeCallbacks::Grudge(enemy, victim, angry, false))
         return true;
     auto* lists = ProcessLists::Get();
     auto* player = PlayerCharacter::Get();
     for (uint32_t type = 0; lists && player && type < CrimeEngine::cCrimeTypes; ++type)
-        if (lists->HasKnownCrime(nullptr, player, apWitness, type, 0, -1))
+        if (CrimeCallbacks::Grudge(enemy, victim, angry, lists->HasKnownCrime(nullptr, player, apWitness, type, 0, -1)))
             return true;
     return false;
 }

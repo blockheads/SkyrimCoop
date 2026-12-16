@@ -7,6 +7,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <algorithm>
+#include <holders/HolderTypes.h>
 #include <inventory/StackTypes.h>
 #include <map>
 
@@ -112,15 +113,21 @@ bool HeldBase(const TESForm& aForm)
     return ItemBase(&aForm) || (!aForm.IsTemporary() && aForm.formType == FormType::Light);
 }
 
-void ReadHolderStacks(const TESObjectREFR& aRef, Bag& aItems, std::vector<Quantity>& aBindings)
+void ReadHolderStacks(const TESObjectREFR& aRef, Bag& aItems, std::vector<Quantity>& aBindings,
+                      HolderStack (*aClassify)(const StackKey&))
 {
     WalkStacks(aRef, HeldBase, [&](TESForm&, ExtraDataList*, const StackKey& aItem, int32_t aCount) {
-        if (aItem.cannotWear)
+        switch (aClassify(aItem))
+        {
+        case HolderStack::Ignore:
             return;
-        if (aItem.HasBinding())
+        case HolderStack::Binding:
             aBindings.push_back({aItem, aCount});
-        else
+            return;
+        case HolderStack::Ordinary:
             Add(aItems, aItem, aCount);
+            return;
+        }
     });
 }
 

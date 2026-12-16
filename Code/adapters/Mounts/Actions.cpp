@@ -184,20 +184,22 @@ void Riding::EndPair(const Interaction& aLink)
 
 void Riding::DismountSummon(uint32_t aHorseHandle)
 {
-    // End the passengers first, while the driver still holds the mount. Every call may detach another link.
     if (!m_state)
         return;
-    const auto links = Links(m_state->world);
-    for (const bool passengers : {true, false})
-        for (const auto& id : links)
-        {
-            const auto link = m_state->Find(id);
-            if (!link || link->horse.handle != aHorseHandle || bool(link->driver) != passengers)
-                continue;
-            const RidePair pair(link->rider, link->horse);
-            if (pair.Matches(*link))
-                pair.rider.Get()->EndRideNow();
-        }
+    std::vector<SeatedRider> riders;
+    for (const auto& id : Links(m_state->world))
+        if (const auto link = m_state->Find(id); link && link->horse.handle == aHorseHandle)
+            riders.push_back({id, link->driver != nullptr});
+    for (const auto& id : RideCallbacks::Dismount(riders))
+    {
+        // Every call may detach another link.
+        const auto link = m_state->Find(id);
+        if (!link)
+            continue;
+        const RidePair pair(link->rider, link->horse);
+        if (pair.Matches(*link))
+            pair.rider.Get()->EndRideNow();
+    }
 }
 
 void Riding::LeaveSaddle(const Interaction& aLink)
@@ -209,15 +211,23 @@ void Riding::LeaveSaddle(const Interaction& aLink)
     if (!pair.Matches(*link))
         return;
     auto* rider = pair.rider.Get();
-    // 40352's immediate finish without its ActionActivate. Mode 2 stands the player on the saddle.
-    if (rider == PlayerCharacter::Get())
+    const SaddleReading seen{
+        .local = rider == PlayerCharacter::Get(),
+        .quickStarted = link->started,
+        .gettingOnOff = ((rider->flags2 | pair.horse.Get()->flags2) & Actor::GETTING_ON_OFF_MOUNT) != 0,
+        .sitState = static_cast<int>(rider->actorState.GetSitSleepState())};
+    switch (RideCallbacks::Leave(seen))
     {
-        if (link->started && rider->actorState.GetSitSleepState() == 3 &&
-            !((rider->flags2 | pair.horse.Get()->flags2) & Actor::GETTING_ON_OFF_MOUNT))
-            rider->EndRideNow();
-    }
-    else if (rider->actorState.GetSitSleepState() == 4)
+    case SaddleExit::None:
+        break;
+    case SaddleExit::EndRide:
+        // 40352's immediate finish without its ActionActivate. Mode 2 stands the player on the saddle.
+        rider->EndRideNow();
+        break;
+    case SaddleExit::FinishDismount:
         rider->FinishDismount();
+        break;
+    }
 }
 
 void Riding::ResetPassengerPose(const ActorKey& aRider)

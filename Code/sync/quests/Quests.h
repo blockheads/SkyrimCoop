@@ -6,6 +6,7 @@
 #include <set>
 #include <quests/QuestInput.h>
 #include <quests/QuestPort.h>
+#include <quests/rules/Journal.h>
 #include <world/ObjectTypes.h>
 
 namespace Coop
@@ -29,22 +30,16 @@ class Quests
   private:
     void Submit(ActorLife aLocal);
     void Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects);
-    std::optional<LocatedRole> Locate(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView,
-                                      const QuestObjectHere& aObjects);
-    void Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const CopyView& aView,
+    std::optional<LocatedRole> Locate(uint32_t aQuest, AliasPlan aPlan, const QuestObjectHere& aObjects);
+    void Show(uint32_t aQuest, std::span<const QuestRole> aRoles, const CopyView& aView,
               const QuestObjectHere& aObjects, bool aRetry, bool aStopped = false);
     Session& m_session;
     QuestPort* m_port;
     std::shared_ptr<QuestInput> m_input;
     bool m_installed{};
     std::vector<JournalPage> m_pages;
-    std::map<uint32_t, std::vector<QuestRole>> m_waiting;
-    struct Promotion
-    {
-        uint32_t owner{};
-        std::set<uint32_t> quests;
-    };
-    std::map<uint32_t, Promotion> m_promoted; // handle -> original persistence owner and current readers
+    WaitingRoles m_waiting;
+    std::map<uint32_t, AliasPromotion> m_promoted;
     uint64_t m_nextRetry{};
 };
 } // namespace Coop

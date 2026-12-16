@@ -4,6 +4,7 @@
 #include <deque>
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
+#include <travel/rules/Moves.h>
 
 namespace Coop
 {
@@ -40,7 +41,10 @@ class Travel
     void Complete(const TravelGate::Pass& aPass, const Destination& aHere);
     void Follow(Landing& aMove, uint64_t aNow);
     void CancelFollow();
-    void Signal(const Journey& aTrip, bool aLeader);
+    [[nodiscard]] TravelWork Work() const
+    {
+        return {m_move ? &*m_move : nullptr, m_departure.has_value(), m_number, m_completed.has_value()};
+    }
     void Send(TravelEvent aEvent, uint64_t aNumber, ActionId aTrip, const Destination& aPlace);
 
     Session& m_session;

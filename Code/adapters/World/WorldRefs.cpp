@@ -19,6 +19,35 @@ namespace Coop::Native
 {
 namespace
 {
+WorldQueries s_queries{};
+
+PhysicalBase BaseType(FormType aType)
+{
+    switch (aType)
+    {
+    case FormType::Activator:
+        return PhysicalBase::Activator;
+    case FormType::Door:
+        return PhysicalBase::Door;
+    case FormType::Container:
+        return PhysicalBase::Container;
+    case FormType::MovableStatic:
+        return PhysicalBase::MovableStatic;
+    case FormType::Static:
+        return PhysicalBase::Static;
+    case FormType::Furniture:
+        return PhysicalBase::Furniture;
+    case FormType::Tree:
+        return PhysicalBase::Tree;
+    case FormType::Flora:
+        return PhysicalBase::Flora;
+    case FormType::LeveledItem:
+        return PhysicalBase::LeveledItem;
+    default:
+        return PhysicalBase::Other;
+    }
+}
+
 uint32_t Number(const TESForm* apForm)
 {
     return apForm ? apForm->formID : 0;
@@ -86,19 +115,27 @@ ObjectKind Kind(const TESObjectREFR& aRef)
 }
 } // namespace
 
+void SetWorldQueries(WorldQueries aQueries)
+{
+    s_queries = aQueries;
+}
+
+const WorldQueries& Queries()
+{
+    return s_queries;
+}
+
 bool WorldRefs::Placeable(const TESForm& aBase)
 {
-    const auto type = aBase.formType;
-    return type == FormType::Activator || type == FormType::Door || type == FormType::Container ||
-           type == FormType::MovableStatic || type == FormType::Static || type == FormType::Furniture ||
-           type == FormType::Tree || type == FormType::Flora;
+    return Queries().placeable(BaseType(aBase.formType));
 }
 
 bool WorldRefs::Physical(const TESObjectREFR* apRef)
 {
-    return apRef && apRef->formType == FormType::Reference && apRef->baseForm && !apRef->baseForm->IsTemporary() &&
-           !ItemBase(apRef->baseForm) && apRef->baseForm->formType != FormType::LeveledItem &&
-           (!apRef->IsTemporary() || Placeable(*apRef->baseForm));
+    if (!apRef || apRef->formType != FormType::Reference || !apRef->baseForm)
+        return false;
+    return Queries().physical(BaseType(apRef->baseForm->formType), apRef->IsTemporary(),
+                              apRef->baseForm->IsTemporary(), ItemBase(apRef->baseForm));
 }
 
 HeldObject::HeldObject(ObjectAddress aAddress) : m_form(aAddress.form)

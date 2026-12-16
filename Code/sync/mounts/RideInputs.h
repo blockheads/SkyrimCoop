@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <mounts/MountTypes.h>
+#include <mounts/RideCallbacks.h>
 #include <mutex>
 #include <variant>
 
@@ -31,10 +32,7 @@ class RideInputs
     PlayerId m_player{};
     ActorLife m_local;
     std::optional<ActorLife> m_driving;
-    std::optional<Interaction> m_occupied;
     uint64_t m_number{}, m_posted{};
-    std::optional<RidePress> m_call;
-    bool m_blocked{};
-    bool m_waiting{};
+    RideDesk m_desk;
 };
 } // namespace Coop

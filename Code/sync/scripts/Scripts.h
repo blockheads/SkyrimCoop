@@ -1,5 +1,4 @@
 #pragma once
-#include <Values/StackKey.h>
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
@@ -12,17 +11,6 @@
 
 namespace Coop
 {
-// Only the bag is borrowed during frame publication.
-struct ScriptProfile
-{
-    PlayerId player{};
-    ActorLife body{};
-    const Bag& bag;
-    bool alive{true};
-    bool travelling{};
-    std::shared_ptr<const std::map<uint32_t, float>> counters;
-};
-
 class Scripts
 {
   public:
@@ -64,20 +52,6 @@ class Scripts
     void HostStats(uint64_t aNow);
     std::vector<GuestStat> m_stats;
     uint64_t m_lastStat{};
-    struct HostPlacement
-    {
-        PlayerId sender{};
-        ScriptPlace call;
-        uint64_t started{};
-        std::optional<CreatedReference> made;
-        std::optional<ScriptPlaced> offered;
-    };
-    struct GuestPlacement
-    {
-        ActorLife player;
-        uint64_t started{};
-        std::optional<ScriptPlaced> answer;
-    };
     [[nodiscard]] std::optional<ScriptPlaced> TryPlacement(HostPlacement& aEntry, const CopyView& aView,
                                                          std::span<const ActorSource> aSources,
                                                          const ScriptObjects& aObjects, uint64_t aNow);
@@ -93,11 +67,6 @@ class Scripts
     Session& m_session;
     ScriptPort* m_port;
     std::shared_ptr<ScriptCallbacks> m_input;
-    struct PendingStage
-    {
-        ScriptAction order;
-        bool inTransit{};
-    };
     void PresentStages();
     std::vector<PendingStage> m_stages;
     std::vector<BodyCall> m_calls;

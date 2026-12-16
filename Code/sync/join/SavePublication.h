@@ -24,7 +24,7 @@ class SavePublication
     {
         auto next = std::make_shared<const SaveAccess>(SaveAccess{aMode, aWorld});
         const auto previous = m_current.exchange(next);
-        if (previous->mode != aMode || (aMode != SaveMode::Guest && previous->world != aWorld))
+        if (ResetSaveNotice(*previous, *next))
             m_toldAutosave = false;
         return next;
     }
@@ -33,7 +33,7 @@ class SavePublication
     // A host without a world can neither write nor publish. Guest and solo load rules stay in force.
     void PreparingLoad()
     {
-        if (Read()->mode == SaveMode::Host)
+        if (WithdrawOnLoad(Read()->mode))
             Begin(SaveMode::Host, 0);
     }
 
@@ -49,8 +49,7 @@ class SavePublication
     [[nodiscard]] View Publish(View aBoundary, std::shared_ptr<const std::string> aRecords,
                                GuestSamples aSamples = {})
     {
-        if (!aBoundary || aBoundary->mode != SaveMode::Host || !aBoundary->world || aBoundary->records ||
-            !aRecords || aRecords->empty())
+        if (!CanPublishSave(aBoundary.get(), aRecords.get()))
             return {};
         auto ready = std::make_shared<const SaveAccess>(
             SaveAccess{aBoundary->mode, aBoundary->world, std::move(aRecords), std::move(aSamples)});

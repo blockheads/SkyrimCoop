@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <join/rules/Creation.h>
 
 namespace Coop
@@ -83,5 +84,60 @@ CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noe
     default:
         return Failed;
     }
+}
+
+CreationReads ObserveCreation(CreationStep aStep, const CreationMenus& aMenus, bool aCancelled, bool aWasLoading,
+                              uint64_t aSince, uint64_t aNow)
+{
+    using enum CreationStep;
+    if (aMenus.loading)
+        return {aSince};
+    // Native steps get a full wait after loading. Script settling keeps its own budget.
+    const auto since = aWasLoading && aStep != Settle ? aNow : aSince;
+    const bool inspect = aStep == EnterRoom || aStep == Dress ||
+                         (!aCancelled && (aStep == Finalize || aStep == AddRaceSpells || aStep == Settle));
+    return {since, inspect,
+            aStep == Dress, aStep == AddRaceSpells, !aCancelled && (aStep == Begin || aStep == ReturnToMenu),
+            !aCancelled && aStep == Customize, !aCancelled && aStep == Settle};
+}
+
+PerformedCreation AfterCreationStep(CreationStep aRequested, bool aAccepted)
+{
+    if (!aAccepted)
+        return {CreationStep::Closing};
+    return {aRequested, aRequested == CreationStep::ReturnToMenu || aRequested == CreationStep::EnterRoom};
+}
+
+StarterOutfit CreationOutfit()
+{
+    // COC supplies development gear. Start with a removable tunic and shoes instead.
+    return {true, {0x3C9FE, 0x3CA00}, 1};
+}
+
+bool StarterOutfit::Matches(const Bag& aBag) const
+{
+    auto missing = garments;
+    for (const auto& [item, quantity] : aBag)
+    {
+        if (item.base == kGold)
+            continue;
+        if (quantity != count || !item.worn || item.cannotWear || item.base == ItemId{})
+            return false;
+        const auto it = std::ranges::find(missing, static_cast<uint32_t>(item.base));
+        if (it == missing.end())
+            return false;
+        *it = 0;
+    }
+    return std::ranges::all_of(missing, [](uint32_t aId) { return !aId; });
+}
+
+bool NameEvent::Completes(uintptr_t aExpected) const
+{
+    return menu && nonempty && menu == aExpected;
+}
+
+bool NameEvent::Named(bool aWatching, uintptr_t aExpected)
+{
+    return aWatching && !aExpected;
 }
 } // namespace Coop

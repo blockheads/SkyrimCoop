@@ -30,34 +30,24 @@ void CreationRun::Cancel()
 
 CreationFacts CreationRun::Observe(uint64_t aNow)
 {
-    using enum CreationStep;
     CreationFacts facts{.menus = m_port.Menus(), .cancelled = m_cancelled};
+    const auto reads = ObserveCreation(m_step, facts.menus, facts.cancelled, m_wasLoading, m_since, aNow);
+    m_wasLoading = facts.menus.loading;
+    m_since = reads.since;
     if (facts.menus.loading)
-    {
-        m_wasLoading = true;
         return facts;
-    }
-    // A native request gets a fresh wait on the first safe frame. Settling has its own script window.
-    if (m_wasLoading && m_step != Settle)
-        m_since = aNow;
-    m_wasLoading = false;
     facts.expired = Expired(m_since, aNow);
-    if (m_step == EnterRoom || m_step == Dress)
-        facts.inRoom = m_port.InRoom();
-    if (m_step == Dress && facts.inRoom)
-        facts.dressed = m_port.Dressed();
-    if (m_step == AddRaceSpells)
+    if (reads.spells)
         facts.spellsGiven = m_port.SpellsGiven();
-    if (facts.cancelled)
-        return facts;
-
-    if (m_step == Begin || m_step == ReturnToMenu)
+    if (reads.availability)
         facts.available = m_port.Available();
-    if (m_step == Finalize || m_step == AddRaceSpells || m_step == Settle)
+    if (reads.room)
         facts.inRoom = m_port.InRoom();
-    if (m_step == Customize)
+    if (reads.outfit && facts.inRoom)
+        facts.dressed = m_port.Dressed();
+    if (reads.name)
         facts.named = m_port.Named();
-    if (m_step == Settle && facts.inRoom)
+    if (reads.startup && facts.inRoom)
     {
         auto startup = m_port.Startup();
         if (startup != m_startup)
@@ -115,9 +105,9 @@ CreationRun::State CreationRun::Pump(uint64_t aNow)
 
     m_step = next;
     m_since = aNow;
-    if (!Perform(next))
-        m_step = CreationStep::Closing; // Reobserve the menus before releasing chargen.
-    else if (next == CreationStep::ReturnToMenu || next == CreationStep::EnterRoom)
+    const auto result = AfterCreationStep(next, Perform(next));
+    m_step = result.next;
+    if (result.displaced)
         m_displaced = true;
     return Status();
 }

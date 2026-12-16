@@ -1,21 +1,18 @@
 #include <algorithm>
 #include <mounts/Mounts.h>
 #include <mounts/rules/Dismount.h>
+#include <mounts/rules/LocalRide.h>
 #include <mounts/rules/Passenger.h>
 
 namespace Coop
 {
 void Mounts::Track(const SeatView& aView, ActionId aAction, const std::optional<Saddle>& aAttempt)
 {
-    // Detach can run inside quick seating. Either binding may survive the native interaction.
-    for (const auto& binding : {aView.controller, aView.graph})
-        if (binding && binding->link.action == aAction && binding->link != aView.link)
-        {
-            RideLink orphan{binding->link, aAction, binding};
-            Release(orphan);
-            if (aView.controller == aView.graph)
-                break;
-        }
+    for (const auto& binding : OrphanedBindings(aView, aAction))
+    {
+        RideLink orphan{binding.link, aAction, binding};
+        Release(orphan);
+    }
     if (!aView.link)
         return;
     const auto& link = *aView.link;
@@ -35,12 +32,17 @@ void Mounts::Track(const SeatView& aView, ActionId aAction, const std::optional<
 
     if (aAttempt && aAttempt->link == link)
         record.lastAttempt = aAttempt;
-    if (!record.lastAttempt || aView.pending)
-        return;
-    if (Installed(aView))
+    switch (DecideBinding(record, aView))
+    {
+    case BindingStep::Keep:
+        break;
+    case BindingStep::Settle:
         record.lastAttempt.reset();
-    else if (record.installed == record.lastAttempt)
+        break;
+    case BindingStep::Release:
         Release(record);
+        break;
+    }
 }
 
 void Mounts::Release(RideLink& aRecord)
@@ -105,7 +107,7 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
             Release(record);
         const bool endPair = m_hosting && plan.endHorsePair;
         const bool ready = !Blocked(link.rider) && !Blocked(link.horse);
-        const bool onFoot = record.phase == LinkPhase::OnFoot;
+        const auto before = record.phase;
         if (endPair && ready)
             m_pPort->EndHorsePair(link);
         if (plan.step == LinkStep::LeaveSaddle && ready)
@@ -115,7 +117,7 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
             if (!seen.link || m_pPort->Observe(link.world, link.rider, link.horse).link != link)
             {
                 record.phase = LinkPhase::OnFoot;
-                if (link.rider == m_local && seen.nodes)
+                if (NeedsPassengerLanding(record, seen, m_local))
                     m_landing = PassengerLanding{seen.nodes->rider, m_now};
             }
         }
@@ -124,13 +126,13 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
             record.phase = LinkPhase::Ending;
             m_pPort->StopRiding(link);
         }
-        const bool forget = (plan.step == LinkStep::Forget && (!endPair || ready)) ||
-                            (record.phase == LinkPhase::Ending &&
-                             m_pPort->Observe(link.world, link.rider, link.horse).link != link);
-        // A copy can leave during the exit clip, on a forced stop, or in Skyrim before this frame.
-        if (!onFoot && (record.phase == LinkPhase::OnFoot || forget) && link.rider != m_local)
+        const bool linked = record.phase != LinkPhase::Ending ||
+                            m_pPort->Observe(link.world, link.rider, link.horse).link == link;
+        const auto end = DecideCleanupEnd(plan.step == LinkStep::Forget && (!endPair || ready), record, before,
+                                          linked, m_local);
+        if (end.landCopy)
             m_pPort->LandCopy(link);
-        if (forget)
+        if (end.forget)
         {
             it = m_links.erase(it);
             continue;

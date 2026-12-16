@@ -41,31 +41,26 @@ void HostDeaths::Pause()
         fall.clock.previous.reset();
 }
 
+bool HostDeaths::Wiped(size_t aPlaying) const
+{
+    return PartyFell(m_wiped, m_down.size(), aPlaying);
+}
+
 std::vector<ReturnOrder> HostDeaths::Update(std::span<const PartyLife> aParty, uint64_t aNow, bool aPaused)
 {
     std::vector<ReturnOrder> orders;
     if (!Active())
         return orders;
-    std::vector<Survivor> standing;
-    bool combat = false;
-    bool alive = false;
-    for (const auto& member : aParty)
-        if (member.alive)
-        {
-            alive = true;
-            combat |= member.fighting;
-            if (member.place)
-                standing.push_back({member.player, member.place});
-        }
-    // A loading survivor is still alive. Only replacing the world ends a wipe.
-    m_wiped |= !alive && !aParty.empty();
+    const auto census = CountParty(aParty, m_wiped);
+    const auto& standing = census.standing;
+    m_wiped = census.wiped;
     for (const auto& player : aParty)
     {
         if (player.alive)
             continue;
         auto& fall = m_down.at(player.player);
-        fall.clock = AdvanceRecovery(fall.clock, aNow, combat, aPaused);
-        const auto status = DescribeRecovery(fall.body, fall.clock, combat, m_wiped);
+        fall.clock = AdvanceRecovery(fall.clock, aNow, census.fighting, aPaused);
+        const auto status = DescribeRecovery(fall.body, fall.clock, census.fighting, m_wiped);
         if (fall.shown != status)
         {
             m_out.SendTo(player.player, MessageFrom<NotifyRecovery>(status));

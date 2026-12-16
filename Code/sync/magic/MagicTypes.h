@@ -1,6 +1,8 @@
 #pragma once
 #include <Values/Sorcery.h>
+#include <copy/CopyTypes.h>
 #include <map>
+#include <span>
 #include <variant>
 
 namespace Coop
@@ -45,6 +47,21 @@ enum class ShotStep : uint8_t
     Visual,
     Send
 };
+struct CasterArguments
+{
+    uint16_t function{};
+    bool aliases{}, package{};
+    [[nodiscard]] bool SubstitutePlayer() const;
+    [[nodiscard]] bool ReadsBase() const;
+    [[nodiscard]] bool UseSingleton(bool aPlayerBase) const;
+};
+struct ImmediateCast
+{
+    bool channel{}, current{};
+    [[nodiscard]] bool ReadDelivery() const;
+    [[nodiscard]] bool Finish(bool aLocation) const;
+};
+
 enum class CastingStep : uint8_t
 {
     None,
@@ -54,6 +71,22 @@ enum class CastingStep : uint8_t
 struct CastFacts
 {
     bool concentration{}, ward{}, invisible{}, personal{};
+};
+// Night eye, detect life and the keyword 0xad7c6 change only the caster's own view.
+struct PrivacyFacts
+{
+    bool nightEye{}, detectLife{}, sightKeyword{};
+};
+struct EffectQuery
+{
+    std::optional<uint32_t> spell;
+    uint32_t effect{};
+    std::span<const uint32_t> withKeyword; // Held effects that carry the keyword asked about.
+};
+struct HeldAnswer
+{
+    bool found{};
+    uint32_t spell{}; // A keyword query also names the spell.
 };
 struct TrainingChanges
 {
@@ -80,6 +113,40 @@ enum class SpellResult : uint8_t
     Refused,
     Applied,
     Attacked
+};
+// Read immediately before the native add.
+struct LandingTarget
+{
+    LandingKind kind{};
+    ActorMode mode{};
+    bool present{}, dead{}, protect{}, here{};
+    bool byObject{}, object{};
+    bool caster{}, casterDead{};
+    SpellSide from{};
+    bool together{}, trained{};
+
+    [[nodiscard]] bool MatchesLife() const;
+    [[nodiscard]] bool ReadSource() const;
+    [[nodiscard]] bool RemoteCaster() const;
+    [[nodiscard]] bool ReadTraining() const;
+};
+enum class LandingCheck : uint8_t
+{
+    Ready,
+    Wait,
+    Refuse
+};
+struct HealFacts
+{
+    float applied{}, scale{}, seconds{};
+    bool health{}, here{}, hostile{}, concentration{};
+    bool shared{}; // The same spell form exists on every game.
+    SpellSide caster{};
+};
+struct PracticeFacts
+{
+    bool alive{}, hostile{}, healing{}, byEffect{}, restoration{};
+    float amount{}, share{};
 };
 using MagicEvent = std::variant<HandCast, SpellFlight, SpellLanding, EffectBurst, HealUse>;
 using SpellBook = std::map<SubjectId, AuraState>;

@@ -69,10 +69,9 @@ void Difficulty::Update(Game* apGame, bool aHost)
     std::optional<uint32_t> native;
     if (aHost && (first || changed))
         native = Native::PlayerDifficulty();
-    if (!aHost && changed && m_last.world == apGame->World() && m_last.value)
+    m_last = SyncDifficulty(m_last, apGame->World(), aHost, tools.Difficulty(), native, changed);
+    if (m_last.refuse)
         tools.Refuse(kHostDifficultyOnly);
-
-    m_last = SyncDifficulty(m_last, apGame->World(), aHost, tools.Difficulty(), native);
     if (m_last.publish)
         tools.ChooseDifficulty(*m_last.publish);
     if (m_last.apply)

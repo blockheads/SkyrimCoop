@@ -4,6 +4,8 @@
 #include <core/Lookup.h>
 #include <magic/Magic.h>
 #include <magic/rules/Casting.h>
+#include <magic/rules/Channels.h>
+#include <magic/rules/Effects.h>
 #include <utility>
 
 namespace Coop
@@ -16,9 +18,9 @@ SpellLandingStep MagicCallbacks::Landing(const LandingFacts& aFacts)
 {
     return JudgeLanding(aFacts);
 }
-CastingStep MagicCallbacks::Casting(const CastFacts& aCast)
+CastingStep MagicCallbacks::Casting(const CastFacts& aCast, std::span<const std::optional<PrivacyFacts>> aEffects)
 {
-    return ShowCast(aCast);
+    return ShowSpell(aCast, aEffects);
 }
 ShotStep MagicCallbacks::Shot(SpellSide aSide, bool aChannel, bool aGuest, bool aRemote, bool aScripted)
 {
@@ -28,13 +30,69 @@ bool MagicCallbacks::CanLaunch(const SpellFlight& aShot, bool aChannel, bool aEx
 {
     return CanReplayShot(aShot, aChannel, aExplodes);
 }
-bool MagicCallbacks::SpellTarget(const AuraState& aState, uint32_t aSpell)
-{
-    return IsSpellTarget(aState, aSpell);
-}
 bool MagicCallbacks::Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget)
 {
     return FlashVisual(aHasArt, aNoHit, aPersist, aDuration, aFireAndForget);
+}
+bool MagicCallbacks::Personal(const PrivacyFacts& aEffect)
+{
+    return PersonalEffect(aEffect);
+}
+bool MagicCallbacks::PublishesFlash(bool aStarts, bool aFlash, bool aPersonal, CombatSide aBody)
+{
+    return Coop::PublishesFlash(aStarts, aFlash, aPersonal, aBody);
+}
+bool MagicCallbacks::ReadsSpellBook(SpellSide aBody)
+{
+    return Coop::ReadsSpellBook(aBody);
+}
+HeldAnswer MagicCallbacks::Held(const AuraState* apState, ActorLife aBody, const EffectQuery& aQuery)
+{
+    return FindHeldEffect(apState, aBody, aQuery);
+}
+bool MagicCallbacks::ClearsTraining(const AuraState& aState, SpellSide aBody)
+{
+    return Coop::ClearsTraining(aState, aBody);
+}
+bool MagicCallbacks::SkipsCastCheck(ActorMode aMode)
+{
+    return Coop::SkipsCastCheck(aMode);
+}
+bool MagicCallbacks::MayStartCast(ActorMode aMode)
+{
+    return Coop::MayStartCast(aMode);
+}
+bool MagicCallbacks::ReportsInterrupt(SpellSide aCaster)
+{
+    return Coop::ReportsInterrupt(aCaster);
+}
+bool MagicCallbacks::BlocksSummon(std::optional<bool> aGuest)
+{
+    return Coop::BlocksSummon(aGuest);
+}
+SpellSide MagicCallbacks::Author(SpellSide aCaster, bool aHitSpell, bool aSelf)
+{
+    return LandingAuthor(aCaster, aHitSpell, aSelf);
+}
+bool MagicCallbacks::LandsHere(SpellLandingStep aStep)
+{
+    return Coop::LandsHere(aStep);
+}
+LandingCheck MagicCallbacks::Check(const LandingTarget& aTarget)
+{
+    return CheckLanding(aTarget);
+}
+SpellResult MagicCallbacks::Landed(bool aCaster, bool aSelf, int32_t aHostileEffects)
+{
+    return LandedResult(aCaster, aSelf, aHostileEffects);
+}
+std::optional<float> MagicCallbacks::HealShare(const HealFacts& aFacts)
+{
+    return Coop::HealShare(aFacts);
+}
+std::optional<float> MagicCallbacks::PracticeAward(const PracticeFacts& aFacts)
+{
+    return Coop::PracticeAward(aFacts);
 }
 
 void Magic::Report(const CopyView& aView, uint64_t aNow)
@@ -85,46 +143,31 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
     }
     if (const auto* cast = MessageAs<NotifyHandCast>(aNotice))
     {
-        const auto* row = Find(aView.actors, cast->caster.actor);
-        if (!row || row->record.actor.body != cast->caster || row->record.owner == aView.here)
-            return;
         const SpellHand key{cast->caster.actor, cast->hand};
-        if (const auto* old = Find(m_channels, key); old && old->cast == *cast)
-            return;
-        Stop(key);
-        if (cast->spell && cast->channel)
+        const auto* channel = Find(m_channels, key);
+        const auto route = ReceiveCast(aView, *cast, channel ? &channel->cast : nullptr);
+        if (route != CastRoute::Ignore)
+            Stop(key);
+        if (route == CastRoute::Hold)
             m_channels[key] = {*cast};
-        else if (cast->spell)
+        if (route == CastRoute::Once || route == CastRoute::ReplaceOnce)
             m_pending.push_back({*cast});
     }
     if (const auto* shot = MessageAs<NotifySpellFlight>(aNotice))
         m_pending.push_back({*shot});
     if (const auto* effect = MessageAs<NotifySpellLanding>(aNotice))
         m_pending.push_back({*effect});
-    if (const auto* use = MessageAs<NotifyHealUse>(aNotice); use && use->caster == aView.local)
+    if (const auto* use = MessageAs<NotifyHealUse>(aNotice))
         m_pending.push_back({*use});
     if (const auto* flash = MessageAs<NotifyEffectBurst>(aNotice))
         m_pending.push_back({*flash});
-    if (const auto* state = MessageAs<NotifyAuraState>(aNotice))
+    if (const auto* state = MessageAs<NotifyAuraState>(aNotice); state && ShownElsewhere(aView, state->body))
     {
-        const auto* row = Find(aView.actors, state->body.actor);
-        if (!row || row->record.actor.body != state->body || row->record.owner == aView.here)
-            return;
         auto& shown = m_shown[state->body.actor];
-        auto& old = m_copies[state->body.actor];
-        if (old.body != state->body || !old.training || !state->training)
-            shown.needed = TrainingChanges::All();
-        else
-        {
-            // Several notices can arrive before the next frame or while the actor is unavailable.
-            shown.needed.skills |= old.training->skills != state->training->skills;
-            shown.needed.perks |= old.training->perks != state->training->perks;
-            shown.needed.spells |= old.training->spells != state->training->spells;
-            shown.needed.shouts |= old.training->shouts != state->training->shouts;
-        }
-        old = *state;
-        m_published.reset();
+        shown.needed = MergeTraining(shown.needed, Find(m_copies, state->body.actor), *state);
         shown.check = 0;
+        m_copies[state->body.actor] = *state;
+        m_published.reset();
     }
 }
 

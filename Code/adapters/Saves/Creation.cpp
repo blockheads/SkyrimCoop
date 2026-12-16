@@ -21,8 +21,6 @@ namespace Coop::Native
 {
 namespace
 {
-constexpr uint32_t kTunic = 0x3C9FE;
-constexpr uint32_t kShoes = 0x3CA00;
 constexpr uint32_t kIntroQuest = 0x3372B;
 
 TESObjectCELL* Room()
@@ -159,22 +157,27 @@ bool Creation::Dress()
 {
     if (!InRoom() || RaceMenu())
         return false;
-    auto* tunic = Clothing(kTunic);
-    auto* shoes = Clothing(kShoes);
+    std::array<TESBoundObject*, 2> garments{};
+    for (size_t i = 0; i < garments.size(); ++i)
+    {
+        garments[i] = Clothing(m_outfit.garments[i]);
+        if (!garments[i])
+            return false;
+    }
     auto* manager = EquipManager::Get();
     auto* slot = DefaultObjectManager::Get().rightEquipSlot;
-    if (!tunic || !shoes || !manager || !slot)
+    if (!manager || !slot)
         return false;
 
-    // COC gives the player development gear. RemoveAllItems already unequips it.
     auto* player = PlayerCharacter::Get();
-    player->RemoveAllItems();
+    if (m_outfit.clear)
+        player->RemoveAllItems();
     ENGINE_FUNCTION(equip, 38894);
-    for (auto* item : {tunic, shoes})
+    for (auto* item : garments)
     {
-        player->AddObjectToContainer(item, nullptr, 1, nullptr);
+        player->AddObjectToContainer(item, nullptr, m_outfit.count, nullptr);
         // Force equip would prevent the player from taking it off.
-        equip(manager, player, item, nullptr, 1, slot, false, false, false, false);
+        equip(manager, player, item, nullptr, m_outfit.count, slot, false, false, false, false);
     }
     player->UpdateItemList(nullptr);
     return true;
@@ -184,22 +187,7 @@ bool Creation::Dressed() const
 {
     if (!InRoom())
         return false;
-    bool tunic = false;
-    bool shoes = false;
-    for (const auto& [item, count] : ReadBag())
-    {
-        if (item.base == kGold)
-            continue;
-        if (count != 1 || !item.worn || item.cannotWear)
-            return false;
-        if (item.base == ItemId{kTunic} && !tunic)
-            tunic = true;
-        else if (item.base == ItemId{kShoes} && !shoes)
-            shoes = true;
-        else
-            return false;
-    }
-    return tunic && shoes;
+    return m_outfit.Matches(ReadBag());
 }
 
 bool Creation::RaceMenu()
@@ -241,13 +229,13 @@ bool Creation::WatchName()
 void Creation::ChangedName(uintptr_t aMenu, bool aNonempty)
 {
     // 52415 starts closing the menu. Match its 'this' during that call, without dereferencing it.
-    if (aMenu && aNonempty)
+    if (NameEvent{aMenu, aNonempty}.Completes(m_expectedMenu.load()))
         m_expectedMenu.compare_exchange_strong(aMenu, 0);
 }
 
 bool Creation::Named() const
 {
-    return m_watching && m_expectedMenu.load() == 0;
+    return NameEvent::Named(m_watching, m_expectedMenu.load());
 }
 
 bool Creation::AddRaceSpells()

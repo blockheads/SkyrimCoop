@@ -9,7 +9,6 @@ namespace Coop
 namespace Admission
 {
 inline constexpr PlayerId kHost{1};
-inline constexpr uint64_t kHandshakeMs = 15000;
 [[nodiscard]] ActorLife Body(PlayerId aPlayer);
 [[nodiscard]] JoinFailure DescribeRefusal(const Payloads::Answer& aAnswer);
 } // namespace Admission

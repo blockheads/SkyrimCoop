@@ -22,23 +22,32 @@ const MiddleProcess* ProcessOf(const Actor& aVictim)
 }
 } // namespace
 
+HoldRelease Pairs::HoldOf(const Entry& aEntry, const Actor& aActor, bool aCopy)
+{
+    const auto* middle = ProcessOf(aActor);
+    if (!middle)
+        return HoldRelease::None;
+    return PairCallbacks::Release({aCopy, aEntry.recovery.has_value(), aEntry.recovery && aEntry.recovery->held,
+                                   aActor.IsInKillMove(), middle->inDeferredKill != 0,
+                                   static_cast<uint32_t>(middle->deferredKill)});
+}
+
 void Pairs::ReleaseHold(const Entry& aEntry, Actor& aActor)
 {
     // Only for the authorized KillImpl. 40036 otherwise queues counted kills for the local player.
-    auto* middle = aActor.currentProcess ? aActor.currentProcess->middleProcess : nullptr;
-    if (!middle || !middle->deferredKill)
-        return;
-    if (aEntry.binding.copy && middle->inDeferredKill)
+    switch (HoldOf(aEntry, aActor, aEntry.binding.copy))
     {
-        middle->deferredKill = 1;
+    case HoldRelease::None:
+        break;
+    case HoldRelease::End:
+        // A copy's count can be nested. Its owner already decided, so end them all.
+        aActor.currentProcess->middleProcess->deferredKill = 1;
         aActor.EndDeferredKill();
-    }
-    else if (aEntry.recovery && !aEntry.recovery->held && aActor.IsInKillMove() && !middle->inDeferredKill &&
-             middle->deferredKill == 1)
-    {
-        // Inline 38614 dispatch or confirmed playback can precede the clip's own release.
+        break;
+    case HoldRelease::Drop:
         ENGINE_FUNCTION(release, 38618);
         release(&aActor, false);
+        break;
     }
 }
 
@@ -46,27 +55,44 @@ void Pairs::QueueKill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFla
                       QueueKillCaller aCaller, Engine::SignatureOf<37316>* apReal)
 {
     Job job;
-    const auto victim = Identify(apVictim);
-    if (victim && victim->clipDeath && victim->scene && (!victim->scene->ended || victim->scene->finishing) &&
-        aCaller != QueueKillCaller::Other)
+    if (const auto victim = Identify(apVictim))
     {
-        const auto& pair = victim->scene->pair;
-        const auto& actors = pair.instance.actors;
-        const auto killer = Identify(apKiller);
-        if (killer && killer->input == victim->input && killer->scene &&
-            killer->scene->pair.instance == pair.instance && actors.attacker == killer->binding.key &&
-            actors.victim == victim->binding.key)
+        KillQuery query;
+        if (aCaller != QueueKillCaller::Other)
+            query.origin = aCaller == QueueKillCaller::KillActor ? Origin::ClipKill : Origin::EndKill;
+        query.clipDeath = victim->clipDeath;
+        query.guarded = victim->input->Protected(victim->binding.key.body);
+        query.victim = victim->binding.key;
+        if (const auto& scene = victim->scene)
         {
-            const auto origin = aCaller == QueueKillCaller::KillActor ? Origin::ClipKill : Origin::EndKill;
-            job.queued = {
-                {}, pair.pair, pair.instance, actors.attacker.body, actors.victim.body, origin, victim->binding.player};
+            query.victimPair = scene->pair.instance;
+            query.ended = scene->ended;
+            query.finishing = scene->finishing;
+        }
+        if (const auto killer = Identify(apKiller))
+        {
+            query.killer = killer->binding.key;
+            query.together = killer->input == victim->input;
+            if (killer->scene)
+                query.killerPair = killer->scene->pair.instance;
+        }
+        switch (PairCallbacks::Queue(query))
+        {
+        case KillQueueStep::Refuse:
+            return;
+        case KillQueueStep::Track:
+            if (!victim->scene || !query.origin)
+                return;
+            job.queued = {{}, victim->scene->pair.pair, victim->scene->pair.instance, query.killer.body,
+                          query.victim.body, *query.origin, victim->binding.player};
             job.input = victim->input;
             job.handle = victim->binding.handle;
             job.identity = apVictim;
+            break;
+        case KillQueueStep::Native:
+            break;
         }
     }
-    if (!job.identity && victim && victim->input->Protected(victim->binding.key.body))
-        return;
     // Both duplicate checks are inside Skyrim. Neither the call nor the queued bit proves acceptance.
     const ScopedSet pending(s_pending, job.identity ? &job : nullptr);
     apReal(apVictim, apKiller, aDamage, aFlag, aImmediate);
@@ -267,15 +293,15 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
         !job->input->Permitted(job->queued) || apVictim->IsDead())
         return;
     const ScopedSet player(s_player, apVictim);
+    const bool alive = !apVictim->IsDead();
     apReal(apVictim, killer.Get(), aDamage, aFlag, aImmediate);
 
     const auto after = Read(actors.victim);
-    if (after && after->input == job->input && after->identity == apVictim && apVictim->IsDead() &&
-        apVictim->parentCell)
+    if (after && after->input == job->input && after->identity == apVictim)
     {
         job->delivered = true;
-        job->input->Delivered(
-            {actors.victim.world, job->queued.task, actors.victim.body, true, false, Position(*apVictim), Tick()});
+        job->input->Delivered({actors.victim.world, job->queued.task, actors.victim.body, alive, !apVictim->IsDead(),
+                               Position(*apVictim), Tick()});
     }
 }
 

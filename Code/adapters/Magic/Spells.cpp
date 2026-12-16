@@ -56,10 +56,10 @@ void Spells::Clear(const MagicCallbacks& aInput, bool aReplaced)
     m_input.reset();
     m_jobs.Reset();
 }
-bool Spells::Guest() const
+bool Spells::BlockSummon() const
 {
     const auto view = Read();
-    return view && view->guest;
+    return MagicCallbacks::BlocksSummon(view ? std::optional{view->guest} : std::nullopt);
 }
 SpellSide Spells::Side(const View& aView, const Actor* apActor) const
 {
@@ -80,17 +80,21 @@ SpellSide Spells::Side(const View& aView, const Actor* apActor) const
         return SpellSide::Npc;
     }
 }
+namespace
+{
+PrivacyFacts Privacy(const EffectSetting& aEffect)
+{
+    PrivacyFacts facts{aEffect.eArchetype == EffectArchetypes::kNightEye,
+                       aEffect.eArchetype == EffectArchetypes::kDetectLife};
+    const auto& keywords = aEffect.keywordForm;
+    for (uint32_t i = 0; keywords.keywords && i < keywords.count; ++i)
+        facts.sightKeyword |= keywords.keywords[i] && keywords.keywords[i]->formID == 0xad7c6;
+    return facts;
+}
+} // namespace
 bool Spells::Personal(const EffectSetting* apEffect)
 {
-    if (!apEffect)
-        return false;
-    if (apEffect->eArchetype == EffectArchetypes::kNightEye || apEffect->eArchetype == EffectArchetypes::kDetectLife)
-        return true;
-    const auto& keywords = apEffect->keywordForm;
-    for (uint32_t i = 0; keywords.keywords && i < keywords.count; ++i)
-        if (keywords.keywords[i] && keywords.keywords[i]->formID == 0xad7c6)
-            return true;
-    return false;
+    return apEffect && MagicCallbacks::Personal(Privacy(*apEffect));
 }
 bool Spells::Channel(MagicItem* apSpell)
 {
@@ -103,10 +107,10 @@ bool Spells::Channel(MagicItem* apSpell)
 }
 CastingStep Spells::CastStep(MagicItem& aSpell)
 {
+    std::vector<std::optional<PrivacyFacts>> effects;
     for (const auto* item : aSpell.listOfEffects)
-        if (!item || !item->pEffectSetting || Personal(item->pEffectSetting))
-            return MagicCallbacks::Casting({.personal = true});
-    return MagicCallbacks::Casting({Channel(&aSpell), aSpell.IsWardSpell(), aSpell.IsInvisibilitySpell()});
+        effects.push_back(item && item->pEffectSetting ? std::optional{Privacy(*item->pEffectSetting)} : std::nullopt);
+    return MagicCallbacks::Casting({Channel(&aSpell), aSpell.IsWardSpell(), aSpell.IsInvisibilitySpell()}, effects);
 }
 namespace
 {
@@ -119,7 +123,7 @@ bool Matches(Actor* apActor, const HandCast& aCast)
 void Spells::Free(ActorMagicCaster* apCaster) const
 {
     if (m_active.load(std::memory_order_relaxed) && apCaster->pCasterActor &&
-        m_copies.Mode(apCaster->pCasterActor) == ActorMode::Copy)
+        MagicCallbacks::SkipsCastCheck(m_copies.Mode(apCaster->pCasterActor)))
         apCaster->uiFlags |= ActorMagicCaster::kSkipCheckCast;
 }
 bool Spells::Start(ActorMagicCaster* apCaster, MagicItem* apSpell) const
@@ -127,7 +131,7 @@ bool Spells::Start(ActorMagicCaster* apCaster, MagicItem* apSpell) const
     const auto view = Read();
     if (!view || !m_canAct() || !apCaster->pCasterActor)
         return true;
-    if (m_copies.Mode(apCaster->pCasterActor) != ActorMode::Local)
+    if (!MagicCallbacks::MayStartCast(m_copies.Mode(apCaster->pCasterActor)))
         return false;
     const auto* source = view->actors->Find(apCaster->pCasterActor);
     auto* spell = apSpell ? apSpell : apCaster->pCurrentSpell;
@@ -154,7 +158,7 @@ void Spells::Interrupt(ActorMagicCaster* apCaster) const
     if (!view || !m_canAct())
         return;
     if (const auto* body = view->actors->Find(apCaster->pCasterActor);
-        body && (body->side == CombatSide::Here || body->side == CombatSide::Npc))
+        body && MagicCallbacks::ReportsInterrupt(Side(*view, apCaster->pCasterActor)))
         view->input->Post(HandCast{body->life, 0, static_cast<uint8_t>(apCaster->eCastingSource)});
 }
 SpellResult Spells::Cast(const HandCast& aCast)
@@ -180,9 +184,13 @@ SpellResult Spells::Cast(const HandCast& aCast)
             EngineVirtual(*right).SetDualCasting(aCast.dual);
     EngineVirtual(*caster).SetDualCasting(aCast.dual);
     EngineVirtual(*caster).CastSpellImmediate(spell, false, desired.Get(), 1.f, false, 0.f);
-    if (!aCast.channel && caster->pCurrentSpell == spell)
-        if (const auto* item = ::Cast<SpellItem>(spell); item && item->eDelivery == MagicSystem::TARGET_LOCATION)
+    const ImmediateCast issued{aCast.channel, caster->pCurrentSpell == spell};
+    if (issued.ReadDelivery())
+    {
+        const auto* item = ::Cast<SpellItem>(spell);
+        if (issued.Finish(item && item->eDelivery == MagicSystem::TARGET_LOCATION))
             caster->FinishCast();
+    }
     return SpellResult::Applied;
 }
 bool Spells::Casting(const HandCast& aCast) const

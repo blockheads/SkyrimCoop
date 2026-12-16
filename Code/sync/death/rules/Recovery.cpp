@@ -5,6 +5,28 @@
 
 namespace Coop
 {
+PartyCensus CountParty(std::span<const PartyLife> aParty, bool aWiped)
+{
+    PartyCensus census;
+    bool alive = false;
+    for (const auto& member : aParty)
+        if (member.alive)
+        {
+            alive = true;
+            census.fighting |= member.fighting;
+            if (member.place)
+                census.standing.push_back({member.player, member.place});
+        }
+    // A loading survivor is still alive. Only replacing the world ends a wipe.
+    census.wiped = aWiped || (!alive && !aParty.empty());
+    return census;
+}
+
+bool PartyFell(bool aWiped, size_t aDown, size_t aPlaying)
+{
+    return aWiped || (aDown && aDown == aPlaying);
+}
+
 RecoveryClock AdvanceRecovery(RecoveryClock aClock, uint64_t aNow, bool aFighting, bool aPaused)
 {
     if (aFighting)

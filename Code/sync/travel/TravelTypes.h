@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Travel.h>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -58,6 +59,27 @@ struct TravelSignal
     TravelCell grid;
     bool personal{};
     bool alreadyThere{};
+    bool bringHorse{}; // The follower must move its own mount after the destination resolves.
+
+    [[nodiscard]] bool CarryMount(bool aDead, bool aSameInteraction, bool aRidden) const;
+};
+
+enum class TravelGateStep : uint8_t
+{
+    Wait,
+    Run,
+    Cancel
+};
+
+// The answer held for one queued native move, and later the report of its completion.
+struct TravelPass
+{
+    TravelGateStep step{};
+    uint64_t number{};
+    ActionId trip{};
+    bool following{};
+    bool forced{};
+    float hours{};
 };
 
 struct ReturnTrip
@@ -84,6 +106,27 @@ struct Leash
     };
     Phase phase{};
     uint64_t since{};
+};
+
+// What the host remembers about one player's place and moves.
+struct TravelMember
+{
+    Traveler player;
+    bool joining{};
+    uint64_t last{};
+    std::optional<Location> sample;
+    Leash leash;
+    ActionId moving{}, recall{}, deed{};
+    std::optional<ReturnTrip> returning;
+    uint64_t since{};
+};
+
+// A fast travel waiting for every living player's own game to allow it.
+struct TravelVote
+{
+    Journey trip;
+    uint64_t since{};
+    std::map<PlayerId, ActorLife> waiting;
 };
 
 struct Landing

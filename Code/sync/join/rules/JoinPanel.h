@@ -152,4 +152,15 @@ enum class JoinCommand : uint8_t
     Invite
 };
 [[nodiscard]] JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) noexcept;
+struct PartyPanel
+{
+    JoinPanel panel;
+    bool session{};
+    bool picker{};
+};
+[[nodiscard]] PartyPanel ShowParty(const JoinFacts& aFacts, bool aParty, bool aWaiting, bool aLeaving);
+[[nodiscard]] JoinReason EndedReason(JoinReason aMenu, JoinReason aNetwork, std::string_view aProblem);
+enum class SendInvite : uint8_t { Wait, Direct, Overlay };
+[[nodiscard]] SendInvite NextInvite(std::optional<uint64_t> aFriend, RoomState aState);
+[[nodiscard]] std::string_view InviteResult(SendInvite aAction, bool aSent);
 } // namespace Coop

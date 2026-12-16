@@ -95,13 +95,6 @@ class Pairs final : public KillMovePort
         bool camera{};
         uint32_t target{};
     };
-    struct Swing
-    {
-        uint64_t id{};
-        ActorKey target;
-        bool admitted{};
-        bool hit{};
-    };
     struct Entry
     {
         PairBinding binding;
@@ -110,7 +103,7 @@ class Pairs final : public KillMovePort
         const void* model{};
         const void* manager{};
         const void* graph{};
-        Swing swing;
+        SwingMark swing;
         bool clipDeath{};
         bool seeded{};
         std::optional<Scene> scene;
@@ -136,6 +129,7 @@ class Pairs final : public KillMovePort
     [[nodiscard]] bool Detached(const Entry& aEntry, Actor* apActor, InstanceId aInstance) const;
     [[nodiscard]] std::optional<PairActor> ObserveActor(ActorLife aBody, const std::string& aEvent) const;
     static PairEligibility Facts(const Entry& aEntry, const Actor& aActor);
+    [[nodiscard]] static HoldRelease HoldOf(const Entry& aEntry, const Actor& aActor, bool aCopy);
     static void ReleaseHold(const Entry& aEntry, Actor& aActor);
     [[nodiscard]] bool Ready(const Entry& aEntry, Actor& aActor, const std::string& aEvent) const;
     [[nodiscard]] uint64_t Tick() const;

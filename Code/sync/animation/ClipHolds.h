@@ -1,5 +1,6 @@
 #pragma once
 
+#include <animation/rules/ClipHold.h>
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -10,16 +11,16 @@
 template <class TKey> class ClipHolds
 {
   public:
-    using TimePoint = std::chrono::steady_clock::time_point;
-    // Longer than a trap's clip; a looping trap's next animation holds again.
-    static constexpr std::chrono::seconds kHeld{15};
+    using TimePoint = Coop::ClipTime;
+    static constexpr auto kHeld = Coop::kClipHeld;
 
     void Hold(TKey aKey, TimePoint aNow) noexcept
     {
         std::scoped_lock _{m_lock};
-        std::erase_if(m_until, [aNow](const auto& acEntry) { return acEntry.second <= aNow; });
-        m_until[aKey] = aNow + kHeld;
-        const auto cEnd = (aNow + kHeld).time_since_epoch().count();
+        std::erase_if(m_until, [aNow](const auto& acEntry) { return !Coop::HoldsClip(acEntry.second, aNow); });
+        const auto cUntil = Coop::ClipHeldUntil(aNow);
+        m_until[aKey] = cUntil;
+        const auto cEnd = cUntil.time_since_epoch().count();
         for (auto last = m_last.load(std::memory_order_relaxed); last < cEnd && !m_last.compare_exchange_weak(last, cEnd);)
         {
         }
@@ -41,7 +42,7 @@ template <class TKey> class ClipHolds
         }
         std::scoped_lock _{m_lock};
         const auto it = m_until.find(aKey);
-        return it != m_until.end() && it->second > aNow;
+        return it != m_until.end() && Coop::HoldsClip(it->second, aNow);
     }
     void Clear() noexcept
     {

@@ -22,7 +22,7 @@ class Senses final : public StealthPort
     bool Noise(TESObjectREFR* apActor) const;
     bool Highest(Actor* apActor, int32_t& aLevel, uint32_t& aSeeing) const;
     bool Lowest(Actor* apActor, float& aStealth) const;
-    bool Player(TESObjectREFR* apActor) const;
+    bool Player(TESObjectREFR* apActor, bool aNative = false) const;
     bool Light(void* apProcess, float& aLight) const;
     bool Skill(ActorValueOwner* apOwner, float& aSkill) const;
     bool Combat(Actor* apVictim, Actor* apStriker, bool& aValue) const;

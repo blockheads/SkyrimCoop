@@ -35,7 +35,7 @@ PullResult WorldRefs::Activate(ObjectAddress aObject, ActorLife aPlayer, bool aH
     ENGINE_FUNCTION(activate, 19796);
     result.activated = activate(ref, actor, 0, nullptr, 1, 0);
     // 17420 plays the lever only for the real player.
-    if (!aHere && !result.clip.empty())
+    if (Queries().lever(aHere, result))
         Play(aObject, result.clip);
     return result;
 }

@@ -47,4 +47,19 @@ struct PartyLocations
     std::map<PlayerId, uint32_t> occupied;
     [[nodiscard]] bool Enter(PlayerId aPlayer, uint32_t aLocation);
 };
+
+struct VisitUpdate
+{
+    StoryChoice choice;
+    std::optional<PartyLocations> locations;
+    std::optional<StoryTicket> remember;
+};
+[[nodiscard]] VisitUpdate BeginVisit(bool aHost, const ScriptView* apView, StoryVisit aVisit, uint32_t aLocal,
+                                      const StoryTicket* apTicket, const PartyLocations& aLocations);
+[[nodiscard]] bool QueueGuestStory(bool aHost, bool aReplaying);
+[[nodiscard]] std::optional<ActorLife> DeedAuthor(std::span<const ScriptMember> aParty);
+[[nodiscard]] bool SubmitDeed(ActorLife aLocal, ActorLife aPlayer, const ObservedStory& aEvent);
+[[nodiscard]] bool AcceptDeed(PlayerId aHost, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed);
+[[nodiscard]] DeedStep RaiseStory(const StoryDeed& aDeed, const std::optional<StorySchema>& aSchema);
+
 } // namespace Coop

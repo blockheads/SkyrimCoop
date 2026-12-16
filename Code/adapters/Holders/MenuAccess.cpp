@@ -112,7 +112,7 @@ bool Containers::OpenGift(const HolderTarget& aProvider, const GiftOffer& aOffer
     auto* other = actor.Get();
     auto* player = PlayerCharacter::Get();
     auto* filter = GiftFilter(aOffer.filter);
-    if (!player || !other || !other->currentProcess || other->IsDead() || other->IsDisabled() ||
+    if (!player || !other || !other->currentProcess || !m_provider(other->IsDead(), other->IsDisabled()) ||
         (aOffer.filter && !filter) || !UI::Get() || GiftOpen() || NativeGiftWaiting())
         return false;
     // 51576 dereferences the smart pointer. Both pickers use the host's settled value, not a native callback.
@@ -210,31 +210,35 @@ int32_t PaidGold(const TrainingBill& aBill, uint32_t aCost)
 }
 
 HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase,
-                                 ExtraDataList* apList, int32_t aCount, ITEM_REMOVE_REASON aReason, bool aPlaying)
+                                 ExtraDataList* apList, int32_t aCount, ITEM_REMOVE_REASON aReason, bool aPlaying,
+                                 SelectionStep (*aSelect)(const SelectionFacts&))
 {
     const auto provider = s_giftProvider.load();
     if (!aPlaying && !provider)
         return {};
     const auto* player = PlayerCharacter::Get();
     const auto* ui = UI::Get();
-    if (!player || !apFrom || !apTo || !apBase || (apFrom == player) == (apTo == player) ||
-        aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling)
-        return {};
-    if (!ui || MovingPlayerStack(apFrom->formID, apTo->formID, apBase->formID))
+    if (!player || !apFrom || !apTo || !apBase || !ui)
         return {};
     const bool store = apFrom == player;
     const auto* holder = store ? apTo : apFrom;
-    const bool gift = aReason == ITEM_REMOVE_REASON::kStoreInContainer && holder->formType == FormType::Character &&
-                      ui->GetMenuOpen("GiftMenu");
-    if (gift && NativeGiftWaiting())
+    const bool actor = holder->formType == FormType::Character;
+    const bool gift = ui->GetMenuOpen("GiftMenu");
+    const bool container = ui->GetMenuOpen("ContainerMenu");
+    SelectionFacts facts{aPlaying, store, apTo == player,
+                         MovingPlayerStack(apFrom->formID, apTo->formID, apBase->formID),
+                         aReason == ITEM_REMOVE_REASON::kDropping, static_cast<HolderReason>(aReason),
+                         actor, gift, gift && NativeGiftWaiting(), container, {}, provider,
+                         container ? ContainerMenu::GetTargetRefHandle() : 0};
+    if (aSelect(facts) != SelectionStep::ReadHandle)
         return {};
-    if (!gift && (!aPlaying || !ui->GetMenuOpen("ContainerMenu")))
+    const auto handle = holder->GetHandle().handle.iBits;
+    facts.handle = handle;
+    const auto step = aSelect(facts);
+    if (step == SelectionStep::Native)
         return {};
-    const auto handle = gift ? holder->GetHandle().handle.iBits : ContainerMenu::GetTargetRefHandle();
-    if (!handle || holder->GetHandle().handle.iBits != handle || (gift && handle != provider))
-        return {};
-    if (!aPlaying)
-        return {.intercepted = true}; // A late selection belongs to the closing party window.
+    if (step == SelectionStep::Consume)
+        return {.intercepted = true};
 
     const HolderMenu menu{holder->formID, handle, holder->formType == FormType::Character};
     auto stack = aCount > 0 ? Stack(*apBase, apList) : std::nullopt;
@@ -245,7 +249,7 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSteal) == HolderReason::Steal);
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kStoreInContainer) == HolderReason::Container);
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kStoreInTeammate) == HolderReason::Teammate);
-    const HolderAction action{store, static_cast<HolderReason>(aReason), gift};
+    const HolderAction action{store, static_cast<HolderReason>(aReason), step == SelectionStep::Gift};
     return {true, HolderInput{menu, HolderMove{action, std::move(*stack)}}};
 }
 } // namespace Coop::Native

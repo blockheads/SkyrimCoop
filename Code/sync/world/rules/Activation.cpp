@@ -125,4 +125,146 @@ bool ProposeDamage(float aBefore, float aAfter)
 {
     return std::isfinite(aBefore) && aAfter >= 0.f && aAfter < aBefore;
 }
+
+PressPlan StartPress(const Activation& aPress, bool aHost)
+{
+    const auto step = DecidePress(aPress, aHost);
+    return {step, step == PressStep::Predict && aPress.kind == ObjectKind::Lever,
+            step == PressStep::Order || step == PressStep::Predict};
+}
+
+LocalActivation HandlePress(PressStep aStep, bool aHost, const Activation& aBefore)
+{
+    if (aStep == PressStep::Refuse)
+        return LocalActivation::Refuse;
+    if (aStep == PressStep::Order)
+        return LocalActivation::Consume;
+    return !aHost && (aBefore.locked || aBefore.kind == ObjectKind::Chest) ? LocalActivation::Observe
+                                                                         : LocalActivation::Native;
+}
+
+bool PlayerActivation(bool aDefault, bool aObject, bool aPlayer)
+{
+    return !aDefault && !aObject && aPlayer;
+}
+
+LocalActivation DispatchPress(bool aPhysical, bool aControl)
+{
+    if (!aPhysical)
+        return LocalActivation::Native;
+    return aControl ? LocalActivation::Observe : LocalActivation::Refuse;
+}
+
+LocalResult FinishActivation(bool aHost, const Activation& aBefore, const Activation& aAfter)
+{
+    if (aHost || aBefore.form != aAfter.form || aBefore.base != aAfter.base)
+        return {};
+    LocalResult result;
+    if (aBefore.locked && !aAfter.locked)
+        result.unlock = ObjectUse{{}, {aBefore.form}, ObjectVerb::Unlock, {}, aBefore.base, aAfter.open, aBefore.level};
+    if (aBefore.kind == ObjectKind::Chest && aBefore.open != aAfter.open)
+        result.lid = aAfter.open;
+    return result;
+}
+
+OpenStep ObserveOpen(bool aHost, bool aOpen, bool aApplying, bool aContainer)
+{
+    if (aHost)
+        return OpenStep::Record;
+    return !aOpen && !aApplying && aContainer ? OpenStep::Close : OpenStep::Ignore;
+}
+
+LidChange ChangeLid(bool aHost, uint32_t aPrevious, uint32_t aForm, bool aOpen)
+{
+    if (aHost || (aPrevious == aForm) == aOpen)
+        return {};
+    return {true, aOpen ? aForm : 0};
+}
+
+uint32_t ObserveDirty(bool aHost, uint32_t aForm, uint32_t aFields, uint32_t aLid)
+{
+    if (aHost)
+        return aFields;
+    return aForm == aLid ? aFields & ObjectOpen : 0u;
+}
+
+bool RecordWorldChange(bool aHost, bool aApplying)
+{
+    return aHost || !aApplying;
+}
+
+DamageRoute RouteWorldDamage(bool aApplying, std::optional<bool> aCopy)
+{
+    if (aApplying)
+        return DamageRoute::Native;
+    if (!aCopy)
+        return DamageRoute::Inspect;
+    return *aCopy ? DamageRoute::Suppress : DamageRoute::Report;
+}
+
+bool PlayRemoteLever(bool aHere, const PullResult& aResult)
+{
+    return !aHere && !aResult.clip.empty();
+}
+
+bool ReportClosedLid(const std::optional<ObjectFacts>& aHere)
+{
+    return aHere && aHere->kind == ObjectKind::Chest && !aHere->state.open;
+}
+
+ObjectVerb AfterHarvest(const ObjectFacts& aBefore, const std::optional<ObjectFacts>& aAfter)
+{
+    return aAfter && aAfter->address == aBefore.address && aAfter->state.harvested ? ObjectVerb::Harvested
+                                                                                 : ObjectVerb::Refused;
+}
+
+std::optional<uint32_t> CancelDamage(const ObjectEvent& aEvent)
+{
+    const auto* change = std::get_if<ObjectDirty>(&aEvent);
+    if (change && (change->fields & ObjectHealth))
+        return change->form;
+    return {};
+}
+
+std::optional<ObjectReport> CompleteHarvest(const ObjectUse& aReply, const HarvestGrant& aGrant,
+                                             const std::optional<ObjectFacts>& aHere)
+{
+    if (!aHere || aReply.verb != ObjectVerb::Harvested || !CanPick(*aHere, aGrant, aReply.player))
+        return {};
+    // The actual player already has the produce. Never add another copy to the host's inventory.
+    ObjectReport result{aGrant.id, aHere->base, aGrant.action, ObjectHarvest};
+    result.state.harvested = true;
+    return result;
+}
+
+ObjectDispatch DispatchOrder(const ObjectOrder& aOrder, PlayerId aHost, ActionId aCompleted, bool aPicking)
+{
+    const auto& use = aOrder.use;
+    if (use.verb == ObjectVerb::Harvested || use.verb == ObjectVerb::Refused)
+        return aPicking ? ObjectDispatch::Reply : ObjectDispatch::Ignore;
+    if (aOrder.player != aHost && CanDeferRefresh(use, aCompleted))
+        return ObjectDispatch::Lookup;
+    return ObjectDispatch::Read;
+}
+
+std::optional<UsePlan> PlanImmediateUse(const ObjectUse& aUse, const std::optional<ObjectFacts>& aHere,
+                                      ActionId aUsed, bool aLocal, bool aPicking)
+{
+    if (!aHere)
+        return {};
+    return DecideUse(aUse, *aHere, aUsed, aLocal, aPicking);
+}
+
+PullStep FinishPull(const ObjectFacts& aHere, const PullResult& aPull)
+{
+    // A blocked activation can return false after delivering OnActivate.
+    if (!aPull.activated && !aHere.blocked && aPull.clip.empty())
+        return PullStep::Refresh;
+    return SendClip(aPull.clip) ? PullStep::CaptureAndPlay : PullStep::Capture;
+}
+
+bool ReplaceDamage(const ObjectReport* apCut, const ObjectReport& aProposed)
+{
+    return !apCut || aProposed.state.health < apCut->state.health;
+}
 } // namespace Coop

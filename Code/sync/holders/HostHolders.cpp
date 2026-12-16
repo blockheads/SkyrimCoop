@@ -11,50 +11,30 @@ namespace Coop
 {
 namespace
 {
-struct Progress
+// 16059 consumes one real list at a time. Re-find it after every call.
+TransferProgress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aEdit, HolderRead& aSeen)
 {
-    int32_t moved{};
-    int32_t remaining{};
-    int32_t value{};
-};
-
-// 16059 consumes one real list at a time. Re-find it after every call and yield to a reader
-// without repeating an already applied part. A native refusal ends the press.
-Progress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aEdit, HolderRead& aSeen)
-{
-    int32_t moved = 0;
-    int32_t value = 0;
-    for (int n = 0; n < 32 && aEdit.delta; ++n)
+    TransferProgress progress;
+    unsigned writes = 0;
+    do
     {
         auto after = aPort.Change(aTarget, aEdit);
-        if (!after)
-            break;
-        const auto amount = ObservedMove(aEdit, aSeen, *after);
-        aSeen = std::move(*after);
-        if (!amount)
-            return {moved, 0, value};
-        if (aEdit.giftFilter)
-            value = AddGiftValue(value, aSeen.giftUnit, amount);
-        moved += amount;
-        aEdit.delta += amount;
-        const auto* current = Find(aSeen.items, aEdit.item);
-        aEdit.before = current ? *current : 0;
-        if (aEdit.delta < -aEdit.before || aEdit.delta > INT32_MAX - aEdit.before)
-            return {moved, 0, value};
-    }
-    return {moved, aEdit.delta < 0 ? -aEdit.delta : aEdit.delta, value};
+        progress = NextList(progress, aEdit, aSeen, after, ++writes);
+        if (after)
+            aSeen = std::move(*after);
+        aEdit.before = progress.before;
+        aEdit.delta = progress.delta;
+    } while (progress.again);
+    return progress;
 }
 } // namespace
 
 void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest)
 {
-    if (!m_pPort)
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aRequest.holder.object, Reason::TransferFailed}));
-    auto& last = m_last[aSender];
-    if (aRequest.press <= last)
-        return m_out.SendTo(
-            aSender, MessageFrom<NotifyUnavailable>({aRequest.holder.object, Reason::StaleOffer, aRequest.press}));
-    last = aRequest.press;
+    const auto* last = Find(m_last, aSender);
+    if (const auto refusal = RejectPress(m_pPort != nullptr, last ? *last : 0, aRequest))
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(*refusal));
+    m_last[aSender] = aRequest.press;
     m_pending.push_back({aSender, aRequest});
 }
 
@@ -68,12 +48,13 @@ void HostHolders::Close(PlayerId aPlayer)
 HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReply)
 {
     auto& row = m_watched[aTarget.id];
-    if (row.target.handle != aRead.handle)
+    const auto revision = UpdateHolder(row.target, row.contents, aRead);
+    if (revision.clearViewers)
         row.viewers.clear();
     row.target = aTarget;
     row.target.handle = aRead.handle;
     row.refresh = false;
-    if (row.contents.revision == ActionId{} || row.contents.items != aRead.items)
+    if (revision.publish)
     {
         row.contents = {aTarget.id, m_out.NewAction(), std::move(aRead.items)};
         row.changed = true;
@@ -143,59 +124,60 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return HolderResult{};
     };
-    if (!MatchesGift(request, aOffer))
-        return reject(Reason::StaleOffer);
-    if (aOffer && !request.move)
-    {
-        m_pending.pop_front();
-        return {.selection = GiftProgress{aOffer->ticket, 0, true}};
-    }
-    if (request.barter)
-        return Barter(aPlayer, aBag, apRole, aSources);
-    if (!request.move && request.actor == aPlayer.body)
-    {
+    const auto order = BeginOrder(aPlayer, request, aOffer);
+    if (order.close)
         Close(sender);
-        if (request.holder == HolderId{})
-        {
-            m_pending.pop_front();
-            return {};
-        }
+    switch (order.step)
+    {
+    case HolderOrderStep::Stale:
+        return reject(Reason::StaleOffer);
+    case HolderOrderStep::GiftClose: {
+        const auto ticket = request.gift;
+        m_pending.pop_front();
+        return {.selection = GiftProgress{ticket, 0, true}};
     }
-    if (!CanUseHolder(aPlayer, request))
+    case HolderOrderStep::Barter:
+        return Barter(aPlayer, aBag, apRole, aSources);
+    case HolderOrderStep::Close:
+        m_pending.pop_front();
+        return {};
+    case HolderOrderStep::Reject:
         return reject(Reason::Ineligible);
+    case HolderOrderStep::Open:
+    case HolderOrderStep::Move:
+        break;
+    }
     const auto* watch = Find(m_watched, request.holder);
     const auto* menu = watch ? Find(watch->viewers, sender) : nullptr;
     const auto created = aCreated.Resolve(request.holder);
     auto target = RequestedTarget(request, menu, apRole, aSources, created ? &*created : nullptr);
     if (!target)
         return reject(Reason::Gone);
-    auto seen = !request.move && target->id.life == LifeId{} ? m_pPort->PrepareHolder(*target)
-                                                               : m_pPort->Read(*target);
-    if (!seen)
+    auto seen = StartHolder(request, *target) == ListRead::Prepare ? m_pPort->PrepareHolder(*target)
+                                                                  : m_pPort->Read(*target);
+    const auto read = CheckHolder(request, seen, aBag, BorrowsGift(aOffer, sender, m_host) && m_pPort->GiftOpen());
+    if (read == ListRead::Wait || !seen)
         return {true};
-    if (!seen->handle)
+    if (read == ListRead::Lost)
     {
-        if (request.move)
+        if (order.step == HolderOrderStep::Move)
             Close(sender);
         return reject(Reason::Gone);
     }
     target->handle = seen->handle;
-    if (!request.move)
+    if (read == ListRead::Open)
     {
         auto& row = Remember(*target, std::move(*seen));
         row.viewers[sender] = {request.actor, request.holder, target->handle, request.press};
         m_pending.pop_front();
         return {};
     }
-
-    // The UI owns both lists until Hide. This also covers a gift that needs a bound list.
-    if (aOffer && sender == m_host && m_pPort->GiftOpen())
+    if (read == ListRead::Gift && aOffer)
         return {.waiting = !ServeChestDuringGift(*aOffer)};
-
-    if (request.move->stack.item.HasBinding())
+    if (read == ListRead::Insufficient || !request.move)
+        return reject(Reason::Insufficient);
+    if (read == ListRead::Binding)
     {
-        if (!CanMoveBinding(*request.move, *seen, aBag))
-            return reject(Reason::Insufficient);
         auto result = MoveBinding(sender, *target, *request.move, seen->owner, aOffer);
         if (result.waiting)
             return result;
@@ -214,21 +196,22 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     const auto action = request.move->action;
     const auto owner = seen->owner;
     const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
-    if (progress.remaining && !progress.moved)
+    const auto credit = HolderCreditStep(progress);
+    if (credit == TransferCredit::Wait)
         return {true};
     if (seen->handle)
         Remember(*target, std::move(*seen), sender);
-    if (!progress.moved)
+    if (credit == TransferCredit::Refuse)
         return reject(Reason::TransferFailed);
     // Credit what already crossed now. Only the unpaid remainder stays ahead of later presses.
-    if (progress.remaining)
+    if (credit == TransferCredit::Partial)
     {
         credited = true;
         request.move->stack.count = progress.remaining;
     }
     else
         m_pending.pop_front();
-    HolderResult result{.waiting = progress.remaining != 0,
+    HolderResult result{.waiting = credit == TransferCredit::Partial,
                         .amount = Amount{plan->carried, progress.moved},
                         .source = target,
                         .owner = owner,
@@ -240,21 +223,18 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 
 std::optional<int32_t> HostHolders::Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount)
 {
-    if (!m_pPort || aCount <= 0)
+    if (!CanDeposit(m_pPort != nullptr, aCount) || !m_pPort)
         return 0;
     auto before = m_pPort->PrepareHolder(aTarget);
     if (!before)
         return {};
-    aItem.worn = aItem.wornLeft = false;
-    const auto* current = Find(before->items, aItem);
-    const auto held = current ? *current : 0;
-    if (!before->handle || held < 0 || held > INT32_MAX - aCount)
+    const auto edit = PlanDeposit(*before, std::move(aItem), aCount);
+    if (!edit)
         return 0;
-    const HolderEdit edit{std::move(aItem), held, aCount};
-    auto after = m_pPort->Change(aTarget, edit);
+    auto after = m_pPort->Change(aTarget, *edit);
     if (!after)
         return {};
-    const auto moved = -ObservedMove(edit, *before, *after);
+    const auto moved = -ObservedMove(*edit, *before, *after);
     if (after->handle)
         Remember(aTarget, std::move(*after));
     return moved;
@@ -263,49 +243,33 @@ std::optional<int32_t> HostHolders::Deposit(GameLoop, const HolderTarget& aTarge
 bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                              std::span<const ActorSource> aSources)
 {
-    // Do not change the very purse a refused sale is still restoring.
-    if (!m_returns.empty())
+    const auto start = StartFee(m_returns.size(), m_pPort != nullptr, apRole, aPayment);
+    if (start == FeeStep::Wait)
         return false;
-    const auto finish = [&] {
+    if (start == FeeStep::Finish || !m_pPort)
+    {
         m_fee = {};
         return true;
-    };
-    const auto missing = [&] {
-        if (++m_fee.missing < kProviderAttempts)
-            return false;
-        m_pPort->Exhausted(ProviderWork::TrainingDeposit, aPayment.trainer.actor);
-        return finish();
-    };
-    if (!m_pPort || !apRole || apRole->player || apRole->body != aPayment.trainer)
-        return finish();
+    }
     const auto trainer = HostTarget({aPayment.trainer.actor, aPayment.trainer.life}, apRole, aSources);
-    if (!trainer)
-        return missing();
-    const auto seen = m_pPort->Read(*trainer);
-    if (!seen)
-        return false;
-    if (seen->handle != trainer->handle)
-        return missing();
-    const auto* held = Find(seen->items, aPayment.gold);
-    const auto count = held ? *held : 0;
-    const auto left = aPayment.paid - m_fee.submitted;
-    if (count > INT32_MAX - left)
-        return finish();
-    auto after = m_pPort->Change(*trainer, {aPayment.gold, count, left});
-    if (!after)
-        return false;
-    if (after->handle != trainer->handle)
-        return after->attempted ? finish() : missing();
-    // An immediate script spend is not permission to credit the same gold again.
-    const auto submitted = after->attempted;
-    Remember(*trainer, std::move(*after));
-    for (auto& [player, shop] : m_shops)
-        if (shop.merchant.id == trainer->id)
-            shop.refresh = true;
-    if (submitted <= 0 || submitted >= left)
-        return finish();
-    m_fee.submitted += submitted;
-    return false;
+    const auto seen = trainer ? m_pPort->Read(*trainer) : std::nullopt;
+    auto plan = PlanFee(aPayment, m_fee, trainer, seen);
+    if (plan.step == FeeStep::Pay && trainer && plan.edit)
+    {
+        auto after = m_pPort->Change(*trainer, *plan.edit);
+        plan = FinishFee(aPayment, m_fee, trainer->handle, after);
+        if (plan.refresh && after)
+        {
+            Remember(*trainer, std::move(*after));
+            for (auto& [player, shop] : m_shops)
+                if (shop.merchant.id == trainer->id)
+                    shop.refresh = true;
+        }
+    }
+    if (plan.step == FeeStep::Exhausted)
+        m_pPort->Exhausted(ProviderWork::TrainingDeposit, aPayment.trainer.actor);
+    m_fee = plan.next;
+    return plan.step != FeeStep::Wait;
 }
 
 void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest)
@@ -329,7 +293,7 @@ void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> a
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
     ReturnStock();
-    if (!m_returns.empty())
+    if (NextHolder(m_pending.size(), m_returns.size()) == HolderQueue::ReturnStock)
     {
         // No observer should see a temporary short till. Preserve changes during the reader wait.
         for (auto& [player, shop] : m_shops)
@@ -343,10 +307,12 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
     {
         const auto current = it++;
         auto& row = current->second;
-        const bool publish = row.initialRoll || row.afterRest;
-        if ((publish || !row.viewers.empty()) && (row.refresh || aChanged.contains(row.target.form)))
+        const auto refresh = HolderRefresh(row.initialRoll, row.afterRest, !row.viewers.empty(),
+                                           row.refresh, aChanged.contains(row.target.form));
+        if (refresh != RefreshStep::Publish)
         {
-            auto seen = row.initialRoll ? m_pPort->PrepareHolder(row.target) : m_pPort->Read(row.target);
+            auto seen = refresh == RefreshStep::Prepare ? m_pPort->PrepareHolder(row.target)
+                                                       : m_pPort->Read(row.target);
             row.refresh = !seen;
             if (!seen)
                 continue;
@@ -358,16 +324,17 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
             Remember(row.target, std::move(*seen));
         }
         // Take All may also close the menu in this batch. A change to a body is still visible.
-        const bool showBody = row.changed && row.target.id.life != LifeId{};
-        if (publish)
+        const auto audience = HolderAudience(row.initialRoll, row.afterRest, row.changed, row.target.id);
+        if (audience == ListAudience::All)
             m_out.Publish(MessageFrom<NotifyHolderContents>(row.contents));
-        else if (showBody)
+        else if (audience == ListAudience::Body)
             m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
         for (auto& [player, menu] : row.viewers)
         {
-            if (player != m_host && !showBody && !publish && (row.changed || menu.opening || menu.resend))
+            const auto reply = ReplyToViewer(m_host, player, menu, audience, row.changed);
+            if (reply.contents)
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
-            if (player != m_host && menu.opening)
+            if (reply.opened)
                 m_out.SendTo(player, MessageFrom<NotifyHolderOpened>({menu.opening, row.contents.revision}));
             menu.opening = 0;
             menu.resend = false;
@@ -385,7 +352,7 @@ void HostHolders::InterruptMenus(GameLoop)
     m_shops.clear();
     for (auto& [id, row] : m_watched)
         row.viewers.clear();
-    std::erase_if(m_pending, [](const auto& order) { return std::holds_alternative<HolderRequest>(order.request); });
+    std::erase_if(m_pending, CancelMenuOrder);
 }
 
 void HostHolders::Leave(GameLoop, PlayerId aPlayer)
@@ -402,7 +369,7 @@ void HostHolders::Retire(GameLoop, ActorLife aBody)
     // Reusing a form or handle for a new life cannot revive the old one's inventory.
     std::erase_if(m_returns, [&](const Return& aReturn) { return aReturn.target.id == gone; });
     std::erase_if(m_shops,
-                  [=](const auto& aRow) { return aRow.second.customer == aBody || aRow.second.merchant.id == gone; });
+                  [=](const auto& aRow) { return RetireShop(aRow.second, aBody); });
     for (auto& [id, row] : m_watched)
         std::erase_if(row.viewers, [=](const auto& aRow) { return aRow.second.actor == aBody; });
 }

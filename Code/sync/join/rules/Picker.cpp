@@ -48,6 +48,14 @@ void Offer(std::vector<PickRow>& aRows, PickRow aRow, bool aKeepBoth = false)
 }
 } // namespace
 
+CatalogueEntry ListCharacter(size_t aCount, std::optional<CharacterLabel> aLabel)
+{
+    if (aCount >= Catalogue::kMaxRecords)
+        return {{}, true};
+    const bool full = aLabel && aCount + 1 == Catalogue::kMaxRecords;
+    return {std::move(aLabel), full};
+}
+
 std::optional<CharacterLabel> DescribeCharacter(const Character& aRecord)
 {
     if (!aRecord.sheet || !ValidCharacter(aRecord) || !CanApplyTalents(*aRecord.sheet))

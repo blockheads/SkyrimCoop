@@ -4,6 +4,9 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
 #include <inventory/rules/Pickup.h>
+#include <join/rules/Seats.h>
+#include <party/rules/Actors.h>
+#include <party/rules/Control.h>
 #include <quests/QuestTypes.h>
 #include <utility>
 
@@ -35,9 +38,13 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::NativeSettled() const
 {
-    return inventory.Settled(loop) && scripts.Settled() && kills.Settled() && !scenes.Input()->WaitingFor() &&
-           (!host || (host->pairs.Settled() && host->holders.Settled() &&
-                      host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled()));
+    std::optional<HostWork> work;
+    if (host)
+        work = HostWork{host->pairs.Settled(), host->holders.Settled(), host->objects.Settled(), host->crime.Settled(),
+                        crime.Settled(), host->rewards.Settled()};
+    const NativeWork local{inventory.Settled(loop), scripts.Settled(), kills.Settled(),
+                           scenes.Input()->WaitingFor().has_value()};
+    return NativeReady(local, work);
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
@@ -59,7 +66,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     kills.Shutdown(loop, aReplaced);
     mounts.Shutdown(loop, aReplaced);
     // Stop riders first. A guest can adopt the next session before Skyrim replaces the old world.
-    if (aDisconnecting && !aReplaced)
+    if (LeaveDeathState(aDisconnecting, aReplaced))
         deaths.Leave(loop, copies.View(loop));
     deaths.Shutdown(loop, aReplaced);
     objects.Shutdown(loop, copies.View(loop), aReplaced);
@@ -100,7 +107,7 @@ void Game::Host::Present(PlayerId aPlayer, const Visitor* apVisit)
     const auto save = apVisit ? apVisit->status.key.action : ActionId{};
     const auto& player = inventory.Player(aPlayer);
     deaths.Life(aPlayer, player.body, player.alive);
-    travel.Join(loop, aPlayer, player.body, player.alive, !apVisit || !apVisit->selected.position);
+    travel.Join(loop, aPlayer, player.body, player.alive, FollowAtEntry(apVisit ? &apVisit->selected : nullptr));
     for (const auto member : inventory.JoinOrder())
     {
         const auto& current = inventory.Player(member);
@@ -126,8 +133,12 @@ void Game::Host::Present(PlayerId aPlayer, const Visitor* apVisit)
 bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource) const
 {
     auto& host = m_live.host;
-    if (!host || aId == CharacterId{} || host->visits.Present(aId) || !CanSeed(aTaker, aBag) ||
-        !host->actors.CanJoin(aTaker.body) || host->crime.Returning(aId))
+    if (!host)
+        return false;
+    const auto cursor = StartSeat(aId, host->visits.Presence(aId), CanSeed(aTaker, aBag),
+                                  host->actors.CanJoin(aTaker.body), host->crime.Returning(aId),
+                                  host->visits.records.Read().rewards.size());
+    if (!cursor)
         return false;
     auto& authority = *host;
     m_live.UpdateCrime(authority);
@@ -135,7 +146,7 @@ bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId
         return false;
     auto& roster = authority.visits.records.Edit();
     auto& progress = roster.playing[aPlayer];
-    progress = {aId, roster.rewards.size()};
+    progress = {aId, *cursor};
     if (const auto saved = roster.offline.extract(aId))
     {
         progress.account = saved.mapped().account;
@@ -154,7 +165,7 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
         return;
     auto& host = *m_live->host;
     const auto facts = host.Facts(aTaker.body.actor);
-    if (!aTaker.alive && facts.body == aTaker.body && host.pairs.Confirm(aPlayer, facts))
+    if (ConfirmPair(facts, aTaker.body, aTaker.alive) && host.pairs.Confirm(aPlayer, facts))
         return;
     const auto change = host.actors.SetPlayer(aPlayer, aTaker.body, aTaker.alive);
     if (!change)
@@ -179,17 +190,21 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
 
 void Game::Leave(PlayerId aPlayer)
 {
-    if (!m_live->host || aPlayer == m_live->session.Local())
+    if (!m_live->host)
         return;
-    // A native removal can call back before its result has reached the character's bag.
-    if (m_leaveAfterTransfer)
+    const auto departure = LeaveSeat(aPlayer, m_live->session.Local(), m_leaveAfterTransfer.has_value(),
+                                     m_live->host->visits.Playing(aPlayer));
+    if (departure == SeatDeparture::Ignore)
+        return;
+    if (departure == SeatDeparture::Defer)
     {
-        m_leaveAfterTransfer->insert(aPlayer);
+        if (m_leaveAfterTransfer)
+            m_leaveAfterTransfer->insert(aPlayer);
         return;
     }
     auto& host = *m_live->host;
     auto& visits = host.visits;
-    if (visits.Playing(aPlayer))
+    if (departure == SeatDeparture::Settle)
     {
         // A native fine or sentence applies to the party which received it.
         m_live->UpdateCrime(host);
@@ -343,12 +358,16 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *status);
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
-    if (m_live->dialogue.OnNotice(loop, aNotice))
+    const auto scope = ReceiveNotices(m_live->session.ChatOnly());
+    if (scope.conversation && m_live->dialogue.OnNotice(loop, aNotice))
         m_live->holders.InterruptMenus(loop, m_live->copies.View(loop).local);
-    m_live->followers.OnNotice(loop, aNotice);
-    m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
-    m_live->tools.OnNotice(loop, aNotice);
-    if (m_live->session.ChatOnly())
+    if (scope.companions)
+        m_live->followers.OnNotice(loop, aNotice);
+    if (scope.recovery)
+        m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
+    if (scope.tools)
+        m_live->tools.OnNotice(loop, aNotice);
+    if (!scope.world)
         return;
     m_live->scripts.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->rewards.OnNotice(loop, aNotice);
@@ -407,7 +426,7 @@ void Game::BetweenFrames()
         m_running = false;
         return;
     }
-    if (m_ports.time && !m_live->session.AcceptingInput())
+    if (m_ports.time && PlanFrameActions(m_live->session.AcceptingInput(), m_live->deaths.Returning()).endRest)
         m_ports.time->EndRest();
     const auto bag = m_load.BetweenFrames(m_live->session, m_now);
     if (!Paused())
@@ -425,7 +444,7 @@ void Game::BetweenFrames()
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         TravelBetweenFrames();
         RecoverPlayers();
-        if (!m_live->deaths.Returning())
+        if (PlanFrameActions(m_live->session.AcceptingInput(), m_live->deaths.Returning()).captureActors)
         {
             const auto& looks =
                 m_live->tracking.Capture(loop, m_live->copies.Sources(loop), m_now, m_live->session.AcceptingInput());
@@ -538,5 +557,10 @@ void Game::Live::UpdateStory(const GamePorts& aPorts, uint64_t aNow)
     if (aPorts.followers)
         FollowersBetweenFrames(aNow);
     scenes.Questions(loop, host ? &host->scenes : nullptr, dialogue.Current());
+}
+
+bool Game::Host::Fighting(const Taker& aPlayer) const
+{
+    return PartyCombat(aPlayer.alive, combat.Fighting(aPlayer.body));
 }
 } // namespace Coop

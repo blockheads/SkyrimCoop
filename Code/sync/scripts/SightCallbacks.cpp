@@ -1,5 +1,6 @@
 #include <scripts/SightCallbacks.h>
 #include <scripts/rules/Sight.h>
+#include <scripts/rules/Waits.h>
 
 namespace Coop
 {
@@ -11,8 +12,8 @@ std::optional<bool> SightCallbacks::Read(const ScriptView& aView, SightQuestion 
 
 std::optional<bool> SightCallbacks::Observe(const ScriptView& aView, SightQuestion aQuestion, bool aLocal)
 {
-    if (m_closed || aView.local != aView.host || !aQuestion.Current(aView))
-        return aLocal;
+    if (const auto local = LocalSight(aView, aQuestion, aLocal, m_closed))
+        return local;
     SightAnswer answer;
     for (const auto& member : aView.party)
     {
@@ -24,9 +25,7 @@ std::optional<bool> SightCallbacks::Observe(const ScriptView& aView, SightQuesti
             continue;
         }
         auto& camera = m_cameras[{member.body, aQuestion.target}];
-        if (camera.player != member.player || camera.check.viewer != member.body)
-            camera = Camera{member.player, {{}, member.body, aQuestion.target}};
-        camera.used.reset(); // The next active frame dates this read.
+        camera = ReadCamera(camera, member, aQuestion.target);
         answer.Include(camera.answer);
     }
     return answer.Result();
@@ -49,7 +48,7 @@ void SightCallbacks::End(uintptr_t aStack)
     if (!Waiting())
         return;
     std::lock_guard lock(m_lock);
-    std::erase_if(m_stacks, [&](const Pending& wait) { return wait.stack.instance == aStack; });
+    std::erase_if(m_stacks, [&](const SightPending& wait) { return EndedStack{aStack}.Forget(wait.stack); });
     m_waiting = !m_stacks.empty();
 }
 
@@ -65,51 +64,36 @@ void SightCallbacks::Report(PlayerId aSender, const ActorFacts& aPlayer, const S
     if (it == m_cameras.end())
         return;
     auto& camera = it->second;
-    if (camera.player != aSender || !AcceptSight(aSender, aPlayer, camera.check, aReply))
-        return;
-    // Reports on one reliable ticket are ordered. A game without the target cannot see it.
-    camera.answer = aReply.ready && aReply.sees;
+    if (const auto answer = CameraAnswer(camera, aSender, aPlayer, aReply))
+        camera.answer = answer;
 }
 
 SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
 {
     SightWork work;
     std::lock_guard lock(m_lock);
-    std::erase_if(m_cameras, [&](const auto& row) {
-        const auto& camera = row.second;
-        const auto& check = camera.check;
-        const auto* member = aView.Member(camera.player);
-        const SightQuestion question{check.target, check.viewer};
-        return !member || !question.Asks(*member) || !question.Current(aView) ||
-               (check.ticket != ActionId{} && SightIdle(aNow, camera.sent));
-    });
-    // The VM can post after a long pause. Start each deadline on the first frame
-    // that can ask the camera. A changed viewer must not extend it.
+    std::erase_if(m_cameras, [&](const auto& row) { return !RetainCamera(row.second, aView, aNow); });
+    auto pending = m_stacks.begin();
     for (auto& wait : m_stacks)
-        if (!wait.since)
-            wait.since = aNow;
-    std::erase_if(m_stacks, [&](const Pending& wait) {
-        // The call already sampled its local viewer. A timeout leaves the shared answer alone.
-        const auto answer =
-            SightTimedOut(aNow, *wait.since) ? std::optional{false} : Observe(aView, wait.question, false);
-        if (!answer)
-            return false;
-        work.results.push_back({wait.stack, *answer});
-        return true;
-    });
+    {
+        const auto deadline = AwaitSight(wait.since, aNow);
+        wait.since = deadline.since;
+        const auto answer = deadline.answer ? deadline.answer : Observe(aView, wait.question, false);
+        if (answer)
+            work.results.push_back({wait.stack, *answer});
+        else
+            *pending++ = wait;
+    }
+    m_stacks.erase(pending, m_stacks.end());
     m_waiting = !m_stacks.empty();
     for (auto& [_, camera] : m_cameras)
     {
-        if (!camera.used)
-            camera.used = aNow;
-        // Renew the same watch. A slow camera can still be answering the previous
-        // request on the ordered channel when the next one goes out.
-        if (camera.check.ticket == ActionId{})
-            camera.check.ticket = ActionId{++m_next};
-        else if (!RenewSight(aNow, camera.sent, *camera.used))
-            continue;
-        camera.sent = aNow;
-        work.requests.push_back({camera.player, camera.check});
+        const auto plan = PollCamera(camera, aNow, ActionId{m_next + 1});
+        camera = plan.camera;
+        if (plan.issue)
+            ++m_next;
+        if (plan.send)
+            work.requests.push_back({camera.player, camera.check});
     }
     return work;
 }
@@ -120,8 +104,9 @@ std::vector<SightResult> SightCallbacks::Close(bool aReplaced)
     std::lock_guard lock(m_lock);
     if (m_closed)
         return {};
-    m_closed = aReplaced ? ScriptPost::Replaced : ScriptPost::Refused;
-    if (!aReplaced)
+    const auto plan = CloseScriptWorld(aReplaced);
+    m_closed = plan.closed;
+    if (plan.resume)
     {
         results.reserve(m_stacks.size());
         for (const auto& wait : m_stacks)

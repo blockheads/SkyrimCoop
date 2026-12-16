@@ -31,6 +31,29 @@ struct Detection
     float stealth{100.f};
 };
 
+// What the HUD's eye and the sneak bonus read for this game's player.
+struct MeterReading
+{
+    int32_t level{EyeReading::kUnseen};
+    uint32_t seeing{};
+    float stealth{100.f};
+};
+
+struct WitnessFacts
+{
+    bool target{};
+    bool dead{};
+    bool loading{};
+    bool processed{};
+    bool skipsMeter{};
+};
+
+struct SneakScale
+{
+    float offset{};
+    float multiplier{};
+};
+
 enum class StrikeCheck : uint8_t
 {
     Vanilla,

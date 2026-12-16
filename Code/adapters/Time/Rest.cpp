@@ -34,20 +34,13 @@ GFxValue Slider(const SleepWaitMenu& aMenu, uint32_t aHours)
 
 bool Time::Request()
 {
-    Wait expected = Wait::Idle;
-    return m_wait.compare_exchange_strong(expected, Wait::Requested);
+    auto expected = m_wait.load();
+    return RestMenu::Read(expected).request && m_wait.compare_exchange_strong(expected, Wait::Requested);
 }
 
-bool Time::Resting() const
+RestMenu Time::WaitState() const
 {
-    const auto state = m_wait.load();
-    return state != Wait::Idle && state != Wait::Closing;
-}
-
-bool Time::SuppressUpdate() const
-{
-    const auto state = m_wait.load();
-    return state != Wait::Idle && state != Wait::Driving;
+    return RestMenu::Read(m_wait);
 }
 
 void Time::OpenRest(bool aSleep)
@@ -78,6 +71,7 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
     if (!player)
         return false;
     auto* menu = Menu();
+    bool active{};
     if (menu && RestReady())
     {
         menu->sleeping = aChoice.sleep;
@@ -95,18 +89,20 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
         args.numArgs = 1;
         m_calls.start(args);
         // OK declines if kHide is already queued. Zero is a completion only after a real start.
-        if (menu->active)
-        {
-            m_wait = aDrive ? Wait::Driving : Wait::Following;
-            return true;
-        }
+        active = menu->active;
+    }
+    const auto plan = RestStart::Decide(aDrive, active);
+    if (!plan.manual)
+    {
+        m_wait = plan.mode;
+        return true;
     }
     // No movie, or OK saw a queued hide. Start the same native rest without a movie.
     m_withoutMenu = true;
     Menus(true);
     ENGINE_FUNCTION(startSleep, 40414);
     ENGINE_FUNCTION(startWait, 40415);
-    m_wait = aDrive ? Wait::Manual : Wait::Following;
+    m_wait = plan.mode;
     if (aChoice.sleep)
         startSleep(player, static_cast<int32_t>(aChoice.hours));
     else
@@ -116,17 +112,17 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
 
 std::optional<RestCounter> Time::Remaining()
 {
-    const auto wait = m_wait.load();
-    if (wait == Wait::Driving || wait == Wait::Manual)
+    const auto wait = WaitState();
+    if (wait.count)
         if (const auto* player = PlayerCharacter::Get())
-            return RestCounter{player->sleepSeconds, wait == Wait::Manual};
+            return RestCounter{player->sleepSeconds, wait.manual};
     return {};
 }
 
 uint32_t Time::StepRest()
 {
     auto* player = PlayerCharacter::Get();
-    if (!player || m_wait != Wait::Manual)
+    if (!player || !WaitState().manual)
         return UINT32_MAX;
     ENGINE_FUNCTION(step, 40485);
     step(player);
@@ -136,12 +132,14 @@ uint32_t Time::StepRest()
 void Time::Follow(uint32_t aRemaining)
 {
     auto* player = PlayerCharacter::Get();
-    if (!player || player->sleepSeconds <= aRemaining)
+    if (!player)
         return;
-    const auto elapsed = player->sleepSeconds - aRemaining;
     const auto* time = TimeData::Get();
     const auto scale = time && time->TimeScale ? time->TimeScale->f : 0.f;
-    const auto delta = scale > 0 ? static_cast<float>(elapsed) / scale : 0.f;
+    const auto plan = RestProgress::Decide(player->sleepSeconds, aRemaining, scale);
+    if (!plan)
+        return;
+    const auto delta = plan->delta;
     ENGINE_FUNCTION(readClock, 41337);
     ENGINE_FUNCTION(setClock, 41338);
     ENGINE_FUNCTION(update, 38785);
@@ -151,12 +149,12 @@ void Time::Follow(uint32_t aRemaining)
         setClock(lists, readClock(lists) + delta);
     update(player, delta);
     player->sleepSeconds = aRemaining;
-    if (!aRemaining)
+    if (plan->stop)
         stop(player, true);
     if (auto* menu = Menu(); menu && menu->uiMovie)
     {
-        if (aRemaining)
-            Slider(*menu, (aRemaining + 3599) / 3600);
+        if (!plan->stop)
+            Slider(*menu, plan->hours);
         else
             menu->active = false;
     }
@@ -164,23 +162,21 @@ void Time::Follow(uint32_t aRemaining)
 
 void Time::EndRest()
 {
-    if (!Resting())
+    if (!WaitState().resting)
         return;
     const auto previous = m_wait.exchange(Wait::Closing);
     auto* menu = Menu();
-    if (previous == Wait::Driving || previous == Wait::Manual || previous == Wait::Following)
+    auto* player = PlayerCharacter::Get();
+    const auto plan = RestEnd::Decide(previous, player ? player->sleepSeconds : 0, menu != nullptr, m_withoutMenu);
+    if (plan.interrupt)
     {
-        auto* player = PlayerCharacter::Get();
-        if (player && player->sleepSeconds)
-        {
-            // Same latch as native kHide. Clear active so the queued hide cannot stop it again.
-            ENGINE_FUNCTION(interrupt, 40416);
-            interrupt(player);
-            if (menu)
-                menu->active = false;
-        }
+        // Same latch as native kHide. Clear active so the queued hide cannot stop it again.
+        ENGINE_FUNCTION(interrupt, 40416);
+        interrupt(player);
+        if (menu)
+            menu->active = false;
     }
-    if (auto* queue = UIMessageQueue::Get(); queue && (menu || previous == Wait::Opening || m_withoutMenu))
+    if (auto* queue = UIMessageQueue::Get(); queue && plan.hide)
         queue->AddMessage(kRest, UIMessage::kHide, nullptr);
     m_withoutMenu = false;
     Menus(m_enabled);

@@ -134,7 +134,8 @@ void Pairs::RestrictPlayer(const NativeInstance& aInstance)
     if (!Current(*row, actor) || Membership(*row, *actor) != aInstance || !actor->IsInKillMove())
         return;
     auto* camera = PlayerCamera::Get();
-    if (camera && camera->cameraTarget == row->recovery->target && camera->IsFirstPerson())
+    if (camera && PairCallbacks::LeavesFirstPerson({camera->cameraTarget == row->recovery->target,
+                                                    camera->IsFirstPerson()}))
         camera->ForceThirdPerson();
 }
 
@@ -180,37 +181,67 @@ void Pairs::Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestor
     const auto detached = [&] { return Detached(*row, actor, aInstance); };
     if (!detached())
         return;
-    if (row->recovery && row->scene && actor->InPairClip() && detached())
+    // Each undo can replace the scene. Recheck the binding and sample only this step's native state.
+    PlayerCamera* camera{};
+    const auto undoes = [&](RestoreStep aStep) {
+        RestoreFacts facts;
+        facts.prepared = row->recovery.has_value();
+        facts.seeded = row->seeded;
+        facts.scene = row->scene.has_value();
+        facts.killedBefore = aBefore.killFlag;
+        facts.firstPersonBefore = row->recovery && row->recovery->camera;
+        facts.failed = aRestorePosition;
+        if (!facts.Inspect(aStep))
+            return false;
+        if (aStep == RestoreStep::Clip)
+            facts.inClip = actor->InPairClip();
+        if (!detached())
+            return false;
+        if (aStep == RestoreStep::KillMove)
+            facts.killMove = actor->IsInKillMove();
+        if (aStep == RestoreStep::Killer && row->recovery)
+        {
+            facts.killerAssigned = actor->killerHandle == row->recovery->assigned;
+            facts.dead = actor->IsDead();
+        }
+        if (aStep == RestoreStep::Camera && row->recovery)
+        {
+            facts.player = actor == PlayerCharacter::Get();
+            facts.dead = actor->IsDead();
+            camera = PlayerCamera::Get();
+            if (camera && camera->state)
+                facts.camera = {camera->cameraTarget == row->recovery->target,
+                                camera->state->id == TESCameraState::kFirstPerson,
+                                camera->state->id == TESCameraState::kThirdPerson};
+        }
+        if (aStep == RestoreStep::Position)
+        {
+            facts.dead = actor->IsDead();
+            facts.sameCell = SubjectId{actor->parentCell->formID} == aBefore.place.cell;
+        }
+        return PairCallbacks::Undoes(aStep, facts);
+    };
+    if (undoes(RestoreStep::Clip))
         actor->StopPairClip();
-    if (row->seeded && detached())
+    if (undoes(RestoreStep::Random))
         actor->SetGraphRandom(aBefore.random);
-    if (row->recovery && detached())
+    if (undoes(RestoreStep::KillMove))
     {
-        const auto& saved = *row->recovery;
         // 38614 also queues a kill. Undo only the changes made by 38613.
-        if (!aBefore.killFlag && actor->IsInKillMove())
+        const bool drop = HoldOf(*row, *actor, false) == HoldRelease::Drop;
+        actor->flags2 &= ~SkyrimRuntime::InKillMove;
+        if (drop)
         {
-            actor->flags2 &= ~SkyrimRuntime::InKillMove;
-            const auto* middle = actor->currentProcess ? actor->currentProcess->middleProcess : nullptr;
-            if (!saved.held && middle && middle->deferredKill == 1 && !middle->inDeferredKill)
-            {
-                ENGINE_FUNCTION(release, 38618);
-                release(actor, false);
-            }
+            ENGINE_FUNCTION(release, 38618);
+            release(actor, false);
         }
-        if (detached() && actor->killerHandle == saved.assigned && !actor->IsDead())
-            actor->killerHandle = saved.killer;
-        if (saved.camera && row->scene && detached() && actor == PlayerCharacter::Get() && !actor->IsDead())
-        {
-            auto* camera = PlayerCamera::Get();
-            if (camera && camera->cameraTarget == saved.target && camera->state &&
-                camera->state->id == TESCameraState::kThirdPerson)
-                camera->ForceFirstPerson();
-        }
-        if (aRestorePosition && detached() && !actor->IsDead() &&
-            SubjectId{actor->parentCell->formID} == aBefore.place.cell)
-            Place(*actor, aBefore.place);
     }
+    if (undoes(RestoreStep::Killer) && row->recovery)
+        actor->killerHandle = row->recovery->killer;
+    if (undoes(RestoreStep::Camera) && camera)
+        camera->ForceFirstPerson();
+    if (undoes(RestoreStep::Position))
+        Place(*actor, aBefore.place);
     if (!detached())
         return;
     std::lock_guard guard(m_lock);

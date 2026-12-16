@@ -1,6 +1,7 @@
 #pragma once
 #include <adapters/Saves/Creation.h>
 #include <join/CreationRun.h>
+#include <join/rules/Creation.h>
 
 namespace Coop::Runtime
 {
@@ -23,7 +24,7 @@ class NewCharacter final
     void Uninstall();
 
   private:
-    Native::Creation m_creation;
+    Native::Creation m_creation{CreationOutfit()};
     CreationRun m_run{m_creation};
 };
 } // namespace Coop::Runtime

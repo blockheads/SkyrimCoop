@@ -4,6 +4,12 @@
 
 namespace Coop
 {
+struct CatalogueEntry
+{
+    std::optional<CharacterLabel> label;
+    bool full{};
+};
+[[nodiscard]] CatalogueEntry ListCharacter(size_t aCount, std::optional<CharacterLabel> aLabel);
 [[nodiscard]] std::optional<CharacterLabel> DescribeCharacter(const Character& aRecord);
 [[nodiscard]] std::vector<PickRow> Choices(const Catalogue& aOffer, std::span<const Character> aLocal,
                                            const Character* apCurrent, const Character* apCreated);

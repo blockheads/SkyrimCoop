@@ -20,7 +20,11 @@ class ActorCopies;
 class Containers final : public HolderPort
 {
   public:
-    explicit Containers(ActorCopies& aActors) : m_actors(aActors)
+    using Classify = HolderStack (*)(const StackKey&);
+    using AllowWrite = bool (*)(const HolderTarget&, const StackKey&, int32_t, bool);
+    using Provider = bool (*)(bool, bool);
+    Containers(ActorCopies& aActors, Classify aClassify, AllowWrite aAllowWrite, Provider aProvider)
+        : m_actors(aActors), m_classify(aClassify), m_allowWrite(aAllowWrite), m_provider(aProvider)
     {
     }
     void EarnSpeech(float aExperience) override;
@@ -38,7 +42,13 @@ class Containers final : public HolderPort
 
   private:
     std::optional<HolderRead> Access(const HolderTarget& aTarget, const HolderEdit* apEdit, bool aPrepare = false);
+    HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle);
+    std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget,
+                                    const HolderEdit* apEdit, bool aPrepare);
     ActorCopies& m_actors;
+    Classify m_classify;
+    AllowWrite m_allowWrite;
+    Provider m_provider;
 };
 
 // Match the approved native call before it can propose the same transfer back to the host.
@@ -61,5 +71,6 @@ struct HolderSelection
 };
 [[nodiscard]] HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo,
                                                const TESBoundObject* apBase, ExtraDataList* apList, int32_t aCount,
-                                               ITEM_REMOVE_REASON aReason, bool aPlaying);
+                                               ITEM_REMOVE_REASON aReason, bool aPlaying,
+                                               SelectionStep (*aSelect)(const SelectionFacts&));
 } // namespace Coop::Native

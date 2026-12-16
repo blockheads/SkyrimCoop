@@ -39,7 +39,8 @@ bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex,
     PhaseCheck start{&apPhase->start};
     const ScopedSet scope(s_start, &start);
     // 24126 advances past an unstarted phase on false. True keeps it selected for the next update.
-    return apReal(apPhase, apScene, aIndex) || start.waiting;
+    const bool passed = apReal(apPhase, apScene, aIndex);
+    return SightCondition::Phase(passed, start.waiting);
 }
 
 bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal)
@@ -50,11 +51,10 @@ bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, E
     Walk walk{&aParams};
     const ScopedSet scope(s_walk, &walk);
     const bool passed = apReal(apList, aParams);
-    if (!walk.waiting)
-        return passed;
-    if (s_start && s_start->list == apList)
+    const auto plan = SightCondition::List(passed, walk.waiting, s_start && s_start->list == apList);
+    if (plan.hold)
         s_start->waiting = true;
-    return false;
+    return plan.passed;
 }
 
 bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,

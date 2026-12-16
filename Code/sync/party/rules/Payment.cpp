@@ -3,6 +3,12 @@
 
 namespace Coop
 {
+bool StackKey::RequiresActorState() const
+{
+    // The same list cannot become ordinary change while it is bound, equipped or locked against wear.
+    return HasBinding() || worn || wornLeft || cannotWear;
+}
+
 int32_t AddGiftValue(int32_t aTotal, int32_t aUnit, int32_t aMoved)
 {
     const auto count = aMoved < 0 ? -static_cast<int64_t>(aMoved) : aMoved;

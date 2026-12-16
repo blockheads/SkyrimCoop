@@ -1,5 +1,6 @@
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
+#include <travel/rules/Moves.h>
 #include <utility>
 
 namespace Coop
@@ -48,13 +49,17 @@ void TravelGate::Mirrored(const QueuedMove& aMove)
 void TravelGate::Moved(Pass aPass)
 {
     const std::lock_guard lock(m_mutex);
-    if (!aPass.number)
+    switch (DecideMoved(aPass, m_held ? &m_pass : nullptr))
     {
+    case MovedStep::Ignore:
+        return;
+    case MovedStep::Forced:
         aPass.number = ++m_number;
         aPass.forced = true;
+        break;
+    case MovedStep::Arrived:
+        break;
     }
-    else if (!m_held || aPass.number != m_pass.number || m_pass.step != Step::Run)
-        return;
     m_held.reset();
     m_events.queued.reset();
     m_events.arrived = aPass;

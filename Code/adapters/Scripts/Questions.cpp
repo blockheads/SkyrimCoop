@@ -35,24 +35,27 @@ struct Asker
 Asker Asking(const ScriptView& aView, BSScript::StackFrame* apFrame, NativeTask aTask)
 {
     Asker asker;
-    for (auto* frame = apFrame; frame && !asker.place; frame = frame->pPrevious)
+    const PlaceSearch search{aTask};
+    auto wanted = search.Argument(false);
+    for (auto* frame = apFrame; frame && wanted != PlaceRecord::Done; frame = frame->pPrevious)
     {
         auto* self = Form(&frame->self);
-        if (!asker.source && self && !SpatialQuestion::Player(aView, self->formID))
+        if (self && PlaceSearch::Source(aView, asker.source != nullptr, self->formID))
             asker.source = Cast<TESObjectREFR>(self);
         const auto count = frame->pFunction ? frame->pFunction->GetParamCount() : 0u;
         const auto page = count ? frame->GetPageForFrame() : 0u;
-        for (uint32_t i = 0; i < count && !asker.place; ++i)
+        for (uint32_t i = 0; i < count && wanted != PlaceRecord::Done; ++i)
         {
             auto* arg = Form(frame->GetStackFrameVariable(i, page));
             if (!arg)
                 continue;
-            if (aTask == NativeTask::WorldSpace)
+            if (wanted == PlaceRecord::WorldSpace)
                 asker.place = Cast<TESWorldSpace>(arg);
-            else if (aTask == NativeTask::ParentCell)
+            else if (wanted == PlaceRecord::Cell)
                 asker.place = Cast<TESObjectCELL>(arg);
             else
                 asker.place = Cast<BGSLocation>(arg);
+            wanted = search.Argument(asker.place != nullptr);
         }
     }
     return asker;
@@ -143,13 +146,16 @@ std::optional<BSScript::CallResult> Dispatch::Question(ScriptCallbacks& aCalls, 
 
     // Register the latent wait before the frame thread can see it.
     const auto waiting = Papyrus::IdentifyStack(aStack, apVm);
-    if (!Papyrus::BeginWait(waiting))
+    const bool started = Papyrus::BeginWait(waiting);
+    const auto post = started ? std::optional{aCalls.sight.Wait(waiting, sight)} : std::nullopt;
+    const auto plan = SightPost::Finish(started, post);
+    if (!plan.pending && plan.answer)
     {
-        result.Set(false);
+        result.Set(*plan.answer);
         return done;
     }
-    if (aCalls.sight.Wait(waiting, sight) == ScriptPost::Refused)
-        Resume(waiting, false);
+    if (plan.answer)
+        Resume(waiting, *plan.answer);
     return BSScript::CallResult::kInProgress;
 }
 } // namespace Coop::Native

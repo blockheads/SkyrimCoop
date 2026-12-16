@@ -3,7 +3,9 @@
 #include <atomic>
 #include <copy/CopyPort.h>
 #include <copy/rules/Population.h>
+#include <copy/rules/Reports.h>
 #include <copy/rules/Representation.h>
+#include <copy/rules/Showing.h>
 #include <core/GameLoop.h>
 #include <functional>
 #include <map>
@@ -118,13 +120,7 @@ class Copies
     uint64_t m_oldest{};
     uint64_t m_timeouts{};
     uint64_t m_drawCorrections{};
-    struct Pose
-    {
-        GraphStreamId stream;
-        uint64_t tick{};
-        bool installed{};
-    };
-    std::map<SubjectId, Pose> m_poses;
+    std::map<SubjectId, PoseCutoff> m_poses;
     // A step names the write awaiting readback. An empty entry requests fresh work.
     std::map<SubjectId, std::optional<BuildStep>> m_pending;
     struct Retirement
@@ -135,18 +131,7 @@ class Copies
     };
     std::vector<Retirement> m_retiring;
     std::vector<Result> m_results;
-    struct CopyValues
-    {
-        std::optional<ActorKey> installed;
-        Attributes all;
-        AttributeMask pending;
-    };
     std::map<SubjectId, CopyValues> m_values;
-    struct ValueRead
-    {
-        AttributeMask mask;
-        bool skipDefaults{};
-    };
     std::map<SubjectId, ValueRead> m_reads;
     struct AppliedSeat
     {
@@ -163,13 +148,7 @@ class Copies
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;
     std::vector<ActorSource> m_teammates;
-    enum class Population : uint8_t
-    {
-        Waiting,
-        Adopting,
-        Active
-    };
-    Population m_population{};
+    PopulationStage m_population{};
     uint64_t m_nextRead{};
     bool m_dirty{};
 };

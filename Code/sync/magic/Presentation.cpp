@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <magic/Magic.h>
 #include <magic/rules/Casting.h>
+#include <magic/rules/Channels.h>
 
 namespace Coop
 {
@@ -24,36 +25,17 @@ void Magic::Observe(const CopyView& aView, uint64_t aNow, std::span<const MagicE
     for (const auto body : m_input->changed.Drain())
         if (Current(aView, body))
             dirty.insert(body.actor);
-    // Changes normally wake their holder. Also cover saves, command changes,
-    // and effects already running when the port first attached.
-    if (aNow >= m_scan)
-    {
-        auto it = aView.actors.upper_bound(m_cursor);
-        for (unsigned count = 0; it != aView.actors.end() && count < 12; ++it)
-        {
-            m_cursor = it->first;
-            if (it->second.record.owner == aView.here)
-            {
-                dirty.insert(it->first);
-                ++count;
-            }
-        }
-        if (it == aView.actors.end())
-        {
-            m_cursor = {};
-            m_scan = aNow + 300;
-        }
-    }
+    const auto scan = ScanAuras(aView, m_cursor, m_scan, aNow);
+    dirty.insert(scan.bodies.begin(), scan.bodies.end());
+    m_cursor = scan.cursor;
+    m_scan = scan.next;
     for (const auto id : dirty)
     {
         const auto& record = aView.actors.at(id).record;
         if (record.owner != aView.here)
             continue;
         auto observed = m_port->Observe(record.actor.body);
-        if (!observed)
-            continue;
-        const auto* previous = Find(m_seen, id);
-        if (previous ? *previous == *observed : EmptyEffects(*observed))
+        if (!observed || !ReportsAura(Find(m_seen, id), *observed))
             continue;
         m_session.Send(MessageFrom<RequestAuraState>(*observed));
         if (EmptyEffects(*observed))
@@ -68,26 +50,15 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
     for (auto& [id, shown] : m_shown)
     {
         const auto& state = m_copies.at(id);
-        const auto* row = Current(aView, state.body);
-        if (!row || !row->ready || !row->binding || (state.raised && row->record.actor.state.dead))
+        auto next = RefreshAura(shown, state, Current(aView, state.body), aNow);
+        if (!next)
             continue;
-        const bool skillsChanged = state.training && shown.skillRevision != row->skillRevision;
-        if (shown.binding == *row->binding && !skillsChanged && aNow < shown.check)
-            continue;
-        if (shown.binding != *row->binding)
+        shown = std::move(*next);
+        if (const auto due = TrainingDue(shown, state, state.training && m_port->Trained(state.body));
+            due.Any() && state.training)
         {
-            if (shown.binding.registration != row->binding->registration)
-                shown = {};
-            shown.binding = *row->binding;
-        }
-        shown.check = aNow + 500;
-        shown.needed.skills |= skillsChanged;
-        shown.skillRevision = row->skillRevision;
-        if (state.training && !m_port->Trained(state.body))
-            shown.needed = TrainingChanges::All();
-        if (state.training && shown.needed.Any())
-        {
-            const auto skipped = m_port->Train(state.body, *state.training, shown.needed);
+            shown.needed = due;
+            const auto skipped = m_port->Train(state.body, *state.training, due);
             if (!skipped)
                 continue;
             shown.needed = {};
@@ -96,25 +67,16 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
             shown.installed = true;
         }
         if (m_port->Present(state, shown.drawn))
-        {
-            shown.drawn = state.drawn;
-            shown.installed = !state.drawn.empty() || state.commander != ActorLife{} || state.invisibility > 0.f ||
-                              state.training.has_value();
-            if (!shown.installed && !state.raised)
-                shown.check = UINT64_MAX;
-        }
+            shown = FinishAura(shown, state);
     }
     for (auto& [hand, channel] : m_channels)
     {
         const auto* row = Current(aView, channel.cast.caster);
-        if (!row || !row->ready || !row->binding || row->record.actor.state.dead)
+        if (!ChannelDue(row, channel.binding, channel.check, aNow))
             continue;
-        if (channel.binding == row->binding && aNow < channel.check)
-            continue;
-        channel.check = aNow + 250;
         channel.binding = row->binding;
-        if (!m_port->Casting(channel.cast) && m_port->Cast(channel.cast) == SpellResult::Refused)
-            channel.check = UINT64_MAX;
+        const auto result = m_port->Casting(channel.cast) ? SpellResult::Applied : m_port->Cast(channel.cast);
+        channel.check = NextChannelCheck(result, aNow);
     }
 }
 
@@ -132,57 +94,45 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
     Report(aView, aNow);
     Present(aView, aNow);
     std::erase_if(m_pending, [&](Delivery& aWork) {
-        if (!aWork.until)
-            aWork.until = aNow + 1000;
-        if (aNow >= aWork.until)
+        const auto* effect = std::get_if<SpellLanding>(&aWork.event);
+        const auto plan = PlanMagic(aView, aWork.event, aWork.until,
+                                    effect ? Find(m_copies, effect->caster.actor) : nullptr,
+                                    effect ? Find(m_shown, effect->caster.actor) : nullptr, aNow);
+        aWork.until = plan.until;
+        switch (plan.step)
         {
-            if (std::holds_alternative<SpellLanding>(aWork.event))
-                ++m_counts.expired;
+        case MagicStep::Run:
+            break;
+        case MagicStep::Wait:
+            return false;
+        case MagicStep::Drop:
+            m_counts.stale += effect != nullptr;
+            return true;
+        case MagicStep::Expire:
+            m_counts.expired += effect != nullptr;
             return true;
         }
         SpellResult result = SpellResult::Refused;
-        if (const auto* effect = std::get_if<SpellLanding>(&aWork.event))
+        if (effect)
         {
-            const auto* source = Current(aView, effect->caster);
             const auto* target = Current(aView, effect->target);
-            if ((!effect->object && (!source || source->record.actor.state.dead)) || !target ||
-                target->record.actor.state.dead != (effect->kind == LandingKind::Raise))
-            {
-                ++m_counts.stale;
-                return true;
-            }
-            if (const auto* state = Find(m_copies, effect->caster.actor); state && state->training)
-            {
-                const auto* shown = Find(m_shown, effect->caster.actor);
-                if (!shown || shown->needed.Any() || shown->binding.body != effect->caster)
-                    return false;
-            }
             result = m_port->Apply(*effect);
             if (result == SpellResult::Refused)
                 ++m_counts.refused;
             else if (result != SpellResult::Missing)
                 ++m_counts.applied;
-            if (result == SpellResult::Attacked && !target->record.player)
+            if (ProvokesFight(result, target))
                 attacks.push_back(*effect);
         }
         else if (const auto* use = std::get_if<HealUse>(&aWork.event))
-        {
-            if (use->caster == aView.local && Current(aView, use->target))
-                m_port->Practice(*use);
-        }
+            m_port->Practice(*use);
         else if (const auto* cast = std::get_if<HandCast>(&aWork.event))
-        {
-            if (const auto* row = Current(aView, cast->caster); row && !row->record.actor.state.dead)
-                result = m_port->Cast(*cast);
-        }
+            result = m_port->Cast(*cast);
         else if (const auto* shot = std::get_if<SpellFlight>(&aWork.event))
-        {
-            if (shot->shooter == ActorLife{} || Current(aView, shot->shooter))
-                result = m_port->Launch(*shot);
-        }
-        else if (const auto* flash = std::get_if<EffectBurst>(&aWork.event); flash && Current(aView, flash->body))
+            result = m_port->Launch(*shot);
+        else if (const auto* flash = std::get_if<EffectBurst>(&aWork.event))
             result = m_port->Flash(*flash);
-        return result != SpellResult::Missing;
+        return !RetriesMagic(result);
     });
     return attacks;
 }

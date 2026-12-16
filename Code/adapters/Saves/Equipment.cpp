@@ -87,17 +87,11 @@ std::optional<Match> FindStack(const PlayerCharacter& aPlayer, const TESForm& aB
 
 TESForm* EquipBase(const Quantity& aCarried, const Quantity& aWorn)
 {
-    if (aCarried.count < 0 || aCarried.item.worn || aCarried.item.wornLeft || aCarried.item.cannotWear ||
-        aWorn.item.worn == aWorn.item.wornLeft || aWorn.count <= 0 || aWorn.count > INT16_MAX)
-        return nullptr;
-    auto expected = aCarried.item;
-    expected.worn = aWorn.item.worn;
-    expected.wornLeft = aWorn.item.wornLeft;
-    expected.cannotWear = aWorn.item.cannotWear;
-    if (expected != aWorn.item)
+    const EquipmentPair pair{aCarried, aWorn};
+    if (!pair.Matches())
         return nullptr;
     auto* base = Wearable(aCarried.item);
-    return base && (aWorn.count == 1 || base->formType == FormType::Ammo) ? base : nullptr;
+    return base && pair.CanEquip(base->formType == FormType::Ammo) ? base : nullptr;
 }
 } // namespace
 

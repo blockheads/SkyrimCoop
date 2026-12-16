@@ -255,7 +255,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
 
 std::optional<ActorReport> ActorCopies::ReadPlayer() const
 {
-    if (!InWorld() || Creation::RaceMenu())
+    if (!CanReportPlayer(InWorld(), Creation::RaceMenu()))
         return {};
     auto* player = PlayerCharacter::Get();
     auto* base = Cast<TESNPC>(player->baseForm);
@@ -463,7 +463,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
 
     auto* player = PlayerCharacter::Get();
     auto* cell = player->parentCell;
-    if (aKind == CopyKind::Player)
+    if (!ShowsOnStealthMeter(aKind))
         actor->SetNotShowOnStealthMeter(true);
     actor->SetLevelMod(4);
     actor->MarkChanged(0x40000000);
@@ -515,9 +515,10 @@ void ActorCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepar
             ClearPerks(key.body, *owner.Get());
     }
     entry->Furniture();
-    if (entry->kind == CopyKind::Placed)
+    const auto plan = DecideRetirement(entry->kind, CopyCleanup::Leave);
+    if (!plan.remove)
         entry->ReleaseName();
-    if (entry->kind != CopyKind::Placed && !Remove(entry->Original()))
+    else if (!Remove(entry->Original()))
     {
         if (!std::exchange(entry->warned, true))
             spdlog::warn("Could not retire actor {:08X}", key.form);
@@ -526,7 +527,7 @@ void ActorCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepar
     const auto retired = m_entries.extract(key.body.actor);
     RefreshOverlaps();
     Publish();
-    if (retired.mapped().kind == CopyKind::Placed)
+    if (!plan.remove)
     {
         retired.mapped().Release();
         FollowDeparture(retired.mapped(), aDeparture);
@@ -585,22 +586,23 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     DetachJobs();
     for (auto& [id, entry] : m_entries)
     {
-        if (!replaced)
+        const auto plan = DecideRetirement(entry.kind, aCleanup);
+        if (plan.release)
             entry.Release();
-        if (entry.kind == CopyKind::Placed)
+        if (!plan.remove)
         {
-            if (!replaced)
+            if (plan.release)
                 entry.ReleaseName();
             continue;
         }
-        if (!replaced && entry.perks)
+        if (plan.release && entry.perks)
         {
             const auto owner = entry.Resolve();
             if (owner.Get())
                 ClearPerks(entry.key.body, *owner.Get());
         }
         const auto spawn = entry.Original();
-        if (aCleanup == CopyCleanup::AfterLoad || !Remove(spawn))
+        if (plan.defer || !Remove(spawn))
             m_pending.Defer(spawn);
     }
     m_entries.clear();

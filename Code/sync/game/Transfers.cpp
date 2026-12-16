@@ -1,4 +1,5 @@
 #include <game/Game.h>
+#include <holders/rules/Access.h>
 #include <holders/rules/Transfer.h>
 #include <scripts/rules/Orders.h>
 #include <utility>
@@ -19,12 +20,13 @@ void Game::Host::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
 void Game::Trained(const Lesson& aLesson)
 {
     auto& live = *m_live;
-    if (!m_ports.holders || !live.session.AcceptingInput() || aLesson.paid <= 0)
+    if (!m_ports.holders)
         return;
     const auto target = ResolveMenuHolder(aLesson.trainer, live.copies.View(loop), live.copies.Sources(loop));
-    if (target && target->id.life != LifeId{})
+    const auto plan = PlanTuition(live.session.AcceptingInput(), aLesson.paid, target ? &*target : nullptr);
+    if (plan == TuitionStep::Pay && target)
         live.inventory.Trained({target->id.object, target->id.life}, aLesson.paid);
-    else
+    else if (plan == TuitionStep::RereadGold)
         live.inventory.StackChanged(kGold);
 }
 

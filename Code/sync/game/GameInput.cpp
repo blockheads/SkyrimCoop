@@ -1,5 +1,7 @@
+#include <dialogue/rules/Participation.h>
 #include <game/Game.h>
 #include <game/GameInput.h>
+#include <holders/rules/Access.h>
 #include <maps/rules/Map.h>
 #include <world/rules/Visuals.h>
 
@@ -8,14 +10,16 @@ namespace Coop
 void GameInput::PrepareLoad()
 {
     // Cell initialization runs during the native load, before another frame can install the new inbox.
-    if (loot == LootWorld::Joining)
-        loot = LootWorld::Guest;
+    const auto before = loot.load();
+    const auto after = LootOnLoad(before);
+    if (after != before)
+        loot = after;
     replaced = true;
 }
 
 void GameInput::OpenHolder(HolderInput aOpen)
 {
-    if (aOpen.menu.handle && !aOpen.barter && loot == LootWorld::Guest)
+    if (RequestHolderList(loot, aOpen.menu.handle, aOpen.barter.has_value()))
         aOpen.list = std::make_shared<HolderList>(aOpen.menu.handle);
     m_list.store(aOpen.list);
     holders.Post(std::move(aOpen));
@@ -23,12 +27,8 @@ void GameInput::OpenHolder(HolderInput aOpen)
 
 bool GameInput::CanTransfer(uint32_t aHandle) const
 {
-    if (!aHandle || !CanControl())
-        return false;
-    if (loot != LootWorld::Guest)
-        return true;
     const auto list = m_list.load();
-    return list && list->handle == aHandle && list->ready;
+    return CanTransferStack(loot, CanControl(), aHandle, list ? list->handle : 0, list && list->ready);
 }
 
 void GameInput::MoveNpc(const NpcMove& aMove)
@@ -40,7 +40,7 @@ void GameInput::MoveNpc(const NpcMove& aMove)
 void GameInput::PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause)
 {
     const auto world = objects.load();
-    if (world && CanAct() && !aCause.setup && RelayVisual(world->Hosting(), false, true, aCause.personal))
+    if (world && CanAct() && RelayVisual(world->Hosting(), false, true, aCause.personal, aCause.setup))
         world->Visual({.target = aHandle, .viewer = aCause.line.character, .subgraph = std::move(aName)});
 }
 
@@ -100,18 +100,18 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         if (aReady && CanAct())
             aGame.MoveGuest(move);
     for (const auto& pin : pins.Drain())
-        aGame.Maps().Pick(pin, aReady && CanControl());
+        aGame.Maps().Pick(pin, ControlState().Interact(aReady));
     for (const auto event : markers.Drain())
         if (aReady && CanAct())
             aGame.Maps().Changed(event);
     for (const auto& [player, target] : followerPresses.Drain())
-        if (aReady && CanControl())
+        if (ControlState().Interact(aReady))
             aGame.Companions().Press(player, target);
     for (const auto& event : followerEvents.Drain())
         if (aReady && CanAct())
             aGame.FollowerChanged(event);
     for (const auto& vote : votes.Drain())
-        if (aReady && CanAct() && (!fallen || vote.action == DialogueAction::Force))
+        if (DeliverVote(ControlState(), aReady, vote.action))
             aGame.Conversations().Vote(vote);
     for (auto& part : speech.Drain())
         if (aReady && CanAct())
@@ -144,7 +144,7 @@ void GameInput::Deliver(Game& aGame, bool aReady)
             aGame.Time().CastWeather(spell);
     for (const auto choice : rest.Drain())
     {
-        if (!aReady || !CanControl())
+        if (!ControlState().Interact(aReady))
             continue;
         if (choice)
             aGame.Time().Choose(*choice);
@@ -153,17 +153,17 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     }
     for (auto& input : holders.Drain())
     {
-        if (!aReady || !CanControl())
+        if (!ControlState().Interact(aReady))
             continue;
         // A dose or charge may have changed in place. Inventory reports the base before the press.
         if (input.move && input.move->action.store)
             aGame.Items().StackChanged(input.move->stack.item.base);
         aGame.Holders().Use(std::move(input));
     }
-    if (aReady)
+    if (ControlState().Pickup(aReady) != PickupQueue::Keep)
     {
         for (const auto object : pickups.Drain())
-            if (!fallen)
+            if (ControlState().Pickup(aReady) == PickupQueue::Deliver)
                 aGame.Items().PickUp(object);
     }
 }

@@ -23,7 +23,7 @@ ActorLife ActorFor(const ScriptView& aView, uint32_t aForm)
 void HostQuests::Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed,
                          uint64_t aNow)
 {
-    if (aSender != m_here && OwnsDeed(aSender, aPlayer, aDeed))
+    if (AcceptDeed(m_here, aSender, aPlayer, aDeed))
         m_deeds.push_back({aSender, aDeed, aNow});
 }
 
@@ -34,13 +34,13 @@ void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& a
         const auto& deed = pending.deed;
         const auto* who = aView.Member(pending.sender);
         const auto* actor = Find(aActors.actors, deed.player.actor);
-        const auto step = DecideDeed(deed, who, actor, aNow - pending.since);
-        if (step != DeedStep::Raise)
-            return step == DeedStep::Discard;
-        if (const auto schema = aPort.Schema(deed.type); schema && FitsStory(*schema, deed))
+        auto step = DecideDeed(deed, who, actor, aNow - pending.since);
+        if (step == DeedStep::Raise)
+            step = RaiseStory(deed, aPort.Schema(deed.type));
+        if (step == DeedStep::Raise)
             if (const auto id = aPort.Raise(deed, *who->copy))
                 aInput.Raised(*id, *who);
-        return true;
+        return step != DeedStep::Wait;
     });
 }
 
@@ -129,11 +129,11 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
     for (const auto ref : changes.moved)
         if (const auto* quests = Find(m_watched, ref))
             changes.quests.insert(quests->begin(), quests->end());
-    if (aNow >= m_nextCheck || !m_joining.empty())
+    if (const auto check = CheckDynamicRoles(aNow, m_nextCheck, !m_joining.empty()))
     {
         // A created role can gain or lose a shared identity without an alias write.
         changes.quests.insert(m_dynamic.begin(), m_dynamic.end());
-        m_nextCheck = aNow + 1000;
+        m_nextCheck = *check;
     }
     JournalPage live;
     std::set<uint32_t> heard;
@@ -152,9 +152,10 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
         for (auto& role : next->roles)
         {
             const auto ref = role.target.form;
-            if (ref && ref != 0x14 && role.kind == RoleKind::Reference)
+            const auto step = TrackRole(role);
+            if (step.watch)
                 references.insert(ref);
-            if (ref >= 0xff000000)
+            if (step.name)
             {
                 m_dynamic.insert(form);
                 role = NameRole(role, ActorFor(aView, ref), aObjects(ref));
@@ -164,14 +165,16 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             continue;
         Track(form, references);
         const auto* was = Find(m_current, form);
-        if (was && was->record == *next && !heard.contains(form))
+        const auto step = RecordQuest(was ? &was->record : nullptr, *next, heard.contains(form), m_initial,
+                                      beforeScan.contains(form));
+        if (step == QuestEdit::Ignore)
             continue;
-        if (!m_initial)
+        if (step == QuestEdit::Publish)
         {
             live.records.push_back(*next);
             included.insert(form);
         }
-        const auto changed = m_initial && !beforeScan.contains(form) ? kJournalBaseline : ++m_revision;
+        const auto changed = step == QuestEdit::Baseline ? kJournalBaseline : ++m_revision;
         m_current[form] = {std::move(*next), changed};
     }
     if (m_watchChanged)

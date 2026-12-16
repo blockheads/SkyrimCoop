@@ -97,4 +97,60 @@ struct SightAnswer
     [[nodiscard]] std::optional<bool> Result() const;
 };
 
+
+struct SightCamera
+{
+    PlayerId player{};
+    SightCheck check;
+    std::optional<bool> answer;
+    uint64_t sent{};
+    std::optional<uint64_t> used;
+};
+
+struct SightPending
+{
+    WaitingStack stack;
+    SightQuestion question;
+    std::optional<uint64_t> since;
+};
+
+enum class PlaceRecord : uint8_t { Done, WorldSpace, Cell, Location };
+struct PlaceSearch
+{
+    NativeTask task{};
+    [[nodiscard]] PlaceRecord Argument(bool aFound) const;
+    [[nodiscard]] static bool Source(const ScriptView& aView, bool aFound, uint32_t aSelf);
+};
+
+enum class SightRoute : uint8_t { Guest, Original, Party, Camera };
+struct SightPoll
+{
+    SightRoute route{};
+    SightQuestion question;
+    std::optional<ActorKey> copy;
+    bool sample{};
+    [[nodiscard]] static std::optional<ActorKey> Registration(const ScriptView& aView, uint32_t aViewer);
+    [[nodiscard]] static SightPoll Check(const ScriptView& aView, uint64_t aOwner, uint32_t aViewer, uint32_t aTarget);
+};
+
+struct SightTransition
+{
+    bool sees{}, used{};
+    std::optional<uint32_t> temporary;
+    [[nodiscard]] static SightTransition Decide(std::optional<bool> aAnswer, uint32_t aPrevious);
+};
+
+struct SightCondition
+{
+    bool passed{}, hold{};
+    [[nodiscard]] static SightCondition List(bool aPassed, bool aWaiting, bool aStart);
+    [[nodiscard]] static bool Phase(bool aPassed, bool aWaiting);
+};
+
+struct SightPost
+{
+    bool pending{};
+    std::optional<bool> answer;
+    [[nodiscard]] static SightPost Finish(bool aWaiting, std::optional<ScriptPost> aPost);
+};
 } // namespace Coop

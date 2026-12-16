@@ -1,8 +1,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <algorithm>
 #include <scripts/Scripts.h>
-#include <scripts/rules/Invocation.h>
-#include <scripts/rules/Orders.h>
+#include <scripts/rules/Waits.h>
 #include <utility>
 
 namespace Coop
@@ -12,13 +11,10 @@ ScriptPost ScriptCallbacks::WaitForStat(WaitingStack aStack, const ScriptCause& 
     const auto view = View();
     const auto owner = aCause.line.player;
     aCall.body = aCause.line.character;
-    const bool allowed = aStack.number && aStack.instance && aStack.vm && aCause.world == view->world &&
-                         !aCause.departed && RemoteOwner(*view, owner, aCall.body) && ValidStat(aCall);
     const std::lock_guard lock(m_lock);
     if (m_closed)
         return *m_closed;
-    if (!allowed || m_stats.size() >= kMaxStatCalls ||
-        std::ranges::find(m_stats, aStack, &StatWait::stack) != m_stats.end())
+    if (!AdmitStat(*view, aStack, aCause, aCall, m_stats))
     {
         Dropped(BodyDrop::Stat);
         return ScriptPost::Refused;
@@ -34,8 +30,7 @@ StatKind Scripts::AnswerStat(GameLoop, PlayerId aSender, const ActorFacts& aPlay
     const std::lock_guard lock(m_input->m_lock);
     for (auto& wait : m_input->m_stats)
     {
-        if (!wait.sent || wait.answer || StatExpired(aNow, *wait.sent) ||
-            !AcceptStat(wait.call, aReply, wait.owner, aSender, aPlayer))
+        if (!MatchStat(wait, aSender, aPlayer, aReply, aNow))
             continue;
         wait.answer = aReply.value;
         return wait.call.kind;
@@ -55,11 +50,10 @@ void Scripts::HostStats(uint64_t aNow)
         for (auto it = waits.begin(); it != waits.end();)
         {
             auto& wait = *it;
-            const bool expired = !wait.answer && wait.sent && StatExpired(aNow, *wait.sent);
-            const bool active = !m_input->m_closed && RemoteOwner(*view, wait.owner, wait.call.body);
-            if (active && !expired && !wait.answer)
+            const auto step = DeliverStat(*view, wait, aNow, m_input->m_closed);
+            if (step.wait)
             {
-                if (!wait.sent)
+                if (step.send)
                 {
                     send.emplace_back(wait.owner, wait.call);
                     wait.sent = aNow;
@@ -67,14 +61,9 @@ void Scripts::HostStats(uint64_t aNow)
                 ++it;
                 continue;
             }
-            if (m_input->m_closed != ScriptPost::Replaced)
-            {
-                std::optional<int32_t> value;
-                if (wait.call.kind == StatKind::Query)
-                    value = active ? wait.answer.value_or(0) : 0;
-                resume.emplace_back(wait.stack, value);
-            }
-            if (expired && active)
+            if (step.resume)
+                resume.emplace_back(wait.stack, step.value);
+            if (step.expired)
                 m_input->Dropped(BodyDrop::Stat);
             it = waits.erase(it);
         }
@@ -95,31 +84,37 @@ void Scripts::Stats(GameLoop, const CopyView& aView, uint64_t aNow)
     {
         auto& entry = *it;
         const auto& call = entry.call;
-        if (call.body != aView.local)
+        const auto observe = [&](bool aAttempted) {
+            return RunStatCall(call, aView.local, m_port != nullptr, entry.result != nullptr,
+                               entry.result && entry.result->done.load(), entry.started, aNow, aAttempted);
+        };
+        auto step = observe(false);
+        if (step == StatStep::Ignore)
         {
             it = m_stats.erase(it);
             continue;
         }
-        if (m_port && !entry.result)
+        if (step == StatStep::Run)
         {
             entry.started = aNow;
             entry.result = std::make_shared<StatCompletion>();
             if (!m_port->RunStat(call, entry.result))
                 entry.result.reset();
+            step = observe(true);
         }
         StatResult reply{call.ticket, call.body};
-        if (m_port && entry.result && entry.result->done.load())
+        if (step == StatStep::Checkpoint || step == StatStep::Answer)
         {
             reply.value = entry.result->value;
-            if (call.kind == StatKind::Increment)
+            if (step == StatStep::Checkpoint)
                 reply.stats = m_port->ReadStats();
         }
-        else if (entry.result && !StatExpired(aNow, entry.started))
+        else if (step == StatStep::Wait)
         {
             ++it;
             continue;
         }
-        else if (call.kind != StatKind::Increment)
+        else if (step == StatStep::Failed)
             m_input->Dropped(BodyDrop::Stat);
         // For increments the host counts a missing or invalid checkpoint, including a refused VM call.
         m_session.Send(MessageFrom<RequestStatResult>(reply));

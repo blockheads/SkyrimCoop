@@ -1,6 +1,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <animation/HostGraphs.h>
 #include <animation/rules/Replay.h>
+#include <animation/rules/Stream.h>
 #include <core/Lookup.h>
 
 namespace Coop
@@ -9,14 +10,17 @@ void HostGraphs::OnPoint(PlayerId aSender, const ActorRole& aActor, const GraphP
 {
     const auto body = aPoint.next.stream.body;
     const auto* previous = Find(m_streams, body.actor);
-    if (!OwnsGraph(aActor, aSender, body))
-        return;
-    if (!AcceptPoint(previous ? &previous->position : nullptr, aPoint))
+    switch (DecidePointAnswer(aActor, aSender, previous ? &previous->position : nullptr,
+                              previous && previous->refreshing, aPoint))
     {
-        // Inputs may advance the host's cursor while a refresh is in flight.
-        if (previous && previous->refreshing)
+    case PointAnswer::Ignore:
+        return;
+    case PointAnswer::AskAgain:
+        if (previous)
             m_out.SendTo(aSender, MessageFrom<NotifyGraphRefresh>(previous->position));
         return;
+    case PointAnswer::Accept:
+        break;
     }
     auto& stream = m_streams[body.actor];
     stream.owner = aSender;
@@ -62,14 +66,19 @@ void HostGraphs::OnEnd(PlayerId aSender, const ActorRole& aActor, GraphStreamId 
 
 void HostGraphs::SendPoint(Stream& aStream, PlayerId aPlayer)
 {
-    if (aStream.owner == aPlayer || aStream.position.state == GraphPhase::Ended)
-        return;
-    if (aStream.current)
-        return m_out.SendTo(aPlayer, MessageFrom<NotifyGraphPoint>(*aStream.current));
-    if (aStream.refreshing)
-        return;
-    aStream.refreshing = true;
-    m_out.SendTo(aStream.owner, MessageFrom<NotifyGraphRefresh>(aStream.position));
+    switch (DecideSupply(aStream.owner, aPlayer, aStream.position, aStream.current.has_value(), aStream.refreshing))
+    {
+    case PointSupply::Nothing:
+        break;
+    case PointSupply::Cached:
+        if (aStream.current)
+            m_out.SendTo(aPlayer, MessageFrom<NotifyGraphPoint>(*aStream.current));
+        break;
+    case PointSupply::AskWriter:
+        aStream.refreshing = true;
+        m_out.SendTo(aStream.owner, MessageFrom<NotifyGraphRefresh>(aStream.position));
+        break;
+    }
 }
 
 void HostGraphs::OnRefresh(PlayerId aSender, const GraphStreamId& aStream)

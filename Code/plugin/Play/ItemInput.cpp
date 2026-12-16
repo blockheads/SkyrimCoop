@@ -14,7 +14,10 @@
 #include <adapters/Saves/Progress.h>
 #include <game/GameInput.h>
 #include <holders/rules/Transfer.h>
+#include <holders/rules/Menu.h>
+#include <inventory/rules/Drops.h>
 #include <inventory/rules/Hand.h>
+#include <inventory/rules/Pickup.h>
 #include <party/rules/Ownership.h>
 #include <utility>
 
@@ -22,7 +25,7 @@ namespace Coop::Runtime
 {
 namespace
 {
-Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
+Native::PlacedItems s_inventory(&Hooks::GrantedPickup, &PlanDropPlacement, &WithdrawDrop);
 constexpr uint32_t kPlayer = 0x14;
 const Native::ActorCopies* s_lootActors{};
 std::shared_ptr<GameInput> (*s_itemInput)(){};
@@ -37,9 +40,10 @@ Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
     const auto source = Native::LootSource(apOwner, *s_lootActors);
     if (!source)
         return {};
-    if (!AllowLoot(input->loot.load(), *source, aStep))
+    const auto action = LootRoll(input->loot.load(), *source, aStep, input->CanAct());
+    if (action == LootAction::Suppress)
         return {.skip = true};
-    if (aStep == LootStep::Leveled || *source == LootOwner::Player || !input->CanAct())
+    if (action == LootAction::Native)
         return {};
     return {.form = apOwner->formID, .scope = std::move(input)};
 }
@@ -62,14 +66,12 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
     const auto queue = ActionInput();
     if (!queue)
         return false;
-    if (!queue->CanControl())
-        return true;
-    const auto id = Native::PlacedId(apObject);
-    if (!id)
-        return false;
-    if (*id != SubjectId{} && aCount > 0)
+    const bool control = queue->CanControl();
+    const auto id = control ? Native::PlacedId(apObject) : std::nullopt;
+    const auto step = InterceptPickup(control, id, aCount);
+    if (step == PickupInput::Request && id)
         queue->pickups.Post(*id);
-    return true;
+    return step != PickupInput::Native;
 }
 
 Hooks::Dropped Dropping(const TESObjectREFR* apFrom)
@@ -122,11 +124,10 @@ void Opened(uint32_t aHandle, bool aShop)
 bool Barter(const FxDelegateArgs& aArgs)
 {
     const auto input = ActionInput();
-    if (!input)
-        return false;
-    if (input->CanControl())
+    const auto action = SelectTrade(input != nullptr, input && input->CanControl());
+    if (action == SelectionStep::Post)
         input->holders.Post(Native::SelectBarter(aArgs));
-    return true;
+    return action != SelectionStep::Native;
 }
 
 uintptr_t Payment(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aCost, Hooks::PaymentCaller aCaller,
@@ -147,7 +148,8 @@ bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBound
           int32_t aCount, ITEM_REMOVE_REASON aReason)
 {
     const auto input = ActionInput();
-    auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason, input != nullptr);
+    auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason, input != nullptr,
+                                              &SelectTransfer);
     if (input && selection.input && input->CanControl())
         input->holders.Post(std::move(*selection.input));
     return selection.intercepted;

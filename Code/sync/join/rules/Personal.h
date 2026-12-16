@@ -3,6 +3,7 @@
 #include <join/CharacterTypes.h>
 #include <map>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -23,7 +24,8 @@ enum class FieldResult : uint8_t
 };
 
 // A missing or unsettled sheet still requires a structurally valid report before requesting repair.
-[[nodiscard]] FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdates);
+[[nodiscard]] FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdates,
+                                            bool aPresent = true, bool aSettled = true);
 [[nodiscard]] uint32_t UnmatchedRows(const PersonalQuest& aSaved, const PersonalQuest& aHere);
 [[nodiscard]] std::optional<std::vector<uint32_t>> LoadFields(const PersonalQuest& aSaved,
                                                               const PersonalQuest& aHere, float aDay);
@@ -34,6 +36,7 @@ enum class FieldResult : uint8_t
 [[nodiscard]] bool Valid(const PersonalState& aState);
 [[nodiscard]] bool Running(float aElapsed, float aDuration, bool aDispelled);
 [[nodiscard]] bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery);
+[[nodiscard]] bool CarrySpell(std::span<const SpellEffect> aEffects);
 [[nodiscard]] bool FinishCast(uint32_t aCast, uint32_t aCurrent);
 [[nodiscard]] PersonalState Advance(PersonalState aState, float aPlayedSeconds);
 

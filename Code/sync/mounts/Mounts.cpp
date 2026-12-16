@@ -5,6 +5,7 @@
 #include <mounts/Mounts.h>
 #include <mounts/rules/Boarding.h>
 #include <mounts/rules/Dismount.h>
+#include <mounts/rules/LocalRide.h>
 #include <mounts/rules/Passenger.h>
 
 namespace Coop
@@ -63,12 +64,12 @@ void Mounts::Adopt(const HorseReport& aHorse)
 {
     const auto world = m_session.World();
     const auto seen = m_pPort->Observe(world, m_local, aHorse.horse);
-    if (!seen.nodes || !CanAdoptRide(world, m_local, aHorse.horse, seen))
+    const auto step = DecideAdoption(world, m_local, aHorse, Current(aHorse.horse.actor), seen);
+    if (step == AdoptStep::Ignore)
         return;
-    // Discover the horse first. Its empty period supplies the same authority check as a new ride.
-    if (HorseChanged(Current(aHorse.horse.actor), aHorse))
+    if (step == AdoptStep::Report)
         return Report(aHorse);
-    if (const auto press = m_inputs->Begin(world, m_local, aHorse.horse))
+    if (const auto press = m_inputs->Begin(world, m_local, aHorse.horse); press && seen.nodes)
         m_inputs->Started(world, *press, false, m_pPort->Adopt(*seen.nodes, *press));
 }
 
@@ -95,7 +96,7 @@ void Mounts::DrainInputs()
         else
         {
             const auto& press = std::get<RidePress>(event);
-            if (press.rider != m_local)
+            if (!CanSendPress(press, m_local))
                 continue;
             m_waiting = press;
             m_session.Send(MessageFrom<RequestRide>(press));
@@ -107,43 +108,36 @@ void Mounts::OnStarted(const RideStart& aStart)
 {
     m_last.reset();
     m_waiting.reset();
-    if (m_attempt)
+    const auto plan = DecideStart(aStart, m_attempt ? &*m_attempt : nullptr, m_local);
+    if (plan.withdrawOffer && m_attempt)
     {
-        const auto& offer = m_attempt->offer;
-        m_session.Send(MessageFrom<RequestBoardingResult>({offer.horse, offer.rider, offer.id}));
+        Decline(m_attempt->offer);
         m_attempt.reset();
     }
     m_start = aStart;
+    m_start->phase = plan.phase;
     // Detach can arrive in this same batch, before the first frame can inspect the bindings.
     if (aStart.link)
         m_links.try_emplace(aStart.press.rider.actor, RideLink{*aStart.link});
-    if (aStart.press.rider != m_local)
-        m_start->phase = DriverPhase::Refused;
-    else
+    if (plan.request)
         m_session.Send(MessageFrom<RequestRide>(aStart.press));
+}
+
+void Mounts::Decline(const Boarding& aOffer)
+{
+    m_session.Send(MessageFrom<RequestBoardingResult>({aOffer.horse, aOffer.rider, aOffer.id}));
 }
 
 std::optional<ActorLife> Mounts::Driving() const
 {
-    // Even a refused rider needs the native pair until FinishStart can release it safely.
-    // Only HorseWriter grants the right to send the horse's movement and graph.
-    if (m_start && m_start->phase != DriverPhase::Detached)
-        return m_start->press.horse;
     const auto* row = Find(m_links, m_local.actor);
-    if (!row || row->phase != LinkPhase::Linked || row->link.rider != m_local || !row->link.press ||
-        row->link.action != ActionId{})
-        return {};
-    if (DetachedRide(Current(row->link.horse.actor), row->link))
-        return row->link.horse;
-    return {};
+    const auto* horse = row ? Current(row->link.horse.actor) : nullptr;
+    return AttachedHorse(m_start ? &*m_start : nullptr, row, horse, m_local);
 }
 
 bool Mounts::RidingAlong() const
 {
-    const auto* row = Find(m_links, m_local.actor);
-    // A local passenger's link carries the accepted boarding action. A driver has only a press.
-    return row && row->phase == LinkPhase::Linked && row->link.rider == m_local && row->installed &&
-           row->link.action != ActionId{};
+    return RidesAlong(Find(m_links, m_local.actor), m_local);
 }
 
 void Mounts::FinalSample(GameLoop, const ActorSample& aSample)
@@ -169,12 +163,15 @@ void Mounts::PublishInputs()
     if (inputs.m_posted == m_processed)
     {
         const auto* record = Find(m_links, m_local.actor);
-        inputs.m_occupied.reset();
+        RideDesk desk{.call = inputs.m_desk.call,
+                      .accepting = m_session.AcceptingInput(),
+                      .starting = m_start.has_value(),
+                      .waiting = m_waiting.has_value()};
         if (record && record->phase == LinkPhase::Linked && record->link.rider == m_local)
-            inputs.m_occupied = record->link;
-        inputs.m_blocked = !m_session.AcceptingInput() || m_start ||
-                           (m_attempt && m_attempt->phase != OfferPhase::Waiting);
-        inputs.m_waiting = m_waiting.has_value();
+            desk.occupied = record->link;
+        if (m_attempt)
+            desk.offer = m_attempt->phase;
+        inputs.m_desk = desk;
         inputs.m_driving = driving;
     }
 }
@@ -182,32 +179,21 @@ void Mounts::PublishInputs()
 void Mounts::OnDetach(const Detach& aEnd)
 {
     const auto& link = aEnd.link;
-    if (link.world != m_session.World() || link.rider != m_local)
-        return;
     const auto& last = aEnd.last ? aEnd.last : m_last;
     auto* row = Find(m_links, link.rider.actor);
-    if (row && (row->link != link || row->phase != LinkPhase::Linked))
-        return;
-    if (m_start && MatchesStart(m_start->press, link) && (!m_start->link || m_start->link == link))
-    {
+    const auto plan = DecideDetach(link, {m_session.World(), m_local, row, m_start ? &*m_start : nullptr,
+                                          m_attempt ? &*m_attempt : nullptr, m_result ? &*m_result : nullptr,
+                                          Current(link.horse.actor)});
+    if (plan.detachDriver && m_start)
         m_start->phase = DetachDriver(m_start->phase);
-        if (m_result && m_result->id == m_start->grant)
-            m_result->outcome = SeatOutcome::Refused;
-    }
-    if (m_attempt && m_attempt->offer.id == link.action)
+    if (plan.cancelOffer && m_attempt)
         m_attempt->cancelled = true;
-    if (!row)
-    {
-        // The between-frames pass may already have released both native bindings.
-        if (const auto action = DetachedRide(Current(link.horse.actor), link))
-            m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, *action, last}));
-        return;
-    }
-    row->phase = LinkPhase::Ending;
-    if (m_result && m_result->id == row->action)
+    if (plan.endLink && row)
+        row->phase = LinkPhase::Ending;
+    if (plan.refuseResult && m_result)
         m_result->outcome = SeatOutcome::Refused;
-    else if (row->action != ActionId{})
-        m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, row->action, last}));
+    if (plan.end)
+        m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, *plan.end, last}));
 }
 
 void Mounts::Update(GameLoop)
@@ -215,8 +201,7 @@ void Mounts::Update(GameLoop)
     DrainInputs();
     if (m_result)
     {
-        if (m_attempt && m_attempt->cancelled && m_attempt->offer.id == m_result->id)
-            m_result->outcome = SeatOutcome::Refused;
+        m_result->outcome = FinalOutcome(*m_result, m_attempt ? &*m_attempt : nullptr);
         m_session.Send(MessageFrom<RequestBoardingResult>(*m_result));
         m_result.reset();
     }
@@ -224,14 +209,16 @@ void Mounts::Update(GameLoop)
 
 void Mounts::OnOffer(const Boarding& aOffer)
 {
-    if (aOffer.player != m_session.Local())
-        return;
-    if (!m_waiting || m_waiting->number != aOffer.press || m_start)
+    switch (DecideOffer(aOffer, m_session.Local(), m_waiting, m_start.has_value()))
     {
-        m_session.Send(MessageFrom<RequestBoardingResult>({aOffer.horse, aOffer.rider, aOffer.id}));
+    case RideOfferStep::Ignore:
+        return;
+    case RideOfferStep::Decline:
+        return Decline(aOffer);
+    case RideOfferStep::Wait:
+        m_attempt = SeatAttempt{aOffer};
         return;
     }
-    m_attempt = SeatAttempt{aOffer};
 }
 
 void Mounts::OnHorse(const Horse& aHorse)
@@ -244,29 +231,32 @@ void Mounts::OnHorse(const Horse& aHorse)
     }
     else
         m_horses[aHorse.body.actor] = aHorse;
-    if (m_start && m_start->press.horse == aHorse.body)
+    if (m_start)
     {
-        const auto* start = std::get_if<Starting>(&aHorse.state);
-        const auto* ride = std::get_if<Driven>(&aHorse.state);
-        const Driver local{m_session.Local(), m_local, m_start->press.number};
-        if (start && start->driver == local)
-            m_start->grant = aHorse.ride;
-        else if (ride && ride->driver == local && aHorse.ride == m_start->grant)
-            m_start.reset();
-        else if (m_start->grant != ActionId{} || aHorse.ride != m_start->press.rideSeen)
-            m_start->phase = RefuseDriver(m_start->phase);
-    }
-    if (m_attempt && m_attempt->offer.horse == aHorse.body)
-    {
-        const auto* driven = std::get_if<Driven>(&aHorse.state);
-        const auto* passenger = driven ? Find(driven->passengers, m_session.Local()) : nullptr;
-        if (passenger && passenger->boarding == m_attempt->offer.id)
+        switch (DecideGrant(*m_start, aHorse, m_session.Local(), m_local))
         {
-            m_waiting.reset();
-            m_attempt.reset();
+        case GrantStep::Keep:
+            break;
+        case GrantStep::Grant:
+            m_start->grant = aHorse.ride;
+            break;
+        case GrantStep::Accept:
+            m_start.reset();
+            break;
+        case GrantStep::Refuse:
+            m_start->phase = RefuseDriver(m_start->phase);
+            break;
         }
-        else if (!driven || aHorse.ride != m_attempt->offer.ride)
-            m_attempt->cancelled = true;
+    }
+    if (!m_attempt)
+        return;
+    const auto seat = DecideSeatGrant(*m_attempt, aHorse, m_session.Local());
+    if (seat == GrantStep::Refuse)
+        m_attempt->cancelled = true;
+    if (seat == GrantStep::Accept)
+    {
+        m_waiting.reset();
+        m_attempt.reset();
     }
 }
 
@@ -294,9 +284,9 @@ void Mounts::OnNotice(GameLoop, const NotifyMessage& aNotice)
             m_horses.erase(body->actor);
             m_changed = true;
         }
-        if (m_start && (m_start->press.horse == *body || m_start->press.rider == *body))
+        if (m_start && LosesBody(m_start->press, *body))
             m_start->phase = RefuseDriver(m_start->phase);
-        if (m_waiting && (m_waiting->horse == *body || m_waiting->rider == *body))
+        if (m_waiting && LosesBody(*m_waiting, *body))
         {
             m_waiting.reset();
             if (m_attempt)

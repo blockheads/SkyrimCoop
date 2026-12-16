@@ -34,6 +34,20 @@ struct BodyScene
     std::optional<BodyId> grabbedActor; // The springs can outlive the observed ragdoll.
 };
 
+struct RagdollSeen
+{
+    bool dead{}, knocked{}, paired{}, held{};
+    bool watched{}; // Playback asked for this life.
+    bool settled{}; // Playback asked only to hear it wake.
+};
+enum class RagdollUse : uint8_t
+{
+    Skip,
+    Read,
+    ReadAwake
+};
+[[nodiscard]] RagdollUse DecideRagdollRead(const RagdollSeen& aSeen);
+
 enum class BodyGroup : uint8_t
 {
     Original,

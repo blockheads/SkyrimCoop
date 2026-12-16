@@ -1,8 +1,8 @@
 #pragma once
-#include <algorithm>
 #include <cstddef>
 #include <map>
 #include <world/WorldPort.h>
+#include <world/rules/Changes.h>
 
 namespace Coop
 {
@@ -11,7 +11,7 @@ namespace Coop
 class PlacementWatch
 {
   public:
-    void Placed() { m_due += 2; }
+    void Placed() { m_due += kProbesPerPlacement; }
     void Remember(ObjectAddress aRef) { m_handles[aRef.form] = aRef.handle; }
     void Forget(uint32_t aForm) { m_handles.erase(aForm); }
 
@@ -30,10 +30,9 @@ class PlacementWatch
 
     void Check(const WorldPort& aPort, auto aLost)
     {
-        m_due = std::min(m_due, m_handles.size());
-        const auto count = std::min<size_t>(m_due, 4);
-        m_due -= count;
-        for (size_t i = 0; i < count; ++i)
+        const auto probes = LifetimeProbes(m_due, m_handles.size());
+        m_due = probes.remaining;
+        for (size_t i = 0; i < probes.count; ++i)
         {
             auto it = m_handles.upper_bound(m_after);
             if (it == m_handles.end())

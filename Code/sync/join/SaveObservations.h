@@ -65,7 +65,7 @@ class SaveObservations
         m_displaced = false;
         m_guest.reset();
         ForgetBackup();
-        if (m_load && !m_load->stem.empty())
+        if (m_load && DetachTransfer(m_load->stem))
             m_load->detached = true;
     }
 
@@ -95,16 +95,18 @@ class SaveObservations
     }
     [[nodiscard]] bool BackUp(SaveCataloguePort& aCatalogue, auto aTake)
     {
-        if (m_backup || m_load || m_displaced || InvalidRecords())
+        const auto source =
+            PlanBackup(m_backup.has_value(), m_load.has_value(), m_displaced, m_archive.Solo().Status());
+        if (source == BackupSource::Refuse)
             return false;
         const auto identity = PrepareIdentity(aCatalogue);
         if (!identity)
             return false;
         auto original = m_archive.Current();
         // A solo game without WRLD needs proof of its own private load, too.
-        const auto records = original ? original : std::make_shared<const std::string>("Solo");
+        const auto records = BackupProof(original);
         auto files = aTake(records);
-        if (!files || ReadCoSave(files->coSave) != *records)
+        if (!files || !ConfirmBackup(&*files, *records))
             return false;
         m_backup = Backup{{std::move(*files), *identity, std::move(original)}};
         return true;
@@ -114,40 +116,35 @@ class SaveObservations
         if (!m_backup)
             return LoadResult::Failed;
         auto& backup = *m_backup;
-        if (backup.result == LoadResult::Playing)
-        {
-            // Bound only the wait for a free scratch slot. Once submitted, the native load proof owns time.
-            if (!backup.since)
-                backup.since = aNow;
-            if (Expired(*backup.since, aNow))
-                backup.result = LoadResult::Failed;
-            else if (!aIdle)
-                return LoadResult::Pending;
-            else
-                backup.result = aPort.Load({}, backup.solo.files);
-        }
-        if (backup.result == LoadResult::Pending || backup.result == LoadResult::Reverting)
+        if (!backup.since)
+            backup.since = aNow;
+        const auto step = PlanReturn(backup.result, aIdle, *backup.since, aNow);
+        if (step == ReturnAction::Expire)
+            backup.result = LoadResult::Failed;
+        else if (step == ReturnAction::Wait)
+            return LoadResult::Pending;
+        else if (step == ReturnAction::Submit)
+            backup.result = aPort.Load({}, backup.solo.files);
+        if (AwaitingLoad(backup.result))
             return backup.result;
 
         auto finished = std::move(backup.solo);
         const auto result = backup.result;
         ForgetBackup();
-        if (result == LoadResult::Loaded && RestoreIdentity(aCatalogue, finished.identity))
-        {
+        const bool restored = result == LoadResult::Loaded && RestoreIdentity(aCatalogue, finished.identity);
+        const auto outcome = CompleteReturn(result, restored);
+        if (outcome == LoadResult::Loaded)
             m_archive.Replace(std::move(finished.original));
-            return LoadResult::Loaded;
-        }
-        m_recovery.push_back(std::move(finished));
-        return result == LoadResult::Refused ? result : LoadResult::Failed;
+        else
+            m_recovery.push_back(std::move(finished));
+        return outcome;
     }
 
     // The submitter returns the actual scratch stem or an empty name on refusal.
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles, uint64_t aNow, auto aSubmit)
     {
-        if (m_load || (aKey == SaveKey{} && !m_backup))
-            return LoadResult::Refused;
         const auto expected = ReadCoSave(aFiles.coSave);
-        if (!expected)
+        if (!CanSubmitLoad(m_load.has_value(), aKey, m_backup.has_value(), expected.has_value()) || !expected)
             return LoadResult::Refused;
         const auto stem = aSubmit(aFiles);
         if (stem.empty())
@@ -179,14 +176,14 @@ class SaveObservations
             if (load.last == LoadResult::Loaded)
             {
                 const auto record = m_archive.Solo();
-                if (record.version == kInterruptedWorldVersion)
+                if (RecoverArchive(load.last, record.version))
                 {
                     update.recoveredParty = true;
                     m_archive.Replace(record.bytes); // Future saves describe their own capture.
                 }
             }
         }
-        if (load.last != LoadResult::Pending && load.last != LoadResult::Reverting)
+        if (!AwaitingLoad(load.last))
             m_load.reset();
         return update;
     }
@@ -218,29 +215,26 @@ class SaveObservations
 
     void Observe(const LoadEvent& aEvent, uint64_t aNow)
     {
-        if (!Transferring())
+        const auto effects = OnLoadEvent(aEvent.kind, Transferring(), m_load ? m_load->key : SaveKey{},
+                                         m_load ? &m_load->proof : nullptr);
+        if (effects.start)
+            m_load = Attempt{aNow};
+        if (effects.forget)
+            ForgetBackup();
+        if (effects.clear)
         {
-            if (aEvent.kind == LoadEvent::Started)
-                m_load = Attempt{aNow};
-            // Only a different ordinary file retires a solo pick. Creation can revert without a load.
-            if (aEvent.kind == LoadEvent::Preparing || (aEvent.kind == LoadEvent::Revert && !m_load))
-            {
-                if (m_load && m_load->proof.entered)
-                    ForgetBackup();
-                m_archive.Replace({});
-                m_guest.reset();
-            }
+            m_archive.Replace({});
+            m_guest.reset();
         }
         if (!m_load)
             return;
         auto& load = *m_load;
-        // Never charge native loading against the time left for the player to become usable.
-        if (aEvent.kind == LoadEvent::Finished && !load.proof.finished)
+        if (effects.restartTimer)
             load.since = aNow;
         load.proof = ObserveLoad(load.proof, aEvent, load.stem, load.expected);
-        if (aEvent.kind == LoadEvent::Preparing && load.key != SaveKey{})
+        if (effects.displace)
             m_displaced = true;
-        if (aEvent.kind == LoadEvent::Records && load.proof.prepared && !Transferring())
+        if (effects.archive)
         {
             m_archive.Load(aEvent.record);
             load.proof.recordsMatch = !InvalidRecords();
@@ -249,21 +243,17 @@ class SaveObservations
 
     [[nodiscard]] std::optional<LoadObservation> Report(Attempt& aLoad, LoadResult aResult, bool aAttached)
     {
-        if (aLoad.key == SaveKey{})
-        {
-            if (m_backup)
-                m_backup->result = aResult;
-            return {};
-        }
-        if (!aAttached)
+        const auto report = ReportLoad(aLoad.key, aLoad.last, aResult, aAttached, aLoad.detached);
+        if (report.backup && m_backup)
+            m_backup->result = aResult;
+        if (report.detach)
             aLoad.detached = true;
-        if (aLoad.detached || aResult == aLoad.last)
+        if (!report.publish)
             return {};
-        if (aResult == LoadResult::Loaded)
+        if (report.project)
         {
             auto projection = ReadRecords(aLoad.expected);
-            if (projection && projection->key == aLoad.key && projection->characters.size() == 1 &&
-                projection->player == projection->characters.front().id)
+            if (projection && AdoptGuest(aLoad.key, &*projection))
                 m_guest = std::move(projection->characters.front());
         }
         return LoadObservation{aLoad.key, aResult};

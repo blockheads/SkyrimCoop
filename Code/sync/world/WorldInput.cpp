@@ -1,45 +1,39 @@
 #include <world/WorldInput.h>
 #include <world/rules/Activation.h>
 #include <world/rules/Console.h>
+#include <world/rules/Visuals.h>
 
 namespace Coop
 {
 PressStep WorldInput::Press(const Activation& aPress)
 {
-    const auto step = DecidePress(aPress, m_host);
-    if (step == PressStep::Predict && aPress.kind == ObjectKind::Lever)
+    const auto plan = StartPress(aPress, m_host);
+    if (plan.predict)
         m_events.Post(PredictedPull{aPress.form});
-    if (step == PressStep::Order || step == PressStep::Predict)
+    if (plan.order)
         m_events.Post(ObjectUse{{}, {aPress.form}, ObjectVerb::Activate, {}, aPress.base, aPress.open});
-    return step;
+    return plan.step;
 }
 
 void WorldInput::FinishLocal(const Activation& aBefore, const Activation& aAfter)
 {
-    if (m_host || aBefore.form != aAfter.form || aBefore.base != aAfter.base)
-        return;
-    // A key or lockpick can also open the target in the same native call. Send the unlock before a lid.
-    if (aBefore.locked && !aAfter.locked)
-        m_events.Post(ObjectUse{{}, {aBefore.form}, ObjectVerb::Unlock, {}, aBefore.base, aAfter.open, aBefore.level});
-    if (aBefore.kind == ObjectKind::Chest && aBefore.open != aAfter.open)
-        Lid(aBefore.form, aAfter.open);
+    const auto result = FinishActivation(m_host, aBefore, aAfter);
+    if (result.unlock)
+        m_events.Post(*result.unlock);
+    if (result.lid)
+        Lid(aBefore.form, *result.lid);
 }
 
 void WorldInput::Lid(uint32_t aForm, bool aOpen)
 {
-    if (m_host)
-        return;
-    // The lid can close when its menu closes, outside the original activation.
-    if (aOpen)
+    auto previous = m_lid.load();
+    for (;;)
     {
-        if (m_lid.exchange(aForm) == aForm)
+        const auto change = ChangeLid(m_host, previous, aForm, aOpen);
+        if (!change.report)
             return;
-    }
-    else
-    {
-        auto expected = aForm;
-        if (!m_lid.compare_exchange_strong(expected, 0))
-            return;
+        if (m_lid.compare_exchange_weak(previous, change.next))
+            break;
     }
     m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Lid, {}, 0, aOpen});
 }
@@ -70,15 +64,13 @@ void WorldInput::Loaded(uint32_t aCell)
 
 void WorldInput::Changed(uint32_t aForm, uint32_t aFields)
 {
-    if (m_host && aFields)
-        m_events.Post(ObjectDirty{aForm, aFields});
-    else if (!m_host && (aFields & ObjectOpen) && aForm == m_lid.load())
-        m_events.Post(ObjectDirty{aForm, ObjectOpen});
+    if (const auto fields = ObserveDirty(m_host, aForm, aFields, m_lid.load()))
+        m_events.Post(ObjectDirty{aForm, fields});
 }
 
 void WorldInput::Visual(VisualCue aCue)
 {
-    if (m_host && aCue.target && (aCue.form || !aCue.subgraph.empty()))
+    if (CaptureVisual(m_host, aCue))
         m_events.Post(std::move(aCue));
 }
 

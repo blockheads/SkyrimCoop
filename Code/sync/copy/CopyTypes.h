@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 
 namespace Coop
 {
@@ -61,6 +62,8 @@ struct NpcObservation
     bool teammate{}; // Host census only. No actor report is sent for a flag change alone.
     bool revived{};  // A successful resurrection can occur entirely between censuses.
     bool fighting{};
+    // Neither a disabled actor nor a copy is one of the host's residents.
+    bool disabled{}, copy{};
 };
 
 struct ActorLook
@@ -107,7 +110,7 @@ enum class CopyLifeAction : uint8_t
 {
     None,
     DeferKill,
-    FinishDeath
+    FinishQuietDeath // Only the owner's game raises the murder alarm.
 };
 
 struct FurnitureReading
@@ -197,14 +200,7 @@ struct CopyView
     uint64_t packageChanges{}, packageOnly{};
 
     // A corpse can retain the same actor life and handle.
-    [[nodiscard]] bool LivingNpc(ActorLife aBody) const
-    {
-        const auto row = actors.find(aBody.actor);
-        if (row == actors.end())
-            return false;
-        const auto& record = row->second.record;
-        return !record.player && record.actor.body == aBody && !record.actor.state.dead;
-    }
+    [[nodiscard]] bool LivingNpc(ActorLife aBody) const;
 };
 enum class LifeStep : uint8_t
 {
@@ -237,4 +233,109 @@ enum class BuildStep : uint8_t
     Gone,
     Stale
 };
+
+// The choices an adapter needs while it holds the actor. rules/Bodies.cpp makes them.
+[[nodiscard]] bool ShowsOnStealthMeter(CopyKind aKind);
+[[nodiscard]] bool CanReportPlayer(bool aInWorld, bool aCreating);
+[[nodiscard]] bool CanReportLooks(const Appearance& aLooks);
+
+struct RevivalSeen
+{
+    bool player{};
+    bool wasDead{}, dead{};
+    ActorMode mode{};
+};
+[[nodiscard]] bool StartsNewLife(const RevivalSeen& aSeen);
+
+// An NPC the host stops reporting. A vanished actor has neither state nor place.
+struct LeavingActor
+{
+    bool disabled{};
+    bool questRole{};
+    std::optional<Location> place;
+};
+[[nodiscard]] NpcDeparture DepartureOf(const LeavingActor& aSeen);
+
+struct DepartedCopy
+{
+    bool temporary{}, player{}, disabled{}, persistent{}, loading{};
+};
+enum class LeaveStep : uint8_t
+{
+    Stay,
+    Disable,
+    Move
+};
+[[nodiscard]] LeaveStep DecideLeave(const DepartedCopy& aCopy, const NpcDeparture& aDeparture);
+[[nodiscard]] bool AwayFrom(bool aSameCell, const Location& aHere, const Location& aPlace);
+
+struct RetirePlan
+{
+    bool release{}; // Undo what this copy changed on the body.
+    bool remove{};
+    bool defer{};
+};
+[[nodiscard]] RetirePlan DecideRetirement(CopyKind aKind, CopyCleanup aCleanup);
+
+struct Posture
+{
+    bool sneaking{};
+    std::optional<uint8_t> life; // Absent while Skyrim is changing it here.
+};
+[[nodiscard]] std::optional<Posture> RestorePosture(uint8_t aLife, const ActorCondition& aState);
+
+struct ValueSeen
+{
+    uint32_t value{};
+    bool copy{};
+    bool writing{}; // This game's own correction.
+    ActorMode mode{};
+};
+enum class ValueUse : uint8_t
+{
+    Ignore,
+    Rebuild,
+    Reconcile,
+    Report
+};
+[[nodiscard]] ValueUse DecideValueUse(const ValueSeen& aSeen, const AttributeMask& aShared);
+
+struct OutfitChange
+{
+    std::vector<ItemId> off, on;
+};
+[[nodiscard]] OutfitChange DecideOutfit(std::span<const Garment> aWorn, std::span<const Garment> aWanted);
+
+enum class GripStart : uint8_t
+{
+    Wait,
+    SelectVoice,
+    SelectVoiceThenRead
+};
+[[nodiscard]] GripStart PrepareHands(bool aItemMenu, const Hands& aWanted);
+struct HandsSeen
+{
+    bool twoHander{}; // The wanted right item fills both hands.
+    Hands held;
+};
+enum class GripStep : uint8_t
+{
+    Keep,
+    Both,
+    Each
+};
+[[nodiscard]] GripStep DecideGrip(const HandsSeen& aSeen, const Hands& aWanted);
+enum class Hand : uint8_t
+{
+    Left,
+    Right
+};
+[[nodiscard]] std::array<Hand, 2> HandOrder(bool aTwoHander);
+struct HandWrite
+{
+    ItemId oldItem{}, newItem{};
+    uint32_t oldSpell{}, newSpell{};
+    int count{};
+};
+[[nodiscard]] std::optional<HandWrite> DecideHandWrite(Hand aHand, const Hands& aHeld, const Hands& aWanted);
 } // namespace Coop

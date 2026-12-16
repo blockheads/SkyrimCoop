@@ -19,14 +19,6 @@ struct GraphTarget
     [[nodiscard]] virtual bool Generate(const ActorKey& aActor, uint64_t aTick) = 0;
 };
 
-enum class GraphResult : uint8_t
-{
-    Waiting,
-    Running,
-    Applied,
-    Failed
-};
-
 // The stream owns the batch. A worker borrows it once, on the exact registration it was prepared for.
 class GraphJob
 {

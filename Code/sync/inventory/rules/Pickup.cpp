@@ -4,6 +4,15 @@
 
 namespace Coop
 {
+PickupInput InterceptPickup(bool aControl, std::optional<SubjectId> aId, int32_t aCount)
+{
+    if (!aControl)
+        return PickupInput::Suppress;
+    if (!aId)
+        return PickupInput::Native;
+    return *aId != SubjectId{} && aCount > 0 ? PickupInput::Request : PickupInput::Suppress;
+}
+
 bool CanSeed(const Taker& aTaker, const Bag& aBag)
 {
     return aTaker.body.actor != SubjectId{} && aTaker.body.life != LifeId{} &&
@@ -98,5 +107,24 @@ PickupStep DecidePickup(const Quantity& aStack, const LocalObject& aSeen, int32_
     if (aHeld < 0 || aHeld > INT32_MAX - aStack.count)
         return PickupStep::Reject;
     return PickupStep::Collect;
+}
+
+std::optional<Reason> BeginTake(const Taker* apPlayer, const LooseItem* apKnown, const Take& aTap, bool aPending)
+{
+    if (const auto reason = RefuseTap(apPlayer, apKnown, aTap))
+        return reason;
+    return aPending ? std::optional{Reason::Held} : std::nullopt;
+}
+
+bool ReadKeyName(const StackKey& aItem)
+{
+    return !aItem.HasBinding();
+}
+
+std::optional<Reason> RefuseBinding(const Taker* apHost, bool aPending)
+{
+    if (!apHost)
+        return Reason::Ineligible;
+    return aPending ? std::optional{Reason::Held} : std::nullopt;
 }
 } // namespace Coop

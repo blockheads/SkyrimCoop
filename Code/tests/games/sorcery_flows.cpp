@@ -1040,7 +1040,7 @@ TEST_CASE_METHOD(FightGames, "A lingering dispelled effect keeps its list positi
     constexpr HeldEffect monitor{active.spell, 0x14b};
     guest.magic.Set({second, {}, false, {active, monitor}});
     Frames(8);
-    REQUIRE(MagicCallbacks::SpellTarget(home.magic.known.at(second.actor), active.spell));
+    REQUIRE(MagicCallbacks::Held(&home.magic.known.at(second.actor), second, {.spell = active.spell}).found);
 
     guest.magic.Set({second, {}, false, {dispelled, monitor}});
     Frames(8);
@@ -1049,7 +1049,7 @@ TEST_CASE_METHOD(FightGames, "A lingering dispelled effect keeps its list positi
     {
         const auto& state = side->magic.known.at(second.actor);
         CHECK(state.held == std::vector{dispelled, monitor});
-        CHECK_FALSE(MagicCallbacks::SpellTarget(state, active.spell));
+        CHECK_FALSE(MagicCallbacks::Held(&state, second, {.spell = active.spell}).found);
     }
 
     // The owner's target pass unlinks both entries independently of a new spell or hit.

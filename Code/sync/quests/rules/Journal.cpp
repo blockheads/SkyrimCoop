@@ -136,4 +136,150 @@ bool ValidJournal(const JournalPage& aPage)
             return false;
     return true;
 }
+
+ObjectiveWrite JournalObjective::Restore(uint8_t aState, bool aSnapshot, bool aTried) const
+{
+    if (aState == wanted)
+        return ObjectiveWrite::Keep;
+    return aSnapshot || aTried ? ObjectiveWrite::Direct : ObjectiveWrite::Notify;
+}
+
+std::optional<uint64_t> CheckDynamicRoles(uint64_t aNow, uint64_t aNext, bool aJoining)
+{
+    if (!aJoining && aNow < aNext)
+        return {};
+    return aNow + 1000;
+}
+
+AliasTracking TrackRole(const QuestRole& aRole)
+{
+    const auto ref = aRole.target.form;
+    return {ref && ref != 0x14 && aRole.kind == RoleKind::Reference, ref >= 0xff000000};
+}
+
+QuestEdit RecordQuest(const QuestRecord* apPrevious, const QuestRecord& aNext, bool aNotice, bool aInitial,
+                      bool aTouched)
+{
+    if (apPrevious && *apPrevious == aNext && !aNotice)
+        return QuestEdit::Ignore;
+    if (!aInitial)
+        return QuestEdit::Publish;
+    return aTouched ? QuestEdit::Remember : QuestEdit::Baseline;
+}
+
+bool SharedJournal(std::optional<bool> aPersonal)
+{
+    return !aPersonal.value_or(false);
+}
+
+bool SubstituteRole(bool aHost)
+{
+    return !aHost;
+}
+
+std::optional<RoleAddress> ReadRole(bool aShared, bool aStopped, const RoleAddress* apRole)
+{
+    if (!aShared)
+        return {};
+    if (aStopped)
+        return RoleAddress{};
+    if (apRole)
+        return *apRole;
+    return {};
+}
+
+bool AcceptJournal(bool aHost, bool aInstalled, const JournalPage& aPage)
+{
+    return !aHost && (aInstalled || aPage.snapshot) && ValidJournal(aPage);
+}
+
+AliasPlan LookupRole(const QuestRole& aRole, ActorLife aLocal, const Representation* apActor)
+{
+    if (aRole.kind == RoleKind::Unshared)
+        return {};
+    RoleTarget target{aRole};
+    if (aRole.kind == RoleKind::Actor)
+    {
+        if (aRole.actor == aLocal)
+            target.form = 0x14;
+        else
+        {
+            if (!apActor || !apActor->ready || !apActor->binding || apActor->binding->body != aRole.actor ||
+                apActor->record.actor.body != aRole.actor)
+                return {AliasLookup::Missing};
+            target.copy = apActor->binding;
+        }
+    }
+    else if (aRole.target.birth != ActionId{})
+        return {AliasLookup::Object, target};
+    else
+        target.form = aRole.target.form;
+    return {AliasLookup::Locate, target};
+}
+
+AliasChange ShowRole(const QuestRole& aRole, const std::optional<LocatedRole>& aTarget)
+{
+    return {aTarget ? aTarget->address : RoleAddress{},
+            !aTarget || aRole.kind == RoleKind::Actor || aRole.target.birth != ActionId{},
+            aTarget && aTarget->promoted};
+}
+
+AliasPromotion HoldAlias(const AliasPromotion* apPrevious, uint32_t aQuest)
+{
+    return apPrevious ? *apPrevious : AliasPromotion{aQuest};
+}
+
+bool ReleaseAlias(const AliasPromotion& aPromotion)
+{
+    return aPromotion.quests.empty();
+}
+
+bool UpdateAliases(bool aRetry, const ShownRoles& aShown, const ShownRoles& aPrevious)
+{
+    return !aRetry || aShown != aPrevious;
+}
+
+bool RetryAliases(bool aRetry, std::span<const QuestRole> aRoles)
+{
+    return aRetry && !aRoles.empty();
+}
+
+std::optional<PageOpening> OpenJournal(bool aShared, std::optional<uint16_t> aBefore, uint16_t aFlags, bool aLive)
+{
+    if (!aShared || !aBefore)
+        return {};
+    return PageOpening{BeginJournal(*aBefore, aFlags, aLive), !(aFlags & kQuestStarted)};
+}
+
+bool JournalOpened(const std::set<uint32_t>& aOpened, uint32_t aQuest)
+{
+    return aOpened.contains(aQuest);
+}
+
+std::optional<FinishNotice> RestoreJournal(std::optional<uint16_t> aNow, uint16_t aFlags, bool aSnapshot)
+{
+    if (!aNow)
+        return {};
+    return FinishJournal(*aNow, aFlags, aSnapshot);
+}
+
+AliasRetries CheckAliases(const WaitingRoles& aWaiting, std::span<const JournalPage> aPages, uint64_t aNow,
+                          uint64_t aNext)
+{
+    AliasRetries plan;
+    if (aWaiting.empty())
+        return plan;
+    for (const auto& page : aPages)
+        for (const auto& record : page.records)
+            if (aWaiting.contains(record.form))
+                plan.superseded.insert(record.form);
+    if (aWaiting.size() > plan.superseded.size() && aNow >= aNext)
+        plan.next = aNow + 250;
+    return plan;
+}
+
+std::span<const QuestRole> RetryRoles(bool aShared, std::span<const QuestRole> aRoles)
+{
+    return aShared ? aRoles : std::span<const QuestRole>{};
+}
 } // namespace Coop

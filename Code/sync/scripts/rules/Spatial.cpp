@@ -185,4 +185,69 @@ std::optional<bool> SightAnswer::Result() const
         return {};
     return seen;
 }
+
+PlaceRecord PlaceSearch::Argument(bool aFound) const
+{
+    // Stop unwrapping frames at the first matching argument.
+    if (aFound)
+        return PlaceRecord::Done;
+    if (task == NativeTask::WorldSpace)
+        return PlaceRecord::WorldSpace;
+    return task == NativeTask::ParentCell ? PlaceRecord::Cell : PlaceRecord::Location;
+}
+
+bool PlaceSearch::Source(const ScriptView& aView, bool aFound, uint32_t aSelf)
+{
+    return !aFound && !ScriptPlayer(aView, aSelf);
+}
+
+std::optional<ActorKey> SightPoll::Registration(const ScriptView& aView, uint32_t aViewer)
+{
+    const auto* viewer = ScriptPlayer(aView, aViewer);
+    return aView.host == aView.local && viewer ? viewer->copy : std::nullopt;
+}
+
+SightPoll SightPoll::Check(const ScriptView& aView, uint64_t aOwner, uint32_t aViewer, uint32_t aTarget)
+{
+    if (aView.local != aView.host)
+        return {};
+    const auto only = ScriptQuestion::Registration(aView, aOwner);
+    const auto* viewer = ScriptPlayer(aView, aViewer);
+    if (!viewer)
+        return {aTarget == 0x14 ? SightRoute::Party : SightRoute::Original, {{}, only}};
+    const SightQuestion question{SightQuestion::Target(aView, aTarget), only};
+    const auto* own = ScriptPlayer(aView, 0x14);
+    return {SightRoute::Camera, question, viewer->copy, own && question.Asks(*own)};
+}
+
+SightTransition SightTransition::Decide(std::optional<bool> aAnswer, uint32_t aPrevious)
+{
+    if (aAnswer)
+        return {*aAnswer};
+    // Repeat an earlier result. Mask an initial unknown for this poll, then restore the never-polled state.
+    if (!aPrevious)
+        return {false, true, 2};
+    return {aPrevious == 1, true};
+}
+
+SightCondition SightCondition::List(bool aPassed, bool aWaiting, bool aStart)
+{
+    // An OR or a negated test cannot make a pending sight answer pass.
+    return {aPassed && !aWaiting, aWaiting && aStart};
+}
+
+bool SightCondition::Phase(bool aPassed, bool aWaiting)
+{
+    // A false start advances past the phase. Keep it selected until the camera answers.
+    return aPassed || aWaiting;
+}
+
+SightPost SightPost::Finish(bool aWaiting, std::optional<ScriptPost> aPost)
+{
+    if (!aWaiting)
+        return {false, false};
+    if (aPost == ScriptPost::Refused)
+        return {true, false};
+    return {true};
+}
 } // namespace Coop

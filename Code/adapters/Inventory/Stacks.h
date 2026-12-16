@@ -1,6 +1,6 @@
 #pragma once
 #include <NoCopyMove.h>
-#include <Values/Holdings.h>
+#include <holders/HolderTypes.h>
 
 struct EnchantmentItem;
 struct MagicItem;
@@ -38,7 +38,8 @@ class StackBase
 
 [[nodiscard]] Bag ReadBag(ItemId aBase = {});
 [[nodiscard]] bool HeldBase(const TESForm& aForm);
-void ReadHolderStacks(const TESObjectREFR& aRef, Bag& aItems, std::vector<Quantity>& aBindings);
+void ReadHolderStacks(const TESObjectREFR& aRef, Bag& aItems, std::vector<Quantity>& aBindings,
+                      HolderStack (*aClassify)(const StackKey&));
 
 // Borrow the base and its list together for one immediate 16059 call. Re-read after every edit.
 struct StackRemoval

@@ -84,7 +84,7 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
             const ActorKey target = victim && victim->input == pick->input ? victim->binding.key : ActorKey{};
             Attack attack{pick->actor.body, target.body, 0,
                           {pick->type, apData->action->formID, apData->idleForm->formID, pick->random, lead, partner}};
-            Swing previous;
+            SwingMark previous;
             {
                 std::lock_guard guard(m_lock);
                 const auto it = m_actors.find(attack.attacker.actor);
@@ -121,8 +121,8 @@ bool Pairs::WindUp(const Attack& aAttack)
         return false;
     auto& swing = it->second.swing;
     const auto target = m_actors.find(aAttack.victim.actor);
-    if (swing.id != aAttack.swing || swing.hit || swing.admitted || swing.target.body != aAttack.victim ||
-        target == m_actors.end() || target->second.binding.key != swing.target)
+    const bool present = target != m_actors.end() && target->second.binding.key == swing.target;
+    if (!PairCallbacks::AdmitsSwing(swing, aAttack, present))
         return false;
     swing.admitted = true;
     return true;
@@ -131,7 +131,7 @@ bool Pairs::WindUp(const Attack& aAttack)
 std::optional<SwingState> Pairs::ReadSwing(const Attack& aAttack) const
 {
     const auto row = Read(aAttack.attacker);
-    if (!row || row->swing.id != aAttack.swing || row->swing.hit || !row->swing.admitted)
+    if (!row || !PairCallbacks::SwingStillOpen(row->swing, aAttack.swing))
         return {};
     const Reference ref(row->binding.handle, row->identity, row->binding.key.form);
     const auto* actor = ref.Get();
@@ -170,8 +170,9 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
     auto* actor = first.Get();
     auto* target = second.Get();
     const auto available = [&](const Entry& row, Actor* p) {
-        return Current(row, p) && !p->IsDead() && !p->actorState.IsKnockedDown() && !p->IsInRagdollState() &&
-               !p->InPair() && !p->IsInKillMove();
+        return Current(row, p) &&
+               PairCallbacks::CanEnterPair({p->IsDead(), p->actorState.IsKnockedDown(), p->IsInRagdollState(),
+                                            p->InPair(), p->IsInKillMove()});
     };
     if (!available(*lead, actor) || !available(*partner, target) || !lead->input->Eligible(Facts(*lead, *actor)) ||
         !partner->input->Eligible(Facts(*partner, *target)) || !Ready(*lead, *actor, aAction.lead) ||
@@ -229,8 +230,8 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
     if (!current || current->input != lead->input || !lead->input->Read())
         return false;
     const auto& swing = current->swing;
-    if (!aAction.layout && (!swing.admitted || swing.hit || swing.id != aAction.swing ||
-                            swing.target != aAction.actors.victim))
+    if (!aAction.layout &&
+        (!PairCallbacks::SwingStillOpen(swing, aAction.swing) || swing.target != aAction.actors.victim))
         return false;
     Grant grant{data, aAction, aSweep, lead->input};
     const ScopedSet scope(s_grant, &grant);

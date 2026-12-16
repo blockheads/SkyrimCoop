@@ -174,11 +174,12 @@ bool Companions::Bring(const CompanionRef& aActor, const Destination& aArrival)
     auto* cell = ActorCopies::ArrivalCell(aArrival.place, aArrival.space);
     if (!cell || !Matches(ref.Get(), aActor))
         return false;
-    if (!ref.Get()->GetOwnInteraction())
+    const auto step = Companion::ArrivalMove(ref.Get()->GetOwnInteraction() != nullptr, ref.Get()->IsMount());
+    if (step != CompanionMove::Rider)
     {
         auto at = aArrival.place;
         at.cell = SubjectId{cell->formID};
-        if (!ref.Get()->IsMount())
+        if (step == CompanionMove::Follower)
             m_actors.FollowerArriving(aActor.handle, at);
         ref.Get()->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
     }
@@ -189,8 +190,8 @@ void Companions::Publish(const FollowTargets& aTargets)
 {
     std::map<uint32_t, uint32_t> originals;
     for (const auto& [form, target] : aTargets)
-        if (!target.storyPackage)
-            originals[form] = target.follower.handle;
+        if (const auto handle = target.Original())
+            originals[form] = *handle;
     m_actors.OriginalFollowers(std::move(originals));
     m_targets.Publish(std::make_shared<const FollowTargets>(aTargets));
 }
@@ -237,23 +238,17 @@ std::optional<FollowerEvent> Companions::Resolve(const PackageTarget* apTarget, 
     if (const auto* package = actor->GetCurrentPackage())
         start.package = package->formID;
     if (const auto targets = m_targets.Read())
-        if (const auto it = targets->find(start.form); it != targets->end() && it->second.follower.handle == start.handle)
-        {
-            const auto story = it->second.storyPackage;
-            if (story ? story == start.package && !(actor->flags1 & Actor::kPlayerTeammate)
-                      : (actor->flags1 & Actor::kPlayerTeammate) != 0)
-                *apHandle = it->second.leader;
-        }
+        if (const auto it = targets->find(start.form); it != targets->end())
+            if (const auto leader = it->second.Substitute(start, (actor->flags1 & Actor::kPlayerTeammate) != 0))
+                *apHandle = *leader;
     return start;
 }
 
 bool Companions::Sneaking(Actor& aActor, bool aPlayer) const
 {
     if (const auto targets = m_targets.Read())
-        if (const auto it = targets->find(aActor.formID);
-            it != targets->end() && !it->second.storyPackage &&
-            it->second.follower.handle == aActor.GetHandle().handle.iBits)
-            return it->second.sneaking;
+        if (const auto it = targets->find(aActor.formID); it != targets->end() && it->second.Original())
+            return it->second.Sneaking(aActor.GetHandle().handle.iBits, aPlayer);
     return aPlayer;
 }
 } // namespace Coop::Native

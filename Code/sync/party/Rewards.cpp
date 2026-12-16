@@ -1,4 +1,5 @@
 #include <party/Rewards.h>
+#include <party/rules/Delivery.h>
 #include <party/rules/Rewards.h>
 #include <utility>
 
@@ -8,7 +9,7 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* request = MessageAs<NotifySheetRequest>(aNotice))
     {
-        if (m_scripts && request->id == m_character && m_scripts->requested != request->body)
+        if (StartRepair(m_character, request->id, request->body, m_scripts))
         {
             m_scripts->requested = request->body;
             m_scripts->attempts = 0;
@@ -16,15 +17,13 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
         return;
     }
     const auto* next = MessageAs<NotifyStoryReward>(aNotice);
-    if (!next || next->id != m_character || next->id == CharacterId{} || !ValidAward(next->reward))
+    if (!next)
         return;
-    if (!next->through)
-    {
-        m_personal.push_back(*next);
-        return;
-    }
     const auto last = m_pending.empty() ? m_finished : m_pending.back().through;
-    if (next->through > last)
+    const auto queue = QueueAward(m_character, next->id, next->reward, next->through, last);
+    if (queue == AwardQueue::Personal)
+        m_personal.push_back(*next);
+    else if (queue == AwardQueue::Pending)
     {
         // A marked sheet may cover the repair. Never answer while the batch is incomplete.
         if (m_scripts)
@@ -35,14 +34,19 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 void Rewards::Personal(RewardPort& aPort, ActorLife aLocal, uint64_t aNow)
 {
-    if (m_personal.empty() || aNow < m_personalRetry.next)
-        return;
     const auto& direct = m_personal.front();
-    if (direct.picker == aLocal && !aPort.Apply(direct.reward, false, std::make_shared<std::atomic_bool>(false)))
+    const auto step = PlanPersonal(direct.picker, aLocal, m_personalRetry.next, aNow);
+    if (step == PersonalStep::Wait)
+        return;
+    if (step == PersonalStep::Apply)
     {
-        if (m_personalRetry.Retry(aNow))
+        const auto result = RewardApplied(aPort.Apply(direct.reward, false, std::make_shared<std::atomic_bool>(false)),
+                                          true, m_personalRetry, aNow);
+        m_personalRetry = result.retry;
+        if (result.step == RewardStep::Retry)
             return;
-        aPort.Warn(RewardProblem::Refused, 0, direct.reward);
+        if (result.warning)
+            aPort.Warn(*result.warning, 0, direct.reward);
     }
     m_personal.pop_front();
     m_personalRetry = {};
@@ -50,37 +54,31 @@ void Rewards::Personal(RewardPort& aPort, ActorLife aLocal, uint64_t aNow)
 
 bool Rewards::Finished(RewardPort& aPort, const Payloads::RewardDelivery& aNext, uint64_t aNow)
 {
-    if (!m_completed)
+    const auto done = m_completed ? m_completed : std::make_shared<std::atomic_bool>(false);
+    const auto result = m_completed ? RewardCompletion(done->load(), m_started, aNow)
+                                    : RewardApplied(aPort.Apply(aNext.reward, aNext.quiet, done), false, m_retry, aNow);
+    m_retry = result.retry;
+    if (result.step == RewardStep::Await && !m_completed)
     {
-        auto done = std::make_shared<std::atomic_bool>(false);
-        if (!aPort.Apply(aNext.reward, aNext.quiet, done))
-        {
-            if (m_retry.Retry(aNow))
-                return false;
-            aPort.Warn(RewardProblem::Refused, aNext.through, aNext.reward);
-            return true;
-        }
         m_started = aNow;
-        m_completed = std::move(done);
-        m_retry = {};
-        return false;
+        m_completed = done;
     }
-    if (m_completed->load())
-        return true;
-    if (AwaitReward(m_started, aNow))
-        return false;
-    aPort.Warn(RewardProblem::NoCompletion, aNext.through, aNext.reward);
-    return true;
+    if (result.warning)
+        aPort.Warn(*result.warning, aNext.through, aNext.reward);
+    return result.step == RewardStep::Advance;
 }
 
-bool Rewards::Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport)
+bool Rewards::Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport, std::optional<ScriptFieldUpdate>& aPendingFields)
 {
-    // Periodic checkpoints may see only part of a batch. Its last sheet covers those changes.
-    if (!m_pending.empty())
+    const auto checkpoint = DecideCheckpoint(!m_pending.empty(), m_character, aReport.id,
+                                             m_scripts ? m_scripts->requested : std::nullopt, aReport.body, m_waiting);
+    if (!checkpoint.allow)
         return false;
-    if (m_scripts && aReport.id == m_character && m_scripts->requested == aReport.body)
+    if (checkpoint.supersedeFields)
+        aPendingFields.reset();
+    if (checkpoint.clearRepair && m_scripts)
         m_scripts->requested.reset();
-    if (m_waiting && aReport.id == m_character)
+    if (checkpoint.mark)
     {
         aReport.through = m_finished;
         m_reported = aReport.body;
@@ -91,61 +89,47 @@ bool Rewards::Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport)
 
 void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, ActorLife aLocal, uint64_t aNow)
 {
-    const bool outstanding = !m_pending.empty() || (m_finished && !m_waiting && m_reported != aLocal);
-    if ((!outstanding && m_personal.empty()) || !aSession.AcceptingInput() || !aPort.Available())
+    const auto pending = m_pending.empty() ? std::nullopt : std::optional{m_pending.front().through};
+    const auto plan = PlanRewardFrame(aSession.AcceptingInput(), !m_personal.empty(), pending,
+                                      m_finished, m_waiting, m_reported, aLocal, m_retry.next, aNow);
+    if (!plan.NeedsPort() || !aPort.Available())
         return;
-    Personal(aPort, aLocal, aNow);
-    if (!outstanding || aNow < m_retry.next)
+    if (plan.personal)
+        Personal(aPort, aLocal, aNow);
+    if (plan.work == RewardWork::Idle)
         return;
 
-    std::optional<CharacterSheet> sheet;
-    if (!m_pending.empty())
+    SheetRead read = SheetRead::Final;
+    const StoryReward empty{};
+    const auto& reward = pending ? m_pending.front().reward : empty;
+    if (plan.work == RewardWork::Apply && pending)
     {
-        const auto& next = m_pending.front();
-        if (m_finished != next.through)
-        {
-            if (!Finished(aPort, next, aNow))
-                return;
-            m_finished = next.through;
-            m_retry = {};
-        }
-
-        // A queued removal must settle before a later award can use that perk or spell.
-        const bool verify = m_completed && m_completed->load() && IsRevocation(next.reward);
-        if (verify || m_pending.size() == 1)
-        {
-            sheet = aPort.ReadSheet();
-            if (!sheet || (verify && RevocationPending(next.reward, *sheet)))
-            {
-                if (m_retry.Retry(aNow))
-                    return;
-                aPort.Warn(sheet ? RewardProblem::StillPresent : RewardProblem::Unreadable, next.through, next.reward);
-            }
-        }
+        if (!Finished(aPort, m_pending.front(), aNow))
+            return;
+        m_finished = *pending;
+        m_retry = {};
+    }
+    if (plan.work != RewardWork::Resample)
+        read = AfterAward(reward, m_completed && m_completed->load(), m_pending.size());
+    auto sheet = read == SheetRead::Skip ? std::nullopt : aPort.ReadSheet();
+    const auto result = ReadAfterAward(read, reward, sheet ? &*sheet : nullptr, m_retry, aNow);
+    m_retry = result.retry;
+    if (result.step == RewardStep::Retry)
+        return;
+    if (result.warning)
+        aPort.Warn(*result.warning, m_finished, reward);
+    if (pending)
+    {
         m_pending.pop_front();
         m_completed.reset();
-        m_retry = {};
         m_reported.reset();
         if (!m_pending.empty())
             return;
     }
-    else
-    {
-        // The owning character survived a life change. Report it again without replaying the gain.
-        sheet = aPort.ReadSheet();
-        if (!sheet)
-        {
-            if (m_retry.Retry(aNow))
-                return;
-            aPort.Warn(RewardProblem::Unreadable, m_finished, {});
-        }
-        m_retry = {};
-    }
-    // No fabricated sheet. The next ordinary checkpoint can carry this cursor.
-    m_waiting = !sheet;
+    m_waiting = result.step == RewardStep::Defer;
     if (m_scripts)
         m_scripts->pendingReward = false;
-    if (!sheet)
+    if (m_waiting || !sheet)
         return;
     RequestCharacterSheet report;
     report.id = m_character;

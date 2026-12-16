@@ -103,7 +103,7 @@ std::optional<bool> HasList(const TESObjectREFR* apHolder, const AliasStack& aWa
 uint32_t DropAlias(const Quantity& aStack, const DropSite& aSite)
 {
     auto* player = PlayerCharacter::Get();
-    if (!player || !player->currentProcess || !aStack.item.HasBinding() || !aStack.ValidDrop())
+    if (!player || !player->currentProcess || !aStack.item.HasBinding())
         return 0;
     const auto* cell = player->GetParentCellEx();
     if (!cell || !aSite.MatchesSpace(cell->formID, cell->worldspace ? cell->worldspace->formID : 0))

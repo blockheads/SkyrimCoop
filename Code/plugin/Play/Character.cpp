@@ -15,7 +15,7 @@ namespace
 {
 constexpr Native::PersonalChecks kChecks{PersonalQuestIds,       Personal::Timer,         Personal::StoreField,
                                          Personal::StoreQuest,   Personal::UnmatchedRows, Personal::LoadFields,
-                                         Personal::Running,      Personal::CanCarry,      Personal::FinishCast,
+                                         Personal::Running,      Personal::CarrySpell,      Personal::FinishCast,
                                          Personal::Resume};
 } // namespace
 
@@ -111,7 +111,7 @@ bool PlayerState::Globals(const PersonalState& aState)
 bool PlayerState::Effects(const Personal::Restore& aPlan)
 {
     auto* player = PlayerCharacter::Get();
-    return player && Native::RestoreEffects(*player, aPlan.casts, aPlan.elapsed, kChecks);
+    return player && Native::RestoreEffects(*player, aPlan, kChecks);
 }
 
 std::optional<PersonalCondition> PlayerState::Condition()

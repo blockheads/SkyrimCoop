@@ -182,7 +182,7 @@ bool Conversations::Open(const Conversation& aCurrent)
     const auto speaker = Resolve(aCurrent.speaker);
     if (!roster || !speaker.Get() || !speaker.Get()->currentProcess || !PlayerCharacter::Get() || m_closing)
         return false;
-    if (roster->host != roster->local)
+    if (roster->Mirror())
     {
         m_mirror = true;
         const ScopedSet opening(s_opening, &aCurrent);
@@ -193,7 +193,8 @@ bool Conversations::Open(const Conversation& aCurrent)
         }
     }
     auto* manager = MenuTopicManager::Get();
-    if (!manager || manager->speaker != speaker.Get()->GetHandle().handle.iBits || manager->forceGoodbye)
+    if (!manager || !DialogueWindow::Show(manager->speaker, speaker.Get()->GetHandle().handle.iBits,
+                                            manager->forceGoodbye))
         return false;
     ENGINE_FUNCTION(show, 52853);
     ENGINE_FUNCTION(turn, 40496);
@@ -281,9 +282,14 @@ bool Conversations::Closed(MenuTopicManager* apManager, const MenuOpenCloseEvent
     if (apEvent->opening)
         return false;
     const bool requested = m_closing.exchange(false);
-    if (!requested && !m_display.load() && !m_target.load())
+    const bool display = m_display.load() != nullptr;
+    const bool target = m_target.load() != nullptr;
+    auto step = DialogueWindow::Close(requested, display, target);
+    if (step == DialogueClose::Native)
         return false;
-    if (!requested && !Windows(false))
+    if (step == DialogueClose::CheckWindows)
+        step = DialogueWindow::Close(requested, display, target, Windows(false));
+    if (step == DialogueClose::Leave)
         Submit(DialogueAction::Leave);
     if (apManager)
         apManager->closeInProgress = false;
@@ -372,10 +378,10 @@ bool Conversations::Submit(DialogueAction aAction, uint32_t aRow)
     const auto input = m_input();
     const auto display = m_display.load();
     const auto roster = m_roster.Read();
-    if (!input)
-        return display || m_mirror || m_closing;
-    if (!input->CanAct() || !roster || !display || m_closing)
-        return true;
+    const auto step = DialogueWindow::Submit(input != nullptr, input && input->CanAct(), roster != nullptr,
+                                             display != nullptr, m_mirror, m_closing);
+    if (step != DialoguePress::Vote)
+        return step == DialoguePress::Consume;
     const auto topic = aRow < display->topics.size() ? display->topics[aRow] : 0;
     input->Vote({aAction, roster->player, display->speaker, display->turn, aRow, topic});
     return true;
@@ -383,14 +389,14 @@ bool Conversations::Submit(DialogueAction aAction, uint32_t aRow)
 
 bool Conversations::Pick(const FxDelegateArgs* apArgs)
 {
+    std::optional<double> index;
     if (apArgs && apArgs->menu && apArgs->args && apArgs->numArgs == 1 &&
         (apArgs->args->type & GFxValue::kTypeMask) == GFxValue::kNumber)
-    {
-        const auto index = apArgs->args->value.number;
-        if (index >= 0 && index < kDialogueRows)
-            return Submit(DialogueAction::Pick, static_cast<uint32_t>(index));
-    }
-    return m_input() != nullptr;
+        index = apArgs->args->value.number;
+    const auto pick = DialogueWindow::Selection(index, m_input() != nullptr);
+    if (pick.step == DialoguePress::Vote)
+        return Submit(DialogueAction::Pick, pick.row);
+    return pick.step == DialoguePress::Consume;
 }
 
 bool Conversations::SkipPressed()

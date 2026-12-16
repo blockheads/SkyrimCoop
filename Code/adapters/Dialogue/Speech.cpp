@@ -90,21 +90,21 @@ bool Conversations::Capture(Actor* apActor, SpeechPart aPart, const char* apText
     const auto input = m_input();
     if (!input || !input->CanAct())
         return false;
-    if (m_actors.Mode(apActor) != ActorMode::Local)
-        return true;
+    const auto mode = m_actors.Mode(apActor);
     const auto roster = m_roster.Read();
-    if (roster && roster->host == roster->local && apActor != PlayerCharacter::Get())
+    const auto route = SpeechCapture::Route(mode, roster.get(), apActor == PlayerCharacter::Get());
+    if (route != SpeechRoute::Identify)
+        return route == SpeechRoute::Suppress;
+    const auto actor = Identify(apActor, *roster);
+    const auto target = m_target.load();
+    const auto capture = SpeechCapture::Decide(actor, target ? &target->cause : nullptr, apText && *apText);
+    if (capture.force)
     {
-        const auto actor = Identify(apActor, *roster);
-        const auto target = m_target.load();
-        if (target && actor == target->cause.speaker)
-        {
-            ++m_response;
-            aForce = true;
-        }
-        if (actor.actor != SubjectId{} && apText && *apText)
-            input->Speech({actor, aPart, apText, aForce});
+        ++m_response;
+        aForce = true;
     }
+    if (capture.share)
+        input->Speech({actor, aPart, apText, aForce});
     return false;
 }
 
@@ -129,11 +129,11 @@ bool Conversations::Subtitle(TESObjectREFR* apActor, const char* apText, bool& a
 void Conversations::Hear(const NpcSpeech& aSpeech)
 {
     const auto roster = m_roster.Read();
-    if (!roster || roster->local == roster->host || !roster->copies.contains(aSpeech.speaker.actor))
+    if (!roster || !roster->Receive(aSpeech))
         return;
     const auto speaker = Resolve(aSpeech.speaker);
     auto* actor = speaker.Get();
-    if (!actor || m_actors.Mode(actor) != ActorMode::Copy || OtherPlayer(actor))
+    if (!actor || !SpeechCapture::Play(m_actors.Mode(actor), OtherPlayer(actor)))
         return;
     if (!CanHear(aSpeech.part, actor->currentProcess != nullptr, actor->GetNiNode() != nullptr))
         return;

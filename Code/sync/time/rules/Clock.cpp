@@ -138,4 +138,126 @@ bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion)
     const bool forced = aSky.overrideWeather == aSky.shown || (!aSky.region && aSky.set == aSky.shown);
     return !forced && aRegion && aRegion != aSky.region;
 }
+
+CalendarSkip CalendarSkip::Decide(bool aGuest, bool aTravel, float aSeconds, std::optional<float> aScale)
+{
+    CalendarSkip step{aGuest};
+    if (aGuest && aTravel && aScale)
+        step.travelHours = aSeconds * *aScale / 3600.f;
+    return step;
+}
+
+std::optional<uint32_t> SkyView::SeedRegion(bool aHasWeather, uint32_t aShown)
+{
+    if (aHasWeather)
+        return {};
+    return aShown;
+}
+
+ClockMembership ChangeClockParty(bool aJoin, const std::optional<RestState>& aRest)
+{
+    return {aRest.has_value(), aJoin};
+}
+
+float SinceSheet(PlayerId aPlayer, PlayerId aHost, const ClockMember* apMember, double aPlayed)
+{
+    if (aPlayer == aHost || !apMember || !apMember->sheetAt)
+        return 0;
+    return static_cast<float>(aPlayed - *apMember->sheetAt);
+}
+
+std::optional<double> TravelSheet(std::optional<double> aSheet, const std::optional<ClockAnchor>& aAnchor, float aHours)
+{
+    // 40445 ages the leader's effects. The party follows by MoveTo.
+    if (aSheet && aAnchor)
+        *aSheet -= static_cast<double>(SkippedSeconds(aHours * 3600.f, aAnchor->calendar.TimeScale));
+    return aSheet;
+}
+
+std::optional<WeatherDelivery> WeatherFor(const SkyView& aSky, PlayerId aPlayer, PlayerId aHost,
+                                          std::optional<uint32_t> aRegion)
+{
+    if (!StaticWeatherForm(aSky.shown) || !aRegion || aPlayer == aHost)
+        return {};
+    return WeatherDelivery{*aRegion, UseRegionWeather(aSky, *aRegion)};
+}
+
+std::optional<uint32_t> WeatherChange(uint32_t aSent, uint32_t aShown, std::optional<uint32_t> aRegional)
+{
+    const auto weather = aRegional ? RegionalSky(*aRegional, aShown) : aShown;
+    if (aSent == weather)
+        return {};
+    return weather;
+}
+
+CalendarPlan HostCalendar(const std::optional<TimeModel>& aClock, const std::optional<RestState>& aRest,
+                           std::span<const float> aTrips, std::optional<uint32_t> aMinutes)
+{
+    if (!aClock || !ValidClock(*aClock))
+        return {};
+    if (aRest)
+        return {CalendarStep::Rest};
+    if ((aTrips.empty() && !aMinutes) || aClock->TimeScale <= 0)
+        return {CalendarStep::Publish};
+    CalendarPlan plan{CalendarStep::Advance, {}, aMinutes};
+    for (const float hours : aTrips)
+    {
+        // Skyrim fires a day change at most once per advance.
+        const auto days = static_cast<unsigned>(hours / 24.f);
+        plan.advances.insert(plan.advances.end(), days, 24.f);
+        if (const auto remainder = hours - static_cast<float>(days) * 24.f; remainder > 0)
+            plan.advances.push_back(remainder);
+    }
+    return plan;
+}
+
+std::optional<float> AdvanceTo(const std::optional<TimeModel>& aCurrent, uint32_t aMinutes)
+{
+    if (aCurrent)
+        if (const float gap = HoursUntil(aCurrent->Time, aMinutes); gap > 0)
+            return gap;
+    return {};
+}
+
+bool RequestWeather(bool aGuest, bool aPlaying)
+{
+    return aGuest && aPlaying;
+}
+
+bool ReceiveCalendar(bool aGuest, const TimeModel& aTime)
+{
+    return aGuest && ValidClock(aTime);
+}
+
+bool ReceiveWeather(bool aGuest, std::optional<uint32_t> aCurrent, uint32_t aRegion, uint32_t aWeather)
+{
+    return aGuest && aCurrent == aRegion && StaticWeatherForm(aWeather);
+}
+
+ClockChanges ObserveClock(const LocalTime& aLocal, float aReported, bool aCombat, bool aGuest,
+                          std::optional<uint32_t> aRegion)
+{
+    const float rate = ValidRate(aLocal.rate) ? aLocal.rate : 1.f;
+    return {rate, aReported != rate || aCombat != aLocal.combat, aGuest && aRegion != aLocal.sky.region};
+}
+
+GuestClock UpdateGuestClock(bool aGuest, const LocalTime& aLocal, const std::optional<RestState>& aRest,
+                            const std::optional<ClockAnchor>& aAnchor, bool aReports, uint64_t aNow,
+                            float aReported, float aLimit, uint32_t aWeather)
+{
+    GuestClock step;
+    if (!aGuest)
+        return step;
+    if (aRest && !aReports && aLocal.calendar != aRest->calendar)
+        step.restore = aRest->calendar;
+    if (aAnchor && !aRest)
+    {
+        step.project = ProjectClock(*aAnchor, aNow, aAnchor->rate);
+        const auto rate = ClockRate(aReported, aLimit);
+        if (rate != aAnchor->rate)
+            step.rebase = ClockAnchor{*step.project, aNow, rate};
+    }
+    step.fade = FadeWeather(aLocal.sky, aWeather);
+    return step;
+}
 } // namespace Coop

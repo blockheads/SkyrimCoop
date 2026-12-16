@@ -26,7 +26,7 @@ struct CanTalk : Detour<37469>
     static bool Hook(Actor* apActor)
     {
         const auto* calls = s_calls.load();
-        return Real(apActor) && (!calls || !calls->otherPlayer(apActor));
+        return Real(apActor) && (!calls || !calls->suppressNpcDialogue(apActor));
     }
 };
 
@@ -35,7 +35,7 @@ struct ProcessResponse : Detour<39643>
     static constexpr bool kRecorded = false;
     static uint64_t Hook(void* apProcess, DialogueItem* apVoice, Actor* apTalking, Actor* apTarget, bool aFlag)
     {
-        if (const auto* calls = s_calls.load(); calls && calls->otherPlayer(apTalking))
+        if (const auto* calls = s_calls.load(); calls && calls->suppressNpcDialogue(apTalking))
             return 0;
         return Real(apProcess, apVoice, apTalking, apTarget, aFlag);
     }
@@ -57,7 +57,7 @@ struct ShowMenu : Detour<52853>
     static uint64_t Hook(const char* apName)
     {
         const auto* calls = s_calls.load();
-        return calls && calls->starting() ? 0 : Real(apName);
+        return calls && calls->hideStart() ? 0 : Real(apName);
     }
 };
 
@@ -65,7 +65,7 @@ struct TurnToSpeaker : Detour<40496>
 {
     static void Hook(PlayerCharacter* apPlayer)
     {
-        if (const auto* calls = s_calls.load(); !calls || !calls->starting())
+        if (const auto* calls = s_calls.load(); !calls || !calls->hideStart())
             Real(apPlayer);
     }
 };

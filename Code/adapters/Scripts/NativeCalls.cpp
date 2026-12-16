@@ -25,6 +25,7 @@
 #endif
 #include <Values/WorldVisual.h>
 #include <scripts/DirectTypes.h>
+#include <scripts/NativeTypes.h>
 #include <spdlog/spdlog.h>
 #include <utility>
 #include <vector>
@@ -189,6 +190,11 @@ struct OriginalCall
 
 using Result = BSScript::CallResult;
 using Handled = std::optional<Result>;
+
+NativeResult Returned(Result aResult)
+{
+    return {aResult == Result::kCompleted, aResult == Result::kInProgress};
+}
 } // namespace
 
 // Lives for one synchronous call. Keep the view and displaced VM values pinned until the original returns.
@@ -263,31 +269,32 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (!nativeKind)
         return original();
     const auto& [kind, callback] = *nativeKind;
-    if (!calls)
+    const auto entry = NativeRoute::Enter(kind.task, calls != nullptr);
+    if (entry == NativeEntry::Original)
+        return original();
+    if (entry == NativeEntry::Zero)
     {
-        // A native picker opened during admission could outlive it and pay its own unchecked total.
-        if (kind.task != NativeTask::Gift)
-            return original();
         stack->returnValue.Set(int32_t{});
         return Result::kCompleted;
     }
     PapyrusCall native{*this, input, calls, original, *stack, kind, callback};
     const auto result = native.Run();
-    if (native.plan.nextSeller && (result == Result::kCompleted || result == Result::kInProgress))
+    if (native.plan.nextSeller && Returned(result).Accepted())
         calls->RememberSeller(Key(stack), *native.plan.nextSeller);
     return result;
 }
 
 Result Dispatch::PapyrusCall::Run()
 {
-    if (plan.task == NativeTask::Gift)
+    const auto route = NativeRoute::Decide(view, kind, plan, self, ScreenCapture::IsMessage(callback),
+                                          callback == kPlaceAtMe || callback == kPlaceActorAtMe, callback == kMoveTo);
+    if (route.path == NativePath::Gift)
         return Gift();
-    if ((plan.remote || plan.suppress) && kind.stat != StatKind::None)
+    if (route.path == NativePath::Stat)
         return Stat();
     if (plan.weather)
         input->CastWeather(*plan.weather);
-    // A new guest query can still show a local box or a formatted HUD notice. A lost body cannot.
-    if (plan.suppress && (plan.cause.personal || !ScreenCapture::IsMessage(callback)))
+    if (route.path == NativePath::Suppress)
         return Suppress();
 
     if (plan.itemPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, plan.itemPlayer, true))
@@ -296,15 +303,14 @@ Result Dispatch::PapyrusCall::Run()
     if (kind.race)
         if (const auto result = ChangeRace())
             return *result;
-    if (kind.disable && plan.cause.personal && view.local != view.host && input->CanAct() &&
-        calls->DisablePlaced(waiting, self))
+    if (route.disable && input->CanAct() && calls->DisablePlaced(waiting, self))
         return Empty(stack);
-    if ((callback == kPlaceAtMe || callback == kPlaceActorAtMe) && view.local != view.host && self == kPlayer)
+    if (route.place)
         return Place();
-    if (callback == kMoveTo && self != kPlayer)
+    if (route.moveCopy)
         if (const auto result = MoveCopy())
             return *result;
-    if (plan.task == NativeTask::Dress && plan.items)
+    if (route.dress)
     {
         if (input->ActiveScripts() == calls)
             calls->Dress(plan);
@@ -343,11 +349,12 @@ NativeCall Dispatch::PapyrusCall::Observe()
     if (items && observed.form)
         ReadItem(observed);
     // 54661 adds missing clothes directly through 16053. There is no delayed AddItem job to observe.
-    if (callback == kEquipItem && top.pPrevious)
+    if (NativeRoute::Equip(callback == kEquipItem, top.pPrevious != nullptr) == ArmorProbe::Inspect)
     {
         const auto form = args.FirstForm();
         const auto* armor = IsFileForm(form) ? TESForm::GetById(form) : nullptr;
-        if (armor && armor->formType == FormType::Armor)
+        if (NativeRoute::Equip(callback == kEquipItem, top.pPrevious != nullptr,
+                               armor && armor->formType == FormType::Armor) == ArmorProbe::Dress)
         {
             observed.kind.task = NativeTask::Dress;
             observed.form = form;
@@ -372,14 +379,8 @@ void Dispatch::PapyrusCall::ReadItem(NativeCall& aCall)
     auto* item = TESForm::GetById(aCall.form);
     if (!ItemBase(item))
         aCall.form = 0; // A specific reference or a form list has its own native semantics.
-    else if (caller && !(caller >> 48) && !aCall.destination && kind.task != NativeTask::Add &&
-             item->formID != static_cast<uint32_t>(kGold))
-    {
-        auto quest = BSScript::FormIdOfHandle(caller);
-        if (invocation.cause.line.info == quest)
-            quest = invocation.cause.line.quest;
-        aCall.watch = PlayerFilter(quest, item);
-    }
+    else if (const auto quest = ScriptWatch::Quest(caller, invocation.cause, aCall, ItemId{item->formID}))
+        aCall.watch = PlayerFilter(*quest, item);
 }
 
 Result Dispatch::PapyrusCall::Gift()
@@ -428,11 +429,14 @@ Result Dispatch::PapyrusCall::Stat()
 
 Result Dispatch::PapyrusCall::Suppress()
 {
-    // Quest.SetStage is a script wrapper around SetCurrentStageID.
-    if (plan.task == NativeTask::Story && kind.stage && invocation.cause.personal && !call.bodyQuest && input->CanAct())
+    auto* source = top.pPrevious;
+    std::optional<uint32_t> parent;
+    if (source)
+        parent = BSScript::IsFormHandle(caller) ? BSScript::FormIdOfHandle(caller) : 0;
+    const auto origin = NativeRoute::Source(call, plan, invocation.cause, input->CanAct(), parent);
+    if (source && origin != StageCaller::Ignore)
     {
-        auto* source = top.pPrevious;
-        if (source && Form(&source->self) == self)
+        if (origin == StageCaller::Parent)
             source = source->pPrevious;
         const auto* index = args.Argument(0);
         if (source && index && index->type == BSScript::Variable::kInteger)
@@ -486,10 +490,10 @@ Handled Dispatch::PapyrusCall::ChangeRace()
 Result Dispatch::PapyrusCall::Place()
 {
     ScriptPlacement what{args.FirstForm()};
+    uint64_t zone{};
     if (callback == kPlaceActorAtMe)
     {
-        if (HandleOf(args.Argument(2)))
-            return Empty(stack); // A supplied encounter zone cannot be treated as the default zone.
+        zone = HandleOf(args.Argument(2));
         what.actor = true;
         what.level = args.Number(1);
     }
@@ -499,7 +503,7 @@ Result Dispatch::PapyrusCall::Place()
         what.persistent = args.Flag(2);
         what.disabled = args.Flag(3);
     }
-    const auto request = invocation.Place(self, what);
+    const auto request = invocation.Place(self, what, zone);
     if (!request || !input->CanAct() || input->ActiveScripts() != calls)
         return Empty(stack);
     if (!BeginWait(waiting))
@@ -562,8 +566,12 @@ Handled Dispatch::PapyrusCall::StagePlayer()
     if (target != kPlayer && !args.Substitute(PlayerCharacter::Get(), original.vm, target))
         return Empty(stack);
     const auto result = original();
-    if (part == PlayerPart::Party && result == Result::kCompleted && input->CanAct() &&
-        (callback != kPlayIdle || (stack.returnValue.type == BSScript::Variable::kBoolean && stack.returnValue.data.b)))
+    const bool active = input->CanAct();
+    std::optional<bool> value;
+    if (active && result == Result::kCompleted && callback == kPlayIdle &&
+        stack.returnValue.type == BSScript::Variable::kBoolean)
+        value = stack.returnValue.data.b;
+    if (SceneSource::Announce(part, result == Result::kCompleted, active, callback == kPlayIdle, value))
         screens->Post(source, std::move(effect));
     return result;
 }
@@ -754,29 +762,24 @@ Result Dispatch::PapyrusCall::CallOriginal(Actor* apActor, std::optional<ScriptG
     const Invocation native{calls.get(), plan.cause, stack.stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = original();
-    if (result == Result::kCompleted || result == Result::kInProgress)
+    const auto effects = Returned(result).Effects(plan, kind, aGrant.has_value(), graphTarget, achievement);
+    if (effects.grant && aGrant)
+        calls->Granted(std::move(*aGrant));
+    if (effects.changed)
+        calls->Changed();
+    if (effects.achievement)
+        spdlog::info("Guest VM completed Game.AddAchievement({})", achievement);
+    if (effects.progress)
+        SignalProgress();
+    if (effects.subgraph && input->ActiveScripts() == calls)
+        input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
+    if (effects.timer)
+        calls->Registered(handle, kind.timer, plan.cause);
+    if (effects.alias && Form(&stack.returnValue) == kPlayer)
     {
-        if (aGrant)
-            calls->Granted(std::move(*aGrant));
-        if (plan.task == NativeTask::Story)
-            calls->Changed();
-    }
-    if (result == Result::kCompleted)
-    {
-        if (achievement)
-            spdlog::info("Guest VM completed Game.AddAchievement({})", achievement);
-        if (kind.stat == StatKind::Increment && !guestStat)
-            SignalProgress();
-        if (graphTarget && input->ActiveScripts() == calls)
-            input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
-        if (kind.timer.action != Registration::None)
-            calls->Registered(handle, kind.timer, plan.cause);
-        if (plan.remote && plan.task == NativeTask::Alias && Form(&stack.returnValue) == kPlayer)
-        {
-            if (!apActor)
-                return Empty(stack);
-            stack.returnValue.SetActor(apActor, original.vm);
-        }
+        if (!apActor)
+            return Empty(stack);
+        stack.returnValue.SetActor(apActor, original.vm);
     }
     return result;
 }

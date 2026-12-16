@@ -14,9 +14,10 @@ void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t
     {
         // A crossed debit may have left only part of the stack. Reject the entire move,
         // return the portion debited and have the owner withdraw the original.
-        if (aAccepted < 0 && !aReport.amount.item.HasBinding())
-            Change(aPlayer, {aReport.amount.item, -aAccepted});
-        m_out.SendTo(aPlayer, MessageFrom<NotifyUnavailable>({{}, Reason::Insufficient, 0, {}, aReport.change}));
+        const auto refusal = RejectDrop(aReport, aAccepted);
+        if (refusal.refund)
+            Change(aPlayer, *refusal.refund);
+        m_out.SendTo(aPlayer, MessageFrom<NotifyUnavailable>(refusal.reply));
         return;
     }
     auto id = DropId(m_out.NewAction());
@@ -29,8 +30,7 @@ void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t
 void HostInventory::Spawn(GameLoop, const GroundStack& aStack)
 {
     // A console placement has no original on the ground and no corresponding player debit.
-    if (!aStack.site.WellFormed() || !aStack.stack.item.WellFormed() || aStack.stack.count <= 0 ||
-        aStack.stack.count > INT16_MAX)
+    if (!CanSpawnDrop(aStack))
         return;
     auto id = DropId(m_out.NewAction());
     while (m_objects.contains(id))
@@ -44,38 +44,28 @@ void HostInventory::PublishDrops(Inventory& aLocal)
         if (!item.drop)
             return true;
         const auto& origin = *item.drop;
-        const bool fromHostBag = item.item.HasBinding() && origin.player != m_host;
         DropRead placed;
-        if (!fromHostBag || (FindPlayer(origin.player) && CountStack(m_host, item.item) == item.count))
+        if (InstallHostDrop(item, m_host, FindPlayer(origin.player), CountStack(m_host, item.item)))
             placed = aLocal.InstallDrop(item);
-        // A bound list may wait for readers. It cannot be announced until it is really on the floor.
-        if (item.item.HasBinding() && placed.state == DropState::Unloaded)
-            return false;
-        if (placed.state == DropState::Failed)
-        {
-            // The owner reclaims a refused binding. An ordinary drop remains private.
-            if (origin.player != PlayerId{})
-                m_out.SendTo(origin.player,
-                             MessageFrom<NotifyUnavailable>({{}, Reason::TransferFailed, 0, {}, origin.change}));
-            return true;
-        }
-        if (fromHostBag)
+        const auto plan = PublishDrop(item, m_host, placed);
+        if (plan.refusal)
+            m_out.SendTo(origin.player, MessageFrom<NotifyUnavailable>(*plan.refusal));
+        if (!plan.publish)
+            return !plan.wait;
+        if (plan.debitHost)
         {
             m_roster.Edit().at(m_host).bag[item.item] -= item.count;
             aLocal.Transferred({item.item, -item.count});
         }
         // Even a guest's bound drop moves the host's real list. The loaded ESS may still have it in the bag.
-        if (item.item.HasBinding())
+        if (plan.invalidate)
             m_loadedDropsIntact = false;
-        if (placed.state == DropState::Bound)
+        if (plan.remember)
             RememberImage(item.object, placed.form);
         Place(item);
         // Only the first notice can match the dropper's original. Rejoins have a different inbox.
         if (auto* placedItem = Find(m_objects, item.object); placedItem && placedItem->drop)
-        {
-            placedItem->drop->player = {};
-            placedItem->drop->change = {};
-        }
+            placedItem->drop = StoredDrop(*placedItem->drop);
         return true;
     });
 }
@@ -96,7 +86,7 @@ void HostInventory::Consume(LooseItem& aItem)
     if (!aItem.drop)
         return;
     // The loaded file still contains that floor reference. A fresh capture must replace it.
-    if (aItem.drop->image)
+    if (ChangesLoadedDrop(aItem))
         m_loadedDropsIntact = false;
     aItem.drop->image = {};
     m_images.erase(aItem.object);
@@ -105,7 +95,7 @@ void HostInventory::Consume(LooseItem& aItem)
 
 bool HostInventory::HasUnplacedPose(const LooseItem& aItem) const
 {
-    return aItem.pose.tick && aItem.present && aItem.drop && !aItem.drop->image && !m_images.contains(aItem.object);
+    return UnplacedPose(aItem, m_images.contains(aItem.object));
 }
 
 void HostInventory::ClearPose(LooseItem& aItem)
@@ -130,12 +120,11 @@ std::optional<LooseItem> HostInventory::Inspect(SubjectId aObject, const LooseIt
 {
     // A guest can pick its drop up before the host loads the cell. After native placement the
     // same live stack check as a placed pickup is required, including after a script took it.
-    if (apKnown && apKnown->drop && !m_images.contains(aObject))
-    {
-        if (apKnown->drop->image)
-            return {}; // The saved reference must bind before a pickup can consume it.
+    const auto step = InspectDropSource(apKnown, m_images.contains(aObject));
+    if (step == DropInspection::Wait)
+        return {};
+    if (step == DropInspection::Record)
         return *apKnown;
-    }
     return ResolvePlaced(aObject, apKnown, aLocal.InspectLoose(aObject));
 }
 } // namespace Coop

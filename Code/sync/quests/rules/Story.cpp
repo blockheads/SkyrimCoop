@@ -40,7 +40,7 @@ DeedStep DecideDeed(const StoryDeed& aDeed, const ScriptMember* apMember, const 
 bool FitsStory(const StorySchema& aSchema, const StoryDeed& aDeed)
 {
     if (!aSchema.type || aSchema.type != aDeed.type || aSchema.fields.size() != aDeed.members.size() ||
-        aSchema.fields.size() > 6 || aSchema.source == StorySource::QuestStart || aSchema.source == StorySource::Kill)
+        aSchema.fields.size() > 6 || !aSchema.Forwardable())
         return false;
     if (aSchema.source == StorySource::Arrival &&
         (aDeed.members.size() != 3 || aDeed.members.front().kind != StoryKind::Player))
@@ -142,5 +142,60 @@ bool PartyLocations::Enter(PlayerId aPlayer, uint32_t aLocation)
     else
         occupied.erase(aPlayer);
     return first;
+}
+
+bool StorySchema::Forwardable() const
+{
+    return source != StorySource::QuestStart && source != StorySource::Kill;
+}
+
+bool QueueGuestStory(bool aHost, bool aReplaying)
+{
+    return !aHost && !aReplaying;
+}
+
+std::optional<ActorLife> DeedAuthor(std::span<const ScriptMember> aParty)
+{
+    if (aParty.empty())
+        return {};
+    return aParty.front().body;
+}
+
+bool SubmitDeed(ActorLife aLocal, ActorLife aPlayer, const ObservedStory& aEvent)
+{
+    return aPlayer == aLocal && aEvent.schema.fields.size() <= aEvent.values.size();
+}
+
+bool AcceptDeed(PlayerId aHost, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed)
+{
+    return aSender != aHost && OwnsDeed(aSender, aPlayer, aDeed);
+}
+
+DeedStep RaiseStory(const StoryDeed& aDeed, const std::optional<StorySchema>& aSchema)
+{
+    // One native attempt. A missing event id cannot prove that Skyrim did nothing.
+    return aSchema && FitsStory(*aSchema, aDeed) ? DeedStep::Raise : DeedStep::Discard;
+}
+
+VisitUpdate BeginVisit(bool aHost, const ScriptView* apView, StoryVisit aVisit, uint32_t aLocal,
+                       const StoryTicket* apTicket, const PartyLocations& aLocations)
+{
+    if (!aHost || !apView)
+        return {{aHost}};
+    VisitUpdate plan{DecideVisit(*apView, aVisit, aLocal, apTicket)};
+    if (!plan.choice.process || aVisit.source != StorySource::Arrival || (apTicket && apTicket->visited))
+        return plan;
+    // A non-player's location change is ordinary world work.
+    if (!apTicket && (!aLocal || aVisit.character != aLocal))
+        return plan;
+    plan.locations = aLocations;
+    std::erase_if(plan.locations->occupied, [apView](const auto& at) { return !apView->Member(at.first); });
+    if (!plan.locations->Enter(apTicket ? apTicket->player : apView->local, aVisit.location))
+        plan.choice = {};
+    else if (apTicket)
+        plan.remember = StoryTicket{apTicket->player, apTicket->body, apTicket->handle, true};
+    else if (const auto* local = apView->Member(apView->local))
+        plan.remember = StoryTicket{local->player, local->body, local->handle, true};
+    return plan;
 }
 } // namespace Coop

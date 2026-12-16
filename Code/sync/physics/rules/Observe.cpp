@@ -13,6 +13,20 @@ PushStep CapsulePush(bool aCopy, bool aPlayer, bool aInHand, bool aHeldElsewhere
     return aPlayer && !aInHand ? PushStep::Touch : PushStep::Native;
 }
 
+SwingStep SwingPush(bool aCopy, bool aPlayer, bool aHeldElsewhere)
+{
+    // The swinger's own game moves what it hits. Nothing knocks an object out of another player's hold.
+    return {aHeldElsewhere || aCopy, aPlayer && !aHeldElsewhere};
+}
+
+RagdollUse DecideRagdollRead(const RagdollSeen& aSeen)
+{
+    if (aSeen.paired || (!aSeen.dead && !aSeen.knocked && !aSeen.watched))
+        return RagdollUse::Skip;
+    // A settled corpse costs a full pose read only once its island wakes or a hand takes it.
+    return aSeen.dead && aSeen.settled && !aSeen.held ? RagdollUse::ReadAwake : RagdollUse::Read;
+}
+
 void SupportHold(BodyCommand& aCommand, const BodyRead& aRead, const Pose& aPose)
 {
     if (aRead.held || !aPose.tick || aRead.sample.parts.size() != 1)

@@ -5,6 +5,7 @@
 
 namespace Coop
 {
+[[nodiscard]] RidePrompt DecideRidePrompt(std::optional<bool> aPlayer, std::optional<bool> aNative);
 enum class HorseStep : uint8_t
 {
     Ignore,

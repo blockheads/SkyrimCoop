@@ -10,9 +10,9 @@ namespace Hooks
 struct DialogueCallbacks
 {
     bool (*activate)(TESObjectREFR*, TESObjectREFR*);
-    bool (*otherPlayer)(Actor*);
+    bool (*suppressNpcDialogue)(Actor*);
     bool (*start)(Actor*, bool, TESTopicInfo*, bool&);
-    bool (*starting)();
+    bool (*hideStart)();
     float (*lookAngle)(PlayerCharacter*, Engine::SignatureOf<40498>*);
     uint64_t (*begin)(TESTopicInfo*, int32_t, uint32_t*, bool, Engine::SignatureOf<25616>*);
     uint64_t (*build)(MenuTopicManager*, Engine::SignatureOf<35287>*);

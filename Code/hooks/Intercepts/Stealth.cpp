@@ -120,7 +120,8 @@ float Skill(ActorValueOwner* apOwner, uint32_t aId)
 
 bool Compare(TESObjectREFR* apTarget, const TESObjectREFR* apPlayer)
 {
-    return apTarget == apPlayer || (s_calls.player && s_calls.player(apTarget));
+    const bool native = apTarget == apPlayer;
+    return s_calls.player ? s_calls.player(apTarget, native) : native;
 }
 
 // cmp r14,[rip+disp32] followed by je. Preserve volatile registers and leave ZF for the original branch.

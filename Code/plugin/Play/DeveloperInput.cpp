@@ -5,6 +5,7 @@
 #include <random>
 #include <tools/KillMoveRolls.h>
 #include <tools/rules/Developer.h>
+#include <tools/rules/Spawning.h>
 
 namespace Coop::Runtime
 {
@@ -19,11 +20,9 @@ std::optional<uint8_t> Odds()
 bool Attack(void* apAttacker, void* apTarget, bool aOriginal)
 {
     const auto chance = Odds();
-    if (!chance)
-        return aOriginal;
-    const bool eligible = Native::Developer::Killable(apAttacker, apTarget);
-    if (!eligible)
-        return false;
+    const auto facts = chance ? Native::Developer::ReadKill(apAttacker, apTarget) : std::nullopt;
+    if (const auto answer = Dev::BeforeAttackRoll(aOriginal, chance, facts))
+        return *answer;
     // A single idle walk can query many candidates. Reuse its roll without locking a Skyrim job.
     thread_local Dev::KillMoveRolls rolls;
     const auto now = std::chrono::steady_clock::now().time_since_epoch();
@@ -33,7 +32,7 @@ bool Attack(void* apAttacker, void* apTarget, bool aOriginal)
             thread_local std::mt19937 random{std::random_device{}()};
             return std::uniform_int_distribution<uint32_t>(0, 99)(random);
         });
-    return Dev::ShouldAttackKill(aOriginal, eligible, chance, roll);
+    return Dev::ShouldAttackKill(aOriginal, true, chance, roll);
 }
 
 bool LastHostile(bool aOriginal)

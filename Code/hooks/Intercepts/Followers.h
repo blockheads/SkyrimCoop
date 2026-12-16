@@ -10,7 +10,7 @@ struct FollowerCallbacks
     void (*value)(ActorValueOwner*, uint32_t, float);
     void (*target)(PackageTarget*, uint32_t*, PackageContext*);
     bool (*sneak)(Actor*, bool);
-    bool (*otherPlayer)(TESObjectREFR*);
+    bool (*blockInventory)(TESObjectREFR*);
 };
 
 void SetFollowerCallbacks(FollowerCallbacks aCalls);

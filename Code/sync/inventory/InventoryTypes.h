@@ -31,6 +31,28 @@ struct GroundStack
     DropSite site;
 };
 
+struct OriginalDrop
+{
+    NativeDrop ref;
+    GroundStack ground;
+    std::optional<Reason> failure;
+};
+
+enum class DropPlacement : uint8_t
+{
+    Invalid,
+    Original,
+    Image,
+    Spawn,
+    MoveBinding
+};
+
+enum class DropWithdrawal : uint8_t
+{
+    Discard,
+    Recover
+};
+
 enum class DropState : uint8_t
 {
     Bound,

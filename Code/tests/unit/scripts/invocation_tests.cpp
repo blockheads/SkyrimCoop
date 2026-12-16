@@ -1020,15 +1020,16 @@ TEST_CASE("A stage request must be the living sender's own and cannot carry an i
     ScriptAction request{ScriptOp::Stage, guest, second};
     request.stage = {0x04000032, 0x1001, 25};
     const ActorFacts player{second, guest, true, true};
-    CHECK(DecideScriptOrder(host, guest, request, player, {}).stage);
-    CHECK_FALSE(DecideScriptOrder(host, host, request, player, {}).stage);
-    CHECK_FALSE(DecideScriptOrder(host, guest, request, {first, guest, true, true}, {}).stage);
-    CHECK_FALSE(DecideScriptOrder(host, guest, request, {second, guest, true, false}, {}).stage);
+    CHECK(DecideScriptOrder(host, guest, request, player, {}, true).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}, false).stage);
+    CHECK_FALSE(DecideScriptOrder(host, host, request, player, {}, true).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, {first, guest, true, true}, {}, true).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, {second, guest, true, false}, {}, true).stage);
     request.count = 1;
-    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}, true).stage);
     request.count = 0;
     request.stage.quest = 0xff000321;
-    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}, true).stage);
 }
 
 TEST_CASE("The body relay rejects events, wrappers, invalid scalars and unrelated actors",

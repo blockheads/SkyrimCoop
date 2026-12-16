@@ -42,20 +42,10 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* point = MessageAs<NotifyGraphPoint>(aNotice))
         m_poses[point->next.stream.body.actor] = {point->next.stream, point->tick};
-    // On a late join the live stream may arrive while the host is requesting a fresh point.
     if (const auto* run = MessageAs<NotifyGraphRun>(aNotice))
     {
-        const auto stream = run->first.stream;
-        auto& pose = m_poses[stream.body.actor];
-        if (pose.stream != stream)
-            pose = {stream};
-        if (!pose.installed)
-            for (auto it = run->inputs.rbegin(); it != run->inputs.rend(); ++it)
-                if (it->kind == GraphOperation::Update)
-                {
-                    pose.tick = it->tick;
-                    break;
-                }
+        auto& pose = m_poses[run->first.stream.body.actor];
+        pose = FollowRun(pose, *run);
     }
     if (const auto* gap = MessageAs<NotifyGraphGap>(aNotice))
         m_poses[gap->body.actor] = {*gap, 0};
@@ -64,8 +54,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
             m_poses.erase(end->body.actor);
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
-        if (m_view.here != m_view.host && m_population == Population::Waiting)
-            m_population = Population::Adopting;
+        m_population = AfterPlayerLife(m_population, m_view);
         m_view.local = *body;
         m_sources.front().body = *body;
         m_dirty = true;
@@ -74,8 +63,8 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
     {
         const auto id = record->actor.body.actor;
         auto& row = m_view.actors[id];
-        if (record->owner == m_view.here && !MatchesLife(&row, record->actor.body))
-            m_reads[id] = {SharedValues(record->player), !record->player};
+        if (const auto read = FirstValueRead(m_view.here, row, *record))
+            m_reads[id] = *read;
         if (row.record.actor.state.package != record->actor.state.package)
             row.askedPackage = false;
         row.ready = CanKeepShowing(row, *record);
@@ -155,11 +144,12 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId&
         return;
     for (const auto& change : m_pPort->Changes())
         Changed(change);
-    if (!m_session.AcceptingInput() || aNow < m_nextRead)
-        return;
-    m_nextRead = aNow + 100;
-    if (m_view.here == m_view.host)
+    const auto step = DecideCapture(m_view, m_session.AcceptingInput(), aNow, m_nextRead);
+    m_nextRead = step.due;
+    if (step.census)
         Discover(aLooks, aId);
+    if (!step.read)
+        return;
     auto player = m_pPort->ReadPlayer();
     if (!player)
         return;
@@ -184,17 +174,18 @@ void Copies::Furniture(GameLoop, const std::function<ObjectAddress(ObjectId)>& a
     for (const auto& [id, row] : m_view.actors)
     {
         const auto& state = row.record.actor.state;
-        const bool seated = state.seated && !state.dead;
-        if (!row.binding || row.binding->body != row.record.actor.body || (!seated && !m_seated.contains(id)))
+        const auto reported = ReportedSeat(state);
+        if (!row.binding || row.binding->body != row.record.actor.body ||
+            (!reported.seated && !m_seated.contains(id)))
             continue;
         const PlaybackActor actor(*row.binding);
-        const auto address = seated && ValidObject(state.furniture) ? aResolve(state.furniture) : ObjectAddress{};
+        const auto address =
+            reported.seated && ValidObject(state.furniture) ? aResolve(state.furniture) : ObjectAddress{};
         const auto seen = m_pPort->ReadFurniture(actor, address);
         if (!seen)
             continue;
-        const auto work = DecideFurniture(seated, *seen);
-        const AppliedSeat target{*row.binding,     address, seen->model,
-                                 seen->controller, work,    state.dead ? BipedState{} : state.biped};
+        const auto work = DecideFurniture(reported.seated, *seen);
+        const AppliedSeat target{*row.binding, address, seen->model, seen->controller, work, reported.biped};
         auto& applied = m_seated[id];
         if (applied != target)
         {
@@ -204,8 +195,7 @@ void Copies::Furniture(GameLoop, const std::function<ObjectAddress(ObjectId)>& a
                 continue;
             applied = target;
         }
-        // A living worker can still get up after a knockdown.
-        if (work == FurnitureWork::Stand || (work == FurnitureWork::Fall && state.dead && seen->dead))
+        if (ReleasesSeat(work, state.dead, seen->dead))
             m_seated.erase(id);
     }
 }
@@ -215,24 +205,15 @@ void Copies::Discover(const Looks& aLooks, const SeatId& aId)
     auto seen = m_pPort->ReadNpcs();
     if (!seen)
         return;
-    if (m_population == Population::Waiting)
-    {
-        // A restored actor can be announced before the first native scan. Bind its existing life.
-        for (const auto& [id, row] : m_view.actors)
-            if (!row.record.player)
-                m_residents.emplace(id, Resident{{row.record.actor.body}, row.record.actor});
-        m_population = Population::Active;
-    }
+    m_residents.merge(AnnouncedNpcs(m_population, m_view));
+    m_population = PopulationStage::Active;
     for (auto& npc : *seen)
     {
         if (npc.actor)
             IdentifyFurniture(npc.actor->state, aId);
         const auto id = NpcSubject(npc.form);
-        const auto* look = Find(aLooks, id);
-        const auto* resident = Find(m_residents, id);
-        if (npc.actor && look && resident && resident->source.body == look->body &&
-            resident->source.handle == npc.handle && !resident->report.state.dead)
-            npc.actor->state.gaze = look->gaze;
+        if (const auto gaze = CensusGaze(npc, Find(aLooks, id), Find(m_residents, id)); gaze && npc.actor)
+            npc.actor->state.gaze = *gaze;
     }
     auto census = ComparePopulation(m_view, m_residents, *seen);
     for (const auto& body : census.retired)
@@ -253,7 +234,7 @@ void Copies::Discover(const Looks& aLooks, const SeatId& aId)
     for (const auto& [id, npc] : m_residents)
     {
         m_sources.push_back(npc.source);
-        if (npc.teammate && !npc.report.state.dead)
+        if (LivingTeammate(npc))
             m_teammates.push_back(npc.source);
     }
 }
@@ -278,16 +259,11 @@ void Copies::Update(GameLoop, uint64_t aNow)
             m_retries.erase(result.body.actor);
             continue;
         }
-        // Try the local record first. A refused package readback gets one new ordered reply,
-        // even when the owner's observations have not changed since its original report.
-        if (result.after && result.after->state.package == row->record.actor.state.package)
-            row->askedPackage = false;
-        else if (result.attempted == BuildStep::State && result.after && m_session.AcceptingInput() &&
-                 NeedsPackageRefresh(*row, *result.after))
-        {
-            row->askedPackage = true;
+        const auto package = DecidePackage(result.attempted, *row, result.after, m_session.AcceptingInput());
+        if (package != PackageStep::Keep)
+            row->askedPackage = package == PackageStep::Refresh;
+        if (package == PackageStep::Refresh)
             m_session.Send(MessageFrom<RequestNpcRefresh>(result.body));
-        }
         // Real clothing or hands can apply enchantments after the owner's value arrived.
         if (EquipmentInstalled(result.attempted, next))
         {
@@ -325,16 +301,16 @@ void Copies::Update(GameLoop, uint64_t aNow)
     for (const auto& change : m_changes)
     {
         const auto& key = change.previous;
-        if (const auto* blocked = Find(m_blockedRemoval, key.body.actor); blocked && *blocked == key)
+        auto* row = Find(m_view.actors, key.body.actor);
+        const auto step = DecideChange(m_view, row, Find(m_blockedRemoval, key.body.actor), change);
+        if (step == ChangeStep::RetireAgain)
         {
             m_retiring.push_back({key.body, key, {}});
             m_blockedRemoval.erase(key.body.actor);
-            if (m_view.actors.contains(key.body.actor))
+            if (row)
                 m_pending[key.body.actor].reset();
-            continue;
         }
-        auto* row = Find(m_view.actors, key.body.actor);
-        if (AcceptChange(m_view.world, row, change) && PresentHere(m_view.here, row->record))
+        if (step == ChangeStep::Rebind)
         {
             // An empty replacement from the native registry confirms loss of its handle.
             if (row->binding != change.replacement)
@@ -361,9 +337,7 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
         return;
     for (const auto& [body, binding, departure] : std::exchange(m_retiring, {}))
     {
-        if (std::ranges::find(aRetained, body) != aRetained.end() ||
-            std::ranges::find(aPaired, body) != aPaired.end() ||
-            std::ranges::find(aCasters, body) != aCasters.end())
+        if (DelaysRetirement(body, aRetained, aPaired, aCasters))
             m_retiring.push_back({body, binding, departure});
         else
             Apply(body, nullptr, binding, departure);
@@ -371,12 +345,20 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
     for (const auto& [id, checking] : std::exchange(m_pending, {}))
     {
         const auto& row = m_view.actors.at(id);
-        if (std::ranges::find(aPaired, row.record.actor.body) != aPaired.end())
+        const auto body = row.record.actor.body;
+        switch (DecidePending(body, checking.has_value(), aPaired))
+        {
+        case PendingWork::Wait:
             m_pending.emplace(id, checking);
-        else if (checking)
-            m_results.push_back({row.record.actor.body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
-        else
-            Apply(row.record.actor.body, &row.record.actor, row.binding);
+            break;
+        case PendingWork::Observe:
+            if (checking)
+                m_results.push_back({body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
+            break;
+        case PendingWork::Build:
+            Apply(body, &row.record.actor, row.binding);
+            break;
+        }
     }
     if (m_session.AcceptingInput())
     {
@@ -384,11 +366,11 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
         ShowValues(aPaired);
         SyncFactions(aPaired);
     }
-    if (m_population == Population::Adopting && m_session.AcceptingInput())
+    // The placed references above register before the guest's unannounced actors are hidden.
+    if (HidesPopulation(m_population, m_session.AcceptingInput()))
     {
-        // Register the host's placed references before hiding the guest's unannounced actors.
         m_pPort->BeginGuest();
-        m_population = Population::Active;
+        m_population = PopulationStage::Active;
     }
 }
 
@@ -405,22 +387,15 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             return true;
         const auto elapsed = aNow - std::min(aNow, since);
         const auto& key = *row->binding;
-        std::optional<uint64_t> point;
-        std::optional<uint64_t> through;
-        if (auto* pose = Find(m_poses, id); pose && pose->stream.body == key.body && !row->record.actor.state.dead)
-        {
-            // Wait through the updates received during installation. Freeze that cutoff
-            // on the first completed job so a continuously walking actor can catch it.
-            through = PlayedThrough(key, aPlayed);
-            if (through)
-                pose->installed = true;
-            point = pose->tick;
-        }
-        // A corpse already present in the loaded save can have no walking stream at all.
-        const bool placedBody = row->record.actor.state.dead && KindOf(row->record) == CopyKind::Placed;
+        // Wait through the updates received during installation. Freeze that cutoff
+        // on the first completed job so a continuously walking actor can catch it.
+        auto* cutoff = Find(m_poses, id);
+        const auto pose = CheckPose(key, row->record.actor.state.dead, cutoff, aPlayed);
+        if (pose.through)
+            cutoff->installed = true;
         const bool built = row->ready && !m_pending.contains(id);
-        const bool landed = placedBody || aPositioned(key);
-        const bool posed = ReadyToShow(key, landed, point, through);
+        const bool landed = SkipsPlacement(row->record) || aPositioned(key);
+        const bool posed = ReadyToShow(key, landed, pose.point, pose.through);
         bool dressed{};
         if (built && posed)
         {
@@ -455,14 +430,13 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
     else if (seen && apTarget)
     {
         const PlaybackActor actor(seen->key);
+        if (auto* membership = Find(m_factions, aBody.actor); membership && ClearsRanks(step))
+            membership->installed.reset();
         switch (step)
         {
         case BuildStep::Appearance:
-            // Replacing the base can clear ranks without changing the registration or model.
-            if (auto* membership = Find(m_factions, aBody.actor))
-                membership->installed.reset();
-            if (seen->npcBase)
-                m_pPort->Choose(actor, ChooseNpc(*seen, apTarget->looks));
+            if (const auto choice = ChooseTemplate(*seen, apTarget->looks))
+                m_pPort->Choose(actor, *choice);
             else
                 m_pPort->SetAppearance(actor, apTarget->looks);
             break;

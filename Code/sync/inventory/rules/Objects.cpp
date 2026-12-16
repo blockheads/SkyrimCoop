@@ -1,5 +1,7 @@
 #include <inventory/rules/Objects.h>
 
+#include <inventory/rules/Hand.h>
+#include <inventory/rules/Pickup.h>
 namespace Coop
 {
 bool CanPlace(const LooseItem& aItem)
@@ -122,5 +124,85 @@ Placement AfterPlacement(BodyAccess aResult)
     if (aResult == BodyAccess::Unloaded)
         return Placement::Unloaded;
     return Placement::None;
+}
+
+bool CancelTap(const ObjectStep& aStep, ActorLife aCurrent)
+{
+    const auto actor = PendingTap(aStep);
+    return actor && *actor != aCurrent;
+}
+
+bool ReleasePlacement(LifeId aLife, const ObjectWork* apWork, const LooseItem* apItem, ActionId aAction)
+{
+    return aLife == LifeId{} && apWork && apWork->placement != Placement::None && SupersedesHand(apItem, aAction);
+}
+
+bool NewLanding(const LooseItem& aItem, const LooseItem* apOld)
+{
+    return aItem.drop && aItem.present && !apOld;
+}
+
+PlacementStep NextPlacement(const ObjectWork& aWork, const LooseItem* apItem, bool aGrips)
+{
+    if (aWork.placement == Placement::Free)
+        return PlacementStep::Free;
+    if (aWork.placement != Placement::Pending || aWork.claim)
+        return PlacementStep::Skip;
+    return aGrips && apItem && apItem->present ? PlacementStep::Place : PlacementStep::Absent;
+}
+
+bool FreeBeforeUse(const ObjectStep& aStep)
+{
+    return std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<RemoveReference>(aStep);
+}
+
+bool CollectNow(const ObjectStep& aStep, SubjectId aObject, const LocalObject& aSeen)
+{
+    return std::holds_alternative<CollectStack>(aStep) && aSeen.held != aObject;
+}
+
+ObjectWake WakeObject(const LooseItem* apItem, const ObjectWork* apWork, PlayerId aHere, ActorLife aActor)
+{
+    const bool replay = apItem && apItem->present && apItem->grip && apItem->grip->writer != aHere && apItem->pose.tick;
+    const auto* tap = apWork ? std::get_if<AwaitReference>(&apWork->step) : nullptr;
+    return {replay || (apWork && apWork->placement == Placement::Unloaded), tap != nullptr,
+            tap && tap->actor == aActor};
+}
+
+bool ResumeCollection(const ObjectWork& aWork)
+{
+    return std::holds_alternative<CollectStack>(aWork.step);
+}
+
+LocalTap StartTap(const LocalObject& aSeen, const ObjectWork* apWork)
+{
+    if (!aSeen.inWorld)
+        return !apWork || std::holds_alternative<std::monostate>(apWork->step) ? LocalTap::Wait : LocalTap::Ignore;
+    return *aSeen.inWorld && aSeen.stack ? LocalTap::Request : LocalTap::Ignore;
+}
+
+bool CanTap(bool aPresenting, bool aAccepting)
+{
+    return !aPresenting && aAccepting;
+}
+
+CollectPlan PrepareCollection(bool aPending, const std::optional<Bag>& aBefore, const Quantity& aStack,
+                              const LocalObject& aSeen)
+{
+    if (aPending)
+        return {FollowUp::Next};
+    if (!aBefore)
+        return {FollowUp::Wait};
+    const auto it = aBefore->find(aStack.item);
+    const auto held = it == aBefore->end() ? 0 : it->second;
+    const auto step = DecidePickup(aStack, aSeen, held);
+    if (step == PickupStep::Wait)
+        return {FollowUp::Wait};
+    return {FollowUp::Done, held, step == PickupStep::Reject};
+}
+
+PickupResult AfterCollection(bool aCalled, int32_t aCount)
+{
+    return aCalled ? PickupResult{aCount, FollowUp::Done} : PickupResult{0, FollowUp::Next};
 }
 } // namespace Coop

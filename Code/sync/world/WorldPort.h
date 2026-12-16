@@ -1,28 +1,9 @@
 #pragma once
-#include <Values/Holdings.h>
-#include <core/ActorTypes.h>
-#include <variant>
 #include <vector>
 #include <world/ObjectTypes.h>
 
 namespace Coop
 {
-// A placed reference, the host's own player or NPC, or a guest's copy.
-using MoveMarker = std::variant<ObjectAddress, ActorSource, ActorLife>;
-
-struct SpawnPoint
-{
-    DropSite site;
-    bool npc{};
-};
-
-enum class ObjectScan : uint8_t
-{
-    Poses,
-    PosesAndAccess,
-    ChangesAndAccess
-};
-
 // Between frames only. Addresses are local and are checked again at the call.
 struct WorldPort
 {

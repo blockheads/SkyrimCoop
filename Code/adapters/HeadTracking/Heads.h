@@ -11,7 +11,7 @@ class Heads final : public TrackingPort
     {
     }
     [[nodiscard]] std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife aProjected) const override;
-    Gaze Pick(const ActorSource& aSource, bool aPlayer, ActorLife aHeld) override;
+    Gaze Pick(const ActorSource& aSource, GlanceStep aStep, ActorLife aHeld) override;
     void Publish(const TrackingCallbacks& aInput, WorldId aWorld, const Looks& aLooks) override;
     void Clear(const TrackingCallbacks& aInput) override;
     void DetachJobs();

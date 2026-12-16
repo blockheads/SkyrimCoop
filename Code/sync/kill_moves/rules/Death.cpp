@@ -41,9 +41,61 @@ std::optional<Blow> ResolveBlow(const Pair& aPair, const NativeInstance& aStarte
 {
     if (!MatchesTask(aPair, aStarted, aTask) || aDelivery.world != aStarted.actors.victim.world ||
         aDelivery.task != aTask.task || aDelivery.victim != aTask.victim || !aDelivery.aliveBefore ||
-        aDelivery.aliveAfter)
+        aDelivery.aliveAfter || aDelivery.place.cell == SubjectId{})
         return {};
     return Blow{aPair.id, aTask.killer, aTask.victim, {aTask.victim, {}, aDelivery.tick, aDelivery.place}};
+}
+
+KillQueueStep DecideQueuedKill(const KillQuery& aKill)
+{
+    const auto& pair = aKill.victimPair;
+    if (aKill.origin && aKill.clipDeath && pair && (!aKill.ended || aKill.finishing) && aKill.together &&
+        aKill.killerPair == pair && pair->actors == PairActors{aKill.killer, aKill.victim})
+        return KillQueueStep::Track;
+    return aKill.guarded ? KillQueueStep::Refuse : KillQueueStep::Native;
+}
+
+HoldRelease DecideHoldRelease(const DeathHold& aHold)
+{
+    if (!aHold.count)
+        return HoldRelease::None;
+    if (aHold.copy && aHold.active)
+        return HoldRelease::End;
+    // An inline 38614 dispatch or confirmed playback can precede the clip's own release.
+    return aHold.prepared && !aHold.heldBefore && aHold.killMove && !aHold.active && aHold.count == 1
+               ? HoldRelease::Drop
+               : HoldRelease::None;
+}
+
+bool AllowsClipDeath(const Pair& aPair, PlayerId aLocal)
+{
+    return aPair.starter == aLocal;
+}
+
+std::optional<bool> RestoredClipDeath(const PairRun& aRun, PlayerId aLocal)
+{
+    const auto& victim = aRun.before.victim;
+    if (!victim || !AllowsClipDeath(aRun.pair, aLocal) || (!aRun.releasing && aRun.pair.phase != PairPhase::Retired))
+        return {};
+    return victim->clipDeath;
+}
+
+bool ConfirmsDeath(PlayerId aSender, const Pair& aPair, const ActorFacts& aVictim)
+{
+    return aSender == aVictim.owner && aVictim.body == aPair.attack.victim &&
+           aVictim.use == Claim{Role::Victim, aPair.id};
+}
+
+bool OwesDeath(bool aConfirmed, const ActorFacts& aVictim)
+{
+    return aConfirmed && aVictim.alive;
+}
+
+std::optional<ActorLife> DeathAfterLeaving(const Pair& aPair, bool aConfirmed, ActorLife aGone)
+{
+    if (!aConfirmed || aGone != aPair.attack.attacker)
+        return {};
+    return aPair.attack.victim;
 }
 
 DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, bool aSubmitted,

@@ -4,9 +4,11 @@
 #include <game/Save.h>
 #include <join/PartyArchive.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Capture.h>
 #include <join/rules/Equipment.h>
 #include <join/rules/Restore.h>
 #include <join/rules/SaveRequests.h>
+#include <party/rules/Delivery.h>
 #include <party/rules/Rewards.h>
 #include <tools/rules/Chat.h>
 #include <utility>
@@ -16,20 +18,16 @@ namespace Coop
 SaveBlock CheckHostSave(const SavePublication& aPublication, const SavePublication::View& aPinned,
                         const GameInput* apInput, std::optional<SaveRequest> aRequest)
 {
-    if (!aPinned || aPinned->mode != SaveMode::Host || !aPinned->world || aPublication.Read() != aPinned ||
-        !apInput || !apInput->CanAct())
+    if (!CanInspectSave(aPinned.get(), aPublication.Read() == aPinned, apInput && apInput->CanAct()))
         return {SaveFailure::NotReady};
-    if (const auto screens = apInput->screens.load())
-        if (const auto chooser = screens->WaitingFor())
-            return {SaveFailure::Question, *chooser};
+    const auto screens = apInput->screens.load();
+    const auto chooser = screens ? screens->WaitingFor() : std::nullopt;
     const auto scripts = apInput->scripts.load();
-    if (!scripts || scripts->SavePending())
-    {
-        if (scripts && MayCloseGift(aRequest))
-            scripts->RequestGiftClose();
-        return {SaveFailure::NotReady};
-    }
-    return {};
+    const auto result =
+        DecideHostSave(chooser, scripts ? std::optional{scripts->SavePending()} : std::nullopt, aRequest);
+    if (result.closeGift)
+        scripts->RequestGiftClose();
+    return result;
 }
 
 Character Game::Host::Reported(PlayerId aPlayer) const
@@ -50,7 +48,8 @@ Character Game::Host::Reported(PlayerId aPlayer) const
 std::optional<PoolDamage> Game::Host::SampleDamage(PlayerId aPlayer, const Taker& aActor,
                                                    const PartyRecords::Progress& aProgress) const
 {
-    if (!aProgress.actorPoolsNewer || !aProgress.sheet || !aActor.alive || aPlayer == session.Local())
+    if (!SamplePools(aPlayer, session.Local(), aProgress.actorPoolsNewer, aProgress.sheet.has_value(), aActor.alive) ||
+        !aProgress.sheet)
         return {};
     return GuestDamage(aPlayer, aActor.body, *aProgress.sheet, actors.Record(aActor.body.actor));
 }
@@ -84,7 +83,7 @@ WorldSave Game::Host::Party(SaveKey aKey) const
 WorldSave Game::Host::Snapshot(SaveKey aKey) const
 {
     auto records = Party(aKey);
-    const auto image = visits.capture && visits.capture->loaded ? InventoryImage::Loaded : InventoryImage::Fresh;
+    const auto image = CaptureImage(visits.capture && visits.capture->loaded);
     (void)ApplyGuestSamples(records, Samples(image));
     records.inventory = inventory.Snapshot(loop, image);
     records.actors = actors.Snapshot();
@@ -130,17 +129,19 @@ bool Game::Grant(Gift aGift, GrantCause aCause, std::optional<std::string> aForm
     auto& host = *m_live->host;
     auto& visits = host.visits;
     const auto& before = visits.records.Read();
-    if (before.rewards.size() >= 1000000 || !before.playing.contains(m_hostId) || !ValidGift(aGift))
+    const auto* current = Find(before.playing, m_hostId);
+    const auto grant = PlanGrant(aGift, before.rewards.size(), current != nullptr, current ? current->account : 0,
+                                 m_ports.rewards != nullptr);
+    if (grant == StoryGrantStep::Reject)
         return false;
 
-    if (aGift.change)
+    if (grant != StoryGrantStep::CalculateCredits)
     {
-        // The original world call ran once on the host's own player, even for a guest's quest.
         auto& roster = visits.records.Edit();
         roster.rewards.push_back(std::move(aGift));
         auto& local = roster.playing.at(m_hostId);
         ++local.receivedThrough;
-        if (m_ports.rewards && local.account)
+        if (grant == StoryGrantStep::RecordAndRead)
             host.rewards.Changed();
         return true;
     }
@@ -169,13 +170,13 @@ bool Game::Grant(Gift aGift, GrantCause aCause, std::optional<std::string> aForm
     {
         auto* visitor = Find(visits.visitors, player);
         auto& cursor = visitor ? visitor->selected.receivedThrough : roster.playing.at(player).receivedThrough;
-        if (cursor != index)
-            continue; // An earlier award needs this player's installed character first.
-        const auto amount = static_cast<int32_t>(credit);
-        if (visitor && amount)
-            visitor->selected.bag[stack] += amount;
-        else if (!visitor && (amount || dress))
-            host.inventory.Reward(loop, player, {stack, amount}, dress);
+        const auto apply = CreditReward(cursor, index, visitor != nullptr, static_cast<int32_t>(credit), dress);
+        if (apply.step == RewardCreditStep::Wait)
+            continue;
+        if (apply.step == RewardCreditStep::Project)
+            visitor->selected.bag[stack] += apply.amount;
+        else if (apply.step == RewardCreditStep::Apply)
+            host.inventory.Reward(loop, player, {stack, apply.amount}, dress);
         ++cursor;
     }
     if (AnnounceGift(aCause, stack.base, *credits))
@@ -192,22 +193,26 @@ void Game::Host::DeliverRewards()
     const auto& roster = visits.records.Read();
     for (const auto& [player, progress] : roster.playing)
     {
-        // Bound a long item tail after a native grant. Never walk already applied history.
-        for (unsigned i = 0; i < 32 && progress.receivedThrough < roster.rewards.size(); ++i)
+        for (unsigned i = 0;; ++i)
         {
             const auto index = progress.receivedThrough;
-            const auto& gift = roster.rewards[index];
-            if (gift.change)
+            const auto step = NextItemCredit(roster.rewards, index, i);
+            if (step == RewardCreditStep::Wait)
+                break;
+            if (step == RewardCreditStep::Offer)
             {
-                rewards.Offer(session, player, inventory.Player(player).body, progress.character, index, roster.rewards);
+                rewards.Offer(session, player, inventory.Player(player).body, progress.character, index,
+                              roster.rewards);
                 break;
             }
-            const auto count = RewardBalance(inventory.Contents(player), gift);
-            const auto next = RewardCount(count, gift);
-            if (!next)
+            const auto& gift = roster.rewards[index];
+            const auto credit = PriceItemCredit(gift, inventory.Contents(player));
+            if (credit.step == RewardCreditStep::Wait)
                 break;
-            if (*next != count || gift.dress)
-                inventory.Reward(loop, player, {StackKey{gift.item}, *next - count}, gift.dress);
+            if (credit.step == RewardCreditStep::Apply)
+            {
+                inventory.Reward(loop, player, {StackKey{gift.item}, credit.amount}, gift.dress);
+            }
             ++visits.records.Edit().playing.at(player).receivedThrough;
         }
     }
@@ -220,13 +225,13 @@ bool Game::NativeChangesPending() const
 
 bool Game::ReadyToSave(const Host& aHost, const Capture* apCapture) const
 {
-    if (Paused() || m_leaveAfterTransfer || !aHost.visits.Playing(m_hostId))
+    const auto slot =
+        DecideSlot(Paused(), m_leaveAfterTransfer.has_value(), aHost.visits.Playing(m_hostId),
+                   apCapture && !apCapture->records.empty(), apCapture != nullptr, apCapture && apCapture->loaded);
+    if (slot == CaptureSlot::Block)
         return false;
-    if (apCapture && !apCapture->records.empty())
-        return false;
-    // Only a fresh private capture needs Skyrim's scratch slot. Visits expires the wait on the serial update.
     const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
-                                !apCapture || apCapture->loaded || m_ports.saves->CanSave()};
+                                slot == CaptureSlot::Bypass || m_ports.saves->CanSave()};
     return DecideSave(boundary, apCapture ? apCapture->since.value_or(m_now) : m_now, m_now) == SaveStep::Capture;
 }
 
@@ -234,15 +239,17 @@ std::optional<WorldSave> Game::SavePoint()
 {
     if (!m_live->host)
         return {};
-    m_live->scripts.Input()->InterruptGifts();
+    if (PlanArchive(ArchiveUse::Private).interruptGifts)
+        m_live->scripts.Input()->InterruptGifts();
     auto& host = *m_live->host;
     const auto& batch = host.visits.capture;
-    if (!ReadyToSave(host, batch ? &*batch : nullptr) || m_live->scripts.Input()->SavePending())
+    const bool ready = ReadyToSave(host, batch ? &*batch : nullptr);
+    if (!TakeSnapshot(ready, ready && m_live->scripts.Input()->SavePending()))
         return {};
     auto point = host.Snapshot(batch ? batch->key : SaveKey{World(), HostOutput(m_live->session).NewAction()});
-    if (!ValidSave(point))
+    if (const auto failure = CheckSnapshot(point))
     {
-        host.visits.Abort(EntryPhase::Failed);
+        host.visits.Abort(*failure);
         return {};
     }
     return point;
@@ -250,18 +257,18 @@ std::optional<WorldSave> Game::SavePoint()
 
 GuestSamples Game::Host::Samples(InventoryImage aImage) const
 {
-    const bool ordinarySave = aImage == InventoryImage::Ordinary;
     GuestSamples samples;
     for (const auto& [player, progress] : visits.records.Read().playing)
     {
-        if (player == session.Local())
-            continue;
         const auto& actor = inventory.Player(player);
-        const auto place = actor.alive || !ordinarySave ? motion.Position(actor.body) : std::nullopt;
-        const float played = progress.sheet && HasActorTimers(*progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
+        const auto sample =
+            PlanSample(player, session.Local(), aImage, actor.alive, progress.sheet ? &*progress.sheet : nullptr);
+        if (!sample.guest)
+            continue;
+        const auto place = sample.position ? motion.Position(actor.body) : std::nullopt;
+        const float played = sample.timers ? time.PlayedSinceSheet(player) : 0.f;
         const auto damage = SampleDamage(player, actor, progress);
-        // Private captures already copy the live pose in inventory.Snapshot.
-        const auto heldDrop = ordinarySave ? inventory.HeldDropPose(loop, player) : std::nullopt;
+        const auto heldDrop = sample.heldDrop ? inventory.HeldDropPose(loop, player) : std::nullopt;
         if (place || played > 0 || damage || heldDrop)
             samples.push_back({progress.character, progress.account, actor.body, place, played, damage, heldDrop});
     }
@@ -277,20 +284,19 @@ namespace
 {
 PartyArchive::Record DepartureRecords(SaveAccess aPoint)
 {
-    // A later solo save copies this version verbatim. Keep timers as of departure, without a live position.
-    for (auto& sample : aPoint.samples)
-        sample.place.reset();
+    StripDeparturePositions(aPoint.samples);
     return WriteParty(aPoint);
 }
 } // namespace
 
 PartyArchive::Record PartyArchive::Publish(Game& aHost, bool aLeaving)
 {
-    if (aLeaving)
+    const auto archive = PlanArchive(aLeaving ? ArchiveUse::Departure : ArchiveUse::Ordinary);
+    if (archive.interruptGifts)
         aHost.ScriptInput()->InterruptGifts();
     auto bytes = aHost.SavingRecords();
     m_samples = bytes ? aHost.SaveSamples() : GuestSamples{};
-    if (bytes && aLeaving)
+    if (bytes && archive.foldSamples)
         bytes = DepartureRecords({SaveMode::Host, static_cast<uint64_t>(aHost.World()), bytes, TakeSamples()});
     if (bytes && bytes != Current())
         Replace(bytes);
@@ -300,7 +306,7 @@ PartyArchive::Record PartyArchive::Publish(Game& aHost, bool aLeaving)
 bool PartyArchive::KeepTimers(const SaveAccess& aLast)
 {
     // A voluntary exit already folded the samples into its bytes. Never overwrite a replacement archive.
-    if (aLast.samples.empty() || aLast.records != Current())
+    if (!PreserveSamples(aLast, Current().get()))
         return true;
     auto bytes = DepartureRecords(aLast);
     if (!bytes)
@@ -324,8 +330,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     point.inventory = host.inventory.Snapshot(loop, InventoryImage::Ordinary);
     if (!ValidSave(point))
         return {};
-    for (auto& character : point.characters)
-        character.position.reset();
+    StripPartyPositions(point);
     return records.Publish(version, WriteRecords(point));
 }
 
@@ -348,9 +353,8 @@ void Game::CaptureSave(Host& aHost)
     auto& batch = visits.capture;
     if (!batch)
         return;
-    // Rebuilding ordinary counts cannot recreate a quest list that moved out of a chest.
-    if (batch->loaded && (!aHost.inventory.CanReuseLoadedDrops(loop) ||
-                          WorldBindings(aHost.inventory.Contents(m_hostId)) != batch->loadedBindings))
+    if (batch->loaded && !ReuseCapture(aHost.inventory.CanReuseLoadedDrops(loop), aHost.inventory.Contents(m_hostId),
+                                       batch->loadedBindings))
         batch->loaded.reset();
     const auto records = SavePoint();
     if (!records)
@@ -370,9 +374,10 @@ void Game::CaptureSave(Host& aHost)
         RetainKeys(selected.bag, saved ? &saved->bag : nullptr,
                    std::span(records->rewards).first(selected.receivedThrough), std::move(keys));
         auto bag = ArrivalBag(std::move(selected.bag), aHost.inventory.Contents(m_hostId), saved != nullptr);
-        if (!bag)
-            return visits.Abort(EntryPhase::Failed);
-        visitor.selected.bag = std::move(*bag);
+        if (const auto failure = CheckProjection(bag))
+            return visits.Abort(*failure);
+        if (bag)
+            visitor.selected.bag = std::move(*bag);
         projection = ForGuest(*records, visitor.selected, visitor.status.key);
         projection.bodies = aHost.physics.PendingRests();
         m_live->session.Retain(player);
@@ -386,7 +391,8 @@ void Game::CaptureSave(Host& aHost)
     if (batch->loaded)
         return visits.Stage(std::move(batch->loaded));
     batch->records = WriteRecords(*records);
-    if (!m_ports.saves->Save(key, batch->records) && batch && batch->key == key)
-        visits.Abort(EntryPhase::Refused);
+    const bool accepted = m_ports.saves->Save(key, batch->records);
+    if (const auto failure = CaptureSubmitted(key, accepted, batch ? std::optional{batch->key} : std::nullopt))
+        visits.Abort(*failure);
 }
 } // namespace Coop

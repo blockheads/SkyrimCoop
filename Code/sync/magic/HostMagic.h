@@ -1,7 +1,7 @@
 #pragma once
 #include <core/Session.h>
-#include <deque>
 #include <magic/MagicTypes.h>
+#include <magic/rules/Channels.h>
 #include <party/ActivityTypes.h>
 
 namespace Coop
@@ -33,14 +33,7 @@ class HostMagic
     }
 
   private:
-    struct Landing
-    {
-        ActorLife caster, target;
-        uint32_t spell{}, effect{};
-        uint16_t entry{};
-        uint64_t until{};
-    };
-    std::deque<Landing> m_landings;
+    std::deque<HealCredit> m_heals;
     std::map<SubjectId, uint64_t> m_lastHeal;
     HostOutput m_out;
     PlayerId m_host;

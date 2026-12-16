@@ -184,8 +184,8 @@ std::optional<DriveChange> HostMounts::End(PlayerId aSender, const RideEnd& aEnd
     {
     case RideExit::EndRide: {
         auto loss = Clear(*horse);
-        if (loss && aEnd.last && aEnd.last->body == aEnd.horse)
-            loss->last = aEnd.last;
+        if (loss)
+            loss->last = LastHorseSample(aEnd);
         return loss;
     }
     case RideExit::RemovePassenger:
@@ -201,32 +201,23 @@ std::optional<DriveChange> HostMounts::End(PlayerId aSender, const RideEnd& aEnd
 
 std::optional<DriveChange> HostMounts::Gone(ActorLife aBody)
 {
-    for (const auto& [player, offer] : m_offers)
-        if (offer.rider == aBody)
-        {
-            Cancel(player);
-            return {};
-        }
-    for (auto& [id, horse] : m_horses)
+    const auto loss = DecideRideLoss(aBody, m_offers, m_horses);
+    switch (loss.step)
     {
-        if (horse.body == aBody)
-        {
-            auto change = Clear(horse, true);
-            m_horses.erase(id);
-            return change;
-        }
-        if (const auto* npc = std::get_if<NpcRide>(&horse.state); npc && npc->rider == aBody)
-            return Clear(horse);
-        if (const auto* start = std::get_if<Starting>(&horse.state); start && start->driver.body == aBody)
-            return Clear(horse);
-        if (const auto* ride = std::get_if<Driven>(&horse.state))
-        {
-            if (ride->driver.body == aBody)
-                return Clear(horse);
-            for (const auto& [player, seat] : ride->passengers)
-                if (seat.body == aBody)
-                    return End(player, {horse.body, aBody, seat.boarding});
-        }
+    case BodyLoss::None:
+        return {};
+    case BodyLoss::CancelOffer:
+        Cancel(loss.player);
+        return {};
+    case BodyLoss::RemoveHorse: {
+        auto change = Clear(m_horses.at(loss.horse), true);
+        m_horses.erase(loss.horse);
+        return change;
+    }
+    case BodyLoss::EndRide:
+        return Clear(m_horses.at(loss.horse));
+    case BodyLoss::LeaveSeat:
+        return End(loss.player, {m_horses.at(loss.horse).body, aBody, loss.boarding});
     }
     return {};
 }

@@ -34,10 +34,10 @@ bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
     auto* mount = static_cast<Actor*>(apTarget);
     const auto state = g_riding.load();
     const auto frame = state ? state->frame.Read() : nullptr;
-    if (!frame || state->closing || !mount->IsMount() || mount->IsDead())
+    if (!frame || state->closing || !mount->IsMount())
         return false;
     const auto* player = PlayerCharacter::Get();
-    if (!player || HeldBy(player))
+    if (!player || !RideCallbacks::OfferSeat(mount->IsDead(), HeldBy(player) != nullptr))
         return false;
     const auto* horse = frame->ByActor(mount);
     const auto slot = HeldBy(mount);
@@ -62,8 +62,14 @@ bool Riding::Driving(const Actor* apActor)
     return horse && !state->closing && state->input.driving(frame->world, horse->key.body);
 }
 
-bool Riding::Offer(TESObjectREFR* apTarget, BSString* apText)
+bool Riding::Prompt(TESNPC* apNpc, TESObjectREFR* apTarget, BSString* apText, std::optional<bool> aPlayer,
+                    Engine::SignatureOf<24716>* apOriginal)
 {
+    auto step = RideCallbacks::Prompt(aPlayer);
+    if (step == RidePrompt::ReadNative)
+        step = RideCallbacks::Prompt(aPlayer, apOriginal(apNpc, apTarget, apText));
+    if (step != RidePrompt::OfferPassenger)
+        return step == RidePrompt::Show;
     if (!apText || !BoardingTarget(apTarget, false))
         return false;
     POINTER_SKYRIMSE(Setting, s_ride, 377833);
@@ -81,20 +87,20 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
 {
     const auto state = g_riding.load();
     const auto frame = state ? state->frame.Read() : nullptr;
+    // The published frame can still name the previous player during replacement.
     if (!frame || state->closing || !apRider || !apHorse || apRider != PlayerCharacter::Get())
         return apOriginal(apRider, apHorse);
     const auto* horse = frame->ByActor(apHorse);
-    const auto* rider = frame->Find(frame->player);
-    if (!horse || !rider || rider->identity != apRider || !apHorse->IsMount())
+    const auto* rider = frame->ByActor(apRider);
+    if (!horse || !rider || !apHorse->IsMount())
         return apOriginal(apRider, apHorse);
 
-    // 39669 can retry a refusal on each approach update. No second activation or host claim.
     std::optional<RidePress> previous;
     {
         const std::lock_guard guard(state->lock);
         previous = state->approach;
     }
-    if (previous && previous->horse == horse->key.body && previous->rider == frame->player)
+    if (!RideCallbacks::AskForRide(previous, horse->key.body, rider->key.body, frame->player))
         return apOriginal(apRider, apHorse);
     const auto press = state->input.begin(frame->world, frame->player, horse->key.body);
     if (!press)
@@ -131,7 +137,7 @@ void Riding::Attached(RefrInteraction* apLink)
         return;
     const auto* rider = frame->ByHandle(apLink->actorHandle);
     const auto* horse = frame->ByHandle(apLink->targetHandle);
-    if (!rider || !horse || (!g_attaching && rider->key.body != frame->player))
+    if (!rider || !horse || !RideCallbacks::Watch(g_attaching != nullptr, rider->key.body, frame->player))
         return;
     if (auto link = ReadLink(*rider, *horse); link && link->native.get() == apLink)
         state->Register(std::move(link));
@@ -184,29 +190,19 @@ void RideState::Register(std::shared_ptr<NativeLink> aLink, uint64_t aSoloPress)
     const auto current = frame.Read();
     if (closing || !current || current->world != aLink->rider.key.world || links.contains(aLink->native.get()))
         return; // 38699 resumes the interaction installed by 41532.
-    Interaction id{aLink->rider.key.world, aLink->rider.key.body, aLink->horse.key.body, ++s_serial};
-    if (aSoloPress)
-    {
-        if (approach || g_attaching || id.rider != current->player)
-            return;
-        aLink->soloSeat = true;
-        id.press = aSoloPress;
-    }
-    else if (g_attaching && g_attaching->world == id.world && g_attaching->rider == id.rider &&
-             g_attaching->horse == id.horse)
-    {
-        id.press = g_attaching->press;
-        id.action = g_attaching->action;
-    }
-    else if (approach && approach->rider == id.rider && approach->horse == id.horse)
-    {
-        id.press = approach->number;
-        approach.reset();
-    }
-    else
+    const auto claim =
+        RideCallbacks::Claim({.link = {aLink->rider.key.world, aLink->rider.key.body,
+                                       aLink->horse.key.body, ++s_serial},
+                              .soloPress = aSoloPress,
+                              .approach = approach,
+                              .installing = g_attaching ? std::optional{*g_attaching} : std::nullopt,
+                              .player = current->player});
+    if (!claim)
         return;
-
-    aLink->id = id;
+    if (claim->endsApproach)
+        approach.reset();
+    aLink->soloSeat = claim->solo;
+    aLink->id = claim->link;
     auto* const key = aLink->native.get();
     links.emplace(key, std::move(aLink));
 }

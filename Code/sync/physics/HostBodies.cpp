@@ -3,9 +3,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <physics/HostBodies.h>
-#include <physics/rules/Authority.h>
-#include <physics/rules/Observe.h>
-#include <physics/rules/Playback.h>
+#include <physics/rules/HostFlight.h>
 
 namespace Coop
 {
@@ -29,30 +27,20 @@ bool HostBodies::Dragging(PlayerId aPlayer) const
 bool HostBodies::Tracking(ActorLife aActor) const
 {
     const BodyId id{aActor.actor, aActor.life};
-    return m_tracks.contains(id) || m_placed.contains(id) || m_returning.contains(id);
+    return BonesOwnActor(m_tracks.contains(id), m_placed.contains(id), m_returning.contains(id));
 }
 
 bool HostBodies::Available(BodyId aId) const
 {
     if (aId.life != LifeId{})
-    {
-        const auto* actor = m_world.actor(aId.subject);
-        return actor && actor->body.life == aId.life;
-    }
-    const auto* item = m_world.item(aId.subject);
-    const auto* track = Find(m_tracks, aId);
-    return PlacedBody(aId.subject) &&
-           (!item || (item->present && !item->grip && (!track || track->latest.action > item->pose.action)));
+        return IsAvailable(aId, m_world.actor(aId.subject), nullptr, nullptr);
+    return IsAvailable(aId, nullptr, m_world.item(aId.subject), Find(m_tracks, aId));
 }
 
 bool HostBodies::Moving(PlayerId aSender, const BodyEdit& aEdit) const
 {
-    if (const auto* item = m_world.item(aEdit.source.subject);
-        item && aEdit.source.life == LifeId{} && item->present && item->grip == Grip{aSender, aEdit.sourceAction})
-        return true;
-    const auto* source = Find(m_tracks, aEdit.source);
-    return source && !source->resting && source->latest.action == aEdit.sourceAction && source->writer == aSender &&
-           Available(aEdit.source);
+    return MovesSource(aSender, aEdit, m_world.item(aEdit.source.subject), Find(m_tracks, aEdit.source),
+                       Available(aEdit.source));
 }
 
 uint32_t HostBodies::Space(SubjectId aCell) const
@@ -71,7 +59,7 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
     if (id.life == LifeId{})
         for (auto& [_, viewer] : m_joined)
             viewer.receipts.erase(id);
-    const bool placed = aTrack.resting && aTrack.latest.phase != BodyPhase::Standing;
+    const bool placed = KeepsPlacement(aTrack);
     if (placed)
     {
         m_lastRest = aTrack.latest.action;
@@ -88,7 +76,7 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
         m_flights.erase(id);
     else
         m_flights[id] = {aNow, id.life == LifeId{} ? Space(aTrack.latest.root.cell) : 0};
-    if (aTrack.latest.phase == BodyPhase::Standing)
+    if (EndsBody(aTrack))
     {
         m_tracks.erase(id);
         m_placed.erase(id);
@@ -101,56 +89,48 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
 {
     const auto id = aEdit.sample.id;
     const auto hand = m_world.hand(aSender);
-    BodyFacts facts{m_host, aSender, hand.eligible, hand.occupied || Dragging(aSender),
-                    aEdit.change == BodyChange::Spread && Moving(aSender, aEdit)};
-    facts.barrier = LastRest(id);
+    BodyFacts facts{m_host, aSender, hand.eligible, hand.occupied, Moving(aSender, aEdit)};
+    facts.dragging = Dragging(aSender);
+    facts.barrier = RestBarrier(id, LastRest(id), m_trimmed);
     facts.latestRest = m_lastRest;
-    if (id.life == LifeId{} && facts.barrier == ActionId{})
-        facts.barrier = m_trimmed;
     if (const auto* joined = Find(m_joined, aSender))
         facts.joinedAt = joined->joinedAt;
     const auto* track = Find(m_tracks, id);
     if (id.life == LifeId{} && PlacedBody(id.subject))
     {
         facts.item = m_world.item(id.subject);
-        if (track && facts.item && facts.item->pose.action > track->latest.action)
-            track = nullptr;
-        // A new claim needs today's dynamic model even if a stream exists.
-        // A writer can still close its flight while the host's cell is unloaded.
-        if (track && aEdit.change == BodyChange::Rest)
-            facts.parts = track->latest.parts.size();
-        else if (const auto seen = m_pPort->Inspect(id.subject);
-                 seen && seen->sample.root.cell == aEdit.sample.root.cell)
-            facts.parts = seen->sample.parts.size();
+        track = CurrentFlight(track, facts.item);
+        facts.parts = UsesKnownParts(track, aEdit.change)
+                          ? track->latest.parts.size()
+                          : LiveParts(m_pPort->Inspect(id.subject), aEdit.sample.root.cell);
     }
     else if (const auto* actor = m_world.actor(id.subject); actor && actor->body.life == id.life)
     {
         facts.dead = !actor->alive;
         facts.returning = m_returning.contains(id);
-        facts.owner = facts.dead ? m_world.fallWriter(actor->body, actor->owner) : actor->owner;
+        facts.owner = BodyOwner(*actor, m_world.fallWriter(actor->body, actor->owner));
     }
-    if (hand.life != ActorLife{} && hand.life == aEdit.player)
-        if (const auto next = DecideBody(facts, track, aEdit))
-            return Install(*next, aNow);
+    const auto answer = AnswerEdit(hand.life, facts, track, Available(id), aEdit);
+    if (answer.install)
+        return Install(*answer.install, aNow);
     m_out.SendTo(aSender, MessageFrom<NotifyBodyRefused>(id));
-    if (track && Available(id))
+    if (answer.echo)
         m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
 }
 
 void HostBodies::Answer(PlayerId aSender, BodyId aId, uint64_t aNow)
 {
-    // A guest's local blast can move something the host never disturbed.
-    if (aId.life == LifeId{} && Available(aId))
+    const auto* track = Find(m_tracks, aId);
+    switch (DecideRestQuery(aId, Available(aId), track))
     {
-        if (const auto* track = Find(m_tracks, aId))
-            return m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
-        if (auto read = m_pPort->Inspect(aId.subject); read && ValidBody(read->sample))
-        {
-            read->sample.tick = aNow;
-            if (InMotion(read->sample))
-                return Install({read->sample, m_host}, aNow);
-            return Install(SetDown(read->sample, m_host), aNow);
-        }
+    case RestQuery::Refuse:
+        break;
+    case RestQuery::Echo:
+        return m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
+    case RestQuery::Inspect:
+        if (const auto next = GrantRest(m_pPort->Inspect(aId.subject), m_host, aNow))
+            return Install(*next, aNow);
+        break;
     }
     m_out.SendTo(aSender, MessageFrom<NotifyBodyRefused>(aId));
 }
@@ -159,7 +139,6 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
 {
     if (!m_pPort)
         return false;
-    // Once bones own a life, an older root-only packet cannot move it.
     if (const auto* root = MessageAs<RequestMotionEdit>(aRequest))
         return Tracking(root->sample.body);
     if (const auto* point = MessageAs<RequestActorSample>(aRequest))
@@ -187,10 +166,15 @@ void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t
 {
     auto& flight = m_flights.at(aNext.id);
     flight.heard = aNow;
-    if (aNext.phase != BodyPhase::Loose)
+    switch (DecideRelay(aNext.phase, aTrack.writer, m_host, m_joined.size() > m_joined.count(m_host)))
+    {
+    case BodyRelay::Direct:
         return m_out.RelayPose(MessageFrom<NotifyBodySample>(aNext), aTrack.writer);
-    if (aTrack.writer == m_host && (m_joined.empty() || (m_joined.size() == 1 && m_joined.contains(m_host))))
+    case BodyRelay::Nobody:
         return;
+    case BodyRelay::Budgeted:
+        break;
+    }
     const auto& last = aTrack.latest;
     auto& packet = flight.latest;
     packet = m_out.PackBody(MessageFrom<NotifyBodySample>(aNext));
@@ -199,7 +183,7 @@ void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t
         m_out.SendBodyTo(m_host, packet);
     for (auto& [player, viewer] : m_joined)
     {
-        if (player == m_host || player == aTrack.writer)
+        if (!BudgetsFor(player, aTrack.writer, m_host))
             continue;
         viewer.traffic.sampled.Add(packet.Size());
         viewer.receipts.try_emplace(last.id, BodyReceipt{last.tick, aNow, last.parts.front().position});
@@ -262,17 +246,8 @@ void HostBodies::Flush(uint64_t aNow)
 
 void HostBodies::Close(BodySample aSample)
 {
-    if (aSample.phase == BodyPhase::Down)
-    {
-        const auto owner = m_tracks.at(aSample.id).writer;
-        return Install(SetDown(std::move(aSample), owner), 0);
-    }
-    if (aSample.phase == BodyPhase::Rising)
-    {
-        aSample.parts.clear();
-        aSample.phase = BodyPhase::Standing;
-    }
-    Install(SetDown(std::move(aSample), m_host), 0);
+    const auto writer = m_tracks.at(aSample.id).writer;
+    Install(CloseFlight(std::move(aSample), writer, m_host), 0);
 }
 
 ActionId HostBodies::LastRest(BodyId aId) const
@@ -283,49 +258,49 @@ ActionId HostBodies::LastRest(BodyId aId) const
 
 bool HostBodies::DropRest(const BodyTrack& aTrack, const BodyRead* apSeen)
 {
-    const auto& sample = aTrack.latest;
-    const auto* current = Find(m_tracks, sample.id);
-    if (!current || !current->resting || current->latest.action != sample.action)
-        return false;
-    // The native save supplies a confirmed loose placement. Keep a corpse's bones
-    // while loaded, then let its next appearance start from the real ragdoll.
-    if (sample.phase == BodyPhase::Loose)
+    const auto id = aTrack.latest.id;
+    switch (DecideRestFate(Find(m_tracks, id), aTrack, apSeen))
     {
-        if (apSeen && (apSeen->held || !SamePose(apSeen->sample, sample)))
-            return false;
-        m_trimmed = std::max(m_trimmed, sample.action);
-        m_placed.erase(sample.id);
-    }
-    else if (sample.phase != BodyPhase::Dead || apSeen)
+    case RestFate::Keep:
         return false;
-    m_tracks.erase(sample.id);
+    case RestFate::Trim:
+        m_trimmed = std::max(m_trimmed, aTrack.latest.action);
+        m_placed.erase(id);
+        break;
+    case RestFate::Drop:
+        break;
+    }
+    m_tracks.erase(id);
     return true;
 }
 
 void HostBodies::Tick(uint64_t aNow)
 {
-    if (aNow >= m_sweep)
+    if (const auto next = NextBodySweep(aNow, m_sweep))
     {
-        m_sweep = aNow + 1000;
+        m_sweep = *next;
         std::erase_if(m_returning, [&](BodyId aId) { return !Available(aId); });
         std::erase_if(m_placed, [&](const auto& aRow) { return !Available(aRow.first); });
-        std::erase_if(m_tracks, [&](const auto& aRow) { return aRow.second.resting && !Available(aRow.first); });
+        std::erase_if(m_tracks, [&](const auto& aRow) { return SweepsTrack(aRow.second, Available(aRow.first)); });
     }
     for (auto it = m_flights.begin(); it != m_flights.end();)
     {
         const auto current = it++;
         const auto& [id, flight] = *current;
-        if (!Available(id))
-        {
-            m_tracks.erase(id);
-            m_flights.erase(current);
-            continue;
-        }
         const auto& track = m_tracks.at(id);
         const auto hand = m_world.hand(track.writer);
-        const bool lostHand = track.dragger != ActorLife{} && (!hand.eligible || hand.life != track.dragger);
-        if (lostHand || (aNow > flight.heard && aNow - flight.heard > 2000))
+        switch (DecideFlight(&track, {Available(id), hand.life, hand.eligible, flight.heard, aNow}))
+        {
+        case FlightStep::Keep:
+            break;
+        case FlightStep::Discard:
+            m_tracks.erase(id);
+            m_flights.erase(current);
+            break;
+        case FlightStep::Close:
             Close(track.latest);
+            break;
+        }
     }
     Flush(aNow);
 }
@@ -336,7 +311,7 @@ void HostBodies::Leave(PlayerId aPlayer)
     for (auto it = m_flights.begin(); it != m_flights.end();)
     {
         const auto& track = m_tracks.at((it++)->first);
-        if (track.writer == aPlayer && Available(track.latest.id))
+        if (ClosesOnLeave(track, aPlayer, Available(track.latest.id)))
             Close(track.latest);
     }
 }
@@ -344,9 +319,7 @@ void HostBodies::Leave(PlayerId aPlayer)
 void HostBodies::Landed(const ActorRole& aActor)
 {
     Retire(aActor.body);
-    // The restored root already owns the destination. Until Stand replaces the
-    // life, even a fresh request can still name an apparently draggable corpse.
-    if (!aActor.alive)
+    if (MarksReturn(aActor))
         m_returning.insert({aActor.body.actor, aActor.body.life});
 }
 
@@ -365,7 +338,7 @@ std::vector<BodySample> HostBodies::PendingRests() const
     // correction with this file, even if it settles before admission.
     std::vector<BodySample> pending;
     for (const auto& [id, track] : m_tracks)
-        if (track.resting && track.latest.phase == BodyPhase::Loose && Available(id))
+        if (SavesRest(track, Available(id)))
             pending.push_back(track.latest);
     return pending;
 }
@@ -374,21 +347,17 @@ void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 {
     m_joined[aPlayer] = Viewer{m_lastRest};
     for (const auto& [id, setting] : m_settings)
-        if (m_pPort->ModelOf(id) == setting.model)
+        if (SettingStands(setting, m_pPort->ModelOf(id)))
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting.value));
     for (const auto& [id, track] : m_tracks)
-        // A file carries pending loose rests. Publish queued every rest after
-        // capture. Live writers and actor copies still need their current pose.
-        if ((aSave == ActionId{} || !track.resting || id.life != LifeId{}) && Available(id))
+        if (SendsToArrival(track, aSave != ActionId{}, Available(id)))
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodyTrack>(track));
 }
 
 void HostBodies::Settings(std::span<const ModelSetting> aSettings)
 {
-    // Only 56332 changes the host's model. A replacement gets whatever the
-    // engine restored or the cell's scripts set on that new 3D.
     std::erase_if(m_settings, [&](const auto& aRow) {
-        if (m_pPort->ModelOf(aRow.first) == aRow.second.model)
+        if (SettingStands(aRow.second, m_pPort->ModelOf(aRow.first)))
             return false;
         m_out.Publish(MessageFrom<NotifyBodySetting>({aRow.first}));
         return true;
@@ -396,14 +365,12 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
     for (const auto& setting : aSettings)
     {
         const auto id = setting.value.object;
-        if (!ValidSetting(setting.value) || !setting.model || m_pPort->ModelOf(id) != setting.model ||
-            m_settings[id] == setting)
+        const auto step = DecideSetting(setting, Find(m_settings, id), m_pPort->ModelOf(id));
+        if (step == SettingStep::Ignore)
             continue;
         m_settings[id] = setting;
-        if (setting.value.motion == 4)
+        if (step == SettingStep::TakeOver)
         {
-            // A script now owns the transform. No old writer or timeout may
-            // move the reference when the script makes it dynamic again.
             const BodyId body{id};
             m_tracks.erase(body);
             m_flights.erase(body);
@@ -417,7 +384,7 @@ std::vector<BodySample> HostBodies::Snapshot() const
 {
     std::vector<BodySample> samples;
     for (const auto& [id, track] : m_tracks)
-        if (Available(id) && (track.latest.phase == BodyPhase::Loose || track.latest.phase == BodyPhase::Dead))
+        if (SavesBody(track, Available(id)))
             samples.push_back(track.latest);
     return samples;
 }

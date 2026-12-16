@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <join/SavePublication.h>
+#include <join/rules/CoSaveFiles.h>
 #include <join/rules/SaveRequests.h>
 #include <memory>
 #include <string>
@@ -297,4 +298,34 @@ TEST_CASE("Quitting through Skyrim needs no second fade", "[session-exit][req:fe
     const auto quit = DecideGuestExit(GuestDeparture::None, {.mainMenu = true});
     CHECK(quit.step == ExitStep::Finished);
     CHECK_FALSE(quit.reason.empty());
+}
+
+TEST_CASE("Private loads are distinct from private saves and ordinary guest requests", "[save][requests]")
+{
+    const SaveAccess guest{SaveMode::Guest, 1};
+    const SaveAccess host{SaveMode::Host, 1};
+    CHECK(DecideSaveRequest(SaveRequest::Load, guest, {}, ScratchUse::Load) == SaveAction::Forward);
+    CHECK(DecideSaveRequest(SaveRequest::Load, guest, {}, ScratchUse::Capture) == SaveAction::Refuse);
+    CHECK(DecideSaveRequest(SaveRequest::QueuedLoad, guest, {}, ScratchUse::Load) == SaveAction::Refuse);
+    CHECK(PlanSave(SaveRequest::Save, guest, {}, ScratchUse::Capture, true, true, true).action == SaveAction::Cancel);
+    CHECK(PlanSave(SaveRequest::Save, host, {}, ScratchUse::Capture, false, false, true).source ==
+          RecordSource::Capture);
+    CHECK(PlanSave(SaveRequest::Console, host, {}, ScratchUse::None, true, true, true).failure ==
+          SaveFailure::CleaningUp);
+    CHECK(PlanSave(SaveRequest::Console, host, {}, ScratchUse::None, false, true, true).failure == SaveFailure::Busy);
+    CHECK(PlanSave(SaveRequest::Console, host, {}, ScratchUse::None, false, false, true).action == SaveAction::Defer);
+    CHECK(PlanSave(SaveRequest::Save, host, {}, ScratchUse::None, false, false, true).checkHost);
+    CHECK(DistributionHost(host, LoadResult::Playing, false, false, WorldId{1}) == 1);
+    CHECK_FALSE(DistributionHost(host, LoadResult::Playing, false, true, WorldId{1}));
+    CHECK_FALSE(DistributionHost(host, LoadResult::Playing, false, false, WorldId{2}));
+}
+
+TEST_CASE("An interrupted record cannot mask a more specific write failure", "[save][requests]")
+{
+    CHECK(PinnedVersion(kWorldRecordVersion, false) == kInterruptedWorldVersion);
+    CHECK(PinnedVersion(kInterruptedWorldVersion, true) == kInterruptedWorldVersion);
+    CHECK(DecideSaveResult(true, true, true, true) == SaveFailure::Interrupted);
+    CHECK(DecideSaveResult(false, true, true, true) == SaveFailure::NativeFailed);
+    CHECK(DecideSaveResult(true, true, false, true) == SaveFailure::RecordFailed);
+    CHECK(DecideSaveResult(true, true, {}, true) == SaveFailure::MissingRecord);
 }

@@ -46,4 +46,8 @@ struct PlaybackTime
     uint64_t fraction{}; // Twentieths of a millisecond left over after steering.
 };
 [[nodiscard]] PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals);
+[[nodiscard]] inline bool ExpiredArrival(uint64_t aNow, const Arrival& aArrival)
+{
+    return aNow > aArrival.now && aNow - aArrival.now > 3000;
+}
 } // namespace Coop

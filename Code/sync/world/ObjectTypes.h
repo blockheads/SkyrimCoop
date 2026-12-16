@@ -1,6 +1,8 @@
 #pragma once
+#include <Values/Holdings.h>
 #include <Values/WorldCommand.h>
 #include <Values/WorldObject.h>
+#include <core/ActorTypes.h>
 #include <core/ReferenceTypes.h>
 #include <optional>
 #include <variant>
@@ -9,6 +11,36 @@
 
 namespace Coop
 {
+// A placed reference, the host's own player or NPC, or a guest's copy.
+using MoveMarker = std::variant<ObjectAddress, ActorSource, ActorLife>;
+
+struct SpawnPoint
+{
+    DropSite site;
+    bool npc{};
+};
+
+enum class ObjectScan : uint8_t
+{
+    Poses,
+    PosesAndAccess,
+    ChangesAndAccess
+};
+
+enum class PhysicalBase : uint8_t
+{
+    Other,
+    Door,
+    Activator,
+    Container,
+    Static,
+    MovableStatic,
+    Furniture,
+    Tree,
+    Flora,
+    LeveledItem
+};
+
 enum class ObjectKind : uint8_t
 {
     Other,

@@ -632,3 +632,37 @@ TEST_CASE("Repair, reward and a ten-second check share one read for the active g
         }
     }
 }
+
+TEST_CASE("Checkpoint cancellation and final reads use the requested life", "[join][progress]")
+{
+    const ActorLife life{SubjectId{1}, LifeId{2}};
+    CHECK(PlanRepair({}, false, life, 0) == RepairStep::None);
+    CHECK(PlanRepair(life, true, ActorLife{}, 2) == RepairStep::None);
+    CHECK(PlanRepair(life, false, ActorLife{}, 2) == RepairStep::Cancel);
+    CHECK(PlanRepair(life, false, life, 1) == RepairStep::Read);
+    CHECK(PlanRepair(life, false, life, 2) == RepairStep::FinalRead);
+    CHECK(PlanRepair(life, false, {}, 2) == RepairStep::FinalRead);
+    CHECK(FreshName(2, 1, "Ana", "Kai"));
+    CHECK_FALSE(FreshName(2, 2, "Ana", "Kai"));
+    CHECK_FALSE(FreshName(2, 1, "", "Kai"));
+}
+
+TEST_CASE("A guest exit needs a stable read and a surviving file", "[join][progress]")
+{
+    const auto who = Player();
+    CHECK_FALSE(DecideProgress(who, *who.sheet, who, false, ProgressFile::Saved, ProgressBoundary::Exit,
+                               {.revisionChanged = true}));
+    CHECK(VerifyProgressFile(false, ProgressBoundary::Exit));
+    CHECK_FALSE(VerifyProgressFile(true, ProgressBoundary::Exit));
+    CHECK_FALSE(VerifyProgressFile(false, ProgressBoundary::Playing));
+    CHECK(StoreProgress({}, false));
+    CHECK_FALSE(StoreProgress({}, true));
+    CHECK(StoreProgress({.store = true}, {}));
+    const auto fresh = NextProgress({5}, {6}, false, ProgressFile::Retry);
+    REQUIRE(fresh == ProgressWork::ReadGuest);
+    const auto result = StoredProgress(false, fresh);
+    CHECK(result == ProgressFile::Retry);
+    CHECK(NextProgress({6}, {6}, false, result) == ProgressWork::RetryStore);
+    CHECK(StoredProgress(false, ProgressWork::RetryStore) == ProgressFile::Failed);
+    CHECK(StoredProgress(true, ProgressWork::RetryStore) == ProgressFile::Saved);
+}

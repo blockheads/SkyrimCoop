@@ -21,52 +21,15 @@ void HostFollowers::Ride(ActorLife aDriver, ActorLife aHorse, bool aBegin)
 
 void HostFollowers::Horses(const CompanionScene& aScene, std::span<const Leader> aParty)
 {
-    const auto remember = [&](CharacterId aPlayer, const Companion& aHorse) {
-        if (!aHorse.mount || !aHorse.owned || aHorse.dead || aHorse.commanded)
-            return;
-        auto& old = m_horses[aPlayer];
-        m_changed |= old.form != aHorse.ref.form || old.base != aHorse.ref.base;
-        old = aHorse.ref;
-    };
-    // The native slot also covers a horse the host rode before opening the session.
-    if (const auto* horse = Find(aScene.actors, aScene.lastHorse))
-        for (const auto& player : aParty)
-            if (player.player == m_host)
-                remember(player.character, *horse);
-    for (const auto& [driver, horse] : std::exchange(m_rides, {}))
-    {
-        const auto rider = std::ranges::find(aParty, driver, &Leader::body);
-        if (rider != aParty.end() && rider->player != m_host)
-            for (const auto& [form, actor] : aScene.actors)
-                if (actor.body == horse)
-                    remember(rider->character, actor);
-    }
-    for (auto it = m_horses.begin(); it != m_horses.end();)
-    {
-        auto& ref = it->second;
-        if (const auto* actor = Find(aScene.actors, ref.form))
-        {
-            if (actor->dead || !actor->mount || !actor->owned || ref.base != actor->ref.base ||
-                (ref.handle && ref.handle != actor->ref.handle))
-            {
-                it = m_horses.erase(it);
-                m_changed = true;
-                continue;
-            }
-            ref = actor->ref;
-        }
-        ++it;
-    }
+    auto history = RememberHorses(std::move(m_horses), aScene, aParty, m_host, m_rides);
+    m_horses = std::move(history.horses);
+    m_changed |= history.changed;
+    m_rides.clear();
     if (!m_departure)
         return;
     m_trip = {m_departure->trip};
-    if (m_departure->fast)
-        for (const auto& player : aParty)
-            if (const auto* horse = Find(m_horses, player.character); horse && horse->handle)
-                m_trip.members[horse->form].ref = *horse;
-    for (const auto& [form, member] : m_members)
-        if (const auto* actor = Find(aScene.actors, form); actor && !actor->waiting && !actor->disabled)
-            m_trip.members[form].ref = member.ref;
+    for (const auto& [form, ref] : CompanionsOnTrip(*m_departure, aScene, aParty, m_horses, m_members))
+        m_trip.members[form].ref = ref;
     if (m_departure->alreadyThere)
         Landed(m_departure->trip, m_departure->target);
     m_departure.reset();
@@ -74,7 +37,7 @@ void HostFollowers::Horses(const CompanionScene& aScene, std::span<const Leader>
 
 void HostFollowers::Departing(const TravelSignal& aSignal)
 {
-    if (!aSignal.personal && m_port)
+    if (m_port && PartyDeparture(aSignal))
         m_departure = aSignal;
 }
 
@@ -92,25 +55,23 @@ void HostFollowers::Travel(const CompanionScene& aScene, uint64_t aNow)
 {
     if (!m_trip.landed)
         return;
-    if (!m_trip.until)
-        m_trip.until = aNow + 5000;
+    m_trip.until = BringUntil(m_trip.until, aNow);
     std::erase_if(m_trip.members, [&](const auto& aRow) {
         const auto* actor = Find(aScene.actors, aRow.first);
-        if (!actor)
-            return false;
-        // The driver's existing travel path owns a ridden mount, even between native link updates.
+        const auto* ridden = actor ? Find(m_ridden, actor->body.actor) : nullptr;
         const auto& member = aRow.second;
-        if (actor->ref != member.ref)
+        switch (DecideBring(member.ref, actor, ridden, *m_trip.landed))
         {
+        case BringStep::Wait: return false;
+        case BringStep::Replaced:
             m_port->Missed(m_trip.id, member.ref, true);
             return true;
+        case BringStep::Skip: return true;
+        case BringStep::Move: return m_port->Bring(member.ref, member.spot);
         }
-        const auto* ridden = Find(m_ridden, actor->body.actor);
-        if ((ridden && *ridden == actor->body) || !BringAlong(*actor, actor->mount, *m_trip.landed))
-            return true;
-        return m_port->Bring(actor->ref, member.spot);
+        return false;
     });
-    if (!m_trip.members.empty() && aNow < m_trip.until)
+    if (!FinishBringing(!m_trip.members.empty(), m_trip.until, aNow))
         return;
     for (const auto& [form, member] : m_trip.members)
         m_port->Missed(m_trip.id, member.ref, false);

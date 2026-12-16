@@ -18,6 +18,7 @@
 #include <adapters/Saves/Creation.h>
 #include <adapters/World/Loaded.h>
 #include <bit>
+#include <death/DeathCallbacks.h>
 #include <utility>
 
 namespace Coop::Native
@@ -148,7 +149,7 @@ std::optional<float> PlayerDeath::BodyWeight(const NiAVObject* apRoot) const
 {
     auto* ref = apRoot ? apRoot->userData : nullptr;
     auto* actor = ref && ref->formType == Actor::Type ? static_cast<Actor*>(ref) : nullptr;
-    if (!Player(actor) || actor->GetNiNode() != apRoot || !actor->IsDead())
+    if (!actor || actor->GetNiNode() != apRoot || !DeathCallbacks::WeighsRagdoll(Player(actor), actor->IsDead()))
         return {};
     float mass = 0;
     for (const auto* body : RagdollBodiesOf(*actor))
@@ -178,7 +179,11 @@ bool PlayerDeath::DragText(BSString* apText)
 void PlayerDeath::OnShow(PlayerCharacter* apPlayer)
 {
     ENGINE_FUNCTION(queued, 39033);
-    if (apPlayer && !queued() && apPlayer->IsDead())
+    // Both callers have the ash mark. 39033 means the models are still changing.
+    if (!apPlayer)
+        return;
+    const auto dead = queued() ? std::nullopt : std::optional{apPlayer->IsDead()};
+    if (DeathCallbacks::HidesMarkedBody(dead))
         if (auto* root = apPlayer->Get3D1(false))
             root->flags |= NiAVObject::kHidden;
 }

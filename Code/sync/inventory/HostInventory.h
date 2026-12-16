@@ -4,6 +4,7 @@
 #include <deque>
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
+#include <inventory/rules/Accounting.h>
 #include <optional>
 #include <party/rules/Payment.h>
 #include <set>
@@ -94,7 +95,7 @@ class HostInventory
         for (const auto& amount : aAmounts)
         {
             Change(aPlayer, amount);
-            if (amount.item.base == kGold && amount.delta < 0)
+            if (PaidGold(amount))
                 m_gold[aPlayer].paid -= amount.delta;
         }
     }
@@ -159,7 +160,6 @@ class HostInventory
         AliasWork work;
         AliasStep step{AliasStep::Ready};
     };
-    [[nodiscard]] bool EligibleMove(const AliasMove& aMove) const;
     [[nodiscard]] std::optional<Taken> Finish(SubjectId aStack);
     HostOutput m_out;
     PlayerId m_host;

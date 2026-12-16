@@ -10,8 +10,8 @@ namespace
 {
 bool ValidClip(const ClipSet& aClip)
 {
-    return (aClip.slot == 3 || aClip.slot == 4 || aClip.slot == 47) && !aClip.event.empty() &&
-           aClip.event.size() <= 512 && aClip.event.find('\0') == std::string::npos;
+    return ClipSlot(aClip.slot) && !aClip.event.empty() && aClip.event.size() <= 512 &&
+           aClip.event.find('\0') == std::string::npos;
 }
 } // namespace
 
@@ -20,9 +20,10 @@ bool NeedsRagdollPass(bool aUpdated, bool aHasDriver, bool aSuspended)
     return !aUpdated && aHasDriver && !aSuspended;
 }
 
-bool CanTakePoint(bool aPaired, bool aKillMove)
+bool CanTakePoint(bool aPaired, bool aKillMove, bool aPairClip)
 {
-    return !aPaired && !aKillMove;
+    // The pair's clip can outlast both flags.
+    return !aPaired && !aKillMove && !aPairClip;
 }
 
 bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock)
@@ -60,6 +61,18 @@ std::vector<uint32_t> StaleProps(const std::vector<GraphProp>& aHeld, const std:
         if (std::ranges::find(aTarget, prop) == aTarget.end())
             stale.push_back(prop.form);
     return stale;
+}
+
+bool CanRegisterGraph(uint32_t aHandle, std::optional<int8_t> aProcessLevel)
+{
+    // The player can be recorded directly. Other actors need a high process.
+    return !aHandle || aProcessLevel == 0;
+}
+
+ClipRequest QueueClip(const ActorKey& aKey, const ClipSet& aClip)
+{
+    // The native loader has one waiting request per form and slot, even across graph replacements.
+    return {aKey.form, aClip.slot, ClipResult::Superseded};
 }
 
 bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph)

@@ -7,61 +7,46 @@
 
 namespace Coop
 {
+EntryWindow WorldLoad::Window() const
+{
+    return {m_host, m_loading, m_install ? std::optional{m_install->Current()} : std::nullopt};
+}
+
 bool WorldLoad::Paused() const
 {
-    if (m_install && m_install->Current() != Installation::Step::Inventory &&
-        m_install->Current() != Installation::Step::Finished)
-        return true;
-    return m_loading == LoadResult::Requested || m_loading == LoadResult::Pending ||
-           m_loading == LoadResult::Reverting || m_loading == LoadResult::Failed;
+    return Window().Paused();
 }
 
 bool WorldLoad::CanEnter(WorldId aWorld) const
 {
-    // A later transition in the same receive pass can still replace an unsubmitted guest image.
-    const bool queued = !m_host && m_loading == LoadResult::Requested;
-    return (queued || !Paused()) && aWorld != WorldId{} && !m_used.contains(aWorld);
+    return Window().CanEnter(aWorld, m_used.contains(aWorld));
 }
 
 bool WorldLoad::CanFollow(const Session& aSession, const Reload& aOrder, ActorLife aLocal) const
 {
-    if (m_host || !CanEnter(aOrder.world) || aOrder.body != aLocal)
-        return false;
-    if (!m_choice)
-        return true;
-    // The seat stays fixed. A respawn may advance its life only after admission.
-    if (aLocal.actor != m_body.actor || aLocal.life == LifeId{})
-        return false;
-    if (m_entry.phase == EntryPhase::Ready)
-        return true;
-    if (aLocal != m_body)
-        return false;
-    // The host can accept Installed and move on before Ready reaches the guest.
-    if (m_entry.phase == EntryPhase::Installed)
-        return true;
-    // Before installation only wipe waiters and guests already following a load can change worlds.
-    return (m_entry.phase == EntryPhase::Waiting || m_entry.phase == EntryPhase::Transfer) &&
-           (aSession.ChatOnly() || aSession.World() != m_choice->world);
+    return Window().Follow(aOrder, m_used.contains(aOrder.world), aLocal, m_body, m_entry.phase,
+                           aSession.World(), aSession.ChatOnly(), m_choice ? &*m_choice : nullptr);
 }
 
 std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession, uint64_t aNow)
 {
     if (std::exchange(m_clearFade, false))
         m_port->ClearFade();
-    if (m_loading == LoadResult::Requested && m_load)
+    if (Window().Submit(m_load.has_value()) && m_load)
     {
         m_loading = LoadResult::Pending;
         Observe({m_load->key, m_port->Load(m_load->key, m_load->files)});
     }
-    if (!m_install || m_loading != LoadResult::Loaded)
+    if (!Window().Apply() || !m_install)
         return {};
     auto bag = m_install->Apply(*m_port, aNow, m_placement);
-    if (m_install->Current() == Installation::Step::Failed)
+    if (const auto reply = ReportInstallation(m_install->Current(), false))
     {
         m_problem = m_install->Problem();
         m_loading = LoadResult::Failed;
-        Respond(aSession, EntryPhase::Failed);
-        Depart(aSession);
+        Respond(aSession, reply->phase);
+        if (reply->depart)
+            Depart(aSession);
         m_install.reset();
     }
     return bag;
@@ -72,9 +57,7 @@ std::optional<WorldSave> WorldLoad::Complete(Session& aSession)
     FinishAhead(aSession);
     for (const auto& report : m_observations.Drain())
     {
-        if (!m_load || m_load->key != report.key || m_loading == LoadResult::Requested)
-            continue;
-        switch (ResolveLoad(m_loading, report.result))
+        switch (MatchLoad(m_loading, m_load ? std::optional{m_load->key} : std::nullopt, report))
         {
         case LoadStep::Ignore:
             continue;
@@ -93,6 +76,8 @@ std::optional<WorldSave> WorldLoad::Complete(Session& aSession)
             Depart(aSession);
             break;
         case LoadStep::Replace: {
+            if (!m_load)
+                continue;
             m_loading = LoadResult::Loaded;
             auto records = std::move(m_load->records);
             m_load.reset();
@@ -167,13 +152,13 @@ void WorldLoad::Install(Character aSelected, uint64_t aNow)
 
 void WorldLoad::Finish(Session& aSession, bool aSettled)
 {
-    if (!m_install || !aSettled)
+    if (!Window().Reconcile(aSettled) || !m_install)
         return;
     m_install->InventorySettled();
-    if (m_install->Current() == Installation::Step::Finished)
+    if (const auto reply = ReportInstallation(m_install->Current(), aSettled))
     {
         m_install.reset();
-        Respond(aSession, EntryPhase::Installed);
+        Respond(aSession, reply->phase);
     }
 }
 
@@ -206,7 +191,7 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
     case EntryStep::Discard:
         aSession.SetPlaying(false);
         // The last chunk and a timeout can be waiting in the very same receive queue.
-        if (m_loading == LoadResult::Requested)
+        if (Window().CancelOnDiscard())
         {
             m_load.reset();
             m_loading = LoadResult::Playing;
@@ -265,23 +250,19 @@ void WorldLoad::FinishAhead(Session& aSession)
             m_library.Forget(base->Id);
         ++m_stats.aheadDropped;
     }
-    if (aSession.AcceptingInput() && !m_load && !m_install)
+    if (AcceptBackground(aSession.AcceptingInput(), m_load.has_value(), m_install.has_value()))
         Offer(aSession);
 }
 
 void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
 {
-    if (m_host || aSession.ChatOnly())
-        return;
-    if (aChunk.Ahead)
-    {
-        if (aSession.AcceptingInput() && !m_load && !m_install)
-            return ReceiveAhead(aChunk);
-        if (!aChunk.Offset)
-            ++m_stats.aheadDropped;
-        return;
-    }
-    if (m_load || m_install || m_entry.phase != EntryPhase::Transfer || aChunk.Save != m_entry.digest)
+    const auto use = ReceiveStream(m_host, aSession.ChatOnly(), aSession.AcceptingInput(), m_load.has_value(),
+                                   m_install.has_value(), aChunk.Ahead, !aChunk.Offset, aChunk.Save, m_entry);
+    if (use == StreamUse::Ahead)
+        return ReceiveAhead(aChunk);
+    if (use == StreamUse::Drop)
+        ++m_stats.aheadDropped;
+    if (use != StreamUse::Current)
         return;
     if (!m_port || !m_assembly.Add(aChunk))
         return Respond(aSession, EntryPhase::Failed);
@@ -297,14 +278,15 @@ void WorldLoad::ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStr
     auto image = OpenImage(aStream, base);
     if (!image)
     {
-        if (aStream.Base.empty() || m_stats.retried)
-            return Respond(aSession, EntryPhase::Failed);
+        const auto response = MissingImage(!aStream.Base.empty(), m_stats.retried);
+        if (response == EntryPhase::Failed)
+            return Respond(aSession, response);
         m_stats.retried = true;
-        aSession.Send(MessageFrom<RequestEntry>({m_entry.key, EntryPhase::MissingBase, m_entry.digest}));
+        aSession.Send(MessageFrom<RequestEntry>({m_entry.key, response, m_entry.digest}));
         return;
     }
     auto records = ReadRecords(image->files);
-    if (!records || !MatchesGuest(*records, m_entry.key, m_body, m_choice) || !CompleteGame(image->files.game))
+    if (!records || !AcceptImage(&*records, m_entry.key, m_body, m_choice, image->files.game))
         return Respond(aSession, EntryPhase::Failed);
     m_stats.fromStore = image->reused;
     m_stats.againstHeld = !image->reused && base != nullptr;

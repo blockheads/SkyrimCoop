@@ -27,4 +27,11 @@ struct PickRow
     CharacterSourceRow source{};
     bool operator==(const PickRow&) const = default;
 };
+enum class VisitPath : uint8_t
+{
+    Joining,
+    AwaitingWorld,
+    Following
+};
+
 } // namespace Coop

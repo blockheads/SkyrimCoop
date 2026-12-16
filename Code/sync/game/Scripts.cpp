@@ -2,6 +2,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <core/Lookup.h>
 #include <game/Game.h>
+#include <party/rules/Delivery.h>
 #include <scripts/rules/Orders.h>
 #include <utility>
 
@@ -73,13 +74,12 @@ void Game::CollectGrants(Host& aHost)
     }
     for (auto& grant : m_live->scripts.Input()->DrainGrants())
     {
-        if (grant.only == PlayerId{})
-        {
-            static_cast<void>(Grant({.change = std::move(grant.reward)}));
-            continue;
-        }
         const auto* owner = Find(aHost.visits.records.Read().playing, grant.only);
-        if (owner && aHost.inventory.Player(grant.only).body == grant.body)
+        const auto body = owner ? std::optional{aHost.inventory.Player(grant.only).body} : std::nullopt;
+        const auto destination = DirectGrant(grant.only, grant.body, body);
+        if (destination == GrantDestination::Party)
+            static_cast<void>(Grant({.change = std::move(grant.reward)}));
+        else if (destination == GrantDestination::Personal)
         {
             const Payloads::RewardDelivery direct{owner->character, 0, std::move(grant.reward), false, grant.body};
             HostOutput(aHost.session).SendTo(grant.only, MessageFrom<NotifyStoryReward>(direct));
@@ -91,8 +91,9 @@ void Game::OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aReque
 {
     const auto* current = aHost.inventory.FindPlayer(aRequest.player);
     const auto player = current ? aHost.Facts(current->body.actor) : ActorFacts{};
-    const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, player, aHost.Facts(aRequest.target.actor));
-    if (order.stage && m_live->quests.Input()->Shared(aRequest.stage.quest))
+    const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, player, aHost.Facts(aRequest.target.actor),
+                                         m_live->quests.Input()->Shared(aRequest.stage.quest));
+    if (order.stage)
         m_live->scripts.RequestStage(loop, aRequest, m_live->travel.Enabled() && aHost.travel.InTransit(aSender));
     if (order.charge || order.items)
         aHost.holders.Script(loop, aRequest, order.charge);

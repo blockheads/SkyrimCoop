@@ -1,10 +1,12 @@
 #pragma once
 #include <core/Session.h>
+#include <join/AdmissionTypes.h>
 #include <join/Images.h>
 #include <join/SavePort.h>
 #include <join/rules/Personal.h>
 #include <deque>
 #include <functional>
+#include <join/rules/Visits.h>
 #include <map>
 #include <memory>
 #include <optional>
@@ -13,13 +15,6 @@
 
 namespace Coop
 {
-enum class VisitPath : uint8_t
-{
-    Joining,
-    AwaitingWorld,
-    Following
-};
-
 struct Visitor
 {
     EntryStatus status;
@@ -146,7 +141,7 @@ struct Visits
     {
         return records.Read().playing.contains(aPlayer);
     }
-    [[nodiscard]] bool Present(CharacterId aId) const;
+    [[nodiscard]] CharacterPresence Presence(CharacterId aId) const;
     [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
 
   private:
@@ -167,6 +162,7 @@ struct Visits
     Upload m_upload;
     size_t m_superseded{}, m_deferred{};
     uint64_t m_nextPiece{};
+    [[nodiscard]] std::vector<ReservedActor> Reservations() const;
     [[nodiscard]] bool Start(PlayerId aPlayer, Visitor& aVisitor);
 };
 } // namespace Coop

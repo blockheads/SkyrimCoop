@@ -115,4 +115,11 @@ enum class LoadStep : uint8_t
     Replace,
     Stop
 };
+struct EquipmentPair
+{
+    const Quantity& carried;
+    const Quantity& worn;
+    [[nodiscard]] bool Matches() const;
+    [[nodiscard]] bool CanEquip(bool aAmmo) const;
+};
 } // namespace Coop

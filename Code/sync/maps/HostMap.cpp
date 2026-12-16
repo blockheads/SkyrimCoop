@@ -1,14 +1,13 @@
 #include <Messages/MapMessages.h>
 #include <maps/HostMap.h>
-#include <maps/rules/Map.h>
 
 namespace Coop
 {
 void HostMap::Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const MapRequest& aEdit)
 {
-    const bool admitted = AdmitMapEdit(m_host, aSender, aPlayer, aEdit);
-    if (admitted || !aEdit.change.place)
-        m_pending.push_back({aSender, aEdit.change, admitted});
+    const auto admission = DecideMapEdit(m_host, aSender, aPlayer, aEdit);
+    if (admission != MapAdmission::Drop)
+        m_pending.push_back({aSender, aEdit.change, admission});
 }
 
 void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
@@ -21,31 +20,31 @@ void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
     }
     if (aRestorePin)
         static_cast<void>(aPort.SetPin(m_pin->pin));
-    for (const auto& [sender, edit, admitted] : m_pending)
+    for (const auto& [sender, edit, admission] : m_pending)
     {
-        // The picker already ran Skyrim's call. Answer refusals in the same order as accepted edits.
-        if (!admitted || !aPort.Apply(edit))
+        // Answer refusals in the same order as accepted edits.
+        const bool applied = admission == MapAdmission::Admit && aPort.Apply(edit);
+        switch (DecideMapOutcome(m_host, sender, edit, applied, m_pin))
         {
+        case MapOutcome::Nothing:
+            break;
+        case MapOutcome::RestoreHere:
+            static_cast<void>(aPort.SetPin(m_pin->pin));
+            break;
+        case MapOutcome::RestoreSender:
+            m_out.SendTo(sender, MessageFrom<NotifyMapChange>({true, m_pin->pin, {}}));
+            break;
+        case MapOutcome::Place:
             if (!edit.place)
-            {
-                if (sender == m_host)
-                    static_cast<void>(aPort.SetPin(m_pin->pin));
-                else
-                    m_out.SendTo(sender, MessageFrom<NotifyMapChange>({true, m_pin->pin, {}}));
-            }
-            continue;
-        }
-        if (edit.place)
+                break;
             m_places[edit.place->reference] = *edit.place;
-        else
-        {
-            // A local repeat can still supersede another pick. Compare in host receipt order only.
-            if (m_pin == edit)
-                continue;
+            m_out.Broadcast(MessageFrom<NotifyMapChange>({false, {}, {*edit.place}}), m_host);
+            break;
+        case MapOutcome::Pin:
             m_pin = edit;
+            m_out.Broadcast(MessageFrom<NotifyMapChange>({true, edit.pin, {}}), m_host);
+            break;
         }
-        const auto page = edit.place ? MapPage{false, {}, {*edit.place}} : MapPage{true, edit.pin, {}};
-        m_out.Broadcast(MessageFrom<NotifyMapChange>(page), m_host);
     }
     m_pending.clear();
 }

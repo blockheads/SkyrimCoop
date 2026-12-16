@@ -67,7 +67,7 @@ void Spells::Visual(ActiveEffect* apEffect, bool aStart, bool aStop) const
     {
         if (holder != target.Get())
             view->input->Changed(body->life);
-        if (aStart && flash && !Personal(setting) && (body->side == CombatSide::Here || body->side == CombatSide::Npc))
+        if (setting && MagicCallbacks::PublishesFlash(aStart, flash, Personal(setting), body->side))
             view->input->Post(EffectBurst{body->life, setting->formID});
     }
 }
@@ -132,31 +132,26 @@ std::optional<bool> Spells::Has(MagicTarget* apTarget, MagicItem* apSpell, Effec
     const auto view = Read();
     if (!view || !apTarget)
         return {};
-    const auto* body = view->actors->Find(apTarget->GetTargetAsActor());
-    if (!body || (body->side != CombatSide::OtherPlayer && body->side != CombatSide::NpcCopy))
+    const auto* actor = apTarget->GetTargetAsActor();
+    const auto* body = view->actors->Find(actor);
+    if (!body || !MagicCallbacks::ReadsSpellBook(Side(*view, actor)))
         return {};
     if (appFound)
         *appFound = nullptr;
     const auto it = view->copies->find(body->life.actor);
-    if (it == view->copies->end() || it->second.body != body->life)
-        return false;
-    if (apSpell)
-        return MagicCallbacks::SpellTarget(it->second, apSpell->formID);
-    for (const auto& held : it->second.held)
-    {
-        if (apEffect && held.effect == apEffect->formID)
-            return true;
-        if (!apKeyword)
-            continue;
-        auto* setting = ::Cast<EffectSetting>(TESForm::GetById(held.effect));
-        if (setting && setting->keywordForm.count && EngineVirtual(setting->keywordForm).Contains(apKeyword))
-        {
-            if (appFound && held.spell)
-                *appFound = ::Cast<MagicItem>(TESForm::GetById(held.spell));
-            return true;
-        }
-    }
-    return false;
+    const auto* state = it == view->copies->end() ? nullptr : &it->second;
+    std::vector<uint32_t> keyed;
+    if (apKeyword && state)
+        for (const auto& held : state->held)
+            if (auto* setting = ::Cast<EffectSetting>(TESForm::GetById(held.effect));
+                setting && setting->keywordForm.count && EngineVirtual(setting->keywordForm).Contains(apKeyword))
+                keyed.push_back(held.effect);
+    const auto answer = MagicCallbacks::Held(state, body->life,
+                                             {apSpell ? std::optional{apSpell->formID} : std::nullopt,
+                                              apEffect ? apEffect->formID : 0, keyed});
+    if (appFound && answer.spell)
+        *appFound = ::Cast<MagicItem>(TESForm::GetById(answer.spell));
+    return answer.found;
 }
 SpellResult Spells::Flash(const EffectBurst& aFlash)
 {
@@ -214,7 +209,7 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     auto* lists = ProcessLists::Get();
     if (!actor || !lists)
         return false;
-    if (!aState.training && Side(*view, actor) == SpellSide::OtherPlayer)
+    if (MagicCallbacks::ClearsTraining(aState, Side(*view, actor)))
     {
         m_copies.ClearPerks(aState.body, *actor);
         actor->addedSpells.Assign({});

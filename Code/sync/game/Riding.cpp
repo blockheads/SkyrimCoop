@@ -1,6 +1,7 @@
 #include <Messages/RideMessages.h>
 #include <game/Game.h>
 #include <mounts/rules/Boarding.h>
+#include <party/rules/Actors.h>
 
 namespace Coop
 {
@@ -31,7 +32,7 @@ void Game::Host::Drive(const std::optional<DriveChange>& aChange)
     // Stream generations are local to a writer. A new driver must begin with its own graph point.
     const auto* driver = actors.Role(aChange->driver.actor);
     const auto* horse = actors.Role(aChange->horse.actor);
-    if (!driver || !horse || driver->owner != horse->owner)
+    if (RetireHorseGraph(driver, horse))
         graphs.Retire(aChange->horse);
     if (aChange->begin)
         motion.StartDriving(horse, driver);

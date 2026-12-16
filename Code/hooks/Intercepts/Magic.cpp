@@ -81,7 +81,7 @@ struct CreateSummon : Detour<34993>
 {
     static void Hook(ActiveEffect* apEffect)
     {
-        if (!s_magic.guest || !s_magic.guest())
+        if (!s_magic.blockSummon || !s_magic.blockSummon())
             Real(apEffect);
     }
 };

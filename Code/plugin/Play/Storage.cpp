@@ -380,10 +380,8 @@ LoadResult Storage::Pump(Game* apGame)
         m_loading.reset();
         s_changes.store(nullptr);
     }
-    uint64_t host{};
-    if (apGame && view->mode == SaveMode::Host && update.ordinary == LoadResult::Playing && !ChangingWorld() &&
-        !Transferring() && apGame->World() == WorldId{view->world})
-        host = view->world;
+    const auto host = DistributionHost(*view, update.ordinary, ChangingWorld(), Transferring(),
+                                       apGame ? apGame->World() : WorldId{});
     Collect(apGame, host);
     // An older write may have occupied the worker at 442580. Never start a read after resume.
     if (ChangingWorld())

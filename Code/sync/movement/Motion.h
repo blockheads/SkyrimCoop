@@ -4,10 +4,8 @@
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
 #include <core/Session.h>
-#include <deque>
 #include <map>
 #include <movement/MovementPort.h>
-#include <movement/rules/Path.h>
 #include <set>
 #include <span>
 #include <vector>
@@ -43,23 +41,12 @@ class Motion
 
   private:
     void RecordCopyFalls(const CopyView& aActors, uint64_t aNow);
-    struct Track
-    {
-        MotionState state;
-        std::deque<ActorSample> points;
-        bool jump{};
-        Correction correction{};
-        std::optional<Location> predicted;
-        ActorKey landed{};
-        bool attached{};
-        [[nodiscard]] Location Target(uint64_t aTick) const;
-        void Append(const ActorSample& aPoint, uint64_t aTick);
-    };
+    void Append(PathTrack& aTrack, const ActorSample& aPoint) const;
     Session& m_session;
     PlaybackClock& m_clock;
     MovementPort* m_pPort;
     std::optional<PassengerSeat> m_seat;
-    std::map<SubjectId, Track> m_tracks;
+    std::map<SubjectId, PathTrack> m_tracks;
     std::set<SubjectId> m_ragdolls;
     std::map<SubjectId, MovementHistory> m_history;
 };

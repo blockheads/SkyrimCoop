@@ -122,14 +122,6 @@ struct Quantity
     {
         a(item, count);
     }
-    [[nodiscard]] bool ValidDrop() const
-    {
-        if (!item.WellFormed() || item.quest || item.cannotWear || item.worn || item.wornLeft ||
-            count <= 0 || count > INT16_MAX)
-            return false;
-        // A bound drop must resolve to one existing list on a persistent base.
-        return !item.HasBinding() || (count == 1 && item.base < ItemId{0xff000000} && item.base != kGold);
-    }
     bool operator==(const Quantity&) const = default;
 };
 

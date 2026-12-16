@@ -1,6 +1,7 @@
 #pragma once
 #include <core/PlacementPort.h>
 #include <join/SavePort.h>
+#include <join/rules/Install.h>
 #include <string_view>
 
 namespace Coop
@@ -23,17 +24,7 @@ struct BagInstall
 class Installation
 {
   public:
-    enum class Step : uint8_t
-    {
-        Begin,
-        Learning,
-        Dress,
-        Inventory, // Process readbacks while the session still refuses player input.
-        Personal,
-        Placement,
-        Finished,
-        Failed
-    };
+    using Step = InstallPhase;
 
     Installation(Character aSelected, uint64_t aNow) : m_selected(std::move(aSelected)), m_started(aNow)
     {

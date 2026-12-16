@@ -12,17 +12,18 @@ void HostTime::Join(GameLoop, PlayerId aPlayer)
 {
     if (!m_players.try_emplace(aPlayer).second)
         return;
-    m_interrupted = m_rest.has_value();
+    const auto step = ChangeClockParty(true, m_rest);
+    m_interrupted = step.interrupt;
     Rates();
-    // Sample the joining frame, even when the last anchor would still be close enough for everyone else.
-    m_anchor.reset();
+    if (step.sample)
+        m_anchor.reset();
 }
 
 void HostTime::Leave(GameLoop, PlayerId aPlayer)
 {
     if (!m_players.erase(aPlayer))
         return;
-    m_interrupted = m_rest.has_value();
+    m_interrupted = ChangeClockParty(false, m_rest).interrupt;
     Rates();
 }
 
@@ -34,10 +35,7 @@ void HostTime::RecordedSheet(GameLoop, PlayerId aPlayer)
 
 float HostTime::PlayedSinceSheet(PlayerId aPlayer) const
 {
-    const auto* member = Find(m_players, aPlayer);
-    if (aPlayer == m_host || !member || !member->sheetAt)
-        return 0;
-    return static_cast<float>(m_playedSeconds - *member->sheetAt);
+    return SinceSheet(aPlayer, m_host, Find(m_players, aPlayer), m_playedSeconds);
 }
 
 void HostTime::Interrupt(GameLoop)
@@ -97,9 +95,7 @@ void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)
     if (!member || !AdvanceTrip(m_host, aLeader, member->trip, aTrip, aHours))
         return;
     member->trip = aTrip;
-    // 40445 also advances the leader's magic by the trip delta. MoveTo followers only change place.
-    if (member->sheetAt && m_anchor)
-        *member->sheetAt -= static_cast<double>(SkippedSeconds(aHours * 3600.f, m_anchor->calendar.TimeScale));
+    member->sheetAt = TravelSheet(member->sheetAt, m_anchor, aHours);
     m_trips.push_back(aHours);
 }
 
@@ -137,39 +133,23 @@ RestRefusal HostTime::RequestRest(GameLoop, PlayerId aSender, const RestInput& a
 RestRefusal HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, const TimeModel& aCalendar,
                                 uint64_t aNow, std::span<const RestActor> aActors)
 {
-    if (!m_opened)
-        m_since = aNow;
-    const auto before = rest.remaining;
-    if (aCounter && aCounter->remaining < before)
-    {
-        rest.remaining = aCounter->remaining;
-        m_nextStep = NextStepAt(aNow, before, rest.remaining);
-        m_since = aNow;
-    }
-    const auto [phase, refusal] = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted, aActors);
-    if (phase == RestPhase::Running && rest.phase == RestPhase::Opening)
-        m_nextStep = aNow + 1000;
-    if (m_opened && phase == rest.phase && before == rest.remaining)
+    const auto tick = CountdownRest(m_players, rest, m_opened, m_interrupted, m_since, m_nextStep, aNow,
+                                    aCounter, aCalendar, aActors);
+    m_since = tick.since;
+    m_nextStep = tick.next;
+    if (tick.delivery == RestDelivery::Quiet)
         return {};
-    rest.calendar = aCalendar;
-    if (m_opened || phase != RestPhase::Finished)
-    {
-        rest.phase = phase;
+    rest = tick.state;
+    if (tick.delivery == RestDelivery::Broadcast)
         m_out.Broadcast(MessageFrom<NotifyWaitState>(rest));
-    }
     else
-    {
-        rest.phase = RestPhase::Refused;
         m_out.SendTo(rest.starter, MessageFrom<NotifyWaitState>(rest));
-    }
     m_opened = true;
-    m_since = aNow;
-    if (phase == RestPhase::Finished)
+    if (tick.finished)
     {
-        const auto starter = rest.starter;
         m_rest.reset();
         m_anchor.reset();
-        return {starter, refusal};
+        return {tick.state.starter, tick.refusal};
     }
     return {};
 }
@@ -182,20 +162,19 @@ void HostTime::CastWeather(GameLoop, PlayerId aSender, const WeatherSpell& aSpel
 
 void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
 {
-    if (!StaticWeatherForm(aSky.shown))
-        return;
     for (auto& [player, clock] : m_players)
     {
-        if (!clock.region || player == m_host)
+        const auto step = WeatherFor(aSky, player, m_host, clock.region);
+        if (!step)
             continue;
-        const auto region = *clock.region;
-        const auto weather = UseRegionWeather(aSky, region)
-                                 ? RegionalSky(aPort.RegionWeather(region, aSky.shown), aSky.shown)
-                                 : aSky.shown;
-        if (clock.sentWeather == weather)
-            continue;
-        m_out.SendTo(player, MessageFrom<NotifyWeatherChange>({region, weather}));
-        clock.sentWeather = weather;
+        std::optional<uint32_t> regional;
+        if (step->regional)
+            regional = aPort.RegionWeather(step->region, aSky.shown);
+        if (const auto weather = WeatherChange(clock.sentWeather, aSky.shown, regional))
+        {
+            m_out.SendTo(player, MessageFrom<NotifyWeatherChange>({step->region, *weather}));
+            clock.sentWeather = *weather;
+        }
     }
 }
 
@@ -209,8 +188,7 @@ RestRefusal HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow, st
         counter->remaining = aPort.StepRest();
     // 40485 also advances the calendar. Publish both values from the same completed step.
     auto local = aPort.ReadTime();
-    const auto waited =
-        m_rest && counter && counter->remaining < m_rest->remaining ? m_rest->remaining - counter->remaining : 0;
+    const auto waited = ElapsedRest(m_rest, counter);
     m_playedSeconds += static_cast<double>(ActorSeconds(m_processSeconds, local, waited));
     m_processSeconds = local.processSeconds;
     // A sheet accepted this frame already includes the time before receipt.
@@ -218,27 +196,20 @@ RestRefusal HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow, st
         if (!member.sheetAt)
             member.sheetAt = m_playedSeconds;
     Weather(aPort, local.sky);
-    if (!local.calendar || !ValidClock(*local.calendar))
+    const auto plan = HostCalendar(local.calendar, m_rest, m_trips, m_minutes);
+    if (plan.step == CalendarStep::Wait)
         return {};
-    if (m_rest)
+    if (plan.step == CalendarStep::Rest && m_rest && local.calendar)
         return Countdown(*m_rest, counter, *local.calendar, aNow, aActors);
-    if ((!m_trips.empty() || m_minutes) && local.calendar->TimeScale > 0)
+    if (plan.step == CalendarStep::Advance)
     {
-        for (const float hours : m_trips)
-        {
-            // Skyrim fires a day change at most once per advance.
-            const auto days = static_cast<unsigned>(hours / 24.f);
-            for (unsigned i = 0; i < days; ++i)
-                aPort.Advance(24.f);
-            if (const auto remainder = hours - static_cast<float>(days) * 24.f; remainder > 0)
-                aPort.Advance(remainder);
-        }
+        for (const auto hours : plan.advances)
+            aPort.Advance(hours);
         m_trips.clear();
-        if (m_minutes)
+        if (plan.minutes)
         {
-            if (const auto current = aPort.ReadTime().calendar)
-                if (const float gap = HoursUntil(current->Time, *m_minutes); gap > 0)
-                    aPort.Advance(gap);
+            if (const auto gap = AdvanceTo(aPort.ReadTime().calendar, *plan.minutes))
+                aPort.Advance(*gap);
             m_minutes.reset();
         }
         m_anchor.reset();

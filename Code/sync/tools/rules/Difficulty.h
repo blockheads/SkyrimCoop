@@ -28,15 +28,17 @@ struct DifficultyChange
 [[nodiscard]] DifficultyChange FollowDifficulty(std::optional<uint32_t> aNative, std::optional<uint32_t> aShared,
                                                 std::optional<uint32_t> aPrevious) noexcept;
 
-// The effective choice survives loads. Only apply and publish are actions for this frame.
+// The effective choice survives loads. Apply, publish and refuse are for this frame only.
 struct DifficultyUpdate
 {
     WorldId world{};
     std::optional<uint32_t> value;
     std::optional<uint32_t> apply;
     std::optional<uint32_t> publish;
+    bool refuse{};
 };
 // Supply the native level on first hosting and after a native settings change.
 [[nodiscard]] DifficultyUpdate SyncDifficulty(const DifficultyUpdate& aLast, WorldId aWorld, bool aHost,
-                                              std::optional<uint32_t> aShared, std::optional<uint32_t> aNative) noexcept;
+                                              std::optional<uint32_t> aShared, std::optional<uint32_t> aNative,
+                                              bool aChanged = false) noexcept;
 } // namespace Coop

@@ -102,11 +102,11 @@ bool Simulation::Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, con
     const auto jobs = Active();
     if (!jobs || !apSwinger || !apBody || !Nonzero(apImpulse))
         return false;
-    if (jobs->supported.contains(apBody))
-        return true;
-    if (apSwinger == PlayerCharacter::Get())
+    const auto step = SwingPush(jobs->copies.contains(apSwinger), apSwinger == PlayerCharacter::Get(),
+                                jobs->supported.contains(apBody));
+    if (step.push)
         jobs->events->Push(apBody);
-    return jobs->copies.contains(apSwinger);
+    return step.block;
 }
 
 std::optional<bool> Simulation::Collision(uint32_t aFirst, uint32_t aSecond) const

@@ -1,6 +1,7 @@
 #include <Messages/DeathMessages.h>
 #include <death/rules/Life.h>
 #include <game/Game.h>
+#include <party/rules/Actors.h>
 
 namespace Coop
 {
@@ -21,7 +22,8 @@ void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit, ActorLife aK
     actors.Died(aBody);
     magic.Stop(aBody);
     combat.Gone(aBody);
-    if (actor.player)
+    const auto effect = AfterDeath(actor, apCredit != nullptr);
+    if (effect.player)
     {
         auto player = inventory.Player(actor.owner);
         player.alive = false;
@@ -29,14 +31,12 @@ void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit, ActorLife aK
         tools.Life(loop, actor.owner, aBody, false);
         Drive(mounts.Gone(aBody));
     }
-    if (apCredit)
+    if (effect.credited && apCredit)
         motion.Fall(*apCredit);
-    else
-    {
-        if (actor.player)
-            motion.Fall(aBody, actor.owner);
+    if (effect.fall)
+        motion.Fall(aBody, *effect.fall);
+    if (effect.stopPair)
         StopPair(aBody);
-    }
 }
 
 bool Game::Host::Wait(PlayerId aPlayer, const Character& aChoice)
@@ -59,7 +59,7 @@ void Game::RecoverPlayers()
     for (const auto player : host.inventory.JoinOrder())
     {
         const auto& actor = host.inventory.Player(player);
-        party.push_back({player, actor.body, actor.alive, actor.alive && host.combat.Fighting(actor.body),
+        party.push_back({player, actor.body, actor.alive, PartyCombat(actor.alive, host.combat.Fighting(actor.body)),
                          host.travel.SettledAt(player), host.travel.Returning(player)});
     }
     for (const auto& order : host.deaths.Update(party, m_now, paused))

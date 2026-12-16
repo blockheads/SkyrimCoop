@@ -32,4 +32,16 @@ std::optional<TravelerIdentity> DecideTraveler(TravelerUse aUse, uint64_t aAccou
         return fresh;
     return {};
 }
+
+bool CanWritePortable(const Character& aCharacter)
+{
+    return aCharacter.account && aCharacter.sheet && ValidCharacter(aCharacter);
+}
+
+ProgressRead ProgressProjection(bool aHosting, bool aRaceMenu, bool aReadingItems)
+{
+    if (aRaceMenu || (aHosting && aReadingItems))
+        return ProgressRead::Unavailable;
+    return aHosting ? ProgressRead::Sheet : ProgressRead::Full;
+}
 } // namespace Coop

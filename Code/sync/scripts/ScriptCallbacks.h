@@ -5,7 +5,7 @@
 #include <atomic>
 #include <mutex>
 #include <party/RewardTypes.h>
-#include <scripts/ScriptTypes.h>
+#include <scripts/DispatchTypes.h>
 #include <scripts/SightCallbacks.h>
 #include <set>
 #include <span>
@@ -56,6 +56,10 @@ class ScriptCallbacks
     [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
     [[nodiscard]] ScriptStatus PersonalStatus() const;
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
+    [[nodiscard]] ScriptRecords Records() const
+    {
+        return {m_bodyQuests};
+    }
     [[nodiscard]] std::vector<uint32_t> BodyQuests() const;
     [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod,
                                   std::optional<BodyDrop> aProblem = {});
@@ -77,9 +81,10 @@ class ScriptCallbacks
 
   private:
     friend class Scripts;
+    void Post(std::optional<ScriptAction> aAction);
     [[nodiscard]] std::vector<ScriptPlace> DrainPlacements();
     [[nodiscard]] std::optional<WaitingStack> FinishPlacement(const ScriptPlaced& aReply, ObjectAddress aLocal);
-    [[nodiscard]] std::map<uint64_t, WaitingStack> ClosePlacements(bool aReplaced);
+    [[nodiscard]] std::map<uint64_t, WaitingStack> ClosePlacements(ScriptPost aClosed);
     struct Timer
     {
         ScriptCause cause;
@@ -89,14 +94,9 @@ class ScriptCallbacks
     std::atomic<uint64_t> m_revision;
     // Leaf lock. SendEvent can already hold Skyrim's world lock. No VM, engine or other lock under this one.
     mutable std::mutex m_lock;
-    struct StackState
-    {
-        ScriptCause cause;
-        PlayerId seller{};
-    };
     [[nodiscard]] std::optional<ScriptCause> TakeTimer(uint64_t aHandle, UpdateEvent aEvent);
     std::map<uintptr_t, ScriptCause> m_queries;
-    std::map<uintptr_t, StackState> m_stacks;
+    std::map<uintptr_t, ScriptStack> m_stacks;
     std::map<uintptr_t, DelayedScript> m_jobs;
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
     ShapeChange m_shift;
@@ -106,42 +106,12 @@ class ScriptCallbacks
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;
-    enum class GiftStep : uint8_t
-    {
-        Pending,
-        Showing,
-        Interrupted,
-        Closed,
-        Abandoned
-    };
-    struct GiftWait
-    {
-        WaitingStack stack;
-        GiftOffer offer;
-        uint32_t form{};
-        GiftStep step{};
-        int32_t value{};
-    };
     std::map<PlayerId, GiftWait> m_gifts;
     uint64_t m_saveThrough{}; // A delayed save may close only the gift windows that existed at the press.
-    [[nodiscard]] bool PendingWork() const; // under m_lock, excluding gift windows
+    [[nodiscard]] ScriptWaits Waiting() const; // under m_lock
     void CloseGiftsThrough(uint64_t aTicket);
-    struct StatWait
-    {
-        WaitingStack stack;
-        PlayerId owner{};
-        PlayerStat call;
-        std::optional<uint64_t> sent;
-        std::optional<int32_t> answer;
-    };
     std::vector<StatWait> m_stats;
     std::vector<ScriptPlace> m_places;
-    struct ReturnedMarker
-    {
-        WaitingStack stack;
-        ActorLife player;
-        uint32_t form{};
-    };
     std::map<uint64_t, ReturnedMarker> m_returned;
     std::map<uint64_t, WaitingStack> m_placing;
     uint64_t m_ticket{};

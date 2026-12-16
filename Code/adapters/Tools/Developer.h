@@ -21,7 +21,8 @@ class Developer final : public DeveloperPort
     void Horses(const ActorKey* apCopy, const HorseOrder& aOrder) override;
 
     [[nodiscard]] static std::optional<uint8_t> Chance();
-    [[nodiscard]] static bool Killable(void* apSubject, void* apTarget);
+    // Nothing when either form is not an actor.
+    [[nodiscard]] static std::optional<KillMoveFacts> ReadKill(void* apSubject, void* apTarget);
 
   private:
     ActorCopies& m_copies;

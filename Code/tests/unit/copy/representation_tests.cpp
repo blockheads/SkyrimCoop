@@ -50,7 +50,7 @@ TEST_CASE("A copy finishes a native death once after it falls free of the pair",
     body.lying = body.paired = true;
     CHECK(MaintainCopyLife(body) == CopyLifeAction::None);
     body.paired = false;
-    CHECK(MaintainCopyLife(body) == CopyLifeAction::FinishDeath);
+    CHECK(MaintainCopyLife(body) == CopyLifeAction::FinishQuietDeath);
     body.dying = false;
     CHECK(MaintainCopyLife(body) == CopyLifeAction::None);
 }

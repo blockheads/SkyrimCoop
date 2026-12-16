@@ -7,6 +7,7 @@
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
+#include <inventory/rules/Bag.h>
 #include <inventory/rules/Hand.h>
 #include <inventory/rules/Objects.h>
 #include <utility>
@@ -32,7 +33,7 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_actor = *body;
         for (auto& [id, work] : m_objects)
         {
-            if (const auto actor = PendingTap(work.step); actor && *actor != m_actor)
+            if (CancelTap(work.step, m_actor))
             {
                 work.step = {};
                 work.waiting = false;
@@ -45,22 +46,20 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
         // The hand may have opened while this model was unloaded. Never replay
         // an old release over the flight or rest supplied by physics.
         const auto id = body->latest.id;
-        if (id.life != LifeId{})
-            return;
         auto* work = Find(m_objects, id.subject);
         const auto* item = Find(m_view.objects, id.subject);
-        if (work && work->placement != Placement::None && item && !item->grip && body->latest.action > item->pose.action)
+        if (ReleasePlacement(id.life, work, item, body->latest.action))
             work->placement = Placement::Free;
         return;
     }
     if (const auto* dress = MessageAs<NotifyDress>(aNotice))
     {
-        if (dress->item != ItemId{} && dress->item < ItemId{0xff000000})
+        if (StoryGarment(dress->item))
             m_clothes.push_back(dress->item);
     }
     else if (const auto* edit = MessageAs<NotifyAliasEdit>(aNotice))
     {
-        if (edit->before.alias != SubjectId{} && edit->before.WellFormed())
+        if (ValidAliasEdit(*edit))
             m_edits.push_back(*edit);
     }
     else if (const auto* moved = MessageAs<NotifyAliasMoved>(aNotice))
@@ -74,28 +73,27 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
     else if (const auto* pose = MessageAs<NotifyPose>(aNotice))
     {
         auto* item = Find(m_view.objects, pose->object);
-        if (!item || !item->grip || !AcceptPose(item, item->grip->writer, *pose))
+        const auto step = ReceiveHandPose(item, m_view.player, *pose);
+        if (step == HandPoseStep::Ignore)
             return;
         item->pose = *pose;
-        if (item->grip->writer != m_view.player)
+        if (step == HandPoseStep::Place)
             m_objects[pose->object].placement = Placement::Pending;
     }
     else if (const auto* count = MessageAs<NotifyQuantity>(aNotice))
     {
-        if (!count->item.WellFormed() || count->count < 0)
+        const auto step = ReceiveQuantity(*count);
+        if (step == QuantityStep::Ignore)
             return;
         m_view.amounts[count->item] = count->count;
-        if (count->item.HasBinding())
-        {
-            if (count->count)
-                m_marks.insert(count->item);
-        }
-        else
+        if (step == QuantityStep::Mark)
+            m_marks.insert(count->item);
+        if (step == QuantityStep::Adjust)
             m_adjustments[count->item] = {};
     }
     else if (const auto* amount = MessageAs<NotifyAmount>(aNotice))
     {
-        if (!amount->item.WellFormed() || amount->item.HasBinding())
+        if (!RelativeQuantity(*amount))
             return;
         auto& total = m_view.amounts[amount->item];
         const auto next = ApplyAmount(total, amount->delta);
@@ -131,20 +129,22 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
         ++it;
         ReadBack(base);
     }
-    if (apHost)
+    // Native work can replace the input gate. Observe it again before each dependent operation.
+    const auto actions = [&] { return FrameInventory(apHost != nullptr, m_session.AcceptingInput()); };
+    if (actions().hostAliases)
     {
         m_mirrors.clear(); // The host already moved the real list before publishing the receipt.
         apHost->BetweenFrames(*this);
     }
     PresentDrops(apHost);
-    if (!apHost && m_session.AcceptingInput())
+    if (actions().mirror)
         MirrorAliases();
     PresentObjects();
-    if (m_session.AcceptingInput())
+    if (actions().edit)
         EditAliases();
     RefreshStacks();
     AdjustStacks();
-    if (m_session.AcceptingInput())
+    if (actions().dress)
         DressPlayer();
     if (auto* aliases = m_port.Aliases())
         std::erase_if(m_marks, [aliases](const StackKey& aItem) { return aliases->Mark(aItem); });
@@ -160,9 +160,7 @@ std::vector<Taken> Inventory::Complete(GameLoop, HostInventory* apHost)
     if (apHost)
         committed = apHost->Complete(readersFinished, m_changed, appeared);
     for (auto& [id, mirror] : m_mirrors)
-        if ((mirror.step == AliasStep::WaitForReaders && readersFinished) ||
-            (mirror.step == AliasStep::WaitForHolders && HoldersChanged(mirror.move, m_changed, appeared)))
-            mirror.step = AliasStep::Ready;
+        mirror.step = WakeAlias(mirror.step, mirror.move, readersFinished, m_changed, appeared);
     SendMotion();
     WakeObjects(readersFinished, appeared);
     if (readersFinished)

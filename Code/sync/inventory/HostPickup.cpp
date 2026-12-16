@@ -30,32 +30,30 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
     };
     const auto* known = Find(m_objects, aTap.object);
     const auto* player = FindPlayer(aSender);
-    if (const auto reason = RefuseTap(player, known, aTap))
+    if (const auto reason = BeginTake(player, known, aTap, PendingPickup(aTap.object)))
         return refuse({aTap.object, *reason});
-
-    if (PendingPickup(aTap.object))
-        return refuse({aTap.object, Reason::Held});
 
     // 40533 can reach us before registration. Only the host resolves the reference and its count.
     auto item = Inspect(aTap.object, known, aLocal);
-    if (!item)
-        return refuse({aTap.object, Reason::Gone});
-    auto result = DecideTake(aSender, player, &*item, aTap, CountStack(aSender, item->item));
+    auto result =
+        DecideTake(aSender, player, item ? &*item : nullptr, aTap, item ? CountStack(aSender, item->item) : 0);
     if (const auto* refusal = std::get_if<Unavailable>(&result))
         return refuse(*refusal);
 
+    if (!item)
+        return {};
     auto& taken = std::get<Taken>(result);
     // Bindings take precedence over keys. Resolve their names only after the native move commits.
-    auto form = item->item.HasBinding() ? ItemInfo{} : aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys);
+    auto form = ReadKeyName(item->item) ? aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys) : ItemInfo{};
     const auto grant = ClassifyGrant({item->item, form.key});
     if (grant == Grant::Shared)
     {
         const auto* host = FindPlayer(m_host);
-        if (!host)
-            return refuse({aTap.object, Reason::Ineligible});
         const auto list = PlacedAlias(aTap.object, item->item);
-        if (m_pending.contains(list.stack))
-            return refuse({aTap.object, Reason::Held});
+        if (const auto reason = RefuseBinding(host, m_pending.contains(list.stack)))
+            return refuse({aTap.object, *reason});
+        if (!host)
+            return {};
         m_objects[aTap.object] = *item;
         const AliasMove move{m_out.NewAction(), aSender, aTap.actor, list, host->body, taken.stack};
         m_pending.emplace(list.stack, Transfer{{move, AliasOperation::Move}});

@@ -8,7 +8,8 @@ ActorLife ChooseGlance(std::span<const GlanceCandidate> aPlayers, ActorLife aHel
     const GlanceCandidate* best{};
     for (const auto& player : aPlayers)
     {
-        if (!player.eligible || !std::isfinite(player.distance) || player.distance < 0)
+        if (player.dead || player.disabled || player.blocked || !player.detected || !std::isfinite(player.distance) ||
+            player.distance < 0)
             continue;
         if (!best || player.distance < best->distance || (player.distance == best->distance && player.body == aHeld))
             best = &player;
@@ -19,6 +20,60 @@ ActorLife ChooseGlance(std::span<const GlanceCandidate> aPlayers, ActorLife aHel
 bool AskLookDetection(bool aCopy)
 {
     return !aCopy;
+}
+
+bool CanSampleLooks(bool aPlaying, uint64_t aNow, uint64_t aNext)
+{
+    return aPlaying && aNow >= aNext;
+}
+
+uint64_t NextLookSample(uint64_t aNow)
+{
+    // Target changes travel with the actor census. An aim angle is never sent every frame.
+    return aNow + 100;
+}
+
+uint64_t NextGlance(uint64_t aNow)
+{
+    return aNow + 1250;
+}
+
+bool CanLook(const HeadObservation& aSeen)
+{
+    return !aSeen.dead && !aSeen.down && !aSeen.disabled;
+}
+
+ActorLife HeldGlance(const ProjectedLook* apLast, ActorLife aBody)
+{
+    return apLast && apLast->body == aBody ? apLast->gaze.target.value_or(ActorLife{}) : ActorLife{};
+}
+
+GlanceStep DecideProjection(const HeadObservation& aSeen, const ProjectedLook* apLast, ActorLife aBody, uint64_t aNow)
+{
+    if (!ProjectGlance(aSeen))
+        return GlanceStep::Drop;
+    if (apLast && apLast->body == aBody && !aSeen.lostTarget && aNow < apLast->next)
+        return GlanceStep::Hold;
+    // The player's own pick comes from Skyrim. A distant NPC looks at the party.
+    return aSeen.firstPerson ? GlanceStep::AskNative : GlanceStep::AskParty;
+}
+
+AmbientStep DecideAmbient(bool aCopy, bool aNpc)
+{
+    if (aCopy)
+        return AmbientStep::None;
+    return aNpc ? AmbientStep::Party : AmbientStep::Native;
+}
+
+bool KeepAmbient(bool aPlayer)
+{
+    // The party glance already found no player this NPC can see.
+    return !aPlayer;
+}
+
+Gaze ShownGaze(const ActorLook* apLook, ActorLife aBody)
+{
+    return apLook && apLook->body == aBody ? apLook->gaze : Gaze{};
 }
 
 bool ProjectGlance(const HeadObservation& aSeen)

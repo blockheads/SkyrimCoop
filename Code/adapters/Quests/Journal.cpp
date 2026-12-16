@@ -294,14 +294,16 @@ void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSna
     {
         if (!objective || objective->parent != quest)
             continue;
-        const auto wanted = m_objective(aQuest, objective->index);
-        if (objective->state == wanted)
-            continue;
-        if (!aSnapshot)
-            objective->SetState(wanted);
-        if (objective->state != wanted)
+        const JournalObjective plan{m_objective(aQuest, objective->index)};
+        auto step = plan.Restore(objective->state, aSnapshot);
+        if (step == ObjectiveWrite::Notify)
         {
-            objective->state = wanted;
+            objective->SetState(plan.wanted);
+            step = plan.Restore(objective->state, aSnapshot, true);
+        }
+        if (step == ObjectiveWrite::Direct)
+        {
+            objective->state = plan.wanted;
             quest->MarkChanged(TESQuest::kChangeObjectives);
             ENGINE_FUNCTION(refresh, 40510);
             if (auto* player = PlayerCharacter::Get())

@@ -1,5 +1,6 @@
 #include <core/Lookup.h>
 #include <quests/QuestInput.h>
+#include <quests/rules/Journal.h>
 #include <utility>
 
 namespace Coop
@@ -39,15 +40,10 @@ JournalChanges QuestInput::Drain()
 
 std::optional<RoleAddress> QuestInput::Role(uint32_t aQuest, uint32_t aSlot) const
 {
-    if (!Shared(aQuest))
-        return {};
+    const bool shared = Shared(aQuest);
     const std::lock_guard lock(m_lock);
-    if (m_stopped.contains(aQuest))
-        return RoleAddress{};
-    if (const auto* roles = Find(m_shown, aQuest))
-        if (const auto* role = Find(*roles, aSlot))
-            return *role;
-    return {};
+    const auto* roles = Find(m_shown, aQuest);
+    return ReadRole(shared, m_stopped.contains(aQuest), roles ? Find(*roles, aSlot) : nullptr);
 }
 
 ShownRoles QuestInput::Roles(uint32_t aQuest) const
@@ -73,7 +69,7 @@ void QuestInput::Show(uint32_t aQuest, ShownRoles aRoles, bool aStopped)
 
 bool QuestInput::Shared(uint32_t aQuest) const
 {
-    return !personalQuest || !personalQuest(aQuest);
+    return SharedJournal(personalQuest ? std::optional{personalQuest(aQuest)} : std::nullopt);
 }
 
 void QuestInput::LocalHandle(uint32_t aHandle)
@@ -90,27 +86,13 @@ void QuestInput::Raised(uint32_t aId, const ScriptMember& aPlayer)
 
 StoryChoice QuestInput::Begin(StoryVisit aVisit, const ScriptView& aView)
 {
-    if (!host)
-        return {};
     const std::lock_guard lock(m_lock);
-    auto* ticket = Find(m_raised, aVisit.id);
-    const auto choice = DecideVisit(aView, aVisit, m_localHandle, ticket);
-    if (!choice.process || aVisit.source != StorySource::Arrival || (ticket && ticket->visited))
-        return choice;
-    // A non-player's location change is ordinary world work.
-    if (!ticket && (!m_localHandle || aVisit.character != m_localHandle))
-        return choice;
-    std::erase_if(m_locations.occupied, [&](const auto& at) { return !aView.Member(at.first); });
-    if (!m_locations.Enter(ticket ? ticket->player : aView.local, aVisit.location))
-        return {};
-    if (!ticket)
-    {
-        if (const auto* local = aView.Member(aView.local))
-            m_raised[aVisit.id] = {local->player, local->body, local->handle, true};
-    }
-    else
-        ticket->visited = true;
-    return choice;
+    auto plan = BeginVisit(host, &aView, aVisit, m_localHandle, Find(m_raised, aVisit.id), m_locations);
+    if (plan.locations)
+        m_locations = std::move(*plan.locations);
+    if (plan.remember)
+        m_raised[aVisit.id] = *plan.remember;
+    return plan.choice;
 }
 
 void QuestInput::Done(uint32_t aId)

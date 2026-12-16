@@ -62,7 +62,7 @@ std::optional<RoleAddress> DisplayedRole(uint32_t aQuest, uint32_t aSlot)
 {
     const auto game = ActionInput();
     const auto input = game ? game->quests.load() : nullptr;
-    return input && !input->host ? input->Role(aQuest, aSlot) : std::nullopt;
+    return input && SubstituteRole(input->host) ? input->Role(aQuest, aSlot) : std::nullopt;
 }
 
 std::optional<uint32_t> Reference(uint32_t aQuest, uint32_t aSlot)
@@ -83,14 +83,14 @@ void Queued(const BGSStoryEvent& aEvent)
 {
     const auto game = ActionInput();
     const auto input = game ? game->quests.load() : nullptr;
-    if (!input || input->host || Native::Journal::Replaying())
+    if (!input || !QueueGuestStory(input->host, Native::Journal::Replaying()))
         return;
     if (const auto calls = game->ActiveScripts())
     {
         const auto view = calls->View();
-        if (!view->party.empty())
+        if (const auto author = DeedAuthor(view->party))
             if (auto story = Native::ObserveStory(aEvent))
-                input->deeds.Post({view->party.front().body, std::move(*story)});
+                input->deeds.Post({*author, std::move(*story)});
     }
 }
 
@@ -104,7 +104,8 @@ uint64_t Visit(void* apManager, const BGSStoryEvent* apEvent, void* apTimer, boo
     if (!input || !apEvent || !apTimedOut)
         return original();
     const auto visit = Native::VisitStory(*apEvent);
-    const auto choice = calls ? input->Begin(visit, *calls->View()) : StoryChoice{input->host};
+    const auto choice = calls ? input->Begin(visit, *calls->View())
+                              : BeginVisit(input->host, nullptr, visit, 0, nullptr, {}).choice;
     if (!choice.process)
     {
         *apTimedOut = false;

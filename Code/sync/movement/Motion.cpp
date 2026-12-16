@@ -1,35 +1,15 @@
 #include <Messages/BodyMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/PlaybackMessages.h>
-#include <algorithm>
 #include <core/Lookup.h>
 #include <core/rules/Location.h>
 #include <movement/Motion.h>
+#include <movement/rules/Display.h>
 #include <movement/rules/Motion.h>
+#include <movement/rules/Recording.h>
 
 namespace Coop
 {
-namespace
-{
-std::optional<FallenActor> Fallen(const MovementPort& aPort, const CopyView& aActors, const Representation& aRow,
-                                  std::span<const ActorSource> aSources)
-{
-    const auto body = aRow.record.actor.body;
-    if (aRow.record.owner == aActors.here)
-    {
-        const auto source = std::ranges::find(aSources, body, &ActorSource::body);
-        if (source != aSources.end())
-            return *source;
-    }
-    const auto seen = aPort.ObserveController(aActors.world, body);
-    if (seen && seen->key.world == aActors.world && seen->key.body == body && seen->key.form &&
-        seen->key.registration && (seen->key.model || aRow.record.player) &&
-        (aRow.record.owner == aActors.here || aRow.binding == seen->key))
-        return seen->key;
-    return {};
-}
-} // namespace
-
 std::optional<Location> Motion::Displayed(GameLoop, ActorLife aBody) const
 {
     if (m_pPort)
@@ -49,14 +29,8 @@ const MotionState* Motion::Current(SubjectId aId) const
 
 bool Motion::Positioned(const ActorKey& aKey) const
 {
-    if (!m_pPort)
-        return true;
-    const auto* track = Find(m_tracks, aKey.body.actor);
-    if (!track || track->state.latest.body != aKey.body)
-        return false;
-    return track->attached || m_ragdolls.contains(aKey.body.actor) || track->state.latest.place.lying ||
-           (track->state.writer == m_session.Local() && !track->jump) ||
-           (!track->jump && track->landed.SameModel(aKey));
+    const auto id = aKey.body.actor;
+    return !m_pPort || IsPositioned(aKey, Find(m_tracks, id), m_ragdolls.contains(id), m_session.Local());
 }
 
 void Motion::Change(const MotionEdit& aEdit)
@@ -82,66 +56,45 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return {};
-    std::vector<Location> players;
-    if (aSources.size() > 1)
-        for (const auto& [id, actor] : aActors.actors)
-            if (actor.record.player)
-            {
-                const auto* state = Current(id);
-                if (!state || state->latest.body != actor.record.actor.body)
-                {
-                    players.clear();
-                    break;
-                }
-                players.push_back(state->latest.place);
-            }
+    const auto players = PartyPlaces(aActors, m_tracks, aSources.size());
     std::optional<ActorSample> lastDrive;
     for (const auto& source : aSources)
     {
-        if (source.playback != PlayerId{})
-            continue;
-        // The host must place the inherited last sample before recording its own position again.
         const auto id = source.body.actor;
         const auto* track = Find(m_tracks, id);
-        if (track && track->jump && track->state.resting && track->state.writer == m_session.Local())
+        if (!RecordsSource(source, track, m_ragdolls.contains(id), m_session.Local()))
             continue;
         auto place = m_pPort->ReadLocation(source);
-        if (!place || !ValidLocation(*place) || m_ragdolls.contains(id))
+        if (!place || !ValidLocation(*place))
             continue;
-        if (source.body == aDriving && track && track->state.writer == aActors.here)
-            lastDrive = ActorSample{source.body, track->state.latest.action, aNow, *place};
+        if (const auto drive = LastDrive(source, aDriving, track, aActors.here, *place, aNow))
+            lastDrive = drive;
         const auto* row = Find(aActors.actors, id);
-        if (row && row->record.actor.state.dead)
+        const bool dead = row && row->record.actor.state.dead;
+        if (source.body == aActors.local)
         {
-            if (source.body == aActors.local)
-                m_seat.reset();
+            m_seat = NextSeat(m_seat, source.body, *place, aNow, dead, aPassenger, aDriving.has_value());
+            place = PlaybackPlace(*place, m_seat);
+        }
+        if (dead)
+        {
             if (track && track->state.latest.body == source.body)
                 if (auto report = RecordFall(aActors.here, track->state, m_history[id].sent, *place, aNow))
                     Report(*report);
         }
         else
         {
-            if (source.body == aActors.local)
-            {
-                if (aPassenger)
-                    m_seat = PassengerSeat{source.body, *place, aNow};
-                else if (m_seat && (aDriving || !LeavingSeat(*m_seat, source.body, *place, aNow)))
-                    m_seat.reset();
-                // This is a playback instruction. The local controller keeps its real collisions.
-                if (m_seat)
-                    place->collides = false;
-            }
             // Compare consecutive native observations, even while awaiting a reliable start's action ID.
             auto& history = m_history[id];
             if (history.previous)
                 history.jumped |= ArrivesAt(*history.previous, *place);
-            const auto interval = SampleInterval(row ? &row->record : nullptr, *place, players,
-                                                 source.fighting || source.body == aDriving);
+            const auto interval =
+                SampleInterval(row ? &row->record : nullptr, *place, players, MovesActively(source, aDriving));
             const auto jump = history.previous ? std::optional{history.jumped} : std::nullopt;
             history.previous = *place;
             if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, history.sent,
                                              *place, aNow, interval, jump))
-                Report(*report, source.body == aActors.local ? aLight : std::nullopt);
+                Report(*report, CarriedLight(source.body, aActors.local, aLight));
         }
     }
     RecordCopyFalls(aActors, aNow);
@@ -150,46 +103,34 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
 
 void Motion::RecordCopyFalls(const CopyView& aActors, uint64_t aNow)
 {
-    // A guest can own the fall of a copy it never owns as an actor.
     for (const auto& [id, track] : m_tracks)
     {
-        if (m_ragdolls.contains(id) || track.state.writer != aActors.here || track.state.resting)
-            continue;
         const auto* row = Find(aActors.actors, id);
-        const auto body = track.state.latest.body;
-        if (!row || row->record.owner == aActors.here || row->record.actor.body != body ||
-            !row->record.actor.state.dead || !row->binding)
+        if (!RecordsCopyFall(track.state, row, m_ragdolls.contains(id), aActors.here))
             continue;
-        const auto seen = m_pPort->ObserveController(aActors.world, body);
-        if (seen && seen->key == *row->binding)
+        const auto seen = m_pPort->ObserveController(aActors.world, track.state.latest.body);
+        if (seen && row && row->binding && seen->key == *row->binding)
             if (auto report = RecordFall(aActors.here, track.state, m_history[id].sent, seen->place, aNow))
                 Report(*report);
     }
 }
 
-Location Motion::Track::Target(uint64_t aTick) const
+void Motion::Append(PathTrack& aTrack, const ActorSample& aPoint) const
 {
-    const auto through = state.resting ? std::min(aTick, points.back().tick) : aTick;
-    const auto path = points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], through);
-    return FollowPath(path, correction, aTick);
-}
-
-void Motion::Track::Append(const ActorSample& aPoint, uint64_t aTick)
-{
-    const auto& last = points.back();
-    if (aPoint.tick <= last.tick)
+    switch (DecideJoin(aTrack, aPoint, m_clock.Tick()))
     {
-        // A stale snapshot's clock origin was replaced by a live one. Never interpolate backwards.
-        points.clear();
-        correction = {};
-        predicted.reset();
+    case JoinStep::Restart:
+        aTrack.points.clear();
+        aTrack.correction = {};
+        aTrack.predicted.reset();
+        break;
+    case JoinStep::Predict:
+        aTrack.predicted = TargetAt(aTrack, m_clock.Tick());
+        break;
+    case JoinStep::Follow:
+        break;
     }
-    // With only a start, allow an ordinary first interval to begin immediately. If
-    // opening samples were lost, the copy has instead been standing here for a while.
-    else if (!predicted && !jump && last.tick < aTick &&
-             (points.size() > 1 || aPoint.tick < aTick || aTick - last.tick > 100))
-        predicted = Target(aTick);
-    points.push_back(aPoint);
+    aTrack.points.push_back(aPoint);
 }
 
 void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
@@ -198,21 +139,25 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     {
         m_ragdolls.erase(retired->actor);
         m_tracks.erase(retired->actor);
-        if (const auto* last = Find(m_history, retired->actor);
-            last && (!last->sent || last->sent->sample.body == *retired))
+        if (const auto* last = Find(m_history, retired->actor); last && EndsHistory(*last, *retired))
             m_history.erase(retired->actor);
         m_clock.Retire(retired->actor);
     }
-    if (const auto* group = MessageAs<NotifyBodyTrack>(aNotice); group && group->latest.id.life != LifeId{})
+    if (const auto* group = MessageAs<NotifyBodyTrack>(aNotice))
     {
         const auto id = group->latest.id.subject;
-        if (group->latest.phase == BodyPhase::Standing)
+        switch (DecideRagdoll(*group))
         {
+        case RagdollStep::Ignore:
+            break;
+        case RagdollStep::Stand:
             m_ragdolls.erase(id);
             m_history.erase(id);
-        }
-        else
+            break;
+        case RagdollStep::Fall:
             m_ragdolls.insert(id);
+            break;
+        }
     }
     if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
     {
@@ -222,21 +167,16 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             return;
         m_ragdolls.erase(id);
         const bool jump = PlaceOnReceipt(previousState, *state, m_session.Local());
-        if (previousState && previousState->writer != state->writer)
+        if (ChangesWriter(previousState, *state))
             m_history.erase(id);
         auto point = state->latest;
-        // Inherit the position on our timeline. An old writer can be ahead of us.
-        if (point.tick)
-            point.tick = m_clock.Observe(id, state->writer, {point.tick}, aNow, false).value;
-        else if (const auto* previous = Find(m_tracks, id))
-            point.tick = std::clamp(previous->points.back().tick, m_clock.Tick(), std::max(aNow, m_clock.Tick()));
-        else
-            point.tick = m_clock.Tick();
         auto* track = Find(m_tracks, id);
-        if (track && track->points.size() > 1 && FinishesPath(track->state, *state))
+        point.tick = point.tick ? m_clock.Observe(id, state->writer, {point.tick}, aNow, false).value
+                                : InheritedTick(track, m_clock.Tick(), aNow);
+        if (KeepsPath(track, *state))
         {
             // Seal the sample stream immediately, while letting the visible path reach its end.
-            track->Append(point, m_clock.Tick());
+            Append(*track, point);
             track->state = *state;
         }
         else
@@ -247,13 +187,12 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         auto* track = Find(m_tracks, sample->body.actor);
         if (!track || !AcceptSample(&track->state, track->state.writer, *sample))
             return;
-        const bool inherited = !track->state.latest.tick;
-        track->state.latest = *sample;
         auto point = *sample;
         point.tick = m_clock.Observe(sample->body.actor, track->state.writer, {point.tick}, aNow, true).value;
-        if (inherited && track->points.back().tick >= point.tick)
-            track->points.back().tick = std::min(m_clock.Tick(), point.tick);
-        track->Append(point, m_clock.Tick());
+        if (const auto tick = RewindInherited(*track, point.tick, m_clock.Tick()))
+            track->points.back().tick = *tick;
+        track->state.latest = *sample;
+        Append(*track, point);
     }
 }
 
@@ -266,23 +205,18 @@ void Motion::Advance(GameLoop, uint64_t aNow)
     {
         auto& points = track.points;
         const auto trim = [&](uint64_t through) {
-            while (points.size() > 2 && (points[1].tick <= through || points.size() > 256))
-                points.pop_front();
+            points.erase(points.begin(), points.begin() + static_cast<ptrdiff_t>(PointsToDrop(track, through)));
         };
         // Compare once against the whole received batch. Intermediate guesses were never displayed.
         // A reliable stop can arrive in the same batch as the last missed strides.
-        const bool hitch = !track.jump && points.size() > 1 && tick - previous > 250;
+        const bool hitch = Hitched(track, previous, tick);
         if (hitch && !track.predicted)
-            track.predicted = track.Target(previous);
+            track.predicted = TargetAt(track, previous);
         if (track.predicted)
         {
             const auto at = hitch ? tick : previous;
             trim(at);
-            if (track.Target(at) != *track.predicted)
-            {
-                track.correction = {};
-                track.correction = CorrectPath(*track.predicted, track.Target(at), at);
-            }
+            track.correction = Recorrect(track, at);
             track.predicted.reset();
         }
         trim(tick);
@@ -300,34 +234,26 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
     for (auto& [id, track] : m_tracks)
     {
         const auto& latest = track.state.latest;
-        track.attached = aDriving == latest.body || std::ranges::find(aAttached, latest.body) != aAttached.end() ||
-                         (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end());
-        // Keep the native approach. A grant inherits the host's pre-mount position.
-        if (aDriving == latest.body)
-        {
-            if (track.state.writer == aActors.here)
-                track.jump = false;
-            continue;
-        }
-        // A playing pair owns both marks until the blow hands placement to the fall.
-        if (m_ragdolls.contains(id) || track.attached)
-            continue;
+        track.attached = IsAttached(latest, aDriving, aAttached, aPaired);
         const auto* row = Find(aActors.actors, id);
-        if (row && row->record.actor.body == latest.body && row->record.actor.state.dead)
+        const auto placement = DecidePlacement(track, row, aDriving, m_ragdolls.contains(id), aActors.here);
+        if (placement == BodyPlacement::Granted)
+            track.jump = false;
+        if (placement != BodyPlacement::Fall && placement != BodyPlacement::Walk)
+            continue;
+        const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
+        if (placement == BodyPlacement::Fall)
         {
-            if (PlaceFall(track.state, aActors.here, track.jump))
-                if (const auto actor = Fallen(*m_pPort, aActors, *row, aSources))
-                    track.jump = !m_pPort->PlaceFallen(*actor, latest.place);
+            if (const auto actor = FindFallen(aActors, *row, aSources, seen))
+                track.jump = !m_pPort->PlaceFallen(*actor, latest.place);
             continue;
         }
-        const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
-        if (seen && seen->key.model && track.state.writer != aActors.here && !track.landed.SameModel(seen->key))
+        if (NeedsLanding(track, seen, aActors.here))
         {
-            // A rebuild starts at the live path, never at a guess made for its old controller.
             track.jump = true;
             track.correction = {};
         }
-        const auto target = track.Target(m_clock.Tick());
+        const auto target = TargetAt(track, m_clock.Tick());
         const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump);
         if (!seen)
             continue;
@@ -336,8 +262,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         case TravelStep::Hold:
             break;
         case TravelStep::Place:
-            // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
-            m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target));
+            m_pPort->Place(seen->key, target, PlacesAsArrival(track, seen->place, target));
             break;
         case TravelStep::Drive:
             targets.push_back({seen->key, target, track.state.driver != ActorLife{}});
@@ -346,7 +271,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         if (track.jump && step == TravelStep::Place)
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
-            if (after && after->key == seen->key && Reached(after->place, target))
+            if (after && HasLanded(after, seen->key, target))
             {
                 track.landed = after->key;
                 track.jump = false;

@@ -2,6 +2,7 @@
 #include <game/Game.h>
 #include <join/rules/JoinFailure.h>
 #include <join/rules/Restore.h>
+#include <join/rules/Seats.h>
 
 namespace Coop
 {
@@ -38,12 +39,13 @@ void Game::LeaveWorld(Live& aNext, const CharacterRoster& aRoster)
     HostOutput previous(m_live->session);
     if (m_live->host)
         for (const auto& [player, visitor] : m_live->host->visits.visitors)
-            if (!aRoster.contains(player))
-            {
-                previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
-                if (visitor.path == VisitPath::Joining)
-                    aNext.tools.Refuse(InterruptedJoinNotice());
-            }
+        {
+            const auto result = OnHostReload(visitor.path, aRoster.contains(player));
+            if (result.refusal)
+                previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, *result.refusal}));
+            if (result.alert)
+                aNext.tools.Refuse(InterruptedJoinNotice());
+        }
     for (const auto& [player, record] : aRoster)
         if (player != m_hostId)
             previous.SendTo(player, MessageFrom<NotifyReload>({aNext.session.World(), record.body}));

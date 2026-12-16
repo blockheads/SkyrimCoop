@@ -2,7 +2,7 @@
 #include <core/Lookup.h>
 #include <world/WorldObjects.h>
 #include <world/rules/Activation.h>
-#include <world/rules/State.h>
+#include <world/rules/Presentation.h>
 
 namespace Coop
 {
@@ -10,8 +10,8 @@ void WorldObjects::Rest(GameLoop, ActorLife aPlayer, ActionId aCompleted, uint64
 {
     m_completed = aCompleted;
     m_verify.clear();
-    // Some resets remove the very change bit that would find the reference after fast-forward.
-    if (aCompleted == ActionId{})
+    const auto scan = ScanRest(aCompleted, aNow);
+    if (scan.reset)
         m_attached.clear();
     for (const auto form : m_port->Attached(ObjectScan::ChangesAndAccess))
     {
@@ -19,22 +19,18 @@ void WorldObjects::Rest(GameLoop, ActorLife aPlayer, ActionId aCompleted, uint64
         if (!ValidObject(id))
             continue;
         if (const auto here = Here(id))
-            m_attached[id] |= here->recorded | AccessFields(here->kind);
+            m_attached[id] = RestObservation(m_attached[id], *here);
     }
-    if (aCompleted == ActionId{})
+    if (!scan.until)
         return;
     for (const auto& [id, fields] : m_attached)
-    {
-        ObjectUse refresh{aPlayer, id, ObjectVerb::Refresh, aCompleted};
-        refresh.observed = fields;
-        m_session.Send(MessageFrom<RequestObjectUse>(refresh));
-    }
-    m_until = aNow + 15000;
+        m_session.Send(MessageFrom<RequestObjectUse>(RestRequestFor(aPlayer, id, aCompleted, fields)));
+    m_until = *scan.until;
 }
 
 void WorldObjects::VerifyRest(uint64_t aNow)
 {
-    if (m_completed != ActionId{} && aNow >= m_until)
+    if (RestTimedOut(m_completed, m_until, aNow))
     {
         m_attached.clear();
         m_verify.clear();
@@ -43,22 +39,15 @@ void WorldObjects::VerifyRest(uint64_t aNow)
     // Each reliable answer carries the entire placement. Recheck on a later frame.
     std::erase_if(m_verify, [&](const auto& row) {
         const auto& [id, check] = row;
-        if (m_work.contains(id))
-            return false;
         const auto* entry = Find(m_records, id);
-        if (!entry)
-            return true;
-        if (entry->waiting)
-            return false;
+        const auto step = BeginVerification(m_work.contains(id), entry ? &entry->waiting : nullptr);
+        if (step != VerifyStep::Read || !entry)
+            return step == VerifyStep::Finish;
         const auto here = Here(id);
-        if (!here || here->address != check.address)
-            return true;
-        const auto fields = RestFields(*here, entry->latest) & check.fields;
-        if (!fields)
-            return false;
-        if ((here->recorded ^ check.recorded) & fields)
-            m_port->Record(here->address, fields, check.recorded);
-        return true;
+        const auto plan = VerifyPlacement(check, entry->latest, here);
+        if (plan.record)
+            m_port->Record(here->address, plan.record, check.recorded);
+        return plan.finish;
     });
 }
 
@@ -68,41 +57,29 @@ void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
     if (!ValidObject(id))
         return;
     auto* record = Find(m_records, id);
-    const auto scan = m_initial ? ObjectScan::PosesAndAccess : ObjectScan::ChangesAndAccess;
-    if (!record && !m_port->NeedsInspection(aForm, scan))
+    if (!record && !m_port->NeedsInspection(aForm, AttachmentScan(m_initial)))
         return;
-    const auto object = Here(id);
-    const auto access = object ? AccessFields(object->kind) : 0u;
+    const auto wake = WakeObject(id, aPlayer, record ? &record->latest : nullptr, record ? record->waiting : 0u,
+                                 record && record->animated, Here(id));
     if (record)
-    {
-        // The incoming file and a rebuilt 3D need a pose, never an old activation.
-        record->waiting |= record->latest.fields & ~(ObjectGraph | access);
-        if (record->waiting)
-            m_work.insert(id);
-    }
-    if (!object)
-        return;
-    if (access || (record && record->animated) ||
-        (object->recorded && (!record || (object->recorded & ~record->latest.fields))))
-    {
-        ObjectUse refresh{aPlayer, id, ObjectVerb::Refresh};
-        refresh.observed = object->recorded | access;
-        m_session.Send(MessageFrom<RequestObjectUse>(refresh));
-    }
+        record->waiting = wake.waiting;
+    if (wake.waiting)
+        m_work.insert(id);
+    if (wake.request)
+        m_session.Send(MessageFrom<RequestObjectUse>(*wake.request));
 }
 
 void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
 {
     const auto& wanted = aRecord.latest;
     const auto id = wanted.id;
-    if ((wanted.fields & ObjectCreate) && !aRecord.address && !wanted.state.flags.deleted)
+    const auto start = BeginReplica(wanted, aRecord.address.has_value(), aSnap, m_created.contains(id.form));
+    if (start != ReplicaStart::Inspect)
     {
-        if (aSnap && !m_created.contains(id.form))
+        if (start == ReplicaStart::Adopt)
         {
-            // A local placement can match the host's number, base and pose. Compare the allocation too.
             const auto saved = m_port->Inspect(id.form);
-            if (saved && !m_madeHere.Matches(saved->address) && SameSavedObject(*saved, wanted))
-                aRecord.address = saved->address;
+            aRecord.address = AdoptReplica(wanted, saved, saved && m_madeHere.Matches(saved->address));
         }
         if (!aRecord.address)
             aRecord.address = m_port->Create(wanted);
@@ -110,22 +87,16 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
             m_created[aRecord.address->form] = id;
     }
     const auto here = Here(id);
-    if (!here)
-    {
-        aRecord.waiting |= aFields;
-        return;
-    }
-    if ((aFields & ObjectOpen) && !wanted.state.open)
+    auto* check = Find(m_verify, id);
+    const auto plan = PresentObject(wanted, aRecord.waiting, aFields, aSnap, aRecord.animated, here, check);
+    if (plan.close && here)
         m_input->Closed(here->address.form);
-    if (auto* check = Find(m_verify, id); check && !check->address.form)
+    if (plan.verify && here && check)
         check->address = here->address;
-    const auto plan = PlanObject(*here, wanted, aFields, aSnap);
-    if (plan.apply.fields)
+    if (plan.apply.fields && here)
         m_port->Apply(here->address, wanted, plan.apply);
-    aRecord.waiting = (aRecord.waiting & ~aFields) | plan.wait;
-    // A fresh answer comes at each attachment. Do not keep a row per shop and passage ever visited.
-    if (aSnap && id.birth == ActionId{} && AccessFields(here->kind) &&
-        !(wanted.fields & ~(AccessFields(here->kind) | ObjectFlags)) && !aRecord.waiting && !aRecord.animated)
+    aRecord.waiting = plan.waiting;
+    if (plan.forget)
         aRecord.latest = {};
 }
 
@@ -135,10 +106,10 @@ void WorldObjects::Present(ObjectId aId, uint64_t aNow)
     // A repair received with the new model cancels the deferred cut before it can drop debris.
     for (const auto& next : record.ordered)
     {
-        const auto* update = std::get_if<ObjectReport>(&next);
-        if (!update || !record.waiting)
+        const auto pending = PendingBeforeEdit(record.waiting, std::get_if<ObjectReport>(&next));
+        if (!pending)
             break;
-        record.waiting &= ~update->fields;
+        record.waiting = *pending;
     }
     if (record.waiting)
         Apply(record, record.waiting, true);
@@ -147,11 +118,11 @@ void WorldObjects::Present(ObjectId aId, uint64_t aNow)
         auto& item = record.ordered.front();
         if (const auto* edit = std::get_if<ObjectReport>(&item))
         {
-            if (edit->fields & ObjectGraph)
-                record.animated = true;
-            MergeObject(record.latest, *edit);
+            auto update = MergeReplica(std::move(record.latest), record.animated, *edit);
+            record.latest = std::move(update.latest);
+            record.animated = update.animated;
             Apply(record, edit->fields, edit->snap);
-            if (edit->state.flags.deleted && aId.birth != ActionId{})
+            if (update.retire)
             {
                 if (record.address && Shared(record.address->form) == aId)
                     m_created.erase(record.address->form);
@@ -164,16 +135,18 @@ void WorldObjects::Present(ObjectId aId, uint64_t aNow)
         {
             const auto& pending = std::get<PlayClip>(item);
             const auto here = Here(aId);
-            if (here && KeepClip(pending.since, aNow, here->model) && !m_port->Play(here->address, pending.clip.event))
+            auto step = ReplayClip(pending.since, aNow, here, {});
+            if (step == ClipReplay::Play && here)
+                step = ReplayClip(pending.since, aNow, here, m_port->Play(here->address, pending.clip.event));
+            if (step == ClipReplay::Retry)
             {
-                // PlayAnimation can reject the return swing until this game's forward clip has ended.
                 m_work.insert(aId);
                 return;
             }
         }
         record.ordered.pop_front();
     }
-    if (record.latest.id == ObjectId{} && !record.animated)
+    if (DiscardReplica(record.latest, record.animated))
         m_records.erase(aId);
 }
 } // namespace Coop

@@ -9,12 +9,12 @@ namespace Coop
 {
 void HostPairs::Select(PlayerId aSender, const Attack& aAttack, const ActorFacts& aAttacker, const ActorFacts& aVictim)
 {
-    if (aSender != aAttacker.owner || aAttack.attacker != aAttacker.body)
+    const std::pair life{aAttack.attacker.actor, aAttack.attacker.life};
+    const auto* last = Find(m_swings, life);
+    const auto previous = last ? *last : 0;
+    if (!CountsSwing(aSender, aAttack, aAttacker, previous))
         return;
-    auto& last = m_swings[{aAttack.attacker.actor, aAttack.attacker.life}];
-    if (aAttack.swing <= last)
-        return;
-    const auto previous = std::exchange(last, aAttack.swing);
+    m_swings[life] = aAttack.swing;
     Pair pair{{}, aSender, aAttack};
     if (CanGrant(aSender, aAttack, previous, aAttacker, aVictim) &&
         m_local.Eligible(aAttacker) && m_local.Eligible(aVictim))
@@ -54,9 +54,9 @@ std::optional<ActorLife> HostPairs::Step(PlayerId aSender, const PairStep& aStep
         return {};
     case StepResult::Release:
     {
-        const bool reconcile = held->confirmed && aVictim.alive;
+        const bool owed = OwesDeath(held->confirmed, aVictim);
         Release(pair);
-        if (reconcile)
+        if (owed)
             return aVictim.body;
         return {};
     }
@@ -73,10 +73,8 @@ std::optional<ActorLife> HostPairs::Step(PlayerId aSender, const PairStep& aStep
 
 bool HostPairs::Confirm(PlayerId aSender, const ActorFacts& aVictim)
 {
-    if (!aVictim.use || aVictim.use->role != Role::Victim || aSender != aVictim.owner)
-        return false;
-    auto* held = Find(m_pairs, aVictim.use->action);
-    if (!held || held->pair.attack.victim != aVictim.body)
+    auto* held = aVictim.use ? Find(m_pairs, aVictim.use->action) : nullptr;
+    if (!held || !ConfirmsDeath(aSender, held->pair, aVictim))
         return false;
     held->confirmed = true;
     return true;
@@ -99,9 +97,7 @@ std::optional<ActorLife> HostPairs::Gone(ActorLife aBody)
     auto* held = Find(m_pairs, use->action);
     if (!held)
         return {};
-    std::optional<ActorLife> death;
-    if (held->confirmed && aBody == held->pair.attack.attacker)
-        death = held->pair.attack.victim;
+    const auto death = DeathAfterLeaving(held->pair, held->confirmed, aBody);
     Release(held->pair);
     return death;
 }

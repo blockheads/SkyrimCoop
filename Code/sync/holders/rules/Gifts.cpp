@@ -1,7 +1,64 @@
-#include <holders/rules/Transfer.h>
+#include <holders/rules/Menu.h>
 
 namespace Coop
 {
+GiftNoticeStep ReceiveGift(const GiftOffer& aOffer, uint64_t aLast, const std::optional<GiftWindow>& aWindow,
+                           bool aPort)
+{
+    if (aOffer.cancelled)
+    {
+        if (aWindow && aWindow->offer.ticket == aOffer.ticket)
+            return GiftNoticeStep::Cancel;
+        if (aWindow && aWindow->next && aWindow->next->ticket == aOffer.ticket)
+            return GiftNoticeStep::CancelNext;
+        return GiftNoticeStep::Ignore;
+    }
+    if (aOffer.ticket <= aLast)
+        return GiftNoticeStep::Ignore;
+    if (!aPort)
+        return GiftNoticeStep::Finish;
+    if (!aWindow)
+        return GiftNoticeStep::Open;
+    if (aWindow->offer.cancelled && !aWindow->next)
+        return GiftNoticeStep::Queue;
+    return GiftNoticeStep::Finish;
+}
+
+GiftPlan PresentGift(const GiftWindow& aWindow, const std::optional<HolderTarget>& aTarget,
+                     const std::optional<HolderTarget>& aOpen, uint64_t aList, bool aReady, bool aVisible,
+                     uint64_t aNow)
+{
+    const bool listed = aList == aWindow.offer.ticket;
+    auto ready = GiftReady::Missing;
+    if (aTarget)
+    {
+        // The host already has the NPC's real inventory. A copy needs the supplier's list.
+        ready = aTarget->copy ? GiftReady::Copy : GiftReady::Stock;
+        if (listed)
+            ready = aReady && aOpen && aOpen->copy == aTarget->copy ? GiftReady::Stock : GiftReady::Reading;
+        else if (aOpen)
+            ready = GiftReady::Busy;
+    }
+    const auto action = NextGiftStep(aWindow, ready, aVisible, aNow);
+    if (action == GiftAction::ReadStock && (!aTarget || aOpen))
+        return {GiftAction::Wait};
+    if (action == GiftAction::Finish)
+        return {action, listed, !aWindow.offer.cancelled, aWindow.next};
+    return {action, listed && action == GiftAction::Open};
+}
+
+std::optional<uint32_t> GiftStock(const std::optional<HolderRead>& aLocal)
+{
+    if (!aLocal || !aLocal->handle)
+        return {};
+    return aLocal->handle;
+}
+
+bool CloseGiftOnExit(const std::optional<GiftWindow>& aWindow, bool aReplaced)
+{
+    return aWindow && !aReplaced && (aWindow->step == GiftStep::Opening || aWindow->step == GiftStep::Open);
+}
+
 GiftAction NextGiftStep(const GiftWindow& aWindow, GiftReady aReady, bool aVisible, uint64_t aNow)
 {
     constexpr uint64_t kOpenTimeoutMs = 2000;

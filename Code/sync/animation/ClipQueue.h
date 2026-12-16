@@ -5,13 +5,6 @@
 
 namespace Coop
 {
-enum class ClipResult : uint8_t
-{
-    Pending,
-    Bound,
-    Failed,
-    Superseded
-};
 struct ClipTicket
 {
     ClipResult result{};

@@ -88,13 +88,13 @@ void Fighting::Stop(Actor* apActor, Engine::SignatureOf<38566>* apReal) const
     const auto view = Read();
     const auto* row = view ? view->Find(apActor) : nullptr;
     apReal(apActor);
-    if (row && (row->side == CombatSide::OtherPlayer || row->side == CombatSide::NpcCopy))
+    if (row && CombatCallbacks::RestoreStopped(row->side))
         view->input->Stopped(row->life);
 }
 
 bool Fighting::Copy(Actor* apActor) const
 {
-    return Active() && !s_holding && m_copies.Mode(apActor) != ActorMode::Local;
+    return Active() && CombatCallbacks::BlockCombat(m_copies.Mode(apActor), s_holding);
 }
 
 bool Fighting::Held(CombatGroup* apGroup) const
@@ -103,25 +103,28 @@ bool Fighting::Held(CombatGroup* apGroup) const
     if (!view || view->copies.empty() || !apGroup)
         return false;
     const BSReadLockGuard guard(apGroup->lock);
-    if (!apGroup->members.length)
-        return false;
+    size_t copies = 0;
     for (const auto& member : apGroup->members)
-    {
-        const auto handle = member.hMember.handle.iBits;
-        if (!view->copies.contains(handle))
-            return false;
-    }
-    return true;
+        copies += view->copies.contains(member.hMember.handle.iBits);
+    return CombatCallbacks::HoldGroup(apGroup->members.length, copies);
 }
 
 bool Fighting::Update(Actor* apActor) const
 {
-    if (!Active() || m_copies.Mode(apActor) == ActorMode::Local)
+    if (!Active())
         return false;
-    if (!(apActor->formFlags & 0x200000))
+    switch (CombatCallbacks::Update(m_copies.Mode(apActor), !(apActor->formFlags & 0x200000)))
+    {
+    case CombatStep::Native:
+        return false;
+    case CombatStep::Search:
     {
         ENGINE_FUNCTION(search, 37273);
         search(apActor);
+        break;
+    }
+    case CombatStep::Skip:
+        break;
     }
     return true;
 }
@@ -129,18 +132,12 @@ bool Fighting::Update(Actor* apActor) const
 bool Fighting::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags,
                       Engine::SignatureOf<37534>* apReal) const
 {
-    if (s_holding || Hostile(apActor, apOther))
-        return true;
-    // 0xFF treats a non-player's own list of foes as evidence against it.
-    // A player's mirrored list must not start a reciprocal fight.
-    if (aFlags == 0xFF)
-    {
-        const auto view = Read();
-        const auto* other = view ? view->Find(apOther) : nullptr;
-        if (other && other->side == CombatSide::OtherPlayer)
-            aFlags = 0;
-    }
-    return apReal(apActor, apOther, aAggression, aFlags);
+    const bool holding = s_holding;
+    const auto view = Read();
+    const auto* other = view ? view->Find(apOther) : nullptr;
+    const auto query = CombatCallbacks::Attack(other ? other->side : CombatSide::World, aFlags, holding,
+                                               !holding && Hostile(apActor, apOther));
+    return query.allowed || apReal(apActor, apOther, aAggression, query.flags);
 }
 
 std::optional<Fight> Fighting::Observe(ActorLife aActor) const
@@ -204,27 +201,23 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
     const auto key = aFight.group ? (static_cast<uint64_t>(aOwner) << 32) | *aFight.group : 0;
     const auto held = it == m_held.end() ? 0 : it->second.group;
     const auto target = view->Resolve(aFight.target);
-    const auto first = [&] -> Reference {
-        if (target.Get())
-            return view->Resolve(aFight.target);
-        for (const auto body : aFight.enemies)
-        {
-            const auto ref = view->Resolve(body);
-            if (ref.Get())
-                return view->Resolve(body);
-        }
-        return {};
-    }();
-    const auto member = [&] -> Reference {
-        for (const auto& [other, holder] : m_held)
-            if (id != other && key == holder.group)
-            {
-                const auto ref = view->Resolve(holder.life);
-                if (ref.Get() && Group(*ref.Get()))
-                    return view->Resolve(holder.life);
-            }
-        return {};
-    }();
+    std::vector<ActorLife> present;
+    if (target.Get())
+        present.push_back(aFight.target);
+    for (const auto body : aFight.enemies)
+    {
+        const auto enemy = view->Resolve(body);
+        if (enemy.Get())
+            present.push_back(body);
+    }
+    const auto first = view->Resolve(CombatCallbacks::OpeningTarget(aFight, present));
+    std::vector<GroupHolder> holders;
+    for (const auto& [other, holder] : m_held)
+    {
+        const auto ref = view->Resolve(holder.life);
+        holders.push_back({holder.life, holder.group, ref.Get() && Group(*ref.Get())});
+    }
+    const auto member = view->Resolve(CombatCallbacks::GroupToJoin(id, key, holders));
     ENGINE_FUNCTION(start, 46873);
     ENGINE_FUNCTION(join, 46874);
     ENGINE_FUNCTION(empty, 46899);
@@ -266,9 +259,7 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
         if (controller && !actor->pCombatController)
             actor->pCombatController = controller;
         auto* group = Group(*actor);
-        // A native refusal can leave a member without a controller. Do not
-        // create a second group on a timer. Wait for a new owner observation.
-        if (!group)
+        if (CombatCallbacks::AfterGroup(group != nullptr) == GroupWork::Done)
             return true;
         m_held[id] = {aFight.body, actor->GetHandle().handle.iBits, key};
         if (existing ? existing != group : !write.Acquire(group))

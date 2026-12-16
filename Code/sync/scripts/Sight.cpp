@@ -4,21 +4,6 @@
 
 namespace Coop
 {
-namespace
-{
-std::optional<bool> Observe(ScriptPort& aPort, const CopyView& aView, SightTarget aTarget)
-{
-    if (aTarget.placed || aTarget.body == aView.local)
-        return aPort.See(aTarget, {});
-    // Equipment can be pending on a visible model. The native read checks the model itself.
-    const auto it = aView.actors.find(aTarget.body.actor);
-    if (it == aView.actors.end() || it->second.record.actor.body != aTarget.body || !it->second.binding ||
-        it->second.binding->body != aTarget.body)
-        return false;
-    return aPort.See(aTarget, it->second.binding);
-}
-} // namespace
-
 void Scripts::Sight(GameLoop, const CopyView& aView, uint64_t aNow)
 {
     if (!m_session.AcceptingInput() || !m_port)
@@ -29,14 +14,14 @@ void Scripts::Sight(GameLoop, const CopyView& aView, uint64_t aNow)
     if (aView.here != aView.host)
     {
         std::erase_if(m_watches, [&](const auto& row) {
-            const auto& watch = row.second;
-            return watch.check.viewer != aView.local || (watch.sampled && SightIdle(aNow, watch.renewed));
+            return !RetainWatch(row.second, aView.local, aNow);
         });
         for (auto& [_, watch] : m_watches)
         {
             if (!watch.Sample(aNow))
                 continue;
-            const auto answer = Observe(*m_port, aView, watch.check.target);
+            const auto plan = ReadSightTarget(aView, watch.check.target);
+            const auto answer = plan.read ? m_port->See(watch.check.target, plan.binding) : std::optional{false};
             if (const auto report = watch.Changed(aNow, answer))
                 m_session.Send(MessageFrom<RequestReportSight>(*report));
         }

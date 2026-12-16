@@ -31,4 +31,48 @@ struct ObjectUpdate
                                     std::optional<NativeGrip> aRefused = {});
 [[nodiscard]] FollowUp AfterClear(ClearStep aAttempted, ClearStep aNext);
 [[nodiscard]] Placement AfterPlacement(BodyAccess aResult);
+
+enum class PlacementStep : uint8_t
+{
+    Skip,
+    Free,
+    Place,
+    Absent
+};
+struct ObjectWake
+{
+    bool place{}, clearTap{}, retryTap{};
+};
+enum class LocalTap : uint8_t
+{
+    Wait,
+    Ignore,
+    Request
+};
+struct CollectPlan
+{
+    FollowUp follow{};
+    int32_t held{};
+    bool reject{};
+};
+struct PickupResult
+{
+    int32_t credit{};
+    FollowUp follow{};
+};
+
+[[nodiscard]] bool CancelTap(const ObjectStep& aStep, ActorLife aCurrent);
+[[nodiscard]] bool ReleasePlacement(LifeId aLife, const ObjectWork* apWork, const LooseItem* apItem, ActionId aAction);
+[[nodiscard]] bool NewLanding(const LooseItem& aItem, const LooseItem* apOld);
+[[nodiscard]] PlacementStep NextPlacement(const ObjectWork& aWork, const LooseItem* apItem, bool aGrips);
+[[nodiscard]] bool FreeBeforeUse(const ObjectStep& aStep);
+[[nodiscard]] bool CollectNow(const ObjectStep& aStep, SubjectId aObject, const LocalObject& aSeen);
+[[nodiscard]] ObjectWake WakeObject(const LooseItem* apItem, const ObjectWork* apWork, PlayerId aHere,
+                                    ActorLife aActor);
+[[nodiscard]] bool ResumeCollection(const ObjectWork& aWork);
+[[nodiscard]] LocalTap StartTap(const LocalObject& aSeen, const ObjectWork* apWork);
+[[nodiscard]] bool CanTap(bool aPresenting, bool aAccepting);
+[[nodiscard]] CollectPlan PrepareCollection(bool aPending, const std::optional<Bag>& aBefore,
+                                            const Quantity& aStack, const LocalObject& aSeen);
+[[nodiscard]] PickupResult AfterCollection(bool aCalled, int32_t aCount);
 } // namespace Coop

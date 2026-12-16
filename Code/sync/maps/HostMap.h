@@ -2,6 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <maps/MapPort.h>
+#include <maps/rules/Map.h>
 #include <party/ActivityTypes.h>
 #include <vector>
 
@@ -24,7 +25,7 @@ class HostMap
     {
         PlayerId sender{};
         MapChange change;
-        bool admitted{};
+        MapAdmission admission{};
     };
     std::vector<Pending> m_pending;
     std::optional<MapChange> m_pin;

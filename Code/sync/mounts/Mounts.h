@@ -47,6 +47,7 @@ class Mounts
     void OnHorse(const Horse& aHorse);
     void OnDetach(const Detach& aEnd);
     void OnOffer(const Boarding& aOffer);
+    void Decline(const Boarding& aOffer);
     void FinishStart();
     void TryInstallSeat(SeatAttempt& aAttempt, SeatView& aSeen);
     void TryOffer();

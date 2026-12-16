@@ -21,23 +21,23 @@ thread_local Actor* s_writing{};
 
 void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue, SharedMask aShared)
 {
-    if (!apActor || aValue >= kAttributeCount)
+    if (!apActor)
         return;
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
-    if (aValue >= static_cast<uint32_t>(Vital::Health) && aValue <= static_cast<uint32_t>(Vital::Stamina))
-    {
-        if (body)
-            body->changed->store(true, std::memory_order_release);
-        return;
-    }
     const bool player = apActor->formID == 0x14;
+    const ValueSeen seen{.value = aValue,
+                         .copy = body != nullptr,
+                         .writing = apActor == s_writing,
+                         .mode = m_chooseMode(jobs && jobs->guest, player, body != nullptr)};
     // Player skills have a separate owner report. On a copy the same signal repairs training.
-    if (apActor == s_writing || !aShared(player).test(aValue) ||
-        m_chooseMode(jobs && jobs->guest, player, body != nullptr) == ActorMode::Hidden)
+    const auto use = DecideValueUse(seen, aShared(player));
+    if (use == ValueUse::Rebuild)
+        body->changed->store(true, std::memory_order_release);
+    if (use != ValueUse::Reconcile && use != ValueUse::Report)
         return;
     const std::lock_guard lock(m_valueLock);
-    if (body)
+    if (use == ValueUse::Reconcile)
         m_changedValues.copies[body->key.body.actor].set(aValue);
     else
         m_changedValues.local[apActor->formID].set(aValue);

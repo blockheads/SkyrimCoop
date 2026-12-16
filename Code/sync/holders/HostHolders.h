@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <deque>
 #include <holders/HolderPort.h>
-#include <holders/rules/Transfer.h>
+#include <holders/rules/Orders.h>
 #include <party/PaymentTypes.h>
 #include <string>
 #include <variant>
@@ -14,45 +14,6 @@
 
 namespace Coop
 {
-struct ScriptMove
-{
-    ScriptAction action;
-    uint32_t handle{};
-    std::vector<Amount> parts;
-    std::size_t next{};
-    std::optional<uint64_t> waitingSince;
-};
-
-struct ScriptDebit
-{
-    PlayerId picker;
-    Operation source;
-    ItemId item;
-    uint32_t count;
-    WatchedItem watch;
-    bool world{};
-};
-
-struct HolderOrder
-{
-    PlayerId sender{};
-    std::variant<HolderRequest, ScriptMove, ScriptDebit> request;
-    bool credited{};
-
-    [[nodiscard]] bool GiftRequest() const
-    {
-        const auto* menu = std::get_if<HolderRequest>(&request);
-        return menu && (menu->gift || (menu->move && menu->move->action.gift));
-    }
-    [[nodiscard]] SubjectId Target() const
-    {
-        if (const auto* move = std::get_if<ScriptMove>(&request))
-            return move->action.target.actor;
-        const auto* menu = std::get_if<HolderRequest>(&request);
-        return menu ? menu->holder.object : SubjectId{};
-    }
-};
-
 struct HolderResult
 {
     bool waiting{};
@@ -79,13 +40,11 @@ class HostHolders
     // A completed VM job cannot be replayed from a save, even if waiting behind a menu press.
     [[nodiscard]] bool Settled() const
     {
-        return m_returns.empty() && std::ranges::none_of(m_pending, [](const HolderOrder& aOrder) {
-                   return aOrder.credited || !std::holds_alternative<HolderRequest>(aOrder.request);
-               });
+        return HoldersSettled(m_pending, m_returns.size());
     }
     [[nodiscard]] const HolderOrder* Next(GameLoop) const
     {
-        return m_pending.empty() || !m_returns.empty() ? nullptr : &m_pending.front();
+        return NextHolder(m_pending.size(), m_returns.size()) == HolderQueue::Order ? &m_pending.front() : nullptr;
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                      std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow,
@@ -106,14 +65,6 @@ class HostHolders
     [[nodiscard]] HolderResult ApplyScript(ScriptMove& aMove, const Taker& aPlayer, const Bag& aBag,
                                            const ActorRole* apRole, std::span<const ActorSource> aSources,
                                            const Bag* apOther, uint64_t aNow);
-    struct Storefront
-    {
-        ActorLife customer;
-        HolderTarget merchant;
-        HolderTarget chest;
-        ShopView view;
-        bool refresh{};
-    };
     struct Return
     {
         HolderTarget target;
@@ -122,12 +73,7 @@ class HostHolders
     std::map<PlayerId, Storefront> m_shops;
     std::vector<Return> m_returns;
     uint32_t m_missingStock{};
-    struct Payment
-    {
-        uint32_t missing{};
-        int32_t submitted{};
-    };
-    Payment m_fee;
+    TrainerDeposit m_fee;
     [[nodiscard]] HolderResult MoveBinding(PlayerId aSender, const HolderTarget& aTarget, const HolderMove& aMove,
                                            ItemId aOwner, const std::optional<GiftOffer>& aOffer);
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,

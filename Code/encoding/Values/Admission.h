@@ -46,12 +46,13 @@ struct Selection
 
 struct Catalogue
 {
+    static constexpr uint32_t kMaxRecords = 256;
     WorldId world{};
     StoryId story{};
     std::vector<CharacterLabel> records;
     template <class T> void Fields(T& a) noexcept
     {
-        a(world, story, Wire::List(records, 256));
+        a(world, story, Wire::List(records, kMaxRecords));
     }
     bool operator==(const Catalogue&) const = default;
 };

@@ -2,6 +2,7 @@
 #include <join/PortableRecord.h>
 #include <join/SaveTransfer.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Travelers.h>
 
 namespace Coop
 {
@@ -55,7 +56,7 @@ std::optional<Character> DecodePortable(std::string_view aRecord)
 
 std::optional<std::string> EncodePortable(const Character& aCharacter)
 {
-    if (!aCharacter.account || !aCharacter.sheet || !ValidCharacter(aCharacter))
+    if (!aCharacter.sheet || !CanWritePortable(aCharacter))
         return {};
     // Allow room for ordinary fields alongside the native blobs. Retry larger inventories at the hard limit.
     size_t estimate = size_t{64} * 1024 + aCharacter.sheet->base.size();

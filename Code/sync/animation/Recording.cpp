@@ -1,4 +1,5 @@
 #include <animation/GraphExchange.h>
+#include <animation/rules/Stream.h>
 #include <animation/rules/Variables.h>
 #include <utility>
 
@@ -6,9 +7,10 @@ namespace Coop
 {
 void GraphRecorder::Append(GraphInput aInput)
 {
-    if (!m_started)
-        return; // No anchor yet. The first restore already includes these inputs.
-    if (aInput.kind == GraphOperation::Update || aInput.kind == GraphOperation::Event)
+    const auto step = PlanRecording(m_started, aInput.kind);
+    if (step == RecordInput::AwaitPoint)
+        return;
+    if (step == RecordInput::Compare)
     {
         auto& words = aInput.variables.words;
         if (auto changes = ChangedWords(m_words, words))
@@ -20,11 +22,10 @@ void GraphRecorder::Append(GraphInput aInput)
         else
             m_words = words;
     }
-    // The main loop can pause while jobs keep running. Keep at most four runs or 2 MiB of payload.
     m_buffered += sizeof(GraphInput) + aInput.changes.size() * sizeof(WordChange) +
                   aInput.picks.size() * sizeof(NodePick) + aInput.variables.words.size() * sizeof(uint32_t) +
                   aInput.clip.event.size();
-    if (m_buffered > size_t{2} * 1024 * 1024 || (m_next.operation - m_firstOperation) >= 4096)
+    if (DropsBacklog(m_buffered, m_next.operation - m_firstOperation))
     {
         m_pending.clear();
         m_step.reset();

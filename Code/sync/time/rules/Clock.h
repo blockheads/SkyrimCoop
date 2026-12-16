@@ -1,6 +1,8 @@
 #pragma once
 #include <party/ActivityTypes.h>
 #include <string>
+#include <span>
+#include <vector>
 #include <time/TimeTypes.h>
 
 namespace Coop
@@ -23,4 +25,51 @@ namespace Coop
 [[nodiscard]] uint32_t RegionalSky(uint32_t aRegional, uint32_t aShown);
 [[nodiscard]] bool FadeWeather(const SkyView& aSky, uint32_t aWanted);
 [[nodiscard]] bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion);
+
+struct ClockMembership
+{
+    bool interrupt{}, sample{};
+};
+struct WeatherDelivery
+{
+    uint32_t region{};
+    bool regional{};
+};
+struct ClockChanges
+{
+    float rate{};
+    bool report{}, region{};
+};
+enum class CalendarStep : uint8_t { Wait, Rest, Advance, Publish };
+struct CalendarPlan
+{
+    CalendarStep step{};
+    std::vector<float> advances;
+    std::optional<uint32_t> minutes;
+};
+struct GuestClock
+{
+    std::optional<TimeModel> restore, project;
+    std::optional<ClockAnchor> rebase;
+    bool fade{};
+};
+[[nodiscard]] ClockMembership ChangeClockParty(bool aJoin, const std::optional<RestState>& aRest);
+[[nodiscard]] float SinceSheet(PlayerId aPlayer, PlayerId aHost, const ClockMember* apMember, double aPlayed);
+[[nodiscard]] std::optional<double> TravelSheet(std::optional<double> aSheet,
+                                                const std::optional<ClockAnchor>& aAnchor, float aHours);
+[[nodiscard]] std::optional<WeatherDelivery> WeatherFor(const SkyView& aSky, PlayerId aPlayer, PlayerId aHost,
+                                                        std::optional<uint32_t> aRegion);
+[[nodiscard]] std::optional<uint32_t> WeatherChange(uint32_t aSent, uint32_t aShown, std::optional<uint32_t> aRegional);
+[[nodiscard]] CalendarPlan HostCalendar(const std::optional<TimeModel>& aClock, const std::optional<RestState>& aRest,
+                                          std::span<const float> aTrips, std::optional<uint32_t> aMinutes);
+[[nodiscard]] std::optional<float> AdvanceTo(const std::optional<TimeModel>& aCurrent, uint32_t aMinutes);
+[[nodiscard]] bool RequestWeather(bool aGuest, bool aPlaying);
+[[nodiscard]] bool ReceiveCalendar(bool aGuest, const TimeModel& aTime);
+[[nodiscard]] bool ReceiveWeather(bool aGuest, std::optional<uint32_t> aCurrent, uint32_t aRegion, uint32_t aWeather);
+[[nodiscard]] ClockChanges ObserveClock(const LocalTime& aLocal, float aReported, bool aCombat, bool aGuest,
+                                        std::optional<uint32_t> aRegion);
+[[nodiscard]] GuestClock UpdateGuestClock(bool aGuest, const LocalTime& aLocal, const std::optional<RestState>& aRest,
+                                          const std::optional<ClockAnchor>& aAnchor, bool aReports, uint64_t aNow,
+                                          float aReported, float aLimit, uint32_t aWeather);
+
 } // namespace Coop

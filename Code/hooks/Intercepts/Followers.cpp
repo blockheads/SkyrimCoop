@@ -82,7 +82,7 @@ struct OpenInventory : Detour<51140>
 {
     static void Hook(TESObjectREFR* apRef, int32_t aMode)
     {
-        if (!s_calls.otherPlayer || !s_calls.otherPlayer(apRef))
+        if (!s_calls.blockInventory || !s_calls.blockInventory(apRef))
             Real(apRef, aMode);
     }
 };

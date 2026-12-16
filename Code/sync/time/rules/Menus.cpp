@@ -29,4 +29,48 @@ bool CloseWindow(const MenuWatch& aWatch, const MenuTarget& aTarget)
     // Distant scripted openings stay usable until the player or target moves farther away.
     return aTarget.distance > 400 && (aWatch.opened.distance <= 400 || aTarget.distance > aWatch.closest + 100);
 }
+
+MenuTarget MenuReference::Observe(uint32_t aHandle, bool aDead, float aDistance) const
+{
+    const bool separated = targetCell && playerCell && !sameCell && (targetInterior || playerInterior || !sameWorld);
+    return {aHandle, !target || !player || disabled || deleted || separated, aDead, aDistance};
+}
+
+RestMessageStep DecideRestMessage(bool aActive, bool aUpdate, bool aHide, bool aForceHide, const RestMenu& aMenu)
+{
+    if (aUpdate)
+        return aMenu.suppressUpdate ? RestMessageStep::Suppress : RestMessageStep::Native;
+    if (aActive && (aHide || aForceHide) && aMenu.resting)
+        return RestMessageStep::Cancel;
+    return RestMessageStep::Native;
+}
+
+std::optional<bool> MenuModeOverride(bool aPlaying)
+{
+    if (aPlaying)
+        return false;
+    return {};
+}
+
+std::optional<bool> DecideMapAction(MapAction aAction, bool aPlaying, bool aModel, std::optional<bool> aOpen)
+{
+    if (aAction == MapAction::PlayerModel && aModel)
+        return true;
+    if (!aPlaying)
+        return false;
+    if (aAction == MapAction::RestoreModel)
+        return true;
+    // A missing model, a hide and a request to freeze all need the live map observation.
+    return aOpen;
+}
+
+bool ClearLocalMap(bool aPlaying, bool aPaused)
+{
+    return aPlaying && !aPaused;
+}
+
+bool ConsumeMapUpdate(bool aPlaying, bool aPaused, bool aUpdate, bool aMapMessage)
+{
+    return ClearLocalMap(aPlaying, aPaused) && aUpdate && !aMapMessage;
+}
 } // namespace Coop

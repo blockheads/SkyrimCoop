@@ -2,6 +2,7 @@
 #include <core/Lookup.h>
 #include <world/HostObjects.h>
 #include <world/rules/Activation.h>
+#include <world/rules/Changes.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
 
@@ -12,101 +13,57 @@ void HostObjects::Saved(GameLoop, ActionId aOldest)
     // No pending file predates this boundary. Even if the write fails, the next save carries these edits.
     // Attached guests can still request a fresh value.
     std::erase_if(m_records, [aOldest](const auto& row) {
-        return row.second.recorded != ActionId{} && row.second.recorded <= aOldest;
+        return !RequiresSnapshot(row.second.recorded, aOldest);
     });
 }
 
 uint32_t HostObjects::ReferenceFields(ObjectId aId, uint32_t aFields) const
 {
-    // A simulated prop can also be a world object. Its transform has one writer.
-    // Created references still need the move record that gives them a birthplace.
-    if ((aFields & ObjectMove) && aId.birth == ActionId{} && m_simulated && m_simulated(SubjectId{aId.form}))
-        return aFields & ~ObjectMove;
-    return aFields;
+    const bool simulated = QueryPhysics(aId, aFields) && m_simulated && m_simulated(SubjectId{aId.form});
+    return ReferenceMask(aId, aFields, simulated);
 }
 
 void HostObjects::Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer)
 {
-    auto state = aRecord.latest;
-    state.snap = true;
+    auto [state, animated] = BeginSnapshot(aRecord);
     state.fields = ReferenceFields(state.id, state.fields);
-    if (aRecord.animated)
-    {
-        if (const auto current = Read(aPort, state.id); current && current->base == state.base)
-            state.graph = aPort.Pose(current->address);
-        if (!state.graph.empty())
-            state.fields |= ObjectGraph;
-    }
-    if (ValidReport(state))
-        m_out.SendTo(aPlayer, MessageFrom<NotifyObjectState>(state));
+    if (animated)
+        if (const auto pose = SnapshotPose(state, Read(aPort, state.id)))
+            state.graph = aPort.Pose(*pose);
+    if (const auto report = FinishSnapshot(std::move(state), animated))
+        m_out.SendTo(aPlayer, MessageFrom<NotifyObjectState>(*report));
 }
 
 void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
 {
     const auto id = Id(aChange.form);
-    auto object = Read(aPort, id);
+    const auto object = Read(aPort, id);
     if (!object)
         return;
-    if (object->kind == ObjectKind::Hazard && object->state.flags.deleted)
+    if (ExpiredHazard(object->kind, object))
         return Gone(id.form);
-    auto fields = ReferenceFields(id, Applicable(*object, aChange.fields));
-    if (fields & ObjectGraph)
+    const auto fields = ReferenceFields(id, Applicable(*object, aChange.fields));
+    auto capture = CaptureObject(id, *object, fields, aUsed, Find(m_records, id.form));
+    if (capture.record)
     {
-        // Animation input is ordered separately. A late arrival needs the pose at that time.
-        auto& record = m_records[id.form];
-        record.address = object->address;
-        record.latest.id = id;
-        record.latest.base = object->base;
-        record.animated = true;
-        record.recorded = {};
-        fields &= ~ObjectGraph;
+        if (capture.stamp)
+            capture.record->recorded = m_out.NewAction();
+        m_records[id.form] = std::move(*capture.record);
     }
-    auto* previous = Find(m_records, id.form);
-    const auto lastUse = previous ? previous->latest.used : ActionId{};
-    if (previous)
-        fields &= ~previous->latest.fields | Different(previous->latest.state, object->state);
-    if (aUsed == ActionId{})
-        aUsed = lastUse;
-    if (!fields && aUsed == lastUse)
-    {
-        // Clearing a save flag can leave the native value intact. Keep it for future arrivals.
-        if (previous && !previous->animated)
-        {
-            const bool saved = SavedObject(previous->latest, object->recorded);
-            if (saved != (previous->recorded != ActionId{}))
-                previous->recorded = saved ? m_out.NewAction() : ActionId{};
-        }
-        return;
-    }
-    const ObjectReport change{id, object->base, aUsed, fields, object->state};
-    if (!ValidReport(change))
-        return;
-    auto& record = m_records[id.form];
-    record.address = object->address;
-    if (fields & ObjectOpen)
-        record.poseLid = !object->model;
-    MergeObject(record.latest, change);
-    record.recorded = !record.animated && SavedObject(record.latest, object->recorded) ? m_out.NewAction() : ActionId{};
-    // A visitor gets the latest placed state at admission, never the trail of intermediate positions.
-    // Birth and retirement still have to arrive in order, including reuse of a temporary form number.
-    if (id.birth == ActionId{})
-        m_out.Broadcast(MessageFrom<NotifyObjectState>(change));
-    else
-        m_out.Publish(MessageFrom<NotifyObjectState>(change));
+    if (capture.delivery == ObjectDelivery::Broadcast)
+        m_out.Broadcast(MessageFrom<NotifyObjectState>(capture.change));
+    else if (capture.delivery == ObjectDelivery::Publish)
+        m_out.Publish(MessageFrom<NotifyObjectState>(capture.change));
 }
 
 void HostObjects::Clip(WorldPort& aPort, const ObjectClip& aClip)
 {
     const auto here = Read(aPort, aClip.id);
-    if (!here || here->state.flags.deleted)
-        return;
-    auto& record = m_records[aClip.id.form];
-    record.address = here->address;
-    record.latest.id = aClip.id;
-    record.latest.base = here->base;
-    record.animated = true;
-    record.recorded = {};
-    m_out.Broadcast(MessageFrom<NotifyObjectClip>(aClip), m_here);
+    if (auto record = RecordClip(aClip.id, here, Find(m_records, aClip.id.form)))
+    {
+        m_records[aClip.id.form] = std::move(*record);
+        m_out.Broadcast(MessageFrom<NotifyObjectClip>(aClip), m_here);
+    }
 }
 
 void HostObjects::Gone(uint32_t aForm)
@@ -124,100 +81,76 @@ void HostObjects::Gone(uint32_t aForm)
 
 std::optional<ObjectAddress> HostObjects::CreatedChest(ObjectId aId) const
 {
-    const auto* record = Find(m_records, aId.form);
-    if (!record || record->kind != ObjectKind::Chest || record->latest.id != aId ||
-        record->latest.state.flags.deleted)
-        return {};
-    return record->address;
+    return RestChest(aId, Find(m_records, aId.form));
 }
 
 void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin aOrigin)
 {
-    if (aOrigin != ObjectOrigin::Attached)
+    if (BeginPlacement(aOrigin))
         m_transient.Placed();
     const auto here = aPort.Inspect(aObject.form);
-    if (!here || !here->base)
-    {
-        // Even an incomplete first read must not let an attachment adopt a known local child.
-        if (aOrigin == ObjectOrigin::Explosion && aPort.Alive(aObject))
-        {
-            Gone(aObject.form);
-            m_transient.Remember(aObject);
-        }
+    auto plan = PlanPlacement(aObject, aOrigin, here, Find(m_records, aObject.form), m_transient.Matches(aObject));
+    if (plan.step == BirthStep::ProbeBlast)
+        plan = InspectBirth(aOrigin, aPort.Alive(aObject));
+    if (plan.step == BirthStep::Ignore)
         return;
-    }
-    if (here->address != aObject || here->state.flags.deleted)
-        return;
-    if (const auto* old = Find(m_records, aObject.form))
-    {
-        if (old->address == aObject && aOrigin != ObjectOrigin::Explosion)
-            return;
+    if (plan.retire)
         Gone(aObject.form);
-    }
-    if (aOrigin == ObjectOrigin::Attached && m_transient.Matches(aObject))
-        return;
     m_transient.Forget(aObject.form);
-    if (!SharePlacement(here->kind, aOrigin))
+    if (plan.step == BirthStep::Local)
     {
-        // A PHZD is never inferred from an attachment. Other bases can be inherited from a save.
-        if (here->kind != ObjectKind::Hazard)
+        if (plan.track)
             m_transient.Remember(aObject);
         return;
     }
-    const auto fields = ObjectCreate | Applicable(*here, ObjectFlags | ObjectMove | ObjectScale | ObjectOwner |
-                                                             ObjectLocked | ObjectOpen | ObjectHealth | ObjectHarvest);
-    ObjectReport birth{{aObject.form, m_out.NewAction()}, here->base, {}, fields, here->state};
-    birth.snap = aOrigin == ObjectOrigin::Attached;
-    if (!ValidReport(birth))
+    if (!here)
         return;
-    m_records.emplace(aObject.form, Record{.latest = birth, .address = aObject, .kind = here->kind});
-    if (here->kind == ObjectKind::Hazard)
+    const auto record = PlacementRecord(plan, *here, m_out.NewAction());
+    if (!record)
+        return;
+    m_records.emplace(aObject.form, *record);
+    if (plan.track)
         m_transient.Remember(aObject);
-    m_out.Publish(MessageFrom<NotifyObjectState>(birth));
+    m_out.Publish(MessageFrom<NotifyObjectState>(record->latest));
 }
 
 void HostObjects::Flush(WorldPort& aPort)
 {
-    // A 3D load can arrive in the same update. The creation has the actual cause and handle.
     if (!m_appeared.empty())
         for (const auto& event : m_events)
-            if (const auto* birth = std::get_if<ObjectBirth>(&event))
-                m_appeared.erase(birth->address.form);
+            if (const auto form = SupersededAttachment(event))
+                m_appeared.erase(*form);
     for (const auto form : m_appeared)
     {
-        // An attachment can pose a model or unblock pending work. Ordinary saved edits are already in the file.
-        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) &&
-            !aPort.NeedsInspection(form, ObjectScan::Poses))
+        const auto step = CheckAttachment(form, m_records.contains(form), m_cuts.contains(form));
+        const bool needsPose = step == AttachmentStep::CheckPose && aPort.NeedsInspection(form, ObjectScan::Poses);
+        if (!ShouldReadAttachment(step, needsPose))
             continue;
-        // The host can start from a save which already contains this reference.
-        if (form >= 0xff000000 && !m_records.contains(form))
+        if (step == AttachmentStep::Adopt)
             if (const auto saved = aPort.Inspect(form))
                 Create(aPort, saved->address, ObjectOrigin::Attached);
         const auto object = Read(aPort, Id(form));
         if (!object)
             continue;
-        if (object->model)
+        const auto damage = DeferredDamage(Id(form), *object, Find(m_cuts, form));
+        if (damage != CutStep::Keep)
         {
-            const auto pending = m_cuts.extract(form);
-            if (!pending.empty())
+            const auto cut = m_cuts.extract(form);
+            if (damage == CutStep::Apply)
             {
-                const auto& cut = pending.mapped();
-                if (cut.id == Id(form) && cut.base == object->base && !object->state.flags.disabled &&
-                    !object->state.flags.deleted && ProposeDamage(object->state.health, cut.state.health))
-                {
-                    aPort.Apply(object->address, cut, {ObjectHealth});
-                    Capture(aPort, {form, kDamageCapture});
-                }
+                aPort.Apply(object->address, cut.mapped(), {ObjectHealth});
+                Capture(aPort, {form, kDamageCapture});
             }
         }
         auto* record = Find(m_records, form);
-        if (record && record->poseLid && object->model)
+        const auto pose = PoseAttachment(*object, record);
+        if (pose.lid && record)
         {
             record->poseLid = false;
             aPort.Apply(object->address, record->latest, {ObjectOpen, true});
         }
-        if (const auto pose = object->recorded & (ObjectGraph | ObjectOpen))
-            Capture(aPort, {form, pose});
+        if (pose.capture)
+            Capture(aPort, {form, pose.capture});
     }
 
     // Multiple axes and change flags in a native operation need only one read. Do not fold across a clip.
@@ -225,9 +158,12 @@ void HostObjects::Flush(WorldPort& aPort)
     const auto flush = [&] {
         for (const auto& [form, change] : dirty)
         {
-            if (form >= 0xff000000 && !m_records.contains(form))
+            auto step = CheckDirty(form, m_records.contains(form));
+            if (step == DirtyStep::CheckBirth)
+                step = RecheckBirth(Read(aPort, Id(form)).has_value());
+            if (step == DirtyStep::Probe)
                 m_transient.CheckOne(aPort, form);
-            else if (form >= 0xff000000 && !Read(aPort, Id(form)))
+            else if (step == DirtyStep::Retire)
                 Gone(form);
             else
                 Capture(aPort, change);
@@ -255,16 +191,15 @@ void HostObjects::Flush(WorldPort& aPort)
         {
             hit->trap = Id(hit->trap.form);
             const auto* owner = Find(m_players, hit->target.actor);
-            if (owner && owner->first == hit->target && owner->second != m_here && AcceptBlow(*hit))
-                m_out.SendTo(owner->second, MessageFrom<NotifyTrapBlow>(*hit));
+            if (const auto recipient = BlowRecipient(*hit, owner, m_here))
+                m_out.SendTo(*recipient, MessageFrom<NotifyTrapBlow>(*hit));
         }
     }
     flush();
     m_events.clear();
     m_transient.Check(aPort, [&](ObjectAddress ref) {
         // An ordinary blast child was local. Only a shared hazard has a birth to retire.
-        const auto* record = Find(m_records, ref.form);
-        if (record && record->address == ref && record->kind == ObjectKind::Hazard)
+        if (LostHazard(ref, Find(m_records, ref.form)))
             Gone(ref.form);
     });
 }

@@ -21,7 +21,7 @@ struct FakeDeathEvents
         if (!pending)
             return;
         const CopyVitality body{.dead = true, .dying = true, .lying = true, .paired = aPaired};
-        if (aCopy && MaintainCopyLife(body) != CopyLifeAction::FinishDeath)
+        if (aCopy && MaintainCopyLife(body) != CopyLifeAction::FinishQuietDeath)
             return;
         ++terminal;
         pending = false;

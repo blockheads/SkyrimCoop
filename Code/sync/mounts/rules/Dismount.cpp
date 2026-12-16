@@ -23,6 +23,46 @@ RideExit DecideRideEnd(PlayerId aSender, const Horse& aHorse, const RideEnd& aEn
     return RideExit::Ignore;
 }
 
+std::optional<ActorSample> LastHorseSample(const RideEnd& aEnd)
+{
+    return aEnd.last && aEnd.last->body == aEnd.horse ? aEnd.last : std::nullopt;
+}
+
+namespace
+{
+RideLoss LossOnHorse(ActorLife aBody, const Horse& aHorse)
+{
+    const auto id = aHorse.body.actor;
+    if (aHorse.body == aBody)
+        return {BodyLoss::RemoveHorse, id};
+    if (const auto* npc = std::get_if<NpcRide>(&aHorse.state); npc && npc->rider == aBody)
+        return {BodyLoss::EndRide, id};
+    if (const auto* start = std::get_if<Starting>(&aHorse.state); start && start->driver.body == aBody)
+        return {BodyLoss::EndRide, id};
+    const auto* ride = std::get_if<Driven>(&aHorse.state);
+    if (!ride)
+        return {};
+    if (ride->driver.body == aBody)
+        return {BodyLoss::EndRide, id};
+    for (const auto& [player, seat] : ride->passengers)
+        if (seat.body == aBody)
+            return {BodyLoss::LeaveSeat, id, player, seat.boarding};
+    return {};
+}
+} // namespace
+
+RideLoss DecideRideLoss(ActorLife aBody, const std::map<PlayerId, Boarding>& aOffers,
+                        const std::map<SubjectId, Horse>& aHorses)
+{
+    for (const auto& [player, offer] : aOffers)
+        if (offer.rider == aBody)
+            return {BodyLoss::CancelOffer, offer.horse.actor, player};
+    for (const auto& [id, horse] : aHorses)
+        if (const auto loss = LossOnHorse(aBody, horse); loss.step != BodyLoss::None)
+            return loss;
+    return {};
+}
+
 std::optional<ActionId> DetachedRide(const Horse* apHorse, const Interaction& aLink)
 {
     if (!apHorse || apHorse->body != aLink.horse)

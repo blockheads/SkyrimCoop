@@ -18,6 +18,8 @@
 #include <Messages/TimeMessages.h>
 #include <Messages/TravelMessages.h>
 #include <game/Game.h>
+#include <join/rules/Seats.h>
+#include <party/rules/Actors.h>
 
 namespace Coop
 {
@@ -90,22 +92,19 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return objects.BeastPoints(loop, aSender, Facts(points->player.actor), *points);
     if (const auto* touch = MessageAs<RequestTrapTouch>(aRequest))
     {
-        // The horse's driver steps its controller. Its health stays with the host.
-        auto actor = Facts(touch->target.actor);
-        actor.owner = GraphRole(touch->target).owner;
+        const auto actor = ContactActor(Facts(touch->target.actor), GraphRole(touch->target));
         return objects.Contact(loop, aSender, actor, *touch);
     }
     if (const auto* tap = MessageAs<RequestTake>(aRequest))
         return OnTake(aSender, *tap, aLocal);
-    if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
+    const auto* alarm = MessageAs<RequestOffence>(aRequest);
+    const auto* holder = MessageAs<RequestHolder>(aRequest);
+    if (alarm || holder)
     {
-        if (visits.Playing(aSender))
+        const auto route = SelectSeatRequest(visits.Playing(aSender), alarm != nullptr, holder != nullptr);
+        if (route == SeatRequest::Offence)
             crime.Request(loop, aSender, *alarm, Facts(alarm->player.actor), Facts(alarm->victim.actor));
-        return;
-    }
-    if (const auto* holder = MessageAs<RequestHolder>(aRequest))
-    {
-        if (visits.Playing(aSender))
+        else if (route == SeatRequest::Holder)
             holders.Request(loop, aSender, *holder);
         return;
     }

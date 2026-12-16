@@ -2,6 +2,7 @@
 #include <copy/HostActors.h>
 #include <copy/rules/Attributes.h>
 #include <copy/rules/Population.h>
+#include <copy/rules/Reports.h>
 #include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 
@@ -26,16 +27,17 @@ void HostActors::Join(PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aHasI
 {
     m_roles[aBody.actor] = {aBody, aPlayer, true, aAlive};
     m_players[aPlayer] = aBody;
-    if (!aHasImage)
+    const auto plan = DecideJoin(m_host, aPlayer, aHasImage);
+    if (plan.records)
         WriteSnapshot(aPlayer);
-    // The native arrival image contains actor reports. These live values also go to image arrivals.
+    // The arrival image lacks these live values.
     for (const auto& [id, values] : m_values)
         m_out.SendTo(aPlayer, MessageFrom<NotifyAttributes>({m_actors.at(id).actor.body, values}));
     for (const auto& [id, membership] : m_factions)
         m_out.SendTo(aPlayer, MessageFrom<NotifyActorFactions>(membership));
     // Join creates the player's first role. SetPlayer rejects a player without that role.
     // Both run on the host's serial thread, so no later life can precede this snapshot on the reliable lane.
-    if (aPlayer != m_host)
+    if (plan.ownLife)
         m_out.SendTo(aPlayer, MessageFrom<NotifyPlayerLife>(aBody));
 }
 
@@ -120,13 +122,14 @@ std::optional<ActorLife> HostActors::OnRequest(PlayerId aSender, const RequestMe
         }
     }
     if (const auto* change = MessageAs<RequestAttributes>(aMessage);
-        change && Record(change->body.actor) && AcceptValues(aSender, Role(change->body.actor), *change))
+        change && AcceptValues(aSender, Role(change->body.actor), Record(change->body.actor), *change))
     {
         MergeValues(m_values[change->body.actor], change->values);
         m_out.Broadcast(MessageFrom<NotifyAttributes>(*change), aSender);
     }
     if (const auto* membership = MessageAs<RequestActorFactions>(aMessage);
-        membership && Record(membership->body.actor) && AcceptFactions(aSender, Role(membership->body.actor), *membership))
+        membership && AcceptFactions(aSender, Role(membership->body.actor),
+                                    Record(membership->body.actor), *membership))
     {
         auto& current = m_factions[membership->body.actor];
         if (current != *membership)

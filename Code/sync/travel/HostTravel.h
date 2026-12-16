@@ -39,24 +39,12 @@ class HostTravel
     void BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow, std::span<const PlayerId> aFighting);
 
   private:
-    struct Member
+    using Member = TravelMember;
+    [[nodiscard]] const TravelVote* Vote() const
     {
-        Traveler player;
-        bool joining{};
-        uint64_t last{};
-        std::optional<Location> sample;
-        Leash leash;
-        ActionId moving{}, recall{}, deed{};
-        std::optional<ReturnTrip> returning;
-        uint64_t since{};
-    };
-    struct Check
-    {
-        Journey trip;
-        uint64_t since{};
-        std::map<PlayerId, ActorLife> waiting;
-    };
-    void Depart(PlayerId aLeader, const TravelRequest& aRequest, uint64_t aNow, std::span<const PlayerId> aFighting);
+        return m_check ? &*m_check : nullptr;
+    }
+    void Depart(const Journey& aTrip, uint64_t aNow, std::span<const PlayerId> aFighting);
     void ResolveCheck(uint64_t aNow, std::span<const PlayerId> aFighting);
     void Start(Journey aTrip);
     void Refuse(PlayerId aBlocker, TravelBlock aReason);
@@ -66,7 +54,7 @@ class HostTravel
     HostOutput m_out;
     PlayerId m_host;
     std::map<PlayerId, Member> m_players;
-    std::optional<Check> m_check;
+    std::optional<TravelVote> m_check;
     std::optional<Journey> m_trip;
     ActionId m_story{};
     Landscape m_map;

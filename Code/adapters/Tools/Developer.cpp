@@ -51,17 +51,26 @@ std::optional<uint8_t> Developer::Chance()
     return chance == kVanilla ? std::nullopt : std::optional(chance);
 }
 
-// WouldAttackKill (38559) checks health, protection and combat eligibility before testing damage.
-bool Developer::Killable(void* apSubject, void* apTarget)
+// The checks WouldAttackKill (38559) makes before testing damage.
+std::optional<KillMoveFacts> Developer::ReadKill(void* apSubject, void* apTarget)
 {
     auto* attacker = Cast<Actor>(static_cast<TESForm*>(apSubject));
     auto* victim = Cast<Actor>(static_cast<TESForm*>(apTarget));
+    if (!attacker || !victim)
+        return {};
     ENGINE_FUNCTION(dead, 37483);
-    if (!attacker || !victim || dead(victim, false) || !victim->CanBeKilledBy(attacker))
-        return false;
     ENGINE_FUNCTION(inCombat, 39996);
-    auto* process = attacker->currentProcess;
-    return !process || !inCombat(process) || attacker->EngagingInCombat();
+    KillMoveFacts facts{.dead = dead(victim, false)};
+    if (facts.ReadPermission())
+        facts.allowed = victim->CanBeKilledBy(attacker);
+    if (facts.ReadCombat())
+    {
+        auto* process = attacker->currentProcess;
+        facts.inCombat = process && inCombat(process);
+        if (facts.inCombat)
+            facts.engaging = attacker->EngagingInCombat();
+    }
+    return facts;
 }
 
 void Developer::KillHostiles()
@@ -80,10 +89,16 @@ void Developer::KillHostiles()
     {
         const Reference ref(handle, nullptr, 0);
         auto* actor = ref.Get();
-        if (!actor || actor == player || m_copies.Owns(actor) || actor->IsDead() || !actor->IsHostileToActor(player))
+        if (!actor)
+            continue;
+        HostileFacts facts{actor == player, m_copies.Owns(actor), actor->IsDead()};
+        if (facts.ReadHostility())
+            facts.hostile = actor->IsHostileToActor(player);
+        if (!facts.EndDeferredKill())
             continue;
         actor->EndDeferredKill();
-        if (!actor->IsDeleted() && !actor->IsDead())
+        const bool deleted = actor->IsDeleted();
+        if (HostileFacts::Finish(deleted, !deleted && actor->IsDead()))
             actor->KillImpl(nullptr, 100.f, true, true);
     }
 }

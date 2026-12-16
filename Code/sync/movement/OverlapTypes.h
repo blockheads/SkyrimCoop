@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorMotion.h>
 #include <algorithm>
+#include <copy/CopyTypes.h>
 #include <map>
 #include <set>
 #include <span>
@@ -18,6 +19,7 @@ struct PlayerCapsule
     uint16_t group{};
     bool follower{};
     uint32_t worldspace{};
+    bool mounted{};
 };
 using PlayerCapsules = std::map<uint64_t, PlayerCapsule>;
 
@@ -39,4 +41,9 @@ struct PlayerOverlaps
     }
     bool operator==(const PlayerOverlaps&) const = default;
 };
+
+// Players and their followers arrive on top of each other. Any other copy keeps its collision.
+[[nodiscard]] bool OverlapsOnArrival(CopyKind aKind, ActorLife aBody, const ActorLife* apFollower);
+// A persistent copy can land on another player again on every trip.
+[[nodiscard]] bool StartsOverlap(bool aShares, bool aPlaced, bool aArrival);
 } // namespace Coop

@@ -32,9 +32,7 @@ PlayerCapsule Capsule(const Actor& aActor)
     PlayerCapsule result{{CellKey(*aActor.parentCell), at.x, at.y, at.z}};
     if (const auto* space = aActor.parentCell->worldspace; space && !aActor.parentCell->IsInterior())
         result.worldspace = space->formID;
-    // SeatRider (40358) gives the rider's bodies the horse's group. Never exempt the horse.
-    if (aActor.GetRiddenMount())
-        return result;
+    result.mounted = aActor.GetRiddenMount() != nullptr;
     const auto* process = aActor.currentProcess;
     if (const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr)
     {
@@ -92,10 +90,8 @@ void ActorCopies::TrackFollower(ActorLife aBody, bool aMember)
 
 bool ActorCopies::SharesSpot(const Entry& aEntry) const
 {
-    if (aEntry.kind == CopyKind::Player)
-        return true;
     const auto it = m_followers.find(aEntry.key.body.actor);
-    return it != m_followers.end() && it->second == aEntry.key.body;
+    return OverlapsOnArrival(aEntry.kind, aEntry.key.body, it != m_followers.end() ? &it->second : nullptr);
 }
 
 void ActorCopies::ClearOverlaps()
@@ -138,7 +134,7 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget, 
                 continue;
             const auto horse = registration == aLanding.registration ? aLanding.horse : last->second;
             const auto mount = ResolveBody(horse);
-            if (const auto* body = mount.Get(); body && body->parentCell && !actor->GetRiddenMount())
+            if (const auto* body = mount.Get(); body && body->parentCell)
                 contacts.push_back({registration, horse, Capsule(*body)});
         }
     }

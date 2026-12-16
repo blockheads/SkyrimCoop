@@ -4,6 +4,16 @@
 
 namespace Coop
 {
+RidePrompt DecideRidePrompt(std::optional<bool> aPlayer, std::optional<bool> aNative)
+{
+    // A handled player prompt may deliberately hide the action.
+    if (aPlayer)
+        return *aPlayer ? RidePrompt::Show : RidePrompt::Hide;
+    if (!aNative)
+        return RidePrompt::ReadNative;
+    return *aNative ? RidePrompt::Show : RidePrompt::OfferPassenger;
+}
+
 PlayerId HorseWriter(const Horse* apHorse, ActorLife aBody, PlayerId aOwner)
 {
     if (apHorse && apHorse->body == aBody)

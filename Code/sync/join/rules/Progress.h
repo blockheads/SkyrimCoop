@@ -44,6 +44,21 @@ enum class ProgressWork : uint8_t
     Failed
 };
 
+enum class RepairStep : uint8_t
+{
+    None,
+    Cancel,
+    Read,
+    FinalRead
+};
+
+// A final attempt still reads the sheet, even if it later proves unavailable.
+[[nodiscard]] RepairStep PlanRepair(std::optional<ActorLife> aRequest, bool aPendingReward,
+                                    std::optional<ActorLife> aCurrent, unsigned aAttempts) noexcept;
+[[nodiscard]] bool FreshName(uint64_t aRead, uint64_t aPrevious, std::string_view aName,
+                             std::string_view aStored) noexcept;
+[[nodiscard]] ProgressFile StoredProgress(bool aWritten, ProgressWork aWork) noexcept;
+
 struct ProgressTrigger
 {
     bool renamed{}, fields{}, reward{}, repair{}, unavailable{};
@@ -56,6 +71,7 @@ struct ProgressReports
     const QuestStates* scripts{};
     const SkillExperience* practice{};
     bool requested{};
+    bool revisionChanged{};
 };
 
 struct ProgressPlan
@@ -119,4 +135,6 @@ struct ScriptPlan
                                                          const Character& aSeen, bool aHosting, ProgressFile aFile,
                                                          ProgressBoundary aBoundary = ProgressBoundary::Playing,
                                                          ProgressReports aReports = {});
+[[nodiscard]] bool VerifyProgressFile(bool aHosting, ProgressBoundary aBoundary) noexcept;
+[[nodiscard]] bool StoreProgress(ProgressPlan aPlan, std::optional<bool> aStored) noexcept;
 } // namespace Coop

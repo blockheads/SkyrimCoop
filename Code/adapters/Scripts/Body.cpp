@@ -188,7 +188,7 @@ std::optional<ScriptField> Field(const std::string& aScript, const BSScript::Obj
             return ScriptField{aScript, NameKey(aInfo.name.AsAscii()), FieldKind::Float,
                                std::bit_cast<uint32_t>(aValue.data.f)};
     }
-    if (!aRaceType || aInfo.type != aRaceType || !aInfo.name.Is("::CureRace_var"))
+    if (!aRaceType || aInfo.type != aRaceType || !ScriptDefinition::OriginalRace(aInfo.name.AsAscii()))
         return {};
     auto* race = aValue.GetObject();
     if (race && aValue.type != aRaceType)
@@ -405,15 +405,15 @@ void RestoreBodies(const PersonalChecks& aChecks, const QuestStates& aStates)
 
 namespace
 {
-bool OnlyPlayer(TESQuest& aQuest)
+uint32_t ForcedReference(TESQuest& aQuest)
 {
     if constexpr (SkyrimRuntime::Version != std::array{1, 7, 104, 0})
-        return false;
-    if (aQuest.aliases.length != 1 || !aQuest.aliases.data)
-        return false;
+        return 0;
+    if (!aQuest.aliases.length || !aQuest.aliases.data)
+        return 0;
     const auto* alias = aQuest.aliases[0];
     if (!alias || alias->fillType != 1 || aQuest.GetRefAlias(alias->aliasId) != alias)
-        return false;
+        return 0;
     // 24013, ALFR. An empty ForceRefTo slot can have the same fill type. Read the definition, not the fill.
     struct ForcedAlias
     {
@@ -422,7 +422,7 @@ bool OnlyPlayer(TESQuest& aQuest)
     };
     static_assert(offsetof(ForcedAlias, handle) == 0x28);
     const auto handle = reinterpret_cast<const ForcedAlias*>(alias)->handle;
-    return handle && TESObjectREFR::FormIdByHandle(handle) == 0x14;
+    return handle ? TESObjectREFR::FormIdByHandle(handle) : 0;
 }
 } // namespace
 
@@ -435,11 +435,12 @@ std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(ScriptQuest)) cons
             if (!quest || quest->IsDeleted() || quest->IsTemporary())
                 continue;
             const auto* id = quest->idName.AsAscii();
-            const bool journal = !quest->objectives.Empty() || quest->type != TESQuest::Type::None ||
-                                 (quest->flags & TESQuest::HasDialogueData) || quest->scenes.length != 0 ||
-                                 quest->startEvent != UINT32_MAX;
-            const bool staged = !quest->stages.Empty();
-            if (aMatch({id ? id : "", !journal && !staged && OnlyPlayer(*quest), staged, journal}))
+            const ScriptDefinition definition{!quest->stages.Empty(), !quest->objectives.Empty(),
+                                              quest->type != TESQuest::Type::None,
+                                              (quest->flags & TESQuest::HasDialogueData) != 0,
+                                              quest->scenes.length != 0, quest->startEvent, quest->aliases.length};
+            const auto forced = definition.InspectAlias() ? ForcedReference(*quest) : 0;
+            if (aMatch(definition.Record(id ? id : "", forced)))
                 result.push_back(quest->formID);
         }
     return result;
@@ -557,7 +558,7 @@ void Dispatch::WarnScript(BodyDrop aReason)
 bool Dispatch::Invoke(const BodyMethod& aMethod)
 {
     const auto calls = Active();
-    if (!calls || !calls->BodyQuest(aMethod.quest) || calls->View()->local == calls->View()->host)
+    if (!calls || !calls->Records().GuestMethod(*calls->View(), aMethod.quest))
         return false;
     const QuestScripts quest(aMethod.quest);
     if (!quest.vm || !quest.complete)

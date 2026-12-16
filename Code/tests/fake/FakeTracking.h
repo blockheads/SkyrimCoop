@@ -17,10 +17,10 @@ struct FakeTracking final : TrackingPort
             return {};
         return it->second;
     }
-    Gaze Pick(const ActorSource&, bool aPlayer, ActorLife aHeld) override
+    Gaze Pick(const ActorSource&, GlanceStep aStep, ActorLife aHeld) override
     {
         ++picks;
-        if (aPlayer)
+        if (aStep == GlanceStep::AskNative)
             return ambient;
         const auto target = TrackingCallbacks::Glance(candidates, aHeld);
         return target == ActorLife{} ? Gaze{} : Gaze{target};

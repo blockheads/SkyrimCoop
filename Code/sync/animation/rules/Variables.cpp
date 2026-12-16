@@ -1,4 +1,5 @@
 #include <animation/rules/Variables.h>
+#include <utility>
 
 namespace Coop
 {
@@ -41,5 +42,27 @@ std::optional<std::vector<uint32_t>> ApplyChanges(std::vector<uint32_t> aLast, s
         aLast[index] = value;
     }
     return aLast;
+}
+
+RecordInput PlanRecording(bool aStarted, GraphOperation aOperation)
+{
+    // The first restore already contains inputs observed before the recording acquired an anchor.
+    if (!aStarted)
+        return RecordInput::AwaitPoint;
+    if (aOperation == GraphOperation::Update || aOperation == GraphOperation::Event)
+        return RecordInput::Compare;
+    return RecordInput::Append;
+}
+
+PlaybackWords DecodeInput(const GraphInput& aInput, std::vector<uint32_t> aPrevious)
+{
+    if (aInput.kind != GraphOperation::Update && aInput.kind != GraphOperation::Event)
+        return {WordUpdate::Keep, std::move(aPrevious)};
+    if (!aInput.incremental)
+        return {WordUpdate::Replace, aInput.variables.words};
+    auto expanded = ApplyChanges(std::move(aPrevious), aInput.changes);
+    if (!expanded)
+        return {WordUpdate::Interrupt};
+    return {WordUpdate::Expand, std::move(*expanded)};
 }
 } // namespace Coop

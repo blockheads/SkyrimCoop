@@ -25,12 +25,10 @@ struct Prompt : Hooks::Detour<24716>
 {
     static bool Hook(TESNPC* apNpc, TESObjectREFR* apTarget, BSString* apText)
     {
-        if (const auto result = PlayerPrompt(apTarget, apText))
-            return *result;
-        if (Real(apNpc, apTarget, apText))
-            return true;
-        const auto* calls = s_callbacks.load();
-        return calls && calls->offer(apTarget, apText);
+        const auto player = PlayerPrompt(apTarget, apText);
+        if (const auto* calls = s_callbacks.load())
+            return calls->prompt(apNpc, apTarget, apText, player, &Real);
+        return player ? *player : Real(apNpc, apTarget, apText);
     }
 };
 

@@ -19,4 +19,18 @@ uint64_t FindSteamFriend(const std::map<uint64_t, std::string>& aFriends, std::s
     }
     return match;
 }
+
+InviteTarget ResolveInvite(uint64_t aAccount, std::string_view aName, const std::map<uint64_t, std::string>* apFriends)
+{
+    if (!aAccount)
+        return {0, "Sign into Steam to invite a friend."};
+    if (aName.empty())
+        return {};
+    if (!apFriends)
+        return {0, "Steam couldn't open your friends list."};
+    const auto user = FindSteamFriend(*apFriends, aName);
+    if (!user)
+        return {0, "Use your friend's exact Steam name or open the invite overlay with /steam."};
+    return {user, {}};
+}
 } // namespace Coop

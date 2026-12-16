@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 
 class UI;
 struct IMenu;
@@ -9,9 +10,10 @@ namespace Hooks
 {
 struct LiveMenuCallbacks
 {
-    bool (*playing)();
+    std::optional<bool> (*menuMode)();
     void (*opening)(UI&, IMenu&);
-    bool (*mapOpen)();
+    bool (*modelPresent)(bool);
+    bool (*skipFreeze)();
     void (*model)(bool);
     void (*localMap)(MapMenu&);
     bool (*consume)(MapMenu&, const UIMessage&);

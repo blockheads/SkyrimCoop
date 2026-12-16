@@ -91,6 +91,7 @@ class ActorAnimation final : public AnimationPort
                                                   const RegisteredActor* apCopy);
     [[nodiscard]] std::shared_ptr<Channel> Find(const BShkbAnimationGraph* apGraph) const;
     [[nodiscard]] std::shared_ptr<Channel> Find(WorldId aWorld, ActorLife aBody) const;
+    [[nodiscard]] ChannelSeen See(const Channel& aChannel) const;
     struct Files;
 
     ActorCopies& m_copies;

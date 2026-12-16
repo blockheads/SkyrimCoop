@@ -46,14 +46,9 @@ bool KillMoves::Settled() const
 
 bool KillMoves::Eligible(const ActorFacts& aActor) const
 {
-    if (!m_pPort)
-        return true;
-    if (!m_input->Read() || !m_session.AcceptingInput())
-        return false;
-    if (aActor.player)
-        return true;
-    const auto seen = m_pPort->Eligibility(aActor.body);
-    return EligibleNpc(m_session.World(), aActor.body, seen);
+    const auto seen = m_pPort ? m_pPort->Eligibility(aActor.body) : std::nullopt;
+    const bool accepting = m_input->Read() && m_session.AcceptingInput();
+    return MayTakeRole(m_pPort != nullptr, accepting, m_session.World(), aActor, seen);
 }
 
 void KillMoves::Hold(const Pair& aPair)
@@ -88,10 +83,10 @@ void KillMoves::Process(const SelectedSwing& aPick)
     if (!m_pPort || !m_session.AcceptingInput() || !view || !CanRequest(*view, aPick))
         return;
     const auto& attack = aPick.attack;
-    auto& window = m_swings[attack.attacker.actor];
-    if (window.attack.attacker == attack.attacker && window.attack.swing >= attack.swing)
+    if (!ReplacesSwing(Find(m_swings, attack.attacker.actor), attack))
         return;
-    window = {attack, !m_pPort->WindUp(attack), m_now};
+    const auto window = OpenSwing(attack, m_pPort->WindUp(attack), m_now);
+    m_swings[attack.attacker.actor] = window;
     if (!window.closed)
         m_session.Send(MessageFrom<RequestPair>(attack));
 }
@@ -99,7 +94,7 @@ void KillMoves::Process(const SelectedSwing& aPick)
 void KillMoves::Process(const OrdinaryHit& aHit)
 {
     auto* current = Find(m_swings, aHit.attacker.actor);
-    if (current && current->attack.attacker == aHit.attacker && current->attack.swing == aHit.swing)
+    if (current && ClosesSwing(*current, aHit))
         current->closed = true;
 }
 
@@ -110,22 +105,8 @@ std::shared_ptr<const PairView> KillMoves::Snapshot(const PairAction* apStarting
     view->local = m_local;
     view->accepting = m_pPort && m_session.AcceptingInput();
     for (const auto& [id, run] : m_runs)
-    {
-        const bool retired = run.pair.phase == PairPhase::Retired;
-        const bool ownsGraphs = run.playback == PairPlayback::Playing || run.playback == PairPlayback::Finishing;
-        if (retired && !ownsGraphs)
-            continue;
-        const auto& attack = run.pair.attack;
-        const bool mayKill = !retired && !run.releasing && run.pair.starter == m_session.Local();
-        PairClaim claim{id, attack.attacker, attack.victim, mayKill, run.instance, ownsGraphs};
-        // Only the matching native registrations can present this token during the call.
-        if (apStarting && apStarting->pair == id)
-        {
-            claim.instance = NativeInstance{apStarting->instance, apStarting->actors, apStarting->action, apStarting->idle};
-            claim.ownsGraphs = true;
-        }
-        view->claims.push_back(claim);
-    }
+        if (PublishesClaim(run))
+            view->claims.push_back(ClaimPair(run, m_session.Local(), apStarting));
     return view;
 }
 
@@ -141,12 +122,13 @@ void KillMoves::Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLay
         MessageFrom<RequestPairStep>({aPair.id, attack.attacker, attack.victim, attack.swing, aPhase, aLayout}));
 }
 
-void KillMoves::Finish(Run& aRun)
+void KillMoves::Finish(PairRun& aRun)
 {
-    if (aRun.playback != PairPlayback::Playing)
+    const auto step = DecideFinish(aRun, m_session.Local());
+    if (step == FinishStep::Ignore)
         return;
     aRun.playback = PairPlayback::Finishing;
-    if (aRun.pair.starter == m_session.Local() && aRun.pair.phase != PairPhase::Retired)
+    if (step == FinishStep::Report)
         Step(aRun.pair, PairPhase::Finishing);
 }
 
@@ -176,17 +158,21 @@ void KillMoves::Process(const KillDelivery& aDelivery)
     if (!task || aDelivery.world != m_session.World() || task->victim != aDelivery.victim)
         return;
     auto* run = Find(m_runs, task->pair);
-    if (run && run->instance && !run->blowReported)
-        if (auto blow = ResolveBlow(run->pair, *run->instance, *task, aDelivery))
-        {
-            run->blowReported = true;
-            ++m_totals.delivered;
-            m_session.Send(MessageFrom<RequestBlow>(*blow));
-        }
+    const auto blow = run && run->instance && !run->blowReported
+                          ? ResolveBlow(run->pair, *run->instance, *task, aDelivery)
+                          : std::nullopt;
+    if (blow)
+    {
+        run->blowReported = true;
+        ++m_totals.delivered;
+        m_session.Send(MessageFrom<RequestBlow>(*blow));
+    }
+    else
+        ++m_totals.cancelled;
     m_jobs.erase(aDelivery.task);
 }
 
-void KillMoves::Release(Run& aRun)
+void KillMoves::Release(PairRun& aRun)
 {
     aRun.releasing = true;
     auto closing = Snapshot();
@@ -218,18 +204,16 @@ void KillMoves::Update(GameLoop, uint64_t aNow)
     {
         if (window.closed)
             continue;
-        const auto state = m_pPort->ReadSwing(window.attack);
-        window.closed = !KeepSwing(window, state, aNow);
-        if (state && state->phase)
-            window.started = true;
+        window = FollowSwing(window, m_pPort->ReadSwing(window.attack), aNow);
     }
     // Do not seal the finishing pair until a full native boundary after exit. The same
     // update can still enqueue a kill after PairEnd.
     for (auto& [id, run] : m_runs)
-        if (run.playback == PairPlayback::Restored && run.pair.starter == m_session.Local() &&
-            !run.releasing && run.pair.phase != PairPhase::Retired &&
-            std::ranges::none_of(m_jobs, [id](const auto& aJob) { return aJob.second.pair == id; }))
+    {
+        const bool pending = std::ranges::any_of(m_jobs, [id](const auto& aJob) { return aJob.second.pair == id; });
+        if (CanRelease(run, m_session.Local(), pending))
             Release(run);
+    }
 }
 
 void KillMoves::Capture(GameLoop, uint64_t aNow, std::span<const ActorSource> aSources, const CopyView& aActors)

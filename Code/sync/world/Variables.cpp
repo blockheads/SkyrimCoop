@@ -1,5 +1,6 @@
 #include <core/Lookup.h>
 #include <world/WorldObjects.h>
+#include <world/rules/Variables.h>
 
 namespace Coop
 {
@@ -9,16 +10,16 @@ void WorldObjects::Variables()
     // change from the host may already have arrived ahead of the first presentation.
     if (m_initial)
         for (const auto& value : m_port->Variables())
-            if (value.Shared() && !m_personal.contains(value.form))
+            if (SeedGlobal(value, m_personal.contains(value.form)))
                 m_globals.try_emplace(value.form, value.value);
 
     for (const auto form : m_written)
     {
-        if (!form || m_personal.contains(form))
+        if (!ReadSharedGlobal(form, m_personal.contains(form), false))
             continue;
         const auto local = m_port->Variable(form);
         const auto* wanted = Find(m_globals, form);
-        if (local && local->Shared() && wanted && local->Changed(*wanted))
+        if (ReconcileGlobal(local, wanted, false))
             m_port->SetVariable(form, *wanted);
     }
     m_written.clear();

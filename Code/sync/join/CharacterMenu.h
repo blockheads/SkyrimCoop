@@ -22,7 +22,7 @@ class CharacterMenu
     [[nodiscard]] JoinFacts Facts(RoomState aRoom) const;
     [[nodiscard]] bool Creating() const
     {
-        return m_phase == MenuPhase::Creating || m_phase == MenuPhase::Cancelling;
+        return InCreation(m_phase);
     }
     [[nodiscard]] JoinReason Reason() const
     {

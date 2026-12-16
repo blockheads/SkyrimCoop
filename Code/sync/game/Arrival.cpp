@@ -6,6 +6,7 @@
 #include <core/Lookup.h>
 #include <game/Game.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Seats.h>
 #include <join/rules/Talents.h>
 #include <map>
 #include <utility>
@@ -20,23 +21,11 @@ bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
 
 bool Game::Seats::OpenHost(const Character& aCharacter, const WorldSave* apRecords) const
 {
-    if (!m_live.host || m_live.session.World() == WorldId{} || aCharacter.body != m_live.copies.View(loop).local ||
-        !aCharacter.account || !aCharacter.sheet || !CanApplyTalents(*aCharacter.sheet))
+    if (!m_live.host)
         return false;
-
-    std::map<CharacterId, Character> offline;
-    if (apRecords)
-    {
-        if (!ValidSave(*apRecords) || (apRecords->player != CharacterId{} && apRecords->player != aCharacter.id))
-            return false;
-        for (const auto& saved : apRecords->characters)
-        {
-            if (saved.id != aCharacter.id)
-                offline.emplace(saved.id, saved);
-            else if (saved.account != aCharacter.account)
-                return false;
-        }
-    }
+    auto offline = OpenHostRoster(m_live.session.World(), m_live.copies.View(loop).local, aCharacter, apRecords);
+    if (!offline || !aCharacter.sheet)
+        return false;
 
     // Skyrim already applied the host's inventory, equipment and all rewards in this save.
     const auto player = m_live.session.Local();
@@ -51,7 +40,7 @@ bool Game::Seats::OpenHost(const Character& aCharacter, const WorldSave* apRecor
         localHost.followers.Restore(*apRecords);
         roster.story = apRecords->story;
         roster.rewards = apRecords->rewards;
-        roster.offline = std::move(offline);
+        roster.offline = std::move(*offline);
     }
     roster.playing.at(player) = {aCharacter.id, roster.rewards.size(), aCharacter.account, aCharacter.sheet};
     localHost.tools.Sheet(loop, player, *aCharacter.sheet, aCharacter.alive);
@@ -67,7 +56,8 @@ void Game::ReportPractice(CharacterId aId, ActorLife aBody, SkillUpdates aSkills
 const PartyRecords::Progress* Game::Host::ProgressFor(PlayerId aSender, CharacterId aId, ActorLife aBody) const
 {
     const auto* progress = Find(visits.records.Read().playing, aSender);
-    if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody)
+    const auto* player = inventory.FindPlayer(aSender);
+    if (!progress || !player || !AcceptProgress(progress->account, progress->character, player->body, aId, aBody))
         return nullptr;
     return progress;
 }
@@ -97,12 +87,9 @@ void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aShe
     request.id = aId;
     request.body = aBody;
     request.sheet = std::move(aSheet);
-    if (m_live->session.AcceptingInput() && m_live->rewards.Checkpoint(loop, request))
-    {
-        // The final checkpoint can precede the next update that would submit the older rows.
-        m_live->scripts.Input()->pendingFields.reset();
+    if (m_live->session.AcceptingInput() &&
+        m_live->rewards.Checkpoint(loop, request, m_live->scripts.Input()->pendingFields))
         m_live->session.Send(request);
-    }
 }
 
 void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
@@ -156,10 +143,13 @@ std::optional<Character> Game::Preview(const Character& aCharacter) const
 bool Game::Enter(PlayerId aPlayer, const Character& aCharacter)
 {
     auto selected = Preview(aCharacter);
-    if (!m_live->host || !selected || !m_ports.saves || !m_live->host->actors.CanJoin(selected->body) ||
-        m_live->host->crime.Returning(aCharacter.id))
+    if (!m_live->host || !selected)
         return false;
-    if (m_live->host->Wiped())
+    const auto path = SelectAdmission(m_ports.saves != nullptr, m_live->host->actors.CanJoin(selected->body),
+                                      m_live->host->crime.Returning(aCharacter.id), m_live->host->Wiped());
+    if (path == AdmissionPath::Refuse)
+        return false;
+    if (path == AdmissionPath::Wait)
         return m_live->host->Wait(aPlayer, aCharacter);
     if (!m_live->host->visits.Enter(aPlayer, std::move(*selected), m_now))
         return false;
@@ -174,8 +164,8 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     if (!visitor)
         return;
     const auto& selected = visitor->selected;
-    if (!actors.CanJoin(selected.body))
-        return visits.Leave(aPlayer, EntryPhase::Failed);
+    if (const auto failure = SeatFailure(actors.CanJoin(selected.body)))
+        return visits.Leave(aPlayer, failure);
 
     session.Activate(aPlayer);
     actors.Join(aPlayer, selected.body, selected.alive, true);
@@ -192,7 +182,8 @@ void Game::Install(const WorldSave& aRecords)
     const auto& selected = aRecords.characters.front();
     ReplaceGuest(World(), selected.body);
     m_live->rewards.Installed(loop, selected.id, m_live->scripts.Input()->checkpoint);
-    if (!selected.alive)
+    const auto seat = RestoreSeat(selected);
+    if (seat.fallen)
         m_live->deaths.RestoreDeath(loop, selected.body);
     m_load.Install(selected, m_now);
     for (const auto& actor : aRecords.actors)
@@ -200,7 +191,14 @@ void Game::Install(const WorldSave& aRecords)
     for (const auto& item : aRecords.inventory.objects)
         Notice(MessageFrom<NotifyLooseItem>(item));
     for (const auto& sample : aRecords.bodies)
-        if (sample.phase == BodyPhase::Loose)
-            Notice(MessageFrom<NotifyBodyTrack>({sample, m_hostId, true}));
+        if (const auto writer = RestoredBodyWriter(sample.phase, m_hostId))
+            Notice(MessageFrom<NotifyBodyTrack>({sample, *writer, true}));
+}
+
+bool Game::CanReceivePlayer(CharacterId aCharacter) const
+{
+    const auto& host = m_live->host;
+    return host && CanReceiveSeat(Paused(), host->crime.Returning(aCharacter), host->visits.capture.has_value(),
+                                  host->Wiped());
 }
 } // namespace Coop

@@ -133,10 +133,10 @@ bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest&& aQuest)
     return false;
 }
 
-FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdates)
+FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdates, bool aPresent, bool aSettled)
 {
     using enum FieldResult;
-    if (aUpdates.empty() || aUpdates.size() > kMaxPersonalQuests)
+    if (!aPresent || aUpdates.empty() || aUpdates.size() > kMaxPersonalQuests)
         return Invalid;
     for (auto it = aUpdates.begin(); it != aUpdates.end(); ++it)
     {
@@ -149,7 +149,7 @@ FieldResult ApplyScriptFields(QuestStates* apStates, const ScriptUpdates& aUpdat
                 return Invalid;
     }
 
-    if (!apStates)
+    if (!apStates || !aSettled)
         return NeedSheet;
     std::vector<std::pair<uint32_t*, uint32_t>> writes;
     for (const auto& update : aUpdates)
@@ -219,6 +219,14 @@ bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery)
             aArchetype == nightEye || aArchetype == peak);
 }
 
+bool CarrySpell(std::span<const SpellEffect> aEffects)
+{
+    // A recast starts the entire spell, including effects without a remaining timer.
+    return !aEffects.empty() && std::ranges::all_of(aEffects, [](const SpellEffect& aEffect) {
+        return CanCarry(aEffect.archetype, aEffect.castType, aEffect.delivery);
+    });
+}
+
 bool FinishCast(uint32_t aCast, uint32_t aCurrent)
 {
     return PluginForm(aCast) && aCurrent == aCast;
@@ -285,6 +293,7 @@ std::optional<Restore> Plan(const PersonalState& aState, const Bag& aBag, const 
     if (!Valid(aState))
         return {};
     Restore plan;
+    plan.effects = {EffectStep::Validate, EffectStep::Dispel, EffectStep::Recast, EffectStep::Timers};
     const std::array wanted{aState.leftSpell, aState.rightSpell, aState.voice};
     for (uint32_t slot = 0; slot < wanted.size(); ++slot)
         if (aHeld[slot] && aHeld[slot] != wanted[slot])

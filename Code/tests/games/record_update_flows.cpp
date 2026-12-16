@@ -915,6 +915,38 @@ TEST_CASE_METHOD(TransportGames, "An unchanged guest verifies the actual file be
     CHECK(disk.files.Load(visitor.account) == installed);
 }
 
+TEST_CASE_METHOD(TransportGames, "A newer guest checkpoint has its own retry after the previous write failed",
+                 "[records][progress][transport][req:features/session:R2][req:features/session:R4]")
+{
+    const CharacterDirectory disk;
+    auto& native = visitor.native;
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    native.disk = &disk.files;
+    REQUIRE(std::ofstream(disk.directory).good()); // Block writes to this game's temporary character directory.
+    const auto writes = native.writes;
+    auto& sheet = *visitor.files.sheet;
+    ++sheet.perkPoints;
+    ++native.revision;
+    Step();
+    REQUIRE(native.writes == writes + 1);
+
+    // A new observation takes precedence over retrying the earlier file.
+    ++sheet.perkPoints;
+    ++native.revision;
+    Step();
+    REQUIRE(native.writes == writes + 2);
+    const auto reads = native.progressReads;
+    REQUIRE(std::filesystem::remove(disk.directory));
+    Step();
+    CHECK(native.progressReads == reads);
+    CHECK(native.writes == writes + 3);
+    const auto records = disk.files.Load(visitor.account);
+    REQUIRE(records.size() == 1);
+    REQUIRE(records.front().sheet);
+    CHECK(records.front().sheet->perkPoints == sheet.perkPoints);
+}
+
 TEST_CASE_METHOD(TransportGames, "An unreadable player or failed guest write warns without trapping a guest",
                  "[records][progress][transport][session-exit][req:features/session:R2][req:features/session:R4]")
 {

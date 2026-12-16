@@ -49,9 +49,11 @@ DifficultyChange FollowDifficulty(std::optional<uint32_t> aNative, std::optional
 }
 
 DifficultyUpdate SyncDifficulty(const DifficultyUpdate& aLast, WorldId aWorld, bool aHost,
-                                std::optional<uint32_t> aShared, std::optional<uint32_t> aNative) noexcept
+                                std::optional<uint32_t> aShared, std::optional<uint32_t> aNative,
+                                bool aChanged) noexcept
 {
     DifficultyUpdate next{aWorld, aLast.value, {}, {}};
+    next.refuse = !aHost && aChanged && aLast.world == aWorld && aLast.value.has_value();
     if (aShared && DifficultyName(*aShared).empty())
         aShared.reset();
     if (aWorld != aLast.world && (aShared || aLast.value))

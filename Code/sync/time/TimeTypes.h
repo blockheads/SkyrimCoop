@@ -26,6 +26,7 @@ struct SkyView
     uint32_t shown{};
     uint32_t overrideWeather{};
     uint32_t set{};
+    [[nodiscard]] static std::optional<uint32_t> SeedRegion(bool aHasWeather, uint32_t aShown);
 };
 
 struct LocalTime
@@ -97,4 +98,42 @@ struct MenuWatch
     MenuTarget opened;
     float closest{};
 };
+
+enum class WaitMode : uint8_t { Idle, Requested, Opening, Driving, Manual, Following, Closing };
+struct RestMenu
+{
+    bool request{}, resting{}, suppressUpdate{}, shared{}, pauseSlider{}, count{}, manual{};
+    [[nodiscard]] static RestMenu Read(WaitMode aMode);
+};
+struct RestStart
+{
+    WaitMode mode{};
+    bool manual{};
+    [[nodiscard]] static RestStart Decide(bool aDrive, bool aMovieActive);
+};
+struct RestProgress
+{
+    float delta{};
+    uint32_t hours{};
+    bool stop{};
+    [[nodiscard]] static std::optional<RestProgress> Decide(uint32_t aSeconds, uint32_t aRemaining, float aScale);
+};
+struct RestEnd
+{
+    bool interrupt{}, hide{};
+    [[nodiscard]] static RestEnd Decide(WaitMode aMode, uint32_t aSeconds, bool aMenu, bool aWithoutMenu);
+};
+struct MenuReference
+{
+    bool target{}, player{}, disabled{}, deleted{};
+    bool targetCell{}, playerCell{}, sameCell{}, targetInterior{}, playerInterior{}, sameWorld{};
+    [[nodiscard]] MenuTarget Observe(uint32_t aHandle, bool aDead = false, float aDistance = 0) const;
+};
+struct CalendarSkip
+{
+    bool suppress{};
+    std::optional<float> travelHours;
+    [[nodiscard]] static CalendarSkip Decide(bool aGuest, bool aTravel, float aSeconds, std::optional<float> aScale);
+};
+
 } // namespace Coop

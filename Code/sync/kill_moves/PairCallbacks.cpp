@@ -8,18 +8,10 @@ namespace Coop
 bool PairCallbacks::Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct)
 {
     const auto view = Read();
-    if (!view || !DeferPair(aPick.attack, aSource))
-        return false;
-    // Returning false passes through to native 32803. During travel or exit refuse
-    // the paired action even when the serial game has not seen the input close yet.
-    if (!aCanAct)
-        return true;
-    if (!view->accepting)
-        return false;
-    if (CanRequest(*view, aPick))
+    const auto step = JudgePick(view.get(), aPick, aSource, aCanAct);
+    if (step == PairPickStep::Request)
         Post(aPick);
-    // Refusing 32803 lets player controls start the ordinary swing immediately.
-    return true;
+    return step != PairPickStep::Native;
 }
 
 void PairCallbacks::Hit(ActorLife aAttacker, uint64_t aSwing)
@@ -88,5 +80,40 @@ void PairCallbacks::Ended(PairEnded aEnd)
 {
     if (const auto view = Read(); view && aEnd.instance.actors.victim.world == view->world)
         Post(aEnd);
+}
+
+bool PairCallbacks::AdmitsSwing(const SwingMark& aMark, const Attack& aAttack, bool aTargetPresent)
+{
+    return Coop::AdmitsSwing(aMark, aAttack, aTargetPresent);
+}
+
+bool PairCallbacks::SwingStillOpen(const SwingMark& aMark, uint64_t aSwing)
+{
+    return Coop::SwingStillOpen(aMark, aSwing);
+}
+
+bool PairCallbacks::CanEnterPair(const PairBody& aBody)
+{
+    return Coop::CanEnterPair(aBody);
+}
+
+bool PairCallbacks::LeavesFirstPerson(const PairCamera& aCamera)
+{
+    return Coop::LeavesFirstPerson(aCamera);
+}
+
+bool PairCallbacks::Undoes(RestoreStep aStep, const RestoreFacts& aFacts)
+{
+    return Coop::Undoes(aStep, aFacts);
+}
+
+HoldRelease PairCallbacks::Release(const DeathHold& aHold)
+{
+    return DecideHoldRelease(aHold);
+}
+
+KillQueueStep PairCallbacks::Queue(const KillQuery& aKill)
+{
+    return DecideQueuedKill(aKill);
 }
 } // namespace Coop

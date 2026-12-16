@@ -21,7 +21,8 @@ bool CounterIds::Learn(uint32_t aForm)
     return true;
 }
 
-void CounterIds::Seed(std::span<const uint32_t> aDefaults, const std::map<uint32_t, float>& aSaved)
+void CounterIds::Seed(std::span<const uint32_t> aDefaults, const std::map<uint32_t, float>& aSaved,
+                      std::span<const uint32_t> aShared)
 {
     // Solo callbacks may precede identification of the loaded character. Preserve the record first.
     std::set<uint32_t> early;
@@ -32,6 +33,9 @@ void CounterIds::Seed(std::span<const uint32_t> aDefaults, const std::map<uint32
         static_cast<void>(Learn(form));
     for (const auto form : early)
         static_cast<void>(Learn(form));
+    // Old character records included both shared perk pools.
+    for (const auto form : aShared)
+        forms.erase(form);
 }
 
 bool GlobalReading::Mutable() const
@@ -91,5 +95,83 @@ std::optional<uint16_t> GlobalTarget(std::span<const uint8_t> aCode, uint32_t aO
         return {};
     const auto index = static_cast<uint16_t>(aCode[aOffset + 1] | (aCode[aOffset + 2] << 8));
     return index && index <= INT16_MAX ? std::optional{index} : std::nullopt;
+}
+
+bool PersonalGlobal(uint32_t aForm, bool aTable, std::span<const uint32_t> aDefaults, bool aKnown)
+{
+    return !aTable || aKnown || std::ranges::find(aDefaults, aForm) != aDefaults.end();
+}
+
+bool RestorableCounters(std::span<const uint32_t> aDefaults, const std::map<uint32_t, float>& aSaved)
+{
+    return aSaved.size() <= kMaxPersonalCounters &&
+           std::ranges::all_of(aDefaults, [&](uint32_t aId) { return aSaved.contains(aId); });
+}
+
+CounterRestore RestoreCounter(const GlobalReading& aRead, float aValue)
+{
+    if (!aRead.Mutable() || !std::isfinite(aValue))
+        return CounterRestore::Reject;
+    return aRead.beastPoints ? CounterRestore::PreservePool : CounterRestore::Write;
+}
+
+GlobalEffect ObserveGlobal(uint32_t aForm, bool aPlaying, bool aScriptPersonal, bool aSoloWriter,
+                           bool aPointPool, float aBefore, float aValue)
+{
+    const bool personal = aPlaying ? aScriptPersonal : aSoloWriter;
+    if (!aPlaying && !personal)
+        return {};
+    if (aPointPool)
+    {
+        if (aPlaying && aValue != aBefore)
+            return {.write = GlobalWrite{aForm, false, personal ? aValue - aBefore : 0.f}};
+        return {};
+    }
+    return {.observe = true,
+            .personal = personal,
+            .write = aPlaying ? std::optional{GlobalWrite{aForm, personal}} : std::nullopt};
+}
+
+GlobalAction RouteGlobal(const GlobalWrite& aWrite, bool aHost, bool aKnown)
+{
+    if (aWrite.personal)
+        return GlobalAction::Personal;
+    if (!aHost && aWrite.beastDelta != 0)
+        return GlobalAction::Points;
+    return aHost || aKnown ? GlobalAction::Refresh : GlobalAction::Ignore;
+}
+
+bool AcceptBeastPoints(PlayerId aSender, const ActorFacts& aActor, const BeastPointChange& aChange)
+{
+    return aActor.player && aActor.alive && aActor.owner == aSender && aActor.body == aChange.player &&
+           aChange.form && aChange.form < 0xff000000;
+}
+
+PointEdit ApplyBeastPoints(const std::optional<GlobalReading>& aPool, float aDelta)
+{
+    if (!aPool || !aPool->beastPoints || !aPool->Shared())
+        return {};
+    // A refused last-point spend must also repair the guest's prediction.
+    return {true, BeastTotal(*aPool, aDelta)};
+}
+
+bool ReadSharedGlobal(uint32_t aForm, bool aPersonal, bool aHost)
+{
+    return !aPersonal && (aHost || aForm != 0);
+}
+
+bool SeedGlobal(const GlobalReading& aValue, bool aPersonal)
+{
+    return aValue.Shared() && !aPersonal;
+}
+
+bool ReconcileGlobal(const std::optional<GlobalReading>& aValue, const float* apRecorded, bool aHost)
+{
+    return aValue && aValue->Shared() && (apRecorded ? aValue->Changed(*apRecorded) : aHost);
+}
+
+bool SendWorldChange(PlayerId aHere, PlayerId aPlayer, bool aJoining)
+{
+    return aPlayer != aHere && !aJoining;
 }
 } // namespace Coop

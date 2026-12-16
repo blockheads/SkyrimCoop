@@ -1,3 +1,4 @@
+#include <party/rules/Stacks.h>
 #include <catch2/catch.hpp>
 #include <inventory/rules/Drops.h>
 #include <limits>
@@ -51,12 +52,12 @@ TEST_CASE("Only a single unprotected binding can follow its real drop in the sam
     StackKey journal{ItemId{0x39654}};
     journal.alias = SubjectId{0x123400000005};
     CHECK(MatchesDrop({journal, -1}, {journal, 1}));
-    CHECK_FALSE((Quantity{journal, 2}.ValidDrop()));
+    CHECK_FALSE(ValidDrop({journal, 2}));
     auto different = journal;
     different.alias = SubjectId{0x123400000006};
     CHECK_FALSE(MatchesDrop({journal, -1}, {different, 1}));
     journal.quest = true;
-    CHECK_FALSE((Quantity{journal, 1}.ValidDrop()));
+    CHECK_FALSE(ValidDrop({journal, 1}));
     CHECK((DropSite{123}.MatchesSpace(123, 0)));
     CHECK_FALSE((DropSite{123}.MatchesSpace(124, 0)));
     CHECK_FALSE((DropSite{123}.MatchesSpace(123, 9)));

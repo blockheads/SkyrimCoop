@@ -1,6 +1,7 @@
 #include <game/Connections.h>
 #include <join/SteamRoom.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Connections.h>
 #include <network/LoopbackPort.h>
 
 namespace Coop
@@ -111,30 +112,27 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
 
 void NetworkGame::GuestConnection::Advance(uint64_t aNow)
 {
-    // Skyrim owns the prepared load. Installation has its own deadline from the actual load result.
-    if (!host || offer || net.InParty() || (net.m_game && net.m_game->Life().Waiting()) ||
-        (net.m_game && InstallingEntry(net.m_game->Entry().phase, net.m_game->Loading())))
+    const auto& game = net.m_game;
+    GuestStatus guest{host != 0, offer.has_value(), net.InParty(), game && game->Life().Waiting(),
+                      selected.has_value()};
+    if (game)
     {
-        since.reset();
-        return;
+        guest.world = game->World();
+        guest.phase = game->Entry().phase;
+        guest.load = game->Loading();
     }
-    if (net.m_game && receiving != net.m_game->World())
-    {
-        // Only an accepted transition starts another transfer budget, never a repeated status.
-        receiving = net.m_game->World();
-        since = aNow;
-    }
+    const auto timer = AdvanceGuest(guest, receiving, since, aNow);
+    receiving = timer.receiving;
+    since = timer.since;
     if (!since)
-        since = aNow;
-    if (net.m_game)
+        return;
+    if (game)
     {
         auto failure = EntryFailure(net.m_game->Entry().phase, net.m_game->LoadProblem());
         if (failure.reason != JoinReason::None)
             return net.Fail(std::move(failure));
     }
-    // The initial greeting has a short deadline. Choice processing and installation each have a save budget.
-    const bool expired = selected ? Expired(*since, aNow) : aNow >= *since && aNow - *since >= Admission::kHandshakeMs;
-    if (expired)
+    if (timer.expired)
         net.Fail(DescribeFailure(JoinReason::TimedOut));
 }
 

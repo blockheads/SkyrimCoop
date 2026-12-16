@@ -49,8 +49,16 @@ enum class SaveAction : uint8_t
     Cancel
 };
 
+enum class ScratchUse : uint8_t
+{
+    None,
+    Load,
+    Capture
+};
+
 [[nodiscard]] SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
-                                           std::optional<uint64_t> aDeferredWorld = {}) noexcept;
+                                           std::optional<uint64_t> aDeferredWorld = {},
+                                           ScratchUse aScratch = ScratchUse::None) noexcept;
 
 enum class SaveFailure : uint8_t
 {
@@ -68,8 +76,31 @@ enum class SaveFailure : uint8_t
     Count
 };
 
+enum class RecordSource : uint8_t
+{
+    Solo,
+    Party,
+    Capture
+};
+struct SavePlan
+{
+    SaveRequest request{};
+    SaveAction action{};
+    SaveFailure failure{};
+    bool checkHost{};
+    RecordSource source{};
+};
+[[nodiscard]] SavePlan PlanSave(SaveRequest aRequest, const SaveAccess& aAccess, std::optional<uint64_t> aDeferredWorld,
+                                ScratchUse aScratch, bool aCleaning, bool aWriting, bool aNamed) noexcept;
+[[nodiscard]] bool ResetSaveNotice(const SaveAccess& aPrevious, const SaveAccess& aNext) noexcept;
+[[nodiscard]] bool WithdrawOnLoad(SaveMode aMode) noexcept;
+[[nodiscard]] bool CanPublishSave(const SaveAccess* apBoundary, const std::string* apRecords) noexcept;
+[[nodiscard]] uint64_t DistributionHost(const SaveAccess& aAccess, LoadResult aLoad, bool aChanging, bool aTransfer,
+                                        WorldId aGame) noexcept;
+[[nodiscard]] uint32_t PinnedVersion(uint32_t aVersion, bool aCurrent) noexcept;
 [[nodiscard]] SaveFailure DeniedSave(SaveRequest aRequest, SaveMode aMode) noexcept;
-[[nodiscard]] SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten) noexcept;
+[[nodiscard]] SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten,
+                                           bool aInterrupted = false) noexcept;
 [[nodiscard]] bool MayCloseGift(std::optional<SaveRequest> aRequest) noexcept;
 [[nodiscard]] bool IsAutosave(SaveRequest aRequest) noexcept;
 
@@ -81,7 +112,7 @@ struct SaveRefusal
 
 // Only for a posted refusal that still belongs to this world. The serial consumer remembers the first autosave.
 [[nodiscard]] SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave,
-                                          std::string_view aChooser = {});
+                                         std::string_view aChooser = {});
 
 enum class GuestDeparture : uint8_t
 {
@@ -121,4 +152,13 @@ struct GuestExit
 
 // For a guest that entered play or has a pending departure. Keep the first cause until Finished.
 [[nodiscard]] GuestExit DecideGuestExit(GuestDeparture aCause, ExitFacts aFacts) noexcept;
+struct SaveBlock
+{
+    SaveFailure reason{};
+    PlayerId chooser{};
+    bool closeGift{};
+};
+[[nodiscard]] bool CanInspectSave(const SaveAccess* apPinned, bool aCurrent, bool aActing) noexcept;
+[[nodiscard]] SaveBlock DecideHostSave(std::optional<PlayerId> aChooser, std::optional<bool> aScriptsPending,
+                                       std::optional<SaveRequest> aRequest) noexcept;
 } // namespace Coop

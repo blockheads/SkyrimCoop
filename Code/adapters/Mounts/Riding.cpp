@@ -198,28 +198,30 @@ HorseSurvey Riding::Horses() const
         const auto& row = frame->actors.at(source.body.actor);
         const Reference ref(row.handle, row.identity, row.key.form);
         const auto* horse = ref.Get();
-        // Death retires the ride. A loaded carcass must not report a new free horse every frame.
-        if (!horse || !horse->IsMount() || horse->IsDead())
+        if (!horse || !horse->IsMount())
             continue;
-        std::optional<ActorLife> npc;
+        HorseReading seen{.dead = horse->IsDead()};
         if (const auto slot = HeldBy(horse))
         {
-            const auto* driver = frame->ByHandle(slot->actorHandle);
-            if (!driver || slot->targetHandle != row.handle || m_state->Find(slot.get()))
-                continue;
-            const Reference rider(driver->handle, driver->identity, driver->key.form);
-            if (!rider.Get() || HeldBy(rider.Get()) != slot)
-                continue;
-            if (driver->key.body == frame->player)
+            seen.occupied = true;
+            seen.tracked = m_state->Find(slot.get()) != nullptr;
+            if (const auto* driver = frame->ByHandle(slot->actorHandle); driver && slot->targetHandle == row.handle)
             {
-                if (const auto where = m_copies.ReadLocation(source))
-                    reports.solo = HorseReport{row.key.body, {}, *where, frame->tick};
-                continue;
+                const Reference rider(driver->handle, driver->identity, driver->key.form);
+                if (rider.Get() && HeldBy(rider.Get()) == slot)
+                    seen.rider = driver->key.body;
             }
-            npc = driver->key.body;
         }
-        if (const auto where = m_copies.ReadLocation(source))
-            reports.horses.push_back({row.key.body, npc, *where, frame->tick});
+        const auto sighting = RideCallbacks::Sight(seen, frame->player);
+        if (sighting == HorseSighting::Skip)
+            continue;
+        const auto where = m_copies.ReadLocation(source);
+        if (!where)
+            continue;
+        if (sighting == HorseSighting::Solo)
+            reports.solo = HorseReport{row.key.body, {}, *where, frame->tick};
+        else
+            reports.horses.push_back({row.key.body, seen.rider, *where, frame->tick});
     }
     return reports;
 }

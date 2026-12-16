@@ -8,9 +8,10 @@ namespace Coop
 {
 void HostDialogue::Present(GameLoop, PlayerId aPlayer, bool aAlive)
 {
-    if (m_current.turn.conversation == ActionId{})
+    const auto arrival = ArrivingTalker(m_current, aPlayer, aAlive);
+    if (arrival == DialogueArrival::Ignore)
         return;
-    if (aAlive && m_current.forced && !m_current.goodbye && !Participating(m_current, aPlayer))
+    if (arrival == DialogueArrival::Join)
     {
         m_current.participants.push_back(aPlayer);
         return Publish();
@@ -50,25 +51,13 @@ void HostDialogue::Begin(DialoguePort& aPort, std::span<Talker> aParty, const Di
 {
     if (m_current.turn.conversation != ActionId{})
         Finish(aPort);
-    const auto& [sender, vote] = aRequest;
-    m_current.turn = {m_out.NewAction(), 1};
-    m_current.speaker = vote.speaker;
-    m_current.forced = vote.action == DialogueAction::Force;
+    m_current = OpenConversation(m_out.NewAction(), aRequest, aParty);
     if (m_current.forced)
     {
         for (auto& member : aParty)
-        {
-            member.distance = aPort.Distance(vote.speaker, member.body);
-            m_current.participants.push_back(member.player);
-        }
+            member.distance = aPort.Distance(m_current.speaker, member.body);
         m_current.target = AnswerTo(aParty, m_current, m_host);
     }
-    else
-    {
-        m_current.target = sender;
-        m_current.participants.push_back(sender);
-    }
-    m_current.greeting = m_current.forced ? vote.greeting : 0;
     const auto cause = CauseOf(m_current, aParty, {.info = m_current.greeting});
     if (aPort.Start(cause, m_current.forced))
     {
@@ -78,20 +67,17 @@ void HostDialogue::Begin(DialoguePort& aPort, std::span<Talker> aParty, const Di
     else
         Finish(aPort);
     if (m_current.turn.conversation == ActionId{})
-        Refuse(sender, "They have nothing to say.");
+        Refuse(aRequest.sender, "They have nothing to say.");
 }
 
 void HostDialogue::Refresh(DialoguePort& aPort, std::span<Talker> aParty)
 {
     const auto reading = aPort.Read(m_current.speaker);
-    if (!reading.active)
+    auto update = RefreshTalkers(m_current, aParty, reading, m_skipped);
+    if (!update)
         return Finish(aPort);
-    std::erase_if(m_current.participants, [&](PlayerId aPlayer) {
-        return std::ranges::find(aParty, aPlayer, &Talker::player) == aParty.end();
-    });
-    if (m_current.participants.empty())
-        return Finish(aPort);
-    if (!Participating(m_current, m_current.target))
+    m_current.participants = std::move(update->players);
+    if (update->retarget)
     {
         for (auto& member : aParty)
             member.distance = aPort.Distance(m_current.speaker, member.body);
@@ -102,7 +88,7 @@ void HostDialogue::Refresh(DialoguePort& aPort, std::span<Talker> aParty)
         m_current.greeting = reading.greeting;
     m_current.goodbye = reading.goodbye;
     m_current.turn.response = reading.response;
-    m_canSkip = reading.canSkip && m_skipped != reading.response;
+    m_canSkip = update->canSkip;
     auto rows = OfferLines(reading) ? MergeLines(aParty, reading.lines) : std::vector<JudgedRow>{};
     if (m_build == reading.build && m_rows == rows && m_current.choices == reading.choices)
         return;
@@ -120,9 +106,10 @@ void HostDialogue::Refresh(DialoguePort& aPort, std::span<Talker> aParty)
 
 void HostDialogue::Observe(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, const ActorFacts& aSpeaker)
 {
-    if (m_current.turn.conversation == ActionId{})
+    const auto step = CheckSpeaker(m_current, aSpeaker);
+    if (step == SpeakerStep::Ignore)
         return;
-    if (aSpeaker.body != m_current.speaker || !aSpeaker.alive)
+    if (step == SpeakerStep::Finish)
         Finish(aPort);
     else
         Refresh(aPort, aParty);
@@ -156,9 +143,9 @@ VoteResult HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aP
                              const ActorFacts& aSpeaker)
 {
     const auto& [sender, vote] = aRequest;
-    const bool valid = aSpeaker.alive && !aSpeaker.player && aSpeaker.body == vote.speaker && aSpeaker.owner == m_host;
+    const bool valid = SpeakerForVote(vote, aSpeaker, m_host);
     // A native rebuild can precede the click by less than one network frame.
-    if (vote.action == DialogueAction::Pick && m_current.turn.conversation != ActionId{})
+    if (RefreshBeforeVote(m_current, vote))
         Refresh(aPort, aParty);
     const auto decision = DecideVote(m_current, m_rows, aRequest, aParty, m_host, valid, m_canSkip);
     switch (decision.result)
@@ -209,10 +196,7 @@ VoteResult HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aP
 
 void HostDialogue::Speech(GameLoop, NpcSpeech aSpeech, const ActorFacts& aSpeaker)
 {
-    if (aSpeaker.body != aSpeech.speaker || aSpeaker.player || aSpeaker.owner != m_host || !ValidSpeech(aSpeech))
-        return;
-    if (aSpeech.part == SpeechPart::Subtitle && aSpeech.speaker == m_current.speaker)
-        aSpeech.force = true;
-    m_out.Broadcast(MessageFrom<NotifyNpcSpeech>(aSpeech), m_host);
+    if (const auto speech = RelaySpeech(std::move(aSpeech), aSpeaker, m_host, m_current.speaker))
+        m_out.Broadcast(MessageFrom<NotifyNpcSpeech>(*speech), m_host);
 }
 } // namespace Coop

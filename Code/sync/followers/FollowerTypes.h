@@ -25,6 +25,14 @@ enum class FollowerWrite : uint8_t
     StartProcedure
 };
 
+// Borrowed from the synchronous write. Only the selected cause is posted with the event.
+struct FollowerOrderSource
+{
+    const LineCause* line{};
+    const LineCause* script{};
+    WorldId world{};
+};
+
 struct FollowerEvent
 {
     uint32_t form{}, handle{};
@@ -48,6 +56,13 @@ struct Leader
     bool operator==(const Leader&) const = default;
 };
 
+enum class CompanionMove : uint8_t
+{
+    Rider,
+    Follower,
+    Horse
+};
+
 struct Companion
 {
     CompanionRef ref;
@@ -57,6 +72,7 @@ struct Companion
     uint32_t package{}, target{};
     bool follow{}, combat{}, favor{}, active{}, talks{};
     Destination place;
+    [[nodiscard]] static CompanionMove ArrivalMove(bool aInteracting, bool aMount);
 };
 
 struct CompanionScene
@@ -84,6 +100,9 @@ struct FollowTarget
     bool sneaking{};
     uint32_t storyPackage{}; // only this observed Follow procedure, never a teammate order
     bool operator==(const FollowTarget&) const = default;
+    [[nodiscard]] std::optional<uint32_t> Original() const;
+    [[nodiscard]] std::optional<uint32_t> Substitute(const FollowerEvent& aStart, bool aTeammate) const;
+    [[nodiscard]] bool Sneaking(uint32_t aHandle, bool aPlayer) const;
 };
 using FollowTargets = std::map<uint32_t, FollowTarget>;
 

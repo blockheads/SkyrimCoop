@@ -6,6 +6,13 @@
 
 namespace Coop
 {
+enum class CasterRecovery : uint8_t
+{
+    Stop,
+    Stand,
+    Renew,
+    RestoreGraph
+};
 struct Survivor
 {
     PlayerId player{};

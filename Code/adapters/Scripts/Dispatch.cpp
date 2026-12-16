@@ -27,6 +27,7 @@
 #include <bit>
 #include <core/ProfileTypes.h>
 #include <new>
+#include <scenes/MoveTypes.h>
 #include <spdlog/spdlog.h>
 #include <utility>
 #include <vector>
@@ -143,13 +144,12 @@ std::shared_ptr<ScriptCallbacks> Dispatch::Active() const
 
 std::optional<ScriptCause> Dispatch::Parent(const ScriptCallbacks& aCalls) const
 {
-    if (s_active && s_active->calls == &aCalls)
-        return s_active->cause;
-    if (const auto* story = ActiveStory(); story && story->world == aCalls.View()->world)
-        return *story;
-    if (const auto* line = ActiveLine(); line && !line->line.judging)
-        return ScriptCause{aCalls.View()->world, line->line, line->stage};
-    return {};
+    const auto world = aCalls.View()->world;
+    std::optional<ScriptCause> line;
+    if (const auto* active = ActiveLine())
+        line = ScriptCause{world, active->line, active->stage};
+    return ScriptReplay::Parent(world, s_active ? &s_active->cause : nullptr, s_active && s_active->calls == &aCalls,
+                                ActiveStory(), line);
 }
 
 uint32_t Dispatch::Handle(const ActorKey& aCopy)
@@ -189,7 +189,8 @@ bool Dispatch::RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> 
     if (!calls || !vm || method == kStatNatives.end())
         return false;
     const auto view = calls->View();
-    if (view->local == view->host || view->party.empty() || view->party.front().body != aCall.body)
+    const auto cause = ScriptReplay::Stat(*view, aCall);
+    if (!cause)
         return false;
 
     // A local plugin can replace a native. Require the same engine binding and signature here as on the host.
@@ -202,12 +203,7 @@ bool Dispatch::RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> 
     if (!native || native->kind.stat != aCall.kind)
         return false;
 
-    ScriptCause cause{view->world};
-    cause.line.player = view->local;
-    cause.line.character = aCall.body;
-    cause.personal = true;
-    cause.guestStat = aCall.kind;
-    const Invocation local{calls.get(), cause};
+    const Invocation local{calls.get(), *cause};
     const ScopedSet<const Invocation*> scope(s_active, &local);
     return QueueStat(*vm, BSFixedString(method->name), aCall, std::move(aResult));
 }
@@ -234,14 +230,22 @@ void Dispatch::ReturnNumber(WaitingStack aStack, std::optional<int32_t> aValue)
 void Dispatch::Stage(const ScriptCause& aCause, const StageRequest& aStage)
 {
     const auto calls = Active();
-    if (!calls || calls->View()->local != calls->View()->host || !calls->BodyQuest(aStage.source) ||
-        calls->BodyQuest(aStage.quest) || !ReferencesQuest(aStage.source, aStage.quest))
+    if (!calls)
+        return;
+    const auto view = calls->View();
+    const auto records = calls->Records();
+    if (records.HostStage(*view, aStage) != StageProbe::Reference)
+        return;
+    if (records.HostStage(*view, aStage, ReferencesQuest(aStage.source, aStage.quest)) != StageProbe::Stage)
         return;
     auto* form = TESForm::GetById(aStage.quest);
     auto* quest = form && form->formType == FormType::Quest ? static_cast<TESQuest*>(form) : nullptr;
     const auto* stage = quest && !quest->IsDeleted() ? quest->GetStage(aStage.stage) : nullptr;
-    if (!stage || (!quest->IsStopped() && (quest->currentStage == aStage.stage ||
-        (stage->IsDone() && !(quest->flags & TESQuest::AllowRepeatStages)))) || Active() != calls)
+    if (!stage)
+        return;
+    const StageFacts facts{quest->currentStage, quest->IsStopped(), stage->IsDone(),
+                           (quest->flags & TESQuest::AllowRepeatStages) != 0};
+    if (!facts.Accept(aStage.stage) || Active() != calls)
         return;
     const Invocation story{calls.get(), aCause};
     const ScopedSet<const Invocation*> scope(s_active, &story);
@@ -264,7 +268,8 @@ bool Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
     if (!Active())
         return true; // A travel or exit hold discards the order.
     const auto actor = m_actors.Resolve(aTarget);
-    if (!actor.Get() || actor.Get()->IsDead() || actor.Get()->IsDisabled() || !actor.Get()->currentProcess)
+    if (!actor.Get() || !ScriptReplay::Menu(actor.Get()->IsDead(), actor.Get()->IsDisabled(),
+                                              actor.Get()->currentProcess != nullptr))
         return false;
     ENGINE_FUNCTION(vendor, 37383);
     ENGINE_FUNCTION(barter, 50955);
@@ -415,14 +420,14 @@ bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::
     if (!aCalls.BodyQuest(quest))
         return true;
     const auto caller = HandleOf(&aTop.pPrevious->self);
-    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == quest)
+    if (ScriptReplay::SameQuest(caller, quest))
         return true;
     auto invocation = aCalls.Native(Key(&aStack), caller);
-    if (invocation.cause.personal)
+    const auto route = ScriptReplay::Helper(invocation);
+    if (route == HelperRoute::Here)
+        return true;
+    if (route == HelperRoute::Drop)
     {
-        const auto* owner = aCalls.Character(*invocation.view, invocation.cause);
-        if (owner && owner->player == invocation.view->local && !owner->travelling)
-            return true;
         aCalls.Dropped(BodyDrop::Owner);
         return false;
     }
@@ -528,27 +533,24 @@ BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::
         return apReal(apJob, apResult);
 
     const auto view = calls->View();
-    const auto part = SceneSource{tag->cause}.Part(*view, kPlayer, true);
-    if (!input->CanAct() || part == PlayerPart::Ignore || part == PlayerPart::Original)
+    const auto plan = ScriptMovePlan::Route(*view, tag->cause, input->CanAct());
+    if (plan.part == PlayerPart::Ignore)
         return new (apResult) BSScript::Variable();
     const auto& job = *reinterpret_cast<const ScriptMoveFunctor*>(apJob);
     const Reference mover(job.mover);
-    if (part == PlayerPart::Guest)
+    if (plan.part == PlayerPart::Guest)
     {
-        const auto* member = calls->Character(*view, tag->cause);
-        if (!member || !member->copy || !mover.Get() || m_actors.Key(mover.Get()) != *member->copy)
+        const auto moverKey = mover.Get() ? m_actors.Key(mover.Get()) : std::nullopt;
+        const auto step = plan.Guest(moverKey, job.absolute);
+        if (step == GuestDestination::MissingMover)
             CountIgnored(IgnoredMove::Mover);
-        else if (job.absolute)
+        else if (step == GuestDestination::Absolute)
             CountIgnored(IgnoredMove::Absolute);
-        else if (auto dest = PlayerTravel(m_actors).Marker(job.marker))
+        else if (const auto dest = PlayerTravel(m_actors).Marker(job.marker))
         {
-            dest->place.x += job.x;
-            dest->place.y += job.y;
-            dest->place.z += job.z;
             const auto& angles = mover.Get()->rotation;
-            dest->place.yaw = (job.matchRotation ? dest->place.yaw : angles.z) + job.yaw;
-            dest->place.pitch = (job.matchRotation ? dest->place.pitch : angles.x) + job.pitch;
-            input->MoveGuest({view->world, member->player, member->body, *dest});
+            const MoveOffset offset{job.x, job.y, job.z, job.pitch, job.yaw, job.matchRotation};
+            input->MoveGuest(plan.ToMarker(*dest, offset, angles.x, angles.z));
         }
         else
             CountIgnored(IgnoredMove::Marker);
@@ -565,9 +567,8 @@ BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::
     if (player == PlayerCharacter::Get() && input->ActiveScripts() == calls)
     {
         const auto after = QueuedTravel(*player);
-        if (after && after != before && !after->marker && !after->door &&
-            (part == PlayerPart::Party || tag->cause.setup))
-            input->ScriptMove(*after, part == PlayerPart::Party);
+        if (const auto party = plan.Publish(before, after); party && after)
+            input->ScriptMove(*after, *party);
     }
     return result;
 }
@@ -582,17 +583,14 @@ BSScript::Variable* Dispatch::CastSpell(GuestScripts::DelayFunctor* apJob, BSScr
     const auto delayed = calls->Run(Key(apJob), apJob->stackId);
     if (!delayed)
         return apReal(apJob, apResult);
-    if (!input->CanAct())
-        return new (apResult) BSScript::Variable();
     const auto view = calls->View();
+    const auto step = ScriptReplay::Cast(*view, *delayed, input->CanAct());
+    if (step == DelayedCast::Ignore)
+        return new (apResult) BSScript::Variable();
     Invocation casting{calls.get(), delayed->cause};
     const ScopedSet<const Invocation*> scope(s_active, &casting);
-    if (!delayed->targetPlayer)
-    {
-        if (casting.cause.personal && !calls->Character(*view, casting.cause))
-            return new (apResult) BSScript::Variable();
+    if (step == DelayedCast::Original)
         return apReal(apJob, apResult);
-    }
     auto& job = *reinterpret_cast<ScriptCastFunctor*>(apJob);
     const auto handle = CastTarget(*view, casting.cause, job.source);
     if (!handle)

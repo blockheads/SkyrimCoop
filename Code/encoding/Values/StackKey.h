@@ -71,10 +71,7 @@ struct StackKey
     {
         return quest || alias != SubjectId{};
     }
-    [[nodiscard]] bool RequiresActorState() const
-    {
-        return HasBinding() || worn || wornLeft || cannotWear;
-    }
+    [[nodiscard]] bool RequiresActorState() const;
     [[nodiscard]] bool Finite() const
     {
         const auto finite = [](const StackEffect& aEffect) {

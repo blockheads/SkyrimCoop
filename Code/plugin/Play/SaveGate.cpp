@@ -133,15 +133,18 @@ bool Refuse(SaveRequest aRequest, const SaveAccess& aAccess, SaveFailure aReason
     return false;
 }
 
+ScratchUse ScratchAt(const char* apName)
+{
+    if (!s_private || !apName || s_private->slot.BaseName() != apName)
+        return ScratchUse::None;
+    return s_private->records ? ScratchUse::Capture : ScratchUse::Load;
+}
+
 bool Forward(Hooks::SaveCall aCall, const char* apName)
 {
-    if (aCall == Hooks::SaveCall::Load && s_private && !s_private->records && apName &&
-        s_private->slot.BaseName() == apName)
-        return true;
-
     const auto view = s_access.Read();
     const auto request = Request(aCall);
-    if (DecideSaveRequest(request, *view) == SaveAction::Forward)
+    if (DecideSaveRequest(request, *view, {}, ScratchAt(apName)) == SaveAction::Forward)
         return true;
     return Refuse(request, *view, DeniedSave(request, view->mode));
 }
@@ -150,43 +153,37 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
 {
     const auto view = s_access.Read();
     const auto* name = aSave.FileName();
-    const bool transfer = aCall == Hooks::SaveCall::Manual && s_private && s_private->records && name &&
-                          s_private->slot.BaseName() == name;
-    const auto request = transfer ? SaveRequest::Private : Request(aCall);
-    const auto action = DecideSaveRequest(request, *view, aDeferredWorld);
-    if (action == SaveAction::Cancel)
+    const auto plan = PlanSave(Request(aCall), *view, aDeferredWorld, ScratchAt(name), NativeDeletionPending(),
+                               SaveWrite::Active(), name != nullptr);
+    const auto request = plan.request;
+    if (plan.action == SaveAction::Cancel)
         return false;
-    // The last party may already have ended. This also protects ordinary solo saves.
-    if (NativeDeletionPending())
-        return Refuse(request, *view, SaveFailure::CleaningUp);
-    if (SaveWrite::Active())
-        return Refuse(request, *view, SaveFailure::Busy);
-    if (action == SaveAction::Defer)
+    if (plan.action == SaveAction::Defer)
     {
-        if (!name)
-            return Refuse(request, *view, SaveFailure::NativeFailed);
         s_deferred.Post({view->world, aSave.outputStats, name});
         return true;
     }
 
     // The VM can create more work while Skyrim freezes it. Check this exact world twice.
     SaveWrite::Check check;
-    if (view->mode == SaveMode::Host)
+    if (plan.checkHost)
     {
         const auto pending = CheckHostSave(s_access, view, ActionInput().get(), request);
         if (pending.reason != SaveFailure::None)
             return Refuse(request, *view, pending.reason, pending.chooser);
         check = [&] { return CheckHostSave(s_access, view, ActionInput().get()).reason == SaveFailure::None; };
     }
-    if (action == SaveAction::Refuse)
-        return Refuse(request, *view, DeniedSave(request, view->mode));
+    if (plan.action == SaveAction::Refuse)
+        return Refuse(request, *view, plan.failure);
 
     // A solo save after hosting still carries the whole party. Pin the exact version
     // and require its SKSE write before the Journal may retire an older pair.
-    WorldRecord record{transfer ? s_private->records : view->records};
-    if (!transfer && view->mode == SaveMode::Solo)
+    WorldRecord record;
+    if (plan.source == RecordSource::Capture)
+        record.bytes = s_private->records;
+    else if (plan.source == RecordSource::Solo)
         record = Saves().Archive().Solo();
-    if (!transfer && view->mode == SaveMode::Host)
+    else
     {
         record.bytes = WriteParty(*view);
         if (!record.bytes)
@@ -195,7 +192,7 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     uint64_t serial{};
     const auto bytes = record.bytes;
     const auto reason = SaveWrite::Run(std::move(record), [&] {
-        if (!transfer && view->mode == SaveMode::Host)
+        if (plan.source == RecordSource::Party)
         {
             const std::lock_guard lock(s_lock);
             serial = ++s_latest;
@@ -217,7 +214,7 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     }
     if (reason != SaveFailure::None)
         return Refuse(request, *view, reason);
-    if (transfer)
+    if (plan.source == RecordSource::Capture)
         s_private->written = true;
     return true;
 }

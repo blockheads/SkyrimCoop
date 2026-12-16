@@ -25,45 +25,31 @@ void HostFollowers::Send(std::map<SubjectId, PartyFollower> aNext)
     m_shown = std::move(aNext);
 }
 
-namespace
-{
-std::set<CharacterId> SavedCharacters(const WorldSave& aRecords)
-{
-    std::set<CharacterId> ids;
-    for (const auto& character : aRecords.characters)
-        ids.insert(character.id);
-    return ids;
-}
-} // namespace
-
 void HostFollowers::Save(WorldSave& aRecords) const
 {
     if (m_members.empty() && m_horses.empty())
         return;
-    const auto ids = SavedCharacters(aRecords);
     for (const auto& [form, member] : m_members)
-        if (ids.contains(member.prefers))
+        if (KeepPreference(aRecords.characters, member.prefers))
             aRecords.followers.push_back({form, member.ref.base, member.prefers});
     for (const auto& [character, horse] : m_horses)
-        if (ids.contains(character))
+        if (KeepPreference(aRecords.characters, character))
             aRecords.horses.push_back({horse.form, horse.base, character});
 }
 
 void HostFollowers::Restore(const WorldSave& aRecords)
 {
-    const auto ids = SavedCharacters(aRecords);
     for (const auto& saved : aRecords.followers)
-        if (ids.contains(saved.character))
+        if (KeepPreference(aRecords.characters, saved.character))
             m_members[saved.form] = {{saved.form, saved.base}, saved.character};
     for (const auto& horse : aRecords.horses)
-        if (ids.contains(horse.character))
+        if (KeepPreference(aRecords.characters, horse.character))
             m_horses[horse.character] = {horse.form, horse.base};
 }
 
 void HostFollowers::Changed(FollowerEvent aEvent)
 {
-    if (m_port && (aEvent.world == WorldId{} || aEvent.world == m_world) && aEvent.form && aEvent.form != 0x14 &&
-        aEvent.handle)
+    if (m_port && ValidFollowerEvent(aEvent, m_world))
         m_events.push_back(aEvent);
 }
 
@@ -81,29 +67,21 @@ void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader
     // A missing reference (unloaded cell) says nothing about membership. A different reference does.
     for (const auto& [form, actor] : aScene.actors)
     {
-        if (const auto* old = Find(m_members, form); old && (!IsFollower(actor) || old->ref.base != actor.ref.base ||
-                                                             (old->ref.handle && old->ref.handle != actor.ref.handle)))
-        {
-            m_changed |= old->prefers != CharacterId{};
+        const auto* old = Find(m_members, form);
+        const auto next = ObserveFollower(actor, old);
+        m_changed |= old && old->prefers != (next ? next->prefers : CharacterId{});
+        if (next)
+            m_members[form] = *next;
+        else if (old)
             m_members.erase(form);
-        }
-        if (IsFollower(actor))
-            m_members[form].ref = actor.ref;
     }
     std::set<uint32_t> pressed;
     for (const auto& request : std::exchange(m_presses, {}))
-    {
-        const auto player = std::ranges::find(aParty, request.sender, &Leader::player);
-        if (player == aParty.end() || player->body != request.press.player || !player->alive || !player->handle)
-            continue;
-        for (const auto& [form, actor] : aScene.actors)
+        if (const auto action = ChooseActivation(request, aScene, aParty, pressed))
         {
-            if (actor.body != request.press.target || !RequestActivation(actor) || !pressed.insert(form).second)
-                continue;
-            m_port->Activate(actor.ref, player->handle);
-            break;
+            pressed.insert(action->form);
+            m_port->Activate(action->target, action->player);
         }
-    }
 }
 
 void HostFollowers::Orders(const CompanionScene& aScene, std::span<const Leader> aParty)
@@ -148,54 +126,35 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
     FollowTargets targets;
     std::vector<CompanionRef> restart;
     std::map<SubjectId, PartyFollower> visible;
+    const auto apply = [&](uint32_t aForm, const FollowPlan& aPlan, FollowRetry& aRetry) {
+        aRetry = aPlan.step.retry;
+        if (aPlan.visible)
+            visible[aPlan.visible->body.actor] = *aPlan.visible;
+        if (aPlan.target)
+        {
+            targets[aForm] = *aPlan.target;
+            if (aPlan.step.restart)
+                restart.push_back(aPlan.target->follower);
+        }
+    };
     for (auto& [form, member] : m_members)
     {
-        const auto* actor = Find(aScene.actors, form);
-        if (!actor)
-        {
-            member.retry = {};
-            continue;
-        }
-        const auto* leader = actor->waiting ? nullptr : FollowWhom(aParty, member.prefers, m_host, actor->place);
-        if (actor->body != ActorLife{})
-            visible[actor->body.actor] = {actor->body, leader ? leader->body : ActorLife{}, true, actor->waiting};
-        if (!leader)
-        {
-            member.retry = {};
-            continue;
-        }
-        targets[form] = {actor->ref, leader->handle, leader->sneaking};
-        const auto* previous = Find(m_targets, form);
-        const bool changed = !previous || previous->leader != leader->handle || previous->follower != actor->ref;
-        const auto step = NextFollow(*actor, member.package, leader->handle, changed, member.retry, aNow);
-        member.retry = step.retry;
-        if (step.restart)
-            restart.push_back(actor->ref);
+        const auto plan = DecideFollower(Find(aScene.actors, form), member, aParty, m_host,
+                                             Find(m_targets, form), aNow);
+        apply(form, plan, member.retry);
     }
-    // A non-teammate's Follow(PlayerRef) has no recruitment, travel, sneak or save consequences.
-    std::erase_if(m_story, [&](auto& row) {
-        const auto& [form, pursuit] = row;
-        const auto* actor = Find(aScene.actors, form);
-        return !actor || actor->ref != pursuit.ref || !StoryFollow(*actor, pursuit.package);
-    });
-    for (auto& [form, pursuit] : m_story)
+    for (auto it = m_story.begin(); it != m_story.end();)
     {
-        const auto& actor = aScene.actors.at(form);
-        const auto* leader = SeekPlayer(aParty, pursuit.chosen, actor.place);
-        if (!leader)
+        auto& [form, pursuit] = *it;
+        const auto plan = DecidePursuit(Find(aScene.actors, form), pursuit, aParty, Find(m_targets, form), aNow);
+        if (!plan)
         {
-            pursuit.chosen = {};
-            pursuit.retry = {};
+            it = m_story.erase(it);
             continue;
         }
-        const auto* previous = Find(m_targets, form);
-        const bool changed = pursuit.chosen != leader->body || !previous || previous->leader != leader->handle;
-        pursuit.chosen = leader->body;
-        targets[form] = {actor.ref, leader->handle, false, pursuit.package};
-        const auto step = NextFollow(actor, pursuit.package, leader->handle, changed, pursuit.retry, aNow);
-        pursuit.retry = step.retry;
-        if (step.restart)
-            restart.push_back(actor.ref);
+        pursuit.chosen = plan->chosen;
+        apply(form, *plan, pursuit.retry);
+        ++it;
     }
     // EvaluatePackage can synchronously resolve the new target.
     if (targets != m_targets)
@@ -213,17 +172,12 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
 {
     if (!m_port)
         return false;
-    const auto due = [aNow](const auto& aRow) {
-        const auto& retry = aRow.second.retry;
-        return retry.remaining && retry.due <= aNow;
-    };
-    if (m_events.empty() && m_presses.empty() && m_rides.empty() && !m_departure && !m_trip.landed &&
-        std::ranges::equal(m_party, aParty) && std::ranges::equal(m_teammates, aTeammates) &&
-        std::ranges::none_of(m_members, due) && std::ranges::none_of(m_story, due) &&
-        (m_story.empty() || aNow < m_checkStory))
+    const auto check = CheckFollowers(aNow, m_checkStory, m_members, m_story, m_party, aParty, m_teammates, aTeammates,
+                                      !m_events.empty(), !m_presses.empty(), !m_rides.empty(), m_departure.has_value(),
+                                      m_trip.landed.has_value());
+    if (!check)
         return false;
-    // Recheck only observed story pursuits every two seconds, even without a roster change.
-    m_checkStory = aNow + 2000;
+    m_checkStory = *check;
 
     // Compare the serial roster before adding native handles and positions for this pick.
     m_party.assign(aParty.begin(), aParty.end());

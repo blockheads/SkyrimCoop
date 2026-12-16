@@ -28,8 +28,7 @@ void Send(const std::map<uint32_t, float>& aValues, const auto& aSend)
 
 void HostObjects::BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange)
 {
-    if (aActor.player && aActor.alive && aActor.owner == aSender && aActor.body == aChange.player &&
-        aChange.form && aChange.form < 0xff000000)
+    if (AcceptBeastPoints(aSender, aActor, aChange))
         m_beastPoints.push_back(aChange);
 }
 
@@ -41,21 +40,22 @@ void HostObjects::Variables(WorldPort& aPort)
     for (const auto& change : std::exchange(m_beastPoints, {}))
     {
         const auto pool = aPort.Variable(change.form);
-        if (!pool || !pool->beastPoints || !pool->Shared())
+        const auto plan = ApplyBeastPoints(pool, change.delta);
+        if (!plan.refresh)
             continue;
-        if (const auto total = BeastTotal(*pool, change.delta))
-            aPort.SetVariable(change.form, *total);
+        if (plan.total)
+            aPort.SetVariable(change.form, *plan.total);
         // Even a refused last-point spend must repair the guest's predicted value.
         m_globals.erase(change.form);
         m_written.insert(change.form);
     }
     for (const auto form : m_written)
     {
-        if (m_personal.contains(form))
+        if (!ReadSharedGlobal(form, m_personal.contains(form), true))
             continue;
         const auto value = aPort.Variable(form);
         const auto* old = Find(m_globals, form);
-        if (!value || !value->Shared() || (old && !value->Changed(*old)))
+        if (!ReconcileGlobal(value, old, true) || !value)
             continue;
         m_globals[form] = value->value;
         changes[form] = value->value;
@@ -71,7 +71,7 @@ void HostObjects::Variables(WorldPort& aPort)
         if (m_joining.empty())
             return m_out.Broadcast(batch, m_here);
         for (const auto& [_, player] : m_players)
-            if (player.second != m_here && !m_joining.contains(player.second))
+            if (SendWorldChange(m_here, player.second, m_joining.contains(player.second)))
                 m_out.SendTo(player.second, batch);
     });
 }

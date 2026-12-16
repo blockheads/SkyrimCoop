@@ -135,9 +135,12 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
     auto* actor = ref.Get();
     auto* process = actor ? actor->currentProcess : nullptr;
     auto* high = process ? process->highProcess : nullptr;
-    if (!high || actor->IsDisabled() || actor->IsDead() || actor->actorState.IsKnockedDown())
+    if (!high)
         return {};
-    HeadObservation seen;
+    HeadObservation seen{
+        .dead = actor->IsDead(), .down = actor->actorState.IsKnockedDown(), .disabled = actor->IsDisabled()};
+    if (!TrackingCallbacks::CanLook(seen))
+        return seen;
     const bool player = actor == PlayerCharacter::Get();
     if (player)
     {
@@ -145,25 +148,19 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
         seen.firstPerson = camera && camera->state && camera->state->id == TESCameraState::kFirstPerson;
     }
 
-    // Resolve only the winning handle. A scene can pick slot zero under the script slot.
-    for (uint32_t i = HighProcessData::kHeadTrackTypes; i-- > 0;)
+    for (uint32_t i = 0; i < HighProcessData::kHeadTrackTypes; ++i)
     {
         if (!high->headTracked[i])
             continue;
-        if (i == HighProcessData::kScript && high->headTracked[0])
-        {
-            const auto it = view->selected.find(aSource.body.actor);
-            seen.choseDefault = it != view->selected.end() &&
-                                it->second->load(std::memory_order_relaxed) == high->headTrackTarget[0];
-        }
-        if (seen.choseDefault)
-            seen.slots[i] = Gaze{};
-        const auto slot = seen.choseDefault ? 0u : i;
-        const Target target(high->headTrackTarget[slot]);
-        seen.slots[slot] = Identify(*view->actors, actor, target.ref);
-        if (i != HighProcessData::kDefault)
-            return seen;
-        break;
+        const Target target(high->headTrackTarget[i]);
+        seen.slots[i] = Identify(*view->actors, actor, target.ref);
+    }
+    // A scene can pick slot zero under the script slot.
+    if (high->headTracked[HighProcessData::kDefault])
+    {
+        const auto it = view->selected.find(aSource.body.actor);
+        seen.choseDefault = it != view->selected.end() &&
+                            it->second->load(std::memory_order_relaxed) == high->headTrackTarget[0];
     }
     seen.distant = !player && Distant(actor);
     if (seen.distant || seen.firstPerson)
@@ -191,10 +188,17 @@ ActorLife Heads::Nearest(const View& aView, Actor* apActor, ActorLife aHeld)
     {
         const auto ref = aView.actors->Resolve(body);
         auto* player = ref.Get();
-        if (!player || player->IsDisabled() || player->IsDead() || !canLook(apActor, player, true))
+        if (!player)
             continue;
         const auto delta = player->position - apActor->position;
-        candidates.push_back({body, std::hypot(delta.x, delta.y, delta.z), level(apActor, player, 3) > 0});
+        GlanceCandidate seen{.body = body,
+                             .distance = std::hypot(delta.x, delta.y, delta.z),
+                             .dead = player->IsDead(),
+                             .disabled = player->IsDisabled()};
+        // 37919 and 37764 read a living, loaded target. Detection is the dear one.
+        seen.blocked = seen.dead || seen.disabled || !canLook(apActor, player, true);
+        seen.detected = !seen.blocked && level(apActor, player, 3) > 0;
+        candidates.push_back(seen);
     }
     return TrackingCallbacks::Glance(candidates, aHeld);
 }
@@ -204,7 +208,7 @@ bool Heads::Controller(AIProcess* apProcess) const
     return !s_projecting || s_projecting != apProcess || !m_canAct();
 }
 
-Gaze Heads::Pick(const ActorSource& aSource, bool aPlayer, ActorLife aHeld)
+Gaze Heads::Pick(const ActorSource& aSource, GlanceStep aStep, ActorLife aHeld)
 {
     const auto view = Active();
     if (!view)
@@ -213,7 +217,7 @@ Gaze Heads::Pick(const ActorSource& aSource, bool aPlayer, ActorLife aHeld)
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess || !actor->currentProcess->highProcess)
         return {};
-    if (aPlayer)
+    if (aStep == GlanceStep::AskNative)
     {
         ENGINE_FUNCTION(pick, 38012);
         Target target;

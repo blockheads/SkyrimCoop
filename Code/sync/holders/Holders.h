@@ -46,7 +46,6 @@ class Holders
     uint64_t m_lastGift{};
     void CloseShop();
     void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);
-    [[nodiscard]] bool Visible(HolderId aId, const CopyView& aView) const;
     uint64_t m_opening{};
     ActionId m_revision{};
     std::optional<HolderTarget> m_chest;

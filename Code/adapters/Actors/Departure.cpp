@@ -54,11 +54,8 @@ NpcDeparture ActorCopies::Departure(const ActorSource& aSource) const
         const auto* gone = Cast<Actor>(TESForm::GetById(aSource.form));
         return {.disabled = gone && gone->IsDeleted()};
     }
-    if (actor->IsDisabled())
-        return {.disabled = true};
-    // A placed quest role continues to name the local reference after its copy retires.
-    if (!actor->extraData.Contains(ExtraDataType::AliasInstanceArray))
-        return {};
+    LeavingActor seen{.disabled = actor->IsDisabled(),
+                      .questRole = actor->extraData.Contains(ExtraDataType::AliasInstanceArray)};
     const auto& at = actor->position;
     const auto* cell = actor->parentCell;
     SubjectId key{};
@@ -66,36 +63,37 @@ NpcDeparture ActorCopies::Departure(const ActorSource& aSource) const
         key = SubjectId{cell->formID};
     else if (const auto* world = actor->GetWorldSpace())
         key = Exterior(world->formID, at.x, at.y);
-    if (key == SubjectId{} || !std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z))
-        return {};
-    return {false, Location{key, at.x, at.y, at.z}};
+    if (key != SubjectId{} && std::isfinite(at.x) && std::isfinite(at.y) && std::isfinite(at.z))
+        seen.place = Location{key, at.x, at.y, at.z};
+    return DepartureOf(seen);
 }
 
 void ActorCopies::FollowDeparture(const Entry& aEntry, const NpcDeparture& aDeparture)
 {
     const auto ref = aEntry.Resolve();
     auto* actor = ref.Get();
-    if (!actor || actor->IsTemporary() || actor->formID == 0x14)
+    if (!actor)
         return;
-    if (aDeparture.disabled)
+    const DepartedCopy copy{.temporary = actor->IsTemporary(),
+                            .player = actor->formID == 0x14,
+                            .disabled = actor->IsDisabled(),
+                            .persistent = actor->IsPersistent(),
+                            .loading = actor->IsStillLoading()};
+    const auto step = DecideLeave(copy, aDeparture);
+    if (step == LeaveStep::Disable)
     {
         // Never delete a plugin reference. Actor::DisableImpl can queue behind a newer enable.
         ENGINE_FUNCTION(disable, 19801);
-        if (!actor->IsDisabled())
-            disable(actor);
-        return;
+        disable(actor);
     }
-    // Ownership remains entirely with the plugin, Skyrim or the guest journal.
-    if (!aDeparture.place || !actor->IsPersistent() || actor->IsStillLoading())
+    if (step != LeaveStep::Move || !aDeparture.place)
         return;
     const auto& at = *aDeparture.place;
     auto* cell = LastCell(at);
     if (!cell || actor->IsDeleted())
         return;
-    if (actor->parentCell == cell && std::hypot(actor->position.x - at.x, actor->position.y - at.y,
-                                                actor->position.z - at.z) < 64.f)
-        return;
-
-    actor->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+    const auto& here = actor->position;
+    if (AwayFrom(actor->parentCell == cell, {{}, here.x, here.y, here.z}, at))
+        actor->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
 }
 } // namespace Coop::Native

@@ -38,6 +38,7 @@
 #include <adapters/Crime/Justice.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <holders/rules/Menu.h>
 #if COOP_TEST_HARNESS
 #include <adapters/Diagnostics/Outcomes.h>
 #endif
@@ -130,7 +131,7 @@ struct Adapters
         [](uint32_t aHorse) { s_live->riding.DismountSummon(aHorse); }};
     Native::PlayerTravel travel{actors};
     Native::Companions followers{actors};
-    Native::Containers holders{actors};
+    Native::Containers holders{actors, &ClassifyHolderStack, &AllowHolderWrite, &CanShowProvider};
     Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet};
     Native::PlayerScreen screen{actors, &ScriptInput, &WithoutDeath};
     Native::Conversations dialogue{actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
@@ -254,10 +255,10 @@ void ConnectDialogue()
             [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
                 return CanAct() && (PressPlayer(apTarget, apUser) || s_live->dialogue.Activate(apTarget, apUser));
             },
-        .otherPlayer = [](Actor* apActor) { return s_live->dialogue.OtherPlayer(apActor); },
+        .suppressNpcDialogue = [](Actor* apActor) { return s_live->dialogue.SuppressNpcDialogue(apActor); },
         .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo,
                     bool& aQueued) { return s_live->dialogue.Asked(apActor, aForced, apInfo, aQueued); },
-        .starting = [] { return s_live->dialogue.Starting(); },
+        .hideStart = [] { return s_live->dialogue.HideStart(); },
         .lookAngle = [](auto... args) { return s_live->dialogue.LookAngle(args...); },
         .begin = [](auto... args) { return s_live->dialogue.Begin(args...); },
         .build = [](auto... args) { return s_live->dialogue.Build(args...); },
@@ -304,7 +305,7 @@ void ConnectStealth()
             return s_live->senses.Highest(apActor, aLevel, aSeeing);
         },
         .lowest = [](Actor* apActor, float& aPoints) { return s_live->senses.Lowest(apActor, aPoints); },
-        .player = [](TESObjectREFR* apActor) { return s_live->senses.Player(apActor); },
+        .player = [](TESObjectREFR* apActor, bool aNative) { return s_live->senses.Player(apActor, aNative); },
         .light = [](void* apProcess, float& aLight) { return s_live->senses.Light(apProcess, aLight); },
         .skill = [](ActorValueOwner* apOwner, float& aSkill) { return s_live->senses.Skill(apOwner, aSkill); },
         .combat = [](Actor* apVictim, Actor* apStriker, bool& aResult) {
@@ -322,7 +323,7 @@ void ConnectMagic()
         {.freeCast = [](ActorMagicCaster* apCaster) { s_live->magic.Free(apCaster); },
          .start = [](auto... args) { return s_live->magic.Start(args...); },
          .interrupt = [](ActorMagicCaster* apCaster) { s_live->magic.Interrupt(apCaster); },
-         .guest = [] { return s_live->magic.Guest(); },
+         .blockSummon = [] { return s_live->magic.BlockSummon(); },
          .add = [](MagicTarget* apTarget, MagicTarget::AddTargetData& aData,
                    Engine::SignatureOf<34526>* apReal) { return s_live->magic.Add(apTarget, aData, apReal); },
          .hitSpell = [](auto... args) { return s_live->magic.HitSpell(args...); },
@@ -400,12 +401,12 @@ bool SuppressCombat(const Actor* apActor)
     if (const auto* observe = Native::g_outcomeObserver.load())
         observe->combat(mode);
 #endif
-    return mode != ActorMode::Local;
+    return BlockLocalSimulation(mode);
 }
 
 bool SuppressLocalAction(const Actor* apActor)
 {
-    return s_live->actors.Mode(apActor) != ActorMode::Local;
+    return BlockLocalSimulation(s_live->actors.Mode(apActor));
 }
 
 uint16_t ReadLevel(const Actor* apActor)
@@ -571,7 +572,9 @@ void ConnectHooks()
          .package = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::ChoosePackage); },
          .move =
              [](Actor* apActor, float aDelta) {
-                 return CanAct() && !Riding::Driving(apActor) && s_live->actors.Step(apActor, aDelta, &Paired);
+                 const bool playing = CanAct();
+                 return StepCopyMovement(playing, playing && Riding::Driving(apActor)) &&
+                   s_live->actors.Step(apActor, aDelta, &Paired);
              },
          .height = [](Actor* actor, const NiPoint3& at) { return CanAct() && s_live->actors.FootHeight(actor, at); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_live->actors.RefuseModel(apReference); },

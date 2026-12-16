@@ -1,4 +1,5 @@
 #include <game/Game.h>
+#include <party/rules/Actors.h>
 #include <vector>
 
 namespace Coop
@@ -36,15 +37,14 @@ void Game::Host::ReportFight(PlayerId aSender, const Fight& aFight)
 void Game::Host::AfterActorReport(PlayerId aSender, const ActorReport& aReport)
 {
     const auto* role = actors.Role(aReport.body.actor);
-    if (!role)
-        return;
-    if (role->player && role->owner == aSender)
-        if (const auto* record = actors.Record(aReport.body.actor); record && record->actor == aReport)
-        {
-            visits.records.UseActorPools(aSender, true);
-            tools.Observe(loop, *record);
-        }
-    if (!aReport.state.dead || role->body != aReport.body || role->alive)
+    const auto* record = actors.Record(aReport.body.actor);
+    const auto effect = AfterReport(aSender, aReport, role, record);
+    if (effect.pools)
+    {
+        visits.records.UseActorPools(aSender, true);
+        tools.Observe(loop, *record);
+    }
+    if (!effect.stopActivities)
         return;
     magic.Stop(role->body);
     combat.Gone(role->body);

@@ -1,3 +1,4 @@
+#include <dialogue/rules/Participation.h>
 #include <game/Game.h>
 
 namespace Coop
@@ -15,12 +16,12 @@ void Game::Spoken(NpcSpeech aSpeech)
 void Game::Live::Talk(DialoguePort* apPort)
 {
     const auto& view = copies.View(loop);
-    // A transient native miss leaves requests queued for the next observation.
-    const bool playing = apPort && session.AcceptingInput();
-    if (playing && !apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker))
-        return dialogue.MissedFrame(loop);
-    const auto requests = host ? host->dialogue.Drain(loop) : std::vector<DialogueRequest>{};
-    if (!playing)
+    const bool playing = session.AcceptingInput();
+    auto frame = PlanTalk(apPort != nullptr, playing);
+    if (frame.bind)
+        frame = PlanTalk(true, playing, apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker));
+    const auto requests = frame.drain && host ? host->dialogue.Drain(loop) : std::vector<DialogueRequest>{};
+    if (!frame.present)
         return dialogue.MissedFrame(loop);
     if (host && (!requests.empty() || host->dialogue.Current().turn.conversation != ActionId{}))
     {
@@ -28,7 +29,7 @@ void Game::Live::Talk(DialoguePort* apPort)
         for (const auto& [id, member] : host->tools.Members())
         {
             const auto actor = host->Facts(member.body.actor);
-            if (actor.body == member.body && actor.alive)
+            if (CanTalk(actor, member.body))
                 party.push_back({id, member.body, member.name});
         }
         auto& writer = host->dialogue;

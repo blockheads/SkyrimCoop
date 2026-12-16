@@ -20,11 +20,8 @@ void Inventory::SendMotion()
     std::map<SubjectId, Pose> latest;
     for (const auto& pose : m_moved.Drain())
     {
-        if (!AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
-            continue;
-        auto& current = latest[pose.object];
-        if (pose.tick > current.tick)
-            current = pose;
+        if (NewerHandPose(Find(m_view.objects, pose.object), m_view.player, pose, Find(latest, pose.object)))
+            latest[pose.object] = pose;
     }
     for (const auto& [id, pose] : latest)
         m_session.SendPose(MessageFrom<RequestPose>(pose));
@@ -47,18 +44,12 @@ void Inventory::Released(SubjectId aObject, GripPort& aPort)
     const auto* item = Find(m_view.objects, aObject);
     const auto last = std::exchange(m_sample, {});
     const auto position = aPort.Position(aObject);
-    if (item && item->grip && item->grip->writer == m_view.player)
-    {
-        // The last sample may still be in flight or lost. Carry it on the reliable release.
-        const auto rest = position ? NextSample(item, m_view.player, *position, last) : std::nullopt;
-        LetGo(rest.value_or(last.value_or(item->pose)));
-    }
-    else if (auto* work = Find(m_objects, aObject); work && work->claim)
-    {
-        auto rest = position.value_or(item ? item->pose : Pose{aObject});
-        rest.tick = position ? 1 : 0;
-        work->claim->released = rest;
-    }
+    auto* work = Find(m_objects, aObject);
+    const auto plan = ReleasePose(aObject, item, m_view.player, work && work->claim, position, last);
+    if (plan.send)
+        LetGo(*plan.send);
+    if (plan.pending && work && work->claim)
+        work->claim->released = plan.pending;
 }
 
 void Inventory::LetGo(const Pose& aRest)
@@ -73,7 +64,7 @@ void Inventory::OnObject(const LooseItem& aItem)
     const auto update = DecideObject(m_view.player, Find(m_view.objects, id), aItem, work);
     if (!update)
         return;
-    if (aItem.drop && aItem.present && !m_view.objects.contains(id))
+    if (NewLanding(aItem, Find(m_view.objects, id)))
         m_landings.emplace(id, aItem);
     m_view.objects[id] = aItem;
     switch (update->action)
@@ -110,15 +101,16 @@ void Inventory::ObserveHand(uint64_t aNow)
     if (!grips || !m_session.AcceptingInput())
         return;
     const auto now = grips->Hand();
-    if (now == m_hand)
+    const auto change = ObserveGrip(m_hand, now);
+    if (change.sample && now)
+        return Sample(now->object, *grips, aNow);
+    if (change.release && m_hand)
     {
-        if (now)
-            Sample(now->object, *grips, aNow);
-        return;
+        const auto object = m_hand->object;
+        m_hand.reset();
+        Released(object, *grips);
     }
-    if (const auto old = std::exchange(m_hand, {}))
-        Released(old->object, *grips);
-    if (!now)
+    if (!change.claim || !now)
         return;
 
     // The native Activate handler already tried this grab. Never run its spring setup twice.

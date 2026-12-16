@@ -10,17 +10,12 @@ namespace Coop
 {
 void HostInventory::OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport)
 {
-    const auto* owner = FindPlayer(aSender);
-    const auto& edit = aReport.edit;
-    if (!owner || owner->body != aReport.player || !FindPlayer(m_host) || !edit.before.WellFormed() ||
-        CountStack(aSender, edit.before) != 1 || !MatchAliasEdit(Contents(aSender), edit))
-        return;
-    // Only a confirmed host change reaches the party. A guest cannot order an alias destroyed by
-    // reporting a loss, and an echo of an improvement no longer matches the host's previous list.
-    if (aSender == m_host)
-        m_out.Publish(MessageFrom<NotifyAliasEdit>(edit));
-    else if (edit.after && Eligible(owner, aReport.player) && MatchAliasEdit(Contents(m_host), edit))
-        m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(edit));
+    const auto audience =
+        AcceptAliasEdit(aSender, m_host, aReport, FindPlayer(aSender), FindBag(aSender), FindBag(m_host));
+    if (audience == AliasAudience::Party)
+        m_out.Publish(MessageFrom<NotifyAliasEdit>(aReport.edit));
+    if (audience == AliasAudience::Host)
+        m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(aReport.edit));
 }
 
 void HostInventory::ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount,
@@ -28,19 +23,9 @@ void HostInventory::ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount
 {
     // An unfiltered RemoveItem on a guest normally spends its private stack. If its only item is
     // the quest list, ask the host to remove the original first and await its real bag observation.
-    if (aWorld && aCount == 1 && aContext.operation == Operation::Personal && aItem != kGold &&
-        FindPlayer(aPicker) && FindPlayer(m_host))
-        if (const auto edit = LastAlias(Contents(aPicker), aItem); edit && MatchAliasEdit(Contents(m_host), *edit))
-        {
-            m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(*edit));
-            return;
-        }
+    if (const auto edit = ChargeAlias(aWorld, aContext.operation, aItem, aCount, FindBag(aPicker), FindBag(m_host)))
+        return m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(*edit));
     Charge(aPicker, aItem, aCount, aContext);
-}
-
-bool HostInventory::EligibleMove(const AliasMove& aMove) const
-{
-    return CanMove(aMove, FindPlayer(aMove.finder), FindPlayer(m_host), Find(m_objects, aMove.list.source));
 }
 
 void HostInventory::BetweenFrames(Inventory& aLocal)
@@ -50,7 +35,8 @@ void HostInventory::BetweenFrames(Inventory& aLocal)
         if (transfer.step != AliasStep::Ready)
             continue;
         const auto& work = transfer.work;
-        if (work.operation == AliasOperation::Move && !EligibleMove(work.move))
+        if (!CanRunAlias(work, FindPlayer(work.move.finder), FindPlayer(m_host),
+                         Find(m_objects, work.move.list.source)))
             transfer.step = AliasStep::Reject;
         else
             transfer.step = ResolveAlias(&work, aLocal.Transfer(work));
@@ -65,21 +51,11 @@ std::vector<Taken> HostInventory::Complete(bool aReadersFinished, const std::set
     {
         auto& [id, transfer] = *it++;
         auto& step = transfer.step;
-        if (step == AliasStep::WaitForReaders)
-        {
-            if (transfer.work.operation == AliasOperation::Move && !EligibleMove(transfer.work.move))
-                step = AliasStep::Reject;
-            else if (aReadersFinished)
-                step = AliasStep::Ready;
-        }
-        if (step == AliasStep::WaitForHolders && HoldersChanged(transfer.work.move, aChanged, aAppeared))
-            step = AliasStep::Ready;
-        // A move with no conclusive receipt can only be inspected. Never replay the mutation.
-        if (step == AliasStep::Inspect || step == AliasStep::Ignore)
-        {
-            transfer.work.operation = AliasOperation::Inspect;
-            step = AliasStep::Ready;
-        }
+        const auto& move = transfer.work.move;
+        const auto next = ResumeAlias(step, transfer.work, FindPlayer(move.finder), FindPlayer(m_host),
+                                      Find(m_objects, move.list.source), aReadersFinished, aChanged, aAppeared);
+        step = next.step;
+        transfer.work.operation = next.operation;
         if (step != AliasStep::Commit && step != AliasStep::Reject)
             continue;
         auto taken = Finish(id);

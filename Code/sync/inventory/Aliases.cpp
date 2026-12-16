@@ -8,20 +8,19 @@ void Inventory::EditAliases()
 {
     std::erase_if(m_edits, [&](const AliasEdit& edit) {
         // An earlier take may still be waiting for the source to load or a reader to leave.
-        if (m_mirrors.contains(edit.before.alias))
-            return false;
         auto* port = m_port.Aliases();
-        if (!port)
-            return true;
+        const auto start = BeginAliasEdit(m_mirrors.contains(edit.before.alias), port != nullptr);
+        if (start != AliasEditStep::Read || !port)
+            return start == AliasEditStep::Done;
         const auto bag = m_port.ReadStacks(edit.before.base);
         if (!bag)
             return false;
         if (const auto matched = MatchAliasEdit(*bag, edit))
         {
-            const auto result = port->EditAlias(*matched);
-            if (result == AliasAccess::ReadersBusy)
+            const auto result = AfterAliasEdit(port->EditAlias(*matched));
+            if (result == AliasEditStep::Wait)
                 return false;
-            if (result == AliasAccess::Observed)
+            if (result == AliasEditStep::Refresh)
                 StackChanged(edit.before.base);
         }
         return true;
@@ -36,35 +35,26 @@ AliasObservation Inventory::PickUpAlias(const AliasWork& aWork)
     if (aWork.operation == AliasOperation::Move)
     {
         const auto before = m_port.ReadStacks(stack.item.base);
-        if (!before)
-            return {move, AliasAccess::ReadersBusy};
-        if (BoundCount(*before, stack.item))
-            return {move, AliasAccess::Cancelled};
-
+        if (const auto blocked = StartAliasPickup(move, before))
+            return {move, *blocked};
         if (auto* grips = m_port.Grips())
         {
             if (!grips->Free(id))
                 return {move, AliasAccess::Cancelled};
-            if (const auto held = grips->Hand(); held && held->object == id)
+            if (const auto held = grips->Hand(); held && ReleaseAliasGrip(id, held))
                 grips->ReleaseGrip(*held);
         }
         const auto current = m_port.Observe(id);
-        if (!current.inWorld)
-            return {move, AliasAccess::Unloaded};
-        if (current.held == id || DecidePickup(stack, current, 0) != PickupStep::Collect ||
-            !m_port.PickUp(id, stack, 0))
+        if (const auto blocked = CheckAliasPickup(move, current))
+            return {move, *blocked};
+        if (!m_port.PickUp(id, stack, 0))
             return {move, AliasAccess::Cancelled};
     }
 
     // The original may equip or rename the stack. Only the same binding at its destination counts.
     const auto bag = m_port.ReadStacks(stack.item.base);
-    if (!bag)
-    {
-        // If the call opened a menu, the next operation must be an inspection, never another pickup.
-        return {move, aWork.operation == AliasOperation::Move ? AliasAccess::Observed : AliasAccess::ReadersBusy};
-    }
-    const auto source = m_port.Observe(id);
-    return {move, AliasAccess::Observed, source.inWorld, BoundCount(*bag, stack.item) >= stack.count};
+    const auto source = bag ? m_port.Observe(id).inWorld : std::nullopt;
+    return InspectAlias(aWork, bag, source);
 }
 
 AliasObservation Inventory::Transfer(const AliasWork& aWork)

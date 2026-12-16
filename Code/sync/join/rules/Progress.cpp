@@ -221,6 +221,8 @@ std::optional<ProgressPlan> DecideProgress(const Character& aLast, const Charact
                                            const Character& aSeen, bool aHosting, ProgressFile aFile,
                                            ProgressBoundary aBoundary, ProgressReports aReports)
 {
+    if (VerifyProgressFile(aHosting, aBoundary) && aReports.revisionChanged)
+        return {};
     if (!aSeen.sheet || aSeen.body.actor == SubjectId{} || aSeen.body.life == LifeId{})
         return {};
     // A report queued for a retired life can be refused even when the sheet still matches.
@@ -237,5 +239,60 @@ std::optional<ProgressPlan> DecideProgress(const Character& aLast, const Charact
     // Neither a reset to that value nor a repair alone requires another disk write.
     const bool practice = aReports.practice && *aReports.practice != ExperienceOf(sheet);
     return ProgressPlan{report || practice || aReports.requested, store};
+}
+
+RepairStep PlanRepair(std::optional<ActorLife> aRequest, bool aPendingReward,
+                      std::optional<ActorLife> aCurrent, unsigned aAttempts) noexcept
+{
+    if (!aRequest || aPendingReward)
+        return RepairStep::None;
+    if (aCurrent && aRequest != aCurrent)
+        return RepairStep::Cancel;
+    return aAttempts >= 2 ? RepairStep::FinalRead : RepairStep::Read;
+}
+
+bool FreshName(uint64_t aRead, uint64_t aPrevious, std::string_view aName, std::string_view aStored) noexcept
+{
+    return aRead != aPrevious && !aName.empty() && aName != aStored;
+}
+
+ProgressFile StoredProgress(bool aWritten, ProgressWork aWork) noexcept
+{
+    if (aWritten)
+        return ProgressFile::Saved;
+    return aWork == ProgressWork::RetryStore ? ProgressFile::Failed : ProgressFile::Retry;
+}
+
+bool VerifyProgressFile(bool aHosting, ProgressBoundary aBoundary) noexcept
+{
+    return !aHosting && aBoundary == ProgressBoundary::Exit;
+}
+
+bool StoreProgress(ProgressPlan aPlan, std::optional<bool> aStored) noexcept
+{
+    return aPlan.store || aStored == false;
+}
+
+MenuSignals MenuSignals::Closed(ProgressMenu aMenu)
+{
+    using enum ProgressMenu;
+    switch (aMenu)
+    {
+    case Inventory:
+    case Favorites:
+    case Crafting:
+    case Barter:
+    case Container:
+        return {true, true};
+    case Gift:
+        return {true, false};
+    case Race:
+    case Magic:
+    case Book:
+    case Training:
+    case Stats:
+        return {false, true};
+    }
+    return {};
 }
 } // namespace Coop

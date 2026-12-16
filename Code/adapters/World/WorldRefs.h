@@ -1,5 +1,6 @@
 #pragma once
 #include <NoCopyMove.h>
+#include <span>
 #include <world/WorldPort.h>
 
 struct Actor;
@@ -29,6 +30,22 @@ class HeldObject
     TESObjectREFR* m_ref{};
     uint32_t m_form{};
 };
+
+// Installed once before callbacks. The rules take only observations from this native call.
+struct WorldQueries
+{
+    bool (*placeable)(PhysicalBase);
+    bool (*physical)(PhysicalBase, bool, bool, bool);
+    bool (*crossCell)(bool, bool);
+    bool (*repair)(float, float);
+    bool (*lever)(bool, const PullResult&);
+    bool (*existing)(const WorldVisual&, std::span<const uint32_t>);
+    bool (*personal)(uint32_t, bool, std::span<const uint32_t>, bool);
+    bool (*complete)(std::span<const uint32_t>, const std::map<uint32_t, float>&);
+    CounterRestore (*restore)(const GlobalReading&, float);
+};
+void SetWorldQueries(WorldQueries aQueries);
+[[nodiscard]] const WorldQueries& Queries();
 
 class WorldRefs final : public WorldPort
 {

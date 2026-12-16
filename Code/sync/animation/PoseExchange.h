@@ -21,6 +21,7 @@ static_assert(sizeof(PoseBone) == 48);
 class PoseTimeline
 {
   public:
+    PoseTimeline();
     void Clear();
     // A new owner may restart the clock. A lower tick discards all prior samples.
     void Add(uint64_t aTick, std::span<const std::byte> aBones);
@@ -40,7 +41,7 @@ class PoseTimeline
     std::array<Pose, 6> m_poses;
     size_t m_next{};
     size_t m_count{};
-    double m_spacing{1000.0 / 60.0};
+    double m_spacing;
     std::vector<PoseBone> m_shown;
 };
 } // namespace Coop

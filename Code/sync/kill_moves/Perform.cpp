@@ -22,12 +22,12 @@ struct LayoutSweep final : PairSweep
 
 } // namespace
 
-void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
+void KillMoves::Start(PairRun& aRun, const PlaybackClock& aClock)
 {
     const auto& pair = aRun.pair;
     const auto& attack = pair.attack;
     const bool replay = pair.starter != m_session.Local();
-    if (!m_session.AcceptingInput() || (replay ? pair.phase != PairPhase::Playing : pair.phase != PairPhase::Starting))
+    if (!TriesStart(aRun, m_session.Local(), m_session.AcceptingInput()))
         return;
     const auto before = m_pPort->Observe(attack);
     const auto frame = aClock.Frame(attack.attacker.actor, pair.starter, {pair.layout.tick});
@@ -44,7 +44,7 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
         const auto action = PrepareAction(pair, {before.attacker->key, before.victim->key}, replay,
                                           m_pPort->ReserveInstance());
         Publish(&action);
-        if (!replay)
+        if (AllowsClipDeath(pair, m_session.Local()))
             m_pPort->AllowClipDeath(action.actors.victim, true);
         if (attack.selection.random)
             m_pPort->SetGraphRandom(action.actors.attacker, attack.selection.random);
@@ -58,7 +58,7 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
             aRun.playback = PairPlayback::Playing;
             if (!replay)
                 Step(pair, PairPhase::Playing, {after.attacker->place, after.victim->place, after.tick});
-            if (attack.victim == m_local)
+            if (RestrictsLocal(attack, m_local))
                 m_pPort->RestrictPlayer(*aRun.instance);
             return;
         }
@@ -72,7 +72,7 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
         Release(aRun);
 }
 
-void KillMoves::Restore(Run& aRun, bool aFailed)
+void KillMoves::Restore(PairRun& aRun, bool aFailed)
 {
     const auto& attack = aRun.pair.attack;
     auto seen = m_pPort->Observe(attack);
@@ -104,12 +104,11 @@ void KillMoves::Restore(Run& aRun, bool aFailed)
     aRun.playback = PairPlayback::Restored;
 }
 
-void KillMoves::RevokePermission(const Run& aRun)
+void KillMoves::RevokePermission(const PairRun& aRun)
 {
     // The clip's queued kill can still run after controls and camera are back.
-    const auto& victim = aRun.before.victim;
-    if (victim && aRun.pair.starter == m_session.Local())
-        m_pPort->AllowClipDeath(victim->key, victim->clipDeath);
+    if (const auto allowed = RestoredClipDeath(aRun, m_session.Local()); allowed && aRun.before.victim)
+        m_pPort->AllowClipDeath(aRun.before.victim->key, *allowed);
 }
 
 void KillMoves::ApplyDeaths()
@@ -160,12 +159,10 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
         }
         if (run.playback == PairPlayback::Finishing)
             Restore(run, false);
-        if (run.playback == PairPlayback::Waiting && !run.awaitingNotice && !run.releasing)
-            Start(run, aClock);
+        Start(run, aClock);
         if (!m_input->Read())
             return;
-        if (run.releasing || run.pair.phase == PairPhase::Retired)
-            RevokePermission(run);
+        RevokePermission(run);
         if (run.instance && run.playback == PairPlayback::Playing)
         {
             m_paired.push_back(run.pair.attack.attacker);

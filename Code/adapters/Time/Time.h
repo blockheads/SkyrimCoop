@@ -67,8 +67,7 @@ class Time final : public TimePort
     void Updating(Sky& aSky);
 
     [[nodiscard]] bool Request();
-    [[nodiscard]] bool Resting() const;
-    [[nodiscard]] bool SuppressUpdate() const;
+    [[nodiscard]] RestMenu WaitState() const;
     void Opening(UI& aUi, IMenu& aMenu);
     [[nodiscard]] bool MapOpen() const;
     void PlayerModel(bool aHide);
@@ -77,16 +76,7 @@ class Time final : public TimePort
     void Menus(bool aPlaying);
     void ManualPause(UI& aUi);
     void RestoreMenus(UI& aUi);
-    enum class Wait
-    {
-        Idle,
-        Requested,
-        Opening,
-        Driving,
-        Manual,
-        Following,
-        Closing
-    };
+    using Wait = WaitMode;
 
     TimeCalls m_calls;
     std::atomic<bool> m_enabled;

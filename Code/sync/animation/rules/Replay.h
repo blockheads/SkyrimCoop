@@ -10,6 +10,13 @@ namespace Coop
 [[nodiscard]] std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter);
 [[nodiscard]] std::vector<uint32_t> StaleProps(const std::vector<GraphProp>& aHeld,
                                                const std::vector<GraphProp>& aTarget);
+struct ClipRequest
+{
+    uint32_t form{};
+    uint8_t slot{};
+    ClipResult previous{};
+};
+[[nodiscard]] ClipRequest QueueClip(const ActorKey& aKey, const ClipSet& aClip);
 [[nodiscard]] bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph);
 [[nodiscard]] bool OwnsGraph(const ActorRole& aActor, PlayerId aSender, ActorLife aBody);
 [[nodiscard]] bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph,

@@ -104,4 +104,103 @@ bool FollowRest(const RestState& aRest, uint32_t aPlayedTo)
     // A cancel can carry the last native step before its ordinary progress notice was published.
     return aRest.remaining < aPlayedTo;
 }
+
+RestMenu RestMenu::Read(WaitMode aMode)
+{
+    return {.request = aMode == WaitMode::Idle,
+            .resting = aMode != WaitMode::Idle && aMode != WaitMode::Closing,
+            .suppressUpdate = aMode != WaitMode::Idle && aMode != WaitMode::Driving,
+            .shared = aMode != WaitMode::Idle && aMode != WaitMode::Requested,
+            .pauseSlider = aMode == WaitMode::Opening,
+            .count = aMode == WaitMode::Driving || aMode == WaitMode::Manual,
+            .manual = aMode == WaitMode::Manual};
+}
+
+RestStart RestStart::Decide(bool aDrive, bool aMovieActive)
+{
+    if (!aDrive)
+        return {WaitMode::Following, !aMovieActive};
+    return {aMovieActive ? WaitMode::Driving : WaitMode::Manual, !aMovieActive};
+}
+
+std::optional<RestProgress> RestProgress::Decide(uint32_t aSeconds, uint32_t aRemaining, float aScale)
+{
+    if (aSeconds <= aRemaining)
+        return {};
+    const auto elapsed = aSeconds - aRemaining;
+    return RestProgress{aScale > 0 ? static_cast<float>(elapsed) / aScale : 0.f,
+                        (aRemaining + 3599) / 3600, !aRemaining};
+}
+
+RestEnd RestEnd::Decide(WaitMode aMode, uint32_t aSeconds, bool aMenu, bool aWithoutMenu)
+{
+    const bool running = aMode == WaitMode::Driving || aMode == WaitMode::Manual || aMode == WaitMode::Following;
+    return {running && aSeconds, aMenu || aMode == WaitMode::Opening || aWithoutMenu};
+}
+
+uint32_t ElapsedRest(const std::optional<RestState>& aRest, std::optional<RestCounter> aCounter)
+{
+    return aRest && aCounter && aCounter->remaining < aRest->remaining ? aRest->remaining - aCounter->remaining : 0;
+}
+
+RestTick CountdownRest(const ClockParty& aParty, const RestState& aRest, bool aOpened, bool aInterrupted,
+    uint64_t aSince, uint64_t aNext, uint64_t aNow, std::optional<RestCounter> aCounter, const TimeModel& aCalendar,
+    std::span<const RestActor> aActors)
+{
+    RestTick tick{aRest, aOpened ? aSince : aNow, aNext};
+    auto& rest = tick.state;
+    if (aCounter && aCounter->remaining < rest.remaining)
+    {
+        rest.remaining = aCounter->remaining;
+        tick.next = NextStepAt(aNow, aRest.remaining, rest.remaining);
+        tick.since = aNow;
+    }
+    const auto [phase, refusal] = NextRest(aParty, rest, aNow - std::min(tick.since, aNow), aInterrupted, aActors);
+    if (phase == RestPhase::Running && rest.phase == RestPhase::Opening)
+        tick.next = aNow + 1000;
+    if (aOpened && phase == rest.phase && aRest.remaining == rest.remaining)
+        return tick;
+    tick.since = aNow;
+    tick.finished = phase == RestPhase::Finished;
+    tick.refusal = refusal;
+    tick.delivery = !aOpened && tick.finished ? RestDelivery::Private : RestDelivery::Broadcast;
+    rest.calendar = aCalendar;
+    rest.phase = tick.delivery == RestDelivery::Private ? RestPhase::Refused : phase;
+    return tick;
+}
+
+bool StartRestChoice(bool aPlaying, uint64_t aPending, const std::optional<RestState>& aRest, RestChoice aChoice)
+{
+    return aPlaying && !aPending && !aRest && ValidHours(aChoice.hours);
+}
+
+std::optional<RestInput> CancelChoice(const std::optional<RestState>& aRest, uint64_t aPending)
+{
+    if (aRest)
+        return RestInput{RestAction::Cancel, static_cast<uint64_t>(aRest->id)};
+    if (aPending)
+        return RestInput{RestAction::Withdraw, aPending};
+    return {};
+}
+
+RestPlayback PlayRest(const RestState& aReport, uint32_t aRemaining, bool aGuest, bool aStarted,
+                      std::optional<bool> aBegan)
+{
+    const bool progress = FollowRest(aReport, aRemaining);
+    const bool begin = !aStarted && (aReport.phase == RestPhase::Running || progress);
+    const bool running = aBegan.value_or(aStarted);
+    return {begin && !aBegan, begin && aBegan && !aGuest && !running, aGuest && running && progress};
+}
+
+RestReportStep RestReport(const RestState& aReport, uint64_t aPending, PlayerId aLocal)
+{
+    if (aReport.phase != RestPhase::Refused)
+        return RestReportStep::Apply;
+    return aReport.choice == aPending && aReport.starter == aLocal ? RestReportStep::Refused : RestReportStep::Ignore;
+}
+
+bool CloseRefusal(std::optional<uint64_t> aRefused, uint64_t aPending)
+{
+    return aPending && aRefused == aPending;
+}
 } // namespace Coop

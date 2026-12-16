@@ -89,7 +89,7 @@ Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Reside
     for (const auto& seen : aSeen)
     {
         const auto id = NpcSubject(seen.form);
-        if (id == SubjectId{} || !seen.handle || result.present.contains(id))
+        if (id == SubjectId{} || !seen.handle || seen.disabled || seen.copy || result.present.contains(id))
             continue;
         const auto it = aPrevious.find(id);
         const auto* before = it == aPrevious.end() ? nullptr : &it->second;
@@ -114,5 +114,16 @@ Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Reside
             result.retired.push_back(previous.source.body);
     }
     return result;
+}
+
+bool BlockLocalSimulation(ActorMode aMode)
+{
+    return aMode != ActorMode::Local;
+}
+
+bool StepCopyMovement(bool aPlaying, bool aDriving)
+{
+    // A local driver already moves the horse through the native controller.
+    return aPlaying && !aDriving;
 }
 } // namespace Coop

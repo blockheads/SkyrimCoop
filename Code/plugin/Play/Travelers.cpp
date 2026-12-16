@@ -185,12 +185,11 @@ QuestStates Travelers::ReadScriptFields()
 
 std::optional<Character> Travelers::ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting)
 {
-    if (Native::Creation::RaceMenu())
+    const auto read = ProgressProjection(aHosting, Native::Creation::RaceMenu(), Native::ReadingItems());
+    if (read == ProgressRead::Unavailable)
         return {};
-    if (!aHosting)
+    if (read == ProgressRead::Full)
         return CapturePlayer(aSelected.account, aSelected.id, aSelected.lastWorld, aBody);
-    if (Native::ReadingItems())
-        return {};
     Character seen;
     seen.body = aBody;
     seen.sheet = ReadCharacter(Saves().Player()).sheet;

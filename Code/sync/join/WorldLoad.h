@@ -4,6 +4,7 @@
 #include <join/AdmissionTypes.h>
 #include <join/Images.h>
 #include <join/Installation.h>
+#include <join/rules/WorldEntry.h>
 
 namespace Coop
 {
@@ -65,6 +66,7 @@ class WorldLoad
     void Finish(Session& aSession, bool aSettled);
 
   private:
+    [[nodiscard]] EntryWindow Window() const;
     void Offer(Session& aSession);
     void Respond(Session& aSession, EntryPhase aPhase);
     std::set<WorldId> m_used;

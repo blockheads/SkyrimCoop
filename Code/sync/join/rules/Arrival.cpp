@@ -1,3 +1,4 @@
+#include <party/rules/Stacks.h>
 #include <algorithm>
 #include <core/rules/Body.h>
 #include <core/rules/Location.h>
@@ -139,8 +140,8 @@ bool ValidInventory(const SavedInventory& aInventory)
         {
             const auto& drop = *item.drop;
             if (!drop.site.WellFormed() || item.object < SubjectId{0xff00000000000000ULL} ||
-                !Quantity{item.item, item.count}.ValidDrop() || (item.present && item.item.HasBinding() && !drop.image) ||
-                drop.player != PlayerId{} || drop.change ||
+                !ValidDrop(Quantity{item.item, item.count}) ||
+                (item.present && item.item.HasBinding() && !drop.image) || drop.player != PlayerId{} || drop.change ||
                 (drop.image && (!item.present || drop.image < 0xff000000 || !images.insert(drop.image).second)))
                 return false;
         }

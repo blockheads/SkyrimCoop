@@ -121,6 +121,27 @@ bool ScriptMethod::Helper() const
            !Named(type, "ReferenceAlias") && !Named(type, "LocationAlias");
 }
 
+bool ScriptDefinition::Journal() const
+{
+    return objectives || typed || dialogue || scenes || startEvent != UINT32_MAX;
+}
+
+bool ScriptDefinition::InspectAlias() const
+{
+    return aliases == 1 && !Journal() && !staged;
+}
+
+ScriptQuest ScriptDefinition::Record(std::string_view aId, uint32_t aForcedReference) const
+{
+    return {aId, InspectAlias() && aForcedReference == 0x14, staged, Journal()};
+}
+
+bool ScriptDefinition::OriginalRace(std::string_view aName)
+{
+    // Keep the original race across a transformation. All other object bindings belong to the destination VM.
+    return Named(aName, "::CureRace_var");
+}
+
 bool BodyRecord(ScriptQuest aQuest)
 {
     if (aQuest.journal)

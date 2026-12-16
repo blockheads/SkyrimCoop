@@ -121,8 +121,7 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     const auto control = setting ? ControlOf(*setting) : ControlEffect::None;
     if (control != ControlEffect::None)
     {
-        // 38766 uses the victim's own caster for the selected perk spell.
-        const auto author = s_hitSpell && spell == s_hitSpell && caster == target ? SpellSide::OtherPlayer : source;
+        const auto author = MagicCallbacks::Author(source, s_hitSpell && spell == s_hitSpell, caster == target);
         if (!MagicCallbacks::CanInfluence(author, destination, control))
             return false;
     }
@@ -141,16 +140,17 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
             view->input->Changed(to->life);
         return taken;
     }
+    const bool here = MagicCallbacks::LandsHere(step);
     const auto* from = view->actors->Find(caster);
     if ((!from && !direct) || !to || !setting || !spell || !m_canAct())
-        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
+        return here && apReal(apTarget, aData);
     uint32_t index = 0;
     while (index < spell->listOfEffects.length && spell->listOfEffects[index] != aData.pEffectItem)
         ++index;
     if (index == spell->listOfEffects.length || index > UINT16_MAX)
     {
         view->input->Unsupported();
-        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
+        return here && apReal(apTarget, aData);
     }
     const auto& point = aData.ExplosionLocation;
     SpellLanding event{from ? from->life : ActorLife{}, to->life, 0, setting->formID, static_cast<uint16_t>(index),
@@ -161,13 +161,13 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     if (!ReadSpell(event, *spell, aData.pSource))
     {
         view->input->Unsupported();
-        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
+        return here && apReal(apTarget, aData);
     }
-    if (step == SpellLandingStep::ShareSuccess && !apReal(apTarget, aData))
+    if (here && !apReal(apTarget, aData))
         return false;
     if (m_canAct())
         view->input->Post(std::move(event));
-    return step == SpellLandingStep::ShareSuccess;
+    return here;
 }
 SpellResult Spells::Apply(const SpellLanding& e)
 {
@@ -178,32 +178,51 @@ SpellResult Spells::Apply(const SpellLanding& e)
     const auto to = view->actors->Resolve(e.target);
     auto* caster = from.Get();
     auto* target = to.Get();
-    if (!target || !target->currentProcess)
-        return SpellResult::Missing;
-    if (target->IsDead() != (e.kind == LandingKind::Raise) || m_combat.Protected(target))
-        return SpellResult::Refused;
     TESObjectREFR* source = caster;
-    if (e.object)
+    LandingTarget facts;
+    facts.kind = e.kind;
+    facts.present = target && target->currentProcess;
+    facts.dead = facts.present && target->IsDead();
+    if (facts.MatchesLife())
+        facts.protect = m_combat.Protected(target);
+    facts.byObject = e.object != 0;
+    facts.caster = caster != nullptr;
+    if (facts.ReadSource())
     {
-        source = ::Cast<TESObjectREFR>(TESForm::GetById(e.object));
-        if (!source || source->IsDeleted() || source->IsTemporary() || source->formType == Actor::Type ||
-            e.kind != LandingKind::Ordinary || caster || target != PlayerCharacter::Get())
-            return SpellResult::Refused;
+        if (facts.byObject)
+        {
+            source = ::Cast<TESObjectREFR>(TESForm::GetById(e.object));
+            facts.object = source && !source->IsDeleted() && !source->IsTemporary() && source->formType != Actor::Type;
+            facts.here = target == PlayerCharacter::Get();
+        }
+        else if (caster)
+        {
+            facts.casterDead = caster->IsDead();
+            if (!facts.casterDead)
+                facts.from = Side(*view, caster);
+            if (facts.RemoteCaster() && caster != target)
+                facts.together = m_combat.Together(caster, target);
+            if (facts.ReadTraining())
+                facts.trained = m_copies.Trained(e.caster, *caster);
+            if (e.kind == LandingKind::HitSpell && facts.trained)
+                facts.mode = m_copies.Mode(target);
+        }
     }
-    else
+    switch (MagicCallbacks::Check(facts))
     {
-        if (!caster)
-            return SpellResult::Missing;
-        if (caster->IsDead() || Side(*view, caster) != SpellSide::OtherPlayer ||
-            (caster != target && m_combat.Together(caster, target)))
-            return SpellResult::Refused;
-        if (!m_copies.Trained(e.caster, *caster))
-            return SpellResult::Missing;
+    case LandingCheck::Wait:
+        return SpellResult::Missing;
+    case LandingCheck::Refuse:
+        return SpellResult::Refused;
+    case LandingCheck::Ready:
+        break;
     }
     if (e.kind == LandingKind::HitSpell)
     {
+        if (!caster)
+            return SpellResult::Missing;
         auto* selected = HitSpellFor(*caster, e.spell);
-        if (!selected || m_copies.Mode(target) != ActorMode::Local)
+        if (!selected)
             return SpellResult::Refused;
         ENGINE_FUNCTION(apply, 38766);
         const ScopedSet hit(s_hitSpell, selected);
@@ -242,7 +261,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     auto* events = EventDispatcherManager::Get();
     if (!events)
         return SpellResult::Missing;
-    const bool hostile = caster && spell->iHostileCount > 0 && caster != target;
+    const auto landed = MagicCallbacks::Landed(caster != nullptr, caster == target, spell->iHostileCount);
     {
         const ScopedSet scope(s_add, &data);
         const ScopedSet player(s_playerCaster, caster);
@@ -257,7 +276,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     const TESMagicEffectApplyEvent event{target, source, e.effect};
     events->magicEffectApplyEvent.PushEvent(&event);
     view->input->Changed(e.target);
-    return hostile ? SpellResult::Attacked : SpellResult::Applied;
+    return landed;
 }
 bool Spells::CopyPerks(const Actor* apActor) const
 {
@@ -303,11 +322,13 @@ std::optional<bool> Spells::CasterCondition(const TESConditionItem* apItem, Cond
         item.runOn = RunOn::kReference;
         item.runOnRefHandle = s_playerCaster->GetHandle().handle.iBits;
     }
-    if (!item.flags.usesAliases && !item.flags.usePackData)
+    const CasterArguments arguments{item.function, item.flags.usesAliases != 0, item.flags.usePackData != 0};
+    if (arguments.SubstitutePlayer())
         for (auto& param : item.params)
             if (param == player)
                 param = s_playerCaster;
-    if (item.function != 72 || !item.params[0] || item.params[0] != TESForm::GetById(7))
+    const bool playerBase = arguments.ReadsBase() && item.params[0] && item.params[0] == TESForm::GetById(7);
+    if (!arguments.UseSingleton(playerBase))
         return apReal(&item, aParams);
 
     // GetIsID(Player) compares the base. Only this comparison needs the singleton as the caster's base.

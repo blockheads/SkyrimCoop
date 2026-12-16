@@ -2,6 +2,7 @@
 #include <inventory/rules/Hand.h>
 #include <inventory/rules/Pickup.h>
 
+#include <inventory/rules/Drops.h>
 namespace Coop
 {
 HandStep DecideHand(PlayerId aHere, const LooseItem* apItem, bool aPending)
@@ -80,5 +81,69 @@ std::optional<Pose> DecideRelease(const Taker* apPlayer, const LooseItem* apItem
         return {};
     // A newer sample can overtake a reliable release. Keep its position and still free the object.
     return rest.tick >= apItem->pose.tick && rest.WellFormed() ? rest : apItem->pose;
+}
+
+HandChange ObserveGrip(std::optional<NativeGrip> aPrevious, std::optional<NativeGrip> aCurrent)
+{
+    if (aPrevious == aCurrent)
+        return {.sample = aCurrent.has_value()};
+    return {.release = aPrevious.has_value(), .claim = aCurrent.has_value()};
+}
+
+HandRest ReleasePose(SubjectId aId, const LooseItem* apItem, PlayerId aHere, bool aPending,
+                     const std::optional<Pose>& aPosition, const std::optional<Pose>& aLast)
+{
+    if (apItem && apItem->grip && apItem->grip->writer == aHere)
+    {
+        const auto rest = aPosition ? NextSample(apItem, aHere, *aPosition, aLast) : std::nullopt;
+        return {.send = rest.value_or(aLast.value_or(apItem->pose))};
+    }
+    if (!aPending)
+        return {};
+    auto rest = aPosition.value_or(apItem ? apItem->pose : Pose{aId});
+    rest.tick = aPosition ? 1 : 0;
+    return {.pending = rest};
+}
+
+bool NewerHandPose(const LooseItem* apItem, PlayerId aHere, const Pose& aPose, const Pose* apLast)
+{
+    return AcceptPose(apItem, aHere, aPose) && (!apLast || aPose.tick > apLast->tick);
+}
+
+HandPoseStep ReceiveHandPose(const LooseItem* apItem, PlayerId aHere, const Pose& aPose)
+{
+    if (!apItem || !apItem->grip || !AcceptPose(apItem, apItem->grip->writer, aPose))
+        return HandPoseStep::Ignore;
+    return apItem->grip->writer == aHere ? HandPoseStep::Remember : HandPoseStep::Place;
+}
+
+bool SupersedesHand(const LooseItem* apItem, ActionId aAction)
+{
+    return apItem && !apItem->grip && apItem->pose.action < aAction;
+}
+
+bool ExpiredHand(const HostHand& aHand, uint64_t aNow)
+{
+    return aHand.holding != SubjectId{} && aNow > aHand.heard && aNow - aHand.heard > 2000;
+}
+
+GripEnd EndGrip(const LooseItem& aItem, bool aImage, bool aReleased)
+{
+    return {UnplacedPose(aItem, aImage), !aReleased};
+}
+
+GrabDecision BeginGrab(const Taker* apPlayer, const HostHand* apHand, const Grab& aGrab,
+                       const LooseItem* apKnown, bool aDragging, bool aPending)
+{
+    if (!apHand || !FreshPress(apPlayer, *apHand, aGrab))
+        return {false, Reason::Ineligible};
+    if (const auto reason = RefuseGrab(*apPlayer, *apHand, apKnown, aDragging))
+        return {true, reason};
+    return {true, aPending ? std::optional{Reason::Held} : std::nullopt};
+}
+
+std::optional<Reason> CheckGrab(const std::optional<LooseItem>& aItem)
+{
+    return aItem ? std::nullopt : std::optional{Reason::Gone};
 }
 } // namespace Coop

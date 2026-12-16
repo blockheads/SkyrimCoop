@@ -64,7 +64,7 @@ void Heads::Process(Actor* apActor, float aDelta, NiAVObject* apObject, Engine::
         if (s_turn.copy)
         {
             const auto it = view->looks.find(row->life.actor);
-            const auto look = it != view->looks.end() && it->second.body == row->life ? it->second.gaze : Gaze{};
+            const auto look = TrackingCallbacks::Shown(it != view->looks.end() ? &it->second : nullptr, row->life);
             s_turn.aiming = look.aiming;
             Install(*view, apActor, look);
         }
@@ -119,12 +119,17 @@ void Heads::Ambient(Actor* apActor, TESObjectREFR*& apTarget, Engine::SignatureO
 {
     if (s_turn.actor != apActor || !m_canAct())
         return apReal(apActor, apTarget);
-    if (s_turn.copy)
-        return;
     const auto view = Active();
     const auto* row = view ? view->actors->Find(apActor) : nullptr;
-    if (!row || row->side != CombatSide::Npc)
+    switch (TrackingCallbacks::Ambient(s_turn.copy, row && row->side == CombatSide::Npc))
+    {
+    case AmbientStep::None:
+        return;
+    case AmbientStep::Native:
         return apReal(apActor, apTarget);
+    case AmbientStep::Party:
+        break;
+    }
 
     ActorLife held;
     auto* high = apActor->currentProcess ? apActor->currentProcess->highProcess : nullptr;
@@ -150,7 +155,7 @@ void Heads::Ambient(Actor* apActor, TESObjectREFR*& apTarget, Engine::SignatureO
     if (apTarget && apTarget->formType == Actor::Type)
     {
         const auto* other = view->actors->Find(static_cast<Actor*>(apTarget));
-        if (other && other->Player())
+        if (!TrackingCallbacks::KeepAmbient(other && other->Player()))
         {
             apTarget->handleRefObject.DecRefHandle();
             apTarget = nullptr;

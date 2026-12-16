@@ -33,7 +33,8 @@ struct ScriptOrder
 };
 
 [[nodiscard]] ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest,
-                                            const ActorFacts& aPlayer, const ActorFacts& aTarget);
+                                            const ActorFacts& aPlayer, const ActorFacts& aTarget,
+                                            bool aSharedQuest = false);
 [[nodiscard]] bool PartyCost(ItemId aItem, WatchedItem aWatch);
 [[nodiscard]] bool IsScriptMenu(ScriptOp aOperation);
 [[nodiscard]] bool ValidStat(const PlayerStat& aCall);

@@ -109,8 +109,9 @@ void SteamRoom::Fail(std::string aReason)
 
 bool SteamRoom::Invite(uint64_t aSteamFriend)
 {
-    return m_status.state == State::Hosting && aSteamFriend && aSteamFriend != m_user &&
-           m_steam.GetLobbyOwner(m_status.lobby) == m_user && m_steam.InviteToLobby(m_status.lobby, aSteamFriend);
+    const auto owner = m_status.lobby ? m_steam.GetLobbyOwner(m_status.lobby) : 0;
+    return MayInvite(m_status.state, m_user, aSteamFriend, owner) &&
+           m_steam.InviteToLobby(m_status.lobby, aSteamFriend);
 }
 
 SteamRoom::Routes::const_iterator SteamRoom::ByPort(uint16_t aPort) const
@@ -200,11 +201,12 @@ void SteamRoom::Open(Connection aHandle, Route& aRoute, Events& aEvents)
         return aRow.second.endpoint.account == account;
     });
     const bool member = owner && m_steam.IsLobbyMember(m_status.lobby, account);
-    if (owner && owner != m_status.owner)
+    const auto action = PlanTunnel(m_user, m_status.owner, owner, account, member, duplicate);
+    if (action == TunnelAction::OwnerChanged)
         aRoute.closing = "The Steam lobby has a different owner. Ask the host for another invite.";
-    else if (!member && !duplicate)
+    else if (action == TunnelAction::Wait)
         aRoute.endpoint.account = account; // Signaling can beat the member list. Keep the original deadline.
-    else if (!CanOpenTunnel(m_user, owner, account, member, duplicate))
+    else if (action == TunnelAction::Reject)
         aRoute.closing = "Steam could not verify a unique lobby member.";
     else if (!aRoute.tunnel.Open(aHandle, account, m_localPort))
         aRoute.closing = "Could not open the local Steam tunnel.";
@@ -256,7 +258,8 @@ SteamRoom::Events SteamRoom::Update(uint64_t aNowMs)
     {
         if (m_routes.contains(handle))
             continue;
-        if (hosting && sameUser && m_routes.size() < kMaxPartyPlayers - 1 && m_steam.Accept(handle))
+        if (AcceptRoute(m_status.state, m_user, callbacks.User, m_routes.size(), kMaxPartyPlayers) &&
+            m_steam.Accept(handle))
             m_routes.try_emplace(handle, m_steam, aNowMs);
         else
             m_steam.Close(handle);

@@ -50,14 +50,15 @@ bool IsScriptMenu(ScriptOp aOperation)
 }
 
 ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest, const ActorFacts& aPlayer,
-                              const ActorFacts& aTarget)
+                              const ActorFacts& aTarget, bool aSharedQuest)
 {
     if (aRequest.operation == ScriptOp::Stage)
     {
         const auto& stage = aRequest.stage;
         ScriptAction expected{ScriptOp::Stage, aSender, aPlayer.body};
         expected.stage = stage;
-        return {.stage = aSender != aHost && aPlayer.player && aPlayer.alive && aSender == aPlayer.owner &&
+        return {.stage = aSharedQuest && aSender != aHost && aPlayer.player && aPlayer.alive &&
+                         aSender == aPlayer.owner &&
                          aRequest == expected && stage.source && stage.source < 0xff000000 && stage.quest &&
                          stage.quest < 0xff000000 && stage.source != stage.quest && stage.stage != UINT16_MAX};
     }

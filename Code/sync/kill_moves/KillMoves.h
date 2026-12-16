@@ -44,16 +44,6 @@ class KillMoves
     void Hold(const Pair& aPair);
     void Withdraw(ActionId aPair);
 
-    struct Run
-    {
-        Pair pair;
-        std::optional<NativeInstance> instance;
-        PairObservation before;
-        PairPlayback playback{PairPlayback::Waiting};
-        bool blowReported{};
-        bool releasing{};
-        bool awaitingNotice{};
-    };
     struct Inbox final : PairCallbacks
     {
         WorkerView<PairView> view;
@@ -80,12 +70,12 @@ class KillMoves
     void Publish(const PairAction* apStarting = nullptr);
     void Process(const SelectedSwing& aPick);
     void Process(const OrdinaryHit& aHit);
-    void Start(Run& aRun, const PlaybackClock& aClock);
+    void Start(PairRun& aRun, const PlaybackClock& aClock);
     void Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout = {});
-    void Finish(Run& aRun);
-    void Release(Run& aRun);
-    void Restore(Run& aRun, bool aFailed);
-    void RevokePermission(const Run& aRun);
+    void Finish(PairRun& aRun);
+    void Release(PairRun& aRun);
+    void Restore(PairRun& aRun, bool aFailed);
+    void RevokePermission(const PairRun& aRun);
     void Process(const PairEnded& aEnd);
     void Process(const QueuedKill& aTask);
     void Process(const KillDelivery& aDelivery);
@@ -98,7 +88,7 @@ class KillMoves
     PairTotals m_totals;
     uint64_t m_now{};
     std::map<SubjectId, SwingWindow> m_swings;
-    std::map<ActionId, Run> m_runs;
+    std::map<ActionId, PairRun> m_runs;
     std::vector<ActorLife> m_paired;
     std::map<TaskId, QueuedKill> m_jobs;
     struct PendingDeath

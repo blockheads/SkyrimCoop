@@ -27,7 +27,9 @@ struct PlayerMove
 };
 thread_local PlayerMove s_moving;
 
-HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
+} // namespace
+
+HolderRead Containers::Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
 {
     HolderRead result{aHandle};
     if (aRef.formType == FormType::Character)
@@ -43,10 +45,12 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
     if (const auto* owner = aRef.GetItemsOwner(); owner && !owner->IsTemporary())
         result.owner = ItemId{owner->formID};
 
-    ReadHolderStacks(aRef, result.items, result.bindings);
+    ReadHolderStacks(aRef, result.items, result.bindings, m_classify);
     return result;
 }
 
+namespace
+{
 // The engine may destroy this exact list during the move. 15995 only borrows the first node.
 int32_t GiftUnit(TESBoundObject* apBase, ExtraDataList* apList, int32_t aCount)
 {
@@ -120,7 +124,9 @@ int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apP
     return count;
 }
 
-std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit,
+} // namespace
+
+std::optional<HolderRead> Containers::Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit,
                                 bool aPrepare)
 {
     if (!apRef || apRef == PlayerCharacter::Get() || apRef->formID != aTarget.form || apRef->IsDeleted() ||
@@ -159,12 +165,11 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
 
     const auto& item = apEdit->item;
     const bool bound = item.HasBinding();
-    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() || item.cannotWear ||
-        (bound && (!apEdit->player || item.worn || item.wornLeft)))
+    if (!m_allowWrite(aTarget, item, apEdit->delta, apEdit->player.has_value()))
         return HolderRead{};
 
     auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
-    if (apEdit->player && (!player || (aTarget.copy && !bound)))
+    if (apEdit->player && !player)
         return HolderRead{};
     if (player && !CanEditPlayerBag())
         return {};
@@ -191,7 +196,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     if (bound)
     {
         // Check both sets of whole lists before borrowing the exact source for 16059.
-        if (!player || !apEdit->recheck)
+        if (!player || !apEdit->player || !apEdit->recheck)
             return before;
         const auto bag = Inspect(*player, player->GetHandle().handle.iBits);
         const auto action = *apEdit->player;
@@ -225,7 +230,6 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         after.playerBindings = Inspect(*player, player->GetHandle().handle.iBits).bindings;
     return after;
 }
-} // namespace
 
 ProviderFailures ReadProviderFailures()
 {

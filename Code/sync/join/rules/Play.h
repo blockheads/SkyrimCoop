@@ -3,6 +3,7 @@
 #include <join/rules/JoinFailure.h>
 #include <join/rules/SaveRequests.h>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace Coop
@@ -54,4 +55,21 @@ enum class DepartureStep : uint8_t
                                             bool aCreating) noexcept;
 [[nodiscard]] std::string_view LoadRefusalNotice() noexcept;
 [[nodiscard]] std::string_view BackupFailureNotice() noexcept;
+
+enum class CaptureProgress : uint8_t { Block, StartGuest, WaitForItems, Read, StartAndRead };
+[[nodiscard]] CaptureProgress ProgressAtFrame(const PlayFrame& aFrame, bool aInParty, bool aGuest);
+struct QuitPlan
+{
+    bool playing{}, capture{}, warnIfMissing{};
+};
+[[nodiscard]] QuitPlan PlanQuit(const Departure& aExit, const PlayFrame& aFrame, bool aInParty, bool aHeld,
+                                bool aGuest, bool aActive);
+enum class AfterFlush : uint8_t { Host, FinishGuest, Disconnect };
+[[nodiscard]] AfterFlush QuitAfterFlush(bool aHosting, GuestDeparture aCause, bool aInParty);
+[[nodiscard]] bool ReadyForPlay(const PlayFrame& aFrame);
+[[nodiscard]] bool EnableInput(const PlayFrame& aFrame, bool aInParty, bool aLeaving, bool aAccepting);
+[[nodiscard]] bool RestorePicker(const PlayFrame& aFrame, bool aGuest, bool aOffer, bool aCreating, bool aChangedRoom);
+enum class BackupReturn : uint8_t { Finish, Wait, Warn };
+[[nodiscard]] BackupReturn AfterBackupLoad(LoadResult aResult);
+[[nodiscard]] uint64_t PendingLobby(uint64_t aPrevious, std::span<const uint64_t> aRequests);
 } // namespace Coop

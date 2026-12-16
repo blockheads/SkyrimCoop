@@ -1,31 +1,36 @@
 #include <Messages/HolderMessages.h>
 #include <core/Session.h>
 #include <holders/Holders.h>
-#include <holders/rules/Transfer.h>
+#include <holders/rules/Menu.h>
 
 namespace Coop
 {
 void Holders::GiftNotice(const GiftOffer& aOffer)
 {
-    if (aOffer.cancelled)
+    switch (ReceiveGift(aOffer, m_lastGift, m_gift, m_pPort != nullptr))
     {
-        if (m_gift && m_gift->offer.ticket == aOffer.ticket)
+    case GiftNoticeStep::Ignore:
+        return;
+    case GiftNoticeStep::Cancel:
+        if (m_gift)
             m_gift->offer.cancelled = true;
-        if (m_gift && m_gift->next && m_gift->next->ticket == aOffer.ticket)
+        return;
+    case GiftNoticeStep::CancelNext:
+        if (m_gift)
             m_gift->next.reset();
         return;
-    }
-    if (aOffer.ticket <= m_lastGift)
-        return;
-    m_lastGift = aOffer.ticket;
-    if (!m_pPort)
-        return FinishGift(aOffer);
-    if (!m_gift)
+    case GiftNoticeStep::Open:
         m_gift = GiftWindow{aOffer};
-    else if (m_gift->offer.cancelled && !m_gift->next)
-        m_gift->next = aOffer;
-    else
-        FinishGift(aOffer);
+        break;
+    case GiftNoticeStep::Queue:
+        if (m_gift)
+            m_gift->next = aOffer;
+        break;
+    case GiftNoticeStep::Finish:
+        m_lastGift = aOffer.ticket;
+        return FinishGift(aOffer);
+    }
+    m_lastGift = aOffer.ticket;
 }
 
 void Holders::FinishGift(const GiftOffer& aOffer)
@@ -45,18 +50,9 @@ void Holders::ShowGift(const CopyView& aView, std::span<const ActorSource> aSour
     auto target = GiftTarget(offer, aView, aSources);
     if (!window.since)
         window.since = aNow;
-    const bool listed = m_list && m_list->gift == offer.ticket;
-    auto ready = GiftReady::Missing;
-    if (target)
-    {
-        // The host already has the NPC's real inventory. A copy needs the supplier's list.
-        ready = target->copy ? GiftReady::Copy : GiftReady::Stock;
-        if (listed)
-            ready = m_list->ready && m_open && m_open->copy == target->copy ? GiftReady::Stock : GiftReady::Reading;
-        else if (m_open)
-            ready = GiftReady::Busy;
-    }
-    switch (NextGiftStep(window, ready, m_pPort->GiftOpen(), aNow))
+    const auto plan = PresentGift(window, target, m_open, m_list ? m_list->gift : 0,
+                                  m_list && m_list->ready, m_pPort->GiftOpen(), aNow);
+    switch (plan.action)
     {
     case GiftAction::Wait:
         return;
@@ -64,21 +60,20 @@ void Holders::ShowGift(const CopyView& aView, std::span<const ActorSource> aSour
         window.since.reset();
         return;
     case GiftAction::ReadStock:
+        if (!target)
+            return;
         // An actor report includes equipment only. GiftMenu takes its list once, at Show.
-        if (target && !m_open)
+        if (const auto handle = GiftStock(m_pPort->Read(*target)))
         {
-            const auto local = m_pPort->Read(*target);
-            if (!local || !local->handle)
-                return;
-            target->handle = local->handle;
-            RequestList(aView.local, target, std::make_shared<HolderList>(local->handle, offer.ticket));
+            target->handle = *handle;
+            RequestList(aView.local, target, std::make_shared<HolderList>(*handle, offer.ticket));
             window.since = aNow;
         }
         return;
     case GiftAction::Open:
         if (!target || !m_pPort->OpenGift(*target, offer))
             return;
-        if (listed)
+        if (plan.releaseList)
             RequestList(aView.local, {}, {});
         window.step = GiftStep::Opening;
         window.since = aNow;
@@ -97,19 +92,18 @@ void Holders::ShowGift(const CopyView& aView, std::span<const ActorSource> aSour
     case GiftAction::Finish:
         break;
     }
-    if (listed)
+    if (plan.releaseList)
         RequestList(aView.local, {}, {});
-    if (!offer.cancelled)
+    if (plan.complete)
         FinishGift(offer);
-    const auto next = window.next;
     m_gift.reset();
-    if (next)
-        m_gift = GiftWindow{*next};
+    if (plan.next)
+        m_gift = GiftWindow{*plan.next};
 }
 
 void Holders::EndGift(GameLoop, bool aReplaced)
 {
-    if (m_gift && !aReplaced && (m_gift->step == GiftStep::Opening || m_gift->step == GiftStep::Open))
+    if (CloseGiftOnExit(m_gift, aReplaced))
         m_pPort->CloseGift();
     m_gift.reset();
 }

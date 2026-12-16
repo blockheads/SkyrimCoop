@@ -4,8 +4,10 @@
 #include <world/HostObjects.h>
 #include <world/rules/Activation.h>
 #include <world/rules/NpcMove.h>
+#include <world/rules/Refresh.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
+#include <world/rules/Variables.h>
 
 namespace Coop
 {
@@ -23,7 +25,7 @@ std::vector<std::pair<ObjectId, ObjectAddress>> HostObjects::Rest(GameLoop, Worl
         std::erase_if(waiting, [this](const MissingForm& row) { return !CanDeferRefresh(row.request, m_completed); });
     std::erase_if(m_missing, [](const auto& entry) { return entry.second.empty(); });
     std::vector<std::pair<ObjectId, ObjectAddress>> chests;
-    if (aCompleted != ActionId{})
+    if (ReadRestChests(aCompleted))
         for (const auto form : aPort.Attached(ObjectScan::Poses))
         {
             const auto id = Id(form);
@@ -35,16 +37,16 @@ std::vector<std::pair<ObjectId, ObjectAddress>> HostObjects::Rest(GameLoop, Worl
 
 void HostObjects::Retire(GameLoop, ActorLife aBody)
 {
-    if (const auto* player = Find(m_players, aBody.actor); player && player->first == aBody)
+    if (const auto player = RetiringReader(Find(m_players, aBody.actor), aBody))
     {
-        m_missing.erase(player->second);
-        m_joining.erase(player->second);
+        m_missing.erase(*player);
+        m_joining.erase(*player);
         m_players.erase(aBody.actor);
     }
     std::erase_if(m_orders, [aBody](const ObjectOrder& aOrder) { return aOrder.use.player == aBody; });
     std::erase_if(m_picks, [aBody](const auto& aPick) { return aPick.second.grant.player == aBody; });
     m_ignoredMoves += std::erase_if(m_moves, [aBody](const auto& move) {
-        return move.player == aBody || move.actor == aBody || move.target == aBody;
+        return RetireNpcMove(move, aBody);
     });
     std::erase_if(m_commands, [aBody](const auto& aEdit) { return aEdit.player == aBody; });
     std::erase_if(m_beastPoints, [aBody](const auto& aChange) { return aChange.player == aBody; });
@@ -59,14 +61,13 @@ void HostObjects::Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 
 bool HostObjects::Current(const ObjectOrder& aOrder) const
 {
-    const auto* player = Find(m_players, aOrder.use.player.actor);
-    return player && player->first == aOrder.use.player && player->second == aOrder.player;
+    return CurrentOrder(aOrder, Find(m_players, aOrder.use.player.actor));
 }
 
 void HostObjects::MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& aActor,
                           const NpcMove& aMove)
 {
-    if (aSender != m_here && MayMoveNpc(aSender, aPlayer, aActor, aMove))
+    if (QueueNpcMove(m_here, aSender, aPlayer, aActor, aMove))
         m_moves.push_back(aMove);
     else
         ++m_ignoredMoves;
@@ -74,27 +75,16 @@ void HostObjects::MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer,
 
 bool HostObjects::Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal, std::span<const ActorSource> aSources)
 {
-    const auto actor = std::ranges::find(aSources, aMove.actor, &ActorSource::body);
-    const auto* player = Find(m_players, aMove.player.actor);
-    if (actor == aSources.end() || !actor->handle || actor->playback != PlayerId{} || !player ||
-        player->first != aMove.player)
-        return false;
-    if (aMove.marker)
-    {
-        const auto marker = Read(aPort, {aMove.marker});
-        return marker && marker->base && !marker->state.flags.deleted && aPort.MoveNpc(*actor, marker->address, aMove);
-    }
-    if (aMove.target == aLocal)
-        return aPort.MoveNpc(*actor, ActorSource{aLocal}, aMove);
-    if (const auto* guest = Find(m_players, aMove.target.actor))
-        return guest->first == aMove.target && aPort.MoveNpc(*actor, aMove.target, aMove);
-    const auto target = std::ranges::find(aSources, aMove.target, &ActorSource::body);
-    return target != aSources.end() && target->handle && aPort.MoveNpc(*actor, *target, aMove);
+    auto plan = PlanNpcMove(aMove, aLocal, aSources, Find(m_players, aMove.player.actor),
+                            Find(m_players, aMove.target.actor));
+    if (plan.marker)
+        plan.destination = LiveMarker(Read(aPort, {plan.marker}));
+    return plan.destination && aPort.MoveNpc(plan.actor, *plan.destination, aMove);
 }
 
 void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch)
 {
-    if (aPlayer != m_here && AcceptTouch(aPlayer, aActor, aTouch))
+    if (QueueTouch(m_here, aPlayer, aActor, aTouch))
         m_contacts.push_back(aTouch);
 }
 
@@ -114,7 +104,7 @@ void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
     }
     if (const auto* write = std::get_if<GlobalWrite>(&aEvent))
     {
-        if (write->personal)
+        if (RouteGlobal(*write, true, m_globals.contains(write->form)) == GlobalAction::Personal)
         {
             m_personal.insert(write->form);
             m_globals.erase(write->form);
@@ -123,8 +113,8 @@ void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
             m_written.insert(write->form);
         return;
     }
-    if (const auto* change = std::get_if<ObjectDirty>(&aEvent); change && (change->fields & ObjectHealth))
-        m_cuts.erase(change->form);
+    if (const auto form = CancelDamage(aEvent))
+        m_cuts.erase(*form);
     m_events.push_back(std::move(aEvent));
 }
 
@@ -162,41 +152,19 @@ void HostObjects::Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Pick
         return;
     m_picks.erase(grant.id.form);
     const auto here = Read(aPort, grant.id);
-    if (!here || aOrder.use.verb != ObjectVerb::Harvested || !CanPick(*here, grant, aOrder.use.player))
+    const auto result = CompleteHarvest(aOrder.use, grant, here);
+    if (!result || !here)
         return;
-    // The actual player already has the produce. Never put another copy in the host's actor inventory.
-    ObjectReport result{grant.id, here->base, grant.action, ObjectHarvest};
-    result.state.harvested = true;
-    aPort.Apply(here->address, result, {ObjectHarvest});
+    aPort.Apply(here->address, *result, {ObjectHarvest});
     aPort.HarvestEvent(here->address, grant.player);
     Capture(aPort, {grant.id.form, ObjectHarvest}, grant.action);
 }
 
 void HostObjects::Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere)
 {
-    if (m_here == aOrder.player)
-        return;
-    // A guest may still have a recorded edit whose flag the host cleared on returning to default.
-    const auto& use = aOrder.use;
-    const auto* old = Find(m_records, use.id.form);
-    const auto requested = use.verb == ObjectVerb::Refresh ? use.observed : 0u;
-    const auto rest = use.verb == ObjectVerb::Refresh ? use.seen : ActionId{};
-    if (rest != ActionId{} && rest != m_completed)
-        return;
-    const auto known = rest != ActionId{} && old ? old->latest.fields : 0u;
-    const auto fields = Applicable(aHere, aHere.recorded | requested | known | ObjectFlags | ObjectLocked | ObjectOpen |
-                                              ObjectHarvest | ObjectHealth) &
-                        ~ObjectGraph;
-    Record current = old ? *old : Record{};
-    const ObjectReport observed{use.id, aHere.base, current.latest.used, fields, aHere.state};
-    MergeObject(current.latest, observed);
-    current.address = aHere.address;
-    current.latest.rest = rest;
-    if (rest != ActionId{})
-        current.latest.recorded = aHere.recorded;
-    if (aHere.recorded & ObjectGraph)
-        current.animated = true;
-    Snapshot(aPort, current, aOrder.player);
+    const auto current = DescribeRefresh(m_here, m_completed, aOrder, aHere, Find(m_records, aOrder.use.id.form));
+    if (current)
+        Snapshot(aPort, *current, aOrder.player);
 }
 
 void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
@@ -204,21 +172,27 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     const auto& use = aOrder.use;
     const auto form = use.id.form;
     const auto* pick = Find(m_picks, form);
-    if (use.verb == ObjectVerb::Harvested || use.verb == ObjectVerb::Refused)
+    switch (DispatchOrder(aOrder, m_here, m_completed, pick != nullptr))
     {
+    case ObjectDispatch::Reply:
         if (pick)
             Picked(aPort, aOrder, *pick);
         return;
+    case ObjectDispatch::Ignore:
+        return;
+    case ObjectDispatch::Lookup:
+        return Lookup(aPort, aOrder);
+    case ObjectDispatch::Read:
+        break;
     }
     const bool local = m_here == aOrder.player;
-    if (!local && CanDeferRefresh(use, m_completed))
-        return Lookup(aPort, aOrder);
     const auto here = Read(aPort, use.id);
-    if (!here)
-        return;
     const auto* old = Find(m_records, form);
     const auto used = old ? old->latest.used : ActionId{};
-    const auto plan = DecideUse(use, *here, used, local, pick != nullptr);
+    const auto immediate = PlanImmediateUse(use, here, used, local, pick != nullptr);
+    if (!immediate || !here)
+        return;
+    const auto& plan = *immediate;
     switch (plan.step)
     {
     case UseStep::Reject:
@@ -233,20 +207,20 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     }
     case UseStep::Activate: {
         const auto pull = aPort.Activate(here->address, use.player, local);
-        // A blocked activation can return false after delivering OnActivate.
-        if (!pull.activated && !here->blocked && pull.clip.empty())
+        const auto outcome = FinishPull(*here, pull);
+        if (outcome == PullStep::Refresh)
         {
             if (const auto current = Read(aPort, use.id))
                 Refresh(aPort, aOrder, *current);
             return;
         }
         Capture(aPort, {form, plan.capture}, m_out.NewAction());
-        if (SendClip(pull.clip))
+        if (outcome == PullStep::CaptureAndPlay)
             Clip(aPort, {use.id, pull.clip, aOrder.player});
         return;
     }
     case UseStep::WaitForModel:
-        if (const auto* cut = Find(m_cuts, form); !cut || plan.edit.state.health < cut->state.health)
+        if (ReplaceDamage(Find(m_cuts, form), plan.edit))
             m_cuts[form] = plan.edit;
         return;
     case UseStep::Apply:
@@ -262,14 +236,11 @@ void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)
     {
         for (auto& row : *waiting)
         {
-            if (!row.Matches(aOrder.use))
+            const auto merged = MergeRefresh(row, aOrder.use, m_frame);
+            if (!merged)
                 continue;
-            // A second attachment can expose another change the host has already cleared.
-            row.request.observed |= aOrder.use.observed;
-            row.due = m_frame;
-            m_nextRetry = m_frame;
-            row.retries = 0;
-            row.cellProbe = false;
+            row = *merged;
+            m_nextRetry = row.due;
             return;
         }
     }
@@ -279,47 +250,30 @@ void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)
     if (here)
         return Refresh(aPort, aOrder, *here);
 
-    // One guest walking through many cells cannot evict another guest's reads.
     auto& waiting = m_missing[aOrder.player];
-    if (waiting.size() == kMissingPerGuest)
+    const auto missing = MissingRefresh(aOrder.use, m_frame, waiting.size());
+    if (missing.evict)
         waiting.pop_front();
-    const auto due = NextRefreshRead(m_frame, 0);
-    waiting.push_back({aOrder.use, due, 1});
-    m_nextRetry = std::min(m_nextRetry, due);
+    waiting.push_back(missing.row);
+    m_nextRetry = std::min(m_nextRetry, missing.row.due);
 }
 
 void HostObjects::RetryRefreshes(WorldPort& aPort)
 {
-    if (m_missing.empty() || (m_appeared.empty() && m_loadedCells.empty() && m_nextRetry > m_frame))
+    if (!ScanRefreshes(m_missing.size(), m_appeared.size(), m_loadedCells.size(), m_nextRetry, m_frame))
         return;
     m_nextRetry = UINT64_MAX;
-    constexpr size_t budget = 8;
     std::vector<std::pair<ObjectOrder, bool>> ready;
     for (auto& [player, waiting] : m_missing)
     {
         for (auto& row : waiting)
         {
             const auto form = row.request.id.form;
-            if (m_appeared.contains(form) || m_loadedCells.contains(form))
-            {
-                row.due = m_frame;
-                row.retries = 0;
-                row.cellProbe = false;
-            }
-            else if (!m_loadedCells.empty() && ProbeOnCellLoad(row.request.observed, row.due))
-            {
-                // 19146 fires even when some references never get 3D. Check once next frame
-                // so exact matches have this frame's budget and a miss goes back to sleep.
-                row.due = m_frame + 1;
-                row.cellProbe = true;
-            }
-            if (row.due <= m_frame && ready.size() < budget)
-            {
-                ready.emplace_back(ObjectOrder{player, row.request}, std::exchange(row.cellProbe, false));
-                row.due = NextRefreshRead(m_frame, row.retries);
-                if (row.due != UINT64_MAX)
-                    ++row.retries;
-            }
+            const auto retry = RetryRefresh(row, m_frame, m_appeared.contains(form), m_loadedCells.contains(form),
+                                            !m_loadedCells.empty(), ready.size());
+            row = retry.row;
+            if (retry.read)
+                ready.emplace_back(ObjectOrder{player, row.request}, retry.probe);
             m_nextRetry = std::min(m_nextRetry, row.due);
         }
     }
@@ -334,7 +288,7 @@ void HostObjects::RetryRefreshes(WorldPort& aPort)
         auto* waiting = Find(m_missing, order.player);
         if (!here || !waiting)
             continue;
-        if (std::erase_if(*waiting, [&](const MissingForm& row) { return row.Matches(order.use); }))
+        if (std::erase_if(*waiting, [&](const MissingForm& row) { return SameRefresh(row, order.use); }))
             Refresh(aPort, order, *here);
     }
     std::erase_if(m_missing, [](const auto& entry) { return entry.second.empty(); });
@@ -354,13 +308,13 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
         for (auto it = m_records.begin(); it != m_records.end();)
         {
             const auto& [form, record] = *it++;
-            if (record.kind == ObjectKind::Hazard)
-                if (const auto here = Read(aPort, record.latest.id); !here || here->state.flags.deleted)
-                    Gone(form);
+            if (CheckHazard(record.kind, !m_joining.empty()) &&
+                ExpiredHazard(record.kind, Read(aPort, record.latest.id)))
+                Gone(form);
         }
     for (const auto& [player, save] : m_joining)
         for (const auto& [_, record] : m_records)
-            if (record.recorded == ActionId{} || record.recorded > save)
+            if (RequiresSnapshot(record.recorded, save))
                 Snapshot(aPort, record, player);
     Flush(aPort);
     Visuals(aPort, aLocal, aSources);
@@ -377,8 +331,7 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
         if (!Move(aPort, move, aLocal, aSources))
             ++m_ignoredMoves;
     for (const auto& touch : std::exchange(m_contacts, {}))
-        if (const auto object = Read(aPort, touch.trap);
-            object && object->base && !object->state.flags.deleted && !object->state.flags.disabled)
+        if (const auto object = Read(aPort, touch.trap); object && TouchLiveTrap(object))
             static_cast<void>(aPort.Touch(object->address, touch));
 }
 } // namespace Coop

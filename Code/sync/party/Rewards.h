@@ -61,7 +61,8 @@ class Rewards
     {
         return m_waiting;
     }
-    [[nodiscard]] bool Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport);
+    [[nodiscard]] bool Checkpoint(GameLoop, Payloads::CharacterUpdate& aReport,
+                                  std::optional<ScriptFieldUpdate>& aPendingFields);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, ActorLife aLocal, uint64_t aNow);
 

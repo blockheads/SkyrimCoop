@@ -31,8 +31,9 @@ using Mode = bool (*)(uint32_t);
 template <uint32_t Id> Mode s_mode{};
 template <uint32_t Id> bool MenuMode(uint32_t aMode)
 {
-    if (s_callbacks.playing && s_callbacks.playing())
-        return false;
+    if (s_callbacks.menuMode)
+        if (const auto mode = s_callbacks.menuMode())
+            return *mode;
     return s_mode<Id>(aMode);
 }
 
@@ -47,7 +48,8 @@ template <uint32_t Id> void ModeCall(ptrdiff_t aOffset)
 
 uintptr_t PlayerModel(PlayerCharacter* apPlayer)
 {
-    return apPlayer->GetNiNode() || (s_callbacks.mapOpen && s_callbacks.mapOpen());
+    const bool present = apPlayer->GetNiNode() != nullptr;
+    return s_callbacks.modelPresent ? s_callbacks.modelPresent(present) : present;
 }
 
 struct UpdatePlayer : Detour<36581>
@@ -67,7 +69,7 @@ struct UpdatePlayer : Detour<36581>
 void (*s_freeze)(void*);
 void Freeze(void* apState)
 {
-    if (!s_callbacks.mapOpen || !s_callbacks.mapOpen())
+    if (!s_callbacks.skipFreeze || !s_callbacks.skipFreeze())
         s_freeze(apState);
 }
 

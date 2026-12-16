@@ -20,6 +20,7 @@
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Saves/Progress.h>
 #include <array>
+#include <death/DeathCallbacks.h>
 
 namespace Coop::Native
 {
@@ -134,7 +135,7 @@ bool PlayerDeath::Revive()
         if (auto* item = player->currentProcess->equippedObject[i])
             hands[i] = {item, item->formID};
     const bool twoHanded = hands[0].item == hands[1].item && BothSlots(hands[0].item);
-    if (HasCommands(*player))
+    if (DeathCallbacks::KeepsProcess(HasCommands(*player)))
     {
         // 40491 destroys the process containing the command list and active effects.
         PreparePlayerCaster(*player);
@@ -161,13 +162,20 @@ void PlayerDeath::ReturnCaster(const ActorKey& aCopy, ActorLife aNext)
 {
     const auto ref = m_copies.ResolvePlayer(aCopy);
     auto* actor = ref.Get();
-    if (!actor || !HasCommands(*actor))
+    if (!actor)
         return;
-    if (actor->IsDead())
+    const bool commands = HasCommands(*actor);
+    const bool dead = commands && actor->IsDead();
+    auto next = DeathCallbacks::Caster(commands, dead);
+    if (next == CasterRecovery::Stand)
     {
         StandCaster(*actor);
-        if (actor->IsDead())
-            return;
+        next = DeathCallbacks::Caster(commands, dead, actor->IsDead());
+    }
+    if (next == CasterRecovery::Stop)
+        return;
+    if (next == CasterRecovery::RestoreGraph)
+    {
         actor->flags2 |= Actor::ActorFlags::SHOULD_ANIM_GRAPH_UPDATE;
         static_cast<void>(QueueRagdollOutOfWorld(*actor));
     }

@@ -20,4 +20,9 @@ inline constexpr auto kRestRows = ObjectMove | ObjectScale | ObjectLocked | Obje
 [[nodiscard]] bool KeepClip(uint64_t aSince, uint64_t aNow, bool aModel);
 [[nodiscard]] bool SavedObject(const ObjectReport& aRow, uint32_t aRecorded);
 [[nodiscard]] bool SameSavedObject(const ObjectFacts& aHere, const ObjectReport& aHost);
+
+[[nodiscard]] bool PlaceableBase(PhysicalBase aBase);
+[[nodiscard]] bool PhysicalObject(PhysicalBase aBase, bool aTemporary, bool aTemporaryBase, bool aLooseItem);
+[[nodiscard]] bool CrossCellMove(bool aLoaded, bool aActivator);
+[[nodiscard]] bool RepairBeforeDamage(float aBefore, float aTarget);
 } // namespace Coop

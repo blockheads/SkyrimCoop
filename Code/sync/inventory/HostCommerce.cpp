@@ -1,6 +1,6 @@
 #include <Messages/InventoryMessages.h>
 #include <inventory/HostInventory.h>
-#include <inventory/rules/Alias.h>
+#include <inventory/rules/Accounting.h>
 #include <inventory/rules/Amounts.h>
 #include <party/rules/Payment.h>
 
@@ -14,20 +14,17 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
     if (!edit)
         return;
     last = aReport.change;
-    if (aSender != m_host && item.HasBinding())
-    {
-        const auto* host = FindBag(m_host);
-        if (!host || !CanReportBinding(*host, Contents(aSender), aReport.amount))
-            return;
-    }
+    const auto effect = ApplyReport(aSender, m_host, aReport, *edit, FindBag(m_host), FindBag(aSender));
+    if (!effect.apply)
+        return;
     if (edit->accepted)
         m_roster.Edit().at(aSender).bag[item] += edit->accepted;
-    if (item.base == kGold && !aReport.drop && edit->accepted)
+    if (effect.gold)
         m_gold[aSender].reported += edit->accepted;
-    if (aReport.drop)
+    if (effect.drop)
         ReserveDrop(aSender, aReport, edit->accepted);
-    else if (const auto due = TrainerPayment(aSender, m_host, aReport, edit->accepted))
-        m_payments.push_back(*due);
+    if (effect.tuition)
+        m_payments.push_back(*effect.tuition);
     if (edit->correction)
         m_out.SendTo(aSender, MessageFrom<NotifyAmount>({item, edit->correction}));
 }
@@ -66,7 +63,7 @@ void HostInventory::Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount)
     for (const auto& change : StackDebits(Contents(aPlayer), aItem, aCount))
     {
         Change(aPlayer, change);
-        if (aItem == kGold)
+        if (PaidGold(change))
             m_gold[aPlayer].paid -= change.delta;
     }
 }
@@ -77,9 +74,8 @@ std::vector<Holding> HostInventory::TakeSpending(GameLoop)
     // Native changes arrive one stack at a time. Regrouping the same coins costs nothing.
     for (const auto& [player, gold] : m_gold)
     {
-        const auto cost = gold.paid + (gold.reported < 0 ? -gold.reported : 0);
-        if (cost)
-            spent.push_back({player, cost});
+        if (const auto cost = SpentGold(player, gold.paid, gold.reported))
+            spent.push_back(*cost);
     }
     m_gold.clear();
     return spent;
@@ -88,7 +84,7 @@ std::vector<Holding> HostInventory::TakeSpending(GameLoop)
 void HostInventory::Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext)
 {
     const auto holdings = Payers(aPicker, aItem, aContext);
-    const auto cost = aItem == kGold ? Cost::Gold : Cost::Goods;
+    const auto cost = ChargeType(aItem);
     for (const auto& debit : Split(aRequest, holdings, cost, aPicker))
         if (debit.count)
             Debit(debit.player, aItem, debit.count);

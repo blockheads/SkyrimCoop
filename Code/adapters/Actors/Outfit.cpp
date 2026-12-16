@@ -263,15 +263,13 @@ void ActorCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>&
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
-    const auto worn = Clothing(*actor);
-    for (const auto& item : worn)
-        if (std::ranges::find(aItems, item) == aItems.end())
-            if (auto* base = Item(item.item, false))
-                TakeOff(*actor, *base, nullptr);
-    for (const auto& item : aItems)
-        if (item.worn && std::ranges::find(worn, item) == worn.end())
-            if (auto* base = Item(item.item, false))
-                PutOn(*actor, *base, nullptr);
+    const auto change = DecideOutfit(Clothing(*actor), aItems);
+    for (const auto& item : change.off)
+        if (auto* base = Item(item, false))
+            TakeOff(*actor, *base, nullptr);
+    for (const auto& item : change.on)
+        if (auto* base = Item(item, false))
+            PutOn(*actor, *base, nullptr);
 }
 
 void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
@@ -280,53 +278,50 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
-    if (ReadingItems())
+    const auto start = PrepareHands(ReadingItems(), aHands);
+    if (start == GripStart::Wait)
     {
         if (auto* entry = Find(aActor.Key()))
             entry->waitingForMenu = true;
         return;
     }
+    // Voice selection can run native equipment callbacks. Read the hands afterwards.
     SelectVoice(*actor, aHands.voice);
     auto* right = Item(aHands.right, true);
-    const bool twoHander = BothSlots(right);
-    if (aHands.both)
+    HandsSeen seen{.twoHander = BothSlots(right)};
+    if (start == GripStart::SelectVoiceThenRead)
+        seen.held = HeldItems(*actor);
+    const auto grip = DecideGrip(seen, aHands);
+    if (grip == GripStep::Both && right)
     {
-        const auto seen = HeldItems(*actor);
-        if (twoHander && (!seen.both || seen.right != aHands.right) && aHands.left == aHands.right)
-        {
-            // 38894 can ignore an already worn bow even though 24736 restored only the right hand.
-            auto* slot = static_cast<TESObjectWEAP*>(right)->equipSlot;
-            if (MarkedWorn(*actor, *right, false))
-                TakeOff(*actor, *right, slot);
-            PutOn(*actor, *right, slot);
-        }
-        return;
+        // 38894 can ignore an already worn bow even though 24736 restored only the right hand.
+        auto* slot = static_cast<TESObjectWEAP*>(right)->equipSlot;
+        if (MarkedWorn(*actor, *right, false))
+            TakeOff(*actor, *right, slot);
+        PutOn(*actor, *right, slot);
     }
+    if (grip != GripStep::Each)
+        return;
     const auto& slots = DefaultObjectManager::Get();
-    for (uint32_t i = 0; i < 2; ++i)
+    for (const auto side : HandOrder(seen.twoHander))
     {
-        // A torch in the left hand must be the last write if the bow briefly fills both.
-        const auto hand = twoHander ? 1 - i : i;
-        const auto seen = HeldItems(*actor);
-        const auto before = hand ? seen.right : seen.left;
-        const auto after = hand ? aHands.right : aHands.left;
-        const auto oldSpell = hand ? seen.rightSpell : seen.leftSpell;
-        const auto newSpell = hand ? aHands.rightSpell : aHands.leftSpell;
-        if (before == after && oldSpell == newSpell)
+        // Writing one hand can change the other.
+        const auto write = DecideHandWrite(side, HeldItems(*actor), aHands);
+        if (!write)
             continue;
+        const uint32_t hand = side == Hand::Right;
         auto* slot = hand ? slots.rightEquipSlot : slots.leftEquipSlot;
-        if (oldSpell)
-            Spell(*actor, hand, oldSpell, false);
-        if (auto* item = Item(before, true))
+        if (write->oldSpell)
+            Spell(*actor, hand, write->oldSpell, false);
+        if (auto* item = Item(write->oldItem, true))
             TakeOff(*actor, *item, slot);
-        if (newSpell)
-            Spell(*actor, hand, newSpell, true);
-        else if (auto* item = Item(after, true))
+        if (write->newSpell)
+            Spell(*actor, hand, write->newSpell, true);
+        else if (auto* item = Item(write->newItem, true))
         {
             if (item->formType != FormType::Light && MarkedWorn(*actor, *item, !hand))
                 TakeOff(*actor, *item, slot);
-            PutOn(*actor, *item, item->formType == FormType::Light ? nullptr : slot,
-                  aHands.left == aHands.right ? 2 : 1);
+            PutOn(*actor, *item, item->formType == FormType::Light ? nullptr : slot, write->count);
         }
     }
 }

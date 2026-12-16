@@ -1,7 +1,9 @@
 #pragma once
 #include <Functions/Actor.h>
+#include <Functions/Forms.h>
 #include <Functions/Mounts.h>
 #include <Functions/References.h>
+#include <optional>
 
 struct BSString;
 namespace Hooks
@@ -10,7 +12,7 @@ namespace Hooks
 struct MountCallbacks
 {
     bool (*start)(Actor*, Actor*, Engine::SignatureOf<37905>*);
-    bool (*offer)(TESObjectREFR*, BSString*);
+    bool (*prompt)(TESNPC*, TESObjectREFR*, BSString*, std::optional<bool>, Engine::SignatureOf<24716>*);
     void (*activate)(Actor*, TESObjectREFR*);
     void (*attached)(RefrInteraction*);
     uint64_t (*detach)(RefrInteraction*, bool, Engine::SignatureOf<41539>*);

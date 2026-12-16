@@ -1,9 +1,14 @@
 #include <algorithm>
 #include <animation/PoseExchange.h>
+#include <animation/rules/PoseTime.h>
 #include <cmath>
 
 namespace Coop
 {
+PoseTimeline::PoseTimeline() : m_spacing(kFrameSpacing)
+{
+}
+
 const PoseTimeline::Pose& PoseTimeline::Back(size_t aAge) const
 {
     return m_poses[(m_next + m_poses.size() - 1 - aAge) % m_poses.size()];
@@ -12,23 +17,28 @@ const PoseTimeline::Pose& PoseTimeline::Back(size_t aAge) const
 void PoseTimeline::Clear()
 {
     m_count = 0;
-    m_spacing = 1000.0 / 60.0;
+    m_spacing = kFrameSpacing;
 }
 
 void PoseTimeline::Add(uint64_t aTick, std::span<const std::byte> aBones)
 {
     if (aBones.empty() || aBones.size() % sizeof(PoseBone))
         return;
-    if (m_count && aTick < Back(0).tick)
-        Clear();
-    if (m_count && aTick == Back(0).tick)
+    const auto last = m_count ? std::optional{Back(0).tick} : std::nullopt;
+    switch (JoinPose(last, aTick))
     {
-        // A second generate in one engine frame replaces that sample.
+    case PoseJoin::Restart:
+        Clear();
+        break;
+    case PoseJoin::Replace:
         m_next = (m_next + m_poses.size() - 1) % m_poses.size();
         --m_count;
+        break;
+    case PoseJoin::Append:
+        if (last)
+            m_spacing = NextSpacing(m_spacing, *last, aTick);
+        break;
     }
-    else if (m_count)
-        m_spacing += (std::min(static_cast<double>(aTick - Back(0).tick), 100.0) - m_spacing) * 0.05;
     auto& pose = m_poses[m_next];
     pose.tick = aTick;
     pose.bones.resize(aBones.size() / sizeof(PoseBone));
@@ -39,23 +49,17 @@ void PoseTimeline::Add(uint64_t aTick, std::span<const std::byte> aBones)
 
 std::span<const PoseBone> PoseTimeline::Shown(uint64_t aPlayback)
 {
-    if (m_count < 2)
+    std::array<uint64_t, 6> ticks{};
+    static_assert(std::tuple_size_v<decltype(m_poses)> == ticks.size());
+    for (size_t age = 0; age < m_count; ++age)
+        ticks[age] = Back(age).tick;
+    const auto pick = PickPose(std::span(ticks).first(m_count), m_spacing, aPlayback);
+    if (!pick)
         return {};
-    // Between the samples around playback less 1.5 owner frames (actor-movement.md, 63581).
-    const double at = static_cast<double>(aPlayback) - 1.5 * m_spacing;
-    if (at >= static_cast<double>(Back(0).tick))
-        return Back(0).bones;
-    for (size_t age = 1; age < m_count; ++age)
-    {
-        const auto& from = Back(age);
-        if (at < static_cast<double>(from.tick))
-            continue;
-        const auto& to = Back(age - 1);
-        const auto weight = (at - static_cast<double>(from.tick)) / static_cast<double>(to.tick - from.tick);
-        Blend(from.bones, to.bones, static_cast<float>(weight), m_shown);
-        return m_shown;
-    }
-    return Back(m_count - 1).bones;
+    if (!pick->blend)
+        return Back(pick->age).bones;
+    Blend(Back(pick->age).bones, Back(pick->age - 1).bones, *pick->blend, m_shown);
+    return m_shown;
 }
 
 bool PoseTimeline::Show(uint64_t aPlayback, std::span<std::byte> aBones)

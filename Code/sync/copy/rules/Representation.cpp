@@ -52,7 +52,7 @@ CopyLifeAction MaintainCopyLife(CopyVitality aSeen)
     if (!aSeen.dead)
         return aSeen.clipDeath ? CopyLifeAction::None : CopyLifeAction::DeferKill;
     if (aSeen.dying && aSeen.lying && !aSeen.paired)
-        return CopyLifeAction::FinishDeath;
+        return CopyLifeAction::FinishQuietDeath;
     return CopyLifeAction::None;
 }
 

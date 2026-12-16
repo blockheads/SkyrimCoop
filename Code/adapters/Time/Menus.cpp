@@ -30,13 +30,6 @@ void Update(IMenu& aMenu, const char* apName)
     aMenu.ClearFlag(IMenu::kFreezeFrameBackground);
 }
 
-bool Separated(const TESObjectREFR& aTarget, const PlayerCharacter& aPlayer)
-{
-    const auto* target = aTarget.GetParentCell();
-    const auto* player = aPlayer.GetParentCell();
-    return target && player && target != player &&
-           (target->IsInterior() || player->IsInterior() || target->worldspace != player->worldspace);
-}
 } // namespace
 
 void Time::Opening(UI& aUi, IMenu& aMenu)
@@ -45,9 +38,7 @@ void Time::Opening(UI& aUi, IMenu& aMenu)
     const auto* name = key ? key->AsAscii() : nullptr;
     if (!name || aUi.closingAllMenus)
         return;
-    const auto wait = m_wait.load();
-    const uint32_t flags =
-        m_calls.flags(name, aMenu.uiMenuFlags, m_enabled, wait != Wait::Idle && wait != Wait::Requested);
+    const uint32_t flags = m_calls.flags(name, aMenu.uiMenuFlags, m_enabled, WaitState().shared);
     if (flags == aMenu.uiMenuFlags)
         return;
     const auto instance = reinterpret_cast<uintptr_t>(&aMenu);
@@ -121,7 +112,7 @@ void Time::Menus(bool aPlaying)
         if (!m_calls.menus() || !ui->menuStack.data)
             return;
         // An unconfirmed personal slider becomes a native pause once the party agrees.
-        const auto* rest = m_wait == Wait::Opening ? ui->FindMenuByName(kRest) : nullptr;
+        const auto* rest = WaitState().pauseSlider ? ui->FindMenuByName(kRest) : nullptr;
         for (auto* menu : ui->menuStack)
         {
             if (!menu)
@@ -182,25 +173,41 @@ std::optional<MenuTarget> Time::Target(ItemWindow aWindow)
         return {};
     const auto handle =
         aWindow == ItemWindow::Container ? ContainerMenu::GetTargetRefHandle() : BarterMenu::GetTargetRefHandle();
-    MenuTarget result{handle, true};
+    MenuReference facts;
+    bool dead{};
+    float distance{};
     ENGINE_FUNCTION(lookup, 17201);
     auto key = handle;
     TESObjectREFR* target{};
     lookup(key, target);
     if (!target)
-        return result;
+        return facts.Observe(handle);
+    facts.target = true;
     if (auto* player = PlayerCharacter::Get())
     {
-        result.gone = target->IsDisabled() || target->IsDeleted() || Separated(*target, *player);
+        facts.player = true;
+        facts.disabled = target->IsDisabled();
+        facts.deleted = target->IsDeleted();
+        if (!facts.disabled && !facts.deleted)
+        {
+            const auto* from = player->GetParentCell();
+            const auto* to = target->GetParentCell();
+            facts.playerCell = from != nullptr;
+            facts.targetCell = to != nullptr;
+            facts.sameCell = from == to;
+            facts.playerInterior = from && from->IsInterior();
+            facts.targetInterior = to && to->IsInterior();
+            facts.sameWorld = from && to && from->worldspace == to->worldspace;
+        }
         if (auto* actor = Cast<Actor>(target))
-            result.dead = actor->IsDead();
+            dead = actor->IsDead();
         const auto x = target->position.x - player->position.x;
         const auto y = target->position.y - player->position.y;
         const auto z = target->position.z - player->position.z;
-        result.distance = std::sqrt(x * x + y * y + z * z);
+        distance = std::sqrt(x * x + y * y + z * z);
     }
     target->handleRefObject.DecRefHandle();
-    return result;
+    return facts.Observe(handle, dead, distance);
 }
 
 void Time::Close(ItemWindow aWindow)

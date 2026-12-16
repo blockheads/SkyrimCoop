@@ -12,7 +12,7 @@ struct MagicCallbacks
     void (*freeCast)(ActorMagicCaster*);
     bool (*start)(ActorMagicCaster*, MagicItem*);
     void (*interrupt)(ActorMagicCaster*);
-    bool (*guest)();
+    bool (*blockSummon)();
     bool (*add)(MagicTarget*, MagicTarget::AddTargetData&, Engine::SignatureOf<34526>*);
     bool (*hitSpell)(Actor*, SpellItem*, Actor*);
     bool (*copyPerks)(const Actor*);

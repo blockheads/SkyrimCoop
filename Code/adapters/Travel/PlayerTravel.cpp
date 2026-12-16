@@ -227,9 +227,8 @@ bool PlayerTravel::Align(const Destination& aTarget)
 
 void PlayerTravel::Departing(const TravelSignal& aSignal)
 {
-    // 40445 handles the native leader. A MoveTo follower carries only its own driver's horse.
     auto* player = PlayerCharacter::Get();
-    if (aSignal.leading || !player || !player->GetRiddenMount())
+    if (!aSignal.bringHorse || !player || !player->GetRiddenMount())
         return;
     auto* cell = Resolve(aSignal.target, aSignal.grid);
     // Resolving the exterior can load a cell. Reacquire the interaction afterwards.
@@ -240,8 +239,12 @@ void PlayerTravel::Departing(const TravelSignal& aSignal)
         return;
     const Reference mount(link->targetHandle);
     auto* horse = mount.Get();
-    if (!horse || !horse->IsMount() || horse->IsDead() || horse->GetOwnInteraction() != link ||
-        player->GetRiddenMount() != horse)
+    if (!horse || !horse->IsMount())
+        return;
+    const bool dead = horse->IsDead();
+    const auto* interaction = dead ? nullptr : horse->GetOwnInteraction();
+    const auto* ridden = interaction == link ? player->GetRiddenMount() : nullptr;
+    if (!aSignal.CarryMount(dead, interaction == link, ridden == horse))
         return;
     const auto& at = aSignal.target.place;
     horse->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));

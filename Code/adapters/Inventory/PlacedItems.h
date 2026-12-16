@@ -18,7 +18,10 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
 {
   public:
     using Original = void (*)(PlayerCharacter&, TESObjectREFR&, int32_t);
-    explicit PlacedItems(Original aOriginal) : m_original(aOriginal)
+    using PlaceDropRule = DropPlacement (*)(const LooseItem&, bool);
+    using Withdraw = DropWithdrawal (*)(const Quantity&);
+    PlacedItems(Original aOriginal, PlaceDropRule aPlace, Withdraw aWithdraw)
+        : m_original(aOriginal), m_placeDrop(aPlace), m_withdraw(aWithdraw)
     {
     }
     DropPort* Drops() override
@@ -62,6 +65,8 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     // Wake only the exact dynamic body supported in this world.
     std::map<SubjectId, uintptr_t> m_supported;
     Original m_original;
+    PlaceDropRule m_placeDrop;
+    Withdraw m_withdraw;
     std::atomic<uint64_t> m_press;
 };
 } // namespace Coop::Native

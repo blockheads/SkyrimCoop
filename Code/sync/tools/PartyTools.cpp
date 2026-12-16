@@ -8,6 +8,7 @@
 #include <tools/PartyTools.h>
 #include <tools/rules/Chat.h>
 #include <tools/rules/Difficulty.h>
+#include <tools/rules/Requests.h>
 #include <tools/rules/Roster.h>
 #include <utility>
 
@@ -16,8 +17,9 @@ namespace Coop
 ChatCommand PartyTools::Submit(std::string_view aText)
 {
     const auto* local = Find(m_members, m_session.Local());
-    auto command = DecideCommand(aText, m_session.AcceptingInput(), m_session.Local() == m_host, m_difficulty,
-                                 m_session.ChatOnly() || (local && !local->alive));
+    auto command = ForCharacter(DecideCommand(aText, m_session.AcceptingInput(), m_session.Local() == m_host,
+                                              m_difficulty, OnlyChats(m_session.ChatOnly(), local)),
+                                local);
     if (command.action == ChatAction::Say)
         m_session.Send(MessageFrom<RequestChatLine>({command.text}));
     else if (command.action == ChatAction::Report)
@@ -25,12 +27,7 @@ ChatCommand PartyTools::Submit(std::string_view aText)
     else if (command.action == ChatAction::Export)
         m_reports.push_back({m_session.World(), Name(m_session.Local()), m_session.Local() == m_host});
     else if (command.action == ChatAction::Developer)
-    {
-        if (local)
-            m_session.Send(MessageFrom<DevCommandRequest>({command.text, local->body}));
-        else
-            Refuse("Wait for your character to enter the world.");
-    }
+        m_session.Send(MessageFrom<DevCommandRequest>({command.text, local->body}));
     else if (command.action == ChatAction::Notify)
         Refuse(command.text);
     else if (command.action == ChatAction::SetDifficulty)
@@ -97,14 +94,14 @@ void PartyTools::OnNotice(GameLoop, const NotifyMessage& aMessage)
 {
     if (const auto* report = MessageAs<NotifyBugReport>(aMessage))
     {
-        if (report->number != ActionId{} && ValidReport(report->text) && ValidReport(report->by))
+        if (KeepsReport(*report))
             m_reports.push_back({m_session.World(), Name(m_session.Local()), m_session.Local() == m_host, *report});
         return;
     }
     if (const auto* debug = MessageAs<NotifyDevCommand>(aMessage))
     {
         if (const auto command = Dev::Parse(debug->line).run;
-            command && (!Dev::IsWorld(command->kind) || m_session.Local() == m_host))
+            command && RunsHere(*command, m_session.Local() == m_host))
             m_commands.push_back({*command, debug->body});
         return;
     }

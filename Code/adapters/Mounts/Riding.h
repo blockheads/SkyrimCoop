@@ -1,10 +1,12 @@
 #pragma once
 #include <Functions/Actor.h>
+#include <Functions/Forms.h>
 #include <Functions/Mounts.h>
 #include <Functions/References.h>
 #include <NoCopyMove.h>
 #include <memory>
 #include <mounts/MountPort.h>
+#include <mounts/RideCallbacks.h>
 #include <span>
 #include <vector>
 
@@ -62,7 +64,8 @@ class Riding final : public MountPort
 
     // Static entry points for Hooks::MountCallbacks. Only Publish visits the actor registry.
     static bool Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>* apOriginal);
-    static bool Offer(TESObjectREFR* apTarget, BSString* apText);
+    static bool Prompt(TESNPC* apNpc, TESObjectREFR* apTarget, BSString* apText, std::optional<bool> aPlayer,
+                       Engine::SignatureOf<24716>* apOriginal);
     static void Activate(Actor* apRider, TESObjectREFR* apTarget);
     static void Attached(RefrInteraction* apLink);
     static uint64_t Detach(RefrInteraction* apLink, bool aFlag, Engine::SignatureOf<41539>* apOriginal);

@@ -60,6 +60,11 @@ bool LocalRestriction(const ScriptCause& aCause, const ScreenEffect& aEffect)
            !aCause.line.info && !aCause.personal && !aCause.setup && aCause.line.player == PlayerId{};
 }
 
+bool SceneSource::Announce(PlayerPart aPart, bool aCompleted, bool aActive, bool aIdle, std::optional<bool> aReturn)
+{
+    return aPart == PlayerPart::Party && aCompleted && aActive && (!aIdle || aReturn.value_or(false));
+}
+
 MessageRoute SceneSource::Message(const ScriptView& aView) const
 {
     if (cause.world != aView.world || (cause.departed && !cause.story && !cause.line.info))
@@ -392,5 +397,141 @@ std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const Screen
     auto stop = aCall;
     stop.release = true;
     return stop;
+}
+
+ImageStart ImageStart::Decide(std::optional<float> aResume, bool aAnimated, float aDuration,
+                              std::optional<float> aClock, float aNotStarted, bool aSaved)
+{
+    if (!aResume)
+        return {ImageWrite::Apply};
+    if (!aAnimated && *aResume > 0)
+        return {};
+    std::optional<float> start;
+    if (aAnimated)
+    {
+        if (!aClock || *aResume > aDuration)
+            return {};
+        start = *aClock - *aResume;
+        if (!std::isfinite(*start) || *start <= aNotStarted)
+            return {};
+    }
+    return {aSaved ? ImageWrite::Existing : ImageWrite::Apply, start};
+}
+
+ScreenDelivery DeliverScreen(const ScreenCall& aCall, PlayerId aHost, const ScreenChange* apRestriction)
+{
+    const auto& effect = aCall.effect;
+    const auto& cause = aCall.source.cause;
+    ScreenDelivery plan{EffectAudience(cause, aHost, effect.op)};
+    const bool shared = plan.player == PlayerId{};
+    if (shared && effect.op == ScreenOp::Controls && effect.release && apRestriction)
+        plan.restriction = apRestriction->effect.flags & ~effect.flags;
+    // The host VM already performed this character's part.
+    if (StagesPlayer(effect.op))
+    {
+        plan.stage = shared ? ScreenStageRoute::Guests :
+                          plan.player == aHost ? ScreenStageRoute::Skip : ScreenStageRoute::Player;
+        plan.target = cause.line.character;
+    }
+    plan.refresh = shared && effect.op == ScreenOp::Image;
+    plan.retain = Lasting(effect.op);
+    return plan;
+}
+
+SceneSnapshot JoiningScene(const SceneHolders& aHolders, PlayerId aHost, std::span<const uint32_t> aCaptured,
+                            const ScreenImages& aImages)
+{
+    ScreenLayers shared, personal;
+    for (const auto& [key, layers] : aHolders)
+    {
+        if (key.first == PlayerId{})
+            shared.insert(shared.end(), layers.begin(), layers.end());
+        else if (key.first == aHost)
+            personal.insert(personal.end(), layers.begin(), layers.end());
+    }
+    std::ranges::sort(shared, {}, &ScreenChange::id);
+    auto clear = ImagesToClear(aCaptured, aImages, shared, personal);
+    for (auto& change : shared)
+        change = JoinScene(std::move(change));
+    return {std::move(shared), std::move(clear)};
+}
+
+bool ShareQuestion(PlayerId aAudience)
+{
+    return aAudience == PlayerId{};
+}
+
+bool DropScreen(PlayerId aAudience, PlayerId aLeaving)
+{
+    return aAudience == aLeaving;
+}
+
+PendingQuestion EndQuestion(PlayerId aAudience, std::optional<PlayerId> aLeaving, uint32_t aStack)
+{
+    if (aLeaving && !DropScreen(aAudience, *aLeaving))
+        return PendingQuestion::Retain;
+    return aStack ? PendingQuestion::Resume : PendingQuestion::Discard;
+}
+
+bool GuestScreenCall(const ScreenCall& aCall, PlayerId aLocal)
+{
+    return !aCall.box && ScreenAudience(aCall.source.cause, aLocal) == aLocal;
+}
+
+bool ReceiveScreen(const ScreenChange& aChange, ActionId aLast)
+{
+    return aChange.id > aLast && ValidScreenEffect(aChange.effect);
+}
+
+bool ReceiveQuestion(const ScreenQuestion& aQuestion, ActionId aLast)
+{
+    return aQuestion.id > aLast && ValidBox(aQuestion.box);
+}
+
+bool PresentEffect(const ScreenEffect& aEffect, ActorLife aLocal)
+{
+    return !StagesPlayer(aEffect.op) || aEffect.target == ActorLife{} || aEffect.target == aLocal;
+}
+
+SceneExit EndScene(bool aHost, bool aReplaced)
+{
+    if (aReplaced)
+        return SceneExit::Replaced;
+    return aHost ? SceneExit::Resume : SceneExit::Leave;
+}
+
+bool ReadyPrompt(const ScreenPrompt& aPrompt, const Conversation& aTalk, PlayerId aLocal)
+{
+    return aPrompt.result || !Interrupted(aPrompt.question, aTalk, aLocal);
+}
+
+PromptPlan ShowPrompt(const ScreenPrompt& aPrompt, const Conversation& aTalk, PlayerId aLocal, bool aPort)
+{
+    const auto& question = aPrompt.question;
+    if (aPrompt.result)
+    {
+        PromptPlan plan{PromptStep::Answered, aPort && aPrompt.opened};
+        if (aPort && question.chooser != aLocal)
+        {
+            const auto& answer = question.box.buttons[aPrompt.result->button].label;
+            plan.notice = ScreenEffect{.op = ScreenOp::Notice,
+                                       .text = aPrompt.opened ? answer : question.box.text + " " + answer};
+        }
+        return plan;
+    }
+    if (!aPort || aPrompt.sent)
+        return {};
+    if (!ReadyPrompt(aPrompt, aTalk, aLocal))
+        return {PromptStep::Interrupt, aPrompt.opened};
+    if (!aPrompt.opened)
+        return {PromptStep::Open};
+    return {question.chooser == aLocal ? PromptStep::Poll : PromptStep::Wait};
+}
+
+PromptStep PollPrompt(const ScreenQuestion& aQuestion, PlayerId aLocal, std::optional<ScreenAnswer> aAnswer)
+{
+    if (!aAnswer || aAnswer->id != aQuestion.id)
+        return PromptStep::Wait;
+    return AcceptAnswer(aQuestion, aLocal, *aAnswer) ? PromptStep::Send : PromptStep::Reopen;
 }
 } // namespace Coop

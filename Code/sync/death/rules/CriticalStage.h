@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 // Actor critical stages (Actor+0xF0; CommonLibSSE-NG ACTOR_CRITICAL_STAGE), set by Actor::SetCriticalStage (37615)
 // and applied by 37616 (docs/re/systems/death-disintegrate.md).
@@ -35,6 +36,12 @@ constexpr uint32_t kDisintegrateEnd = 4;
 [[nodiscard]] constexpr bool KeepsBodyHidden(bool aMarked, bool aDead) noexcept
 {
     return aMarked && aDead;
+}
+
+// When the models are changing the adapter cannot safely report a fresh death state.
+[[nodiscard]] constexpr bool HidesMarkedBody(std::optional<bool> aDead) noexcept
+{
+    return aDead && KeepsBodyHidden(true, *aDead);
 }
 
 // Actor.AttachAshPile (54655): a player that keeps its body leaves no ash pile.

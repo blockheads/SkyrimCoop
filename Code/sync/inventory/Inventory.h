@@ -101,17 +101,11 @@ class Inventory
     // An original pickup can change several keys of one base (for example equipping the new item).
     std::map<ItemId, Bag> m_readbacks;
     std::set<ItemId> m_changed;
-    struct Original
-    {
-        NativeDrop ref;
-        GroundStack ground;
-        std::optional<Reason> failure;
-    };
     std::deque<AliasEdit> m_edits;
     std::deque<ItemId> m_clothes;
     std::deque<Tuition> m_lessons;
     std::map<NativeDrop, GroundStack> m_dropped;
-    std::map<uint64_t, Original> m_originals;
+    std::map<uint64_t, OriginalDrop> m_originals;
     std::map<SubjectId, LooseItem> m_landings;
     std::map<StackKey, PendingAdjustment> m_adjustments;
     struct MirrorMove

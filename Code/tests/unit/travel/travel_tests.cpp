@@ -58,7 +58,9 @@ TEST_CASE("A local scripted move stays personal while a door and fast travel sti
     request.event = TravelEvent::Fast;
     CHECK(DecideDeparture(request, here, {}) == TravelOrder::Check);
     request.event = TravelEvent::Forced;
-    CHECK(DecideDeparture(request, here, {}) == TravelOrder::Start);
+    CHECK(DecideDeparture(request, here, {}) == TravelOrder::Settle);
+    request.event = TravelEvent::Gather;
+    CHECK(DecideDeparture(request, here, {}) == TravelOrder::Settle);
 }
 
 TEST_CASE("One living player's ordinary fast travel restriction gives the party a reason",
@@ -156,8 +158,8 @@ TEST_CASE("Settling never revives a superseded trip or sends a follower through 
     CHECK(DecideOrder(trip, leader, {}, nullptr) == OrderStep::Lead);
     CHECK(DecideOrder(trip, other, {}, nullptr) == OrderStep::Follow);
     Landing move{trip, 1};
-    CHECK(DecideLanding(move, room, 112) == LandingStep::Wait);
-    CHECK(DecideLanding(move, {}, 30100) == LandingStep::Wait);
+    CHECK(DecideLanding(move, room, 112) == TravelLandingStep::Wait);
+    CHECK(DecideLanding(move, {}, 30100) == TravelLandingStep::Wait);
     trip.order = TravelOrder::Settle;
     trip.target.place.x += 4;
     CHECK(DecideOrder(trip, other, trip.trip, &move) == OrderStep::Settle);
@@ -165,17 +167,17 @@ TEST_CASE("Settling never revives a superseded trip or sends a follower through 
     move.issued = 0;
     move.arrived = room;
     move.journey = trip;
-    CHECK(DecideLanding(move, room, 120) == LandingStep::Align);
-    CHECK(DecideLanding(move, room, 120, true) == LandingStep::Done);
-    CHECK(DecideLanding(move, trip.target, 121) == LandingStep::Done);
+    CHECK(DecideLanding(move, room, 120) == TravelLandingStep::Align);
+    CHECK(DecideLanding(move, room, 120, true) == TravelLandingStep::Done);
+    CHECK(DecideLanding(move, trip.target, 121) == TravelLandingStep::Done);
     move.journey.target.place.cell = SubjectId{15};
     move.attempts = 1;
-    CHECK(DecideLanding(move, room, 130) == LandingStep::Follow);
-    CHECK(DecideLanding(move, room, 130, true) == LandingStep::Follow);
+    CHECK(DecideLanding(move, room, 130) == TravelLandingStep::Follow);
+    CHECK(DecideLanding(move, room, 130, true) == TravelLandingStep::Follow);
     move.attempts = 2;
     move.retry = 5100;
-    CHECK(DecideLanding(move, room, 131) == LandingStep::Wait);
-    CHECK(DecideLanding(move, room, 5100) == LandingStep::Follow);
+    CHECK(DecideLanding(move, room, 131) == TravelLandingStep::Wait);
+    CHECK(DecideLanding(move, room, 5100) == TravelLandingStep::Follow);
 }
 
 TEST_CASE("The loaded footprint includes corners and follows the host across the origin", "[travel][leash]")

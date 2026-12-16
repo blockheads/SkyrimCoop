@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <tools/rules/Spawning.h>
 #include <vector>
 
 namespace Coop::Dev
@@ -12,13 +13,6 @@ struct KillMoveRolls
                                 const std::function<uint32_t()>& acDraw) noexcept;
 
   private:
-    struct Entry
-    {
-        uint64_t Attacker;
-        uint64_t Target;
-        uint64_t AtMs;
-        uint32_t Roll;
-    };
-    std::vector<Entry> m_entries; // a second's, at most kMaxEntries
+    std::vector<KillRoll> m_entries;
 };
 } // namespace Coop::Dev

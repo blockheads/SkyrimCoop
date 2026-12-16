@@ -107,7 +107,7 @@ std::optional<ObservedStory> ObserveStory(const BGSStoryEvent& aEvent)
 {
     // 32330 is under the queue lock. Copy form numbers while pointers are valid and defer all handle lookups.
     auto schema = Registered(aEvent.index);
-    if (!schema || schema->source == StorySource::QuestStart || schema->source == StorySource::Kill)
+    if (!schema || !schema->Forwardable())
         return {};
     ObservedStory result{std::move(*schema)};
     for (size_t i = 0; i < result.schema.fields.size(); ++i)

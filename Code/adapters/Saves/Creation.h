@@ -11,7 +11,7 @@ namespace Coop::Native
 class Creation final : public CreationPort
 {
   public:
-    Creation() = default;
+    explicit Creation(StarterOutfit aOutfit) : m_outfit(aOutfit) {}
     ~Creation() override = default;
     NO_COPY_MOVE(Creation);
 
@@ -40,6 +40,7 @@ class Creation final : public CreationPort
   private:
     [[nodiscard]] static bool Naming();
 
+    StarterOutfit m_outfit;
     uint32_t m_character{};
     bool m_watching{};
     std::atomic<uintptr_t> m_expectedMenu;

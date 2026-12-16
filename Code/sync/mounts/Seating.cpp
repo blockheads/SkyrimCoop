@@ -3,6 +3,7 @@
 #include <mounts/Mounts.h>
 #include <mounts/rules/Boarding.h>
 #include <mounts/rules/Dismount.h>
+#include <mounts/rules/LocalRide.h>
 #include <mounts/rules/Passenger.h>
 
 namespace Coop
@@ -21,7 +22,7 @@ void Mounts::FinishStart()
     }
     if (start.phase == DriverPhase::Refused || start.phase == DriverPhase::EndingPair)
     {
-        if (seen.steering && seen.link && start.link == seen.link)
+        if (seen.link && DropsReins(seen, start.link))
             m_pPort->SetSteering(*seen.link, false);
         switch (DecideRefusedRide(press, start.link, seen, start.phase == DriverPhase::EndingPair))
         {
@@ -81,7 +82,7 @@ void Mounts::TryOffer()
     if (attempt.phase != OfferPhase::Waiting)
     {
         Track(seen, offer.id);
-        if (seen.link && seen.link->action == offer.id && seen.steering)
+        if (seen.link && DropsReins(seen, offer.id))
             m_pPort->SetSteering(*seen.link, false);
     }
     const auto result = ResolveSeat(attempt, seen);
@@ -99,10 +100,9 @@ void Mounts::TryOffer()
 
 void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
 {
-    if ((m_start && m_start->press.horse == aSeat.horse) || Blocked(aSeat.rider) || Blocked(aSeat.horse))
-        return;
     const auto* record = Find(m_links, aSeat.rider.actor);
-    if (record && record->phase == LinkPhase::OnFoot && record->action == aSeat.action)
+    if (!CanPresentSeat(aSeat, m_start ? &*m_start : nullptr, record) || Blocked(aSeat.rider) ||
+        Blocked(aSeat.horse))
         return;
     const auto world = m_session.World();
     const auto seen = m_pPort->Observe(world, aSeat.rider, aSeat.horse);
@@ -113,9 +113,9 @@ void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
         m_pPort->SetSteering(*seen.link, *reins.steering);
     if (!seen.nodes || !MatchesNodes(world, aSeat.rider, aSeat.horse, *seen.nodes))
         return;
-    const bool local = aSeat.rider == m_local;
-    if (!seen.link && local)
+    if (!CanLinkSeat(aSeat, m_local, seen))
         return;
+    const bool local = aSeat.rider == m_local;
     std::optional<uint64_t> tick;
     if (local)
         tick = seen.tick;

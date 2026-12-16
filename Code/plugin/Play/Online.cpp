@@ -97,18 +97,10 @@ void Online::Invite(std::string_view aName)
     if (decision.action != JoinAction::Invite && decision.action != JoinAction::HostThenInvite)
         return;
     const auto account = m_steam.GetUserId();
-    if (!account)
-        return m_hud.Say("Sign into Steam to invite a friend.");
-    uint64_t user{};
-    if (!aName.empty())
-    {
-        const auto friends = m_steam.GetFriends();
-        if (!friends)
-            return m_hud.Say("Steam couldn't open your friends list.");
-        user = FindSteamFriend(*friends, aName);
-        if (!user)
-            return m_hud.Say("Use your friend's exact Steam name or open the invite overlay with /steam.");
-    }
+    const auto friends = account && !aName.empty() ? m_steam.GetFriends() : std::nullopt;
+    const auto target = ResolveInvite(account, aName, friends ? &*friends : nullptr);
+    if (!target.problem.empty())
+        return m_hud.Say(target.problem);
     if (decision.action == JoinAction::HostThenInvite)
     {
         m_menu.Start(account);
@@ -117,20 +109,21 @@ void Online::Invite(std::string_view aName)
         // Hosts never see the picker. Only starting a party adds this local line.
         m_hud.Say(SessionWarning(facts.unverifiedCallers));
     }
-    m_friend = user;
+    m_friend = target.user;
 }
 
 void Online::ShowInvite()
 {
     const auto& status = m_visit.Room().GetStatus();
-    if (!m_friend || status.state != RoomState::Hosting)
+    const auto action = NextInvite(m_friend, status.state);
+    if (action == SendInvite::Wait || !m_friend)
         return;
     const auto user = *m_friend;
     m_friend.reset();
-    if (user)
-        m_hud.Say(m_visit.Room().Invite(user) ? "Steam invite sent." : "Steam couldn't send that invite.");
-    else if (!m_steam.OpenInviteOverlay(status.lobby))
-        m_hud.Say("Steam couldn't open the overlay. Use /invite with your friend's full Steam name.");
+    const bool sent =
+        action == SendInvite::Direct ? m_visit.Room().Invite(user) : m_steam.OpenInviteOverlay(status.lobby);
+    if (const auto notice = InviteResult(action, sent); !notice.empty())
+        m_hud.Say(notice);
 }
 
 void Online::Command(const ChatCommand& aCommand)
@@ -158,12 +151,11 @@ void Online::Command(const ChatCommand& aCommand)
 void Online::Draw()
 {
     const auto& network = m_visit.Network();
-    const bool waiting = network.Playing() && network.Playing()->Life().Waiting() && !m_play.Leaving();
-    const auto* session = network.InParty() || waiting ? &network : nullptr;
     const auto& room = m_visit.Room();
-    auto panel = DescribeJoin(m_menu.Facts(room.GetStatus().state));
-    if (waiting)
-        panel = {.revision = panel.revision};
+    const auto view = ShowParty(m_menu.Facts(room.GetStatus().state), network.InParty(),
+                                network.Playing() && network.Playing()->Life().Waiting(), m_play.Leaving());
+    const auto* session = view.session ? &network : nullptr;
+    const auto& panel = view.panel;
 #if COOP_TEST_HARNESS
     if (const auto observe = g_onlineObserver.load())
         observe(m_steam, room, network, panel);
@@ -171,7 +163,7 @@ void Online::Draw()
     std::vector<Ui::Intent> inputs;
     for (const auto& command : m_hud.Draw(session, panel, inputs))
         Command(command);
-    if (waiting)
+    if (!view.picker)
         return;
     // A pick can replace the offer. Check against the current revision before every subsequent action.
     for (const auto& input : inputs)
@@ -193,10 +185,9 @@ void Online::Frame()
     {
         m_hud.Clear();
         m_friend.reset();
-        if (m_menu.Reason() == JoinReason::None && !m_play.Problem().empty())
-            m_menu.Notice(m_visit.Network().Reason() == JoinReason::None ? JoinReason::Ended
-                                                                         : m_visit.Network().Reason(),
-                          m_play.Problem());
+        const auto reason = EndedReason(m_menu.Reason(), m_visit.Network().Reason(), m_play.Problem());
+        if (reason != JoinReason::None)
+            m_menu.Notice(reason, m_play.Problem());
     }
     if (const auto lobby = m_play.TakeInvite())
         Join(lobby);

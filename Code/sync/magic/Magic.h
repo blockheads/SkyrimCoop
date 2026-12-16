@@ -4,6 +4,7 @@
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <magic/MagicPort.h>
+#include <magic/rules/Auras.h>
 #include <set>
 
 namespace Coop
@@ -50,15 +51,6 @@ class Magic
         std::optional<ActorKey> binding;
         uint64_t check{};
     };
-    struct Shown
-    {
-        ActorKey binding;
-        std::vector<uint32_t> drawn;
-        TrainingChanges needed = TrainingChanges::All();
-        uint64_t skillRevision{};
-        bool installed{};
-        uint64_t check{};
-    };
     void Report(const CopyView& aView, uint64_t aNow);
     void Observe(const CopyView& aView, uint64_t aNow, std::span<const MagicEvent> aEvents);
     void Present(const CopyView& aView, uint64_t aNow);
@@ -69,9 +61,9 @@ class Magic
     SpellBook m_seen, m_copies;
     std::shared_ptr<const SpellBook> m_published;
     std::map<SpellHand, Channel> m_channels;
-    std::map<SubjectId, Shown> m_shown;
+    std::map<SubjectId, ShownAura> m_shown;
     std::vector<HandCast> m_stop;
-    std::vector<Shown> m_remove;
+    std::vector<ShownAura> m_remove;
     std::vector<Delivery> m_pending;
     LandingCounts m_counts;
     SubjectId m_cursor{};

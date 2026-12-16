@@ -31,19 +31,13 @@ class Scenes
     void Shutdown(GameLoop, HostScenes* apHost, bool aReplaced);
 
   private:
-    struct Box
-    {
-        ScreenQuestion question;
-        std::optional<ScreenAnswer> result;
-        bool opened{}, sent{};
-    };
     void ShowBox(const Conversation& aTalk);
     Session& m_session;
     ScenePort* m_port;
     std::shared_ptr<SceneCallbacks> m_input;
     std::shared_ptr<ScreenPlayback> m_screen{std::make_shared<ScreenPlayback>()};
     std::vector<ScreenChange> m_effects;
-    std::deque<Box> m_boxes;
+    std::deque<ScreenPrompt> m_boxes;
     ActionId m_lastEffect{}, m_lastQuestion{};
     bool m_closed{};
 };

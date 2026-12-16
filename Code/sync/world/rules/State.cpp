@@ -219,4 +219,41 @@ bool SameSavedObject(const ObjectFacts& aHere, const ObjectReport& aHost)
     return aHost.snap && aHere.address.form == aHost.id.form && aHere.address.handle && !aHere.state.flags.deleted &&
            aHere.base == aHost.base && aHere.state.pose == aHost.state.pose;
 }
+
+bool PlaceableBase(PhysicalBase aBase)
+{
+    switch (aBase)
+    {
+    case PhysicalBase::Activator:
+    case PhysicalBase::Door:
+    case PhysicalBase::Container:
+    case PhysicalBase::MovableStatic:
+    case PhysicalBase::Static:
+    case PhysicalBase::Furniture:
+    case PhysicalBase::Tree:
+    case PhysicalBase::Flora:
+        return true;
+    case PhysicalBase::Other:
+    case PhysicalBase::LeveledItem:
+        return false;
+    }
+    return false;
+}
+
+bool PhysicalObject(PhysicalBase aBase, bool aTemporary, bool aTemporaryBase, bool aLooseItem)
+{
+    return !aTemporaryBase && !aLooseItem && aBase != PhysicalBase::LeveledItem &&
+           (!aTemporary || PlaceableBase(aBase));
+}
+
+bool CrossCellMove(bool aLoaded, bool aActivator)
+{
+    // MoveTo disables and re-enables the object, breaking activators such as placeable water.
+    return aLoaded && !aActivator;
+}
+
+bool RepairBeforeDamage(float aBefore, float aTarget)
+{
+    return aBefore < aTarget;
+}
 } // namespace Coop

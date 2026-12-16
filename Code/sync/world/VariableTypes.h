@@ -8,6 +8,13 @@
 namespace Coop
 {
 // A GLOB in the plugin table. Save-file global data blocks are a different namespace.
+enum class CounterRestore : uint8_t
+{
+    Reject,
+    PreservePool,
+    Write
+};
+
 struct GlobalReading
 {
     uint32_t form{};
@@ -26,7 +33,8 @@ struct CounterIds
     std::set<uint32_t> forms;
     bool overflow{};
     [[nodiscard]] bool Learn(uint32_t aForm);
-    void Seed(std::span<const uint32_t> aDefaults, const std::map<uint32_t, float>& aSaved);
+    void Seed(std::span<const uint32_t> aDefaults, const std::map<uint32_t, float>& aSaved,
+              std::span<const uint32_t> aShared = {});
 };
 
 struct GlobalWrite

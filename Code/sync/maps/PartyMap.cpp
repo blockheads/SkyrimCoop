@@ -10,8 +10,7 @@ namespace Coop
 {
 void PartyMap::Pick(std::optional<MapPoint> aPin, bool aAllowed)
 {
-    // A native edit can cross a control boundary between the menu callback and delivery.
-    m_restorePin = !aAllowed || !m_session.AcceptingInput() || !ValidMapChange({{}, aPin});
+    m_restorePin = !CanSubmitPin(aPin, aAllowed, m_session.AcceptingInput());
     if (m_restorePin)
         m_pick.reset();
     else

@@ -36,4 +36,18 @@ struct CreationFacts
 };
 
 [[nodiscard]] CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noexcept;
+struct CreationReads
+{
+    uint64_t since{};
+    bool room{}, outfit{}, spells{}, availability{}, name{}, startup{};
+};
+[[nodiscard]] CreationReads ObserveCreation(CreationStep aStep, const CreationMenus& aMenus, bool aCancelled,
+                                             bool aWasLoading, uint64_t aSince, uint64_t aNow);
+struct PerformedCreation
+{
+    CreationStep next{};
+    bool displaced{};
+};
+[[nodiscard]] PerformedCreation AfterCreationStep(CreationStep aRequested, bool aAccepted);
+[[nodiscard]] StarterOutfit CreationOutfit();
 } // namespace Coop

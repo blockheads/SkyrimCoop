@@ -52,8 +52,14 @@ struct Selection
     bool operator==(const Selection&) const = default;
 };
 
+struct SpellEffect
+{
+    uint32_t archetype{}, castType{}, delivery{};
+};
+enum class EffectStep : uint8_t { Validate, Dispel, Recast, Timers };
 struct Restore
 {
+    std::array<EffectStep, 4> effects{};
     std::vector<Selection> selections;
     std::vector<Favorite> favorites;
     std::vector<uint32_t> casts;
@@ -67,4 +73,14 @@ struct Adjustments
 };
 
 } // namespace Personal
+
+enum class ProgressMenu : uint8_t
+{
+    Inventory, Favorites, Crafting, Gift, Barter, Container, Race, Magic, Book, Training, Stats
+};
+struct MenuSignals
+{
+    bool bag{}, progress{};
+    [[nodiscard]] static MenuSignals Closed(ProgressMenu aMenu);
+};
 } // namespace Coop

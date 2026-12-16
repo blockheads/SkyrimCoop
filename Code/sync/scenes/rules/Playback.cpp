@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <scenes/rules/Playback.h>
+#include <scenes/rules/Screen.h>
 
 namespace Coop
 {
@@ -91,5 +92,80 @@ std::optional<SceneTarget> CameraTarget(ActorLife aBody, const CopyView& aView, 
         it->second.binding->world != aView.world || it->second.binding->body != aBody)
         return {};
     return SceneTarget{.copy = it->second.binding};
+}
+
+CameraSubject SceneTarget::Subject(bool aActor, bool aDrawn) const
+{
+    if (aActor && aDrawn)
+        return CameraSubject::Actor;
+    return copy || source ? CameraSubject::Unavailable : CameraSubject::Player;
+}
+
+ScreenSequence SequenceScreen(const ScreenLayers& aLayers, const ScreenChange& aChange, const ScreenImages& aImages)
+{
+    const auto& call = aChange.effect;
+    ScreenSequence sequence{ChangeScreen(aLayers, aChange)};
+    sequence.play = ScreenStep(aLayers, sequence.next, call, aImages);
+    if (sequence.play && sequence.play->op == ScreenOp::Camera)
+        sequence.play.reset();
+    if (call.release && call.op != ScreenOp::Perspective)
+        sequence.perspective = ScreenStep(aLayers, sequence.next, {.op = ScreenOp::Perspective, .release = true}, {});
+    return sequence;
+}
+
+PlayResult ScreenPlayed(ScreenOp aOp, std::optional<bool> aSuccess)
+{
+    if (aSuccess.value_or(true))
+        return PlayResult::Applied;
+    return aOp == ScreenOp::Driven ? PlayResult::Retry : PlayResult::Failed;
+}
+
+WalkControl ControlWalk(bool aWalk, bool aWalking, bool aRetry)
+{
+    return {aWalk != aWalking, aWalk == aWalking && aRetry};
+}
+
+PackageChange ChangePackage(bool aWalk, uint32_t aPackage, bool aDriven, const std::optional<PackageSlot>& aCurrent)
+{
+    const bool end = aCurrent && (!aWalk || aCurrent->form != aPackage);
+    return {end, aWalk && aDriven && (!aCurrent || end)};
+}
+
+std::optional<ScreenEffect> FailedPackage(const std::optional<PackageSlot>& aStarted)
+{
+    if (aStarted)
+        return {};
+    return ScreenEffect{.op = ScreenOp::Driven, .release = true};
+}
+
+CameraChange ChangeCamera(const ScreenLayers& aLayers, const std::optional<SceneTarget>& aCurrent,
+                          const CopyView& aView,
+                           std::span<const ActorSource> aSources)
+{
+    const auto held = std::ranges::find_if(aLayers.rbegin(), aLayers.rend(),
+                                          [](const auto& layer) { return layer.effect.op == ScreenOp::Camera; });
+    if (held == aLayers.rend())
+        return {aCurrent.has_value()};
+    const auto target = CameraTarget(held->effect.target, aView, aSources);
+    if (target == aCurrent)
+        return {};
+    return {aCurrent.has_value(), target, held->effect};
+}
+
+bool DirectingScreen(bool aCamera, const TakenScreen& aTaken)
+{
+    return aCamera || aTaken.first.has_value() || aTaken.driven;
+}
+
+bool RestoreCamera(std::optional<uint32_t> aCurrent, uint32_t aInstalled)
+{
+    return aCurrent == aInstalled;
+}
+
+std::optional<ScreenEffect> ReleaseDriven(const TakenScreen& aTaken)
+{
+    if (!aTaken.driven)
+        return {};
+    return ScreenEffect{.op = ScreenOp::Driven, .release = true};
 }
 } // namespace Coop

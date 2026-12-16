@@ -386,4 +386,34 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
     }
     return {};
 }
+
+PartyPanel ShowParty(const JoinFacts& aFacts, bool aParty, bool aWaiting, bool aLeaving)
+{
+    if (aWaiting && !aLeaving)
+        return {{.revision = aFacts.revision}, true, false};
+    return {DescribeJoin(aFacts), aParty, true};
+}
+
+JoinReason EndedReason(JoinReason aMenu, JoinReason aNetwork, std::string_view aProblem)
+{
+    if (aMenu != JoinReason::None || aProblem.empty())
+        return JoinReason::None;
+    return aNetwork == JoinReason::None ? JoinReason::Ended : aNetwork;
+}
+
+SendInvite NextInvite(std::optional<uint64_t> aFriend, RoomState aState)
+{
+    if (!aFriend || aState != RoomState::Hosting)
+        return SendInvite::Wait;
+    return *aFriend ? SendInvite::Direct : SendInvite::Overlay;
+}
+
+std::string_view InviteResult(SendInvite aAction, bool aSent)
+{
+    if (aAction == SendInvite::Direct)
+        return aSent ? "Steam invite sent." : "Steam couldn't send that invite.";
+    if (aAction == SendInvite::Overlay && !aSent)
+        return "Steam couldn't open the overlay. Use /invite with your friend's full Steam name.";
+    return {};
+}
 } // namespace Coop

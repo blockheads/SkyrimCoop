@@ -1,3 +1,4 @@
+#include <party/rules/Stacks.h>
 #include <EquipManager.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/IngredientItem.h>
@@ -173,7 +174,7 @@ Json Drop(PlayerCharacter& aPlayer, TESBoundObject& aBase, const Items::Selectio
 {
     auto& inventory = Coop::Runtime::ItemPort();
     const auto before = inventory.CountStack(aPick.stack.item);
-    if (!aPick.stack.ValidDrop() || !before || *before < aPick.stack.count)
+    if (!ValidDrop(aPick.stack) || !before || *before < aPick.stack.count)
         return Failure("this stack cannot be dropped");
     ENGINE_FUNCTION(drop, 40454);
     uint32_t handle{};

@@ -31,13 +31,13 @@ void Senses::Pass(ActorKnowledge* apKnowledge, CrimeEngine::DetectionState* apSt
     apState->Unk16 = pass.flags;
 }
 
-bool Senses::Player(TESObjectREFR* apActor) const
+bool Senses::Player(TESObjectREFR* apActor, bool aNative) const
 {
-    if (!apActor || apActor->formType != Actor::Type || !apActor->IsTemporary())
-        return false;
+    if (aNative || !apActor || apActor->formType != Actor::Type || !apActor->IsTemporary())
+        return StealthCallbacks::AsPlayer(aNative, CombatSide::World);
     const auto view = Active();
     const auto* row = view ? view->actors->Find(static_cast<Actor*>(apActor)) : nullptr;
-    return row && row->side == CombatSide::OtherPlayer;
+    return StealthCallbacks::AsPlayer(aNative, row ? row->side : CombatSide::World);
 }
 
 bool Senses::Noise(TESObjectREFR* apActor) const
@@ -48,19 +48,23 @@ bool Senses::Noise(TESObjectREFR* apActor) const
 bool Senses::Highest(Actor* apActor, int32_t& aLevel, uint32_t& aSeeing) const
 {
     const auto view = Active();
-    if (!view || !view->guest || apActor != PlayerCharacter::Get())
+    const auto meter = view ? StealthCallbacks::Meter(view->guest, apActor == PlayerCharacter::Get(), view->eye)
+                            : std::nullopt;
+    if (!meter)
         return false;
-    aLevel = view->eye ? view->eye->Level : EyeReading::kUnseen;
-    aSeeing = view->eye ? view->eye->Seeing : 0;
+    aLevel = meter->level;
+    aSeeing = meter->seeing;
     return true;
 }
 
 bool Senses::Lowest(Actor* apActor, float& aStealth) const
 {
     const auto view = Active();
-    if (!view || !view->guest || apActor != PlayerCharacter::Get())
+    const auto meter = view ? StealthCallbacks::Meter(view->guest, apActor == PlayerCharacter::Get(), view->eye)
+                            : std::nullopt;
+    if (!meter)
         return false;
-    aStealth = view->eye ? view->eye->Stealth : 100.f;
+    aStealth = meter->stealth;
     return true;
 }
 
@@ -92,7 +96,7 @@ bool Senses::Skill(ActorValueOwner* apOwner, float& aSkill) const
     ENGINE_FUNCTION(clamped, 27284);
     POINTER_SKYRIMSE(float, offset, 371398);
     POINTER_SKYRIMSE(float, multiplier, 371401);
-    aSkill = *offset.Get() + *multiplier.Get() * clamped(apOwner, ActorValueInfo::kSneak);
+    aSkill = StealthCallbacks::Sneak({*offset.Get(), *multiplier.Get()}, clamped(apOwner, ActorValueInfo::kSneak));
     return true;
 }
 

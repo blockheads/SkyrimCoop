@@ -6,7 +6,7 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Followers/Companions.h>
 #include <adapters/Scripts/Dispatch.h>
-#include <followers/rules/Orders.h>
+#include <followers/rules/Company.h>
 #include <game/GameInput.h>
 
 namespace Coop::Runtime
@@ -22,15 +22,12 @@ void Changed(Actor* apActor, FollowerWrite aWrite)
     const auto input = ActionInput();
     if (!input || !apActor)
         return;
-    auto event = Native::Companions::Write(*apActor, aWrite);
-    if (const auto* line = Native::ActiveLine())
-        event.cause = line->line;
-    // The VM normally runs the end fragment after 25616 has returned.
-    else if (const auto* script = Native::ActiveScript())
-    {
-        event.world = script->world;
-        event.cause = script->line;
-    }
+    const auto written = Native::Companions::Write(*apActor, aWrite);
+    const auto* line = Native::ActiveLine();
+    const auto* script = Native::ActiveScript();
+    const FollowerOrderSource source{line ? &line->line : nullptr, script ? &script->line : nullptr,
+                                     script ? script->world : WorldId{}};
+    const auto event = AttributeOrder(written, source);
     input->followerEvents.Post(event);
 }
 
@@ -49,15 +46,21 @@ std::optional<bool> PressFollower(TESObjectREFR* apTarget)
     const auto input = s_input();
     if (!input)
         return {};
-    if (!input->CanControl())
-        return false;
     auto* actor = static_cast<Actor*>(apTarget);
-    const auto* local = PlayerCharacter::Get();
-    if (!local || actor == local || local->actorState.IsSneaking() || s_dialogue->OtherPlayer(actor) ||
-        !RequestActivation(Native::Companions::Interaction(*actor)))
+    const bool control = input->CanControl();
+    const auto* local = control ? PlayerCharacter::Get() : nullptr;
+    const FollowerInput facts{control, local != nullptr, actor == local, local && local->actorState.IsSneaking(),
+                              local && s_dialogue->OtherPlayer(actor)};
+    const auto step = DecideFollowerPress(facts);
+    if (step == FollowerPressStep::Block)
+        return false;
+    if (step == FollowerPressStep::Native)
+        return {};
+    const auto seen = Native::Companions::Interaction(*actor);
+    if (DecideFollowerPress(facts, &seen) == FollowerPressStep::Native)
         return {};
     const auto [player, target] = s_dialogue->Interaction(actor);
-    if (target == ActorLife{})
+    if (DecideFollowerPress(facts, &seen, target) != FollowerPressStep::Send)
         return false;
     input->followerPresses.Post({player, target});
     return true;
@@ -80,9 +83,10 @@ void ConnectFollowers(Native::Companions& aParty, Native::Conversations& aDialog
         .target = &Target,
         .sneak = [](Actor* apActor,
                     bool aPlayer) { return ActionInput() ? s_party->Sneaking(*apActor, aPlayer) : aPlayer; },
-        .otherPlayer =
+        .blockInventory =
             [](TESObjectREFR* apRef) {
-                return apRef && apRef->formType == Actor::Type && s_dialogue->OtherPlayer(static_cast<Actor*>(apRef));
+                const bool actor = apRef && apRef->formType == Actor::Type;
+                return BlockFollowerInventory(actor, actor && s_dialogue->OtherPlayer(static_cast<Actor*>(apRef)));
             },
     });
 }

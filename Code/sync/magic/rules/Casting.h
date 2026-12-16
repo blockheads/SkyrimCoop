@@ -7,6 +7,8 @@ namespace Coop
 [[nodiscard]] bool CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl);
 [[nodiscard]] SpellLandingStep JudgeLanding(const LandingFacts& aFacts);
 [[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
+// One effect that is missing or private keeps the whole spell to its caster.
+[[nodiscard]] CastingStep ShowSpell(CastFacts aCast, std::span<const std::optional<PrivacyFacts>> aEffects);
 [[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote, bool aScripted = false);
 [[nodiscard]] bool CanReplayShot(const SpellFlight& aShot, bool aChannel, bool aExplodes);
 [[nodiscard]] bool FlashVisual(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);

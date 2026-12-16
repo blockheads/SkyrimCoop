@@ -8,6 +8,7 @@
 #include <inventory/InventoryTypes.h>
 #include <maps/MapTypes.h>
 #include <memory>
+#include <party/rules/Control.h>
 #include <scripts/ScriptCallbacks.h>
 #include <time/TimeTypes.h>
 #include <travel/TravelTypes.h>
@@ -54,20 +55,24 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     // Load notifications reach this inbox during transfer. Local actions require an installed seat.
     std::atomic<bool> replaced;
     std::atomic<bool> playing;
+    [[nodiscard]] PlayerControl ControlState() const noexcept
+    {
+        return {playing, replaced, fallen};
+    }
     [[nodiscard]] bool CanAct() const noexcept override
     {
-        return playing && !replaced;
+        return ControlState().Acting();
     }
 
     // Travel playback, death mechanics and the live world continue for a spectator.
     [[nodiscard]] bool CanControl() const noexcept
     {
-        return CanAct() && !fallen;
+        return ControlState().Control();
     }
     // A travel can finish the native ride while new player actions are closed.
     [[nodiscard]] std::shared_ptr<RideInputs> RideCallbacks(bool aPress) const
     {
-        return (aPress ? CanControl() : !replaced) ? rides.load() : nullptr;
+        return ControlState().Ride(aPress) ? rides.load() : nullptr;
     }
     void PublishLife(const Game& aGame);
     void ScriptMove(const QueuedMove& aMove, bool aParty) override;

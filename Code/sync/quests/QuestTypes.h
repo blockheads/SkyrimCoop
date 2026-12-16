@@ -53,6 +53,7 @@ struct StorySchema
     uint32_t type{};
     StorySource source{};
     std::vector<StoryField> fields;
+    [[nodiscard]] bool Forwardable() const;
 };
 
 struct ObservedStory
@@ -96,5 +97,12 @@ struct RoleTarget
     QuestRole role;
     std::optional<ActorKey> copy;
     uint32_t form{}, handle{}; // Local address of a shared object.
+};
+
+enum class ObjectiveWrite : uint8_t { Keep, Notify, Direct };
+struct JournalObjective
+{
+    uint8_t wanted{};
+    [[nodiscard]] ObjectiveWrite Restore(uint8_t aState, bool aSnapshot, bool aTried = false) const;
 };
 } // namespace Coop

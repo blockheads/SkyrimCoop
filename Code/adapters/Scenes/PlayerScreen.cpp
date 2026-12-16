@@ -83,21 +83,16 @@ ImageSpaceModifierInstanceForm* LatestImage(uint32_t aForm)
 
 bool ApplyImage(TESImageSpaceModifier& aImage, const ScreenEffect& aEffect)
 {
-    if (aEffect.resume && *aEffect.resume > 0 && !aImage.animated)
+    const auto* now = aEffect.resume && aImage.animated ? ImageClock() : nullptr;
+    auto* saved = aEffect.resume ? LatestImage(aImage.formID) : nullptr;
+    const auto plan = ImageStart::Decide(aEffect.resume, aImage.animated, aImage.duration,
+                                          now ? std::optional{*now} : std::nullopt,
+                                          ImageSpaceModifierInstanceForm::kNotStarted, saved != nullptr);
+    if (plan.write == ImageWrite::Reject)
         return false;
-    std::optional<float> start;
-    if (aEffect.resume && aImage.animated)
-    {
-        const auto* now = ImageClock();
-        if (!now || *aEffect.resume > aImage.duration)
-            return false;
-        start = *now - *aEffect.resume;
-        if (!std::isfinite(*start) || *start <= ImageSpaceModifierInstanceForm::kNotStarted)
-            return false;
-    }
-
+    const auto& start = plan.time;
     // 35657 restored the old strength. The host can reapply the same form during transfer.
-    if (auto* saved = aEffect.resume ? LatestImage(aImage.formID) : nullptr)
+    if (plan.write == ImageWrite::Existing && saved)
     {
         saved->strength = aEffect.strength;
         if (start)
@@ -148,12 +143,11 @@ bool Camera(ActorCopies& aActors, const SceneTarget& aTarget)
                        : aTarget.restore ? Reference(aTarget.restore)
                                          : Reference{};
     auto* target = actor.Get();
-    if (!target || !target->GetNiNode())
-    {
-        if (aTarget.copy || aTarget.source)
-            return false;
+    const auto subject = aTarget.Subject(target != nullptr, target && target->GetNiNode());
+    if (subject == CameraSubject::Unavailable)
+        return false;
+    if (subject == CameraSubject::Player)
         target = PlayerCharacter::Get();
-    }
     if (!target)
         return false;
     camera->SetTarget(target);

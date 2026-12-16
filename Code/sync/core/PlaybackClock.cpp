@@ -44,7 +44,7 @@ void PlaybackClock::Retire(SubjectId aActor)
 void PlaybackClock::Advance(uint64_t aNow)
 {
     std::erase_if(m_arrivals,
-                  [aNow](const Arrival& aArrival) { return aNow > aArrival.now && aNow - aArrival.now > 3000; });
+                  [aNow](const Arrival& aArrival) { return ExpiredArrival(aNow, aArrival); });
     m_time = AdvanceClock(m_time, aNow, m_arrivals);
 }
 } // namespace Coop

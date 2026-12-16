@@ -66,10 +66,8 @@ class SaveWrite
         SaveWrite call(std::move(aRecords), std::move(aCheck));
         const ScopedSet current(s_current, &call);
         const bool saved = aSave();
-        const auto result = DecideSaveResult(saved, call.m_records.bytes != nullptr, call.m_written);
-        if (result == SaveFailure::None && call.m_records.version == kInterruptedWorldVersion)
-            return SaveFailure::Interrupted;
-        return result;
+        return DecideSaveResult(saved, call.m_records.bytes != nullptr, call.m_written,
+                                call.m_records.version == kInterruptedWorldVersion);
     }
 
     [[nodiscard]] static bool Active() noexcept
@@ -104,8 +102,8 @@ inline WorldRecord PinnedRecords()
     if (!call)
         return {};
     // Freezing Papyrus can run more callbacks after the initial save request.
-    if (call->m_check && call->m_records.version == kWorldRecordVersion && !call->m_check())
-        call->m_records.version = kInterruptedWorldVersion;
+    if (call->m_check && call->m_records.version == kWorldRecordVersion)
+        call->m_records.version = PinnedVersion(call->m_records.version, call->m_check());
     return call->m_records;
 }
 

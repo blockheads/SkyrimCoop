@@ -1,5 +1,6 @@
 #include <game/Game.h>
 #include <inventory/rules/Pickup.h>
+#include <party/rules/Actors.h>
 
 namespace Coop
 {
@@ -22,7 +23,8 @@ BodyWorld Game::Host::PhysicsWorld()
         },
         .viewer = [this](PlayerId aPlayer) {
             const auto* player = inventory.FindPlayer(aPlayer);
-            return player && player->alive ? motion.Position(player->body) : std::nullopt;
+            const auto alive = player ? std::optional{player->alive} : std::nullopt;
+            return player && CanViewBodies(alive) ? motion.Position(player->body) : std::nullopt;
         },
     };
 }

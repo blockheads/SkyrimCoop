@@ -7,6 +7,7 @@
 #include <PlayerCharacter.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Scripts/Filters.h>
+#include <scripts/DispatchTypes.h>
 #include <vector>
 
 namespace Coop::Native
@@ -32,13 +33,13 @@ std::vector<const BGSBaseAlias*> PlayerAliases(uint32_t aQuest)
         const auto* instance = static_cast<const AliasInstance*>(entry);
         const auto* alias = instance ? static_cast<const BGSBaseAlias*>(instance->alias) : nullptr;
         const auto* quest = alias ? alias->owningQuest : nullptr;
-        if (quest && !quest->IsTemporary() && !quest->IsStopped() && (!aQuest || quest->formID == aQuest))
+        if (quest && ScriptWatch::Alias(aQuest, quest->formID, quest->IsTemporary(), quest->IsStopped()))
             aliases.push_back(alias);
     }
     return aliases;
 }
 
-void EachMatch(uint32_t aQuest, TESForm* apItem, const auto& aMatched)
+void EachFilter(uint32_t aQuest, TESForm* apItem, const auto& aRead)
 {
     auto* game = SkyrimVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
@@ -52,9 +53,8 @@ void EachMatch(uint32_t aQuest, TESForm* apItem, const auto& aMatched)
     {
         constexpr uint32_t refAlias = 140;
         const auto handle = handles->GetHandleForObject(refAlias, alias);
-        // With no filter every item matches, even an empty query. A registered form list is tested by Skyrim.
-        if (!matches(&none, handle) && matches(&item, handle))
-            aMatched(*alias, handle, *vm);
+        const bool empty = matches(&none, handle);
+        aRead(*alias, handle, *vm, empty, ScriptWatch::Match(empty) == FilterProbe::Item && matches(&item, handle));
     }
 }
 } // namespace
@@ -62,9 +62,10 @@ void EachMatch(uint32_t aQuest, TESForm* apItem, const auto& aMatched)
 WatchedItem PlayerFilter(uint32_t aQuest, TESForm* apItem)
 {
     WatchedItem watch;
-    if (aQuest && aQuest < 0xff000000 && apItem && apItem->formID != static_cast<uint32_t>(kGold))
-        EachMatch(aQuest, apItem, [&](const BGSBaseAlias& aAlias, uint64_t, BSScript::IVirtualMachine&) {
-            watch = {aQuest, aAlias.aliasId};
+    if (apItem && ScriptWatch::Inspect(aQuest, ItemId{apItem->formID}))
+        EachFilter(aQuest, apItem, [&](const BGSBaseAlias& aAlias, uint64_t, BSScript::IVirtualMachine&,
+                                      bool aEmpty, bool aItem) {
+            watch = ScriptWatch::Select(watch, aQuest, aAlias.aliasId, aEmpty, aItem);
         });
     return watch;
 }
@@ -74,7 +75,10 @@ void NotifyPlayerAliases(ItemId aItem, int32_t aChange)
     if (aItem == ItemId{} || aItem >= ItemId{0xff000000} || !aChange || aChange == INT32_MIN)
         return;
     auto* item = TESForm::GetById(static_cast<uint32_t>(aItem));
-    EachMatch(0, item, [&](const BGSBaseAlias&, uint64_t aHandle, BSScript::IVirtualMachine& aVm) {
+    EachFilter(0, item, [&](const BGSBaseAlias&, uint64_t aHandle, BSScript::IVirtualMachine& aVm,
+                            bool aEmpty, bool aMatches) {
+        if (ScriptWatch::Match(aEmpty, aMatches) != FilterProbe::Match)
+            return;
         POINTER_SKYRIMSE(void, arguments, 217189);
         if (!arguments.Get())
             return;

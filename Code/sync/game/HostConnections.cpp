@@ -4,6 +4,7 @@
 #include <join/SteamRoom.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Compatibility.h>
+#include <join/rules/Connections.h>
 #include <join/rules/Picker.h>
 
 namespace Coop
@@ -158,9 +159,10 @@ bool NetworkGame::HostConnections::Offer(Peer aPeer, Pending& aJoin)
         const auto preview = game.Preview(saved);
         if (!preview)
             continue;
-        if (auto label = DescribeCharacter(*preview))
-            catalogue.records.push_back(std::move(*label));
-        if (catalogue.records.size() == 256)
+        auto entry = ListCharacter(catalogue.records.size(), DescribeCharacter(*preview));
+        if (entry.label)
+            catalogue.records.push_back(std::move(*entry.label));
+        if (entry.full)
             break;
     }
     aJoin.selected.reset();
@@ -189,13 +191,16 @@ bool NetworkGame::HostConnections::Admit(Peer aPeer, Pending& aJoin)
     case PickStep::Enter:
         break;
     }
-    // A capture serializes entries. Everyone can still choose or correct a stale pick.
-    if (!game.CanReceivePlayer(choice.shown.id))
+    const bool ready = game.CanReceivePlayer(choice.shown.id);
+    auto result = AdmitChoice(ready, record.has_value());
+    if (result == AdmissionResult::Queue)
     {
         aJoin.queued = true;
         return true;
     }
-    if (!record || !game.Enter(player, *record))
+    if (result == AdmissionResult::Attempt && record)
+        result = AdmitChoice(ready, record.has_value(), game.Enter(player, *record));
+    if (result != AdmissionResult::Entered)
         return Refuse(aPeer, Refusal::Busy);
     ++nextPlayer;
     connections.at(aPeer) = Admitted{player, game.Bind(player)};
@@ -221,22 +226,18 @@ void NetworkGame::HostConnections::Advance(uint64_t aNow)
         ++it; // A refusal removes this connection.
         if (!join)
             continue;
-        if (!join->account)
-        {
-            if (aNow >= join->since && aNow - join->since >= Admission::kHandshakeMs)
-                Refuse(peer, Refusal::TimedOut);
-            continue;
-        }
-        if (join->selected && Expired(join->since, aNow))
+        const PendingJoin pending{join->account, join->offered.world, join->selected.has_value(), join->queued,
+                                  join->since};
+        const auto step = AdvanceJoin(pending, net.m_game->World(),
+                                      join->selected && net.m_game->CanReceivePlayer(join->selected->shown.id), aNow);
+        if (step == HostHandshake::Timeout)
         {
             Refuse(peer, Refusal::TimedOut);
             continue;
         }
-        const bool refresh = join->offered.world != net.m_game->World();
-        if (!refresh &&
-            (!join->selected || (join->queued && !net.m_game->CanReceivePlayer(join->selected->shown.id))))
+        if (step == HostHandshake::Wait)
             continue;
-        if (Account(peer) == join->account && (refresh ? Offer(peer, *join) : Admit(peer, *join)))
+        if (Account(peer) == join->account && (step == HostHandshake::Offer ? Offer(peer, *join) : Admit(peer, *join)))
             continue;
         net.m_line->link->Disconnect(peer, 1);
         Drop(peer);

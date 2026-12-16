@@ -1,7 +1,7 @@
 #include <Messages/HolderMessages.h>
 #include <core/Lookup.h>
 #include <holders/HostHolders.h>
-#include <holders/rules/Barter.h>
+#include <holders/rules/Stock.h>
 
 namespace Coop
 {
@@ -9,23 +9,23 @@ namespace Coop
 // invalidates this opening even if the new holder happens to carry identical items.
 std::optional<ShopStock> HostHolders::ReadShop(Storefront& aShop, bool aOpening)
 {
-    auto actor = aOpening ? m_pPort->OpenShop(aShop.merchant) : m_pPort->Read(aShop.merchant);
-    if (!actor)
+    auto actor = MerchantRead(aOpening) == StockStep::Restock ? m_pPort->OpenShop(aShop.merchant)
+                                                             : m_pPort->Read(aShop.merchant);
+    const auto step = CheckMerchant(aShop, actor, aOpening);
+    if (step == StockStep::Wait || !actor)
         return {};
-    if (!actor->handle || actor->handle != aShop.merchant.handle)
+    if (step == StockStep::Gone)
         return ShopStock{};
     ShopStock stock{aShop.merchant.id, aShop.view.stock.revision, ShopItems(*actor), actor->vendorChest};
-    if (!stock.chest)
-        return aShop.chest.form ? ShopStock{} : stock;
-    if (aOpening)
+    if (step == StockStep::Ready)
+        return stock;
+    if (step == StockStep::Prepare)
         aShop.chest = {{SubjectId{stock.chest}}, stock.chest};
-    if (aShop.chest.form != stock.chest)
-        return ShopStock{};
-    // A faction already stamped today may still point to an untouched chest.
-    auto chest = aOpening ? m_pPort->PrepareHolder(aShop.chest) : m_pPort->Read(aShop.chest);
-    if (!chest)
+    auto chest = step == StockStep::Prepare ? m_pPort->PrepareHolder(aShop.chest) : m_pPort->Read(aShop.chest);
+    const auto check = CheckChest(aShop.chest, chest);
+    if (check == StockStep::Wait || !chest)
         return {};
-    if (!chest->handle || (aShop.chest.handle && aShop.chest.handle != chest->handle))
+    if (check == StockStep::Gone)
         return ShopStock{};
     aShop.chest.handle = chest->handle;
     stock.stored = ShopItems(*chest);
@@ -44,7 +44,7 @@ void HostHolders::PublishShop(PlayerId aPlayer, Storefront& aShop, ShopStock aSt
 void HostHolders::StockChanged(const Storefront& aShop)
 {
     for (auto& [player, other] : m_shops)
-        if (other.merchant.id == aShop.merchant.id || (aShop.chest.form && aShop.chest.form == other.chest.form))
+        if (SharesStock(aShop, other))
             other.refresh = true;
 }
 
@@ -52,7 +52,7 @@ void HostHolders::RefreshShops(const std::set<uint32_t>& aChanged)
 {
     for (auto& [player, shop] : m_shops)
     {
-        if (!shop.refresh && !aChanged.contains(shop.merchant.form) && !aChanged.contains(shop.chest.form))
+        if (!RefreshStock(shop, aChanged.contains(shop.merchant.form), aChanged.contains(shop.chest.form)))
             continue;
         auto stock = ReadShop(shop, false);
         shop.refresh = !stock;
@@ -74,40 +74,43 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
         return HolderResult{};
     };
 
-    if (!CanUseHolder(aPlayer, request) || !apRole || !apRole->alive)
-        return finish(Reason::Ineligible);
     const auto target = HostTarget(request.holder, apRole, aSources);
-    if (!target)
+    auto* shop = Find(m_shops, sender);
+    const auto step = BeginTrade(aPlayer, request, apRole, target, shop);
+    if (step == TradeStep::Ineligible)
+        return finish(Reason::Ineligible);
+    if (step == TradeStep::Gone || !target)
         return finish(Reason::Gone);
-    if (!request.move)
+    if (step == TradeStep::Open)
     {
         Close(sender);
-        Storefront shop{request.actor, *target, {}, {request.press}};
-        auto stock = ReadShop(shop, true);
-        if (!stock)
+        Storefront opening{request.actor, *target, {}, {request.press}};
+        auto stock = ReadShop(opening, true);
+        const auto check = VerifyTrade(request, opening, stock);
+        if (check == TradeStep::Wait || !stock)
             return {true};
-        if (stock->merchant != request.holder)
+        if (check == TradeStep::Gone)
             return finish(Reason::Gone);
         // 24495 can reset the chest without a separate event for each list.
-        StockChanged(shop);
+        StockChanged(opening);
         auto& current = m_shops[sender];
-        current = std::move(shop);
+        current = std::move(opening);
         PublishShop(sender, current, std::move(*stock));
         return finish();
     }
 
-    auto* shop = Find(m_shops, sender);
-    if (!shop || shop->customer != request.actor || !SameMenu(*target, shop->merchant))
+    if (!shop || !request.move)
         return finish(Reason::Gone);
     auto stock = ReadShop(*shop, false);
-    if (!stock)
+    const auto check = VerifyTrade(request, *shop, stock);
+    if (check == TradeStep::Wait || !stock)
         return {true};
-    if (*stock != shop->view.stock)
+    if (check == TradeStep::Stale)
     {
         PublishShop(sender, *shop, std::move(*stock));
         return finish(Reason::StaleOffer);
     }
-    if (!request.barter)
+    if (check == TradeStep::Ineligible || !request.barter)
         return finish(Reason::Ineligible);
     auto plan = PlanBarter(*stock, *request.barter, *request.move, aBag);
     if (const auto* reason = std::get_if<Reason>(&plan))
@@ -126,23 +129,23 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
     {
         const auto& holder = chest ? shop->chest : shop->merchant;
         HolderRead before{holder.handle, {}, chest ? stock->stored : stock->carried};
-        for (int n = 0; n < 64 && edit.delta; ++n)
+        unsigned writes = 0;
+        while (edit.delta)
         {
             auto after = m_pPort->Change(holder, edit);
-            if (!after && m_returns.empty())
+            const auto progress = ResolveStock(edit, before, after, !m_returns.empty(), ++writes);
+            if (progress.step == SaleStep::Wait)
                 return {true};
-            if (!after)
-                break;
-            const auto crossed = ObservedMove(edit, before, *after);
-            if (!crossed)
-                break;
-            edit.before -= crossed;
-            edit.delta += crossed;
-            m_returns.push_back({holder, {edit.item, edit.before, crossed}});
-            before = std::move(*after);
+            if (progress.crossed && after)
+            {
+                edit.before -= progress.crossed;
+                edit.delta += progress.crossed;
+                m_returns.push_back({holder, {edit.item, edit.before, progress.crossed}});
+                before = std::move(*after);
+            }
+            if (progress.step == SaleStep::Rollback)
+                return finish(Reason::TransferFailed);
         }
-        if (edit.delta)
-            return finish(Reason::TransferFailed);
         Remember(holder, std::move(before));
     }
     HolderResult result;
@@ -151,9 +154,10 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
         // A quest event cannot be undone. Move this list last and never synthesize a replacement.
         const auto& holder = sale.binding->chest ? shop->chest : shop->merchant;
         result = MoveBinding(sender, holder, sale.binding->move, {}, std::nullopt);
-        if (result.waiting && m_returns.empty())
+        const auto binding = ResolveSaleBinding(result.waiting, result.amount, !m_returns.empty());
+        if (binding == SaleStep::Wait)
             return result;
-        if (!result.amount)
+        if (binding == SaleStep::Rollback)
             return finish(Reason::TransferFailed);
         result.source.reset(); // A barter has no theft or key-discovery leg.
     }
@@ -165,28 +169,21 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
 
 void HostHolders::ReturnStock()
 {
-    for (int n = 0; n < 64 && !m_returns.empty(); ++n)
+    unsigned writes = 0;
+    while (const auto index = ReturnIndex(m_returns.size(), writes++))
     {
-        auto& [target, edit] = m_returns.back();
+        auto& [target, edit] = m_returns[*index];
         auto after = m_pPort->Change(target, edit);
-        if (!after)
+        auto plan = ResolveReturn(target, edit, after, m_missingStock);
+        m_missingStock = plan.missing;
+        if (plan.wait)
             return;
-        // A customer can leave while the handle is unavailable. Keep the original handle and
-        // expected count. A permanent loss cannot hold the party's save indefinitely.
-        if (!after->handle && !after->attempted)
-        {
-            if (++m_missingStock < kProviderAttempts)
-                return;
+        if (plan.exhausted)
             m_pPort->Exhausted(ProviderWork::StockReturn, target.id.object);
-        }
-        std::optional<HolderEdit> rest;
-        if (after->handle == target.handle)
-        {
-            rest = RemainingReturn(edit, *after);
+        if (plan.remember && after)
             Remember(target, std::move(*after));
-        }
-        if (rest)
-            edit = std::move(*rest);
+        if (plan.rest)
+            edit = std::move(*plan.rest);
         else
             m_returns.pop_back();
     }

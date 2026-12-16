@@ -29,15 +29,19 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     // A menu checkpoint can be newer than the last actor read, even if the next read
     // sees the same name as before the menu. Compare fresh samples against the sheet.
     const auto sample = aGame.Actors().SampledName();
-    const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != file.name;
+    const bool renamed = FreshName(sample.read, m_lastNameRead, sample.name, file.name);
     const auto& reported = m_reported ? *m_reported : file;
     const auto input = aHosting ? nullptr : aGame.ScriptInput();
     auto* checkpoint = input ? &input->checkpoint : nullptr;
     const bool accepting = aGame.AcceptingInput();
-    const bool requested = checkpoint && checkpoint->requested && !checkpoint->pendingReward;
-    auto actors = requested ? aGame.Actors().Status() : nullptr;
-    if (requested && actors && checkpoint->requested != actors->local)
+    auto actors = checkpoint && checkpoint->requested ? aGame.Actors().Status() : nullptr;
+    const auto repair = checkpoint ? PlanRepair(checkpoint->requested, checkpoint->pendingReward,
+                                                 actors ? std::optional{actors->local} : std::nullopt,
+                                                 checkpoint->attempts)
+                                   : RepairStep::None;
+    if (repair == RepairStep::Cancel)
         checkpoint->requested.reset();
+    const bool requested = repair == RepairStep::Read || repair == RepairStep::FinalRead;
 
     const ScriptViews views{file.personal.scripts, reported.personal.scripts, input && input->pendingFields,
                             requested && checkpoint->requested};
@@ -59,7 +63,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, trigger);
     if (work == ProgressWork::RetryStore)
     {
-        m_file = aPort.Store(last) ? ProgressFile::Saved : ProgressFile::Failed;
+        m_file = StoredProgress(aPort.Store(last), work);
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
     }
     if (work == ProgressWork::Idle || work == ProgressWork::Failed)
@@ -106,8 +110,12 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     }
 
     // The ordinary read backoff applies. A busy actor must not force full reads forever.
-    if (trigger.repair && ++checkpoint->attempts >= 3)
-        checkpoint->requested.reset();
+    if (trigger.repair)
+    {
+        ++checkpoint->attempts;
+        if (repair == RepairStep::FinalRead)
+            checkpoint->requested.reset();
+    }
     auto seen = aPort.ReadProgress(last, actors->local, aHosting);
     if (!seen || !seen->sheet)
     {
@@ -118,11 +126,13 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     auto& sheet = *seen->sheet;
     if (!aHosting)
         RetainMissingQuests(sheet.personal.scripts, m_scripts.Latest(views));
-    const ProgressReports reports{m_scripts.sent ? &*m_scripts.sent : nullptr, &m_practice,
+    ProgressReports reports{m_scripts.sent ? &*m_scripts.sent : nullptr, &m_practice,
                                   trigger.reward || trigger.repair};
+    const bool verify = VerifyProgressFile(aHosting, aBoundary);
+    if (verify)
+        reports.revisionChanged = revision != aPort.ProgressRevision();
     const auto plan = DecideProgress(last, reported, current, aHosting, m_file, aBoundary, reports);
-    // A concurrent event needs another read. A voluntary exit cannot rely on another frame.
-    if (!plan || (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
+    if (!plan)
     {
         m_unavailable = aNow;
         return Unavailable;
@@ -135,7 +145,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     m_handled = revision;
     m_practice = ExperienceOf(sheet);
     // A successful earlier write cannot prove the file still exists when the guest leaves.
-    const bool store = plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(last));
+    const auto stored = verify && !plan->store ? std::optional{aPort.Stored(last)} : std::nullopt;
+    const bool store = StoreProgress(*plan, stored);
     const auto read = trigger.fields && accepting && aBoundary == ProgressBoundary::Playing
                           ? ScriptRead::Sample
                           : ScriptRead::Checkpoint;
@@ -155,7 +166,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
             m_reported = std::move(last.sheet);
         current.receivedThrough = last.receivedThrough;
         last = std::move(current);
-        m_file = aPort.Store(last) ? ProgressFile::Saved : ProgressFile::Retry;
+        m_file = StoredProgress(aPort.Store(last), work);
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
     }
     if (report && aHosting)

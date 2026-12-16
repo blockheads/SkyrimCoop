@@ -6,10 +6,11 @@ namespace Coop
 {
 std::shared_ptr<ClipTicket> ClipQueue::Request(const ActorKey& aKey, const ClipSet& aClip)
 {
-    auto& slot = m_slots[{aKey.form, aClip.slot}];
+    const auto plan = QueueClip(aKey, aClip);
+    auto& slot = m_slots[{plan.form, plan.slot}];
     auto ticket = std::make_shared<ClipTicket>();
     if (const auto waiting = slot.next.ticket.lock())
-        waiting->result = ClipResult::Superseded;
+        waiting->result = plan.previous;
     slot.next = {aKey, aClip, ticket};
     return ticket;
 }

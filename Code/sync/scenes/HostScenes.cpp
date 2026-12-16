@@ -1,5 +1,6 @@
 #include <Messages/SceneMessages.h>
 #include <algorithm>
+#include <core/Lookup.h>
 #include <scenes/HostScenes.h>
 #include <scenes/ScenePort.h>
 #include <scenes/rules/Screen.h>
@@ -44,7 +45,6 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
     }
 
     const auto owner = aCall.source.owner;
-    const auto player = EffectAudience(cause, m_host, aCall.effect.op);
     if (LocalRestriction(cause, aCall.effect))
     {
         const auto id = m_output.NewAction();
@@ -52,34 +52,33 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
         held.effect.flags |= aCall.effect.flags;
         return Send(m_host, MessageFrom<NotifyScreenChange>({id, held.holder, aCall.effect}));
     }
-    if (player == PlayerId{} && aCall.effect.op == ScreenOp::Controls && aCall.effect.release)
+    auto* held = Find(m_restrictions, owner);
+    const auto plan = DeliverScreen(aCall, m_host, held);
+    const auto player = plan.player;
+    if (plan.restriction)
     {
-        if (const auto it = m_restrictions.find(owner); it != m_restrictions.end())
-        {
-            auto& held = it->second;
-            held.effect.flags &= ~aCall.effect.flags;
-            Send(m_host, MessageFrom<NotifyScreenChange>({m_output.NewAction(), held.holder, aCall.effect}));
-            if (!held.effect.flags)
-                m_restrictions.erase(it);
-        }
+        held->effect.flags = *plan.restriction;
+        Send(m_host, MessageFrom<NotifyScreenChange>({m_output.NewAction(), held->holder, aCall.effect}));
+        if (!held->effect.flags)
+            m_restrictions.erase(owner);
     }
     const auto id = m_output.NewAction();
     ScreenChange change{id, {}, std::move(aCall.effect)};
     // The world VM has already performed the host's part, including its synchronous return value.
-    if (StagesPlayer(change.effect.op))
+    if (plan.stage != ScreenStageRoute::Ordinary)
     {
-        if (player == PlayerId{})
+        if (plan.stage == ScreenStageRoute::Guests)
             m_output.Broadcast(MessageFrom<NotifyScreenChange>(change), m_host);
-        else if (player != m_host)
+        else if (plan.stage == ScreenStageRoute::Player)
         {
-            change.effect.target = cause.line.character;
+            change.effect.target = plan.target;
             m_output.SendTo(player, MessageFrom<NotifyScreenChange>(change));
         }
         return;
     }
-    if (m_port && change.effect.op == ScreenOp::Image && player == PlayerId{})
+    if (m_port && plan.refresh)
         RefreshSharedImages(m_port->Images());
-    if (Lasting(change.effect.op))
+    if (plan.retain)
     {
         const auto key = std::pair{player, aCall.source.owner};
         auto& layers = m_holders[key];
@@ -112,35 +111,28 @@ void HostScenes::Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCap
 {
     const auto images = m_port ? m_port->Images() : ScreenImages{};
     RefreshSharedImages(images);
-    ScreenLayers shared, personal;
-    for (const auto& [key, layers] : m_holders)
-    {
-        if (key.first == PlayerId{})
-            shared.insert(shared.end(), layers.begin(), layers.end());
-        else if (key.first == m_host)
-            personal.insert(personal.end(), layers.begin(), layers.end());
-    }
-    std::ranges::sort(shared, {}, &ScreenChange::id);
-    for (const auto& held : shared)
-        m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>(JoinScene(held)));
-    for (const auto form : ImagesToClear(aCaptured, images, shared, personal))
+    const auto plan = JoiningScene(m_holders, m_host, aCaptured, images);
+    for (const auto& held : plan.changes)
+        m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>(held));
+    for (const auto form : plan.clear)
     {
         const auto id = m_output.NewAction();
         const ScreenEffect release{.op = ScreenOp::Image, .release = true, .form = form};
         m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>({id, id, release}));
     }
     for (const auto& [id, pending] : m_questions)
-        if (pending.audience == PlayerId{})
+        if (ShareQuestion(pending.audience))
             m_output.SendTo(aPlayer, MessageFrom<NotifyScreenQuestion>(pending.question));
 }
 
 void HostScenes::Leave(GameLoop, PlayerId aPlayer)
 {
-    std::erase_if(m_holders, [&](const auto& entry) { return entry.first.first == aPlayer; });
+    std::erase_if(m_holders, [&](const auto& entry) { return DropScreen(entry.first.first, aPlayer); });
     std::erase_if(m_questions, [&](const auto& entry) {
-        if (entry.second.audience != aPlayer)
+        const auto step = EndQuestion(entry.second.audience, aPlayer, entry.second.stack.number);
+        if (step == PendingQuestion::Retain)
             return false;
-        if (entry.second.stack.number)
+        if (step == PendingQuestion::Resume)
             m_replies.push_back({entry.second.stack});
         return true;
     });
@@ -151,7 +143,7 @@ std::vector<ScreenReply> HostScenes::Replies(bool aClosing)
     if (aClosing)
     {
         for (const auto& [id, pending] : m_questions)
-            if (pending.stack.number)
+            if (EndQuestion(pending.audience, {}, pending.stack.number) == PendingQuestion::Resume)
                 m_replies.push_back({pending.stack});
         m_questions.clear();
     }

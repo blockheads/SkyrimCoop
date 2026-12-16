@@ -1,5 +1,6 @@
 #include <core/Lookup.h>
 #include <party/Rewards.h>
+#include <party/rules/Delivery.h>
 #include <party/rules/Rewards.h>
 #include <utility>
 
@@ -7,17 +8,15 @@ namespace Coop
 {
 void HostRewards::Observe(RewardPort& aPort, uint64_t aNow)
 {
-    if (!m_changed || m_observed || aNow < m_read.next)
+    if (!ObserveHostReward(m_changed, m_observed.has_value(), m_read.next, aNow))
         return;
     m_observed = aPort.ReadSheet();
-    if (!m_observed)
-    {
-        if (m_read.Retry(aNow))
-            return;
-        // The host's actual character is in the native save. Never hold saves indefinitely.
-        aPort.Warn(RewardProblem::HostUnreadable, 0, {});
-    }
-    m_read = {};
+    const auto result = HostSheet(m_observed.has_value(), m_read, aNow);
+    m_read = result.retry;
+    if (result.step == RewardStep::Retry)
+        return;
+    if (result.warning)
+        aPort.Warn(*result.warning, 0, {});
     m_changed = false;
 }
 
@@ -39,10 +38,8 @@ void HostRewards::Leave(PlayerId aPlayer)
 void HostRewards::RefusedFields(Session& aSession, PlayerId aPlayer, const ScriptFieldUpdate* apRepair, uint64_t aNow)
 {
     ++m_refusals;
-    if (!apRepair || aPlayer == aSession.Local())
-        return;
     auto* delivery = Find(m_deliveries, aPlayer);
-    if (!delivery || !CanRequestSheet(aNow, delivery->lastRequest))
+    if (!apRepair || !delivery || !RequestRepair(aSession.Local(), aPlayer, delivery->lastRequest, aNow))
         return;
     delivery->lastRequest = aNow;
     HostOutput(aSession).SendTo(aPlayer, MessageFrom<NotifySheetRequest>({apRepair->id, apRepair->body}));
@@ -52,9 +49,10 @@ void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, Ch
                         std::span<const Gift> aHistory)
 {
     auto& delivery = m_deliveries[aPlayer];
-    if (delivery.sent == aBody)
+    const auto offer = PlanRewardOffer(aHistory, aIndex, delivery.history, delivery.sent, aBody);
+    if (!offer)
         return;
-    delivery.offered = RewardEnd(aHistory, aIndex);
+    delivery.offered = offer->end;
     delivery.sent = aBody;
     HostOutput out(aSession);
     for (auto i = aIndex; i < delivery.offered; ++i)
@@ -62,7 +60,7 @@ void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, Ch
         const auto& change = aHistory[i].change;
         if (!change)
             break;
-        const Payloads::RewardDelivery next{aCharacter, i + 1, *change, i < delivery.history};
+        const Payloads::RewardDelivery next{aCharacter, i + 1, *change, offer->Quiet(i)};
         out.SendTo(aPlayer, MessageFrom<NotifyStoryReward>(next));
     }
 }
@@ -70,12 +68,11 @@ void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, Ch
 bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived)
 {
     auto* delivery = Find(m_deliveries, aPlayer);
-    // Never save an unmarked checkpoint containing an in-flight gain against the old cursor.
-    if (!aThrough)
-        return !delivery || !delivery->sent;
-    if (!delivery || !delivery->sent || !AcceptReward(aThrough, aReceived, delivery->offered))
+    const auto receipt = DecideReceipt(aThrough, aReceived,
+                                       delivery && delivery->sent ? std::optional{delivery->offered} : std::nullopt);
+    if (receipt == RewardReceipt::Reject)
         return false;
-    if (aThrough == delivery->offered)
+    if (receipt == RewardReceipt::Close && delivery)
         delivery->sent.reset();
     return true;
 }

@@ -19,9 +19,10 @@ void Dialogue::Vote(const DialogueVote& aVote)
 void Dialogue::Depart(GameLoop, ActorLife aLocal)
 {
     // A guest's 40438 cannot end the host's manager. Leave this turn before its speaker unloads.
-    if (Participating(m_current, m_session.Local()) && m_leaving != m_current.turn.conversation)
+    const auto step = DepartingTalker(m_current, m_session.Local(), m_leaving, m_menu.opened);
+    if (step.leave)
         Vote(MakeVote(m_current, aLocal, DialogueAction::Leave, 0));
-    if (m_pPort && m_menu.opened != ActionId{})
+    if (m_pPort && step.hide)
         Hide();
     m_subtitle.reset();
     m_speech.clear();
@@ -31,14 +32,15 @@ bool Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* update = MessageAs<NotifyConversation>(aNotice))
     {
-        if (update->revision <= m_revision)
+        const auto step = NoticeTurn(*update, m_revision, m_current.turn, m_menu.pendingRow);
+        if (!step.accept)
             return false;
         m_revision = update->revision;
         const auto& next = update->current;
-        if (m_current.turn != next.turn || next.picked.empty())
+        if (step.clearSubtitle)
             m_subtitle.reset();
         // Reliable votes are published in order. A changed list discards all outstanding moves.
-        if (m_current.turn != next.turn || m_menu.pendingRow == next.highlight)
+        if (step.clearHighlight)
             m_menu.pendingRow.reset();
         m_current = next;
         m_menu.restore |= update->restore;
@@ -46,15 +48,15 @@ bool Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     if (!m_pPort || !m_session.AcceptingInput())
         return false;
-    if (const auto* speech = MessageAs<NotifyNpcSpeech>(aNotice); speech && ValidSpeech(*speech))
+    if (const auto* speech = MessageAs<NotifyNpcSpeech>(aNotice))
     {
-        if (speech->speaker == m_current.speaker && !m_current.picked.empty())
-        {
-            if (speech->part == SpeechPart::Subtitle)
-                m_subtitle = *speech;
-            else
-                m_subtitle.reset();
-        }
+        const auto step = NoticeSpeech(*speech, m_current);
+        if (step == SubtitleStep::Ignore)
+            return false;
+        if (step == SubtitleStep::Save)
+            m_subtitle = *speech;
+        else if (step == SubtitleStep::Clear)
+            m_subtitle.reset();
         m_speech.push_back(*speech);
     }
     return false;
@@ -81,19 +83,31 @@ void Dialogue::Drawn()
 bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
 {
     const auto id = m_current.turn.conversation;
-    switch (DecideMenu(m_menu, m_current, aScreen, m_session.Local()))
+    const auto step = DecideMenu(m_menu, m_current, aScreen, m_session.Local());
+    const auto wait = [&] {
+        const auto plan = WaitForMenu(m_menu, m_current, aScreen, step);
+        if (plan.retry)
+        {
+            if (step == MenuStep::Dismiss)
+                m_pPort->Hide();
+            else
+                m_pPort->CloseWindows();
+        }
+        m_menu.waiting = plan.waiting;
+        m_menu.pending = plan.pending;
+        if (plan.acceptDrawing)
+            Drawn();
+        return plan.warn;
+    };
+    switch (step)
     {
     case MenuStep::Hide:
         Hide();
         break;
     case MenuStep::Dismiss:
-        if (m_menu.waiting % 30 == 0)
-            m_pPort->Hide();
-        return ++m_menu.waiting == 180;
     case MenuStep::Interrupt:
-        if (m_menu.waiting % 30 == 0)
-            m_pPort->CloseWindows();
-        return ++m_menu.waiting == 180;
+    case MenuStep::Wait:
+        return wait();
     case MenuStep::Suspend:
         if (m_menu.opened != ActionId{})
         {
@@ -113,10 +127,10 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
             m_pPort->Display({m_current.speaker, m_current.turn});
         }
         else
-            return ++m_menu.waiting == 180;
+            return wait();
         break;
     case MenuStep::List: {
-        const bool refill = m_menu.restore || !SameDrawing(m_menu.rows, m_current.rows);
+        const bool refill = RefillChoices(m_menu, m_current);
         if (m_pPort->List(m_current, refill))
         {
             if (refill)
@@ -124,34 +138,21 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
             Drawn();
         }
         else
-            return ++m_menu.waiting == 180;
+            return wait();
         break;
     }
     case MenuStep::Answer:
         if (!m_pPort->Answer(m_current.picked))
-            return ++m_menu.waiting == 180;
+            return wait();
         // Reopening the movie overwrites its text with the greeting. Restore only the
         // current answer, never a voice or a subtitle already queued for this frame.
-        if (m_menu.drawn.conversation == ActionId{} && m_subtitle &&
-            std::ranges::find(m_speech, *m_subtitle) == m_speech.end())
+        if (m_subtitle && ReplaySubtitle(m_menu.drawn, m_subtitle, m_speech))
             m_pPort->Hear(*m_subtitle);
         Drawn();
         break;
     case MenuStep::Listen:
         m_pPort->Listen();
         Drawn();
-        break;
-    case MenuStep::Wait:
-        if (m_menu.pending || (aScreen.open && !aScreen.ready))
-        {
-            ++m_menu.waiting;
-            if (m_menu.pending && m_menu.waiting % 60 == 0)
-                m_menu.pending = false;
-            return m_menu.waiting == 180;
-        }
-        if (m_menu.opened == id && id != ActionId{} && aScreen.open && aScreen.ready &&
-            m_menu.drawn.response != m_current.turn.response)
-            Drawn();
         break;
     }
     return false;
@@ -185,15 +186,17 @@ bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
     if (apHost && m_current != *apHost)
         m_current = *apHost;
     bool warn = false;
-    if (m_leaving != m_current.turn.conversation || !Participating(m_current, m_session.Local()))
+    const auto frame = PresentDialogue(m_current, m_session.Local(), m_leaving, m_menu.opened);
+    if (frame == DialogueFrame::Hide)
+        Hide();
+    else if (frame == DialogueFrame::Reset)
+    {
         m_leaving = {};
-    if (m_leaving != ActionId{})
-    {
-        if (m_menu.opened != ActionId{})
-            Hide();
+        m_menu = {};
     }
-    else if (m_menu.opened != ActionId{} || Participating(m_current, m_session.Local()))
+    else if (frame == DialogueFrame::Update)
     {
+        m_leaving = {};
         const auto screen = m_pPort->Screen();
         if (screen.open && m_menu.pending)
         {
@@ -203,11 +206,9 @@ bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
         const auto previous = m_menu.drawn;
         warn = UpdateMenu(screen);
         // The sampled cursor still belongs to the old drawing on a refill frame.
-        if (m_menu.opened != ActionId{} && previous.list == m_menu.drawn.list && previous.step == m_menu.drawn.step)
+        if (FollowDrawing(m_menu.opened, previous, m_menu.drawn))
             Follow(screen, aLocal, !apHost);
     }
-    else
-        m_menu = {};
     for (const auto& part : m_speech)
         m_pPort->Hear(part);
     m_speech.clear();

@@ -2,6 +2,8 @@
 #include <world/rules/Activation.h>
 #include <world/rules/Visuals.h>
 
+#include <algorithm>
+
 namespace Coop
 {
 namespace
@@ -16,9 +18,9 @@ bool ValidTarget(VisualTarget aTarget)
 }
 } // namespace
 
-bool RelayVisual(bool aHost, bool aInterpreting, bool aScript, bool aPersonal)
+bool RelayVisual(bool aHost, bool aInterpreting, bool aScript, bool aPersonal, bool aSetup)
 {
-    return aHost && !aPersonal && (aScript || aInterpreting);
+    return aHost && !aSetup && !aPersonal && (aScript || aInterpreting);
 }
 
 bool ValidVisual(const WorldVisual& aVisual)
@@ -96,5 +98,115 @@ VisualPlan DecideVisual(const Showing& aShowing, uint64_t aNow, bool aGone, bool
     if (!aReady || aNow < aShowing.retry || (aShowing.shown && aModel == aShowing.model))
         return {VisualStep::Wait};
     return {VisualStep::Draw, seconds};
+}
+
+bool KeepExistingVisual(const WorldVisual& aVisual, std::span<const uint32_t> aPlaying)
+{
+    return aVisual.snapshot && std::ranges::find(aPlaying, aVisual.form) != aPlaying.end();
+}
+
+bool CaptureVisual(bool aHost, const VisualCue& aCue)
+{
+    return aHost && aCue.target && (aCue.form || !aCue.subgraph.empty());
+}
+
+bool ScanWorldVisuals(bool aInitial, bool aJoining)
+{
+    return aInitial || aJoining;
+}
+
+std::optional<VisualCue> RetainedVisual(VisualCue aSeen, bool aInitial, const VisualCue* apKnown,
+                                        std::span<const VisualCue> aQueued)
+{
+    if ((!aInitial && !apKnown) || aSeen.finished || aSeen.lifetime == 0.f)
+        return {};
+    for (const auto& edit : aQueued)
+        if (edit.target == aSeen.target && edit.form == aSeen.form)
+            return {};
+    if (apKnown)
+    {
+        aSeen.camera = apKnown->camera;
+        aSeen.rotate = apKnown->rotate;
+        aSeen.viewer = apKnown->viewer;
+    }
+    return aSeen;
+}
+
+VisualCue AttributeVisual(VisualCue aCue, ActorLife aLocal, const VisualCue* apKnown)
+{
+    if (aCue.viewer == ActorLife{})
+        aCue.viewer = aLocal;
+    if (aCue.stop && apKnown)
+        aCue.viewer = apKnown->viewer;
+    return aCue;
+}
+
+VisualDelivery DeliverVisual(const WorldVisual& aVisual, bool aJoining)
+{
+    return {aVisual.stop, !aVisual.stop && !aVisual.flash, aVisual.flash && aJoining};
+}
+
+VisualAddress ResolveVisualTarget(VisualTarget aTarget, ActorLife aLocal, const std::optional<ObjectAddress>& aHere)
+{
+    if (aTarget.viewer)
+        return {.player = true};
+    if (aTarget.body != ActorLife{})
+        return aTarget.body == aLocal ? VisualAddress{.player = true} : VisualAddress{aTarget.body};
+    if (aTarget.object.birth == ActionId{})
+        return {.form = aTarget.object.form};
+    if (!aHere)
+        return {};
+    return {.form = aHere->form, .handle = aHere->handle};
+}
+
+VisualInspection InspectVisual(Showing aShowing, VisualAddress aTarget, const CopyView& aView,
+                                bool aKnownObject, const std::set<uint32_t>& aAppeared, uint64_t aNow)
+{
+    const auto& visual = aShowing.visual;
+    const auto body = visual.target.body;
+    bool ready = aTarget != VisualAddress{};
+    bool gone = visual.target.object.birth != ActionId{} && !aKnownObject;
+    uint64_t model{};
+    if (aTarget.copy != ActorLife{})
+    {
+        const auto it = aView.actors.find(body.actor);
+        const auto* actor = it == aView.actors.end() ? nullptr : &it->second;
+        gone = gone || aView.retired.contains({body.actor, body.life}) || (actor && actor->record.actor.body != body);
+        ready = actor && actor->ready && actor->binding && actor->binding->body == body;
+        if (ready)
+            model = actor->binding->model;
+    }
+    if (aAppeared.contains(aTarget.player ? 0x14 : aTarget.form))
+    {
+        aShowing.shown = false;
+        aShowing.retry = 0;
+    }
+    const auto plan = DecideVisual(aShowing, aNow, gone, ready, model);
+    return {std::move(aShowing), plan, model};
+}
+
+std::optional<Showing> AfterDraw(Showing aShowing, bool aSuccess, uint64_t aModel, uint64_t aNow)
+{
+    if (!aSuccess)
+        aShowing.retry = aNow + 250;
+    else
+    {
+        if (aShowing.visual.flash)
+            return {};
+        aShowing.shown = true;
+        aShowing.retry = 0;
+        aShowing.model = aModel;
+        aShowing.visual.snapshot = true;
+    }
+    return aShowing;
+}
+
+std::optional<WorldVisual> StopOnExit(const Showing& aShowing, bool aReplaced)
+{
+    if (aReplaced || !aShowing.shown)
+        return {};
+    auto stop = aShowing.visual;
+    stop.stop = true;
+    return stop;
 }
 } // namespace Coop

@@ -141,6 +141,9 @@ bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64
 
 TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aHost, const Landscape& aMap)
 {
+    // A forced move or a gather reports where the leader already stands.
+    if (aRequest.event == TravelEvent::Forced || aRequest.event == TravelEvent::Gather)
+        return TravelOrder::Settle;
     if (aRequest.event == TravelEvent::Story)
         return TravelOrder::Story;
     if (aRequest.event == TravelEvent::Fast)
@@ -161,7 +164,8 @@ bool LeadsArrival(const Journey& aTrip, PlayerId aPlayer, const TravelRequest& a
            aReport.number == aTrip.number && ValidArrival(aReport.target);
 }
 
-OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove)
+OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove,
+                      ActionId aLastDeed)
 {
     if (aOrder.order == TravelOrder::CancelRecall)
         return apMove && apMove->journey.order == TravelOrder::Recall && apMove->journey.trip == aOrder.trip
@@ -181,7 +185,9 @@ OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, 
     case TravelOrder::Personal:
         return OrderStep::Release;
     case TravelOrder::Deed:
-        return aOrder.leader == aLocal && aOrder.trip > aLatest ? OrderStep::Deed : OrderStep::Ignore;
+        // A deed queued during a map vote cannot supersede that vote's earlier action id.
+        return aOrder.leader == aLocal && aOrder.trip > aLatest && aOrder.trip > aLastDeed ? OrderStep::Deed
+                                                                                          : OrderStep::Ignore;
     case TravelOrder::Settle:
         if (apMove && apMove->journey.trip == aOrder.trip && AwaitingLeader(apMove->journey.order))
             return OrderStep::Settle;
@@ -198,34 +204,34 @@ OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, 
     return aOrder.leader == aLocal ? OrderStep::Lead : OrderStep::Follow;
 }
 
-LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow,
+TravelLandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow,
                           bool aRiding)
 {
     if (!aHere || aMove.issued || (!aMove.attempts && aNow < aMove.retry))
-        return LandingStep::Wait;
+        return TravelLandingStep::Wait;
     const auto& target = aMove.journey.target;
     if (aMove.journey.order == TravelOrder::Deed)
-        return aNow < aMove.retry ? LandingStep::Wait : LandingStep::Follow;
+        return aNow < aMove.retry ? TravelLandingStep::Wait : TravelLandingStep::Follow;
     if (aMove.arrived)
     {
         // A delayed confirmation cannot pull a follower back after it walked off the arrival spot.
         if (!OnDestination(*aHere, *aMove.arrived))
-            return LandingStep::Done;
+            return TravelLandingStep::Done;
         if (AwaitingLeader(aMove.journey.order))
-            return LandingStep::Wait;
+            return TravelLandingStep::Wait;
         // The first load settled on the terrain. Correct in place, without replaying the load.
         if (aHere->space == target.space &&
             (target.space ? GridCell(aHere->place) == GridCell(target.place) : aHere->place.cell == target.place.cell))
-            return aRiding ? LandingStep::Done : LandingStep::Align;
+            return aRiding ? TravelLandingStep::Done : TravelLandingStep::Align;
     }
     if (OnDestination(*aHere, target) && (!target.space || GridCell(aHere->place) == GridCell(target.place)))
     {
         // The saddle owns the rider's position. Never warp it independently or wait for a dismount.
         if (aRiding)
-            return AwaitingLeader(aMove.journey.order) ? LandingStep::Wait : LandingStep::Done;
-        return LandingStep::Align;
+            return AwaitingLeader(aMove.journey.order) ? TravelLandingStep::Wait : TravelLandingStep::Done;
+        return TravelLandingStep::Align;
     }
     // A long load or a second redirect is not evidence that the trip ended.
-    return aNow < aMove.retry ? LandingStep::Wait : LandingStep::Follow;
+    return aNow < aMove.retry ? TravelLandingStep::Wait : TravelLandingStep::Follow;
 }
 } // namespace Coop

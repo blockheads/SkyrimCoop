@@ -71,8 +71,10 @@ std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
     {
         const Reference other(handles[i]);
         auto* actor = other.Get();
-        if (!actor || actor == target || !actor->currentProcess || actor->IsDead() || actor->IsStillLoading() ||
-            (actor->flags1 & (Actor::kProcessMe | Actor::kSkipDetectionMeter)) != Actor::kProcessMe)
+        if (!actor || !actor->currentProcess ||
+            !StealthCallbacks::AsksWitness({actor == target, actor->IsDead(), actor->IsStillLoading(),
+                                            (actor->flags1 & Actor::kProcessMe) != 0,
+                                            (actor->flags1 & Actor::kSkipDetectionMeter) != 0}))
             continue;
         const auto* row = view->actors->Find(actor);
         if (const auto* state = fresh(actor, target, 3))
@@ -122,12 +124,9 @@ void Senses::Publish(const StealthCallbacks& aInput, ActorLife aLocal, bool aGue
         else
             view->players.emplace(row.handle, std::make_shared<Watch>(row.life));
         if (row.life == aLocal)
-        {
             view->here = row.handle;
-            continue;
-        }
         const auto it = aPlayers.find(id);
-        if (it == aPlayers.end() || it->second.body != row.life)
+        if (!StealthCallbacks::AppliesExposure(row.life, aLocal, it == aPlayers.end() ? nullptr : &it->second))
             continue;
         const auto ref = actors->Resolve(row.life);
         auto* actor = ref.Get();

@@ -1,3 +1,4 @@
+#include <join/rules/Arrival.h>
 #include <join/rules/LoadProof.h>
 
 namespace Coop
@@ -70,5 +71,84 @@ LoadResult CheckTransfer(const LoadProof& aProof, bool aReady, bool aExpired, bo
 LoadResult CheckHostLoad(const LoadProof& aProof, bool aReady, bool aExpired, bool aMainMenu)
 {
     return CheckLoad(aProof, aReady, aExpired, aMainMenu, false);
+}
+
+BackupSource PlanBackup(bool aBackup, bool aLoad, bool aDisplaced, LoadStatus aRecords)
+{
+    if (aBackup || aLoad || aDisplaced || aRecords == LoadStatus::Invalid)
+        return BackupSource::Refuse;
+    return aRecords == LoadStatus::Present ? BackupSource::Archive : BackupSource::Solo;
+}
+
+std::shared_ptr<const std::string> BackupProof(const std::shared_ptr<const std::string>& aOriginal)
+{
+    return aOriginal ? aOriginal : std::make_shared<const std::string>("Solo");
+}
+
+bool ConfirmBackup(const NativeSave* apFiles, std::string_view aExpected)
+{
+    return apFiles && ReadCoSave(apFiles->coSave) == aExpected;
+}
+
+bool AwaitingLoad(LoadResult aResult)
+{
+    return aResult == LoadResult::Pending || aResult == LoadResult::Reverting;
+}
+
+ReturnAction PlanReturn(LoadResult aResult, bool aIdle, uint64_t aSince, uint64_t aNow)
+{
+    // After submission, only the proof of the native load owns the deadline.
+    if (aResult != LoadResult::Playing)
+        return ReturnAction::Finish;
+    if (Expired(aSince, aNow))
+        return ReturnAction::Expire;
+    return aIdle ? ReturnAction::Submit : ReturnAction::Wait;
+}
+
+LoadResult CompleteReturn(LoadResult aResult, bool aIdentity)
+{
+    if (aResult == LoadResult::Loaded && aIdentity)
+        return LoadResult::Loaded;
+    return aResult == LoadResult::Refused ? aResult : LoadResult::Failed;
+}
+
+bool CanSubmitLoad(bool aLoading, SaveKey aKey, bool aBackup, bool aRecords)
+{
+    return !aLoading && (aKey != SaveKey{} || aBackup) && aRecords;
+}
+
+bool RecoverArchive(LoadResult aResult, uint32_t aVersion)
+{
+    return aResult == LoadResult::Loaded && aVersion == kInterruptedWorldVersion;
+}
+
+bool DetachTransfer(std::optional<std::string_view> aStem)
+{
+    // Late callbacks are still consumed by the native attempt after its visit has gone.
+    return aStem && !aStem->empty();
+}
+
+LoadEffects OnLoadEvent(LoadEvent::Kind aKind, bool aTransfer, SaveKey aKey, const LoadProof* apProof)
+{
+    const bool clear = !aTransfer && (aKind == LoadEvent::Preparing || (aKind == LoadEvent::Revert && !apProof));
+    return {!aTransfer && aKind == LoadEvent::Started, clear && apProof && apProof->entered, clear,
+            aKind == LoadEvent::Finished && apProof && !apProof->finished,
+            aKind == LoadEvent::Preparing && aKey != SaveKey{},
+            !aTransfer && aKind == LoadEvent::Records && apProof && apProof->prepared};
+}
+
+LoadReport ReportLoad(SaveKey aKey, LoadResult aPrevious, LoadResult aCurrent, bool aAttached, bool aDetached)
+{
+    if (aKey == SaveKey{})
+        return {.backup = true};
+    const bool detached = aDetached || !aAttached;
+    const bool publish = !detached && aCurrent != aPrevious;
+    return {false, detached, publish, publish && aCurrent == LoadResult::Loaded};
+}
+
+bool AdoptGuest(SaveKey aKey, const WorldSave* apProjection)
+{
+    return apProjection && apProjection->key == aKey && apProjection->characters.size() == 1 &&
+           apProjection->player == apProjection->characters.front().id;
 }
 } // namespace Coop

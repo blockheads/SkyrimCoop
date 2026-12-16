@@ -5,21 +5,19 @@
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Pickup.h>
+#include <inventory/rules/Objects.h>
 
 namespace Coop
 {
 bool Inventory::PickUp(SubjectId aObject)
 {
-    if (m_presenting || !m_session.AcceptingInput())
+    if (!CanTap(m_presenting, m_session.AcceptingInput()))
         return false;
     const auto seen = m_port.Observe(aObject);
-    if (!seen.inWorld)
-    {
-        auto& work = m_objects[aObject];
-        if (std::holds_alternative<std::monostate>(work.step))
-            work.step = AwaitReference{m_actor};
-    }
-    else if (*seen.inWorld && seen.stack)
+    const auto step = StartTap(seen, Find(m_objects, aObject));
+    if (step == LocalTap::Wait)
+        m_objects[aObject].step = AwaitReference{m_actor};
+    if (step == LocalTap::Request && seen.stack)
         m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, *seen.stack, m_port.WouldSteal(aObject)}));
     return true;
 }
@@ -81,32 +79,25 @@ FollowUp Inventory::Collect(SubjectId aObject, const Quantity& aStack, const Loc
 {
     const auto base = aStack.item.base;
     // Keep the next pickup of this base out of a pending native read.
-    if (m_readbacks.contains(base))
-        return FollowUp::Next;
-
-    auto before = m_port.ReadStacks(base);
-    if (!before)
-        return FollowUp::Wait;
-    const auto held = (*before)[aStack.item];
-    switch (DecidePickup(aStack, aSeen, held))
+    const bool pending = m_readbacks.contains(base);
+    auto before = pending ? std::nullopt : m_port.ReadStacks(base);
+    const auto plan = PrepareCollection(pending, before, aStack, aSeen);
+    if (plan.follow != FollowUp::Done || !before)
+        return plan.follow;
+    if (plan.reject)
     {
-    case PickupStep::Wait:
-        return FollowUp::Wait;
-    case PickupStep::Reject:
         Applied({aStack.item, -aStack.count});
         return FollowUp::Done;
-    case PickupStep::Collect:
-        break;
     }
 
     auto& expected = m_readbacks[base];
     expected = std::move(*before);
-    const bool called = m_port.PickUp(aObject, aStack, held);
-    if (called)
-        expected[aStack.item] += aStack.count;
+    expected.try_emplace(aStack.item, plan.held);
+    const auto result = AfterCollection(m_port.PickUp(aObject, aStack, plan.held), aStack.count);
+    if (result.credit)
+        expected[aStack.item] += result.credit;
     ReadBack(base);
-    // Only a refusal before the original call is safe to retry.
-    return called ? FollowUp::Done : FollowUp::Next;
+    return result.follow;
 }
 
 void Inventory::ReadBack(ItemId aBase)

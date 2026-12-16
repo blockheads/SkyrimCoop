@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Amounts.h>
-#include <inventory/rules/Objects.h>
+#include <inventory/rules/Bag.h>
 
 namespace Coop
 {
@@ -25,7 +25,7 @@ void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoa
 {
     // Native load installs the host's bag. Missing rows are also authoritative.
     for (const auto& [item, count] : aLoaded)
-        if (count && !aSelected.contains(item))
+        if (MissingSelected(item, count, aSelected))
             OnNotice(aLoop, MessageFrom<NotifyQuantity>({item, 0}));
     for (const auto& [item, count] : aSelected)
         OnNotice(aLoop, MessageFrom<NotifyQuantity>({item, count}));
@@ -33,8 +33,7 @@ void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoa
 
 bool Inventory::Settled(GameLoop) const
 {
-    const bool pending = std::ranges::any_of(m_objects, [](const auto& aRow) { return BlocksSave(aRow.second); });
-    return !pending && !m_review && m_dropped.empty() && m_originals.empty() && m_readbacks.empty() &&
-           m_changed.empty() && m_adjustments.empty() && m_edits.empty() && m_clothes.empty();
+    return BagSettled(m_objects, {m_review, m_dropped.size(), m_originals.size(), m_readbacks.size(),
+                                  m_changed.size(), m_adjustments.size(), m_edits.size(), m_clothes.size()});
 }
 } // namespace Coop

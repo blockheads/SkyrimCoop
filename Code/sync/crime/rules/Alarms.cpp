@@ -22,15 +22,11 @@ bool CheckLock(const Offence& aAlarm, const LockRoll& aLast)
            (aAlarm.opening == aLast.opening && aAlarm.lock == aLast.lock && !aLast.caught);
 }
 
-PendingWitness JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel, ActorLife aDoer)
+bool AcceptAlarm(PlayerId aHost, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
+                 const ActorFacts& aVictim, uint64_t aLast)
 {
-    if (!aPlayer)
-        return {};
-    if (aNpc && aLevel > 0)
-        return {WitnessDecision::Seen};
-    // 37764 returns -1000 when it queues a first reading. Wait as 39631 does, but
-    // a later detection result cannot establish sight at this earlier deed.
-    return {WitnessDecision::Drop, aNpc && aLevel == -1000 ? aDoer : ActorLife{}};
+    // The real player's 37423 and 51981 already run on the host.
+    return aSender != aHost && ValidAlarm(aSender, aAlarm, aPlayer, aVictim, aLast);
 }
 
 Accusation DecideViolence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim)
@@ -42,18 +38,66 @@ Accusation DecideViolence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim)
     return aPlayerVictim ? Accusation::Ignore : Accusation::Party;
 }
 
-WarningTarget Warned(bool aPlayerSlot, bool aThief, bool aDeparted)
+Accusation DecideTheft(const TheftCall& aCall)
 {
-    if (!aPlayerSlot)
-        return WarningTarget::Original;
-    if (aDeparted)
-        return WarningTarget::Departed;
-    return aThief ? WarningTarget::Thief : WarningTarget::Original;
+    if (aCall.thief == Suspect::OtherPlayer)
+        return Accusation::Ignore;
+    if (aCall.thief != Suspect::Here)
+        return Accusation::Native;
+    // A container menu's accumulated value is speculative. Only credited lists raise that alarm.
+    // On a guest the accepted pickup carries the taking player's permission.
+    if (!aCall.playing || !aCall.host || (aCall.menuTotal && !aCall.replaying))
+        return Accusation::Ignore;
+    return Accusation::Party;
 }
 
-bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
+Accusation DecideCaughtPicking(bool aHost, bool aPlaying, Suspect aVictim)
 {
-    return aEnemy || aVictim || aAngry || aKnown;
+    if (!aPlaying || aVictim != Suspect::Npc)
+        return Accusation::Ignore;
+    return aHost ? Accusation::Party : Accusation::Report;
+}
+
+Accusation DecideSighting(bool aHost, bool aPlaying, Suspect aDoer)
+{
+    if (!aHost || !aPlaying)
+        return Accusation::Ignore;
+    return aDoer == Suspect::Here || aDoer == Suspect::OtherPlayer ? Accusation::Party : Accusation::Native;
+}
+
+bool CanAlarm(const AlarmSite& aSite)
+{
+    // Witnesses are searched around the thief, who may have left since the deed.
+    return aSite.playing && aSite.thief && aSite.target && aSite.sameCell;
+}
+
+uint32_t AlarmKeeper(const KeeperFacts& aKeeper)
+{
+    return aKeeper.loaded && aKeeper.who == Suspect::Npc ? aKeeper.form : 0;
+}
+
+bool CountsOpening(bool aHost, bool aPlaying)
+{
+    return !aHost && aPlaying;
+}
+
+LockStep DecideLock(const LockAttempt& aAttempt)
+{
+    if (!aAttempt.playing)
+        return LockStep::Ignore;
+    if (aAttempt.host)
+        return LockStep::Party;
+    if (!aAttempt.opening)
+        return LockStep::Ignore;
+    if (aAttempt.caught == aAttempt.opening)
+        return LockStep::Caught;
+    return aAttempt.lock && aAttempt.lock < 0xff000000 ? LockStep::Report : LockStep::Ignore;
+}
+
+bool AcceptsCaught(uint32_t aOpening, uint32_t aReply)
+{
+    // The player can have opened another lock while the host answered.
+    return aOpening == aReply;
 }
 
 std::optional<TheftTarget> LooseAlarm(TheftTarget aItem, bool aCreated, bool aSameCell, uint32_t aKeeper)
@@ -117,5 +161,19 @@ std::optional<Theft> ContainerAlarm(ActorLife aPlayer, const HolderTarget& aHold
     if (stack.owner == ItemId{})
         return {};
     return Theft{aPlayer, aHolder.id.object, {std::move(stack), aMoved.delta}, aHolder};
+}
+
+std::optional<Theft> PickupAlarm(PlayerId aHost, const Taken& aTaken, ActorLife aPlayer)
+{
+    // The host's actual 40533 raises its own alarm. Judge the guest's grant before the host deletes the ref.
+    if (!aTaken.theft || aTaken.winner == aHost || aTaken.stack.item.HasBinding())
+        return {};
+    return Theft{aPlayer, aTaken.object, aTaken.stack, {}};
+}
+
+bool WithdrawsAlarm(std::optional<PlayerId> aProposer, PlayerId aLeaving)
+{
+    // An accepted pickup is already in the departing character's bag.
+    return aProposer == aLeaving;
 }
 } // namespace Coop

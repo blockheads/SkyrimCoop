@@ -220,9 +220,14 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         }
         const auto state = apActor->actorState.GetKnockState();
         const bool dead = apActor->IsDead();
-        if ((!dead && !state && !watch.contains(id)) || apActor->IsInKillMove() || !apActor->currentProcess)
-            return;
-        if (dead && apActor->formID != held && std::ranges::binary_search(aSleeping, id) && !RagdollAwake(*apActor))
+        const auto use = DecideRagdollRead({.dead = dead,
+                                            .knocked = state != 0,
+                                            .paired = apActor->IsInKillMove(),
+                                            .held = apActor->formID == held,
+                                            .watched = watch.contains(id),
+                                            .settled = std::ranges::binary_search(aSleeping, id)});
+        if (use == RagdollUse::Skip || !apActor->currentProcess ||
+            (use == RagdollUse::ReadAwake && !RagdollAwake(*apActor)))
             return;
         const auto phase = dead ? BodyPhase::Dead : !state ? BodyPhase::Standing :
                            state <= 4 ? BodyPhase::Down : BodyPhase::Rising;

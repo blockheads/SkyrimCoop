@@ -28,7 +28,7 @@ PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arr
     // Keep the last three seconds of jitter. Steer at 85–110% without rewinding a displayed frame.
     uint64_t late{};
     for (const auto& arrival : aArrivals)
-        if (arrival.now >= arrival.stamp && aNow >= arrival.now && aNow - arrival.now <= 3000)
+        if (arrival.now >= arrival.stamp && aNow >= arrival.now && !ExpiredArrival(aNow, arrival))
             late = std::max(late, arrival.now - arrival.stamp);
     const uint64_t delay = std::min<uint64_t>(late, 340) + 60;
     const auto target = aNow > delay ? aNow - delay : 0;

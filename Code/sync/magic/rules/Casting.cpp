@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <magic/rules/Casting.h>
+#include <magic/rules/Effects.h>
 #include <set>
 
 namespace Coop
@@ -93,6 +94,13 @@ CastingStep ShowCast(const CastFacts& aCast)
     if (aCast.concentration)
         return CastingStep::Hold;
     return aCast.ward || aCast.invisible ? CastingStep::Once : CastingStep::None;
+}
+
+CastingStep ShowSpell(CastFacts aCast, std::span<const std::optional<PrivacyFacts>> aEffects)
+{
+    aCast.personal |=
+        std::ranges::any_of(aEffects, [](const auto& aEffect) { return !aEffect || PersonalEffect(*aEffect); });
+    return ShowCast(aCast);
 }
 
 ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote, bool aScripted)

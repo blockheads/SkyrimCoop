@@ -2,6 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <followers/FollowerPort.h>
+#include <followers/rules/Company.h>
 #include <party/ActivityTypes.h>
 #include <travel/TravelTypes.h>
 
@@ -50,20 +51,6 @@ class HostFollowers
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
-    struct Member
-    {
-        CompanionRef ref;
-        CharacterId prefers{};
-        uint32_t package{};
-        FollowRetry retry;
-    };
-    struct Pursuit
-    {
-        CompanionRef ref;
-        uint32_t package{};
-        FollowRetry retry;
-        ActorLife chosen;
-    };
     struct Arrival
     {
         CompanionRef ref;
@@ -87,8 +74,8 @@ class HostFollowers
     PlayerId m_host;
     HostOutput m_out;
     FollowerPort* m_port;
-    std::map<uint32_t, Member> m_members;
-    std::map<uint32_t, Pursuit> m_story;
+    FollowMembers m_members;
+    StoryPursuits m_story;
     uint64_t m_checkStory{}; // While a story Follow exists, recheck its handle and package every two seconds.
     std::map<CharacterId, CompanionRef> m_horses;
     std::vector<std::pair<ActorLife, ActorLife>> m_rides;

@@ -41,4 +41,28 @@ bool ReportDiscovery(bool aHosting, Discovery aPlace)
     // Read the completed native flags. Full reveals from plugins or tmm 1 count like walking there.
     return Placed(aPlace.reference) && (aHosting || (aPlace.visible && aPlace.fastTravel));
 }
+
+MapAdmission DecideMapEdit(PlayerId aHost, PlayerId aSender, const ActorFacts& aActor, const MapRequest& aEdit)
+{
+    if (AdmitMapEdit(aHost, aSender, aActor, aEdit))
+        return MapAdmission::Admit;
+    return aEdit.change.place ? MapAdmission::Drop : MapAdmission::Correct;
+}
+
+MapOutcome DecideMapOutcome(PlayerId aHost, PlayerId aSender, const MapChange& aEdit, bool aApplied,
+                            const std::optional<MapChange>& aPin)
+{
+    if (aEdit.place)
+        return aApplied ? MapOutcome::Place : MapOutcome::Nothing;
+    if (!aApplied)
+        return aSender == aHost ? MapOutcome::RestoreHere : MapOutcome::RestoreSender;
+    // A local repeat can still supersede another pick. Compare in host receipt order only.
+    return aPin == aEdit ? MapOutcome::Nothing : MapOutcome::Pin;
+}
+
+bool CanSubmitPin(const std::optional<MapPoint>& aPin, bool aAllowed, bool aAcceptingInput)
+{
+    // A native edit can cross a control boundary between the menu callback and delivery.
+    return aAllowed && aAcceptingInput && ValidMapChange({{}, aPin});
+}
 } // namespace Coop

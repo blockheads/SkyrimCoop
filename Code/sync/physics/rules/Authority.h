@@ -22,6 +22,7 @@ struct BodyFacts
     ActionId joinedAt{};
     bool returning{};
     ActionId latestRest{};
+    bool dragging{}; // Another of this player's bodies.
 };
 
 [[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample);

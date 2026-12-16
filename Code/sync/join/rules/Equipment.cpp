@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <join/SaveTypes.h>
 #include <join/rules/Equipment.h>
 #include <map>
 
@@ -127,5 +128,22 @@ EquipmentStep DecideEquipment(const Bag& aSelected, const Bag& aObserved, std::o
     if (aPrevious && next.remaining && next.remaining >= *aPrevious)
         return {EquipmentAction::Unavailable};
     return next;
+}
+
+bool EquipmentPair::Matches() const
+{
+    if (carried.count < 0 || carried.item.worn || carried.item.wornLeft || carried.item.cannotWear ||
+        worn.item.worn == worn.item.wornLeft || worn.count <= 0 || worn.count > INT16_MAX)
+        return false;
+    auto expected = carried.item;
+    expected.worn = worn.item.worn;
+    expected.wornLeft = worn.item.wornLeft;
+    expected.cannotWear = worn.item.cannotWear;
+    return expected == worn.item;
+}
+
+bool EquipmentPair::CanEquip(bool aAmmo) const
+{
+    return worn.count == 1 || aAmmo;
 }
 } // namespace Coop

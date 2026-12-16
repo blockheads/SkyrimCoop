@@ -168,4 +168,101 @@ AliasStep ResolveAlias(const AliasWork* apPending, const AliasObservation& aSeen
         return AliasStep::Reject;
     return apPending->operation == AliasOperation::Move ? AliasStep::Inspect : AliasStep::WaitForHolders;
 }
+
+AliasEditStep BeginAliasEdit(bool aMoving, bool aPort)
+{
+    if (aMoving)
+        return AliasEditStep::Wait;
+    return aPort ? AliasEditStep::Read : AliasEditStep::Done;
+}
+
+AliasEditStep AfterAliasEdit(AliasAccess aResult)
+{
+    if (aResult == AliasAccess::ReadersBusy)
+        return AliasEditStep::Wait;
+    return aResult == AliasAccess::Observed ? AliasEditStep::Refresh : AliasEditStep::Done;
+}
+
+std::optional<AliasAccess> StartAliasPickup(const AliasMove& aMove, const std::optional<Bag>& aBefore)
+{
+    if (!aBefore)
+        return AliasAccess::ReadersBusy;
+    if (BoundCount(*aBefore, aMove.stack.item))
+        return AliasAccess::Cancelled;
+    return {};
+}
+
+bool ReleaseAliasGrip(SubjectId aObject, std::optional<NativeGrip> aHeld)
+{
+    return aHeld && aHeld->object == aObject;
+}
+
+std::optional<AliasAccess> CheckAliasPickup(const AliasMove& aMove, const LocalObject& aSeen)
+{
+    if (!aSeen.inWorld)
+        return AliasAccess::Unloaded;
+    if (aSeen.held == aMove.list.source || DecidePickup(aMove.stack, aSeen, 0) != PickupStep::Collect)
+        return AliasAccess::Cancelled;
+    return {};
+}
+
+AliasObservation InspectAlias(const AliasWork& aWork, const std::optional<Bag>& aBag, std::optional<bool> aSource)
+{
+    const auto& move = aWork.move;
+    if (!aBag)
+        return {move, aWork.operation == AliasOperation::Move ? AliasAccess::Observed : AliasAccess::ReadersBusy};
+    return {move, AliasAccess::Observed, aSource, BoundCount(*aBag, move.stack.item) >= move.stack.count};
+}
+
+AliasAudience AcceptAliasEdit(PlayerId aSender, PlayerId aHost, const ObservedAlias& aReport,
+                              const Taker* apOwner, const Bag* apBag, const Bag* apHost)
+{
+    const auto& edit = aReport.edit;
+    if (!apOwner || apOwner->body != aReport.player || !apHost || !apBag || !edit.before.WellFormed())
+        return AliasAudience::Ignore;
+    const auto it = apBag->find(edit.before);
+    if (it == apBag->end() || it->second != 1 || !MatchAliasEdit(*apBag, edit))
+        return AliasAudience::Ignore;
+    if (aSender == aHost)
+        return AliasAudience::Party;
+    if (edit.after && Eligible(apOwner, aReport.player) && MatchAliasEdit(*apHost, edit))
+        return AliasAudience::Host;
+    return AliasAudience::Ignore;
+}
+
+std::optional<AliasEdit> ChargeAlias(bool aWorld, Operation aOperation, ItemId aItem, uint32_t aCount,
+                                       const Bag* apPicker, const Bag* apHost)
+{
+    if (!aWorld || aCount != 1 || aOperation != Operation::Personal || aItem == kGold || !apPicker || !apHost)
+        return {};
+    auto edit = LastAlias(*apPicker, aItem);
+    if (edit && MatchAliasEdit(*apHost, *edit))
+        return edit;
+    return {};
+}
+
+bool CanRunAlias(const AliasWork& aWork, const Taker* apPlayer, const Taker* apHost, const LooseItem* apCurrent)
+{
+    return aWork.operation != AliasOperation::Move || CanMove(aWork.move, apPlayer, apHost, apCurrent);
+}
+
+AliasStep WakeAlias(AliasStep aStep, const AliasMove& aMove, bool aReadersFinished,
+                    const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared)
+{
+    if ((aStep == AliasStep::WaitForReaders && aReadersFinished) ||
+        (aStep == AliasStep::WaitForHolders && HoldersChanged(aMove, aChanged, aAppeared)))
+        return AliasStep::Ready;
+    return aStep;
+}
+
+AliasResume ResumeAlias(AliasStep aStep, const AliasWork& aWork, const Taker* apPlayer, const Taker* apHost,
+                        const LooseItem* apCurrent, bool aReadersFinished, const std::set<ItemId>& aChanged,
+                        std::span<const SubjectId> aAppeared)
+{
+    if (aStep == AliasStep::WaitForReaders && !CanRunAlias(aWork, apPlayer, apHost, apCurrent))
+        return {AliasStep::Reject, aWork.operation};
+    if (aStep == AliasStep::Inspect || aStep == AliasStep::Ignore)
+        return {AliasStep::Ready, AliasOperation::Inspect};
+    return {WakeAlias(aStep, aWork.move, aReadersFinished, aChanged, aAppeared), aWork.operation};
+}
 } // namespace Coop

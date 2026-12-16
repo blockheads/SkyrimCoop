@@ -12,19 +12,41 @@ bool OnSpot(const Location& aHere, const Location& aSpot)
            std::hypot(aHere.x - aSpot.x, aHere.y - aSpot.y, aHere.z - aSpot.z) < 60.f;
 }
 
+// SeatRider (40358) gives the rider's bodies the horse's group. Never exempt the horse.
+float Radius(const PlayerCapsule& aBody)
+{
+    return aBody.mounted ? 0.f : aBody.radius;
+}
+
+uint16_t Group(const PlayerCapsule& aBody)
+{
+    return aBody.mounted ? uint16_t{} : aBody.group;
+}
+
 bool Touching(const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
 {
     return std::hypot(aFirst.place.x - aSecond.place.x, aFirst.place.y - aSecond.place.y) <=
-           aFirst.radius + aSecond.radius;
+           Radius(aFirst) + Radius(aSecond);
 }
 
 void Share(PlayerOverlaps& aResult, const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
 {
     // A 3D rebuild can temporarily remove either controller or change its group.
-    if (aFirst.group && aSecond.group && aFirst.group != aSecond.group)
-        aResult.groups.insert(std::minmax(aFirst.group, aSecond.group));
+    const auto first = Group(aFirst), second = Group(aSecond);
+    if (first && second && first != second)
+        aResult.groups.insert(std::minmax(first, second));
 }
 } // namespace
+
+bool OverlapsOnArrival(CopyKind aKind, ActorLife aBody, const ActorLife* apFollower)
+{
+    return aKind == CopyKind::Player || (apFollower && *apFollower == aBody);
+}
+
+bool StartsOverlap(bool aShares, bool aPlaced, bool aArrival)
+{
+    return aShares && (!aPlaced || aArrival);
+}
 
 PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsules& aPlayers, uint64_t aArriving,
                               std::span<const RiderContact> aContacts)
@@ -55,7 +77,7 @@ PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsu
         const auto& b = second->second;
         if (!OnSpot(a.place, spot) || !OnSpot(b.place, spot) || !OnSpot(a.place, b.place))
             return true;
-        if (a.radius > 0 && b.radius > 0 && !Touching(a, b))
+        if (Radius(a) > 0 && Radius(b) > 0 && !Touching(a, b))
             return true;
         Share(result, a, b);
         return false;
@@ -68,11 +90,13 @@ PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsu
         if (it == aPlayers.end())
             continue;
         const auto& rider = it->second;
+        if (rider.mounted)
+            continue;
         const bool outdoors = rider.worldspace && rider.worldspace == mount.worldspace;
         if ((!outdoors && rider.place.cell != mount.place.cell) || !ValidLocation(rider.place) ||
             !ValidLocation(mount.place))
             continue;
-        if (rider.radius > 0 && mount.radius > 0 && !Touching(rider, mount))
+        if (Radius(rider) > 0 && Radius(mount) > 0 && !Touching(rider, mount))
             continue;
         result.landings.emplace(id, horse);
         Share(result, rider, mount);

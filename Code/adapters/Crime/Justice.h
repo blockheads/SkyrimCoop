@@ -81,6 +81,7 @@ class Justice final : public CrimePort, private BSTEventSink<CrimeGoldEvent>
         std::atomic<uint32_t> opening, caught;
     };
     [[nodiscard]] bool Copy(const Actor* apActor) const;
+    [[nodiscard]] Suspect Identify(const Actor* apActor) const;
     [[nodiscard]] ActorLife Body(const Actor* apActor, bool aPlayer) const;
     [[nodiscard]] Accusation Accuse(Actor* apVictim, Actor* apAttacker, Actor* apPlayer) const;
     [[nodiscard]] bool Grudge(Actor* apWitness, Actor* apTarget) const;

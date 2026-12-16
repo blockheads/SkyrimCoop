@@ -48,7 +48,7 @@ bool ChooseRest(const FxDelegateArgs& aArgs)
 bool CancelRest()
 {
     const auto queue = TimeInput();
-    if (!queue || !s_time.Resting())
+    if (!queue || !s_time.WaitState().resting)
         return false;
     queue->rest.Post(std::nullopt);
     return true;
@@ -58,11 +58,20 @@ bool RestMessage(const SleepWaitMenu& aMenu, const UIMessage& aMessage)
 {
     if (!Playing())
         return false;
-    if (aMessage.eType == UIMessage::kUpdate)
-        return s_time.SuppressUpdate();
-    if (aMenu.active && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide))
+    const auto step = DecideRestMessage(aMenu.active, aMessage.eType == UIMessage::kUpdate,
+                                        aMessage.eType == UIMessage::kHide, aMessage.eType == UIMessage::kForceHide,
+                                        s_time.WaitState());
+    if (step == RestMessageStep::Cancel)
         return CancelRest();
-    return false;
+    return step == RestMessageStep::Suppress;
+}
+
+bool MapState(MapAction aAction, bool aModel = false)
+{
+    const bool playing = Playing();
+    if (const auto answer = DecideMapAction(aAction, playing, aModel))
+        return *answer;
+    return DecideMapAction(aAction, playing, aModel, s_time.MapOpen()).value_or(false);
 }
 } // namespace
 
@@ -101,28 +110,29 @@ void ConnectTime()
         .consume = &RestMessage,
     });
     Hooks::SetLiveMenuCallbacks({
-        .playing = &Playing,
+        .menuMode = [] { return MenuModeOverride(Playing()); },
         .opening =
             [](UI& aUi, IMenu& aMenu) {
                 MapOpening(aUi, aMenu);
                 if (Playing())
                     s_time.Opening(aUi, aMenu);
             },
-        .mapOpen = [] { return Playing() && s_time.MapOpen(); },
+        .modelPresent = [](bool aPresent) { return MapState(MapAction::PlayerModel, aPresent); },
+        .skipFreeze = [] { return MapState(MapAction::Freeze); },
         .model =
             [](bool aHide) {
-                if (Playing() && (!aHide || s_time.MapOpen()))
+                if (MapState(aHide ? MapAction::HideModel : MapAction::RestoreModel))
                     s_time.PlayerModel(aHide);
             },
         .localMap =
             [](MapMenu& aMenu) {
-                if (Playing() && !aMenu.PausesGame())
+                if (ClearLocalMap(Playing(), aMenu.PausesGame()))
                     aMenu.ClearFlag(IMenu::kFreezeFrameBackground);
             },
         .consume =
             [](MapMenu& aMenu, const UIMessage& aMessage) {
-                return Playing() && !aMenu.PausesGame() && aMessage.eType == UIMessage::kUpdate &&
-                       aMessage.menu != "MapMenu";
+                return ConsumeMapUpdate(Playing(), aMenu.PausesGame(), aMessage.eType == UIMessage::kUpdate,
+                                         aMessage.menu == "MapMenu");
             },
     });
 }

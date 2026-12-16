@@ -26,7 +26,8 @@ void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, Bag
     m_order.push_back(aPlayer);
     m_roster.Edit().emplace(aPlayer, PlayerRow{aTaker, std::move(aBag)});
     m_hands.try_emplace(aPlayer);
-    if (aSource != BagSource::HostImage)
+    const auto replay = ReplayInventory(aSource);
+    if (replay.floor)
         WriteSnapshot(aPlayer);
     else
     {
@@ -35,7 +36,7 @@ void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, Bag
             if (item.grip)
                 m_out.SendTo(aPlayer, MessageFrom<NotifyLooseItem>(item));
     }
-    if (aSource == BagSource::AlreadyLoaded)
+    if (!replay.quantities)
         return;
     for (const auto& [item, count] : Contents(aPlayer))
         m_out.SendTo(aPlayer, MessageFrom<NotifyQuantity>({item, count}));
@@ -55,14 +56,14 @@ bool HostInventory::CarryingObject(PlayerId aPlayer) const
 void HostInventory::Moving(SubjectId aId, ActionId aAction)
 {
     // A later physical pose replaces the last hand position for files and late viewers.
-    if (auto* item = Find(m_objects, aId); item && !item->grip && item->pose.action < aAction)
+    if (auto* item = Find(m_objects, aId); SupersedesHand(item, aAction))
         ClearPose(*item);
 }
 
 void HostInventory::ExpireHands(uint64_t aNow)
 {
     for (const auto& [player, hand] : m_hands)
-        if (hand.holding != SubjectId{} && aNow > hand.heard && aNow - hand.heard > 2000)
+        if (ExpiredHand(hand, aNow))
             Drop(player);
 }
 
@@ -72,11 +73,12 @@ void HostInventory::Drop(PlayerId aPlayer, bool aReleased)
     {
         auto& item = m_objects.at(hand->holding);
         // While held, a guest's pose is pinned with each save request. Cache the final pose once on release.
-        if (HasUnplacedPose(item))
+        const auto end = EndGrip(item, m_images.contains(item.object), aReleased);
+        if (end.savePose)
             ++m_dropVersion;
         item.grip.reset();
         // Only an intentional release authorizes the former holder's first free sample.
-        if (!aReleased)
+        if (end.newAction)
             item.pose.action = m_out.NewAction();
         hand->holding = {};
         m_out.Publish(MessageFrom<NotifyLooseItem>(item));
@@ -128,15 +130,14 @@ int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
 void HostInventory::Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal, PlayerId aOther)
 {
     // Neither side of a scripted handoff between players has had a native change yet.
-    if (aOther != PlayerId{})
-        Change(aOther, {aAmount.item, -aAmount.delta});
-    if (aAmount.item.HasBinding())
-        aPlayer = m_host; // The real list always crosses Skyrim's player, whoever pressed.
-    if (aPlayer != m_host)
-        return Change(aPlayer, aAmount);
+    const auto transfer = RouteTransfer(m_host, aPlayer, aAmount, aOther);
+    if (transfer.other)
+        Change(aOther, *transfer.other);
+    if (!transfer.native)
+        return Change(transfer.player, aAmount);
 
     // 16059 already changed the player's bag. An amount notice would try to apply it again.
-    m_roster.Edit().at(aPlayer).bag[aAmount.item] += aAmount.delta;
+    m_roster.Edit().at(transfer.player).bag[aAmount.item] += aAmount.delta;
     aLocal.Transferred(aAmount);
 }
 
@@ -161,17 +162,17 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
     };
     auto* hand = Find(m_hands, aSender);
     const auto* player = FindPlayer(aSender);
-    if (!hand || !FreshPress(player, *hand, aGrab))
-        return refuse(Reason::Ineligible);
-    hand->lastPress = aGrab.press;
     const auto* known = Find(m_objects, aGrab.object);
-    if (const auto reason = RefuseGrab(*player, *hand, known, aDragging))
-        return refuse(*reason);
-    if (PendingPickup(aGrab.object))
-        return refuse(Reason::Held);
+    const auto plan = BeginGrab(player, hand, aGrab, known, aDragging, PendingPickup(aGrab.object));
+    if (plan.consume && hand)
+        hand->lastPress = aGrab.press;
+    if (plan.refusal)
+        return refuse(*plan.refusal);
     auto item = Inspect(aGrab.object, known, aLocal);
-    if (!item)
-        return refuse(Reason::Gone);
+    if (const auto refusal = CheckGrab(item))
+        return refuse(*refusal);
+    if (!item || !hand)
+        return;
     item->grip = Grip{aSender, m_out.NewAction()};
     item->pose.action = item->grip->action;
     ClearPose(*item);

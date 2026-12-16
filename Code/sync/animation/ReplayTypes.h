@@ -15,10 +15,48 @@ enum class GraphEvent : uint8_t
 };
 
 // 63587 registers the graph when it runs. Loading a graph can suspend its ragdoll passes.
+[[nodiscard]] bool CanRegisterGraph(uint32_t aHandle, std::optional<int8_t> aProcessLevel);
 [[nodiscard]] bool NeedsRagdollPass(bool aUpdated, bool aHasDriver, bool aSuspended);
-[[nodiscard]] bool CanTakePoint(bool aPaired, bool aKillMove);
+[[nodiscard]] bool CanTakePoint(bool aPaired, bool aKillMove, bool aPairClip = false);
 [[nodiscard]] bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock);
+[[nodiscard]] bool FollowsBodyEvent(GraphEvent aEvent, uint8_t aKnock, bool aDead, bool aKillMove);
 [[nodiscard]] int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t aFallback);
+
+// One registered graph, as its worker finds it.
+struct ChannelSeen
+{
+    bool paired{};
+    bool recording{};
+    bool driving{}; // This game's player rides it.
+    bool active{};  // Playback has restored it.
+};
+enum class GraphUse : uint8_t
+{
+    Native,
+    Record,
+    Replay
+};
+[[nodiscard]] GraphUse DecideGraphUse(const ChannelSeen& aSeen, bool aJob);
+[[nodiscard]] GraphUse DecideEventUse(const ChannelSeen& aSeen);
+[[nodiscard]] bool RecordsInput(const ChannelSeen& aSeen);
+[[nodiscard]] bool ClipSlot(uint32_t aSlot);
+[[nodiscard]] bool HoldsClips(uint32_t aSlot, bool aLocal);
+[[nodiscard]] bool AssumesMark(bool aTracked, bool aRecording);
+
+enum class GraphResult : uint8_t
+{
+    Waiting,
+    Running,
+    Applied,
+    Failed
+};
+enum class ClipResult : uint8_t
+{
+    Pending,
+    Bound,
+    Failed,
+    Superseded
+};
 
 struct NativeGraph
 {

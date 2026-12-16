@@ -92,10 +92,10 @@ void ActorAnimation::Scene(BSSynchronizedClipGenerator* apClip, const hkbContext
         g_picks.record->push_back({apClip->id, SceneAnswers(*apClip)});
     else if (aContext.character)
     {
-        // A local pair cannot ask the AI to walk a remote participant into place.
         const auto* graph = reinterpret_cast<const BShkbAnimationGraph*>(
             reinterpret_cast<const uint8_t*>(aContext.character) - offsetof(BShkbAnimationGraph, character));
-        if (const auto channel = Find(graph); channel && !channel->recorder)
+        const auto channel = Find(graph);
+        if (AssumesMark(channel != nullptr, channel && channel->recorder))
             apClip->atMark = true;
     }
 }

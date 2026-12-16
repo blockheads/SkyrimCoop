@@ -163,14 +163,15 @@ bool Carryable(const MagicItem& aSpell, const PersonalChecks& aChecks)
     const auto& entries = aSpell.listOfEffects;
     if (!entries.data || !entries.length || entries.length > entries.capacity)
         return false;
+    std::vector<Personal::SpellEffect> effects;
     for (const auto* item : entries)
     {
         const auto* setting = item ? item->pEffectSetting : nullptr;
-        if (!setting ||
-            !aChecks.canCarry(static_cast<uint32_t>(setting->eArchetype), setting->castType, setting->deliveryType))
+        if (!setting)
             return false;
+        effects.push_back({static_cast<uint32_t>(setting->eArchetype), setting->castType, setting->deliveryType});
     }
-    return true;
+    return aChecks.carrySpell(effects);
 }
 
 // Dispel can run scripts. Keep only local effect numbers and find the live entry again before each edit.
@@ -320,59 +321,69 @@ bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState,
     return true;
 }
 
-bool RestoreEffects(PlayerCharacter& aPlayer, std::span<const uint32_t> aCasts,
-                    const std::map<uint32_t, std::map<uint8_t, float>>& aElapsed, const PersonalChecks& aChecks)
+bool RestoreEffects(PlayerCharacter& aPlayer, const Personal::Restore& aPlan, const PersonalChecks& aChecks)
 {
     if (!Available(aPlayer) || !aPlayer.currentProcess || !aPlayer.currentProcess->middleProcess ||
-        aCasts.size() != aElapsed.size())
+        aPlan.casts.size() != aPlan.elapsed.size())
         return false;
-    if (!aCasts.empty())
+    for (const auto step : aPlan.effects)
     {
-        const auto* caster = aPlayer.GetMagicCaster(MagicSystem::INSTANT);
-        if (!caster || caster->pCurrentSpell)
-            return false;
-        for (const auto spell : aCasts)
-            if (!RecastSpell(spell, aElapsed, aChecks))
-                return false;
-    }
-
-    for (const auto id : TimedIds(aPlayer, aChecks))
-    {
-        if (!Available(aPlayer))
-            return false;
-        if (auto* effect = FindTimed(aPlayer, id, aChecks))
-            effect->Dispel(true);
-    }
-
-    for (const auto id : aCasts)
-    {
-        if (!Available(aPlayer))
-            return false;
-        auto* spell = RecastSpell(id, aElapsed, aChecks);
-        auto* caster = aPlayer.GetMagicCaster(MagicSystem::INSTANT);
-        if (!spell || !caster || caster->pCurrentSpell)
-            return false;
-        caster->CastSpellImmediate(spell, false, &aPlayer, 1.f, false, 0.f);
-        if (!Available(aPlayer) || aPlayer.GetMagicCaster(MagicSystem::INSTANT) != caster)
-            return false;
-        if (aChecks.finishCast(id, PluginId(caster->pCurrentSpell)))
-            caster->FinishCast();
-    }
-
-    for (const auto id : TimedIds(aPlayer, aChecks))
-    {
-        if (!Available(aPlayer))
-            return false;
-        auto* effect = FindTimed(aPlayer, id, aChecks);
-        if (!effect)
-            continue;
-        const auto saved = aElapsed.find(PluginId(effect->pSpell));
-        if (saved == aElapsed.end())
-            continue;
-        if (const auto elapsed = aChecks.resume(saved->second, Index(*effect), effect->fDuration))
-            effect->fElapsedSeconds = *elapsed;
-        else
-            effect->Dispel(true);
+        switch (step)
+        {
+        case Personal::EffectStep::Validate:
+            if (!aPlan.casts.empty())
+            {
+                const auto* caster = aPlayer.GetMagicCaster(MagicSystem::INSTANT);
+                if (!caster || caster->pCurrentSpell)
+                    return false;
+                for (const auto spell : aPlan.casts)
+                    if (!RecastSpell(spell, aPlan.elapsed, aChecks))
+                        return false;
+            }
+            break;
+        case Personal::EffectStep::Dispel:
+            for (const auto id : TimedIds(aPlayer, aChecks))
+            {
+                if (!Available(aPlayer))
+                    return false;
+                if (auto* effect = FindTimed(aPlayer, id, aChecks))
+                    effect->Dispel(true);
+            }
+            break;
+        case Personal::EffectStep::Recast:
+            for (const auto id : aPlan.casts)
+            {
+                if (!Available(aPlayer))
+                    return false;
+                auto* spell = RecastSpell(id, aPlan.elapsed, aChecks);
+                auto* caster = aPlayer.GetMagicCaster(MagicSystem::INSTANT);
+                if (!spell || !caster || caster->pCurrentSpell)
+                    return false;
+                caster->CastSpellImmediate(spell, false, &aPlayer, 1.f, false, 0.f);
+                if (!Available(aPlayer) || aPlayer.GetMagicCaster(MagicSystem::INSTANT) != caster)
+                    return false;
+                if (aChecks.finishCast(id, PluginId(caster->pCurrentSpell)))
+                    caster->FinishCast();
+            }
+            break;
+        case Personal::EffectStep::Timers:
+            for (const auto id : TimedIds(aPlayer, aChecks))
+            {
+                if (!Available(aPlayer))
+                    return false;
+                auto* effect = FindTimed(aPlayer, id, aChecks);
+                if (!effect)
+                    continue;
+                const auto saved = aPlan.elapsed.find(PluginId(effect->pSpell));
+                if (saved == aPlan.elapsed.end())
+                    continue;
+                if (const auto elapsed = aChecks.resume(saved->second, Index(*effect), effect->fDuration))
+                    effect->fElapsedSeconds = *elapsed;
+                else
+                    effect->Dispel(true);
+            }
+            break;
+        }
     }
     return true;
 }

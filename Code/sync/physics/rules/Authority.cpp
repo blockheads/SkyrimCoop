@@ -83,7 +83,7 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
             return {};
         return SetDown(sample, aFacts.host);
     case BodyChange::Drag:
-        if (!dead || !aFacts.eligible || aFacts.handBusy || held)
+        if (!dead || !aFacts.eligible || aFacts.handBusy || aFacts.dragging || held)
             return {};
         if (apTrack)
         {

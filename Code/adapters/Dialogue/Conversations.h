@@ -59,7 +59,8 @@ class Conversations final : public DialoguePort
     bool OtherPlayer(Actor* apActor) const;
     [[nodiscard]] std::pair<ActorLife, ActorLife> Interaction(Actor* apActor) const;
     bool Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued);
-    static bool Starting();
+    bool SuppressNpcDialogue(Actor* apActor) const;
+    bool HideStart() const;
     float LookAngle(PlayerCharacter* apPlayer, Engine::SignatureOf<40498>* apReal) const;
     uint64_t Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* apHandle, bool aAny,
                    Engine::SignatureOf<25616>* apReal);
@@ -77,17 +78,8 @@ class Conversations final : public DialoguePort
     bool Rotate(Actor* apActor, Engine::SignatureOf<38011>* apReal);
 
   private:
-    struct Target
-    {
-        LineCause cause;
-        ActorSource speaker;
-        ActorSource player;
-    };
-    struct BuildResult
-    {
-        std::vector<uint32_t> topics;
-        bool continued{};
-    };
+    using Target = LineSource;
+    using BuildResult = TopicBuild;
     [[nodiscard]] Reference Resolve(ActorLife aBody) const;
     [[nodiscard]] ActorLife Identify(Actor* apActor, const DialogueRoster& aRoster) const;
     [[nodiscard]] bool Attach(Actor* apSpeaker, uint32_t aGreeting, bool aForced);

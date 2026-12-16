@@ -13,38 +13,56 @@ bool TrackingCallbacks::AskDetection(bool aCopy)
     return AskLookDetection(aCopy);
 }
 
+bool TrackingCallbacks::CanLook(const HeadObservation& aSeen)
+{
+    return Coop::CanLook(aSeen);
+}
+
+AmbientStep TrackingCallbacks::Ambient(bool aCopy, bool aNpc)
+{
+    return DecideAmbient(aCopy, aNpc);
+}
+
+bool TrackingCallbacks::KeepAmbient(bool aPlayer)
+{
+    return Coop::KeepAmbient(aPlayer);
+}
+
+Gaze TrackingCallbacks::Shown(const ActorLook* apLook, ActorLife aBody)
+{
+    return ShownGaze(apLook, aBody);
+}
+
 const Looks& HeadTracking::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aPlaying)
 {
-    if (!m_port || !aPlaying || aNow < m_next)
+    if (!m_port || !CanSampleLooks(aPlaying, aNow, m_next))
         return m_observed;
-    // Fold target changes into the existing actor census. Never send an aim angle every frame.
-    m_next = aNow + 100;
+    m_next = NextLookSample(aNow);
     m_observed.clear();
     for (const auto& source : aSources)
     {
-        const auto last = m_projected.find(source.body.actor);
-        const auto held = last != m_projected.end() && last->second.body == source.body
-                              ? last->second.gaze.target.value_or(ActorLife{})
-                              : ActorLife{};
-        const auto seen = m_port->Observe(source, held);
-        if (!seen)
-            continue;
         const auto body = source.body;
+        const auto it = m_projected.find(body.actor);
+        const auto* last = it != m_projected.end() ? &it->second : nullptr;
+        const auto held = HeldGlance(last, body);
+        const auto seen = m_port->Observe(source, held);
+        if (!seen || !CanLook(*seen))
+            continue;
         Gaze projected;
-        if (ProjectGlance(*seen))
+        switch (const auto step = DecideProjection(*seen, last, body, aNow))
         {
-            auto& previous = m_projected[body.actor];
-            if (previous.body != body)
-                previous = {body};
-            if (seen->lostTarget || aNow >= previous.next)
-            {
-                previous.gaze = m_port->Pick(source, seen->firstPerson, held);
-                previous.next = aNow + 1250;
-            }
-            projected = previous.gaze;
-        }
-        else
+        case GlanceStep::Drop:
             m_projected.erase(body.actor);
+            break;
+        case GlanceStep::Hold:
+            projected = last->gaze;
+            break;
+        case GlanceStep::AskNative:
+        case GlanceStep::AskParty:
+            projected = m_port->Pick(source, step, held);
+            m_projected.insert_or_assign(body.actor, ProjectedLook{body, projected, NextGlance(aNow)});
+            break;
+        }
         m_observed.emplace(body.actor, ActorLook{body, SelectLook(*seen, projected)});
     }
     std::erase_if(m_projected, [&](const auto& aRow) { return !m_observed.contains(aRow.first); });

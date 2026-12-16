@@ -100,8 +100,7 @@ std::optional<float> Intimidate(Actor& aNpc, Actor& aActor)
     float strength = check.Strength(SettingValue(*curve));
     ENGINE_FUNCTION(apply, 23526);
     apply(43, &aActor, &aNpc, &strength);
-    const auto confidence = std::min<size_t>(base->aiForm.GetConfidence(), factors.size() - 1);
-    return strength >= check.npcLevel * factors[confidence] ? 1.f : 0.f;
+    return check.Intimidate(strength, base->aiForm.GetConfidence(), factors);
 }
 } // namespace
 
@@ -124,46 +123,46 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
                         Engine::SignatureOf<29924>* apReal)
 {
     const auto* line = ActiveLine();
-    const auto* script = ActiveScript();
-    if (s_checking || !apItem || (DirectTest::Shared(apItem->function) && !apItem->flags.global))
+    if (s_checking || !apItem)
         return apReal(apItem, aParams);
     const auto question = SpatialQuestion::Condition(apItem->function);
-    const bool checksCounter = apItem->function == 74 || apItem->flags.global;
-    if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None &&
-        !(checksCounter && aParams.packageDataList))
+    const ConditionInput input{apItem->function, apItem->flags.global, line != nullptr,
+                               aParams.questStartEvent != nullptr, aParams.packageDataList != nullptr, ActiveScript()};
+    if (!input.Inspect(question.test))
         return apReal(apItem, aParams);
     const auto calls = Active();
     if (!calls)
         return apReal(apItem, aParams);
     const auto view = calls->View();
-    if (view->local != view->host || view->party.empty())
+    const auto probe = input.Probe(*view);
+    if (probe == ConditionProbe::Original)
         return apReal(apItem, aParams);
-    const auto event = !line && (!script || script->line.player == PlayerId{}) && aParams.questStartEvent
-                           ? StoryPlayer(*view, *aParams.questStartEvent)
-                           : std::optional<ScriptCause>{};
-    const auto cause = line ? ScriptCause{view->world, line->line, line->stage}
-                            : event.value_or(script ? *script : ScriptCause{view->world});
+    std::optional<ScriptCause> topic;
+    if (line)
+        topic = ScriptCause{view->world, line->line, line->stage};
+    const auto event = probe == ConditionProbe::Story && aParams.questStartEvent
+                           ? StoryPlayer(*view, *aParams.questStartEvent) : std::nullopt;
+    const auto plan = input.Direct(*view, question.test, topic, event);
+    const auto& cause = plan.cause;
     const ScopedSet checking(s_checking, true);
     std::optional<TESConditionItem> compared;
-    if (checksCounter)
+    if (input.Counter())
     {
         // A package can already be running on a registered guest without a VM or topic on the stack.
-        ActorLife package{};
-        if (!line && !script && !event && aParams.packageDataList)
+        std::optional<ActorKey> package;
+        if (plan.package)
         {
             auto* ref = Subject(*apItem, aParams);
             if (ref && ref->formType == Actor::Type)
-                if (const auto key = m_actors.Key(static_cast<Actor*>(ref)); key && key->world == view->world)
-                    package = key->body;
+                package = m_actors.Key(static_cast<Actor*>(ref));
         }
         const auto value = [&](const TESGlobal* global) -> std::optional<float> {
-            if (!global || global->formType != FormType::Global || global->IsConstant() || global->IsDeleted() ||
-                global->IsTemporary() || TimeData::IsCalendarGlobal(global->formID))
+            if (!global || global->formType != FormType::Global)
                 return {};
-            const auto counter = DirectTest::Counter(*view, cause, global->formID, package);
-            if (counter && PointPool(*global)) // Older sheets carried the shared available perk points.
-                return {};
-            return counter;
+            const CounterGlobal reading{global->formID, global->IsConstant(), global->IsDeleted(),
+                                        global->IsTemporary(), TimeData::IsCalendarGlobal(global->formID)};
+            const auto counter = reading.Read(*view, cause, package);
+            return CounterGlobal::Personal(counter, counter && PointPool(*global));
         };
         // A private global may be the comparison operand of any test. Give 29924 a local constant.
         if (apItem->flags.global)
@@ -187,25 +186,23 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
             return apReal(apItem, aParams);
         }
     }
-    if (question.test != SpatialTest::None)
-    {
-        if (SpatialQuestion::Solo(*view))
-            return apReal(apItem, aParams);
-        const auto* direct = SpatialQuestion::Party(cause) ? nullptr : calls->Character(*view, cause);
-        if (!direct && cause.personal)
-            return false;
-        return Spatial(*apItem, aParams, apReal, question, *calls, *view, direct ? direct->body : ActorLife{});
-    }
-    if (!line && !script && !event)
+    if (plan.route == ConditionRoute::Original)
         return apReal(apItem, aParams);
-    const auto* member = calls->Character(*view, cause);
-    if (!member)
+    if (plan.route == ConditionRoute::Fail)
+        return false;
+    const auto* member = plan.member;
+    if (plan.route == ConditionRoute::Spatial)
+        return Spatial(*apItem, aParams, apReal, question, *calls, *view, member ? member->body : ActorLife{});
+    if (!member || (plan.subject == ConditionSubject::Topic && !line))
         return false;
     auto* player = PlayerCharacter::Get();
-    const auto held =
-        !line && member->copy && member->handle ? Reference(member->handle, nullptr, member->copy->form) : Reference{};
-    auto* actor = line ? line->character : member->player == view->local ? player : held.Get();
-    if (!actor || !player || (member->player != view->local && (!member->copy || m_actors.Key(actor) != member->copy)))
+    const auto held = plan.subject == ConditionSubject::Copy && member->copy && member->handle
+                          ? Reference(member->handle, nullptr, member->copy->form) : Reference{};
+    auto* actor = plan.subject == ConditionSubject::Topic ? line->character
+                  : plan.subject == ConditionSubject::Player ? player : held.Get();
+    const auto key = actor && player && member->player != view->local && member->copy
+                         ? m_actors.Key(actor) : std::nullopt;
+    if (!plan.Bound(view->local, player != nullptr, actor != nullptr, key) || !actor)
         return false;
 
     auto* subject = Subject(*apItem, aParams);
@@ -238,13 +235,7 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
             if (test.function == 655)
                 result.value = Intimidate(*npc, *actor);
             else
-            {
-                const auto price = Bribe(*npc, *actor);
-                if (test.function == 653)
-                    result.value = static_cast<float>(price);
-                else if (const auto gold = DirectTest{48, true}.Judge(*view, cause).value)
-                    result.value = *gold >= static_cast<float>(price) ? 1.f : 0.f;
-            }
+                result.value = test.Bribe(*view, cause, Bribe(*npc, *actor));
         }
     }
     if (result.value)

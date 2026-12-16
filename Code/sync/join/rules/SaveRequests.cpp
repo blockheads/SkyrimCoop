@@ -17,9 +17,11 @@ bool CanRestoreIdentity(SaveIdentity aCurrent, SaveIdentity aBackup, bool aGameM
     return aCurrent.id == 0 && IdentityForSave(aBackup, aGameModded) == aBackup;
 }
 
-SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
-                             std::optional<uint64_t> aDeferredWorld) noexcept
+SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess, std::optional<uint64_t> aDeferredWorld,
+                             ScratchUse aScratch) noexcept
 {
+    if (aRequest == SaveRequest::Load && aScratch == ScratchUse::Load)
+        return SaveAction::Forward;
     if (aDeferredWorld &&
         (aRequest != SaveRequest::Console || aAccess.mode != SaveMode::Host || *aDeferredWorld != aAccess.world))
         return SaveAction::Cancel;
@@ -48,7 +50,8 @@ SaveFailure DeniedSave(SaveRequest aRequest, SaveMode aMode) noexcept
     return loading ? SaveFailure::GuestLoad : SaveFailure::GuestSave;
 }
 
-SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten) noexcept
+SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten,
+                             bool aInterrupted) noexcept
 {
     if (aWritten == false)
         return SaveFailure::RecordFailed;
@@ -57,7 +60,7 @@ SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bo
     // Solo saves can legitimately have no party record. Hosts and private transfers pin one.
     if (aRecordRequired && !aWritten.has_value())
         return SaveFailure::MissingRecord;
-    return SaveFailure::None;
+    return aInterrupted ? SaveFailure::Interrupted : SaveFailure::None;
 }
 
 bool MayCloseGift(std::optional<SaveRequest> aRequest) noexcept
@@ -133,5 +136,72 @@ GuestExit DecideGuestExit(GuestDeparture aCause, ExitFacts aFacts) noexcept
     if (aFacts.attempts >= 2)
         return {ExitStep::Stalled, reason};
     return {ExitStep::ReturnToMenu, reason};
+}
+
+SavePlan PlanSave(SaveRequest aRequest, const SaveAccess& aAccess, std::optional<uint64_t> aDeferredWorld,
+                  ScratchUse aScratch, bool aCleaning, bool aWriting, bool aNamed) noexcept
+{
+    if (aRequest == SaveRequest::Save && aScratch == ScratchUse::Capture)
+        aRequest = SaveRequest::Private;
+    const auto action = DecideSaveRequest(aRequest, aAccess, aDeferredWorld);
+    if (action == SaveAction::Cancel)
+        return {aRequest, action};
+    if (aCleaning)
+        return {aRequest, SaveAction::Refuse, SaveFailure::CleaningUp};
+    if (aWriting)
+        return {aRequest, SaveAction::Refuse, SaveFailure::Busy};
+    if (action == SaveAction::Defer)
+        return aNamed ? SavePlan{aRequest, action} : SavePlan{aRequest, SaveAction::Refuse, SaveFailure::NativeFailed};
+    const bool host = aAccess.mode == SaveMode::Host;
+    const auto source =
+        aRequest == SaveRequest::Private ? RecordSource::Capture : (host ? RecordSource::Party : RecordSource::Solo);
+    // A pending question on the host has a more specific refusal than missing records.
+    return {aRequest, action, action == SaveAction::Refuse ? DeniedSave(aRequest, aAccess.mode) : SaveFailure::None,
+            host, source};
+}
+
+bool ResetSaveNotice(const SaveAccess& aPrevious, const SaveAccess& aNext) noexcept
+{
+    return aPrevious.mode != aNext.mode || (aNext.mode != SaveMode::Guest && aPrevious.world != aNext.world);
+}
+
+bool WithdrawOnLoad(SaveMode aMode) noexcept
+{
+    return aMode == SaveMode::Host;
+}
+
+bool CanPublishSave(const SaveAccess* apBoundary, const std::string* apRecords) noexcept
+{
+    return apBoundary && apBoundary->mode == SaveMode::Host && apBoundary->world && !apBoundary->records && apRecords &&
+           !apRecords->empty();
+}
+
+uint64_t DistributionHost(const SaveAccess& aAccess, LoadResult aLoad, bool aChanging, bool aTransfer,
+                          WorldId aGame) noexcept
+{
+    if (aAccess.mode != SaveMode::Host || aLoad != LoadResult::Playing || aChanging || aTransfer ||
+        aGame != WorldId{aAccess.world})
+        return 0;
+    return aAccess.world;
+}
+
+uint32_t PinnedVersion(uint32_t aVersion, bool aCurrent) noexcept
+{
+    return !aCurrent && aVersion == kWorldRecordVersion ? kInterruptedWorldVersion : aVersion;
+}
+
+bool CanInspectSave(const SaveAccess* apPinned, bool aCurrent, bool aActing) noexcept
+{
+    return apPinned && apPinned->mode == SaveMode::Host && apPinned->world && aCurrent && aActing;
+}
+
+SaveBlock DecideHostSave(std::optional<PlayerId> aChooser, std::optional<bool> aScriptsPending,
+                         std::optional<SaveRequest> aRequest) noexcept
+{
+    if (aChooser)
+        return {SaveFailure::Question, *aChooser};
+    if (aScriptsPending != false)
+        return {SaveFailure::NotReady, {}, aScriptsPending.has_value() && MayCloseGift(aRequest)};
+    return {};
 }
 } // namespace Coop

@@ -238,18 +238,17 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     auto* actor = ref.Get();
     if (!actor || !actor->parentCell || !actor->IsDead() || actor->IsInKillMove())
         return false;
-    if (CellKey(*actor->parentCell) != aPlace.cell)
-    {
-        // Only remote player copies follow the trip here. The local player travels through 40438.
-        // As for a living copy, moving the reference can be required to load its model.
-        const auto* entry = source ? nullptr : Find(std::get<ActorKey>(aActor));
-        if (entry && entry->kind == CopyKind::Player)
-            if (auto* cell = CopyDestination(aPlace.cell); cell && cell->IsFullyLoaded())
-                actor->MoveTo(cell, Point(aPlace));
+    const auto current = CellKey(*actor->parentCell);
+    const auto* entry = source || current == aPlace.cell ? nullptr : Find(std::get<ActorKey>(aActor));
+    const FallenBody seen{.cell = current,
+                          .copy = entry ? std::optional{entry->kind} : std::nullopt,
+                          .lying = current == aPlace.cell && actor->GetNiNode() && actor->LiesInRagdoll()};
+    const auto step = DecideFallenMove(seen, aPlace);
+    if (step == FallenStep::Follow)
+        if (auto* cell = CopyDestination(aPlace.cell); cell && cell->IsFullyLoaded())
+            actor->MoveTo(cell, Point(aPlace));
+    if (step != FallenStep::Shift)
         return false; // Resolve the new cell, model and ragdoll on a later frame.
-    }
-    if (!actor->GetNiNode() || !actor->LiesInRagdoll())
-        return false;
     const auto& at = actor->position;
     const glm::vec3 shift{aPlace.x - at.x, aPlace.y - at.y, aPlace.z - at.z};
     if (glm::dot(shift, shift) < 0.25f)
@@ -283,8 +282,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
                                                                                  : CopyDestination(aPlace.cell);
     if (!cell)
         return;
-    // A persistent copy can land on another player again on every trip.
-    if (SharesSpot(*entry) && (!entry->placed || aArrival))
+    if (StartsOverlap(SharesSpot(*entry), entry->placed, aArrival))
     {
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);
@@ -346,9 +344,14 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
         return false;
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->MovementBody(apActor) : nullptr;
-    if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != CellKey(*apActor->parentCell) ||
-        apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
-        apActor->IsDead())
+    if (!body || !body->goal || !apActor->parentCell)
+        return false;
+    const HeightSeen seen{.sameCell = body->goal->place.cell == CellKey(*apActor->parentCell),
+                          .knocked = apActor->actorState.GetKnockState() != 0,
+                          .seated = apActor->actorState.GetSitSleepState() != 0,
+                          .paired = apActor->IsInKillMove(),
+                          .dead = apActor->IsDead()};
+    if (!CanCorrectHeight(seen))
         return false;
     auto at = aPosition;
     const auto& goal = *body->goal;
@@ -374,17 +377,20 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
     if (const auto* entry = jobs->MovementBody(apActor))
     {
         const auto& body = *entry;
-        if (aPaired(body.key))
+        const auto* cell = apActor->parentCell;
+        const auto* process = apActor->currentProcess;
+        const StepSeen seen{.paired = aPaired(body.key),
+                            .goal = body.goal.has_value(),
+                            .sameCell = body.goal && cell && CellKey(*cell) == body.goal->place.cell,
+                            .controller = process && process->middleProcess &&
+                                          process->middleProcess->charController && cell && cell->IsFullyLoaded()};
+        const auto step = DecideMoveStep(seen, aDelta);
+        if (step == MoveStep::Native)
             return false;
-        if (!body.goal || aDelta <= 0)
+        if (step == MoveStep::Hold || !body.goal)
             return true;
         const auto& goal = body.goal->place;
-        // A native door or reattachment can move an actor between publication and the job.
-        if (!apActor->parentCell || CellKey(*apActor->parentCell) != goal.cell)
-            return true;
-        const auto* process = apActor->currentProcess;
-        if (!process || !process->middleProcess || !process->middleProcess->charController ||
-            !apActor->parentCell->IsFullyLoaded())
+        if (step == MoveStep::Place)
         {
             apActor->SetPosition(Point(goal), true);
             return true;
@@ -445,10 +451,10 @@ void Upkeep(Actor& aActor, bool aClipDeath, CopyLifeAction (*aStep)(CopyVitality
     const auto action = aStep(seen);
     if (action == CopyLifeAction::DeferKill)
         aActor.StartDeferredKill();
-    else if (action == CopyLifeAction::FinishDeath)
+    else if (action == CopyLifeAction::FinishQuietDeath)
     {
-        // High AI (39637) completes the kill, including OnDeath. Only the owner
-        // raises the alarm. Skyrim balances its own teammate count on each game.
+        // High AI (39637) completes the kill, including OnDeath.
+        // Skyrim balances its own teammate count on each game.
         aActor.flags1 &= ~Actor::kMurderAlarm;
         ENGINE_FUNCTION(finish, 37735);
         finish(&aActor);

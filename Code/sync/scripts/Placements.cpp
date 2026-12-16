@@ -1,5 +1,6 @@
 #include <Messages/StoryCallMessages.h>
 #include <algorithm>
+#include <core/Lookup.h>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Placement.h>
 #include <utility>
@@ -10,14 +11,12 @@ void Scripts::ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest)
 {
     if (aRequest.action != PlacementAction::DisableMarker)
     {
-        const auto pending = std::ranges::find_if(m_creations, [&](const HostPlacement& aRow) {
-            return aRow.sender == aSender && aRow.call.ticket == aRequest.ticket && aRow.call.player == aRequest.player;
-        });
-        if (pending == m_creations.end() || pending->call.action != PlacementAction::Create)
-            return;
-        // Resolve on the next placement pass, after the party and the current time are published.
-        if (aRequest.action == PlacementAction::Abandon || (aRequest.action == PlacementAction::Keep && pending->offered))
-            pending->call.action = aRequest.action;
+        for (auto& pending : m_creations)
+            if (const auto action = ResolveCreation(aSender, aRequest, pending))
+            {
+                pending.call.action = *action;
+                break;
+            }
         return;
     }
 
@@ -27,7 +26,7 @@ void Scripts::ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest)
         return;
     auto& issued = owner->second;
     const auto found = issued.find(aRequest.ticket);
-    if (found == issued.end() || found->second.player != aRequest.player)
+    if (found == issued.end() || !IssuedMarker(aRequest, found->second))
         return;
     m_cleanup.push_back(found->second.object);
     issued.erase(found);
@@ -45,16 +44,15 @@ void Scripts::Leave(GameLoop, PlayerId aPlayer)
 
 void Scripts::RequestPlacement(GameLoop, PlayerId aSender, const ScriptPlace& aRequest, uint64_t aNow)
 {
-    if (!m_session.AcceptingInput() || !aRequest.ticket || aSender == m_session.Local())
+    const auto* last = Find(m_latest, aSender);
+    const auto step = ReceivePlacement(m_session.AcceptingInput(), m_session.Local(), aSender, aRequest,
+                                       last ? *last : 0, m_creations);
+    if (step == PlaceEntry::Ignore)
         return;
-    if (aRequest.action != PlacementAction::Create)
+    if (step == PlaceEntry::Resolve)
         return ResolvePlacement(aSender, aRequest);
-    // The guest assigns tickets in posting order and sends them on the reliable stream.
-    auto& last = m_latest[aSender];
-    if (aRequest.ticket <= last)
-        return;
-    last = aRequest.ticket;
-    if (std::cmp_greater_equal(std::ranges::count(m_creations, aSender, &HostPlacement::sender), kMaxPlacements))
+    m_latest[aSender] = aRequest.ticket;
+    if (step == PlaceEntry::Refuse)
     {
         HostOutput(m_session).SendTo(aSender, MessageFrom<NotifyScriptPlaced>({aRequest.player, aRequest.ticket}));
         return;
@@ -66,41 +64,23 @@ std::optional<ScriptPlaced> Scripts::TryPlacement(HostPlacement& aEntry, const C
                                                   std::span<const ActorSource> aSources, const ScriptObjects& aObjects,
                                                   uint64_t aNow)
 {
-    const auto& call = aEntry.call;
-    ScriptPlaced reply{call.player, call.ticket};
-    const auto view = m_input->View();
-    const auto* owner = PlacementOwner(*view, aEntry.sender, call);
-    if (call.action == PlacementAction::Abandon || !owner || PlacementExpired(aNow, aEntry.started))
-        return reply;
-    if (aEntry.offered)
-        return {};
-    if (!aEntry.made)
+    const auto plan = DecideScriptPlacement(aEntry, *m_input->View(), aView, aSources, m_port != nullptr, aNow);
+    switch (plan.step)
     {
-        if (!m_port)
-            return reply;
-        const auto player = aView.actors.find(owner->body.actor);
-        if (!owner->copy || player == aView.actors.end() || !player->second.ready)
+    case PlaceStep::Wait: return {};
+    case PlaceStep::Empty:
+    case PlaceStep::Reply: return plan.reply;
+    case PlaceStep::Create:
+        if (!m_port || !plan.player)
             return {};
-        aEntry.made = m_port->PlaceAtPlayer(*owner->copy, call.what);
-        // Creation is never retried. The census and 13723 observation can arrive in later frames.
-        if (!aEntry.made->address.handle || aEntry.made->address.form < 0xff000000)
-            return reply;
-        return {};
-    }
-    if (aEntry.made->actor)
-    {
-        const auto actor = PlacedActor(aEntry.made->address, aSources);
-        if (!actor)
+        aEntry.made = m_port->PlaceAtPlayer(*plan.player, aEntry.call.what);
+        return CreatedPlacement(aEntry);
+    case PlaceStep::Identify:
+        if (!aEntry.made)
             return {};
-        reply.actor = *actor;
-        return reply;
+        return PlacedObject(aEntry, aObjects.identify(aEntry.made->address));
     }
-    const auto id = aObjects.identify(aEntry.made->address);
-    if (id.birth == ActionId{})
-        return {};
-    reply.marker = TemporaryMarker(call.what, *aEntry.made);
-    reply.object = id;
-    return reply;
+    return {};
 }
 
 void Scripts::ReleasePlacement(const HostPlacement& aEntry, const ScriptObjects* apObjects)
@@ -120,35 +100,28 @@ void Scripts::FinishRequests(const CopyView& aView, std::span<const ActorSource>
     for (auto it = m_creations.begin(); it != m_creations.end();)
     {
         const auto reply = TryPlacement(*it, aView, aSources, aObjects, aNow);
-        if (!reply && it->call.action == PlacementAction::Keep)
-        {
-            // TryPlacement has checked the owner's current life and the deadline even for a late Keep.
-            if (const auto& offer = it->offered; offer && offer->marker)
-            {
-                auto& issued = m_markers[it->sender];
-                issued.emplace(it->call.ticket, *offer);
-                if (issued.size() > kMaxPlacements)
-                    issued.erase(issued.begin());
-            }
-            it = m_creations.erase(it);
-            continue;
-        }
-        if (!reply)
-        {
-            ++it;
-            continue;
-        }
-        if (it->call.action == PlacementAction::Create && !it->offered)
+        const auto plan = CompletePlacement(*it, reply);
+        if (plan.send && reply)
             HostOutput(m_session).SendTo(it->sender, MessageFrom<NotifyScriptPlaced>(*reply));
-        if (reply->actor != ActorLife{} || reply->object.birth != ActionId{})
+        if (plan.step == ScriptCreationStep::Offer)
         {
-            // Sending the address alone does not prove that Skyrim received a usable local reference.
-            it->offered = *reply;
+            it->offered = reply;
             it->started = aNow;
+        }
+        if (plan.step == ScriptCreationStep::Wait || plan.step == ScriptCreationStep::Offer)
+        {
             ++it;
             continue;
         }
-        ReleasePlacement(*it, &aObjects);
+        if (plan.step == ScriptCreationStep::Marker && it->offered)
+        {
+            auto& issued = m_markers[it->sender];
+            issued.emplace(it->call.ticket, *it->offered);
+            if (TrimMarkers(issued.size()))
+                issued.erase(issued.begin());
+        }
+        if (plan.step == ScriptCreationStep::Release)
+            ReleasePlacement(*it, &aObjects);
         it = m_creations.erase(it);
     }
 }
@@ -163,21 +136,23 @@ void Scripts::Placements(GameLoop, const CopyView& aView, std::span<const ActorS
     }
     for (const auto& request : m_input->DrainPlacements())
     {
-        if (request.action == PlacementAction::Create)
+        const auto post = PostPlacement(request, aView.local);
+        if (post.wait)
             m_waits.emplace(request.ticket, GuestPlacement{request.player, aNow});
-        if (request.player == aView.local)
+        if (post.send)
             m_session.Send(MessageFrom<RequestScriptPlace>(request));
     }
     for (auto it = m_waits.begin(); it != m_waits.end();)
     {
         const auto& wait = it->second;
         std::optional<LocalPlacement> result;
-        if (wait.player != aView.local || PlacementExpired(aNow, wait.started))
+        const auto step = AwaitPlacement(wait, aView.local, aNow);
+        if (step == LocalPlaceStep::Empty)
             result = LocalPlacement{};
-        else if (wait.answer)
+        else if (wait.answer && (step == LocalPlaceStep::Read || step == LocalPlaceStep::Lookup))
         {
             const auto& answer = *wait.answer;
-            const auto local = answer.object.birth != ActionId{} ? aObjects.here(answer.object) : std::nullopt;
+            const auto local = step == LocalPlaceStep::Lookup ? aObjects.here(answer.object) : std::nullopt;
             result = PlacedCopy(aView, answer, local);
         }
         if (!result)
@@ -187,8 +162,8 @@ void Scripts::Placements(GameLoop, const CopyView& aView, std::span<const ActorS
         }
         const auto answer = wait.answer.value_or(ScriptPlaced{wait.player, it->first});
         const auto stack = m_input->FinishPlacement(answer, result->object);
-        const bool kept = stack && m_port && m_port->ReturnPlacement(*stack, *result);
-        const auto action = kept ? PlacementAction::Keep : PlacementAction::Abandon;
+        const bool returned = stack && m_port && m_port->ReturnPlacement(*stack, *result);
+        const auto action = PlacementAcknowledgement(stack.has_value(), returned);
         m_session.Send(MessageFrom<RequestScriptPlace>({wait.player, it->first, {}, action}));
         it = m_waits.erase(it);
     }

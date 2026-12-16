@@ -68,8 +68,8 @@ bool Dispatch::Registration(Actor* apViewer, TESObjectREFR* apTarget, BSScript::
         if (const auto calls = Active())
         {
             const auto view = calls->View();
-            const auto* viewer = SpatialQuestion::Player(*view, apViewer->formID);
-            if (view->host == view->local && viewer && viewer->copy && viewer->copy == m_actors.Key(apViewer))
+            const auto copy = SightPoll::Registration(*view, apViewer->formID);
+            if (copy && copy == m_actors.Key(apViewer))
                 return true;
         }
     return apReal(apViewer, apTarget, apVm, aStack);
@@ -99,41 +99,36 @@ bool Dispatch::Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engi
     if (!calls)
         return apReal(apViewer, apTarget, aUsed);
     const auto view = calls->View();
-    if (view->local != view->host)
+    const auto plan = SightPoll::Check(*view, entry->handle, entry->viewer, entry->target);
+    if (plan.route == SightRoute::Guest)
         return apReal(apViewer, apTarget, aUsed);
     const ScopedSet<LosPoll*> nested(s_poll, nullptr);
-    const auto only = ScriptQuestion::Registration(*view, entry->handle);
-    const auto* viewer = SpatialQuestion::Player(*view, entry->viewer);
-    if (!viewer)
+    if (plan.route == SightRoute::Original)
+        return apReal(apViewer, apTarget, aUsed);
+    if (plan.route == SightRoute::Party)
     {
-        if (entry->target != 0x14)
-            return apReal(apViewer, apTarget, aUsed);
         aUsed = false;
-        return Measure(m_actors, *view, only, SpatialTest::Sight, [&](Actor* actor) {
+        return Measure(m_actors, *view, plan.question.only, SpatialTest::Sight, [&](Actor* actor) {
             bool used{};
             const bool seen = apReal(apViewer, actor, used);
             aUsed |= used;
             return seen;
         }) != 0.;
     }
-    if (viewer->copy && m_actors.Key(apViewer) != viewer->copy)
+    if (plan.copy && m_actors.Key(apViewer) != plan.copy)
         return apReal(apViewer, apTarget, aUsed);
 
-    const SightQuestion question{SightQuestion::Target(*view, entry->target), only};
-    const auto* own = SpatialQuestion::Player(*view, 0x14);
     aUsed = false;
-    const bool local = own && question.Asks(*own) && apReal(PlayerCharacter::Get(), apTarget, aUsed);
-    if (const auto answer = calls->sight.Read(*view, question, local))
-        return *answer;
-
-    // Repeat the previous result. For an initial unknown, suppress the first edge for this poll only.
-    aUsed = true;
-    if (!entry->lastState)
+    const bool local = plan.sample && apReal(PlayerCharacter::Get(), apTarget, aUsed);
+    const auto answer = calls->sight.Read(*view, plan.question, local);
+    const auto transition = SightTransition::Decide(answer, answer ? 0u : entry->lastState);
+    aUsed |= transition.used;
+    if (transition.temporary)
     {
         poll->slot = index;
         poll->initial = entry;
-        entry->lastState = 2;
+        entry->lastState = *transition.temporary;
     }
-    return entry->lastState == 1;
+    return transition.sees;
 }
 } // namespace Coop::Native

@@ -5,6 +5,84 @@
 
 namespace Coop
 {
+bool ConditionInput::Counter() const
+{
+    return function == 74 || global;
+}
+
+bool ConditionInput::Inspect(SpatialTest aTest) const
+{
+    if (DirectTest::Shared(function) && !global)
+        return false;
+    return line || script || event || aTest != SpatialTest::None || (Counter() && package);
+}
+
+ConditionProbe ConditionInput::Probe(const ScriptView& aView) const
+{
+    if (aView.local != aView.host || aView.party.empty())
+        return ConditionProbe::Original;
+    if (!line && (!script || script->line.player == PlayerId{}) && event)
+        return ConditionProbe::Story;
+    return ConditionProbe::Evaluate;
+}
+
+ConditionPlan ConditionInput::Direct(const ScriptView& aView, SpatialTest aTest, std::optional<ScriptCause> aLine,
+                                      std::optional<ScriptCause> aEvent) const
+{
+    ConditionPlan plan;
+    plan.cause = aLine.value_or(aEvent.value_or(script ? *script : ScriptCause{aView.world}));
+    const bool attributed = aLine || script || aEvent;
+    plan.package = !attributed && package && Counter();
+    if (aTest != SpatialTest::None)
+    {
+        if (SpatialQuestion::Solo(aView))
+            return plan;
+        if (!SpatialQuestion::Party(plan.cause))
+            plan.member = Addressed(aView, plan.cause);
+        plan.route = !plan.member && plan.cause.personal ? ConditionRoute::Fail : ConditionRoute::Spatial;
+    }
+    else if (attributed)
+    {
+        plan.member = Addressed(aView, plan.cause);
+        plan.route = plan.member ? ConditionRoute::Character : ConditionRoute::Fail;
+        if (plan.member)
+            plan.subject = aLine ? ConditionSubject::Topic
+                          : plan.member->player == aView.local ? ConditionSubject::Player : ConditionSubject::Copy;
+    }
+    return plan;
+}
+
+bool ConditionPlan::Bound(PlayerId aLocal, bool aPlayer, bool aActor, std::optional<ActorKey> aKey) const
+{
+    return member && aPlayer && aActor && (member->player == aLocal || (member->copy && aKey == member->copy));
+}
+
+std::optional<float> CounterGlobal::Read(const ScriptView& aView, const ScriptCause& aCause,
+                                         std::optional<ActorKey> aPackage) const
+{
+    if (constant || deleted || temporary || calendar)
+        return {};
+    const auto body = aPackage && aPackage->world == aView.world ? aPackage->body : ActorLife{};
+    return DirectTest::Counter(aView, aCause, form, body);
+}
+
+std::optional<float> CounterGlobal::Personal(std::optional<float> aValue, bool aPointPool)
+{
+    // Older sheets carried the shared available perk points.
+    return aPointPool ? std::nullopt : aValue;
+}
+
+std::optional<float> DirectTest::Bribe(const ScriptView& aView, const ScriptCause& aCause, int32_t aPrice) const
+{
+    const auto price = static_cast<float>(aPrice);
+    if (function == 653)
+        return price;
+    if (function == 654)
+        if (const auto gold = DirectTest{48, true}.Judge(aView, aCause).value)
+            return *gold >= price ? 1.f : 0.f;
+    return {};
+}
+
 bool DirectTest::Shared(uint16_t aFunction)
 {
     // Relationship rank and all three bounty reads belong to Skyrim's shared player.
@@ -98,6 +176,12 @@ bool DirectTest::Passes(float aValue, uint8_t aOp, float aComparison)
 float SpeechCheck::Strength(float aCurve) const
 {
     return std::pow(std::max((speech - npcSpeech) * 0.01f, -1.f) + 1.f, aCurve) * level;
+}
+
+float SpeechCheck::Intimidate(float aStrength, size_t aConfidence, const std::array<float, 5>& aFactors) const
+{
+    const auto index = std::min(aConfidence, aFactors.size() - 1);
+    return aStrength >= npcLevel * aFactors[index] ? 1.f : 0.f;
 }
 
 float SpeechCheck::Bribe(float aMorality, float aMoralityMult, float aNpcMult, float aSpeechMult, float aCurve,

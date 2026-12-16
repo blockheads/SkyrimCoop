@@ -96,4 +96,57 @@ std::string_view BackupFailureNotice() noexcept
 {
     return "Skyrim could not restore your previous game. Load your own save from the main menu.";
 }
+
+bool ReadyForPlay(const PlayFrame& aFrame)
+{
+    return aFrame.ready && !aFrame.mainMenu && !aFrame.changingWorld && !aFrame.transferring;
+}
+
+CaptureProgress ProgressAtFrame(const PlayFrame& aFrame, bool aInParty, bool aGuest)
+{
+    if (!aInParty || !ReadyForPlay(aFrame))
+        return CaptureProgress::Block;
+    // Start tracking the installed guest even when inventory readers still prevent a full checkpoint.
+    if (aFrame.readingItems)
+        return aGuest ? CaptureProgress::StartGuest : CaptureProgress::WaitForItems;
+    return aGuest ? CaptureProgress::StartAndRead : CaptureProgress::Read;
+}
+
+QuitPlan PlanQuit(const Departure& aExit, const PlayFrame& aFrame, bool aInParty, bool aHeld, bool aGuest, bool aActive)
+{
+    const bool playing = aInParty && !aHeld && !aFrame.changingWorld;
+    return {playing, playing && !aExit.hostWaitingSince,
+            !aExit.hostWaitingSince && aGuest && aExit.cause == GuestDeparture::Quit && (aInParty || aActive)};
+}
+
+AfterFlush QuitAfterFlush(bool aHosting, GuestDeparture aCause, bool aInParty)
+{
+    if (aHosting)
+        return AfterFlush::Host;
+    return aCause == GuestDeparture::Quit && aInParty ? AfterFlush::FinishGuest : AfterFlush::Disconnect;
+}
+
+bool EnableInput(const PlayFrame& aFrame, bool aInParty, bool aLeaving, bool aAccepting)
+{
+    return aInParty && !aLeaving && ReadyForPlay(aFrame) && aAccepting;
+}
+
+bool RestorePicker(const PlayFrame& aFrame, bool aGuest, bool aOffer, bool aCreating, bool aChangedRoom)
+{
+    return aGuest && aOffer && !aCreating && !aChangedRoom && !aFrame.displaced;
+}
+
+BackupReturn AfterBackupLoad(LoadResult aResult)
+{
+    if (aResult == LoadResult::Loaded)
+        return BackupReturn::Finish;
+    if (aResult == LoadResult::Pending || aResult == LoadResult::Reverting)
+        return BackupReturn::Wait;
+    return BackupReturn::Warn;
+}
+
+uint64_t PendingLobby(uint64_t aPrevious, std::span<const uint64_t> aRequests)
+{
+    return aRequests.empty() ? aPrevious : aRequests.back();
+}
 } // namespace Coop

@@ -3,14 +3,38 @@
 #include <Messages/PartyToolsMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <death/DeathCallbacks.h>
 #include <death/Deaths.h>
+#include <death/rules/Casters.h>
+#include <death/rules/CriticalStage.h>
 #include <death/rules/Life.h>
+#include <death/rules/Presentation.h>
 #include <death/rules/Recovery.h>
 #include <death/rules/Spectating.h>
 #include <utility>
 
 namespace Coop
 {
+bool DeathCallbacks::WeighsRagdoll(bool aPlayer, bool aDead)
+{
+    return Coop::WeighsRagdoll(aPlayer, aDead);
+}
+
+bool DeathCallbacks::HidesMarkedBody(std::optional<bool> aDead)
+{
+    return CriticalStage::HidesMarkedBody(aDead);
+}
+
+CasterRecovery DeathCallbacks::Caster(bool aCommands, bool aDead, std::optional<bool> aStillDead)
+{
+    return RecoverCaster(aCommands, aDead, aStillDead);
+}
+
+bool DeathCallbacks::KeepsProcess(bool aCommands)
+{
+    return DecideRevival(aCommands) == Revival::KeepProcess;
+}
+
 void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
     if (const auto* notice = MessageAs<NotifyRecovery>(aNotice); notice && notice->body == aView.local)
@@ -23,29 +47,20 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
     if (const auto* next = MessageAs<NotifyPlayerLife>(aNotice); next && *next != aView.local)
     {
         m_restoring = false;
-        m_returning = m_port && m_down && NextLife(aView.local) == *next;
+        m_returning = m_port && ReturnsTo(m_down, aView.local, *next);
         m_status = {*next, RecoveryStage::Counting};
         if (!m_returning)
             m_down = false;
     }
     if (const auto* fall = MessageAs<NotifyPlayerFall>(aNotice); fall && fall->body != aView.local)
     {
-        // Only the actor present at the event may perform it. A later model starts as a corpse.
-        const auto* row = Find(aView.actors, fall->body.actor);
-        if (row && row->record.actor.body == fall->body && row->record.player && row->binding)
-            m_corpses.try_emplace(fall->body.actor, Corpse{fall->body, row->binding});
+        if (const auto live = WitnessedFall(fall->body, Find(aView.actors, fall->body.actor)))
+            m_corpses.try_emplace(fall->body.actor, Corpse{fall->body, live});
     }
-    if (const auto* row = MessageAs<NotifyActorRecord>(aNotice);
-        row && row->owner != aView.here && row->actor.state.dead)
+    if (const auto* row = MessageAs<NotifyActorRecord>(aNotice); row && RecordsCorpse(aView.here, *row))
     {
-        // NPCs have no separate player fall. A live registration sees the kill once,
-        // even when there was no player killer. An arrival just inherits the corpse.
         const auto body = row->actor.body;
-        const auto* current = Find(aView.actors, body.actor);
-        Corpse corpse{body};
-        if (!row->player && current && current->binding && current->binding->body == body)
-            corpse.live = current->binding;
-        m_corpses.try_emplace(body.actor, corpse);
+        m_corpses.try_emplace(body.actor, Corpse{body, WitnessedKill(*row, Find(aView.actors, body.actor))});
     }
     // A return retires a life too. Only a departure ends the host's commanded actors.
     if (const auto* member = MessageAs<NotifyPartyMember>(aNotice);
@@ -53,11 +68,8 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
     {
         if (const auto held = m_casters.extract(member->player))
             m_dismiss.push_back(held.mapped());
-        else
-            for (const auto& [id, row] : aView.actors)
-                if (row.record.player && row.record.owner == member->player && row.binding &&
-                    row.binding->body == row.record.actor.body)
-                    m_dismiss.push_back(*row.binding);
+        else if (const auto caster = DepartingCaster(aView, member->player))
+            m_dismiss.push_back(*caster);
     }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
     {
@@ -109,13 +121,12 @@ void Deaths::Release(bool aReplaced)
 // life has actually arrived. A seat or form number alone cannot authorize reusing a body.
 void Deaths::AwaitCaster(GameLoop, const CopyView& aView, PlayerId aPlayer, ActorLife aNext)
 {
-    if (!m_port || aView.here != aView.host || aPlayer == aView.here)
+    if (!m_port)
         return;
     const auto* row = Find(aView.actors, aNext.actor);
-    if (row && row->record.player && row->record.owner == aPlayer && row->binding &&
-        row->binding->body == row->record.actor.body && NextLife(row->binding->body) == aNext &&
-        m_port->Commands(*row->binding))
-        m_casters.emplace(aPlayer, *row->binding);
+    const bool commands = row && row->binding && m_port->Commands(*row->binding);
+    if (const auto caster = RetainCaster(aView, aPlayer, aNext, row, commands))
+        m_casters.emplace(aPlayer, *caster);
 }
 
 std::vector<ActorLife> Deaths::Retained(GameLoop) const
@@ -132,11 +143,10 @@ void Deaths::ReturnCasters(const CopyView& aView)
     std::erase_if(m_casters, [&](const auto& aHeld) {
         const auto& [player, caster] = aHeld;
         const auto* row = Find(aView.actors, caster.body.actor);
-        if (!row || row->record.actor.body == caster.body)
-            return false;
-        if (row->record.player && row->record.owner == player && NextLife(caster.body) == row->record.actor.body)
+        const auto step = FollowCaster(player, caster, row);
+        if (step == CasterStep::Return)
             m_port->ReturnCaster(caster, row->record.actor.body);
-        return true;
+        return step != CasterStep::Keep;
     });
 }
 
@@ -153,14 +163,14 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     if (!m_seen || m_seen->paused)
         return true;
     const auto stage = m_seen->stage;
-    if (m_restoring && (stage != LifeStage::Alive || m_port->RestoreDeath()))
-        m_restoring = false;
+    if (m_restoring)
+        m_restoring = NeedsNativeDeath(stage) && !m_port->RestoreDeath();
     switch (DecideBody(stage, m_down, m_returning, m_ragdoll))
     {
     case BodyStep::Report: {
         m_down = true;
         m_status = {aView.local, RecoveryStage::Counting};
-        const auto killer = m_seen->killer != ActorLife{} ? m_seen->killer : m_controls->Killer();
+        const auto killer = FallKiller(m_seen->killer, m_controls->Killer());
         m_session.Send(MessageFrom<RequestPlayerFall>({aView.local, killer}));
         break;
     }
@@ -179,16 +189,26 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     case BodyStep::None:
         break;
     }
-    if (m_down)
+    switch (DisplayBody({stage, m_down, m_returning, m_held, m_hidden, m_controls->Ash()}))
     {
+    case BodyDisplay::Keep:
+        break;
+    case BodyDisplay::Hold:
         Hold();
-        if (stage == LifeStage::Dead && !m_returning && m_controls->Ash() && !std::exchange(m_hidden, true))
-            m_port->HideBody(true);
-    }
-    else if (m_held)
+        break;
+    case BodyDisplay::Hide:
+        Hold();
+        m_hidden = true;
+        m_port->HideBody(true);
+        break;
+    case BodyDisplay::Release:
         Release(false);
-    else if (stage == LifeStage::Alive && m_controls->ClearAsh())
-        m_port->HideBody(false);
+        break;
+    case BodyDisplay::Show:
+        if (m_controls->ClearAsh())
+            m_port->HideBody(false);
+        break;
+    }
     return false;
 }
 
@@ -198,26 +218,21 @@ void Deaths::Cycle(int aDirection)
         m_cycle = aDirection;
 }
 
-void Deaths::Watch(const CopyView& aView, const DeathObservation& aSeen)
+void Deaths::Watch(const CopyView& aView, const DeathObservation& aSeen, bool aSceneCamera)
 {
     const auto direction = std::exchange(m_cycle, 0);
-    const bool story = aSeen.storyCamera || m_controls->Held(m_port->MovementControl());
+    const bool story = StoryHoldsView(aSeen.storyCamera, aSceneCamera, m_controls->Held(m_port->MovementControl()));
     if (!CanWatch(aSeen.stage, m_status.stage, story))
         return ClearWatch(false);
     // A player may have changed models since the last frame. Only resolve distances on a new choice.
-    if (!direction && m_shown)
-    {
-        const auto* row = Find(aView.actors, m_shown->body.actor);
-        if (row && !row->record.actor.state.dead && row->binding == m_shown)
-            return m_port->KeepOutside();
-    }
+    if (KeepsWatching(m_shown, m_shown ? Find(aView.actors, m_shown->body.actor) : nullptr, direction))
+        return m_port->KeepOutside();
     std::vector<Survivor> standing;
     std::map<PlayerId, ActorKey> targets;
     for (const auto& [id, row] : aView.actors)
-        if (row.record.player && row.record.owner != aView.here && !row.record.actor.state.dead && row.binding &&
-            row.binding->model && row.binding->body == row.record.actor.body)
+        if (const auto target = Watchable(row, aView.here))
         {
-            targets.emplace(row.record.owner, *row.binding);
+            targets.emplace(row.record.owner, *target);
             standing.push_back({row.record.owner});
         }
     PlayerId first{};
@@ -245,22 +260,17 @@ void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife>
     for (auto& [id, corpse] : m_corpses)
     {
         const auto* row = Find(aView.actors, id);
-        if (!row || !row->record.actor.state.dead || !row->binding || row->binding->body != corpse.body ||
-            !row->binding->model || row->binding->registration == corpse.shown ||
-            std::ranges::find(aPaired, corpse.body) != aPaired.end())
-            continue;
-        if (m_port->ShowDeath(*row->binding, corpse.live == row->binding))
+        const bool paired = std::ranges::find(aPaired, corpse.body) != aPaired.end();
+        const auto step = ShowCorpse(corpse.body, corpse.live, corpse.shown, row, paired);
+        if (step != CorpseStep::Wait && row && row->binding &&
+            m_port->ShowDeath(*row->binding, step == CorpseStep::Play))
         {
             corpse.shown = row->binding->registration;
             corpse.live.reset();
         }
     }
     if (m_down && !m_returning)
-    {
-        auto seen = *m_seen;
-        seen.storyCamera |= aSceneCamera;
-        Watch(aView, seen);
-    }
+        Watch(aView, *m_seen, aSceneCamera);
 }
 
 void Deaths::Leave(GameLoop, const CopyView& aView)
@@ -268,16 +278,9 @@ void Deaths::Leave(GameLoop, const CopyView& aView)
     if (!m_started)
         return;
     m_port->Dismiss(nullptr);
-    if (aView.here != aView.host)
-        return;
-    for (const auto& key : std::exchange(m_dismiss, {}))
+    for (const auto& key : AbandonedCasters(aView, m_dismiss, m_casters))
         m_port->Dismiss(&key);
-    for (const auto& [player, caster] : m_casters)
-        m_port->Dismiss(&caster);
-    for (const auto& [id, row] : aView.actors)
-        if (row.record.player && row.binding && row.binding->body == row.record.actor.body &&
-            !m_casters.contains(row.record.owner))
-            m_port->Dismiss(&*row.binding);
+    m_dismiss.clear();
 }
 
 void Deaths::Shutdown(GameLoop, bool aReplaced)

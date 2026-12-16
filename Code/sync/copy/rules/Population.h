@@ -44,4 +44,6 @@ struct Census
 // A missing model within either loaded process list is a rebuild, not a departure.
 [[nodiscard]] Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Resident>& aPrevious,
                                        std::span<const NpcObservation> aSeen);
+[[nodiscard]] bool BlockLocalSimulation(ActorMode aMode);
+[[nodiscard]] bool StepCopyMovement(bool aPlaying, bool aDriving);
 } // namespace Coop

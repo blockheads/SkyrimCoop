@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <crime/rules/Alarms.h>
+#include <crime/rules/Settlement.h>
 #include <game/Game.h>
 #include <utility>
 
@@ -13,14 +14,16 @@ void Game::Live::UpdateCrime(Host& aHost)
     auto& records = aHost.visits.records;
     for (const auto sentence : aHost.crime.Update(loop, input))
         for (const auto& [id, player] : records.Read().playing)
-            if (id != session.Local() && player.sheet)
-                records.Practice(id, SentenceLoss(*player.sheet, sentence.losses));
+            if (const auto loss =
+                    ServeSentence(session.Local(), id, player.sheet ? &*player.sheet : nullptr, sentence.losses))
+                records.Practice(id, *loss);
     for (const auto& fine : input.fines.Drain())
     {
         if (fine.gold)
         {
             const auto picker = aHost.dialogue.Current().target;
-            bags.Charge(bags.FindPlayer(picker) ? picker : session.Local(), kGold, fine.gold, {Operation::Fine});
+            const auto first = PayFineFirst(session.Local(), picker, bags.FindPlayer(picker) != nullptr);
+            bags.Charge(first, kGold, fine.gold, {Operation::Fine});
         }
         combat.Pardoned(loop, fine.fighters);
     }
@@ -32,7 +35,7 @@ void Game::Live::UpdateCrime(Host& aHost)
 
 void Game::ReturnEvidence(Host& aHost)
 {
-    for (int n = 0; n < 32; ++n)
+    for (unsigned n = 0; ContinueEvidence(n); ++n)
     {
         const auto* next = aHost.crime.Next(loop);
         if (!next)
@@ -41,11 +44,13 @@ void Game::ReturnEvidence(Host& aHost)
         // The connection can disappear while a menu borrows the chest. Its character then lives in the roster.
         auto& records = aHost.visits.records;
         const auto* away = Find(records.Read().offline, next->character);
-        const auto& bag = away ? away->bag : aHost.inventory.Contents(next->player);
-        const auto* held = Find(bag, item);
-        const auto count = held ? std::min(next->due.count, *held) : 0;
+        const auto source = SourceOfEvidence(away != nullptr);
+        const auto& bag =
+            source == EvidenceSource::Departed && away ? away->bag : aHost.inventory.Contents(next->player);
         const auto target = next->destination.id;
-        if (!EvidenceTarget(target, aHost.Facts(target.object)))
+        const auto [count, deposit] =
+            ReturnConfiscation(target, aHost.Facts(target.object), next->due.count, Find(bag, item));
+        if (!deposit)
         {
             aHost.crime.Returned(loop, count, 0);
             continue;
@@ -55,7 +60,7 @@ void Game::ReturnEvidence(Host& aHost)
         const auto moved = aHost.holders.Deposit(loop, next->destination, item, count);
         if (moved)
         {
-            if (*moved && away)
+            if (*moved && source == EvidenceSource::Departed)
                 records.Edit().offline.at(next->character).bag.at(item) -= *moved;
             else if (*moved)
                 aHost.inventory.Reward(loop, next->player, {item, -*moved});

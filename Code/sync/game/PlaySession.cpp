@@ -118,9 +118,7 @@ void PlaySession::Service(uint64_t aNow)
     if (m_visit)
     {
         const auto events = m_visit->Update(aNow);
-        // The last accepted invitation wins, including while the previous game closes.
-        if (!events.joinRequests.empty())
-            m_nextLobby = events.joinRequests.back();
+        m_nextLobby = PendingLobby(m_nextLobby, events.joinRequests);
     }
     else
         m_network.Update(aNow);
@@ -142,10 +140,11 @@ bool PlaySession::Publish()
 
 ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary)
 {
-    if (!m_network.InParty() || !aFrame.ready || aFrame.mainMenu || aFrame.changingWorld || aFrame.transferring)
+    const auto action = ProgressAtFrame(aFrame, m_network.InParty(), m_stage == Stage::Guest);
+    if (action == CaptureProgress::Block || action == CaptureProgress::WaitForItems)
         return ProgressResult::Unavailable;
     auto& game = *m_network.Playing();
-    if (m_stage == Stage::Guest)
+    if (action == CaptureProgress::StartGuest || action == CaptureProgress::StartAndRead)
     {
         if (auto player = m_port.TakeGuest())
         {
@@ -153,7 +152,7 @@ ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aB
             m_progress.Start(game.World(), std::move(*player), m_port.ProgressSource().ProgressRevision());
         }
     }
-    if (aFrame.readingItems)
+    if (action == CaptureProgress::StartGuest)
         return ProgressResult::Unavailable;
     return m_progress.Capture(game, m_port.ProgressSource(), m_network.Hosting(), aFrame.now, aBoundary);
 }
@@ -174,26 +173,21 @@ void PlaySession::LeaveParty(const PlayFrame& aFrame)
 {
     if (m_network.Finishing())
         return Service(aFrame.now);
-    const bool playing = m_network.InParty() && !m_network.Held() && !aFrame.changingWorld;
-    if (!m_exit.hostWaitingSince)
-    {
-        const auto result = playing ? Capture(aFrame, ProgressBoundary::Exit) : ProgressResult::Unavailable;
-        const bool guestExit = m_stage == Stage::Guest && m_exit.cause == GuestDeparture::Quit &&
-                               (m_network.InParty() || m_progress.Active());
-        if (guestExit && result != ProgressResult::Ready)
-            m_port.Notify(ProgressNotice(result));
-    }
-    if (!playing)
+    const auto plan = PlanQuit(m_exit, aFrame, m_network.InParty(), m_network.Held(), m_stage == Stage::Guest,
+                               m_progress.Active());
+    const auto result = plan.capture ? Capture(aFrame, ProgressBoundary::Exit) : ProgressResult::Unavailable;
+    if (plan.warnIfMissing && result != ProgressResult::Ready)
+        m_port.Notify(ProgressNotice(result));
+    if (!plan.playing)
         return Disconnect();
 
     // Flush the report on this frame's only network pass. A pending inventory edit still needs native frames.
     Service(aFrame.now);
-    if (!m_network.Hosting())
-    {
-        if (m_exit.cause == GuestDeparture::Quit && m_network.InParty())
-            return m_network.FinishGuest(aFrame.now);
+    const auto flush = QuitAfterFlush(m_network.Hosting(), m_exit.cause, m_network.InParty());
+    if (flush == AfterFlush::FinishGuest)
+        return m_network.FinishGuest(aFrame.now);
+    if (flush == AfterFlush::Disconnect)
         return Disconnect();
-    }
     // Leaving has already disabled the chooser. Settle the VM before the last host publication.
     if (!m_exit.hostWaitingSince)
         m_network.Playing()->CloseScreens();
@@ -224,7 +218,7 @@ void PlaySession::Disconnect()
 void PlaySession::BetweenFrames(bool aCreating)
 {
     const auto frame = m_port.Pump(m_network.Playing());
-    if (!frame.ready || frame.changingWorld || frame.transferring || frame.mainMenu)
+    if (!ReadyForPlay(frame))
         if (const auto input = m_network.Callbacks())
             input->playing = false;
     if (m_network.Hosting() && !HostFrame(frame))
@@ -245,7 +239,7 @@ void PlaySession::BetweenFrames(bool aCreating)
         return;
     // A refreshed catalogue can arrive after the pick. Only a visitor still in
     // the original game may save while choosing again.
-    if (m_stage == Stage::Guest && m_network.Offer() && !aCreating && !m_exit.changedRoom && !frame.displaced)
+    if (RestorePicker(frame, m_stage == Stage::Guest, m_network.Offer().has_value(), aCreating, m_exit.changedRoom))
     {
         m_stage = Stage::Choosing;
         m_port.BeginSaves(SaveMode::Solo, {});
@@ -255,8 +249,7 @@ void PlaySession::BetweenFrames(bool aCreating)
     if (input)
     {
         input->PublishLife(*game);
-        input->playing = m_network.InParty() && !Leaving() && frame.ready && !frame.changingWorld &&
-                         !frame.transferring && !frame.mainMenu && game->AcceptingInput();
+        input->playing = EnableInput(frame, m_network.InParty(), Leaving(), game->AcceptingInput());
     }
     m_port.BindInput(std::move(input));
     if (game && frame.ready)
@@ -293,10 +286,10 @@ void PlaySession::Depart(const PlayFrame& aFrame, bool aCreating)
     case DepartureStep::Finish:
         return Finish();
     case DepartureStep::RestoreBackup: {
-        const auto result = m_port.RestoreBackup();
-        if (result == LoadResult::Loaded)
+        const auto result = AfterBackupLoad(m_port.RestoreBackup());
+        if (result == BackupReturn::Finish)
             return Finish();
-        if (result == LoadResult::Pending || result == LoadResult::Reverting)
+        if (result == BackupReturn::Wait)
             return;
         m_port.ClearFade();
         m_problem = BackupFailureNotice();

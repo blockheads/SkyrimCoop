@@ -251,14 +251,26 @@ class SkyrimGraph final : public GraphTarget
 };
 } // namespace
 
+ChannelSeen ActorAnimation::See(const Channel& aChannel) const
+{
+    const bool recording = aChannel.recorder != nullptr;
+    return {.paired = m_engine.paired(aChannel.binding.key),
+            .recording = recording,
+            .driving = !recording && m_engine.driving(aChannel.binding.holder),
+            .active = aChannel.active.load()};
+}
+
 char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const
 {
     const auto channel = Find(apGraph);
-    if (!channel || !apGraph->behaviorGraph || !apData || s_replaying == apGraph ||
-        m_engine.paired(channel->binding.key))
+    if (!channel || !apGraph->behaviorGraph || !apData || s_replaying == apGraph)
         return m_engine.update(apGraph, apData, apScratch);
-    channel->project.store(Project(*apGraph));
-    if (channel->recorder)
+    const auto seen = See(*channel);
+    if (!seen.paired)
+        channel->project.store(Project(*apGraph));
+    const auto job = channel->replay.load().lock();
+    const auto use = DecideGraphUse(seen, job != nullptr);
+    if (use == GraphUse::Record)
     {
         OwnerStep owner{*this, *channel->recorder, *apGraph, channel->binding.graph->manager, channel->tick.load()};
         const ScopedSet current(s_owner, &owner);
@@ -266,11 +278,7 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
         return m_engine.update(apGraph, apData, apScratch);
     }
 
-    // 37905 starts the local transition synchronously, before a writer change can arrive.
-    if (m_engine.driving(channel->binding.holder))
-        return m_engine.update(apGraph, apData, apScratch);
-    const auto job = channel->replay.load().lock();
-    if (!job && !channel->active.load())
+    if (use == GraphUse::Native)
         return m_engine.update(apGraph, apData, apScratch);
     SkyrimGraph target(m_engine, *apGraph, *apData, apScratch, channel->poses);
     if (job && job->Result() == GraphResult::Waiting)
@@ -296,16 +304,20 @@ void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, 
     {
         owner->recorded = true;
         std::optional<GraphPoint> point;
-        auto& actor = *owner->graph.holder;
-        // Query bIsSynced only after the native pair and kill flags have both cleared.
-        if (owner->recorder.WantsPoint() && CanTakePoint(actor.InPair(), actor.IsInKillMove()) && !actor.InPairClip())
+        if (owner->recorder.WantsPoint())
         {
-            point.emplace();
-            point->state = GraphInternalState::Take(owner->graph);
-            point->project = Project(owner->graph);
-            point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
-            point->clips = owner->source.m_clips.Held(owner->manager);
-            point->props = ReadProps(actor);
+            auto& actor = *owner->graph.holder;
+            // Query bIsSynced only after the native pair and kill flags have both cleared.
+            const bool pair = actor.InPair(), kill = actor.IsInKillMove();
+            if (CanTakePoint(pair, kill, !pair && !kill && actor.InPairClip()))
+            {
+                point.emplace();
+                point->state = GraphInternalState::Take(owner->graph);
+                point->project = Project(owner->graph);
+                point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
+                point->clips = owner->source.m_clips.Held(owner->manager);
+                point->props = ReadProps(actor);
+            }
         }
         owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
         choices.emplace(g_picks, GraphPicks{&owner->graph.character, &picks});
@@ -335,18 +347,18 @@ bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* ap
     if (!apGraph || !apEvent || !apGraph->behaviorGraph || apGraph == s_replaying)
         return false;
     const auto channel = Find(apGraph);
-    if (!channel || m_engine.paired(channel->binding.key))
+    if (!channel)
         return false;
-    if (!channel->recorder)
-        return channel->active.load() && !m_engine.driving(channel->binding.holder);
-    if (const auto id = EventId(*apGraph, *apEvent))
-        channel->recorder->Event(*id, ReadVariables(*apGraph));
-    return false;
+    const auto use = DecideEventUse(See(*channel));
+    if (use == GraphUse::Record)
+        if (const auto id = EventId(*apGraph, *apEvent))
+            channel->recorder->Event(*id, ReadVariables(*apGraph));
+    return use == GraphUse::Replay;
 }
 
 void ActorAnimation::Generate(BShkbAnimationGraph* apGraph) const
 {
-    if (const auto channel = Find(apGraph); channel && channel->recorder && !m_engine.paired(channel->binding.key))
+    if (const auto channel = Find(apGraph); channel && RecordsInput(See(*channel)))
         channel->recorder->Generate();
 }
 

@@ -1,16 +1,17 @@
 #include <Messages/TravelMessages.h>
 #include <game/Game.h>
+#include <travel/rules/Permissions.h>
 #include <travel/rules/Travel.h>
 
 namespace Coop
 {
 void Game::MoveGuest(const GuestMove& aMove)
 {
-    if (!m_live->host || !m_live->session.AcceptingInput() || aMove.world != World())
+    if (!m_live->host)
         return;
     auto& host = *m_live->host;
     const auto* role = host.actors.Role(aMove.body.actor);
-    if (role && role->player && role->owner == aMove.player && role->body == aMove.body)
+    if (AcceptGuestMove(aMove, World(), m_live->session.AcceptingInput(), role))
     {
         host.travel.Observe(loop, aMove.player, role->body, role->alive, host.motion.Position(role->body));
         host.travel.MoveGuest(loop, aMove);
@@ -20,11 +21,12 @@ void Game::MoveGuest(const GuestMove& aMove)
 void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
 {
     const auto* actor = actors.Role(aRequest.body.actor);
-    if (!actor || !actor->player || actor->owner != aSender || actor->body != aRequest.body)
+    const auto review = ReviewTravel(aSender, aRequest, actor, travel.Checking());
+    if (review == TravelReview::Decline)
         return travel.Decline(loop, aSender, aRequest);
     travel.Observe(loop, aSender, actor->body, actor->alive, motion.Position(actor->body));
     std::vector<PlayerId> fighting;
-    if (aRequest.event == TravelEvent::Fast || (aRequest.event == TravelEvent::Checked && travel.Checking()))
+    if (review == TravelReview::CheckCombat)
     {
         for (const auto player : inventory.JoinOrder())
             if (Fighting(inventory.Player(player)))
@@ -76,11 +78,12 @@ void Game::TravelBetweenFrames()
     }
     if (const auto departure = m_live->travel.TakeDeparture(loop))
     {
-        if (!departure->personal)
+        const auto effects = StartTrip(departure->personal);
+        if (effects.endConversation)
             m_live->dialogue.Depart(loop, m_live->copies.View(loop).local);
-        if (m_live->host)
+        if (effects.notifyFollowers && m_live->host)
             m_live->host->followers.Departing(*departure);
-        if (m_ports.companions)
+        if (effects.notifyFollowers && m_ports.companions)
             m_ports.companions->Departing(*departure);
     }
     m_live->travel.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);

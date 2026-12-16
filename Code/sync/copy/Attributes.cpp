@@ -16,42 +16,31 @@ void Copies::ReadValues()
         auto* row = Find(m_view.actors, id);
         if (!row || !PresentHere(m_view.here, row->record))
             continue;
-        const auto& shared = SharedValues(row->record.player);
-        if (row->record.player && (mask & SharedValues(false) & ~shared).any())
+        if (InvalidatesTraining(row->record.player, mask))
             ++row->skillRevision;
         if (auto* copy = Find(m_values, id))
-            copy->pending |= mask & shared;
+            copy->pending |= mask & SharedValues(row->record.player);
     }
     if (changed.local.empty() && m_reads.empty())
         return;
 
     for (const auto& source : m_sources)
     {
-        if (!source.handle && source.body != m_view.local)
+        if (!ReportsActor(m_view, source))
             continue;
         const auto id = source.body.actor;
-        const auto* row = Find(m_view.actors, id);
-        if (!MatchesLife(row, source.body) || row->record.owner != m_view.here)
+        const auto read = NextValueRead(Find(m_reads, id), Find(changed.local, ReportedForm(source)),
+                                        m_view.actors.at(id).record.player);
+        if (!read)
             continue;
-        const auto form = source.handle ? source.form : 0x14u;
-        const auto* writes = Find(changed.local, form);
-        const auto* read = Find(m_reads, id);
-        if (!read && !writes)
-            continue;
-        // Retry just the missed values. A reset to the base is significant after the first sample.
-        auto pending = read ? *read : ValueRead{};
-        if (writes)
-            pending.mask |= *writes & SharedValues(row->record.player);
-        if (pending.mask.none())
-            continue;
-        if (auto values = m_pPort->ReadValues(source, pending.mask, pending.skipDefaults))
+        if (auto values = m_pPort->ReadValues(source, read->mask, read->skipDefaults))
         {
             m_reads.erase(id);
             if (!values->empty())
                 m_session.Send(MessageFrom<RequestAttributes>({source.body, std::move(*values)}));
         }
         else
-            m_reads[id] = pending;
+            m_reads[id] = *read;
     }
 }
 
@@ -60,13 +49,10 @@ void Copies::ShowValues(std::span<const ActorLife> aPaired)
     for (auto& [id, copy] : m_values)
     {
         const auto* row = Find(m_view.actors, id);
-        if (!row || !row->binding || !row->ready)
-            continue;
-        if (copy.installed != row->binding)
-            copy.pending.set();
-        if (copy.pending.none() || std::ranges::find(aPaired, row->binding->body) != aPaired.end())
-            continue;
-        if (m_pPort->WriteValues(PlaybackActor(*row->binding), copy.all, copy.pending))
+        const auto work = DecideValueWork(row, copy, aPaired);
+        copy.pending = work.pending;
+        if (work.write && row && row->binding &&
+            m_pPort->WriteValues(PlaybackActor(*row->binding), copy.all, copy.pending))
         {
             copy.installed = row->binding;
             copy.pending.reset();

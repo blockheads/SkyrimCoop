@@ -51,6 +51,11 @@ thread_local Actor* s_swing{};
 thread_local Actor* s_reacting{};
 thread_local Actor* s_anger{};
 
+CombatSide SideOf(const Fighting::Body* apBody)
+{
+    return apBody ? apBody->side : CombatSide::World;
+}
+
 bool WithoutCredit(const Fighting::Body* apSource, const Fighting::Body* apTarget)
 {
     return apSource && apTarget && apSource != apTarget &&
@@ -63,11 +68,12 @@ struct Contacts final : BSTEventSink<TESHitEvent>
 {
     BSTEventResult OnEvent(const TESHitEvent* apEvent, const EventDispatcher<TESHitEvent>*) override
     {
-        if (apEvent && s_impact && s_impact->route == HitRoute::Relay && !s_impact->hit.contact &&
-            apEvent->hit == s_impact->victim && apEvent->hitter == s_impact->hitter && !apEvent->projectile)
+        if (apEvent && s_impact)
         {
-            const auto source = apEvent->source < 0xff000000 ? apEvent->source : 0u;
-            s_impact->hit.contact = WeaponContact{source, static_cast<uint8_t>(apEvent->flags & 15)};
+            const ContactSample event{apEvent->hit == s_impact->victim, apEvent->hitter == s_impact->hitter,
+                                      apEvent->source, apEvent->projectile, apEvent->flags};
+            if (const auto contact = event.Evidence(s_impact->route, s_impact->hit.contact.has_value()))
+                s_impact->hit.contact = *contact;
         }
         return BSTEventResult::kOk;
     }
@@ -100,7 +106,7 @@ Actor* Fighting::Eligibility(Actor* apVictim, Actor* apHitter) const
     const auto view = Read();
     const auto* from = view ? view->Find(apHitter) : nullptr;
     const auto* to = view ? view->Find(apVictim) : nullptr;
-    if (to && CombatCallbacks::PlayerFinisher(from ? from->side : CombatSide::World, to->side, to->dead) && m_canAct())
+    if (to && CombatCallbacks::PlayerFinisher(SideOf(from), to->side, to->dead) && m_canAct())
         return PlayerCharacter::Get();
     return apHitter;
 }
@@ -112,7 +118,7 @@ HitRoute Fighting::Route(const Body* apFrom, const Body* apTo, Actor* apVictim, 
                              : (m_copies.Owns(apVictim) ? CombatSide::UnboundCopy : CombatSide::Npc);
     const bool together = apFrom && apTo && apFrom != apTo &&
                           CombatCallbacks::RideTogether(apFrom->side, apTo->side, apFrom->mount, apTo->mount);
-    return CombatCallbacks::Route(apFrom ? apFrom->side : CombatSide::World, victim, together, aReflection);
+    return CombatCallbacks::Route(SideOf(apFrom), victim, together, aReflection);
 }
 
 void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
@@ -153,8 +159,7 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
     const ScopedSet scope(s_impact, &frame);
     const ScopedSet friendly(s_friendly, WithoutCredit(from, to));
     const auto result = apReal(apTarget, apHit);
-    if (frame.route == HitRoute::Relay && (frame.hit.damage > 0 || frame.hit.stagger > 0 || frame.hit.contact) &&
-        m_canAct())
+    if (frame.route == HitRoute::Relay && CombatCallbacks::HasImpact(frame.hit) && m_canAct())
         Relay(*view->input, frame.hit);
     return result;
 }
@@ -169,7 +174,7 @@ void Fighting::Value(ActiveEffect* apEffect, Actor* apTarget, float aValue, unsi
 {
     if (!Active())
         return apReal(apEffect, apTarget, aValue, aFlags);
-    if (apTarget && aValue > 0 && m_copies.Mode(apTarget) != ActorMode::Local && HealsHealth(apEffect, aValue))
+    if (apTarget && aValue > 0 && CombatCallbacks::BlockHealing(m_copies.Mode(apTarget), HealsHealth(apEffect, aValue)))
         return;
     // Already judged by AddTarget on this actor's game. Do not send a second strike.
     const ScopedSet scope(s_valueTarget, apTarget);
@@ -182,26 +187,30 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
     const auto view = Read();
     if (!view)
         return apReal(apVictim, aDamage, apHitter, aRaw);
-    if (m_protected(apVictim))
-        return false;
-    if (apVictim && apVictim == s_valueTarget)
-        return m_copies.Mode(apVictim) == ActorMode::Local && apReal(apVictim, aDamage, apHitter, aRaw);
-    const bool reflected = !s_impact && s_swing && s_swing == apVictim;
     const auto* from = view->Find(apHitter);
     const auto* to = view->Find(apVictim);
-    const auto route = Route(from, to, apVictim, reflected);
-    if (route == HitRoute::Native)
+    DamageFacts facts;
+    facts.protect = m_protected(apVictim);
+    facts.effect = apVictim && apVictim == s_valueTarget;
+    facts.route = Route(from, to, apVictim, !s_impact && s_swing && s_swing == apVictim);
+    facts.mode = m_copies.Mode(apVictim);
+    facts.playing = m_canAct();
+    if (facts.route == HitRoute::Relay)
     {
-        if (m_copies.Mode(apVictim) != ActorMode::Local)
-            return false;
-        return apReal(apVictim, aDamage, apHitter, aRaw);
+        facts.killMove = apVictim->IsInKillMove();
+        facts.invulnerable = EngineVirtual(apVictim->magicTarget).IsInvulnerable();
     }
-    if (route != HitRoute::Relay || !m_canAct() || apVictim->IsInKillMove() ||
-        EngineVirtual(apVictim->magicTarget).IsInvulnerable())
+    switch (CombatCallbacks::Damage(facts))
+    {
+    case DamageStep::Native:
+        return apReal(apVictim, aDamage, apHitter, aRaw);
+    case DamageStep::Block:
         return false;
-    // 26503 selects the incoming multiplier by comparing its argument to
-    // g_thePlayer. The remote player's native body here is a Character.
-    const auto* difficultyTarget = to->Player() ? PlayerCharacter::Get() : apVictim;
+    case DamageStep::Relay:
+        break;
+    }
+    const auto* difficultyTarget =
+        CombatCallbacks::UsesPlayerDifficulty(to->side) ? PlayerCharacter::Get() : apVictim;
     const auto damage = GameplayFormulas::CalculateRealDamage(difficultyTarget, aDamage, aRaw);
     if (!std::isfinite(damage) || damage <= 0)
         return false;
@@ -227,9 +236,9 @@ void Fighting::Health(Actor* apVictim, Actor* apHitter, float aDelta) const
         return;
     const auto view = Read();
     const auto* victim = view ? view->Find(apVictim) : nullptr;
-    const auto* player = view ? view->Find(apHitter) : nullptr;
-    if (victim && victim->side == CombatSide::Npc && player && player->Player())
-        view->input->LostHealth(victim->life, player->life, -aDelta);
+    const auto* hitter = view ? view->Find(apHitter) : nullptr;
+    if (victim && hitter && CombatCallbacks::RecordsInjury(hitter->side, victim->side, aDelta))
+        view->input->LostHealth(victim->life, hitter->life, -aDelta);
 }
 
 bool Fighting::IgnoreSkill()
@@ -239,13 +248,10 @@ bool Fighting::IgnoreSkill()
 
 bool Fighting::IgnoreAttack(Actor* apVictim, Actor* apHitter) const
 {
-    if (s_reacting == apVictim)
-        return false;
     const auto view = Read();
     const auto* from = view ? view->Find(apHitter) : nullptr;
     const auto* to = view ? view->Find(apVictim) : nullptr;
-    return (from && from->side == CombatSide::OtherPlayer) ||
-           (to && (to->side == CombatSide::OtherPlayer || to->side == CombatSide::NpcCopy));
+    return CombatCallbacks::IgnoreAttack(SideOf(from), SideOf(to), s_reacting == apVictim);
 }
 
 std::optional<int32_t> Fighting::Tolerance(const Strike& aHit) const
@@ -257,15 +263,31 @@ std::optional<int32_t> Fighting::Tolerance(const Strike& aHit) const
     const auto hitter = view->Resolve(aHit.attacker);
     if (!victim.Get() || !hitter.Get())
         return {};
-    const auto relation = victim.Get()->GetFactionReaction(hitter.Get());
-    if (relation != 2 && relation != 3 && victim.Get()->GetCommandingActor() != hitter.Get())
+    const auto tolerance = CombatCallbacks::Tolerance(
+        {victim.Get()->GetFactionReaction(hitter.Get()),
+         victim.Get()->GetCommandingActor() == hitter.Get(), (victim.Get()->formFlags & 0x100000) != 0,
+         victim.Get()->pCombatController != nullptr});
+    const auto read = [](uint32_t aSetting) {
+        const VersionDbPtr<int32_t> allowed(aSetting);
+        const auto* value = allowed.Get();
+        return value ? *value : 0;
+    };
+    switch (tolerance.source)
+    {
+    case ToleranceSource::None:
         return {};
-    if (victim.Get()->formFlags & 0x100000)
-        return 1000;
-    const bool combat = victim.Get()->pCombatController != nullptr;
-    const VersionDbPtr<int32_t> allowed(relation == 3 ? (combat ? 370670 : 370673) : (combat ? 370676 : 370679));
-    const auto* value = allowed.Get();
-    return value ? *value : 0;
+    case ToleranceSource::Fixed:
+        return tolerance.hits;
+    case ToleranceSource::FriendFighting:
+        return read(370670);
+    case ToleranceSource::Friend:
+        return read(370673);
+    case ToleranceSource::AllyFighting:
+        return read(370676);
+    case ToleranceSource::Ally:
+        return read(370679);
+    }
+    return {};
 }
 
 HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
@@ -280,14 +302,19 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
     if (!victim || !attacker || !victim->currentProcess)
         return HitResult::Unavailable;
     ENGINE_FUNCTION(godMode, 40501);
-    const auto valid = [&] {
-        return Read() == view && m_canAct() && !victim->IsDeleted() && !attacker->IsDeleted() && !victim->IsDead() &&
-               !m_protected(victim) && !victim->IsInKillMove();
+    const auto look = [&] {
+        StrikeTarget facts;
+        facts.current = Read() == view && m_canAct() && !victim->IsDeleted() && !attacker->IsDeleted();
+        facts.mode = m_copies.Mode(victim);
+        facts.dead = victim->IsDead();
+        facts.protect = m_protected(victim);
+        facts.killMove = victim->IsInKillMove();
+        facts.invulnerable = EngineVirtual(victim->magicTarget).IsInvulnerable();
+        facts.god = victim == PlayerCharacter::Get() && godMode();
+        facts.together = Together(attacker, victim);
+        return facts;
     };
-    const auto vulnerable = [&] {
-        return !EngineVirtual(victim->magicTarget).IsInvulnerable() && (victim != PlayerCharacter::Get() || !godMode());
-    };
-    if (!valid() || !vulnerable() || Together(attacker, victim) || m_copies.Mode(victim) != ActorMode::Local)
+    if (!CombatCallbacks::CanStrike(look()))
         return HitResult::Refused;
     if (aHit.contact)
     {
@@ -296,7 +323,7 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
             return HitResult::Unavailable;
         const TESHitEvent event{victim, attacker, aHit.contact->weapon, 0, aHit.contact->flags};
         events->hitEvent.PushEvent(&event);
-        if (!valid() || !vulnerable())
+        if (!CombatCallbacks::CanStrike(look()))
             return HitResult::Refused;
     }
     if (aHit.damage > 0)
@@ -305,7 +332,7 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
         if (victim->actorState.IsEssentialDown() && victim->CanBeKilledBy(attacker))
             victim->actorState.ReleaseEssentialDown();
         victim->DamageHealth(aHit.damage, attacker);
-        if (!valid())
+        if (!CombatCallbacks::CanFinishStrike(look()))
             return HitResult::Applied;
     }
     if (aReaction != HitReaction::None)
@@ -316,7 +343,7 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
         ENGINE_FUNCTION(attacked, 38626);
         attacked(victim, attacker, 0, aggression(victim));
     }
-    if (aHit.stagger > 0 && valid())
+    if (aHit.stagger > 0 && CombatCallbacks::CanFinishStrike(look()))
     {
         ENGINE_FUNCTION(stagger, 37710);
         stagger(victim, aHit.stagger, attacker);
@@ -332,10 +359,16 @@ bool Fighting::Killed(const ActorKillCredit* apEvent) const
     const auto* source = view ? view->Find(apEvent->killer) : nullptr;
     const auto* victim = view ? view->Find(apEvent->victim) : nullptr;
     // 37011 is only the statistics sink. Other listeners still see the death.
-    if (WithoutCredit(source, victim))
+    switch (CombatCallbacks::Kill(SideOf(source), SideOf(victim), source == victim))
+    {
+    case KillNotice::Native:
+        return false;
+    case KillNotice::Suppress:
         return true;
-    if (source && source->Player() && victim && victim->side == CombatSide::Npc)
+    case KillNotice::Report:
         view->input->Killed({source->life, victim->life});
+        return false;
+    }
     return false;
 }
 
@@ -392,9 +425,10 @@ bool Fighting::Hostile(Actor* apActor, Actor* apOther) const
         return false;
     const auto* actor = view->Find(apActor);
     const auto* other = view->Find(apOther);
-    if (!actor || actor->side != CombatSide::Npc || !other || !other->Player() || other->dead || !m_canAct())
+    if (!actor || !other || !m_canAct())
         return false;
     const auto it = view->opponents.find(actor->life.actor);
-    return s_anger == apActor || (it != view->opponents.end() && it->second.npc == actor->life && it->second.hostile);
+    return CombatCallbacks::Provoked(it == view->opponents.end() ? nullptr : &it->second, actor->life, actor->side,
+                                     other->side, other->dead, s_anger == apActor);
 }
 } // namespace Coop::Native

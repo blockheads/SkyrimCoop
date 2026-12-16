@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <animation/Animation.h>
 #include <animation/rules/Replay.h>
+#include <animation/rules/Stream.h>
 #include <animation/rules/Variables.h>
 #include <copy/CopyTypes.h>
 #include <core/Lookup.h>
@@ -12,8 +13,7 @@ namespace Coop
 {
 bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint)
 {
-    if (!CanCapture(m_session.World(), aKey, aGraph, aPoint.next.stream) || !aGraph ||
-        aGraph->project != aPoint.project || !AcceptPoint(Find(m_refresh, aKey.body.actor), aPoint))
+    if (!OffersPoint(m_session.World(), aKey, aGraph, Find(m_refresh, aKey.body.actor), aPoint))
         return false;
     m_recordings[aKey.body.actor] = {aKey, aPoint.next.stream};
     m_session.Send(MessageFrom<RequestGraphPoint>(aPoint));
@@ -23,13 +23,17 @@ bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>
 void Animation::Writer(GameLoop, ActorLife aBody, PlayerId aWriter, PlayerId aHost)
 {
     const auto id = aBody.actor;
-    const auto* old = Find(m_writers, id);
-    if ((old ? *old : aHost) == aWriter)
+    switch (DecideGraphWriter(Find(m_writers, id), aWriter, aHost))
+    {
+    case WriterStep::Keep:
         return;
-    if (aWriter == aHost)
-        m_writers.erase(id);
-    else
+    case WriterStep::Assign:
         m_writers[id] = aWriter;
+        break;
+    case WriterStep::Return:
+        m_writers.erase(id);
+        break;
+    }
     m_recordings.erase(id);
     m_streams.erase(id);
     m_refresh.erase(id);
@@ -124,11 +128,9 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
         return;
     const auto* stream = Find(m_streams, body.actor);
     const auto* actor = Find(aActors.actors, body.actor);
-    if (actor && actor->record.actor.body == body && stream && stream->position.state == GraphPhase::Playing)
-    {
-        const auto* writer = Find(m_writers, body.actor);
-        m_clock.Graph(body.actor, writer ? *writer : actor->record.owner, {stream->position.tick});
-    }
+    if (stream && actor && AdvancesClock(&stream->position, &actor->record.actor.body, body))
+        m_clock.Graph(body.actor, GraphWriter(Find(m_writers, body.actor), actor->record.owner),
+                      {stream->position.tick});
 }
 
 void Animation::OnPoint(const GraphPoint& aPoint)
@@ -138,7 +140,7 @@ void Animation::OnPoint(const GraphPoint& aPoint)
     const auto* position = old ? &old->position : nullptr;
     if (!AcceptPoint(position, aPoint) || !NeedsPoint(position, aPoint))
         return;
-    const auto retry = old && old->position.next.stream == aPoint.next.stream ? old->retryAfter : 0;
+    const auto retry = KeptRetry(position, old ? old->retryAfter : 0, aPoint);
     auto& stream = m_streams[id];
     stream = {{aPoint.next, aPoint.tick}, aPoint};
     stream.retryAfter = retry;
@@ -152,26 +154,15 @@ void Animation::OnRun(const GraphRun& aRun)
     if (decision.step == Feed::Reject)
         return;
     auto& stream = m_streams[id];
-    auto lastTick = stream.position.tick;
+    const auto previous = stream.position.tick;
     stream.position = decision.after;
-    if (decision.step == Feed::Interrupt || stream.inputs.size() + aRun.inputs.size() > 4096)
+    if (LimitBacklog(decision.step, stream.inputs.size(), aRun.inputs.size()) == Feed::Interrupt)
         return Interrupt(stream);
-    for (const auto& input : aRun.inputs)
-    {
-        // An event waits for its update, even across two batches. Generate belongs to the previous update.
-        TimedInput queued{input};
-        if (input.kind == GraphOperation::Update)
-        {
-            lastTick = input.tick;
-            for (auto it = stream.inputs.rbegin();
-                 it != stream.inputs.rend() && it->input.kind != GraphOperation::Update; ++it)
-                if (!it->due)
-                    it->due = lastTick;
-        }
-        if (input.kind == GraphOperation::Update || input.kind == GraphOperation::Generate)
-            queued.due = lastTick;
-        stream.inputs.push_back(std::move(queued));
-    }
+    auto run = ScheduleRun(aRun, previous, stream.inputs);
+    for (const auto index : run.waiting)
+        stream.inputs[index].due = run.release;
+    stream.inputs.insert(stream.inputs.end(), std::make_move_iterator(run.inputs.begin()),
+                         std::make_move_iterator(run.inputs.end()));
 }
 
 void Animation::Interrupt(Stream& aStream)
@@ -197,21 +188,16 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
 {
     const auto& key = aActor.Key();
     auto* stream = Find(m_streams, key.body.actor);
-    if (!stream || !m_pPort || stream->position.next.stream.body != key.body)
+    if (!stream || !m_pPort)
         return;
-    if (stream->position.state == GraphPhase::Ended || std::ranges::find(m_paired, key.body) != m_paired.end())
+    const auto plan = DecidePlay(stream->position, key.body, std::ranges::find(m_paired, key.body) != m_paired.end(),
+                                 m_clock.Tick(), stream->retryAfter);
+    stream->retryAfter = plan.retryAfter;
+    if (plan.step == PlayStep::AskAgain)
+        m_session.Send(MessageFrom<RequestGraphRefresh>(stream->position.next.stream));
+    if (plan.step != PlayStep::Play)
         return;
-    if (stream->position.state == GraphPhase::Interrupted)
-    {
-        if (const auto retry = RetryPoint(m_clock.Tick(), stream->retryAfter))
-        {
-            m_session.Send(MessageFrom<RequestGraphRefresh>(stream->position.next.stream));
-            stream->retryAfter = *retry;
-        }
-        return;
-    }
-    const auto* writer = Find(m_writers, key.body.actor);
-    const auto frame = m_clock.Frame(key.body.actor, writer ? *writer : aOwner);
+    const auto frame = m_clock.Frame(key.body.actor, GraphWriter(Find(m_writers, key.body.actor), aOwner));
     // The pose timeline is stamped in the writer's clock. Reverse the same origin used by Due.
     const ClockOrigin inverse{{frame.origin.writer.value}, {frame.origin.local.value}};
     m_pPort->PresentAt(aActor, inverse.Local({frame.through.value}).value);
@@ -219,9 +205,10 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
     {
         if (const auto& job = stream->job)
         {
-            if (job->actor != key || job->Result() == GraphResult::Failed)
+            const auto result = DecideJob(job->actor, key, job->Result());
+            if (result == JobStep::Interrupt)
                 return Interrupt(*stream);
-            if (job->Result() != GraphResult::Applied)
+            if (result == JobStep::Wait)
                 return;
             if (const auto event = job->BodyEvent(); event != GraphEvent::Missing)
                 m_bodyEvents.emplace_back(key, event);
@@ -259,18 +246,22 @@ bool Animation::Ready(Stream& aStream, const ActorKey& aKey)
         else if (const auto& input = aStream.inputs.front().input; input.kind == GraphOperation::Load)
             aStream.loads.push_back(m_clips.Request(aKey, input.clip));
     }
+    std::vector<ClipResult> results;
+    results.reserve(aStream.loads.size());
     for (const auto& ticket : aStream.loads)
+        results.push_back(ticket->result);
+    switch (DecideClips(results))
     {
-        if (ticket->result == ClipResult::Pending)
-            return false;
-        if (ticket->result != ClipResult::Bound)
-        {
-            Interrupt(aStream);
-            return false;
-        }
+    case ClipStep::Wait:
+        return false;
+    case ClipStep::Interrupt:
+        Interrupt(aStream);
+        return false;
+    case ClipStep::Ready:
+        aStream.loads.clear();
+        return true;
     }
-    aStream.loads.clear();
-    return true;
+    return false;
 }
 
 void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFrame aFrame)
@@ -282,23 +273,15 @@ void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFra
     for (size_t i = 0; i < count; ++i)
     {
         auto& input = aStream.inputs.front().input;
-        if (input.kind == GraphOperation::Update)
-            tick = input.tick;
-        if (input.kind == GraphOperation::Generate)
-            input.tick = tick;
-        if (input.kind == GraphOperation::Update || input.kind == GraphOperation::Event)
-        {
-            if (input.incremental)
-            {
-                auto expanded = ApplyChanges(std::move(aStream.words), input.changes);
-                if (!expanded)
-                    return Interrupt(aStream);
-                aStream.words = std::move(*expanded);
-                input.variables.words = aStream.words;
-            }
-            else
-                aStream.words = input.variables.words;
-        }
+        const auto stamp = StampInput(input, tick);
+        tick = stamp.update;
+        input.tick = stamp.input;
+        auto decoded = DecodeInput(input, std::move(aStream.words));
+        if (decoded.step == WordUpdate::Interrupt)
+            return Interrupt(aStream);
+        aStream.words = std::move(decoded.words);
+        if (decoded.step == WordUpdate::Expand)
+            input.variables.words = aStream.words;
         inputs.push_back(std::move(input));
         aStream.inputs.pop_front();
     }
@@ -310,29 +293,26 @@ void Animation::BetweenFrames(GameLoop, std::span<const ActorLife> aPaired)
 {
     if (!m_pPort)
         return;
-    // Drop jobs on entry and any inputs received during the scene on exit. The two
-    // peers can leave on different frames, so resume from a fresh owner point.
     const auto interrupt = [this](ActorLife aBody) {
         auto* stream = Find(m_streams, aBody.actor);
-        if (stream && stream->position.next.stream.body == aBody && stream->position.state != GraphPhase::Ended)
+        if (stream && BreaksReplay(stream->position, aBody))
         {
             Interrupt(*stream);
             stream->retryAfter = 0;
         }
     };
-    for (const auto body : aPaired)
-        if (std::ranges::find(m_paired, body) == m_paired.end())
-        {
-            interrupt(body);
-            m_pPort->ResumeNative(m_session.World(), body);
-        }
-    for (const auto body : m_paired)
-        if (std::ranges::find(aPaired, body) == aPaired.end())
-        {
-            interrupt(body);
-            if (const auto* owner = Find(m_recordings, body.actor); owner && owner->key.body == body)
-                m_pPort->RequestPoint(owner->key);
-        }
+    const auto change = ComparePairs(m_paired, aPaired);
+    for (const auto body : change.entered)
+    {
+        interrupt(body);
+        m_pPort->ResumeNative(m_session.World(), body);
+    }
+    for (const auto body : change.left)
+    {
+        interrupt(body);
+        if (const auto* owner = Find(m_recordings, body.actor); owner && owner->key.body == body)
+            m_pPort->RequestPoint(owner->key);
+    }
     m_paired.assign(aPaired.begin(), aPaired.end());
     // 39895 can itself send a graph event. Never enter it under the worker's graph lock.
     for (const auto& [key, event] : m_bodyEvents)

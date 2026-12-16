@@ -21,7 +21,7 @@ thread_local bool s_confiscating{};
 
 uint32_t Justice::CrimeGold(Actor* apActor, TESFaction* apFaction, Engine::SignatureOf<37379>* apReal) const
 {
-    if (Copy(apActor) && PlayerCharacter::Get())
+    if (PlayerCharacter::Get() && CrimeCallbacks::UsesPartyRecord(Identify(apActor)))
     {
         ENGINE_FUNCTION(get, 40641);
         return get(PlayerCharacter::Get(), apFaction);
@@ -32,7 +32,8 @@ uint32_t Justice::CrimeGold(Actor* apActor, TESFaction* apFaction, Engine::Signa
 bool Justice::Known(ProcessLists* apProcesses, TESObjectREFR* apVictim, TESObjectREFR* apCriminal, Actor* apWitness,
                     uint32_t aType, int32_t aUnknown, int32_t aDay, Engine::SignatureOf<41354>* apReal) const
 {
-    if (apCriminal && apCriminal->formType == FormType::Character && Copy(static_cast<Actor*>(apCriminal)))
+    if (apCriminal && apCriminal->formType == FormType::Character &&
+        CrimeCallbacks::UsesPartyRecord(Identify(static_cast<Actor*>(apCriminal))))
         apCriminal = PlayerCharacter::Get();
     return apReal(apProcesses, apVictim, apCriminal, apWitness, aType, aUnknown, aDay);
 }
@@ -41,11 +42,16 @@ void Justice::Report(Actor* apActor, CrimeEngine::Crime* apCrime, Engine::Signat
 {
     const auto world = m_world.load();
     apReal(apActor, apCrime);
-    if (!world || !world->host || !m_canAct() || !apCrime || !apCrime->Faction || !(apCrime->Bounty & 0xffff))
+    if (!world || !apCrime || !apCrime->Faction)
         return;
     const Reference criminal(apCrime->Criminal);
-    if (criminal.Get() && criminal.Get() == PlayerCharacter::Get() && !apCrime->Faction->IsTemporary())
-        world->input->Report({apCrime->Faction->formID, apCrime->Bounty & 0xffff});
+    const BountyEvent event{world->host,
+                            m_canAct(),
+                            criminal.Get() && criminal.Get() == PlayerCharacter::Get(),
+                            apCrime->Faction->IsTemporary(),
+                            {apCrime->Faction->formID, apCrime->Bounty & 0xffff}};
+    if (CrimeCallbacks::AnnouncesBounty(event))
+        world->input->Report(event.line);
 }
 
 FinePaid Justice::FightingParty(TESFaction* apFaction) const
@@ -56,18 +62,18 @@ FinePaid Justice::FightingParty(TESFaction* apFaction) const
     const auto actors = m_combat.Actors();
     if (!actors)
         return result;
+    std::vector<GuardFacts> guards;
     for (const auto& [id, row] : actors->actors)
     {
-        if (row.Player())
-            continue;
         const auto ref = actors->Resolve(row.life);
         auto* actor = ref.Get();
-        if (!actor || actor->GetCrimeFaction() != apFaction)
+        if (!actor)
             continue;
         const auto* target = actors->Find(actor->GetCombatTarget());
-        if (target && target->Player())
-            result.fighters.push_back(row.life);
+        guards.push_back(
+            {row.life, row.Player(), actor->GetCrimeFaction() == apFaction, target && target->Player()});
     }
+    result.fighters = CrimeCallbacks::Fighters(guards);
     return result;
 }
 
@@ -80,13 +86,12 @@ void Justice::StopFighting() const
     ENGINE_FUNCTION(reset, 37668);
     for (const auto& [id, row] : actors->actors)
     {
-        if (!row.Player())
-            continue;
         const auto ref = actors->Resolve(row.life);
         auto* actor = ref.Get();
-        if (!actor)
+        const auto step = CrimeCallbacks::Settle(Identify(actor));
+        if (step == SettleStep::Leave)
             continue;
-        if (row.side == CombatSide::OtherPlayer)
+        if (step == SettleStep::StopAndReset)
             lists->StopCombatAndAlarmOnActor(actor, false);
         reset(actor, true);
     }
@@ -107,8 +112,7 @@ void Justice::Fine(PlayerCharacter* apPlayer, TESFaction* apFaction, bool aTrave
     const auto world = m_world.load();
     if (!world || apPlayer != PlayerCharacter::Get())
         return apReal(apPlayer, apFaction, aTravel, aStolen);
-    // All accepted guard choices, including guests', run in the host dialogue.
-    if (!world->host || !m_canAct() || !apFaction)
+    if (!CrimeCallbacks::RunsPunishment(world->host, m_canAct(), apFaction ? apFaction->formID : 0))
         return;
     auto result = FightingParty(apFaction);
     {
@@ -126,14 +130,14 @@ uintptr_t Justice::Prison(PlayerCharacter* apPlayer, TESFaction* apFaction, bool
     const auto world = m_world.load();
     if (!world || apPlayer != PlayerCharacter::Get())
         return apReal(apPlayer, apFaction, aTake, aFlag);
-    if (!world->host || !m_canAct() || !apFaction)
+    if (!CrimeCallbacks::RunsPunishment(world->host, m_canAct(), apFaction ? apFaction->formID : 0))
         return 0;
     auto fighters = FightingParty(apFaction);
     const ScopedSet evidence(s_confiscating, true);
     const auto result = apReal(apPlayer, apFaction, aTake, aFlag);
-    // Synchronized animation can defer the entire operation to a later 40655.
     const auto* jailed = reinterpret_cast<CrimeEngine::Player*>(apPlayer);
-    if (jailed->JailFaction == apFaction && jailed->JailSentence > 0)
+    if (CrimeCallbacks::JailBegan(apFaction->formID, jailed->JailFaction ? jailed->JailFaction->formID : 0,
+                                  jailed->JailSentence))
     {
         StopFighting();
         world->input->Paid(std::move(fighters));
@@ -145,40 +149,38 @@ uintptr_t Justice::Seize(ExtraContainerChanges::Data* apItems, TESObjectREFR* ap
                          TESForm* apOwner, bool aAll, bool aShow, Engine::SignatureOf<16120>* apReal) const
 {
     const auto world = m_world.load();
-    const auto recipient = Recipient(apFrom, false);
-    if (recipient == WarningTarget::Departed)
-        return 0;
-    auto* thief = recipient == WarningTarget::Thief ? WarnedThief() : nullptr;
-    if (world && (thief || (s_confiscating && apFrom == PlayerCharacter::Get())))
+    Confiscation order;
+    if (apTo)
     {
-        if (!world->host || !m_canAct())
-            return 0;
-        if (apTo && (!thief || apOwner))
+        auto& target = order.destination;
+        target.form = apTo->formID;
+        target.handle = apTo->GetHandle().handle.iBits;
+        if (auto* actor = Cast<Actor>(apTo))
         {
-            Confiscation order;
-            if (thief)
-            {
-                order.thief = Body(thief, true);
-                if (order.thief == ActorLife{})
-                    return 0;
-                order.owner = ItemId{apOwner->formID};
-            }
-            auto& target = order.destination;
-            target.form = apTo->formID;
-            target.handle = apTo->GetHandle().handle.iBits;
-            if (auto* actor = Cast<Actor>(apTo))
-            {
-                const auto body = Body(actor, false);
-                target.id = {body.actor, body.life};
-            }
-            else if (!apTo->IsTemporary())
-                target.id.object = SubjectId{target.form};
-            if (target.id.object != SubjectId{})
-                world->input->Confiscate(order);
+            const auto body = Body(actor, false);
+            target.id = {body.actor, body.life};
         }
-        if (thief)
-            return 0;
+        else if (!apTo->IsTemporary())
+            target.id.object = SubjectId{target.form};
     }
+    SeizureFacts facts;
+    facts.session = world != nullptr;
+    facts.host = world && world->host;
+    facts.playing = m_canAct();
+    facts.recipient = Recipient(apFrom, false);
+    facts.sentencing = s_confiscating && apFrom == PlayerCharacter::Get();
+    facts.owner = apOwner != nullptr;
+    facts.destination = order.destination.id.object != SubjectId{};
+    if (facts.recipient == WarningTarget::Thief)
+    {
+        order.thief = facts.thief = Body(WarnedThief(), true);
+        order.owner = ItemId{apOwner ? apOwner->formID : 0};
+    }
+    const auto plan = CrimeCallbacks::Seizure(facts);
+    if (plan.report)
+        world->input->Confiscate(order);
+    if (!plan.native)
+        return 0;
     return apItems ? apReal(apItems, apFrom, apTo, apOwner, aAll, aShow) : 0;
 }
 
@@ -191,11 +193,8 @@ void Justice::FailedDeposit(const HolderTarget& aTarget, const Quantity& aDue)
 bool Justice::Sentence(int32_t aBounty) const
 {
     const auto world = m_world.load();
-    if (!world)
-        return true;
-    if (!world->host || !m_canAct())
-        return false;
-    if (aBounty > 0)
+    const auto plan = CrimeCallbacks::Sentence(world != nullptr, world && world->host, m_canAct(), aBounty);
+    if (plan.share)
     {
         // 0x14078E5A0 reads only the bounty setting and the supplied XP floats.
         // Count losses even if the host has no XP left (docs/re/systems/rewrite-crime.md).
@@ -212,7 +211,7 @@ bool Justice::Sentence(int32_t aBounty) const
         world->input->Served({aBounty, lost});
         SignalProgress();
     }
-    return true;
+    return plan.native;
 }
 
 bool Justice::LoseProgress(int32_t aBounty)

@@ -30,38 +30,6 @@ bool SameSpeaker(const MenuTopicManager* apManager, Actor* apActor)
     return apActor && apManager && apManager->speaker == apActor->GetHandle().handle.iBits;
 }
 
-bool Current(const DialogueRoster& aRoster, const CopyView& aView, std::span<const ActorSource> aSources)
-{
-    if (aRoster.world != aView.world || aRoster.player != aView.local || aSources.size() != aRoster.sources.size())
-        return false;
-    for (const auto& source : aSources)
-    {
-        const auto it = aRoster.sources.find(source.body.actor);
-        if (it == aRoster.sources.end() || it->second.body != source.body || it->second.form != source.form ||
-            it->second.handle != source.handle)
-            return false;
-    }
-    size_t copies = 0, players = 1;
-    for (const auto& [id, row] : aView.actors)
-    {
-        if (row.binding && row.binding->body == row.record.actor.body)
-        {
-            const auto it = aRoster.copies.find(id);
-            if (it == aRoster.copies.end() || it->second != *row.binding)
-                return false;
-            ++copies;
-        }
-        if (row.record.player && row.record.owner != aView.here && !row.record.actor.state.dead && row.binding &&
-            row.binding->body == row.record.actor.body)
-        {
-            const auto it = aRoster.players.find(row.record.owner);
-            if (it == aRoster.players.end() || it->second != row.record.actor.body)
-                return false;
-            ++players;
-        }
-    }
-    return copies == aRoster.copies.size() && players == aRoster.players.size();
-}
 } // namespace
 
 const DialogueContext* ActiveLine() noexcept
@@ -84,27 +52,11 @@ bool Conversations::Bind(const CopyView& aActors, std::span<const ActorSource> a
     if (!input || !input->CanAct())
         return false;
     const auto previous = m_roster.Read();
-    if (previous && previous->speaking == aSpeaking && Current(*previous, aActors, aSources))
+    if (previous && previous->Current(aActors, aSources, aSpeaking))
         return true;
     if (!previous)
         m_roster.Reset();
-    auto roster = std::make_shared<DialogueRoster>();
-    roster->world = aActors.world;
-    roster->local = aActors.here;
-    roster->host = aActors.host;
-    roster->player = aActors.local;
-    roster->speaking = aSpeaking;
-    roster->players.emplace(aActors.here, aActors.local);
-    for (const auto& source : aSources)
-        roster->sources.emplace(source.body.actor, source);
-    for (const auto& [id, row] : aActors.actors)
-    {
-        if (row.binding && row.binding->body == row.record.actor.body)
-            roster->copies.emplace(id, *row.binding);
-        if (row.record.player && !row.record.actor.state.dead && row.binding &&
-            row.binding->body == row.record.actor.body)
-            roster->players.emplace(row.record.owner, row.record.actor.body);
-    }
+    auto roster = std::make_shared<DialogueRoster>(DialogueRoster::Bind(aActors, aSources, aSpeaking));
     if (!input->CanAct() || m_input() != input)
         return false;
     m_roster.Publish(std::move(roster));
@@ -193,9 +145,16 @@ bool Conversations::OtherPlayer(Actor* apActor) const
     const auto roster = m_roster.Read();
     if (!input || !input->CanAct() || !roster || !apActor || apActor == PlayerCharacter::Get())
         return false;
-    const auto key = m_actors.Key(apActor);
-    return key && key->world == roster->world &&
-           std::ranges::any_of(roster->players, [&](const auto& aRow) { return aRow.second == key->body; });
+    return roster->HasPlayer(m_actors.Key(apActor));
+}
+
+bool Conversations::SuppressNpcDialogue(Actor* apActor) const
+{
+    const auto input = m_input();
+    const auto roster = m_roster.Read();
+    return DialogueRoster::SuppressNpcDialogue(input && input->CanAct(), roster.get(),
+                                               apActor == PlayerCharacter::Get(),
+                                               apActor ? m_actors.Key(apActor) : std::nullopt);
 }
 
 bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
@@ -213,16 +172,22 @@ bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
     if (!roster)
         return false;
     const auto body = Identify(actor, *roster);
-    if (body.actor == SubjectId{})
-        return false;
-    if ((target ? target->cause.speaker : roster->speaking) != body)
+    const auto* cause = target ? &target->cause : nullptr;
+    auto step = TalkTarget::Decide(*roster, body, cause);
+    if (step == TalkActivation::Inspect)
     {
-        // A copy can pick a goodbye in 24715 and return before 37200. Keep stealing and looting native.
-        ENGINE_FUNCTION(canTalk, 37469);
-        if (roster->local == roster->host || !actor->currentProcess || actor->IsDead() || actor->IsInCombat() ||
-            player->actorState.IsSneaking() || !canTalk(actor))
-            return false;
+        const bool process = actor->currentProcess != nullptr;
+        const bool dead = process && actor->IsDead();
+        const TalkTarget facts{process, dead, process && !dead && actor->IsInCombat(), player->actorState.IsSneaking()};
+        step = TalkTarget::Decide(*roster, body, cause, &facts);
+        if (step == TalkActivation::CheckTalk)
+        {
+            ENGINE_FUNCTION(canTalk, 37469);
+            step = TalkTarget::Decide(*roster, body, cause, &facts, canTalk(actor));
+        }
     }
+    if (step != TalkActivation::Vote)
+        return false;
     input->Vote({DialogueAction::Talk, roster->player, body});
     return true;
 }
@@ -253,9 +218,9 @@ bool Conversations::Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bo
     return true;
 }
 
-bool Conversations::Starting()
+bool Conversations::HideStart() const
 {
-    return s_starting;
+    return DialogueWindow::Start(s_starting, m_mirror).hidden;
 }
 
 bool Conversations::Attach(Actor* apSpeaker, uint32_t aGreeting, bool aForced)
@@ -285,26 +250,24 @@ uint64_t Conversations::Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* ap
                               Engine::SignatureOf<25616>* apReal)
 {
     const auto input = m_input();
-    if (s_starting && m_mirror)
+    const auto entry = LineRun::Enter(s_starting, m_mirror, input && input->CanAct(), apHandle != nullptr);
+    if (entry == LineStep::Suppress)
         return 0;
-    if (!input || !input->CanAct() || !apHandle)
+    if (entry == LineStep::Native)
         return apReal(apInfo, aStage, apHandle, aAny);
     const Reference speaker(*apHandle);
-    if (speaker.Get() && m_actors.Mode(speaker.Get()) != ActorMode::Local)
-        return 0;
     auto target = m_target.load();
-    // A picker's departure can change head tracking while 35284 still owes this line its end fragment.
-    if (aStage == 1)
+    auto begun = m_begun.load();
+    const auto plan = LineRun::Decide(aStage, *apHandle, Id(apInfo), Id(speaker.Get()), speaker.Get() != nullptr,
+                                      m_actors.Mode(speaker.Get()), target.get(), begun.get());
+    if (plan.step == LineStep::Suppress)
+        return 0;
+    if (plan.previous)
     {
-        auto begun = m_begun.load();
-        if (begun && begun->speaker.handle == *apHandle && begun->cause.info == Id(apInfo))
-        {
-            target = begun;
-            m_begun.compare_exchange_strong(begun, nullptr);
-        }
+        target = begun;
+        m_begun.compare_exchange_strong(begun, nullptr);
     }
-    if (!speaker.Get() || !target || *apHandle != target->speaker.handle ||
-        speaker.Get()->formID != target->speaker.form)
+    if (plan.step == LineStep::Native)
         return apReal(apInfo, aStage, apHandle, aAny);
     const Reference player(target->player);
     DialogueContext context{target->cause, speaker.Get(), player.Get(), aStage};
@@ -312,7 +275,7 @@ uint64_t Conversations::Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* ap
     const auto* topic = apInfo ? apInfo->parentTopic : nullptr;
     context.line.topic = Id(topic);
     context.line.quest = topic ? Id(topic->ownerQuest) : 0;
-    if (aStage == 0)
+    if (plan.remember)
         m_begun.store(std::make_shared<const Target>(Target{context.line, target->speaker, target->player}));
     const ScopedSet<const DialogueContext*> scope(s_context, &context);
     ++m_response;
@@ -327,7 +290,7 @@ void Conversations::Topic(TESTopic* apTopic)
 
 uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<35287>* apReal)
 {
-    if (s_starting && m_mirror && apManager)
+    if (DialogueWindow::Start(s_starting, m_mirror).mirror && apManager)
     {
         const auto result = apReal(apManager);
         SeedMirror(*apManager);
@@ -344,34 +307,27 @@ uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<3
     }();
     const auto* last = apManager->lastSelectedDialogue;
     const auto* info = last ? last->parentTopicInfo : apManager->currentTopicInfo;
-    build->continued = info && (info->flags & TESTopicInfo::kInvisibleContinue);
+    std::vector<TopicOption> options;
     for (const auto* option : apManager->Options())
-    {
-        const auto id = Id(option->parentTopic);
-        std::erase(calls, id);
-        if (!option->hidden)
-            build->topics.push_back(id);
-    }
-    // A topic rejected for the host can still be in another character's list.
-    build->topics.insert(build->topics.end(), calls.begin(), calls.end());
+        options.push_back({Id(option->parentTopic), static_cast<bool>(option->hidden)});
+    *build = TopicBuild::Candidates(std::move(calls), options,
+                                   info && (info->flags & TESTopicInfo::kInvisibleContinue));
     m_shown = false;
     if (m_target.load() != target)
         return result;
     m_build.store(build);
     // 35282 clears a start with no options. A guest may have the only passing line.
-    if (s_starting && !build->continued && !build->topics.empty() && apManager->dialogueList &&
-        apManager->Options().empty())
+    if (build->NeedsSeed(s_starting, apManager->dialogueList != nullptr, options.empty()))
     {
         const auto roster = m_roster.Read();
         const Reference speaker(target->speaker);
         if (roster && speaker.Get())
         {
             Judge(*apManager, speaker.Get(), *roster);
-            if (!m_lines.empty())
+            if (const auto* line = TopicBuild::Seed(m_lines))
             {
-                const auto& line = m_lines.front().line;
-                auto* topic = Cast<TESTopic>(TESForm::GetById(line.topic));
-                auto* answer = Cast<TESTopicInfo>(TESForm::GetById(line.info));
+                auto* topic = Cast<TESTopic>(TESForm::GetById(line->topic));
+                auto* answer = Cast<TESTopicInfo>(TESForm::GetById(line->info));
                 if (auto* option = apManager->BuildOption(topic, answer))
                     apManager->SetOptions({option});
             }
@@ -422,13 +378,19 @@ DialogueReading Conversations::Read(ActorLife aSpeaker)
     const auto roster = m_roster.Read();
     const auto speaker = Resolve(aSpeaker);
     auto* manager = MenuTopicManager::Get();
-    if (!roster || !SameSpeaker(manager, speaker.Get()) || !speaker.Get()->currentProcess || speaker.Get()->IsDead() ||
-        speaker.Get()->IsInCombat() || manager->shutMenu)
+    if (!roster || !SameSpeaker(manager, speaker.Get()))
+        return {};
+    const bool process = speaker.Get()->currentProcess != nullptr;
+    const bool dead = process && speaker.Get()->IsDead();
+    if (!TopicBuild::KeepSpeaker(process, dead, process && !dead && speaker.Get()->IsInCombat(), manager->shutMenu))
         return {};
     const auto input = m_input();
     if (m_build.load() != m_judged || m_candidates != roster->players || (input && m_facts != input->JudgementRevision()))
         Judge(*manager, speaker.Get(), *roster);
-    if (m_shown && m_judged && m_lines.empty() && manager->Options().empty())
+    auto list = TopicBuild::CheckList(m_shown, m_judged != nullptr, !m_lines.empty());
+    if (list == TopicList::Inspect)
+        list = TopicBuild::CheckList(m_shown, m_judged != nullptr, !m_lines.empty(), !manager->Options().empty());
+    if (list == TopicList::Close)
         return {};
     const auto* info = manager->currentTopicInfo;
     return {true, manager->rootTopicInfo != nullptr, manager->forceGoodbye, m_judged && m_judged->continued,

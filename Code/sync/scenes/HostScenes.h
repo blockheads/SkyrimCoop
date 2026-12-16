@@ -43,6 +43,6 @@ class HostScenes
     std::map<uint64_t, ScreenChange> m_restrictions;
     std::vector<ScreenReply> m_replies;
     // Only active holds. A private hold can never be inherited by a joiner.
-    std::map<std::pair<PlayerId, uint64_t>, ScreenLayers> m_holders;
+    SceneHolders m_holders;
 };
 } // namespace Coop

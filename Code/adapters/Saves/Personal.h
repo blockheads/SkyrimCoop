@@ -21,7 +21,7 @@ struct PersonalChecks
     uint32_t (&unmatched)(const PersonalQuest&, const PersonalQuest&);
     std::optional<std::vector<uint32_t>> (&load)(const PersonalQuest&, const PersonalQuest&, float);
     bool (&running)(float, float, bool);
-    bool (&canCarry)(uint32_t, uint32_t, uint32_t);
+    bool (&carrySpell)(std::span<const Personal::SpellEffect>);
     bool (&finishCast)(uint32_t, uint32_t);
     std::optional<float> (&resume)(const std::map<uint8_t, float>&, uint8_t, float);
 };
@@ -34,8 +34,7 @@ struct PersonalChecks
 [[nodiscard]] bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> aFavorites);
 [[nodiscard]] bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState,
                                   const PersonalChecks& aChecks);
-[[nodiscard]] bool RestoreEffects(PlayerCharacter& aPlayer, std::span<const uint32_t> aCasts,
-                                  const std::map<uint32_t, std::map<uint8_t, float>>& aElapsed,
+[[nodiscard]] bool RestoreEffects(PlayerCharacter& aPlayer, const Personal::Restore& aPlan,
                                   const PersonalChecks& aChecks);
 
 [[nodiscard]] std::optional<PersonalCondition> ReadPersonalCondition(const PlayerCharacter& aPlayer);

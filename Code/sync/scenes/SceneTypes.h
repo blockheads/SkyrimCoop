@@ -29,6 +29,8 @@ struct SceneSource
     ScriptCause cause;
     uint64_t owner{};
     [[nodiscard]] PlayerPart Part(const ScriptView& aView, uint32_t aForm, bool aMove = false) const;
+    [[nodiscard]] static bool Announce(PlayerPart aPart, bool aCompleted, bool aActive, bool aIdle,
+                                        std::optional<bool> aReturn);
     [[nodiscard]] MessageRoute Message(const ScriptView& aView) const;
     [[nodiscard]] std::optional<ScreenEffect> Follow(const ScriptView& aView, uint32_t aForm) const;
 };
@@ -99,12 +101,14 @@ struct ScreenReply
     int32_t button{kNoSelection};
 };
 
+enum class CameraSubject : uint8_t { Unavailable, Actor, Player };
 struct SceneTarget
 {
     std::optional<ActorKey> copy;
     std::optional<ActorSource> source;
     uint32_t restore{};
     bool operator==(const SceneTarget&) const = default;
+    [[nodiscard]] CameraSubject Subject(bool aActor, bool aDrawn) const;
 };
 
 struct TakenScreen
@@ -115,4 +119,21 @@ struct TakenScreen
 };
 
 using ScreenLayers = std::vector<ScreenChange>;
+
+enum class ImageWrite : uint8_t { Reject, Existing, Apply };
+struct ImageStart
+{
+    ImageWrite write{};
+    std::optional<float> time;
+    [[nodiscard]] static ImageStart Decide(std::optional<float> aResume, bool aAnimated, float aDuration,
+                                           std::optional<float> aClock, float aNotStarted, bool aSaved);
+};
+struct ScreenPrompt
+{
+    ScreenQuestion question;
+    std::optional<ScreenAnswer> result;
+    bool opened{}, sent{};
+};
+using SceneHolders = std::map<std::pair<PlayerId, uint64_t>, ScreenLayers>;
+
 } // namespace Coop

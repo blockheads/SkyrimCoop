@@ -79,4 +79,44 @@ bool MayEdit(PlayerId aSender, const ActorFacts& aPlayer, const WorldCommand& aC
     return aPlayer.player && aPlayer.owner == aSender && aPlayer.alive && aPlayer.body == aCommand.player &&
            ValidEdit(aCommand);
 }
+
+bool DiscardPlacement(ObjectId aId, ObjectAddress aCreated, ObjectAddress aTarget)
+{
+    return aId.birth != ActionId{} && aCreated == aTarget;
+}
+
+std::optional<ObjectReport> DisablePlacement(ObjectId aId, const std::optional<ObjectFacts>& aHere)
+{
+    if (!aHere || aHere->state.flags.deleted || aHere->state.flags.disabled)
+        return {};
+    ObjectReport hide{aId, aHere->base, {}, ObjectFlags, aHere->state};
+    hide.state.flags.disabled = true;
+    return hide;
+}
+
+WorldCommandStep PlanWorldCommand(const WorldCommand& aCommand, const std::pair<ActorLife, PlayerId>* apPlayer)
+{
+    if (!apPlayer || apPlayer->first != aCommand.player)
+        return WorldCommandStep::Ignore;
+    return aCommand.op == WorldOp::Place ? WorldCommandStep::Place : WorldCommandStep::Edit;
+}
+
+WorldPlacement PlaceCommand(const WorldCommand& aCommand, const std::optional<SpawnPoint>& aPoint)
+{
+    if (!aPoint || !aPoint->site.WellFormed())
+        return {};
+    // The ordinary census announces each new NPC after Skyrim finishes constructing it.
+    if (aPoint->npc)
+        return {aCommand.count};
+    return {0, GroundStack{{StackKey{ItemId{aCommand.form}}, aCommand.count}, aPoint->site}};
+}
+
+std::optional<ObjectReport> EditCommand(const WorldCommand& aCommand, const std::optional<ObjectFacts>& aHere)
+{
+    if (!aHere || !aHere->base || aHere->state.flags.deleted)
+        return {};
+    ObjectReport desired{{aCommand.form}, aHere->base, {}, ObjectFlags, aHere->state};
+    desired.state.flags.disabled = aCommand.op == WorldOp::Disable;
+    return desired;
+}
 } // namespace Coop

@@ -46,7 +46,7 @@ void ConnectMounts(Native::Riding& aRiding, std::shared_ptr<GameInput> (*apInput
                              return rides && rides->Driving(aWorld) == aHorse;
                          }});
     static constexpr Hooks::MountCallbacks callbacks{.start = &Native::Riding::Initiate,
-                                                     .offer = &Native::Riding::Offer,
+                                                     .prompt = &Native::Riding::Prompt,
                                                      .activate = &Native::Riding::Activate,
                                                      .attached = &Native::Riding::Attached,
                                                      .detach = &Native::Riding::Detach,

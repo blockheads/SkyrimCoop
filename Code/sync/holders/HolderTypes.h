@@ -11,6 +11,31 @@
 
 namespace Coop
 {
+enum class HolderStack : uint8_t
+{
+    Ignore,
+    Ordinary,
+    Binding
+};
+
+enum class SelectionStep : uint8_t
+{
+    Native,
+    ReadHandle,
+    Consume,
+    Post,
+    Gift
+};
+
+struct SelectionFacts
+{
+    bool playing{}, fromPlayer{}, toPlayer{}, moving{}, dropping{};
+    HolderReason reason{};
+    bool actor{}, giftOpen{}, nativeWaiting{}, containerOpen{};
+    std::optional<uint32_t> handle;
+    uint32_t provider{}, menu{};
+};
+
 enum class LootWorld : uint8_t
 {
     Home,

@@ -2,6 +2,7 @@
 #include <Values/PlayerStat.h>
 #include <Values/ScriptActions.h>
 #include <Values/ScriptPlacement.h>
+#include <Values/StackKey.h>
 #include <Values/Weather.h>
 #include <Values/WorldCommand.h>
 #include <array>
@@ -104,6 +105,17 @@ struct ScriptMember
     bool operator==(const ScriptMember&) const = default;
 };
 
+// Only the bag is borrowed during frame publication.
+struct ScriptProfile
+{
+    PlayerId player{};
+    ActorLife body{};
+    const Bag& bag;
+    bool alive{true};
+    bool travelling{};
+    std::shared_ptr<const std::map<uint32_t, float>> counters;
+};
+
 struct ScriptBalances
 {
     uint64_t version{};
@@ -193,6 +205,16 @@ struct ScriptQuest
 {
     std::string_view editorId;
     bool playerOnly{}, staged{}, journal{};
+};
+
+struct ScriptDefinition
+{
+    bool staged{}, objectives{}, typed{}, dialogue{}, scenes{};
+    uint32_t startEvent{UINT32_MAX}, aliases{};
+    [[nodiscard]] bool Journal() const;
+    [[nodiscard]] bool InspectAlias() const;
+    [[nodiscard]] ScriptQuest Record(std::string_view aId, uint32_t aForcedReference) const;
+    [[nodiscard]] static bool OriginalRace(std::string_view aName);
 };
 
 struct BodySignature
@@ -295,7 +317,7 @@ struct ScriptInvocation
     bool bodyQuest{};
     [[nodiscard]] std::optional<BodyDrop> CheckActor(uint32_t aActor);
     [[nodiscard]] NativePlan Plan(const NativeCall& aCall, std::span<const ScriptRange> aPlayers = {}) const;
-    [[nodiscard]] std::optional<ScriptPlace> Place(uint32_t aSelf, ScriptPlacement aWhat) const;
+    [[nodiscard]] std::optional<ScriptPlace> Place(uint32_t aSelf, ScriptPlacement aWhat, uint64_t aZone = 0) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,
                                                  std::optional<ActorKey> aTarget = {}) const;

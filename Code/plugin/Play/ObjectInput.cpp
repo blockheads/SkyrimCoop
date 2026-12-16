@@ -81,19 +81,13 @@ void Wrote(const TESGlobal* apGlobal, float aBefore)
         return;
     const auto input = Input();
     const auto* script = Native::ActiveScript();
-    const bool personal = input ? script && script->personal : Native::SoloCounterWriter();
-    if (!input && !personal)
-        return;
-    if (Native::PointPool(*apGlobal))
-    {
-        if (input && apGlobal->f != aBefore)
-            input->Wrote({apGlobal->formID, false, personal ? apGlobal->f - aBefore : 0.f});
-        return;
-    }
-    if (Native::ObserveCounter(*apGlobal, personal, aBefore))
+    const auto plan = ObserveGlobal(apGlobal->formID, input != nullptr, script && script->personal,
+                                    !input && Native::SoloCounterWriter(), Native::PointPool(*apGlobal),
+                                    aBefore, apGlobal->f);
+    if (plan.observe && Native::ObserveCounter(*apGlobal, plan.personal, aBefore))
         Native::SignalProgress();
-    if (input)
-        input->Wrote({apGlobal->formID, personal});
+    if (plan.write)
+        input->Wrote(*plan.write);
 }
 
 void Points(StatsMenu* apMenu, int32_t aDelta, Engine::SignatureOf<52538>* apReal)
@@ -148,7 +142,7 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
               char aDefault, Engine::SignatureOf<19796>* apReal)
 {
     const auto original = [&] { return apReal(apRef, apSource, aFlag, apObject, aCount, aDefault); };
-    if (aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
+    if (!PlayerActivation(aDefault != 0, apObject != nullptr, apSource && apSource == PlayerCharacter::Get()))
         return original();
     // A tap reaches 19796 (including OnActivate) before 24715. A hold grabs separately in 42420.
     if (PressPlayer(apRef, apSource))
@@ -157,16 +151,25 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
         return *press;
     const auto controls = ActionInput();
     const auto input = controls ? controls->objects.load() : nullptr;
-    if (!input || !WorldRefs::Physical(apRef))
+    if (!input)
         return original();
-    if (!controls->CanControl())
+    const auto route = DispatchPress(WorldRefs::Physical(apRef), controls->CanControl());
+    if (route == LocalActivation::Native)
+        return original();
+    if (route == LocalActivation::Refuse)
         return false;
     const auto before = WorldRefs::Press(*apRef);
-    const auto step = input->Press(before);
-    if (step == PressStep::Refuse || step == PressStep::Order)
-        return step == PressStep::Order;
-    if (input->Hosting() || (!before.locked && before.kind != ObjectKind::Chest))
+    switch (HandlePress(input->Press(before), input->Hosting(), before))
+    {
+    case LocalActivation::Refuse:
+        return false;
+    case LocalActivation::Consume:
+        return true;
+    case LocalActivation::Native:
         return original();
+    case LocalActivation::Observe:
+        break;
+    }
     const Native::HeldObject target({before.form, apRef->GetHandle().handle.iBits});
     const bool result = original();
     if (auto* ref = target.Get(); ref && !ref->IsDeleted())
@@ -201,9 +204,11 @@ void Open(TESObjectREFR* apRef, bool aOpen)
     const auto input = Input();
     if (!input || !WorldRefs::Physical(apRef))
         return;
-    if (input->Hosting())
+    const auto step = ObserveOpen(input->Hosting(), aOpen, WorldRefs::applying,
+                                  apRef->baseForm->formType == FormType::Container);
+    if (step == OpenStep::Record)
         input->Changed(apRef->formID, ObjectOpen);
-    else if (!aOpen && !WorldRefs::applying && apRef->baseForm->formType == FormType::Container)
+    if (step == OpenStep::Close)
         input->Lid(apRef->formID, false);
 }
 
@@ -227,9 +232,11 @@ void Animation(TESObjectREFR* apRef, BSFixedString* apName)
 void Damage(TESObjectREFR* apRef, float aDamage, bool aAllow, Engine::SignatureOf<19526>* apReal)
 {
     const auto input = Input();
-    if (!input || WorldRefs::applying || !WorldRefs::Physical(apRef))
+    const bool applying = WorldRefs::applying;
+    if (!input || RouteWorldDamage(applying) == DamageRoute::Native || !WorldRefs::Physical(apRef))
         return apReal(apRef, aDamage, aAllow);
-    if (const auto* actor = Native::Fighting::Swinger(); actor && s_copies->Owns(actor))
+    const auto* actor = Native::Fighting::Swinger();
+    if (RouteWorldDamage(applying, actor && s_copies->Owns(actor)) == DamageRoute::Suppress)
         return;
     const auto before = WorldRefs::Health(*apRef);
     apReal(apRef, aDamage, aAllow);
@@ -248,27 +255,25 @@ bool Contact(const TESTrapHitEvent* apEvent)
         return false;
     auto* target = static_cast<Actor*>(apEvent->target);
     const auto seen = s_copies->ReadSimulation(target);
-    const auto horse = Native::Riding::Driving(target) ? seen.copy : std::nullopt;
-    const bool owned =
-        input->Hosting() ? !seen.copy && !seen.following : target == PlayerCharacter::Get() || horse.has_value();
-    const auto step = ContactStep(input->Hosting(), owned, WorldRefs::relaying);
-    if (step == TrapStep::Send && !target->IsDead() && apEvent->type <= TESTrapHitEvent::kHit)
+    const auto plan = TrapContact(input->Hosting(), WorldRefs::relaying, seen.following, seen.copy,
+                                  Native::Riding::Driving(target), target == PlayerCharacter::Get());
+    if (plan.step == TrapStep::Send && ReportContact(target->IsDead(), apEvent->type))
     {
         auto contact = WorldRefs::Contact(*apEvent, HasTrapVectors(static_cast<TrapTouch::Kind>(apEvent->type)));
-        if (horse)
-            contact.target = horse->body;
+        if (plan.target)
+            contact.target = *plan.target;
         input->Touch(contact);
     }
-    return step != TrapStep::Native;
+    return plan.step != TrapStep::Native;
 }
 
 bool Hit(Actor* apActor, const TrapData& aData)
 {
     const auto input = Input();
-    if (!input || (WorldRefs::relaying && !input->Hosting()) || !apActor)
+    if (!input || !apActor)
         return false;
     const auto copy = s_copies->Key(apActor);
-    const auto step = HitStep(input->Hosting(), !copy);
+    const auto step = TrapHit(input->Hosting(), WorldRefs::relaying, copy);
     if (step == TrapStep::Send && copy)
         input->Blow(WorldRefs::Blow(aData, copy->body));
     return step != TrapStep::Native;
@@ -281,7 +286,7 @@ void Changed(const TESForm* apForm, uint32_t aFlags)
         return;
     const auto fields = RecordedFields(apForm->formType == FormType::Cell, aFlags);
     if (fields)
-        if (const auto input = Input(); input && (input->Hosting() || !WorldRefs::applying))
+        if (const auto input = Input(); input && RecordWorldChange(input->Hosting(), WorldRefs::applying))
             input->Changed(apForm->formID, fields);
 }
 
@@ -290,7 +295,7 @@ void Removed(uint32_t aForm, uint32_t aFlags)
     // The map can be locked here. Resolve the number only between frames.
     const auto fields = ChangedFields(aFlags) | RecordedFields(true, aFlags);
     if (fields)
-        if (const auto input = Input(); input && (input->Hosting() || !WorldRefs::applying))
+        if (const auto input = Input(); input && RecordWorldChange(input->Hosting(), WorldRefs::applying))
             input->Changed(aForm, fields);
 }
 
@@ -328,6 +333,9 @@ void DetachObjects()
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies)
 {
     s_copies = &aActors;
+    Native::SetWorldQueries({&PlaceableBase, &PhysicalObject, &CrossCellMove, &RepairBeforeDamage,
+                             &PlayRemoteLever, &KeepExistingVisual, &PersonalGlobal, &RestorableCounters,
+                             &RestoreCounter});
     Hooks::SetConsoleLine(&Compile);
     Hooks::SetVariableCallbacks({.wrote = &Wrote, .points = &Points, .operation = &Interpret});
     Hooks::SetWorldVisualCallbacks({

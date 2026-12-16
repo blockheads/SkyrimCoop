@@ -247,11 +247,7 @@ class Game
     {
         m_load.Begin(m_live->session, aChoice);
     }
-    [[nodiscard]] bool CanReceivePlayer(CharacterId aCharacter = {}) const
-    {
-        return m_live->host && !Paused() && !m_live->host->crime.Returning(aCharacter) &&
-               (!m_live->host->visits.capture || m_live->host->Wiped());
-    }
+    [[nodiscard]] bool CanReceivePlayer(CharacterId aCharacter = {}) const;
     [[nodiscard]] bool HasSeat(PlayerId aPlayer) const
     {
         return m_live->host &&
@@ -392,10 +388,7 @@ class Game
         void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
         [[nodiscard]] std::vector<RestActor> RestActors(bool aNeeded) const;
         void ReportRest(RestRefusal aResult);
-        [[nodiscard]] bool Fighting(const Taker& aPlayer) const
-        {
-            return aPlayer.alive && combat.Fighting(aPlayer.body);
-        }
+        [[nodiscard]] bool Fighting(const Taker& aPlayer) const;
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
         void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
     };

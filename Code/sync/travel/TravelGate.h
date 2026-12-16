@@ -9,21 +9,8 @@ struct TravelPort;
 class TravelGate
 {
   public:
-    enum class Step : uint8_t
-    {
-        Wait,
-        Run,
-        Cancel
-    };
-    struct Pass
-    {
-        Step step{};
-        uint64_t number{};
-        ActionId trip{};
-        bool following{};
-        bool forced{};
-        float hours{};
-    };
+    using Step = TravelGateStep;
+    using Pass = TravelPass;
     struct Pending
     {
         uint64_t number{};

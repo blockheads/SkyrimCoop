@@ -11,7 +11,7 @@ struct StealthCallbacks
     bool (*noise)(TESObjectREFR*);
     bool (*highest)(Actor*, int32_t&, uint32_t&);
     bool (*lowest)(Actor*, float&);
-    bool (*player)(TESObjectREFR*);
+    bool (*player)(TESObjectREFR*, bool);
     bool (*light)(void*, float&);
     bool (*skill)(ActorValueOwner*, float&);
     bool (*combat)(Actor*, Actor*, bool&);

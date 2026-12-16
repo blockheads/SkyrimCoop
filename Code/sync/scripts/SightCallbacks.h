@@ -38,26 +38,12 @@ class SightCallbacks
     [[nodiscard]] std::vector<SightResult> Close(bool aReplaced);
 
   private:
-    struct Camera
-    {
-        PlayerId player{};
-        SightCheck check;
-        std::optional<bool> answer;
-        uint64_t sent{};
-        std::optional<uint64_t> used;
-    };
-    struct Pending
-    {
-        WaitingStack stack;
-        SightQuestion question;
-        std::optional<uint64_t> since;
-    };
     [[nodiscard]] std::optional<bool> Observe(const ScriptView& aView, SightQuestion aQuestion, bool aLocal);
     // Leaf inside Skyrim's condition walk. No engine, transport or other locks under it.
     mutable std::mutex m_lock;
     std::atomic<bool> m_waiting;
-    std::map<SightKey, Camera> m_cameras;
-    std::vector<Pending> m_stacks;
+    std::map<SightKey, SightCamera> m_cameras;
+    std::vector<SightPending> m_stacks;
     uint64_t m_next{};
     std::optional<ScriptPost> m_closed;
 };

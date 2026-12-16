@@ -41,19 +41,20 @@ void Inventory::PresentObjects()
                 continue;
             work.step = {};
         }
-        if (work.placement == Placement::Free)
+        const auto* item = Find(m_view.objects, id);
+        auto* grips = m_port.Grips();
+        const auto step = NextPlacement(work, item, grips != nullptr);
+        if (step == PlacementStep::Skip)
+            continue;
+        if (step == PlacementStep::Free)
         {
-            auto* grips = m_port.Grips();
             if (!grips || grips->Free(id))
                 work.placement = Placement::None;
             continue;
         }
-        if (work.placement != Placement::Pending || work.claim)
-            continue;
-        auto* grips = m_port.Grips();
-        const auto* item = Find(m_view.objects, id);
-        const auto result =
-            grips && item && item->present ? grips->Place(item->pose, item->grip.has_value()) : BodyAccess::Absent;
+        const auto result = step == PlacementStep::Place && grips && item
+                                ? grips->Place(item->pose, item->grip.has_value())
+                                : BodyAccess::Absent;
         work.placement = AfterPlacement(result);
     }
     std::erase_if(m_objects, [](const auto& aRow) {
@@ -68,12 +69,11 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
         return MatchRoll(aObject, *roll);
 
     auto* grips = m_port.Grips();
-    if ((std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<RemoveReference>(aStep)) && grips &&
-        !grips->Free(aObject))
+    if (FreeBeforeUse(aStep) && grips && !grips->Free(aObject))
         return FollowUp::Next;
     const auto seen = m_port.Observe(aObject);
     const auto* pickup = std::get_if<CollectStack>(&aStep);
-    if (pickup && seen.held != aObject)
+    if (pickup && CollectNow(aStep, aObject, seen))
     {
         const auto result = Collect(aObject, pickup->stack, seen);
         if (result != FollowUp::Done)
@@ -115,25 +115,21 @@ void Inventory::WakeObjects(bool aReadersFinished, std::span<const SubjectId> aA
     for (const auto id : aAppeared)
     {
         const auto* item = Find(m_view.objects, id);
-        if (item && item->present && item->grip && item->grip->writer != m_view.player && item->pose.tick)
+        const auto plan = WakeObject(item, Find(m_objects, id), m_view.player, m_actor);
+        if (plan.place)
             m_objects[id].placement = Placement::Pending;
-        auto* work = Find(m_objects, id);
-        if (!work)
-            continue;
-        work->waiting = false;
-        if (work->placement == Placement::Unloaded)
-            work->placement = Placement::Pending;
-        if (const auto* tap = std::get_if<AwaitReference>(&work->step))
+        if (auto* work = Find(m_objects, id))
         {
-            const bool current = tap->actor == m_actor;
-            work->step = {};
-            if (current)
-                PickUp(id);
+            work->waiting = false;
+            if (plan.clearTap)
+                work->step = {};
         }
+        if (plan.retryTap)
+            PickUp(id);
     }
     if (aReadersFinished)
         for (auto& [id, work] : m_objects)
-            if (std::holds_alternative<CollectStack>(work.step))
+            if (ResumeCollection(work))
                 work.waiting = false;
 }
 } // namespace Coop

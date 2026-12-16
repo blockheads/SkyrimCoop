@@ -11,7 +11,7 @@ void Quests::Submit(ActorLife aLocal)
 {
     for (const auto& [player, event] : m_input->deeds.Drain())
     {
-        if (player != aLocal || event.schema.fields.size() > event.values.size())
+        if (!SubmitDeed(aLocal, player, event))
             continue;
         std::array<StoryReference, 6> refs{};
         for (size_t i = 0; i < event.schema.fields.size(); ++i)
@@ -24,67 +24,55 @@ void Quests::Submit(ActorLife aLocal)
 
 void Quests::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    if (!m_port || m_input->host)
+    if (!m_port)
         return;
-    if (const auto* page = MessageAs<NotifyQuests>(aNotice); page && (m_installed || page->snapshot) && ValidJournal(*page))
+    if (const auto* page = MessageAs<NotifyQuests>(aNotice); page && AcceptJournal(m_input->host, m_installed, *page))
     {
         m_installed = true;
         m_pages.push_back(*page);
     }
 }
 
-std::optional<LocatedRole> Quests::Locate(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView,
-                                           const QuestObjectHere& aObjects)
+std::optional<LocatedRole> Quests::Locate(uint32_t aQuest, AliasPlan aPlan, const QuestObjectHere& aObjects)
 {
-    RoleTarget local{aRole};
-    if (aRole.kind == RoleKind::Actor)
+    if (aPlan.step == AliasLookup::Missing)
+        return {};
+    if (aPlan.step == AliasLookup::Object)
     {
-        if (aRole.actor == aView.local)
-            local.form = 0x14;
-        else
-        {
-            const auto* actor = Find(aView.actors, aRole.actor.actor);
-            if (!actor || !actor->ready || !actor->binding || actor->binding->body != aRole.actor ||
-                actor->record.actor.body != aRole.actor)
-                return {};
-            local.copy = actor->binding;
-        }
-    }
-    else if (aRole.target.birth != ActionId{})
-    {
-        const auto address = aObjects(aRole.target);
+        const auto address = aObjects(aPlan.target.role.target);
         if (!address)
             return {};
-        local.form = address->form;
-        local.handle = address->handle;
+        aPlan.target.form = address->form;
+        aPlan.target.handle = address->handle;
     }
-    else
-        local.form = aRole.target.form;
-    return m_port->Locate(aQuest, local);
+    return m_port->Locate(aQuest, aPlan.target);
 }
 
-void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const CopyView& aView,
+void Quests::Show(uint32_t aQuest, std::span<const QuestRole> aRoles, const CopyView& aView,
                   const QuestObjectHere& aObjects, bool aRetry, bool aStopped)
 {
     const auto previous = m_input->Roles(aQuest);
-    auto shown = aRetry && !aRoles.empty() ? previous : ShownRoles{};
+    auto shown = RetryAliases(aRetry, aRoles) ? previous : ShownRoles{};
     std::vector<QuestRole> waiting;
     for (const auto& role : aRoles)
     {
-        if (role.kind == RoleKind::Unshared)
+        const auto plan = LookupRole(role, aView.local, Find(aView.actors, role.actor.actor));
+        if (plan.step == AliasLookup::Skip)
             continue;
-        const auto target = Locate(aQuest, role, aView, aObjects);
-        // Hide the previous life even while its replacement is missing.
-        shown[role.slot] = target ? target->address : RoleAddress{};
-        if (target && target->promoted)
-            m_promoted.try_emplace(target->address.handle, Promotion{aQuest});
-        if (!target || role.kind == RoleKind::Actor || role.target.birth != ActionId{})
+        const auto change = ShowRole(role, Locate(aQuest, plan, aObjects));
+        shown[role.slot] = change.address;
+        if (change.promote)
+        {
+            const auto handle = change.address.handle;
+            m_promoted[handle] = HoldAlias(Find(m_promoted, handle), aQuest);
+        }
+        if (change.retry)
             waiting.push_back(role);
     }
     if (aRetry || !waiting.empty())
         m_waiting[aQuest] = std::move(waiting);
     // HUDMenu's normal target refresh reads the new slots, even for an already listed objective.
-    if (aRetry && shown == previous)
+    if (!UpdateAliases(aRetry, shown, previous))
         return;
     m_input->Show(aQuest, shown, aStopped);
 
@@ -99,7 +87,7 @@ void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const C
         if (auto* held = Find(m_promoted, role.handle))
             held->quests.insert(aQuest);
     std::erase_if(m_promoted, [&](const auto& entry) {
-        if (!entry.second.quests.empty())
+        if (!ReleaseAlias(entry.second))
             return false;
         m_port->Release(entry.second.owner, entry.first);
         return true;
@@ -115,30 +103,28 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestO
     {
         const auto quest = record.form;
         m_waiting.erase(quest);
-        if (!m_input->Shared(quest))
-            continue;
-        const auto before = m_port->Flags(quest);
-        if (!before)
-            continue;
-        opened.insert(quest);
-        m_port->Open(quest, BeginJournal(*before, record.flags, live.contains(quest)));
-        Show(quest, record.roles, aView, aObjects, false, !(record.flags & kQuestStarted));
+        const bool shared = m_input->Shared(quest);
+        const auto before = shared ? m_port->Flags(quest) : std::nullopt;
+        if (const auto plan = OpenJournal(shared, before, record.flags, live.contains(quest)))
+        {
+            opened.insert(quest);
+            m_port->Open(quest, plan->start);
+            Show(quest, record.roles, aView, aObjects, false, plan->stopped);
+        }
     }
     if (!aPage.history.empty())
         for (const auto& entry : MissingEntries(m_port->History(), aPage.history))
             if (m_input->Shared(entry.quest))
                 m_port->Append(entry);
     for (const auto& notice : aPage.notices)
-        if (opened.contains(notice.quest))
+        if (JournalOpened(opened, notice.quest))
             m_port->Notice(notice);
     for (const auto& record : aPage.records)
     {
-        if (!opened.contains(record.form))
+        if (!JournalOpened(opened, record.form))
             continue;
-        const auto flags = m_port->Flags(record.form);
-        if (!flags)
-            continue;
-        m_port->Restore(record, FinishJournal(*flags, record.flags, aPage.snapshot), aPage.snapshot);
+        if (const auto notice = RestoreJournal(m_port->Flags(record.form), record.flags, aPage.snapshot))
+            m_port->Restore(record, *notice, aPage.snapshot);
     }
 }
 
@@ -148,19 +134,14 @@ void Quests::BetweenFrames(GameLoop, const CopyView& aView, const QuestObjectHer
         return;
     Submit(aView.local);
     // A newly cleared role supersedes even a retry already due in this frame.
-    for (const auto& page : m_pages)
-        for (const auto& record : page.records)
-            m_waiting.erase(record.form);
-    if (!m_waiting.empty() && aNow >= m_nextRetry)
+    const auto plan = CheckAliases(m_waiting, m_pages, aNow, m_nextRetry);
+    for (const auto form : plan.superseded)
+        m_waiting.erase(form);
+    if (plan.next)
     {
-        m_nextRetry = aNow + 250;
+        m_nextRetry = *plan.next;
         for (auto& [quest, roles] : m_waiting)
-        {
-            if (m_input->Shared(quest))
-                Show(quest, roles, aView, aObjects, true);
-            else
-                Show(quest, {}, aView, aObjects, true);
-        }
+            Show(quest, RetryRoles(m_input->Shared(quest), roles), aView, aObjects, true);
         std::erase_if(m_waiting, [](const auto& entry) { return entry.second.empty(); });
     }
     for (const auto& page : m_pages)

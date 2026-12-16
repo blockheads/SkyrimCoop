@@ -197,7 +197,7 @@ bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::a
         return false;
 
     // A late join loaded the host's learned words from the ESS. Do not show an old wall again.
-    if (aQuiet && aReward.kind == Award::TeachWord && form && (form->formFlags & kPlayerKnows))
+    if (ScriptReplay::KnownReward(aReward.kind, aQuiet, form && (form->formFlags & kPlayerKnows)))
     {
         aDone->store(true);
         return true;

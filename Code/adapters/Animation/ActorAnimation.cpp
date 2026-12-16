@@ -76,7 +76,10 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
         return {};
     const Reference ref(aSource);
     auto* actor = ref.Get();
-    if (!actor || (aSource.handle && (!actor->currentProcess || actor->currentProcess->processLevel != 0)))
+    if (!actor)
+        return {};
+    const auto* process = aSource.handle ? actor->currentProcess : nullptr;
+    if (!CanRegisterGraph(aSource.handle, process ? std::optional{process->processLevel} : std::nullopt))
         return {};
     const auto* model = Engine::GraphModel(*actor);
     const void* manager{};
@@ -192,8 +195,7 @@ void ActorAnimation::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEv
     const auto ref = m_copies.Resolve(key);
     auto* actor = ref.Get();
     if (!actor || !graph || graph->key != key || !graph->Matches(actor) || !actor->currentProcess ||
-        actor->IsDead() || actor->IsInKillMove() ||
-        !NeedsBodyChange(aEvent, actor->actorState.GetKnockState()))
+        !FollowsBodyEvent(aEvent, actor->actorState.GetKnockState(), actor->IsDead(), actor->IsInKillMove()))
         return;
     if (aEvent == GraphEvent::Ragdoll)
         actor->currentProcess->KnockExplosion(actor, &actor->position, 0.f);
@@ -223,14 +225,11 @@ void ActorAnimation::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob>
 
 void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot, const BSFixedString* apEvent)
 {
-    if (!apEvent || !apEvent->data || !*apEvent->data || (aSlot != 3 && aSlot != 4 && aSlot != 47))
+    if (!apEvent || !apEvent->data || !*apEvent->data ||
+        !HoldsClips(aSlot, !apActor || m_copies.Mode(apActor) == ActorMode::Local))
         return;
     if (apActor)
-    {
-        if (m_copies.Mode(apActor) != ActorMode::Local)
-            return;
         apManager = apActor->GraphManagerKey();
-    }
     if (!apManager)
         return;
     const ClipSet clip{static_cast<uint8_t>(aSlot), apEvent->data};
@@ -238,7 +237,7 @@ void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot,
     if (const auto view = m_channels.Read())
         for (const auto& channel : view->byGraph)
             if (channel->recorder && channel->binding.graph->manager == apManager &&
-                !channel->binding.graph->retired.load() && !m_engine.paired(channel->binding.key))
+                !channel->binding.graph->retired.load() && RecordsInput(See(*channel)))
                 channel->recorder->Load(clip);
 }
 

@@ -92,8 +92,7 @@ void ActorCopies::Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, 
 {
     const bool dead = apActor && apActor->IsDead();
     apReal(apActor, aReset);
-    if (dead)
-        RecordRevival(apActor);
+    RecordRevival(apActor, dead);
 }
 
 void ActorCopies::FinishReanimate(Actor* apActor, void (*apReal)(Actor*))
@@ -101,13 +100,17 @@ void ActorCopies::FinishReanimate(Actor* apActor, void (*apReal)(Actor*))
     // 38820 can also be called without a reanimator. Only the actual transition starts a life.
     const bool dead = apActor && apActor->IsDead();
     apReal(apActor);
-    if (dead)
-        RecordRevival(apActor);
+    RecordRevival(apActor, dead);
 }
 
-void ActorCopies::RecordRevival(Actor* apActor)
+void ActorCopies::RecordRevival(Actor* apActor, bool aWasDead)
 {
-    if (apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local && !apActor->IsDead())
+    if (!apActor)
+        return;
+    if (StartsNewLife({.player = apActor->formID == 0x14,
+                       .wasDead = aWasDead,
+                       .dead = apActor->IsDead(),
+                       .mode = Mode(apActor)}))
     {
         const std::lock_guard guard(m_modelLock);
         m_revived[apActor->formID] = apActor;
@@ -135,9 +138,13 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
     {
         const Reference ref(handle);
         auto* actor = ref.Get();
-        if (!actor || actor->formID == 0x14 || actor->IsDisabled() || Owns(actor))
+        if (!actor || actor->formID == 0x14)
             continue;
         auto& row = result.emplace_back(NpcObservation{actor->formID, handle});
+        row.disabled = actor->IsDisabled();
+        row.copy = Owns(actor);
+        if (row.disabled || row.copy)
+            continue; // Its looks and state are not read.
         const auto previous = revived.find(row.form);
         row.revived = previous != revived.end() && previous->second == actor;
         row.teammate = (actor->flags1 & Actor::kPlayerTeammate) != 0;
@@ -157,7 +164,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
             const Profile::ActorCalls::Measure timer(Profile::ActorCalls::npcAppearance);
             face = {npc, model, NpcLooks(*npc)};
         }
-        if (!face.looks.base || face.looks.base >= 0xff000000 || !face.looks.race)
+        if (!CanReportLooks(face.looks))
         {
             faces.erase(handle);
             continue;

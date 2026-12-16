@@ -1,6 +1,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <core/Lookup.h>
 #include <movement/HostMotion.h>
+#include <movement/rules/HostTrack.h>
 #include <movement/rules/Motion.h>
 
 namespace Coop
@@ -15,22 +16,15 @@ void HostMotion::Install(MotionState aState)
 
 void HostMotion::OnEdit(PlayerId aSender, const ActorRole* apActor, const MotionEdit& aEdit)
 {
-    if (m_bodies.contains(aEdit.sample.body.actor))
-    {
-        if (auto state = RestBody(Find(m_tracks, aEdit.sample.body.actor), aSender, m_host, aEdit))
-            Install(*state);
-        return;
-    }
-    if (auto change = DecideMotion(apActor, Find(m_tracks, aEdit.sample.body.actor), aSender, aEdit))
+    const auto id = aEdit.sample.body.actor;
+    if (auto change = DecideEdit(Find(m_bodies, id), apActor, Find(m_tracks, id), aSender, m_host, aEdit))
         Install(*change);
 }
 
 bool HostMotion::OnSample(PlayerId aSender, const ActorRole* apActor, const ActorSample& aSample)
 {
     auto* track = Find(m_tracks, aSample.body.actor);
-    const auto* fallen = Find(m_bodies, aSample.body.actor);
-    if ((!CanMove(apActor, aSample.body) && (!fallen || *fallen != aSample.body)) ||
-        !AcceptSample(track, aSender, aSample))
+    if (!TakesSample(Find(m_bodies, aSample.body.actor), apActor, track, aSender, aSample))
         return false;
     track->latest = aSample;
     m_out.RelayPose(MessageFrom<NotifyActorSample>(aSample));
@@ -49,8 +43,7 @@ void HostMotion::StartDriving(const ActorRole* apHorse, const ActorRole* apDrive
 void HostMotion::StopDriving(ActorLife aDriver, const std::optional<ActorSample>& aLast)
 {
     if (aLast)
-        if (auto* track = Find(m_tracks, aLast->body.actor);
-            track && track->driver == aDriver && AcceptSample(track, track->writer, *aLast))
+        if (auto* track = Find(m_tracks, aLast->body.actor); KeepsLastDrive(track, aDriver, *aLast))
             track->latest = *aLast;
     DriverGone(aDriver);
 }
@@ -70,39 +63,35 @@ void HostMotion::Fall(const Fatality& aDeath)
 
 void HostMotion::Fall(ActorLife aBody, PlayerId aOwner)
 {
-    // Outside a pair the dying player observes the fall. End the living actor's sample stream.
-    if (const auto place = Position(aBody))
+    if (const auto fall = OpenFall(Find(m_tracks, aBody.actor), aBody, aOwner))
     {
         m_bodies[aBody.actor] = aBody;
-        Install({ActorSample{aBody, {}, 0, *place}, aOwner});
+        Install(*fall);
     }
 }
 
 PlayerId HostMotion::FallWriter(ActorLife aBody, PlayerId aOwner) const
 {
-    const auto* fallen = Find(m_bodies, aBody.actor);
-    const auto* track = Find(m_tracks, aBody.actor);
-    return fallen && *fallen == aBody && track ? track->writer : aOwner;
+    return WriterOfFall(Find(m_bodies, aBody.actor), Find(m_tracks, aBody.actor), aBody, aOwner);
 }
 
 void HostMotion::FollowBody(const BodyTrack& aTrack, bool aChange)
 {
-    const auto& sample = aTrack.latest;
-    if (sample.phase != BodyPhase::Dead)
+    const auto state = FollowCorpse(aTrack);
+    if (!state)
         return;
-    const ActorLife body{sample.id.subject, sample.id.life};
+    const auto body = state->latest.body;
     m_bodies[body.actor] = body;
-    auto& track = m_tracks[body.actor];
-    track = {{body, sample.action, sample.tick, sample.root}, aTrack.writer, aTrack.resting, aTrack.dragger};
+    m_tracks[body.actor] = *state;
     if (aChange)
-        m_out.Broadcast(MessageFrom<NotifyMotionState>(track));
+        m_out.Broadcast(MessageFrom<NotifyMotionState>(*state));
 }
 
 void HostMotion::WriterLeft(PlayerId aPlayer)
 {
     for (const auto& [id, body] : m_bodies)
-        if (const auto* track = Find(m_tracks, id); track && track->writer == aPlayer && !track->resting)
-            Install({ActorSample{body, {}, 0, track->latest.place}, m_host, true});
+        if (const auto rest = SettleFall(body, Find(m_tracks, id), aPlayer, m_host))
+            Install(*rest);
 }
 
 void HostMotion::Retire(ActorLife aBody)
@@ -142,11 +131,6 @@ std::vector<MotionState> HostMotion::Snapshot() const
 void HostMotion::WriteSnapshot(PlayerId aPlayer)
 {
     for (const auto& [id, track] : m_tracks)
-    {
-        auto snapshot = track;
-        if (snapshot.resting)
-            snapshot.latest.tick = 0;
-        m_out.SendTo(aPlayer, MessageFrom<NotifyMotionState>(snapshot));
-    }
+        m_out.SendTo(aPlayer, MessageFrom<NotifyMotionState>(SnapshotMotion(track)));
 }
 } // namespace Coop

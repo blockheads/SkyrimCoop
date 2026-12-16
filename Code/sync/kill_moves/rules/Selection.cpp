@@ -10,8 +10,9 @@ namespace
 bool Ready(WorldId aWorld, const PairActor& aActor, ActorLife aBody)
 {
     const auto& key = aActor.key;
-    return key.world == aWorld && key.body == aBody && key.registration && key.model && key.graph && !aActor.dead &&
-           !aActor.ragdoll && !aActor.knockedDown && aActor.hasClip && !aActor.instance && !aActor.killFlag;
+    return key.world == aWorld && key.body == aBody && key.registration && key.model && key.graph && aActor.hasClip &&
+           CanEnterPair({aActor.dead, aActor.knockedDown, aActor.ragdoll, aActor.instance.has_value(),
+                         aActor.killFlag});
 }
 } // namespace
 
@@ -20,6 +21,24 @@ bool DeferPair(const Attack& aAttack, PairSource aSource)
     const auto& pick = aAttack.selection;
     return aSource == PairSource::Selection && aAttack.swing && pick.action && pick.idle &&
            pick.lead.starts_with("pa_Kill") && !pick.partner.empty();
+}
+
+PairPickStep JudgePick(const PairView* apView, const SelectedSwing& aPick, PairSource aSource, bool aCanAct)
+{
+    if (!apView || !DeferPair(aPick.attack, aSource))
+        return PairPickStep::Native;
+    // During travel or exit refuse the paired action even before the input closes.
+    if (!aCanAct)
+        return PairPickStep::Refuse;
+    if (!apView->accepting)
+        return PairPickStep::Native;
+    // Refusing 32803 lets player controls start the ordinary swing immediately.
+    return CanRequest(*apView, aPick) ? PairPickStep::Request : PairPickStep::Refuse;
+}
+
+bool CanEnterPair(const PairBody& aBody)
+{
+    return !aBody.dead && !aBody.knockedDown && !aBody.ragdoll && !aBody.paired && !aBody.killMove;
 }
 
 bool CanPair(const PairEligibility& aActor)
@@ -31,6 +50,14 @@ bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligib
 {
     return aActor && !aActor->copy && !aActor->player && aActor->key.world == aWorld && aActor->key.body == aBody &&
            aActor->key.registration && aActor->key.model && aActor->key.graph && CanPair(*aActor);
+}
+
+bool MayTakeRole(bool aNative, bool aAccepting, WorldId aWorld, const ActorFacts& aActor,
+                 const std::optional<PairEligibility>& aSeen)
+{
+    if (!aNative)
+        return true;
+    return aAccepting && (aActor.player || EligibleNpc(aWorld, aActor.body, aSeen));
 }
 
 bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
@@ -61,6 +88,46 @@ bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aStat
     const auto phase = aState->phase;
     return phase == 1 || phase == 2 || phase == 6 || phase == 8 ||
            (phase == 0 && !aState->player && !aSwing.started);
+}
+
+bool ReplacesSwing(const SwingWindow* apCurrent, const Attack& aAttack)
+{
+    return !apCurrent || apCurrent->attack.attacker != aAttack.attacker || apCurrent->attack.swing < aAttack.swing;
+}
+
+SwingWindow OpenSwing(const Attack& aAttack, bool aWoundUp, uint64_t aNow)
+{
+    return {aAttack, !aWoundUp, aNow};
+}
+
+SwingWindow FollowSwing(SwingWindow aSwing, const std::optional<SwingState>& aState, uint64_t aNow)
+{
+    if (aSwing.closed)
+        return aSwing;
+    aSwing.closed = !KeepSwing(aSwing, aState, aNow);
+    aSwing.started |= aState && aState->phase;
+    return aSwing;
+}
+
+bool ClosesSwing(const SwingWindow& aSwing, const OrdinaryHit& aHit)
+{
+    return aSwing.attack.attacker == aHit.attacker && aSwing.attack.swing == aHit.swing;
+}
+
+bool AdmitsSwing(const SwingMark& aMark, const Attack& aAttack, bool aTargetPresent)
+{
+    return aMark.id == aAttack.swing && !aMark.hit && !aMark.admitted && aMark.target.body == aAttack.victim &&
+           aTargetPresent;
+}
+
+bool SwingStillOpen(const SwingMark& aMark, uint64_t aSwing)
+{
+    return aMark.id == aSwing && aMark.admitted && !aMark.hit;
+}
+
+bool CountsSwing(PlayerId aSender, const Attack& aAttack, const ActorFacts& aAttacker, uint64_t aLast)
+{
+    return aSender == aAttacker.owner && aAttack.attacker == aAttacker.body && aAttack.swing > aLast;
 }
 
 bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
@@ -99,6 +166,107 @@ PairPlayback FollowPair(PairPlayback aLocal, PairPhase aHost)
     if (aLocal == PairPlayback::Waiting)
         return PairPlayback::Skipped;
     return aLocal == PairPlayback::Playing ? PairPlayback::Finishing : aLocal;
+}
+
+namespace
+{
+bool OwnsGraphs(const PairRun& aRun)
+{
+    return aRun.playback == PairPlayback::Playing || aRun.playback == PairPlayback::Finishing;
+}
+} // namespace
+
+bool PublishesClaim(const PairRun& aRun)
+{
+    return aRun.pair.phase != PairPhase::Retired || OwnsGraphs(aRun);
+}
+
+PairClaim ClaimPair(const PairRun& aRun, PlayerId aLocal, const PairAction* apStarting)
+{
+    const auto& pair = aRun.pair;
+    const bool mayKill = pair.phase != PairPhase::Retired && !aRun.releasing && pair.starter == aLocal;
+    PairClaim claim{pair.id, pair.attack.attacker, pair.attack.victim, mayKill, aRun.instance, OwnsGraphs(aRun)};
+    // Only the matching native registrations can present this token during the call.
+    if (apStarting && apStarting->pair == pair.id)
+    {
+        claim.instance = NativeInstance{apStarting->instance, apStarting->actors, apStarting->action, apStarting->idle};
+        claim.ownsGraphs = true;
+    }
+    return claim;
+}
+
+FinishStep DecideFinish(const PairRun& aRun, PlayerId aLocal)
+{
+    if (aRun.playback != PairPlayback::Playing)
+        return FinishStep::Ignore;
+    return aRun.pair.starter == aLocal && aRun.pair.phase != PairPhase::Retired ? FinishStep::Report
+                                                                                 : FinishStep::Finish;
+}
+
+bool CanRelease(const PairRun& aRun, PlayerId aLocal, bool aPendingKill)
+{
+    return aRun.playback == PairPlayback::Restored && aRun.pair.starter == aLocal && !aRun.releasing &&
+           aRun.pair.phase != PairPhase::Retired && !aPendingKill;
+}
+
+bool TriesStart(const PairRun& aRun, PlayerId aLocal, bool aAccepting)
+{
+    // The starter plays the host's grant. Everyone else waits for the layout it played.
+    const auto due = aRun.pair.starter == aLocal ? PairPhase::Starting : PairPhase::Playing;
+    return aAccepting && aRun.playback == PairPlayback::Waiting && !aRun.awaitingNotice && !aRun.releasing &&
+           aRun.pair.phase == due;
+}
+
+bool RestrictsLocal(const Attack& aAttack, ActorLife aLocal)
+{
+    return aAttack.victim == aLocal;
+}
+
+bool LeavesFirstPerson(const PairCamera& aCamera)
+{
+    return aCamera.sameTarget && aCamera.firstPerson;
+}
+
+bool RestoreFacts::Inspect(RestoreStep aStep) const
+{
+    switch (aStep)
+    {
+    case RestoreStep::Clip:
+        return prepared && scene;
+    case RestoreStep::Random:
+        return seeded;
+    case RestoreStep::KillMove:
+        return prepared && !killedBefore;
+    case RestoreStep::Killer:
+        return prepared;
+    case RestoreStep::Camera:
+        return prepared && firstPersonBefore && scene;
+    case RestoreStep::Position:
+        return prepared && failed;
+    }
+    return false;
+}
+
+bool Undoes(RestoreStep aStep, const RestoreFacts& aFacts)
+{
+    if (!aFacts.Inspect(aStep))
+        return false;
+    switch (aStep)
+    {
+    case RestoreStep::Clip:
+        return aFacts.inClip;
+    case RestoreStep::Random:
+        return true;
+    case RestoreStep::KillMove:
+        return aFacts.killMove;
+    case RestoreStep::Killer:
+        return aFacts.killerAssigned && !aFacts.dead;
+    case RestoreStep::Camera:
+        return aFacts.player && !aFacts.dead && aFacts.camera.sameTarget && aFacts.camera.thirdPerson;
+    case RestoreStep::Position:
+        return !aFacts.dead && aFacts.sameCell;
+    }
+    return false;
 }
 
 StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay, PlaybackFrame aFrame,

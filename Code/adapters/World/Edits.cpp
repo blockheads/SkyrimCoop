@@ -79,7 +79,7 @@ void Move(TESObjectREFR& aRef, const ObjectPose& aPose)
     // MoveTo disables and re-enables the object. In particular, that breaks placeable water.
     if (cell != aRef.GetParentCellEx())
     {
-        if (!cell->IsFullyLoaded() || aRef.baseForm->formType == FormType::Activator)
+        if (!Queries().crossCell(cell->IsFullyLoaded(), aRef.baseForm->formType == FormType::Activator))
             return;
         aRef.MoveTo(cell, Point(aPose.position));
     }
@@ -127,7 +127,7 @@ void WorldRefs::Damage(TESObjectREFR& aRef, float aTarget) const
     auto before = Health(aRef);
     if (before < 0.f || !aRef.GetNiNode())
         return;
-    if (before < aTarget)
+    if (Queries().repair(before, aTarget))
     {
         repair(&aRef);
         before = Health(aRef);

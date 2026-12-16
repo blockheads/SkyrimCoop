@@ -1,6 +1,7 @@
 #include <copy/rules/Population.h>
 #include <game/Connections.h>
 #include <join/SteamRoom.h>
+#include <join/rules/Connections.h>
 #include <limits>
 #include <utility>
 
@@ -110,12 +111,10 @@ void NetworkGame::RenewInput()
 
 bool NetworkGame::Replacing()
 {
-    if (!m_input || !m_input->replaced)
-        return false;
-    if (m_game && (m_game->Loading() == LoadResult::Pending || m_game->Loading() == LoadResult::Reverting))
-        return true;
-    Close();
-    return true;
+    const auto step = ReplacingWorld(m_input && m_input->replaced, m_game ? m_game->Loading() : LoadResult::Playing);
+    if (step == Replacement::Close)
+        Close();
+    return step != Replacement::None;
 }
 
 void NetworkGame::Deliver(Peer aPeer, uint64_t aNow, const Connection& aInbox, std::span<const uint8_t> aBytes)
@@ -156,14 +155,16 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
     if (m_game)
     {
         const auto world = m_game->World();
-        if (aReplacing || !InParty() || m_resumeBag || !m_game->AcceptingInput())
+        const auto before = BeforeUpdate(aReplacing, InParty(), m_resumeBag.has_value(), m_game->AcceptingInput());
+        if (before.disable)
             m_input->playing = false;
-        if (!aReplacing && InParty())
-            m_input->Deliver(*m_game, !m_resumeBag);
+        if (before.deliver)
+            m_input->Deliver(*m_game, before.ready);
         m_game->UpdateAt(aNow);
-        if (!m_game->AcceptingInput())
+        const auto after = AfterUpdate(m_game->AcceptingInput(), world, m_game->World(), aReplacing, m_game->Loading());
+        if (after.disable)
             m_input->playing = false;
-        if (m_game->World() != world || (aReplacing && m_game->Loading() == LoadResult::Loaded))
+        if (after.renew)
             RenewInput();
     }
 
@@ -234,7 +235,7 @@ void NetworkGame::BetweenFrames()
         if (!m_game->ReleaseWorld())
             return;
         // A refused guest load closes the link before the next frame can clear the fade.
-        if (m_ports.saves && m_game->Loading() == LoadResult::Refused && m_game->Entry().phase == EntryPhase::Refused)
+        if (m_ports.saves && ClearEntryFade(m_game->Entry().phase, m_game->Loading()))
             m_ports.saves->ClearFade();
         m_game.reset();
         return;
@@ -248,7 +249,7 @@ void NetworkGame::BetweenFrames()
         m_resumeBag.reset();
     }
     // Only an incoming party image arms the change. A regular solo load during choice is unrelated.
-    if (m_input && !Hosting() && m_game->Loading() == LoadResult::Requested && m_input->loot == LootWorld::Home)
+    if (m_input && ArmGuestLoot(Hosting(), m_game->Loading(), m_input->loot))
         m_input->loot = LootWorld::Joining;
     m_game->BetweenFrames();
     if (m_input)
@@ -289,7 +290,7 @@ void NetworkGame::Close(JoinFailure aFailure)
         return;
     Fail(std::move(aFailure));
     const bool replaced = m_input->replaced.exchange(true);
-    if (m_game && (replaced || m_game->Loading() == LoadResult::Reverting))
+    if (m_game && AbandonOnClose(replaced, m_game->Loading()))
         m_game->AbandonWorld();
     std::visit([](auto& aSide) { aSide.Close(); }, m_line->side);
     m_line->link->Flush();
