@@ -104,8 +104,10 @@ def watch_guest(ctx, guest, ref, description):
 
 def steal_until_arrest(ctx, folder, guest):
     for ref, item in THEFTS:
-        with setup("checking for an arrest before the next theft"):
-            if not talk.talking(ctx.dialogue(""), GUARD):
+        # A bounty starts his arrest greeting. Moving him for another theft would cut it short, which is resisting
+        # arrest (crime.md), and he fights.
+        with setup("checking for a bounty before the next theft"):
+            if not rules.charged(ctx.crime_command("", "read"), RIFT):
                 break
         place_before(ctx, "client", ref, 90)
         watch_guest(ctx, guest, ref, f"the guard sees the guest at {ref:X}")

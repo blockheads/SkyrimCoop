@@ -115,9 +115,6 @@ class WatchedChest(PartyCrime):
         state = self.ctx.menu_var("client", CONTAINER_MENU, ITEM_LISTS + ".currentState")
         return dict(state=state, menus=open_menus(self.ctx, "client"))
 
-    def guest_steals_gold(self):
-        steal_gold(self.ctx, "client")
-
     def expect_guest_rolls(self, *, stolen, setup=False):
         """Its own rolls have no owner. Each stolen one still names the owner of the chest."""
         def read():
@@ -171,6 +168,11 @@ class WatchedChest(PartyCrime):
                     ctx.tap_key("client", ESCAPE_KEY)
             with cleanup(ctx):
                 ctx.lock_on("", SMALL_CHEST, lock["locked"], lock["lock_level"])
+
+    def expect_unlocked_for_guest(self):
+        until(self.ctx, "the guest's chest is unlocked again",
+              lambda: {"guest": self.ctx.cell_objects("client").get(SMALL_CHEST)},
+              lambda row: menus.locks(row, False), 10, setup=True)
 
     def _lock_menu(self, opened):
         wait_menu(self.ctx, "client", LOCK_MENU, opened, 5,

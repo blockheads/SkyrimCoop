@@ -7,6 +7,7 @@ from unittest.mock import Mock, call, patch
 from .checks import Missing, arrest, crime
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import arrest_repro as inn, assault, inn_theft, pickpocket, theft as story
+from .scenarios.items import guest_lockpick_party_alarm as lockpick
 from .session import Session
 
 GUEST, NPC = 42, 99
@@ -133,6 +134,19 @@ class CrimeEvidence(unittest.TestCase):
         saved = json.loads(json.dumps(ctx.observe.call_args.kwargs))
         self.assertEqual(arrest.highlight(saved["row"]), saved["differences"])
 
+    def test_ivarstead_thefts_stop_at_the_first_bounty(self):
+        """Moving the guard once he comes to arrest ends his greeting, and he fights instead."""
+        ctx = Mock()
+        ctx.dialogue = Mock(return_value=dict(speaker=0, menu=False))  # his menu is not open yet
+        bounty = dict(bounty=[dict(faction=inn.RIFT, violent=0, nonviolent=25)])
+        ctx.crime_command = Mock(side_effect=lambda game, action, **_: (
+            bounty if ctx.activate_on.call_count else dict(bounty=[])) if action == "read" else {})
+        with patch.object(inn, "place_before"), patch.object(inn, "watch_guest") as watched, \
+                patch.object(inn, "count_now", return_value=0), patch.object(inn, "until"), patch.object(inn, "capture"):
+            inn.steal_until_arrest(ctx, None, 1)
+        self.assertEqual(ctx.activate_on.call_count, 1)
+        self.assertEqual(watched.call_count, 1)
+
     def test_native_jail_fine_and_resistance_remain_distinct(self):
         row = dict(destination=0x4A376, state=dict(faction=story.WHITERUN, sentence=1))
         self.assertEqual(arrest.route(row, "jail", story.WHITERUN, cell=0x4A376), [])
@@ -201,6 +215,12 @@ class Story(unittest.TestCase):
 
     def use_status(self, *worlds):
         self.ctx.game.return_value.read_status.side_effect = [dict(world=world) for world in worlds]
+
+    def take_all_menus(self):
+        self.ctx.menu_var.return_value = 2
+        self.ctx.game.return_value.read_status.side_effect = [
+            dict(menus=["ContainerMenu"]), dict(menus=["HUD Menu"]),
+            dict(session=dict(world_ready=True), player=dict(has_3d=True), player_id=1, menus=[], kill_camera=False)]
 
     def chest(self, rolls=0):
         return story.WatchedChest(self.ctx, NPC, GUEST, story.ORGNAR, rolls)
@@ -282,10 +302,7 @@ class Chest(Story):
         ctx = self.ctx
         plain = dict(item=story.SWEETROLL, count=1, owner=0)
         stolen = dict(plain, owner=story.ORGNAR)
-        ctx.menu_var.return_value = 2
-        ctx.game.return_value.read_status.side_effect = [
-            dict(menus=["ContainerMenu"]), dict(menus=["HUD Menu"]),
-            dict(session=dict(world_ready=True), player=dict(has_3d=True), player_id=1, menus=[], kill_camera=False)]
+        self.take_all_menus()
         ctx.item_count.return_value = 4
         ctx.player_command.return_value = dict(count=4)
         ctx.item_stacks.side_effect = [[plain], [plain, stolen, dict(stolen, count=2), dict(plain, item=1)]]
@@ -368,6 +385,26 @@ class Lock(Story):
         self.assertEqual(self.ctx.crime_command.call_args_list, [call("client", "lock_check")] * 3)
         self.ctx.tap_key.assert_called_once_with("client", story.ESCAPE_KEY)
         self.assertEqual(self.ctx.lock_on.call_args, call("", story.SMALL_CHEST, False, 0))
+
+    def test_the_guest_waits_for_its_own_chest_to_unlock(self):
+        lock = self.locked[story.SMALL_CHEST]
+        with self.assertRaises(Inconclusive):
+            self.chest().expect_unlocked_for_guest()
+        lock.update(locked=False)
+        self.chest().expect_unlocked_for_guest()
+
+    def test_the_unseen_theft_requires_the_guest_to_receive_the_stolen_rolls(self):
+        self.take_all_menus()
+        self.ctx.item_count.return_value = 0
+        self.ctx.player_command.return_value = dict(count=0)
+        self.ctx.item_stacks.return_value = []
+        with patch.object(lockpick, "orgnars_chest") as scene:
+            chest = scene.return_value.__enter__.return_value
+            chest.guest_takes_all.side_effect = self.chest().guest_takes_all
+            with self.assertRaisesRegex(TestFailure, "3 stolen ones"):
+                lockpick.run(self.ctx)
+            self.ctx.tap_key.assert_called_once_with("client", story.TAKE_ALL_KEY)
+            chest.expect_no_charge.assert_not_called()
 
     def test_a_second_charge_fails_even_when_it_is_gone_again(self):
         chest = self.chest()

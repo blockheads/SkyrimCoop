@@ -154,12 +154,12 @@ nlohmann::json BodyPose(Actor& aActor)
         if (!hit || !hit->Hit)
             return nullptr;
         const float floor = hit->Point[2];
-        if (hit->Layer != 12 && !Cast<Actor>(TESForm::GetById(hit->Reference)))
+        if (hit->Layer != 12 && !hit->Simulated && !Cast<Actor>(TESForm::GetById(hit->Reference)))
             return {{"floor_gap", p.z - floor}, {"root", root->world.translate.z - floor},
                     {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},
                     {"pelvis", pelvis->world.translate.z - floor}, {"head", head->world.translate.z - floor},
                     {"floor", hit->Reference}};
-        from[2] = floor - .5f; // Skip trigger volumes and actors.
+        from[2] = floor - .5f; // Skip trigger volumes, actors and loose items.
     }
     return nullptr;
 }

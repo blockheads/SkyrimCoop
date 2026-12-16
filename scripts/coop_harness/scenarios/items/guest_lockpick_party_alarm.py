@@ -22,6 +22,8 @@ def run(ctx):
             chest.guest_tries_lock()
             chest.expect_no_second_charge()
 
+        chest.expect_unlocked_for_guest()
         with chest.nobody_detecting():
-            chest.guest_steals_gold()
+            chest.stock()
+            chest.guest_takes_all()
             chest.expect_no_charge()

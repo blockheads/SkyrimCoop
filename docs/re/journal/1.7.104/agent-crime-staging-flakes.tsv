@@ -1,0 +1,68 @@
+time	op	id	rva	item
+2026-12-06T19:26:08Z	read	26127	0x409fd0	{"name": "CrosshairPickData::Pick"}
+2026-12-06T19:26:39Z	read	40620	0x757700	{"name": "PlayerCharacter::PickCrosshairReference"}
+2026-12-06T19:33:41Z	comment		0x757736	{"addr": "0x140757736", "comment": "No pick while UI+0x160 or UI+0x170 (menu counters: a pausing or modal menu) is nonzero: the crosshair keeps its last target"}
+2026-12-06T19:33:41Z	comment		0x75775e	{"addr": "0x14075775e", "comment": "Camera not in a pickable state or player controls off: CrosshairPickData cleared (no target)"}
+2026-12-06T19:33:41Z	comment		0x7577a5	{"addr": "0x1407577a5", "comment": "Ray direction: the world root NiCamera's forward (first rotation column), from the first person node (or the camera's position when following the player in its own state)"}
+2026-12-06T19:33:41Z	comment		0x40a129	{"addr": "0x14040a129", "comment": "Cast length: mounted reach (dword_14209F5F0) when mounted, else max(player+0xAE4, fActivatePickLength)"}
+2026-12-06T19:33:45Z	local	26127	0x409fd0	{"func_addr": "0x140409fd0", "old": "v31", "new": "pickDistance"}
+2026-12-06T19:33:45Z	local	26127	0x409fd0	{"func_addr": "0x140409fd0", "old": "v47", "new": "picked"}
+2026-12-06T19:33:45Z	local	26127	0x409fd0	{"func_addr": "0x140409fd0", "old": "v10", "new": "castLength"}
+2026-12-06T19:34:43Z	read		0x94f975	{"name": "LockpickingMenu::sub_51975"}
+2026-12-06T19:34:56Z	name		0x94f975	{"addr": "0x14094f975", "name": "LockpickingMenu::DamagePick"}
+2026-12-06T19:34:58Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Pick health drains while forcing; at 0 the pick breaks: break sound, one lockpick removed, crime check 51981 again (each broken pick of one attempt checks once more; a guest's caught attempt is answered locally by HookLockCrime)"}
+2026-12-06T20:52:08Z	comment	51975	0x94f6d0	{"addr": "0x14094f6d0", "comment": "AddressLib ID 51975. Pick health drains while forcing; at 0 the pick breaks: break sound, one lockpick removed, crime check 51981 again (each broken pick of one attempt checks once more)"}
+2026-12-06T20:52:17Z	data			{"old": "LockpickingMenu::DamagePick", "new": ""}
+2026-12-06T20:52:21Z	name	51975	0x94f6d0	{"addr": "0x14094f6d0", "name": "LockpickingMenu::DamagePick"}
+2026-12-06T20:52:21Z	comment		0x94f975	{"addr": "0x14094f975", "comment": "Crime check 51981 after a broken pick"}
+2026-12-07T06:04:21Z	read	37534	0x68c170	{"name": "Actor__ShouldAttack"}
+2026-12-07T06:04:37Z	read	37429	0x684450	{"name": "Actor__CrimeFactionIsHostileNow"}
+2026-12-07T06:06:00Z	read	40076	0x72d690	{"name": "AIProcess__ConfrontAlarmTarget"}
+2026-12-07T06:21:53Z	read	24505	0x3b4b40	{"name": "TESFaction::SetPlayerEnemy"}
+2026-12-07T06:43:28Z	read	55055	0xa0ee30	{"name": "sub_140A0EE30"}
+2026-12-07T06:44:36Z	comment		0x6844c6	{"addr": "0x1406844c6", "comment": "Papyrus Actor.SetPlayerResistingArrest (the guard's DGCrimeResistArrest line, 2C169, e.g. after an arrest greeting that ended unanswered): the crime faction becomes a player enemy, so a guard's ShouldAttack (37534) attacks"}
+2026-12-07T06:44:36Z	comment		0x68c4d7	{"addr": "0x14068c4d7", "comment": "Player target, a guard (+0xE8 0x40000000): attacks when the player escapes jail (PlayerFlags +0xBE0 bit 0x40, +8 on 1.7) or its crime faction is a player enemy (37429)"}
+2026-12-07T07:17:03Z	read		0x1094390	{"name": "sub_141094350"}
+2026-12-07T07:17:50Z	read	79151	0x1098e90	{"name": "sub_141098E90"}
+2026-12-07T07:18:08Z	comment	79151	0x1098e90	{"addr": "0x141098e90", "comment": "bhkCharProxyController::CheckSupportImpl (vtable slot 0x14 here, CommonLib 0x0D): clears flag 0x400, asks the hkpCharacterProxy (+0x340) for its support into surfaceInfo (+0x1A0) under the world's read lock"}
+2026-12-07T07:18:08Z	comment	55055	0xa0ee30	{"addr": "0x140a0ee30", "comment": "Papyrus native thunk for an Actor method with no arguments (Actor.SetPlayerResistingArrest called through it): not read further"}
+2026-12-07T07:18:08Z	comment		0x1094390	{"addr": "0x141094390", "comment": "not on the path: read by mistake through a misnumbered vtable slot"}
+2026-12-07T07:27:14Z	read		0x90ae60	{"name": "sub_14090A930"}
+2026-12-07T07:27:18Z	read	442672	0x909f90	{"name": "coop_executeCommand"}
+2026-12-07T07:27:29Z	read		0x90a327	{"name": "Console::RunQueuedCommands"}
+2026-12-07T07:28:48Z	read	441580	0x342a40	{"name": "sub_140342A40"}
+2026-12-07T07:28:48Z	read	441581	0x342ac0	{"name": "sub_140342AC0"}
+2026-12-07T07:28:57Z	read	21883	0x3435e0	{"name": "Script::sub_21883"}
+2026-12-07T07:29:06Z	read		0x909988	{"name": "sub_1409092D0"}
+2026-12-07T07:29:26Z	name	441580	0x342a40	{"addr": "0x140342a40", "name": "Script::Script"}
+2026-12-07T07:29:26Z	name	21883	0x3435e0	{"addr": "0x1403435e0", "name": "Script::SetText"}
+2026-12-07T07:29:29Z	comment	441580	0x342a40	{"addr": "0x140342a40", "comment": "Script constructor in place (0x80 bytes, form type 19, no form id): the console's pending lines are Scripts in a plain array (442672)"}
+2026-12-07T07:29:29Z	comment	441581	0x342ac0	{"addr": "0x140342ac0", "comment": "Script destructor (non-deleting): frees its text (+0x38) and bytecode (+0x40) from the main heap"}
+2026-12-07T07:29:29Z	comment	21883	0x3435e0	{"addr": "0x1403435e0", "comment": "Script::SetText: copies the line into a main-heap buffer at +0x38 (CommonLib Script::SetCommand)"}
+2026-12-07T07:29:29Z	comment	442672	0x909f90	{"addr": "0x140909f90", "comment": "Console::ExecuteCommand: does not run the line; parses it into Scripts on the pending array (0x143256070, count +0x10) that Console::RunQueuedCommands (442673) compiles and runs at its next Main::Update"}
+2026-12-07T07:29:29Z	comment		0x90ae60	{"addr": "0x14090ae60", "comment": "not on the path: a mistyped address while looking for ExecuteCommand"}
+2026-12-07T07:29:33Z	name	441581	0x342ac0	{"addr": "0x140342ac0", "name": "Script__Destroy"}
+2026-12-07T15:42:38Z	read	37521	0x68b0e0	{"name": "Actor::PickUpObject"}
+2026-12-07T15:42:55Z	read	40533	0x74c560	{"name": "PlayerCharacter::PickUpObject"}
+2026-12-07T15:43:18Z	read		0x68b600	{"name": "Actor::PickUpObject"}
+2026-12-07T15:43:18Z	read		0x2b0c60	{"name": "TESObjectLAND::sub_18769"}
+2026-12-07T15:43:23Z	read	37522	0x68b620	{"name": "TESObjectREFR::sub_37522"}
+2026-12-07T15:43:24Z	read	19805	0x2f38a0	{"name": "TESObjectREFR::sub_19805"}
+2026-12-07T15:45:55Z	name	37522	0x68b620	{"addr": "0x14068b620", "name": "TESObjectREFR::RemovePickedUp"}
+2026-12-07T15:45:55Z	name	19805	0x2f38a0	{"addr": "0x1402f38a0", "name": "TESObjectREFR::RemoveFromWorld"}
+2026-12-07T15:45:57Z	comment	37522	0x68b620	{"addr": "0x14068b620", "comment": "The pickup's tail (both 37521 inline and 40533): fades the 3D; a created ref leaves its cell and is freed, a placed one goes through 19805. Never disables."}
+2026-12-07T15:45:57Z	comment	19805	0x2f38a0	{"addr": "0x1402f38a0", "comment": "A placed reference out of the world: its ExtraReferenceHandle link dropped, extra 0x90 removed, vfunc +0x118 (SetDelete true), +0x120, 3D cleared. Flags deleted, not disabled."}
+2026-12-07T15:45:57Z	comment		0x68b370	{"addr": "0x14068b370", "comment": "NPC pickup by a non-owner (not a teammate): owner = GetLeveledNPC(ref) or the REFERENCE's base (+0x40): an item names its own base. The player's pickup (40533) keeps the real owner."}
+2026-12-07T15:47:42Z	read		0x6bbc61	{"name": "RevertSelectedSpellFunctor::Func1_38187"}
+2026-12-07T16:06:26Z	read	68233	0xce3250	{"name": "BSReadWriteLock::LockForRead"}
+2026-12-07T16:06:26Z	read	68234	0xce32d0	{"name": "BSReadWriteLock::LockForWrite"}
+2026-12-07T16:19:11Z	read	17670	0x278e50	{"name": "TESBoundObject::Activate"}
+2026-12-07T16:19:19Z	read	20194	0x300440	{"name": "TESObjectREFR::GetOwner"}
+2026-12-07T16:19:37Z	comment		0x74c71c	{"addr": "0x14074c71c", "comment": "The player's pickup names the item's effective owner (20194: its own, a door's, the zone's, the cell's) its ExtraOwnership; the NPC pickup 37521 names the item's own base instead."}
+2026-12-07T16:20:48Z	read	24684	0x3bf0f0	{"name": "TESNPC::GetUniqueActor"}
+2026-12-07T16:42:51Z	read	24682	0x3bef50	{"name": "sub_1403BEF50"}
+2026-12-07T16:42:52Z	read		0x3befd0	{"name": "Actor::sub_24683"}
+2026-12-07T16:43:27Z	name	24682	0x3bef50	{"addr": "0x1403bef50", "name": "TESNPC__RegisterUniqueActor"}
+2026-12-07T16:43:29Z	comment		0x3befdf	{"addr": "0x1403befdf", "comment": "Erases the base's unique-actor entry whichever actor it holds (a deleted placeatme clone of a unique NPC leaves the real one unmapped: StealAlarm then finds no owner). Skipped for a temporary form (0x4000)."}
+2026-12-07T16:43:29Z	comment		0x6a516b	{"addr": "0x1406a516b", "comment": "A unique base (ACBS 0x20) registers every actor of it, clones too: no temporary-form check here."}
+2026-12-07T16:44:23Z	read	24834	0x3caca0	{"name": "sub_1403CACA0"}
