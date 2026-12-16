@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 from ..checks import Missing, dialogue, travel
 from ..checks.inventory import equals
-from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, HOME_CELL, ON_GROUND, OUTDOOR_CELL, RIVER_BANK, RIVER_CELL, RIVER_SPOT, SURFACE_PACKAGE
+from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, ON_GROUND, OUTDOOR_CELL, SURFACE_PACKAGE
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -65,43 +65,6 @@ def forward(ctx, game):
             ctx.release(game, "forward")
         raise
     ctx.release(game, "forward")
-
-
-def set_position(ctx, game, spot):
-    for axis, value in zip("xyz", spot):
-        ctx.console_on(game, f"player.setpos {axis} {value}")
-
-
-def swim(ctx, game, copy=None, swimming=True):
-    actor = "copy" if copy else "player"
-    until(ctx, f"[{game or 'host'}] {actor} swimming is {swimming}", lambda: ctx.water(game, copy),
-          lambda water: equals(water.get("swimming"), swimming, "swimming"), 10, setup=not copy and swimming)
-
-
-@contextmanager
-def river(ctx, diver, observer):
-    # Keep wildlife out of the voice channel until both players have left the river.
-    ctx.console_on("", "tcai")
-    try:
-        ctx.both_go("river", RIVER_CELL)
-        set_position(ctx, diver, RIVER_SPOT)
-        set_position(ctx, observer, RIVER_BANK)
-        swim(ctx, diver)
-        ctx.show(observer, ctx.other_player)
-        actors = status(ctx, observer).get("actors")
-        if not isinstance(actors, dict):
-            raise Inconclusive("observer has no actor reading at the river")
-        copy = ctx.other_player(actors)
-        if copy is None:
-            raise ctx.failure("observer shows no copy of the swimmer")
-        yield copy
-    finally:
-        with cleanup(ctx):
-            ctx.both_go(HOME_CELL)
-        with cleanup(ctx):
-            ctx.console_on("", "tcai")
-        with cleanup(ctx):
-            ctx.console_on("", "player.stopcombatalarmonactor")
 
 
 def _swimmer(ctx, game, form):
@@ -247,11 +210,6 @@ class TravelActions:
 
     def water(ctx, instance, form_id=None):
         return _swimmer(ctx, instance, 0x14 if form_id is None else form_id)["water"]
-
-    def dive_roundtrip(ctx, diver, observer, label):
-        with river(ctx, diver, observer) as copy:
-            _dive(ctx, diver, observer, copy, label)
-            ctx.hold()
 
     def travel(ctx, instance, how, cell_before):
         if type(cell_before) is not int or cell_before <= 0:

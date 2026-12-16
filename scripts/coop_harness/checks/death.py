@@ -81,50 +81,6 @@ def restored(rows, hands, abilities, blessing):
     return problems + expected(sorted(ids(guest.get("abilities"), "abilities")), abilities, "guest abilities")
 
 
-def wipe_changes(rows, start, world=None):
-    problems = []
-    for game, row in rows.items():
-        label = game or "host"
-        if world is not None and row.get("world") and row["world"] != world:
-            problems.append(f"[{label}] world changed from {world} to {row['world']}")
-        if row.get("online") is False:
-            problems.append(f"[{label}] went offline")
-        if row.get("down") is False:
-            problems.append(f"[{label}] revived before load")
-        if row.get("hour") is not None:
-            hour = number(row["hour"], f"{label} hour")
-            if hour < start[game] - 0.01 or hour - start[game] > 1:
-                problems.append(f"[{label}] hour jumped from {start[game]} to {hour}")
-    return problems
-
-
-def clocks(rows, start):
-    problems = []
-    for game, row in rows.items():
-        for key in ("down", "online"):
-            require(row.get(key), key, bool)
-        delta = number(row.get("hour"), "hour") - start[game]
-        if delta < 0.05:
-            problems.append(f"[{game or 'host'}] clock advanced {delta:g}h, expected at least 0.05h")
-    return problems
-
-
-def checkpoint(rows, previous=None):
-    problems = []
-    for game, row in rows.items():
-        problems += expected(row.get("online"), True, f"[{game or 'host'}] online")
-        problems += expected(row.get("down"), False, f"[{game or 'host'}] down")
-    if previous is not None:
-        world = require(rows[""].get("world"), "host world", int)
-        if not world or world == previous:
-            problems.append(f"no new world after loading {previous}")
-        problems += expected(rows["client"].get("world"), world, "guest world")
-    hour = number(rows[""].get("hour"), "restored hour")
-    if abs(hour - 12) >= 0.3:
-        problems.append(f"host hour {hour:g}, expected within 0.3 of noon")
-    return problems
-
-
 def alive(row):
     problems = expected(row.get("dead"), False, "dead")
     if number(row.get("health"), "health") <= 0:
@@ -138,11 +94,6 @@ def controls(row, ground):
             + expected(row.get("input"), True, "takes input"))
 
 
-def during_combat(row):
-    wanted = dict(online=True, down=True, dead=True, copy_dead=True)
-    return [f"{key} became false while the party was fighting" for key in wanted if row.get(key) is False]
-
-
 def retained(row, before):
     problems = []
     for game, loose in row["loose"].items():
@@ -150,16 +101,6 @@ def retained(row, before):
         if extra:
             problems.append(f"[{game or 'host'}] dropped swords {sorted(f'{v:X}' for v in extra)}")
     return problems + expected(row.get("carried"), before["carried"], "swords carried")
-
-
-def revival(row, travel):
-    problems = []
-    if not travel and number(row.get("elapsed"), "clear interval") < 9:
-        problems.append(f"respawn after only {row['elapsed']:.2f}s clear")
-    gap = math.dist(point(row.get("victim")), point(row.get("survivor")))
-    if gap > 250:
-        problems.append(f"players {gap:.1f} apart, limit 250")
-    return problems + expected(row.get("spectating"), 0, "spectating")
 
 
 def camera(view, actor_layer, mode=None):
@@ -199,10 +140,47 @@ def floor(row, ground):
     return problems
 
 
+def fallen(row):
+    return [p for key in ("down", "dead", "copy_dead") for p in expected(row.get(key), True, key)]
+
+
+def interrupted(row, world):
+    """What no later reading can undo. An unreadable field proves nothing here."""
+    problems = ["went offline"] if row.get("online") is False else []
+    if row.get("world") and row["world"] != world:
+        problems.append(f"world changed from {world} to {row['world']}")
+    elapsed = number(row.get("elapsed"), "time since death")
+    if elapsed < 9:
+        problems += [f"{key} ended {elapsed:.1f}s after the death, expected at least 9s"
+                     for key in ("down", "dead", "copy_dead") if row.get(key) is False]
+    return problems
+
+
 def held(row):
-    for key in ("online", "down", "dead", "copy_dead"):
-        require(row.get(key), key, bool)
-    return during_combat(row) + ([] if number(row.get("elapsed"), "elapsed") >= 6 else ["under six seconds"])
+    problems = expected(row.get("online"), True, "online") + fallen(row)
+    return problems + ([] if number(row.get("elapsed"), "elapsed") >= 6 else ["under six seconds"])
+
+
+def watching(row, actor_layer, mode):
+    """The spectated player and the actor the camera follows are the same living player."""
+    problems = expected(row.get("spectating"), require(row.get("player"), "watched player", int), "spectated player")
+    view = require(row.get("camera"), "camera", dict)
+    return problems + camera(view, actor_layer, mode) + expected(
+        view.get("following"), require(row.get("copy"), "watched copy", int), "followed actor")
+
+
+def beside(row):
+    gap = math.dist(point(row.get("player")), point(row.get("other")))
+    problems = [f"players {gap:.1f} apart, limit 250"] if gap > 250 else []
+    return problems + expected(row.get("spectating"), 0, "spectating")
+
+
+def sword_recorded(row):
+    """The player's own count, and the host's record of a guest, name the same swords."""
+    counts = [number(n, f"swords by {who}") for who, n in row["carried"].items()]
+    if min(counts) < 1 or len(set(counts)) > 1:
+        return [f"swords carried {row['carried']}"]
+    return []
 
 
 def countdown(status):
@@ -212,27 +190,6 @@ def countdown(status):
 
 def magicka(value, before):
     return [] if abs(number(value, "magicka") - before) <= 1 else [f"magicka {value}, expected {before} within 1"]
-
-
-def both_visible(rows):
-    problems = []
-    for game, actors in rows.items():
-        if not actors:
-            problems.append(f"[{game or 'host'}] no other player in 3D")
-        for form, position in actors.items():
-            point(position, f"copy {form}")
-    return problems
-
-
-def rollback(row, names):
-    return ([p for game, name in names.items() for p in expected(row["names"].get(game), name, f"{game or 'host'} name")]
-            + expected(row.get("wolf"), False, "post-save wolf present"))
-
-
-def landing(row):
-    return [f"{game or 'host'} still only {player['still']:.2f}s, moved {player['moved']:.1f}, "
-            f"at {player['position']}, seated {player['sit_sleep']}, visibility {player['visibility']}, "
-            f"{row['gap']:.1f} apart" for game, player in row["players"].items() if player["still"] < 1]
 
 
 def asleep(rows):

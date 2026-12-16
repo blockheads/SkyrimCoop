@@ -684,24 +684,53 @@ print("reload ok", file=sys.stderr)
 
 
 class ScenarioOrigins(unittest.TestCase):
-    REG = check_scenarios.REGISTRATIONS
+    def test_each_scenario_needs_a_recording_or_a_reason(self):
+        source = "def run(ctx):\n    door = open_door(ctx)\n    door.expect_both_players()\n"
+        for stamp in ("# recorded: 1-x.jsonl, 3 calls", "# hand-written: a feature"):
+            self.assertEqual(list(check_scenarios.source_problems(stamp + "\n" + source)), [])
+        for stamp in ("", "# recorded: unknown", "# hand-written: "):
+            self.assertEqual(list(check_scenarios.source_problems(stamp + "\n" + source)),
+                             ["missing recording or hand-written reason"])
 
-    def test_new_flows_say_recorded_or_hand_written(self):
-        registrations = ("    registry.add('a', [], lambda ctx: f(ctx), doc='x')\n"
-                         "    registry.add(\"b\", [], run)  # hand-written: a feature\n"
-                         "    registry.add(module.NAME, module.TAGS, module.run)\n")
-        files = {"r/x.py": '"""d"""\n# recorded: 1-x.jsonl, 3 calls\nNAME = 1', "r/y.py": '"""d"""\nNAME = 2', "r/__init__.py": ""}
-        # "rec" is spelled by no registry.add line: a recorded flow, judged by its file.
-        self.assertEqual(check_scenarios.unstated({"a", "b", "rec"}, registrations, files), [f"a ({self.REG})", "r/y.py"])
+    def test_one_line_wrappers_and_raw_calls_cannot_replace_the_story(self):
+        for code in ("old_flow(ctx)", "ctx.rpc()", "time.sleep(1)", "start(ctx)\n    until(ctx, ready)",
+                     "from ..recorded import old", "with world(ctx) as game:\n        game.press(0x1234)"):
+            with self.subTest(code=code):
+                source = "# hand-written: regression\ndef run(ctx):\n    " + code
+                self.assertTrue(list(check_scenarios.source_problems(source)))
 
-    def test_a_loops_new_input_is_new_and_a_move_into_a_loop_is_not(self):
-        registrations = "        registry.add(f\"party-buys-house-{game}\", [], run)\n"
-        # Two literal registrations moved into this loop: the base had both names, so none is new.
-        self.assertEqual(check_scenarios.unstated(set(), registrations, {}), [])
-        # A third input to the unchanged loop line: its name is new, and the line says no origin.
-        self.assertEqual(check_scenarios.unstated({"party-buys-house-npc"}, registrations, {}),
-                         [f"party-buys-house-npc ({self.REG})"])
-        self.assertEqual(check_scenarios.unstated({"party-buys-house-npc"}, registrations.replace("\n", "  # hand-written: x\n"), {}), [])
+    def test_audit_guards_the_whole_ledger_and_new_registrations(self):
+        approved = {"old": ("cut", "", "", set())}
+        row = dict(source="old", decision="cut", feature="", destination="", gate_after="", observations="obsolete")
+        check = check_scenarios.ledger_problems
+        self.assertFalse(list(check({}, [row], approved)))
+        for rows in ([], [row, row], [dict(row, decision="merge")], [dict(row, observations="")]):
+            self.assertTrue(list(check({}, rows, approved)))
+        self.assertEqual(list(check({"new": Mock()}, [row], approved)), ["new: unapproved registration"])
+
+    def test_changing_both_the_ledger_and_a_tag_cannot_override_a_gate_decision(self):
+        review = "### Items (1)\n- **`take`** (gate today): keep, matrix suite, off the gate. Today: pick up a cup."
+        approved = dict(check_scenarios.decisions(review))
+        flow = Mock(feature="items", tags={"gate", "matrix"})
+        row = dict(source="take", decision="keep", destination="take", feature="items",
+                   gate_after="gate", observations="cup", recordings="")
+        errors = list(check_scenarios.ledger_problems({"take": flow}, [row], approved))
+        self.assertEqual(len(errors), 2)
+        row["gate_after"] = ""
+        flow.tags.remove("gate")
+        self.assertFalse(list(check_scenarios.ledger_problems({"take": flow}, [row], approved)))
+
+    def test_checks_have_no_game_or_clock_dependencies(self):
+        self.assertFalse(list(check_scenarios.check_problems("from . import Missing\nimport math, re")))
+        for code in ("from ..actions import movement", "from ..math import point", "import time",
+                     "from subprocess import run", "import math, pathlib"):
+            with self.subTest(code=code):
+                self.assertTrue(list(check_scenarios.check_problems(code)))
+
+    def test_checks_read_values_without_loading_the_harness(self):
+        for path in (check_scenarios.HARNESS / "checks").glob("*.py"):
+            with self.subTest(path=path):
+                self.assertEqual(list(check_scenarios.check_problems(path.read_text())), [])
 
 
 class StageFrozen(unittest.TestCase):

@@ -15,6 +15,8 @@ character. The host runs NPCs and the world. Use the [glossary](docs/design/glos
 
 ## Handler rewrite
 
+Follow the [Duo Scenario Authoring Guide](docs/design/duo-tests.md) for every scenario change.
+
 Read the [architecture guide](docs/architecture.md) first. The [requirements](docs/requirements/README.md)
 define behavior. The [design](docs/design/rewrite.md) explains ownership, implementation order and engine constraints.
 Use `git show dc4d621a2:<path>` to consult the previous native mechanics and acceptance cases.

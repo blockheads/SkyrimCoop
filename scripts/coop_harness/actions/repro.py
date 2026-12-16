@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from .. import controls
-from ..common import BOOT_FILE, GAME, PACK, ROOT, TEST_HOME, WINDOWS
+from ..common import BOOT_FILE, GAME, INSTANCE, PACK, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
 from ..evidence import check as verify, sample, until
@@ -1003,8 +1003,15 @@ class ReproActions:
         """The recording as scenarios/recorded/<name>.py."""
         entries = [json.loads(line) for line in ctx.REPRO_RECORDING.read_text().splitlines() if line]
         module = name.replace("-", "_")
+        if not module.isidentifier() or module.startswith("_") or name in ctx.registry.launches:
+            raise ctx.failure(f"choose an unused scenario name: {name!r}")
         path = ROOT / "scripts/coop_harness/scenarios/recorded" / f"{module}.py"
-        path.write_text(export_scenario(entries, name, doc, tags, recorded=ctx.REPRO_RECORDING.name))
+        text = export_scenario(entries, name, doc, tags, recorded=ctx.REPRO_RECORDING.name)
+        try:
+            with path.open("x", encoding="utf-8") as draft:
+                draft.write(text)
+        except FileExistsError:
+            raise ctx.failure(f"recording already exists: {path.name}") from None
         return {"scenario": str(path)}
 
     # --- observe and expect ---
@@ -1060,8 +1067,8 @@ class ReproActions:
         `name`, its copy among them), "guest_npcs" (the guest shows no NPC of its own, all
         through `seconds`), "props" (every copy holds its owner's props within `seconds`, at least `value` owners holding one), "stolen" (item `name`,
         hex: `game`'s player holds at least value [n] of it owned by `of`, hex: ExtraOwnership), "party_tag" (item `name`, hex: each
-        game's player carries it and every stack is named "[Q] ...", within `seconds`), "party_carry" (item `name`, hex: every
-        player and copy in both games carries value [n] of it, within `seconds`), "trespass" (each player trespasses in its
+        game's player carries it and every stack is named "[Q] ...", within `seconds`), "party_carry" (item `name`, hex: both
+        players and the guest record show value [n] of it, within `seconds`), "trespass" (each player trespasses in its
         own game as the host's does there, both `value` if given, within `seconds`: the cell's flags, owner and friendship
         it read)."""
         if check == "faces":
@@ -1375,7 +1382,7 @@ def facing_off(here, heading, there):
 
 
 # Recorded tool -> its scenario line; None: not part of the test (looking, the duo, the recorder).
-_INSTANCE = {"host": "", "guest": "client", "client": "client", "": ""}
+_INSTANCE = {**INSTANCE, "client": "client", "": ""}
 
 
 # Verbs that only read: left out of an exported scenario.
@@ -1545,8 +1552,8 @@ def export_scenario(entries, name, doc, tags, recorded=None):
         tags = [*tags, "scene"]  # away from the baseline: the flow checks its own start (registry.py)
     stamp = f"# recorded: {recorded or 'unnamed session'}, {len(entries)} calls (scripts/check_scenarios.py)\n"
     start = f"SAVE = {save!r}\n" if save else ""
-    return (f'"""{doc}\n\nRecorded with the repro MCP (docs/design/repro-mcp.md)."""\n{stamp}'
-            f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\n{start}DOC = {doc!r}\n\n\n"
+    return (f"{doc!r}\n{stamp}"
+            f"NAME = {name!r}\nTAGS = {sorted(set(tags))!r}\n{start}\n\n"
             f"def run(ctx):\n    try:\n{body}\n    finally:\n        ctx.unstage()\n")
 
 

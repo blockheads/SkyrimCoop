@@ -1,0 +1,34 @@
+"""Faendal in Riverwood, who asks the player for help against Sven."""
+from contextlib import contextmanager
+
+from . import expectations
+from ..errors import cleanup
+
+LETTER_QUEST = "FreeformRiverwood01"
+ASKED_TO_HELP = ["problem with Sven", "hope", 0]  # the two lines by their words, then the only answer left
+
+
+@contextmanager
+def faendal(ctx):
+    """Both players beside Faendal in Riverwood, with the clock stopped."""
+    try:
+        ctx.scene(at="coc Riverwood")
+        ctx.go_to("", "faendal", 150.0)
+        ctx.go_to("client", "faendal", 250.0)
+        yield Faendal(ctx)
+    finally:
+        with cleanup(ctx):
+            ctx.close_dialogues()
+        with cleanup(ctx):
+            ctx.unstage()
+
+
+class Faendal:
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def host_offers_help(self):
+        self.ctx.talk("", "faendal", ASKED_TO_HELP)
+
+    def expect_letter_quest_on_both(self):
+        expectations.stage(self.ctx, LETTER_QUEST, 10, 5)

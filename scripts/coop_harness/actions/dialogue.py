@@ -1,5 +1,4 @@
 """Actions for the co-op harness."""
-import math
 import re
 import time
 from ..common import (
@@ -13,7 +12,7 @@ from ..common import (
     UP_KEY,
 )
 from ..checks import Missing, dialogue as rules, menus
-from ..evidence import check, sample, until
+from ..evidence import check, require_reading, sample, until
 from ..errors import Inconclusive, TestFailure
 from ..comparisons import (
     body_report,
@@ -41,12 +40,12 @@ def frame(ctx, game):
 def input_state(ctx, game, *, world=False):
     """Project the same live status used for gameplay input, including callers restoring a save."""
     status = ctx.game(game).read_status(live=True) or {}
-    player = status.get("player") or {}
-    row = dict(world_ready=(status.get("session") or {}).get("world_ready"), player_id=status.get("player_id"),
+    session, player = status.get("session") or {}, status.get("player") or {}
+    row = dict(world_ready=session.get("world_ready"), player_id=status.get("player_id"),
                has_3d=player.get("has_3d"), menus=status.get("menus"), kill_camera=status.get("kill_camera"))
     if world:
         actors = status.get("actors")
-        row.update(cell=player.get("cell"), online=(status.get("line") or {}).get("online"),
+        row.update(world=session.get("world"), cell=player.get("cell"), online=(status.get("line") or {}).get("online"),
                    hour=((status.get("game") or {}).get("time") or {}).get("hour"),
                    others=None if not isinstance(actors, dict) else [form for form, a in actors.items()
                            if a.get("other_player") is True and a.get("has_3d") is True
@@ -193,38 +192,18 @@ class DialogueActions:
 
     def voice(ctx, instance, form_id):
         """The actor's voice line in that game (mod.voice): callback state, seconds left, sound id."""
-        _game = ctx.game(instance)
-        snapshot = (((_game.read_status(live=True) or {}).get("world") or {}).get(str(form_id)) or {})
+        snapshot = (((ctx.game(instance).read_status(live=True) or {}).get("world") or {}).get(str(form_id)) or {})
         return (snapshot.get("mod") or {}).get("voice") or {}
 
 
     def package_type(ctx, instance, form_id):
         """The type of the actor's current package in that game (mod.package_type), -1 without one."""
-        _game = ctx.game(instance)
-        snapshot = (((_game.read_status() or {}).get("world") or {}).get(str(form_id)) or {})
-        return (snapshot.get("mod") or {}).get("package_type")
+        return (ctx.actor_state(instance, form_id).get("mod") or {}).get("package_type")
 
 
     def subtitle(ctx, instance, form_id):
         """The subtitle that game shows over the actor (mod.subtitle), "" if none."""
-        _game = ctx.game(instance)
-        snapshot = (((_game.read_status() or {}).get("world") or {}).get(str(form_id)) or {})
-        return (snapshot.get("mod") or {}).get("subtitle") or ""
-
-
-    def line_playing(ctx, instance, form_id):
-        """Started (UpdateSoundCallback set its timer) and not over."""
-        try:
-            return not rules.voice(ctx.voice(instance, form_id), playing=True)
-        except Missing:
-            return False
-
-    def line_over(ctx, instance, form_id):
-        """No time left, and nothing queued with a sound behind it."""
-        try:
-            return not rules.voice(ctx.voice(instance, form_id), playing=False)
-        except Missing:
-            return False
+        return (ctx.actor_state(instance, form_id).get("mod") or {}).get("subtitle") or ""
 
     def dialogue(ctx, instance):
         """That game's conversation: {"menu": the Dialogue Menu shows, "speaker", "options": [...]}."""
@@ -258,20 +237,6 @@ class DialogueActions:
         """The highlighted option's place in that game's menu list (-1: none)."""
         return (ctx.dialogue(instance).get("swf") or {}).get("cursor_index", -1)
 
-    def lists_topic(ctx, instance, topic):
-        """That game's conversation lists the topic (its own option, or another player's added to it)."""
-        return topic in [o["topic"] for o in ctx.dialogue(instance).get("options", [])]
-
-
-    def topics_shown(ctx, instance):
-        """The topics that game's conversation lists, in order."""
-        return [o["topic"] for o in ctx.dialogue(instance).get("options", [])]
-
-
-    def options_shown(ctx, instance):
-        """That game's dialogue list as (topic, line, text), in menu order."""
-        return [(o["topic"], o["info"], o["text"]) for o in ctx.dialogue(instance).get("options", [])]
-
 
     def client_shows_hosts_list(ctx, what, timeout=10):
         """The client's menu shows exactly the host's list: its topics, lines and texts, in its order (every game's menu
@@ -289,13 +254,6 @@ class DialogueActions:
         no line on that game: as its line ends the SWF was seen to lock for 750 ms (dialogue.md, "A press after a
         line's end")."""
         return takes_pick(ctx.dialogue(instance))
-
-    def pick_state(ctx, instance):
-        """What menu_takes_pick read, for a timeout's message."""
-        state = ctx.dialogue(instance)
-        swf = state.get("swf") or {}
-        return (f"menu {state.get('menu')}, speaker {state.get('speaker') or 0:08X} talking {state.get('speaker_talking')}, "
-                f"SWF state {swf.get('state')} allow_progress {swf.get('allow_progress')}, {len(state.get('options') or [])} options")
 
 
     def expect_conversation_over(ctx, seconds=10):
@@ -346,8 +304,7 @@ class DialogueActions:
 
     def on_other_player(ctx, instance, within=30):
         """That game's player stands within `within` units of its copy of the other player."""
-        _game = ctx.game(instance)
-        status = _game.read_status() or {}
+        status = ctx.game(instance).read_status() or {}
         actors = status.get("actors", {})
         other = ctx.other_player(actors)
         me = (status.get("player") or {}).get("position")
@@ -409,41 +366,18 @@ class DialogueActions:
         return line
 
 
-    def spectating_stays_third_person(ctx, instance):
-        """A spectating player switches to first person (the POV key): the view goes back to third person behind the
-        watched player, not into its head."""
-        ctx.player_command(instance, {"cmd": "first_person"})
-        third_person = CAMERA_STATES.index("third person")
-        ctx.wait_for(f"[{instance or 'host'}] the spectator's view goes back to third person",
-                 lambda: ctx.camera(instance)["state"] == third_person, 3)
-        ctx.camera_sees_followed(instance, "spectating, after the POV key")
-
-
     def screen_lines(ctx, instance):
         """What that game's screen shows of the party: its camera and every player's body there (own and copies)."""
-        _game = ctx.game()
         who = instance or "host"
         try:
             lines = [f"  [{who}] camera: {ctx.camera_report(instance)}"]
         except (TestFailure, OSError, KeyError) as error:
             return [f"  [{who}] camera: none ({error})"]
-        _game = ctx.game(instance)
-        for form_id, snapshot in ((_game.read_status() or {}).get("world") or {}).items():
+        for form_id, snapshot in ((ctx.game(instance).read_status() or {}).get("world") or {}).items():
             if snapshot.get("player"):
                 whose = "its player" if int(form_id) == 0x14 else f"copy {int(form_id):08X}"
                 lines.append(f"  [{who}] {whose}: {body_report(snapshot)}")
         return lines
-
-
-    def camera_sees_followed(ctx, instance, what):
-        """The camera is in the open with whoever it follows: a ray from their head reaches it (not in a ceiling, wall or
-        floor; an actor in between is fine). Fails naming what is in between."""
-        view = ctx.camera(instance)
-        sight = view.get("sight")
-        if view.get("following") and sight and sight.get("hit") and sight["layer"] != CHARACTER_LAYER:
-            raise ctx.failure(f"[{instance or 'host'}] {what}: the camera is cut off from {view['following']:08X}: "
-                              f"{ctx.camera_report(instance, view)}")
-        return view
 
 
     def same_view(ctx, what, degrees=2, units=15):
@@ -469,8 +403,7 @@ class DialogueActions:
 
 
     def my_position(ctx, instance):
-        _game = ctx.game(instance)
-        return ((_game.read_status() or {}).get("player") or {}).get("position")
+        return ((ctx.game(instance).read_status() or {}).get("player") or {}).get("position")
 
 
     def other_player_position(ctx, instance):
@@ -480,65 +413,9 @@ class DialogueActions:
         return actors[str(other)]["actual"] if other is not None else None
 
 
-    def walk_off(ctx, walker, toward, what, *, _game=None):
-        """The walker turns toward `toward` (x, y) and walks there until it is 100 units from the other player: off
-        the stack (60), with a short clear way back, and stays off until its game takes it off the stack (half a second
-        off the spot, TravelService::UpdateStack: one back on it sooner is still stacked). Nothing else follows from
-        it: no menu opens, nobody travels."""
-        _game = ctx.game(_game)
-        _, mark = ctx.log_trail(walker, 1 << 62)
-        start = ctx.my_position(walker)
-        ctx.console_on(walker, f"player.setangle z {math.degrees(math.atan2(toward[0] - start[0], toward[1] - start[1])) % 360:.0f}")
-        cells = {name: ctx.player_cell(name) for name in ("", "client")}
-        ctx.press(walker, "forward")
-        try:
-            ctx.wait_for(f"[{walker or 'host'}] {what}",
-                     lambda: distance(ctx.my_position(walker)[:2], ctx.other_player_position(walker)[:2]) > 100, 10, _game=_game)
-        finally:
-            ctx.release(walker, "forward")
-        ctx.wait_for(f"[{walker or 'host'}] its game takes it off the stack",
-                 lambda: any("Stack: 14 walked off" in line["text"] for line in ctx.log_trail(walker, mark)[0]), 5, _game=_game)
-        for name in ("", "client"):
-            if ctx.player_cell(name) != cells[name]:
-                raise ctx.failure(f"[{name or 'host'}] walking off the stack took the party elsewhere")
-            if not ctx.takes_input(name):
-                raise ctx.failure(f"[{name or 'host'}] walking off the stack opened {sorted(set((_game.read_status() or {}).get('menus') or []) - {'HUD Menu'})}")
-
-
-    def bumps_into_other(ctx, walker):
-        """Off the stack, the walker collides again: walking into the other player (Forward held), it slides around
-        it or is stopped by it, never through it: the two never come closer than their bodies allow."""
-        ctx.face(walker, ctx.other_player(ctx.actors_on(walker)))
-        seen = {"closest": float("inf")}
-        rested = ctx.comes_to_rest(lambda: ctx.my_position(walker))
-        def done():
-            me, other = ctx.my_position(walker), ctx.other_player_position(walker)
-            seen["gap"] = gap = distance(me[:2], other[:2])
-            seen["closest"] = min(seen["closest"], gap)
-            return seen["closest"] < 80 and (gap > 120 or rested())
-        ctx.press(walker, "forward")
-        try:
-            try:
-                ctx.wait_for(f"[{walker or 'host'}] walks into the other player, then past it or stopped by it", done, 10)
-            except TestFailure as error:
-                raise ctx.failure(f"{error} (closest {seen['closest']:.0f}, now {seen.get('gap', 0):.0f} units apart)")
-        finally:
-            ctx.release(walker, "forward")
-        if seen["closest"] < 30:
-            raise ctx.failure(f"[{walker or 'host'}] came within {seen['closest']:.0f} units of the other player: it walked "
-                              "through it (collision should be back off the stack)")
-        log(f"[{walker or 'host'}] came no closer than {seen['closest']:.0f} units to the other player")
-
-
     def subtitle_on_screen(ctx, instance):
         """Whose subtitle that game's HUD shows now (SubtitleManager's current speaker), 0 for none."""
-        _game = ctx.game(instance)
-        return (_game.read_status() or {}).get("subtitle_on_screen") or 0
-
-
-    def in_conversation(ctx, instance, speaker):
-        """That game's player talks to `speaker`, with its menu open or not (MenuTopicManager's speaker)."""
-        return ctx.dialogue(instance).get("speaker") == speaker
+        return (ctx.game(instance).read_status() or {}).get("subtitle_on_screen") or 0
 
 
     def follower_in_slot(ctx, slot=0):
@@ -576,15 +453,6 @@ class DialogueActions:
         return ctx.console_number(instance, f"{actor:08X}.hasspell {spell:08X}") == 1.0
 
 
-    def topic_info(ctx, instance, topic):
-        """The line that game's menu lists first for the topic (None: not listed)."""
-        return next((o["info"] for o in ctx.dialogue(instance).get("options", []) if o["topic"] == topic), None)
-
-    def topic_infos(ctx, instance, topic):
-        """Every line that game's menu lists for the topic, in order (a topic with a line per player lists each)."""
-        return [o["info"] for o in ctx.dialogue(instance).get("options", []) if o["topic"] == topic]
-
-
     def quest_running(ctx, instance, quest_id):
         row = read_quest(ctx, instance, quest_id)
         if type(row["flags"]) is not int:
@@ -593,8 +461,7 @@ class DialogueActions:
 
 
     def quest_stage(ctx, instance, quest_id):
-        _game = ctx.game(instance)
-        return (_game.rpc({"cmd": "quest", "quest": quest_id}) or {}).get("current_stage")
+        return read_quest(ctx, instance, quest_id)["current_stage"]
 
 
     def select_entry(ctx, instance, menu, listing, wanted):
@@ -663,16 +530,8 @@ class DialogueActions:
     def actor_value(ctx, instance, actor, index):
         """That actor's value in that game (a copy's: what the host's scripts read of it)."""
         row = ctx.player_command(instance, {"cmd": "skill", "index": index, "actor": actor})
-        try:
+        with require_reading():
             return rules.number(row.get("level"), f"actor {actor:X} value {index}")
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
-
-
-    def natives_run_for_host(ctx, since, function):
-        """The natives the host's script ran on that game's player since that trail number (GuestService's log)."""
-        lines, _ = ctx.log_trail("client", since)
-        return [line["text"] for line in lines if line["text"].startswith(f"GuestService: the host's script runs Game.{function}")]
 
 
     def force_greet(ctx, instance, actor):
@@ -690,13 +549,11 @@ class DialogueActions:
 
     def player_race_on_host(ctx, instance):
         """The race of that game's player, as the host's copy of it shows it."""
-        _game = ctx.game(instance)
-        sid = next((s["mod"]["session_id"] for s in ((_game.read_status() or {}).get("world") or {}).values()
+        sid = next((s["mod"]["session_id"] for s in ((ctx.game(instance).read_status() or {}).get("world") or {}).values()
                    if s.get("role") == "own" and s.get("mod", {}).get("session_id") is not None and (s.get("identity") or {}).get("base") == 7), None)
         if sid is None:
             return None
-        _game = ctx.game('')
-        return next(((s.get("identity") or {}).get("race") for s in ((_game.read_status() or {}).get("world") or {}).values()
+        return next(((s.get("identity") or {}).get("race") for s in ((ctx.game("").read_status() or {}).get("world") or {}).values()
                      if s.get("role") == "copy" and s.get("mod", {}).get("session_id") == sid), None)
 
 

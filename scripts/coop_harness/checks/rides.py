@@ -1,18 +1,21 @@
 """Rider, horse and movement checks for the round trips and recorded verbs."""
 import math
 
-from . import Missing
-from .inventory import point
+from . import Missing, compare_each
+from .inventory import number, point
 from .riders import RideReport, bad_clip_spans, step_limit
 from .session import differences, field
-from .travel import cell
+from .terrain import STOP_DISTANCE
 
 SCREENS = ("host", "guest")
+# What a landed blow plays on its victim's graph.
+REACTIONS = frozenset(("staggerStart", "recoilStart", "recoilLargeStart", "StaggerPlayer"))
 
 
 def party_horse(row, owner):
     rank = field(row, "rank", int)
-    return differences(row, {"owner": owner}) + ([f"PlayerHorseFaction rank {rank}, expected at least 1"] if rank < 1 else [])
+    unranked = [f"PlayerHorseFaction rank {rank}, expected at least 1"] if rank < 1 else []
+    return differences(row, {"owner": owner}) + unranked
 
 
 def prompt(text, word, *, offered=True):
@@ -77,18 +80,38 @@ def dismounted(row, screen, *, observer=False):
     return problems
 
 
+def followed_everywhere(rows, driver):
+    """Both games name the driver's game as the one that moves the horse."""
+    return [issue for who in SCREENS for issue in mounted(rows[who], who, driver)]
+
+
+def returned_to_host(rows):
+    return [f"[{who}] {issue}" for who in SCREENS for issue in dismounted(rows[who], who)]
+
+
 def while_riding(problems, subject, driver):
     # Keep the original guest comparison on both rides and compare the host rider on its own ride too.
     return [p for p in problems if f", sid {subject}]" in p or "[client 00000014," in p
             or (driver == "host" and "[host 00000014," in p)]
 
 
-def arrived(row):
-    if row["horse"] is None:
-        return ["ridden horse absent after travel"]
-    rider = cell(row["rider"].get("cell"), "player cell")
-    horse = cell(row["horse"].get("cell"), "horse cell")
-    return [] if horse == rider else [f"horse cell {horse:X}, rider cell {rider:X}"]
+def arrived(rows, limit):
+    """One horse beside its rider on each game, with both games agreeing whether the rider is still in the saddle."""
+    def on_screen(who):
+        row = rows[who]
+        absent = [f"[{who}] {name} absent after travel" for name in ("horse", "rider") if row[name] is None]
+        if absent:
+            return absent
+        gap = math.dist(position(row["horse"], "horse"), position(row["rider"], "rider"))
+        problems = [] if gap <= limit else [f"[{who}] horse {gap:.0f} units from its rider, expected at most {limit}"]
+        return problems + differences(row, dict(shown=1), f"[{who}] horses ") + differences(
+            row["horse"], dict(ridden=field(row["rider"], "riding", bool)), f"[{who}] horse ")
+
+    def same_seat(_):
+        riding = {who: field(rows[who]["rider"], "riding", bool) for who in SCREENS if rows[who]["rider"]}
+        return [f"the games disagree whether the rider is mounted: {riding}"] if len(set(riding.values())) > 1 else []
+
+    return compare_each((*SCREENS, "both"), lambda who: same_seat(who) if who == "both" else on_screen(who))
 
 
 def roles(rows, owner):
@@ -225,6 +248,56 @@ def distance_ridden(row, start, least):
     return [] if gap >= least else [f"rode {gap:.1f} units, expected at least {least}"]
 
 
+def seats_replaced(before, rows):
+    """A rider who stays aboard keeps the same native seat. Zero is no seat, not another one."""
+    problems = []
+    for who, row in rows.items():
+        for player, rider in row["riders"].items():
+            old = before[who]["riders"].get(player, {}).get("serial")
+            if old and rider["serial"] and rider["serial"] != old:
+                problems.append(f"[{who}] rider {player} seat replaced")
+    return problems
+
+
+def horses_ridden(start, rows, least):
+    return [f"[{who}] horse {issue}" for who in SCREENS
+            for issue in distance_ridden(position(rows[who]["horse"], who), position(start[who]["horse"], who), least)]
+
+
+def horses_crossed(start, rows):
+    return [f"[{who}] horse {issue}" for who in SCREENS
+            for issue in crossed(position(rows[who]["horse"], who), position(start[who]["horse"], who))]
+
+
+def horse_moved(first, rows, *, horizontal=False):
+    axes = 2 if horizontal else 3
+    return any(math.dist(position(rows[who]["horse"], who)[:axes], position(first[who]["horse"], who)[:axes])
+               >= STOP_DISTANCE for who in SCREENS)
+
+
+def beside(row, number, gap):
+    """The checked placement can choose another clear bearing at the same distance."""
+    player = field(field(row, "riders", dict), number, dict)
+    off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
+    problems = [] if abs(off - gap) < 10 else [f"{off:.1f} units from the horse, expected about {gap}"]
+    return problems + differences(row, dict(first_person=True))
+
+
+def offers_ride(row):
+    return differences(row, dict(target=field(row["horse"], "form", int), ride_prompt=True))
+
+
+def ready_to_exit(row):
+    target = field(row, "target", int)
+    problems = [] if target in (0, row["horse"]["form"]) else [f"crosshair on {target:X}"]
+    return problems + differences(row, dict(mount_camera=True))
+
+
+def camera_still(row):
+    gap = math.dist(*(point(field(row[when], "eye"), "eye") for when in ("before", "now")))
+    return [] if gap < 1 else [f"camera moved {gap:.1f} units, expected under 1"]
+
+
 def grid(at):
     return [math.floor(x / 4096) for x in point(at, "rider")[:2]]
 
@@ -322,3 +395,37 @@ def check_steps(report, label, track, began, most, snap, pop):
             report.notes.append(f"allowed snap: {detail}")
         else:
             report.failures.append(detail)
+
+
+def blow_passed(row):
+    """Regeneration may raise the guest's health. Any loss is a blow from its own horse."""
+    before, now = number(row["before"], "health before the swings"), number(row["health"], "guest health")
+    problems = [f"guest health {before:.1f} -> {now:.1f}"] if before - now >= 0.1 else []
+    if field(row, "synced", bool):
+        problems.append("a kill move paired the host with its own passenger")
+    return problems
+
+
+def no_reaction(rows):
+    """The recorder names every watched actor at least once. Silence about one is a gap."""
+    def graph(who):
+        if not field(rows[who], "entries", int):
+            raise Missing(f"no animation entries for the {who}")
+        return [f"{who} played {event}" for event in field(rows[who], "events", list) if event in REACTIONS]
+
+    return compare_each(("guest", "guest copy"), graph)
+
+
+def alive_aboard(actor):
+    return (differences(field(actor, "state", dict), dict(dead=False), "guest ")
+            + differences(field(actor, "placement", dict), dict(riding=True), "guest "))
+
+
+def trap_laid(row, limit):
+    """The trap lies on the horse's path in both games, and laying it did not spring it on the host."""
+    def placed(who):
+        gap = math.dist(point(row["trap"].get(who), f"{who} trap")[:2], point(row["spot"], "spot")[:2])
+        return [] if gap <= limit else [f"[{who}] trap {gap:.0f} units off the path, expected at most {limit}"]
+
+    sprung = [f"the trap already hit the host {row['host_hits']}"] if field(row, "host_hits", list) else []
+    return compare_each(("sprung", *SCREENS), lambda who: sprung if who == "sprung" else placed(who))

@@ -7,8 +7,8 @@ from .errors import Inconclusive, TestFailure
 from .utilities import atomic_write, log
 
 
-def run_loaded(ctx, name, options, quitter, recording):
-    from .scenarios import visit_quit
+def loaded_result(ctx, name, options, quitter, recording):
+    from .actions import visit_quit
 
     def play(run):
         # Consume a fresh launch only after recording and preconditions have succeeded.
@@ -24,7 +24,11 @@ def run_loaded(ctx, name, options, quitter, recording):
             final.update(run.inspect([game for game in ctx.games if game is not ctx.game(quitter)]))
         run.save("final.json", final)
 
-    result = Attempt(ctx, name, recording).execute(play)
+    return Attempt(ctx, name, recording).execute(play)
+
+
+def run_loaded(ctx, name, options, quitter, recording):
+    result = loaded_result(ctx, name, options, quitter, recording)
     ctx.record_flow_history(result)
     ctx.observe("result", name=name, seconds=result.seconds, result=result.text, controls=result.controls)
     log(f"=== {name}: {result.text} ({result.seconds:.1f}s)")

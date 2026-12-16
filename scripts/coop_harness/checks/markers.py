@@ -1,8 +1,7 @@
 """Native map state, Scaleform movie properties and compass slots."""
 import math
 
-from . import Missing
-from .barter import difference
+from . import Missing, difference
 from .dialogue import input_problems
 from .inventory import menu_state, number, point
 from .menus import world_map

@@ -1,31 +1,32 @@
-"""Replay native keyboard, chat and map readings without input devices or a display."""
+"""Replay native keyboard and map readings without input devices or a display."""
 import unittest
 from unittest.mock import call, patch
 
-from .actions.interface import InterfaceActions, wait_menu, wait_pin
-from .checks import Missing, interface, markers
-from .common import QUICK_MAP_KEY, SHIFT_KEY, WEAPON_DRAWN, WEAPON_SHEATHED
+from .actions.dialogue import DialogueActions
+from .actions.interface import InterfaceActions, wait_pin
+from .actions.inventory import wait_menu
+from .actions.menus import OpenMenu
+from .checks import Missing, markers
+from .common import QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
-from .scenarios import input as keyboard, interface as chat, party_markers
+from .actions import hud, interface, keyboard, party_markers
 from .test_join_evidence import offline
 
 
 class InputEvidence(unittest.TestCase):
-    def test_r_is_pressed_once_per_transition_and_the_original_copy_must_sheathe(self):
-        for last in (41, 42):
+    def test_r_waits_for_the_last_draw_to_play_out_and_is_pressed_once(self):
+        ctx = offline()
+        ctx.local_player.side_effect = [dict(equipping=True, unequipping=False), {},
+                                        dict(equipping=False, unequipping=False)]
+        keyboard.press_r(ctx, "host")
+        ctx.key_on.assert_called_once_with("host", "r")
+        for hands, error in ((dict(equipping=True, unequipping=False), TestFailure), ({}, Inconclusive)):
             ctx = offline()
-            ctx.local_player.return_value = dict(equipping=False, unequipping=False)
-            ctx.weapon_state.side_effect = [WEAPON_SHEATHED, WEAPON_DRAWN, WEAPON_SHEATHED]
-            ctx.other_player.side_effect = [41, last]
-            ctx.game.return_value.read_status.side_effect = [
-                dict(actors={"41": dict(weapon_drawn=True)}), dict(actors={str(last): dict(weapon_drawn=False)})]
-            if last == 41:
-                keyboard.scenario_input_keyboard_draw(ctx)
-            else:
-                with self.assertRaisesRegex(TestFailure, "replaced"):
-                    keyboard.scenario_input_keyboard_draw(ctx)
-            self.assertEqual(ctx.key_on.call_args_list, [call("", "r")] * 2)
-            self.assertFalse(ctx.cleanup_errors)
+            ctx.local_player.side_effect = None
+            ctx.local_player.return_value = hands
+            with self.subTest(hands=hands), self.assertRaises(error):
+                keyboard.press_r(ctx, "host")
+            ctx.key_on.assert_not_called()
 
     def test_one_missing_frame_does_not_leave_shift_down_or_mask_a_crash(self):
         ctx = offline()
@@ -36,19 +37,6 @@ class InputEvidence(unittest.TestCase):
         self.assertEqual(ctx.key.call_args_list, [call("guest", key, down) for key, down in
                          ((SHIFT_KEY, True), (12, True), (12, False), (SHIFT_KEY, False))])
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["release"])
-
-    def test_delivery_gap_does_not_repeat_enter_and_cancelled_echo_cannot_settle_away(self):
-        ctx = offline()
-        line = dict(speaker="Rin:", text="hello", system=False, perished=False)
-        ctx.chat.side_effect = [dict(lines=None), dict(lines=[line]), dict(lines=[line])]
-        chat._exchange(ctx, "client", "Rin", "hello", "discard")
-        ctx.say.assert_called_once_with("client", "hello")
-        ctx.chat.side_effect = [dict(lines=[line, dict(line, text="discard")]), dict(lines=[line])]
-        with self.assertRaisesRegex(TestFailure, "abandoned"):
-            chat._exchange(ctx, "client", "Rin", "hello", "discard")
-        self.assertEqual(ctx.chat.call_count, 4)
-        self.assertFalse(interface.typed_in_place(dict(before=[0, 0, 0], after=[0, 3, 4])))
-        self.assertTrue(interface.typed_in_place(dict(before=[0, 0, 0], after=[1, 3, 4])))
 
     def test_missing_live_menus_never_prove_closure_and_teardown_can_still_probe(self):
         ctx = offline()
@@ -70,6 +58,45 @@ class InputEvidence(unittest.TestCase):
         self.assertEqual(ctx.player_command.call_args_list,
                          [call("", dict(cmd="mouse", dx=20, dy=20)), call("", dict(cmd="mouse", dx=9, dy=12))])
         self.assertEqual(ctx.game_state.call_count, 4)
+
+    def test_closing_the_map_presses_tab_once_and_waits_for_control(self):
+        clear = dict(session=dict(world_ready=True), player_id=1, player=dict(has_3d=True), menus=["HUD Menu"],
+                     kill_camera=False)
+        mapped = dict(clear, menus=["HUD Menu", "MapMenu"])
+        for rows, verdict in (([mapped, clear], None), ([mapped] * 9, "FAIL"), ([None] * 9, "INCONCLUSIVE")):
+            ctx = offline()
+            ctx.game.return_value.read_status.side_effect = rows
+            with self.subTest(verdict=verdict):
+                if verdict is None:
+                    interface._close_map(ctx, "guest")
+                else:
+                    with self.assertRaisesRegex(TestFailure, "the map is closed") as caught:
+                        interface._close_map(ctx, "guest")
+                    self.assertEqual(caught.exception.verdict, verdict)
+                ctx.tap_key.assert_called_once_with("guest", TWEEN_MENU_KEY)
+
+    def test_a_menu_that_closes_on_its_own_takes_no_key(self):
+        for menus, verdict in (([], None), (["BarterMenu"], "FAIL"), (None, "INCONCLUSIVE")):
+            ctx = offline()
+            ctx.game.return_value.read_status.return_value = dict(menus=menus)
+            menu = OpenMenu(ctx, "guest", "BarterMenu")
+            with self.subTest(menus=menus):
+                if verdict is None:
+                    menu.expect_closed()
+                else:
+                    with self.assertRaisesRegex(TestFailure, "closes on its own") as caught:
+                        menu.expect_closed()
+                    self.assertEqual(caught.exception.verdict, verdict)
+            ctx.tap_key.assert_not_called()
+
+    def test_actor_and_quest_readouts_keep_a_missing_value_missing(self):
+        ctx = offline()
+        ctx.actor_state.side_effect = [dict(mod=dict(package_type=2, subtitle="Yes?"))] * 2 + [{}, {}]
+        for package, subtitle in ((2, "Yes?"), (None, "")):
+            self.assertEqual(DialogueActions.package_type(ctx, "guest", 7), package)
+            self.assertEqual(DialogueActions.subtitle(ctx, "guest", 7), subtitle)
+        ctx.game.return_value.rpc.side_effect = [dict(current_stage=40), None]
+        self.assertEqual([DialogueActions.quest_stage(ctx, "", 9) for _ in range(2)], [40, None])
 
 
 class MarkerEvidence(unittest.TestCase):
@@ -101,7 +128,7 @@ class MarkerEvidence(unittest.TestCase):
         values = {".textField.text": "Wrong", "._visible": False, ".TextClip._visible": 0, ".TextClip._alpha": 50}
         ctx.menu_var.side_effect = lambda game, menu, path: values.get(path.removeprefix("pin"), 0)
         with patch.object(party_markers, "evidence") as capture, self.assertRaisesRegex(TestFailure, "Wrong"):
-            party_markers._label(ctx, "", "Ana", "pin", "world-map", local=False)
+            party_markers._label(ctx, "host", "Ana", "pin", "world-map", local=False)
         captured = capture.call_args.args[-1]
         self.assertEqual(ctx.menu_var.call_count, 3 * len(captured))
         sample = ctx.samples[-1]
@@ -123,11 +150,15 @@ class MarkerEvidence(unittest.TestCase):
 
     def test_compass_uses_each_games_actual_slot_and_the_enemy_watch_preserves_crashes(self):
         ctx = offline()
+        ctx.player_copy.return_value = 41
         ctx.map_status.side_effect = [dict(compass_start=i, compass_frame=17, compass_count=1, players=[dict(id=i)])
                                       for i in (0, 3)]
         ctx.menu_var.side_effect = [17, 0, 90, 1] * 2
+        trip = party_markers.PartyTrip(ctx)
         with patch.object(party_markers, "evidence") as save:
-            party_markers.compass(ctx)
+            trip.expect_on_compass("host")
+            trip.expect_on_compass("guest")
+        self.assertEqual(ctx.face.call_args_list, [call("host", 41), call("guest", 41)])
         self.assertEqual(ctx.map_status.call_count, 2)
         for index, receipt in zip((0, 3), save.call_args_list, strict=True):
             self.assertIn(f"CompassMarkerList.{index}.movie", next(iter(receipt.args[-1])))
@@ -135,3 +166,44 @@ class MarkerEvidence(unittest.TestCase):
         ctx.compass_enemies.side_effect = GameCrash("lost game")
         with self.assertRaises(GameCrash):
             InterfaceActions.expect_compass_enemies(ctx)
+
+    def test_the_pin_has_to_follow_one_step_while_the_map_stays_open(self):
+        for after, passes in ((5, True), (0, False)):
+            ctx = offline()
+            ctx.menu_var.side_effect = [0, 0] + [after, 0] * 3
+            world = party_markers.PartyMap(ctx, "host", dict(id=2, name="Ana"), "Riverwood")
+            with self.subTest(after=after):
+                if passes:
+                    world.expect_pin_follows("guest")
+                else:
+                    with self.assertRaisesRegex(TestFailure, "map pin movement"):
+                        world.expect_pin_follows("guest")
+            ctx.hold_key.assert_called_once_with("guest", "d", 0.6)
+            ctx.tap_key.assert_not_called()
+
+    def test_both_maps_close_and_the_party_goes_home_after_a_failure(self):
+        ctx = offline()
+        ctx.menus.side_effect = [{"MapMenu"}, GameCrash("guest")]
+        with (patch.object(party_markers, "wait_menu"), self.assertRaisesRegex(TestFailure, "no name"),
+              party_markers.party_trip(ctx)):
+            raise TestFailure("no name")
+        ctx.tap_key.assert_called_once_with("host", party_markers.TAB_KEY)
+        ctx.map_trip.assert_called_once_with("QASmoke")
+        self.assertEqual([str(error) for error in ctx.cleanup_errors], ["guest"])
+
+    def test_the_shared_pin_is_compared_with_its_placer_and_cleared_for_both(self):
+        here, elsewhere = dict(world=4, position=[0, 0, 0]), dict(world=4, position=[50, 0, 0])
+        ctx = offline()
+        ctx.menus.return_value = set()
+        ctx.place_map_marker.return_value = here
+        players = [dict(id=2)]
+        ctx.map_status.side_effect = [dict(players=players, pin=here), *[dict(players=players, pin=elsewhere)] * 3,
+                                      dict(players=players), dict(players=players)]
+        with self.assertRaisesRegex(TestFailure, "50.000 units from placement"), hud.shared_map_pin(ctx) as pin:
+            pin.place("guest")
+            pin.expect_shown("host")
+            pin.expect_shown("host")
+        self.assertEqual(ctx.player_command.call_args_list, [call(who, dict(cmd="clear_map_marker"))
+                                                             for who in ("host", "guest")])
+        self.assertEqual(ctx.map_trip.call_args_list, [call("Riverwood"), call("QASmoke")])
+        self.assertFalse(ctx.cleanup_errors)

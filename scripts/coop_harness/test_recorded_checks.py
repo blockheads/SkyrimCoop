@@ -99,10 +99,18 @@ class RecordedChecks(unittest.TestCase):
         self.assertTrue(recorded.actor({"guest": float("nan")}, "rate", 0.5, {}))
         self.assertFalse(recorded.actor({"guest": 2.4999998}, "rate", 2.5, {}))
 
-    def test_zero_party_count_needs_four_real_counts(self):
-        self.ctx.party_carry = Mock(return_value={role: {"all": 0} for role in ("h", "g", "hc", "gc")})
-        self.assertEqual(len(self.ctx.expect("747fb", "party_carry", value=[0])["party_carry"]), 4)
-        self.ctx.party_carry.return_value["gc"]["all"] = None
+    def test_party_count_reads_the_owners_and_the_guests_record_together(self):
+        self.ctx.item_count = Mock(return_value=0)
+        self.ctx.player_command = Mock(return_value={"count": 0})
+        result = self.ctx.expect("747fb", "party_carry", value=[0])
+        self.assertEqual(result["party_carry"], dict(host=0, guest=0, record=0))
+        self.assertEqual([c.args for c in self.ctx.item_count.call_args_list],
+                         [("host", 0x14, 0x747FB), ("guest", 0x14, 0x747FB)])
+        self.ctx.player_command.assert_called_once_with("host", {"cmd": "guest_item_count", "item": 0x747FB})
+        self.ctx.player_command.return_value = {"count": 1}
+        with self.assertRaisesRegex(TestFailure, "record"):
+            self.ctx.expect("747fb", "party_carry", value=[0])
+        self.ctx.player_command.return_value = {}
         with self.assertRaises(Inconclusive):
             self.ctx.expect("747fb", "party_carry", value=[0])
 

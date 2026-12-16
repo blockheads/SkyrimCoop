@@ -1,8 +1,8 @@
 """Menu state, live simulation and the effects visible on each game."""
-from . import Missing, compare_each
-from .barter import difference
+from . import Missing, compare_each, difference
 from .dialogue import field, number, options, position, skill
-from .inventory import menu_state
+from .inventory import integer, menu_state
+from .travel import hours
 
 PAUSE_FLAGS = 0x1000021
 
@@ -25,9 +25,9 @@ def running(state):
 
 def simulation(row, before):
     problems = running(row) + stamina(row, before["stamina"])
-    hour = number(row.get("hour"), "host hour")
-    if hour == before["hour"]:
-        problems.append(f"host clock still at {hour}")
+    start, end = hours(before), hours(row)
+    if end <= start:
+        problems.append(f"host clock did not advance from {start:g} to {end:g}")
     return problems
 
 
@@ -38,15 +38,21 @@ def stamina(row, before):
 
 def initial(row):
     number(row.get("stamina"), "stamina")
-    number(row.get("hour"), "host hour")
+    hours(row)
     return []
 
 
 def paused(state):
     if "flags" in state and state["flags"] is None:
         return ["offline journal closed"]
-    problems = [] if field(state, "flags") & 1 else ["offline journal lost the pause flag"]
-    return problems + ([] if field(state, "pauses") else ["offline pause count is zero"])
+
+    def compare(key):
+        value = field(state, key)
+        if key == "flags":
+            return [] if value & 1 else ["offline journal lost the pause flag"]
+        return [] if value > 0 else [f"offline pause count is {value}"]
+
+    return compare_each(("flags", "pauses"), compare)
 
 
 def model(row, hidden=None):
@@ -57,10 +63,13 @@ def model(row, hidden=None):
     return problems
 
 
+def camera(state):
+    integer(state, "camera")
+    return []
+
+
 def world_map(row):
     problems = difference("local map", field(row, "local_map", bool), False)
-    if "takes_input" in row:
-        return problems + difference("world map ready and unobstructed", field(row, "takes_input", bool), True)
     problems += difference("world controls ready", field(row, "map_ready", bool), True)
     problems += menu_state(row.get("menus"), "MapMenu", True)
     if extra := set(row["menus"]) - {"HUD Menu", "MapMenu", "Cursor Menu"}:
@@ -68,62 +77,46 @@ def world_map(row):
     return problems
 
 
+def local_map(row):
+    problems = difference("local map", field(row, "local_map", bool), True)
+    problems += difference("local controls ready", field(row, "local_map_ready", bool), True)
+    return problems + menu_state(row.get("menus"), "MapMenu", True)
+
+
 def difficulty(row, host):
-    return [p for key in ("difficulty", "preference") for p in difference(key, field(row, key), host)]
+    integer(host, "host difficulty")
+    return compare_each(("difficulty", "preference"), lambda key: difference(key, field(row, key), host))
 
 
 def locks(rows, locked):
-    problems = []
-    for who, door in rows.items():
-        problems += difference(f"{who} locked", field(door, "locked", bool), locked)
-        if locked:
-            problems += difference(f"{who} has lock", field(door, "has_lock", bool), True)
-            problems += difference(f"{who} lock level", field(door, "lock_level"), 25)
-    return problems
+    wanted = dict(locked=locked)
+    if locked:
+        wanted.update(has_lock=True, lock_level=25)
+
+    def compare(who):
+        def compare_field(key):
+            actual = field(rows[who], key, type(wanted[key]))
+            return difference(f"{who} {key.replace('_', ' ')}", actual, wanted[key])
+
+        return compare_each(wanted, compare_field)
+
+    return compare_each(rows, compare)
 
 
-def chest_lid(row, closed, compare, compare_pose):
-    """A closed flag alone cannot show a lid left partway through its animation."""
-    def visible_chest(who):
-        ref = field(row, who, dict)
-        if ref.get("absent"):
-            return [f"{who} chest absent after enable"]
-        if not field(ref, "has_3d", bool) or field(ref, "hidden", bool):
-            return [f"{who} chest has no visible model after enable"]
-        if field(ref, "open_state") != closed:
-            return [f"{who} chest open state {ref['open_state']}, expected closed ({closed})"]
-        pose = ref.get("pose")
-        if not isinstance(pose, dict) or not pose:
-            raise Missing(f"{who} chest pose unavailable")
-        for name, node in pose.items():
-            position(field(node, "position", list))
-            rotation = field(node, "rotate", list)
-            if len(rotation) != 9:
-                raise Missing(f"{who} chest node {name} needs a 3x3 rotation")
-            for value in rotation:
-                number(value, f"{who} chest node {name} rotation")
-        return []
-
-    if problems := compare_each(("host", "guest"), visible_chest):
-        return problems
-    host, guest = row["host"], row["guest"]
-    differences = compare(host, guest)
-    # The general world comparison can skip poses on unchanged references.
-    if "pose" not in differences and (moved := compare_pose(host["pose"], guest["pose"])):
-        differences["pose"] = moved
-    return [f"{key}: {detail}" for key, detail in differences.items()]
+def doors_shut(rows, closed):
+    """Zero means a door without an open state. A player aims through an open door."""
+    return [f"{who} door open state {field(door, 'open_state')}" for who, door in rows.items()
+            if field(door, "open_state") not in (0, closed)]
 
 
 def menu_stacks(row, menu, expected):
-    problems, gaps = [], []
-    for who, opened in expected.items():
+    def compare(who):
         try:
-            problems += [f"{who} {p}" for p in menu_state(row.get(who), menu, opened)]
+            return [f"{who} {p}" for p in menu_state(row.get(who), menu, expected[who])]
         except Missing as error:
-            gaps.append(f"{who} {error}")
-    if gaps and not problems:
-        raise Missing(" | ".join(gaps))
-    return problems + gaps
+            raise Missing(f"{who} {error}") from error
+
+    return compare_each(expected, compare)
 
 
 def journals(row):
@@ -135,15 +128,6 @@ def height(row, floor, rise, *, falling):
     if (z < floor + rise if falling else z > floor + rise):
         return []
     return [f"height {z:.1f}, expected {'below' if falling else 'above'} {floor + rise:.1f}"]
-
-
-def saves(row, guest):
-    before, after = field(row, "before", dict), field(row, "after", dict)
-    changed = sorted(name for name in after.keys() | before.keys() if before.get(name) != after.get(name))
-    if guest:
-        return [f"guest journal changed {name}" for name in changed]
-    saved = field(row, "saved", str)
-    return [] if saved in changed and saved in after else [f"host save {saved} unchanged or missing"]
 
 
 def merchant_offer(row):
@@ -162,10 +146,13 @@ def price(value):
 
 
 def purchase(row, before):
-    trader, other = skill(row.get("trader")), skill(row.get("other"))
-    prior = skill(before["trader"])
-    problems = [] if trader > prior else [f"trader Speech {prior} -> {trader}, expected a gain"]
-    return problems + difference("other player's Speech", other, skill(before["other"]))
+    def compare(who):
+        now, prior = skill(row.get(who)), skill(before.get(who))
+        if who == "other":
+            return difference("other player's Speech", now, prior)
+        return [] if now > prior else [f"trader Speech {prior} -> {now}, expected a gain"]
+
+    return compare_each(("trader", "other"), compare)
 
 
 def scenes(row):
@@ -187,11 +174,9 @@ def scenes(row):
     return problems + gaps
 
 
-def list_entry(row, item, present):
+def listed_stacks(row, item, expected):
     names = field(row, "entries", list)
-    if any(type(name) is not str for name in names):
-        raise Missing(f"unreadable entry in {names}")
-    return difference(f"{item} listed", any(item in name for name in names), present)
+    return difference(f"{item} listed stacks", sum(entry_matches(name, item) for name in names), expected)
 
 
 def list_length(count):
@@ -221,7 +206,7 @@ def scene(actor):
 
 
 def goodbye(row):
-    return [p for who in ("host", "guest") for p in difference(f"{who} talking", field(row, who, bool), False)]
+    return compare_each(("host", "guest"), lambda who: difference(f"{who} talking", field(row, who, bool), False))
 
 
 def quantity(value):

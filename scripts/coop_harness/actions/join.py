@@ -2,7 +2,7 @@
 import argparse
 import html
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from ..common import (
     ACTIVATE_KEY,
     FLAMES,
@@ -22,6 +22,7 @@ from ..common import (
     FACE_CATEGORY,
     FINISH_NAMING_OK,
     HAIR_CATEGORY,
+    INSTANCE,
     HEAD_CATEGORY,
     JOURNAL_ROOT,
     JOURNAL_SYSTEM,
@@ -43,7 +44,8 @@ from ..common import (
     UP_KEY,
     WAR_PAINT_TINT,
 )
-from .session import host_alone
+from . import native_save
+from .session import host_alone, party_visit
 from ..checks import Missing, join, visits
 from ..checks.session import differences, field
 from ..errors import Inconclusive, cleanup
@@ -330,38 +332,11 @@ def _steam_exit(ctx, instance, sent):
     return row
 
 
-def _party_visit(ctx, previous=None):
-    """Only a new shared world with the original guest seat can prove a host load."""
-    def read():
-        row = dict(host=visits.status_view(ctx.host.rpc({"cmd": "status"})),
-                   guest=visits.status_view(ctx.guest.rpc({"cmd": "status"})), previous=previous)
-        lost = [f"{who} lost the party during the host load: {row[who]['session']}"
-                for who in ("host", "guest")
-                if (row[who] or {}).get("session", {}).get("state") in ("failed", "disconnected")]
-        if lost:
-            sample(ctx, "host load", row, lost)
-            raise ctx.failure(" | ".join(lost))
-        guest, host = row["guest"], row["host"]
-        if previous and guest and host and playing_as(guest, guest=True) and playing_as(host, guest=False):
-            world = guest["session"].get("world")
-            if (world and world != previous[0] and world == host["session"].get("world")
-                    and guest["session"].get("transfer") is True and previous[1] != guest["player_id"]):
-                check(ctx, "host load", row, join.world_problems)
-        return row
-
-    pair = until(ctx, "both players installed in the host's world", read, join.world_problems, 195)
-    return pair["host"]["session"]["world"], pair["guest"]["player_id"]
-
-
-def _transfer_view(ctx, visit):
-    guest = visits.status_view(ctx.player_command("client", {"cmd": "status"}))
-    return dict(guest=guest, visit=visit)
-
-
 def _save_sync(ctx, visit):
     """Read transfer and installed identity together, without a heartbeat fallback."""
-    row = check(ctx, "installed guest and save transfer", _transfer_view(ctx, visit), join.save_problems)
-    return row["guest"]["game"]["save_sync"]
+    guest = visits.status_view(ctx.player_command("client", {"cmd": "status"}))
+    check(ctx, "installed guest and save transfer", dict(guest=guest, visit=visit), join.save_problems)
+    return guest["game"]["save_sync"]
 
 
 def _new_key(ctx, key, rows):
@@ -417,9 +392,8 @@ def _show_both(ctx, description, seconds):
     until(ctx, description, lambda: ctx.both_see_each_other() or {}, join.visible_players, seconds)
 
 
-def _prepare_party(ctx):
-    players = {"host": "", "guest": "client"}
-    records = {who: ctx.player_record(instance) for who, instance in players.items()}
+def prepare_party(ctx):
+    records = {who: ctx.player_record(instance) for who, instance in INSTANCE.items()}
     keys = [record.get("key") for record in records.values()]
     if not all(map(join.valid_key, keys)) or keys[0] == keys[1]:
         raise Inconclusive(f"Expected two distinct character keys before saving the party, got {keys}")
@@ -434,10 +408,10 @@ def _prepare_party(ctx):
         raise Inconclusive(f"Cannot stage a party save: {error}") from error
     ctx.console_on("", "set gamehour to 12")
     until(ctx, "both games reach noon before saving",
-          lambda: {who: ctx.calendar(instance) for who, instance in players.items()}, join.clock_problems, 10, setup=True)
+          lambda: {who: ctx.calendar(instance) for who, instance in INSTANCE.items()}, join.clock_problems, 10, setup=True)
     saved = {who: dict(position=ctx.player_rests(instance),
                        saved={k: records[who][k] for k in ("key", "name", "level", "magic")})
-             for who, instance in players.items()}
+             for who, instance in INSTANCE.items()}
     # Distinct equipment exposes a guest left wearing the host's magic after the load.
     magic = records["guest"]["magic"]
     spell = next(s for s in (FLAMES, HEALING) if magic["left"] != f"0:{s:X}")
@@ -451,19 +425,15 @@ def _prepare_party(ctx):
     return saved
 
 
-def _load_party(ctx, chosen, quick, menu):
-    if menu:
-        # A newer row above it. Another quicksave would replace the chosen one.
-        ctx.journal_new_save("")
-    elif not quick:
-        newer = ctx.save_game("", f"HostLoadNewer_{int(time.time())}")
-        ctx.wait_for("the newer save is written", ctx.saves_written(newer), 15)
-    if quick:
-        ctx.press_key("", QUICKLOAD_KEY)
-    elif menu:
-        ctx.load_latest_from_menu("", row=1)
-    else:
-        ctx.run_console(f"load {chosen.stem}", timeout=195, _game=ctx.host)
+def expect_party_restored(ctx, saved, visit):
+    """The verified save restores both characters, positions, equipment and the clock."""
+    check(ctx, f"guest reuses the verified save in {visit}", _save_sync(ctx, visit), join.reuse_problems)
+    ctx.party_restored(saved["guest"]["saved"]["level"])
+    rows = {}
+    for who, row in saved.items():
+        now = ctx.player_record(who)
+        rows[who] = dict(row, now={key: now.get(key) for key in row["saved"]}, at=ctx.my_position(who))
+    check(ctx, "both characters and places restored", rows, join.restored_problems)
 
 
 class JoinActions:
@@ -726,40 +696,34 @@ class JoinActions:
     @contextmanager
     def guest_receives_save(ctx):
         """Begin before the host writes. The guest may finish verifying before the file wait returns."""
-        visit = _party_visit(ctx)
+        visit = party_visit(ctx)
         before = _save_sync(ctx, visit)
         yield visit
 
-        def read():
-            view = _transfer_view(ctx, visit)
-            if problems := join.save_problems(view):
-                sample(ctx, "installed guest during save verification", view, problems)
-                raise ctx.failure("installed guest during save verification: " + " | ".join(problems))
-            return dict(before=before, **view)
-
-        until(ctx, "the guest verifies the host's save during play", read, join.ahead_problems, 60)
-
+        until(ctx, "the guest verifies the host's save during play",
+              lambda: dict(visit=visit, before=before, after=_save_sync(ctx, visit)), join.ahead_problems, 60)
 
     def host_loads_party(ctx, quick, menu=False):
         """Roll the party back to the chosen save, even when a newer one is available."""
-        saved = _prepare_party(ctx)
-        with ctx.guest_receives_save() as previous:
-            if quick or menu:
-                chosen = ctx.make_host_quicksave()
+        saved = prepare_party(ctx)
+        with ExitStack() as files:
+            with ctx.guest_receives_save() as previous:
+                if quick or menu:
+                    ctx.make_host_quicksave()
+                else:
+                    chosen = native_save.write_save(ctx, files, "")
+            ctx.moves_past_save(saved["guest"]["saved"]["level"])
+            if menu:
+                # A newer row above it. Another quicksave would replace the chosen one.
+                ctx.journal_new_save("")
+            if quick:
+                ctx.press_key("", QUICKLOAD_KEY)
+            elif menu:
+                ctx.load_latest_from_menu("", row=1)
             else:
-                chosen = ctx.save_game("", f"HostLoadSelected_{int(time.time())}")
-                ctx.wait_for("the chosen save and its co-save are written", ctx.saves_written(chosen), 15)
-        guest_level = saved["guest"]["saved"]["level"]
-        ctx.moves_past_save(guest_level)
-        _load_party(ctx, chosen, quick, menu)
-        restored = _party_visit(ctx, previous)
-        check(ctx, f"verified save {chosen.name} in {restored}", _save_sync(ctx, restored), join.reuse_problems)
-        ctx.party_restored(guest_level)
-        for who, instance in (("host", ""), ("guest", "client")):
-            now = ctx.player_record(instance)
-            saved[who].update(now={k: now.get(k) for k in ("key", "name", "level", "magic")}, at=ctx.my_position(instance))
-        check(ctx, f"{chosen.name} restored both characters and places", saved, join.restored_problems)
-
+                native_save.write_save(ctx, files, "")
+                ctx.run_console(f"load {chosen}", timeout=195, _game=ctx.host)
+            expect_party_restored(ctx, saved, party_visit(ctx, previous))
 
     def player_rests(ctx, instance, frames=5, timeout=10):
         """That game's player has not moved for `frames` game frames; where it rests."""

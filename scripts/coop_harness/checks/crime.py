@@ -1,8 +1,8 @@
 """What Skyrim charged, who saw it and how the witnesses reacted."""
 import math
+import re
 
-from . import Missing
-from .barter import difference
+from . import Missing, compare_each, difference
 from .chest import lists
 from .dialogue import field
 from .inventory import counts, equals, menu_state, number, point
@@ -58,19 +58,19 @@ def at_least(count, minimum, label):
     return [] if integer(count, label) >= minimum else [f"{label} {count}, expected at least {minimum}"]
 
 
-def party_minimum(rows, minimum):
-    return [p for who in ("host", "guest")
-            for p in at_least(total(field(rows, who, dict)), minimum, f"{who} bounty")]
+def both(rows, compare):
+    return compare_each(("host", "guest"), lambda who: [f"{who} {p}" for p in compare(field(rows, who, dict))])
 
 
 def hold_amounts(rows, faction, amounts):
     key = f"{faction:X}"
-    problems = []
-    for who in ("host", "guest"):
-        actual = field(rows, who, dict).get(key, [0, 0])
+
+    def compare(row):
+        actual = row.get(key, [0, 0])
         total({key: actual})
-        problems += difference(f"{who} {key} [violent, nonviolent]", list(actual), list(amounts))
-    return problems
+        return difference(f"{key} [violent, nonviolent]", list(actual), list(amounts))
+
+    return both(rows, compare)
 
 
 def changes(before, after):
@@ -94,22 +94,21 @@ def one_fine(rows):
 
 def uncharged(rows):
     total(rows)
-    return [f"unseen theft charged {key} {amounts}" for key, amounts in rows.items() if any(amounts)]
+    return [f"charged {key} {amounts}" for key, amounts in rows.items() if any(amounts)]
+
+
+def charged(reply, faction):
+    return at_least(sum(bounties(reply).get(faction, (0, 0))), 1, f"{faction:X} bounty")
 
 
 def flagged(reply, faction, wanted=True):
     return difference(f"{faction:X} enemy", faction in enemies(reply), wanted)
 
 
-def pardon(reply, faction, wanted):
+def flag_alone(reply, faction, wanted):
+    """The party can be a hold's enemy without owing it anything."""
     return flagged(reply, faction, wanted) + difference(
         f"{faction:X} bounty", bounties(reply).get(faction, (0, 0)), (0, 0))
-
-
-def charged(reply, faction, *, hostile=False):
-    amount = sum(bounties(reply).get(faction, (0, 0)))
-    problems = at_least(amount, 1, f"{faction:X} bounty")
-    return problems + (flagged(reply, faction) if hostile else [])
 
 
 def detected(row, seen=True):
@@ -117,10 +116,17 @@ def detected(row, seen=True):
     return [] if (level > 0) == seen else [f"detection {level}, expected {'> 0' if seen else '<= 0'}"]
 
 
+def unnoticed(row):
+    """A witness that never looked has no detection level (39763)."""
+    if not field(row, "known", bool) or "level" not in row:
+        return []
+    return detected(row, False)
+
+
 def chest_ready(row, shown):
+    if problems := menu_state(row.get("menus"), "ContainerMenu", True):
+        return problems
     if row.get("state") is None:
-        if problems := menu_state(row.get("menus"), "ContainerMenu", True):
-            return problems
         raise Missing("open ContainerMenu has no inventory list reading")
     return lists(row["state"], shown)
 
@@ -133,10 +139,19 @@ def sweetrolls(stacks, plain, owner, stolen):
     for stack in stacks:
         key = f"{integer(field(stack, 'owner'), 'sweetroll owner'):X}"
         amounts[key] = amounts.get(key, 0) + integer(field(stack, "count"), "stack count", 1)
-    expected = {"0": plain}
+    expected = {"0": plain} if plain else {}
     if stolen:
         expected[f"{owner:X}"] = stolen
     return difference("guest sweetrolls by owner", amounts, expected)
+
+
+def guest_rolls(row, plain, owner, stolen):
+    def compare(key):
+        if key == "stacks":
+            return sweetrolls(row.get(key), plain, owner, stolen)
+        return equals(row.get(key), plain + stolen, key)
+
+    return compare_each(("bag", "record", "stacks"), compare)
 
 
 def apart(places):
@@ -149,8 +164,13 @@ def witness_position(places):
     return [] if gap < 60 else [f"copy {gap:.1f} units from the guest, need < 60"]
 
 
-def trespass(row, wanted):
-    return counts(row, {"flag": wanted, "trespass": wanted})
+def nearest(row, wanted):
+    """Horizontal distance from the NPC, so a step or a ledge does not decide who is nearer."""
+    npc = point(row.get("npc"), "NPC")[:2]
+    gaps = {who: math.dist(npc, point(row.get(who), who)[:2]) for who in ("host", "guest")}
+    other = "host" if wanted == "guest" else "guest"
+    return [] if gaps[wanted] < gaps[other] else [
+        f"the {wanted} stands {gaps[wanted]:.0f} units away, the {other} {gaps[other]:.0f}"]
 
 
 def enemy(row):
@@ -169,8 +189,56 @@ def target(row, wanted, *, package=False):
     return [f"combat target {combat}, package target {other} (package {row.get('running_package')}), expected {wanted}"]
 
 
-def given_back(row):
-    return equals(row.get("carried"), 0, "thief carries") + at_least(row.get("held"), 1, "owner holds")
+def fighting(row):
+    if row.get("absent"):
+        return ["the guard is absent from the host"]
+    return at_least(row.get("combat_target"), 1, "combat target")
+
+
+def spares(row, player):
+    """Neither its fight nor its package goes for this player, who is alive."""
+    def compare(key):
+        if key == "dead":
+            return equals(row.get(key), False, "spared player dead")
+        return [f"the NPC's {key.replace('_', ' ')} is the spared player"] if field(row, key) == player else []
+
+    return compare_each(("combat_target", "package_target", "dead"), compare)
+
+
+def calm(row):
+    """No named NPC fights anyone and nobody is charged."""
+    def compare(part):
+        if part == "bounty":
+            return both(field(row, part, dict), uncharged)
+        npcs = field(row, part, dict)
+        if not npcs:
+            raise Missing("no witnesses to watch")
+        return compare_each(npcs, lambda npc: [f"{npc}: {p}" for p in target(npcs[npc], 0)])
+
+    return compare_each(("targets", "bounty"), compare)
+
+
+def pickpocketed(before, after, item, count):
+    """The victim loses the same items in both games. The guest's bag and the host's record gain them."""
+    def victim(who):
+        was, now = field(before, who, dict), field(after, who, dict)
+        lost = {}
+        for base in was.keys() | now.keys():
+            change = integer(was.get(base, 0), who) - integer(now.get(base, 0), who)
+            if change:
+                lost[f"{base:X}"] = change
+        return difference(f"{who}: the victim lost", lost, {f"{item:X}": count} if count else {})
+
+    def thief(where):
+        return equals(after.get(where), integer(before.get(where), where) + count, where)
+
+    return compare_each(("host", "guest", "guest bag", "guest record"),
+                        lambda key: victim(key) if key in ("host", "guest") else thief(key))
+
+
+def guest_inventory(row):
+    """Compare the whole guest character's inventory against the host's kept record."""
+    return difference("host record of guest items", field(row, "record", dict), field(row, "bag", dict))
 
 
 def new_lines(reply, mark):
@@ -185,10 +253,11 @@ def new_lines(reply, mark):
 
 
 def bounty_lines(lines):
-    return [line for line in lines if line.split(" ", 1)[0].isdigit()]
+    return [line for line in lines if re.fullmatch(r"[1-9][0-9]* bounty added to \S.*", line, re.IGNORECASE)]
 
 
 def hud_line(lines, wanted=None):
-    if wanted is None:
-        return [] if bounty_lines(lines) else [f"no new bounty line in {lines}"]
-    return [] if wanted in lines else [f"guest HUD lines {lines}, expected {wanted!r}"]
+    reports = bounty_lines(lines)
+    if len(reports) != 1:
+        return [f"expected one new bounty line in {lines}"]
+    return [] if wanted is None else difference("guest HUD line", reports[0], wanted)

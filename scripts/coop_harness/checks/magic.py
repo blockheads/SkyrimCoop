@@ -51,8 +51,14 @@ def race(value, wanted, *, changed=False):
     return [] if value == wanted else [f"race {value:X}, expected {wanted:X}"]
 
 
-def host_unchanged(row, original):
-    return race(row.get("race"), original) + expected(row.get("running"), False, "host PlayerWerewolfQuest")
+def humans(races, beast):
+    return [f"{who} {p}" for who, value in races.items() for p in race(value, beast, changed=True)]
+
+
+def untouched(row, original):
+    """The player who did not change. Its race, its own quest and its faction are separate leaks."""
+    return (race(row.get("race"), original) + expected(row.get("running"), False, "PlayerWerewolfQuest running")
+            + faction(row.get("rank"), False))
 
 
 def faction(rank, member):

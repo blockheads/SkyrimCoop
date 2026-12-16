@@ -188,7 +188,7 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
   on each game after the action, even when the action failed. It checks the counters and
   the lock reports from startup onward. An intentional quit checks both games before
   closing one and checks the survivor again. These games have no baseline to restore
-  and no batch graph monitor. See the [run files](duo-tests.md#fresh-world-results).
+  and no batch graph monitor. See the [run files](duo-investigations.md#fresh-world-results).
 
 #### Lock and freeze reports
 
@@ -316,7 +316,7 @@ keyboard transcript and logs through the end of the scenario.
 
 #### Copies and movement
 
-The [keyboard carry](../../scripts/coop_harness/scenarios/carry.py) uses XTEST on each game's display.
+The [keyboard carry](../../scripts/coop_harness/scenarios/movement/keyboard_carry.py) uses XTEST on each game's display.
 Use the default E binding for Activate, S for walking backward and F for switching views. The console
 positions the players and turns them. The scenario checks the crosshair before pressing Activate.
 [The harness](../../Code/harness/TestHarness/Play/Carry.cpp) reads the copy's registration, rendered root,
@@ -395,7 +395,7 @@ other hooks are going live. The historical warnings remain in the logs.
 
 Use `npc-copies` and `npc-fast-leave` from fresh games in `RiverwoodSleepingGiantInn`.
 Use `npc-copies-exterior` in `WhiterunOrigin`. Start both games with `duo --load-only --keep-running --cell <cell>`
-and invoke one scenario per launch. The [scenario](../../scripts/coop_harness/scenarios/population.py)
+and invoke one scenario per launch. The [scenario](../../scripts/coop_harness/scenarios/movement/npc_copies.py)
 reads each game's process lists, models and graph clocks. The departure checks additionally look up the
 spawned forms by ID. A disabled actor can leave the process list without leaving the form table.
 
@@ -611,7 +611,7 @@ purchase. Each player received one sweet roll for each press.
 | Host | 634 | 628 | 1 | 773 |
 | Guest | 634 | 622 | 0 | 779 |
 
-The [watched shop](duo-tests.md#a-purchase-with-both-shops-open) also checks
+The [watched shop](duo-investigations.md#a-purchase-with-both-shops-open) also checks
 the actual vendor chest and different Speech prices. In `20261214-055756-review`
 the host paid 4 instead of 6. Both tills ended at 777.
 
@@ -627,8 +627,8 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | Scenario | Native evidence still needed |
 | --- | --- |
 | Steam private lobby | With two accounts, record what the friends list offers before an invite. Check a named invitation and a Steam overlay invitation. After a guest crash, try returning on the accepted invite, then with a fresh one. The [Steam behavior](../re/systems/character-start.md) is documented and simulated, pending a real two-account run. |
-| `native-mounts` | The [watched ride](duo-tests.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
-| `native-mounts-bank` | Both drives on the [original Riverwood route](duo-tests.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. The guest's drawn horse dipped 39.2 and 26.6 units below its reference for one frame each. |
+| `native-mounts` | The [watched ride](duo-investigations.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
+| `native-mounts-bank` | Both drives on the [original Riverwood route](duo-investigations.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. The guest's drawn horse dipped 39.2 and 26.6 units below its reference for one frame each. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
 | `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
@@ -659,13 +659,13 @@ the host took the resting body. The guest walked away and sheathed. This closes 
 missing guest death event from `20261212-210141-duo`. See `native-pairs.log` and
 [the engine sequence](../re/systems/rewrite-pairs.md).
 
-The [recorded pair](duo-tests.md#one-paired-animation-through-the-next-inputs) in
+The [recorded pair](duo-investigations.md#one-paired-animation-through-the-next-inputs) in
 `20261214-041209-review` also checks the order of the two clips, control recovery
 and movement on the host after the guest walks away. Add `--review` to the
 scenario command to keep both screens and the timeline.
 
 With the [duo lock](#the-duo-lock) and the harness build under test, start isolated loaded
-games and run the [registered scenario](../../scripts/coop_harness/scenarios/native_pairs.py).
+games and run the [registered scenario](../../scripts/coop_harness/scenarios/combat/native_pairs.py).
 
 ```sh
 python3 scripts/coop_test.py duo --load-only --keep-running --cell QASmoke
@@ -711,7 +711,7 @@ two competing guests, release and regrab, late arrival, load replacement and dis
 [stack cases](../../Code/tests/games/stack_pickup_flows.cpp) cover numbered stacks, different placed rolls,
 an inventory reader and scripts that change or consume a pickup.
 
-On 2026-12-12 the [scenario](../../scripts/coop_harness/scenarios/pickup.py) passed on the original harness
+On 2026-12-12 the [scenario](../../scripts/coop_harness/scenarios/physics/guest_drop_reaches_host.py) passed on the original harness
 at `6c3937c6c` and again after the cleanup at `2e6bea602`. Each run started two fresh Steam 1.7.104 games
 with the same plugin order. Both reported a heartbeat and a loaded world. The harness connected them
 once per run and activated three placed references in order. Both games lost each reference and read back
@@ -841,45 +841,34 @@ python3 scripts/coop_test.py affected --files Code/sync/inventory/Pickup.cpp
 build/linux/x86_64/debug/GameTests --list-test-names-only
 ```
 
-A flow has one registration in `scripts/coop_harness/registrations.py`: name, tags, fixture requirement and callable.
-Multiple matching tags select it once. Explicit duplicate names also select it once; `--repeat` controls repetitions.
-Unknown names or tags fail. The six former equip/draw/drift scenarios are replaced by:
+The [authoring guide](duo-tests.md) describes the feature modules and test tiers.
+[The migration ledger](../../scripts/duo_scenarios.tsv) maps each name in the
+[December review](../audit/duo-scenario-review-2026-12-15.md) to its destination or cut reason.
+The earlier [native checks](#native-slice-checks) document historical runs and use their original names.
 
-| Canonical flow | Checkpoints |
-|---|---|
-| `player-equipment-guest` | Equip, draw, sheathe, remove; observe owner and host copy (the host's side: GameTests) |
-| `npc-equipment-lifecycle` | Equip, remove, strip the copy, wait for snapshot repair on the same NPC |
+```bash
+scripts/coop_test.py list --tag items
+scripts/coop_test.py run --tag mounts --dry-run
+scripts/coop_test.py run native-chest --offline
+scripts/coop_test.py run --tag gate,journey --dry-run
+```
 
-There are no aliases for removed names. The old destinations are in the coverage ledger (`docs/design/test-coverage.md`
-at `b7b43a3bd`) up to 2026-11-26, and in [the full run's audit](../audit/full-run-2026-12-02.md) after.
-Late join, first creation, unloaded actors, message ordering and failure paths keep fresh fixtures.
+Use `run` for complete scenarios. It chooses every required start, including extra rounds
+that need a fresh reference or a different save. A comma-separated filter accepts any of the
+named features or tags. Duplicate names and multiple matches select the same scenario once.
+Unknown names, unknown tags and empty selections fail. An unavailable second account makes
+its scenario inconclusive. Use `--repeat` for multiple passes and `--shuffle --seed NUMBER`
+to reproduce a particular order. The [history](../../scripts/coop_harness/runner.py) records
+each complete result and links the observations for each launch. A new gate or journey
+candidate needs five shuffled passes on one clean revision.
 
-The default selection omits `input`, `late-save` and `heavy`. Two-account flows need a configured
-second account or explicit selection. Request `late-save` and `heavy` by tag or name. For a saved
-story, use the documented `duo --save NAME` fixture. Tag runs omit `restart` unless named or
-selected through `restart`, `gate`, `heavy` or `journey`.
-
-`scenario --dry-run --tag mounts` and `affected --files Code/sync/mounts/Seating.cpp`
-show separately launched scenarios and the reasons for exclusions. The commands under
-each launch are alternatives. Start fresh for each loaded scenario and change saves
-between groups. Only the names in the selected batch run automatically. The mounts tag
-alone currently needs five separate scenarios, so the dry run shows their commands and
-exits nonzero. An empty `affected --run` also exits nonzero.
-
-Name `scene` and `loaded` fixtures explicitly. Run one `loaded` scenario at a time without
-`--repeat` or `--until-fail`. Start from the game state it specifies, often
-`duo --load-only --keep-running`. Save its output separately. See [harness evidence](#reading-harness-evidence).
-
-The following tiers describe the earlier scenario suite. Treat those registrations as
-porting references until the flow has evidence on the rewrite. A tag, a dry run or a
-matching command name cannot establish that a scenario still reads the correct fields.
-Use `scenario --tag gate --dry-run` to list the selection.
-[Registrations](../../scripts/coop_harness/registrations.py) define the tiers.
-
-- **`gate`** (`--tag gate`): one flow per engine seam the fake cannot show: a real menu, script, Havok body, animation graph, save file or cell load. A flow whose seam another gate flow crosses, or whose outcome `GameTests` already asserts, stays in the default run. Only flows that pass **5/5 under `--shuffle`** hold `gate`; any new or fixed bug flow must pass 5/5 shuffled before entering `gate`.
-- **`journey`** (`--tag journey`): at most three end-to-end player journeys (`journey-first-session`, `journey-dungeon-trip`, `journey-town-visit`) that sit beside the seam-by-seam gate and exercise a full session across systems. They follow the same **5/5 under `--shuffle`** admission rule as `gate`, run with it (`--tag gate,journey`), and are part of the default `scenario` run.
-- **`full`** (default `scenario` run): flows eligible under the selection rules above, run before milestones or nightly; per-flow results append to `build/coop-test/flow-history.jsonl` (read with `coop_test.py history`, which tracks shuffled admission streaks).
-- **`heavy`** (`--tag heavy`): slow discovery matrices, soak gates, exhaustive `*-like-vanilla` physics trials, video-capturing observer probes, and vanilla reference controls (`kill-moves-every`, `save-load-gate`, `green-flash-observer-*`).
+Use `scenario` for manual playback on an already running pair. Its default connected batch
+omits late saves, heavy flows and input scenarios outside the gate. Two-account flows
+require a configured guest account or an explicit name. A filtered batch includes restarts
+only by name or through the restart, gate, heavy or journey tags. The dry run lists
+separately launched fixtures and the reasons for exclusions. Start each loaded fixture on a
+fresh pair and run it by name. Run scenes by name too. An empty manual batch exits nonzero,
+including when every matching scenario needs a separate launch.
 
 For ordinary bug-fix step 1, record and play the bug in Skyrim first. Teach the fake the missing
 fact. Keep the scenario in the default run. Add a gate checkpoint or a new gate flow only for a
@@ -887,7 +876,7 @@ real engine boundary the fake cannot exercise.
 
 ## Run targeted Skyrim flows
 
-The duo is shared by every agent and worktree; its lock (below) is automatic. In a worktree, link the main checkout's
+Every worktree shares the same duo and automatic lock. In a worktree, link the main checkout's
 `build/coop-test/CHAT.md` and `DUO.md` individually, keeping prefixes and evidence isolated. Use `:99` / `:100`,
 `stop` when Skyrim is no longer needed, and never stop games another checkout holds (`stop` refuses).
 
@@ -1044,7 +1033,7 @@ process teardown. The quit flag does no work in the loader beyond the assignment
 `UnitTests "[join][exit]"` checks ownership during reset, normal destruction and simulated termination.
 It cannot prove loader behavior. A live check needs a player quitting during a visit, the process
 exiting without a crash report and the other player returning to a usable game. Check both directions.
-`scenario native-save --quit-to-desktop guest` and `scenario native-arrival --quit-to-desktop host`
+`scenario party-save --quit-to-desktop guest` and `scenario guest-brings-character-into-hosts-world --quit-to-desktop host`
 use separate fresh, loaded pairs. The harness confirms the active visit just before the last click.
 On Windows it checks the process exit code. Under Proton it requires the PID to exit within
 30 seconds, no new crash report and an intact surviving process. A zero exit code is unverified there.
@@ -1339,9 +1328,9 @@ resolve host/guest names through the session. Diagnostic scripts use `Game` hand
 | `game.py`, `runtime.py` | Paths, connections, processes, deployment, display and status |
 | `session.py`, `fixtures.py`, `objects.py` | Session ownership, baselines, cleanup, trace objects |
 | `actions/`, `observations.py` | Input, console, actor lookup, sampling and state-based waits |
-| `comparisons.py` | Pure comparisons of supplied actor/world snapshots |
-| `registry.py`, `registrations.py`, `runner.py`, `reporting.py`, `commands.py` | Selection, repetitions, phases, evidence and CLI commands |
-| `scenarios/` | Gameplay flows and their domain fixtures/helpers |
+| `checks/`, `comparisons.py` | Pure comparisons of supplied actor/world snapshots |
+| `registry.py`, `registrations.py`, `suite.py`, `runner.py`, `reporting.py`, `commands.py` | Selection, repetitions, phases, evidence and CLI commands |
+| `scenarios/` | Gameplay stories, required fixtures and associated tests |
 
 Pass the `Session` into flows. Drive player actions through the existing input dispatch and wait for state, including
 animation completion. A console setup command is not a substitute for the player action under test. When adding

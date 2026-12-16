@@ -34,10 +34,6 @@ def agreement(rows, forms, slot, leader, target, *, waiting=False, dismissed=Fal
     return problems
 
 
-def agreed(rows, forms, slot, leader, target, *, waiting=False, dismissed=False):
-    return not agreement(rows, forms, slot, leader, target, waiting=waiting, dismissed=dismissed)
-
-
 def leader_form(actors, subject):
     player = one(actors, "subject", subject)
     if player and field(player, "mode", str) == "copy":
@@ -113,27 +109,11 @@ def alias(aliases, slot):
     return field(entries[0], "ref", int)
 
 
-def dismissed(value, npc):
-    if type(value) is not int:
-        raise Missing("no follower slot reading")
-    return [f"slot still holds {npc:X}"] if value == npc else []
-
-
 def follow_target(row):
     if row.get("absent"):
         return ["follower absent on host"]
     expected = field(row, "expected", int)
     return differences(row, dict(follow_target=expected)) if expected else ["requested player absent"]
-
-
-def advanced(row):
-    problems = differences(row, dict(online=True))
-    if not field(row, "world", int):
-        problems.append("guest has no active world before reload")
-    hour = field(row, "hour", int, float)
-    if hour <= 16:
-        problems.append(f"guest hour {hour}, expected past 16")
-    return problems
 
 
 def restored(row, before, npc):

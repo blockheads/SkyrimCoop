@@ -82,11 +82,6 @@ def faded(rows):
     return differences(rows, {"host": 0, "guest": 0}, "fade state ")
 
 
-def identity(rows):
-    host, guest = field(rows, "host", dict), field(rows, "guest", dict)
-    return differences(guest, dict(name=field(host, "name", str), level=field(host, "level", int)), "copy ")
-
-
 def fortified(pool):
     value = field(pool, "temporary", int, float)
     return [] if value > 0.5 else [f"temporary magicka {value}, expected over 0.5"]
@@ -100,33 +95,6 @@ def magicka(rows):
         if abs(owner - copy) > 0.5:
             problems.append(f"{key} magicka: owner {owner}, copy {copy}")
     return problems
-
-
-def package(row, expected):
-    return differences(row, dict(package=expected, current=True, running_package=expected), "Vilkas ")
-
-
-def combat(row, active):
-    return differences(row, dict(in_combat=active))
-
-
-def combat_copy(row):
-    host, guest = field(row, "host", dict), field(row, "guest", dict)
-    problems = differences(host, dict(in_combat=True), "host ")
-    problems += differences(guest, dict(in_combat=True, combat=field(host, "combat", int)), "guest ")
-    target = field(row, "host_player", int)
-    if not target:
-        problems.append("no visible copy of the host player")
-    else:
-        problems += differences(guest, dict(combat_target=target), "guest ")
-    return problems
-
-
-def faction(rank, expected):
-    integer(rank, "faction rank")
-    if expected is None:
-        return [] if rank < 0 else [f"still a member at rank {rank}"]
-    return [] if rank == expected else [f"rank {rank}, expected {expected}"]
 
 
 def retained_readers(row):
@@ -160,6 +128,11 @@ def live_loads(loads, kind):
 def turn_readers(loads, copy):
     return sorted({field(load, "reader", int) for load in live_loads(loads, 47) if load.get("copy") == copy
                    and load.get("owner_gone") is False and load.get("callback_held") is True})
+
+
+def turn_finished(loads, copy):
+    """Losing the reader or callback while queued does not mean the load finished."""
+    return [f"still queued: {load}" for load in live_loads(loads, 47) if load.get("copy") == copy]
 
 
 def live_locks(loads):
@@ -213,11 +186,6 @@ def names_wrong(names, *, panels=("host", "guest")):
 
 def positioned(position):
     point(position, "position")
-    return []
-
-
-def original_placement(row):
-    field(row, "disabled", bool)
     return []
 
 

@@ -74,7 +74,7 @@ class Attempt:
     def __init__(self, ctx, name, recording):
         self.ctx = ctx
         self.name = name
-        self.flow = ctx.registry[name]
+        self.flow = ctx.registry.launches[name]
         self.recording = recording
         self.folder = ctx.new_run_dir(f"{name}-review" if recording else name)
         self.result = FlowResult(name, 0, [], None, {}, directory=self.folder)

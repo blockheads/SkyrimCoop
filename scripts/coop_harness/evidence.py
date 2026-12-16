@@ -8,6 +8,15 @@ from .utilities import log
 
 
 @contextmanager
+def require_reading():
+    """Turn only missing data into an inconclusive result. Let action failures propagate."""
+    try:
+        yield
+    except Missing as error:
+        raise Inconclusive(str(error)) from error
+
+
+@contextmanager
 def observing(what):
     """A refused observation or unavailable graph variable is a gap. Crashes are final."""
     try:

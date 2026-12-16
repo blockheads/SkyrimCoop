@@ -1,21 +1,27 @@
-"""Turn-in events, the recipient's bag and calibrated skill changes."""
+"""Turn-in events and what each player gains from them."""
 import math
 
-from . import Missing
-from .dialogue import skill
-from .story import expected, integer, number, point
+from . import Missing, compare_each, findings
+from .inventory import lines_since, message
+from .items import PLAYERS
+from .story import expected, integer, number, point, present
 
 
 def completion(rows):
-    host, guest = rows["host"], rows["guest"]
-    problems = []
-    if not integer(host.get("runs"), "host runs"):
-        problems.append("host ran no fragment")
-    problems += expected(integer(guest.get("runs"), "guest runs"), 0, "guest fragment runs")
-    for field in ("stages", "items_done"):
-        if not integer(guest.get(field), f"guest {field}"):
-            problems.append(f"guest received no native {field} events")
-    return problems + expected(integer(guest.get("completions"), "guest completions"), 1, "guest completions")
+    def event(key):
+        who, field = key
+        row = rows.get(who)
+        count = integer(row.get(field) if isinstance(row, dict) else None, f"{who} {field}")
+        if who == "host":
+            return [] if count else ["host ran no fragment"]
+        if field == "runs":
+            return expected(count, 0, "guest fragment runs")
+        if field == "completions":
+            return expected(count, 1, "guest completions")
+        return [] if count else [f"guest received no native {field} events"]
+
+    return compare_each((("host", "runs"), ("guest", "runs"), ("guest", "stages"),
+                         ("guest", "items_done"), ("guest", "completions")), event)
 
 
 def on_stage(position, goal, limit):
@@ -23,39 +29,50 @@ def on_stage(position, goal, limit):
     return [] if gap < limit else [f"{gap:g} from stage, expected under {limit}"]
 
 
-def lute_levels(levels, before):
+def lute_rewards(rows, before):
+    def player(game):
+        levels = rows.get(game)
+        if not before[game] or not isinstance(levels, dict):
+            raise Missing(f"{game or 'host'} missing skills")
+
+        def skill(name):
+            label = f"{game or 'host'} {name}"
+            return expected(levels.get(name), number(before[game][name], label) + 1, label)
+
+        return compare_each(before[game], skill)
+
     if not before:
         raise Missing("no starting skills")
-    return [p for name, value in before.items()
-            for p in expected(levels.get(name), number(value, name) + 1, name)]
+    return compare_each(before, player)
 
 
-def lute_rewards(rows, before):
-    return [f"{game or 'host'} {problem}" for game, levels in before.items()
-            for problem in lute_levels(rows[game], levels)]
+def readable_perks(rows):
+    for who in PLAYERS:
+        if not isinstance(rows.get(who), list):
+            raise Missing(f"{who} perks unreadable")
+    return []
 
 
-def skill_increased(after, before):
-    return [] if skill(after) > skill(before) else [f"expected a skill gain, got {before} -> {after}"]
+def perk_everywhere(rows, perk, owned=True):
+    return compare_each(PLAYERS, lambda who: present(rows.get(who), perk, f"{who} perks", wanted=owned))
 
 
-def calibrated_gains(rows, before, gains):
-    problems = []
-    for game, start in before.items():
-        name = game or "host"
-        level, xp = skill(rows.get(game))
-        base, old_xp = skill(start)
-        problems += expected(level, base, f"{name} level")
-        wanted = number(gains.get(game), f"{name} calibration")
-        if abs(xp - old_xp - wanted) > 0.001:
-            problems.append(f"{name} gained {xp - old_xp:g} XP, calibrated {wanted:g}")
-    return problems
+def same_gold_for_all(row, before):
+    """The same amount for every player, and the host's record of the guest agrees."""
+    gains, gaps = {}, []
+    for who in (*PLAYERS, "record"):
+        try:
+            gains[who] = integer(row.get(who), f"{who} gold") - integer(before.get(who), f"{who} gold before")
+        except Missing as error:
+            gaps.append(str(error))
+    problems = [f"{who} gained {gain} gold, expected a reward" for who, gain in gains.items() if gain <= 0]
+    if len(set(gains.values())) > 1:
+        problems.append(f"unequal rewards {gains}")
+    return findings(problems, gaps)
 
 
-def paid(gold, before):
-    return [] if integer(gold, "picker gold") > before else [f"no payment, gold {before} -> {gold}"]
-
-
-def claws(rows, before, picker):
-    return [p for game, count in before.items() for p in expected(integer(rows.get(game), "claw count"),
-            count + int(game != picker), f"{game or 'host'} claws")]
+def announced(lines, before, text):
+    """A line since the quest began. An earlier reward can have left the same one."""
+    if not isinstance(lines, list) or not isinstance(before, list):
+        raise Missing("unreadable chat around the reward")
+    return message(lines_since(before, lines), text, suffix=True)

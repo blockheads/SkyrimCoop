@@ -78,12 +78,6 @@ def party_names(rows):
             for who, names in rows.items() if not names or not all(name.startswith("[Q] ") for name in names)]
 
 
-def carried(counts, expected):
-    if len(counts) != 4 or any(type(n) is not int for n in counts.values()):
-        raise Missing(f"need both players and copies: {counts}")
-    return values(counts, expected, "carried")
-
-
 def weather(row, *, shown=False, fading=False, previous=None):
     guest, want = row["guest"], row["want"]
     issues = []

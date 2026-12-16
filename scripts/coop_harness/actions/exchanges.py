@@ -17,8 +17,8 @@ def exchanges(ctx):
             raise Inconclusive(f"guest exchanges: {error}") from error
         return row
 
-    query("begin")
     try:
+        query("begin")
         yield lambda: query("read")
     finally:
         with cleanup(ctx):

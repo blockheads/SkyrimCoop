@@ -624,7 +624,11 @@ So a record carries no key: a key found with another host stays with that world.
 
 ## Gold: income shared, a spend its spender's (2026-12-02, IDA 1.7.104, read)
 
-The party model (decided 2026-12-02): gold any player gains, every player gains; a spend (training, a purchase, a
+This section describes the December 2 model. For current tests, a console grant changes only the
+recipient's purse. [Story rewards](../../requirements/party/the-partys.md) reach every player,
+and [party payments](../../requirements/party/party-payment.md) split story charges among them.
+
+Under the original model, gold any player gains, every player gains; a spend (training, a purchase, a
 fine, a hire fee) comes only out of the spender's gold. Each player's gold is its own Gold001 (0xF), kept in its
 character (the host's save's record for a guest), and its copies carry it as any other item of its items part.
 

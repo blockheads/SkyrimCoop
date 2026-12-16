@@ -1,8 +1,7 @@
 """Inventory, equipment and loose object observations."""
 import math
 
-from . import Missing, compare_each
-from .barter import difference
+from . import Missing, compare_each, difference
 
 
 def integer(value, label):
@@ -45,14 +44,27 @@ def menu_state(menus, menu, opened):
 
 
 def balances(row, expected=None):
-    """A purse has two views, on the owner and on the other game's copy."""
-    problems = []
-    for owner, viewer, game in (("host", "client", ""), ("client", "host", "client")):
-        count = integer(row.get(f"{owner} player"), f"{owner} purse")
-        problems += equals(row.get(f"{viewer} copy"), count, f"{viewer} copy of {owner}")
-        if expected is not None:
-            problems += equals(count, expected[game], f"{owner} purse")
-    return problems
+    """Check the record independently so a stale purse cannot hide another difference."""
+    def check_balance(who):
+        if who == "record":
+            return equals(row.get("record"), integer(row.get("guest"), "guest purse"), "guest record")
+        count = integer(row.get(who), f"{who} purse")
+        game = "client" if who == "guest" else ""
+        return difference(f"{who} purse", count, expected[game]) if expected and game in expected else []
+
+    return compare_each(("host", "guest", "record"), check_balance)
+
+
+def after_payment(before, price):
+    """Two players split a story charge. Drop the odd coin and redistribute a shortfall."""
+    price = integer(price, "price")
+    if price < 0:
+        raise Missing(f"negative price {price}")
+    host = integer(before.get(""), "host purse")
+    guest = integer(before.get("client"), "guest purse")
+    share = price // 2
+    return {"": max(0, host - share - max(0, share - guest)),
+            "client": max(0, guest - share - max(0, share - host))}
 
 
 def has_ref(refs):
@@ -99,11 +111,6 @@ def worn(equipment, item, removed=None):
     if removed is not None and removed in equipment:
         problems.append(f"{removed:X} still equipped")
     return problems
-
-
-def same_equipment(row, helmet):
-    problems = [f"{who} {problem}" for who in ("owner", "copy") for problem in worn(row.get(who), helmet)]
-    return problems + difference("copy equipment", sorted(set(row["copy"])), sorted(set(row["owner"])))
 
 
 def outfit(n):
@@ -158,12 +165,6 @@ def lock(row, locked):
     return problems
 
 
-def saved_lock(data):
-    if not isinstance(data, str) or not data or len(data) % 2 or any(x not in "0123456789abcdefABCDEF" for x in data):
-        raise Missing("missing or invalid lock bytes")
-    return []
-
-
 def lines_since(before, after):
     """Chat keeps the last 50 lines. The earlier lines may have scrolled away."""
     for kept in range(min(len(before), len(after)), -1, -1):
@@ -172,21 +173,13 @@ def lines_since(before, after):
     return after
 
 
-def message(lines, text, *, prefix=None, suffix=False):
+def message(lines, text, *, suffix=False):
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise Missing("unreadable messages")
     for line in lines:
-        if prefix is not None and not line.startswith(prefix):
-            continue
         if (line.endswith(text) if suffix else text in line):
             return []
-    return [f"missing message {(prefix or '') + text!r}"]
-
-
-def spend_chat(lines, before, spender):
-    if not isinstance(before, list) or not isinstance(lines, list):
-        raise Missing("unreadable chat around the spend")
-    return message(lines_since(before, lines), " 30 gold", prefix=f"{spender} ", suffix=True)
+    return [f"missing message {text!r}"]
 
 
 def gained(count, before):

@@ -2,53 +2,64 @@
 import unittest
 from unittest.mock import call, patch
 
-from .actions import magic as play
+from .actions import corpses as dead, magic as play, party_aggro as foes, shouts, spells as story, vampire_lord as lord
 from .actions.combat import CombatActions
-from .checks import Missing, magic
-from .common import CHARITY_SHADER, FLAMES, GIFT_OF_CHARITY, STORM_CALL_BOLT, VILKAS
+from .checks import Missing, corpses, fights, magic
+from .common import FIREBOLT, FLAMES, STORM_CALL, STORM_CALL_BOLT
 from .errors import Inconclusive, TestFailure as Failure
-from .scenarios import magic as story, vampire_lord as lord
+from .scenarios.combat import (
+    client_beast_form_stays_client, compass_enemies_on_guest, flames_client_hits_host_npc, guest_angers_ally_party_enemy,
+    guest_drags_dead_host, guest_eye_is_hosts, guest_loot_menu_follows_corpse, guest_trips_platform_guard, host_dies_guest_still_fought,
+    party_aggro_host_first, reanimated_npc_stands_on_copies, shout_disintegrates_lying_host, storm_call_bolts_reach_guest,
+)
 from .test_combat_evidence import context
 from .test_vampire_lord import ORIGINAL, sample
 
+BOLTS = ("host own", "host relaunched", "client own", "client relaunched")
+
 
 class Visuals(unittest.TestCase):
-    def test_burning_tracks_every_original_effect_through_release(self):
+    def flames(self, host, guest):
+        """The whole scenario. Each game's visuals are read in order, then its last one holds."""
         ctx = context(2)
         ctx.spawn_host_npc.return_value = 11, 2, 33
-        ctx.host_world.return_value = dict(visuals=[7, 8])
-        ctx.actor_snapshot.side_effect = [dict(visuals=v) for v in ([7], [7, 8, 9], [8], [], [7], [9])]
-        story.scenario_burning_shows_on_copy(ctx)
-        ctx.cast_spell.assert_called_once_with("client", 33, FLAMES)
-        ctx.stop_casting.assert_called_once_with("client")
-        self.assertEqual(ctx.actor_snapshot.call_count, 6)
+        ctx.other_player.return_value = 7
+        ctx.actors_on.return_value = {"7": dict(casting=[0, FLAMES, 0, 0]), "33": dict(health=90)}
+        health = iter([100])
+        ctx.host_npc_health.side_effect = lambda npc: next(health, 90)
+        seen = dict(host=list(host), guest=list(guest))
+
+        def snapshot(who, actor):
+            self.assertEqual(actor, dict(host=11, guest=33)[who])
+            row = seen[who].pop(0) if len(seen[who]) > 1 else seen[who][0]
+            return {} if row is None else dict(visuals=row)
+
+        ctx.actor_snapshot.side_effect = snapshot
+        return ctx
+
+    def test_every_burning_effect_is_followed_on_both_games_through_release(self):
+        ctx = self.flames([[7, 8], [8], []], [[7], [7, 8, 9], [7], [9]])
+        flames_client_hits_host_npc.run(ctx)
+        ctx.cast_spell.assert_called_once_with("guest", 33, FLAMES)
+        ctx.stop_casting.assert_called_once_with("guest")
+        self.assertEqual(ctx.actor_snapshot.call_count, 7)
+        ctx.remove_host_npc.assert_called_once_with(11)
         self.assertEqual(len(magic.visuals([7, 8, 9], [7, 8], ended=True)), 2)
 
-    def test_missing_visuals_cannot_prove_the_fire_went_out(self):
-        ctx = context()
-        ctx.spawn_host_npc.return_value = 11, 2, 33
-        ctx.host_world.return_value = dict(visuals=[7])
-        ctx.actor_snapshot.side_effect = [dict(visuals=[7]), {}]
-        with self.assertRaises(Inconclusive):
-            story.scenario_burning_shows_on_copy(ctx)
-        ctx.stop_casting.assert_called_once()
-        ctx.hold.assert_not_called()
+    def test_one_effect_missing_or_left_burning_on_the_guest_fails(self):
+        for guest, error in (([[7]], "8 missing"), ([[7, 8], [8]], "8 still visible")):
+            ctx = self.flames([[7, 8], []], guest)
+            with self.subTest(guest=guest), self.assertRaisesRegex(Failure, error):
+                flames_client_hits_host_npc.run(ctx)
+            ctx.stop_casting.assert_called_once_with("guest")
+            ctx.remove_host_npc.assert_called_once_with(11)
 
-    def test_flash_must_end_while_blessing_remains_and_is_checked_once(self):
-        for effects, error in (([dict(spell=GIFT_OF_CHARITY)], None), ([], Failure), (None, Inconclusive)):
-            with self.subTest(effects=effects):
-                ctx = context()
-                ctx.host_npc_state.return_value = dict(session_id=1)
-                ctx.actor_snapshot.side_effect = [dict(mod=dict(visuals_shown=v)) for v in ([CHARITY_SHADER], [CHARITY_SHADER], [], [])]
-                ctx.host_world.return_value = dict(effects=effects)
-                if error:
-                    with self.assertRaises(error) as verdict:
-                        story.scenario_copy_flashes_one_shot_effects(ctx)
-                    self.assertIs(type(verdict.exception), error)
-                else:
-                    story.scenario_copy_flashes_one_shot_effects(ctx)
-                ctx.host_world.assert_called_once_with(VILKAS)
-                ctx.release_host_npc.assert_called_once_with(VILKAS)
+    def test_missing_visuals_cannot_prove_the_fire_went_out(self):
+        for host, guest in (([[7], []], [None]), ([[7], None], [[7], []]), ([[7], []], [[7], None])):
+            ctx = self.flames(host, guest)
+            with self.subTest(host=host, guest=guest), self.assertRaises(Inconclusive):
+                flames_client_hits_host_npc.run(ctx)
+            ctx.stop_casting.assert_called_once_with("guest")
 
     def test_no_player_cell_is_not_an_empty_cell(self):
         ctx = context()
@@ -59,9 +70,12 @@ class Visuals(unittest.TestCase):
 
 
 class BeastForm(unittest.TestCase):
-    def test_host_identity_and_quest_are_independent_findings(self):
-        self.assertFalse(magic.host_unchanged(dict(race=2, running=False), 2))
-        self.assertEqual(len(magic.host_unchanged(dict(race=1, running=True), 2)), 2)
+    def test_race_quest_and_faction_are_independent_findings(self):
+        self.assertFalse(magic.untouched(dict(race=2, running=False, rank=-1), 2))
+        self.assertEqual(len(magic.untouched(dict(race=1, running=True, rank=0), 2)), 3)
+        with self.assertRaises(Missing):
+            magic.untouched(dict(race=2, running=False), 2)
+        self.assertEqual(magic.humans(dict(host=2, guest=10), 10), ["guest still race A"])
         with self.assertRaises(Missing):
             magic.race(None, 10, changed=True)
         self.assertFalse(magic.faction(0, True))
@@ -88,7 +102,7 @@ class BeastForm(unittest.TestCase):
                   dict(seq=2, kind="magic_effect_apply", effect=story.WEREWOLF_TRANSFORM_VISUAL, target=20)]
         rpc = ctx.game.return_value.rpc
         rpc.side_effect = [dict(ok=True, events=events, next=3, truncated=False)] * 3 + [dict(ok=True, current_stage=1)]
-        story.watch_change(ctx, 0)
+        story.watch_change(ctx, "client", 0)
         self.assertEqual(rpc.call_args_list[:3], [call(dict(cmd="engine_events", since=0))] * 3)
 
     def test_copy_replacement_is_resolved_in_one_snapshot(self):
@@ -105,6 +119,25 @@ class BeastForm(unittest.TestCase):
         self.assertEqual(len(magic.transformation(dict(row, stage=0, frames=["DLC1VampireTransformVisual.OnEffectStart"]))), 2)
         with self.assertRaises(Missing):
             magic.transformation(dict(row, truncated=True))
+
+
+    def test_the_change_is_undone_when_the_other_player_is_touched(self):
+        for who, game, other in (("guest", "client", ""), ("host", "", "client")):
+            ctx = context()
+            ctx.race_of.return_value = 2
+            ranks = {game: 0, other: 0}
+            with self.subTest(who=who), patch.object(story, "prepare_change"), patch.object(story, "selected"), \
+                    patch.object(story, "event_mark", return_value=5), patch.object(story, "watch_change") as watch, \
+                    patch.object(story, "wait_for_race") as race, patch.object(story, "advance"), \
+                    patch.object(story, "quest_running", return_value=False), \
+                    patch.object(story, "werewolf_rank", side_effect=lambda ctx, g: ranks[g]), \
+                    patch.object(story, "change_back") as back, self.assertRaisesRegex(Failure, "faction rank 0"):
+                client_beast_form_stays_client.only_one_player_changes(ctx, who)
+            ctx.tap.assert_called_once_with(game, "shout")
+            watch.assert_called_once_with(ctx, game, 5)
+            self.assertEqual([(c.args[1], c.kwargs) for c in race.call_args_list], [(game, {}), (other, dict(copy=True))])
+            back.assert_called_once_with(ctx, game)
+            self.assertIn(call(who, f"player.removespell {story.BEAST_FORM:X}"), ctx.console_on.call_args_list)
 
 
 class VampireLord(unittest.TestCase):
@@ -155,23 +188,50 @@ class Shouts(unittest.TestCase):
         row.update(frame=102, footing=1, jumping=True, copy=[15, 0, 0])
         self.assertEqual(len(magic.staged(row, 100, [0, 0, 0], 0)), 4)
 
-    def test_storm_counters_are_read_once_per_game_per_round(self):
+    def test_both_storms_are_read_once_per_game_per_round(self):
         def counters(own, copied):
             name = f"projectile {STORM_CALL_BOLT:X}"
             return dict(ok=True, counters={"session pump us": dict(count=1), name: dict(count=own),
                                            name + " relaunched": dict(count=copied)})
 
-        for game in ("", "client"):
+        for who, game in (("host", ""), ("guest", "client")):
             ctx = context()
-            ctx.local_player.return_value = dict(selected_power=0x7097D)
+            ctx.local_player.return_value = dict(selected_power=STORM_CALL)
             rpc = ctx.game.return_value.rpc
             rpc.side_effect = [counters(1, 1), counters(2, 2), counters(5, 2), counters(5, 3), counters(5, 4), counters(5, 6)]
-            with patch.object(play, "three_words") as shout:
-                counts = play.MagicActions.storm_call(ctx, game)
+            with patch.object(shouts, "three_words") as shout:
+                storm_call_bolts_reach_guest.storm_strikes_on_both_games(ctx, who)
             self.assertEqual(rpc.call_count, 6)
             shout.assert_called_once()
-            self.assertEqual(counts, {"host own": 4, "host relaunched": 3, "client own": 3, "client relaunched": 4})
-            self.assertEqual(ctx.console_on.call_args_list[-2:], [call(g, "set MAGProjectileStormVar to 0") for g in ("", "client")])
+            self.assertEqual(shout.call_args.args[1:3], (game, shouts.STORM_CALL_THREE))
+            stops = [call(g, "set MAGProjectileStormVar to 0") for g in ("host", "guest")]
+            self.assertEqual(ctx.console_on.call_args_list[-2:], stops)
+
+    def test_a_bolt_the_other_game_never_shows_fails_and_still_ends_the_storm(self):
+        ctx = context()
+        counts = iter([{key: 0 for key in BOLTS}, dict(zip(BOLTS, (3, 0, 0, 2))), dict(zip(BOLTS, (3, 0, 0, 2)))])
+        ctx.local_player.return_value = dict(selected_power=STORM_CALL)
+        with patch.object(shouts, "three_words"), patch.object(shouts, "lightning", side_effect=counts), \
+                self.assertRaisesRegex(Failure, "host launched 3, client replayed 2"):
+            storm_call_bolts_reach_guest.storm_strikes_on_both_games(ctx, "host")
+        ctx.console_on.assert_called_with("guest", "set MAGProjectileStormVar to 0")
+
+    def test_the_reward_and_the_words_go_back_even_if_the_host_never_falls(self):
+        ctx = context()
+        with patch.object(shouts, "player_copy", return_value=9), patch.object(shouts, "shout_settings", return_value="saved"), \
+                patch.object(shouts, "black_book", side_effect=[False, True]), patch.object(shouts, "learn_force"), \
+                patch.object(shouts, "selected"), patch.object(shouts, "restore_force") as restore, \
+                patch.object(shouts, "knock_state", side_effect=[None, Inconclusive("standing")]), \
+                self.assertRaisesRegex(Inconclusive, "standing"):
+            shout_disintegrates_lying_host.run(ctx)
+        ctx.console_on.assert_called_with("host", "set DLC2BlackBookReward3 to 0")
+        restore.assert_called_once_with(ctx, "client", "saved")
+
+    def test_the_host_must_run_on_after_it_turns_to_ash(self):
+        ctx = context()
+        host = shouts.LyingHost(ctx, False)
+        with patch.object(shouts, "frame", side_effect=[100, 100]), self.assertRaisesRegex(Failure, "keeps running"):
+            host.expect_game_keeps_running()
 
     def test_equal_bolts_cannot_hide_counter_reset_or_too_few_strikes(self):
         counts = {"host own": 2, "host relaunched": 0, "client own": 0, "client relaunched": 2}
@@ -219,3 +279,243 @@ class Shouts(unittest.TestCase):
         combat.stage_shout(ctx, "", "client", 99)
         self.assertEqual(ctx.player_command.call_count, 1)
         ctx.place_before.assert_called_with("", 99, 300)
+
+
+class PartyFights(unittest.TestCase):
+    def test_every_body_is_judged_and_a_missing_one_is_a_gap(self):
+        rows = {who: dict(in_combat=True, regen=1.75) for who in ("host", "guest")}
+        self.assertFalse(fights.in_combat(rows, True))
+        self.assertEqual(len(fights.in_combat(rows, False)), 2)
+        self.assertFalse(fights.regen(rows, dict(host=1.75, guest=1.7505)))
+        self.assertIn("expected 5", fights.regen(rows, dict(host=1.75, guest=5))[0])
+        rows["guest"] = dict(in_combat=None, regen=None)
+        for check in (lambda: fights.in_combat(rows, True), lambda: fights.regen(rows, dict(host=1.75, guest=1.75))):
+            with self.assertRaises(Missing):
+                check()
+        self.assertEqual(len(fights.in_combat(rows, False)), 2)  # the host's violation and the guest's gap
+
+    def test_candidates_survivor_eyes_and_compasses(self):
+        players = dict(host=0x14, guest=71)
+        self.assertFalse(fights.fought(dict(candidates=[dict(actor=71), dict(actor=0x14), dict(actor=9)]), players))
+        self.assertEqual(fights.fought(dict(candidates=[dict(actor=0x14)]), players),
+                         ["guest is not among the NPC's targets"])
+        with self.assertRaises(Missing):
+            fights.fought({}, players)
+        self.assertFalse(fights.left_to_fight(dict(target=71, host_down=True, elapsed=12), 71))
+        self.assertEqual(len(fights.left_to_fight(dict(target=0x14, host_down=False, elapsed=11.9), 71)), 3)
+        with self.assertRaises(Missing):
+            fights.left_to_fight(dict(target=71, elapsed=12), 71)
+        self.assertFalse(fights.eyes(dict(host=dict(shows=100), guest=dict(shows=95)), 100, 5))
+        self.assertEqual(len(fights.eyes(dict(host=dict(shows=0), guest=dict(shows=94)), 100, 5)), 2)
+        self.assertFalse(fights.compass(dict(host=dict(enemies=1), guest=dict(enemies=1)), 1))
+        self.assertTrue(fights.compass(dict(host=dict(enemies=1), guest=dict(enemies=0)), 1))
+        with self.assertRaises(Missing):
+            fights.compass(dict(host=dict(enemies=1), guest=None), 1)
+
+    def test_wolf_is_hit_once_by_the_first_and_four_times_by_the_stronger(self):
+        for first, stronger in (("host", "guest"), ("guest", "host")):
+            ctx = context()
+            ctx.spawn_host_npc.return_value = 11, 2, 12
+            ctx.client_on_host.return_value = 71
+            ctx.check_desync.return_value = []
+            ctx.host_npc_health.side_effect = [100, 90, 90, 80, 80, 70, 70, 60, 60, 50]
+            forms = dict(host=0x14, guest=71)
+            ctx.host_world.side_effect = [dict(ai=dict(combat_target=forms[who])) for who in (first, stronger)]
+            seen = dict(actual=1, wanted=1)
+            with self.subTest(first=first), patch.object(foes, "guest_target", return_value=seen) as shown, \
+                    patch.object(foes, "holds_target") as holds, patch.object(foes.Foe, "expect_combat_regen") as regen, \
+                    patch.object(party_aggro_host_first, "expect_party_in_combat") as fighting, \
+                    patch.object(party_aggro_host_first, "expect_party_at_peace") as peace:
+                party_aggro_host_first.wolf_turns_on_the_stronger_attacker(ctx, first=first, stronger=stronger)
+            body = dict(host=("", 11), guest=("client", 12))
+            self.assertEqual(ctx.cast_spell.call_args_list,
+                             [call(*body[who], FIREBOLT) for who in [first] + [stronger] * 4])
+            self.assertEqual([c.args[2] for c in shown.call_args_list], [body[first][0], body[stronger][0]])
+            holds.assert_called_once_with(ctx, 11, forms[stronger])
+            self.assertEqual((regen.call_count, fighting.call_count, peace.call_count), (2, 2, 1))
+            self.assertIn(call("", "0000000B.markfordelete"), ctx.console_on.call_args_list)
+
+    def test_the_party_reading_resolves_each_games_own_copy(self):
+        def body(active, rate):
+            return dict(ai_state=dict(in_combat=active), values=dict(stamina_regen=dict(rate=rate)))
+
+        ctx = context()
+        ctx.other_player.side_effect = [71, None]
+        ctx.game.return_value.read_status.return_value = dict(world={"20": body(True, 1.75), "71": body(False, 5)})
+        rows = foes.party(ctx)
+        self.assertEqual(rows["host"], dict(in_combat=True, regen=1.75))
+        self.assertEqual(rows["the host game's copy"], dict(in_combat=False, regen=5))
+        self.assertEqual(rows["the guest game's copy"], dict(in_combat=None, regen=None))
+
+    def fought_by(self, target, **changes):
+        """Both games show a fight in which the NPC goes for `target`."""
+        ctx = context()
+        ctx.spawn_host_npc.return_value = 11, 2, 12
+        ctx.client_on_host.return_value = ctx.other_player.return_value = 71
+        ctx.host_world.return_value = dict(ai=dict(combat_target=target))
+        player = dict(ai_state=dict(in_combat=True))
+        ctx.game.return_value.read_status.return_value = dict(world={"20": player, "71": player})
+        ctx.crime_command.return_value = dict(reaction=1, hostile=True, level=1, seeing=1, stealth=0, in_combat=True) | changes
+        ctx.compass_enemies.return_value = dict(enemies=1, markers=4)
+        return ctx
+
+    def test_a_blow_on_one_player_starts_the_partys_fight(self):
+        ctx = self.fought_by(0x14)
+        compass_enemies_on_guest.run(ctx)
+        ctx.fight.assert_called_once_with("", 11, 1, until_dead=False)
+        ctx.compass_enemies.side_effect = [dict(enemies=1), dict(enemies=0)]
+        with self.assertRaisesRegex(Failure, "guest compass enemies 0"):
+            compass_enemies_on_guest.run(ctx)
+
+        ctx = self.fought_by(71)
+        guest_angers_ally_party_enemy.run(ctx)
+        ctx.equip_weapon.assert_called_once_with("client", 0)
+        self.assertEqual([c.kwargs["target"] for c in ctx.crime_command.call_args_list], [71, 0x14])
+        with self.assertRaisesRegex(Failure, "hostile"):
+            guest_angers_ally_party_enemy.run(self.fought_by(71, hostile=False))
+
+    def test_the_guests_eye_and_the_guards_second_target(self):
+        ctx = self.fought_by(71)
+        guest_eye_is_hosts.run(ctx)
+        self.assertEqual([(c.args[0], c.kwargs["actor"]) for c in ctx.crime_command.call_args_list], [("", 71), ("client", 0x14)])
+        with self.assertRaisesRegex(Failure, "guest eye shows 0"):
+            guest_eye_is_hosts.run(self.fought_by(71, stealth=100))
+
+        ctx = self.fought_by(0x14)
+        guest_trips_platform_guard.run(ctx)
+        self.assertEqual([c.args[:2] for c in ctx.go_to.call_args_list],
+                         [("client", foes.PLATFORM_GUARD), ("", foes.PLATFORM_GUARD), ("client", foes.PLATFORM_TRIGGER),
+                          ("client", "beirand")])
+        ctx = self.fought_by(71)
+        with self.assertRaisesRegex(Failure, "host target"):
+            guest_trips_platform_guard.run(ctx)
+        ctx.unstage.assert_called_once_with()
+
+    def test_a_host_back_before_the_fight_ends_fails_and_the_inn_is_left_clean(self):
+        ctx = context()
+        ctx.client_on_host.return_value = 71
+        game = ctx.game.return_value
+        game.rpc.return_value = dict(ok=True, candidates=[dict(actor=0x14), dict(actor=71)])
+        game.read_status.return_value = dict(world={str(foes.ORGNAR): dict(ai=dict(combat_target=71))},
+                                             game=dict(death=dict(down=False)))
+        with patch.object(foes, "wait_down"), self.assertRaisesRegex(Failure, "host still down"):
+            host_dies_guest_still_fought.run(ctx)
+        self.assertIn(call("host", f"{foes.ORGNAR:X}.stopcombat"), ctx.console_on.call_args_list)
+        for who in ("host", "guest"):
+            self.assertEqual([c for c in ctx.god_mode.call_args_list if c.args[0] == who][-1], call(who, False))
+        ctx.unstage.assert_called_once_with()
+        ctx.scene.assert_called_with(at="coc QASmoke", pin=False)
+
+
+    def test_the_hosts_return_during_the_fight_is_final(self):
+        def host(down):
+            return dict(world={"11": dict(ai=dict(combat_target=71))}, game=dict(death=dict(down=down)))
+
+        for later, error in ((True, None), (False, "host still down")):
+            ctx = context(3)
+            ctx.client_on_host.return_value = 71
+            ctx.game.return_value.read_status.side_effect = [host(True), host(later), host(True)]
+            orgnar = foes.Foe(ctx, 11, 11)
+            with self.subTest(later=later), patch.object(foes, "monotonic", side_effect=[0, 1, 11, 12]):
+                if error is None:
+                    foes.expect_guest_fights_on(orgnar)
+                    self.assertEqual(ctx.game.return_value.read_status.call_count, 3)
+                    continue
+                with self.assertRaisesRegex(Failure, error):
+                    foes.expect_guest_fights_on(orgnar)
+                self.assertEqual(ctx.game.return_value.read_status.call_count, 2)
+
+
+class Bodies(unittest.TestCase):
+    def test_an_open_list_shows_one_entry(self):
+        row = dict(menus=["ContainerMenu"], entries=["Clothes", "Sweet Roll"])
+        self.assertFalse(fights.listed_once(row, "Clothes"))
+        self.assertEqual(fights.listed_once(dict(row, entries=["Clothes"] * 2), "Clothes"), ["Clothes listed 2, expected 1"])
+        self.assertTrue(fights.listed_once(dict(menus=[], entries=None), "Clothes"))
+        for entries in (None, [None]):
+            with self.assertRaises(Missing):
+                fights.listed_once(dict(row, entries=entries), "Clothes")
+
+    def test_clothes_go_to_the_guest_alone_and_the_menu_is_closed_after(self):
+        ctx = context()
+        ctx.spawn_host_npc.return_value = 11, 2, 12
+        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actors_on.return_value = {"12": dict(dead=True)}
+        ctx.menus.return_value = {"ContainerMenu"}
+        ctx.item_count.return_value = 3
+        before = dict(corpse=1, copy=1, guest=0, record=0, host=0)
+        after = dict(corpse=0, copy=0, guest=1, record=1, host=0)
+        listed = dict(menus=["ContainerMenu"], entries=["Clothes"])
+        with patch.object(dead.Loot, "clothes", side_effect=[before, after]), \
+                patch.object(dead, "open_menus", return_value=listed["menus"]):
+            ctx.menu_entries.return_value = listed["entries"]
+            guest_loot_menu_follows_corpse.run(ctx)
+        ctx.loot.assert_called_once_with("client", 12, "Clothes")
+        ctx.tap_key.assert_called_once_with("client", dead.TAB_KEY)
+        with patch.object(dead.Loot, "clothes", side_effect=[before, dict(after, host=1, copy=1)]), \
+                self.assertRaisesRegex(Failure, "copy 1, expected 0.*host 1, expected 0"):
+            guest_loot_menu_follows_corpse.run(ctx)
+
+    def test_a_raised_body_is_alive_on_both_games(self):
+        up = dict(dead=False, life=corpses.REANIMATED)
+        self.assertFalse(corpses.raised(dict(host=up, guest=up)))
+        # Before the fix the copy got up on its feet and stayed in life state 2.
+        self.assertEqual(len(corpses.raised(dict(host=up, guest=dict(dead=True, life=2)))), 2)
+        with self.assertRaises(Missing):
+            corpses.raised(dict(host=up, guest={}))
+        self.assertFalse(corpses.near(dict(host=[0, 0, 0], guest=[60, 0, 0]), 60))
+        self.assertTrue(corpses.near(dict(host=[0, 0, 0], guest=[61, 0, 0]), 60))
+        with self.assertRaises(Missing):
+            corpses.near(dict(host=[0, 0, 0], guest=None), 60)
+
+    def test_the_zombie_is_followed_into_its_new_copy(self):
+        ctx = context()
+        ctx.spawn_host_npc.return_value = 11, 2, 12
+        ctx.copy_of.return_value = 44
+        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actors_on.return_value = {"12": dict(dead=True), "44": dict(dead=True)}
+        body = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=4)), placement=dict(position=[0, 0, 0]))
+        world = {form: body for form in ("20", "11", "12", "44")}
+        ctx.game.return_value.read_status.return_value = dict(world=world)
+        with patch.object(dead, "player_copy", return_value=91):
+            reanimated_npc_stands_on_copies.run(ctx)
+        ctx.reanimate.assert_called_once_with(11)
+        ctx.copy_of.assert_called_once_with("client", 2)
+        self.assertEqual(ctx.console_on.call_args_list.count(call("host", "B.kill")), 2)
+        world["44"] = dict(body, mod=dict(runtime=dict(life_state=2)))
+        with patch.object(dead, "player_copy", return_value=91), self.assertRaisesRegex(Failure, "guest life state 2"):
+            reanimated_npc_stands_on_copies.run(ctx)
+
+    def test_a_drag_must_reach_the_owners_body(self):
+        self.assertFalse(corpses.pulled(dict(before=[0, 0, 0], after=[50, 0, 0]), 50))
+        self.assertTrue(corpses.pulled(dict(before=[0, 0, 0], after=[49, 0, 0]), 50))
+        with self.assertRaises(Missing):
+            corpses.pulled(dict(before=[0, 0, 0], after=None), 50)
+
+    def test_the_wolf_is_let_go_when_the_hold_breaks(self):
+        ctx = context()
+        ctx.spawn_host_npc.return_value = 11, 2, 12
+        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actors_on.return_value = {"12": dict(dead=True)}
+        ctx.carry.side_effect = Failure("holding broke")
+        with patch.object(dead, "pelvis", return_value=[0, 0, 0]), self.assertRaisesRegex(Failure, "holding broke"):
+            guest_drags_dead_host.run(ctx)
+        ctx.grab.assert_called_once_with("client", 12)
+        ctx.hold_key.assert_called_once_with("client", "e", 0.1)
+        self.assertIn(call("", "0000000B.disable"), ctx.console_on.call_args_list)
+
+    def test_each_player_drags_the_other_and_the_victim_comes_back(self):
+        ctx = context()
+        ctx.spawn_host_npc.return_value = 11, 2, 12
+        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actors_on.return_value = {"12": dict(dead=True)}
+        ctx.hold_respawn.return_value = 31
+        ctx.kill_player.side_effect = [91, 92]
+        ctx.death_state.return_value = dict(down=True)
+        with patch.object(dead, "pelvis", side_effect=[[0, 0, 0], [80, 0, 0]]), patch.object(dead, "wait_down") as back:
+            guest_drags_dead_host.run(ctx)
+        self.assertEqual([c.kwargs for c in ctx.kill_player.call_args_list], [dict(attacker="client"), dict(attacker="")])
+        self.assertEqual(ctx.drags_dead_player.call_args_list, [call("client"), call("")])
+        self.assertEqual([(c.args[1], c.args[4]) for c in back.call_args_list], [("", False), ("client", False)])
+        # The wolf's only: drags_dead_player compares the players' bodies itself.
+        self.assertEqual(ctx.ragdoll_lies_as_owner.call_args_list, [call(owner="", actor=11, other="client", copy=12)] * 2)

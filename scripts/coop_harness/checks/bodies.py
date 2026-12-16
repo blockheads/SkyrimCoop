@@ -2,7 +2,7 @@
 import bisect
 import math
 
-from . import Missing, findings
+from . import Missing, compare_each, findings
 from .carry import carrying_problems
 from .chest import item_differences
 from .inventory import equals, integer, number, point
@@ -43,14 +43,11 @@ def nearby(at, target, within, label="position"):
     return []
 
 
-def displaced(body, start, units, dynamic=None):
+def displaced(body, start, units):
     at = position(body)
-    problems = []
-    if dynamic is not None:
-        problems += simulated(body, dynamic)
     if all(abs(x - y) <= units for x, y in zip(at, point(start, "start"))):
-        problems.append(f"still within {units} of {start} at {at}")
-    return problems
+        return [f"still within {units} of {start} at {at}"]
+    return []
 
 
 def simulated(body, dynamic):
@@ -62,10 +59,17 @@ def asleep(body):
     return equals(body.get("awake"), False, "body awake")
 
 
-def sleeping_pose(body):
-    position(body)
-    rotation(body.get("rotation"))
-    return asleep(body)
+def at_rest(body):
+    return located(body) + asleep(body)
+
+
+def lies_at(body, rest, within):
+    gap = math.dist(position(body), point(rest, "rest"))
+    return [] if gap < within else [f"{gap:.1f} from the rest {rest}, expected < {within}"]
+
+
+def no_snaps(snaps):
+    return [f"jumped {jump}" for jump in snaps]
 
 
 def on_floor(body, spot, within, *, dropped=False):
@@ -249,21 +253,27 @@ def roll(items):
     return []
 
 
-def bag_counts(row):
-    if not row:
-        raise Missing("no bag counts")
-    for item, value in row.items():
-        integer(value, f"count of {item}")
+def bag_counts(bags):
+    for who, row in bags.items():
+        if not row:
+            raise Missing(f"{who} has no bag counts")
+        for item, value in row.items():
+            integer(value, f"{who} count of {item}")
     return []
 
 
 def looted(row):
+    """The guest and the host's record of it gain the whole roll. The host gains nothing."""
     roll(row["roll"])
-    gained = {}
-    for item in row["roll"]:
-        before = integer(row["before"].get(item), f"initial count of {item}")
-        gained[item] = integer(row["after"].get(item), f"final count of {item}") - before
-    return item_differences(row["roll"], gained, "host roll", "guest gain")
+
+    def holder(who):
+        gained = {}
+        for item in row["roll"]:
+            before = integer(row["before"][who].get(item), f"{who} initial count of {item}")
+            gained[item] = integer(row["after"][who].get(item), f"{who} final count of {item}") - before
+        return item_differences({} if who == "host" else row["roll"], gained, "expected", f"{who} gain")
+
+    return compare_each(("host", "guest", "guest record"), holder)
 
 
 def put_back(rows, turn=None):
@@ -384,6 +394,18 @@ def fall_frames(entries, actor):
     return frames
 
 
+def fall(owner, copy):
+    """How much of each body was traced, and whether it stayed the same actor in the same world throughout."""
+    row = dict(changed=[])
+    for who, frames in (("owner", owner), ("copy", copy)):
+        row[who] = dict(frames=len(frames), bodies=sum(any(f["bodies"]) for f in frames))
+        for field in ("world", "subject", "actor_life", "registration"):
+            seen = {f[field] for f in frames if field in f}
+            if len(seen) > 1:
+                row["changed"].append(f"{who} changed {field}: {sorted(seen)}")
+    return row
+
+
 def skeleton(owner, copy, delay):
     """Worst visible bone gap against the closest owner pose in the playback window."""
     times = [frame["t"] for frame in owner]
@@ -445,41 +467,6 @@ def faces(rotation, yaw):
     angle = point(rotation, "copy rotation")[2]
     gap = abs((angle - yaw + math.pi) % math.tau - math.pi)
     return [] if gap < 0.1 else [f"copy faces {angle:.3f}, expected {yaw:.3f} within 0.1 rad"]
-
-
-def on_head(row):
-    at = position(row["bucket"], "bucket")
-    feet = point(row["feet"], "Lydia")
-    return math.dist(at[:2], feet[:2]), at[2] - feet[2]
-
-
-def head_clearance(row, head, upside_down, stays):
-    """Keep the first departure and lowest height even if the bucket later moves back."""
-    problems, gaps = [], []
-    for who in PLAYERS:
-        lowest = None
-        fell = None
-        for frame in row["frames"]:
-            try:
-                side, height = on_head(frame[who])
-            except Missing as error:
-                if not gaps or str(error) not in gaps[-1]:
-                    gaps.append(f"{who} {error}")
-                continue
-            if frame["phase"] != "rest" and side < 20:
-                lowest = height if lowest is None else min(lowest, height)
-            if stays and frame["phase"] != "held" and not fell and (side >= 30 or height <= 60):
-                fell = f"{who} bucket came off during {frame['phase']}, {side:.1f} off axis at height {height:.1f}"
-        if not upside_down:
-            if lowest is None:
-                gaps.append(f"{who} no sample over Lydia's head")
-            elif lowest < head - 20:
-                problems.append(f"{who} bucket sank into Lydia's head at {lowest:.1f}, expected at least {head - 20}")
-        if fell:
-            problems.append(fell)
-    if not row["frames"] or (stays and not any(f["phase"] == "rest" for f in row["frames"])):
-        gaps.append("missing bucket observation at rest")
-    return findings(problems, gaps)
 
 
 def swing_measurements(swing, pressed, shown, top):

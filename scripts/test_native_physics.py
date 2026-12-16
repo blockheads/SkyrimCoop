@@ -1,108 +1,102 @@
-"""Evidence required from both copies of the dropped tankard."""
+"""The guest lifts the inn's tankard and lets it fall: the scenario on replayed readings of both games."""
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
-from coop_harness.scenarios import carry, native_physics
-
-
-def row():
-    return dict(native_item=123, native_quantity=1, quantity=1, native_present=True,
-                present=True, known=True, item=123, expected=0, expected_base=3,
-                carried=0, carried_base=3, held=False, holder=0, body=[1, 2, 3],
-                rotation=[0, 0, 0, 1], speed=0, turn_speed=0,
-                physics=dict(writer=1, rest=True, action=32, tick=880))
+from coop_harness.actions import carry, pickup
+from coop_harness.checks import Missing, bodies
+from coop_harness.errors import Inconclusive, TestFailure as Failure
+from coop_harness.scenarios.physics import native_physics
+from coop_harness.test_carry_evidence import views
+from coop_harness.test_live_oracles import wait
 
 
-class NativePhysicsTests(unittest.TestCase):
-    def test_the_lift_never_starts_during_an_arrival_fade(self):
-        ctx = Mock()
-        ctx.game.return_value.read_status.return_value = dict(player_id=2)
-        ctx.takes_input.return_value = False
-        ctx.wait_for.side_effect = lambda label, check, timeout, **kw: check() or self.fail("not ready")
-        ctx.player_command.return_value = dict(row(), cell=carry.INN)
-        with (patch.object(native_physics.pickup, "connect"), patch.object(carry, "aim"),
-              self.assertRaisesRegex(AssertionError, "not ready")):
-            native_physics.run(ctx)
-        ctx.takes_input.assert_called_with("guest")
-        ctx.hold_key.assert_not_called()
+class DroppedTankard(unittest.TestCase):
+    @staticmethod
+    def rows(x=0, z=75, *, held=False, writer=1, rest=True, action=9):
+        rows = views(x, held=held)
+        for row in rows.values():
+            row.update(body=[x, 40, z], rotation=[0, 0, 0, 1], speed=0, turn_speed=0,
+                       physics=dict(writer=writer, rest=rest, action=action, tick=900))
+        return rows
 
-    def lift(self):
-        ctx = Mock(failure=RuntimeError)
-        ctx.game.return_value.read_status.return_value = dict(player_id=2)
-        loose = dict(row(), cell=carry.INN)
-        guest = dict(loose, holder=2, held=True, position=[0, 0, 0], yaw=0)
-        copy = dict(player=2, ready=True, root=guest["position"], position=guest["position"], yaw=0,
-                    looks=True, outfit=True, hands=True, state=True, process=True)
-        host = dict(loose, holder=2, copies=[copy])
-        ctx.console_on.side_effect = lambda who, line: self.assertNotIn("setangle", line)
-        ctx.wait_for.side_effect = lambda label, check, seconds, **kw: self.assertTrue(check(), label)
-        ctx.act_start.return_value = 7
-        high = [2, 0, 42]
-        ctx.player_command.side_effect = [loose, loose, loose, loose, host, guest,
-                                          dict(host, body=high), dict(guest, body=high)]
-        return ctx
+    def setUp(self):
+        self.ctx = Mock(wait_for=wait, failure=Failure)
+        self.ctx.game.return_value.read_status.return_value = dict(player_id=2)
+        self.ctx.takes_input.return_value = True
+        self.ctx.act.return_value = dict(status="done")
+        self.story = [self.rows(), self.rows(held=True), self.rows(z=105, held=True),
+                      self.rows(writer=2, rest=False, action=8), self.rows(), self.rows()]
 
-    def test_release_needs_a_second_press_after_both_games_see_the_lift(self):
-        ctx = self.lift()
-        ctx.act_finish.return_value = dict(status="done")
+    def play(self):
+        with (patch.object(pickup, "connect"), patch.object(carry, "place_at_tankard"), patch.object(carry, "aim"),
+              patch.object(carry.Tankard, "read", side_effect=self.story), patch.object(carry, "key") as self.key,
+              patch.object(carry.time, "sleep")):
+            native_physics.run(self.ctx)
 
-        def stop_at_flight(label, check, seconds, **kw):
-            if "released flight" in label:
-                raise RuntimeError("flight")
-            self.assertTrue(check(), label)
-
-        ctx.wait_for.side_effect = stop_at_flight
-        with (patch.object(native_physics.pickup, "connect"), patch.object(carry, "aim"),
-              self.assertRaisesRegex(RuntimeError, "flight")):
-            native_physics.run(ctx)
-        self.assertEqual([c.args for c in ctx.hold_key.call_args_list], [("guest", "e", 1.0), ("guest", "e", 0.12)])
-
-    def test_lift_checks_the_grip_through_the_turn_and_does_not_tap_if_it_broke(self):
-        ctx = self.lift()
-        ctx.act_finish.return_value = dict(status="failed", reason="holding broke")
-        with (patch.object(native_physics.pickup, "connect"), patch.object(carry, "aim"),
-              self.assertRaisesRegex(RuntimeError, "holding broke")):
-            native_physics.run(ctx)
-
-        who, spec = ctx.act_start.call_args.args
-        self.assertEqual(who, "guest")
-        self.assertEqual(spec["turn"]["pitch"], -24)
+    def test_a_second_press_drops_it_after_both_games_saw_the_lift(self):
+        self.play()
+        self.assertEqual(self.key.call_args_list, [call(self.ctx, "guest", "e", 1.0), call(self.ctx, "guest", "e", 0.12)])
+        spec = self.ctx.act.call_args.args[1]
+        self.assertEqual((spec["turn"]["pitch"], spec["keep"]), (-24, [{"holding": carry.TANKARD}]))
         self.assertTrue(0 < spec["turn"]["rate"] <= 30)
-        self.assertIn({"holding": carry.TANKARD}, spec["keep"])
-        self.assertIn("aimed", spec["until"])
-        self.assertEqual(ctx.act_finish.call_args.args[:2], ("guest", 7))
-        ctx.hold_key.assert_called_once_with("guest", "e", 1.0)
 
-    def test_the_release_is_a_shared_flight_before_rest(self):
-        rows = dict(host=row(), guest=row())
-        self.assertFalse(native_physics.released(rows, 2))
-        for item in rows.values():
-            item["physics"].update(rest=False, writer=2)
-        self.assertTrue(native_physics.released(rows, 2))
-        rows["host"]["physics"]["action"] -= 1
-        self.assertFalse(native_physics.released(rows, 2))
+    def test_a_broken_grip_stops_the_story_before_the_release(self):
+        self.ctx.act.return_value = dict(status="failed", reason="holding broke")
+        with self.assertRaisesRegex(Failure, "holding broke"):
+            self.play()
+        self.key.assert_called_once()
 
-    def test_host_can_trim_the_pose_after_the_reliable_rest(self):
-        rows = dict(host=row(), guest=row())
+    def test_the_lift_never_starts_during_an_arrival_fade(self):
+        self.ctx.takes_input.return_value = False
+        with self.assertRaisesRegex(Inconclusive, "takes input"):
+            self.play()
+        self.key.assert_not_called()
+
+    def test_native_final_sample_cannot_be_replaced_by_a_fresh_rest(self):
+        self.story[-1] = self.rows(action=10)
+        with self.assertRaisesRegex(Failure, "rest action after one second"):
+            self.play()
+        self.assertEqual(self.ctx.observe.call_args.kwargs["row"], self.story[-1])
+
+    def test_the_host_can_retire_its_track_but_the_guest_rest_is_required(self):
+        rows = self.rows()
         del rows["host"]["physics"]
-        self.assertTrue(native_physics.resting(rows, 31, 35))
+        self.assertEqual(bodies.reliable_rest(rows, 8, 105), [])
         rows["host"]["speed"] = 8
-        self.assertFalse(native_physics.resting(rows, 31, 35))
-        rows["host"] = row()
-        rows["host"]["physics"].update(action=33)
-        self.assertFalse(native_physics.resting(rows, 31, 35))
-        del rows["host"]["physics"]
+        self.assertTrue(bodies.reliable_rest(rows, 8, 105))
         del rows["guest"]["physics"]
-        self.assertFalse(native_physics.resting(rows, 31, 35))
+        with self.assertRaises(Missing):
+            bodies.reliable_rest(rows, 8, 105)
 
-    def test_same_pose_in_either_quaternion_representation_and_a_new_rest(self):
-        rows = dict(host=row(), guest=row())
-        rows["guest"]["rotation"][-1] = -1
-        self.assertTrue(native_physics.resting(rows, 31, 35))
-        self.assertFalse(native_physics.resting(rows, 32, 35))
-        self.assertFalse(native_physics.resting(rows, 31, 4))
-        for name, value in (("rotation", [1, 0, 0, 0]), ("speed", 3), ("turn_speed", 0.2),
-                            ("body", [1, 2, 8]), ("held", True), ("physics", {})):
-            with self.subTest(field=name):
-                rows["guest"] = {**row(), name: value}
-                self.assertFalse(native_physics.resting(rows, 31, 35))
+    def test_either_quaternion_sign_is_the_same_pose_and_the_flight_must_come_first(self):
+        rows = self.rows()
+        rows["guest"]["rotation"] = [0, 0, 0, -1]
+        self.assertEqual(bodies.reliable_rest(rows, 8, 105), [])
+        self.assertTrue(bodies.reliable_rest(rows, 9, 105))
+        for field, value in (("rotation", [1, 0, 0, 0]), ("speed", 3), ("turn_speed", 0.2), ("body", [0, 40, 80]),
+                             ("held", True), ("holder", 2)):
+            rows = self.rows()
+            rows["guest"][field] = value
+            with self.subTest(field=field):
+                self.assertTrue(bodies.reliable_rest(rows, 8, 105))
+
+    def test_the_release_is_one_shared_flight(self):
+        rows = self.rows(writer=2, rest=False)
+        self.assertEqual(bodies.flight(rows, 2), [])
+        self.assertTrue(bodies.flight(self.rows(), 2))
+        rows["host"]["physics"]["action"] -= 1
+        self.assertIn("guest flight action", " ".join(bodies.flight(rows, 2)))
+
+    def test_a_tankard_that_never_flies_or_loses_its_record_is_not_a_rest(self):
+        for fault, verdict, text in ((self.rows(), Failure, "released flight"),
+                                     ({who: {k: v for k, v in row.items() if k != "physics"}
+                                       for who, row in self.rows().items()}, Inconclusive, "released flight")):
+            self.setUp()
+            self.story[3:] = [fault] * 3
+            with self.subTest(verdict=verdict.__name__), self.assertRaisesRegex(verdict, text) as failure:
+                self.play()
+            self.assertIs(type(failure.exception), verdict)
+
+
+if __name__ == "__main__":
+    unittest.main()

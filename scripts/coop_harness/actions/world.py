@@ -3,13 +3,12 @@ from ..checks import Missing, dialogue, world
 from ..checks.story import expected
 from .dialogue import input_state
 from ..common import (
-    ESCAPE_KEY, HOME_CELL, INN, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, STAGE_ON_DEATH, WAIT_KEY,
+    ESCAPE_KEY, HOME_CELL, INN, INSTANCE, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, STAGE_ON_DEATH, WAIT_KEY,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 
 BED = 0x5EDA7
-GAMES = {"host": "", "guest": "client"}
 
 
 def script_state(ctx, instance, ref, script):
@@ -52,12 +51,12 @@ def choose_hours(ctx, instance, hours, sleeping):
 
 
 def finish_rest(ctx, description, seconds):
-    until(ctx, description, lambda: {who: input_state(ctx, game) for who, game in GAMES.items()},
+    until(ctx, description, lambda: {who: input_state(ctx, game) for who, game in INSTANCE.items()},
           dialogue.input_both, seconds)
 
 
 def dismiss_rest(ctx):
-    for game in GAMES.values():
+    for game in INSTANCE.values():
         with cleanup(ctx):
             if ctx.shared_wait_menu(game):
                 ctx.tap_key(game, ESCAPE_KEY)
@@ -77,12 +76,12 @@ def original_owner(ctx):
 def set_owner(ctx, owner, *, setup=False):
     ctx.console_on("", f"{BED:08X}.setownership {owner:08X}")
     until(ctx, f"both games show bed owner {owner:X}",
-          lambda: {who: bed_owner(ctx, game) for who, game in GAMES.items()},
+          lambda: {who: bed_owner(ctx, game) for who, game in INSTANCE.items()},
           lambda row: world.both(row, owner), 5, setup=setup)
 
 
 def calendars(ctx):
-    return {who: ctx.calendar(game) for who, game in GAMES.items()}
+    return {who: ctx.calendar(game) for who, game in INSTANCE.items()}
 
 
 def across_midnight(ctx, instance, sleeping):
@@ -139,9 +138,9 @@ class WorldActions:
         """Confirm one native wait, then observe both menus before the first hour passes."""
         choose_hours(ctx, instance, hours, sleeping)
         until(ctx, "both games show the shared Wait menu",
-              lambda: {who: ctx.shared_wait_menu(game) for who, game in GAMES.items()},
+              lambda: {who: ctx.shared_wait_menu(game) for who, game in INSTANCE.items()},
               lambda row: world.both(row, True), 5)
-        for who, game in GAMES.items():
+        for who, game in INSTANCE.items():
             def field(path, game=game):
                 return ctx.menu_var(game, "Sleep/Wait Menu", "_root.SleepWaitMenu_mc." + path)
             check(ctx, f"[{who}] rest prompt", field("QuestionInstance.text"),

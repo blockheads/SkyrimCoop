@@ -1,7 +1,8 @@
 """Scripted objects and party property, checked on their observed references."""
-from . import Missing
+from . import Missing, compare_each, crime, rides
 from .combat import ids
 from .inventory import counts, equals, integer, number, point
+from .session import field
 
 
 def stone(row, inserted):
@@ -67,10 +68,6 @@ def turned(state):
     return f"position0{int(state[-1]) % 3 + 1}"
 
 
-def changed(state, before):
-    return [f"ring still at {before}"] if state == before else []
-
-
 def ring_pose(row, compare, compare_pose):
     for game in ("host", "guest"):
         ref = row.get(game)
@@ -96,10 +93,15 @@ def starting_door(row, closed):
     return counts(row, dict(host=closed, guest=closed, swords=0))
 
 
-def bounty(row):
+def no_new_bounty(row):
+    """Every game keeps the party's bounty as it was."""
     before, after = row["before"], row["after"]
-    return [f"faction {faction} bounty {before.get(faction)} -> {after.get(faction)}"
-            for faction in sorted(set(before) | set(after)) if before.get(faction) != after.get(faction)]
+    return compare_each(rides.SCREENS, lambda who: [
+        f"[{who}] {change}" for change in crime.changes(field(before, who, dict), field(after, who, dict))])
+
+
+def for_sale(owner, party):
+    return ["already the party's"] if integer(owner, "owner before the purchase") == party else []
 
 
 def rental_line(info, no_gold):
@@ -142,5 +144,5 @@ def horse_names(row):
     return problems
 
 
-def horse_rank(rank):
-    return [] if integer(rank, "horse faction rank") >= 1 else [f"horse faction rank {rank}, expected >= 1"]
+def partys_horse(rows, owner):
+    return compare_each(rides.SCREENS, lambda who: [f"[{who}] {p}" for p in rides.party_horse(rows[who], owner)])

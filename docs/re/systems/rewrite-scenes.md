@@ -150,7 +150,7 @@ For the harness check, [ScreenStatus](../../../Code/harness/TestHarness/Play/Scr
 copies form IDs and strengths at `TESLoadGameEvent` during the
 [main-thread load](save-game.md#loading). The command that reads this copy runs in
 [Poll](../../../Code/harness/TestHarness/TestHarness.cpp) on the main frame. The
-[scenario](../../../scripts/coop_harness/scenarios/native_images.py) first requires a
+[offline check](../../../scripts/coop_harness/checks/images.py) first requires a
 new load and the earlier strength on the guest. Only then can sustained agreement at
 the replacement strength demonstrate a change to the restored effect.
 
@@ -165,7 +165,7 @@ engine's frame boundary.
 The [smoke cases](../../../Code/tests/games/scene_flows.cpp) check arrival during and
 after playback, a simultaneous held fade and a new absorb by another script. The
 [rule cases](../../../Code/tests/unit/scenes/screen_tests.cpp) include the last key.
-The [native check](../../../scripts/coop_harness/scenarios/native_images.py) uses
+The [archived observations](../../../scripts/coop_harness/test_native_images.py) use
 the installed Skyrim.esm DNAM records. FadeToBlackImod (000F756D) runs for three
 seconds. FadeToBlackHoldImod (000F756E) stays until Remove. TG05SequenceImod
 (000613A4) runs for 165 seconds. The packet describes the host's age at sampling

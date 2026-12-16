@@ -2,13 +2,13 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
+from .actions import party_conditions, party_save
 from .actions.play_verbs import PlayerVerbs
 from .actions.repro import ReproActions, _line
 from .common import ACTIVATE_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY
 from .errors import TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
-from .scenarios import party_conditions, party_save
 
 
 def wait(label, observe, timeout, *, explain=None):

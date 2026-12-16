@@ -22,6 +22,9 @@ See docs/design/testing.md for fixtures, ownership, selection and reporting.
 ROOT = Path(__file__).resolve().parents[2]
 TEST_HOME = (ROOT / "build/coop-test").resolve()
 
+# Player roles in scenarios map to the instance names used by traces and game commands.
+INSTANCE = {"host": "", "guest": "client"}
+
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 _CGROUP_SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMG]?)$", re.IGNORECASE)
 
@@ -433,7 +436,7 @@ TRAINING_MENU = "Training Menu"
 CLEAR_WEATHER, OTHER_WEATHER = 0x81A, 0x10E1F1
 OUTDOOR_CELL, HOME_CELL = "Riverwood", "QASmoke"
 INN = "RiverwoodSleepingGiantInn"
-RIVER_CELL, RIVER_SPOT, RIVER_BANK = "cow Tamriel 7 -8", (30592, -29696, -1300), (30592, -29200, -1100)
+RIVER_CELL = "cow Tamriel 7 -8"
 DIVE_SECONDS = 6
 SURFACE_PACKAGE = 29
 INN_DOOR_INSIDE, INN_DOOR_OUTSIDE = 0x13419, 0x13424
@@ -453,7 +456,6 @@ TRUNK_BONES = (1, 2, 3, 0)  # a humanoid ragdoll's spine, then its pelvis: by th
 KILL_MOVE_BLOW_WINDOW = 5.0  # past every crossed clip's blow (HitFrame) and KillActor
 KILL_MOVE_SETTLE_S = 0.4  # s of the attacker's slide to its mark (0.3 measured), where the games differ by a copy's lag
 KILL_MOVE_ALIGN_S = 2.0  # s of each game's clip compared (the pair's start to its blow, most kill moves)
-PAIR_TOLERANCE = 15
 CHARITY_SHADER = 0x4E220
 DOOR_OPEN, DOOR_OPENING, DOOR_CLOSED, DOOR_CLOSING = 1, 2, 3, 4
 KOLBJORN_CELL, KOLBJORN_PLATE, PLATE_SCRIPT = "DLC2KolbjornBarrow01", 0x0401DC12, "DLC2dunKolbjornPressureTileScript"

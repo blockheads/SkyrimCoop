@@ -1,11 +1,10 @@
 """Arrivals, water, clock intervals and the party's longer journeys."""
 import math
 
-from . import Missing
-from .barter import difference
+from . import Missing, compare_each, difference
 from .chest import item_counts
 from .dialogue import voice
-from .inventory import balances, equals, integer, number, point
+from .inventory import balances, equals, equipped, integer, number, point
 from .session import differences, field
 
 PLAYERS = ("host", "guest")
@@ -33,11 +32,6 @@ def together(pair, *, same_cell=True):
         if not field(pair[who], "others", list):
             problems.append(f"[{who}] no visible copy of the other player")
     return problems
-
-
-def copies(row, host, npc):
-    return [f"{key} copy {wanted:X} is now {row[key]}" for key, wanted in (("host", host), ("npc", npc))
-            if row[key] != wanted]
 
 
 def same_view(pair):
@@ -159,9 +153,20 @@ def hour_agreement(rows):
     return [] if abs(host - guest) <= 0.1 else [f"guest hour {guest:g}, expected {host:g} ± 0.1"]
 
 
-def advanced(clock, before, *, wrap=False):
-    elapsed = (field(clock, "hour", int, float) - before) % 24 if wrap else hours(clock) - before
+def clock(value):
+    hours(value)
+    return []
+
+
+def advanced(after, before):
+    elapsed = hours(after) - hours(before)
     return [] if elapsed >= 0.5 else [f"fast travel passed only {elapsed:.2f} h"]
+
+
+def equal_trips(trips):
+    """A trip takes at least half an hour, so counting one twice is far outside ordinary play time."""
+    host, guest = (hours(trips[who]["after"]) - hours(trips[who]["before"]) for who in PLAYERS)
+    return [] if abs(host - guest) <= 0.25 else [f"host's trip took {host:.2f} h, guest's {guest:.2f} h"]
 
 
 def blessing(effects):
@@ -222,6 +227,13 @@ def paused(row):
     return problems
 
 
+def still(row):
+    """Long enough within one step of the wait for a running clock to show."""
+    if row["elapsed"] < 0.2:
+        return countdown(row["after"]) or ["need 0.2 seconds within one countdown step"]
+    return []
+
+
 def timer_deltas(before, after, wall, *, wait_hours=0, leader=None):
     """40485 includes rest in 41337. Only 40445's leader gets extra time outside the clock."""
     scale = field(before["host"], "scale", float, int)
@@ -264,13 +276,27 @@ def timer_deltas(before, after, wall, *, wait_hours=0, leader=None):
     return summary, problems
 
 
-def kept(row, key, *, name=None, item=None, count=None):
-    if not field(row, "present", bool):
+def kept(row, key, *, name=None, items=None, spells=()):
+    """The host's record of one character. An omitted entry in a readable item list means zero."""
+    if not row:
         return [f"host has no kept character {key}"]
-    if name is not None:
-        return equals(row.get("name"), name, "kept name")
-    # An omitted entry in a readable item list means zero.
-    return equals(field(row, "items", dict).get(item, 0), count, f"kept {item}")
+
+    def fact(part):
+        kind, form = part
+        if kind == "name":
+            return equals(row.get("name"), name, "kept name")
+        if kind == "spell":
+            return [] if f"0:{form:X}" in field(row, "spells", list) else [f"kept character lacks spell {form:X}"]
+        return equals(field(row, "items", dict).get(f"0:{form:X}", 0), items[form], f"kept {form:X}")
+
+    return compare_each([*([("name", None)] if name else []), *(("item", item) for item in items or ()),
+                         *(("spell", spell) for spell in spells)], fact)
+
+
+def dressed(row, clothes):
+    """Each game's own reading of what the guest has on."""
+    return compare_each([(who, item) for who in ("guest", "host") for item in clothes],
+                        lambda part: [f"{part[0]} {p}" for p in equipped(row.get(part[0]), part[1], True)])
 
 
 def killer(value):
@@ -291,10 +317,14 @@ def action_finished(row, hand):
 
 def guest_paid(row, before):
     problems = balances(row)
-    now = row["client player"]
+    now = row["guest"]
     if now >= before:
         problems.append(f"guest gold {before} -> {now}, expected a decrease")
     return problems
+
+
+def funded(row, amount):
+    return balances(row) + [f"{who} carries {row[who]} gold, expected at least {amount}" for who in PLAYERS if row[who] < amount]
 
 
 def purchased(row, gold):
@@ -314,22 +344,6 @@ def reload_timing(row, previous=None, *, joined=False):
         if world == previous["world"] or not world:
             problems.append(f"expected a new guest world after {previous['world']}, got {world}")
         problems += differences(row, dict(from_store=True, outcome="joined"))
-    return problems
-
-
-def teleport_started(row, limit):
-    if row.get("host") is None or row.get("npc") is None:
-        return ["need both copies before MoveTo"]
-    cell(row.get("cell"))
-    return [] if nearby(row, limit) else ["guest already at the MoveTo target"]
-
-
-def teleport(row, start, limit):
-    problems = equals(cell(row.get("cell")), start["cell"], "guest cell")
-    # Lydia is restrained. A copy moving to the stationary guest cannot prove a MoveTo.
-    problems += nearby(dict(position=row.get("position"), target=start["target"]), limit)
-    if row.get("target") != start["target"]:
-        problems += [f"current Lydia position: {problem}" for problem in nearby(row, limit)]
     return problems
 
 

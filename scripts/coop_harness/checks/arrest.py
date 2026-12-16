@@ -1,8 +1,7 @@
 """Arrest topics, the visible mouse choice and both games after travel."""
 import math
 
-from . import Missing
-from .barter import difference
+from . import Missing, difference
 from .dialogue import field, input_both
 from .inventory import counts, point
 from .session import differences

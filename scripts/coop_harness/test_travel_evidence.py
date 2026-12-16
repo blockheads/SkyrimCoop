@@ -1,14 +1,20 @@
 """Replay travel checkpoints and journey transitions on native-shaped readings."""
 import unittest
-from unittest.mock import call, patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import ExitStack, nullcontext
+from unittest.mock import call, create_autospec, patch
 
-from .actions import travel as actions
+from .actions import dungeon, first_session, journeys, routes, town_visit, travel as actions
 from .checks import Missing, travel
-from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE
+from .actions.chest import Chest, ChestMenu
+from .actions.theft import Arrest
+from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
 from .errors import Inconclusive, TestFailure
-from .scenarios import journeys
-from .scenarios import travel as trips
-from .test_actor_clock import sample as clocks
+from .scenarios.combat import journey_dungeon_trip
+from .scenarios.dialogue import journey_town_visit
+from .scenarios.movement import journey_first_session
+from .scenarios.world import party_fast_travels, party_quick_travel, party_stacks_on_arrival, party_uses_door
 from .test_join_evidence import offline
 
 
@@ -43,23 +49,6 @@ class Arrivals(unittest.TestCase):
         guest = dict(state=1, yaw=1, pitch=2, position=[9, 12, 0])
         self.assertEqual(len(travel.same_view(dict(host=host, guest=guest))), 4)
 
-    def test_moveto_must_reach_the_npc_and_a_transient_replacement_is_fatal(self):
-        ctx = offline()
-        ctx.spawn_host_npc.return_value = 40, 17, 42
-        ctx.other_player.return_value = 41
-        start = frame(10, [41])
-        start["actors"]["42"] = dict(actual=[500, 0, 0], session_id=17)
-        arrived = dict(start, player=dict(position=[500, 0, 0], cell=10))
-        lost = dict(arrived, actors={"41": start["actors"]["41"], "43": start["actors"]["42"]})
-        moved_npc = dict(start, actors={**start["actors"], "42": dict(actual=[0, 0, 0], session_id=17)})
-        ctx.game.return_value.read_status.side_effect = [start, moved_npc, arrived, lost, arrived]
-        with self.assertRaisesRegex(TestFailure, "npc copy"):
-            trips.scenario_teleport_keeps_copies(ctx)
-        ctx.console_on.assert_called_once_with("client", "player.moveto 0000002A")
-        self.assertEqual(ctx.game.return_value.read_status.call_count, 4)
-        self.assertEqual(ctx.samples[0]["row"]["position"], [0, 0, 0])
-        self.assertEqual(ctx.samples[1]["polls"], 2)
-
     def test_collision_must_return_even_if_the_next_sample_would_be_clear(self):
         ctx = offline()
         ctx.other_player.return_value = 41
@@ -90,10 +79,6 @@ class Arrivals(unittest.TestCase):
         self.assertEqual([key.args[:2] for key in ctx.hold_key.call_args_list],
                          [("client", "w"), ("client", "s"), ("", "w")])
         self.assertEqual(travel.gait(ctx.samples[1]["row"], 100, .35), (100, {}))
-        with patch.object(trips, "watch_walks"):
-            ctx.unwatched.return_value = ["guest saw no drawn walk"]
-            with self.assertRaisesRegex(Inconclusive, "guest saw no drawn walk"):
-                trips.scenario_actors_walk_after_arrival(ctx)
 
     def test_copy_race_uses_sweep_after_the_new_cell_window_and_stops_both_watchers_on_failure(self):
         ctx = offline()
@@ -109,48 +94,7 @@ class Arrivals(unittest.TestCase):
         self.assertEqual(ctx._raced.call_args_list[-2:], [call("", stop=True), call("client", stop=True)])
 
 
-class ClockAndWater(unittest.TestCase):
-    def test_walk_timer_keeps_all_differences_and_uses_the_same_guest_frame_for_motion(self):
-        ctx = offline()
-        effect = dict(spell=travel.BLESSING, flags=0, effect=1, elapsed=2, duration=180)
-        live = dict(game=dict(process_seconds=5, time=dict(raw_days=1, hour=2, scale=20)),
-                    world={"20": dict(effects=[effect])})
-        ctx.game.return_value.read_status.side_effect = [live, dict(live, player=dict(position=[64, 0, 0]))]
-        pair, at = trips._timers(ctx, walking=True)
-        self.assertEqual(at, [64, 0, 0])
-        self.assertEqual(ctx.game.return_value.read_status.call_count, 2)
-        summary, issues = travel.timer_deltas(pair, pair, 1)
-        self.assertIn("host clock", summary)
-        self.assertEqual(len(issues), 2)
-        with self.assertRaises(Missing):
-            travel.timer(dict(live, game=dict(live["game"], process_seconds=float("nan"))))
-        self.assertTrue(travel.advanced(dict(hour=0.24), 23.75, wrap=True))
-        self.assertFalse(travel.advanced(dict(hour=0.25), 23.75, wrap=True))
-
-    def test_missing_pause_measurement_resets_the_interval_and_only_a_same_step_can_prove_drift(self):
-        ctx = offline()
-        first = clocks(1, 20, 2, 30, 3)
-        drift = clocks(1, 21, 3, 31, 4)
-        with patch.object(trips, "_timers", side_effect=[first, Inconclusive("busy"), drift]), patch.object(trips, "time") as clock:
-            clock.monotonic.side_effect = [0, 1]
-            with self.assertRaisesRegex(TestFailure, "0.2 seconds"):
-                trips._check_pause(ctx)
-        self.assertEqual(len(travel.paused(dict(before=first, after=drift))), 4)
-        with patch.object(trips, "_timers", side_effect=[first, first]), patch.object(trips, "time") as clock:
-            clock.monotonic.side_effect = [0, 0.25]
-            trips._check_pause(ctx)
-
-    def test_missing_water_cannot_prove_the_swimmer_left_and_cleanup_cannot_hide_it(self):
-        ctx = offline()
-        ctx.water.side_effect = [dict(swimming=True), dict(swimming=True), {}, {}, {}]
-        ctx.game.return_value.read_status.return_value = frame(10, [41])
-        ctx.other_player.return_value = 41
-        ctx.both_go.side_effect = [None, OSError("home failed")]
-        with self.assertRaisesRegex(Inconclusive, "swimming"):
-            trips.scenario_copy_leaves_water_with_owner(ctx)
-        self.assertEqual([str(error) for error in ctx.cleanup_errors], ["home failed"])
-        self.assertEqual(ctx.console_on.call_args_list[-2:], [call("", "tcai"), call("", "player.stopcombatalarmonactor")])
-
+class Water(unittest.TestCase):
     def test_a_single_gasp_uses_max_duration_then_waits_for_both_queues_and_replays_health_and_package(self):
         ctx = offline()
         ctx.water.return_value = dict(head_under=True)
@@ -181,30 +125,203 @@ class ClockAndWater(unittest.TestCase):
             travel.surfaced(final)
 
 
-class JourneyEvidence(unittest.TestCase):
-    def test_first_character_rejoin_cannot_lose_a_spell_on_just_one_screen(self):
-        ctx = offline()
-        made = dict(name="Ana", race=3, weight=35.5, female=True)
-        ctx.player_snapshot.return_value = dict(identity=made)
-        ctx.game.return_value.read_status.return_value = dict(actors={"41": dict(identity=made)})
-        ctx.item_count.return_value = 1
-        ctx.has_spell.side_effect = [True, False, False, True, True, True, True, True]
-        with patch.object(journeys, "base_view", return_value={}), self.assertRaisesRegex(TestFailure, "host 12FCD.*guest 12FCC"):
-            journeys._assert_same_character(ctx, 41, made)
-        self.assertEqual(ctx.has_spell.call_count, 8)
-        self.assertTrue(travel.kept(dict(present=True, items={}), "abc", item="0:10", count=1))
-        self.assertFalse(travel.kept(dict(present=True, items={"0:10": 1}), "abc", item="0:10", count=1))
+def stand_in(feature, **opened):
+    """A feature that takes only its real steps with their real arguments. Opened parts are stand-ins too."""
+    made = create_autospec(feature, instance=True)
+    for name, part in opened.items():
+        getattr(made, name).return_value = nullcontext(part)
+    return made
 
+
+def steps(feature):
+    return [name for name, _, _ in feature.method_calls]
+
+
+class Stories(unittest.TestCase):
+    def play(self, scenario, **openers):
+        with patch.multiple(scenario, **{name: lambda *a, _made=made, **kw: nullcontext(_made) for name, made in openers.items()}):
+            scenario.run(offline())
+
+    def test_travel_stories_have_each_player_lead(self):
+        for scenario in (party_fast_travels, party_uses_door, party_quick_travel):
+            trip = stand_in(routes.PartyTrip, host_stalled=None, expect_guest_leads_once=None)
+            self.play(scenario, party_trip=trip)
+            if scenario is party_fast_travels:
+                self.assertEqual(trip.fast_travel_to_riverwood.call_args_list, [call("host"), call("guest")])
+                self.assertEqual(steps(trip)[-1], "expect_equal_hours")
+            elif scenario is party_uses_door:
+                self.assertEqual(trip.leave_inn.call_args_list, [call("host"), call("guest")])
+                self.assertEqual(trip.expect_same_view.call_count, 3)
+                self.assertEqual(steps(trip)[-2:], ["script_moves_guest_to_inn_door", "expect_both_at_inn_door"])
+            else:
+                self.assertEqual(steps(trip), ["host_stalled", "guest_goes_out_and_back_in", "expect_together_in_inn",
+                                               "expect_party_stays"])
+
+    def test_lydia_lands_after_both_players_have_shared_a_spot(self):
+        lydia = stand_in(routes.Follower)
+        trip = stand_in(routes.PartyTrip, lydia_follows_host=lydia)
+        self.play(party_stacks_on_arrival, party_trip=trip)
+        self.assertEqual(trip.expect_host_blocks_guest.call_count, 2)
+        self.assertEqual(steps(lydia), ["expect_arrived", "guest_goes_in_first", "expect_lands_on_guest_without_shoving"])
+
+    def test_first_session_takes_the_roll_before_it_returns(self):
+        menu, friend = stand_in(ChestMenu), stand_in(first_session.NewFriend)
+        chest = stand_in(Chest, open=menu)
+        friend.bags.return_value = bags = create_autospec(journeys.Bags, instance=True)
+        self.play(journey_first_session, new_friend=friend, shared_chest=chest)
+        bags.expect_gained.assert_called_once_with(SWEETROLL, guest=1, host=0)
+        order = steps(friend)
+        self.assertLess(order.index("takes_one_sweet_roll"), order.index("rejoins_as_kept_character"))
+        self.assertLess(order.index("host_moves_away"), order.index("rejoins_as_kept_character"))
+        self.assertEqual(friend.expect_on_hosts_spot.call_count, 2)
+
+    def test_dungeon_loot_goes_to_the_guest_alone(self):
+        wolf = stand_in(dungeon.DungeonWolf)
+        trip = stand_in(dungeon.DungeonTrip, wolf=wolf)
+        trip.wolf.side_effect = lambda **kw: nullcontext(wolf)
+        trip.fill_chest.return_value = 62
+        trip.bags.return_value = bags = create_autospec(journeys.Bags, instance=True)
+        self.play(journey_dungeon_trip, dungeon_trip=trip)
+        self.assertEqual(bags.expect_gained.call_args_list, [
+            call(SWEETROLL, guest=2, host=0), call(SWEETROLL, guest=2, host=0), call(GOLD, guest=62, host=0)])
+        self.assertEqual(wolf.expect_kill_credited.call_count, 2)
+
+    def test_town_splits_the_charged_fine_before_the_reload(self):
+        visit, guard = stand_in(town_visit.TownVisit), stand_in(Arrest)
+        guard.expect_party_charged.return_value, guard.snapshot_purses.return_value = 25, {"": 500, "client": 500}
+        self.play(journey_town_visit, town_visit=visit, guards_chest=guard)
+        guard.expect_fine_split.assert_called_once_with({"": 500, "client": 500}, 25)
+        visit.host_loads.assert_called_once_with(visit.host_saves.return_value)
+        self.assertEqual(steps(visit)[-1], "expect_restored")
+
+
+def clock(day, hour):
+    return dict(raw_days=day, hour=hour)
+
+
+class PartyTrips(unittest.TestCase):
+    def trip(self):
+        ctx = offline()
+        return ctx, routes.PartyTrip(ctx)
+
+    def test_each_leader_travels_and_only_the_other_is_followed(self):
+        ctx, trip = self.trip()
+        ctx.player_cell.side_effect = dict(host=10, guest=11).get
+        ctx.travel.side_effect = lambda who, move, before: move()
+        trip.leave_inn("guest")
+        ctx.travel.assert_called_once()
+        self.assertEqual(ctx.travel.call_args.args[::2], ("guest", 11))
+        ctx.activate_on.assert_called_once_with("guest", routes.INN_DOOR_INSIDE)
+        ctx.follows.assert_called_once_with("host", 10)
+        ctx.players_together.assert_called_once()
+        ctx.player_cell.side_effect = lambda who: None
+        with self.assertRaises(Inconclusive):
+            trip.leave_inn("host")
+        ctx.travel.assert_called_once()
+
+    def test_trip_hours_cross_midnight_and_count_once_for_either_leader(self):
+        self.assertFalse(travel.advanced(clock(3, 0.3), clock(2, 23.8)))
+        self.assertTrue(travel.advanced(clock(3, 0.2), clock(2, 23.8)))
+        with self.assertRaises(Missing):
+            travel.advanced(dict(hour=1), clock(2, 23))
+        host = dict(before=clock(1, 10), after=clock(1, 10.8))
+        self.assertFalse(travel.equal_trips(dict(host=host, guest=dict(before=clock(1, 23.8), after=clock(2, 0.7)))))
+        twice = dict(before=clock(1, 10.8), after=clock(1, 12.4))
+        self.assertEqual(travel.equal_trips(dict(host=host, guest=twice)), ["host's trip took 0.80 h, guest's 1.60 h"])
+        with self.assertRaises(Missing):
+            travel.equal_trips(dict(host=host, guest=dict(before=clock(1, 1), after={})))
+
+    def test_fast_travel_needs_both_clocks_on_the_later_hour(self):
+        ctx, trip = self.trip()
+        trip.trips["host"] = dict(before=clock(1, 10))
+        ctx.calendar.return_value = clock(1, 11)
+        late = dict(host=clock(1, 11), guest=clock(1, 10))
+        with patch.object(routes, "calendars", return_value=late), \
+                patch.object(routes.world, "calendar_problems", return_value=[]), \
+                self.assertRaisesRegex(TestFailure, "guest hour 10"):
+            trip.expect_hours_pass("host")
+
+    def test_a_late_trip_out_of_the_inn_fails_at_its_first_sample(self):
+        ctx, trip = self.trip()
+        trip.inn = 10
+        ctx.player_cell.side_effect = [10, 10, 10, 20]
+        with patch.object(routes, "time") as time:
+            time.monotonic.return_value = 0
+            with self.assertRaisesRegex(TestFailure, "guest"):
+                trip.expect_party_stays(5)
+        self.assertEqual(ctx.player_cell.call_count, 4)
+
+    def test_door_trip_rejects_a_replay_on_the_host(self):
+        def window(activations):
+            return [dict(kind="activate", by=by, object=routes.INN_DOOR_INSIDE) for by in activations]
+
+        only_guest = dict(host=[], guest=window([0x14]))
+        self.assertFalse(routes.door_events(only_guest, routes.INN_DOOR_INSIDE))
+        self.assertTrue(routes.door_events(dict(only_guest, host=window([0x14])), routes.INN_DOOR_INSIDE))
+        self.assertTrue(routes.door_events(dict(only_guest, guest=[]), routes.INN_DOOR_INSIDE))
+
+
+class FirstSession(unittest.TestCase):
+    def test_returning_guest_must_stand_on_the_host_and_not_where_it_left(self):
+        ctx = offline()
+        friend = first_session.NewFriend(ctx)
+        spots = dict(host=[900, 0, 0], guest=[905, 0, 0])
+        ctx.player_cell.return_value = 10
+        ctx.my_position.side_effect = lambda who: spots[who]
+        friend.expect_on_hosts_spot()
+        spots["guest"] = [0, 0, 0]
+        with self.assertRaisesRegex(TestFailure, "900.0 units"):
+            friend.expect_on_hosts_spot()
+        spots["guest"] = None
+        with self.assertRaises(Inconclusive):
+            friend.expect_on_hosts_spot()
+
+    def test_host_must_first_stand_clear_of_the_departure_point(self):
+        ctx = offline()
+        friend = first_session.NewFriend(ctx)
+        friend.left_at = [0, 0, 0]
+        ctx.stage_spot.return_value = [50, 0, 0]
+        ctx.load_home.return_value = dict(position=[400, 0, 0])
+        ctx.my_position.return_value = [50, 0, 0]
+        with self.assertRaisesRegex(Inconclusive, "50.00 units apart"):
+            friend.host_moves_away()
+        self.assertEqual(ctx.place_before.call_args.kwargs["position"], [400, 0, 0])
+        ctx.my_position.return_value = [400, 0, 0]
+        friend.host_moves_away()
+
+    def test_clothes_must_show_on_both_games_and_a_missing_list_is_no_proof(self):
+        worn = [dict(id=form) for form in first_session.PRISONER_CLOTHES]
+        with patch.object(travel, "equipped", side_effect=lambda row, item, present:
+                          [] if any(e["id"] == item for e in row) else [f"{item:X} not worn"]):
+            self.assertFalse(travel.dressed(dict(guest=worn, host=worn), first_session.PRISONER_CLOTHES))
+            self.assertEqual(travel.dressed(dict(guest=worn, host=worn[:1]), first_session.PRISONER_CLOTHES),
+                             ["host 3CA00 not worn"])
+        with self.assertRaises(Missing):
+            travel.dressed(dict(guest=None, host=None), first_session.PRISONER_CLOTHES)
+
+    def test_kept_record_reports_every_lost_fact_and_rejects_an_unreadable_bag(self):
+        row = dict(key="abc", name="Ana", items={"0:64B3D": 1}, spells=["0:12FCD"])
+        self.assertFalse(travel.kept(row, "abc", name="Ana", items={SWEETROLL: 1}, spells=[0x12FCD]))
+        problems = travel.kept(row, "abc", name="Bo", items={SWEETROLL: 2}, spells=[0x12FCC])
+        self.assertEqual(len(problems), 3)
+        self.assertTrue(travel.kept(dict(row, items={}), "abc", items={SWEETROLL: 1}))
+        self.assertEqual(travel.kept({}, "abc", items={SWEETROLL: 1}), ["host has no kept character abc"])
+        with self.assertRaises(Missing):
+            travel.kept(dict(row, items=None), "abc", items={SWEETROLL: 1})
+
+
+class Dungeon(unittest.TestCase):
     def test_plate_requires_down_then_up_and_guest_state_is_judged_once(self):
         ctx = offline()
-        ctx.plate_state.side_effect = ["waiting", "waiting", "intrigger", "waiting", "intrigger"]
+        trip = dungeon.DungeonTrip(ctx)
+        ctx.plate_state.side_effect = ["waiting", "intrigger", "waiting", "intrigger"]
+        trip.guest_crosses_plate()
+        self.assertEqual(ctx.plate_state.call_count, 3)
+        ctx.press.assert_called_once_with("guest", "forward")
+        ctx.release.assert_called_once_with("guest", "forward")
         with self.assertRaisesRegex(TestFailure, "intrigger"):
-            journeys._cross_plate(ctx)
-        self.assertEqual(ctx.plate_state.call_count, 5)
-        ctx.release.assert_called_once_with("client", "forward")
-        ctx.plate_state.side_effect = ["waiting", "waiting", "intrigger", "waiting", "waiting"]
-        journeys._cross_plate(ctx)
-        ctx.players_together.assert_called_once()
+            trip.expect_guest_plate_quiet()
+        self.assertEqual(ctx.plate_state.call_count, 4)
 
     def test_hit_observes_the_wolfs_flag_against_its_attacker_and_never_repeats_a_cast_to_get_health(self):
         ctx = offline()
@@ -212,42 +329,105 @@ class JourneyEvidence(unittest.TestCase):
         ctx.host_world.return_value = dict(state=dict(dead=False), values=dict(health=10))
         rpc = ctx.game.return_value.rpc
         rpc.return_value = dict(ok=True, in_kill_move=True)
-        journeys._strike_until_down(ctx, "", "melee", 42, 42, 20)
+        dungeon.strike_until_down(ctx, "", "melee", 42, 42, 20)
         rpc.assert_called_once_with(dict(cmd="kill_move_check", attacker=42, victim=20))
         ctx.attack.assert_called_once_with("")
         with self.assertRaisesRegex(TestFailure, "health"):
-            journeys._strike_until_down(ctx, "client", "spell", 43, 42, 41)
+            dungeon.strike_until_down(ctx, "client", "spell", 43, 42, 41)
         ctx.cast_spell.assert_called_once_with("client", 43, FIREBOLT)
         rpc.assert_called_with(dict(cmd="kill_move_check", attacker=42, victim=41))
         ctx.host_world.return_value = dict(state=dict(dead=True), values=dict(health=0))
-        journeys._strike_until_down(ctx, "client", "spell", 43, 42, 41)
+        dungeon.strike_until_down(ctx, "client", "spell", 43, 42, 41)
         self.assertEqual(rpc.call_count, 4)
         with self.assertRaises(Missing):
             travel.action_finished(dict(missing=[], values=dict(IsCastingRight=False), casters=[]), RIGHT_HAND)
 
-    def test_purchase_needs_real_loot_and_checks_every_item_on_both_characters(self):
+    def test_looted_gold_is_the_guests_alone_and_its_record_must_follow(self):
         ctx = offline()
-        ctx.carried_gold.return_value = {"host player": 50, "client copy": 50, "client player": 40, "host copy": 40}
+        bags = dict(host=100, guest=20, record=20)
+        ctx.item_count.side_effect = lambda who, holder, item: bags[who]
+        ctx.player_command.side_effect = lambda who, command: dict(count=bags["record"])
+        before = journeys.Bags(ctx, GOLD)
+        bags.update(guest=70, record=70)
+        before.expect_gained(GOLD, guest=50, host=0)
+        bags["host"] = 150
+        with self.assertRaisesRegex(TestFailure, "host"):
+            before.expect_gained(GOLD, guest=50, host=0)
+        bags.update(host=100, record=20)
+        with self.assertRaisesRegex(TestFailure, "record"):
+            before.expect_gained(GOLD, guest=50, host=0)
+        bags["record"] = None
+        with self.assertRaises(Inconclusive):
+            before.expect_gained(GOLD, guest=50, host=0)
+
+
+class TownVisit(unittest.TestCase):
+    def test_town_cleanup_removes_only_its_own_save_files(self):
+        ctx = offline()
+        ctx.player_cell.return_value = 30
+        ctx.container_items.return_value = {}
+        ctx.menus.return_value = []
+        ctx.dialogue.return_value = {}
+        ctx.player_record.return_value = dict(name="Host")
+        ctx.guest_receives_save.return_value = nullcontext()
+        ctx.saves_written.side_effect = lambda path: path.exists
+
+        def write(who, command):
+            path = folder / (command.removeprefix("save ") + ".ess")
+            path.write_bytes(b"TESV_SAVEGAME")
+            path.with_suffix(".skse").write_bytes(b"SKSE")
+
+        ctx.console_on.side_effect = write
+        with TemporaryDirectory() as root, patch("coop_harness.actions.native_save.save_path",
+                                                 side_effect=lambda ctx, who, name: folder / f"{name}.ess"):
+            folder = Path(root)
+            with town_visit.town_visit(ctx) as visit:
+                visit.character = dict(name="Guest", key="abc", level=5)
+                visit.sweet_rolls = 3
+                first = visit.host_saves()
+                replaced = folder / f"{first.name}.ess"
+                replaced.write_bytes(b"another game saved here")
+            self.assertEqual(ctx.cleanup_errors, [])
+            self.assertEqual(list(folder.iterdir()), [replaced])
+            self.assertEqual(replaced.read_bytes(), b"another game saved here")
+
+    def test_purchase_needs_real_loot_on_the_guest_and_in_the_hosts_record(self):
+        ctx = offline()
+        ctx.carried_gold.return_value = dict(host=50, guest=40, record=40)
         ctx.container_items.return_value = {GOLD: 40, 12: 1, 18: 3}
-        ctx.client_on_host.return_value = 41
-        ctx.item_count.side_effect = [0, 1, 1, 3]
-        paid = journeys._account_for_purchase(ctx, {"": 50, "client": 55}, {"": {18: 1}, "client": {18: 2}})
-        self.assertEqual(paid, {"": 50, "client": 40})
-        self.assertEqual(ctx.item_count.call_count, 4)
+        ctx.item_count.side_effect = lambda who, holder, item: {12: 0, 18: 1}[item]
+        record = {12: 1, 18: 3}
+        ctx.player_command.side_effect = lambda who, command: dict(count=record[command["item"]])
+        gold, bags = {"": 50, "client": 55}, dict(host={18: 1}, guest={18: 2})
+        self.assertEqual(town_visit.purchase(ctx, gold, bags), {"": 50, "client": 40})
+        self.assertNotIn("client_on_host", [name for name, *_ in ctx.mock_calls])
+        record[18] = 2
+        with self.assertRaisesRegex(TestFailure, "12"):
+            town_visit.purchase(ctx, gold, bags)
         ctx.container_items.return_value = {GOLD: 40}
         with self.assertRaisesRegex(TestFailure, "no item"):
-            journeys._account_for_purchase(ctx, {"": 50, "client": 55}, {"": {}, "client": {}})
+            town_visit.purchase(ctx, gold, dict(host={}, guest={}))
+
+    def test_spending_money_must_be_on_both_players(self):
+        self.assertFalse(travel.funded(dict(host=10000, guest=10500, record=10500), 10000))
+        self.assertEqual(travel.funded(dict(host=0, guest=10500, record=10500), 10000),
+                         ["host carries 0 gold, expected at least 10000"])
+        with self.assertRaises(Missing):
+            travel.funded(dict(host=None, guest=10500, record=10500), 10000)
 
     def test_reload_rejects_same_world_and_checks_payload_on_the_exact_joined_reading(self):
         ctx = offline()
+        visit = town_visit.TownVisit(ctx, ExitStack())
+        saved = town_visit.Saved("Chosen", "abc", 5, {}, {}, 3)
         first = dict(world=3, outcome="joined", payload_bytes=2, from_store=True)
         joined = dict(first, world=4)
         ctx.join_status.side_effect = [dict(timings=t) for t in (first, joined, joined, dict(joined, payload_bytes=0))]
-        with patch.object(journeys, "_save"), self.assertRaisesRegex(TestFailure, "payload_bytes"):
-            journeys._load_earlier(ctx, [], "Chosen")
+        visit.host_loads(saved)
+        with self.assertRaisesRegex(TestFailure, "payload_bytes"):
+            visit.expect_loaded_from_guests_store()
         self.assertEqual(ctx.join_status.call_count, 3)
-        ctx.console_on.assert_called_once_with("", "load Chosen")
+        ctx.console_on.assert_called_once_with("host", "load Chosen")
         self.assertTrue(travel.reload_timing(dict(first, payload_bytes=0), first, joined=True))
         ctx.join_status.side_effect = [dict(timings=t) for t in (first, joined, dict(joined, payload_bytes=0))]
-        with patch.object(journeys, "_save"):
-            journeys._load_earlier(ctx, [], "Chosen")
+        visit.host_loads(saved)
+        visit.expect_loaded_from_guests_store()

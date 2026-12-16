@@ -1,4 +1,5 @@
 """Offline party panel, refusal, cancellation and solo return evidence."""
+import html
 import tempfile
 import unittest
 from contextlib import nullcontext
@@ -8,13 +9,13 @@ from unittest.mock import Mock, call, patch
 from .actions import join as actions
 from .actions.join import JoinActions
 from .actions.session import SessionActions
-from .checks import join as picks, session as panels, visits
-from .common import ESCAPE_KEY, QUICKSAVE_KEY, TAB_KEY, TEST_PLUGIN
+from .checks import Missing, session as panels
+from .common import TEST_PLUGIN
 from .errors import Inconclusive, TestFailure
-from .evidence import check
-from .scenarios import arrival, create_guest, join, join_wait, session, visit_exit, visit_quit
+from .actions import party_panel, refused_join
+from .actions import arrival, visit_exit, visit_quit
+from .scenarios.session import join_refused_plugins_differ as refusal_scenario, party_panel as panel_scenario
 from .test_join_evidence import offline
-from .test_join_world import heartbeat
 from .test_visit_quit import playing
 
 
@@ -48,164 +49,253 @@ class Panels(unittest.TestCase):
         with self.assertRaisesRegex(Inconclusive, "no completed"):
             JoinActions.session_ui(ctx, "guest")
 
-    def test_both_health_changes_are_restored_before_hot_reload(self):
+    def listed(self):
+        """Two level 10 and 17 players, each seen as one standing copy by the other game."""
         ctx = offline()
+        self.levels, self.health = {"": 10, "client": 17}, {"": 1, "client": 1}
+        self.copies = {"": 41, "client": 52}
+        other = {"": "client", "client": ""}
         ctx.player_health.return_value = 100
-        ctx.game_state.side_effect = [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
-        session.panel_across_reload(ctx)
-        self.assertEqual(ctx.party_panel_lists_the_other.call_args_list, [call("now"), call("after a hot reload")])
+        ctx.game_state.side_effect = lambda game: dict(level=self.levels[game], players=[dict(health=self.health[other[game]])])
+        ctx.player_copy.side_effect = lambda game: self.copies[game]
+        ctx.actor_state.side_effect = lambda game, copy: dict(identity=dict(level=self.levels[other[game]]))
+
+        def console(game, line):
+            if "damageav" in line:
+                self.health[game] = .8
+            elif "restoreav" in line:
+                self.health[game] = 1
+            elif line == "player.advlevel":
+                self.levels[game] += 1
+
+        ctx.console_on.side_effect = console
+        return ctx
+
+    def test_both_health_changes_are_restored_before_hot_reload(self):
+        ctx = self.listed()
+        with patch.object(party_panel.PartyList, "_expect_row") as row:
+            panel_scenario.run(ctx)
+        self.assertEqual(ctx.party_panel_lists_the_other.call_args_list, [call("while hurt"), call("after a hot reload")])
         calls = ctx.method_calls
-        for who in ("", "client"):
-            self.assertLess(calls.index(call.console_on(who, "player.restoreav health 20")), calls.index(call.reload_games()))
+        for game in ("", "client"):
+            self.assertLess(calls.index(call.console_on(game, "player.restoreav health 20")), calls.index(call.reload_games()))
+        ctx.console_on.assert_called_with("client", "player.kill")
+        self.assertEqual([c.args[:2] for c in row.call_args_list], [("guest", True), ("guest", False)])
 
     def test_health_restore_error_keeps_the_original_panel_failure(self):
-        ctx = offline()
-        ctx.player_health.return_value = 100
-        ctx.game_state.side_effect = [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
-        ctx.console_on.side_effect = [None, None, OSError("restore"), None]
+        ctx = self.listed()
+        hurt = ctx.console_on.side_effect
+
+        def console(game, line):
+            if game == "client" and "restoreav" in line:
+                raise OSError("restore")
+            hurt(game, line)
+
+        ctx.console_on.side_effect = console
         ctx.party_panel_lists_the_other.side_effect = TestFailure("bad label")
         with self.assertRaisesRegex(TestFailure, "bad label"):
-            session.panel_across_reload(ctx)
+            panel_scenario.run(ctx)
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["restore"])
         self.assertEqual(ctx.console_on.call_count, 4)
         ctx.reload_games.assert_not_called()
 
-    def test_levels_change_on_each_original_copy(self):
-        ctx = offline()
-        ctx.game_state.side_effect = [dict(level=n) for n in (10, 17, 18, 11)]
-        ctx.player_copy.side_effect = [41, 41, 52, 52]
-        ctx.actor_state.side_effect = [dict(identity=dict(level=n)) for n in (18, 11)]
-        with patch.object(session, "_party_activity"):
-            session.panel_levels(ctx)
-        self.assertEqual(ctx.actor_state.call_args_list, [call("", 41), call("client", 52)])
-        self.assertEqual([c.args[1] for c in ctx.party_panel_shows_level.call_args_list], [17, 18, 10, 11])
+    def test_a_drop_the_other_game_never_sees_cannot_stand_for_activity(self):
+        ctx = self.listed()
+        ctx.console_on.side_effect = None
+        with self.assertRaises(Inconclusive), party_panel.PartyList(ctx).hurt("guest"):
+            self.fail("the list was read without a visible change")
+        self.assertEqual(ctx.console_on.call_args, call("client", "player.restoreav health 20"))
 
-    def test_stack_walk_requires_the_native_return_address_on_both_games(self):
-        ctx = offline()
-        walk = dict(ends_at_stub=True, stub_return="0x1", frames=["0x2", "0x1"])
-        ctx.player_command.return_value = walk
-        session.scenario_stack_walk_stops_at_stub(ctx)
-        ctx.player_command.side_effect = [dict(walk, frames=["0x1"]), dict(walk, ends_at_stub=False)]
-        with self.assertRaisesRegex(TestFailure, "host.*stub.*client.*stub"):
-            session.scenario_stack_walk_stops_at_stub(ctx)
+    def test_levels_change_on_each_original_copy(self):
+        ctx = self.listed()
+        party = party_panel.PartyList(ctx)
+        for player in ("guest", "host"):
+            panel_scenario.new_level_is_listed(party, player)
+        self.assertEqual(ctx.actor_state.call_args_list, [call("", 41), call("client", 52)])
+        self.assertEqual([c.args for c in ctx.party_panel_shows_level.call_args_list],
+                         [("", 17, "now"), ("", 18, "now"), ("client", 10, "now"), ("client", 11, "now")])
+
+    def test_a_replaced_copy_at_the_right_level_fails(self):
+        ctx = self.listed()
+        party = party_panel.PartyList(ctx)
+        party.levels_up("guest")
+        self.copies[""] = 43
+        with self.assertRaisesRegex(TestFailure, "copy was 43"):
+            party.expect_copy_levels_up("guest")
+
+    def test_an_unreadable_level_or_absent_copy_stops_before_the_level_command(self):
+        ctx = self.listed()
+        self.levels["client"] = None
+        with self.assertRaisesRegex(Inconclusive, "starting levels"):
+            party_panel.PartyList(ctx)
+        self.levels["client"], self.copies[""] = 17, None
+        with self.assertRaisesRegex(Inconclusive, "no copy"):
+            party_panel.PartyList(ctx).levels_up("guest")
+        ctx.console_on.assert_not_called()
+
+    def test_death_needs_a_dead_roster_and_a_dead_label_not_two_that_agree_on_life(self):
+        def row(health, **label):
+            return dict(players=[dict(name="Ana", host=False, health=health)], members=[dict(dict(
+                name="Ana", badge="", away=False, dead=health == 0, mood=f"moods/{'very-happy' if health else 'dead'}.png", level="Level 4"), **label)])
+
+        self.assertEqual(panels.life_problems(row(0), False, True) + panels.life_problems(row(1), False, False), [])
+        self.assertTrue(panels.life_problems(row(1), False, True))
+        self.assertTrue(panels.life_problems(row(0), False, False))
+        self.assertTrue(panels.life_problems(row(0, dead=False), False, True))
+        with self.assertRaises(Missing):
+            panels.life_problems(dict(members=[]), False, True)
 
 
 class Refusals(unittest.TestCase):
-    def test_copy_and_back_use_the_exact_current_full_party_refusal(self):
-        ctx = offline()
-        ctx.load_order_file.return_value.read_bytes.return_value = b"own"
-        ctx.game_state.return_value = dict(online=False)
-        ctx.menu_var.side_effect = [0, "main", "main"]
-        ctx.player_command.return_value = dict(request="attempt")
-        panel = dict(state="refused", reason="refused", message="The party is full.")
-        ctx.guest.read_status.side_effect = [dict(session=dict(request=req, port=1234), game=dict(join=panel))
-                                             for req in ("older", "attempt")]
-        ctx.ui_element.side_effect = [dict(shown=True, text=panel["message"]), dict(shown=False)]
-        ctx.guest.rpc.side_effect = [dict(ok=True, text="reason refused"),
-                                     dict(ok=True, text="reason refused\nmessage The party is full.")]
-        with patch.object(session, "StandInHost", return_value=nullcontext(1234)):
-            session.scenario_join_panel_shows_refusal(ctx)
-        self.assertEqual(ctx.guest.read_status.call_count, 2)
-        self.assertEqual(ctx.guest.rpc.call_count, 2)
-        self.assertEqual([c.args[1] for c in ctx.clicks_ui.call_args_list], ["copy", "back"])
-        ctx.restart_client.assert_called_once_with(b"own", dropped=False)
-        ctx.rejoin_client.assert_called_once()
+    MODS = "Match the host's plugins and load order (1 difference)."
+    FULL = "The host is loading or the party is full. Try joining again."
 
-    def test_no_menu_reading_cannot_prove_clicks_were_ignored(self):
-        ctx = offline()
-        ctx.menu_var.side_effect = [0, None]
-        with self.assertRaisesRegex(Inconclusive, "main menu"):
-            session.scenario_join_panel_shows_refusal(ctx)
-        ctx.player_command.assert_not_called()
-        ctx.rejoin_client.assert_called_once()
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        temp = folder.name
+        self.plugin = Path(temp, "Data", TEST_PLUGIN)
+        self.plugin.parent.mkdir()
+        for target, value in (("GAME", Path(temp)), ("StandInHost", lambda ctx, mode: nullcontext(1234))):
+            patcher = patch.object(refused_join, target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        ctx = self.ctx = offline()
+        self.order = ctx.load_order_file.return_value
+        self.order.read_bytes.return_value = b"*own.esp\n"
+        ctx.empty_plugin.return_value = b"empty"
+        ctx.session_port.return_value = 19
+        self.chat, self.players, self.attempts = ["hello"], [], 0
+        self.answers = {19: dict(state="refused", reason="mods_differ", message=self.MODS,
+                                 details=[f"Only the guest loads {TEST_PLUGIN}."]),
+                        1234: dict(state="refused", reason="refused", message=self.FULL)}
+        self.panel = self.clipboard = None
+        ctx.menu_var.side_effect = lambda game, menu, path: 0 if path.endswith("index") else "main"
+        ctx.player_command.side_effect = self.join
+        ctx.guest.read_status.side_effect = lambda live: self.status
+        ctx.system_chat.side_effect = lambda game: list(self.chat)
+        ctx.clicks_ui.side_effect = self.click
+        ctx.ui_element.side_effect = lambda game, name: (
+            dict(shown=self.panel is not None) if name == "join-panel" else
+            dict(shown=True, text=html.escape(self.panel["message"])))
+        ctx.guest.rpc.side_effect = lambda request: dict(ok=True, text=self.clipboard)
+        ctx.game_state.side_effect = lambda game: dict(online=False, hosting=True, players=self.players)
+        ctx.join_status.return_value = dict(state="joined")
 
-    def test_plugin_refusal_needs_a_new_host_line_and_a_real_empty_roster(self):
-        msg = "Ana couldn't join: their plugins differ from yours (1 difference)."
-        for roster, old, leftover, error in (([], False, False, None), ([], False, True, None),
-                                             (None, False, False, Inconclusive), ([], True, False, TestFailure)):
-            with self.subTest(roster=roster, old=old, leftover=leftover), tempfile.TemporaryDirectory() as temp:
-                ctx = offline()
-                data = Path(temp, "Data")
-                data.mkdir()
-                ctx.load_order_file.return_value.read_bytes.return_value = b"own"
-                ctx.empty_plugin.return_value = b"empty"
-                if leftover:
-                    (data / TEST_PLUGIN).write_bytes(b"empty")
-                ctx.session_port.return_value = 19
-                ctx.client_joins.return_value = "a join 19"
-                ctx.game_state.return_value = dict(players=roster)
-                ctx.system_chat.side_effect = [[msg] if old else [], [msg], [msg], [msg]]
-                ctx.guest.read_status.return_value = dict(session=dict(port=19, request="a join 19"), game=dict(
-                    join=dict(state="refused", reason="mods_differ", details=[f"extra {TEST_PLUGIN}"])))
-                ctx.join_status.return_value = dict(state="joined")
-                with patch.object(session, "GAME", Path(temp)), self.assertRaises(error) if error else nullcontext():
-                    session.scenario_join_refused_plugins_differ(ctx)
-                self.assertEqual(list(data.iterdir()), [data / TEST_PLUGIN] if leftover else [])
-                self.assertEqual(ctx.restart_client.call_args, call(b"own", dropped=False))
-                ctx.client_joins.assert_called_once_with(19)
+    def join(self, game, request):
+        self.attempts += 1
+        self.panel = self.answers[request["port"]]
+        attempt = f"attempt {self.attempts}"
+        self.status = dict(session=dict(request=attempt, port=request["port"]), game=dict(join=self.panel))
+        if request["port"] == 19:
+            self.chat.append(f"A guest couldn't join. {self.panel['message']}")
+        return dict(request=attempt)
 
-    def test_preexisting_plugin_is_never_overwritten_or_adopted_for_cleanup(self):
-        ctx = offline()
-        with tempfile.TemporaryDirectory() as temp, patch.object(session, "GAME", Path(temp)):
-            plugin = Path(temp, "Data", TEST_PLUGIN)
-            plugin.parent.mkdir()
-            plugin.write_bytes(b"existing")
-            with self.assertRaisesRegex(Inconclusive, "Already present"):
-                session.scenario_join_refused_plugins_differ(ctx)
-            self.assertEqual(plugin.read_bytes(), b"existing")
-        ctx.restart_client.assert_not_called()
+    def click(self, what, element):
+        if element == "copy":
+            self.clipboard = "\n".join([f"reason {self.panel['reason']}", f"message {self.panel['message']}",
+                                        *(f"detail {d}" for d in self.panel.get("details", []))])
+        else:
+            self.panel = None
 
-    def test_guest_saving_proves_both_door_autosaves_and_the_host_control(self):
-        ctx = offline()
-        ctx.guest.read_status.return_value = heartbeat()
-        ctx.save_files.side_effect = [{"old"}, {"old"}]
-        with patch.object(join, "_guest_chat") as chat, patch.object(join, "_host_can_save") as host:
-            join.scenario_guest_cannot_save(ctx)
-            self.assertEqual([c.args[1] for c in chat.call_args_list],
-                             ["the start of the visit", "console save", "quicksave", "first door autosave", "second door autosave"])
-            self.assertEqual(chat.call_args.kwargs, {"expected": 0})
-            ctx.press_key.assert_called_once_with("client", QUICKSAVE_KEY)
-            self.assertEqual(ctx.travel.call_count, 2)
-            host.assert_called_once()
-            ctx.save_files.side_effect = [{"old"}, {"old", "guest.ess"}]
-            with self.assertRaisesRegex(TestFailure, "wrote guest.ess"):
-                join.scenario_guest_cannot_save(ctx)
-            host.assert_called_once()
+    def run_scenario(self):
+        refusal_scenario.run(self.ctx)
 
-    def test_load_refusal_needs_the_same_visit_after_both_attempts(self):
-        for world in (47, 48):
-            ctx = offline()
-            ctx.guest.read_status.side_effect = [heartbeat(), heartbeat(), heartbeat(world=world)]
-            ctx.journal_character_rows.return_value = dict(rows=[], saves=0)
-            ctx.menus.return_value = {"HUD Menu"}
-            ctx.takes_input.return_value = True
-            with patch.object(join, "_guest_chat"), patch.object(join, "_guest_load_files", return_value=nullcontext("Save")), \
-                    self.assertRaisesRegex(TestFailure, "world") if world == 48 else nullcontext():
-                join.scenario_guest_cannot_load(ctx)
-            ctx.console_on.assert_called_once_with("client", "load Save")
-            ctx.press_key.assert_called_once()
+    def test_both_refusals_are_explained_at_the_main_menu_and_the_matching_guest_joins(self):
+        self.run_scenario()
+        ctx = self.ctx
+        self.order.write_bytes.assert_called_once_with(f"*own.esp\n*{TEST_PLUGIN}\n".encode())
+        self.assertEqual([c.args[1] for c in ctx.clicks_ui.call_args_list], ["copy", "back"] * 2)
+        self.assertEqual([c.args[1]["port"] for c in ctx.player_command.call_args_list], [19, 1234])
+        steps = [c[0] for c in ctx.method_calls]
+        self.assertLess(steps.index("restart_client_at_main_menu"), steps.index("player_command"))
+        self.assertLess(steps.index("restart_client"), steps.index("rejoin_client"))
+        ctx.restart_client.assert_called_once_with(b"*own.esp\n", dropped=False)
+        self.assertFalse(self.plugin.exists())
+        self.assertEqual(ctx.cleanup_errors, [])
 
-    def test_guest_load_uses_the_requested_name_and_removes_only_the_planted_files(self):
-        with tempfile.TemporaryDirectory() as temp:
-            folder = Path(temp)
-            checkpoint, quick = folder / "host.ess", folder / "Quick.ess"
-            for path in (checkpoint, quick):
-                path.write_bytes(b"saved")
-                path.with_suffix(".skse").write_bytes(b"cosave")
-            ctx = offline()
-            ctx.save_game.return_value = checkpoint
-            ctx.make_host_quicksave.return_value = quick
-            ctx.saves_written.side_effect = lambda path: path.exists
-            ctx.save_file.side_effect = lambda _, name: folder / f"guest_{name}.ess"
-            with self.assertRaisesRegex(TestFailure, "Journal Load still lists"):
-                with join._guest_load_files(ctx) as name:
-                    self.assertEqual(ctx.save_game.call_args, call("", name))
-                    self.assertEqual((folder / f"guest_{name}.ess").read_bytes(), b"saved")
-                    self.assertEqual((folder / "guest_Quick.skse").read_bytes(), b"cosave")
-                    check(ctx, "guest Journal", dict(rows=["0BADF00D"], saves=0), picks.guest_listing)
-            self.assertCountEqual(folder.iterdir(), [quick, quick.with_suffix(".skse")])
-            self.assertFalse(ctx.cleanup_errors)
+    def test_each_wrong_explanation_fails_and_the_host_order_still_returns(self):
+        def wrong(port, **change):
+            return lambda: self.answers[port].update(change)
 
+        def stale_chat():
+            self.chat[:] = [f"A guest couldn't join. {self.MODS}"]
+            self.ctx.system_chat.side_effect = lambda game: list(self.chat[:1])
+
+        def hidden():
+            self.ctx.ui_element.side_effect = lambda game, name: dict(shown=False, text="")
+
+        def no_back():
+            click = self.ctx.clicks_ui.side_effect
+            self.ctx.clicks_ui.side_effect = lambda what, element: click(what, element) if element == "copy" else None
+
+        def short_copy():
+            self.ctx.guest.rpc.side_effect = lambda request: dict(ok=True, text="reason mods_differ")
+
+        for breaks, why in ((wrong(19, details=["Only the guest loads Other.esp."]), "details"),
+                            (wrong(19, reason="refused"), "reason"), (wrong(19, message="No."), "message"),
+                            (wrong(19, message=self.MODS.replace("1 difference", "2 differences")), "1 difference"),
+                            (wrong(1234, message="No."), "full party message"), (wrong(19, state="joined"), "state was 'joined'"),
+                            (stale_chat, "chat"), (lambda: self.players.append("Rin"), "players"),
+                            (hidden, "hidden"), (no_back, "shown"), (short_copy, "message Match.*detail Only")):
+            self.setUp()
+            breaks()
+            with self.subTest(why=why), self.assertRaisesRegex(TestFailure, why) as failure:
+                self.run_scenario()
+            self.assertIs(type(failure.exception), TestFailure)
+            self.ctx.restart_client.assert_called_once_with(b"*own.esp\n", dropped=False)
+            self.ctx.rejoin_client.assert_not_called()
+            self.assertFalse(self.plugin.exists())
+
+    def test_missing_answers_menus_and_rosters_prove_nothing(self):
+        def no_menu():
+            self.ctx.menu_var.side_effect = lambda game, menu, path: 0 if path.endswith("index") else None
+
+        def older_answer():
+            self.ctx.guest.read_status.side_effect = lambda live: dict(game={})
+
+        def no_roster():
+            self.players = None
+
+        def no_clipboard():
+            self.ctx.guest.rpc.side_effect = lambda request: None
+
+        for breaks, why in ((no_menu, "main menu"), (older_answer, "session"), (no_roster, "players"), (no_clipboard, "clipboard")):
+            self.setUp()
+            breaks()
+            with self.subTest(why=why), self.assertRaisesRegex(Inconclusive, why):
+                self.run_scenario()
+            self.ctx.restart_client.assert_called_once()
+
+    def test_admission_cannot_be_hidden_by_a_later_refusal(self):
+        def answer(live):
+            if self.ctx.guest.read_status.call_count == 1:
+                return dict(self.status, game=dict(join=dict(state="joined")))
+            return self.status
+
+        self.ctx.guest.read_status.side_effect = answer
+        with self.assertRaisesRegex(TestFailure, "state was 'joined'"):
+            self.run_scenario()
+
+    def test_an_older_attempts_refusal_is_not_this_ones_answer(self):
+        answer = dict(request="older", port=19, join=dict(state="refused"), attempt=dict(request="attempt 1", port=19))
+        self.assertTrue(panels.join_answered(answer))
+        self.assertEqual(panels.join_answered(dict(answer, request="attempt 1")), [])
+
+    def test_our_leftover_plugin_is_used_and_left_but_a_players_own_is_never_touched(self):
+        self.plugin.write_bytes(b"empty")
+        self.run_scenario()
+        self.assertEqual(self.plugin.read_bytes(), b"empty")
+        self.setUp()
+        self.plugin.write_bytes(b"existing")
+        with self.assertRaisesRegex(Inconclusive, "Already present"):
+            self.run_scenario()
+        self.assertEqual(self.plugin.read_bytes(), b"existing")
+        self.ctx.stop_game.assert_not_called()
+        self.ctx.restart_client.assert_not_called()
+
+
+class GuestJournal(unittest.TestCase):
     def test_empty_journal_must_have_a_readable_length_on_the_right_page(self):
         for length in (0, None, -1, False):
             ctx = offline()
@@ -257,30 +347,6 @@ class InnVisits(unittest.TestCase):
                 self.assertEqual(ctx.start_session.call_count, 2)
                 self.assertEqual(ctx.console_on.call_count, 6)
 
-    def test_create_guest_rejects_a_replaced_admission_even_with_the_same_world(self):
-        for request in ("new create 42", "old create 42"):
-            ctx = offline()
-            ctx.menus.return_value = {"HUD Menu"}
-            ctx.takes_input.return_value = True
-            pending = dict(state="creating", request="new create 42")
-            ctx.start_session.side_effect = [dict(port=42, world=100), pending]
-            made = character(name=create_guest.NEW_CHARACTER_NAME, race=create_guest.KHAJIIT_RACE)
-            session = dict(request=request, world=100, transfer=True, state="ready")
-            ctx.player_command.side_effect = [dict(session=session), dict(made, installed=True)]
-            ctx.console_number.return_value = 1
-            with self.subTest(request=request), patch.object(create_guest.population, "fresh"), \
-                    patch.object(create_guest, "customize"), patch.object(create_guest, "created", return_value=made), \
-                    patch.object(create_guest.native_save, "wait_world", return_value=100), \
-                    patch.object(create_guest.arrival, "healthy") as healthy:
-                if request == pending["request"]:
-                    self.assertEqual(create_guest.run(ctx)["name"], made["name"])
-                    healthy.assert_called_once()
-                else:
-                    with self.assertRaisesRegex(TestFailure, "request was 'old"):
-                        create_guest.run(ctx)
-                    healthy.assert_not_called()
-                self.assertEqual(ctx.start_session.call_count, 2)
-
     def test_incomplete_sheets_do_not_count_as_matching_characters(self):
         for change in (dict(level=False), dict(base=""), dict(skills=None), dict(gold=None)):
             ctx = offline()
@@ -304,71 +370,16 @@ class InnVisits(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "playback.*chicken.*hands.*process"):
             arrival.healthy(ctx, 7, no_chicken=True)
 
-    def test_tab_escape_and_tab_are_distinct_controls_and_cancel_preserves_both_counts(self):
+    def test_a_guest_in_another_world_is_not_visiting_this_host(self):
         ctx = offline()
-        ctx.session_port.return_value = 2468
-        ctx.talking_to.return_value = True
-        prompt = dict(shown=True, text="Waiting for the host&#39;s game to save. Press Esc to cancel.")
-        ctx.ui_element.side_effect = [dict(shown=True, text="1. Ana"), prompt, prompt]
-        offer = dict(heartbeat(), game=dict(join=dict(state="choosing_character", visible=True,
-                           characters=[dict(kind="bring", name="Ana", key="0000000000000001")])))
-        wait = dict(heartbeat(), game=dict(join=dict(state="receiving_world", visible=True)))
-        ctx.guest.read_status.side_effect = [offer, wait, wait, wait]
-        returned = dict(heartbeat("idle", state="failed", world=0, transfer=False), ok=True, player_id=0,
-                        line=dict(online=False))
-        returned["session"].update(active=False, error="join cancelled or refused")
-        returned["game"]["join"]["visible"] = False
-        ctx.game.return_value.rpc.return_value = returned
-        ctx.menus.return_value = {"TweenMenu"}
-        ctx.player_command.side_effect = [character(), dict(request="current"), character()]
-        with patch.object(join_wait.population, "fresh"):
-            join_wait.run(ctx)
-        self.assertEqual(ctx.tap_key.call_args_list,
-                         [call("client", 2), call("guest", TAB_KEY), call("guest", ESCAPE_KEY), call("guest", TAB_KEY)])
-        self.assertEqual(visits.cancellation_problems(returned, "current"), [])
-        self.assertTrue(visits.cancellation_problems(returned, "stale"))
-        ctx.menus.assert_called_once_with("guest")
-        ctx.guest.read_status.side_effect = [offer, wait, wait, dict(wait, menus=["HUD Menu", "TweenMenu"])]
-        ctx.ui_element.side_effect = [dict(shown=True, text="1. Ana"), prompt, prompt]
-        ctx.player_command.side_effect = [character(), dict(request="current")]
-        ctx.tap_key.reset_mock()
-        with patch.object(join_wait.population, "fresh"), self.assertRaisesRegex(TestFailure, "Tab opened"):
-            join_wait.run(ctx)
-        self.assertEqual(ctx.tap_key.call_args_list, [call("client", 2), call("guest", TAB_KEY)])
-
-    def test_second_visit_selects_the_prior_character_only_for_return_guest(self):
-        for run, reuse in ((visit_exit.run, False), (visit_exit.return_guest, True)):
-            ctx = offline()
-            ctx.game_process.side_effect = [10, 11]
-            ctx.player_command.return_value = character()
-            ctx.menus.return_value = {"HUD Menu"}
-            ctx.takes_input.return_value = True
-            actor = dict(form=visit_exit.population.ORGNAR, base=1, model=True, mode="local", dead=False, root=[1, 2, 3])
-            prior = (79, character(9, 60))
-            with self.subTest(reuse=reuse), patch.object(visit_exit.population, "fresh"), \
-                    patch.object(visit_exit, "profiles"), patch.object(visit_exit, "solo_records"), \
-                    patch.object(visit_exit, "_actors", return_value=[actor]), \
-                    patch.object(visit_exit, "_local_bird", return_value=0xFF000003) as bird, \
-                    patch.object(visit_exit, "visit", return_value=prior) as visit:
-                run(ctx)
-                self.assertEqual([c.kwargs for c in visit.call_args_list], [
-                    dict(level=9, host_menu=False, returning=None),
-                    dict(level=12, host_menu=True, returning=prior if reuse else None)])
-                self.assertEqual(bird.call_args_list, [call(ctx), call(ctx, 0xFF000003), call(ctx, 0xFF000003)])
-
-    def test_host_record_changes_gold_for_the_same_full_guest_id(self):
-        ctx = offline()
-        identity = 2**60 + 17
-        guest = dict(id=identity, level=9, gold=60)
-        host = dict(id=33, level=1, gold=0)
-        records = dict(player=33, characters=[host, guest])
-        ctx.player_command.return_value = records
-        counts = dict(level=9, gold=60)
-        self.assertEqual(visit_exit._recorded(ctx, counts, identity), identity)
-        ctx.player_command.return_value = dict(records, characters=[host, dict(guest, id=17)])
-        with self.assertRaisesRegex(TestFailure, "found .17."):
-            visit_exit._recorded(ctx, counts, identity)
-        self.assertEqual(ctx.samples[-1]["differences"], visits.record_problems(ctx.samples[-1]["row"]))
+        ctx.start_session.return_value = dict(request="host", port=75, world=43)
+        ctx.player_command.side_effect = lambda who, request: character() if request["cmd"] == "character" else dict(
+            session=dict(request="visit", port=75, world=41, transfer=True))
+        with patch.object(visit_exit.InnGuest, "_local_chicken"), patch.object(visit_exit, "wait_status"):
+            guest = visit_exit.InnGuest(ctx)
+            guest.solo = character(9, 37)
+            with self.assertRaisesRegex(TestFailure, "world was 41"):
+                guest.joins_with_solo_character()
 
     def test_quit_confirmation_cannot_use_a_replaced_admission_or_world(self):
         ctx = offline()

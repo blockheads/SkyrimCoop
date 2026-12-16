@@ -1,11 +1,21 @@
 """The guest owns its row index. Only the host owns the answer and the waiting script."""
 import unittest
-from unittest.mock import Mock, call
+from contextlib import contextmanager
+from unittest.mock import Mock, call, create_autospec, patch
 
 from .actions.together import TogetherActions
 from .game import WRITES_WITH
 from .common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, LUCAN, NO_CLAW_LINE
-from .scenarios import dialogue, dialogue_regression as mouse, dialogue_witness as witness, native_followers, story
+from .actions import alms, claw_talk, forced_greetings, lessons, native_followers, spoken_lines, talks
+from .checks import Missing
+from .checks import story
+from .scenarios.dialogue import (
+    copy_ends_voice_line, dialogue_competing_picks_recover, dialogue_npc_starts, dialogue_options_are_the_hosts,
+    dialogue_options_are_the_partys, dialogue_picker_gets_speech_experience, dialogue_question_answered_by_who_can,
+    dialogue_said_once_line, dialogue_witness)
+from .scenarios.world import story_box_host_answers
+from .actions.dialogue_witness import Witnessed
+from .checks import dialogue as rules
 
 
 def once(description, check, timeout, **kwargs):
@@ -15,6 +25,108 @@ def once(description, check, timeout, **kwargs):
     return result
 
 
+def speaker(kind):
+    """An NPC and its two talkers with their real methods and arguments, which do nothing."""
+    npc = create_autospec(kind, instance=True)
+    npc.host, npc.guest = (create_autospec(talks.Talker, instance=True) for _ in range(2))
+    return npc
+
+
+@contextmanager
+def meets(module, opener, people):
+    @contextmanager
+    def stage(*_, **__):
+        yield people
+
+    with patch.object(module, opener, stage):
+        yield
+
+
+def recorded(npc):
+    """The calls on an NPC and its talkers, in order."""
+    calls = Mock()
+    for name in ("host", "guest"):
+        calls.attach_mock(getattr(npc, name), name)
+    calls.attach_mock(npc, "npc")
+    return calls
+
+
+def names(calls):
+    return [name for name, _, _ in calls.mock_calls if "()" not in name]
+
+
+class Stories(unittest.TestCase):
+    """The scenarios call methods that exist, with arguments they take."""
+
+    def test_the_guest_and_the_host_leave_lydia_by_their_own_tab(self):
+        lydia = speaker(Witnessed)
+        calls = recorded(lydia)
+        with meets(dialogue_witness, "lydia_in_riverwood", lydia):
+            dialogue_witness.run(Mock())
+        told = names(calls)
+        self.assertEqual([name for name in told if name.endswith(("presses_tab", "leaves"))],
+                         ["host.presses_tab", "guest.presses_tab", "guest.leaves"])
+        self.assertEqual(told.count("npc.expect_guest_out"), 2)
+        self.assertEqual(lydia.guest_picks.call_args_list, [
+            call(topic) for topic in (native_followers.RECRUIT, native_followers.WAIT, native_followers.FOLLOW)])
+        # The host walked off before the recruitment, and she only offers it with both players near.
+        self.assertLess(told.index("host.stands_beside"), told.index("guest.talks"))
+
+    def test_the_coin_is_paid_once_after_both_lists_settle(self):
+        brenuin = speaker(alms.Beggar)
+        coin, other = object(), object()
+        brenuin.expect_coin_and_another_line.return_value = coin, other
+        calls = recorded(brenuin)
+        with meets(dialogue_competing_picks_recover, "beggar", brenuin):
+            dialogue_competing_picks_recover.run(Mock())
+        brenuin.players_click_together.assert_called_once_with(host=other, guest=coin)
+        told = names(calls)
+        self.assertLess(told.index("npc.expect_recovered"), told.index("npc.expect_paid_once"))
+        with meets(dialogue_options_are_the_hosts, "beggar", brenuin):
+            dialogue_options_are_the_hosts.run(Mock())
+        self.assertEqual(brenuin.party_carries.call_args_list, [call(10), call(10), call(0)])
+
+    def test_lydia_interrupts_hulda_and_then_greets_again(self):
+        lydia, hulda = speaker(forced_greetings.Greeter), speaker(talks.Speaker)
+        second = lydia.expect_new_conversation.return_value
+        with meets(dialogue_npc_starts, "lydia_and_hulda", (lydia, hulda)):
+            dialogue_npc_starts.run(Mock())
+        self.assertEqual(lydia.expect_new_conversation.call_args_list,
+                         [call(), call(after=hulda.step.return_value), call(after=second)])
+
+    def test_a_refused_line_is_tried_before_its_own_player_picks_it(self):
+        onmund, lucan = speaker(spoken_lines.Apprentice), speaker(claw_talk.ClawOwner)
+        lucan.expect_both_answers.return_value = found, empty_handed = 71, NO_CLAW_LINE
+        module = dialogue_question_answered_by_who_can
+        with meets(module, "onmund_and_a_breton_guest", onmund), meets(module, "lucan_awaits_claw", lucan):
+            module.run(Mock())
+        onmund.expect_refused.assert_called_once_with(onmund.host)
+        lucan.expect_refused.assert_called_once_with(lucan.guest)
+        self.assertEqual(lucan.guest.clicks.call_args_list, [call(empty_handed), call(found)])
+        lucan.guest.sweeps_mouse.assert_called_once_with(last=empty_handed)
+        with meets(dialogue_options_are_the_partys, "lucan_awaits_claw", lucan):
+            dialogue_options_are_the_partys.run(Mock())
+        lucan.expect_says.assert_called_once_with(found)
+
+    def test_lessons_said_once_lines_and_the_greeting(self):
+        module = dialogue_picker_gets_speech_experience
+        ungrien, amren = speaker(lessons.Persuaded), speaker(lessons.Trainer)
+        with meets(module, "ungrien_to_persuade", (ungrien, ungrien.guest, ungrien.host)), \
+                meets(module, "amren_the_trainer", amren):
+            module.run(Mock())
+        self.assertEqual(amren.guest_asks_for_training.call_count, 2)
+        amren.guest_buys_lesson.assert_called_once_with()
+        hulda, brenuin = speaker(spoken_lines.Innkeeper), speaker(alms.Beggar)
+        with meets(dialogue_said_once_line, "hulda_on_the_college", hulda), \
+                meets(dialogue_said_once_line, "beggar", brenuin):
+            dialogue_said_once_line.run(Mock())
+        hulda.expect_other_college_line.assert_called_once_with(hulda.guest_asks_about_college.return_value)
+        lydia = speaker(talks.Speaker)
+        with meets(copy_ends_voice_line, "speaker", lydia):
+            copy_ends_voice_line.run(Mock())
+        lydia.expect_line_ends.assert_called_once_with()
+
+
 class GuestChoice(unittest.TestCase):
     def setUp(self):
         turn = dict(id=8, step=2, participants=[6], target=6)
@@ -22,32 +134,51 @@ class GuestChoice(unittest.TestCase):
         self.host = dict(shared=turn, menu=False, open=True, speaker=71, options=[row])
         self.guest = dict(shared=turn, menu=True, speaker=72, speaker_talking=False,
                           swf=dict(state=1, allow_progress=1), options=[dict(row, topic=90), row])
+        for state in (self.host, self.guest):
+            state["choices"] = [dict(topic=native_followers.RECRUIT, info=91, eligible=[1, 6])]
+
+    def problems(self, host, guest, visitor=6):
+        return rules.guest_choice(dict(host=host, guest=guest), 71, 72, visitor, native_followers.RECRUIT)
 
     def test_only_a_ready_guest_at_the_same_turn_can_vote(self):
+        self.assertFalse(self.problems(self.host, self.guest))
         for change in (dict(menu=False), dict(speaker=71), dict(speaker_talking=True),
                        dict(swf=dict(state=1, allow_progress=0)), dict(swf=dict(state=0, allow_progress=1)),
                        dict(shared=dict(self.guest["shared"], step=1)), dict(options=[])):
             with self.subTest(change=change):
-                self.assertIsNone(witness.recruit_choice(self.host, dict(self.guest, **change), 71, 72, 6))
-        self.assertIsNone(witness.recruit_choice(dict(self.host, menu=True), self.guest, 71, 72, 6))
-        self.assertIsNone(witness.recruit_choice(self.host, self.guest, 71, 72, 1))
+                self.assertTrue(self.problems(self.host, dict(self.guest, **change)))
+        self.assertTrue(self.problems(dict(self.host, menu=True), self.guest))
+        self.assertTrue(self.problems(self.host, self.guest, visitor=1))
 
-    def test_one_click_uses_guest_index_then_needs_the_guests_answer_and_alias(self):
-        ctx = Mock(wait_for=once)
+    def test_each_game_must_offer_the_same_info_to_the_guest(self):
+        choice = self.host["choices"][0]
+        for offered in ([], [choice, choice], [dict(choice, info=92)], [dict(choice, eligible=[1])]):
+            with self.subTest(choices=offered):
+                self.assertTrue(self.problems(dict(self.host, choices=offered), self.guest))
+                self.assertTrue(self.problems(self.host, dict(self.guest, choices=offered)))
+        for unreadable in (None, [dict(choice, eligible=["6"])]):
+            with self.assertRaises(Missing):
+                self.problems(dict(self.host, choices=unreadable), self.guest)
+
+    def test_one_key_press_then_needs_the_guests_answer_and_the_follower_slot(self):
+        ctx = Mock(wait_for=once, failure=AssertionError)
+        ctx.session_players.return_value = {"Rin": False}
         accepted = dict(self.host, current_info=91, shared=dict(self.host["shared"], step=3))
-        ctx.dialogue.side_effect = [self.host, self.guest, accepted]
         follower = dict(ready=True, member=True, leader=4006)
-        ctx.player_command.side_effect = [dict(player_id=6, player={"has_3d": True}), dict(requested=True),
-                                         dict(follower, human=71, teammate=True), dict(follower, player=4006)]
-        witness.guest_recruits(ctx, 71, 72)
+        ctx.player_command.side_effect = [dict(player_id=6), dict(follower, human=71, teammate=True),
+                                         dict(follower, player=4006)]
+        lydia = Witnessed(ctx, dict(form=71, subject=120, position=[0, 0, 0]), 72)
+        ctx.dialogue.side_effect = [self.host, self.guest, accepted]
+        lydia.guest_picks(native_followers.RECRUIT)
+        ctx.pick_line_with_keys.assert_called_once_with("guest", 1, state=self.guest)
+        lydia.expect_follows_guest()
         self.assertEqual(ctx.player_command.call_args_list, [
-            call("guest", {"cmd": "status"}), call("guest", {"cmd": "dialogue_pick", "index": 1}),
-            call("host", {"cmd": "follower_status", "actor": 71}),
+            call("guest", {"cmd": "status"}), call("host", {"cmd": "follower_status", "actor": 71}),
             call("guest", {"cmd": "follower_status", "actor": 72})])
         for change in (dict(step=2), dict(target=1), dict(id=9)):
             wrong = dict(accepted, shared=dict(accepted["shared"], **change))
-            self.assertFalse(witness.says_guest_line(wrong, self.guest["shared"], 71, 6, 91))
-        self.assertFalse(witness.says_guest_line(accepted, self.guest["shared"], 71, 6, 90))
+            self.assertTrue(rules.guest_line(wrong, self.guest["shared"], 71, 6, 91))
+        self.assertTrue(rules.guest_line(accepted, self.guest["shared"], 71, 6, 90))
 
 
 class CompetingClicks(unittest.TestCase):
@@ -56,23 +187,19 @@ class CompetingClicks(unittest.TestCase):
         wanted = {1: dict(topic=40, info=42, text="News?"), 8: dict(topic=40, info=48, text="A coin [Sam]")}
         turn = dict(id=92, step=3, target=8, picked="A coin")
         host = dict(shared=turn, current_info=48)
-        self.assertEqual(mouse.winning_pick(host, before, wanted),
-                         dict(player=8, topic=40, info=48, text="A coin"))
+        self.assertFalse(rules.winning(host, before, wanted))
         for change in (dict(id=91), dict(step=4), dict(step=2), dict(target=1), dict(picked="News?")):
-            self.assertIsNone(mouse.winning_pick(dict(host, shared=dict(turn, **change)), before, wanted))
-        self.assertIsNone(mouse.winning_pick(dict(host, current_info=42), before, wanted))
+            self.assertTrue(rules.winning(dict(host, shared=dict(turn, **change)), before, wanted))
+        self.assertTrue(rules.winning(dict(host, current_info=42), before, wanted))
 
     def test_a_refused_click_must_restore_both_original_lists(self):
         turn = dict(id=90, step=3, list=5)
         row = dict(shared=turn, speaker_talking=False, swf=dict(state=1, allow_progress=1),
                    menu=True, options=[dict(info=42)])
-        ctx = Mock()
         for change in (dict(menu=False), dict(options=[]), dict(shared=dict(turn, list=6)),
                        dict(shared=dict(turn, step=4)), dict(swf=dict(state=2, allow_progress=1))):
-            ctx.dialogue.side_effect = [row, dict(row, **change)]
-            self.assertFalse(mouse.restored(ctx, turn, 0))
-        ctx.dialogue.side_effect = [row, row]
-        self.assertTrue(mouse.restored(ctx, turn, 0))
+            self.assertTrue(rules.restored(dict(host=row, guest=dict(row, **change)), turn, 0))
+        self.assertFalse(rules.restored(dict(host=row, guest=row), turn, 0))
 
 
 class RecordedPress(unittest.TestCase):
@@ -99,7 +226,7 @@ class JudgedLine(unittest.TestCase):
         ctx.client_on_host.return_value = 301
         ctx.item_count.side_effect = [0, 1]
         ctx.judged_line.side_effect = [NO_CLAW_LINE, next(iter(CLAW_FOUND_LINES))]
-        dialogue.expect_claw_lines(ctx, "guest")
+        claw_talk.expect_claw_lines(ctx, "guest")
         self.assertEqual(ctx.item_count.call_args_list,
                          [call("host", 0x14, GOLDEN_CLAW), call("guest", 0x14, GOLDEN_CLAW)])
         self.assertEqual(ctx.judged_line.call_args_list,
@@ -111,18 +238,18 @@ class JudgedLine(unittest.TestCase):
             ctx.item_count.side_effect = [0, 1]
             ctx.judged_line.side_effect = [NO_CLAW_LINE, line]
             with self.assertRaisesRegex(AssertionError, "claw holder"):
-                dialogue.expect_claw_lines(ctx, "guest")
+                claw_talk.expect_claw_lines(ctx, "guest")
 
 
 class ScriptQuestion(unittest.TestCase):
     def test_requires_two_matching_movies_and_one_host_wait(self):
         host = dict(open=True, text="Take the sign?", buttons=[0, 1], waiting_for=1)
         guest = dict(host, waiting_for=None)
-        self.assertTrue(story.same_stone_question(host, guest, 1))
+        self.assertFalse(story.stone_question(dict(host=host, guest=guest), 1, 1))
         for change in (dict(open=False), dict(text="Other box"), dict(buttons=[0]), dict(waiting_for=1)):
-            self.assertFalse(story.same_stone_question(host, dict(guest, **change), 1))
+            self.assertTrue(story.stone_question(dict(host=host, guest=dict(guest, **change)), 1, 1))
         for waiting in (None, True, 2):
-            self.assertFalse(story.same_stone_question(dict(host, waiting_for=waiting), guest, 1))
+            self.assertTrue(story.stone_question(dict(host=dict(host, waiting_for=waiting), guest=guest), 1, 1))
 
     def test_closed_boxes_do_not_prove_which_button_the_script_received(self):
         ctx = Mock(wait_for=once, failure=AssertionError)
@@ -131,7 +258,7 @@ class ScriptQuestion(unittest.TestCase):
         ctx.player_command.side_effect = [dict(player_id=1), clear, clear, dict(id=27), host,
                                          dict(host, waiting_for=None), clear, clear, dict(done=True, value=-1)]
         with self.assertRaisesRegex(AssertionError, "expected Cancel"):
-            story.scenario_story_box_host_answers(ctx)
+            story_box_host_answers.run(ctx)
         ctx.presses_box_button.assert_called_once_with("host", 1)
         ctx.player_command.assert_called_with("host", {"cmd": "papyrus_result", "id": 27})
 

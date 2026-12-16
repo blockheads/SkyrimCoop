@@ -1,14 +1,16 @@
 """Both menus, actual holders, and both players have to agree after each purchase."""
-import json
-import tempfile
 import unittest
-from dataclasses import asdict, replace
-from pathlib import Path
+from dataclasses import replace
 from unittest.mock import Mock, call, patch
 
-from .checks.barter import Counter, Menu, Purse, Stock, price_problems, purchase, ready
-from .errors import Inconclusive, TestFailure as Failure
-from .scenarios import native_barter as barter
+from .actions import barter
+from .checks import Missing
+from .checks.barter import (
+    Counter, Menu, Purse, Stock, carries, higher_speech, listed, named, price_problems, purchase, ready,
+)
+from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, SWEETROLL, TAB_KEY
+from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .scenarios.items import native_barter
 
 
 def counter(host, guest, rolls, gold):
@@ -30,10 +32,37 @@ class BarterChecks(unittest.TestCase):
         self.assertIn("host paid 11, expected 13", purchase("host", self.after, host, 13))
 
     def test_shared_price_would_hide_a_purchase_using_the_wrong_characters_speech(self):
-        receipts = [dict(buyer=who, price=6) for who in barter.BUYERS]
-        self.assertTrue(price_problems(receipts))
-        receipts[2]["price"] = 4
-        self.assertFalse(price_problems(receipts))
+        self.assertTrue(price_problems(dict(host=[6], guest=[6, 6, 6]), "host"))
+        self.assertFalse(price_problems(dict(host=[4], guest=[6, 6, 6]), "host"))
+        self.assertTrue(price_problems(dict(host=[4], guest=[6, 6, 6]), "guest"))
+        with self.assertRaises(Missing):
+            price_problems(dict(host=[], guest=[6]), "host")
+
+    def test_speech_must_be_higher_for_the_requested_customer(self):
+        self.assertFalse(higher_speech(dict(host=100, guest=15), "host"))
+        self.assertTrue(higher_speech(dict(host=15, guest=15), "host"))
+        self.assertTrue(higher_speech(dict(host=100, guest=15), "guest"))
+
+    def test_the_blade_is_a_stack_of_its_own(self):
+        blade = dict(item=IRON_SWORD, name=barter.BLADE)
+        self.assertFalse(carries([dict(item=1, name=""), blade], IRON_SWORD, barter.BLADE))
+        for stacks in ([], [dict(blade, name="Iron Sword")], [dict(blade, item=1)]):
+            self.assertTrue(carries(stacks, IRON_SWORD, barter.BLADE))
+
+    def test_a_stale_entry_fails_and_an_unreadable_list_is_missing(self):
+        self.assertFalse(listed(["Iron Dagger", barter.BLADE], barter.BLADE, 1))
+        self.assertFalse(listed(["Iron Dagger"], barter.BLADE, 0))
+        self.assertTrue(listed([barter.BLADE], barter.BLADE, 0))
+        self.assertTrue(listed([], barter.BLADE, 1))
+        for entries in (None, [None]):
+            with self.subTest(entries=entries), self.assertRaises(Missing):
+                listed(entries, barter.BLADE, 0)
+
+    def test_an_item_needs_a_name(self):
+        self.assertFalse(named(dict(name="Sweet Roll")))
+        for reply in ({}, dict(name="")):
+            with self.assertRaises(Missing):
+                named(reply)
 
     def test_matching_negative_tills_are_not_a_ready_shop(self):
         bad = counter(self.host, self.guest, 4, -1)
@@ -62,143 +91,271 @@ class BarterChecks(unittest.TestCase):
         self.assertFalse(ready(before, 3, None))
         self.assertFalse(purchase("guest", before, self.after, 13))
 
-    def test_native_tills_are_independent_of_the_host_record_and_chest(self):
-        ctx = Mock(failure=Failure)
-        flags = [dict(ok=True, flags=0, player_gold=n, merchant_gold=500) for n in (90, 87)]
-        ctx.item_count.side_effect = [2, 90, 1, 87]
-        shop = dict(ok=True, count=3, gold=0, chest=642, stored=0, stored_gold=513)
-        ctx.game.return_value.rpc.side_effect = [*flags, dict(ok=True, count=1), dict(ok=True, count=87), shop, shop]
-        expected = replace(self.after, host_menu=Menu(90, 500), guest_menu=Menu(87, 500))
-        self.assertEqual(barter.read(ctx, 73), expected)
-        self.assertEqual(ctx.game.call_args_list, [call("host"), call("guest"), call("host"), call("host"),
-                                                   call("host"), call("guest")])
+class Games:
+    """Two menus in front of a till. A press moves one roll unless `stuck` loses it."""
 
-    def test_menu_closed_is_a_failure_but_malformed_counts_are_inconclusive(self):
-        ctx = Mock(failure=Failure)
-        ctx.game.return_value.rpc.return_value = {"ok": True, "flags": None}
-        with self.assertRaisesRegex(Failure, "host.*barter closed"):
-            barter.read(ctx, 73)
-        ctx.game.return_value.rpc.return_value = {"ok": True, "flags": 0, "player_gold": True, "merchant_gold": 500}
-        with self.assertRaises(Inconclusive):
-            barter.read(ctx, 73)
+    def __init__(self):
+        self.keys, self.samples, self.calls = [], [], []
+        self.menus = {"host": [], "guest": []}
+        self.purses = {"host": Purse(0, 640), "guest": Purse(0, 640)}
+        self.till, self.rolls, self.blade = 755, barter.ROLLS, True
+        self.prices = {"host": 4, "guest": 6}
+        self.prompt, self.refuse, self.stuck, self.stale_list = None, set(), False, False
+        self.panels = {"host": 1, "guest": 1}
 
-    def test_busy_frame_retries_only_the_read_after_a_press(self):
-        receipt = dict(number=1, buyer="guest", pressed=True)
-        ctx = Mock()
-        ctx.wait_for.side_effect = lambda label, observe, timeout, **kwargs: observe() or observe()
-        with patch.object(barter, "read", side_effect=[Inconclusive("busy"), self.after]):
-            row = barter.wait_for_counter(ctx, 73, receipt, "after", lambda r: purchase("guest", self.before, r, 13))
-        self.assertEqual(row, self.after)
-        self.assertEqual(receipt["after"]["last_gap"], "busy")
-        ctx.tap_key.assert_not_called()
+    def ctx(self):
+        ctx = Mock(failure=Failure, cleanup_errors=[])
+        ctx.game.side_effect = lambda name: Mock(
+            rpc=lambda request: self.rpc(name, request),
+            read_status=lambda live=False: dict(menus=self.menus[name]))
+        ctx.menus.side_effect = lambda name, required=False: set(self.menus[name])
+        ctx.menu_var.side_effect = self.menu_var
+        ctx.menu_entries.side_effect = lambda name, menu: [barter.BLADE] if self.blade or self.stale_list else []
+        ctx.item_count.side_effect = self.item_count
+        ctx.tap_key.side_effect = self.tap
+        ctx.player_script_call.side_effect = lambda name, *_, **__: self.menus[name].append(barter.MENU)
+        ctx.script_call.side_effect = self.take_blade
+        ctx.observe.side_effect = lambda event, **data: self.samples.append(data)
+        ctx.wait_for.side_effect = self.wait_for
+        return ctx
 
-    def test_refresh_keeps_the_last_timely_reading_if_a_late_reply_finally_agrees(self):
-        receipt = dict(number=1, buyer="guest", pressed=True)
-        ctx = Mock()
-        stale = replace(self.after, host_menu=self.before.host_menu)
-
-        def two_reads(label, observe, timeout, *, explain):
-            self.assertEqual(timeout, 2)
-            self.assertIsNone(observe())
-            self.assertIsNone(observe())
-            raise Failure(explain())
-
-        ctx.wait_for.side_effect = two_reads
-        with (patch.object(barter, "read", side_effect=[stale, self.after]),
-              patch.object(barter, "monotonic", side_effect=[10, 10.25, 13]),
-              self.assertRaisesRegex(Inconclusive, "counter reply.*host till 500, expected 513")):
-            barter.wait_for_counter(ctx, 73, receipt, "after", lambda row: purchase("guest", self.before, row, 13))
-        after = receipt["after"]
-        self.assertEqual(after["reading"], asdict(stale))
-        self.assertEqual(after["seconds"], 0.25)
-        self.assertIn("3.00", after["last_gap"])
-        ctx.tap_key.assert_not_called()
-
-    def test_last_read_missing_leaves_the_earlier_till_unconfirmed(self):
-        ctx = Mock()
-        receipt = dict(number=2, buyer="guest")
-
-        def two_reads(label, poll, timeout, *, explain):
-            self.assertIsNone(poll())
-            self.assertIsNone(poll())
-            raise Failure(explain())
-
-        ctx.wait_for.side_effect = two_reads
-        with (patch.object(barter, "read", side_effect=[self.before, Inconclusive("no reply")]),
-              self.assertRaisesRegex(Inconclusive, "no reply.*stale")):
-            barter.wait_for_counter(ctx, 73, receipt, "after", lambda row: ["stale till"])
-        self.assertEqual(receipt["after"]["reading"], asdict(self.before))
-
-    def run_sales(self, rows, *, stuck=False):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.ctx = ctx = Mock(failure=Failure, run_dir=Path(folder.name), cleanup_errors=[])
-        self.evidence = ctx.run_dir / "purchases.json"
-        ctx.menus.return_value = [barter.MENU] if stuck else []
-
-        def card(who, menu, field):
-            if field.endswith(".name"):
-                return "Sweet Roll"
-            if field.endswith(".value"):
-                return 11 if who == "host" else 13
-            return False
-
-        def once(label, observe, timeout, *, explain=None):
+    @staticmethod
+    def wait_for(label, observe, timeout, *, explain=None):
+        for _ in range(3):
             if result := observe():
                 return result
-            raise Failure(explain() if explain else label)
+        raise Failure(explain() if explain else label)
 
-        ctx.menu_var.side_effect = card
-        ctx.wait_for.side_effect = once
-        with (patch.object(barter, "prepare_shop", return_value=(73, "Sweet Roll", 4)),
-              patch.object(barter, "open_food") as menus, patch.object(barter, "read", side_effect=rows),
-              patch.object(barter, "log")):
-            barter.run(ctx)
-        self.assertEqual(menus.call_count, 2)
+    def take_blade(self, *_, **__):
+        self.blade = False
 
-    def test_four_presses_keep_the_native_price_and_no_reopen(self):
-        two = counter(self.host, Purse(2, 74), 2, 526)
-        three = counter(Purse(3, 79), two.guest, 1, 537)
-        four = counter(three.host, Purse(3, 61), 0, 550)
-        self.run_sales([self.before, self.after, self.after, two, two, three, three, four])
-        buyers = ("guest", "guest", "host", "guest")
-        self.assertEqual(self.ctx.tap_key.call_args_list, [call(buyer, barter.ACTIVATE_KEY) for buyer in buyers])
-        receipts = json.loads(self.evidence.read_text())
-        self.assertEqual([r["paid"] for r in receipts], [13, 13, 11, 13])
-        self.assertTrue(all(r["press_to_agreement_s"] >= r["after"]["seconds"] for r in receipts))
-        self.assertEqual(receipts[-1]["after"]["reading"], asdict(four))
+    def tap(self, name, key):
+        self.keys.append((name, key))
+        if key == ACTIVATE_KEY and not self.stuck:
+            price, purse = self.prices[name], self.purses[name]
+            self.purses[name] = Purse(purse.count + 1, purse.gold - price)
+            self.till, self.rolls = self.till + price, self.rolls - 1
+        elif key == MENU_RIGHT_KEY:
+            self.panels[name] = 2
+        elif key == barter.MENU_LEFT_KEY:
+            self.panels[name] = 1
+        elif key == TAB_KEY:
+            self.menus[name].remove(barter.MENU)
 
-    def test_waits_for_the_correct_card_and_acknowledges_one_quantity_prompt(self):
-        ctx = Mock()
-        ctx.menu_var.side_effect = ["Old card", "Sweet Roll", 13, True]
-        ctx.wait_for.side_effect = lambda label, observe, timeout: observe() or observe()
-        receipt = {}
-        with patch.object(barter, "monotonic", return_value=14):
-            self.assertEqual(barter.buy_one(ctx, "guest", "Sweet Roll", receipt), (13, 14))
-        self.assertTrue(receipt["quantity_prompt"])
-        self.assertEqual(ctx.tap_key.call_args_list, [call("guest", barter.ACTIVATE_KEY), call("guest", 0x1C)])
+    def menu_var(self, name, menu, path):
+        fields = {"currentState": self.panels[name], "name": "Sweet Roll", "value": self.prices[name]}
+        return fields[path.split(".")[-1]]
 
-    def test_bad_till_keeps_the_measurement_even_if_both_windows_stick(self):
-        stale = replace(self.after, host_menu=self.before.host_menu)
-        with self.assertRaisesRegex(Failure, "host till 500, expected 513"):
-            self.run_sales([self.before, stale], stuck=True)
-        receipt, = json.loads(self.evidence.read_text())
-        self.assertEqual(receipt["before"]["reading"], asdict(self.before))
-        self.assertEqual(receipt["after"]["reading"], asdict(stale))
-        self.assertIn("host till 500, expected 513", receipt["after"]["differences"])
-        self.assertEqual([str(e) for e in self.ctx.cleanup_errors], ["[host] barter closes", "[guest] barter closes"])
-        self.assertEqual(self.ctx.tap_key.call_args_list, [call("guest", barter.ACTIVATE_KEY),
-                                                          call("host", barter.TAB_KEY), call("guest", barter.TAB_KEY)])
+    def item_count(self, name, holder, item):
+        if holder != 0x14:
+            return int(self.blade)
+        return self.purses[name].count if item == SWEETROLL else self.purses[name].gold
 
-    def test_missing_readback_cannot_retry_or_pass(self):
-        with self.assertRaisesRegex(Inconclusive, "missing count"):
-            self.run_sales([self.before, Inconclusive("missing count")])
-        self.ctx.tap_key.assert_called_once_with("guest", barter.ACTIVATE_KEY)
-        self.assertNotIn("reading", json.loads(self.evidence.read_text())[0]["after"])
+    def rpc(self, name, request):
+        cmd = request["cmd"]
+        if cmd in self.refuse:
+            return dict(ok=False, error="menu stack busy")
+        if cmd == "menu_flags":
+            if barter.MENU not in self.menus[name]:
+                return dict(ok=True, flags=None)
+            return dict(ok=True, flags=0, player_gold=self.purses[name].gold, merchant_gold=self.till)
+        if cmd == "guest_item_count":
+            return dict(ok=True, count=self.item_count("guest", 0x14, request["item"]))
+        if cmd == "item_count":
+            return dict(ok=True, count=self.rolls, gold=5, chest=642, stored=0, stored_gold=self.till - 5)
+        return dict(ok=True, value=self.prompt) if cmd == "menu_var" else dict(ok=True, name="Sweet Roll")
 
-    def test_a_recording_error_does_not_erase_the_wrong_till_or_skip_cleanup(self):
-        with (patch.object(barter, "atomic_write", side_effect=OSError("drive full")),
-              self.assertRaisesRegex(Failure, "host till 500, expected 513")):
-            self.run_sales([self.before, replace(self.after, host_menu=self.before.host_menu)], stuck=True)
-        self.assertEqual(len(self.ctx.cleanup_errors), 3)
-        self.assertIsInstance(self.ctx.cleanup_errors[0], OSError)
+
+class BarterActions(unittest.TestCase):
+    def setUp(self):
+        self.games = Games()
+        self.ctx = self.games.ctx()
+        self.shop = barter.Shop(self.ctx, 73, barter.ROLLS)
+        # The stocked shop is the only part Skyrim has to provide.
+        patcher = patch.object(barter, "stock_shop", return_value=self.shop)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def open(self):
+        self.shop.host.open_menu()
+        self.shop.guest.open_menu()
+
+    def receipts(self):
+        return [s["row"] for s in self.games.samples if s.get("description", "").endswith("receipt")]
+
+    def presses(self):
+        return [name for name, key in self.games.keys if key == ACTIVATE_KEY]
+
+    def test_four_purchases_press_once_each_and_never_reopen(self):
+        native_barter.run(self.ctx)
+        self.assertEqual(self.presses(), ["guest", "guest", "host", "guest"])
+        self.assertEqual([r["paid"] for r in self.receipts()], [6, 6, 4, 6])
+        self.assertTrue(all(r["price"] == r["paid"] and r["press_to_agreement_s"] >= 0 for r in self.receipts()))
+        self.assertEqual(self.ctx.player_script_call.call_args_list,
+                         [call("host", "Actor", "ShowBarterMenu", on=barter.VENDOR),
+                          call("guest", "Actor", "ShowBarterMenu", on=73)])
+        self.ctx.script_call.assert_called_once_with("host", "ObjectReference", "RemoveItem",
+                                                     [{"form": IRON_SWORD}, 1, True, None], on=barter.VENDOR)
+        self.assertEqual([c.args[3] for c in self.ctx.select_entry.call_args_list if "Categories" in c.args[2]],
+                         ["Food", "Food", "Weapons"])
+        self.assertEqual(self.games.menus, dict(host=[], guest=[]))
+        self.assertFalse(self.ctx.cleanup_errors)
+
+    def test_a_lost_purchase_fails_after_one_press_and_still_closes_both_menus(self):
+        self.games.stuck = True
+        with self.assertRaisesRegex(Failure, "guest rolls 0, expected 1") as caught:
+            native_barter.run(self.ctx)
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+        self.assertEqual(self.presses(), ["guest"])
+        kept = next(s for s in self.games.samples if "after pressing Buy" in s["description"] and "row" in s)
+        self.assertEqual(kept["row"].guest, Purse(0, 640))
+        self.assertIn("guest paid 0, expected 6", kept["differences"])
+        self.assertEqual(self.games.menus, dict(host=[], guest=[]))
+
+    def test_a_shared_price_fails(self):
+        self.games.prices["host"] = 6
+        with self.assertRaisesRegex(Failure, "lower host price"):
+            native_barter.run(self.ctx)
+
+    def test_the_guests_stale_entry_fails_after_the_copy_lost_the_sword(self):
+        self.games.stale_list = True
+        with self.assertRaisesRegex(Failure, "Merchant's Blade entries.*1, expected 0"):
+            native_barter.run(self.ctx)
+
+    def test_a_closed_menu_fails_but_a_refused_reading_is_inconclusive(self):
+        self.open()
+        self.games.refuse = {"menu_flags"}
+        with self.assertRaisesRegex(Inconclusive, "menu stack busy"):
+            self.shop.snapshot()
+        self.games.refuse = set()
+        self.games.menus["host"].clear()
+        with self.assertRaisesRegex(Failure, "host.*barter closed") as caught:
+            self.shop.snapshot()
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+        with self.assertRaisesRegex(Failure, "BarterMenu open False, expected True"):
+            self.shop.expect_both_menus_open()
+        self.assertFalse(self.presses())
+
+    def test_unreadable_counts_are_inconclusive(self):
+        self.open()
+        self.ctx.item_count.side_effect = lambda *_: None
+        with self.assertRaisesRegex(Inconclusive, "invalid counter reading"):
+            self.shop.snapshot()
+
+    def test_native_tills_are_read_apart_from_the_record_and_the_chest(self):
+        self.open()
+        row = self.shop.read(SWEETROLL)
+        stock = Stock(Purse(4, 5), 642, Purse(0, 750))
+        self.assertEqual(row, Counter(Purse(0, 640), Purse(0, 640), Purse(0, 640), stock, stock,
+                                      Menu(640, 755), Menu(640, 755)))
+
+    def test_a_gap_after_the_press_repeats_only_the_read(self):
+        self.open()
+        before = self.shop.snapshot()
+        self.shop.guest.buy_one(SWEETROLL)
+        with patch.object(self.shop, "read", side_effect=[Inconclusive("busy"), self.shop.read(SWEETROLL)]):
+            self.shop.expect_purchase(before, buyer=self.shop.guest, item=SWEETROLL, price=6)
+        self.assertEqual(self.presses(), ["guest"])
+
+    def test_a_gap_at_the_deadline_is_inconclusive_and_keeps_the_last_reading(self):
+        self.open()
+        before = self.shop.snapshot()
+        self.shop.guest.pressed = 0
+        with (patch.object(self.shop, "read", side_effect=[before, *[Inconclusive("no reply")] * 2]),
+              self.assertRaisesRegex(Inconclusive, "no reply")):
+            self.shop.expect_purchase(before, buyer=self.shop.guest, item=SWEETROLL, price=6)
+        self.assertEqual(self.games.samples[-1]["row"], before)
+        self.assertTrue(self.games.samples[-1]["differences"])
+        self.assertFalse(self.shop.guest.prices)
+
+    def test_a_reply_after_the_deadline_cannot_pass(self):
+        self.open()
+        before = self.shop.snapshot()
+        self.shop.guest.buy_one(SWEETROLL)
+        with (patch("coop_harness.evidence.monotonic", side_effect=[10, 13, 13, 13]),
+              self.assertRaisesRegex(Inconclusive, "after the deadline")):
+            self.shop.expect_purchase(before, buyer=self.shop.guest, item=SWEETROLL, price=6)
+
+    def test_waits_for_the_right_card_before_pressing(self):
+        self.open()
+        self.games.keys.clear()
+        cards = iter(["Tomato", 6, "Sweet Roll", 6])
+        self.ctx.menu_var.side_effect = lambda *_: next(cards)
+        self.assertEqual(self.shop.guest.buy_one(SWEETROLL), 6)
+        self.assertEqual(self.presses(), ["guest"])
+        self.games.keys.clear()
+        self.ctx.menu_var.side_effect = lambda *_: "Tomato"
+        with self.assertRaises(Failure):
+            self.shop.guest.buy_one(SWEETROLL)
+        self.assertFalse(self.games.keys)
+
+    def test_accepts_one_quantity_prompt(self):
+        self.open()
+        for prompt, keys in ((None, [ACTIVATE_KEY]), (False, [ACTIVATE_KEY]), (True, [ACTIVATE_KEY, ENTER_KEY])):
+            with self.subTest(prompt=prompt):
+                self.games.prompt = prompt
+                self.games.keys.clear()
+                self.shop.guest.buy_one(SWEETROLL)
+                self.assertEqual(self.games.keys, [("guest", key) for key in keys])
+        self.games.refuse = {"menu_var"}
+        self.games.keys.clear()
+        with self.assertRaises(Inconclusive):
+            self.shop.guest.buy_one(SWEETROLL)
+        self.assertEqual(self.games.keys, [("guest", ACTIVATE_KEY)])
+
+    def test_a_crash_stays_a_crash_and_the_other_menu_still_closes(self):
+        def crash(customer, item):
+            raise GameCrash("guest crashed")
+
+        with (patch.object(barter.Customer, "buy_one", crash), self.assertRaises(GameCrash)):
+            native_barter.run(self.ctx)
+        self.assertEqual(self.games.menus, dict(host=[], guest=[]))
+
+    def test_one_stuck_menu_does_not_keep_the_other_open(self):
+        tap = self.games.tap
+        self.ctx.tap_key.side_effect = lambda name, key: None if (name, key) == ("host", TAB_KEY) else tap(name, key)
+        native_barter.run(self.ctx)
+        error, = self.ctx.cleanup_errors
+        self.assertIn("BarterMenu open True, expected False", str(error))
+        self.assertFalse(self.games.menus["guest"])
+
+
+class ShopStock(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Mock(failure=Failure, wait_for=Games.wait_for, cleanup_errors=[])
+        self.speech = dict(host=(100, 0), guest=(15, 0))
+        self.ctx.skill.side_effect = lambda game, _: self.speech[game]
+        self.ctx.item_stacks.return_value = [dict(item=IRON_SWORD, name=barter.BLADE, count=1)]
+
+    def stock(self, counts, higher="host"):
+        self.ctx.item_count.side_effect = counts
+        with patch.object(barter.population, "fresh") as fresh, patch.object(barter, "guest_speaker", return_value=73):
+            shop = barter.stock_shop(self.ctx, higher)
+        fresh.assert_called_once_with(self.ctx, barter.STORE)
+        return shop
+
+    def test_adds_money_speech_rolls_and_the_named_sword_before_the_menus(self):
+        shop = self.stock([2, 6, 1])
+        self.assertEqual((shop.copy, shop.rolls), (73, 6))
+        self.assertEqual(self.ctx.console_on.call_args_list, [
+            call("host", "player.additem f 500"), call("guest", "player.additem f 500"),
+            call("host", "player.setav speechcraft 100"), call("host", f"1A672.additem {SWEETROLL:X} 4")])
+        self.ctx.player_command.assert_called_once_with(
+            "host", dict(cmd="give_item", item=IRON_SWORD, name=barter.BLADE, holder=barter.VENDOR))
+
+    def test_an_unstocked_shop_is_inconclusive(self):
+        for counts in ([None], [2, 2, 2, 2], [2, 6, 2, 2, 2]):
+            with self.subTest(counts=counts), self.assertRaises(Inconclusive):
+                self.stock(counts)
+        with self.assertRaisesRegex(Inconclusive, "guest Speech 15, host 100"):
+            self.stock([2, 6, 1], "guest")
+
+    def test_a_copy_without_the_named_sword_is_a_failure(self):
+        self.ctx.item_stacks.return_value = []
+        with self.assertRaisesRegex(Failure, "no Merchant's Blade") as caught:
+            self.stock([2, 6, 1])
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+
+
+if __name__ == "__main__":
+    unittest.main()

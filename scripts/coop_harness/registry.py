@@ -1,7 +1,18 @@
 """Canonical flow registration and fixture requirements, available without running games."""
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
+
+
+@dataclass(frozen=True)
+class Round:
+    """An additional mandatory round that needs its own launch."""
+    name: str
+    run: Callable
+    fixture: str
+    cell: str = ""
+    save: str = ""
+    example_args: str = ""
 
 
 @dataclass(frozen=True)
@@ -14,6 +25,10 @@ class Flow:
     cell: str = ""
     save: str = ""
     example_args: str = ""
+    feature: str = ""
+    requirements: tuple[str, ...] = ()
+    tests: tuple[str, ...] = ()
+    rounds: tuple[Round, ...] = ()
 
     def launch(self):
         if self.fixture == "loaded":
@@ -44,7 +59,7 @@ class ScenarioPlan:
         elif flow.fixture in ("loaded", "scene"):
             self.separate.append(flow)
             return
-        elif "input" in flow.tags and not tags:
+        elif "input" in flow.tags and "gate" not in flow.tags and not tags:
             reason = "requires a tag or an explicit name"
         elif "late-save" in flow.tags and "late-save" not in tags:
             reason = "requires --tag late-save or an explicit name"
@@ -61,15 +76,46 @@ class ScenarioPlan:
 class Registry(Mapping):
     def __init__(self):
         self._flows = {}
+        self.launches = {}
 
-    def add(self, name, tags, run, *, fixture=None, doc=None, cell="", save="", example_args=""):
-        if name in self._flows:
+    def discover(self, module):
+        feature = module.__name__.split(".")[-2]
+        if feature == "recorded":
+            # A recorder draft has no reviewed feature, checks or gate membership. Only an explicit replay sees it.
+            self.add(module.NAME, module.TAGS, module.run, doc=module.__doc__, feature=feature,
+                     save=getattr(module, "SAVE", ""))
+            return
+        self.add(module.NAME, module.TAGS, module.run, doc=module.__doc__, feature=feature,
+                 fixture=module.FIXTURE, cell=getattr(module, "CELL", ""), save=getattr(module, "SAVE", ""),
+                 requirements=module.REQUIREMENTS, tests=module.TESTS, rounds=getattr(module, "ROUNDS", ()))
+
+    def add(self, name, tags, run, *, fixture=None, doc=None, cell="", save="", example_args="",
+            feature="", requirements=(), tests=(), rounds=()):
+        if name in self.launches:
             raise ValueError(f"duplicate flow: {name}")
         tags = frozenset(tags)
         fixture = fixture or ("scene" if "scene" in tags else "saved-story" if "late-save" in tags else "baseline")
-        if fixture not in ("baseline", "saved-story", "scene", "loaded"):
-            raise ValueError(f"unknown fixture: {fixture}")
-        self._flows[name] = Flow(name, tags, fixture, run, doc or run.__doc__ or name, cell, save, example_args)
+        rounds = tuple(rounds)
+        for start in (fixture, *(part.fixture for part in rounds)):
+            if start not in ("baseline", "saved-story", "scene", "loaded"):
+                raise ValueError(f"unknown fixture: {start}")
+        flow = Flow(name, tags, fixture, run, doc or run.__doc__ or name, cell, save, example_args,
+                    feature, tuple(requirements), tuple(tests), rounds)
+        launches = {name: flow}
+        for part in rounds:
+            if part.name in self.launches or part.name in launches:
+                raise ValueError(f"duplicate round: {part.name}")
+            launches[part.name] = replace(flow, name=part.name, run=part.run, fixture=part.fixture,
+                                          cell=part.cell, save=part.save, example_args=part.example_args,
+                                          doc=part.run.__doc__ or part.name, rounds=())
+        self.launches.update(launches)
+        if feature != "recorded":
+            self._flows[name] = flow
+
+    def required_launches(self, flow):
+        yield flow
+        for part in flow.rounds:
+            yield self.launches[part.name]
 
     def __getitem__(self, name):
         return self._flows[name]

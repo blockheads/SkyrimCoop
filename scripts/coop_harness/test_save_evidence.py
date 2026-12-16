@@ -6,11 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, call, patch
 
+from .actions import party_save
 from .actions.input import InputActions
-from .checks import Missing, saves
+from .checks import Missing, join, saves
 from .common import ACTIVATE_KEY, DOWN_KEY, QUICKLOAD_KEY, QUICKSAVE_KEY
 from .errors import Inconclusive, TestFailure
-from .scenarios import native_save, party_save, solo_save
+from .actions import native_save, solo_save
 
 
 def wait(label, predicate, seconds, *, explain):
@@ -39,7 +40,7 @@ class SaveEvidence(unittest.TestCase):
             native_save.wait_world(ctx, 81)
         self.assertEqual(ctx.host.rpc.call_count, 1)
         self.assertEqual(ctx.guest.rpc.call_count, 1)
-        self.assertEqual(saves.world_problems(self.last()["row"], 81), self.last()["differences"])
+        self.assertEqual(join.world_problems(self.last()["row"]), self.last()["differences"])
         ctx.guest.rpc.return_value = status(2, 82)
         self.assertEqual(native_save.wait_world(ctx, 81), 82)
         ctx.host.rpc.return_value = None
@@ -99,10 +100,10 @@ class SaveEvidence(unittest.TestCase):
     def test_save_needs_both_counters_to_advance_and_explains_the_last_poll(self):
         before = dict(ahead=3, ahead_bytes=100, world_bytes=20)
         after = dict(before, ahead=4, ahead_bytes=200)
-        self.assertEqual(saves.verified(dict(before=before, after=after)), [])
+        self.assertEqual(join.ahead_problems(dict(before=before, after=after)), [])
         for key in ("ahead", "ahead_bytes"):
             stalled = dict(after, **{key: before[key]})
-            self.assertIn(key, saves.verified(dict(before=before, after=stalled))[0])
+            self.assertIn(key, join.ahead_problems(dict(before=before, after=stalled))[0])
         self.ctx.player_command.side_effect = [dict(game=dict(save_sync=data)) for data in (before, before)]
         actor = dict(form=0xFF000812, base_form=0xFF000811, subject=(1 << 32) | 2, handle=17, game_flags=128)
         with (patch.object(native_save, "saved_copies", return_value=dict(host=[actor], guest=[actor])),
@@ -153,6 +154,10 @@ class SaveEvidence(unittest.TestCase):
             counts["guest"][reason][key] = 1
             self.assertIn(key, saves.party_refusals(counts, 2)[0])
             counts["guest"][reason][key] = 0
+        counts["guest"]["guest_load"]["total"] = 1
+        self.assertIn("guest_load", saves.party_refusals(counts, 2)[0])
+        self.assertEqual(saves.party_refusals(counts, 2, 1), [])
+        counts["guest"]["guest_load"]["total"] = 0
         counts["guest"]["guest_save"]["autosaves"] = 1
         counts["host"]["busy"]["total"] = 1
         problems = saves.party_refusals(counts, 2)
@@ -274,16 +279,16 @@ class SaveEvidence(unittest.TestCase):
             save.write_bytes(b"TESV_SAVEGAME")
             save.with_suffix(".skse").write_bytes(b"SKSE")
             self.ctx.saves_written.return_value = save.exists
-            remove = native_save.remove_created
+            unlink = Path.unlink
 
-            def remove_one(path, info):
+            def remove_one(path):
                 if path.suffix == ".skse":
                     raise OSError("co-save still open")
-                remove(path, info)
+                unlink(path)
 
-            with (patch.object(native_save, "remove_created", side_effect=remove_one),
+            with (patch.object(Path, "unlink", remove_one),
                   self.assertRaisesRegex(TestFailure, "wrong load"), ExitStack() as files):
-                solo_save.own(self.ctx, files, save)
+                native_save.own_pair(self.ctx, files, save)
                 raise TestFailure("wrong load")
             self.assertFalse(save.exists())
             self.assertEqual([str(e) for e in self.ctx.cleanup_errors], ["co-save still open"])

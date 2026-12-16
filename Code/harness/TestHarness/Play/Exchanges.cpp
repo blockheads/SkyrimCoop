@@ -77,7 +77,7 @@ Json Exchanges(const Coop::NetworkGame* apSession, std::string_view aOp)
         return Failure("exchanges expects op begin, read or end");
     auto* game = apSession && apSession->InParty() && !apSession->Hosting() ? apSession->Playing() : nullptr;
     const auto view = game ? game->Actors().Status() : nullptr;
-    if (!view || view->world != game->World() || view->local.actor == Coop::SubjectId{} ||
+    if (!game || !view || view->world != game->World() || view->local.actor == Coop::SubjectId{} ||
         view->local.life == Coop::LifeId{})
     {
         StopExchanges();

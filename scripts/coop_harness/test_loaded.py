@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from .errors import Inconclusive, TestFailure, cleanup
 from .registry import Registry
 from .reporting import deployed_hashes
-from .scenarios import carry
+from .actions import carry
 from .session import Session
 from .test_lock_orders import LIVE, ORDER, OURS, SITES, status
 

@@ -2,13 +2,14 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
-from .errors import TestFailure as Failure
-from .scenarios import native_quests, party_items
+from .actions import native_quests
+from .checks import Missing, quests
+from .common import CR03_QUEST, GOLDEN_CLAW_QUEST, LUTE_QUEST
+from .errors import Inconclusive, TestFailure as Failure
+from .actions import party_items
+from .scenarios.items import golden_claw_party_tag
+from .scenarios.world import native_quests as scenario
 from .test_live_oracles import wait
-
-
-def arrival(handle, location, *, visited=False, started=False, guest=0, done=True):
-    return dict(handle=handle, location=location, visited=visited, started=started, guest=guest, done=done)
 
 
 class NativeQuests(unittest.TestCase):
@@ -20,10 +21,9 @@ class NativeQuests(unittest.TestCase):
         def visible(info):
             return dict(menu=True, speaker=31, speaker_talking=False, options=[dict(topic=20, info=info)],
                         swf=dict(state=1, allow_progress=1, cursor=20, cursor_index=0))
-        followers = native_quests.native_followers
-        with patch.object(followers, "dialog", side_effect=[visible(11), visible(12), visible(12)]) as read:
-            followers.pick_line(self.ctx, "guest", 31, 20, 12)
-        self.assertEqual(read.call_count, 3)
+        self.ctx.dialogue.side_effect = [visible(11), visible(12), visible(12)]
+        native_quests.native_followers.pick_line(self.ctx, "guest", 31, 20, 12)
+        self.assertEqual(self.ctx.dialogue.call_args_list, [call("guest")] * 3)
         self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
 
     def test_valdr_must_be_the_host_quest_speaker_before_admission(self):
@@ -36,7 +36,7 @@ class NativeQuests(unittest.TestCase):
                            dict(player_location=0), dict(stage=0), dict(done=[]), dict(done=[10, 20])):
                 with self.subTest(change=change), self.assertRaisesRegex(Failure, "host"):
                     quests.return_value = dict(host=host | change, guest=host)
-                    native_quests.prepare_valdr(self.ctx, "guest")
+                    native_quests.prepare_valdr(self.ctx)
                 join.assert_not_called()
 
     def test_valdr_staging_waits_for_the_quest_role_and_the_new_stage(self):
@@ -51,18 +51,18 @@ class NativeQuests(unittest.TestCase):
               patch.object(native_quests, "read", side_effect=rows),
               patch.object(native_quests, "potions", side_effect=[(1, 2), (1, 3)]),
               patch.object(native_quests, "guest_record", return_value=3)):
-            self.assertEqual(native_quests.prepare_valdr(self.ctx, "guest"), (99, (1, 3)))
+            self.assertEqual(native_quests.prepare_valdr(self.ctx), (99, (1, 3)))
         self.assertEqual(self.ctx.console_on.call_args_list[:3],
                          [call("host", "player.moveto 411B9"), call("host", "coc QASmoke"),
                           call("host", "setstage 376EE 10")])
 
     def test_alvors_line_requires_the_right_active_alias_and_the_original_offer(self):
         good = dict(flags=1, done=[40], native_roles=[[3, False, native_quests.ALVOR]])
-        self.assertTrue(native_quests.supplies_ready(good))
+        self.assertFalse(quests.supplies_ready(good, native_quests.ALVOR))
         for changed in (dict(flags=0), dict(done=[]), dict(done=[40, 50]), dict(native_roles=[]),
                         dict(native_roles=[[4, False, native_quests.ALVOR]]),
                         dict(native_roles=[[3, True, native_quests.ALVOR]])):
-            self.assertFalse(native_quests.supplies_ready(good | changed))
+            self.assertTrue(quests.supplies_ready(good | changed, native_quests.ALVOR))
 
     def test_guest_choice_follows_the_host_stack_id_after_the_native_frame_returns(self):
         waiting = dict(id=17, state=3, frames=["Actor.ShowGiftMenu", "tif__000d2325.Fragment_1"])
@@ -107,140 +107,215 @@ class NativeQuests(unittest.TestCase):
             native_quests.choose_gift(self.ctx, native_quests.HEALING)
         self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
 
-    def test_forced_greeting_checks_the_real_script_and_both_menus(self):
-        waiting = dict(id=17, frames=["Actor.ShowGiftMenu", "TIF__00040F7E.Fragment_0"])
-        self.ctx.player_command.side_effect = [dict(stacks=[waiting], truncated=False),
-                                              dict(stacks=[], truncated=False)]
-        self.ctx.force_greet.return_value = True
-        self.ctx.menus.return_value = set()
-        self.ctx.talking_to.return_value = True
-        native_quests.interrupt_picker(self.ctx, {"host": 41, "guest": 57})
-        self.ctx.force_greet.assert_called_once_with("host", 41)
-        self.ctx.talking_to.assert_has_calls([call("host", 41), call("guest", 57)])
-        self.ctx.tap_key.assert_not_called()
-
-    def test_losing_the_movie_does_not_complete_an_interrupted_script(self):
-        stack = dict(id=17, frames=["Actor.ShowGiftMenu", "TIF__00040F7E.Fragment_0"])
-        self.ctx.player_command.return_value = dict(stacks=[stack], truncated=False)
-        self.ctx.force_greet.return_value = True
-        self.ctx.menus.return_value = set()
-        self.ctx.talking_to.return_value = True
-        with self.assertRaisesRegex(Failure, "host gift stack 17"):
-            native_quests.interrupt_picker(self.ctx, {"host": 41, "guest": 57})
-
     def test_the_supplies_line_needs_a_transfer_even_when_its_begin_fragment_ran(self):
-        host = dict(done=[40, 47], fragments=1)
-        guest = dict(done=[40, 47], fragments=0)
-        before, after = (2, 5, 3), (2, 6, 2)
-        self.assertTrue(native_quests.supplies_finished(host, guest, before, after, 6, 2))
-        self.assertTrue(native_quests.supplies_finished(host, guest, (2, 5, 1), (2, 6, 0), 6, 0))
-        self.assertFalse(native_quests.supplies_finished(host, guest, before, after, 5, 2))
-        for copied in (None, 0, 3):
-            self.assertFalse(native_quests.supplies_finished(host, guest, before, after, 6, copied))
-        for wrong in (before, (3, 5, 2), (2, 6, 3), (2, 7, 2), (2, 6, None)):
-            self.assertFalse(native_quests.supplies_finished(host, guest, before, wrong, 6, wrong[2]))
-        for changed in (dict(done=[40]), dict(fragments=1)):
-            self.assertFalse(native_quests.supplies_finished(host, guest | changed, before, after, 6, 2))
-        self.assertFalse(native_quests.supplies_finished(host | dict(done=[40]), guest, before, after, 6, 2))
+        row = dict(host=dict(done=[40, 47], fragments=1), guest=dict(done=[40, 47], fragments=0),
+                   counts=(2, 6, 2), recorded=6, copied=2)
+        before = (2, 5, 3)
+        self.assertFalse(quests.transfer(row, before, supplies=True))
+        for changed in (dict(recorded=5), dict(copied=0), dict(copied=3),
+                        *(dict(counts=counts, copied=counts[2])
+                          for counts in (before, (3, 5, 2), (2, 6, 3), (2, 7, 2))),
+                        dict(guest=dict(done=[40], fragments=0)), dict(guest=dict(done=[40, 47], fragments=1)),
+                        dict(host=dict(done=[40], fragments=1))):
+            with self.subTest(changed=changed):
+                self.assertTrue(quests.transfer(row | changed, before, supplies=True))
+        for lost in (dict(copied=None), dict(counts=(2, 6, None))):
+            with self.subTest(lost=lost), self.assertRaises(Missing):
+                quests.transfer(row | lost, before, supplies=True)
 
     def test_guest_gift_requires_one_potion_and_the_host_to_finish_the_line(self):
-        before = (4, 2)
-        host = dict(done=[10, 20], fragments=1)
-        guest = dict(done=[10, 20], fragments=0)
-        self.assertTrue(native_quests.gift_finished(host, guest, before, (4, 1), 1))
-        self.assertFalse(native_quests.gift_finished(host, guest, before, (4, 1), 2))
-        for after in ((3, 2), (3, 1), (4, 2), (4, 0), (4, None)):
-            with self.subTest(after=after):
-                self.assertFalse(native_quests.gift_finished(host, guest, before, after, 1))
-        for changed in (dict(done=[10]), dict(fragments=1)):
-            self.assertFalse(native_quests.gift_finished(host, guest | changed, before, (4, 1), 1))
-        self.assertFalse(native_quests.gift_finished(host | dict(done=[10]), guest, before, (4, 1), 1))
+        row = dict(host=dict(done=[10, 20], fragments=1), guest=dict(done=[10, 20], fragments=0),
+                   counts=(4, 1), recorded=1)
+        self.assertFalse(quests.transfer(row, (4, 2)))
+        for changed in (dict(recorded=2), *(dict(counts=counts, recorded=counts[1])
+                                            for counts in ((3, 2), (3, 1), (4, 2), (4, 0))),
+                        dict(guest=dict(done=[10], fragments=0)), dict(guest=dict(done=[10, 20], fragments=1)),
+                        dict(host=dict(done=[10], fragments=1))):
+            with self.subTest(changed=changed):
+                self.assertTrue(quests.transfer(row | changed, (4, 2)))
+        with self.assertRaises(Missing):
+            quests.transfer(row | dict(counts=(4, None)), (4, 2))
 
-    def test_quiet_admission_requires_stage_15_in_both_the_current_stage_and_done_list(self):
-        before = {"host": dict(stage=15, done=[15], stages=1), "guest": dict(stage=0, done=[])}
-        for stage, done in ((0, []), (15, []), (0, [15])):
-            with self.subTest(stage=stage, done=done):
-                row = dict(stage=stage, done=done, snapshot_pages=1, stages=0, fragments=0,
-                           flags=1, objectives=[], roles=[], history=[])
-                joined = dict(host=row, guest=row)
-                self.ctx.player_command.side_effect = AssertionError("Reached the census without stage 15")
-                with (patch.object(native_quests.population, "fresh"), patch.object(native_quests.pickup, "connect"),
-                      patch.object(native_quests, "read", side_effect=[{}, before, joined, joined, joined, {}])):
-                    with self.assertRaisesRegex(Failure, "guest loads stage 15"):
-                        native_quests.run(self.ctx)
+class Games:
+    """Two journals that answer the scenario's own console, script and status commands."""
 
-    def test_the_current_stage_must_match_the_live_objective(self):
-        self.assertTrue(native_quests.at_stage(dict(stage=20, done=[15, 20]), 20))
-        self.assertFalse(native_quests.at_stage(dict(stage=15, done=[15, 20]), 20))
-        self.assertFalse(native_quests.at_stage(dict(stage=20, done=[15]), 20))
+    FORMS = {"BardsCollegeLute": LUTE_QUEST, "MS13": GOLDEN_CLAW_QUEST, "CR03": CR03_QUEST}
 
-    def story(self, home, away, *, host_location=80, guest_location=80, origin=0):
-        rows = {"host": dict(player_handle=11, copies=[22], player_location=host_location, arrivals=home),
-                "guest": dict(player_handle=33, player_location=guest_location, arrivals=away)}
-        self.ctx.player_command.return_value = {"player_id": 2}
-        armed = {who: dict(player_location=origin) for who in rows}
-        with (patch.object(native_quests.population, "fresh"), patch.object(native_quests.pickup, "connect"),
-              patch.object(native_quests, "read", side_effect=[armed, rows, rows, rows, {}])):
-            native_quests.arrivals(self.ctx)
+    def __init__(self):
+        self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        self.ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
+        self.ctx.console_on.side_effect = self.console
+        self.ctx.script_call.side_effect = self.script
+        self.ctx.player_command.side_effect = self.status
+        self.joined, self.rolls, self.actions, self.broken = False, 0, [], {}
+        self.rows = {who: {form: self.empty() for form in self.FORMS.values()} for who in ("host", "guest")}
 
-    def test_transit_cannot_pass_for_the_destination_or_hide_a_later_guest_win(self):
-        transit = [arrival(11, 70, visited=True, started=True), arrival(22, 70)]
-        with self.assertRaisesRegex(Failure, "arrival"):
-            self.story(transit, [arrival(33, 70)])
-        self.story([arrival(11, 70), arrival(22, 70), arrival(11, 80),
-                    arrival(22, 80, visited=True, started=True, guest=2)],
-                   [arrival(33, 70), arrival(33, 80)])
+    @staticmethod
+    def empty():
+        return dict(flags=0, stage=0, done=[], objectives=[], roles=[], history=[], listed=0,
+                    stages=0, skipped=0, fragments=0)
 
-    def test_every_guest_ticket_at_the_destination_must_finish_without_a_visit_or_start(self):
-        host = [arrival(11, 80, visited=True, started=True), arrival(22, 80)]
-        self.story(host, [arrival(33, 80), arrival(33, 80)])
-        for extra in (arrival(33, 80, done=False), arrival(33, 80, visited=True), arrival(33, 80, started=True)):
-            with self.subTest(extra=extra), self.assertRaisesRegex(Failure, "arrival"):
-                self.story(host, [arrival(33, 80), extra])
-        with self.assertRaisesRegex(Failure, "arrival"):
-            self.story(host, [arrival(33, 80)], guest_location=70)
-        with self.assertRaisesRegex(Failure, "arrival"):
-            self.story(host, [arrival(33, 80)], host_location=0)
-        with self.assertRaisesRegex(Failure, "arrival"):
-            self.story(host, [arrival(33, 80)], origin=80)
-        with self.assertRaisesRegex(Failure, "arrival"):
-            self.story(host, [arrival(22, 80)])
+    def stage(self, form, stage):
+        row = self.rows["host"][form]
+        row.update(flags=row["flags"] | 1, stage=stage, done=row["done"] + [stage], objectives=[[stage, 1]],
+                   listed=1, history=row["history"] + [[stage, 0]])
+        row["stages"] += 1
+        row["fragments"] += 1
+        if self.joined:
+            self.rows["guest"][form]["stages"] += 1
+            self.rows["guest"][form]["skipped"] += 1
 
-    def test_only_one_matching_host_ticket_can_start_the_story(self):
-        local = arrival(11, 80, visited=True, started=True)
-        for host in ([local], [local, arrival(22, 80, done=False)],
-                     [local, arrival(22, 80, visited=True, started=True)],
-                     [arrival(11, 80), arrival(22, 80, visited=True, started=True, guest=3)]):
-            with self.subTest(host=host), self.assertRaisesRegex(Failure, "arrival"):
-                self.story(host, [arrival(33, 80)])
+    def share(self):
+        for form, row in self.rows["host"].items():
+            self.rows["guest"][form].update({key: row[key] for key in (
+                "flags", "stage", "done", "objectives", "roles", "history", "listed")})
+
+    def join(self, ctx):
+        self.joined = True
+        self.actions.append("join")
+        self.share()
+
+    def console(self, who, line):
+        self.actions.append((who, line))
+        if who == "guest":
+            return
+        command, name, *stage = line.split()
+        form = self.FORMS[name]
+        row = self.rows["host"][form]
+        if command == "setstage":
+            self.stage(form, int(stage[0]))
+        elif command == "startquest":
+            self.rolls += 1
+            row.update(flags=1, roles=[[3, False, 98 + self.rolls]])
+        elif command == "stopquest":
+            row.update(flags=0, roles=[])
+        elif command == "completequest":
+            row.update(flags=3, objectives=[[index, 3] for index, _ in row["objectives"]])
+        else:
+            row.update({key: value for key, value in self.empty().items()
+                        if key not in ("stages", "skipped", "fragments")})
+        if self.joined:
+            self.share()
+
+    def script(self, who, klass, function, args, on):
+        self.actions.append((who, f"{klass}.{function} {args[0]}"))
+        self.stage(on, args[0])
+        self.share()
+
+    def status(self, who, request):
+        if request.get("stop"):
+            self.actions.append((who, "stop"))
+            return {}
+        if request.get("arm"):
+            for row in self.rows[who].values():
+                row.update(stages=0, skipped=0, fragments=0)
+        row = dict(self.rows[who][request["quest"]])
+        actor, after, change = self.broken.get(request["quest"], (None, None, None))
+        return row | change if who == actor and after in self.actions else row
+
+    def play(self):
+        with patch.object(native_quests.population, "fresh"), patch.object(scenario, "connect", self.join):
+            scenario.run(self.ctx)
+
+
+class QuestScenario(unittest.TestCase):
+    ATTEMPT = ("guest", "setstage BardsCollegeLute 20")
+    SHOWN = ("host", "setstage BardsCollegeLute 20")
+    FINISHED = ("host", "completequest BardsCollegeLute")
+    SCRIPT = ("guest", "Quest.SetCurrentStageID 15")
+
+    def test_each_input_is_sent_once_in_the_players_order(self):
+        games = Games()
+        games.play()
+        lute, claw, job = "BardsCollegeLute", "MS13", "CR03"
+        self.assertEqual(games.actions, [
+            ("host", f"resetquest {lute}"), ("host", f"setstage {lute} 15"),
+            ("host", f"startquest {claw}"), ("host", f"completequest {claw}"),
+            ("host", f"stopquest {job}"), ("host", f"startquest {job}"), "join",
+            self.ATTEMPT, self.SHOWN, self.FINISHED, ("host", f"resetquest {lute}"),
+            self.SCRIPT, ("host", f"resetquest {lute}"),
+            ("host", f"stopquest {job}"), ("host", f"startquest {job}"), ("host", f"stopquest {job}"),
+            ("host", "stop"), ("guest", "stop")])
+        self.assertEqual(games.ctx.cleanup_errors, [])
+
+    def broken(self, quest, after, change, label, who="guest"):
+        games = Games()
+        games.broken[quest] = (who, after, change)
+        with self.subTest(after=after, change=change), self.assertRaisesRegex(Failure, label) as caught:
+            games.play()
+        self.assertEqual(games.actions[-2:], [("host", "stop"), ("guest", "stop")])
+        return caught.exception
+
+    def test_wrong_journals_fail_the_step_that_shows_them(self):
+        for quest, after, change, label in (
+                (LUTE_QUEST, "join", dict(stage=0), "joins at stage 15"),
+                (LUTE_QUEST, "join", dict(done=[]), "joins at stage 15"),
+                (LUTE_QUEST, "join", dict(objectives=[]), "joins at stage 15"),
+                (LUTE_QUEST, "join", dict(fragments=1), "joins at stage 15"),
+                (GOLDEN_CLAW_QUEST, "join", dict(flags=1), "MS13: the guest joins with it completed"),
+                (GOLDEN_CLAW_QUEST, "join", dict(stages=1), "MS13: the guest joins with it completed"),
+                (CR03_QUEST, "join", dict(roles=[[3, False, 5]]), "joins with the host's random targets"),
+                (LUTE_QUEST, self.ATTEMPT, dict(stage=20), "cannot advance"),
+                (LUTE_QUEST, self.SHOWN, dict(listed=0), "show the objective"),
+                (LUTE_QUEST, self.FINISHED, dict(flags=1), "completed in both"),
+                (LUTE_QUEST, self.SCRIPT, dict(fragments=1), "a guest's script set")):
+            self.assertEqual(self.broken(quest, after, change, label).verdict, "FAIL")
+
+    def test_the_host_must_run_the_guest_scripts_stage(self):
+        error = self.broken(LUTE_QUEST, self.SCRIPT, dict(fragments=0), "host ran no fragment", who="host")
+        self.assertEqual(error.verdict, "FAIL")
+
+    def test_unreadable_journals_are_inconclusive(self):
+        for after, change in (("join", dict(objectives=None)), (self.ATTEMPT, dict(stages=None)),
+                              (self.SHOWN, dict(listed=None)), (self.SCRIPT, dict(fragments=None))):
+            self.assertEqual(self.broken(LUTE_QUEST, after, change, "BardsCollegeLute").verdict, "INCONCLUSIVE")
+
+    def test_a_guest_already_at_the_hosts_state_cannot_prove_the_join(self):
+        completed = dict(flags=3, roles=[[3, False, 99]])
+        error = self.broken(GOLDEN_CLAW_QUEST, ("host", "completequest MS13"), completed, "already has")
+        self.assertIsInstance(error, Inconclusive)
+
+    def test_reset_must_also_clear_the_stage_a_guest_script_set(self):
+        left = dict(Games.empty(), done=[15])
+        self.assertIn("15 in host done", " ".join(quests.reset(dict(host=left, guest=left))))
+        with self.assertRaises(Missing):
+            quests.reset(dict(host=dict(left, done=None), guest=left))
 
 
 class ArvelsJournal(unittest.TestCase):
-    book = dict(item=0x39654, name="[Q] Arvel's Journal", count=1)
+    book = dict(item=party_items.ARVELS_JOURNAL, name="[Q] Arvel's Journal", count=1)
+    claw = dict(item=party_items.GOLDEN_CLAW, name="[Q] Golden Claw", count=1)
 
     def loot(self, guest_stacks, count=1, *, host_stacks=None):
-        ctx = Mock(failure=Failure, wait_for=wait)
+        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
         ctx.player_copy.side_effect = AssertionError("A visual copy is not a player inventory")
-        bags = {"": [self.book] if host_stacks is None else host_stacks, "client": guest_stacks}
-        ctx.item_stacks.side_effect = lambda game, holder: bags[game]
+        bags = {"host": [self.book] if host_stacks is None else host_stacks, "guest": guest_stacks}
+        ctx.item_stacks.side_effect = lambda game: [self.claw, *bags[game]]
         ctx.item_count.side_effect = lambda game, holder, item: 0 if not ctx.take.called else (
-            count if game == "client" else 1)
-        party_items.scenario_arvels_journal_guest_loots(ctx)
+            count if game == "guest" and item == party_items.ARVELS_JOURNAL else 1)
+        ctx.player_command.side_effect = lambda game, request: dict(count=int(ctx.take.called))
+        # The host sets 10 and 30. Finding the claw sets 40.
+        ctx.quest_stage.side_effect = lambda game, quest: 40 if ctx.take.called else [
+            int(c.args[1].split()[-1]) for c in ctx.console_on.call_args_list if "setstage" in c.args[1]][-1]
+        golden_claw_party_tag.run(ctx)
+        self.assertEqual(ctx.cleanup_errors, [])
         return ctx
 
     def test_both_local_bags_and_the_real_host_alias_are_required(self):
         ctx = self.loot([self.book])
         ctx.take.assert_called_once_with("client", "arvel")
-        ctx.expect_stack_extra.assert_called_once_with("", 0x14, 0x39654, party_items.ALIAS_EXTRA)
-        self.assertEqual({call.args for call in ctx.item_stacks.call_args_list}, {("", 0x14), ("client", 0x14)})
+        ctx.expect_stack_extra.assert_called_with("host", 0x14, party_items.ARVELS_JOURNAL, party_items.ALIAS_EXTRA)
+        self.assertEqual({call.args for call in ctx.item_stacks.call_args_list}, {("host",), ("guest",)})
         with self.assertRaisesRegex(Failure, "Arvel's Journal"):
             self.loot([self.book], host_stacks=[dict(self.book, name="")])
 
     def test_already_held_journal_cannot_prove_a_new_transfer(self):
         ctx = Mock(failure=Failure, wait_for=wait)
-        ctx.item_count.return_value = 1
-        with self.assertRaisesRegex(Failure, "Arvel's Journal"):
-            party_items.scenario_arvels_journal_guest_loots(ctx)
+        ctx.item_count.side_effect = lambda game, holder, item: int(item == party_items.ARVELS_JOURNAL)
+        ctx.player_command.side_effect = lambda game, request: dict(
+            count=int(request["item"] == party_items.ARVELS_JOURNAL))
+        with self.assertRaisesRegex(Failure, f"neither player starts with {party_items.ARVELS_JOURNAL:X}"):
+            golden_claw_party_tag.run(ctx)
         ctx.take.assert_not_called()
         ctx.console_on.assert_not_called()
 

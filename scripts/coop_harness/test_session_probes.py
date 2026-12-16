@@ -1,14 +1,22 @@
 """Admission and save observations without running Skyrim."""
 import tempfile
 import unittest
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .actions import Actions, join as join_actions
+from .actions import Actions, join as join_actions, unflagged_saves
 from .actions.join import JoinActions
-from .common import BODY_CATEGORY, ENTER_KEY, ESCAPE_KEY, NEW_CHARACTER_NAME, QUICKSAVE_KEY, RACE_MENU
-from .scenarios import join
+from .actions.session import party_visit
+from .actions.steam_visits import SteamVisit
+from .actions.visits import guest_chat
+from .common import (
+    BODY_CATEGORY, ENTER_KEY, ESCAPE_KEY, LOAD_REFUSAL, NEW_CHARACTER_NAME, QUICKSAVE_KEY, RACE_MENU, SAVE_REFUSAL,
+)
+from .scenarios.session import (
+    guest_joins_by_invite, guest_quicksaves_after_loading_unflagged_save as guest_quicksaves,
+    host_quicksaves_after_loading_unflagged_save as host_quicksaves,
+)
 
 
 def observe(label, predicate, timeout, **kwargs):
@@ -20,7 +28,7 @@ def observe(label, predicate, timeout, **kwargs):
 
 class SaveProbes(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=AssertionError)
+        self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
         self.ctx.wait_for.side_effect = observe
         self.identity = dict(character="0BADF00D", modded=True, game_modded=True)
         self.reuse = dict(outcome="joined", world=42, from_store=True, retried=False, payload_bytes=0)
@@ -30,12 +38,12 @@ class SaveProbes(unittest.TestCase):
         ctx.game = Mock()
         ctx.game_state = Mock(return_value={})
         ctx.wait_for = observe
-        line = join.LOAD_REFUSAL.replace("'", "&#39;")
+        line = LOAD_REFUSAL.replace("'", "&#39;")
         ctx.game.return_value.rpc.side_effect = [
             dict(ok=True, request=17, pending=True),
             dict(ok=True, request=17, open=False, draft="", party=["Rin"], system=[line, "A &amp; B", line])]
         with patch.object(join_actions.time, "monotonic_ns", return_value=17):
-            self.assertEqual(ctx.system_chat("client"), [join.LOAD_REFUSAL, "A & B", join.LOAD_REFUSAL])
+            self.assertEqual(ctx.system_chat("client"), [LOAD_REFUSAL, "A & B", LOAD_REFUSAL])
         ctx.game.assert_called_once_with("client")
         self.assertEqual(ctx.game.return_value.rpc.call_args_list, [call(dict(cmd="session_ui", request=17))] * 2)
         ctx.game_state.assert_not_called()
@@ -43,33 +51,33 @@ class SaveProbes(unittest.TestCase):
     def test_guest_chat_waits_for_open_history_and_a_new_refusal_after_scroll(self):
         ctx = self.ctx
         closed = dict(open=False, system=[])
-        before = [join.LOAD_REFUSAL, "joined"]
-        after = ["joined", join.LOAD_REFUSAL]
+        before = [LOAD_REFUSAL, "joined"]
+        after = ["joined", LOAD_REFUSAL]
         ctx.session_ui.side_effect = [closed, closed, dict(open=True, system=before),
                                       dict(open=True, system=after), dict(open=True, system=after), closed]
-        self.assertEqual(join._guest_chat(ctx, "quickload", before, join.LOAD_REFUSAL), after)
+        self.assertEqual(guest_chat(ctx, "quickload", before, LOAD_REFUSAL), after)
         self.assertEqual(ctx.tap_key.call_args_list, [call("client", ENTER_KEY), call("client", ESCAPE_KEY)])
         ctx.player_command.assert_not_called()
 
     def test_expired_closed_chat_cannot_hide_a_second_autosave_notice(self):
         ctx = self.ctx
         closed = dict(open=False, system=[])
-        before = [join.SAVE_REFUSAL] * 3
-        for lines in (before + [join.SAVE_REFUSAL], []):
+        before = [SAVE_REFUSAL] * 3
+        for lines in (before + [SAVE_REFUSAL], []):
             history = dict(open=True, system=lines)
             ctx.session_ui.side_effect = [closed, history, history, closed]
             ctx.tap_key.reset_mock()
             with self.subTest(lines=lines), self.assertRaisesRegex(AssertionError, "second door"):
-                join._guest_chat(ctx, "second door", before, join.SAVE_REFUSAL, expected=0)
+                guest_chat(ctx, "second door", before, SAVE_REFUSAL, expected=0)
             self.assertEqual(ctx.tap_key.call_args_list, [call("client", ENTER_KEY), call("client", ESCAPE_KEY)])
 
     def test_stale_chat_alone_cannot_explain_a_new_save(self):
         ctx = self.ctx
         closed = dict(open=False, system=[])
-        history = dict(open=True, system=[join.SAVE_REFUSAL])
+        history = dict(open=True, system=[SAVE_REFUSAL])
         ctx.session_ui.side_effect = [closed, *([history] * 7), closed]
         with self.assertRaisesRegex(AssertionError, "quicksave"):
-            join._guest_chat(ctx, "quicksave", history["system"], join.SAVE_REFUSAL)
+            guest_chat(ctx, "quicksave", history["system"], SAVE_REFUSAL)
         ctx.tap_key.assert_called_with("client", ESCAPE_KEY)
         ctx.player_command.assert_not_called()
 
@@ -107,32 +115,53 @@ class SaveProbes(unittest.TestCase):
             JoinActions.make_host_quicksave(ctx)
         ctx.saves_written.assert_not_called()
 
-    def test_host_journal_needs_current_saves_both_playthroughs_and_show_all(self):
+    def host_quicksaves(self, folder, *, loaded=None, reuse=None, rows=None, saves=1):
+        """Play the host's whole story against a folder with one unrelated save, which must be all that is left."""
         ctx = self.ctx
-        ids = [self.identity["character"], "0C0FFEE0"]
-        complete = dict(saves=1, rows=ids + ["FFFFFFFF"])
-        ctx.scan_saves.return_value = dict(characters=ids)
+        ctx.reset_mock()
+        ctx.cleanup_errors.clear()
+        quick = Path(folder, "Quicksave0_0BADF00D_1_QASmoke.ess")
+        unrelated = Path(folder, "Autosave1.ess")
+        unrelated.write_bytes(b"keep")
+
+        def press_f5():
+            quick.write_bytes(b"TESV_SAVEGAME")
+            quick.with_suffix(".skse").write_bytes(b"SKSE")
+            return quick
+
+        own = dict(self.identity, character="00000000", modded=False)
+        ctx.make_host_quicksave.side_effect = press_f5
         ctx.saves_written.side_effect = lambda path: path.exists
+        # The host's own character, except between loading the unflagged save and going back.
+        ctx.current_character.side_effect = lambda who: (
+            loaded or self.identity if ctx.console_on.call_count == 1 else own)
+        ctx.player_command.side_effect = [dict(game=dict(join=join)) for join in (
+            dict(ahead=3), dict(ahead=3), dict(ahead=4), dict(timings=reuse or self.reuse))]
+        ctx.scan_saves.side_effect = lambda who: dict(
+            characters=[path.stem.split("_")[1] for path in Path(folder).glob("*_*.ess")])
+        ctx.journal_character_rows.return_value = dict(saves=saves, rows=rows or ["0BADF00D", "0C0FFEE0", "FFFFFFFF"])
+        try:
+            with (patch.object(unflagged_saves, "party_visit", side_effect=[(41, 7), (42, 7), (43, 7)]) as visits,
+                  patch.object(unflagged_saves.native_save, "checkpoint"),
+                  patch.object(unflagged_saves.native_save, "save_path",
+                               side_effect=lambda c, who, name: Path(folder, name + ".ess"))):
+                host_quicksaves.run(ctx)
+        finally:
+            # Whatever failed, the party is back in the host's own playthrough.
+            self.assertEqual(visits.call_args_list, [call(ctx), call(ctx, (41, 7)), call(ctx, (42, 7))])
+            loads = [c.args for c in ctx.console_on.call_args_list]
+            self.assertEqual([(who, command[:24]) for who, command in loads],
+                             [("", "load Save901_0BADF00D_0_"), ("", "load Save902_00000000_0_")])
+            self.assertEqual(ctx.cleanup_errors, [])
+            self.assertEqual(list(Path(folder).iterdir()), [unrelated])
+            self.assertEqual(unrelated.read_bytes(), b"keep")
+
+    def test_host_journal_needs_current_saves_both_playthroughs_and_show_all(self):
         with tempfile.TemporaryDirectory() as folder:
-            quick = Path(folder, "Quicksave0_0BADF00D_1_QASmoke.ess")
-            other = Path(folder, "Save900.ess")
-            unrelated = Path(folder, "Autosave1.ess")
-            unrelated.write_bytes(b"keep")
-            ctx.make_host_quicksave.return_value = quick
-            for listing in (complete, dict(complete, saves=0), dict(complete, rows=ids),
-                            dict(complete, rows=[ids[0], "FFFFFFFF"])):
-                ctx.journal_character_rows.return_value = listing
-                quick.write_bytes(b"TESV_SAVEGAME")
-                quick.with_suffix(".skse").write_bytes(b"SKSE")
-                with self.subTest(listing=listing), ExitStack() as files:
-                    visit = nullcontext((self.identity, files))
-                    files.enter_context(patch.object(join, "host_playthrough", return_value=visit))
-                    files.enter_context(patch.object(join.native_save, "save_path", return_value=other))
-                    if listing != complete:
-                        files.enter_context(self.assertRaisesRegex(AssertionError, "Host Load"))
-                    join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
-                self.assertEqual(list(Path(folder).iterdir()), [unrelated])
-                self.assertEqual(unrelated.read_bytes(), b"keep")
+            self.host_quicksaves(folder)
+            for listing in (dict(saves=0), dict(rows=["0BADF00D", "0C0FFEE0"]), dict(rows=["0BADF00D", "FFFFFFFF"])):
+                with self.subTest(listing=listing), self.assertRaisesRegex(AssertionError, "Host Load"):
+                    self.host_quicksaves(folder, **listing)
 
     def test_no_missing_ids_or_flags_are_interpreted_as_qasmoke(self):
         for reply in ({}, {"character": 0, "modded": True}, {"character": False, "modded": 0, "game_modded": False}):
@@ -147,9 +176,10 @@ class SaveProbes(unittest.TestCase):
     def test_requires_new_world_and_verified_cache_hit_without_retry(self):
         for change in (dict(world=41), dict(outcome="loading"), dict(from_store=False), dict(retried=True),
                        dict(payload_bytes=False), dict(payload_bytes=10)):
-            self.ctx.player_command.return_value = dict(game=dict(join=dict(timings=dict(self.reuse, **change))))
-            with self.subTest(change=change), self.assertRaises(AssertionError):
-                join._require_reused(self.ctx, 42)
+            with (self.subTest(change=change), tempfile.TemporaryDirectory() as folder,
+                  self.assertRaisesRegex(AssertionError, "verified save for world 42")):
+                self.host_quicksaves(folder, reuse=dict(self.reuse, **change))
+            self.ctx.make_host_quicksave.assert_not_called()
 
     def test_a_load_keeps_the_actual_guest_seat_after_rejoining(self):
         ctx = self.ctx
@@ -160,27 +190,15 @@ class SaveProbes(unittest.TestCase):
 
         ctx.host.rpc.side_effect = [status(1, 41), status(1, 42), status(1, 42), status(1, 42), status(1, 43)]
         ctx.guest.rpc.side_effect = [status(7, 41), status(7, 41), status(7, 42, False), status(7, 42), status(8, 43)]
-        self.assertEqual(join._party_visit(ctx, (41, 7)), (42, 7))
+        self.assertEqual(party_visit(ctx, (41, 7)), (42, 7))
         with self.assertRaisesRegex(AssertionError, "changed seat"):
-            join._party_visit(ctx, (42, 7))
+            party_visit(ctx, (42, 7))
 
     def test_unsafe_unflagged_load_restores_through_another_load_before_f5(self):
-        ctx = self.ctx
-        before = dict(self.identity, character="00000000", modded=False)
-        ctx.current_character.side_effect = [before, dict(self.identity, modded=False), before]
-        ctx.wait_for.side_effect = lambda label, predicate, timeout: self.assertTrue(predicate())
-        ctx.player_command.side_effect = [dict(game=dict(join=dict(ahead=3))),
-                                          dict(game=dict(join=dict(ahead=4))),
-                                          dict(game=dict(join=dict(timings=self.reuse)))]
-        with ExitStack() as stack:
-            wait = stack.enter_context(patch.object(join, "_party_visit", side_effect=[(41, 7), (42, 7), (43, 7)]))
-            stack.enter_context(patch.object(join.native_save, "save_path", side_effect=[Path("other.ess"), Path("own.ess")]))
-            stack.enter_context(patch.object(join.native_save, "checkpoint"))
-            with self.assertRaisesRegex(AssertionError, "Unsafe save character"):
-                join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
-        self.assertEqual(wait.call_args_list, [call(ctx), call(ctx, (41, 7)), call(ctx, (42, 7))])
-        self.assertEqual(ctx.console_on.call_args_list, [call("", "load other"), call("", "load own")])
-        ctx.make_host_quicksave.assert_not_called()
+        with (tempfile.TemporaryDirectory() as folder,
+              self.assertRaisesRegex(AssertionError, "Unsafe save character")):
+            self.host_quicksaves(folder, loaded=dict(self.identity, modded=False))
+        self.ctx.make_host_quicksave.assert_not_called()
 
     def test_guest_f5_requires_the_restored_solo_items_and_safe_original_character(self):
         kept = dict(key="1234", items={"0:F": 12})
@@ -217,12 +235,12 @@ class SaveProbes(unittest.TestCase):
                 ctx.press_key.side_effect = lambda *args, **kwargs: write_pair("Quicksave0_0BADF00D_1_QASmoke")
                 ctx.journal_character_rows.return_value = dict(saves=1, rows=["0BADF00D", "FFFFFFFF"])
                 with ExitStack() as stack:
-                    stack.enter_context(patch.object(join.native_save, "save_path",
+                    stack.enter_context(patch.object(unflagged_saves.native_save, "save_path",
                                                      side_effect=lambda c, who, name: folder / (name + ".ess")))
-                    start = stack.enter_context(patch.object(join, "_solo_from_menu"))
+                    start = stack.enter_context(patch.object(unflagged_saves, "solo_from_menu"))
                     if error:
                         stack.enter_context(self.assertRaisesRegex(AssertionError, error))
-                    join.scenario_guest_quicksaves_after_loading_unflagged_save(ctx)
+                    guest_quicksaves.run(ctx)
                 self.assertTrue(start.call_args.args[2].startswith("load Save904_0BADF00D_0_"))
                 ctx.disconnect_client.assert_called_once_with()
                 ctx.quit_to_main_menu.assert_called_once_with("guest")
@@ -239,9 +257,9 @@ class SaveProbes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             orphan = Path(folder, "Quicksave0_0badf00d_1_QASmoke.skse")
             orphan.write_bytes(b"keep")
-            with patch.object(join.native_save, "save_path", return_value=Path(folder, "new.ess")):
+            with patch.object(unflagged_saves.native_save, "save_path", return_value=Path(folder, "new.ess")):
                 with self.assertRaisesRegex(AssertionError, "already has files"):
-                    join.scenario_guest_quicksaves_after_loading_unflagged_save(self.ctx)
+                    guest_quicksaves.run(self.ctx)
             self.ctx.guest_leaves_to_main_menu.assert_not_called()
             self.ctx.console_on.assert_not_called()
             self.assertEqual(orphan.read_bytes(), b"keep")
@@ -276,7 +294,7 @@ class SteamAdmission(unittest.TestCase):
         for user in (None, "shared"):
             ctx.instance_user.return_value = user
             with self.subTest(user=user), self.assertRaisesRegex(AssertionError, "COOP_CLIENT_USER"):
-                join.scenario_guest_joins_by_invite(ctx)
+                guest_joins_by_invite.run(ctx)
         ctx.player_record.assert_not_called()
         ctx.console_on.assert_not_called()
         ctx.guest_leaves_to_main_menu.assert_not_called()
@@ -375,14 +393,6 @@ class SteamAdmission(unittest.TestCase):
         ctx.actor_snapshot.return_value = {}
         self.assertIsNone(JoinActions.steam_arrival(ctx, 100, 300, 830))
 
-    def test_whole_save_thresholds_exclude_retries_reuse_and_missing_observations(self):
-        timing = self.guest["timings"]
-        join._require_full_transfer(self.ctx, timing)
-        for change in (dict(transfer_ms=4000), dict(transfer_ms=None), dict(transfer_ms=0), dict(payload_bytes=499_999),
-                       dict(from_store=True), dict(retried=True), dict(against_held=True), dict(against_held=None)):
-            with self.subTest(change=change), self.assertRaisesRegex(AssertionError, "whole Steam transfer"):
-                join._require_full_transfer(self.ctx, dict(timing, **change))
-
     def test_leave_uses_chat_and_waits_for_the_guest_to_return(self):
         ctx = self.ctx
         ctx.steam_status.side_effect = [self.guest, dict(self.guest, join=dict(state="leaving", visible=True)),
@@ -468,6 +478,8 @@ class SteamAdmission(unittest.TestCase):
         world = {"20": dict(role="own")}
         ctx.host.read_status.side_effect = [None, None, dict(ready, world={**world, str(0xFF000077): {}}),
                                             dict(ready, world=world)]
-        join._steam_departure(ctx, dict(lobby=830, copy=0xFF000077))
+        visit = SteamVisit(ctx, dict(lobby=830, copy=0xFF000077), [])
+        visit.guest_leaves()
+        visit.expect_host_plays_on()
         ctx.leave_steam.assert_called_once_with("client")
         self.assertEqual(ctx.steam_status.call_count, 4)

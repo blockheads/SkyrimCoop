@@ -7,10 +7,11 @@ from unittest.mock import Mock, call, patch
 
 from .actions.mounts import landing_pose
 from .checks import Missing, mounted_join, rides
-from .common import ACTIVATE_KEY, HOME_CELL, HORSE, RIVER_CELL
+from .common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE
 from .errors import GameCrash, Inconclusive, TestFailure
 from .objects import AnimTrace
-from .scenarios import mounts, native_mounts
+from .actions import horse_race, horse_trap, horseback as mounts, native_mounts, saddle_fight
+from .scenarios.movement import party_travel_mounted_guest
 from .session import Session
 
 HOST_HORSE = 0xFF001011
@@ -277,7 +278,7 @@ class RoundTrips(unittest.TestCase):
         del self.views[""]["31"]
 
     def test_host_gets_on_the_host_reference_and_checks_the_host_rider_too(self):
-        mounts.scenario_host_rides_horse(self.ctx)
+        mounts.roundtrip(self.ctx, "")
         self.ctx.use.assert_called_once_with("", HOST_HORSE)
         self.ctx.tap_key.assert_called_once_with("", ACTIVATE_KEY)
         wrong = ["player [host 00000014, sid 4]", "player [client 00000014, sid 5]",
@@ -288,7 +289,7 @@ class RoundTrips(unittest.TestCase):
 
     def test_guest_takes_only_the_horse_stream_and_returns_it_before_deletion(self):
         ctx = self.ctx
-        mounts.scenario_guest_rides_host_horse(ctx)
+        mounts.roundtrip(ctx)
         ctx.use.assert_called_once_with("client", GUEST_HORSE)
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual([c.args[0].name for c in ctx.graph_stream.call_args_list], ["client", "", "client", ""])
@@ -321,30 +322,63 @@ class RoundTrips(unittest.TestCase):
 
     def test_guest_departure_keeps_host_check_and_rejoin_without_a_dismount_press(self):
         ctx = self.ctx
-        mounts.scenario_mounted_guest_leaves(ctx)
+        mounts.roundtrip(ctx, leave=True)
         ctx.tap_key.assert_not_called()
         ctx.disconnect_client.assert_called_once_with()
         ctx.rejoin_client.assert_called_once_with()
         self.assertEqual(ctx.graph_stream.call_args, call(ctx.host, {}))
         self.assertEqual(ctx.cleanup_errors, [])
 
-    def test_travel_follows_the_same_horse_subject_to_a_new_guest_form(self):
-        def travel(where, command=None):
-            if command == RIVER_CELL:
-                guest = self.views["client"]
-                self.copy += 1
-                guest[str(self.copy)] = guest.pop(str(GUEST_HORSE))
-                guest[str(GUEST_HORSE)] = actor(7)
-                guest["20"]["placement"]["cell"] = guest[str(self.copy)]["placement"]["cell"] = 91
+    def travels(self, *, rider_stays=True, horse_x=4000):
+        """The trip gives the guest a new horse form, and the old number to another horse."""
+        ctx = self.ctx
 
-        self.ctx.both_go.side_effect = travel
-        mounts.scenario_party_travel_mounted_guest(self.ctx)
-        self.assertEqual(self.ctx.both_go.call_args_list[1], call("river", RIVER_CELL))
-        self.assertEqual(self.ctx.cleanup_errors, [])
-        row = dict(horse=dict(cell=12), rider=dict(cell=13))
-        self.assertTrue(rides.arrived(row))
+        def fast_travel(instance, how, cell_before):
+            how()
+            guest = self.views["client"]
+            self.copy += 1
+            guest[str(self.copy)] = guest.pop(str(GUEST_HORSE))
+            guest[str(GUEST_HORSE)] = actor(7)
+            for game, horse in (("", HOST_HORSE), ("client", self.copy)):
+                self.views[game][str(horse)]["placement"]["position"][0] = horse_x
+            if not rider_stays:
+                self.off()
+
+        ctx.player_cell = Mock(return_value=37)
+        ctx.travel = Mock(side_effect=fast_travel)
+        ctx.follows, ctx.players_together = Mock(), Mock()
+
+    def test_travel_follows_the_same_horse_subject_to_a_new_guest_form(self):
+        ctx = self.ctx
+        for rider_stays in (True, False):
+            with self.subTest(rider_stays=rider_stays):
+                self.setUp()
+                ctx = self.ctx
+                self.travels(rider_stays=rider_stays)
+                party_travel_mounted_guest.run(ctx)
+                ctx.console_on.assert_any_call("", f"fasttravel {INN_DOOR_OUTSIDE:X}")
+                ctx.follows.assert_called_once_with("client", 37)
+                self.assertEqual(ctx.tap_key.call_count, int(rider_stays))
+                self.assertEqual(ctx.cleanup_errors, [])
+
+    def test_a_horse_left_behind_fails_the_trip(self):
+        self.travels(horse_x=9000)
+        with self.assertRaisesRegex(TestFailure, "5000 units from its rider"):
+            party_travel_mounted_guest.run(self.ctx)
+
+    def test_arrival_needs_one_horse_and_both_games_to_agree_on_the_saddle(self):
+        def rows(**guest):
+            row = dict(shown=1, horse=dict(position=[0, 0, 0], ridden=True),
+                       rider=dict(position=[9, 0, 0], riding=True))
+            return dict(host=row, guest={**row, **guest})
+
+        on_foot = dict(horse=dict(position=[0, 0, 0], ridden=False), rider=dict(position=[9, 0, 0], riding=False))
+        self.assertFalse(rides.arrived(rows(), 500))
+        self.assertRegex(str(rides.arrived(rows(**on_foot), 500)), "disagree")
+        self.assertRegex(str(rides.arrived(rows(shown=2), 500)), "horses shown")
+        self.assertEqual(rides.arrived(rows(horse=None), 500), ["[guest] horse absent after travel"])
         with self.assertRaises(Missing):
-            rides.arrived(dict(horse={}, rider={}))
+            rides.arrived(rows(horse=dict(ridden=True)), 500)
 
     def test_border_crossing_holds_forward_until_the_grid_changes_then_releases(self):
         ctx = self.ctx
@@ -353,7 +387,7 @@ class RoundTrips(unittest.TestCase):
             self.views["client"]["20"]["placement"]["position"][0] += 100
 
         ctx.press.side_effect = move
-        mounts.scenario_guest_rides_across_border(ctx)
+        mounts.roundtrip(ctx, cross_border=True)
         ctx.clear_way.assert_called_once_with("client", [90], 296)
         ctx.press.assert_called_once_with("client", "forward")
         ctx.release.assert_called_once_with("client", "forward")
@@ -367,7 +401,7 @@ class RoundTrips(unittest.TestCase):
         ctx = self.ctx
         ctx.clear_way = Mock(side_effect=TestFailure("tree"))
         with self.assertRaises(Inconclusive):
-            mounts.scenario_guest_rides_across_border(ctx)
+            mounts.roundtrip(ctx, cross_border=True)
         ctx.press.assert_not_called()
         ctx.clear_way = Mock(side_effect=GameCrash("crash"))
         with self.assertRaises(GameCrash):
@@ -379,11 +413,154 @@ class RoundTrips(unittest.TestCase):
         ctx.tap_key.side_effect = None
         ctx.save_game.side_effect = TestFailure("save error")
         with self.assertRaisesRegex(TestFailure, "writer.*riding") as failed:
-            mounts.scenario_guest_rides_host_horse(ctx)
+            mounts.roundtrip(ctx)
         self.assertEqual(failed.exception.verdict, "FAIL")
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual(ctx.console_on.call_count, 1)
         self.assertIn("save error", str(ctx.cleanup_errors[-1]))
+
+
+class SharedHorse(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=poll)
+        self.ctx.resolve.side_effect = lambda name, game: GUEST_HORSE if game else HOST_HORSE
+
+    def test_both_riders_are_off_before_the_horse_is_removed(self):
+        order = []
+        self.ctx.get_off.side_effect = order.append
+        self.ctx.unstage.side_effect = lambda: order.append("removed")
+        with patch.object(mounts, "world"), patch.object(mounts, "body", return_value=dict(riding=True)):
+            with self.assertRaisesRegex(TestFailure, "mid ride"), mounts.party_horse(self.ctx):
+                raise TestFailure("mid ride")
+        self.assertEqual(order, ["client", "", "removed"])
+
+    def test_trap_must_lie_on_the_path_unsprung(self):
+        row = dict(spot=[0, 400, 0], trap=dict(host=[0, 410, 5], guest=[0, 410, 5]), host_hits=[])
+        self.assertFalse(rides.trap_laid(row, 60))
+        self.assertEqual(len(rides.trap_laid(dict(row, trap=dict(host=[0, 500, 0], guest=[0, 0, 0])), 60)), 2)
+        self.assertTrue(rides.trap_laid(dict(row, host_hits=[(0x14, 0)]), 60))
+        with self.assertRaises(Missing):
+            rides.trap_laid(dict(row, trap=dict(host=[0, 410, 5], guest=None)), 60)
+
+    def test_a_second_trap_hit_during_the_copy_wait_fails(self):
+        hit = dict(kind="hit", target=GUEST_HORSE, cause=0)
+        for late, passes in (([hit], True), ([hit, hit], False)):
+            events = {"": [], "client": []}
+            health = {"client": 100.0, "": 100.0}
+
+            def copy_reads(ctx, game, actor):
+                if not game:
+                    events["client"] = late
+                return health[game]
+
+            with (patch.object(horse_trap, "event_cursors", return_value={"": 0, "client": 0}),
+                  patch.object(horse_trap, "events_since", side_effect=lambda ctx, game, since: events[game]),
+                  patch.object(horse_trap, "horse_health", side_effect=copy_reads)):
+                trap = horse_trap.BearTrap(self.ctx, dict(host=1, guest=2), 210)
+                events["client"] = [hit]
+                health.update({"client": 95.0, "": 95.4})
+                trap.expect_horse_hit_once()
+                if passes:
+                    trap.expect_host_shows_hit()
+                else:
+                    with self.assertRaisesRegex(TestFailure, "exactly one hit"):
+                        trap.expect_host_shows_hit()
+
+    def test_a_swing_may_not_hurt_pair_or_stagger_the_passenger(self):
+        row = dict(before=100.0, health=101.0, synced=False)
+        self.assertFalse(rides.blow_passed(row))
+        self.assertEqual(len(rides.blow_passed(dict(row, health=93.0, synced=True))), 2)
+        for gap in (dict(health=None), dict(synced=None)):
+            with self.assertRaises(Missing):
+                rides.blow_passed({**row, **gap})
+        quiet = dict(entries=3, events=["FootLeft"])
+        self.assertFalse(rides.no_reaction({"guest": quiet, "guest copy": quiet}))
+        self.assertEqual(rides.no_reaction({"guest": quiet, "guest copy": dict(entries=1, events=["recoilStart"])}),
+                         ["guest copy played recoilStart"])
+        with self.assertRaisesRegex(Missing, "guest copy"):
+            rides.no_reaction({"guest": quiet, "guest copy": dict(entries=0, events=[])})
+
+    def test_a_late_blow_fails_at_once_after_the_last_swing(self):
+        self.ctx.host_npc_health.return_value = 2000.0
+        fight = saddle_fight.SaddleFight(self.ctx, 40)
+        fight.guest_before = 100.0
+        self.ctx.graph_bools.return_value = dict(bIsSynced=False)
+        self.ctx.player_health.return_value = 93.0
+        with self.assertRaisesRegex(TestFailure, "reached its passenger") as failed:
+            fight.watch_last_blow()
+        self.assertEqual(failed.exception.verdict, "FAIL")
+
+    def test_the_survivor_is_still_in_the_saddle(self):
+        alive = dict(state=dict(dead=False), placement=dict(riding=True))
+        self.assertFalse(rides.alive_aboard(alive))
+        self.assertTrue(rides.alive_aboard(dict(alive, state=dict(dead=True))))
+        with self.assertRaises(Missing):
+            rides.alive_aboard({})
+
+    def test_the_race_releases_activate_and_restores_the_line(self):
+        race = object.__new__(horse_race.HorseRace)
+        race.ctx = self.ctx
+        self.ctx.together.side_effect = [TestFailure("lane"), []]
+        self.ctx.landed_apart.return_value = 0
+        with patch.object(horse_race, "exchanges"), self.assertRaisesRegex(TestFailure, "lane"):
+            with race.over_the_internet():
+                race.both_press_activate()
+        self.assertEqual(self.ctx.together.call_count, 2)
+        self.assertEqual(self.ctx.line_delay.call_args_list, [call(horse_race.LINE_DELAY_MS), call(0)])
+        self.ctx.together.side_effect = None
+        self.ctx.landed_apart.return_value = None
+        with self.assertRaisesRegex(Inconclusive, "missing Activate timing"):
+            race.both_press_activate()
+
+
+class StagedRide(unittest.TestCase):
+    """The pure readings around one press. A reading without the fact is never a clean answer."""
+
+    def setUp(self):
+        horse = dict(form=200, position=[0, 0, 0])
+        self.row = dict(horse=horse, riders={"1": dict(position=[130, 0, 0], serial=9)}, first_person=True, target=200,
+                        ride_prompt=True, mount_camera=True, eye=[0, 0, 70])
+
+    def test_the_player_stands_at_the_flank_with_ride_on_this_horse(self):
+        self.assertFalse(rides.beside(self.row, "1", 130) + rides.offers_ride(self.row))
+        self.row.update(first_person=False, target=201, ride_prompt=False)
+        self.row["riders"]["1"]["position"] = [160, 0, 0]
+        self.assertEqual(len(rides.beside(self.row, "1", 130)), 2)
+        self.assertEqual(len(rides.offers_ride(self.row)), 2)
+        with self.assertRaises(Missing):
+            rides.beside(self.row, "2", 130)
+
+    def test_a_rider_presses_with_a_clear_crosshair_from_the_saddle_camera(self):
+        self.assertFalse(rides.ready_to_exit(self.row))
+        self.assertFalse(rides.ready_to_exit(dict(self.row, target=0)))
+        self.assertIn("crosshair on 12C", " ".join(rides.ready_to_exit(dict(self.row, target=300))))
+        self.assertTrue(rides.ready_to_exit(dict(self.row, mount_camera=False)))
+        with self.assertRaises(Missing):
+            rides.ready_to_exit(dict(self.row, target=None))
+
+    def test_the_camera_rests_before_aiming(self):
+        self.assertFalse(rides.camera_still(dict(before=self.row, now=self.row)))
+        self.assertTrue(rides.camera_still(dict(before=self.row, now=dict(self.row, eye=[0, 0, 60]))))
+        with self.assertRaises(Missing):
+            rides.camera_still(dict(before=self.row, now=dict(self.row, eye=None)))
+
+    def test_a_seat_is_replaced_only_by_another_seat(self):
+        before = dict(host=self.row)
+        for serial, replaced in ((9, False), (0, False), (10, True)):
+            rows = dict(host=dict(riders={"1": dict(serial=serial)}))
+            self.assertEqual(bool(rides.seats_replaced(before, rows)), replaced)
+
+    def test_both_games_measure_the_ride(self):
+        def rows(x):
+            return {who: dict(horse=dict(position=[x, 0, 0])) for who in ("host", "guest")}
+
+        self.assertFalse(rides.horses_ridden(rows(4000), rows(4400), 300) + rides.horses_crossed(rows(4000), rows(4400)))
+        self.assertEqual(len(rides.horses_ridden(rows(0), rows(200), 300)), 2)
+        self.assertEqual(len(rides.horses_crossed(rows(0), rows(400))), 2)
+        one = dict(rows(4400), guest=rows(4000)["guest"])
+        self.assertEqual(len(rides.horses_crossed(rows(4000), one)), 1)
+        with self.assertRaises(Missing):
+            rides.horses_ridden(rows(0), dict(rows(400), guest=dict(horse=dict(position=None))), 300)
 
 
 class RiderTraces(unittest.TestCase):

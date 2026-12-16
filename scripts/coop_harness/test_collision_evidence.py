@@ -1,15 +1,15 @@
 """Replay collision rounds and trap observations without an engine."""
 import copy
-import importlib
 import json
 import unittest
 from unittest.mock import MagicMock, Mock, call, patch
 
 from .actions import collisions as actions
 from .actions import physics
-from .actions.traps import TrapActions, trap_round
+from .actions.traps import DARTS, Trap, TrapActions, trap_round
 from .checks import Missing, collisions, traps
 from .errors import GameCrash, Inconclusive, TestFailure
+from .scenarios.physics import guest_push_mixed_like_vanilla
 
 
 def one_poll(label, predicate, seconds, *, explain):
@@ -47,37 +47,67 @@ class VanillaTrials(unittest.TestCase):
         ctx.collision_trial.side_effect = runs
         return actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", kind)
 
-    def test_all_twelve_recorded_routes_accept_vanilla_and_reject_a_single_jump(self):
-        cases = {
-            "push_like_vanilla": "push_line", "push_mixed_like_vanilla": "push_mixed",
-            "tavern_like_vanilla": "tavern", "carries_into_pile_like_vanilla": "carry_into_pile",
-            "pile_release_falls": "pile_carry_release", "drops_on_pile_like_vanilla": "drop_on_pile",
-            "drops_wheel_on_wheels_like_vanilla": "drop_wheel_on_wheels", "drops_on_bottles_like_vanilla": "drop_on_bottles",
-        }
-        for name, kind in cases.items():
-            players = ("host", "guest") if name.endswith("like_vanilla") and "drops" not in name else ("guest",)
-            for who in players:
-                module = importlib.import_module(f".scenarios.recorded.{who}_{name}", __package__)
-                with self.subTest(name=module.NAME):
-                    for bad in (False, True):
-                        ctx = context()
-                        runs = self.runs(kind)
-                        if bad:
-                            key = next(iter(runs[0]["client"]))
-                            runs[1]["client"][key]["jump"] = 1000
-                        ctx.collision_trial.side_effect = runs
-                        ctx.expect_collision_like_vanilla.side_effect = lambda **kw: actions.CollisionActions.expect_collision_like_vanilla(ctx, **kw)
-                        if bad:
-                            with self.assertRaisesRegex(TestFailure, "jump 1000") as raised:
-                                module.run(ctx)
-                            self.assertEqual(raised.exception.verdict, "FAIL")
-                        else:
-                            module.run(ctx)
-                        self.assertEqual(ctx.collision_trial.call_count, 3)
-                        self.assertEqual(ctx.collision_trial.call_args.args[1], kind)
-                        ctx.unstage.assert_called_once()
-                        event = ctx.observe.call_args.kwargs
-                        self.assertEqual(actions.vanilla_problems(json.loads(json.dumps(event["row"]))), event["differences"])
+    def play_matrix(self, spoil):
+        """The scenario itself, each trial answered with vanilla's own measurements. `spoil` edits a row's rounds."""
+        ctx, rows = context(), []
+
+        def trials(walker, kind):
+            runs = self.runs(kind)
+            spoil(walker, kind, runs)
+            rows.append((walker, kind))
+            ctx.collision_trial.side_effect = runs
+            actions.CollisionActions.expect_collision_like_vanilla(ctx, walker, kind)
+
+        ctx.expect_collision_like_vanilla.side_effect = trials
+        try:
+            guest_push_mixed_like_vanilla.run(ctx)
+        finally:
+            ctx.unstage.assert_called_once()
+            self.rows = rows
+        return ctx
+
+    def test_both_players_make_every_move_three_times(self):
+        ctx = self.play_matrix(lambda *_: None)
+        kinds = ("push_mixed", "tavern", "carry_into_pile", "drop_on_pile", "drop_on_bottles", "drop_wheel_on_wheels",
+                 "pile_carry_release")
+        self.assertEqual(self.rows, [(walker, kind) for kind in kinds for walker in ("client", "")])
+        self.assertEqual(ctx.collision_trial.call_count, 3 * len(self.rows))
+        event = ctx.observe.call_args.kwargs
+        self.assertEqual(actions.vanilla_problems(json.loads(json.dumps(event["row"]))), event["differences"])
+
+    def test_one_jump_fails_its_row_and_the_others_still_run(self):
+        def jump(walker, kind, runs):
+            if (walker, kind) == ("", "drop_on_pile"):
+                runs[1]["client"]["all"]["jump"] = 1000
+
+        with self.assertRaisesRegex(TestFailure, "^host drops a bucket on a pile: .*jump 1000") as failure:
+            self.play_matrix(jump)
+        self.assertEqual((failure.exception.verdict, len(self.rows)), ("FAIL", 14))
+
+    def test_a_lost_row_is_inconclusive_unless_another_one_fails(self):
+        def lose(walker, kind, runs):
+            if kind == "tavern":
+                runs[2]["host"]["all"] = None
+
+        with self.assertRaisesRegex(Inconclusive, "guest walks through .* host walks through"):
+            self.play_matrix(lose)
+
+        def lose_and_part(walker, kind, runs):
+            lose(walker, kind, runs)
+            if kind == "push_mixed":
+                runs[0]["rests"]["client"][0][0] += 3
+
+        with self.assertRaisesRegex(TestFailure, "rests 3.0 units apart") as failure:
+            self.play_matrix(lose_and_part)
+        self.assertEqual(failure.exception.verdict, "FAIL")
+
+    def test_a_crash_ends_the_matrix_at_once(self):
+        def crash(*_):
+            raise GameCrash("crashed")
+
+        with self.assertRaises(GameCrash):
+            self.play_matrix(crash)
+        self.assertEqual(self.rows, [])
 
     def test_rests_sleeps_and_median_fall_are_independent_findings(self):
         kind = "drop_wheel_on_wheels"
@@ -262,9 +292,9 @@ class TrapEvidence(unittest.TestCase):
         ctx = context()
         ctx.put_player.side_effect = Inconclusive("no floor")
         with self.assertRaisesRegex(Inconclusive, "floor"):
-            TrapActions.trap_rounds(ctx, "guest", [1, 2, 3], [4, 5, 6])
-        self.assertEqual(ctx.console_on.call_args_list[-2:], [call("client", "player.modav healrate 0.7"),
-                                                              call("client", "player.setav health 100")])
+            Trap(ctx, DARTS).set_off(victim="guest", by="guest")
+        for line in ("player.modav healrate 0.7", "player.setav health 100"):
+            self.assertIn(call("client", line), ctx.console_on.call_args_list)
 
     def test_horse_keeps_first_health_and_rejects_a_second_hit_during_copy_wait(self):
         for causes in ([0], [0, 0]):

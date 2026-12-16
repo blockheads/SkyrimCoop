@@ -37,13 +37,6 @@ def frozen(rows, wolf):
     return problems
 
 
-def plain_hit(events, attacker, wolf, weapon):
-    hits = [e for e in events if e["kind"] == "hit" and field(e, "target", int) == wolf]
-    if len(hits) != 1:
-        return [f"[host] expected one hit on wolf {wolf:X}, got {len(hits)}"]
-    return differences(hits[0], dict(cause=attacker, source=weapon, projectile=0), "[host] wolf hit ")
-
-
 def recovered(rows, before, weapon_state):
     def game(who):
         row = field(rows, who, dict)

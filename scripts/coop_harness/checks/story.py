@@ -1,8 +1,7 @@
 """Evidence from scripts, story events and the two players' screens."""
 import math
 
-from . import Missing, session
-from .actors import guest_copy
+from . import Missing
 from .dialogue import position as point
 from .inventory import number
 
@@ -104,6 +103,10 @@ def controls(row, mask):
     return expected(integer(row.get("controls"), "enabled controls"), mask, "controls")
 
 
+def knocked_down(rows, *down):
+    return [p for who in ("host", "guest") for p in expected(rows.get(who), who in down, f"{who} bleeding out")]
+
+
 def moment(row, own, mask, fade):
     enabled = integer(row.get("controls"), "enabled controls")
     return (expected(enabled != mask, own, f"controls taken ({enabled:X})")
@@ -195,76 +198,8 @@ def crafting_exit(menus):
     return [] if "Crafting Menu" not in menus or "MessageBoxMenu" in menus else ["still crafting, no quit prompt"]
 
 
-def cook_identity(guest, host):
-    def body(actor):
-        mod = session.field(actor, "mod", dict)
-        return integer(mod.get("session_id"), "cook actor", 1), integer(mod.get("life"), "cook life", 1)
-
-    copy, actor = guest_copy(host.get("world"))
-    if not copy:
-        raise Missing("host shows no guest cook")
-    player = integer(guest.get("player_id"), "guest player", 2)
-    subject, life = body(session.field(guest.get("world"), "20", dict))
-    other = body(actor)
-    if other != (subject, life):
-        raise Missing(f"guest actor/life {(subject, life)} differs from copy {copy:X} {other}")
-    return dict(player=player, actor=subject, life=life)
-
-
-def craft_batch(trace, previous=None):
-    if not isinstance(trace, dict) or trace.get("on") is not True:
-        raise Missing("story trace is off")
-    if trace.get("crafts") is None:
-        raise Missing("unreadable CRFT layout or workbench")
-    batch = {}
-    for key, types in (("crafts", (int,) * 4), ("craft_visits", (int,) * 4), ("processed", (int, bool))):
-        rows = values(trace, key)
-        for row in rows:
-            if not isinstance(row, list) or tuple(map(type, row)) != types:
-                raise Missing(f"unreadable {key} entry {row!r}")
-        prior = previous[key] if previous else ()
-        batch[key] = sorted(set(map(tuple, rows)).union(map(tuple, prior)))
-    return batch
-
-
-def craft_result(rows, cook, station, item):
-    """Separate observed faults from tickets which can still finish on a later frame."""
-    problems, pending = [], []
-    location = None
-    for who in ("guest", "host"):
-        trace = rows.get(who)
-        if not trace or not trace["crafts"]:
-            pending.append(f"[{who}] no CRFT ticket")
-            continue
-        crafts = trace["crafts"]
-        if len(crafts) != 1:
-            problems.append(f"[{who}] expected one CRFT, saw tickets {crafts}")
-            continue
-        event, bench, place, product = crafts[0]
-        label = f"[{who}] CRFT {event}"
-        if location is None:
-            location = place
-        problems += session.differences(dict(workbench=bench, location=place, item=product),
-                                        dict(workbench=station, location=location, item=item), f"{label} ")
-        visits = [row for row in trace["craft_visits"] if row[0] == event]
-        results = [started for ticket, started in trace["processed"] if ticket == event]
-        if who == "guest":
-            if visits:
-                problems.append(f"{label} visited the guest story tree")
-            if any(results):
-                problems.append(f"{label} started a quest")
-        else:
-            for _, player, actor, life in visits:
-                problems += session.differences(dict(player=player, actor=actor, life=life), cook, f"{label} ")
-            if results and not visits:
-                problems.append(f"{label} completed without a story visit")
-        if not results:
-            pending.append(f"{label} still pending")
-    return problems, pending
-
-
 def arrivals(row):
-    return [f"missing {who} arrival" for who in ("copy", "player") if who not in row]
+    return [f"missing {who} arrival" for who in ("guest", "host") if who not in row]
 
 
 def processed(order, ids):
@@ -292,20 +227,6 @@ def event_handled(row):
     return []
 
 
-def death_scripts(row):
-    return [p for who in ("host", "guest") for p in expected(row.get(who), "waiting", f"{who} death script")]
-
-
-def death_window(row):
-    state = row.get("state")
-    if not isinstance(state, str):
-        raise Missing("guest death script state unavailable")
-    # Finish on the first violation. The immediate check judges that exact state.
-    if state == "waiting" and number(row.get("elapsed"), "death observation") < 3:
-        return ["still watching the guest death script"]
-    return []
-
-
 def art_for_player(row, copy):
     host = values(row, "host")
     guest = values(row, "guest")
@@ -327,39 +248,6 @@ def souls(row, before, *, final=False):
 
 def absorption(row, before, copy):
     return art_for_player(row["art"], copy) + souls(row["souls"], before, final=True)
-
-
-def mortal_races(row, vampire):
-    return [f"{who} already a vampire" for who, race in row.items() if integer(race, f"{who} race", 1) == vampire]
-
-
-def stored_hunger(instance):
-    if not instance:
-        return ["no saved vampire quest instance"]
-    variables = instance.get("variables")
-    if not isinstance(variables, dict):
-        raise Missing("saved vampire quest variables unavailable")
-    # The native archive writes the lower-case Papyrus auto-property name.
-    statuses = [v for k, v in variables.items() if "vampirestatus" in k.lower()]
-    problems = []
-    if not statuses:
-        raise Missing("no VampireStatus variable")
-    if not any(integer(v, "VampireStatus") == 1 for v in statuses):
-        problems.append(f"saved VampireStatus {statuses}, expected 1")
-    return problems + present(values(instance, "timers"), "RegisterForUpdateGameTime", "hunger timers")
-
-
-def vampire_flags(row):
-    return expected(row.get("guest"), 1, "guest PlayerIsVampire") + expected(row.get("host"), 0, "host PlayerIsVampire")
-
-
-def mortal(row, race):
-    problems = expected(row.get("race"), race, "mortal race")
-    if "status" in row:
-        problems += expected(row["status"], 0, "VampireStatus")
-    if "ability" in row:
-        problems += expected(row["ability"], False, "vampire ability")
-    return problems
 
 
 def vision_move(position, before, who="host"):

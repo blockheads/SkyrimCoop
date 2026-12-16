@@ -167,6 +167,12 @@ def departed_problems(status, admission, *, menu=False):
     return problems
 
 
+def ended_notice(panel):
+    """The host's own leaving, not a lost connection, is what the guest is told."""
+    return differences(panel, dict(state="ended", reason="host_left", visible=True,
+                                   message="The host ended the session."))
+
+
 def cancellation_problems(status, request):
     session = field(status, "session", dict)
     problems = differences(session, dict(request=request, state="failed", error="join cancelled or refused",

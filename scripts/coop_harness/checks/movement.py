@@ -1,4 +1,4 @@
-"""Movement traces and stealth observations from both games."""
+"""Movement traces of a player and its copy."""
 import math
 
 from . import Missing, findings
@@ -135,30 +135,6 @@ def jump_reversals(path, rest, lift=8.0, still=0.3):
     return turns
 
 
-def watching(row):
-    me, at = point(row.get("player"), "sneaker"), point(row.get("copy"), "observer")
-    yaw = point(row.get("rotation"), "observer rotation")[2]
-    dx, dy = me[0] - at[0], me[1] - at[1]
-    gap = math.hypot(dx, dy)
-    error = abs(math.remainder(yaw - math.atan2(dx, dy), math.tau))
-    problems = differences(row, dict(high=True))
-    if gap >= 400:
-        problems.append(f"observer {gap:.1f} away, expected under 400")
-    if error >= 0.5:
-        problems.append(f"observer faces away by {error:.3f} radians, expected under 0.5")
-    return problems
-
-
-def hidden_eye(eye, *, watching=False):
-    level = field(eye, "level", int, float)
-    problems = [] if level < 0 else [f"stealth eye shows detection level {level}"]
-    if watching:
-        for source in field(eye, "sources", list):
-            if field(source, "other_player", bool) and not field(source, "not_on_meter", bool):
-                problems.append(f"other player counted by stealth meter: {source}")
-    return problems
-
-
 def strafe_summary(entries, owner, copy, watcher, strafer, yaw, result):
     if not result:
         return dict(tracking=None)
@@ -185,14 +161,19 @@ def strafe(row):
     return findings(problems, gaps)
 
 
-COURSE = ("walk", "run", "strafe", "curve")
+COURSE = ("walk", "run", "sprint", "strafe", "curve")
 
 
 def poses(row):
-    pose = field(row, "pose", dict)
-    frames = field(pose.get("copy"), "frames", int)
-    held = field(pose.get("copy"), "held", float, int)
-    gaps = [f"owner never moved in {name}" for name in COURSE if not row.get(name)]
+    """Every leg has to move its owner before the copy's pose says anything."""
+    legs, pose = field(row, "legs", dict), field(row, "copy", dict)
+    frames = field(pose, "frames", int)
+    held = field(pose, "held", float, int)
+    gaps = [f"owner never moved in {name}" for name in COURSE if not legs.get(name)]
+    if legs.get("run") and legs.get("sprint"):
+        run, sprint = (field(legs[name], "speed", int, float) for name in ("run", "sprint"))
+        if sprint < 1.1 * run:
+            gaps.append(f"sprint at {sprint} units/s is no faster than the run at {run}")
     if frames < 200:
         gaps.append(f"only {frames} drawn moving frames, need 200")
     problems = []
@@ -244,7 +225,7 @@ def jumps(row):
         problems.append(f"copy hops {copy['step']:.1f} in a frame, owner {owner['step']:.1f} at most")
     if len(copy["turns"]) > len(owner["turns"]):
         problems.append(f"extra mid-air turns: copy {copy['turns'][:6]}, owner {owner['turns']}")
-    if copy["peak"] < owner["peak"] - 10:
+    if abs(copy["peak"] - owner["peak"]) > 10:
         problems.append(f"copy peak {copy['peak']:.1f}, owner {owner['peak']:.1f}")
     if result and result["worst"] > 35:
         problems.append(f"worst tracking error {result['worst']} exceeds 35")

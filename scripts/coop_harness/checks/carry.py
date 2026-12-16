@@ -4,7 +4,7 @@ import math
 from . import Missing, findings
 from .gait import walks
 from .inventory import counts, equals, integer, number, point
-from .pickup import PLAYERS, available_problems, matches, taken_problems, view
+from .pickup import PLAYERS, available_problems, taken_problems, view
 
 
 def separation(left, right, label):
@@ -102,10 +102,6 @@ def continuity(start, end):
     return identity(one_copy(start), one_copy(end))
 
 
-def motion(start, end):
-    return continuity(start, end) + travel(start, end)
-
-
 def travel(start, end):
     first, last = one_copy(start), one_copy(end)
     problems = []
@@ -146,28 +142,11 @@ def released(before, rows):
     return problems
 
 
-def traffic(rows):
-    for when in ("before", "after"):
-        for who in PLAYERS:
-            row = view(rows[when], who)
-            integer(row.get("ms"), f"{who} heartbeat {when}")
-            integer(row.get("sent"), f"{who} sent {when}")
-    return []
-
-
 def aim_points(row):
     for key in ("body", "eye"):
         point(row.get(key), key)
     return []
 
 
-def shows_player(row, owner, number):
-    return matches(player_problems, row, owner, number)
-
-
-def carrying(rows, before, guest):
-    return matches(carrying_problems, rows, before, guest)
-
-
-def moved(start, end):
-    return matches(motion, start, end)
+def lasted(elapsed, seconds):
+    return [] if elapsed >= seconds else [f"watched for {elapsed:.2f}s, expected {seconds}s"]

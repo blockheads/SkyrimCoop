@@ -8,7 +8,7 @@ from .actions.together import TogetherActions
 from .errors import TestFailure as Failure
 from .profiling import Profiling
 from .runner import report_text
-from .scenarios import v1
+from .checks import Missing, v1
 
 
 def sample(count=1):
@@ -85,8 +85,11 @@ class DiagnosticProbes(unittest.TestCase):
         before = dict(total=7, frozen=1, vm_missing=0, update_overlaps=1)
         for change, why in [({}, "no between-frame"), (dict(total=9, frozen=2), "frozen"),
                             (dict(total=9, vm_missing=1), "unavailable"), (dict(total=9, update_overlaps=2), "overlapped")]:
-            self.ctx.player_command.side_effect = [{"updates": before}, {"updates": dict(before, **change)}]
-            with self.assertRaisesRegex(Failure, why):
-                v1.save_does_not_update_frozen_world(self.ctx)
-        self.ctx.player_command.side_effect = [{"updates": before}, {"updates": dict(before, total=9)}]
-        v1.save_does_not_update_frozen_world(self.ctx)
+            sample = dict(before=before, after=dict(before, **change))
+            with self.subTest(change=change):
+                if "frozen" in change or "update_overlaps" in change:
+                    self.assertIn(why, " ".join(v1.updates(sample)))
+                else:
+                    with self.assertRaisesRegex(Missing, why):
+                        v1.updates(sample)
+        self.assertFalse(v1.updates(dict(before=before, after=dict(before, total=9))))

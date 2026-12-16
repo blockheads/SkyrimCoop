@@ -98,6 +98,10 @@ Json DialogueStatus(uint64_t aFrame)
     ENGINE_FUNCTION(talking, 37266);
     const Coop::Native::Reference speaker(manager->speaker);
     const auto current = Coop::LocalPlay::ConversationStatus();
+    // Characters can share a name. Keep the player numbers behind each displayed choice.
+    Json choices = Json::array();
+    for (const auto& row : current.rows)
+        choices.push_back({{"topic", row.line.topic}, {"info", row.line.info}, {"eligible", row.eligible}});
     return {{"ok", true},
             {"frame", aFrame},
             {"viewer", aFrame ? Viewer(speaker.Get()) : Json{}},
@@ -120,6 +124,7 @@ Json DialogueStatus(uint64_t aFrame)
               {"advance_in_progress", manager->advanceInProgress},
               {"line_skipped", manager->lineSkipped}}},
             {"options", options},
+            {"choices", choices},
             {"swf",
              {{"state", Number(movie, "_root.DialogueMenu_mc.eMenuState")},
               {"allow_progress", Number(movie, "_root.DialogueMenu_mc.bAllowProgress")},
@@ -127,7 +132,7 @@ Json DialogueStatus(uint64_t aFrame)
               {"cursor", cursor},
               {"cursor_index", index}}},
             {"shared",
-             {{"speaker", current.speaker.actor},
+             {{"speaker", static_cast<uint64_t>(current.speaker.actor)},
               {"life", current.speaker.life},
               {"id", current.turn.conversation},
               {"step", current.turn.step},
@@ -161,11 +166,11 @@ Json FollowerStatus(uint32_t aForm)
     const auto handle = menu && menu->GetMenuOpen("ContainerMenu") ? ContainerMenu::GetTargetRefHandle() : 0u;
     return {{"ok", true},
             {"ready", body != Coop::ActorLife{}},
-            {"player", view->local.actor},
-            {"subject", body.actor},
+            {"player", static_cast<uint64_t>(view->local.actor)},
+            {"subject", static_cast<uint64_t>(body.actor)},
             {"life", body.life},
             {"member", state.member},
-            {"leader", state.leader.actor},
+            {"leader", static_cast<uint64_t>(state.leader.actor)},
             {"waiting", state.waiting},
             {"teammate", (actor->flags1 & Actor::kPlayerTeammate) != 0},
             {"wait_value", actor->GetActorValue(95)},

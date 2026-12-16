@@ -1,31 +1,74 @@
 """Traps (docs/re/systems/traps.md): who a trap touched and hurt, in each game."""
 import math
 import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from types import SimpleNamespace
 
 from ..checks import Missing, traps
 from ..checks.inventory import number, point
+from ..common import INSTANCE
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
-from .physics import GAMES, event_cursors, events_since
+from .physics import event_cursors, events_since
+
+TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
+BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
+PILLAR_ROOM = (5000, -500, -754)
+
+
+@dataclass(frozen=True)
+class Site:
+    """Where a trap catches each player, where that player waits between rounds, and what sets the trap off."""
+    name: str
+    away: dict
+    at: dict | None = None
+    trigger: str | tuple | None = None  # A lever, or where the other player stands. None: the victim's own step.
+    walk_onto: str | None = None  # Walked into from `away`, as these miss a player who is placed there.
+    within: float = 60.0
+    seconds: float = 6.0
+    health: int = 100
+    far: tuple | None = None  # Out of sight, where a game's camera no longer keeps the trap's animation running.
+
+
+BLADES = Site("swinging blades", at=dict(host=(6336, -7168, -2300), guest=(6336, -7168, -2300)),
+              away=dict(host=(7400, -7168, -2300), guest=(7480, -7168, -2300)),
+              trigger=(8212, -6622, -2112), health=1000)
+DARTS = Site("pillar darts", at=dict(host=(5000, -1050, -767), guest=(5000, -1050, -767)),
+             away=dict(host=PILLAR_ROOM, guest=PILLAR_ROOM), trigger="AA8C3", seconds=4)
+SPIKE_WALL = Site("spike wall", at=dict(host=(8589, -5338, -2045), guest=(8589, -5338, -2045)),
+                  away=dict(host=(8650, -5000, -2035), guest=(8700, -5100, -2035)), health=1000, far=PILLAR_ROOM)
+FLAME_JETS = Site("flame jets", at=dict(host=(-1345, -40, 230), guest=(-1345, -40, 230)),
+                  away=dict(host=(-1345, -500, 230), guest=(-1265, -500, 230)),
+                  trigger=(-1447, -82, 230), seconds=7)
+FIRE_PLATE = Site("fire plate", at=dict(host=(3328, -480, -128), guest=(3328, -480, -128)),
+                  away=dict(host=(3100, -380, -128), guest=(3100, -480, -128)), seconds=5)
+ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -2491, -121)),
+             away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)))
+MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
+LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
+GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, -2420, 266)),
+                 walk_onto="FDA6B", within=35.0, seconds=5, health=300)
 
 
 def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, seconds):
     other = "client" if not game else ""
     actions = []
+    # Stage a stationary victim before a separate trigger. A pressure plate, on the other
+    # hand, can hurt the player during put_player's half-second settling time.
+    separate_trigger = holder_at or use or pull
+    if separate_trigger and not walk_on:
+        ctx.put_player(game, at, gap)
+    since = event_cursors(ctx)
+    before = check(ctx, "health before trap fires", ctx.player_health(game), traps.initial_health, setup=True)
     if walk_on:
-        # A dart can land during the approach.
-        since = event_cursors(ctx)
-        before = check(ctx, "health before walking onto trap", ctx.player_health(game), traps.initial_health, setup=True)
         ctx.reach(game, walk_on, walk_within, False)
         actions.append(ctx.player_health(game))
-    else:
+    elif not separate_trigger:
         ctx.put_player(game, at, gap)
     if holder_at:
         ctx.put_player(other, holder_at)
-    if not walk_on:
-        since = event_cursors(ctx)
-        before = check(ctx, "health before trap fires", ctx.player_health(game), traps.initial_health, setup=True)
     if use:
         ctx.name_handle("trap_lever", {"host": int(use, 16), "guest": int(use, 16)})
         ctx.use(game, "trap_lever")
@@ -49,7 +92,7 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
     try:
         row["hits"] = traps.damage(row)
         row["samples"] = [before, *actions, min(before, *actions, *watch, number(final, "final health"))]
-        for side, label in zip(GAMES, ("host", "guest")):
+        for label, side in INSTANCE.items():
             events = events_since(ctx, side, since[side])
             row[label] = traps.contacts(events, 12)
             targets = (0x14, ctx.other_player_form(side))
@@ -58,6 +101,99 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
         sample(ctx, "trap round", row, gap=str(error))
         raise Inconclusive(f"trap round: {error}") from error
     return row
+
+
+class Trap:
+    """One trap, and every measured round of each player in it."""
+
+    def __init__(self, ctx, site):
+        self.ctx, self.site = ctx, site
+        self.rounds = dict(host=[], guest=[])
+
+    def set_off(self, *, victim, by):
+        """`by` springs the trap once on `victim`, whose health its own game watches for the whole swing or burn."""
+        ctx, site, game = self.ctx, self.site, INSTANCE[victim]
+        lever = site.trigger if isinstance(site.trigger, str) else None
+        plate = site.trigger if lever is None else None
+        with toughened(ctx, game, site.health):
+            ctx.put_player(game, site.away[victim])
+            if plate:
+                ctx.put_player(INSTANCE[by], site.away[by])
+            time.sleep(TRAP_RESET_S)
+            ctx.console_on(game, f"player.restoreav health {site.health}")
+            time.sleep(0.5)
+            row = trap_round(ctx, game, site.at and site.at[victim], 0.0, plate, lever if by == victim else None,
+                             lever if by != victim else None, site.walk_onto, site.within, site.seconds)
+            self.rounds[victim].append(row)
+            sample(ctx, f"[{victim}] {site.name} round {len(self.rounds[victim])}, set off by the {by}", row)
+            ctx.put_player(game, site.away[victim])
+
+    def send_far(self, who):
+        self.ctx.put_player(INSTANCE[who], self.site.far)
+
+    def expect_hurt(self, victim):
+        self._expect(victim, self.rounds[victim][-1:], 1)
+
+    def expect_hurt_at_least_once(self, victim, *, rounds):
+        """For ports that fire at random. One hit in all the rounds is enough."""
+        self._expect(victim, self.rounds[victim], rounds)
+
+    def _expect(self, victim, results, rounds):
+        check(self.ctx, f"[{victim}] hurt by the {self.site.name} on its own game",
+              dict(results=results, rounds=rounds, least=1), traps.hurt)
+
+
+@contextmanager
+def toughened(ctx, game, health):
+    """Enough health to outlive the trap and no regeneration to hide a hit."""
+    ctx.console_on(game, f"player.setav health {health}")
+    try:
+        ctx.console_on(game, "player.modav healrate -0.7")
+        try:
+            yield
+        finally:
+            with cleanup(ctx):
+                ctx.console_on(game, "player.modav healrate 0.7")
+    finally:
+        with cleanup(ctx):
+            ctx.console_on(game, f"player.restoreav health {health}")
+        with cleanup(ctx):
+            ctx.console_on(game, "player.setav health 100")
+
+
+@contextmanager
+def trap_cell(ctx, cell, **sites):
+    try:
+        ctx.scene(at=f"coc {cell}")
+        yield SimpleNamespace(**{name: Trap(ctx, site) for name, site in sites.items()})
+    finally:
+        with cleanup(ctx):
+            ctx.unstage()
+
+
+@contextmanager
+def bleak_falls_barrow(ctx):
+    with trap_cell(ctx, "BleakFallsBarrow01", blades=BLADES, darts=DARTS, spike_wall=SPIKE_WALL) as barrow:
+        ctx.console_on("host", f"{BARROW_DRAUGR:X}.kill")
+        yield barrow
+
+
+@contextmanager
+def morvunskar(ctx):
+    """The fort's flame jets, with its mages' combat AI off meanwhile."""
+    with trap_cell(ctx, "Morvunskar01", flame_jets=FLAME_JETS) as fort:
+        ctx.console_on("host", "tcai")
+        try:
+            yield fort
+        finally:
+            with cleanup(ctx):
+                ctx.console_on("host", "tcai")
+
+
+def trap_warehouse(ctx):
+    """The game's own trap test cell. Its rocks, mace and logs fire once per load."""
+    return trap_cell(ctx, "WarehouseTraps", fire_plate=FIRE_PLATE, rocks=ROCKS, mace=MACE, logs=LOGS,
+                     gas_plate=GAS_PLATE)
 
 
 def body_views(ctx, game, ids):
@@ -118,44 +254,6 @@ class TrapActions:
         time.sleep(0.5)
         where = (ctx.actor_place(instance, 0x14) or {}).get("position")
         check(ctx, f"[{instance or 'host'}] on floor at {at}", dict(where=where, floor=floor), traps.standing, setup=True)
-
-    def trap_rounds(ctx, who, at, away, rounds=4, seconds=6.0, health=1000, holder_at=None, gap=0.0, use=None, pull=None, walk_on=None, walk_within=60.0):
-        """Reset off the trigger, then walk on, stand on the plate or use the recorded lever."""
-        game = "" if who == "host" else "client"
-        other = "client" if not game else ""
-        if rounds <= 0 or seconds <= 0:
-            raise Inconclusive("trap trial needs a timed round")
-        results = []
-        ctx.console_on(game, f"player.setav health {health}")
-        try:
-            ctx.console_on(game, "player.modav healrate -0.7")
-            try:
-                for n in range(rounds):
-                    ctx.put_player(game, away)
-                    if holder_at:
-                        ctx.put_player(other, [away[0] + 80, away[1], away[2]])
-                    time.sleep(3.0)
-                    ctx.console_on(game, f"player.restoreav health {health}")
-                    time.sleep(0.5)
-                    row = trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, seconds)
-                    sample(ctx, f"[{who}] trap at {at} round {n + 1}", row)
-                    results.append(row)
-                ctx.put_player(game, away)
-            finally:
-                with cleanup(ctx):
-                    ctx.console_on(game, "player.modav healrate 0.7")
-        finally:
-            with cleanup(ctx):
-                ctx.console_on(game, "player.setav health 100")
-        return results
-
-    def expect_trap_hurts(ctx, who, at, away, rounds=4, holder_at=None, gap=0.0, use=None, seconds=6.0, pull=None, health=1000, least=None, walk_on=None, walk_within=60.0):
-        """Keep every recorded round, including misses on randomly firing traps."""
-        results = ctx.trap_rounds(who, at, away, rounds, seconds=seconds, health=health, holder_at=holder_at,
-                                  gap=gap, use=use, pull=pull, walk_on=walk_on, walk_within=walk_within)
-        check(ctx, f"[{who}] trap damage at {at}", dict(results=results, rounds=rounds,
-                                                      least=rounds if least is None else least), traps.hurt)
-        return results
 
     def body_readings(ctx, ids, motion=None):
         """Host motion and place before a reload."""

@@ -80,7 +80,7 @@ def summarize_history(records, *, gate_streak=5):
         # The streak is one revision's (worktrees' runs interleave in one file): a failure starts it over.
         commit = entry["commit"] = record.get("commit")
         streak = entry["streaks"].get(commit, 0)
-        qualifies = record.get("shuffled") and record.get("gate_eligible", True)
+        qualifies = commit and record.get("shuffled") and record.get("gate_eligible")
         entry["streaks"][commit] = 0 if not ok else streak + 1 if qualifies else streak
     for entry in stats.values():
         entry["shuffled_streak"] = entry["streaks"].get(entry.get("commit"), 0)
@@ -98,10 +98,10 @@ class Runner:
 
     def with_accounts(ctx, names, requested=()):
         """Without a second Steam account (COOP_CLIENT_USER), the scenarios needing one only when named."""
-        return names if CLIENT_USER else [n for n in names if "two-accounts" not in ctx.registry[n].tags or n in requested]
+        return names if CLIENT_USER else [n for n in names if "two-accounts" not in ctx.registry.launches[n].tags or n in requested]
 
     def scenario_plan(ctx, requested, tag):
-        unknown = [name for name in requested if name not in ctx.registry]
+        unknown = [name for name in requested if name not in ctx.registry.launches]
         if unknown:
             raise ctx.failure(f"unknown scenario(s) {unknown}; known: {', '.join(ctx.registry)}")
         wanted = set(tag.split(",")) if tag else set()
@@ -111,7 +111,7 @@ class Runner:
                 raise ctx.failure(f"unknown tag(s) {sorted(wanted - known)}; known: {', '.join(sorted(known))}")
         plan = ScenarioPlan()
         for name in dict.fromkeys(requested or ctx.registry):
-            plan.consider(ctx.registry[name], wanted, named=bool(requested), two_accounts=bool(CLIENT_USER))
+            plan.consider(ctx.registry.launches[name], wanted, named=bool(requested), two_accounts=bool(CLIENT_USER))
         return plan
 
     def scenario_names(ctx, requested, tag):
@@ -121,7 +121,8 @@ class Runner:
         def launches(flows):
             groups = {}
             for flow in flows:
-                groups.setdefault(flow.launch(), []).append(flow)
+                for launch in ctx.registry.required_launches(flow):
+                    groups.setdefault(launch.launch(), []).append(launch)
             for command, group in groups.items():
                 print(f"  scripts/coop_test.py {command}")
                 for flow in group:
@@ -133,7 +134,7 @@ class Runner:
         for reason, names in plan.excluded.items():
             print(f"Excluded ({len(names)}) — {reason}")
             print("  " + ", ".join(names))
-        special = [ctx.registry[n] for n in plan.selected if ctx.registry[n].fixture != "baseline"]
+        special = [ctx.registry.launches[n] for n in plan.selected if ctx.registry.launches[n].fixture != "baseline"]
         if special:
             print("Starts for selected scenarios. Run different saves in separate launches.")
             launches(special)
@@ -168,14 +169,19 @@ class Runner:
         except OSError:
             return ""
 
-    def record_flow_history(ctx, result, *, shuffled=False, seed=None, commit="", directory=None):
+    def record_flow_history(ctx, result, *, shuffled=False, seed=None, directory=None):
         directory = directory or result.directory
+        flow = ctx.registry.get(result.name)
+        partial = flow and flow.rounds and not result.rounds
+        complete = flow and (not flow.rounds or [r["name"] for r in result.rounds] ==
+                             [part.name for part in ctx.registry.required_launches(flow)])
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "name": result.name,
+            "name": f"{result.name}/main" if partial else result.name,
             "seconds": round(result.seconds, 2),
             "passed": not result.failures,
             "verdict": result.verdict,
+            "status": result.status,
             "fixture": getattr(ctx.registry.get(result.name), "fixture", None),
             "result": result.text,
             "controls": result.controls,
@@ -185,23 +191,25 @@ class Runner:
                          for phase, error in result.failures],
             "shuffled": bool(shuffled),
             "seed": seed,
-            "commit": result.commit or commit,
+            "commit": result.commit,
             "branch": ctx.git_head(ref="--abbrev-ref"),
+            "harness_commit": result.harness_commit,
+            "harness_dirty": result.harness_dirty,
+            "launch_dirty": result.launch_dirty,
+            "gate_eligible": bool(complete and result.commit and result.harness_commit == result.commit
+                                  and result.launch_dirty is False and result.harness_dirty is False),
         }
+        if result.rounds:
+            entry["rounds"] = result.rounds
         if result.restored is not None:
             entry["restored"] = result.restored
         if directory:
             entry["evidence"] = str(directory)
-            entry["harness_commit"] = result.harness_commit
-            entry["harness_dirty"] = result.harness_dirty
-            entry["launch_dirty"] = result.launch_dirty
-            entry["gate_eligible"] = bool(result.commit and result.harness_commit == result.commit
-                                           and result.launch_dirty is False and result.harness_dirty is False)
             try:
                 atomic_write(directory / "result.json", json.dumps(entry, indent=2) + "\n")
             except OSError as error:
                 result.failures.append(("result file", error))
-                entry.update(passed=False, verdict=result.verdict, result=result.text)
+                entry.update(passed=False, verdict=result.verdict, status=result.status, result=result.text)
         try:
             ctx.fold_local_history()
             path = ctx.history_path()
@@ -302,7 +310,7 @@ class Runner:
     def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True, shared_graph_watch=None,
                  recording=False, index=0, first=True):
         """Batch setup and restoration. The actor and world comparisons run before restoring anything."""
-        flow = ctx.registry[name]
+        flow = ctx.registry.launches[name]
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()
         ctx.SCENE_KNOWN_WORLD = set()
         replay_marks = None
@@ -442,12 +450,12 @@ class Runner:
             raise ctx.failure("No scenarios selected. Check the requested tags and names. Loaded and scene fixtures need explicit names.")
         if args.repeat < 1 or getattr(args, "until_fail", 0) < 0:
             raise ctx.failure("Expected a positive repeat count and a nonnegative --until-fail.")
-        loaded = any(ctx.registry[name].fixture == "loaded" for name in names)
+        loaded = any(ctx.registry.launches[name].fixture == "loaded" for name in names)
         if loaded and (len(names) != 1 or args.repeat != 1 or getattr(args, "until_fail", 0)):
             raise ctx.failure("Run one loaded-world scenario on a fresh reference.")
         quitter = getattr(args, "quit_to_desktop", None)
-        if quitter and (not loaded or names[0] not in ("native-arrival", "native-save")):
-            raise ctx.failure("--quit-to-desktop requires native-arrival or native-save")
+        if quitter and (not loaded or names[0] not in ("guest-brings-character-into-hosts-world", "party-save")):
+            raise ctx.failure("--quit-to-desktop requires guest-brings-character-into-hosts-world or party-save")
         pickup = {key: value for key, value in vars(args).items() if key in ("ref", "quantity", "taker")}
         if pickup and names != ["placed-pickup"]:
             raise ctx.failure("--object, --quantity and --taker require scenario placed-pickup")
@@ -459,9 +467,9 @@ class Runner:
                 print(f"  then {quitter} quits to desktop")
             return
         if names == ["placed-pickup"]:
-            from .scenarios.pickup import validate_stack
-            validate_stack(ctx, pickup.get("ref"), pickup.get("quantity", 1))
-        if len({ctx.registry[name].save for name in names}) > 1:
+            from .actions.pickup import PLACED_TANKARD, validate_stack
+            validate_stack(ctx, pickup.get("ref", PLACED_TANKARD), pickup.get("quantity", 1))
+        if len({ctx.registry.launches[name].save for name in names}) > 1:
             ctx.describe_plan(plan)
             raise Inconclusive("run scenarios requiring different saves in separate launches")
         ctx.control_start = controls.mark(ctx)
@@ -480,7 +488,7 @@ class Runner:
         boot = launch_record(ctx)
         validate_games(ctx, boot)
         for name in names:
-            validate_fixture(ctx.registry[name], boot)
+            validate_fixture(ctx.registry.launches[name], boot)
         for game in ctx.games:
             if not game.read_status():
                 raise Inconclusive(f"{game.name or 'host'} game is not running: start `{sys.argv[0]} duo --keep-running` first")
@@ -493,7 +501,7 @@ class Runner:
                                             "equipment": sorted(i for i in snapshot.get("equipment", []) if i not in TEST_ITEMS)})
             ctx.save_home()
         ctx.upgrade_home()
-        scene = any(ctx.registry[name].fixture == "scene" for name in names)
+        scene = any(ctx.registry.launches[name].fixture == "scene" for name in names)
         if scene and ctx.booted_from_save():
             # A save's world is live. A scene checks the games where it starts.
             baseline = ctx.check_world()

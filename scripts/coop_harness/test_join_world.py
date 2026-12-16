@@ -1,14 +1,17 @@
 """Direct local visits through the character menu, without a running game."""
 import argparse
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
+from .actions import character_picks, join_wait
 from .actions.actors import ActorsActions
 from .actions.join import JoinActions
 from .actions.session import SessionActions
-from .common import ENTER_KEY, NEW_CHARACTER_NAME, RACE_MENU
+from .checks import Missing, join as joins, visits
+from .common import ENTER_KEY, ESCAPE_KEY, NEW_CHARACTER_NAME, RACE_MENU, TAB_KEY
+from .errors import Inconclusive
 from .game import between_visits
-from .scenarios.join_wait import cancelled, waiting
+from .scenarios.session import guest_picks_character_at_join, join_wait as wait_scenario
 from .session import Session
 
 KEPT = dict(kind="kept", key="0000000000000002", name="Rin", level=9)
@@ -20,6 +23,143 @@ def heartbeat(stage="joined", *, request="current", port=2468, world=47, state="
                 session=dict(request=request, port=port, state=state, world=world, active=True,
                              world_ready=True, transfer=transfer),
                 game=dict(join=dict(state=stage, joining=stage != "joined", picked=picked)))
+
+
+def cancelled_join():
+    status = heartbeat("idle", state="failed", world=0, transfer=False)
+    status.update(player_id=0, line=dict(online=False))
+    status["session"].update(active=False, error="join cancelled or refused")
+    status["game"]["join"].update(visible=False)
+    return status
+
+
+SOLO = dict(name="Ana", level=9, gold=37, worn=2, favorites=0, globals=3, race=1, base="own", base_bytes=40,
+            skills="own", perks=[], spells=[], installed=False)
+
+
+class JoinWait(unittest.TestCase):
+    def setUp(self):
+        ctx = self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
+        ctx.wait_for.side_effect = JoinWorld.observe
+        ctx.session_port.return_value = 2468
+        ctx.talking_to.return_value = True
+        self.prompt = dict(shown=True, text="Waiting for the host&#39;s game to save. Press Esc to cancel.")
+        ctx.ui_element.side_effect = [dict(shown=True, text="1. Ana"), self.prompt, self.prompt]
+        self.offer = dict(heartbeat(), game=dict(join=dict(state="choosing_character", visible=True, characters=[
+            dict(kind="bring", name="Ana", key="0000000000000001")])))
+        self.waiting = dict(heartbeat(), game=dict(join=dict(state="receiving_world", visible=True)))
+        ctx.guest.read_status.side_effect = [self.offer, self.waiting, self.waiting, self.waiting]
+        ctx.game.return_value.rpc.return_value = dict(cancelled_join(), ok=True)
+        ctx.menus.return_value = {"TweenMenu"}
+        self.after = SOLO
+        self.sheets = 0
+        ctx.player_command.side_effect = self.answer
+        for target, name in ((join_wait.population, "fresh"), (join_wait.visit_exit, "finishes_startup")):
+            patched = patch.object(target, name)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def answer(self, who, request):
+        if request["cmd"] != "character":
+            return dict(request="current")
+        self.sheets += 1
+        return SOLO if self.sheets == 1 else self.after
+
+    def keys(self):
+        return self.ctx.tap_key.call_args_list
+
+    def test_tab_waits_escape_cancels_and_tab_then_opens_the_own_menu(self):
+        wait_scenario.run(self.ctx)
+        self.assertEqual(self.keys(), [call("client", 2), call("guest", TAB_KEY), call("guest", ESCAPE_KEY),
+                                       call("guest", TAB_KEY)])
+        self.ctx.leave_dialogue.assert_called_once_with("host")
+
+    def test_a_menu_opened_by_tab_or_an_ended_conversation_fails_before_the_cancel(self):
+        for menus, talking, error in ((["HUD Menu", "TweenMenu"], True, "Tab opened"), (["HUD Menu"], False, "talking")):
+            self.setUp()
+            self.ctx.guest.read_status.side_effect = [self.offer, self.waiting, self.waiting, dict(self.waiting, menus=menus)]
+            self.ctx.talking_to.side_effect = [True, talking]
+            with self.subTest(error=error), self.assertRaisesRegex(AssertionError, error):
+                wait_scenario.run(self.ctx)
+            self.assertNotIn(call("guest", ESCAPE_KEY), self.keys())
+            self.ctx.leave_dialogue.assert_called_once_with("host")
+
+    def test_a_cancel_that_changes_the_solo_character_fails(self):
+        self.after = dict(SOLO, gold=0, skills="host")
+        with self.assertRaisesRegex(AssertionError, "gold.*skills"):
+            wait_scenario.run(self.ctx)
+
+    def test_without_a_visible_prompt_no_key_is_pressed(self):
+        self.ctx.ui_element.side_effect = [dict(shown=True, text="1. Ana")] + [None] * 16
+        self.ctx.guest.read_status.side_effect = [self.offer] + [self.waiting] * 17
+        with self.assertRaisesRegex(AssertionError, "visible cancel prompt"):
+            wait_scenario.run(self.ctx)
+        self.assertEqual(len(self.keys()), 1)
+
+
+class CharacterPicks(unittest.TestCase):
+    def setUp(self):
+        ctx = self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
+        ctx.wait_for.side_effect = JoinWorld.observe
+        self.first = dict(key=KEPT["key"], name="Rin", level=9)
+        self.own = dict(key="0000000000000009", name="Prisoner", level=3)
+        self.rinara = dict(key="000000000000000a", name=NEW_CHARACTER_NAME, level=1)
+        self.plays = self.first
+        ctx.player_record.side_effect = lambda who: self.own if who == "" else self.plays
+        ctx.kept_records.return_value = {KEPT["key"]: self.first}
+        ctx.guest.read_status.return_value = dict(heartbeat(), player_id=0, line=dict(online=False),
+                                                  session=dict(active=False, world_ready=True))
+        ctx.console_on.side_effect = self.load
+        ctx.joins_picking.side_effect = self.pick
+        self.shown = {}
+
+    def load(self, who, command):
+        self.plays = self.own
+
+    def pick(self, what, kind, **row):
+        self.plays = self.first if kind == "kept" else self.own
+        offer = dict(kind=kind, key=self.plays["key"], name=self.plays["name"], level=self.plays["level"])
+        return [dict(offer, **self.shown.get(kind, {})), NEW]
+
+    def creates(self, ctx):
+        self.plays = self.rinara
+        return dict(name=NEW_CHARACTER_NAME)
+
+    def play(self):
+        self.plays = self.first
+        with patch.object(character_picks, "native_save") as files, \
+                patch.object(character_picks, "joins_as_new_character", side_effect=self.creates), \
+                patch.object(character_picks, "expect_entered_as_made") as entered, \
+                patch.object(character_picks, "poses_end_as_hosts") as poses:
+            files.save_path.return_value.stem = "Save900"
+            guest_picks_character_at_join.run(self.ctx)
+            entered.assert_called_once_with(self.ctx, dict(name=NEW_CHARACTER_NAME))
+            poses.assert_called_once_with(self.ctx)
+
+    def test_each_pick_enters_as_itself_and_the_first_comes_back_by_id(self):
+        self.play()
+        ctx = self.ctx
+        self.assertEqual([(c.args[1], c.kwargs) for c in ctx.joins_picking.call_args_list], [
+            ("kept", dict(name="Rin", key=KEPT["key"])), ("bring", dict(name="Prisoner")),
+            ("kept", dict(name="Rin", key=KEPT["key"]))])
+        self.assertEqual([c.kwargs["key"] for c in ctx.expect_plays.call_args_list],
+                         [KEPT["key"], self.own["key"], self.rinara["key"], KEPT["key"]])
+        self.assertEqual(ctx.guest_leaves_to_main_menu.call_count, 4)
+
+    def test_a_panel_level_unlike_the_character_that_enters_fails(self):
+        for kind in ("kept", "bring"):
+            self.shown = {kind: dict(level=44)}
+            with self.subTest(kind=kind), self.assertRaisesRegex(AssertionError, "the panel showed.*level"):
+                self.play()
+        self.shown = dict(kept=dict(level=None))
+        with self.assertRaisesRegex(Inconclusive, "level"):
+            self.play()
+
+    def test_the_second_character_needs_an_id_the_host_had_not_kept(self):
+        self.own["key"] = KEPT["key"]
+        with self.assertRaisesRegex(AssertionError, "id of its own.*reused"):
+            self.play()
+        self.assertTrue(joins.new_key("", []))
 
 
 class JoinWorld(unittest.TestCase):
@@ -124,26 +264,26 @@ class JoinWorld(unittest.TestCase):
             JoinActions.joins_with_world(ctx, "late save", make_character=True)
 
     def test_cancel_requires_a_closed_panel_and_an_offline_player_on_the_same_attempt(self):
-        status = heartbeat("idle", state="failed", world=0, transfer=False)
-        status.update(player_id=0, line=dict(online=False))
-        status["session"].update(active=False, error="join cancelled or refused")
-        status["game"]["join"].update(visible=False)
-        self.assertTrue(cancelled(status, "current"))
-        self.assertFalse(cancelled(status, "earlier"))
-        self.assertFalse(cancelled(dict(status, player_id=4), "current"))
-        self.assertFalse(cancelled(dict(status, menus=["Loading Menu"]), "current"))
-        self.assertFalse(cancelled(dict(status, game=dict(join=dict(visible=True))), "current"))
-        self.assertFalse(cancelled(dict(status, session=dict(status["session"], error="timed out")), "current"))
+        status = cancelled_join()
+        self.assertEqual(visits.cancellation_problems(status, "current"), [])
+        for changed, request in ((status, "earlier"), (dict(status, player_id=4), "current"),
+                                 (dict(status, menus=["Loading Menu"]), "current"),
+                                 (dict(status, game=dict(join=dict(visible=True))), "current"),
+                                 (dict(status, session=dict(status["session"], error="timed out")), "current")):
+            self.assertTrue(visits.cancellation_problems(changed, request))
 
     def test_join_cancel_observes_the_rendered_save_wait_not_the_earlier_acknowledgement(self):
-        panel = dict(state="receiving_world", visible=True)
-        prompt = dict(shown=True, text="Waiting for the host&#39;s game to save. Press Esc to cancel.")
-        self.assertTrue(waiting(panel, prompt))
-        self.assertFalse(waiting(dict(panel, visible=False), prompt))
-        self.assertFalse(waiting(dict(panel, state="loading"), prompt))
-        self.assertFalse(waiting(panel, dict(prompt, shown=False)))
-        self.assertFalse(waiting(panel, dict(prompt, text="Waiting for the host to accept your character...")))
-        self.assertFalse(waiting(panel, dict(prompt, text="Waiting for the host's game to save.")))
+        row = dict(join=dict(state="receiving_world", visible=True),
+                   prompt=dict(shown=True, text="Waiting for the host's game to save. Press Esc to cancel."))
+        self.assertEqual(visits.prompt_problems(row), [])
+        for part, change in (("join", dict(visible=False)), ("join", dict(state="loading")),
+                             ("prompt", dict(shown=False)),
+                             ("prompt", dict(text="Waiting for the host to accept your character...")),
+                             ("prompt", dict(text="Waiting for the host's game to save."))):
+            with self.subTest(change=change):
+                self.assertTrue(visits.prompt_problems(dict(row, **{part: row[part] | change})))
+        with self.assertRaises(Missing):
+            visits.prompt_problems(dict(row, prompt=None))
 
     def test_duplicate_names_pick_by_key_only_after_the_correct_row_is_visible(self):
         ctx = self.ctx

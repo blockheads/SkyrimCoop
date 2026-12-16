@@ -8,9 +8,6 @@ from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
     CONCENTRATION_SPELLS,
-    COOKING_SPIT,
-    FLAMES,
-    IN_FURNITURE,
     HUNTING_BOW,
     IRON_ARROW,
     IRON_SWORD,
@@ -381,43 +378,10 @@ class InputActions:
         ctx.wait_for(f"[{instance or 'host'}] {'sneaks' if down else 'stands up'}", lambda: ctx.sneaking(instance) == down, 5)
 
 
-    def sneak_roundtrip(ctx, actor_instance, observer, label):
-        """Player sneaks then stands up; the other game's copy must follow and stay there. A copy runs
-        Actor::Update, which decides whether its actor should sneak (package, combat, teammate rules) and
-        toggles it if not: on a copy that toggle is an action our PerformAction hook refuses, so it keeps
-        its owner's state (docs/re/systems/actor-ai-and-copies.md, "Actor::Update")."""
-        ctx.show(observer, ctx.other_player)
-        ctx.sneak(actor_instance, True)
-        ctx.wait_for(f"[{observer or 'host'}] {label} sneaks", lambda: ctx.copy_sneaking(observer) is True, 5)
-        # Held for a while: Actor::Update runs every frame on the copy.
-        stable_until = time.time() + 1.0
-        ctx.wait_for(f"[{observer or 'host'}] {label} still sneaks after 1s",
-                 lambda: ctx.copy_sneaking(observer) is True and time.time() >= stable_until, 3)
-        ctx.hold()
-        ctx.sneak(actor_instance, False)
-        ctx.wait_for(f"[{observer or 'host'}] {label} stands up", lambda: ctx.copy_sneaking(observer) is False, 5)
-
-
     def sit_state(ctx, instance, form_id):
         _game = ctx.game(instance)
         world = (_game.read_status() or {}).get("world") or {}
         return (((world.get(str(form_id)) or {}).get("state")) or {}).get("sit_sleep")
-
-
-    def furniture_roundtrip(ctx, actor_instance, observer, label):
-        """The player gets into furniture and out again; the other game's copy must follow both ways by
-        replay, while loaded (a copy spawned later starts in its owner's graph state instead)."""
-        ctx.show(observer, ctx.other_player)
-        copy = ctx.other_player(ctx.actors_on(observer))
-        ctx.console_on(actor_instance, f"player.moveto {COOKING_SPIT:08X}")
-        ctx.wait_for(f"[{actor_instance or 'host'}] player is at the cooking spit", lambda: ctx.sit_state(actor_instance, 0x14) == IN_FURNITURE, 5)
-        ctx.wait_for(f"[{observer or 'host'}] {label} is at the cooking spit", lambda: ctx.sit_state(observer, copy) == IN_FURNITURE, 5)
-        ctx.hold()
-        ctx.activate_on(actor_instance, COOKING_SPIT)
-        ctx.wait_for(f"[{actor_instance or 'host'}] player leaves it", lambda: ctx.sit_state(actor_instance, 0x14) == 0, 5)
-        ctx.wait_for(f"[{observer or 'host'}] {label} leaves it", lambda: ctx.sit_state(observer, copy) == 0, 5)
-        if ctx.other_player(ctx.actors_on(observer)) != copy:
-            raise ctx.failure(f"{label} was respawned on the way: the state was not replayed")
 
 
     def copy_casting(ctx, spell, expected):
@@ -425,55 +389,6 @@ class InputActions:
             target = ctx.other_player(actors)
             return target is not None and (actors[str(target)]["casting"][RIGHT_HAND] == spell) == expected
         return check
-
-
-    def cast_roundtrip(ctx, actor_instance, observer, label):
-        """Player casts Flames (a held stream) by holding the attack button, and lets go; the other
-        game's copy must cast, then stop."""
-        ctx.give_spell(actor_instance, FLAMES)
-        ctx.show(observer, ctx.other_player)
-        ctx.draw(actor_instance)
-        ctx.cast_spell(actor_instance, None, FLAMES)
-        try:
-            ctx.wait_for(f"[{actor_instance or 'host'}] player casts Flames",
-                     lambda: ctx.local_player(actor_instance).get("casting", [0, 0])[RIGHT_HAND] == FLAMES, 5)
-            ctx.wait_on(observer, f"{label} casts Flames", ctx.copy_casting(FLAMES, True), 5)
-            ctx.hold()
-        finally:
-            ctx.stop_casting(actor_instance)
-        ctx.wait_on(observer, f"{label} stops casting", ctx.copy_casting(FLAMES, False), 5)
-        ctx.sheathe(actor_instance)
-
-
-    def quick_sheathe(ctx, actor_instance, observer, label):
-        """Player raises a spell and lowers it as soon as the game lets it, a few times. The owner's
-        engine fires a late 'MRh_Equipped_Event' it refuses itself: sent anyway, the copy took it after
-        the sheathe and kept showing the spell ready."""
-        ctx.give_spell(actor_instance, FLAMES)
-        for _ in range(3):
-            ctx.draw(actor_instance)
-            ctx.sheathe(actor_instance)
-        ctx.wait_on(observer, f"{label}'s copy has the hands down", ctx.copy_drawn(False), 5)
-        # The late event reaches the copy a few hundred ms after the sheathe: still down after it.
-        end = time.monotonic() + 1.5
-        while time.monotonic() < end:
-            if not ctx.copy_drawn(False)(ctx.actors_on(observer)):
-                raise ctx.failure(f"{label}'s copy raised the hands again after the sheathe")
-            time.sleep(0.1)
-
-
-    def hands_survive_reload(ctx, actor_instance, observer, label):
-        """The player keeps its hands up through a hot reload, then lowers them and reloads again: each
-        time the other game respawns its copy, which must show the hands as they are."""
-        _game = ctx.game()
-        ctx.give_spell(actor_instance, FLAMES)
-        for up, verb in ((True, "raised"), (False, "lowered")):
-            ctx.draw(actor_instance) if up else ctx.sheathe(actor_instance)
-            ctx.wait_on(observer, f"{label}'s copy has the hands {verb}", ctx.copy_drawn(up), 5)
-            ctx.reload_games()
-            if bool(ctx.local_player(actor_instance).get("weapon_drawn")) != up:
-                raise ctx.failure(f"the reload changed the {actor_instance or 'host'} player's hands")
-            ctx.wait_on(observer, f"{label}'s respawned copy has the hands {verb}", ctx.copy_drawn(up))
 
 
     def game_window(ctx, instance):
@@ -525,4 +440,3 @@ class InputActions:
         if hasattr(ctx, "review_dir"):
             ctx.observe("mouse", requested_us=requested_us, screen="guest" if game.name else "host",
                         action=action, button=button)
-

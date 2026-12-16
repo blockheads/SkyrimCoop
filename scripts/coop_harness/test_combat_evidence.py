@@ -1,13 +1,17 @@
 """Replay combat, death and aggression observations without games."""
 import json
 import unittest
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 from .actions import combat as play
 from .checks import Missing, combat, death
-from .common import FIREBOLT
+from .common import FIREBOLT, FLAMES
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
-from .scenarios import combat as fights, native_death, party_aggro
+from .actions import duels, fallen, fights, inn_wall, native_death, party_aggro, unrelenting_force
+from .scenarios.combat import (
+    client_melee_kill_credit, friendly_fire_guest_lands_once, fus_ro_dah_guest_hits_host, spectator_watches_kill_move,
+)
+from .scenarios.world import death_host_npc
 
 
 def context(polls=1):
@@ -58,68 +62,150 @@ class Hits(unittest.TestCase):
         self.assertEqual(len(result["differences"]), 3)
         json.dumps(result)
 
+    def lydia(self, ctx, owner, copies):
+        ctx.host_npc_health.side_effect = owner
+        ctx.actors_on.side_effect = copies
+        return fights.Opponent(ctx, 11, 33, "Lydia")
+
     def test_copy_damage_cannot_disappear_during_the_cast(self):
         ctx = context(2)
-        ctx.spawn_host_npc.return_value = 11, 2, 33
-        ctx.host_npc_health.side_effect = [100, 100, 80]
-        ctx.actors_on.side_effect = [{"33": {"health": 94}}, {"33": {"health": 80}}]
+        lydia = self.lydia(ctx, [100, 100, 80], [{"33": {"health": 94}}, {"33": {"health": 80}}])
         ctx.stop_casting.side_effect = RuntimeError("release")
-        with self.assertRaisesRegex(Failure, "6 below"):
-            play.CombatActions.spell_hits_host_npc(ctx, 3, "Flames")
-        ctx.cast_spell.assert_called_once()
+        with self.assertRaisesRegex(Failure, "6 below"), lydia.guest_casting_flames():
+            lydia.expect_only_host_hurts_her()
+        ctx.cast_spell.assert_called_once_with("guest", 33, FLAMES)
         self.assertEqual(ctx.host_npc_health.call_count, 2)
         self.assertEqual(str(ctx.cleanup_errors[0]), "release")
 
     def test_copy_gap_does_not_recast_and_hud_feedback_still_runs(self):
         ctx = context(2)
-        ctx.spawn_host_npc.return_value = 11, 2, 33
-        ctx.host_npc_health.side_effect = [100, 99, 0, 0]
-        ctx.actors_on.side_effect = [{}, {"33": {"health": 1}}, {"33": {"health": 0}}]
-        play.CombatActions.spell_hits_host_npc(ctx, 3, "Flames")
+        lydia = self.lydia(ctx, [100, 99, 0, 0], [{}, {"33": {"health": 1}}, {"33": {"health": 0}}])
+        with lydia.guest_casting_flames():
+            lydia.expect_only_host_hurts_her()
+        lydia.expect_hit_shown()
         ctx.cast_spell.assert_called_once()
-        ctx.stop_casting.assert_called_once()
+        ctx.stop_casting.assert_called_once_with("guest")
         ctx.health_bar_shows.assert_called_once_with("client", 33)
+
+    def test_host_must_see_the_guest_casting_flames(self):
+        ctx = context()
+        ctx.other_player.return_value = 7
+        for casting, error in (([0, FLAMES, 0, 0], None), ([FLAMES, 0, 0, 0], Failure), (None, Inconclusive)):
+            ctx.actors_on.return_value = {"7": {"casting": casting}}
+            lydia = fights.Opponent(ctx, 11, 33, "Lydia")
+            with self.subTest(casting=casting):
+                if error is None:
+                    lydia.expect_guest_seen_casting()
+                    continue
+                with self.assertRaises(Failure) as raised:
+                    lydia.expect_guest_seen_casting()
+                self.assertIs(type(raised.exception), error)
+
+    def test_fire_must_show_on_both_games_and_go_out_on_both(self):
+        shown = {"host": [5], "guest": [5, 9]}
+        ctx = context()
+        ctx.actor_snapshot.side_effect = lambda who, actor: {"visuals": shown[who]}
+        lydia = fights.Opponent(ctx, 11, 33, "Lydia")
+        lydia.expect_burning()
+        with self.assertRaisesRegex(Failure, "still visible"):
+            lydia.expect_fire_out()
+        shown["host"] = []
+        with self.assertRaisesRegex(Failure, "guest.*still visible"):
+            lydia.expect_fire_out()
+        shown["guest"] = [9]
+        lydia.expect_fire_out()
+        with self.assertRaisesRegex(Failure, "no burning"):
+            lydia.expect_burning()
+
+    def test_guest_kills_the_wolf_through_the_whole_scenario(self):
+        for killer, host_xp, error in ((20, (15, 0), None), (99, (15, 0), "killer"), (20, (15, 1), "expected no change")):
+            with self.subTest(killer=killer, host_xp=host_xp):
+                ctx = context(3)
+                ctx.spawn_host_npc.return_value = 11, 2, 33
+                ctx.other_player.return_value = 20
+                ctx.actors_on.return_value = {"33": dict(health=0, rotation=[0, 0, 1], dead=True, actual=[0, 0, 0])}
+                health = iter([40, 30, 30])
+                ctx.host_npc_health.side_effect = lambda npc: next(health, 0)
+                blows = iter([dict(values=dict(health=30), state=dict(dead=False)), dict(values=dict(health=0), state=dict(dead=True))])
+                after = dict(placement=dict(position=[0, 0, 0]), ai=dict(killer=killer))
+                ctx.host_world.side_effect = lambda npc: next(blows, after)
+                ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+                ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=False)
+                skills = dict(host=[(15, 0), host_xp], guest=[(15, 0), (15, 5)])
+                ctx.skill.side_effect = lambda who, index: skills[who].pop(0)
+                ctx.copy_health_matches = Mock()
+                with patch.object(play, "comes_to_rest", return_value=[0, 0, 0]):
+                    if error:
+                        with self.assertRaisesRegex(Failure, error):
+                            client_melee_kill_credit.run(ctx)
+                    else:
+                        client_melee_kill_credit.run(ctx)
+                self.assertEqual(ctx.attack.call_args_list, [call("client")] * 2)
+                ctx.health_bar_shows.assert_called_once_with("client", 33)
+                ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_kill_move_probe_uses_the_wolf_as_lead_and_a_distinct_loaded_actor(self):
         ctx = context()
         ctx.host_npc_health.return_value = 42
+        ctx.other_player.return_value = 33
         ctx.host_world.return_value = dict(values=dict(health=42), state=dict(dead=False))
         ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=True)
-        self.assertTrue(play.strike_wolf(ctx, 11, 20, 33, "melee", 1))
+        self.assertTrue(fights.Opponent(ctx, 11, 20, "wolf").guest_strikes())
         ctx.game.return_value.rpc.assert_called_once_with(dict(cmd="kill_move_check", attacker=11, victim=33))
         ctx.attack.assert_called_once_with("client")
+
+    def test_a_copy_must_die_soon_after_its_owner(self):
+        ctx = context()
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+        ctx.actors_on.return_value = {"33": dict(dead=True)}
+        wolf = fights.Opponent(ctx, 11, 33, "wolf")
+        wolf.expect_dead()
+        self.assertEqual([c.args[2] for c in ctx.wait_for.call_args_list], [10, 5])
+        ctx.actors_on.return_value = {"33": dict(dead=False)}
+        with self.assertRaisesRegex(Failure, "copy dead"):
+            wolf.expect_dead()
+
+    def test_a_resurrected_npc_must_arm_and_swing_on_both_games(self):
+        for worn, error in (([fights.IRON_SWORD], None), ([], "sword missing")):
+            ctx, dead = context(), []
+            ctx.spawn_host_npc.return_value = 11, 2, 33
+            ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
+            ctx.actor_snapshot.side_effect = lambda who, actor: dict(state=dict(dead=dead[-1]))
+            ctx.actors_on.side_effect = lambda who, **options: {"33": dict(dead=dead[-1], equipped=worn)}
+            with self.subTest(worn=worn), patch.object(fights, "AnimTrace") as traced:
+                if error:
+                    with self.assertRaisesRegex(Failure, error):
+                        death_host_npc.run(ctx)
+                    traced.assert_not_called()
+                else:
+                    death_host_npc.run(ctx)
+                    trace = traced.return_value.__enter__.return_value
+                    self.assertEqual([c.args[0] for c in trace.wait.call_args_list], ["", "client"])
+                    self.assertEqual([c.args[0] for c in trace.wait_state.call_args_list], ["", "client"])
+            self.assertEqual(dead, [True, False])
+            ctx.remove_host_npc.assert_called_once_with(11)
+
+    def test_each_player_is_thrown_gets_up_and_walks(self):
+        ctx = context()
+        ctx.my_position.side_effect = [[0, 0, 0], [31, 0, 0], [0, 0, 0], [30, 0, 0]]
+        with patch.multiple(play, shout_settings=Mock(), player_copy=Mock(return_value=33), learn_force=Mock(), stage_shout=Mock(),
+                            restore_force=Mock(), knock_state=Mock(), walk=Mock()), \
+                patch.multiple(unrelenting_force, selected=Mock(), three_words=Mock()):
+            with self.assertRaisesRegex(Failure, "moved 30.00"):
+                fus_ro_dah_guest_hits_host.run(ctx)
+            self.assertEqual([c.args[1:3] for c in play.knock_state.call_args_list],
+                             [("host", 0x14), ("guest", 33)] * 2 + [("guest", 0x14), ("host", 33)])
+            play.walk.assert_called_once()
+            self.assertEqual([c.args[1] for c in play.restore_force.call_args_list], ["guest", "host"])
 
     def test_level_rollover_and_no_host_xp_reread(self):
         self.assertFalse(combat.experience(dict(before=[15, 99], after=[16, 0]), True))
         self.assertTrue(combat.experience(dict(before=[15, 99], after=[15, 99]), True))
         ctx = context()
-        ctx.spawn_host_npc.return_value = 1, 2, 3
-        ctx.host_npc_health.side_effect = [100, 90]
         ctx.skill.side_effect = [(15, 0), (15, 0), (15, 5), (15, 1)]
         with self.assertRaisesRegex(Failure, "expected no change"):
-            fights.scenario_xp_stays_personal(ctx)
+            fights.OneHanded(ctx).expect_only_guest_learns()
         self.assertEqual(ctx.skill.call_count, 4)
-        ctx.remove_host_npc.assert_called_once_with(1)
-
-    def test_stagger_counts_rising_edges_and_health_steps(self):
-        row = dict(health=100, staggering=False, staggers=0, drops=[])
-        for health, staggering in ((99.5, True), (90, True), (90, False)):
-            row = combat.bash_step(row, health, staggering)
-        self.assertEqual(row["drops"], [9.5])
-        self.assertFalse(combat.bash_counts(row, complete=True))
-        self.assertEqual(len(combat.bash_counts(combat.bash_step(row, 85, True))), 2)
-        with self.assertRaises(Missing):
-            combat.bash_step(row, None, False)
-
-    def test_noise_and_sound_must_coincide(self):
-        self.assertFalse(combat.heard(dict(target_noise=1, sound=50.1), 50))
-        self.assertEqual(len(combat.heard(dict(target_noise=0, sound=50), 50)), 2)
-        ctx = context(2)
-        ctx.game.return_value.rpc.side_effect = [dict(ok=True, target_noise=1, sound=0), dict(ok=True, sound=60)]
-        with self.assertRaises(Inconclusive):
-            play.CombatActions.expect_heard(ctx, 1, 2)
-        self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
-
 
 class Fighting(unittest.TestCase):
     def test_target_flip_fails_even_if_it_could_flip_back(self):
@@ -144,38 +230,9 @@ class Fighting(unittest.TestCase):
         self.assertFalse(combat.frames(310, 10, 300))
         self.assertTrue(combat.frames(309, 10, 300))
 
-    def test_fleeing_evidence_beats_an_unreadable_player(self):
-        self.assertFalse(combat.fleeing_players(dict(host=False, guest=False)))
-        self.assertEqual(len(combat.fleeing_players(dict(host=True, guest=True))), 2)
-        self.assertEqual(combat.fleeing_players(dict(host=None, guest=True)), ["guest reads fleeing"])
-        with self.assertRaises(Missing):
-            combat.fleeing_players(dict(host=None, guest=False))
 
 
 class KillMoves(unittest.TestCase):
-    def test_pair_entry_uses_frames_only_on_guest_replay(self):
-        row = dict(idle=12, expected_idle=12, player=100, wolf=101)
-        self.assertFalse(combat.paired(row, by_frames=True, entry_seconds=0.25))
-        self.assertTrue(combat.paired(row, by_frames=False, entry_seconds=0.25))
-        self.assertFalse(combat.paired(dict(row, wolf=100.25), by_frames=False, entry_seconds=0.25))
-        self.assertEqual(len(combat.paired(dict(row, idle=1, wolf=102), by_frames=True, entry_seconds=0.25)), 2)
-
-    def test_wolf_timing_has_different_death_limits_and_keeps_all_findings(self):
-        row = dict(attacker="guest", expected_killer=33, killer=33, pulled=None, watcher_samples=1, slowest=dict(host=1, guest=1),
-                   host=dict(start=1.25, blow=3.25, layout=[50, -179, 1]),
-                   guest=dict(start=1, blow=3, died=3.8, layout=[50, 179, 1]))
-        self.assertFalse(combat.wolf_pair(row, 15))
-        with self.assertRaisesRegex(Missing, "start"):
-            combat.wolf_pair(dict(row, host=dict(row["host"], start=None)), 15)
-        with self.assertRaises(Missing):
-            combat.wolf_pair(dict(row, watcher_samples=0), 15)
-        row["attacker"] = "host"
-        self.assertIn("stood", combat.wolf_pair(row, 15)[0])
-        row.update(slowest=dict(host=0.35, guest=1), pulled=dict(time=4))
-        row["guest"].update(start=2, layout=[80, 90, 80])
-        self.assertEqual(len(combat.wolf_pair(row, 15)), 8)
-        self.assertEqual(len(combat.wolf_pair(dict(row, slowest={}), 15)), 8)
-
     def test_backstab_detects_early_owner_and_copy_separately(self):
         good = dict(start=0, blow=2, death=2, early=[])
         self.assertFalse(combat.backstab(good))
@@ -239,10 +296,10 @@ class NativeDeath(unittest.TestCase):
         self.fallen = dict(self.standing, native_dead=True, stage="counting", seconds=10)
 
     def test_countdown_preserves_the_open_lower_bound_and_requires_a_living_host(self):
-        self.assertTrue(native_death.counting(self.standing, self.fallen))
+        self.assertFalse(death.counting(dict(host=self.standing, guest=self.fallen)))
         for seconds in (0, 11):
-            self.assertFalse(native_death.counting(self.standing, dict(self.fallen, seconds=seconds)))
-        self.assertFalse(native_death.counting(self.fallen, self.fallen))
+            self.assertTrue(death.counting(dict(host=self.standing, guest=dict(self.fallen, seconds=seconds))))
+        self.assertTrue(death.counting(dict(host=self.fallen, guest=self.fallen)))
 
     def test_wipe_cannot_end_during_the_hold(self):
         ctx = context(2)
@@ -269,7 +326,7 @@ class NativeDeath(unittest.TestCase):
             ctx.game.return_value.rpc.side_effect = [self.standing, dict(self.standing, **{field: None})]
             with self.subTest(field=field), self.assertRaises(Inconclusive):
                 native_death.observe(ctx, "standing", death.standing)
-        self.assertTrue(native_death.standing(self.standing, self.standing))
+        self.assertFalse(death.standing(dict(host=self.standing, guest=self.standing)))
 
     def test_dead_follow_through_door_and_live_return_are_different(self):
         rows = dict(host=self.standing, guest=self.fallen)
@@ -295,28 +352,337 @@ class NativeDeath(unittest.TestCase):
             death.prepared(dict(guest=dict(self.standing, hands=[])), FIREBOLT, blessing)
 
 
+class Fallen(unittest.TestCase):
+    def setUp(self):
+        self.clock = 100.0
+        self.ctx = context(4)
+        self.row = dict(down=True, dead=True, copy_dead=True, online=True, world=7)
+        self.reads = []
+        self.player = fallen.FallenPlayer(self.ctx, "guest")
+        for patcher in (patch.object(fallen, "monotonic", side_effect=self.next_reading),
+                        patch.object(self.player, "_copy_dead", side_effect=lambda: self.row["copy_dead"]),
+                        patch.object(fallen, "status", side_effect=self.status)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def next_reading(self):
+        if self.reads:
+            at, change = self.reads.pop(0)
+            self.clock = 100.0 + at
+            self.row = dict(self.row, **change)
+        return self.clock
+
+    def status(self, ctx, who):
+        row = self.row
+        return dict(player_id=1, line=dict(online=row["online"]), session=dict(world=row["world"]),
+                    game=dict(death=dict(down=row["down"])), world={"20": dict(state=dict(dead=row["dead"]))})
+
+    def test_a_plain_swing_has_five_seconds_to_drop_the_guest(self):
+        self.row.update(down=False, dead=False)
+        with patch.object(friendly_fire_guest_lands_once, "duel"), \
+             patch.object(fallen.FallenPlayer, "_copy_dead", return_value=False), \
+             self.assertRaisesRegex(Failure, "lies dead on both games"):
+            friendly_fire_guest_lands_once.plain_swing_kills(self.ctx, attacker="host", victim="guest")
+        self.assertEqual(self.ctx.wait_for.call_args.args[2], 5)
+        self.ctx.say.assert_called_with("host", "/killmove default")
+
+    def test_one_kill_one_world_and_a_return_after_the_countdown(self):
+        self.player.is_killed()
+        self.ctx.console_on.assert_called_once_with("guest", "player.kill")
+        self.reads = [(3, {}), (6, {})]
+        self.player.expect_no_reload()
+        self.reads = [(9.8, {}), (10.1, dict(down=False, dead=False, copy_dead=False))]
+        self.player.expect_back()
+
+    def test_a_reload_or_early_return_fails_even_if_the_next_reading_is_right(self):
+        back = dict(down=False, dead=False, copy_dead=False)
+        for bad, error in ((dict(world=8), "world changed from 7 to 8"), (dict(online=False), "offline"),
+                           (back, "down ended 4.0s")):
+            with self.subTest(bad=bad):
+                self.reads.clear()
+                self.clock, self.row = 100.0, dict(down=True, dead=True, copy_dead=True, online=True, world=7)
+                self.player.expect_dead()
+                self.reads = [(4, bad), (10.5, dict(back, online=True, world=7))]
+                with self.assertRaisesRegex(Failure, error) as raised:
+                    self.player.expect_back()
+                self.assertIs(type(raised.exception), Failure)
+
+    def test_unreadable_death_or_world_proves_nothing(self):
+        self.row["copy_dead"] = None
+        with self.assertRaises(Inconclusive):
+            self.player.expect_dead()
+        self.row.update(copy_dead=True, world=None)
+        with self.assertRaisesRegex(Inconclusive, "no shared world"):
+            self.player.expect_dead()
+
+    def test_the_camera_must_follow_the_player_it_says_it_watches(self):
+        camera = dict(following=33, state=9, sight=dict(hit=False))
+        row = dict(player=1, copy=33, spectating=1, camera=camera)
+        self.assertFalse(death.watching(row, 30, 9))
+        self.assertEqual(len(death.watching(dict(row, spectating=2, camera=dict(camera, following=34, state=0)), 30, 9)), 3)
+        for gap in (dict(player=None), dict(copy=None), dict(camera=None), dict(spectating=None)):
+            with self.subTest(gap=gap), self.assertRaises(Missing):
+                death.watching(dict(row, **gap), 30, 9)
+
+    def test_back_beside_the_other_player_and_out_of_the_death_camera(self):
+        row = dict(player=[0, 0, 0], other=[0, 250, 0], spectating=0)
+        self.assertFalse(death.beside(row))
+        self.assertEqual(len(death.beside(dict(row, other=[0, 251, 0], spectating=1))), 2)
+        with self.assertRaises(Missing):
+            death.beside(dict(row, player=None))
+
+    def test_the_hosts_record_must_agree_before_the_guest_dies(self):
+        self.assertFalse(death.sword_recorded(dict(carried={"guest": 1, "host's record": 1})))
+        for carried in ({"guest": 1, "host's record": 0}, {"guest": 2, "host's record": 1}, {"host": 0}):
+            self.assertTrue(death.sword_recorded(dict(carried=carried)))
+        with self.assertRaises(Missing):
+            death.sword_recorded(dict(carried={"guest": 1, "host's record": None}))
+
+    def test_the_guests_swords_are_read_on_its_own_game_and_in_the_hosts_record(self):
+        self.ctx.item_count.return_value = 1
+        self.ctx.player_command.return_value = dict(count=0)
+        self.ctx.loose_swords.return_value = {}
+        self.player.belongings = dict(swords=dict(loose=dict(host=[], guest=[]), carried={"guest": 1, "host's record": 1}))
+        with self.assertRaisesRegex(Failure, "swords carried"):
+            self.player.expect_sword_kept()
+        self.ctx.item_count.assert_called_once_with("guest", 0x14, play.IRON_SWORD)
+        self.ctx.player_command.return_value = dict(count=1)
+        self.player.expect_sword_kept()
+
+
+class DraggedPlayer(unittest.TestCase):
+    def drag(self, *, lies=(None, None), owner=20, down=True):
+        """The guest drags the host's body 30 units by its copy, and the host's own body goes `owner`."""
+        ctx, steps, moved = context(), [], []
+        ctx.death_state.side_effect = lambda who: dict(down=down or not moved)
+        ctx.floor_beneath.return_value = 0
+        ctx.open_bearing.side_effect = lambda dragger, at, bearings: (bearings[0], 100)
+        ctx.player_command.return_value = dict(state=0)
+        ctx.player_snapshot.return_value = dict(placement=dict(position=[0, 70, 0]))
+        ctx.grab.side_effect = lambda **options: steps.append("grab")
+        ctx.hold_key.side_effect = lambda *args: steps.append("let go")
+        results = iter(lies)
+
+        def compare(**bodies):
+            steps.append(bodies)
+            if error := next(results):
+                raise error
+
+        def carry(**options):
+            moved.append(True)
+
+        def parts(ctx, game, form):
+            travel = (30 if game == "client" else owner) if moved else 0
+            return [dict(position=[float(10 * i + travel), 0.0, 0.0]) for i in range(4)]
+
+        ctx.ragdoll_lies_as_owner.side_effect = compare
+        ctx.carry.side_effect = carry
+        world = {"20": dict(placement=dict(position=[0, 100, 0]))}
+        with patch.multiple(play, player_copy=Mock(return_value=31), body_parts=parts, RagdollTrace=MagicMock(), log=Mock(),
+                            observe_window=Mock(return_value=(dict(picked=1), None)),
+                            status=Mock(return_value=dict(world=world, player=dict(grabbed=31)))):
+            try:
+                play.CombatActions.drags_dead_player(ctx, "client")
+            finally:
+                self.steps = steps
+
+    def test_bodies_are_compared_before_the_grab_and_after_letting_go(self):
+        bodies = dict(owner="", actor=0x14, other="client", copy=31)
+        self.drag()
+        self.assertEqual(self.steps, [bodies, "grab", "let go", bodies])
+        with self.assertRaisesRegex(Failure, "bone 3 apart"):
+            self.drag(lies=(Failure("bone 3 apart"), None))
+        self.assertEqual(self.steps, [bodies])
+        with self.assertRaisesRegex(Failure, "bone 3 apart"):
+            self.drag(lies=(None, Failure("bone 3 apart")))
+
+    def test_the_victims_own_body_goes_at_least_half_as_far_and_stays_down(self):
+        self.drag(owner=15)
+        with self.assertRaisesRegex(Failure, "moved owner 14.0 but copy 30.0"):
+            self.drag(owner=14)
+        with self.assertRaisesRegex(Failure, "victim still down"):
+            self.drag(down=False)
+
+    def test_spots_lie_beside_the_trunk_on_its_own_floor(self):
+        lying = [[0.0, float(10 * i), 5.0] for i in range(4)]
+        self.assertAlmostEqual(play.trunk_bearing(lying) % 180, 0)
+        ctx = context()
+        ctx.open_bearing.return_value = (90, 200)
+        ctx.floor_beneath.side_effect = [0, 2, 40, 0, None]  # the far side is up on a stage
+        tries = play.drag_attempts(ctx, "", lying[0], 0)
+        self.assertEqual([(bearing, low) for bearing, low, _ in tries], [(90, False), (90, True), (0, True)])
+        ctx.floor_beneath.side_effect = [None]
+        with self.assertRaisesRegex(Inconclusive, "no spot"):
+            play.drag_attempts(ctx, "", lying[0], 0)
+
+    def aim(self, *bones):
+        ctx = context()
+        ctx.player_command.return_value = dict(state=0)
+        parts = [dict(position=[0.0, float(10 * i), 0.0]) for i in range(16)]
+        with patch.multiple(play, body_parts=Mock(return_value=parts), log=Mock(), picked_bone=Mock(side_effect=bones)):
+            return ctx, play.aim_at_trunk(ctx, "", 31, [0, 0, 0], 0, [(90, False, [70, 0, 2]), (90, True, [70, 0, 2])])
+
+    def test_the_first_spine_bone_ends_the_aim_and_the_pelvis_is_the_last_resort(self):
+        ctx, found = self.aim(14, play.TRUNK_BONES[0])
+        self.assertEqual(found, (play.TRUNK_BONES[0], [14, play.TRUNK_BONES[0]]))
+        ctx.sneak.assert_called_once_with("", False)
+        missed = [14] * (2 * 5 * len(play.TRUNK_BONES[:-1]))
+        ctx, found = self.aim(*missed, 0)
+        self.assertEqual(found, (0, missed))
+        self.assertEqual([c.args for c in ctx.sneak.call_args_list], [("", False), ("", True)])
+
+    def test_a_body_is_let_go_and_a_button_released_after_a_failure(self):
+        for hold, args, released in ((play.grabbing, ("client", 31), call.hold_key("client", "e", 0.1)),
+                                     (play.pressing, ("client", "right"), call.release("client", "right"))):
+            with self.subTest(hold=hold):
+                ctx = context()
+                with self.assertRaisesRegex(Failure, "blocked"), hold(ctx, *args):
+                    raise Failure("blocked")
+                self.assertEqual(ctx.mock_calls[-1], released)
+                ctx = context()
+                ctx.hold_key.side_effect = ctx.release.side_effect = RuntimeError("input lost")
+                with self.assertRaisesRegex(Failure, "blocked"), hold(ctx, *args):
+                    raise Failure("blocked")
+                self.assertEqual(len(ctx.cleanup_errors), 1)
+
+    def test_a_refused_grab_has_nothing_to_let_go(self):
+        ctx = context()
+        ctx.grab.side_effect = Failure("too far")
+        with self.assertRaisesRegex(Failure, "too far"), play.grabbing(ctx, "", 31):
+            self.fail("nothing is held")
+        ctx.hold_key.assert_not_called()
+
+    def test_drag_once_measures_the_pelvis_until_the_grip_breaks(self):
+        frames = [dict(bodies=[dict(position=[x, 0, 0])]) for x in (0, 12)]
+        for error, held in ((None, 1.0), (Failure("carries 1F (0.40 s): holding broke"), 0.4)):
+            ctx, trace = context(), MagicMock()
+            trace.return_value.__enter__.return_value.frames.return_value = frames
+            trace.return_value.__exit__.return_value = False
+            ctx.other_player.return_value = 31
+            ctx.carry.side_effect = error
+            seen = dict(actors={}, world={"31": dict(state=dict(dead=True))})
+            with self.subTest(held=held), patch.multiple(play, RagdollTrace=trace, status=Mock(return_value=seen), body_asleep=Mock(),
+                                                         pelvis=Mock(return_value=[0, 0, 0])):
+                self.assertEqual(play.CombatActions.drag_once(ctx), dict(held=held, pelvis_moved=12))
+                ctx.hold_key.assert_called_once_with("", "e", 0.1)
+
+
+class PlayerKills(unittest.TestCase):
+    def watch(self, paired, views):
+        ctx = context(len(paired))
+        spectator = Mock()
+        spectator.view.side_effect = views
+        spectator.view_problems.side_effect = lambda view: [] if view == "clear" else [view]
+        with patch.object(play, "graph_flag", side_effect=paired):
+            fights.Opponent(ctx, 11, 33, "wolf").expect_clear_view_of_kill_move(spectator)
+
+    def test_every_view_during_the_kill_move_counts(self):
+        self.watch([True, True, False], ["clear"] * 3)
+        with self.assertRaisesRegex(Failure, "behind a wall"):
+            self.watch([True, True, False], ["clear", "behind a wall", "clear"])
+        with self.assertRaisesRegex(Failure, "no view during the pair"):
+            self.watch([False, False], ["clear"] * 2)
+        with self.assertRaisesRegex(Failure, "still playing"):
+            self.watch([True, True], ["clear"] * 2)
+
+    def test_the_wolf_must_be_ready_before_the_guest_dies(self):
+        ctx = context()
+        ctx.spawn_host_npc.return_value = 11, 2, 33
+        ctx.host_npc_health.return_value = 40
+        ctx.actors_on.return_value = {"33": dict(rotation=[0, 0, 1])}
+        not_ready = dict.fromkeys(("last_hostile", "facing"), False)
+        with (patch.object(play, "kill_opportunity", return_value=not_ready),
+              patch.object(combat, "ready_to_kill", return_value=["not a kill move"]),
+              self.assertRaisesRegex(Inconclusive, "not a kill move")):
+            spectator_watches_kill_move.run(ctx)
+        self.assertNotIn(call("guest", "player.kill"), ctx.console_on.call_args_list)
+        ctx.attack.assert_not_called()
+        ctx.remove_host_npc.assert_called_once_with(11)
+
+    def test_killer_is_the_attackers_copy(self):
+        self.assertFalse(combat.killed_by_copy(dict(killer=33, copy=33)))
+        self.assertTrue(combat.killed_by_copy(dict(killer=0x14, copy=33)))
+        for gap in (dict(killer=None, copy=33), dict(killer=33, copy=None)):
+            with self.assertRaises(Missing):
+                combat.killed_by_copy(gap)
+
+    def test_both_chats_must_name_the_killer(self):
+        ctx = context()
+        duel = duels.Duel.__new__(duels.Duel)
+        duel.ctx, duel.attacker, duel.victim, duel.copy = ctx, "host", "guest", 42
+        ctx.player_record.side_effect = lambda who: dict(name=dict(host="Ana", guest="Ben")[who])
+        chats = dict(host=["Ben was killed by Ana."], guest=["Ben was killed by Ana."])
+        ctx.system_chat.side_effect = chats.get
+        ctx.other_player.return_value = 33
+        seen = dict(actors={}, world={"20": dict(ai=dict(killer=33))})
+        with patch.object(duels, "status", return_value=seen):
+            duel.expect_killer_named()
+            chats["guest"] = ["Ben died."]
+            with self.assertRaisesRegex(Failure, "guest.*names the killer"):
+                duel.expect_killer_named()
+            chats["guest"] = None
+            with self.assertRaises(Inconclusive):
+                duel.expect_killer_named()
+
+    def test_each_weapon_starts_sheathed_and_at_full_health(self):
+        ctx = context()
+        with (patch.object(play, "player_copy", return_value=42), patch.object(play, "count_item", return_value=0),
+              patch.object(play, "player_health", return_value=100), patch.object(play, "asked_damage", return_value=3),
+              patch.object(play, "observe_hit") as observed,
+              duels.duel(ctx, attacker="guest", victim="host") as fight):
+            for hit in (fight.hits_with_sword, fight.hits_with_arrow, fight.hits_with_firebolt):
+                ctx.reset_mock()
+                hit()
+                fight.expect_one_hit()
+                names = [c[0] for c in ctx.method_calls]
+                self.assertEqual(names[:3], ["sheathe", "console_on", "console_on"])
+        self.assertEqual([c.args[4:] or c.kwargs["weapon"] for c in observed.call_args_list], ["sword", "arrow", "firebolt"])
+        self.assertTrue(all(c.args[1:4] == ("guest", "host", 42) for c in observed.call_args_list))
+        ctx.cast_spell.assert_called_once_with("guest", 42, FIREBOLT)
+
+    def test_kill_move_odds_return_to_default_after_a_failed_fight(self):
+        ctx = context()
+        with self.assertRaisesRegex(Failure, "fight"), duels.plain_swings(ctx):
+            raise Failure("fight")
+        self.assertEqual(ctx.say.call_args_list, [call("host", "/killmove 0"), call("host", "/killmove default")])
+
+    def test_fall_needs_frames_of_both_bodies(self):
+        good = dict(frames=dict(guest=3, host=3), beyond=None)
+        self.assertFalse(combat.same_fall(good))
+        self.assertEqual(combat.same_fall(dict(good, beyond="flies 80 further")), ["flies 80 further"])
+        with self.assertRaises(Missing):
+            combat.same_fall(dict(good, frames=dict(guest=3, host=2)))
+        # A difference already seen is a failure however few frames there are.
+        self.assertTrue(combat.same_fall(dict(frames=dict(guest=3, host=2), beyond="flies 80 further")))
+
+
+class InnWall(unittest.TestCase):
+    def test_outer_wall_needs_distance_and_nothing_beyond_it(self):
+        miss, wall = dict(hit=False), dict(hit=True, point=[60, 0, 60])
+        for near, beyond, found in ((wall, miss, True), (miss, miss, False),
+                                    (dict(hit=True, point=[39, 0, 60]), miss, False),
+                                    (wall, dict(hit=True, point=[100, 0, 10]), False),
+                                    (wall, dict(hit=True, point=[100, 0, -400]), True)):
+            with self.subTest(near=near, beyond=beyond), patch.object(play, "layer_ray", side_effect=[near, beyond]):
+                self.assertEqual(bool(inn_wall.outer_wall(context(), 0, 0, 0)), found)
+
+    def test_sinking_for_one_moment_fails_after_three_seconds(self):
+        for gaps, error in (([0, -300, 0], "deepest|below"), ([0, 0, 0], None)):
+            ctx = context(3)
+            heights = iter(gaps)
+            ctx.my_position.side_effect = lambda who: [0, 0, next(heights)]
+            ctx.floor_under.return_value = [0, 0, 0]
+            ctx.local_player.return_value = dict(character_state=play.ON_GROUND)
+            with self.subTest(gaps=gaps), patch.object(inn_wall, "monotonic", side_effect=[0, 1, 2, 3.1]):
+                if error is None:
+                    inn_wall.expect_guest_stays_on_floor(ctx)
+                    continue
+                with self.assertRaises(Failure) as raised:
+                    inn_wall.expect_guest_stays_on_floor(ctx)
+                self.assertIs(type(raised.exception), Failure)
+
+
 class Respawn(unittest.TestCase):
-    def test_clocks_must_advance_on_both_games_without_a_load_or_revival(self):
-        rows = {g: dict(hour=17.051, down=True, online=True) for g in play.GAMES}
-        start = {g: 17 for g in play.GAMES}
-        self.assertFalse(death.clocks(rows, start))
-        self.assertFalse(death.wipe_changes(rows, start))
-        rows[""].update(hour=16.98, down=False)
-        rows["client"].update(hour=18.1, online=False)
-        self.assertEqual(len(death.wipe_changes(rows, start)), 4)
-        self.assertTrue(death.clocks(rows, start))
-
-    def test_noon_checkpoint_names_and_rollback(self):
-        rows = {g: dict(hour=12, down=False, online=True) for g in play.GAMES}
-        self.assertFalse(death.checkpoint(rows))
-        rows["client"].update(down=True, online=False)
-        rows[""]["hour"] = 17
-        self.assertEqual(len(death.checkpoint(rows)), 3)
-        names = {"": "Ana", "client": "Ben"}
-        self.assertFalse(death.rollback(dict(names=names, wolf=False), names))
-        wrong = dict(names={"": "Ben", "client": "Ana"}, wolf=True)
-        self.assertEqual(len(death.rollback(wrong, names)), 3)
-
     def test_swords_combat_hold_and_revive_controls(self):
         before = dict(loose={"": [1], "client": []}, carried=1)
         self.assertFalse(death.retained(before, before))
@@ -330,14 +696,9 @@ class Respawn(unittest.TestCase):
         self.assertFalse(death.controls(row, 0))
         self.assertEqual(len(death.controls(dict(dead=True, knock=1, health=0, footing=1, input=False), 0)), 5)
 
-    def test_native_recovery_text_and_different_travel_clock(self):
+    def test_only_the_countdown_text_promises_a_return(self):
         self.assertFalse(death.countdown("You have fallen. Returning in 10 s."))
         self.assertTrue(death.countdown("Returning to the party."))
-        row = dict(victim=[0, 0, 250], survivor=[0, 0, 0], elapsed=9, spectating=0)
-        self.assertFalse(death.revival(row, False))
-        row.update(elapsed=8, spectating=1, victim=[0, 0, 251])
-        self.assertEqual(len(death.revival(row, False)), 3)
-        self.assertEqual(len(death.revival(row, True)), 2)
 
     def test_wall_and_lowest_footing_use_unrounded_clearance(self):
         self.assertFalse(death.wall(dict(gap=300, ray=dict(hit=True, ref=20))))
@@ -356,74 +717,21 @@ class Respawn(unittest.TestCase):
 
 
 class CombatPolls(unittest.TestCase):
-    def test_bash_health_and_frame_are_one_observation_even_at_the_sixtieth_frame(self):
-        for attacker, victim in (("", "client"), ("client", "")):
+    def test_the_npc_must_keep_its_new_target_for_300_frames(self):
+        def host(target, frame):
+            return dict(frames=dict(frames=frame), world={"11": dict(ai=dict(combat_target=target))})
+
+        for rows, error in (([host(71, 200), host(71, 380)], None), ([host(20, 200), host(71, 380)], Failure),
+                            ([host(None, 380), host(None, 380)], Inconclusive)):
             ctx = context(2)
-            ctx.player_health.return_value = 100
-            game = ctx.game.return_value
-            game.read_status.side_effect = [
-                dict(world={"20": dict(values=dict(health=health))}, frames=dict(frames=frame))
-                for frame, health in ((1, 100), (2, 89), (3, 89), (4, 89), (64, 89), (65, 89))]
-            game.rpc.side_effect = [dict(ok=True, missing=[], values={"IsBlocking": True})] + [
-                dict(ok=True, missing=[], values={"IsStaggering": flag}) for flag in (True, True, False, False, False)]
-            fights.bash(ctx, attacker, victim)
-            ctx.player_health.assert_called_once_with(victim)
-            self.assertEqual(ctx.press.call_args_list, [call(attacker, "left"), call(attacker, "right")])
-            self.assertEqual(ctx.release.call_args_list, [call(attacker, "right"), call(attacker, "left")])
-            self.assertEqual(game.read_status.call_count, 6)
-            self.assertEqual(game.rpc.call_count, 6)
-            final = ctx.observe.call_args.kwargs["row"]
-            self.assertEqual((final["frame"], final["drops"], final["staggers"]), (65, [11], 1))
-
-    def test_aggression_retains_both_directions_and_the_hidden_host_control(self):
-        for first, hidden in (("", False), ("client", False), ("client", True)):
-            with self.subTest(first=first, hidden=hidden), patch.object(party_aggro, "ROOT") as root:
-                ctx = context()
-                second = "" if first else "client"
-                targets = {"": 20, "client": 71}
-                victims = {"": 11, "client": 12}
-                ctx.client_on_host.return_value = 71
-                ctx.spawn_host_npc.return_value = 11, 2, 12
-                ctx.host_npc_health.side_effect = [90, 90, 80, 80, 70, 70, 60, 60, 50]
-                ctx.host_world.side_effect = [dict(ai=dict(combat_target=targets[g])) for g in (first, second)]
-                health, target = 100, targets[second]
-                guest = dict(world={"12": dict(ai_state=dict(combat_target=20 if second else 72)), "72": dict(player=True)})
-                reads = []
-                for _ in range(6):
-                    reads += [dict(world={"11": dict(values=dict(health=health), ai=dict(combat_target=target))}), guest]
-                    health -= 10
-                end = dict(frames=dict(frames=380), world={"11": dict(values=dict(health=50), ai=dict(combat_target=target))})
-                game = ctx.game.return_value
-                game.read_status.side_effect = reads + [guest, dict(frames=dict(frames=80)), end, end, guest]
-                game.rpc.return_value = dict(ok=True)
-                party_aggro.late_damage(ctx, first, hidden)
-                self.assertEqual(ctx.cast_spell.call_args_list,
-                                 [call(g, victims[g], FIREBOLT) for g in [first] + [second] * 4])
-                self.assertEqual(game.rpc.call_count, 14)
-                self.assertEqual(game.read_status.call_count, 17)
-                archive = (root / "build/aggro-evidence" / "file").write_text.call_args.args[0]
-                self.assertEqual([r["health"] for r in json.loads(archive)], [100, 90, 80, 70, 60, 50, 50])
-                ctx.remove_host_npc.assert_called_once_with(11)
-                hidden_commands = [c for c in ctx.console_on.call_args_list if "invisibility" in c.args[1]]
-                self.assertEqual(hidden_commands, [call("", f"player.setav invisibility {v}") for v in (1, 0, 0)] if hidden else [])
-
-    def test_walk_back_needs_both_target_and_horizontal_distance_in_the_same_poll(self):
-        ctx = context(2)
-        ctx.client_on_host.return_value = 44
-        ctx.resolve.return_value = 22
-        game = ctx.game.return_value
-        game.read_status.side_effect = [
-            dict(world={"22": dict(placement=dict(position=[0, 0, 0])), "44": dict(placement=dict(position=[x, 0, 700]))})
-            for x in (301, 300)]
-        game.rpc.return_value = dict(ok=True, controller_target=44, candidates=[], target_position=[300, 0, 700])
-        row = play.CombatActions.closes_in(ctx, 22)
-        ctx.act.assert_called_once()
-        self.assertEqual((game.rpc.call_count, game.read_status.call_count), (2, 2))
-        self.assertEqual(row["gap"], 300)
-        bad = dict(npc=[0, 0, 0], guest=[301, 0, 0], target="14")
-        self.assertEqual(len(combat.closing(bad, 44, 300)), 2)
-        with self.assertRaises(Missing):
-            combat.closing(dict(bad, npc=None), 44, 300)
+            ctx.game.return_value.read_status.side_effect = [dict(frames=dict(frames=80)), *rows]
+            with self.subTest(error=error):
+                if error is None:
+                    party_aggro.holds_target(ctx, 11, 71)
+                    continue
+                with self.assertRaises(Failure) as raised:
+                    party_aggro.holds_target(ctx, 11, 71)
+                self.assertIs(type(raised.exception), error)
 
     def test_missing_floor_rays_never_count_as_clear_space(self):
         ctx = context()
@@ -459,9 +767,9 @@ class CombatPolls(unittest.TestCase):
         trace.wait.side_effect = Failure("no backstab")
         ctx.release.side_effect = [RuntimeError("release"), None, None]
         with self.assertRaisesRegex(Failure, "no backstab"):
-            fights.moving_backstab(ctx, trace, 42)
-        self.assertEqual(ctx.press.call_args_list, [call("", "forward"), call("client", "strafe_left"), call("", "right")])
-        self.assertEqual(ctx.release.call_args_list, [call("", "right"), call("", "forward"), call("client", "strafe_left")])
+            duels.moving_swing(ctx, trace, Mock(attacker="host", victim="guest", copy=42))
+        self.assertEqual(ctx.press.call_args_list, [call("host", "forward"), call("guest", "strafe_left"), call("host", "right")])
+        self.assertEqual(ctx.release.call_args_list, [call("host", "right"), call("host", "forward"), call("guest", "strafe_left")])
         self.assertEqual(len(ctx.cleanup_errors), 1)
 
     def test_missing_guest_cannot_erase_a_revived_host(self):
@@ -470,14 +778,6 @@ class CombatPolls(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "host native_dead") as outcome:
             native_death.hold_wipe(ctx, 2)
         self.assertEqual(type(outcome.exception), Failure)
-
-    def test_journal_load_requires_a_different_shared_world(self):
-        rows = {game: dict(world=3, hour=12, down=False, online=True) for game in play.GAMES}
-        self.assertFalse(death.checkpoint(rows, 2))
-        self.assertTrue(death.checkpoint(rows, 3))
-        rows["client"]["world"] = 2
-        self.assertTrue(death.checkpoint(rows, 1))
-        self.assertEqual(len(death.wipe_changes(rows, {"": 12, "client": 12}, 3)), 3)
 
     def test_blocked_aim_releases_every_button_without_turning_a_crash_into_a_miss(self):
         for error, expected in ((Failure("aim refused"), Inconclusive), (GameCrash("exit"), GameCrash)):
@@ -488,53 +788,3 @@ class CombatPolls(unittest.TestCase):
             held = [("", "forward"), ("client", "strafe_left"), ("", "right")]
             self.assertEqual(ctx.player_command.call_args_list, [
                 call(game, dict(cmd="input", button=key, down=down)) for down in (True, False) for game, key in held])
-
-    def test_dead_guest_follows_and_the_new_enemy_binding_is_used_with_five_seconds(self):
-        ctx = context(2)
-        ctx.spawn_host_npc.return_value = 0xFF100, 13, 0xFF200
-        ctx.player_snapshot.return_value = dict(state=dict(hands=[0, 0]), values=dict(magicka=40), effects=[])
-        ctx.death_state.return_value = dict(spectating=1)
-        game = ctx.game.return_value
-        game.read_status.return_value = dict(game=dict(death=dict(down=True)), world={"20": dict(state=dict(dead=True))})
-        game.rpc.return_value = dict(ok=True, following=21, sight=dict(hit=False))
-        ctx.host_npc_state.side_effect = [dict(session_id=-1), dict(session_id=22), dict(dead=True)]
-        ctx.copy_of.return_value = 0xFF201
-        ctx.actors_on.return_value = {str(0xFF201): dict(dead=True)}
-        with patch.object(play, "fight_player"), patch.object(play, "witness_death"), patch.object(play, "hold_death"), \
-             patch.object(play, "recover") as recover:
-            play.CombatActions.death_spectate_respawn(ctx, "client", travel_down=True)
-        ctx.copy_of.assert_called_once_with("client", 22)
-        self.assertEqual(ctx.both_go.call_args_list, [call(play.INN), call(play.HOME_CELL)])
-        self.assertEqual(recover.call_args.args[4], 0xFF201)
-        self.assertEqual(ctx.wait_for.call_args.args[0], "the enemy's copy dies too")
-        self.assertEqual(ctx.wait_for.call_args.args[2], 5)
-        ctx.actors_on.assert_called_once_with("client", live=True)
-
-    def test_approach_fails_with_the_last_real_target_and_no_diagnostic_reread(self):
-        ctx = context()
-        ctx.client_on_host.return_value = 44
-        ctx.resolve.return_value = 22
-        game = ctx.game.return_value
-        game.read_status.return_value = dict(world={"22": dict(placement=dict(position=[0, 0, 0])),
-                                                   "44": dict(placement=dict(position=[0, 100, 0]))})
-        game.rpc.return_value = dict(ok=True, controller_target=20, candidates=[], target_position=[0, 100, 0])
-        with self.assertRaisesRegex(Failure, "controller target 14") as outcome:
-            play.CombatActions.closes_in(ctx, "npc", seconds=3)
-        self.assertIs(type(outcome.exception), Failure)
-        ctx.act.assert_called_once()
-        game.read_status.assert_called_once_with(live=True)
-        game.rpc.assert_called_once()
-        self.assertEqual(ctx.observe.call_args.kwargs["row"]["target"], "14")
-        game.rpc.return_value["controller_target"] = 44
-        self.assertEqual(play.CombatActions.closes_in(ctx, "npc", seconds=3)["target"], "2C")
-
-    def test_guest_spell_needs_damage_even_if_the_wolf_is_already_in_a_pair(self):
-        ctx = context(2)
-        ctx.host_npc_health.return_value = 35
-        ctx.host_world.side_effect = [dict(values=dict(health=35), state=dict(dead=False)),
-                                      dict(values=dict(health=0), state=dict(dead=True))]
-        ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=True)
-        self.assertTrue(play.strike_wolf(ctx, 11, 21, 33, "spell", 1))
-        ctx.cast_spell.assert_called_once_with("client", 21, FIREBOLT)
-        self.assertEqual(ctx.host_world.call_count, 2)
-        ctx.game.return_value.rpc.assert_called_once()

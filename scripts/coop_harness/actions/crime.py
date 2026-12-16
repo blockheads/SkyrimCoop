@@ -7,7 +7,7 @@ from ..checks import Missing, crime, story
 from ..checks.dialogue import field
 from ..checks.inventory import equals, point
 from ..errors import GameCrash, Inconclusive, TestFailure
-from ..evidence import check, sample, until
+from ..evidence import check, require_reading, sample, until
 from ..utilities import log
 from .expectations import GAMES
 from .magic import reading, status
@@ -81,26 +81,17 @@ class CrimeActions:
         """The player's own stealth eye and the copy's, including what each eye shows."""
         eyes = {}
         for who, game in GAMES:
-            reply = ctx.crime_command(game, "stealth_meter", actor=ctx.resolve(player, who))
-            try:
-                eyes[who] = crime.eye(reply)
-            except Missing as error:
-                raise Inconclusive(f"[{who}] {player} stealth meter: {error}") from error
+            with setup(f"[{who}] {player} stealth meter"):
+                eyes[who] = crime.eye(ctx.crime_command(game, "stealth_meter", actor=ctx.resolve(player, who)))
         return eyes
 
     def party_bounty(ctx):
         """Each game's bounty rows: {"host": {faction: [violent, nonviolent]}, "guest": {...}}."""
         rows = {}
         for who, game in GAMES:
-            try:
+            with setup(f"[{who}] bounty"):
                 rows[who] = crime.ledger(ctx.crime_command(game, "read"))
-            except Missing as error:
-                raise Inconclusive(f"[{who}] bounty: {error}") from error
         return rows
-
-    def bounty_total(ctx):
-        """The host's bounty, every faction, violent + nonviolent."""
-        return crime.total(ctx.party_bounty()["host"])
 
     def report_crimes(ctx):
         """Turn crime reporting on in both games with Game.SetPlayerReportCrime."""
@@ -129,12 +120,10 @@ class CrimeActions:
         actor = ctx.resolve(npc, "host")
         state = ctx.crime_command("", "actor_state", actor=actor)
         combat = reading(ctx, "", "combat_targets", actor=actor)
-        try:
+        with setup(f"{npc} mood"):
             candidates = [(field(c, "actor"), field(c, "flags"), field(c, "detection"))
                           for c in field(combat, "candidates", list)]
             return {**state, "combat_target": field(targets(ctx, actor), "combat_target"), "candidates": candidates}
-        except Missing as error:
-            raise Inconclusive(f"{npc} mood: {error}") from error
 
     def crime_watch(ctx, npcs, seconds=10.0, every=0.25):
         """One row per change of a witness's alarm, package, target or last sight of each player."""
@@ -143,7 +132,7 @@ class CrimeActions:
             for npc in npcs:
                 actor = ctx.resolve(npc, "host")
                 state = ctx.crime_command("", "actor_state", actor=actor)
-                try:
+                with setup(f"{npc} watch"):
                     stole = field(state, "stole_today", bool)
                     row = {key: field(state, key, bool) for key in ("angry", "pending_crime", "party_criminal")}
                     row["package_type"] = field(state, "package_type")
@@ -153,17 +142,11 @@ class CrimeActions:
                         # Knowledge without a detection state has no level (39763).
                         field(known, "known", bool)
                         row["sees_" + who] = "level" in known and field(known, "level") > 0
-                except Missing as error:
-                    raise Inconclusive(f"{npc} watch: {error}") from error
                 if row != last.get(npc):
                     last[npc] = row
                     rows.append([round(time.monotonic() - start, 2), npc, row])
             time.sleep(every)
-        return {"rows": rows, "stole_today": stole, "bounty": ctx.bounty_total()}
-
-    def use_up_warnings(ctx):
-        """Spend both warnings so the next seen theft alarms at once."""
-        return ctx.set_warnings(2)
+        return {"rows": rows, "stole_today": stole, "bounty": crime.total(ctx.party_bounty()["host"])}
 
     def set_warnings(ctx, warnings=0):
         """Set the host's theft warnings and check the immediate readback."""
@@ -173,13 +156,6 @@ class CrimeActions:
     def expect_warnings(ctx, count, seconds=0.0):
         """Check now or allow time for a guest's theft to be judged."""
         return warning_count(ctx, count, seconds)
-
-    def stand_witness(ctx, npc, near="guest_player", gap=180):
-        """Put the witness on a side of the player their surroundings rays found clear."""
-        ctx.refresh_handles()
-        target = ctx.resolve(near, "host")
-        bearing = ctx.stand_by(ctx.resolve(npc, "host"), target, "client" if near == "guest_player" else "", gap)
-        return {"near": near, "bearing": bearing}
 
     def stand_by(ctx, npc, target, player, gap, bearings=(0, 45, 315, 90, 270, 135, 225, 180), aside_of=None):
         """Move the witness to the spot the player's rays checked. The copy can stand a little off it."""
@@ -205,16 +181,6 @@ class CrimeActions:
         ctx.console_on("", f"{npc:X}.setpos y {round(spot[1])}")
         return bearing
 
-    def witness_faces(ctx, npc, toward="guest_player"):
-        """Turn the host's witness toward the player, clockwise from north."""
-        me, other = ctx.resolve(npc, "host"), ctx.resolve(toward, "host")
-        with setup("facing the witness"):
-            here = point(ctx.place_of("", me), npc)
-            there = point(ctx.place_of("", other), toward)
-        angle = math.degrees(math.atan2(there[0] - here[0], there[1] - here[1])) % 360
-        ctx.console_on("", f"{me:X}.setangle z {angle:.0f}")
-        return {"angle": round(angle)}
-
     def wait_seen(ctx, npc, of="guest_player", seconds=30.0):
         """Request detection (37764), then return the witness's passive knowledge."""
         actor, target = ctx.resolve(npc, "host"), ctx.resolve(of, "host")
@@ -222,17 +188,10 @@ class CrimeActions:
               crime.detected, seconds, setup=True)
         return ctx.witness(npc, of)
 
-    def expect_bounty(ctx, at_least=1, seconds=10.0):
-        """Check the minimum total across all factions independently in each game."""
-        return until(ctx, f"the party's bounty reaches {at_least} in both games", ctx.party_bounty,
-                     lambda rows: crime.party_minimum(rows, at_least), seconds)
-
     def hud_mark(ctx):
         """Both HUD counts before a theft."""
-        try:
+        with require_reading():
             return {who: story.integer(field(hud(ctx, game), "shown"), f"{who} HUD count") for who, game in GAMES}
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
 
     def hud_since(ctx, instance, mark):
         """New HUD lines in this game's history since the mark."""
@@ -245,7 +204,7 @@ class CrimeActions:
         """The same new bounty message must appear on both HUDs after their respective marks."""
         lines = until(ctx, "the host shows a new bounty line", lambda: ctx.hud_since("", mark["host"]),
                       crime.hud_line, seconds)
-        line = crime.bounty_lines(lines)[-1]
+        line, = crime.bounty_lines(lines)
         until(ctx, f"the guest shows '{line}'", lambda: ctx.hud_since("client", mark["guest"]),
               lambda rows: crime.hud_line(rows, line), seconds)
         return {"line": line}
@@ -271,17 +230,3 @@ class CrimeActions:
         until(ctx, f"scene {scene} stopped", lambda: scene_call(ctx, scene, "IsPlaying"),
               lambda playing: equals(playing, False, "scene playing"), 10, setup=True)
         return {"scene": scene, "playing": False}
-
-    def expect_given_back(ctx, item, to, player="guest_player", bounty=0, seconds=30.0):
-        """Procedure 40 returns the item to the owner without reporting another crime."""
-        base = int(item, 16)
-        game = "" if player == "host_player" else "client"
-        owner = ctx.resolve(to, "host")
-
-        def counts():
-            return dict(carried=ctx.item_count(game, 0x14, base), held=ctx.item_count("", owner, base))
-
-        returned = until(ctx, f"{player} gave {item} back to {to}", counts, crime.given_back, seconds)
-        check(ctx, "the warning leaves the party bounty unchanged", ctx.party_bounty(),
-              lambda rows: equals(crime.total(rows["host"]), bounty, "host bounty"))
-        return returned

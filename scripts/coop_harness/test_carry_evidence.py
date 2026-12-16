@@ -6,7 +6,9 @@ from unittest.mock import Mock, call, patch
 
 from .checks import Missing, carry as grip, pickup as stack
 from .errors import Inconclusive, TestFailure as Failure
-from .scenarios import carry, pickup
+from .actions import carry, pickup
+from .scenarios.movement import keyboard_carry
+from .scenarios.physics.guest_drop_reaches_host import placed_pickup
 from .test_live_oracles import wait
 
 
@@ -67,7 +69,7 @@ class PlacedEvidence(unittest.TestCase):
         wrong = [dict(removed(4), held=True), dict(removed(3), item=48)]
         ctx.player_command.side_effect = [placed(), placed(), *wrong, *wrong, *wrong]
         with patch.object(pickup, "connect"), self.assertRaisesRegex(Failure, "guest shared base") as error:
-            pickup.run(ctx, ref=33)
+            placed_pickup(ctx, ref=33)
         self.assertNotIsInstance(error.exception, Inconclusive)
         ctx.activate_on.assert_called_once_with("guest", 33)
         self.assertEqual(ctx.player_command.call_count, 8)
@@ -80,19 +82,29 @@ class PlacedEvidence(unittest.TestCase):
         ctx = Mock(wait_for=wait, failure=Failure)
         ctx.player_command.return_value = dict(placed(), native_quantity=3)
         with patch.object(pickup, "connect"), self.assertRaisesRegex(Inconclusive, "native quantity"):
-            pickup.run(ctx, ref=33)
+            placed_pickup(ctx, ref=33)
         ctx.activate_on.assert_not_called()
+
+
+def carried(ctx):
+    """The guest already has the tankard."""
+    tankard = carry.Tankard(ctx, 2)
+    tankard.loose, tankard.held = views(), views(held=True)
+    return tankard
 
 
 class CarryEvidence(unittest.TestCase):
     def test_root_and_body_must_both_travel_and_turn_wraps_across_zero(self):
         first = views(yaw=math.tau - 0.1)["host"]
         end = views(21, 0.1)["host"]
-        self.assertEqual(grip.motion(first, end), [])
+        self.assertEqual(grip.continuity(first, end), [])
+        self.assertEqual(grip.travel(first, end), [])
         end["copies"][0].update(root=[20, 0, 0], yaw=0, registration=12, form=11)
         end["body"] = [20, 40, 75]
-        issues = grip.motion(first, end)
-        self.assertEqual(len(issues), 5, issues)
+        identity = grip.continuity(first, end)
+        movement = grip.travel(first, end)
+        self.assertEqual(len(identity), 2, identity)
+        self.assertEqual(len(movement), 3, movement)
 
     def test_grip_tracks_physics_and_the_copy_conditions_on_the_right_game(self):
         before = views()
@@ -116,9 +128,9 @@ class CarryEvidence(unittest.TestCase):
                 changed["host"][field] = 1
             else:
                 changed["host"]["copies"][0][field] = 8
-            with (self.subTest(field=field), patch.object(carry, "both", return_value=changed),
+            with (self.subTest(field=field), patch.object(carry.Tankard, "read", return_value=changed),
                   self.assertRaisesRegex(Failure, field)):
-                carry.still_holding(ctx, views(held=True), views(), 2)
+                carried(ctx).read_carried()
             self.assertEqual(ctx.observe.call_args.kwargs["row"], changed)
 
     def test_loss_of_grip_wins_even_when_another_bag_and_the_copy_are_unreadable(self):
@@ -149,21 +161,44 @@ class CarryEvidence(unittest.TestCase):
         after["guest"].update(held=True, holder=1, carried_base=4, expected_base=4)
         self.assertEqual(len(grip.released(views(), after)), 4)
 
+    def test_a_refused_hold_is_watched_past_its_release(self):
+        done, broke = dict(status="done"), dict(status="failed", reason="holding broke", frame=7)
+        late = dict(host=dict(views(held=True)["host"], carried_base=4, expected_base=4), guest=views(held=True)["guest"])
+        for host, rows, verdict, text in ((done, [views(held=True)] * 2, None, ""), (broke, [], Failure, "holding broke"),
+                                          (None, [], Inconclusive, "host missing"),
+                                          (done, [views(held=True), late], Failure, "host carried_base")):
+            ctx = Mock(wait_for=wait, failure=Failure)
+            ctx.act_both.return_value = {"": host, "client": done}
+            tankard = carried(ctx)
+            with (patch.object(carry.Tankard, "read", side_effect=rows), patch.object(carry, "aim"),
+                  patch.object(carry.time, "monotonic", side_effect=[0, 0.1, 0.7])):
+                tankard.host_holds_activate_on_it()
+                if verdict:
+                    with self.assertRaisesRegex(verdict, text) as failure:
+                        tankard.expect_still_with_guest()
+                    self.assertIs(type(failure.exception), verdict)
+                else:
+                    tankard.expect_still_with_guest()
+            specs = ctx.act_both.call_args.args[0]
+            self.assertEqual((specs[""]["buttons"], specs[""]["keep"]), (["activate"], [{"holding": 0}]))
+            self.assertEqual(specs["client"]["keep"], [{"holding": carry.TANKARD}])
+
     def test_keyboard_story_keeps_the_walk_refused_hold_and_fresh_tap_in_order(self):
         ctx = Mock(wait_for=wait, failure=Failure)
         ctx.game.return_value.read_status.return_value = dict(player_id=2)
-        traffic = dict(heartbeat_ms=1000, line=dict(sent=100))
+        ctx.takes_input.return_value = True
         gait = dict(registration=4, model=8, graph=10, frames=6, travelled=42, feet=24, first_tick=1, played_tick=8)
-        ctx.player_command.side_effect = [traffic, traffic, {}, {"actors": {"402": gait}}, traffic, traffic]
+        ctx.player_command.side_effect = [{}, {"actors": {"402": gait}}]
+        ctx.act_both.return_value = {"": dict(status="done"), "client": dict(status="done")}
         moving = views(45, 0.3, True)
         stages = [views(), views(held=True), moving, moving, dict(host=removed(4), guest=removed(3))]
         with (patch.object(pickup, "connect"), patch.object(carry, "place_at_tankard"),
-              patch.object(carry, "both", side_effect=stages), patch.object(carry, "aim") as aim,
-              patch.object(carry, "key") as key, patch.object(carry.time, "sleep") as pause):
-            carry.run(ctx)
+              patch.object(carry.Tankard, "read", side_effect=stages), patch.object(carry, "aim") as aim,
+              patch.object(carry, "key") as key, patch.object(carry.time, "monotonic", side_effect=[0, 1])):
+            keyboard_carry.run(ctx)
         self.assertEqual(aim.call_args_list, [call(ctx, "guest"), call(ctx, "host"), call(ctx, "host")])
         self.assertEqual(key.call_args_list, [call(ctx, "guest", "e", 1.0), call(ctx, "guest", "s", 0.42),
-                                             call(ctx, "host", "e", 1.0), call(ctx, "host", "e", 0.12)])
-        pause.assert_called_once_with(0.6)
+                                             call(ctx, "host", "e", 0.12)])
+        ctx.act_both.assert_called_once()
         self.assertIn(call("guest", "player.setangle z 16.000"), ctx.console_on.call_args_list)
         self.assertIn(call("host", {"cmd": "gait", "reset": True}), ctx.player_command.call_args_list)

@@ -1,17 +1,24 @@
 """Replay actor, follower and population observations through the scenario checks."""
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions.actors import ActorsActions, wait_copy
+from .actions.combat import CombatActions
 from .actions.input import InputActions
-from .checks import Missing, actors, followers, population
-from .common import POTENTIAL_MARRIAGE, SANDBOX_256, SANDBOX_1024, VILKAS
+from .checks import Missing, actors, counter, followers, npcs, population
+from .common import FIREBOLT
 from .errors import GameCrash, Inconclusive, TestFailure
-from .scenarios import ai, native_followers, npc_choices
-from .scenarios import followers as story
-from .scenarios import population as town
-from .scenarios.recorded import held_copy_goes_with_owner as olava
+from .evidence import check
+from .actions import inn_visit, lucan_counter, native_followers, riverwood_wolf, stored_package
+from .actions import followers as story
+from .actions import population as town
+from .scenarios.combat import enchanted_npc_pools_match_owner as onmund, party_aggro_host_first as aggro
+from .scenarios.movement import copy_unloads_with_stored_package as package, npc_counter_copy_falls_back_in as lucan
+from .scenarios.movement import npc_copies
+from .scenarios.world import host_ahead_npcs_reach_guest as wolf
 from .test_live_oracles import wait
+from .test_native_evidence import actor as resident
 
 
 def offline():
@@ -75,26 +82,6 @@ class ActorEvidence(unittest.TestCase):
             with self.subTest(stray=stray):
                 self.assertTrue(actors.follows_home(dict(host=home, guest=stray)))
 
-    def test_olava_stays_unbound_and_hidden_through_guest_enable(self):
-        ctx = offline()
-        ctx.local_player.return_value = dict(local_actors={})
-        staged = dict(copy=True, has_3d=True, disabled=False)
-        hidden = dict(copy=False, has_3d=False, disabled=False)
-        ctx.actor_place.side_effect = [staged, staged, hidden, hidden]
-        olava.run(ctx)
-        self.assertEqual(ctx.console_on.call_args_list, [call("", "1A699.moveto 1A69C"), call("client", "1A699.enable")])
-        for field in ("copy", "has_3d"):
-            ctx.actor_place.side_effect = [staged, hidden, dict(hidden, disabled=True, **{field: True})]
-            with self.subTest(field=field), self.assertRaisesRegex(TestFailure, f"enable.*{field}") as failure:
-                olava.run(ctx)
-            self.assertEqual(failure.exception.verdict, "FAIL")
-        ctx.local_player.return_value = {}
-        ctx.actor_place.side_effect = [staged]
-        ctx.console_on.reset_mock()
-        with self.assertRaises(Inconclusive):
-            olava.run(ctx)
-        ctx.console_on.assert_called_once_with("", "1A699.moveto 1A69C")
-
     def test_absent_copy_is_a_difference_and_unreadable_status_is_a_gap(self):
         ctx = offline()
         read = ctx.game.return_value.read_status
@@ -115,73 +102,6 @@ class ActorEvidence(unittest.TestCase):
             actors.live_locks([unknown])
         self.assertIn("released lock", actors.live_locks([unknown, dict(known, owner_gone=True)])[0])
 
-    def test_packages_use_one_snapshot_and_one_condition_per_guest_poll(self):
-        ctx = offline()
-        ctx.is_current_package.return_value = True
-        ctx.actor_state.side_effect = [dict(ai_state=dict(package=p), ai=dict(running_package=p))
-                                       for p in (SANDBOX_256, SANDBOX_1024)]
-        ai.scenario_copy_runs_owners_package(ctx)
-        self.assertEqual(ctx.actor_state.call_count, 2)
-        self.assertEqual(ctx.is_current_package.call_count, 4)
-        ctx.actor_state.side_effect = [dict(ai_state=dict(package=7), ai=dict(running_package=8))] * 3
-        ctx.is_current_package.side_effect = lambda game, *args: not game
-        ctx.release_host_npc.side_effect = RuntimeError("cleanup")
-        with self.assertRaisesRegex(TestFailure, "package.*current.*running_package"):
-            ai.scenario_copy_runs_owners_package(ctx)
-        self.assertEqual(ctx.actor_state.call_count, 5)
-        self.assertEqual(ctx.player_command.call_count, 3)
-        self.assertEqual(str(ctx.cleanup_errors[0]), "cleanup")
-
-    def test_combat_requires_both_states_and_the_persistent_target(self):
-        host = dict(in_combat=True, combat=1, combat_target=20)
-        row = dict(host=host, guest=dict(host, combat_target=500), host_player=500)
-        self.assertFalse(actors.combat_copy(row))
-        row["guest"].update(in_combat=False, combat=2, combat_target=20)
-        self.assertEqual(len(actors.combat_copy(row)), 3)
-        with self.assertRaises(Missing):
-            actors.combat({}, False)
-        with self.assertRaises(Missing):
-            actors.combat({"in_combat": 0}, False)
-
-    def test_guest_must_be_out_before_the_switch_and_the_fight_stops_after_each_target(self):
-        ctx = offline()
-        ctx.client_on_host.return_value = 88
-        ctx.actor_place.return_value = dict(position=[100, 0, 0])
-        direct = [dict(combat_target=88), dict(in_combat=True), dict(in_combat=False)]
-        host = [dict(combat_target=20), dict(in_combat=True)]
-        ctx.ai_state.side_effect = direct + host + [dict(in_combat=False)] + direct
-        ai.scenario_guest_player_in_switched_combat(ctx)
-        self.assertEqual(ctx.console_on.call_args_list[4], call("", "player.setpos x 1600"))
-        ctx.console_on.reset_mock()
-        ctx.ai_state.side_effect = direct + host + [dict(in_combat=True)]
-        with self.assertRaisesRegex(TestFailure, "stays out"):
-            ai.scenario_guest_player_in_switched_combat(ctx)
-        self.assertNotIn(call("", "player.setpos x 1600"), ctx.console_on.call_args_list)
-
-    def test_removed_faction_requires_the_exact_negative_rank_on_the_copy(self):
-        ctx = offline()
-        ctx.stage_host_npc.return_value = 88
-        rpc = ctx.game.return_value.rpc
-        rpc.side_effect = [dict(ok=True, result=n) for n in (1, 1, 3, 3, -2, -1, -2)]
-        ai.scenario_copy_holds_owners_factions(ctx)
-        self.assertEqual(rpc.call_args_list[-1], call(dict(cmd="faction_rank", actor=88, faction=POTENTIAL_MARRIAGE)))
-        self.assertEqual(ctx.console_on.call_count, 4)
-        self.assertTrue(actors.faction(-1, -2))
-        self.assertTrue(actors.faction(0, None))
-        ctx.console_on.assert_called_with("", f"{VILKAS:X}.setfactionrank {POTENTIAL_MARRIAGE:X} 0")
-
-    def test_leveled_guard_needs_both_the_resolved_level_and_display_name(self):
-        owner = dict(name="Guard", level=1000)
-        ctx = offline()
-        ctx.actor_state.return_value = dict(identity=owner, mod=dict(fade_state=0))
-        ctx.player_command.return_value = {}
-        with patch.object(npc_choices, "log"):
-            npc_choices.compare_choice(ctx, 42, 51)
-        self.assertEqual(ctx.actor_state.call_args_list, [call("", 42), call("client", 51)] * 2)
-        self.assertEqual(len(actors.identity(dict(host=owner, guest=dict(name="Bandit", level=1)))), 2)
-        with self.assertRaises(Missing):
-            actors.identity(dict(host={}, guest={}))
-
     def test_onmunds_enchantment_uses_the_matching_poll_for_judgment_and_reporting(self):
         ctx = offline()
         ctx.spawn_host_npc.return_value = (50, 100, 51)
@@ -191,13 +111,99 @@ class ActorEvidence(unittest.TestCase):
         rpc = ctx.game.return_value.rpc
         rpc.side_effect = [dict(ok=True, pools=[dict(index=24), p]) for p in
                            (pool, pool, dict(pool, temporary=60), pool, dict(pool, temporary=30.5))]
-        with patch.object(npc_choices, "log"):
-            npc_choices.fortified_pools(ctx)
+        onmund.run(ctx)
         self.assertEqual(rpc.call_count, 5)
         ctx.remove_host_npc.assert_called_once_with(50)
         self.assertEqual(len(actors.magicka(dict(host=pool, guest=dict(pool, permanent=111, temporary=60)))), 2)
         with self.assertRaises(Missing):
             actors.magicka(dict(host=pool, guest=dict(pool, permanent=None)))
+
+
+class PartyAggro(unittest.TestCase):
+    """The whole scenario on two games that number their actors differently."""
+    WOLF, GUEST = {"": 11, "client": 12}, {"": 71, "client": 0x14}
+    HOST = {"": 0x14, "client": 91}
+
+    def play(self, **fault):
+        """`fault` changes one thing the games show. Nothing of the scenario or its actions is replaced."""
+        ctx = offline()
+        ctx.hit_lands = CombatActions.hit_lands.__get__(ctx)
+        state = SimpleNamespace(hurt={}, health=5000, frames=0, bolts=[], console=[])
+        self.state = state
+
+        def target():
+            if fault.get("keeps_first"):
+                return next(iter(state.hurt), None)
+            return max(state.hurt, key=state.hurt.get, default=None)
+
+        def form(who, game):
+            return (self.HOST if who == "host" else self.GUEST)[game]
+
+        def live(game, who, rate):
+            fighting = bool(state.hurt) or fault.get("never_ends", False)
+            if fault.get("only_its_target") and who != "wolf":
+                fighting = fighting and target() == who
+            return dict(player=who != "wolf", ai_state=dict(in_combat=fighting), values=dict(stamina_regen=dict(rate=rate)))
+
+        def world(game):
+            rows = {str(form(who, game)): live(game, who, fault.get("player_rate", 1.75)) for who in ("host", "guest")}
+            wolf = live(game, "wolf", 3.5875)
+            after = target()
+            shown = fault.get("guest_shows", after) if game else after
+            wolf["ai" if not game else "ai_state"] = dict(wolf["ai_state"], combat_target=after and form(shown, game))
+            rows[str(self.WOLF[game])] = wolf
+            if game and fault.get("guest_unreadable"):
+                rows["20"].pop("ai_state")
+            return rows
+
+        def reader(game):
+            def read_status(**_):
+                state.frames += 100
+                return dict(world=world(game), actors={"game": game}, frames=dict(frames=state.frames))
+            return Mock(read_status=read_status)
+
+        def cast(game, wolf, spell):
+            self.assertEqual((wolf, spell), (self.WOLF[game], FIREBOLT))
+            who = "guest" if game else "host"
+            state.bolts.append(who)
+            state.health -= 25
+            state.hurt[who] = state.hurt.get(who, 0) + 25
+
+        def console(game, line):
+            state.console.append((game, line))
+            if line.endswith(".stopcombat"):
+                state.hurt = {}
+
+        games = {game: reader(game) for game in ("", "client")}
+        ctx.game = games.__getitem__
+        ctx.host_world = lambda npc: world("")[str(npc)]
+        ctx.other_player = lambda actors: 91 if actors["game"] else 71
+        ctx.client_on_host.return_value = 71
+        ctx.host_npc_health = lambda npc: state.health
+        ctx.spawn_host_npc.return_value = (11, 2, 12)
+        ctx.check_desync.return_value = []
+        ctx.cast_spell, ctx.console_on = cast, console
+        aggro.run(ctx)
+
+    def test_the_stronger_attacker_holds_the_wolf_both_ways_while_both_players_fight(self):
+        self.play()
+        self.assertEqual(self.state.bolts, ["host"] + ["guest"] * 5 + ["host"] * 4)
+        self.assertEqual(self.state.console.count(("", "0000000B.markfordelete")), 2)
+        for game in ("", "client"):
+            self.assertEqual(self.state.console.count((game, "tgm")), 4)
+
+    def test_each_wrong_fight_is_named_and_the_wolf_is_still_removed(self):
+        for fault, error, reason in (
+                (dict(only_its_target=True), TestFailure, "guest in combat"),
+                (dict(guest_unreadable=True), Inconclusive, "both players are in the fight"),
+                (dict(guest_shows="guest"), TestFailure, "guest target"),
+                (dict(keeps_first=True), TestFailure, "goes for the guest"),
+                (dict(player_rate=5), TestFailure, "stamina"),
+                (dict(never_ends=True), TestFailure, "out of the fight")):
+            with self.subTest(fault=fault):
+                with self.assertRaisesRegex(error, reason):
+                    self.play(**fault)
+                self.assertEqual(self.state.console[-3:], [("", "0000000B.markfordelete"), ("", "tgm"), ("client", "tgm")])
 
 
 class FollowerEvidence(unittest.TestCase):
@@ -236,12 +242,13 @@ class FollowerEvidence(unittest.TestCase):
         ctx = offline()
         status = dict(ready=True, member=True, waiting=False, teammate=True, subject=43, leader=51, life=3, restarts=10)
         actor = dict(subject=43, dead=False, mode="local", model=True, root=[0, 0, 0], position=[1, 2, 3])
-        people = dict(actors=[actor, dict(actor, subject=51, mode="copy")])
-        ctx.player_command.side_effect = [status, people, dict(status, restarts=11), people]
-        with patch.object(native_followers, "recruit", return_value={"host": 1}):
-            with self.assertRaisesRegex(TestFailure, "restarts"):
-                native_followers.idle(ctx)
-        self.assertEqual(ctx.player_command.call_count, 4)
+        first = dict(status=status, actors=[actor, dict(actor, subject=51, mode="copy")])
+        self.assertEqual(followers.idle(first), [])
+        restarted = dict(first, status=dict(status, restarts=11))
+        with self.assertRaisesRegex(TestFailure, "restarts"):
+            check(ctx, "idle beside the guest", restarted, lambda row: followers.idle(row, first))
+        ctx.observe.assert_called_once()
+        self.assertEqual(ctx.observe.call_args.kwargs["row"], restarted)
 
     def test_restored_party_requires_a_new_shared_world_old_hour_and_active_alias(self):
         seat = dict(world=9, online=True, others=[23], player_id=1, has_3d=True, world_ready=True,
@@ -279,6 +286,15 @@ class FollowerEvidence(unittest.TestCase):
 
 
 class PopulationEvidence(unittest.TestCase):
+    def test_population_needs_a_live_interval_in_the_same_world(self):
+        first = dict(player_id=2, world=7, heartbeat_ms=5, frames=7, frame_ms=5, wire=100)
+        last = dict(first, heartbeat_ms=55, frames=20, frame_ms=60)
+        self.assertFalse(population.interval_problems(first, last))
+        self.assertTrue(population.interval_problems(first, dict(last, world=8)))
+        for wrong in (dict(last, frame_ms=5), dict(last, frames=None), dict(last, wire=99)):
+            with self.assertRaises(Missing):
+                population.interval_problems(first, wrong)
+
     def test_missing_retirement_cannot_prove_collection_and_failures_name_both_screens(self):
         ctx = offline()
         ctx.player_command.return_value = dict(remaining=[dict(form=42, deleted=True)])
@@ -303,7 +319,6 @@ class PopulationEvidence(unittest.TestCase):
             population.inn_problems([keeper], guest)
         self.assertFalse(population.inn_problems(host, guest))
         self.assertTrue(population.inn_problems(host, [copy]))
-        self.assertTrue(population.inn_problems(host, guest, solo["form"]))
         copies = {new["form"]: new["handle"]}
         self.assertFalse(population.restoration([original, solo], original, solo["form"], copies))
         for wrong in ([], [dict(solo, handle=21)], [dict(solo, form=0xFF000002)], [dict(solo, model=False)]):
@@ -322,16 +337,16 @@ class PopulationEvidence(unittest.TestCase):
             return dict(actors={str(population.ORGNAR): dict(registration=51, model=42) | changes})
 
         ctx.player_command.return_value = gait()
-        first = town.inn_model(ctx, rows)
+        first = inn_visit.inn_model(ctx, rows)
         self.assertEqual(first, 42)
-        town.inn_model(ctx, rows, first)
+        inn_visit.inn_model(ctx, rows, first)
         for key in ("model", "registration"):
             ctx.player_command.return_value = gait(**{key: None})
             with self.assertRaises(Inconclusive):
-                town.inn_model(ctx, rows, first)
+                inn_visit.inn_model(ctx, rows, first)
             ctx.player_command.return_value = gait(**{key: 60})
             with self.assertRaisesRegex(TestFailure, key) as failure:
-                town.inn_model(ctx, rows, first)
+                inn_visit.inn_model(ctx, rows, first)
             self.assertEqual(failure.exception.verdict, "FAIL")
 
     def test_actor_replacement_and_crash_are_not_retried_as_a_slow_model(self):
@@ -345,3 +360,393 @@ class PopulationEvidence(unittest.TestCase):
         ctx.player_command.side_effect = GameCrash("crashed")
         with self.assertRaises(GameCrash):
             town.census(ctx, "still playing", lambda host, guest: [], first=first)
+
+    def test_every_placed_npc_needs_its_one_copy_and_leveled_bases_are_left_to_their_names(self):
+        owner = dict(form=100, base=7, mode="local", subject=100, model=True, root=[0, 0, 0], dead=False, position=[0, 0, 0])
+        copy = dict(owner, mode="copy", ready=True, registration=3)
+        leveled = dict(owner, form=101, subject=101, base=0xFF000001)
+        self.assertFalse(population.placed_npcs([owner, leveled], [copy]))
+        for wrong in ([], [dict(copy, ready=False)], [dict(copy, form=102)], [copy, dict(owner, form=103, subject=0)]):
+            with self.subTest(wrong=wrong):
+                self.assertTrue(population.placed_npcs([owner], wrong))
+        with self.assertRaisesRegex(Missing, "no placed NPC"):
+            population.placed_npcs([leveled], [])
+
+
+def actor(number, name="Wolf", *, role="own", level=2, leveled=True, shown=True, sit=0, at=(0, 0, 0)):
+    return dict(role=role, player=False, mod=dict(session_id=number), state=dict(sit_sleep=sit),
+                identity=dict(name=name, level=level, race=19, temporary_base=leveled),
+                placement=dict(has_3d=shown, position=list(at)))
+
+
+def world(**actors):
+    player = dict(role="own", player=True, mod=dict(session_id=1), placement=dict(has_3d=True, position=[0, 0, 0]))
+    return {"20": player, **{form[1:]: row for form, row in actors.items()}}
+
+
+class NpcEvidence(unittest.TestCase):
+    def test_wildlife_needs_distinct_host_actors_and_matching_copies(self):
+        host = world(_50=actor(7), _51=actor(8))
+        guest = world(_90=actor(7, role="copy"), _91=actor(8, role="copy"))
+        self.assertFalse(npcs.same_npcs(dict(host=host, guest=guest)))
+        guest["90"]["identity"].update(name="Fox", race=20)
+        del guest["91"]
+        self.assertEqual(len(npcs.same_npcs(dict(host=host, guest=guest))), 3)
+        for invalid in (-1, 7):
+            with self.subTest(invalid=invalid), self.assertRaises(Missing):
+                host["51"]["mod"]["session_id"] = invalid
+                npcs.same_npcs(dict(host=host, guest=world(_90=actor(7, role="copy"))))
+
+    def test_every_npc_has_one_copy_with_the_hosts_name_level_and_race(self):
+        host = world(_50=actor(7), _51=actor(8, "Embry", leveled=False))
+        embry = actor(8, "Embry", role="copy")
+        self.assertFalse(npcs.same_npcs(dict(host=host, guest=world(_90=actor(7, role="copy"), _51=embry))))
+        for wrong, reason in ((dict(_90=actor(7, "Fox", role="copy")), "'Fox'"),
+                              (dict(_90=actor(7, "wolf", role="copy")), "name"),
+                              (dict(_90=actor(7, role="copy", shown=False)), "no model"),
+                              (dict(_90=actor(7, role="copy", level=9)), "level"), ({}, "0 guest copies"),
+                              (dict(_90=actor(7, role="copy"), _91=actor(7, role="copy")), "2 guest copies")):
+            with self.subTest(reason=reason):
+                self.assertIn(reason, " ".join(npcs.same_npcs(dict(host=host, guest=world(_51=embry, **wrong)))))
+        for gap in (dict(host={}, guest=host), dict(host=host, guest={}),
+                    dict(host=world(_51=actor(8, leveled=False)), guest=world(_51=embry))):
+            with self.assertRaises(Missing):
+                npcs.same_npcs(gap)
+
+    def test_a_standing_copy_of_a_seated_npc_fails_but_a_standing_host_proves_nothing(self):
+        host = world(_50=actor(7, sit=3))
+        self.assertFalse(npcs.seated(dict(host=host, guest=world(_50=actor(7, role="copy", sit=3))), 50))
+        for guest in (world(_50=actor(7, role="copy")), world(_50=actor(7, role="own", sit=3)), world()):
+            self.assertTrue(npcs.seated(dict(host=host, guest=guest), 50))
+        for row in (dict(host=world(_50=actor(7)), guest=host), dict(host=host, guest={}), dict(host=world(), guest=host)):
+            with self.assertRaises(Missing):
+                npcs.seated(row, 50)
+
+    def test_only_a_copy_seen_moving_in_furniture_can_shake(self):
+        steady = dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=10))
+        names = {50: "Embry", 51: "Hod"}
+        self.assertFalse(npcs.steady_in_furniture({"50": steady}, names, 1200))
+        self.assertIn("Hod", npcs.steady_in_furniture(
+            {"50": steady, "51": dict(steady, place=dict(reversals=55))}, names, 1200)[0])
+        for idle in ({}, dict(steady, furniture=0), dict(steady, furniture_path=0.0), dict(steady, copy=False),
+                     dict(steady, frames=500), dict(steady, place={})):
+            with self.subTest(idle=idle), self.assertRaises(Missing):
+                npcs.steady_in_furniture({"50": idle} if idle else {}, names, 1200)
+
+    def test_a_released_npc_needs_a_package_of_its_own(self):
+        self.assertFalse(npcs.chose_package(6, 27))
+        for kind in (-1, 27):
+            self.assertTrue(npcs.chose_package(kind, 27))
+        with self.assertRaises(Missing):
+            npcs.chose_package(None, 27)
+
+    def test_the_hosts_wolf_starts_unseen_and_then_needs_one_drawn_copy(self):
+        host = world(_50=actor(7, at=(300, 0, 0)), _51=actor(8, at=(90, 0, 0)), _52=actor(9, at=(9000, 0, 0)), _53=actor(10, "Elk"))
+        found = npcs.unseen_by_guest(dict(host=host, guest=world(_80=actor(8, role="copy"))), "Wolf")
+        self.assertEqual(found, [dict(form=50, subject=7)])
+        self.assertEqual(len(npcs.unseen_by_guest(dict(host=host, guest=world(_80=actor(8, role="copy", shown=False))), "Wolf")), 2)
+        shown = world(_80=actor(7, role="copy"))
+        self.assertFalse(npcs.shown_to_guest(dict(host=host, guest=shown), found[0]))
+        for guest in (world(), world(_80=actor(7, role="copy", shown=False))):
+            self.assertTrue(npcs.shown_to_guest(dict(host=host, guest=guest), found[0]))
+        with self.assertRaises(Missing):
+            npcs.shown_to_guest(dict(host=world(), guest=shown), found[0])
+        with self.assertRaises(Missing):
+            npcs.unseen_by_guest(dict(host=host, guest={}), "Wolf")
+
+
+def inn_games(case):
+    """A guest whose solo inn returns after the visit. Every population reading plays 5.2 seconds more."""
+    ctx = offline()
+    state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[],
+                            film=dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=2)))
+    keeper = dict(form=population.ORGNAR, base=5, mode="local", subject=40, model=True, dead=False, ready=False,
+                  registration=0, sit=0, yaw=0.0, handle=3)
+    bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=41, handle=8)
+    person = dict(keeper, base=7, mode="copy", ready=True, registration=9, handle=4,
+                  **dict.fromkeys(("looks", "outfit", "hands", "state", "process"), True))
+
+    def copied(row):
+        return dict(row, mode="copy", ready=True, registration=12)
+
+    def rows(who):
+        mine = [dict(keeper, subject=0), dict(bird, form=0xFF000007, subject=0, handle=6)]
+        if who == "guest" and (state.left or not state.joined):
+            people = mine
+        elif not state.joined:
+            people = [keeper]
+        else:
+            other = dict(person, form=0xFF000020, subject=(1 << 32) | (2 if who == "host" else 1))
+            people = [keeper, bird, other] if who == "host" else [copied(keeper), copied(bird), other]
+        return [dict(a, graph_tick=state.tick, position=[state.x, 0, 0], root=[state.x, 0, 0]) for a in people]
+
+    def command(who, request):
+        kind = request["cmd"]
+        if kind == "population":
+            state.tick += 5200 if who == "host" else 0
+            return dict(actors=rows(who), frames=state.tick, frame_ms=state.tick)
+        if kind == "gait":
+            return dict(actors={str(population.ORGNAR): dict(registration=12, model=87)})
+        if kind == "retirement":
+            state.calls.append((who, request["forms"]))
+            return dict(remaining=[] if state.retired else [dict(form=1)], frames=500, left_frame=400,
+                        collected_frame=401, first_copy=0xFF000030)
+        if kind == "status":
+            on = state.joined and not (state.left and who == "guest")
+            return dict(player_id=(1 if who == "host" else 2) if on else 0, player=dict(has_3d=True),
+                        boot=dict(command=f"coc {inn_visit.INN}"), line=dict(online=on, sent=0), heartbeat_ms=state.tick,
+                        session=dict(state="ready" if on else "disconnected" if state.left else "idle", active=on, world_ready=True, world=5))
+        state.left |= kind == "disconnect"
+        state.calls.append((who, kind))
+        if kind == "jitter":
+            return dict(frames=1200, actors={str(inn_visit.EMBRY): state.film})
+        return dict(ok=True)
+
+    def console(who, line):
+        state.calls.append((who, line))
+        if ".setpos x" in line:
+            state.x = int(line.split()[-1])
+
+    def join(_):
+        state.joined = True
+
+    ctx.player_command, ctx.console_on = command, console
+    ctx.actor_on.side_effect = lambda who, form: dict(mod=dict(package_type=6 if state.left else state.package))
+    ctx.session_port.return_value = 10
+    clock = iter(range(0, 100000, 6))
+    for item in (patch.object(inn_visit.pickup, "connect", join), patch.object(town, "log"),
+                 patch.object(town, "player_loaded", lambda status: status["player"]["has_3d"]),
+                 patch.object(town, "monotonic", lambda: next(clock)), patch.object(inn_visit, "monotonic", lambda: 0)):
+        item.start()
+        case.addCleanup(item.stop)
+    return ctx, state
+
+
+class NpcStories(unittest.TestCase):
+    def test_the_guest_follows_after_the_host_alone_has_the_wolf_and_both_turn_mortal(self):
+        ctx = offline()
+        host = world(_50=actor(7))
+        together = (host, world(_80=actor(7, role="copy")))
+        ctx.worlds.side_effect = [(host, world()), together, together, together]
+        with (patch.object(riverwood_wolf.expectations, "agreement") as agreement, patch.object(riverwood_wolf, "log"),
+              patch.object(riverwood_wolf, "monotonic", side_effect=[0, 4.9, 5.0])):
+            wolf.run(ctx)
+            self.assertEqual(agreement.call_args_list, [call(ctx, "wolf")] * 2)
+        ctx.name_handle.assert_called_once_with("wolf", {"host": 50, "guest": 80})
+        self.assertEqual(ctx.console_on.call_args_list[0], call("", "player.setpos z 3000"))
+        self.assertEqual([c.args[0] for c in ctx.console_on.call_args_list], [""] * 3 + ["client"] * 6)
+        self.assertEqual(ctx.god_mode.call_args_list[-2:], [call("", False), call("client", False)])
+        ctx.unstage.assert_called_once()
+
+    def test_a_wolf_the_guest_already_sees_is_no_evidence(self):
+        ctx = offline()
+        ctx.worlds.return_value = (world(_50=actor(7)), world(_80=actor(7, role="copy")))
+        with self.assertRaises(Inconclusive):
+            wolf.run(ctx)
+        self.assertEqual(ctx.console_on.call_count, 3)
+        ctx.unstage.assert_called_once()
+
+    def package_story(self, **places):
+        ctx = offline()
+        runtime = dict(persistent=True, extra_package=True, extra_package_data=True)
+        held = dict(copy=True, persistent=True, cell=5, cell_attached=False, extra_package=True, extra_package_data=True)
+        copy = dict(role="copy", mod=dict(runtime=dict(persistent=False)))
+        ctx.game.return_value.read_status.return_value = dict(world={"42": copy})
+        ctx.game.return_value.rpc.return_value = dict(ok=True)
+        ctx.actor_on.return_value = dict(mod=dict(runtime=dict(runtime, **places.get("runtime", {}))))
+        ctx.actor_place.side_effect = [held, dict(held, **places.get("after", {}))]
+        return ctx
+
+    def test_the_copy_outlives_the_alias_and_its_cell(self):
+        ctx = self.package_story()
+        package.run(ctx)
+        self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
+                         ["copy_do_nothing", "promote_reference", "demote_reference"])
+        self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
+        with self.assertRaisesRegex(TestFailure, "without ExtraPackage"):
+            package.run(self.package_story(after=dict(extra_package=False)))
+
+    def test_a_lost_package_still_lets_the_alias_go_and_takes_the_party_home(self):
+        ctx = self.package_story(runtime=dict(extra_package_data=False))
+        with self.assertRaisesRegex(TestFailure, "extra_package_data"):
+            package.run(ctx)
+        self.assertEqual(ctx.player_command.call_args.args[1]["cmd"], "demote_reference")
+        self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
+        self.assertFalse(ctx.cleanup_errors)
+
+    def test_failed_package_setup_still_returns_home(self):
+        ctx = self.package_story()
+        ctx.game.return_value.rpc.return_value = None
+        with self.assertRaisesRegex(Inconclusive, "no response"):
+            package.run(ctx)
+        ctx.player_command.assert_not_called()
+        self.assertEqual(ctx.both_go.call_args_list, [call(stored_package.OUTDOOR_CELL), call(stored_package.HOME_CELL)])
+
+    def test_the_counter_films_compare_clips_coverage_and_the_second_crossing(self):
+        def clips(game, at, *names):
+            return dict(game=game, who="Lucan", kind="clips", time=at, clips=list(names),
+                        detail={name: dict(local_time=0.0, duration=2.0, loaded=True, at_end=False) for name in names})
+
+        arms, crossed = lucan_counter.CROSSES_ARMS, lucan_counter.ARMS_CROSSED
+        film = [row for game in ("", "client") for row in (clips(game, 1.0, "Lean"), clips(game, 5.0, arms), clips(game, 9.0, crossed))]
+        row = dict(games=["", "client"], entries=film)
+        filmed = {"": {1: "Lucan"}, "client": {2: "Lucan"}}
+        self.assertEqual(counter.crossings(film, "client", arms), [5.0])
+        self.assertFalse(counter.latest_clips(row, [crossed]))
+        self.assertTrue(counter.latest_clips(row, [arms]))
+        self.assertFalse(counter.plays_clip(row, lucan_counter.COUNTER_IDLES))
+        self.assertTrue(counter.plays_clip(dict(row, entries=film[:3]), lucan_counter.COUNTER_IDLES))
+        self.assertFalse(counter.watched_through(row, 9.0))
+        self.assertEqual(len(counter.watched_through(row, 9.5)), 2)
+        self.assertFalse(counter.same_clips(film, filmed, 1.0))
+        self.assertIn(arms, " ".join(counter.same_clips([*film[:4], film[5]], filmed, 1.0)))
+        with self.assertRaisesRegex(Missing, "guest|client"):
+            counter.same_clips(film[:3], filmed, 1.0)
+        with self.assertRaises(Missing):
+            counter.crossings([], "", arms)
+        with self.assertRaises(Missing):
+            counter.readable_heading(None)
+        self.assertTrue(counter.graph_retired([dict(actor="1:2")], dict(actor="1:2")))
+        self.assertFalse(counter.graph_retired([], dict(actor="1:2")))
+
+    def counter_visit(self):
+        ctx = offline()
+        session = dict(world=3, port=4, request="joined")
+        records = dict(player=1, characters=[dict(id=2, level=5, gold=7), dict(id=1), dict(id=9, level=2, gold=3)])
+        ctx.player_command.side_effect = [dict(session=session), dict(level=2, gold=3), records, dict(ok=True),
+                                          dict(session=session), dict(session=dict(session, world=5))]
+        status = patch.object(lucan_counter.visit_exit, "wait_status")
+        self.addCleanup(status.stop)
+        return ctx, status.start()
+
+    def test_lucans_party_goes_home_only_once_the_guest_is_back(self):
+        ctx, status = self.counter_visit()
+        owner = dict(role="owner", form=lucan_counter.LUCAN, actor="1:2", on_stream=True, last=10)
+        copy = dict(owner, role="copy", form=77)
+        ctx.graph_stream.side_effect = [dict(actors=[owner]), dict(actors=[copy])]
+        status.side_effect = TestFailure("still leaving")
+        with patch.object(lucan_counter.Lucan, "expect_at_counter_on_both_games"), self.assertRaisesRegex(TestFailure, "leaving"):
+            lucan.run(ctx)
+        self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], ["Lucan's shop"])
+
+    def test_the_returning_guest_needs_a_new_copy_of_the_same_animation_even_if_its_old_form_is_reused(self):
+        ctx, status = self.counter_visit()
+        before = dict(role="owner", form=lucan_counter.LUCAN, actor="1:2", on_stream=True, last=10)
+        owner = dict(before, last=40)
+        old = dict(before, role="copy", form=77)
+        reused = dict(old, actor="9:2", last=50)
+        back = dict(old, form=90, last=35)
+
+        def graphs(*pairs):
+            return [dict(actors=rows) for rows in pairs]
+
+        story = lucan_counter.Lucan(ctx)
+        ctx.graph_stream.side_effect = graphs([before], [old], [old, reused], [reused], [owner], [reused])
+        story.expect_copy_plays()
+        self.assertEqual(story.copy, 77)
+        story.guest_leaves()
+        self.assertTrue(story.guest_away)
+        with patch.object(lucan_counter, "AnimTrace") as film:
+            film.return_value.__enter__.return_value = Mock(
+                actors={"": {}}, entries=[dict(game="", kind="clips", clips=[lucan_counter.ARMS_CROSSED])])
+            story.expect_arms_crossed_while_alone()
+        story.guest_rejoins()
+        ctx.joins_picking.assert_called_once_with("returns to Lucan's shop", "kept", key="0000000000000009")
+        self.assertEqual(status.call_count, 2)
+        ctx.graph_stream.side_effect = graphs([dict(owner, last=60)], [reused],
+                                              [dict(owner, last=60)], [reused, dict(back, last=45)])
+        story.expect_copy_plays()
+        self.assertEqual(story.copy, 90)
+        with self.assertRaisesRegex(TestFailure, "world"):
+            story.guest_rejoins()
+
+    def test_a_failed_arrival_stops_both_motion_films(self):
+        ctx = offline()
+        visit = inn_visit.Visit(ctx)
+        with self.assertRaisesRegex(TestFailure, "door"), visit.nobody_streaks_on_arrival():
+            raise TestFailure("door")
+        self.assertEqual(ctx.player_command.call_args_list,
+                         [call(who, {"cmd": "jitter", "stop": True}) for who in ("host", "guest")])
+        ctx.expect_no_copy_races.assert_not_called()
+        with visit.nobody_streaks_on_arrival():
+            pass
+        ctx.expect_no_copy_races.assert_called_once_with(seconds=4, frames=1)
+
+    def test_the_inn_visit_leaves_once_with_its_temporary_copies_and_once_at_the_first_copy(self):
+        visit = Mock()
+        visit.nobody_streaks_on_arrival.return_value.__enter__ = Mock()
+        visit.nobody_streaks_on_arrival.return_value.__exit__ = Mock(return_value=False)
+        with patch.object(npc_copies, "riverwood_inn", return_value=visit):
+            npc_copies.run(offline())
+        story_order = [c[0] for c in visit.method_calls]
+        self.assertEqual(visit.nobody_streaks_on_arrival.call_count, 2)
+        self.assertLess(story_order.index("expect_no_copies_left"), story_order.index("guest_rejoins_and_leaves_at_once"))
+        self.assertEqual(story_order[-1], "expect_first_copy_gone")
+
+    def test_market_round_tracks_the_original_twenty_through_the_interior_and_releases_lucan(self):
+        part, = npc_copies.ROUNDS
+        self.assertEqual((part.name, part.fixture, part.cell), ("npc-copies-exterior", "loaded", "WhiterunOrigin"))
+
+        def play(*, missing=False, loads=1, package=6):
+            ctx, state = inn_games(self)
+            command = ctx.player_command
+            state.market = 0
+
+            def market(who, request):
+                if request["cmd"] != "population":
+                    return command(who, request)
+                state.market += who == "host"
+                state.tick = state.market * 5200
+                back = state.market >= 7
+                rows = [resident(i, i, state.joined and who == "guest") for i in range(100, 120)]
+                if back and missing:
+                    rows[0] = resident(201, 201, who == "guest")
+                if state.joined:
+                    rows.append(resident(0xff000010, (1 << 32) | (2 if who == "host" else 1), True))
+                return dict(actors=rows, cell_loads=loads if back else 0, frames=state.tick, frame_ms=state.tick)
+
+            ctx.player_command = market
+            ctx.actor_on.side_effect = [dict(role="copy"), dict(mod=dict(package_type=27)),
+                                        *[dict(mod=dict(package_type=package))] * 3]
+            with patch.object(town, "fresh") as fresh:
+                part.run(ctx)
+            fresh.assert_called_once_with(ctx, "WhiterunOrigin")
+            self.assertEqual(state.market, 7)
+            self.assertEqual(ctx.expect_no_copy_races.call_args_list, [call(seconds=4, frames=1)] * 2)
+            self.assertEqual(ctx.disconnect_client.call_count, 2)
+            ctx.actor_on.assert_called_with("guest", inn_visit.LUCAN)
+
+        play()
+        for change, reason in ((dict(missing=True), "only 19"), (dict(loads=0), "no interior load"),
+                               (dict(package=27), "package type 27")):
+            with self.subTest(change=change), self.assertRaisesRegex(TestFailure, reason) as failed:
+                play(**change)
+            self.assertEqual(failed.exception.verdict, "FAIL")
+
+    def test_orgnar_is_followed_and_the_guest_gets_its_own_inn_back(self):
+        ctx, state = inn_games(self)
+        visit = inn_visit.riverwood_inn(ctx)
+        npc_copies.guest_joins_the_inn(visit)
+        self.assertEqual([c for c in state.calls if "setpos" in c[1]], [("host", "13486.setpos x 96")])
+        visit.guest_leaves()
+        visit.expect_guests_own_orgnar_and_chicken()
+        visit.expect_orgnar_takes_up_his_day()
+        visit.expect_no_copies_left()
+        self.assertEqual(state.calls[-2:], [("host", [0xFF000020]), ("guest", [0xFF000001, 0xFF000020])])
+        npc_copies.guest_rejoins_and_leaves_at_once(visit)
+        ctx.start_session.assert_called_once_with("join 10", _game=ctx.guest, until="disconnected")
+
+    def test_a_stuck_orgnar_or_an_uncollected_copy_fails_after_leaving(self):
+        ctx, state = inn_games(self)
+        visit = inn_visit.riverwood_inn(ctx)
+        npc_copies.guest_joins_the_inn(visit)
+        visit.guest_leaves()
+        ctx.actor_on.side_effect = lambda who, form: dict(mod=dict(package_type=27))
+        with self.assertRaisesRegex(TestFailure, "package type 27"):
+            visit.expect_orgnar_takes_up_his_day()
+        ctx.actor_on.side_effect = lambda who, form: {}
+        with self.assertRaises(Inconclusive):
+            visit.expect_orgnar_takes_up_his_day()
+        state.retired = False
+        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+            visit.expect_no_copies_left()

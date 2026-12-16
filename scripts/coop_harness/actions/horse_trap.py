@@ -1,0 +1,69 @@
+"""A bear trap on the path of the guest's horse. The guest's game takes the hit and the host's copy shows it."""
+import math
+
+from .mounts import clear_bearing, forward
+from .physics import event_cursors, events_since
+from .traps import horse_health
+from ..checks import rides, traps
+from ..common import INSTANCE
+from ..evidence import check, observing, until
+
+BEAR_TRAP = "7144D"  # fires on OnTriggerEnter
+LEVEL_HEADING = 210  # the plains are level this way for 1,100 units
+AHEAD, PAST, ASIDE = 400, 100, 500
+
+
+def host_lays_bear_trap_ahead(horse):
+    """Face the guest's horse down a clear path, put the trap on it and step the host aside."""
+    ctx = horse.ctx
+    with observing("the horse's path"):
+        feet = rides.position(horse.seen_by("guest"), "horse")
+    bearing = clear_bearing(ctx, "client", feet, LEVEL_HEADING, AHEAD + PAST)
+    horse.turn("guest", bearing)
+    north, east = math.cos(math.radians(bearing)), math.sin(math.radians(bearing))
+    spot = [feet[0] + AHEAD * east, feet[1] + AHEAD * north, feet[2]]
+
+    before = event_cursors(ctx)
+    ctx.put_player("", spot)
+    refs = ctx.place_object(BEAR_TRAP)
+    ctx.put_player("", [spot[0] + ASIDE * north, spot[1] - ASIDE * east, spot[2]])
+
+    with observing("the laid trap"):
+        laid = dict(spot=spot, trap={who: (ctx.world_state(game, [refs[who]]).get(refs[who]) or {}).get("position")
+                                     for who, game in INSTANCE.items()},
+                    host_hits=list(traps.hits(events_since(ctx, "", before[""]), (0x14,))))
+    check(ctx, "the bear trap waits on the horse's path in both games", laid,
+          lambda row: rides.trap_laid(row, 60), setup=True)
+    return BearTrap(ctx, refs, bearing)
+
+
+class BearTrap:
+    def __init__(self, ctx, refs, bearing):
+        self.ctx, self.refs, self.bearing = ctx, refs, bearing
+        self.owner, self.copy = ctx.resolve("horse", "client"), ctx.resolve("horse", "")
+        self.hurt = None
+        self.before = check(ctx, "horse health before the trap", horse_health(ctx, "client", self.owner),
+                            traps.initial_health, setup=True)
+        self.since = event_cursors(ctx)
+
+    def guest_rides_over(self):
+        """Hold Forward once until the rider is past the trap."""
+        forward(self.ctx, "client", self.bearing, "the guest rides over the bear trap",
+                lambda at, start: rides.distance_ridden(at, start, AHEAD + PAST), 10)
+
+    def expect_horse_hit_once(self):
+        self.hurt = until(self.ctx, "[guest] the trap hurts the horse once", self.hits, traps.horse_hurt, 5)
+
+    def expect_host_shows_hit(self):
+        """A second hit could still land while the host's copy catches up."""
+        until(self.ctx, "[host] its copy of the horse shows the hit",
+              lambda: dict(copy=horse_health(self.ctx, "", self.copy), owner=self.hurt["health"]), traps.horse_copy, 5)
+        with observing("the horse's hits"):
+            final = self.hits()
+        check(self.ctx, "the horse took one hit in all", final, traps.horse_hit)
+
+    def hits(self):
+        seen = {who: events_since(self.ctx, game, self.since[game]) for who, game in INSTANCE.items()}
+        return dict(before=self.before, health=horse_health(self.ctx, "client", self.owner), trap=self.refs,
+                    causes=traps.causes(seen["guest"], self.owner),
+                    contacts={who: traps.contacts(events, 6, names=True) for who, events in seen.items()})

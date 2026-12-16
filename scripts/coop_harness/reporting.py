@@ -35,6 +35,11 @@ class FlowResult:
     harness_commit: str = ""
     harness_dirty: bool | None = None
     notes: list = field(default_factory=list)
+    rounds: list = field(default_factory=list)
+
+    @property
+    def shutdown_failed(self):
+        return any(phase == "shutdown" for phase, _ in self.failures)
 
     @property
     def verdict(self):
@@ -47,6 +52,13 @@ class FlowResult:
                 if isinstance(error, TestFailure) and error.verdict == "FAIL":
                     return "FAIL"
         return "INCONCLUSIVE"
+
+    @property
+    def status(self):
+        """Keep the gameplay verdict separate from a problem in the harness."""
+        if self.verdict != "FAIL" and any(not isinstance(error, TestFailure) for _, error in self.failures):
+            return "ERROR"
+        return self.verdict
 
     @property
     def text(self):

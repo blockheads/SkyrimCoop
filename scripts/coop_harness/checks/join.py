@@ -87,6 +87,15 @@ def admission_problems(row, race_menu):
     return problems + differences(host["session"], dict(port=port, world=world), "host ")
 
 
+def lost_session(pair):
+    lost = []
+    for who in ("host", "guest"):
+        session = (pair.get(who) or {}).get("session")
+        if isinstance(session, dict) and session.get("state") in ("failed", "disconnected"):
+            lost.append(f"[{who}] lost the session during load: {session}")
+    return lost
+
+
 def world_problems(row):
     host, guest = field(row, "host", dict), field(row, "guest", dict)
     problems = []
@@ -109,57 +118,19 @@ def save_problems(row):
     world, seat = row["visit"]
     problems = ready_problems(guest, True) + differences(guest, {"player_id": seat})
     problems += differences(guest["session"], dict(world=world, transfer=True))
-    game = guest.get("game") or {}
-    if game.get("join", {}).get("state") != "joined":
-        problems.append(f"expected joined in world {world}, got {game.get('join')}")
+    game = guest.get("game")
+    if not isinstance(game, dict):
+        return problems + ["no guest game observation"]
+    state = game.get("join")
+    if not isinstance(state, dict) or state.get("state") != "joined":
+        problems.append(f"expected joined in world {world}, got {state}")
     sync = game.get("save_sync")
     if not isinstance(sync, dict):
         return problems + ["no save transfer observation"]
-    for key in ("ahead", "ahead_bytes", "world_bytes"):
-        if type(sync.get(key)) is not int or sync[key] < 0:
-            problems.append(f"invalid {key} {sync.get(key)!r}")
+    problems += invalid_counters(sync)
     for key in ("reused", "prefix", "retried"):
         if type(sync.get(key)) is not bool:
             problems.append(f"invalid {key} flag {sync.get(key)!r}")
-    return problems
-
-
-def ahead_problems(row):
-    sync = row["guest"]["game"]["save_sync"]
-    return [f"{k} was {sync[k]}, expected more than {row['before'][k]}"
-            for k in ("ahead", "ahead_bytes") if sync[k] <= row["before"][k]]
-
-
-def cache_problems(row):
-    now, cold = row["transfer"], row["cold"]
-    problems = differences(now, dict(reused=False, retried=False, prefix=cold is not None))
-    if now["world_bytes"] <= 0:
-        problems.append("no world bytes transferred")
-    if cold is not None:
-        problems += differences(now, {"world": cold["world"]})
-        if 2 * now["world_bytes"] >= cold["world_bytes"]:
-            problems.append(f"delta {now['world_bytes']} is not under half of {cold['world_bytes']}")
-    return problems
-
-
-def perf_problems(row):
-    problems = []
-    if not any(line.startswith("Network messages:") for line in row["lines"]):
-        problems.append("no new network costs")
-    connections = row["connections"]
-    if not isinstance(connections, list) or not connections:
-        return problems + [f"no named RTT/loss rows ({connections})"]
-    for index, connection in enumerate(connections):
-        if not isinstance(connection, dict):
-            problems.append(f"invalid connection {index}")
-            continue
-        name, rtt, loss = (connection.get(k) for k in ("player", "rtt_ms", "loss_percent"))
-        if not isinstance(name, str) or not name.strip():
-            problems.append(f"connection {index} has no player name")
-        if type(rtt) is not int or rtt < 0:
-            problems.append(f"{name} invalid RTT {rtt}")
-        if type(loss) not in (int, float) or not 0 <= loss <= 100:
-            problems.append(f"{name} invalid loss {loss}")
     return problems
 
 
@@ -227,6 +198,10 @@ def frame_problems(row):
             for who, before in row["before"].items() if field(row["now"], who, int) <= before + 180]
 
 
+def summoning(spells, summon):
+    return [] if summon in spells else [f"summon effect {summon:X} inactive"]
+
+
 def summon_problems(row, summon):
     caster_readable(row)
     casting = row["casting"]
@@ -238,7 +213,29 @@ def summon_problems(row, summon):
     return problems
 
 
+def invalid_counters(data):
+    return [f"invalid guest {key} {data.get(key)!r}" for key in ("ahead", "ahead_bytes", "world_bytes")
+            if type(data.get(key)) is not int or data[key] < 0]
+
+
+def cache_problems(data):
+    if not isinstance(data, dict):
+        raise Missing("no guest save counters")
+    if problems := invalid_counters(data):
+        raise Missing(" | ".join(problems))
+    return []
+
+
+def ahead_problems(row):
+    before, after = row["before"], row["after"]
+    cache_problems(before)
+    cache_problems(after)
+    return [f"guest {key} did not increase from {before[key]} (now {after[key]})"
+            for key in ("ahead", "ahead_bytes") if after[key] <= before[key]]
+
+
 def reuse_problems(transfer):
+    cache_problems(transfer)
     return differences(transfer, dict(reused=True, retried=False, prefix=False, world_bytes=0),
                        "guest did not reuse verified save, ")
 
@@ -344,22 +341,6 @@ def steam_departure(row, visit):
     return problems
 
 
-def full_transfer(timing):
-    for key in ("payload_bytes", "transfer_ms", "from_store", "against_held", "retried"):
-        if key not in timing:
-            raise Missing(f"missing Steam measurement {key}")
-    problems = []
-    for key in ("from_store", "against_held", "retried"):
-        if timing[key] is not False:
-            problems.append(f"expected {key} false, got {timing[key]}")
-    size, elapsed = timing["payload_bytes"], timing["transfer_ms"]
-    if type(size) is not int or size < 500_000:
-        problems.append(f"expected at least 500000 bytes, got {size}")
-    if type(elapsed) not in (int, float) or not 0 < elapsed < 4000:
-        problems.append(f"expected a positive transfer time below 4000 ms, got {elapsed}")
-    return problems
-
-
 def guest_listing(row):
     rows = field(row, "rows", list)
     problems = [f"Journal Load still lists characters {rows}"] if rows else []
@@ -396,26 +377,43 @@ def quicksave_problems(row):
     return problems
 
 
-def bring_problems(row, perk, spell, sword=None):
-    record = field(row, "record", dict)
-    problems = differences(record, {"level": 9})
-    if perk not in field(record, "perks", list):
-        problems.append("missing Armsman")
-    if spell not in field(record, "spells", list):
-        problems.append("missing Firebolt")
-    if sword is not None:
-        key = field(record, "key", str)
-        if not valid_key(key) or key in row["existing"]:
-            problems.append(f"invalid or reused character key {key!r}")
-        problems += differences(record, {"name": row["name"]})
-        if field(record, "items", dict).get(sword, 0) < 1:
-            problems.append(f"missing sword {sword}")
+def shown_character(row):
+    """The picker's name and level are the ones the character then plays with."""
+    shown = {key: field(row["shown"], key, kind) for key, kind in (("name", str), ("level", int))}
+    return differences(row["plays"], shown)
+
+
+def new_key(key, existing):
+    return [] if valid_key(key) and key not in existing else [f"invalid or reused character key {key!r}"]
+
+
+def brought_problems(row):
+    """The host gave the visiting character its own key and left its name and items alone."""
+    before, after = field(row, "before", dict), field(row, "after", dict)
+    problems = new_key(field(after, "key", str), row["existing"])
+    item = row["item"]
+    carried = field(before, "items", dict).get(item, 0)
+    if carried < 1:
+        raise Missing(f"no {item} to bring")
+    return (problems + differences(after, {"name": field(before, "name", str)})
+            + differences(dict(count=field(after, "items", dict).get(item, 0)), dict(count=carried), f"{item} "))
+
+
+def kept_problems(row, expected, *, perk=None, spell=None):
+    if row["key"] not in row["keys"]:
+        return [f"host has no record for {row['key']}"]
+    record = row["record"]
+    problems = differences(record, expected)
+    if perk is not None and perk not in field(record, "perks", list):
+        problems.append(f"record lacks perk {perk}")
+    if spell is not None and spell not in field(record, "spells", list):
+        problems.append(f"record lacks spell {spell}")
     return problems
 
 
-def arrival_gap(row):
-    gap = math.dist(point(row.get("guest")), point(row.get("host")))
-    return [] if 80 <= gap <= 250 else [f"guest stands {gap:.1f} units from host, expected 80 to 250"]
+def shared_spot(row):
+    gap = math.dist(point(row.get("guest"))[:2], point(row.get("host"))[:2])
+    return [] if gap <= 10 else [f"guest stands {gap:.1f} units from the host, expected its spot within 10"]
 
 
 def host_movement(row):
@@ -438,14 +436,6 @@ def trace_problems(row):
     if row["first"] > row["arrival"]:
         raise Missing("no host frames before arrival")
     return []
-
-
-def dead_copy_problems(row):
-    if len(row["matches"]) != 1:
-        return [f"expected one copy of {row['subject']}, found {row['matches']}"]
-    if not row["placement"]:
-        raise Missing(f"no placement for {row['matches'][0]}")
-    return differences(row, {"dead": True})
 
 
 def refusal_visit(row):
@@ -535,22 +525,48 @@ def base_problems(row):
     return problems
 
 
+def same_identity(row, made):
+    return differences(row, {k: field(made, k) for k in ("name", "race", "female", "weight")})
+
+
 def appearance_problems(row):
     made = row["made"]
-    identity = {k: field(made, k) for k in ("name", "race", "female", "weight")}
     problems = differences(row, {"installed": field(row, "key", str)}, "character key ")
-    problems += differences(row["guest"], identity, "guest ") + differences(row["host"], identity, "host copy ")
+    for who, label in (("guest", "guest"), ("host", "host copy")):
+        problems += [f"{label} {p}" for p in same_identity(row[who], made)]
     problems += tint_problems(row["chosen_tints"], row["tints"])
     problems += [f"guest section {s}" for s in base_problems(row["guest_base"])]
-    problems += [f"host copy section {s}" for s in base_problems(row["host_base"])]
-    kit = {k: v for k, v in field(row, "items", dict).items() if k != "0:F"}
-    if kit != {"0:3C9FE": 1, "0:3CA00": 1}:
-        problems.append(f"starting kit changed to {kit}")
-    return problems
+    return problems + [f"host copy section {s}" for s in base_problems(row["host_base"])]
+
+
+def starting_kit(record):
+    kit = {k: v for k, v in field(record, "items", dict).items() if k != "0:F"}
+    return [] if kit == {"0:3C9FE": 1, "0:3CA00": 1} else [f"starting kit changed to {kit}"]
 
 
 def looks_problems(row):
+    """The host's copy has the guest's chosen name, body and painted face, whichever actor it is now."""
     if not field(row, "visible", bool):
         return ["host shows no guest copy"]
-    problems = differences(row, dict(copy=row["original"], name="Restyled"))
+    problems = []
+    for who in ("guest", "host"):
+        problems += differences(row[who], dict(name=row["name"]), f"{who} ")
+        if row.get("race") is not None:
+            problems += differences(row[who], dict(race=row["race"]), f"{who} ")
     return problems + base_problems(row["base"]) + face_problems(row["face"])
+
+
+def private_notice(row, refusal):
+    """A refusal is the asking guest's alone."""
+    return [f"the host's chat shows {refusal!r}"] if refusal in field(row, "added", list) else []
+
+
+def untouched_files(row):
+    before, after = field(row, "before", dict), field(row, "after", dict)
+    return [f"{'changed' if name in before and name in after else 'wrote' if name in after else 'removed'} {name}"
+            for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)]
+
+
+def loaded_character(row, character, *, modded):
+    """Skyrim writes the next save under this id and flag (442580)."""
+    return differences(row, dict(character=character, modded=modded, game_modded=True))

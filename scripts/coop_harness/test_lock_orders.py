@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from unittest.mock import MagicMock, Mock, patch
 
 from .commands import Commands
+from .registry import Registry
 from .errors import Inconclusive
 from .game import Game
 from .observations import Observations
@@ -86,7 +87,8 @@ class LockOrderTests(unittest.TestCase):
     def test_end_comparison_fails_even_an_engine_only_live_overlap_at_a_reviewed_site(self):
         self.ctx.known_lock_patterns.return_value = {SITES}
         self.ctx.lock_order_reports.side_effect = lambda samples: Observations.lock_order_reports(self.ctx, samples)
-        self.ctx.registry = {"visit": Mock()}
+        self.ctx.registry = Registry()
+        self.ctx.registry.add("visit", [], Mock(), doc="visit")
         self.ctx.KNOWN_CRASHES = {}
         attempt = Attempt(self.ctx, "visit", False)
         with redirect_stdout(io.StringIO()), self.assertRaisesRegex(AssertionError, "overlapped live: host"):

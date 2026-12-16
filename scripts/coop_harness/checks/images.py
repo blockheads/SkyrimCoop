@@ -14,10 +14,6 @@ def forms(rows):
     return [field(row, "form", int) for row in rows]
 
 
-def staged(rows, expected):
-    return [f"image {form:X} missing" for form in sorted(expected.difference(forms(rows)))]
-
-
 def cleared(pair):
     problems, gaps = [], []
     for who in ("host", "guest"):

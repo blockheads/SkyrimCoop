@@ -1,7 +1,9 @@
-"""Replay journal dispatch, story-manager tickets and the two directions of GiftMenu."""
+"""Evidence from both journals, quest roles and the two directions of GiftMenu."""
 from . import Missing, compare_each
-from .inventory import menu_state
+from .inventory import menu_state, number
 from .story import expected, integer, present, values
+
+RUNNING, COMPLETED, FAILED = 1, 2, 0x40
 
 
 def done(quest, stage, who, wanted=True):
@@ -82,11 +84,16 @@ def before_admission(rows):
     return problems
 
 
-def admitted(rows):
-    problems = at_stage(rows["guest"], 15, "guest") + journal_problems(rows) + quiet(rows["guest"], no_stages=True)
-    if not integer(rows["host"].get("snapshot_pages"), "snapshot pages"):
-        problems.append("host sent no snapshot pages")
+def host_ahead(rows, flag):
+    """A guest whose journal already matches cannot show what joining brought."""
+    problems = flags(rows["host"], flag, True)
+    if not problems and not journal_problems(rows):
+        problems.append("the guest already has the host's journal")
     return problems
+
+
+def admitted(rows):
+    return at_stage(rows["guest"], 15, "guest") + journal_problems(rows) + quiet(rows["guest"], no_stages=True)
 
 
 def guest_attempt(rows):
@@ -111,71 +118,37 @@ def displayed(rows, prior_fragments):
     return problems
 
 
-def completed(rows):
-    return flags(rows["host"], 2, True) + journal_problems(rows) + quiet(rows["guest"])
+def guest_script_stage(rows):
+    """The host ran the stage that a guest's script set. The guest took the result without running it."""
+    host, guest = rows["host"], rows["guest"]
+    return (at_stage(host, 15, "host") + at_stage(guest, 15, "guest") + journal_problems(rows)
+            + fragments(dict(host=host.get("fragments"), guest=guest.get("fragments"))))
+
+
+def completed(rows, *, joined=False):
+    return flags(rows["host"], COMPLETED, True) + journal_problems(rows) + quiet(rows["guest"], no_stages=joined)
 
 
 def reset(rows):
-    return flags(rows["host"], 2, False) + done(rows["host"], 20, "host", False) + journal_problems(rows)
+    host = rows["host"]
+    return (flags(host, COMPLETED, False) + done(host, 15, "host", False) + done(host, 20, "host", False)
+            + journal_problems(rows))
 
 
 def stopped(rows):
     return flags(rows["host"], 0x81, False) + journal_problems(rows)
 
 
-def radiant(rows):
-    problems = flags(rows["host"], 1, True) + journal_problems(rows) + quiet(rows["guest"])
+def radiant(rows, *, joined=False):
+    problems = flags(rows["host"], RUNNING, True) + journal_problems(rows) + quiet(rows["guest"], no_stages=joined)
     if not any(not location and ref != 0x14 for _, location, ref in rows["host"]["roles"]):
         problems.append("host has no non-player reference role")
     return problems
 
 
-def arrival_problems(rows, guest_id, origin):
-    """Ticket and handle numbers are local to a game. Only compare destination locations across games."""
-    host, guest = rows["host"], rows["guest"]
-    target = integer(guest.get("player_location"), "guest location")
-    problems = expected(integer(host.get("player_location"), "host location"), target, "host location")
-    if not target or target == integer(origin, "guest origin"):
-        problems.append(f"guest has not reached a new location ({target})")
-    local = integer(host.get("player_handle"), "host handle", 1)
-    visitor = integer(guest.get("player_handle"), "guest handle", 1)
-    handles = {local, *(integer(handle, "copy handle", 1) for handle in values(host, "copies"))}
-
-    def tickets(game, participants):
-        found = []
-        for ticket in values(game, "arrivals"):
-            if (integer(ticket.get("location"), "arrival location") == target
-                    and integer(ticket.get("handle"), "arrival handle") in participants):
-                if any(type(ticket.get(field)) is not bool for field in ("visited", "done", "started")):
-                    raise Missing(f"unreadable arrival {ticket}")
-                found.append(ticket)
-        return found
-
-    own = tickets(guest, {visitor})
-    if not own:
-        problems.append("no guest player arrival at the destination")
-    for index, ticket in enumerate(own):
-        for key in ("done", "visited", "started"):
-            problems += expected(ticket[key], key == "done", f"guest arrival {ticket.get('id', index)} {key}")
-    group = tickets(host, handles)
-    arrived = {ticket["handle"] for ticket in group}
-    if local not in arrived or len(arrived) < 2:
-        problems.append(f"expected host and copy arrivals, got {sorted(arrived)}")
-    for ticket in group:
-        if not ticket["done"]:
-            problems.append(f"host arrival for {ticket['handle']} unfinished")
-    judged = [ticket for ticket in group if ticket["visited"]]
-    problems += expected(len(judged), 1, "host visits")
-    problems += expected(sum(ticket["started"] for ticket in group), 1, "host quest starts")
-    for ticket in judged:
-        problems += expected(ticket["started"], True, "visited ticket started a quest")
-        if ticket["handle"] != local:
-            problems += expected(ticket.get("guest"), integer(guest_id, "guest id", 1), "arrival guest")
-    return problems
-
-
 def speaker(quest, form):
-    return flags(quest, 1, True) + present(role_list(quest, "native_roles"), [3, False, form], "host native roles")
+    return (flags(quest, RUNNING, True)
+            + present(role_list(quest, "native_roles"), [3, False, form], "host native roles"))
 
 
 def needs_potion(quest, who):
@@ -210,13 +183,6 @@ def transfer(row, before, *, supplies=False):
             + stock_problems(row, expected_counts))
 
 
-def interrupted(row, before):
-    if "recorded" not in row:
-        raise Missing("interruption needs the guest's host record")
-    return (needs_potion(row["host"], "host") + needs_potion(row["guest"], "guest")
-            + stock_problems(row, before))
-
-
 def gift_entries(row):
     if problems := menu_state(row.get("menus"), "GiftMenu", True):
         return problems
@@ -238,14 +204,6 @@ def gift_stack_problems(row):
     return []
 
 
-def greeting(row):
-    problems = []
-    for who in ("host", "guest"):
-        problems += expected(row[who].get("open"), False, f"{who} GiftMenu open")
-        problems += expected(row[who].get("talking"), True, f"{who} talking to Lydia")
-    return problems
-
-
 def initial_counts(counts):
     for who, count in zip(("host", "guest", "Alvor"), counts):
         integer(count, f"{who} count")
@@ -260,15 +218,6 @@ def filled(quest, alias, ref):
     if not isinstance(fill, (list, tuple)) or not fill:
         raise Missing(f"unreadable alias {alias}")
     return expected(integer(fill[0], "alias reference"), ref, f"alias {alias}")
-
-
-def running_roles(quest):
-    problems = flags(quest, 1, True)
-    if not isinstance(quest.get("aliases"), dict):
-        raise Missing("no CR03 aliases")
-    if not quest["aliases"]:
-        problems.append("CR03 has no aliases")
-    return problems
 
 
 def underway(quest, save):
@@ -291,3 +240,49 @@ def trial(quest, *, passed=False):
     if passed:
         problems += done(quest, 150, "Vilkas trial")
     return problems
+
+
+def healed(health, full):
+    return [] if number(health, "Vilkas's health") >= full else [f"health {health}, expected at least {full}"]
+
+
+def advanced_once(rows, stage):
+    """The host ran the stage a single time. The guest recorded it without running anything."""
+    host, guest = rows["host"], rows["guest"]
+    problems = done(host, stage, "host") + done(guest, stage, "guest") + journal_problems(rows) + quiet(guest)
+    for who, field in (("host", "stages"), ("host", "fragments"), ("guest", "stages"), ("guest", "skipped")):
+        problems += expected(integer(rows[who].get(field), f"{who} {field}"), 1, f"{who} {field}")
+    return problems
+
+
+def failed_once(rows, stage):
+    return advanced_once(rows, stage) + flags(rows["host"], FAILED, True)
+
+
+def ready_at(rows, stage):
+    """Both journals agree on the starting stage, so a later change belongs to the action."""
+    return at_stage(rows["host"], stage, "host") + journal_problems(rows)
+
+
+def started_once(runs):
+    """A quest the story manager starts runs its opening script on the host alone."""
+    return (expected(integer(runs.get("host"), "host fragments"), 1, "host fragments")
+            + expected(integer(runs.get("guest"), "guest fragments"), 0, "guest fragments"))
+
+
+def about(rows, alias, refs):
+    """The quest runs on both games with its role filled by the same person."""
+    problems = []
+    for who, ref in refs.items():
+        problems += flags(rows[who], RUNNING, True, who)
+        problems += present(role_list(rows[who], "native_roles"), [alias, False, ref], f"{who} native roles")
+    return problems + journal_problems(rows)
+
+
+def settled(rows, stage):
+    return done(rows["host"], stage, "host") + done(rows["guest"], stage, "guest") + journal_problems(rows)
+
+
+def unmarried(ranks):
+    """A spouse from an earlier run would already offer every line."""
+    return [f"already the {who}'s lover" for who in ("host", "guest") if integer(ranks.get(who), f"{who} rank", -4) == 4]

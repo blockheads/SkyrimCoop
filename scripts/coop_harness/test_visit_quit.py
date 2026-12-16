@@ -10,7 +10,7 @@ from unittest.mock import Mock, call, patch
 from .common import ACTIVATE_KEY, ESCAPE_KEY
 from .errors import TestFailure
 from .registry import Registry
-from .scenarios import quit, visit_quit
+from .actions import quit, visit_quit
 from .session import Session
 from .test_lock_orders import status
 
@@ -174,7 +174,7 @@ class VisitQuit(unittest.TestCase):
         ctx = self.ctx
         ctx.registry = Registry()
         steps = Mock()
-        ctx.registry.add("native-arrival", ["session"], steps.enter, fixture="loaded")
+        ctx.registry.add("guest-brings-character-into-hosts-world", ["session"], steps.enter, fixture="loaded")
         ctx.registry.add("solo-save", ["save"], steps.solo, fixture="loaded")
         for game in ctx.games:
             game.control = game.my_games
@@ -184,7 +184,7 @@ class VisitQuit(unittest.TestCase):
         ctx.collect_logs = steps.logs
         ctx.trail_marks = ctx.failure_digest = Mock()
         ctx.check_copy_waits = steps.counters
-        args = SimpleNamespace(names=["native-arrival"], tag=None, hold=0, repeat=1, quit_to_desktop="guest")
+        args = SimpleNamespace(names=["guest-brings-character-into-hosts-world"], tag=None, hold=0, repeat=1, quit_to_desktop="guest")
         with patch.object(visit_quit, "run", steps.quit):
             ctx.command_scenario(args)
             self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}),

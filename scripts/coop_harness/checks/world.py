@@ -1,6 +1,8 @@
 """Rest menus, clock changes, sleep spells and spatial conditions."""
-from . import Missing
+from . import Missing, compare_each, findings, ownership
+from .session import field
 from .story import expected, integer, number, values
+from .travel import PLAYERS, hour_agreement
 
 
 def slider(hours, previous=None):
@@ -27,19 +29,19 @@ def question(text, sleeping):
 
 
 def both(rows, target):
-    return expected(rows.get("host"), target, "host") + expected(rows.get("guest"), target, "guest")
+    return compare_each(PLAYERS, lambda who: expected(rows.get(who), target, who))
 
 
 def calendar_problems(rows, tolerance=1 / 1440):
     host, guest = rows["host"], rows["guest"]
-    problems = []
-    for field in ("day", "month", "year", "raw_days", "days_passed"):
-        a = number(host.get(field), f"host {field}")
-        b = number(guest.get(field), f"guest {field}")
-        differs = abs(a - b) >= tolerance if field == "days_passed" else a != b
-        if differs:
-            problems.append(f"{field} host {a}, guest {b}")
-    return problems
+
+    def compare(part):
+        a = number(host.get(part), f"host {part}")
+        b = number(guest.get(part), f"guest {part}")
+        differs = abs(a - b) >= tolerance if part == "days_passed" else a != b
+        return [f"{part} host {a}, guest {b}"] if differs else []
+
+    return compare_each(("day", "month", "year", "raw_days", "days_passed"), compare)
 
 
 def evening(clock):
@@ -47,12 +49,27 @@ def evening(clock):
     return [] if abs(hour - 22.5) <= 0.1 else [f"guest hour {hour}, expected 22.5 ± 0.1"]
 
 
-def next_morning(clock, day):
-    problems = expected(clock.get("raw_days"), number(day, "starting raw_days") + 1, "host raw_days")
-    hour = number(clock.get("hour"), "host hour")
-    if abs(hour - 2.5) > 0.15:
-        problems.append(f"host hour {hour}, expected 2.5 ± 0.15")
-    return problems
+def starting_day(day):
+    number(day, "starting raw_days")
+    return []
+
+
+def next_morning(clock, day, who="host"):
+    def compare(part):
+        if part == "raw_days":
+            return expected(clock.get(part), number(day, "starting raw_days") + 1, f"{who} raw_days")
+        hour = number(clock.get(part), f"{who} hour")
+        return [] if abs(hour - 2.5) <= 0.15 else [f"{who} hour {hour}, expected 2.5 ± 0.15"]
+
+    return compare_each(("raw_days", "hour"), compare)
+
+
+def same_morning(rows, day):
+    """Read date and clock together so a later correction on one cannot hide drift on the other."""
+    def morning(pair):
+        return compare_each(PLAYERS, lambda who: next_morning(pair[who], day, who))
+
+    return compare_each((calendar_problems, hour_agreement, morning), lambda compare: compare(rows))
 
 
 def rest_health(health, before=None, *, restored=False):
@@ -65,10 +82,12 @@ def rest_health(health, before=None, *, restored=False):
 
 
 def sleep_fixture(row):
+    """PlayerSleepQuest gives no rested bonus with beast blood or the Lover Stone."""
     problems = expected(row.get("beast"), False, "PlayerHasBeastBlood")
     lover = integer(row.get("lover"), "Lover Stone", 1)
-    if f"0:{lover:X}" in values(row, "spells"):
-        problems.append("host already has the Lover Stone ability")
+    for who in PLAYERS:
+        if f"0:{lover:X}" in values(field(row, "spells", dict), who):
+            problems.append(f"{who} already has the Lover Stone ability")
     if len(values(row, "bonuses")) != 3:
         raise Missing("expected all three PlayerSleepQuest abilities")
     for spell in row["bonuses"]:
@@ -76,10 +95,35 @@ def sleep_fixture(row):
     return problems
 
 
-def rested_spells(spells, target=None):
-    if target is None:
-        return [] if spells else ["host has no new rested ability"]
-    return expected(sorted(spells), sorted(target), "host rested abilities")
+def rested(rows):
+    return compare_each(PLAYERS, lambda who: [] if values(rows, who) else [f"{who} has no rested bonus"])
+
+
+def bonuses(rows, target):
+    return compare_each(PLAYERS, lambda who: expected(sorted(values(rows, who)), sorted(target[who]),
+                                                      f"{who} rested bonus"))
+
+
+def ring_turn(rows, previous, compare, compare_pose):
+    """A matching idle model on both games cannot prove a turn."""
+    problems = ownership.ring_pose(rows, compare, compare_pose)
+    if previous is not None and not compare_pose(previous, rows["host"]["pose"]):
+        problems.append("the ring did not turn on the host")
+    return problems
+
+
+def statue_history(events, fire, copy):
+    """A missing hit field cannot disprove a measured strike on the host."""
+    targets, gaps = [], []
+    for event in events:
+        try:
+            if event["kind"] == "hit" and field(event, "source", int) == fire:
+                targets.append(field(event, "target", int))
+        except Missing as error:
+            gaps.append(str(error))
+    if gaps and 0x14 not in targets:
+        raise Missing(" | ".join(gaps))
+    return findings(ownership.statue_hits(targets, copy), gaps)
 
 
 def package_problems(row, nearby):
@@ -109,16 +153,4 @@ def critters(row, *, exact=False):
             problems.append(f"base {base} host +{host}, guest +{guest}")
     if exact and row["elapsed"] < 4:
         problems.append(f"only {row['elapsed']:.2f}s of 4s observed")
-    return problems
-
-
-def wildlife(rows):
-    problems = []
-    for sid, owner in rows["host"].items():
-        copy = rows["guest"].get(sid)
-        if copy is None:
-            problems.append(f"{owner['name']} session {sid} has no loaded guest copy")
-            continue
-        for key in ("name", "race"):
-            problems += expected(copy.get(key), owner[key], f"session {sid} guest {key}")
     return problems

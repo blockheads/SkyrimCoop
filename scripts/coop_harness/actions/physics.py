@@ -18,8 +18,8 @@ from ..common import (
     FORM_TYPE_NAMES,
     IDLE_INTERVAL,
     IDLE_SAMPLES,
+    INSTANCE,
     OBJECT_EVENTS,
-    PLAYER_WEREWOLF_QUEST,
     SCENERY_SCRIPTS,
     TRACES,
     WORLD_WINDOW,
@@ -27,7 +27,7 @@ from ..common import (
 from ..checks import Missing, bodies, collisions
 from ..checks.inventory import equals, point
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, observing, require_reading, sample, until
 from ..comparisons import (
     describe_world_differences,
     first_body,
@@ -39,7 +39,18 @@ from ..utilities import log
 from ..objects import FlightTrace
 
 
-GAMES = ("", "client")
+GAMES = tuple(INSTANCE.values())
+
+
+@contextlib.contextmanager
+def pressing(ctx, game, button):
+    """The player holds a button until the block ends."""
+    ctx.press(game, button)
+    try:
+        yield
+    finally:
+        with cleanup(ctx):
+            ctx.release(game, button)
 
 
 def engine_history(ctx, game, since):
@@ -68,10 +79,8 @@ def events_since(ctx, game, since):
 
 
 def player_position(ctx, game):
-    try:
+    with require_reading():
         return point(ctx.my_position(game), f"[{game or 'host'}] player position")
-    except Missing as error:
-        raise Inconclusive(str(error)) from error
 
 
 def place_before(ctx, game, target, gap, **options):
@@ -264,8 +273,7 @@ def throw_while_walking(ctx, game, target, me, at):
     ctx.grab(game, target)
     ways = {facing + 180: "back", facing - 90: "strafe_left", facing + 90: "strafe_right"}
     way = ways[ctx.clear_way(game, list(ways), 250)]
-    ctx.press(game, way)
-    try:
+    with pressing(ctx, game, way):
         until(ctx, f"[{game or 'host'}] carries it off ({way})", lambda: ctx.my_position(game),
               lambda pos: [] if math.dist(point(pos, "player")[:2], me[:2]) > 120 else [f"still within 120 of {me}"], 6)
         until(ctx, f"[{other or 'host'}] {target:X} follows the hold, keyframed",
@@ -276,20 +284,13 @@ def throw_while_walking(ctx, game, target, me, at):
               lambda held: equals(held, 0, "grabbed"), 3)
         until(ctx, f"[{other or 'host'}] {target:X} is simulated again", lambda: ctx.body_of(other, target),
               lambda body: bodies.simulated(body, DYNAMIC_MOTIONS), 3)
-    finally:
-        with cleanup(ctx):
-            ctx.release(game, way)
 
 
 def push_forward(ctx, game, target, start):
-    ctx.press(game, "forward")
-    try:
+    with pressing(ctx, game, "forward"):
         for distance, seconds in ((10, 6), (40, 3)):
             until(ctx, f"[{game or 'host'}] pushes {target:X} past {distance}", lambda: ctx.body_of(game, target),
                   lambda body: bodies.displaced(body, start, distance), seconds)
-    finally:
-        with cleanup(ctx):
-            ctx.release(game, "forward")
 
 
 def quiet_pair(ctx, target):
@@ -326,6 +327,11 @@ def ragdoll_read(ctx, game, actor):
 
 def knock(ctx, game, actor):
     return (ctx.actor_snapshot(game, actor).get("state") or {}).get("knock")
+
+
+def dead_flag(ctx, game, actor):
+    """True, False or None when that game cannot say."""
+    return (ctx.actor_snapshot(game, actor).get("state") or {}).get("dead")
 
 
 def follow_fall(ctx, owner, actor, other, copy):
@@ -383,10 +389,8 @@ class PhysicsActions:
         for row in response["references"]:
             if isinstance(row, dict) and row.get("actor"):
                 continue
-            try:
+            with observing(f"[{instance or 'host'}] unreadable world reference"):
                 bodies.reference(row)
-            except Missing as error:
-                raise Inconclusive(f"[{instance or 'host'}] unreadable world reference: {error}") from error
             refs[row["id"]] = row
         if not refs and not ids:
             raise Inconclusive(f"[{instance or 'host'}] empty world_state")
@@ -502,10 +506,6 @@ class PhysicsActions:
         events = events_since(ctx, instance, since)
         return [e["kind"] for e in events if (e["kind"] in OBJECT_EVENTS and e.get("object") == ref)
                 or (e["kind"] == "container_changed" and ref in (e.get("from"), e.get("to")))]
-
-
-    def put_back_left(ctx, before, ref):
-        return restored_fields(before, ref_row(ctx, "", ref))
 
 
     def world_change_reaches_guest(ctx, name, pick, stage, change, undo, refs):
@@ -683,27 +683,6 @@ class PhysicsActions:
         return resting
 
 
-    def guest_own_lies_as_host(ctx, target, start, how, moved=5):
-        """After the client's player moved `target` (`how`): the client's moved `moved` units off `start` by its own
-        physics, which decides where it lands (physics-sync.md, "The mover's until its rest"): once the client's rests,
-        the host's lies there, and the client's stays where it stopped, simulated."""
-        def guest():
-            return ctx.body_of("client", target)
-
-        def host():
-            return ctx.body_of("", target)
-
-        until(ctx, f"[guest] {target:X} {how} by its own physics", guest,
-              lambda body: bodies.displaced(body, start, moved, DYNAMIC_MOTIONS), 5)
-        rest = until(ctx, f"[guest] {target:X} comes to rest", guest, bodies.sleeping_pose, 30)
-        until(ctx, f"[host] {target:X} lies where the guest's does", host,
-              lambda body: bodies.same_pose(body, rest, 1, 0.01), 5)
-        until(ctx, f"[host] {target:X} is simulated again", host,
-              lambda body: bodies.simulated(body, DYNAMIC_MOTIONS), 2)
-        check(ctx, f"[guest] {target:X} stays at its own rest", guest(),
-              lambda body: bodies.nearby(body.get("position"), rest["position"], 1))
-
-
     def moves_and_watches(ctx, instance, target=None, how="throw", name="moved"):
         """`instance`'s player moves the loose `target` as a player would (`how`: "throw", grabbed, carried and let go
         while walking; "push", walked into) and both games trace it each frame (body_trace) until it rests. Names it
@@ -730,11 +709,9 @@ class PhysicsActions:
                 push_forward(ctx, instance, target, start["position"])
             rests = quiet_pair(ctx, target)
             drain()
-        try:
+        with observing(trace.folder):
             for game in GAMES:
                 collisions.paths(trace.samples[game], [target], game or "host", minimum=4)
-        except Missing as error:
-            raise Inconclusive(f"{trace.folder}: {error}") from error
         path = trace.path(instance, target)
         snaps = FlightTrace.snaps(path)
         rest = rests[instance]["position"]
@@ -783,25 +760,6 @@ class PhysicsActions:
         until(ctx, "[guest] shows them back", both, lambda rows: bodies.put_back(rows, BODY_TURN_TOLERANCE), 5)
 
 
-    def stage_on_floor_before(ctx, instance, target, ahead=150):
-        """The host puts `target` on the floor `ahead` units in front of that game's player (the console's setpos, a
-        move both games get), away from the other player; returns where it rests once both show it there."""
-        me, other = player_position(ctx, instance), ctx.other_player_position(instance)
-        if not me or not other:
-            raise Inconclusive("need both player positions to stage clutter")
-        away = [me[0] - other[0], me[1] - other[1]]
-        length = math.hypot(*away)
-        away = [away[0] / length, away[1] / length] if length > 1 else [1.0, 0.0]
-        spot = [me[0] + away[0] * ahead, me[1] + away[1] * ahead, me[2] + 20]
-        for axis, value in zip("xyz", spot):
-            ctx.console_on("", f"{target:X}.setpos {axis} {value:.0f}")
-        rest = until(ctx, f"[host] {target:X} rests on the floor at ({spot[0]:.0f}, {spot[1]:.0f})",
-                     lambda: ctx.body_of("", target), lambda body: bodies.on_floor(body, spot, 30), 10, setup=True)
-        until(ctx, f"[guest] shows {target:X} there", lambda: ctx.body_of("client", target),
-              lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 5, setup=True)
-        return rest["position"]
-
-
     def ragdoll_of(ctx, instance, actor):
         """Native ragdoll parts in skeleton order. A standing actor can have no active bodies."""
         return ragdoll_read(ctx, instance, actor)["parts"]
@@ -829,7 +787,7 @@ class PhysicsActions:
         def read(game, form):
             if trace:
                 trace.take()
-            return dict(ragdoll_read(ctx, game, form), dead=(ctx.actor_snapshot(game, form).get("state") or {}).get("dead"))
+            return dict(ragdoll_read(ctx, game, form), dead=dead_flag(ctx, game, form))
 
         rest = until(ctx, f"[{owner or 'host'}] the ragdoll of {actor:X} comes to rest",
                      lambda: read(owner, actor), lambda row: bodies.ragdoll_rest(row, DYNAMIC_MOTIONS), 30)
@@ -837,53 +795,11 @@ class PhysicsActions:
               lambda: dict(rest=rest, copy=read(other, copy)), lambda row: bodies.lying(row, BONE_ON_BODY, BONE_APART), 10)
 
 
-    def bones_off_bodies(ctx, bodies, whose):
-        from ..checks.bodies import off_body
-        return "; ".join(off_body(bodies, whose, BONE_ON_BODY))
-
-
-    def bones_apart(ctx, owner, copy):
-        try:
-            return "; ".join(bodies.visible_apart(owner, copy, BONE_APART))
-        except Missing as error:
-            return str(error)
-
-
     def ragdoll_apart(ctx, host, guest, units=2.0, turn=0.05):
         try:
             return "; ".join(bodies.ragdoll_apart(host, guest, units, turn))
         except Missing as error:
             return str(error)
-
-
-    def knocked_down_together(ctx, owner, actor, other, copy, knock_down):
-        """One push, two falls, delayed playback and both actors up again."""
-        knock_down()
-        until(ctx, f"[{owner or 'host'}] {actor:X} is knocked down", lambda: knock(ctx, owner, actor),
-              lambda value: bodies.knocked(value, True), 3)
-        until(ctx, f"[{other or 'host'}] copy {copy:X} goes down", lambda: knock(ctx, other, copy),
-              lambda value: bodies.knocked(value, True), 3)
-        follow_fall(ctx, owner, actor, other, copy)
-        until(ctx, f"[{owner or 'host'}] {actor:X} is up again", lambda: knock(ctx, owner, actor),
-              lambda value: bodies.knocked(value, False), 20)
-        until(ctx, f"[{other or 'host'}] copy {copy:X} is up again", lambda: knock(ctx, other, copy),
-              lambda value: bodies.knocked(value, False), 3)
-
-
-    def player_knocked_down_together(ctx, instance):
-        """That game's player is pushed down (pushactoraway on itself): the other game's copy of it lies as it lies
-        and both get up again (knocked_down_together)."""
-        other = "" if instance else "client"
-        copy = ctx.player_copy(other)
-        ctx.knocked_down_together(instance, 0x14, other, copy,
-                                  lambda: ctx.console_on(instance, "player.pushactoraway player 5"))
-
-
-    def script_running(ctx, instance, script):
-        """A stack in that game's VM runs a function of that script (harness script_stacks), waiting ones too."""
-        prefix = script.lower() + "."
-        return any(frame.lower().startswith(prefix) for stack in ctx.player_command(instance, {"cmd": "script_stacks"})["stacks"]
-                   for frame in stack["frames"])
 
 
     def script_stacks_of(ctx, instance, script):
@@ -894,8 +810,3 @@ class PhysicsActions:
                     f"{frame}[{holder or '-'}]" for frame, holder in zip(stack["frames"], stack.get("holders") or [0] * len(stack["frames"])))
                 for stack in ctx.player_command(instance, {"cmd": "script_stacks"})["stacks"]
                 if any(frame.lower().startswith(prefix) for frame in stack["frames"])]
-
-
-    def werewolf_running(ctx, instance):
-        _game = ctx.game(instance)
-        return bool((_game.rpc({"cmd": "quest", "quest": PLAYER_WEREWOLF_QUEST}) or {}).get("flags", 0) & 1)

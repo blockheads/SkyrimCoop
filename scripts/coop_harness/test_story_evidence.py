@@ -3,52 +3,34 @@ import json
 import unittest
 from unittest.mock import Mock, call, patch
 
+from .actions import cutscenes, dragon_souls, forge, native_quests, quest_references, valdr, wedding
 from .actions.story import StoryActions
-from .checks import Missing, quests, rewards, story
-from .common import ALL_CONTROLS, CREATED_ID, DOWN_KEY, FADE_TO_BLACK_IMOD, LUTE_QUEST, STORY_NODE_PASSED
+from .checks import Missing, crafting, quests, rewards, story
+from .checks.inventory import after_payment, balances
+from .common import (
+    ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST,
+    SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
+)
 from .errors import Inconclusive, TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
-from .scenarios import native_quests, personal_scripts
-from .scenarios import rewards as turn_in
-from .scenarios import story as scenes
+from .actions import personal_scripts
+from .actions import rewards as turn_in
 from .test_live_oracles import wait
 
 
 def journal(stage=20, **changes):
     return dict(flags=1, stage=stage, done=[stage], objectives=[[stage, 1]], listed=1, roles=[[3, False, 99]],
-                history=[[stage, 0]], snapshot_pages=1, fragments=0, stages=0, skipped=0) | changes
+                history=[[stage, 0]], fragments=0, stages=0, skipped=0) | changes
 
 
 class Journals(unittest.TestCase):
-    def test_loaded_journal_follows_quiet_admission_guest_attempt_completion_reset_and_radiant_roles(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-        ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
-        before = dict(host=journal(15, stages=1, fragments=1), guest=journal(0))
-        ready = dict(host=journal(15), guest=journal(15))
-        displayed = dict(host=journal(stages=2), guest=journal(stages=2, skipped=2))
-        completed = dict(host=journal(flags=2), guest=journal(flags=2))
-        stopped = dict(host=journal(0, flags=0), guest=journal(0, flags=0))
-        radiant = dict(host=journal(), guest=journal(native_roles=[], marker_reads=[]))
-        rows = [{}, before, ready, {}, ready, displayed, completed, stopped, stopped, {}, radiant, stopped, {}]
-        with (patch.object(native_quests, "read", side_effect=rows) as read,
-              patch.object(native_quests, "journal_size") as census,
-              patch.object(native_quests.population, "fresh"), patch.object(native_quests.pickup, "connect")):
-            native_quests.run(ctx)
-        census.assert_called_once_with(ctx)
-        self.assertEqual(read.call_count, len(rows))
-        self.assertEqual(ctx.console_on.call_args_list[2:5], [
-            call("guest", "setstage BardsCollegeLute 20"), call("host", "setstage BardsCollegeLute 20"),
-            call("host", "completequest BardsCollegeLute")])
-        self.assertEqual(ctx.cleanup_errors, [])
-
-    def test_admission_needs_snapshot_and_never_dispatches_a_guest_stage_or_fragment(self):
+    def test_admission_never_dispatches_a_guest_stage_or_fragment(self):
         host = journal(15, stages=1)
         self.assertFalse(quests.before_admission(dict(host=host, guest=journal(0))))
         rows = dict(host=host, guest=journal(15))
         self.assertFalse(quests.admitted(rows))
-        wrong = dict(host=dict(host, snapshot_pages=0), guest=journal(15, fragments=1, stages=1))
-        self.assertEqual(len(quests.admitted(wrong)), 3)
+        self.assertEqual(len(quests.admitted(dict(host=host, guest=journal(15, fragments=1, stages=1)))), 2)
         self.assertTrue(quests.guest_attempt(dict(rows, guest=journal(15, done=[15, 20]))))
 
     def test_displayed_checks_skipped_stages_history_roles_and_fragments_together(self):
@@ -76,38 +58,6 @@ class Journals(unittest.TestCase):
         self.assertFalse(quests.radiant(dict(host=journal(), guest=journal())))
         for roles in ([], [[0, False, 0x14]], [[3, True, 7]]):
             self.assertTrue(quests.radiant(dict(host=journal(roles=roles), guest=journal(roles=roles))))
-
-    def test_gate_keeps_both_stages_guest_objective_and_both_fragment_counts(self):
-        registry = Registry()
-        register_flows(registry)
-        flow = registry["quest-stage-reaches-guest"]
-        self.assertIn("gate", flow.tags)
-        for objective, host, guest, issues in ((1, 2, 0, 0), (0, 0, 2, 3)):
-            ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-            ctx.quest_snapshot.side_effect = [dict(done=[15]), dict(done=[15, 20])]
-            ctx.client_quest_matches.side_effect = [
-                {}, dict(guest=dict(done=[15])), dict(guest=dict(done=[15, 20], objectives={20: objective})), {}]
-            ctx.quest_fragments.side_effect = [host, guest]
-            if issues:
-                with self.assertRaisesRegex(Failure, "guest fragments.*host ran no.*objective 20"):
-                    flow.run(ctx)
-                self.assertEqual(len(ctx.observe.call_args.kwargs["differences"]), issues)
-            else:
-                flow.run(ctx)
-            self.assertEqual(ctx.console_on.call_args_list, [
-                call("", "resetquest BardsCollegeLute"), call("", "setstage BardsCollegeLute 15"),
-                call("", "setstage BardsCollegeLute 20"), call("", "resetquest BardsCollegeLute")])
-            self.assertEqual(ctx.quest_fragments.call_count, 2)
-            self.assertEqual(ctx.cleanup_errors, [])
-
-    def test_equal_reset_journals_do_not_prove_the_earlier_host_stage_reached_the_guest(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
-        ctx.quest_snapshot.return_value = dict(done=[15])
-        ctx.client_quest_matches.return_value = dict(host=dict(done=[]), guest=dict(done=[]))
-        with self.assertRaisesRegex(Failure, "retain stage 15"):
-            scenes.lute_stage(ctx, 15)
-        ctx.quest_snapshot.assert_called_once_with("", LUTE_QUEST)
-        ctx.client_quest_matches.assert_called_once()
 
     def test_created_alias_uses_base_and_compares_locations_and_objectives(self):
         ctx = Mock()
@@ -153,29 +103,6 @@ class Journals(unittest.TestCase):
         ctx.player_command.return_value = {"runs": 0}
         self.assertEqual(StoryActions.quest_fragments(ctx, "client", 1), 0)
 
-    def test_demote_rpc_success_alone_does_not_prove_release(self):
-        ctx = Mock(failure=Failure, cleanup_errors=[])
-        ctx.in_memory.return_value = False
-        ctx.game.return_value.rpc.return_value = dict(ok=True)
-        ctx.player_command.return_value = dict(ok=True, let_go=False)
-        with self.assertRaisesRegex(Failure, "let_go"):
-            scenes.scenario_stale_alias_reference_loads(ctx)
-        self.assertEqual(ctx.game.return_value.rpc.call_count, 1)
-        ctx.console_on.assert_called_with("", "stopquest CR03")
-        self.assertFalse(quests.filled({"aliases": {7: [99, ""]}}, 7, 99))
-        self.assertTrue(quests.filled({"aliases": {}}, 7, 99))
-
-    def test_one_bad_death_script_frame_is_decisive(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-        ctx.spawn_host_npc.return_value = (123, None, 456)
-        ctx.actors_on.return_value = {"456": {"dead": True}}
-        ctx.stage_script_state.side_effect = ["waiting", "waiting", "inactive", "inactive", "waiting"]
-        with self.assertRaisesRegex(Failure, "inactive"):
-            scenes.scenario_death_stage_runs_once(ctx)
-        self.assertEqual(ctx.stage_script_state.call_count, 4)
-        self.assertTrue(story.death_window(dict(state="waiting", elapsed=2.99)))
-        self.assertFalse(story.death_window(dict(state="waiting", elapsed=3)))
-
     def test_wrong_attacker_cannot_be_hidden_by_the_trial_pass_stage(self):
         self.assertFalse(quests.trial(dict(done=[10])))
         self.assertTrue(quests.trial(dict(done=[10]), passed=True))
@@ -186,7 +113,8 @@ class Journals(unittest.TestCase):
         ctx = Mock(failure=Failure, cleanup_errors=[])
         ctx.player_command.side_effect = [{}, Failure("guest arm"), Failure("host stop"), {}]
         with patch.object(native_quests.population, "fresh"), self.assertRaisesRegex(Failure, "guest arm"):
-            native_quests.run(ctx)
+            with native_quests.fresh_quests(ctx):
+                self.fail("a failed arm reached the scenario")
         self.assertEqual(ctx.player_command.call_args_list[-2:], [
             call(who, dict(cmd="quest_status", quest=LUTE_QUEST, stop=True)) for who in ("host", "guest")])
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["host stop"])
@@ -212,9 +140,6 @@ class Journals(unittest.TestCase):
         self.assertEqual(len(quests.transfer(bad, (3, 2))), 6)
         with self.assertRaisesRegex(Missing, "record"):
             quests.transfer(dict(row, recorded=None), (3, 2))
-        interrupted = dict(row, host=journal(10), guest=journal(10))
-        self.assertFalse(quests.interrupted(interrupted, (3, 1)))
-        self.assertTrue(quests.interrupted(row, (3, 2)))
 
     def test_empty_alvor_stock_is_valid_but_a_missing_copy_read_is_not(self):
         row = dict(host=journal(47), guest=journal(47), recorded=1, copied=0, counts=[3, 1, 0])
@@ -227,142 +152,236 @@ class Journals(unittest.TestCase):
         ctx = Mock(wait_for=wait, failure=Failure)
         ctx.game.return_value.read_status.return_value = {"session": {"world_ready": False}}
         with self.assertRaisesRegex(Inconclusive, "host world"):
-            native_quests.wait_for(ctx, "journal", LUTE_QUEST, lambda host, guest: True)
+            native_quests.SharedQuest(ctx, "BardsCollegeLute", LUTE_QUEST).expect_completed()
         ctx.player_command.assert_not_called()
 
 
+class SharedStories(unittest.TestCase):
+    """One quest stage, role or marriage that both journals have to agree on."""
+
+    def test_a_stage_runs_once_on_the_host_and_only_reaches_the_guest(self):
+        host, guest = journal(105, flags=0x40, stages=1, fragments=1), journal(105, flags=0x40, stages=1, skipped=1)
+        self.assertFalse(quests.failed_once(dict(host=host, guest=guest), 105))
+        for who, change, count in (("host", dict(stages=2, fragments=2), 2), ("host", dict(fragments=0), 1),
+                                   ("guest", dict(fragments=1, skipped=0), 2), ("guest", dict(stages=0, skipped=0), 2),
+                                   ("guest", dict(flags=1), 1), ("guest", dict(done=[10]), 2)):
+            rows = dict(host=dict(host), guest=dict(guest))
+            rows[who].update(change)
+            with self.subTest(who=who, change=change):
+                self.assertEqual(len(quests.failed_once(rows, 105)), count)
+        alive = dict(host=dict(host, flags=1), guest=dict(guest, flags=1))
+        self.assertFalse(quests.advanced_once(alive, 105))
+        self.assertEqual(len(quests.failed_once(alive, 105)), 1)
+        untouched = journal(10)
+        self.assertGreaterEqual(len(quests.failed_once(dict(host=untouched, guest=untouched), 105)), 6)
+        with self.assertRaisesRegex(Missing, "skipped"):
+            quests.advanced_once(dict(host=host, guest=dict(guest, skipped=None)), 105)
+
+    def test_equal_journals_at_the_wrong_stage_are_not_a_start(self):
+        self.assertFalse(quests.ready_at(dict(host=journal(10), guest=journal(10)), 10))
+        self.assertTrue(quests.ready_at(dict(host=journal(20), guest=journal(20)), 10))
+        self.assertTrue(quests.ready_at(dict(host=journal(10), guest=journal(0)), 10))
+
+    def test_valdr_dies_once_and_his_probe_is_always_released(self):
+        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
+        ctx.actors_on.return_value = {"91": dict(dead=True)}
+        rows = dict(host=journal(105, flags=0x40, stages=1, fragments=1),
+                    guest=journal(105, flags=0x40, stages=1, skipped=1))
+        ctx.player_command.side_effect = lambda who, request: rows[who]
+        flow = registered()["death-stage-runs-once"]
+        self.assertEqual((flow.fixture, flow.cell), ("loaded", "QASmoke"))
+        with patch.object(native_quests, "prepare_valdr", return_value=(91, (0, 1))):
+            flow.run(ctx)
+            ctx.console_on.assert_called_once_with("host", f"{native_quests.VALDR:X}.kill")
+            rows["guest"] = dict(rows["guest"], fragments=1, skipped=0)
+            with self.assertRaisesRegex(Failure, "fails the quest once.*guest fragments"):
+                flow.run(ctx)
+            ctx.actors_on.return_value = {"91": dict(dead=False)}
+            with self.assertRaisesRegex(Failure, "sees Valdr die"):
+                flow.run(ctx)
+        self.assertEqual(ctx.player_command.call_args_list[-1],
+                         call("guest", dict(cmd="quest_status", quest=valdr.MOSS_MOTHER, stop=True)))
+
+    def target(self, **changes):
+        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx.in_memory.return_value = False
+        ctx.game.return_value.rpc.return_value = dict(ok=True)
+        ctx.player_command.return_value = dict(ok=True, let_go=True)
+        ctx.quest_snapshot.return_value = dict(
+            aliases={quest_references.CR03_SPAWN_ALIAS: (EMBERSHARD_REFS[0], "")})
+        ctx.configure_mock(**changes)
+        return ctx
+
+    def test_an_unvisited_target_loads_on_both_games_before_and_after_the_job_forgot_it(self):
+        ctx = self.target()
+        run(ctx, "stale-alias-reference-loads")
+        self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
+        self.assertEqual([c.args[0] for c in ctx.quest_snapshot.call_args_list], ["host", "guest"] * 2)
+        ctx.console_on.assert_called_with("host", "stopquest CR03")
+        self.assertFalse(ctx.cleanup_errors)
+
+    def test_a_target_the_guest_never_loaded_fails_and_an_unreleased_one_proves_nothing(self):
+        filled = dict(aliases={quest_references.CR03_SPAWN_ALIAS: (EMBERSHARD_REFS[0], "")})
+        ctx = self.target(**{"quest_snapshot.side_effect": lambda who, _: filled if who == "host" else dict(aliases={})})
+        with self.assertRaisesRegex(Failure, "guest.*in the role"):
+            run(ctx, "stale-alias-reference-loads")
+        ctx = self.target(**{"player_command.return_value": dict(ok=True, let_go=False)})
+        with self.assertRaisesRegex(Inconclusive, "let_go"):
+            run(ctx, "stale-alias-reference-loads")
+        self.assertEqual(ctx.game.return_value.rpc.call_count, 1)
+        with self.assertRaisesRegex(Inconclusive, "Embershard"):
+            run(self.target(**{"in_memory.return_value": True}), "stale-alias-reference-loads")
+
+    def married(self, *, ranks=(4, 4), guest_lines=(wedding.COOK_FOR_ME,), earlier=0):
+        """Ysolda's two quests, what she is to each player and what she lets each one say."""
+        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
+        her = {"host": wedding.YSOLDA, "guest": 91}
+        state = dict(talking=None, vows=False, home=False)
+
+        def command(who, request):
+            if request["cmd"] == "relationship_rank":
+                self.assertEqual((request["actor"], request["other"]), (her[who], 0x14))
+                return dict(result=ranks[who == "guest"] if state["vows"] else earlier)
+            if request.get("stop") or request.get("arm"):
+                return {}
+            stage = 0 if request["quest"] == wedding.WEDDING or not state["home"] else wedding.HOME_CHOSEN
+            return journal(stage, native_roles=[[wedding.SPOUSE, False, her[who]]])
+
+        def lines(who):
+            if state["talking"] != who:
+                return dict(menu=False, speaker=0, shared=dict(id=0))
+            offered = ([wedding.LIVE_AT_HERS] if not state["home"] else
+                       guest_lines if who == "guest" else [wedding.COOK_FOR_ME])
+            return dict(menu=True, speaker=her[who], shared=dict(id=0), swf=dict(cursor=offered[0], state=1),
+                        options=[dict(topic=topic, info=7, text="") for topic in offered])
+
+        def picked(who, speaker, topic):
+            self.assertEqual((who, speaker, topic), ("guest", 91, wedding.LIVE_AT_HERS))
+            state.update(home=True, talking=None)
+
+        ctx.player_command.side_effect = command
+        ctx.dialogue.side_effect = lines
+        ctx.activate_on.side_effect = lambda who, form: state.update(talking=who)
+        ctx.player_script_call.side_effect = lambda *_, **__: state.update(vows=True)
+        patches = (patch.object(wedding.population, "fresh"),
+                   patch.object(wedding.native_quests, "guest_speaker", return_value=91),
+                   patch.object(wedding.native_followers, "pick_line", side_effect=lambda _, *a: picked(*a)),
+                   patch.object(wedding.native_followers, "close", side_effect=lambda _: state.update(talking=None)),
+                   patch.object(wedding.followers, "offers", side_effect=offered_to))
+        for each in patches:
+            each.start()
+            self.addCleanup(each.stop)
+        try:
+            run(ctx, "marriage-is-the-partys")
+        finally:
+            for each in patches:
+                each.stop()
+        return ctx
+
+    def test_a_guest_marries_for_the_party_and_both_spouses_get_their_lines(self):
+        ctx = self.married()
+        ctx.player_script_call.assert_called_once_with(
+            "guest", "Quest", "SetCurrentStageID", [wedding.MARRIED], on=wedding.WEDDING)
+        ctx.script_call.assert_called_once_with(
+            "host", "Keyword", "SendStoryEvent", [None, {"form": wedding.YSOLDA}, None, 0, 0], on=wedding.WEDDING_STORY)
+        self.assertEqual([c.args for c in ctx.activate_on.call_args_list],
+                         [("guest", 91), ("host", wedding.YSOLDA), ("guest", 91)])
+        self.assertFalse(ctx.cleanup_errors)
+
+    def test_a_host_only_marriage_fails_by_rank_or_by_the_guests_lines(self):
+        for changes, error, detail in ((dict(ranks=(4, 0)), Failure, "guest rank 0"),
+                                       (dict(guest_lines=(5,)), Failure, r"\[guest\] can ask her to cook"),
+                                       (dict(ranks=(4, None)), Inconclusive, "guest rank"),
+                                       (dict(earlier=4), Inconclusive, "already the host's lover")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(error, detail):
+                self.married(**changes)
+
+    def test_a_marriage_to_someone_else_on_the_guest_is_seen_in_the_role(self):
+        refs = dict(host=5, guest=91)
+        rows = dict(host=journal(0, native_roles=[[0, False, 5]]), guest=journal(0, native_roles=[[0, False, 91]]))
+        self.assertFalse(quests.about(rows, 0, refs))
+        rows["guest"]["native_roles"] = [[0, False, 92]]
+        self.assertEqual(len(quests.about(rows, 0, refs)), 1)
+        rows["guest"]["native_roles"] = None
+        with self.assertRaises(Missing):
+            quests.about(rows, 0, refs)
+
+
+def offered_to(state, speaker, topic, info):
+    """The menu's own highlight checks have their tests with the followers."""
+    if state["menu"] and state["speaker"] == speaker and any(o["topic"] == topic for o in state["options"]):
+        return []
+    return [f"no topic {topic:X}"]
+
+
+def registered():
+    registry = Registry()
+    register_flows(registry)
+    return registry
+
+
+def run(ctx, name):
+    registered()[name].run(ctx)
+
+
 class StoryManager(unittest.TestCase):
+    def arrival(self, *drains, order=((7, True), (9, False)), started=False):
+        """The host raises ticket 7 for the guest's character (form 42) and 9 for its own player."""
+        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx.client_on_host.return_value = 42
+        ctx.engine_events.return_value = ([], 102)
+        ctx.player_cell.side_effect = [1, 1, 2, 2]
+        ctx.story_processing_order.return_value = list(order)
+        ctx.story_event_outcome.side_effect = [None, started]
+        traces = {"host": [dict(captured=[], outcomes=[]), *drains],
+                  "guest": [dict(captured=[], outcomes=[]), dict(captured=[[3, 5, 4, 20]], outcomes=[])]}
+        ctx.player_command.side_effect = lambda who, request: {} if "on" in request else traces[who].pop(0)
+        return ctx
+
     def test_arrivals_merge_drains_without_reselecting_tickets_or_rereading_order(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
-        ctx.player_command.side_effect = [
-            dict(captured=[[3, 5, 7, 42]], outcomes=[]),
-            dict(captured=[[3, 5, 9, 20]], outcomes=[]),
-            dict(captured=[[5, 6, 11, 42]], outcomes=[[7, STORY_NODE_PASSED, 1]])]
-        ctx.story_processing_order.return_value = [(7, True), (9, False)]
-        scenes.host_arrivals(ctx, 42, 102)
-        ctx.story_processing_order.assert_called_once_with("", {7, 9}, 102)
-        self.assertEqual(ctx.player_command.call_count, 3)
+        ctx = self.arrival(dict(captured=[[3, 5, 7, 42]], outcomes=[]), dict(captured=[[3, 5, 9, 20]], outcomes=[]),
+                           dict(captured=[[5, 6, 11, 42]], outcomes=[[7, STORY_NODE_PASSED, 1]]))
+        run(ctx, "guest-location-change-starts-story")
+        ctx.story_processing_order.assert_called_once_with("host", {7, 9}, 102)
+        self.assertEqual(ctx.story_event_outcome.call_count, 2)
+        self.assertEqual([c.args[1]["on"] for c in ctx.player_command.call_args_list if "on" in c.args[1]],
+                         [True, True, False, False])
+        ctx.both_go.assert_called_once()
+
+    def test_missing_node_probe_differs_from_a_node_that_never_passed(self):
+        for outcome, kind in ((None, Inconclusive), ([], Failure)):
+            ctx = self.arrival(dict(captured=[[3, 5, 7, 42], [3, 5, 9, 20]], outcomes=outcome),
+                               dict(captured=[], outcomes=outcome))
+            with self.assertRaises(kind) as error:
+                run(ctx, "guest-location-change-starts-story")
+            self.assertIs(type(error.exception), kind)
+
+    def test_a_guest_that_starts_its_own_quest_or_raises_no_arrival_fails(self):
+        host = (dict(captured=[[3, 5, 7, 42], [3, 5, 9, 20]], outcomes=[]),
+                dict(captured=[], outcomes=[[7, STORY_NODE_PASSED, 1]]))
+        with self.assertRaisesRegex(Failure, "guest starts no quest"):
+            run(self.arrival(*host, started=True), "guest-location-change-starts-story")
+        ctx = self.arrival(*host)
+        ctx.client_on_host.return_value = 42
+        traces = ctx.player_command.side_effect
+        ctx.player_command.side_effect = lambda who, request: (
+            dict(captured=[], outcomes=[]) if who == "guest" and "on" not in request else traces(who, request))
+        with self.assertRaisesRegex(Failure, "no guest arrival"):
+            run(ctx, "guest-location-change-starts-story")
+
+    def test_a_truncated_event_history_cannot_show_a_processed_ticket(self):
+        ctx = Mock()
+        ctx.player_command.return_value = dict(events=[], truncated=True)
+        with self.assertRaisesRegex(Inconclusive, "incomplete"):
+            StoryActions.story_processing_order(ctx, "", {9}, 5)
 
     def test_first_and_second_arrival_each_report_their_own_violation(self):
         self.assertEqual(len(story.arrival_order([[3, False], [5, True]])), 2)
         self.assertTrue(story.processed([[3, True], [3, False]], [3, 5]))
         self.assertFalse(story.arrival_order([[3, True], [5, False]]))
         self.assertTrue(story.node_passed(dict(outcomes=[[8, STORY_NODE_PASSED, 1]]), 7, STORY_NODE_PASSED))
-
-    def test_missing_node_probe_differs_from_a_node_that_never_passed(self):
-        for outcome, kind in ((None, Inconclusive), ([], Failure)):
-            ctx = Mock(wait_for=wait, failure=Failure)
-            ctx.player_command.side_effect = [
-                dict(captured=[[3, 5, 7, 42], [3, 5, 9, 20]], outcomes=outcome), dict(captured=[], outcomes=outcome)]
-            ctx.story_processing_order.return_value = [(7, True), (9, False)]
-            with self.assertRaises(kind) as error:
-                scenes.host_arrivals(ctx, 42, 1)
-            self.assertIs(type(error.exception), kind)
-
-    def test_no_guest_quest_is_a_real_processed_result(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
-        ctx.story_event_outcome.side_effect = [None, False]
-        self.assertIs(scenes.processed_event(ctx, "client", 9, 5), False)
-        self.assertEqual(ctx.story_event_outcome.call_count, 2)
-        ctx.player_command.return_value = dict(events=[], truncated=True)
-        with self.assertRaisesRegex(Inconclusive, "incomplete"):
-            StoryActions.story_processing_order(ctx, "", {9}, 5)
-
-    def test_one_crafting_list_and_one_press_per_observed_change(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
-        ctx.select_crafting_entry.side_effect = lambda *a, **kw: StoryActions.select_crafting_entry(ctx, *a, **kw)
-        ctx.crafting_entries.side_effect = [3.0, 0, False, 1, 0, 0, 1, 2]
-        self.assertEqual(StoryActions.select_makeable_crafting_entry(ctx, "client"), 2)
-        self.assertEqual(ctx.tap_key.call_args_list, [call("client", DOWN_KEY)] * 2)
-        self.assertEqual(ctx.crafting_entries.call_args_list.count(call("client", "entryList.length")), 1)
-        ctx.crafting_entries.side_effect = [2, "false"]
-        with self.assertRaises(Inconclusive):
-            StoryActions.select_makeable_crafting_entry(ctx, "client")
-        self.assertEqual(ctx.tap_key.call_count, 2)
-
-    def cooking(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-        body = dict(session_id=2**40, life=3)
-        host, guest = Mock(), Mock()
-        ctx.game.side_effect = {"": host, "client": guest}.__getitem__
-        guest.read_status.return_value = dict(player_id=7, world={"20": dict(mod=body)}, menus=["MessageBoxMenu"])
-        host.read_status.return_value = dict(world={"20": {}, "88": dict(player=True, mod=body)})
-        ctx.item_count.side_effect = [0, 1, 1]
-        ctx.player_command.side_effect = [dict(ok=True), dict(count=0), dict(count=0), dict(count=1)]
-        empty = dict(ok=True, on=True, crafts=[], craft_visits=[], processed=[])
-        return ctx, host, guest, empty
-
-    def test_cooking_follows_both_tickets_across_drains_and_checks_both_bags(self):
-        ctx, host, guest, empty = self.cooking()
-        craft = [scenes.COOKING_SPIT, 0, scenes.COOKED_BEEF]
-        visit = [19, 7, 2**40, 3]
-        host.rpc.side_effect = [empty, dict(empty, crafts=[[19, *craft]], craft_visits=[visit]),
-                                dict(empty, crafts=[[19, *craft]], craft_visits=[visit], processed=[[8, True]]),
-                                dict(empty, processed=[[19, False]]), dict(empty, on=False)]
-        guest.rpc.side_effect = [empty, dict(empty, crafts=[[8, *craft]], processed=[[19, True]]),
-                                 dict(empty, processed=[[8, False]]), empty, dict(empty, on=False)]
-        scenes.scenario_guest_craft_raises_story(ctx)
-        ctx.open_crafting_station.assert_called_once_with("client", scenes.COOKING_SPIT, "cooking spit")
-        ctx.select_makeable_crafting_entry.assert_called_once_with("client")
-        ctx.presses_box_button.assert_called_once_with("client", scenes.CREATE_YES)
-        self.assertEqual(ctx.item_count.call_args_list, [call("client", 20, scenes.COOKED_BEEF)] * 3)
-        record = call("host", dict(cmd="guest_item_count", item=scenes.COOKED_BEEF))
-        self.assertEqual(ctx.player_command.call_args_list[1:], [record] * 3)
-        for game in (host, guest):
-            self.assertEqual(game.rpc.call_args_list, [call(dict(cmd="story_trace", on=True)),
-                                                       *[call(dict(cmd="story_trace"))] * 3,
-                                                       call(dict(cmd="story_trace", on=False))])
-        ctx.leave_crafting_station.assert_called_once()
-        self.assertFalse(ctx.cleanup_errors)
-
-    def test_cook_setup_needs_the_current_copy_and_cancels_on_a_failed_arm(self):
-        ctx, host, guest, empty = self.cooking()
-        host.read_status.return_value["world"]["88"]["mod"] = dict(session_id=2**40, life=2)
-        with self.assertRaisesRegex(Inconclusive, "life"):
-            scenes.scenario_guest_craft_raises_story(ctx)
-        ctx.tap_key.assert_not_called()
-
-        ctx, host, guest, empty = self.cooking()
-        host.rpc.side_effect = [empty, dict(ok=False, error="host stop")]
-        guest.rpc.side_effect = [dict(ok=False, error="guest arm"), dict(empty, on=False)]
-        ctx.presses_box_button.side_effect = lambda *_: guest.read_status.return_value.update(menus=["Crafting Menu"])
-        with self.assertRaisesRegex(Inconclusive, "guest arm"):
-            scenes.scenario_guest_craft_raises_story(ctx)
-        ctx.presses_box_button.assert_called_once_with("client", 1)
-        for game in (host, guest):
-            game.rpc.assert_called_with(dict(cmd="story_trace", on=False))
-        ctx.leave_crafting_station.assert_called_once()
-        self.assertIn("host stop", str(ctx.cleanup_errors[0]))
-
-    def test_craft_requires_guest_suppression_and_attributed_host_processing(self):
-        craft = [scenes.COOKING_SPIT, 10, scenes.COOKED_BEEF]
-        host = dict(ok=True, on=True, crafts=[[19, *craft]], craft_visits=[[19, 7, 81, 3]], processed=[[19, True]])
-        guest = dict(ok=True, on=True, crafts=[[8, *craft]], craft_visits=[], processed=[[8, False]])
-        cook = dict(player=7, actor=81, life=3)
-        self.assertEqual(story.craft_result(dict(guest=guest, host=host), cook, craft[0], craft[2]), ([], []))
-        for h, g, verdict, detail in (
-                (host, dict(guest, processed=[[8, True]]), Failure, "guest.*started"),
-                (host, dict(guest, craft_visits=[[8, 0, 0, 0]]), Failure, "guest.*visited"),
-                (dict(host, craft_visits=[]), guest, Failure, "host.*visit"),
-                (dict(host, craft_visits=[[19, 1, 81, 3]]), guest, Failure, "player"),
-                (dict(host, craft_visits=[[19, 7, 82, 3], [19, 7, 81, 3]]), guest, Failure, "actor"),
-                (dict(host, craft_visits=[[19, 7, 81, 2]]), guest, Failure, "life"),
-                (dict(host, crafts=[[19, 42, 10, 99]]), guest, Failure, "workbench.*item"),
-                (dict(host, crafts=[[19, *craft], [20, *craft]]), guest, Failure, "tickets"),
-                (dict(host, crafts=[]), guest, Failure, "host.*no CRFT"),
-                (dict(host, processed=[[8, False]]), guest, Failure, "19.*pending"),
-                (host, dict(guest, processed=[]), Failure, "8.*pending"),
-                (host, dict(guest, processed=[[8, 0]]), Inconclusive, "processed"),
-                (dict(host, crafts=None), guest, Inconclusive, "workbench"),
-                (dict(host, craft_visits=None), guest, Inconclusive, "craft_visits"),
-                (dict(host, on=False), dict(guest, processed=[[8, True]]), Failure, "guest.*started"),
-                (dict(ok=False, error="overflow"), guest, Inconclusive, "overflow")):
-            ctx = Mock(wait_for=wait, failure=Failure)
-            ctx.game.side_effect = {key: Mock(rpc=Mock(return_value=reply))
-                                    for key, reply in (("", h), ("client", g))}.__getitem__
-            with self.subTest(detail=detail), self.assertRaisesRegex(verdict, detail) as error:
-                scenes.craft_ticket(ctx, cook)
-            self.assertIs(type(error.exception), verdict)
 
     def test_souls_require_all_art_a_directed_guest_stream_and_exact_final_gains(self):
         before = dict(host=2, guest=0)
@@ -383,6 +402,266 @@ class StoryManager(unittest.TestCase):
         self.assertEqual(len(story.blessings(dict(host=[1, 2], guest=[]), dict(host=[1], guest=[2]))), 2)
 
 
+class Smithing(unittest.TestCase):
+    """The guest at a forge with two categories. The dagger sits in the second one, behind a greyed-out recipe."""
+
+    ENTRIES = (dict(text="Hinge", filterFlag=1, enabled=True), dict(text="Iron Helmet", filterFlag=2, enabled=False),
+               dict(text="Iron Dagger", filterFlag=2, enabled=True))
+
+    def lesson(self, *, host_gain=0, record=1, stage=20, stories=(1, 0), enabled=True, guest=None):
+        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx.game.return_value.read_status.side_effect = lambda **_: dict(
+            session=dict(world_ready=True), menus=["MessageBoxMenu"] if state["asking"] else ["Crafting Menu"])
+        state = dict(panel=2, category=1, asking=False, made=0, armed=False)
+
+        def command(who, request):
+            if request["cmd"] == "form":
+                return dict(name="Iron Dagger")
+            if request["cmd"] == "guest_item_count":
+                return dict(count=record if state["made"] else 0)
+            if request["cmd"] != "quest_status" or request.get("stop"):
+                return {}
+            if not state["made"]:
+                return journal(10)
+            done = dict(stage=stage, done=[10, stage], stages=1)
+            return journal(**done, fragments=1) if who == "host" else journal(**done, skipped=1) | (guest or {})
+
+        def key(who, code):
+            self.assertEqual(who, "guest")
+            if state["panel"] == 1 and code == DOWN_KEY:
+                self.assertLessEqual(ctx.tap_key.call_count, 3, "cycled through the categories twice")
+                state["category"] = 3 - state["category"]
+            elif code == forge.MENU_LEFT_KEY:
+                state["panel"] = 1
+            elif state["panel"] == 1 and code == ACTIVATE_KEY:
+                state["panel"] = 2
+            else:
+                state["asking"] = True
+
+        def menu(who, name, path):
+            return float(state["category"] if path.endswith("flag") else state["panel"])
+
+        def entry(who, path):
+            if path == "entryList.length":
+                return float(len(self.ENTRIES))
+            _, index, key = path.split(".")
+            return dict(self.ENTRIES[int(index)], **({} if enabled else dict(enabled=False)))[key]
+
+        ctx.player_command.side_effect = command
+        ctx.tap_key.side_effect = key
+        ctx.menu_var.side_effect = menu
+        ctx.crafting_entries.side_effect = entry
+        ctx.presses_box_button.side_effect = lambda *_: state.update(asking=False, made=1)
+        ctx.item_count.side_effect = lambda who, holder, item: state["made"] * (1 if who == "guest" else host_gain)
+        ctx.quest_fragments.side_effect = lambda who, quest: dict(zip(("host", "guest"), stories))[who]
+        run(ctx, "guest-craft-raises-story")
+        return ctx
+
+    def test_one_crafting_list_and_one_press_per_observed_change(self):
+        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx.crafting_entries.side_effect = [3.0, 0, 0, 1, 2]
+        StoryActions.select_crafting_entry(ctx, "guest", 2)
+        self.assertEqual(ctx.tap_key.call_args_list, [call("guest", DOWN_KEY)] * 2)
+        self.assertEqual(ctx.crafting_entries.call_args_list.count(call("guest", "entryList.length")), 1)
+        ctx.crafting_entries.side_effect = [2, "false"]
+        with self.assertRaises(Inconclusive):
+            StoryActions.select_crafting_entry(ctx, "guest", 1)
+        self.assertEqual(ctx.tap_key.call_count, 2)
+
+    def test_the_dagger_can_be_first_or_after_two_greyed_recipes(self):
+        dagger = self.ENTRIES[2]
+        others = [dict(entry, enabled=False) for entry in self.ENTRIES[:2]]
+        for index in (0, 2):
+            with self.subTest(index=index):
+                self.ENTRIES = [*others[:index], dagger, *others[index:]]
+                ctx = self.lesson()
+                ctx.select_crafting_entry.assert_called_once_with("guest", index, count=3)
+
+    def test_an_unreadable_dagger_flag_cannot_start_a_craft(self):
+        self.ENTRIES = (*self.ENTRIES[:2], dict(self.ENTRIES[2], enabled="false"))
+        with self.assertRaisesRegex(Inconclusive, "enabled flag"):
+            self.lesson()
+
+    def test_missing_category_stops_at_the_first_wrap(self):
+        self.ENTRIES = (*self.ENTRIES[:2], dict(self.ENTRIES[2], filterFlag=4))
+        with self.assertRaisesRegex(Inconclusive, "category"):
+            self.lesson()
+
+    def test_the_guest_finds_the_dagger_in_its_category_and_the_lesson_moves_on_once(self):
+        ctx = self.lesson()
+        self.assertEqual([c.args[1] for c in ctx.tap_key.call_args_list],
+                         [forge.MENU_LEFT_KEY, DOWN_KEY, ACTIVATE_KEY, ACTIVATE_KEY])
+        ctx.select_crafting_entry.assert_called_once_with("guest", 2, count=3)
+        ctx.presses_box_button.assert_called_once_with("guest", CREATE_YES)
+        ctx.leave_crafting_station.assert_called_once_with("guest", "forge")
+        self.assertFalse(ctx.cleanup_errors)
+
+    def test_a_wrong_owner_journal_or_second_story_fails(self):
+        for changes, detail in ((dict(host_gain=1), "host gained 1"), (dict(record=0), "record gained 0"),
+                                (dict(stage=10), "done"), (dict(guest=dict(fragments=1)), "guest fragments"),
+                                (dict(guest=dict(stage=10, done=[10])), "stage host 20"),
+                                (dict(stories=(1, 1)), "answered the craft.*guest fragments"),
+                                (dict(stories=(2, 0)), "answered the craft.*host fragments")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
+                self.lesson(**changes)
+
+    def test_missing_materials_or_an_unreadable_record_prove_nothing(self):
+        with self.assertRaisesRegex(Inconclusive, "greyed out"):
+            self.lesson(enabled=False)
+        with self.assertRaisesRegex(Inconclusive, "record|guest item"):
+            self.lesson(record=None)
+
+    def test_recipes_need_names_and_whole_flags(self):
+        self.assertEqual(crafting.recipe(self.ENTRIES, "Iron Dagger"), 2)
+        self.assertFalse(crafting.in_category(2.0, 1.0))
+        for read in (lambda: crafting.recipe([dict(text=None)], "Iron Dagger"),
+                     lambda: crafting.recipe(self.ENTRIES, "Steel Dagger"),
+                     lambda: crafting.in_category(None, 1.0), lambda: crafting.in_category(1.5, 1.0),
+                     lambda: crafting.makeable(None), lambda: crafting.makeable(2), lambda: crafting.makeable('false'),
+                     lambda: crafting.forged(dict(host=0, guest=0, record=0), dict(host=0, guest=1, record=None))):
+            with self.assertRaises(Missing):
+                read()
+
+
+class PartyDeeds(unittest.TestCase):
+    """What one player does to a shrine, a relief, Vilkas or a dragon."""
+
+    def setUp(self):
+        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+
+    def test_each_shrine_blesses_only_the_player_who_prayed(self):
+        ctx = self.ctx
+        held = {"host": set(), "guest": set()}
+        gives = {SHRINES[""][0]: SHRINES[""][1], SHRINES["client"][0]: SHRINES["client"][1]}
+        ctx.blessings.side_effect = lambda who: held[who]
+        ctx.activate_on.side_effect = lambda who, shrine: held[who].add(gives[shrine])
+        run(ctx, "shrine-blesses-client")
+        self.assertEqual([c.args[0] for c in ctx.activate_on.call_args_list], ["host", "guest"])
+        self.assertIn(call("guest", "player.dispelallspells"), ctx.console_on.call_args_list)
+
+        for each in held.values():
+            each.clear()
+        ctx.activate_on.side_effect = lambda who, shrine: [each.add(gives[shrine]) for each in held.values()]
+        with self.assertRaisesRegex(Failure, "only their own blessing.*host.*guest"):
+            run(ctx, "shrine-blesses-client")
+
+    def trial(self, *done):
+        ctx = self.ctx
+        stages = iter([20, 10])
+        ctx.quest_stage.side_effect = lambda *_: next(stages)
+        ctx.host_npc_health.return_value = 100.0
+        ctx.quest_snapshot.side_effect = [dict(done=list(row)) for row in done]
+        run(ctx, "vilkas-counts-client-hits")
+
+    def test_vilkas_counts_three_swings_and_passes_the_guest(self):
+        self.trial([10], [10], [10], [10, 150])
+        self.assertEqual(self.ctx.attack.call_args_list, [call("guest")] * 3)
+        self.assertEqual(self.ctx.hit_lands.call_count, 3)
+        self.ctx.release_host_npc.assert_called_once_with(VILKAS)
+
+    def test_a_blow_blamed_on_someone_else_stops_the_trial(self):
+        with self.assertRaisesRegex(Failure, "accepts the guest's hit.*110"):
+            self.trial([10], [10, 110])
+        self.assertEqual(self.ctx.attack.call_count, 2)
+        self.assertTrue(quests.healed(99, 100))
+        with self.assertRaises(Missing):
+            quests.healed(None, 100)
+
+    def relief(self, *, taker="guest", boxes=("guest",), shown=("host", "guest"), duplicate=False):
+        ctx = self.ctx
+        axes, state = {"host": 0, "guest": 0}, dict(used=False, open=False)
+        ctx.item_count.side_effect = lambda who, holder, item: axes[who]
+        ctx.player_command.side_effect = lambda *_: dict(count=axes["guest"])
+        ctx.ref_enabled.side_effect = lambda who, ref: state["used"] and who in shown
+        ctx.script_var.return_value = 0x14
+        ctx.quest_stage.return_value = 10
+        ctx.console_on.side_effect = lambda who, line: axes.update(guest=1) if "additem" in line else None
+        ctx.game.side_effect = lambda who: Mock(read_status=lambda **_: dict(
+            menus=["MessageBoxMenu"] if state["open"] and who in boxes else []))
+
+        def use(who, door):
+            state.update(used=True, open=True)
+            axes[taker] -= 1
+
+        def close(who):
+            state.update(open=False)
+            if duplicate:
+                axes["host"] += 1
+
+        ctx.activate_on.side_effect = use
+        ctx.close_message_box.side_effect = close
+        ctx.menus.return_value = []
+        run(ctx, "relief-takes-client-relics")
+
+    def test_the_relief_takes_the_axe_from_the_guest_and_asks_the_guest(self):
+        self.relief()
+        self.ctx.activate_on.assert_called_once()
+        self.ctx.close_message_box.assert_called_once_with("guest")
+        self.assertIn(call("guest", f"player.additem {VOLUNRUUD_AXE:08X} 1"), self.ctx.console_on.call_args_list)
+
+    def test_a_relief_that_robs_hides_or_asks_the_host_fails(self):
+        for changes, detail in ((dict(duplicate=True), "host still has no axe"),
+                                (dict(taker="host"), "gave up the axe"), (dict(shown=("host",)), "guest"),
+                                (dict(boxes=("host", "guest")), "host sees no box"), (dict(boxes=()), "sword is missing")):
+            self.setUp()
+            with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
+                self.relief(**changes)
+
+    def dragon(self, gains=(1, 1), stream=True):
+        ctx = self.ctx
+        souls = {"host": 2, "guest": 0}
+        ctx.client_on_host.return_value = 42
+        ctx.copy_of.return_value = 99
+        ctx.dragon_souls.side_effect = souls.__getitem__
+        frames = iter([["dragonActorSCRIPT.OnDeath"], []])
+        light = dict(shader=False, form=15, target=0x14, aim_target=99)
+
+        def effects(who, request):
+            if who == "host":
+                for each, gain in zip(("host", "guest"), gains):
+                    souls[each] = dict(host=2, guest=0)[each] + gain
+            return dict(effects=[light] if who == "host" or stream else [])
+
+        ctx.player_command.side_effect = effects
+        beast = dragon_souls.Dragon(ctx, 77)
+        with patch.object(dragon_souls, "script_frames", side_effect=lambda *_: next(frames)), \
+                patch.object(dragon_souls, "spawn_session", return_value=5):
+            beast.killed_by("guest")
+            beast.expect_soul_for_both()
+
+    def test_the_guests_dragon_gives_both_one_soul_and_shows_the_streams(self):
+        self.dragon()
+        self.ctx.script_call.assert_called_once_with("host", "Actor", "Kill", [{"form": 42}], on=77)
+        self.assertEqual([c.args for c in self.ctx.place_before.call_args_list], [("host", 77, 400), ("guest", 99, 400)])
+        for changes, detail in ((dict(gains=(1, 2)), "guest gained 2"), (dict(gains=(1, 0)), "guest gained 0"),
+                                (dict(stream=False), "never showed.*no absorb stream")):
+            self.setUp()
+            with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
+                self.dragon(**changes)
+
+    def test_the_recorded_barrow_and_letter_calls_keep_their_order(self):
+        ctx = self.ctx
+        run(ctx, "guest-reads-word-wall")
+        self.assertEqual([c[0] for c in ctx.method_calls if c[0] != "game"], [
+            "scene", "checkpoint", "place_before", "expect_word_wall_read", "retry", "place_before", "face",
+            "expect_wall_waits", "place_before", "expect_word_wall_read", "retry", "place_before",
+            "expect_word_wall_read", "unstage"])
+        self.assertEqual([c.args for c in ctx.place_before.call_args_list], [
+            ("guest", 461268, 150), ("guest", 461268, 290, 90), ("host", 461268, 220), ("host", 461268, 220)])
+        ctx.expect_word_wall_read.assert_called_with(word=81442, enables=299959, seconds=15)
+
+        ctx.reset_mock()
+        run(ctx, "guest-pulls-lever-furniture")
+        self.assertEqual([c.args for c in ctx.use_object_graphs.call_args_list],
+                         [("client", "pillar_lever"), ("", "pillar_lever")])
+        ctx.name_handle.assert_called_once_with("pillar_lever", dict(host=698563, guest=698563))
+
+        ctx.console_on.side_effect = lambda who, _: ["GetStage >> 10.00"] if who in ("host", "") else ["GetStage >> 0.00"]
+        with self.assertRaisesRegex(Failure, "FreeformRiverwood01 at stage 10"):
+            run(ctx, "faendal-letter")
+        ctx.talk.assert_called_once_with("", "faendal", ["problem with Sven", "hope", 0])
+
+
 class PartyScripts(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
@@ -391,8 +670,8 @@ class PartyScripts(unittest.TestCase):
 
     def test_cutscene_gate_releases_guest_on_disconnect_and_restores_both(self):
         ctx = self.ctx
-        taken, free = {"controls": 0xFFFFFABE}, {"controls": ALL_CONTROLS}
-        ctx.screen.side_effect = [taken, taken, free, free, taken, free, free, free]
+        taken, free = {"controls": cutscenes.CUTSCENE_CONTROLS}, {"controls": ALL_CONTROLS}
+        ctx.screen.side_effect = [taken, taken, free, free, taken, taken, free, free, free]
         ctx.game_state.return_value = {"online": False}
         self.registry["cutscene-controls-reach-party"].run(ctx)
         ctx.disconnect_client.assert_called_once()
@@ -409,31 +688,66 @@ class PartyScripts(unittest.TestCase):
         ctx.screen.side_effect = [affected]
         ctx.screen_marker.return_value = affected
         with self.assertRaisesRegex(Failure, "controls taken.*image modifiers"):
-            scenes.scenario_player_moment_stays_theirs(ctx)
+            self.registry["player-stage-cutscene-reaches-party"].run(ctx)
+        ctx.screen_marker.assert_called_once_with("host", "guest")
         self.assertEqual(ctx.screen.call_count, 1)
         self.assertFalse(story.moment(affected, True, ALL_CONTROLS, FADE_TO_BLACK_IMOD))
         self.assertTrue(story.shake({"shake": {"seconds": 0}}, True))
 
-    def test_missing_graph_variable_is_not_evidence_the_host_did_not_bleed(self):
+    def test_the_vision_ends_on_both_screens_while_the_shake_stays_with_the_host(self):
+        still, shaking = {"shake": {"seconds": 0}}, {"shake": {"seconds": 0.5}}
+        loop, outro = dict(imods=[cutscenes.MONK_LOOP_IMOD]), dict(imods=[cutscenes.MONK_OUTRO_IMOD])
+        clear = [dict(imods=[])] * 2
+        for faded, error in ((still, None), (shaking, "share the host's shake")):
+            ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+            ctx.screen.side_effect = [still, still, shaking, dict(faded, imods=[FADE_TO_BLACK_IMOD]),
+                                      *([loop, loop, outro, outro] if not error else []), *clear]
+            with cutscenes.monks_scene(ctx) as vision:
+                vision.host_shakes_own_camera()
+                if error:
+                    with self.assertRaisesRegex(Failure, error):
+                        vision.expect_shake_stays_with_host()
+                    continue
+                vision.expect_shake_stays_with_host()
+                vision.starts()
+                vision.expect_vision_on_both_screens()
+                vision.host_ends_it()
+                vision.expect_ending_on_both_screens()
+            self.assertEqual(ctx.cleanup_errors, [])
+
+    def test_only_the_guest_is_knocked_down_and_gets_up_again(self):
         ctx = self.ctx
-        ctx.player_command.return_value = dict(values={"IsBleedingOut": False}, missing=["IsBleedingOut"])
+        ctx.client_on_host.return_value = 42
+        down = dict(host=False, guest=False)
+        knocked = ["guest"]
+
+        def animation(_, __, ___, args):
+            down.update({who: args[1] == "BleedOutStart" for who in knocked})
+
+        ctx.script_call.side_effect = animation
+        ctx.player_command.side_effect = lambda who, _: dict(values={"IsBleedingOut": down[who]}, missing=[])
+        self.registry["story-animation-event-reaches-guest"].run(ctx)
+        self.assertEqual([c.args[3][1] for c in ctx.script_call.call_args_list], ["BleedOutStart", "BleedOutStop"])
+        knocked.append("host")
+        with self.assertRaisesRegex(Failure, "host bleeding out"):
+            self.registry["story-animation-event-reaches-guest"].run(ctx)
+        self.assertEqual(down, dict(host=False, guest=False))
+        ctx.player_command.side_effect = lambda *_: dict(values={"IsBleedingOut": False}, missing=["IsBleedingOut"])
         with self.assertRaisesRegex(Inconclusive, "IsBleedingOut"):
-            scenes.bleeding(ctx, "")
-        ctx.player_command.return_value["missing"] = []
-        self.assertFalse(scenes.bleeding(ctx, ""))
+            cutscenes.bleeding(ctx)
 
     def test_shared_question_waits_for_the_real_call_even_after_both_movies_close(self):
         ctx = self.ctx
         clear = dict(open=False, waiting_for=None)
-        question = dict(open=True, text="Accept?", buttons=[0, 1], waiting_for=1)
+        question = dict(open=True, text="Accept?", buttons=[0, STONE_CANCEL], waiting_for=1)
         ctx.player_command.side_effect = [
             dict(player_id=1), clear, clear, dict(id=27), question, dict(question, waiting_for=None),
-            clear, clear, dict(done=False, value=None), dict(done=True, value=1)]
-        scenes.scenario_story_box_host_answers(ctx)
-        ctx.presses_box_button.assert_called_once_with("host", 1)
+            clear, clear, dict(done=False, value=None), dict(done=True, value=STONE_CANCEL)]
+        self.registry["story-box-host-answers"].run(ctx)
+        ctx.presses_box_button.assert_called_once_with("host", STONE_CANCEL)
         self.assertEqual(ctx.player_command.call_args_list.count(
             call("host", {"cmd": "papyrus_result", "id": 27})), 2)
-        self.assertTrue(story.answer(True, 1))
+        self.assertTrue(story.answer(True, STONE_CANCEL))
         with self.assertRaises(Missing):
             story.questions_clear(dict(host=clear, guest={"open": False}))
 
@@ -449,23 +763,50 @@ class PartyScripts(unittest.TestCase):
             {"ai": {"running_package": 0}}, {"ai": {"running_package": 0}}]
         flow.run(ctx)
         self.assertEqual(ctx.player_snapshot.call_count, 8)
-        ctx.console_on.assert_called_once_with("", "setstage MQ105 270")
+        ctx.console_on.assert_called_once_with("host", "setstage MQ105 270")
         self.assertTrue(story.scene_packages(dict(host=1, guest=1), released=True))
         with self.assertRaises(Missing):
             story.scene_packages(dict(host=0, guest=None), released=True)
 
-    def test_saved_vision_rejects_a_mirrored_move_that_led_the_party(self):
+    def vision(self, *events, truncated=False):
         ctx = self.ctx
         flow = self.registry["elder-scroll-vision-reaches-party"]
         self.assertEqual(flow.save, "LateAfterElderKnowledge")
-        ctx.log_mark.side_effect = [7, 12]
-        ctx.my_position.side_effect = [[0, 0, 0], [0, 0, 1], [501, 0, 0], [650, 0, 0], [501, 0, 0]]
-        ctx.mirrored_here.return_value = True
-        ctx.log_trail.return_value = ([dict(text="Party travel to 77")], 8)
-        with self.assertRaisesRegex(Failure, "Party travel to 77"):
+        ctx.my_position.side_effect = [[0, 0, 0], [0, 0, 1], [501, 0, 0], [650, 0, 0]]
+        rpc = ctx.game("guest").rpc
+
+        def exchange(request):
+            self.assertEqual(request["cmd"], "exchanges")
+            return dict(ok=True, world=1, host_id=1, player_id=2, local=dict(actor=8, life=1),
+                        truncated=truncated and request["op"] == "read",
+                        rows=[] if request["op"] == "begin" else list(events))
+
+        rpc.side_effect = exchange
+        try:
             flow.run(ctx)
-        ctx.mirrored_here.assert_called_once_with("client", 12, "ObjectReference.MoveTo")
-        ctx.log_trail.assert_called_once_with("", 7)
+        finally:
+            ctx.console_on.assert_called_once_with("host", "setstage MQ206 20")
+            ops = [c.args[0]["op"] for c in rpc.call_args_list]
+            self.assertEqual((ops[0], ops[-1]), ("begin", "end"))
+            self.assertIn("read", ops)
+
+    def test_guest_arrives_on_the_hosts_settled_vision_trip(self):
+        trip = dict(type="NotifyPartyTravel", trip=77, number=1, leader=1)
+        target = dict(space=0, cell=42)
+        self.vision(dict(trip, order="Story"), dict(trip, order="Settle", target=target),
+                    dict(type="PartyTravelRequest", event="Arrived", trip=77, number=1,
+                         target=target, body=dict(actor=8, life=1)))
+
+    def test_saved_vision_rejects_a_mirrored_move_that_led_the_party(self):
+        with self.assertRaisesRegex(Failure, "guest tried to lead.*77") as caught:
+            self.vision(dict(type="PartyTravelRequest", event="Story", trip=77))
+        self.assertEqual(caught.exception.verdict, "FAIL")
+
+    def test_lost_start_of_the_vision_cannot_prove_the_guest_followed(self):
+        with self.assertRaisesRegex(Inconclusive, "start of the capture"):
+            self.vision(truncated=True)
+
+    def test_vision_requires_real_displacement_and_a_shared_destination(self):
         self.assertTrue(story.vision_move([0, 0, 500], [0, 0, 0]))
         self.assertTrue(story.together(dict(host=[0, 0, 300], guest=[0, 0, 0])))
         with self.assertRaises(Missing):
@@ -478,15 +819,15 @@ class PartyScripts(unittest.TestCase):
             StoryActions.needs_quest(ctx, 72, "Voice", "LateAfter")
         self.assertEqual(ctx.quest_snapshot.call_count, 1)
 
-    def test_baseline_vampire_uses_the_archived_papyrus_property_name_and_repeat_timer(self):
-        row = dict(variables={"::vampirestatus_var": 1}, timers=["RegisterForUpdateGameTime"])
-        self.assertFalse(story.stored_hunger(row))
-        self.assertEqual(len(story.stored_hunger(dict(variables={"VampireStatus": 2},
-                                                      timers=["RegisterForSingleUpdateGameTime"]))), 2)
+    def test_cure_removes_the_ability_and_flag_and_restores_the_original_race(self):
+        abilities = personal_scripts.ABILITIES
+        mortal = dict(race=4, vampire_stage=0, player_is_vampire=0, spells=[])
+        self.assertFalse(story.vampire(mortal, 0, abilities, 4))
+        for wrong in (dict(race=5), dict(vampire_stage=1), dict(player_is_vampire=1), dict(spells=[abilities[0]])):
+            with self.subTest(change=wrong):
+                self.assertTrue(story.vampire(mortal | wrong, 0, abilities, 4))
         with self.assertRaises(Missing):
-            story.stored_hunger(dict(variables=row["variables"]))
-        self.assertEqual(len(story.vampire_flags(dict(host=1, guest=0))), 2)
-        self.assertEqual(len(story.mortal(dict(race=4, ability=True, status=1), 8)), 3)
+            story.vampire(dict(mortal, spells=None), 0, abilities, 4)
 
     def test_saved_guest_id_and_host_stage_are_checked_on_every_hunger_change(self):
         rows = dict(host=dict(id=1, vampire_stage=0), guest=dict(id=2, vampire_stage=2))
@@ -529,6 +870,37 @@ class PartyScripts(unittest.TestCase):
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
         self.assertEqual(ctx.console_on.call_args_list, [
             call("host", "set timescale to 10000"), call("host", "set timescale to 12.5")])
+
+
+class Payments(unittest.TestCase):
+    def test_odd_price_shortfall_and_empty_purses(self):
+        for price, host, guest, remaining in (
+            (11, 8, 7, (3, 2)), (11, 1, 12, (0, 3)), (11, 12, 1, (3, 0)),
+            (11, 1, 1, (0, 0)), (1, 1, 5, (1, 5)), (0, 0, 0, (0, 0)),
+        ):
+            with self.subTest(price=price, host=host, guest=guest):
+                before = {"": host, "client": guest}
+                self.assertEqual(after_payment(before, price), {"": remaining[0], "client": remaining[1]})
+                self.assertEqual(before, {"": host, "client": guest})
+
+    def test_guest_record_and_owners_are_independent(self):
+        ctx = Mock()
+        ctx.item_count.side_effect = [10, 20]
+        ctx.player_command.return_value = {"count": 20}
+        before = StoryActions.carried_gold(ctx)
+        ctx.player_command.assert_called_once_with("host", {"cmd": "guest_item_count", "item": GOLD})
+        ctx.player_copy.assert_not_called()
+        self.assertFalse(balances(before, {"": 10, "client": 20}))
+        paid = after_payment({"": 10, "client": 20}, 10)
+        self.assertFalse(balances(dict(host=5, guest=15, record=15), paid))
+        self.assertTrue(balances(before, paid))
+        self.assertTrue(balances(dict(host=10, guest=10, record=10), paid))
+        self.assertTrue(balances(dict(host=5, guest=15, record=20), paid))
+        self.assertTrue(balances(dict(host=10, guest=15), paid))
+        with self.assertRaises(Missing):
+            balances(dict(host=5, guest=15), paid)
+        with self.assertRaises(Missing):
+            after_payment({"": 3, "client": False}, 10)
 
 
 class Rewards(unittest.TestCase):
@@ -579,44 +951,58 @@ class Rewards(unittest.TestCase):
         self.assertIn("host Sneak", problems[0])
         self.assertIn("client Alchemy", problems[1])
 
-    def test_calibration_uses_matching_sample_and_never_reissues_advance_skill(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-        ctx.skill.side_effect = [(20, 1), (30, 1), (25, 2), (25, 2.25), (40, 1), (40, 1.5),
-                                 (25, 2.25), (40, 1.5), (25, 2.5), (40, 2), (25, 2.5), (40, 2)]
-        turn_in.skill_input(ctx)
-        self.assertEqual(ctx.player_script_call.call_count, 2)
-        ctx.script_call.assert_called_once_with("", "Game", "AdvanceSkill", ["Alteration", 0.25])
-        self.assertEqual(ctx.skill.call_count, 12)
-        self.assertEqual(ctx.cleanup_errors, [])
-
-    def test_calibration_threshold_blocks_setup_and_a_duplicate_gain_fails(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-        ctx.skill.side_effect = [(20, 1), (30, 1), (25, 20), (26, 0)]
-        with self.assertRaisesRegex(Inconclusive, "threshold"):
-            turn_in.skill_input(ctx)
-        ctx.script_call.assert_not_called()
-        gains = {"": 0.125, "client": 0.25}
-        before = {"": [25, 0], "client": [40, 0]}
-        good = {"": [25, 0.1251], "client": [40, 0.25]}
-        self.assertFalse(rewards.calibrated_gains(good, before, gains))
-        wrong = {"": [25, 0.25], "client": [41, 0.5]}
-        self.assertEqual(len(rewards.calibrated_gains(wrong, before, gains)), 3)
-
-    def test_both_claw_pickers_and_party_gold_use_the_original_two_balances(self):
-        before = {"": 1, "client": 2}
-        for picker, after in (("", {"": 1, "client": 3}), ("client", {"": 2, "client": 2})):
-            self.assertFalse(rewards.claws(after, before, picker))
-            self.assertEqual(len(rewards.claws({"": 0, "client": 1}, before, picker)), 2)
-        self.assertTrue(rewards.paid(4, 4))
-        self.assertFalse(rewards.paid(5, 4))
+    def test_party_gold_waits_for_the_guests_record_of_its_purse(self):
         ctx = Mock(wait_for=wait, failure=Failure)
-        good = {"host player": 0, "client copy": 0, "client player": 2, "host copy": 2}
+        good = dict(host=0, guest=2, record=2)
         ctx.carried_gold.return_value = good
         self.assertEqual(StoryActions.player_golds(ctx), {"": 0, "client": 2})
-        ctx.carried_gold.side_effect = [good | {"host copy": 0, "client copy": 5}] * 3
-        with self.assertRaisesRegex(Failure, "client copy.*host copy"):
-            StoryActions.wait_golds(ctx, "pay", before)
+        ctx.carried_gold.side_effect = [good | {"record": 0}] * 3
+        with self.assertRaisesRegex(Failure, "guest record"):
+            StoryActions.wait_golds(ctx, "pay", {"": 1, "client": 2})
         self.assertEqual(ctx.carried_gold.call_count, 4)
+
+    def purses(self, *, shared=False, lost_record=False):
+        """Two purses that follow each game's console. Only the host's record knows the guest's on the host."""
+        ctx = Mock(wait_for=wait, failure=Failure)
+        gold = {"": 140, "client": 200}
+
+        def console(who, line):
+            _, _, count = line.split()
+            change = int(count) if "additem" in line else -int(count)
+            for owner in gold if shared and change > 0 else (who,):
+                gold[owner] += change
+
+        ctx.console_on.side_effect = console
+        ctx.item_count.side_effect = lambda who, holder, item: gold[who]
+        ctx.carried_gold.side_effect = lambda: dict(host=gold[""], guest=gold["client"],
+                                                    record=200 if lost_record else gold["client"])
+        ctx.wait_golds.side_effect = lambda *args: StoryActions.wait_golds(ctx, *args)
+        ctx.set_golds.side_effect = lambda golds: StoryActions.set_golds(ctx, golds)
+        return ctx, gold
+
+    def test_each_games_console_fills_only_its_own_purse(self):
+        ctx, gold = self.purses()
+        StoryActions.set_party_gold(ctx, 500)
+        self.assertEqual(gold, {"": 500, "client": 500})
+        self.assertEqual(ctx.console_on.call_args_list, [
+            call("", "player.removeitem f 140"), call("client", "player.removeitem f 200"),
+            call("", "player.additem f 500"), call("client", "player.additem f 500")])
+        StoryActions.set_golds(ctx, {"": 0, "client": 20})
+        self.assertEqual(gold, {"": 0, "client": 20})
+        self.assertEqual(ctx.console_on.call_args_list[4:], [
+            call("", "player.removeitem f 500"), call("client", "player.removeitem f 500"),
+            call("client", "player.additem f 20")])
+
+    def test_console_gold_that_reaches_the_other_player_fails_the_setup(self):
+        ctx, _ = self.purses(shared=True)
+        with self.assertRaisesRegex(Failure, "carries its own gold.*host purse.*guest purse"):
+            StoryActions.set_party_gold(ctx, 500)
+
+    def test_no_gold_is_added_before_the_hosts_record_shows_an_empty_purse(self):
+        ctx, _ = self.purses(lost_record=True)
+        with self.assertRaisesRegex(Failure, "purse is empty.*guest record"):
+            StoryActions.set_party_gold(ctx, 500)
+        self.assertNotIn("additem", str(ctx.console_on.call_args_list))
 
     def test_mara_console_distinguishes_absent_perk_from_unreadable_response(self):
         ctx = Mock()

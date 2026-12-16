@@ -3,16 +3,37 @@ import argparse
 import contextlib
 import os
 import uuid
-from ..checks import session, visits
+from ..checks import join, session, visits
 from ..checks.session import differences
-from ..evidence import check, until
+from ..evidence import check, sample, until
 from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
-from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready
+from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready, playing_as
 from ..utilities import atomic_write
 
 
 def _party_row(ctx, instance):
     return dict(players=ctx.game_state(instance).get("players"), members=ctx.session_ui(instance).get("members"))
+
+
+def party_visit(ctx, previous=None):
+    """Only a new shared world with the original guest seat can prove a host load."""
+    def read():
+        row = dict(host=visits.status_view(ctx.host.rpc({"cmd": "status"})),
+                   guest=visits.status_view(ctx.guest.rpc({"cmd": "status"})), previous=previous)
+        lost = join.lost_session(row)
+        if lost:
+            sample(ctx, "host load", row, lost)
+            raise ctx.failure(" | ".join(lost))
+        guest, host = row["guest"], row["host"]
+        if previous and guest and host and playing_as(guest, guest=True) and playing_as(host, guest=False):
+            world = guest["session"].get("world")
+            if (world and world != previous[0] and world == host["session"].get("world")
+                    and guest["session"].get("transfer") is True and previous[1] != guest["player_id"]):
+                check(ctx, "host load", row, join.world_problems)
+        return row
+
+    pair = until(ctx, "both players installed in the host's world", read, join.world_problems, 195)
+    return pair["host"]["session"]["world"], pair["guest"]["player_id"]
 
 
 def host_alone(ctx, label, timeout, *, hosting=True):
@@ -58,7 +79,7 @@ class SessionActions:
 
     def quit_to_main_menu(ctx, instance):
         """That game quits through its native menu (System > Quit > Main Menu)."""
-        from ..scenarios.v1 import quit_to_menu
+        from .quit import quit_to_menu
         quit_to_menu(ctx, "" if instance in ("", "host") else "client")
 
 

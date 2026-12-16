@@ -10,20 +10,6 @@ REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "r
            "missing_record", "cleaning_up", "question", "interrupted")
 
 
-def lost_session(pair):
-    lost = []
-    for who in PLAYERS:
-        session = (pair.get(who) or {}).get("session")
-        if isinstance(session, dict) and session.get("state") in ("failed", "disconnected"):
-            lost.append(f"[{who}] lost the session during native-save: {session}")
-    return lost
-
-
-def world_problems(pair, previous=0):
-    # Both games started fresh, so the first guest must still be in seat two.
-    return join.world_problems(dict(pair, previous=(previous, 2)))
-
-
 def party(records):
     """Map by the archive's player id. An empty or ambiguous archive is a measured absence."""
     player = field(records, "player", int)
@@ -90,26 +76,6 @@ def position_problems(row):
     return problems
 
 
-def cache_problems(data):
-    for key in ("ahead", "ahead_bytes", "world_bytes"):
-        if field(data, key, int) < 0:
-            raise Missing(f"invalid guest {key} {data[key]}")
-    return []
-
-
-def verified(row):
-    before, after = row["before"], row["after"]
-    cache_problems(before)
-    cache_problems(after)
-    return [f"guest {key} did not increase from {before[key]} (now {after[key]})"
-            for key in ("ahead", "ahead_bytes") if after[key] <= before[key]]
-
-
-def reused(data):
-    cache_problems(data)
-    return differences(data, dict(reused=True, retried=False, world_bytes=0), "guest ")
-
-
 def before_save(host, guest):
     chicken = population.one(host, "base", population.CHICKEN)
     bird = population.representative(host, guest, chicken)
@@ -159,16 +125,8 @@ def save_contents(row):
     return problems
 
 
-def guest_requests(pair):
-    guest = field(pair, "guest", dict)
-    problems = [f"no refusal for {key}" for key in ("guest_save", "guest_load")
-                if field(field(guest, key, dict), "total", int) <= 0]
-    if not problems:
-        field(pair, "host", dict)
-    return problems
-
-
-def party_refusals(pair, guest_saves):
+def party_refusals(pair, guest_saves, guest_loads=0):
+    refused = {("guest", "guest_save"): guest_saves, ("guest", "guest_load"): guest_loads}
     problems, gaps = [], []
     for who in PLAYERS:
         seen = field(pair, who, dict)
@@ -178,8 +136,7 @@ def party_refusals(pair, guest_saves):
                 counts = field(seen, reason, dict)
                 expected = dict.fromkeys(counts, 0)
                 if reason in REASONS:
-                    total = guest_saves if (who, reason) == ("guest", "guest_save") else 0
-                    expected.update(total=total, autosaves=0)
+                    expected.update(total=refused.get((who, reason), 0), autosaves=0)
                 problems += differences(counts, expected, label)
             except Missing as error:
                 gaps.append(f"[{who}] {error}")

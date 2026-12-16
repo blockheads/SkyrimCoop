@@ -4,7 +4,6 @@ from contextlib import contextmanager, nullcontext
 
 from ..checks import Missing, dialogue, interface, markers, menus
 from ..checks.interface import spoken
-from ..checks.inventory import menu_state
 from ..checks.session import differences
 from ..common import (
     ENTER_KEY,
@@ -18,7 +17,7 @@ from ..common import (
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from .dialogue import frame, input_state
-from .inventory import open_menus
+from .inventory import open_menus, wait_menu
 from .magic import reading
 
 
@@ -34,10 +33,14 @@ def _held(ctx, game, code):
     ctx.key(game, code, False)
 
 
-def wait_menu(ctx, game, menu, opened, seconds):
-    verb = "opens" if opened else "closes"
-    return until(ctx, f"[{game or 'host'}] {menu} {verb}", lambda: open_menus(ctx, game),
-                 lambda row: menu_state(row, menu, opened), seconds)
+def _wait_input(ctx, instance, what, *, setup=False):
+    until(ctx, f"[{instance or 'host'}] {what}", lambda: input_state(ctx, instance), dialogue.input_problems, 10,
+          setup=setup)
+
+
+def _close_map(ctx, instance):
+    ctx.tap_key(instance, TWEEN_MENU_KEY)
+    _wait_input(ctx, instance, "the map is closed")
 
 
 def wait_chat(ctx, game, **expected):
@@ -88,8 +91,7 @@ class InterfaceActions:
         return {key: view.get(key) for key in ("open", "draft", "lines")}
 
     def open_chat(ctx, instance):
-        until(ctx, f"[{instance or 'host'}] takes input before chat", lambda: input_state(ctx, instance),
-              dialogue.input_problems, 10, setup=True)
+        _wait_input(ctx, instance, "takes input before chat", setup=True)
         ctx.tap_key(instance, ENTER_KEY)
         wait_chat(ctx, instance, open=True)
 
@@ -129,8 +131,7 @@ class InterfaceActions:
     def open_world_map(ctx, instance):
         """M opens the remembered view. Return from a remembered local view with L."""
         who = instance or "host"
-        until(ctx, f"[{who}] takes input before opening the map", lambda: input_state(ctx, instance),
-              dialogue.input_problems, 10, setup=True)
+        _wait_input(ctx, instance, "takes input before opening the map", setup=True)
         ctx.tap_key(instance, QUICK_MAP_KEY)
         opened = until(ctx, f"[{who}] the map finishes opening", lambda: _map_view(ctx, instance), markers.opened, 10)
         if opened["local_map"]:
@@ -143,9 +144,7 @@ class InterfaceActions:
         ctx.move_cursor(instance, (640, 360))
         ctx.tap_key(instance, PLACE_MARKER_KEY)
         placed = wait_pin(ctx, instance, True)
-        ctx.tap_key(instance, TWEEN_MENU_KEY)
-        until(ctx, f"[{instance or 'host'}] the map is closed", lambda: input_state(ctx, instance),
-              dialogue.input_problems, 10)
+        _close_map(ctx, instance)
         state = check(ctx, "placed pin survives closing the map", ctx.map_status(instance),
                       lambda row: markers.pin(row, True, placed))
         return state["pin"]
@@ -197,9 +196,7 @@ class InterfaceActions:
         ctx.answer_marker_box(instance, REMOVE_IT_BUTTON)
         wait_pin(ctx, instance, False)
         until(ctx, f"[{instance or 'host'}] the map takes input", lambda: _map_view(ctx, instance), menus.world_map, 5)
-        ctx.tap_key(instance, TWEEN_MENU_KEY)
-        until(ctx, f"[{instance or 'host'}] the map is closed", lambda: input_state(ctx, instance),
-              dialogue.input_problems, 10)
+        _close_map(ctx, instance)
 
     def same_marker(ctx, marker, placed):
         return bool(marker and placed) and not markers.pin({"pin": marker}, True, placed)

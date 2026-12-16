@@ -13,11 +13,13 @@ from . import controls, runner, runtime
 from .actions import Actions, repro
 from .actions.join import JoinActions
 from .common import ENTER_KEY, SAVE_REFUSAL
+from .registry import Registry
 from .errors import Inconclusive, TestFailure
 from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
-from .scenarios import interface, menus, native_save, session, solo_save, v1
-from .scenarios.recorded import names_in_every_case
+from .actions import knowledge, native_save, native_tools, solo_save, visits
+from .actions.party_panel import PartyList
+from .scenarios.session import party_panel
 from .runtime import Runtime
 from .session import Session
 
@@ -59,7 +61,8 @@ class FlowVerdicts(unittest.TestCase):
         self.addCleanup(ctx.close)
         ctx.fold_local_history = Mock()
         ctx.git_head = Mock(return_value="topic")
-        ctx.registry = {"ride": Mock(fixture="loaded")}
+        ctx.registry = Registry()
+        ctx.registry.add("ride", [], Mock(), fixture="loaded", cell="Riverwood", doc="ride")
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "history.jsonl"
             ctx.history_path = Mock(return_value=path)
@@ -144,18 +147,17 @@ class RenderedSession(unittest.TestCase):
 
     def test_journal_requires_a_new_system_line_even_if_a_player_types_the_refusal(self):
         ctx = self.ctx
-        ctx.save_file = Mock()
-        ctx.save_file.return_value.parent.glob.return_value = []
         ctx.takes_input = Mock(return_value=True)
         view = self.views["client"]
         notice = dict(speaker="OnlineHost:", text=SAVE_REFUSAL, system=True, perished=False)
         view["lines"] = [notice]
         ctx.tap_key = lambda game, key: self.views[game].update(open=key == ENTER_KEY)
-        ctx.journal_new_save = lambda game: view["lines"].append(dict(notice, system=False, speaker="Björn:"))
+        before = ctx.system_chat("client")
+        view["lines"].append(dict(notice, system=False, speaker="Björn:"))
         with self.assertRaisesRegex(AssertionError, "journal"):
-            menus.journal_save(ctx, "client")
-        ctx.journal_new_save = lambda game: view["lines"].append(notice)
-        menus.journal_save(ctx, "client")
+            visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
+        view["lines"].append(notice)
+        visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
 
     def test_an_empty_panel_cannot_be_excused_by_matching_copies_and_rosters(self):
         self.views["client"]["members"] = []
@@ -170,28 +172,13 @@ class RenderedSession(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "guest's party panel"):
             self.ctx.expect_names_agree(seconds=0, panels=("host",))
 
-    def test_agreement_on_the_old_or_misdecoded_name_is_not_a_rename(self):
-        for name in ("Prisoner", "Björn".encode().decode("latin1")):
-            ctx = Mock(failure=AssertionError, wait_for=observe)
-            ctx.party_names.return_value = dict(npcs={"0001A66E": ["Petra", "Petra"]})
-            ctx.expect_names_agree.return_value = dict(guest=dict(character="Prisoner"))
-            ctx.race_panel.return_value = 0
-            ctx.takes_input.return_value = True
-            ctx.menus.return_value = set()
-            ctx.player_record.return_value = dict(name=name)
-            ctx.host_loads_party.side_effect = AssertionError("saved without verifying the rename")
-            with self.subTest(name=name), self.assertRaisesRegex(AssertionError, "Björn"):
-                names_in_every_case.run(ctx)
-            ctx.finishes_race_menu.assert_called_once_with(what="names the character again", name="Björn")
-            ctx.host_loads_party.assert_not_called()
-
     def test_the_idle_panel_fixture_restores_health_even_on_a_failed_read(self):
         ctx = Mock(failure=AssertionError, wait_for=observe)
-        ctx.game_state.side_effect = [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
+        ctx.game_state.side_effect = [dict(level=10)] * 2 + [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
         ctx.player_health.return_value = 100
         ctx.party_panel_lists_the_other.side_effect = AssertionError("no rendered row")
         with self.assertRaisesRegex(AssertionError, "no rendered row"):
-            session.panel_across_reload(ctx)
+            party_panel.run(ctx)
         for game in ("", "client"):
             self.assertEqual([c for c in ctx.console_on.call_args_list if c.args[0] == game],
                              [call(game, "player.damageav health 20"), call(game, "player.restoreav health 20")])
@@ -199,10 +186,10 @@ class RenderedSession(unittest.TestCase):
 
     def test_a_stale_roster_cannot_satisfy_the_health_change(self):
         ctx = Mock(failure=AssertionError, wait_for=observe)
-        ctx.game_state.return_value = dict(players=[dict(health=1)])
+        ctx.game_state.return_value = dict(level=10, players=[dict(health=1)])
         ctx.player_health.return_value = 100
         with self.assertRaisesRegex(AssertionError, "health"):
-            session.panel_across_reload(ctx)
+            party_panel.run(ctx)
         ctx.party_panel_lists_the_other.assert_not_called()
         ctx.reload_games.assert_not_called()
 
@@ -217,33 +204,21 @@ class RenderedSession(unittest.TestCase):
             levels[game] += 1
 
         ctx.console_on.side_effect = advance
-        with patch.object(session, "_party_activity"), self.assertRaisesRegex(AssertionError, "replaced"):
-            session.panel_levels(ctx)
+        party = PartyList(ctx)
+        party.levels_up("guest")
+        with self.assertRaisesRegex(AssertionError, "replaced"):
+            party.expect_copy_levels_up("guest")
 
     def test_cancelled_chat_cannot_echo_only_on_the_typers_screen(self):
-        ctx = self.ctx
-        ctx.game_frame = Mock(return_value=127)
-        ctx.player_snapshot = Mock(return_value=dict(placement=dict(position=[0, 0, 0])))
-        ctx.takes_input = Mock(return_value=True)
-        ctx.hold = Mock()
-        ctx.open_chat = lambda game: self.views[game].update(open=True)
-        ctx.type_text = lambda game, text: self.views[game].update(draft=text)
-
-        def line(game, text):
-            return dict(speaker="Björn:" if game else "Rin &amp; Bo:", text=text, system=False, perished=False)
-
-        def send(game, text):
-            for view in self.views.values():
-                view["lines"].append(line(game, text))
-
-        def escape(game, key):
-            view = self.views[game]
-            view["lines"].append(line(game, view["draft"]))
-            view.update(open=False, draft="")
-
-        ctx.say, ctx.tap_key = send, escape
+        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx.my_position.return_value = [0, 0, 0]
+        ctx.player_record.return_value = dict(name="Björn")
+        spoken = dict(speaker="Björn:", text="Hello", system=False, perished=False)
+        draft = dict(spoken, text=native_tools.DRAFT)
+        ctx.chat.side_effect = lambda who: dict(lines=[spoken, draft] if who == "guest" else [spoken])
         with self.assertRaisesRegex(AssertionError, "abandoned"):
-            interface.scenario_chat_reaches_everyone(ctx)
+            native_tools.say_to_party(ctx, "guest", "Hello")
+        ctx.say.assert_called_once_with("guest", "Hello")
 
 
 class NativeSave(unittest.TestCase):
@@ -281,17 +256,23 @@ class NativeSave(unittest.TestCase):
             observe_copies.assert_called_once()
 
     def test_a_known_reload_must_use_verified_data_and_send_zero_world_bytes(self):
-        counters = dict(ahead=1, ahead_bytes=48731, world_bytes=0, reused=True, retried=False)
+        counters = dict(ahead=1, ahead_bytes=48731, world_bytes=0, reused=True, retried=False, prefix=False)
         self.ctx.player_command.return_value = {"game": {"save_sync": counters}}
         native_save.require_reuse(self.ctx)
         for expected, changes in (
-            (AssertionError, [dict(world_bytes=1), dict(retried=True)]),
-            (Inconclusive, [dict(world_bytes=False), dict(reused=1), dict(ahead_bytes=None), dict(ahead=-1)]),
+            (AssertionError, [dict(world_bytes=1), dict(retried=True), dict(prefix=True), dict(reused=False)]),
+            (Inconclusive, [dict(world_bytes=False), dict(reused=1), dict(prefix=None), dict(ahead_bytes=None), dict(ahead=-1)]),
         ):
             for change in changes:
                 self.ctx.player_command.return_value = {"game": {"save_sync": dict(counters, **change)}}
                 with self.subTest(change=change), self.assertRaises(expected):
                     native_save.require_reuse(self.ctx)
+
+        del counters["prefix"]
+        for game in ({"save_sync": counters}, None, "loading"):
+            self.ctx.player_command.return_value = {"game": game}
+            with self.subTest(game=game), self.assertRaises(Inconclusive):
+                native_save.require_reuse(self.ctx)
 
     def test_a_temporary_copy_cannot_come_back_as_a_local_actor(self):
         previous = dict(mode="copy", form=0xFF000830, handle=193, base_form=0xFF00082F)
@@ -375,10 +356,11 @@ class NativeSave(unittest.TestCase):
             self.ctx.player_command.return_value = {"path": "D:/Saves"}
             with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
                 native_save.save_path(self.ctx, "host", "sample")
-            with patch.object(v1, "WINDOWS", False):
+            with patch.object(knowledge, "WINDOWS", False):
                 self.ctx.player_command.reset_mock()
                 with self.assertRaisesRegex(Inconclusive, "expected Skyrim"):
-                    v1.host_knowledge_after_restart(self.ctx)
+                    with knowledge.undiscovered(self.ctx):
+                        self.fail("used a redirected save folder")
                 self.ctx.player_command.assert_called_once_with("host", {"cmd": "save_folder"})
 
     def test_either_existing_half_in_either_folder_blocks_the_save(self):
@@ -644,7 +626,8 @@ class HarnessControls(unittest.TestCase):
             session.host.rpc({"cmd": "place"})
             raise session.failure("lost copy")
 
-        ctx.registry = {"visit": Mock(fixture="baseline", run=fail, doc="visit", save="")}
+        ctx.registry = Registry()
+        ctx.registry.add("visit", [], fail, doc="visit")
         ctx.new_run_dir = lambda kind: Path(temp)
         ctx.collect_logs = Mock()
         ctx.trail_marks = Mock(return_value={})

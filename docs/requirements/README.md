@@ -1,5 +1,9 @@
 # Requirements
 
+The “Checked by” notes include original duo names. The [migration ledger](../../scripts/duo_scenarios.tsv)
+tracks their current scenarios and the [review](../audit/duo-scenario-review-2026-12-15.md)
+explains the decisions. See the [duo guide](../design/duo-tests.md) for validation commands.
+
 These files describe what players should experience. We extracted them from tests and
 engine notes starting on 2026-12-10. The numbered rules define the behavior of the rewrite.
 

@@ -1,9 +1,9 @@
 """Actions for the co-op harness."""
 from .physics import place_before
-from ..checks import Missing, chest, inventory
-from ..checks.inventory import equals, ready
+from ..checks import chest, inventory
+from ..checks.inventory import equals, menu_state, ready
 from ..errors import Inconclusive
-from ..evidence import check, sample, until
+from ..evidence import require_reading, sample, until
 from ..common import (
     FORM_DELETED,
     FORM_DISABLED,
@@ -20,9 +20,22 @@ def guest_record(ctx, item):
     return ctx.player_command("host", {"cmd": "guest_item_count", "item": item}).get("count")
 
 
+def bags(ctx, item):
+    """Each bag on its owner's game, and the host's record of the guest's."""
+    return dict(host=ctx.item_count("host", 0x14, item), guest=ctx.item_count("guest", 0x14, item),
+                record=guest_record(ctx, item))
+
+
 def open_menus(ctx, game):
     # An unreadable status must not look like a closed menu.
     return (ctx.game(game).read_status(live=True) or {}).get("menus")
+
+
+def wait_menu(ctx, game, menu, opened, seconds, *, description=None):
+    """Wait for a live menu stack and return the reading that satisfied the check."""
+    if description is None:
+        description = f"[{game or 'host'}] {menu} {'opens' if opened else 'closes'}"
+    return until(ctx, description, lambda: open_menus(ctx, game), lambda names: menu_state(names, menu, opened), seconds)
 
 
 def chest_list(ctx, game, seconds=5):
@@ -43,9 +56,17 @@ def count_now(ctx, game, holder, item):
     return value
 
 
-def purses(ctx, description="every copy carries its player's gold", expected=None, *, setup=False):
-    row = until(ctx, description, ctx.carried_gold, lambda row: inventory.balances(row, expected), 10, setup=setup)
-    return {"": row["host player"], "client": row["client player"]}
+def remove_surplus(ctx, game, item, kept=0, holder=0x14):
+    """Remove only items added since the count was taken."""
+    if (extra := count_now(ctx, game, holder, item) - kept) > 0:
+        owner = "player" if holder == 0x14 else f"{holder:X}"
+        ctx.console_on(game, f"{owner}.removeitem {item:X} {extra}")
+
+
+def purses(ctx, timeout=10, *, setup=False):
+    row = until(ctx, "both purses are readable and the guest record agrees", ctx.carried_gold, inventory.balances, timeout,
+                setup=setup)
+    return {"": row["host"], "client": row["guest"]}
 
 
 def bind_alias(ctx, quest, alias, ref):
@@ -69,48 +90,6 @@ def placed_refs(ctx, game, item, before=(), *, enabled=True):
         raise Inconclusive(f"[{game or 'host'}] world references unavailable")
     return [r for r, f in refs.items() if r not in before and f["base"] == item
             and (not enabled or not f["flags"] & (FORM_DELETED | FORM_DISABLED))]
-
-
-def equip_roundtrip(ctx, actor_instance, ref, observer, observed, label, ready_weapon=False):
-    """Follow the same copy through equip, optional draw and sheathe, and removal."""
-    owner = 0x14 if ref == "player" else int(ref, 16)
-    original = None
-
-    def copy():
-        actors = ctx.actors_on(observer)
-        form = observed(actors)
-        if form is None:
-            return None
-        row = actors[str(form)]
-        if original is not None and form != original:
-            check(ctx, f"{label} kept the original actor", form, lambda value: equals(value, original, "copy"))
-        return dict(form=form, equipped=row.get("equipped"), drawn=row.get("weapon_drawn"))
-
-    def sword(present):
-        verb = "wears" if present else "removed"
-        until(ctx, f"[{actor_instance or 'host'}] the owner {verb} the Iron Sword",
-              lambda: ctx.actor_state(actor_instance, owner).get("equipment"),
-              lambda row: inventory.equipped(row, IRON_SWORD, present), 5)
-        return until(ctx, f"[{observer or 'host'}] {label} {verb} the Iron Sword", copy,
-                     lambda row: inventory.equipped(row["equipped"], IRON_SWORD, present), 15)["form"]
-
-    ctx.show(observer, observed)
-    if ready_weapon:
-        ctx.give_sword(actor_instance)
-    else:
-        ctx.console_on(actor_instance, f"{ref}.additem {IRON_SWORD:08X} 1")
-        ctx.console_on(actor_instance, f"{ref}.equipitem {IRON_SWORD:08X}")
-    original = sword(True)
-    ctx.hold()
-    if ready_weapon:
-        ctx.draw(actor_instance)
-        until(ctx, f"{label} draws the sword", copy, lambda row: equals(row["drawn"], True, "drawn"), 5)
-        ctx.hold()
-        ctx.sheathe(actor_instance)
-        until(ctx, f"{label} sheathes the sword", copy, lambda row: equals(row["drawn"], False, "drawn"), 5)
-    ctx.console_on(actor_instance, f"{ref}.unequipitem {IRON_SWORD:08X}")
-    sword(False)
-    ctx.hold()
 
 
 class InventoryActions:
@@ -157,26 +136,10 @@ class InventoryActions:
         return stacks
 
 
-    def party_carry(ctx, item):
-        """Each player's and copy's count of `item`, by stack name: {"host player": {"[Q] Bucket": 1}, "host copy": ...};
-        "all" is None for a missing copy or an unread count."""
-        carried = {}
-        for game in ("", "client"):
-            for who, holder in (("player", 0x14), ("copy", ctx.player_copy(game))):
-                if holder is None:
-                    carried[f"{game or 'host'} {who}"] = {"all": None}
-                    continue
-                stacks = [st for st in ctx.item_stacks(game, holder) if st["item"] == item]
-                named = sum(st["count"] for st in stacks)
-                carried[f"{game or 'host'} {who}"] = {**{st["name"] or "plain": st["count"] for st in stacks if st["name"]},
-                                                      "all": ctx.item_count(game, holder, item),
-                                                      **({"named": named} if named else {})}
-        return carried
-
-
     def alias_item(ctx, item, quest=0x39645, alias=16, stage=10, taker=None):
-        """The quest runs at `stage`, its reference alias holding an `item` placed before the host's player (MS13's
+        """The quest starts over at `stage`, its reference alias holding an `item` placed before the host's player (MS13's
         ArvelsJournal alias by default): the reference, and the guest's twin of it; `taker` (host or guest) picks it up."""
+        ctx.run_console(f"resetquest {quest:X}")
         ctx.run_console(f"setstage {quest:X} {stage}")
         until(ctx, "[host] the quest runs", lambda: ctx.quest_stage("", quest),
               lambda n: equals(n, stage, "stage"), 10, setup=True)
@@ -195,10 +158,8 @@ class InventoryActions:
 
     def is_heirloom(ctx, stack):
         """The stack is HEIRLOOM's sword, every piece of its extra data kept."""
-        try:
+        with require_reading():
             return stack.get("item") == IRON_SWORD and not inventory.heirloom(stack, HEIRLOOM)
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
 
 
     def heirlooms(ctx, instance, holder=0x14):
@@ -210,10 +171,6 @@ class InventoryActions:
         disabled one (picked up) is not lying there."""
         return {ref: fields for ref, fields in ctx.world_state(instance).items()
                 if fields["base"] == IRON_SWORD and ref >> 24 == 0xFF and not fields["flags"] & (FORM_DELETED | FORM_DISABLED)}
-
-    def describe_stacks(ctx, stacks):
-        return "; ".join(f"{s['count']}x {s['item']:X} health {s['health']:.2f} ench {s['enchantment']:X} ({s['enchant_charge']}, "
-                         f"charge {s['charge']:.0f}) name '{s['name']}'" for s in stacks) or "none"
 
 
     def new_loose_sword(ctx, instance, before):
@@ -231,8 +188,7 @@ class InventoryActions:
         for name in ("", "client"):
             if (extra := ctx.heirlooms(name) - heirlooms_held[name]) > 0:
                 ctx.player_command(name, {"cmd": "store", "item": IRON_SWORD, "count": extra, "container": 0})
-            if (extra := count_now(ctx, name, 0x14, IRON_SWORD) - held[name]) > 0:
-                ctx.console_on(name, f"player.removeitem {IRON_SWORD:X} {extra}")
+            remove_surplus(ctx, name, IRON_SWORD, held[name])
             for ref in set(ctx.loose_swords(name)) - swords_before[name]:
                 ctx.console_on(name, f"{ref:X}.disable")
                 ctx.console_on(name, f"{ref:X}.markfordelete")
@@ -248,4 +204,3 @@ class InventoryActions:
     def form_save(ctx, instance, form, **fields):
         """The form's save data in that game (FormState::Save), as the harness's form_save gives it."""
         return ctx.player_command(instance, {"cmd": "form_save", "form": form, **fields})
-

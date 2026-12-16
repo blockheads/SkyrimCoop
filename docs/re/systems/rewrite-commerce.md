@@ -78,7 +78,7 @@ until GiftMenu closes. The local menu can count a selection before host acceptan
 On 1.7.104, `TIF__00040F7E` calls `ShowGiftMenu(true, PotionList, false, true)` and
 advances `dunMossMotherQST` to stage 20 only on a positive return. Returning zero for
 every guest prevented the quest from progressing. The [new reads](../journal/1.7.104/rewrite-handlers.tsv)
-and [scenario](../../../scripts/coop_harness/scenarios/native_quests.py) use filter
+and [scenario](../../../scripts/coop_harness/scenarios/dialogue/native_gift.py) use filter
 000B15F9 and potion 0003EADD. The location-change story node
 `MossMotherNodeCavernNode` (000C6CF2 in Skyrim.esm) names that quest, with conditions for
 Moss Mother Cavern (0001927E) or Falkreath. The scenario visits the original reference
@@ -144,7 +144,7 @@ At stage 40 before 50, both `TIF__0002C44F` and `TIF__000D2325` set stage
 47 in the opening fragment. The closing fragment calls `ShowGiftMenu(false)`
 and discards its result. A player who backs out can therefore also reach 47.
 
-[`native-supplies`](../../../scripts/coop_harness/scenarios/native_quests.py)
+The [supplies round of `native-gift`](../../../scripts/coop_harness/scenarios/dialogue/native_gift.py)
 adds one sweetroll to Alvor on the host after the guest arrives. The guest's
 copy must have that stock when its menu opens. One selection must take one from
 Alvor, leave the host player unchanged, and give the guest one on both the
@@ -158,7 +158,7 @@ verified four consecutive purchases on Steam 1.7.104. The two players paid from 
 purses. The till rose by 24 gold and the stock fell from four rolls to zero in both games.
 The separate Valdr checks stopped before the gift menu opened.
 
-On 14 December, [two open counters](../../design/duo-tests.md#a-purchase-with-both-shops-open)
+On 14 December, [two open counters](../../design/duo-investigations.md#a-purchase-with-both-shops-open)
 on `3e9f98203` showed the separate holders. All four rolls came from Belethor.
 His carried gold stayed at 12. The merchant chest went from 750 to 772 gold.
 The guest paid 6 for each of three rolls and the host paid 4 for one.

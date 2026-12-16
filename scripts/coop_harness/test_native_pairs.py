@@ -8,7 +8,8 @@ from unittest.mock import Mock, call, patch
 
 from .checks import pairs as checks
 from .errors import Inconclusive, TestFailure as Failure
-from .scenarios import native_pairs as pairs
+from .actions import native_pairs as pairs
+from .scenarios.combat import native_pairs as scenario
 
 
 def actor(form, life, registration, spot):
@@ -77,7 +78,7 @@ class NativePairs(unittest.TestCase):
         with (patch.object(pairs.population, "fresh"), patch.object(pairs.pickup, "connect"),
               patch.object(pairs.arrival, "healthy"), patch.object(pairs, "prepare", side_effect=TimeoutError),
               self.assertRaises(TimeoutError)):
-            pairs.run(ctx)
+            scenario.run(ctx)
         ctx.console_on.assert_not_called()
         ctx.steam_command.assert_not_called()
         ctx.say.assert_not_called()
@@ -252,7 +253,7 @@ class WatchedPair(unittest.TestCase):
               patch.object(pairs, "swing") as swing,
               patch.object(pairs, "status", side_effect=status or self.status)):
             self.swing = swing
-            pairs.run(self.ctx)
+            scenario.run(self.ctx)
 
     def read(self):
         return json.loads((self.ctx.run_dir / "pair.json").read_text())

@@ -1,7 +1,7 @@
 """Native population, model, playback and retirement observations."""
 import math
 
-from . import Missing
+from . import Missing, compare_each
 from .inventory import point
 from .session import differences, field
 
@@ -48,16 +48,6 @@ def playing(first, copy, seconds=0):
             and copy["graph_tick"] > first["graph_tick"] + seconds * 1000)
 
 
-def moved(first, copy, target):
-    return (playing(first, copy) and abs(copy["position"][0] - target) < 8
-            and copy["root"][0] - first["root"][0] > 64)
-
-
-def player_ready(actors, number):
-    # PlayerSubject keeps players above placed references and below created subjects.
-    return not player_problems(actors, number)
-
-
 def innkeeper(host, guest):
     actor = representative(host, guest, one(host, "form", ORGNAR))
     if actor and actor["form"] == ORGNAR and actor["graph_tick"] > 0:
@@ -72,6 +62,51 @@ def adopted(host, guest):
     """A placed reference keeps its form. Distant actors can have a model without a running graph."""
     return {a["form"] for a in host if a["form"] < CREATED_ID
             and (copy := representative(host, guest, a)) and copy["form"] == a["form"]}
+
+
+def busy(host, guest):
+    shared = len(residents(host) & residents(guest))
+    return [] if shared >= 20 else [f"only {shared} shared placed residents, expected 20"]
+
+
+def visible_locals(guest):
+    extra = [f"{a['form']:08X}" for a in guest if a["mode"] != "copy" and a["model"]]
+    return [f"visible guest actors outside the copies: {', '.join(extra)}"] if extra else []
+
+
+def market(host, guest, originals):
+    copies = len(originals & adopted(host, guest))
+    problems = [] if copies >= 20 else [f"only {copies} placed actors adopted, expected 20"]
+    return problems + visible_locals(guest)
+
+
+def interval_problems(first, last):
+    if field(first, "player_id", int) and (first["player_id"] != field(last, "player_id", int)
+                                         or field(first, "world", int) != field(last, "world", int)):
+        return ["session changed during measurement"]
+    for key in ("heartbeat_ms", "frames", "frame_ms", "wire"):
+        start, end = field(first, key, int), field(last, key, int)
+        if end < start or (key != "wire" and end == start):
+            raise Missing(f"invalid measurement interval for {key}: {start} -> {end}")
+    return []
+
+
+def interior(row):
+    if field(row, "after", int) <= field(row, "before", int):
+        return [f"no interior load observed during the Bannered Mare trip: {row}"]
+    return []
+
+
+def placed_npcs(host, guest):
+    """Each placed NPC the host draws has one copy on the same reference, and nobody else is visible on the guest.
+    A leveled NPC's base is made in play, so its name and level are compared instead."""
+    leveled = {a["form"] for a in host if a["base"] >= CREATED_ID}
+    placed = residents(host) - leveled
+    if not placed:
+        raise Missing("[host] draws no placed NPC")
+    lost = sorted(placed - adopted(host, guest))
+    problems = [f"no guest copy of {', '.join(f'{form:08X}' for form in lost)}"] if lost else []
+    return problems + visible_locals(guest)
 
 
 def describe(rows):
@@ -95,24 +130,6 @@ def describe(rows):
                 if value != a["expected"][key]:
                     parts.append(f"{key}={value} expected {a['expected'][key]}")
     return " | ".join(parts)
-
-
-def interval(first, last, elapsed, frames, *, totals=False):
-    """Count only encoded payloads. ENet's wire totals also include headers and retransmits."""
-    payloads, callbacks = [], []
-    for name, total in last["sent"].items():
-        size = total - first["sent"].get(name, 0)
-        if size:
-            payloads.append(f"{name}={size if totals else size / elapsed:.0f}")
-    for name, total in last["actor_calls"].items():
-        calls = total["calls"] - first["actor_calls"][name]["calls"]
-        ns = total["ns"] - first["actor_calls"][name]["ns"]
-        callbacks.append(f"{name}={calls}")
-        if calls:
-            callbacks[-1] += f" ({calls / frames:.1f}/frame {ns / calls:.0f}ns/call {ns / frames / 1000:.2f}us/frame)"
-    if not last["actor_calls"]:
-        callbacks.append("actor timings and perf unavailable (profiler disabled)")
-    return f"payload {'B' if totals else 'B/s'} {' '.join(payloads)} | {' '.join(callbacks)}"
 
 
 def player_problems(actors, number):
@@ -139,8 +156,11 @@ def player_problems(actors, number):
 
 
 def players(host, guest, host_id, guest_id):
-    return ([f"[host] {p}" for p in player_problems(host, guest_id)] +
-            [f"[guest] {p}" for p in player_problems(guest, host_id)])
+    def compare(item):
+        who, actors, other = item
+        return [f"[{who}] {p}" for p in player_problems(actors, other)]
+
+    return compare_each((("host", host, guest_id), ("guest", guest, host_id)), compare)
 
 
 def before_join(host, guest):
@@ -167,16 +187,14 @@ def tracking(owner, copy, label):
     return problems
 
 
-def inn_problems(host, guest, guest_only=None, *, first=None, target=None, seconds=0):
-    """Only an in-place admission retains a known guest chicken and the solo model."""
+def inn_problems(host, guest, *, first=None, target=None, seconds=0):
+    """The guest shows the host's chicken and Orgnar once. Its own chicken may remain, hidden and without a model."""
     chicken = one(host, "base", CHICKEN)
     if first is None and not any(a["base"] == CHICKEN for a in host):
         raise Missing("[host] no spawned chicken to compare")
     bird = representative(host, guest, chicken)
     problems = tracking(chicken, bird, "chicken")
     others = [a for a in guest if a["base"] == CHICKEN and a is not bird]
-    if guest_only is not None and one(guest, "form", guest_only) not in others:
-        problems.append(f"no unique original chicken {guest_only:X}")
     for other in others:
         label = f"extra chicken {other['form']:08X} "
         problems += differences(other, dict(mode="hidden", subject=0, registration=0, model=False), label)
@@ -193,8 +211,6 @@ def inn_problems(host, guest, guest_only=None, *, first=None, target=None, secon
     if not copy:
         return problems
     problems += differences(copy, dict(form=ORGNAR, sit=field(owner, "sit", int)), "Orgnar ")
-    if guest_only is not None and copy.get("model_changed"):
-        problems.append("Orgnar's model changed")
     if field(copy, "graph_tick", int) <= 0:
         problems.append("Orgnar has no playback")
     yaw = math.remainder(field(copy, "yaw", int, float) - field(owner, "yaw", int, float), math.tau)
@@ -216,11 +232,6 @@ def inn_problems(host, guest, guest_only=None, *, first=None, target=None, secon
     return problems
 
 
-def inn(host, guest, guest_only):
-    if not inn_problems(host, guest, guest_only):
-        return one(guest, "form", ORGNAR)
-
-
 def inn_model(row, registration, first):
     expected = dict(registration=registration)
     if first is not None:
@@ -237,30 +248,12 @@ def restoration(guest, original, guest_only, temporary):
         form = actor["form"]
         if actor["mode"] != "local" or actor["subject"] or actor["registration"]:
             problems.append(f"{form:08X} was not restored to a local actor")
-        elif form in temporary and (not isinstance(temporary, dict) or field(actor, "handle", int) == temporary[form]):
+        elif form in temporary and field(actor, "handle", int) == temporary[form]:
             problems.append(f"temporary copy {form:08X} survived as a local actor")
     for base, form in ((original["base"], ORGNAR), (CHICKEN, guest_only)):
         actor = one(guest, "base", base)
         if not rendered(actor, "local") or actor["form"] != form:
             problems.append(f"original {form:X} missing, duplicated or not live")
-    return problems
-
-
-def restored(guest, original, guest_only, temporary):
-    return not restoration(guest, original, guest_only, temporary)
-
-
-def busy(host, guest):
-    shared = len(residents(host) & residents(guest))
-    return [] if shared >= 20 else [f"only {shared} shared placed residents, expected 20"]
-
-
-def market(host, guest, originals):
-    copies = len(originals & adopted(host, guest))
-    problems = [] if copies >= 20 else [f"only {copies} placed actors adopted, expected 20"]
-    visible = [a["form"] for a in guest if a["mode"] != "copy" and a["model"]]
-    if visible:
-        problems.append(f"visible guest actors outside the copies: {visible}")
     return problems
 
 
@@ -278,27 +271,6 @@ def retirement(row, quick):
     return problems
 
 
-def released(sample, quick):
-    return not retirement(sample, quick)
-
-
-def interval_problems(first, last):
-    if field(first, "player_id", int) and (first["player_id"] != field(last, "player_id", int)
-                                         or field(first, "world", int) != field(last, "world", int)):
-        return ["session changed during measurement"]
-    for key in ("heartbeat_ms", "frames", "frame_ms", "wire"):
-        start, end = field(first, key, int), field(last, key, int)
-        if end < start or (key != "wire" and end == start):
-            raise Missing(f"invalid measurement interval for {key}: {start} -> {end}")
-    return []
-
-
-def interior(row):
-    if field(row, "after", int) <= field(row, "before", int):
-        return [f"no interior load observed during the Bannered Mare trip: {row}"]
-    return []
-
-
 def solo_state(row, *, cell=None):
     problems = differences(row, dict(player_id=0, loaded=True, state="idle" if cell else "disconnected"))
     if cell:
@@ -307,11 +279,6 @@ def solo_state(row, *, cell=None):
     else:
         problems += differences(row, dict(online=False, active=False))
     return problems
-
-
-def sample_problems(rows, solo):
-    expected = dict(player_id=0, state="idle") if solo else dict(playing=True)
-    return [p for who, row in rows.items() for p in differences(row, expected, f"[{who}] ")]
 
 
 def replaced(first, current):

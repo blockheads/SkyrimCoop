@@ -1,8 +1,7 @@
 """Replay the two dialogue managers, their movies and the effects of a choice."""
 import math
 
-from . import Missing
-from .barter import difference
+from . import Missing, difference
 from .inventory import balances, number, point as coordinates
 
 
@@ -110,12 +109,44 @@ def followed(rows, npc, copy):
     return problems + difference("guest next options", options(guest), options(host))
 
 
-def guest_turn(turn):
-    field(turn, "id")
-    field(turn, "step")
-    visitor = field(turn, "target")
-    problems = [] if visitor > 1 else [f"expected a guest target, got {visitor}"]
-    return problems + difference("participants", field(turn, "participants", list), [visitor])
+def underway(state, speaker):
+    """The host's game runs the conversation, whether or not its own menu is open."""
+    problems = talking(state, speaker, menu=None)
+    return problems if field(field(state, "shared", dict), "id") else problems + ["no shared conversation"]
+
+
+def lists_line(rows, info):
+    if not isinstance(rows, list):
+        raise Missing("unreadable options")
+    listed = [field(row, "info") for row in rows]
+    return [] if info in listed else [f"INFO {info:X} missing from {listed}"]
+
+
+def unclicked(text, wanted):
+    return ["already clicked"] if text == wanted else []
+
+
+def one_of(info, wanted):
+    if type(info) is not int:
+        raise Missing(f"unreadable spoken INFO {info!r}")
+    return [] if info in wanted else [f"spoken INFO {info:X}, expected one of {sorted(wanted)}"]
+
+
+def guest_number(player):
+    if type(player) is not int:
+        raise Missing(f"unreadable player number {player!r}")
+    return [] if player > 1 else [f"player {player} is not a guest"]
+
+
+def named_for(lines, name):
+    """A line only one player can say ends with that player's name on every menu."""
+    return [f"{who} shows {line['text']!r} without [{name}]" for who, line in lines.items()
+            if not field(line, "text", str).endswith(f" [{name}]")]
+
+
+def blessed(spells, blessing, giver):
+    return [p for who in ("host", "guest")
+            for p in difference(f"{who} blessed", blessing in field(spells, who, list), who == giver)]
 
 
 def current_turn(turn):
@@ -129,8 +160,6 @@ def turn_problems(current, before, steps=1):
     if not before["id"]:
         problems.append("no original conversation")
     problems += difference("step", field(current, "step"), field(before, "step") + steps)
-    if not steps:
-        problems += difference("list", field(current, "list"), field(before, "list"))
     return problems
 
 
@@ -140,7 +169,8 @@ def guest_line(host, turn, npc, visitor, info):
             + turn_problems(shared, turn) + difference("picker", field(shared, "target"), visitor))
 
 
-def recruitment(rows, npc, copy, visitor, topic):
+def guest_choice(rows, npc, copy, visitor, topic):
+    """The guest alone is in the conversation, at a list with exactly one line for the topic."""
     host, guest = rows["host"], rows["guest"]
     turn = field(guest, "shared", dict)
     problems = talking(host, npc, menu=False) + difference("host manager open", field(host, "open", bool), True)
@@ -149,11 +179,21 @@ def recruitment(rows, npc, copy, visitor, topic):
         problems.append("no shared conversation")
     problems += difference("guest turn", turn, field(host, "shared", dict))
     problems += difference("participants", field(turn, "participants", list), [visitor])
-    choices = [(i, o["info"]) for i, o in enumerate(options(guest))
-               if o["topic"] == topic and o["info"] and o["text"]]
+    choices = [o["info"] for o in options(guest) if o["topic"] == topic and o["info"] and o["text"]]
     if len(choices) != 1:
-        problems.append(f"expected one guest recruitment line, found {choices}")
-    return problems, choices
+        return problems + [f"expected one line for topic {topic:X}, found {choices}"]
+    for who, state in rows.items():
+        offers = [line for line in field(state, "choices", list)
+                  if field(line, "topic") == topic and field(line, "info") == choices[0]]
+        if len(offers) != 1:
+            problems.append(f"{who} shows {len(offers)} offers for INFO {choices[0]:X}")
+            continue
+        players = field(offers[0], "eligible", list)
+        if any(type(player) is not int for player in players):
+            raise Missing(f"{who} unreadable player list for INFO {choices[0]:X}")
+        if visitor not in players:
+            problems.append(f"{who}: guest {visitor} cannot pick INFO {choices[0]:X}, eligible players {players}")
+    return problems
 
 
 def recruited(rows, npc):
@@ -211,7 +251,10 @@ def restored(rows, before, steps):
     for who in ("host", "guest"):
         state = field(rows, who, dict)
         issues = difference("menu", field(state, "menu", bool), True) + pick_ready(state)
-        issues += turn_problems(field(state, "shared", dict), before, steps)
+        turn = field(state, "shared", dict)
+        issues += turn_problems(turn, before, steps)
+        if not steps:
+            issues += difference("list", field(turn, "list"), field(before, "list"))
         problems += [f"{who} {p}" for p in issues]
     host, guest = (field(rows[who], "options", list) for who in ("host", "guest"))
     if not host:
@@ -232,22 +275,6 @@ def highlights(rows, expected):
 
 def after_frames(frame, start, frames):
     return [] if number(frame, "frame") > start + frames else [f"advanced {frame - start} frames, need > {frames}"]
-
-
-def walk(row, start, limit, *, returning=False):
-    moved = math.dist(position(row["position"])[:2], position(start)[:2])
-    if (moved < limit if returning else moved > limit):
-        return []
-    return [f"distance {moved:.1f}, expected {'<' if returning else '>'} {limit}"]
-
-
-def stayed(rows):
-    problems = []
-    for who, pair in rows.items():
-        moved = math.dist(position(pair["before"])[:2], position(pair["after"])[:2])
-        if moved > 5:
-            problems.append(f"{who} moved {moved:.1f} units, limit 5")
-    return problems
 
 
 def bearing(player, speaker):
@@ -275,14 +302,42 @@ def stationary(before, after):
 
 
 def same_step(turn, before):
-    return turn_problems(turn, before, 0) + [
+    # Refresh can rebuild the same options as the greeting ends. Only a reply advances the step.
+    problems = turn_problems(turn, before, 0) + [
         p for k in ("speaker", "life") for p in difference(k, field(turn, k), field(before, k))]
+    if field(turn, "list") < field(before, "list"):
+        problems.append(f"list went backwards from {before['list']} to {turn['list']}")
+    return problems
+
+
+def guest_choices(state, name):
+    # A guest-only line loses its name suffix when the host also becomes eligible.
+    return [(topic, info, text.removesuffix(f" [{name}]")) for topic, info, text in lines(state)]
+
+
+def same_choices(rows, turn, choices, name):
+    problems = same_step(rows["host"]["shared"], turn)
+    return problems + difference("guest options", guest_choices(rows["guest"], name), choices)
+
+
+def visible_choices(rows, choices, name):
+    """The two movies must draw identical lines, including any player labels."""
+    def shown(who):
+        return sorted((number(row.get("index"), "choice"), field(row, "textField.text", str)) for row in rows[who])
+
+    host, guest = shown("host"), shown("guest")
+    expected = [(index, text) for index, (_, _, text) in enumerate(choices)]
+    actual = [(index, text.removesuffix(f" [{name}]")) for index, text in guest]
+    return difference("host display", host, guest) + difference("visible choices", actual, expected)
 
 
 def together(rows, npc, copy, subject, visitor, joined):
     host, guest = rows["host"], rows["guest"]
     problems = talking(host, npc, menu=joined) + difference("host open", field(host, "open", bool), True)
     problems += talking(guest, copy, listed=True)
+    if joined:
+        problems += difference("host topic and INFO", [(t, i) for t, i, _ in lines(host)],
+                               [(t, i) for t, i, _ in lines(guest)])
     shared = field(host, "shared", dict)
     if not field(shared, "id"):
         problems.append("no shared conversation")
@@ -353,14 +408,6 @@ def claw_lines(rows, holder, found, absent):
     return problems
 
 
-def claw_conditions(rows, holder):
-    problems = []
-    for who in ("host", "guest"):
-        counts = [field(r, "true", bool) for r in field(rows, who, list) if field(r, "function") == 47]
-        problems += difference(f"{who} GetItemCount conditions", counts, [who != holder])
-    return problems
-
-
 def claw_offers(state, topic, found, absent=None):
     infos = [o["info"] for o in options(state) if o["topic"] == topic]
     problems = [] if any(info in found for info in infos) else [f"no turn-in line among {infos}"]
@@ -395,16 +442,18 @@ def unsaid(rows, topic, choices, said):
     return problems + difference("guest INFO", offered["guest"], offered["host"])
 
 
-def refusal(row, answer):
-    host = field(row, "host", list)
-    problems = []
-    if not host or not host[-1].endswith(", you don't know how to say that."):
-        problems.append(f"wrong host refusal {host[-1:]}")
-    if field(row, "guest", list):
-        problems.append(f"guest also saw refusal {row['guest']}")
-    if field(row, "current_info") == answer:
-        problems.append(f"host said private answer {answer:X}")
-    return problems
+REFUSAL = "Only the named player can say that."
+
+
+def refusals(chat):
+    return sum(field(line, "system", bool) and field(line, "text", str) == REFUSAL
+               for line in field(chat, "lines", list))
+
+
+def refused(chats, before, picker):
+    """One new refusal, in the chat of the player who picked another player's line."""
+    return [p for who in ("host", "guest")
+            for p in difference(f"{who} refusals", refusals(chats[who]), refusals(before[who]) + (who == picker))]
 
 
 def skill(pair):
@@ -413,20 +462,36 @@ def skill(pair):
     return (number(pair[0], "skill level"), number(pair[1], "skill experience"))
 
 
-def gained(pair, before):
-    return [] if skill(pair) > skill(before) else [f"Speech {before} -> {pair}, expected a gain"]
-
-
-def persuasions(counts, before, picker):
-    return [p for who, count in before.items()
-            for p in expect(f"{who} Persuasions", counts.get(who), count + (who == picker))]
-
-
-def training(row, before, party):
-    problems = difference("host One-handed", skill(row.get("host")), skill(before[""]))
-    if number(row.get("left"), "guest gold") >= party:
-        problems.append(f"training cost nothing, {party} -> {row['left']}")
+def persuaded(now, before, picker):
+    """The picker's Speech and its count of persuasions go up. The other player keeps both as they were."""
+    problems = []
+    for who in ("host", "guest"):
+        speech, earlier = skill(now[who].get("speech")), skill(before[who]["speech"])
+        if who != picker:
+            problems += difference(f"{who} Speech", speech, earlier)
+        elif speech <= earlier:
+            problems.append(f"{who} Speech {earlier} -> {speech}, expected a gain")
+        problems += difference(f"{who} persuasions", field(now[who], "persuasions"),
+                               before[who]["persuasions"] + (who == picker))
     return problems
+
+
+def trained(now, before):
+    """The guest is one level higher and has paid for it. The host's skill and purse are as they were."""
+    skills, gold = field(now, "skill", dict), field(now, "gold", dict)
+    problems = difference("guest One-handed level", skill(skills.get("guest"))[0],
+                          skill(before["skill"]["guest"])[0] + 1)
+    problems += difference("host One-handed", skill(skills.get("host")), skill(before["skill"]["host"]))
+    problems += balances(gold, {"": before["gold"]["host"]})
+    if gold["guest"] >= before["gold"]["guest"]:
+        problems.append(f"the lesson cost nothing, {before['gold']['guest']} -> {gold['guest']}")
+    return problems
+
+
+def same_progress(now, before):
+    problems = balances(field(now, "gold", dict), {"": before["gold"]["host"], "client": before["gold"]["guest"]})
+    return problems + [p for who in ("host", "guest") for p in difference(
+        f"{who} One-handed", skill(field(now, "skill", dict).get(who)), skill(before["skill"][who]))]
 
 
 def package(row, idle):
@@ -455,21 +520,6 @@ def held(place, before=None):
     return problems
 
 
-def native_reach(rows, expected):
-    problems = []
-    if not expected:
-        raise Missing("empty native table")
-    for klass, natives in sorted(expected.items()):
-        actual = field(rows, klass, dict)
-        for name, reaches in sorted(natives.items()):
-            label = f"{klass}.{name}"
-            if name not in actual:
-                problems.append(f"{label} missing from VM")
-            else:
-                problems += difference(f"{label} reaches player", field(actual, name, bool), reaches)
-    return problems
-
-
 def input_problems(row):
     problems = []
     for k, value in (("world_ready", True), ("has_3d", True), ("kill_camera", False)):
@@ -489,14 +539,6 @@ def quest(row, running):
     return difference("quest running", bool(field(row, "flags") & 1), running)
 
 
-def topic_prefix(row, topics):
-    return difference("guest topics", [o["topic"] for o in options(row)][:len(topics)], topics)
-
-
-def talking_or_closed(row, npc):
-    return pick_ready(row) if not talking(row, npc) else []
-
-
 def past_greeting(state):
     if field(state, "menu", bool) and field(field(state, "swf", dict), "state") <= 0:
         return ["still greeting"]
@@ -507,29 +549,13 @@ def menu_closed(row):
     return difference("dialogue menu", field(row, "menu", bool), False)
 
 
-def closed_during_exit(row):
-    return (ended(row) + [f"guest {p}" for p in input_problems(row["input"])])
+def out_of_conversation(row):
+    return ended(row, released=True) + [f"guest {p}" for p in input_problems(row["input"])]
 
 
-def step_back(row, start, frame):
-    if not field(row, "menu", bool):
-        return []
-    moved = math.dist(position(row["position"]), position(start))
-    if moved > 150 or field(row, "frame") > frame + 90:
-        return []
-    return [f"guest moved {moved:.1f} of >150 units in {row['frame'] - frame} of >90 frames"]
-
-
-def restored_world(rows, cell, hour):
-    problems = input_both(rows)
-    for who, row in rows.items():
-        problems += difference(f"{who} cell", field(row, "cell"), cell)
-        problems += difference(f"{who} online", field(row, "online", bool), True)
-        if not field(row, "others", list):
-            problems.append(f"{who} cannot see the other player")
-        if abs(number(row.get("hour"), "hour") - hour) >= 0.1:
-            problems.append(f"{who} hour {row['hour']}, expected within 0.1 of {hour}")
-    return problems
+def readable_position(point):
+    position(point)
+    return []
 
 
 def spoken(lines, name, text):
@@ -540,41 +566,6 @@ def spoken(lines, name, text):
                 and field(line, "speaker", str) == f"{name}:" and field(line, "text", str) == text):
             return []
     return [f"missing chat from {name} saying {text!r}"]
-
-
-def no_other_player(actors):
-    if not isinstance(actors, dict):
-        raise Missing("missing player copies")
-    return [f"guest copy {form} still present" for form, a in actors.items()
-            if field(a, "other_player", bool) and field(a, "has_3d", bool)]
-
-
-def refusal_lines(row):
-    return [field(line, "text", str) for line in field(row, "lines", list)
-            if field(line, "system", bool) and field(line, "text", str).startswith("I'm sorry ")]
-
-
-def refused_start(rows, fighting):
-    problems = [f"guest {p}" for p in menu_closed(rows["guest"])]
-    if fighting:
-        problems += difference("host speaker", field(rows["host"], "speaker"), 0)
-    return problems
-
-
-def achievement_calls(lines):
-    return [line for line in lines if "Guest VM completed Game.AddAchievement(28)" in field(line, "text", str)]
-
-
-def training_return(row, copy):
-    return talking(row, copy) + pick_ready(row)
-
-
-def returned_input(row):
-    return difference("host speaker", field(row, "speaker"), 0) + input_problems(row["input"])
-
-
-def playing_or_done(row):
-    return [] if not field(row, "menu", bool) else pick_ready(row)
 
 
 def elapsed_frames(frame, start, frames):
@@ -602,38 +593,9 @@ def hours(rows, expected):
             if abs(number(hour, "hour") - expected) >= 0.1]
 
 
-def request_options(rows, coin, competing):
-    problems = offered(rows, coin)
-    if competing and not any(o["topic"] != coin for o in options(rows)):
-        problems.append("no competing option")
-    return problems
-
-
-def recovered(row, before, paid):
-    return restored(row, before, 1) + balances(field(row, "purses", dict), paid)
-
-
-def voices_ended(rows):
-    return [f"{who} {p}" for who in ("host", "guest") for p in voice(rows[who], playing=False)]
-
-
-def checkpoint(row):
-    number(row.get("hour"), "hour")
-    return [] if field(row, "cell") else ["no starting cell"]
-
-
-def procedure(lines):
-    if not isinstance(lines, list) or any(type(line) is not str for line in lines):
-        raise Missing("no console response")
-    return [] if any("Procedure >>" in line for line in lines) else [f"no procedure in {lines}"]
-
-
-def picked_package(kind, idle):
-    return [f"package type {kind} after release"] if kind in (-1, idle) else []
-
-
-def answer_or_closed(row, speaker):
-    return [] if talking(row["dialogue"], speaker) else voice(row["voice"], playing=True)
+def request_options(rows, topic):
+    problems = offered(rows, topic)
+    return problems if any(o["topic"] != topic for o in options(rows)) else problems + ["no competing line"]
 
 
 def same_world(row, before):
@@ -657,12 +619,6 @@ def counter_pair(host, guest, npc, after=None):
     copies = [row for row in guest if row["role"] == "copy" and row["actor"] == owner["actor"]]
     if len(copies) == 1 and copies[0]["on_stream"] and min(owner["last"], copies[0]["last"]) > floor:
         return owner, copies[0]
-
-
-def kept_idle(entries, who, talking, asked):
-    actions = [e for e in entries if e["game"] == "" and e["who"] == who and e["kind"] == "action"]
-    return next((e for i, e in enumerate(actions) if is_clip_action(e, talking) and e["time"] < asked - 0.2
-                 and not any(0 <= later["time"] - e["time"] < 0.2 for later in actions[i + 1:])), None)
 
 
 CLIP_DELAY = 1.0  # seconds a copy's clip may start after its owner's: 99% of saved starts were within 0.85
@@ -724,13 +680,6 @@ def clip_mismatches(entries, delay=CLIP_DELAY, since=0.0):
         different += [f"{who} guest {clip} at {at - first:.1f}s" for i, (at, clip) in enumerate(copy)
                       if i not in taken and first + delay <= at <= owner_end]
     return different, blended
-
-
-def is_clip_action(entry, since):
-    """An action that starts an idle or a gesture, after `since` (a move or a stop starts none of its own)."""
-    event = entry.get("event", "")
-    return (entry["kind"] == "action" and entry["time"] >= since and event.startswith(("Idle", "Dialogue", "MotionDriven"))
-            and not event.startswith("IdleStop"))
 
 
 def skipped_clips(entries):

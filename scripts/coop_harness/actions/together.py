@@ -142,7 +142,7 @@ class TogetherActions:
 
     def dialogue_hover(ctx, instance, index):
         """That game's player puts the mouse over option `index` (its row on screen), without clicking."""
-        from ..scenarios import dialogue_mouse
+        from . import dialogue_mouse
         # Calibrating moves the mouse too: together's shared moment is for the hover itself.
         armed, game_module.SCHEDULE.at = getattr(game_module.SCHEDULE, "at", None), None
         scale = dialogue_mouse.calibrate(ctx, instance)
@@ -173,7 +173,7 @@ class TogetherActions:
 
     def dialogue_sweep(ctx, instance, rounds=2):
         """That game's player runs the mouse over every option, top to bottom, `rounds` times, without clicking."""
-        from ..scenarios import dialogue_mouse
+        from . import dialogue_mouse
         armed, game_module.SCHEDULE.at = getattr(game_module.SCHEDULE, "at", None), None
         scale = dialogue_mouse.calibrate(ctx, instance)
         game_module.SCHEDULE.at = armed

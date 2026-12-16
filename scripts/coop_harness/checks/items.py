@@ -1,82 +1,98 @@
-"""Replay quest bindings, per-holder counts, shop choices and bystander transfers."""
-from . import Missing, compare_each
-from .inventory import balances, counts, equals, gained, integer, number
+"""Whose an item is: the party's, a player's own, or the merchant's it was sold to."""
+from . import Missing, compare_each, difference
+from .inventory import balances, counts, has_ref, integer, number, raw_count
 from .menus import price
 
-HOLDERS = ("host player", "host copy", "client player", "client copy")
+PLAYERS = ("host", "guest")
+MARK = "[Q] "
 
 
-def everyone(count):
-    return dict.fromkeys(HOLDERS, count)
+def held(row, *, host, guest):
+    """Each bag on its owner's game, and the host's record of the guest's."""
+    return counts(row, dict(host=host, guest=guest, record=guest))
 
 
-def keepers(finder, count):
-    others = ("client player", "host copy") if not finder else ("host player", "client copy")
-    return {**everyone(1), **dict.fromkeys(others, count)}
+def one_loose_item(refs):
+    return has_ref(refs) or difference("loose items", len(refs), 1)
 
 
-def stack_count(stacks, match):
+def stack_names(stacks):
+    """The custom name of every copy. An ordinary item has none."""
     if not isinstance(stacks, list):
         raise Missing("unreadable item stacks")
-    total = 0
+    names = []
     for stack in stacks:
         if not isinstance(stack, dict) or not isinstance(stack.get("name"), str):
             raise Missing(f"unreadable stack {stack!r}")
         count = integer(stack.get("count"), "stack count")
-        if match(stack):
-            total += count
-    return total
+        if count <= 0:
+            raise Missing(f"invalid stack count {count}")
+        names.extend([stack["name"]] * count)
+    return names
 
 
-def named_stacks(row, match):
-    return {who: stack_count(stacks, match) for who, stacks in row.items()}
+def party_item(row, name):
+    """Every player carries exactly one, and can tell it from its own items."""
+    def part(who):
+        if who == "counts":
+            return held(row["counts"], host=1, guest=1)
+        return difference(f"{who} stacks", stack_names(row["stacks"].get(who)), [MARK + name])
+
+    return compare_each(("counts", *PLAYERS), part)
 
 
-def no_tags(tagged):
-    return [f"{who} carries {n} tagged, expected plain" for who, n in tagged.items() if n]
+def unmarked(stacks):
+    return compare_each(PLAYERS, lambda who: [f"{who} carries {name!r} as the party's"
+                                              for name in stack_names(stacks.get(who)) if name.startswith(MARK)])
 
 
-def reward(row, before):
-    return counts(row, {who: integer(before.get(who), who) + 1 for who in HOLDERS})
+def readable(row):
+    return [p for who in (*PLAYERS, "record") for p in raw_count(row.get(who), who)]
 
 
-def journal(row):
-    def held(game):
-        bag = row.get(game)
-        if not isinstance(bag, dict):
-            raise Missing(f"{game} journal unreadable")
-        problems = equals(bag.get("count"), 1, f"{game} journal count")
-        stacks = bag.get("stacks")
-        stack_count(stacks, lambda s: True)
-        names = [[s["count"], s["name"]] for s in stacks]
-        return problems + equals(names, [[1, "[Q] Arvel's Journal"]], f"{game} journal stacks")
-
-    return compare_each(("host", "guest"), held)
+def one_more_each(row, before):
+    return counts(row, {who: integer(before.get(who), f"{who} before") + 1 for who in (*PLAYERS, "record")})
 
 
-def running(flags):
-    return [] if integer(flags, "quest flags") & 1 else [f"quest stopped (flags {flags:X})"]
+def quest_count(row, *, host, guest):
+    """The quest counts both bags together."""
+    def part(what):
+        if what == "bags":
+            return held(row, host=host, guest=guest)
+        return difference("quest count", number(row.get("global"), "quest count"), host + guest)
+
+    return compare_each(("bags", "quest"), part)
 
 
-def quest_count(row, expected):
-    value = number(row.get("global"), "quest count")
-    return [] if value == expected else [f"quest count {value}, expected {expected}, guest copy carries {row.get('copy')}"]
+def dressed(stacks, pieces):
+    def missing(who):
+        worn = set()
+        stack_names(stacks.get(who))
+        for stack in stacks[who]:
+            if type(stack.get("worn")) is not bool:
+                raise Missing(f"{who} worn state unreadable")
+            if stack["worn"]:
+                worn.add(stack["item"])
+        return [f"{who} does not wear {piece:X}" for piece in pieces if piece not in worn]
+
+    return compare_each(PLAYERS, missing)
 
 
-def drop_quest(row, dagger):
+def drop_quest(row, dropped):
     for quest, aliases in row.items():
         if not isinstance(aliases, list):
             raise Missing(f"{quest} aliases unreadable")
-        if [dagger, "Item"] in aliases:
+        if [dropped, "Item"] in aliases:
             return int(quest)
     return None
 
 
-def holds_drop(row, dagger):
-    return [] if drop_quest(row, dagger) else [f"no Item alias holds dagger {dagger:X}"]
+def holds_drop(row, dropped):
+    return [] if drop_quest(row, dropped) else [f"no Item alias holds {dropped:X}"]
 
 
 def category_index(names, category):
+    """The shop lists the merchant and then the player above each one's categories."""
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
         raise Missing(f"unreadable categories {names!r}")
     owner, section = category
@@ -100,20 +116,10 @@ def card(row, wanted):
     return problems + price(row.get("price"))
 
 
-def sale(row, before):
-    return balances(row) + gained(row["host player"], before)
+def funded(row, least):
+    return balances(row) + [f"{who} has {row[who]} gold, needs {least}" for who in PLAYERS if row[who] < least]
 
 
-def starting_counts(row):
-    for who in HOLDERS:
-        integer(row.get(who), who)
-    return []
-
-
-def plain_reward(row):
-    tagged = named_stacks(row, lambda stack: stack["name"].startswith("[Q] "))
-    return no_tags(tagged) or starting_counts(tagged)
-
-
-def merchant_empty(stacks):
-    return equals(stack_count(stacks, lambda st: True), 0, "merchant swords")
+def purse_change(row, before, *, host, guest):
+    return held(row, host=integer(before.get("host"), "host purse before") + host,
+                guest=integer(before.get("guest"), "guest purse before") + guest)

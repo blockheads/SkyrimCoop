@@ -51,8 +51,8 @@ from .utilities import (
 
 
 # Commands that boot or drive the duo: they hold its lock while they run.
-DUO_COMMANDS = {"launch", "duo", "play", "scenario", "profile", "affected", "soak", "reload", "repro", "quest-walk", "flows"}
-BATCH_COMMANDS = {"scenario", "profile", "affected", "soak", "quest-walk", "flows"}  # end by themselves (capped_hold)
+DUO_COMMANDS = {"run", "launch", "duo", "play", "scenario", "profile", "affected", "soak", "reload", "repro", "quest-walk", "flows"}
+BATCH_COMMANDS = {"run", "scenario", "profile", "affected", "soak", "quest-walk", "flows"}  # end by themselves (capped_hold)
 
 
 class Commands:
@@ -265,6 +265,8 @@ class Commands:
                 ctx.save_baseline()
                 ctx.record_boot(args, run_dir, launch)
         except TestFailure as error:
+            if getattr(args, "command", None) == "run":
+                raise
             print(f"\n{error.verdict}: {error}\nLogs: {run_dir}", file=sys.stderr)
             raise SystemExit(1)
         finally:
@@ -512,7 +514,7 @@ class Commands:
         """Runs a crash recipe (REPROS, or --cell and console commands) and prints each crash's report."""
         _game = ctx.game(_game)
         if args.name in ("quit-main-menu", "quit-in-game", "quit-close-window"):
-            from .scenarios.quit import reproduce
+            from .actions.quit import reproduce
             return reproduce(ctx, args, main_menu=args.name == "quit-main-menu", game=_game,
                              close_window=args.name == "quit-close-window")
         if args.name in REPROS:
@@ -731,13 +733,17 @@ class Commands:
         return found
 
     def stop_duo(ctx):
-        _game = ctx.game()
-        for name in ("", "client"):
-            _game = ctx.game(name)
-            if not ctx.stop_game(_game=_game):
-                raise ctx.failure(f"{name or 'guest'}: could not stop the test game")
+        errors = []
+        for game in ctx.games:
+            try:
+                if not ctx.stop_game(_game=game):
+                    errors.append(f"{game.name or 'host'}: could not stop the test game")
+            except Exception as error:
+                errors.append(f"{game.name or 'host'}: {error}")
         for game in ctx.games:
             game.close()
+        if errors:
+            raise ctx.failure(" | ".join(errors))
 
     def command_soak(ctx, args):
         _game = ctx.game()
@@ -1038,12 +1044,14 @@ class Commands:
                                  help="raise both players to this level after loading (late saves are level 1)")
         reload = commands.add_parser("reload", help="swap the current build into a running duo and reconnect")
         reload.add_argument("--seconds", type=float, default=30, help="how long to wait for the players to reappear")
+        from .suite import add_commands
+        add_commands(commands)
         scenario = commands.add_parser("scenario", help="sync scenarios against a running `duo --keep-running`")
         scenario.add_argument("--hold", type=float, default=0,
                               help="pause N seconds after each synced step and face the camera at it (for watching)")
         scenario.add_argument("names", nargs="*", help=f"default: all of {', '.join(ctx.registry)}")
         scenario.add_argument("--quit-to-desktop", choices=("guest", "host"),
-                              help="after native-arrival or native-save, quit one game via the Journal and check the survivor")
+                              help="after guest-brings-character-into-hosts-world or party-save, quit one game via the Journal and check the survivor")
         pickup = scenario.add_argument_group("placed-pickup on two loaded games", argument_default=argparse.SUPPRESS)
         pickup.add_argument("--object", dest="ref", type=lambda value: int(value, 16), metavar="HEX",
                             help="placed reference form ID")
@@ -1167,7 +1175,8 @@ class Commands:
         ctx.VISIBLE = getattr(args, "visible", False)
         _game = ctx.game('client' if getattr(args, 'instance', None) == 'client' else '')
         try:
-            ctx.hold_duo_for(args)
+            if args.command != "run":
+                ctx.hold_duo_for(args)
             ctx.run_command(args, _game)
         except TestFailure as error:
             print(f"{error.verdict}: {error}", file=sys.stderr)
@@ -1181,6 +1190,8 @@ class Commands:
         """Commands that boot or drive the duo hold its lock (coop_harness/duo_lock.py) while they run: they wait
         their turn, and a SIGTERM/SIGHUP still frees it."""
         command = args.command
+        if getattr(args, "offline", False):
+            return
         if command not in DUO_COMMANDS or getattr(args, "dry_run", False) or \
                 (command == "affected" and not args.run):
             return
@@ -1255,6 +1266,9 @@ class Commands:
             ctx.command_duo(args)
         elif args.command == "play":
             ctx.command_play(args)
+        elif args.command in ("list", "run"):
+            from .suite import execute
+            execute(ctx, args)
         elif args.command == "scenario":
             ctx.command_scenario(args)
         elif args.command == "profile":

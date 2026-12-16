@@ -5,6 +5,8 @@ everything there applies. The rule below is repeated here because it matters mos
 
 ## Handler rewrite
 
+Follow the [Duo Scenario Authoring Guide](docs/design/duo-tests.md) for every scenario change.
+
 For the rewrite follow [the project guide](CLAUDE.md#handler-rewrite) and the
 [implementation order](docs/design/rewrite.md#11-build-order-for-the-full-rewrite). Use offline GameTests between changes.
 Keep broad duo runs for final integration. The approved placed pickup check is recorded in

@@ -11,7 +11,7 @@ from ..checks.inventory import equals
 from ..common import ROOT
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
-from ..evidence import check, sample, until
+from ..evidence import check, observing, sample, until
 from .physics import place_before, record_bodies
 from ..utilities import log
 
@@ -146,10 +146,8 @@ def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
         result["fell"] = round(action["position"][2] - rest[trial["grab"]][2], 1)
     for game, entries in samples.items():
         label = game or "host"
-        try:
+        with observing(f"{kind} ({folder})"):
             collisions.paths(entries, [o[game] for o in objects], label)
-        except Missing as error:
-            raise Inconclusive(f"{kind} ({folder}): {error}") from error
         each = {str(n): collision_metrics.measure(collision_metrics.path_of(entries, o[game])) for n, o in enumerate(objects)}
         distances[label] = [m["moved"] for m in each.values()]
         result[label] = {"all": collision_metrics.measure_group(list(each.values()))} if trial.get("group") else dict(each)
@@ -200,8 +198,9 @@ class CollisionActions:
         [{"": host id, "client": guest id}] in the trial's order."""
         made = ctx.__dict__.setdefault("COLLISION_OBJECTS", {})
         # Made in these games: ids start over in games booted again, where they name other objects.
+        games = [""] if alone else ["", "client"]
         games_now = []
-        for game in ([""] if alone else ["", "client"]):
+        for game in games:
             status = ctx.game(game).read_status() or {}
             games_now.append(((status.get("session") or {}).get("request"), status.get("pid"), (status.get("frames") or {}).get("frames", 0)))
         made_in = ctx.__dict__.get("COLLISION_GAMES")
@@ -210,7 +209,6 @@ class CollisionActions:
             ctx.staged().clear()  # staged in games that are gone
         ctx.COLLISION_GAMES = games_now
         # Still there in every game (a guest that joined again has not got the earlier session's).
-        games = [""] if alone else ["", "client"]
         if kind in made and all(game in o and (o[game] in (state := ctx.world_state(game, [o[game]]))) and first_body(state[o[game]])
                                 for o in made[kind] for game in games):
             return made[kind]

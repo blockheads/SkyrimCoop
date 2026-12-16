@@ -1,7 +1,7 @@
-"""Movement across a chat draft, command notices and shared NPC spawns."""
+"""Movement across a chat draft, command notices and what commands change in the shared world."""
 import math
 
-from . import Missing
+from . import Missing, compare_each, difference, findings
 from .dialogue import input_problems
 from .inventory import point
 from .population import CREATED_ID, representative
@@ -61,10 +61,6 @@ def spawn_problems(host, guest, before, count):
     return problems
 
 
-def spawns(host, guest, before, count):
-    return not spawn_problems(host, guest, before, count)
-
-
 def wolves(rows, wolf):
     if not isinstance(rows, list) or not rows:
         raise Missing("no spawned actors to check")
@@ -77,3 +73,33 @@ def wolves(rows, wolf):
         if not {0xB83C2, wolf}.intersection(templates):
             problems.append(f"unexpected /spawn wolf result {form:08X}, base {base:X}, templates {templates}")
     return problems
+
+
+def weather(row, form):
+    """Agreeing on the old weather is no answer to a command."""
+    want = field(row, "want", int)
+    problems = difference("the weather the host gives", want, form)
+    try:
+        return problems + difference("guest weather override", field(row.get("guest"), "override", int), want)
+    except Missing as error:
+        return findings(problems, [str(error)])
+
+
+def knows(rows, **expected):
+    """Each player's own (known, unlocked) pair."""
+    def compare(who):
+        known = rows.get(who)
+        if not isinstance(known, (list, tuple)) or len(known) != 2 or any(type(flag) is not bool for flag in known):
+            raise Missing(f"[{who}] unreadable word state {known!r}")
+        return difference(f"[{who}] known and unlocked", tuple(known), (expected[who],) * 2)
+
+    return compare_each(expected, compare)
+
+
+def one_each(rows):
+    return [f"[{who}] {len(refs)} new references, expected one" for who, refs in rows.items() if len(refs) != 1]
+
+
+def disabled(rows, flag):
+    return compare_each(rows.items(), lambda item: [] if field(item[1], "flags", int) & flag
+                        else [f"[{item[0]}] still enabled"])

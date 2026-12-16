@@ -1,0 +1,302 @@
+"""A fight with one player is the party's. The host's NPC picks its target and both games show the fight."""
+from contextlib import contextmanager
+from time import monotonic
+
+from .actors import discard_spawn
+from .combat import npc_health, player_copy, wait_down
+from .magic import frame, reading, status
+from .population import ORGNAR
+from ..checks import crime, fights
+from ..checks.combat import expected, frames
+from ..common import FIREBOLT, HOME_CELL, INN, INSTANCE, LYDIA, SPELL_GAP, WOLF
+from ..errors import Inconclusive, cleanup
+from ..evidence import check, until
+from ..objects import GodMode
+
+ANDURS = "00013BA8"
+# fCombatStaminaRegenRateMult 0.35 over the resting 10.25 and 5.0, measured on the owner's game.
+WOLF_COMBAT_REGEN, PLAYER_COMBAT_REGEN = 3.5875, 1.75
+EXECUTION_MARKER, PLATFORM_GUARD = 0x85373, 0x2E1D1
+PLATFORM_TRIGGER = 0xDAB6C  # OpeningSceneInterruptTrigger: stage 29 starts the guard's fight with the player
+
+
+def player_on_host(ctx, who):
+    return ctx.client_on_host() if who == "guest" else 0x14
+
+
+class Foe:
+    """One host NPC and its copy on the guest's game."""
+
+    def __init__(self, ctx, npc, copy):
+        self.ctx, self.npc = ctx, npc
+        self.form = {"host": npc, "guest": copy}
+
+    def stand(self, who, gap, bearing=None):
+        self.ctx.place_before(INSTANCE[who], self.form[who], gap, bearing=bearing)
+
+    def struck_by(self, who, swings):
+        self.ctx.fight(INSTANCE[who], self.form[who], swings, until_dead=False)
+
+    def hit_by_firebolts(self, who, bolts):
+        for bolt in range(1, bolts + 1):
+            before = npc_health(self.ctx, self.npc)
+            self.ctx.cast_spell(INSTANCE[who], self.form[who], FIREBOLT)
+            self.ctx.hit_lands(self.npc, before, f"the {who}'s firebolt {bolt} of {bolts}", 4)
+
+    def approached_by(self, who):
+        self.ctx.go_to(INSTANCE[who], self.form[who], 120.0 if who == "guest" else 150.0)
+
+    def leaves_the_fight(self):
+        # Freeze first or it takes up the fight again after stopcombat.
+        self.ctx.freeze("", self.npc)
+        self.ctx.console_on("host", f"{self.npc:X}.stopcombat")
+
+    def expect_targets(self, who, seconds=10):
+        wanted = player_on_host(self.ctx, who)
+        until(self.ctx, f"the NPC goes for the {who}",
+              lambda: (self.ctx.host_world(self.npc).get("ai") or {}).get("combat_target"),
+              lambda target: expected(target, wanted, "host target"), seconds)
+
+    def expect_guest_sees_target(self, who):
+        until(self.ctx, f"the guest's game shows the NPC after the {who}",
+              lambda: guest_target(self.ctx, self.form["guest"], INSTANCE[who]),
+              lambda row: expected(row["actual"], row["wanted"], "guest target"), 5)
+
+    def expect_stays_on(self, who):
+        holds_target(self.ctx, self.npc, player_on_host(self.ctx, who))
+
+    def expect_enemy_of(self, who):
+        player = player_on_host(self.ctx, who)
+        until(self.ctx, f"the NPC is the {who}'s enemy",
+              lambda: self.ctx.crime_command("", "reaction", actor=self.npc, target=player), crime.enemy, 10)
+
+    def expect_same_on_both(self):
+        """Every body the two games share, once the NPC stands still."""
+        if problems := self.ctx.check_desync():
+            raise self.ctx.failure("after the fight: " + " | ".join(problems))
+
+    def expect_combat_regen(self):
+        """Stamina comes back at the combat rate for the wolf and both players, on owners and copies."""
+        def read():
+            rows = party(self.ctx)
+            for who, game in INSTANCE.items():
+                rows[f"the {who} game's wolf"] = fighter(status(self.ctx, game), self.form[who])
+            return rows
+
+        rates = {}
+        for who in INSTANCE:
+            rates.update({who: PLAYER_COMBAT_REGEN, f"the {who} game's copy": PLAYER_COMBAT_REGEN,
+                          f"the {who} game's wolf": WOLF_COMBAT_REGEN})
+        until(self.ctx, "both games show the combat regen rate", read, lambda rows: fights.regen(rows, rates), 5)
+
+
+@contextmanager
+def foe(ctx, base, **options):
+    npc, _, copy = ctx.spawn_host_npc(base, **options)
+    try:
+        yield Foe(ctx, npc, copy)
+    finally:
+        discard_spawn(ctx, npc)
+
+
+@contextmanager
+def wolf_between_players(ctx):
+    """A slow wolf with health to spare. It starts no fight by itself and neither player can die."""
+    with GodMode(ctx), foe(ctx, WOLF, restrained=True) as wolf:
+        for command in ("setav health 5000", "setav healrate 0", "setav aggression 0", "setav confidence 4",
+                        "setav speedmult 30"):
+            ctx.console_on("host", f"{wolf.npc:X}.{command}")
+        for who, bearing in (("host", 90), ("guest", 270)):
+            ctx.give_spell(INSTANCE[who], FIREBOLT)
+            ctx.draw(INSTANCE[who])
+            wolf.stand(who, SPELL_GAP, bearing)
+        ctx.console_on("host", f"{wolf.npc:X}.stopcombat")
+        ctx.console_on("host", f"{wolf.npc:X}.setrestrained 0")
+        yield wolf
+
+
+@contextmanager
+def wolf_beside_players(ctx):
+    with foe(ctx, WOLF) as wolf:
+        ctx.place_before("client", player_copy(ctx, "client"), 150)
+        yield wolf
+
+
+@contextmanager
+def safe_guest(ctx):
+    """The guest takes blows without dying."""
+    ctx.god_mode("client", True)
+    try:
+        yield
+    finally:
+        with cleanup(ctx):
+            ctx.god_mode("client", False)
+
+
+@contextmanager
+def andurs_beside_guest(ctx):
+    """Andurs within the guest's reach. The host stands well behind him."""
+    with safe_guest(ctx), foe(ctx, ANDURS) as andurs:
+        andurs.stand("guest", 110, 0)
+        andurs.stand("host", 700, 180)
+        yield andurs
+
+
+@contextmanager
+def lydia_beside_guest(ctx):
+    """Lydia within reach of the guest's bare hands. The host stands far from both."""
+    with safe_guest(ctx), foe(ctx, LYDIA) as lydia:
+        lydia.stand("guest", 100)
+        lydia.stand("host", 800)
+        ctx.equip_weapon("client", 0)
+        yield lydia
+
+
+@contextmanager
+def solitude_execution(ctx):
+    """Roggvir's execution at the gate, with the guard who watches over the platform."""
+    try:
+        ctx.scene(at=f"player.moveto {EXECUTION_MARKER:X}")
+        with safe_guest(ctx):
+            yield Foe(ctx, PLATFORM_GUARD, PLATFORM_GUARD)
+    finally:
+        with cleanup(ctx):
+            ctx.unstage()
+
+
+def guest_steps_onto_platform(ctx):
+    ctx.go_to("client", PLATFORM_TRIGGER, 60.0)
+
+
+def guest_walks_off_to_beirand(ctx):
+    ctx.go_to("client", "beirand", 300.0)  # scene names the people around
+
+
+@contextmanager
+def orgnar_between_players(ctx):
+    """The innkeeper fights both players in his inn. Neither can die yet."""
+    orgnar = Foe(ctx, ORGNAR, ORGNAR)
+    try:
+        ctx.scene(at=f"coc {INN}")
+        ctx.console_on("host", f"{ORGNAR:X}.resurrect")
+        for who, side in (("host", 80), ("guest", -80)):
+            ctx.god_mode(who, True)
+            ctx.console_on(who, f"player.moveto {ORGNAR:X} {side} 0 0")
+        for who in INSTANCE:
+            ctx.console_on("host", f"{ORGNAR:X}.startcombat {player_on_host(ctx, who):X}")
+        yield orgnar
+    finally:
+        with cleanup(ctx):
+            ctx.console_on("host", f"{ORGNAR:X}.stopcombat")
+        for who in INSTANCE:
+            with cleanup(ctx):
+                ctx.god_mode(who, False)
+        with cleanup(ctx):
+            expect_host_returns(ctx)
+        with cleanup(ctx):
+            ctx.freeze("", ORGNAR, False)
+        with cleanup(ctx):
+            ctx.unstage()
+        with cleanup(ctx):
+            ctx.scene(at=f"coc {HOME_CELL}", pin=False)  # The inn's references differ between the games.
+
+
+def expect_fights_both(foe):
+    ctx = foe.ctx
+    players = {who: player_on_host(ctx, who) for who in INSTANCE}
+    until(ctx, "both players are the NPC's targets", lambda: reading(ctx, "", "combat_targets", actor=foe.npc),
+          lambda row: fights.fought(row, players), 15)
+
+
+def host_dies(ctx):
+    ctx.god_mode("host", False)
+    ctx.console_on("host", "player.kill")
+    wait_down(ctx, "", "the host is down", 15)
+
+
+def expect_guest_fights_on(foe):
+    """The NPC turns to the guest. Their fight keeps the host down for longer than its ten seconds."""
+    ctx = foe.ctx
+    guest, start = ctx.client_on_host(), monotonic()
+
+    def read():
+        host = status(ctx, "")
+        npc = (host.get("world") or {}).get(str(foe.npc)) or {}
+        row = dict(target=(npc.get("ai") or {}).get("combat_target"), elapsed=monotonic() - start,
+                   host_down=((host.get("game") or {}).get("death") or {}).get("down"))
+        if row["host_down"] is False:
+            check(ctx, "the host came back during the fight", row, lambda row: expected(row["host_down"], True, "host still down"))
+        return row
+
+    until(ctx, "the NPC fights the guest while the host stays down", read,
+          lambda row: fights.left_to_fight(row, guest), 15)
+
+
+def expect_host_returns(ctx):
+    wait_down(ctx, "", "the host comes back once nobody fights", 30, False)
+
+
+def fighter(row, form):
+    actor = (row.get("world") or {}).get(str(form)) or {}
+    return dict(in_combat=(actor.get("ai_state") or {}).get("in_combat"),
+                regen=((actor.get("values") or {}).get("stamina_regen") or {}).get("rate"))
+
+
+def party(ctx):
+    """Each player and its copy of the other one, from one reading a game."""
+    rows = {}
+    for who, game in INSTANCE.items():
+        row = status(ctx, game)
+        rows[who] = fighter(row, 0x14)
+        rows[f"the {who} game's copy"] = fighter(row, ctx.other_player(row.get("actors") or {}))
+    return rows
+
+
+def expect_party_in_combat(ctx):
+    until(ctx, "both players are in the fight on both games", lambda: party(ctx),
+          lambda rows: fights.in_combat(rows, True), 5)
+
+
+def expect_party_at_peace(ctx):
+    until(ctx, "both players are out of the fight on both games", lambda: party(ctx),
+          lambda rows: fights.in_combat(rows, False), 10)
+
+
+def expect_compass_enemy(ctx):
+    until(ctx, "both compasses mark one enemy",
+          lambda: {who: ctx.compass_enemies(game) for who, game in INSTANCE.items()},
+          lambda rows: fights.compass(rows, 1), 10)
+
+
+def expect_guest_eye_open(ctx):
+    """The guest's own stealth eye and the one the host works out for it."""
+    def read():
+        return {who: crime.eye(ctx.crime_command(INSTANCE[who], "stealth_meter", actor=form))
+                for who, form in (("host", ctx.client_on_host()), ("guest", 0x14))}
+
+    until(ctx, "the guest's eye is wide open on both games", read, lambda rows: fights.eyes(rows, 100, 5), 5)
+
+
+def guest_target(ctx, copy, second):
+    world = status(ctx, "client").get("world") or {}
+    npc = world.get(str(copy)) or {}
+    wanted = 0x14 if second else next((int(k) for k, v in world.items() if k != "20" and v.get("player")), None)
+    if not wanted:
+        raise Inconclusive("host copy unavailable on guest")
+    return dict(actual=(npc.get("ai_state") or {}).get("combat_target"), wanted=wanted)
+
+
+def holds_target(ctx, npc, wanted):
+    start = frame(ctx, "")
+
+    def read():
+        host = status(ctx, "")
+        foe = (host.get("world") or {}).get(str(npc)) or {}
+        row = dict(target=(foe.get("ai") or {}).get("combat_target"), frame=(host.get("frames") or {}).get("frames"))
+        if row["target"] is not None and row["target"] != wanted:
+            check(ctx, "the enemy flipped away from the higher-damage player", row,
+                  lambda state: expected(state["target"], wanted, "host target"))
+        return row
+
+    until(ctx, "the new target survives native reevaluation for 300 frames",
+          read, lambda row: expected(row["target"], wanted, "host target") + frames(row["frame"], start, 300), 15)

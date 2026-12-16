@@ -8,12 +8,14 @@ from .magic import reading, status
 from .physics import place_before
 from ..checks import actors, rides
 from ..checks.inventory import equals, has_ref, number, point
-from ..checks.riders import bad_clip_spans as bad_clip_spans, step_limit as step_limit
 from ..checks.session import field
 from ..common import ACTIVATE_KEY, CREATED_ID, HORSE_RACE, PLAYER_FACTION, PLAYER_HORSE_FACTION
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, sample, until
-from ..scenarios.mount_trace import judge_riders, start_riders
+from .mount_trace import judge_riders, start_riders
+
+
+FLANK_GAP = 130
 
 
 def screen(game):
@@ -195,7 +197,7 @@ class MountsActions:
 
     def mount_roundtrip(ctx, riding_game="client", cross_border=False, leave=False, follow=False):
         """Ride the host's horse and return it after a dismount or disconnect."""
-        from ..scenarios.mounts import roundtrip
+        from .horseback import roundtrip
         roundtrip(ctx, riding_game, cross_border=cross_border, leave=leave, follow=follow)
 
     def seated_on_mount(ctx, game):
@@ -328,10 +330,6 @@ class MountsActions:
         views = {who: world(ctx, who) for who in dict.fromkeys(screen(game) for game, _ in actors)}
         return "; ".join(describe(ctx, game, views[screen(game)], ctx.resolve(form, game)) for game, form in actors)
 
-    def rider_readout(ctx, instance):
-        view = world(ctx, instance)
-        return "; ".join(describe(ctx, instance, view, form) for form in [0x14, *ridden_horses(view)])
-
     def ride_once(ctx, instance, horse, gap=130, settle=0.0):
         """Mount with Activate and measure the pose after a dismount at a chosen delay."""
         place_before(ctx, instance, horse, gap)
@@ -386,10 +384,6 @@ class MountsActions:
                 last = now
             time.sleep(0.1)
         return lines
-
-    def copy_drawn(ctx, expected):
-        return lambda actors: ((copy := ctx.other_player(actors)) is not None
-                               and actors[str(copy)].get("weapon_drawn") == expected)
 
 
 def landing_pose(actor):

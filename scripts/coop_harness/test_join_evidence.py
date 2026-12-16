@@ -2,17 +2,24 @@
 import json
 import tempfile
 import unittest
-from contextlib import ExitStack, nullcontext
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .actions.join import JoinActions, _party_visit
+from .actions.join import JoinActions
+from .actions.session import party_visit
 from .actions.repro import ReproActions
 from .checks import Missing, join as checks
-from .common import ARMSMAN, BODY_CATEGORY, DOWN_KEY, FIREBOLT_SPELL, IRON_SWORD, NEW_CHARACTER_NAME, NORD_VAMPIRE_RACE, UP_KEY
+from .common import ARMSMAN, FIREBOLT_SPELL, NEW_CHARACTER_NAME, NORD_VAMPIRE_RACE
 from .errors import Inconclusive, TestFailure
-from .scenarios import join
-from .scenarios.recorded import guest_keeps_own_state_on_reload as reload
+from .actions import arrival_trace, personal_state as reload
+from .actions.create_guest import CreatedCharacter
+from .actions.steam_visits import SteamFriends
+from .scenarios.combat import guest_summons_familiar
+from .scenarios.session import (
+    first_time_join_by_invite, guest_brings_character_into_hosts_world, guest_changes_looks_in_session,
+    guest_joins_by_invite, guest_joins_elsewhere, guest_keeps_own_state_on_reload, loaded_save_hosts_then_joins_friend,
+)
 from .test_join_reload import status
 from .test_join_world import KEPT, heartbeat
 from .test_session_probes import steam_games
@@ -44,7 +51,7 @@ class LocalVisits(unittest.TestCase):
         ctx.host.rpc.side_effect = [status(41, 1), status(42, 1), status(43, 1)]
         ctx.guest.rpc.side_effect = [status(41), status(41), status(42)]
         with self.assertRaisesRegex(TestFailure, "world was 42, expected 43") as failure:
-            _party_visit(ctx, (41, 7))
+            party_visit(ctx, (41, 7))
         self.assertNotIsInstance(failure.exception, Inconclusive)
         last = ctx.samples[-1]
         self.assertEqual(last["differences"], checks.world_problems(last["row"]))
@@ -56,7 +63,7 @@ class LocalVisits(unittest.TestCase):
         ctx.host.rpc.return_value = None
         ctx.guest.rpc.side_effect = [dict(session=dict(state="disconnected")), status(42)]
         with self.assertRaisesRegex(TestFailure, "disconnected"):
-            _party_visit(ctx, (41, 7))
+            party_visit(ctx, (41, 7))
         self.assertEqual(ctx.guest.rpc.call_count, 1)
         self.assertIn("disconnected", ctx.samples[0]["differences"][0])
 
@@ -141,9 +148,9 @@ class LocalVisits(unittest.TestCase):
                 ctx.player_snapshot.side_effect = [{}, dict(state=dict(casting=[0, 0, 0, caster]), effects=[dict(spell=spell)])]
                 if caster:
                     with self.assertRaisesRegex(TestFailure, "instant caster.*summon effect"):
-                        join.scenario_host_loads_active_summon(ctx)
+                        guest_summons_familiar.run(ctx)
                 else:
-                    join.scenario_host_loads_active_summon(ctx)
+                    guest_summons_familiar.run(ctx)
                 before = ctx.method_calls[:ctx.method_calls.index(call.host_loads_party(False))]
                 self.assertIn(call.name_players(), before)
                 self.assertIn(call.find("Familiar", "familiar"), before)
@@ -162,7 +169,7 @@ class LocalVisits(unittest.TestCase):
             ctx = self.familiar()
             ctx.actor_snapshot.side_effect = [dict(visuals=[0x3B6CB]), dict(visuals=visuals)]
             with self.subTest(visuals=visuals), self.assertRaisesRegex(verdict, "guest.*shader") as error:
-                join.scenario_host_loads_active_summon(ctx)
+                guest_summons_familiar.run(ctx)
             self.assertIs(type(error.exception), verdict)
             ctx.host_loads_party.assert_not_called()
             ctx.unstage.assert_called_once()
@@ -171,7 +178,7 @@ class LocalVisits(unittest.TestCase):
         ctx = self.familiar()
         ctx.player_command.side_effect = lambda game, command: dict(commander=20)
         with self.assertRaisesRegex(TestFailure, "host.*commander 20, expected 41") as failure:
-            join.scenario_host_loads_active_summon(ctx)
+            guest_summons_familiar.run(ctx)
         self.assertNotIsInstance(failure.exception, Inconclusive)
         ctx.cast_spell.assert_called_once()
         ctx.host_loads_party.assert_not_called()
@@ -180,87 +187,68 @@ class LocalVisits(unittest.TestCase):
         ctx = self.familiar()
         ctx.effect_spells.side_effect = [[0x640B6], []]
         with self.assertRaisesRegex(Inconclusive, "still summoning at save"):
-            join.scenario_host_loads_active_summon(ctx)
+            guest_summons_familiar.run(ctx)
         ctx.host_loads_party.assert_not_called()
         self.assertEqual(ctx.console_on.call_args_list[-4:], [
             call("client", "player.removeitem a 1"), call("client", "player.dispel 640B6"),
             call("", "29.dispel 640B6"), call("client", "player.removespell 640B6")])
         ctx.unstage.assert_called_once()
 
-    def test_elsewhere_resolves_the_dead_copy_again_and_repeats_only_the_read_on_a_gap(self):
+    def elsewhere(self):
         ctx = offline()
-        ctx.spawn_host_npc.return_value = (40, 101, 20)
         ctx.player_cell.side_effect = [12, 33]
         ctx.takes_input.return_value = True
-        ctx.check_desync.side_effect = [Inconclusive("loading"), []]
+        ctx.check_desync.return_value = []
         ctx.game_state.return_value = dict(online=True)
-        ctx.actor_place.return_value = {"has_3d": True}
-        ctx.guest.read_status.side_effect = [dict(actors={form: {"session_id": 101}}, world={form: {"state": {"dead": True}}})
-                                             for form in ("20", "44")]
-        join.scenario_guest_joins_elsewhere(ctx)
-        self.assertEqual(ctx.actor_place.call_args_list, [call("client", 20), call("client", 44)])
-        ctx.rejoin_client.assert_called_once()
-        ctx.remove_host_npc.assert_called_once_with(40)
+        return ctx
+
+    def test_a_returning_guest_lands_on_the_unpushed_host_and_repeats_only_the_read_on_a_gap(self):
+        ctx = self.elsewhere()
+        ctx.check_desync.side_effect = [Inconclusive("loading"), []]
+        with patch.object(guest_joins_elsewhere, "watched_host") as watch:
+            guest_joins_elsewhere.run(ctx)
+        host = watch.return_value.__enter__.return_value
+        self.assertEqual(host.method_calls, [call.expect_not_pushed(), call.expect_guest_on_spot()])
+        self.assertEqual([c[0] for c in ctx.method_calls if c[0] in ("disconnect_client", "console_on", "rejoin_client")],
+                         ["disconnect_client", "console_on", "rejoin_client"])
+        self.assertEqual(ctx.players_together.call_count, 2)
         self.assertEqual(ctx.check_desync.call_count, 2)
+
+    def test_a_guest_stranded_elsewhere_rejoins_for_the_next_scenario(self):
+        ctx = self.elsewhere()
+        ctx.rejoin_client.side_effect = [TestFailure("refused"), None]
+        ctx.game_state.return_value = dict(online=False)
+        with patch.object(guest_joins_elsewhere, "watched_host"), self.assertRaisesRegex(TestFailure, "refused"):
+            # The patched watch must not swallow the failure.
+            guest_joins_elsewhere.watched_host.return_value.__exit__.return_value = False
+            guest_joins_elsewhere.run(ctx)
+        self.assertEqual(ctx.rejoin_client.call_count, 2)
+        ctx.players_together.assert_called_once()
+
+    def test_the_shared_spot_is_the_hosts_own_not_a_place_beside_it(self):
+        self.assertEqual(checks.shared_spot(dict(host=[0, 0, 0], guest=[6, 8, 30])), [])
+        self.assertRegex(checks.shared_spot(dict(host=[0, 0, 0], guest=[100, 0, 0]))[0], "100.0 units")
+        with self.assertRaises(Missing):
+            checks.shared_spot(dict(host=[0, 0, 0], guest=None))
 
 
 class PartySaves(unittest.TestCase):
-    def test_only_a_correctly_named_f5_pair_can_populate_the_second_playthrough(self):
-        loaded = dict(character="0BADF00D", modded=True, game_modded=True)
-        ids = [loaded["character"], "0C0FFEE0"]
-        for stem, correct in (("Quicksave0_0BADF00D_1_Test", True), ("Quicksave0_0BADF00D_0_Test", False),
-                              ("Quicksave0_0C0FFEE0_1_Test", False)):
-            with self.subTest(stem=stem), tempfile.TemporaryDirectory() as folder:
-                ctx = offline()
-                quick, other = Path(folder, stem + ".ess"), Path(folder, "Save900.ess")
-                quick.write_bytes(b"TESV_SAVEGAME")
-                quick.with_suffix(".skse").write_bytes(b"SKSE")
-                ctx.make_host_quicksave.return_value = quick
-                ctx.saves_written.side_effect = lambda path: path.exists
-                ctx.scan_saves.return_value = dict(characters=ids)
-                ctx.journal_character_rows.return_value = dict(saves=1, rows=ids + ["FFFFFFFF"])
-                with (ExitStack() as files, patch.object(join, "host_playthrough", return_value=nullcontext((loaded, files))),
-                      patch.object(join.native_save, "save_path", return_value=other)):
-                    if correct:
-                        join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
-                        self.assertEqual(other.read_bytes(), quick.read_bytes())
-                        self.assertEqual(other.with_suffix(".skse").read_bytes(), b"SKSE")
-                        ctx.journal_character_rows.assert_called_once_with("")
-                    else:
-                        with self.assertRaisesRegex(TestFailure, stem):
-                            join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
-                        self.assertFalse(other.exists())
-                        ctx.scan_saves.assert_not_called()
-                ctx.make_host_quicksave.assert_called_once()
-                self.assertFalse(list(Path(folder).iterdir()))
-
-    def test_unmodded_game_stops_before_f5_and_a_missing_list_reading_is_not_an_empty_list(self):
-        ctx = offline()
-        visit = nullcontext((dict(game_modded=False), None))
-        with patch.object(join, "host_playthrough", return_value=visit), self.assertRaisesRegex(Inconclusive, "modded"):
-            join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
-        ctx.make_host_quicksave.assert_not_called()
-        with self.assertRaisesRegex(Missing, "saves"):
-            checks.catalogue_problems(dict(rows=["FFFFFFFF"]), ["FFFFFFFF"])
-        self.assertTrue(checks.catalogue_problems(dict(saves=None, rows=["FFFFFFFF"]), ["FFFFFFFF"]))
-
     def test_quickload_preserves_distinct_settings_then_the_guest_uses_the_key_and_rejoins(self):
         ctx = offline()
         guest = dict(reload.GUEST, **reload.VIEW, damage=[-40.0, 0, 0])
         ctx.player_record.return_value = dict(key="guest", items={reload.SWORD: 2})
         ctx.kept_records.return_value = {"guest": dict(items={reload.SWORD: 2}, own=guest)}
+        held = dict(actor=dict(state=dict(hands=reload.HANDS)))
         ctx.player_command.side_effect = [guest, guest, reload.HOST, dict(guest, damage=[-20.0, 0, 0]), reload.HOST,
-                                           dict(actor=dict(state=dict(hands=[0, 0x13790]))),
-                                           dict(actor=dict(state=dict(hands=reload.HANDS))), guest, guest]
+                                           dict(actor=dict(state=dict(hands=[0, 0x13790]))), held, guest, held, guest]
         ctx.takes_input.return_value = True
         with patch.object(reload, "stage_favorites"), patch.object(reload, "WINDOWS", False):
-            reload.run(ctx)
+            guest_keeps_own_state_on_reload.run(ctx)
         ctx.host_loads_party.assert_called_once_with(quick=True)
         ctx.hold_key.assert_any_call("client", "1", 0.1)
-        hands = call.expect("guest_player", "actor", game="guest", value=reload.HANDS, field="state.hands", seconds=5)
-        self.assertEqual([c for c in ctx.method_calls if c[0] in ("expect", "disconnect_client", "joins_with_world")],
-                         [hands, call.disconnect_client(), call.joins_with_world(what="with its own favorites and effects"), hands])
-        ctx.unstage.assert_called_once()
+        self.assertEqual([c for c in ctx.method_calls if c[0] in ("disconnect_client", "joins_with_world")],
+                         [call.disconnect_client(), call.joins_with_world(what="with its own favorites and effects")])
+        self.assertEqual(ctx.player_command.call_count, 10)
         self.assertFalse(ctx.cleanup_errors)
 
     def test_a_missing_setting_cannot_hide_a_wrong_key_or_lost_health_damage(self):
@@ -278,7 +266,7 @@ class PartySaves(unittest.TestCase):
         favorite = dict(items={}, own=reload.GUEST)
         ctx.kept_records.side_effect = [{"guest": row} for row in (sword, favorite, favorite)]
         with self.assertRaisesRegex(TestFailure, "swords was 0, expected 2") as failure:
-            reload.kept_favorite(ctx)
+            reload.PersonalStates(ctx).expect_host_keeps_guest_sword()
         self.assertNotIsInstance(failure.exception, Inconclusive)
 
 
@@ -287,9 +275,20 @@ class SteamVisits(unittest.TestCase):
         self.ctx = offline()
         self.host, self.guest = steam_games()
         self.ctx.actor_snapshot.return_value = dict(placement=dict(has_3d=True, disabled=False, position=[1, 2, 3]))
-        games = patch.object(join, "_steam_games", return_value=nullcontext(None))
-        games.start()
-        self.addCleanup(games.stop)
+        self.visit = None
+        for scenario in (guest_joins_by_invite, loaded_save_hosts_then_joins_friend, first_time_join_by_invite):
+            friends = patch.object(scenario, "steam_friends",
+                                   side_effect=lambda ctx, **kw: nullcontext(SteamFriends(ctx, None)))
+            friends.start()
+            self.addCleanup(friends.stop)
+
+    def host_after(self, visit, **changes):
+        """The host's Steam seat and world once the guest has gone."""
+        row = dict(in_party=True, players=[], copies=[], world=visit["world"],
+                   session=dict(state="hosting", lobby=visit["lobby"])) | changes
+        self.ctx.steam_status.side_effect = lambda who: row
+        self.ctx.host.read_status.return_value = dict(
+            player_id=1, player=dict(has_3d=True), menus=["HUD Menu"], session=dict(world_ready=True), world={"20": {}})
 
     def arrival(self):
         self.ctx.steam_status.side_effect = [self.host, self.guest]
@@ -301,14 +300,24 @@ class SteamVisits(unittest.TestCase):
         self.assertEqual((visit["host_name"], visit["guest_name"]), ("Prisoner", "Rinara"))
         self.assertEqual(checks.steam_problems(ctx.samples[0]["row"]), [])
         ctx.client_accepts_steam_invite.return_value = visit
-        ctx.session_ui.side_effect = [dict(party=["Rinara"]), dict(party=["Prisoner"])]
-        with patch.object(join, "_steam_departure") as leave:
-            join.scenario_guest_joins_by_invite(ctx)
-            leave.assert_called_once_with(ctx, visit)
-            ctx.session_ui.side_effect = [dict(party=["Rinara"])] + [dict(party=[self.host["name"]])] * 3
-            with self.assertRaisesRegex(TestFailure, "Prisoner"):
-                join.scenario_guest_joins_by_invite(ctx)
-            self.assertEqual(leave.call_count, 1)
+        self.host_after(visit)
+        ctx.session_ui.side_effect = [dict(system=[]), dict(party=["Rinara"]), dict(party=["Prisoner"])]
+        guest_joins_by_invite.run(ctx)
+        ctx.leave_steam.assert_called_once_with("client")
+        ctx.session_ui.side_effect = [dict(system=[]), dict(party=["Rinara"])] + [dict(party=[self.host["name"]])] * 3
+        with self.assertRaisesRegex(TestFailure, "Prisoner"):
+            guest_joins_by_invite.run(ctx)
+        ctx.leave_steam.assert_called_once_with("client")
+
+    def test_a_host_that_keeps_the_guests_seat_or_closes_its_lobby_does_not_play_on(self):
+        ctx = self.ctx
+        visit = self.arrival()
+        ctx.client_accepts_steam_invite.return_value = visit
+        for changes in (dict(players=[{}]), dict(copies=[{}]), dict(session=dict(state="idle", lobby=visit["lobby"]))):
+            self.host_after(visit, **changes)
+            ctx.session_ui.side_effect = [dict(system=[]), dict(party=["Rinara"]), dict(party=["Prisoner"])]
+            with self.subTest(changes=changes), self.assertRaisesRegex(TestFailure, "releases the guest"):
+                guest_joins_by_invite.run(ctx)
 
     def test_blank_or_missing_host_name_is_never_replaced_by_an_empty_label(self):
         self.guest["players"][0]["name"] = ""
@@ -336,136 +345,220 @@ class SteamVisits(unittest.TestCase):
         self.assertEqual(ctx.steam_arrival.call_count, 2)
         self.assertFalse(ctx.cleanup_errors)
 
-    def test_cold_transfer_needs_the_clock_and_reports_every_violation(self):
-        ctx = self.ctx
-        ctx.client_accepts_steam_invite.return_value = self.arrival()
-        join.scenario_steam_join_sends_save_fast(ctx)
-        self.guest["timings"].update(transfer_ms=4000, payload_bytes=499999, retried=True)
-        with self.assertRaisesRegex(TestFailure, "retried.*500000.*4000"):
-            join.scenario_steam_join_sends_save_fast(ctx)
-        del self.guest["timings"]["transfer_ms"]
-        with self.assertRaisesRegex(Inconclusive, "transfer_ms"):
-            join.scenario_steam_join_sends_save_fast(ctx)
-
     def test_hosting_alone_then_switching_lobbies_requires_a_new_announcement(self):
         ctx = self.ctx
-        ctx.invite_steam_friend.return_value = dict(players=[], player_id=1, session=dict(lobby=110))
-        ctx.client_accepts_steam_invite.return_value = self.arrival()
-        ctx.player_record.return_value = dict(name="Rinara")
-        notice = "Rinara joined the party."
-        with patch.object(join.solo_save, "console_save"), patch.object(join, "_solo_from_menu"), \
-                patch.object(join, "_steam_departure") as leave:
-            ctx.session_ui.side_effect = [dict(system=[]), dict(system=[notice])]
-            join.scenario_loaded_save_hosts_then_joins_friend(ctx)
-            ctx.session_ui.side_effect = [dict(system=[notice])] * 4
-            with self.assertRaisesRegex(TestFailure, "new host announces"):
-                join.scenario_loaded_save_hosts_then_joins_friend(ctx)
-            self.assertEqual(leave.call_count, 1)
-
-    def test_second_invite_cannot_restore_a_character_with_a_different_name(self):
-        ctx = self.ctx
-        visit = dict(self.arrival(), appearance="chosen")
+        own = dict(players=[], player_id=1, session=dict(lobby=110))
+        visit = self.arrival()
+        ctx.invite_steam_friend.return_value = own
         ctx.client_accepts_steam_invite.return_value = visit
-        with patch.object(join.solo_save, "console_save"), patch.object(join, "_check_created"), \
-                patch.object(join, "_steam_departure"):
-            ctx.player_snapshot.return_value = dict(identity=dict(name=NEW_CHARACTER_NAME))
-            join.scenario_first_time_join_by_invite(ctx)
-            self.assertEqual(ctx.client_accepts_steam_invite.call_args_list, [call("new"), call("kept", key=visit["key"])])
-            ctx.player_snapshot.return_value = dict(identity=dict(name="Prisoner"))
-            with self.assertRaisesRegex(TestFailure, "Prisoner"):
-                join.scenario_first_time_join_by_invite(ctx)
+        ctx.player_record.return_value = dict(name="Rinara")
+        self.host_after(visit)
+        notice = "Rinara joined the party."
+        with patch("coop_harness.actions.steam_visits.solo_save"), \
+                patch("coop_harness.actions.steam_visits.solo_from_menu"):
+            ctx.session_ui.side_effect = [dict(system=[]), dict(system=[notice])]
+            loaded_save_hosts_then_joins_friend.run(ctx)
+            ctx.session_ui.side_effect = [dict(system=[notice])] * 4
+            with self.assertRaisesRegex(TestFailure, "chat says"):
+                loaded_save_hosts_then_joins_friend.run(ctx)
+            ctx.session_ui.side_effect = [dict(system=[]), dict(system=[notice])]
+            ctx.invite_steam_friend.return_value = dict(own, session=dict(lobby=visit["lobby"]))
+            with self.assertRaisesRegex(TestFailure, "stayed in its own lobby"):
+                loaded_save_hosts_then_joins_friend.run(ctx)
+        ctx.leave_steam.assert_called_once_with("client")
 
 
-class CreatedCharacter(unittest.TestCase):
-    def test_created_character_checks_both_identities_sections_kit_and_faces(self):
-        ctx = offline()
-        face = dict(name=NEW_CHARACTER_NAME, female=True, weight=51.0, race=0x13745)
-        tint = dict(name="paint", color=4, alpha=.6)
-        record = dict(tints=[tint], items={"0:3C9FE": 1, "0:3CA00": 1, "0:F": 12}, key=KEPT["key"])
-        ctx.player_record.return_value = record
-        ctx.joins_creating.return_value = (face, {16: "0102"}, [tint])
-        ctx.client_on_host.return_value = 41
-        ctx.player_snapshot.return_value = ctx.actor_snapshot.return_value = dict(identity=face)
+FACE = dict(name=NEW_CHARACTER_NAME, female=True, weight=51.0, race=0x13745)
+TINT = dict(name="paint", color=4, alpha=.6)
+
+
+class CreatedCharacters(unittest.TestCase):
+    def setUp(self):
+        ctx = self.ctx = offline()
+        self.record = dict(tints=[TINT], items={"0:3C9FE": 1, "0:3CA00": 1, "0:F": 12}, key=KEPT["key"])
+        ctx.player_record.return_value = self.record
+        ctx.player_snapshot.return_value = ctx.actor_snapshot.return_value = dict(identity=FACE)
         ctx.form_save.return_value = dict(flags=16, data="0102")
         ctx.has_spell.return_value = True
-        ctx.item_count.return_value = 1
-        ctx.player_command.return_value = dict(tints=[dict(tint, alpha=.60001)], painted=True)
-        ctx.kept_records.return_value = {KEPT["key"]: face}
-        with patch.object(join.solo_save, "console_save"):
-            join.scenario_guest_makes_character_then_joins(ctx)
-            self.assertEqual(ctx.has_spell.call_count, 8)
-            self.assertEqual(ctx.form_save.call_count, 3)
-            row = ctx.samples[0]["row"]
-            self.assertEqual(checks.appearance_problems(row), [])
-            ctx.actor_snapshot.return_value = dict(identity=dict(face, name="Host", race=1))
-            ctx.player_record.return_value = dict(record, tints=[], items={})
-            with self.assertRaisesRegex(TestFailure, "host copy name.*host copy race.*tints.*kit"):
-                join.scenario_guest_makes_character_then_joins(ctx)
-            self.assertEqual(ctx.restart_client.call_count, 2)
+        ctx.kept_records.return_value = {KEPT["key"]: FACE}
+        self.face = dict(tints=[dict(TINT, alpha=.60001)], painted=True)
+        ctx.player_command.side_effect = lambda who, request: (
+            dict(count=1) if request["cmd"] == "guest_item_count" else self.face)
+        self.rinara = CreatedCharacter(ctx, KEPT["key"], 41, (FACE, {16: "0102"}, [TINT]))
 
-    def test_bring_requires_a_fresh_key_and_the_sword_at_the_spacing_limit(self):
-        ctx = offline()
-        old = KEPT["key"]
-        new = "0000000000000003"
-        own = dict(name="Ana", level=9, perks=[ARMSMAN], spells=[FIREBOLT_SPELL])
-        ctx.guest.read_status.return_value = dict(player_id=0, menus=["HUD Menu"], player=dict(has_3d=True),
-                                                  line=dict(online=False), session=dict(world_ready=True, active=False))
-        ctx.game_state.return_value = dict(online=True)
-        ctx.kept_records.side_effect = [{old: {}}, {new: own}, {old: {}}]
-        ctx.my_position.side_effect = [[0, 0, 0], [250, 0, 0]]
-        ctx.player_record.side_effect = [own, dict(own, key=new, items={f"0:{IRON_SWORD:X}": 1}),
-                                         own, dict(own, key=old, items={})]
-        join.scenario_guest_brings_character_into_hosts_world(ctx)
-        with self.assertRaisesRegex(TestFailure, "reused.*sword"):
-            join.scenario_guest_brings_character_into_hosts_world(ctx)
-        self.assertEqual(ctx.joins_picking.call_count, 2)
+    def test_both_games_show_the_created_identity_sections_and_face(self):
+        ctx = self.ctx
+        self.rinara.expect_same_on_both_games()
+        self.assertEqual(ctx.form_save.call_count, 3)
+        self.assertEqual(checks.appearance_problems(ctx.samples[0]["row"]), [])
+        ctx.actor_snapshot.return_value = dict(identity=dict(FACE, name="Host", race=1))
+        ctx.player_record.return_value = dict(self.record, tints=[])
+        with self.assertRaisesRegex(TestFailure, "host copy name.*race.*tints"):
+            self.rinara.expect_same_on_both_games()
+        ctx.actor_snapshot.return_value = {}
+        ctx.player_record.return_value = self.record
+        with self.assertRaisesRegex(Inconclusive, "name"):
+            self.rinara.expect_same_on_both_games()
 
-    def test_each_race_change_opens_body_and_stays_there(self):
-        ctx = offline()
-        ctx.race_panel.side_effect = [0, 0, 1, 2, BODY_CATEGORY, BODY_CATEGORY, BODY_CATEGORY, 0,
-                                       2, 1, BODY_CATEGORY, BODY_CATEGORY]
-        ctx.player_snapshot.side_effect = [dict(identity=dict(race=i)) for i in (1, 2, 2, 1)]
-        join.scenario_race_menu_tab_after_race_change(ctx)
-        self.assertEqual(ctx.tap_key.call_args_list, [call("client", UP_KEY), call("client", DOWN_KEY)])
-        self.assertEqual(ctx.clicks_race_tab.call_args_list, [call(), call(back=True), call()])
-        ctx.race_panel.side_effect = [0, 0, 1, 2, BODY_CATEGORY, BODY_CATEGORY + 1]
-        ctx.player_snapshot.side_effect = [dict(identity=dict(race=i)) for i in (1, 2)]
-        with self.assertRaisesRegex(TestFailure, "one click"):
-            join.scenario_race_menu_tab_after_race_change(ctx)
+    def test_an_unpainted_copy_fails_after_the_base_agrees(self):
+        self.face = dict(tints=[], painted=False)
+        with self.assertRaisesRegex(TestFailure, "created face.*painted"):
+            self.rinara.expect_same_on_both_games()
 
-    def test_restyled_vampire_requires_the_original_base_sections_and_painted_face(self):
+    def test_starting_clothes_are_read_on_the_guest_and_in_the_hosts_record_never_on_the_copy(self):
+        ctx = self.ctx
+        self.rinara.expect_starting_clothes()
+        ctx.item_count.assert_not_called()
+        self.assertEqual({c.args[0] for c in ctx.player_command.call_args_list}, {"host"})
+        for items in ({}, {"0:3C9FE": 1, "0:3CA00": 2}, {"0:3C9FE": 1, "0:3CA00": 1, "0:12EB7": 1}):
+            ctx.player_record.return_value = dict(self.record, items=items)
+            with self.subTest(items=items), self.assertRaisesRegex(TestFailure, "starting kit"):
+                self.rinara.expect_starting_clothes()
+        ctx.player_record.return_value = self.record
+        for count, verdict in ((0, TestFailure), (None, Inconclusive)):
+            ctx.player_command.side_effect = lambda who, request: dict(count=count)
+            with self.subTest(count=count), self.assertRaises(verdict) as error:
+                self.rinara.expect_starting_clothes()
+            self.assertIs(type(error.exception), verdict)
+
+    def test_every_racial_spell_counts_in_each_game(self):
+        self.rinara.expect_starting_spells()
+        self.assertEqual(self.ctx.has_spell.call_count, 8)
+        self.ctx.has_spell.side_effect = lambda who, actor, spell: not (who == "" and spell == 0xAA01E)
+        with self.assertRaisesRegex(TestFailure, "host AA01E was False"):
+            self.rinara.expect_starting_spells()
+
+    def test_the_host_must_keep_the_created_name_under_the_created_id(self):
+        self.rinara.expect_host_keeps()
+        for kept in ({}, {KEPT["key"]: dict(FACE, name="Prisoner")}):
+            self.ctx.kept_records.return_value = kept
+            with self.subTest(kept=kept), self.assertRaisesRegex(TestFailure, "no record|Prisoner"):
+                self.rinara.expect_host_keeps()
+
+    def test_the_second_invite_selects_her_by_id_and_cannot_return_another_character(self):
+        ctx = self.ctx
+        visit = dict(key=KEPT["key"], copy=41, appearance=(FACE, {16: "0102"}, [TINT]), lobby=8, world=9)
+        ctx.client_accepts_steam_invite.return_value = visit
+        ctx.session_ui.return_value = dict(system=[])
+        friends = nullcontext(SteamFriends(ctx, None))
+        with patch.object(first_time_join_by_invite, "steam_friends", return_value=friends), \
+                patch("coop_harness.actions.steam_visits.solo_save") as saves, \
+                patch("coop_harness.actions.steam_visits.SteamVisit.expect_host_plays_on") as plays_on:
+            first_time_join_by_invite.run(ctx)
+            self.assertEqual(ctx.client_accepts_steam_invite.call_args_list, [call("new"), call("kept", key=visit["key"])])
+            ctx.restart_client_at_main_menu.assert_called_once_with(steam=True)
+            saves.console_save.assert_called_once()
+            plays_on.assert_called_once_with()
+        for changed in (dict(name="Prisoner"), dict(race=1), dict(female=False)):
+            ctx.player_snapshot.return_value = dict(identity=dict(FACE, **changed))
+            with self.subTest(changed=changed), self.assertRaisesRegex(TestFailure, next(iter(changed))):
+                self.rinara.expect_returned()
+
+
+class BroughtCharacter(unittest.TestCase):
+    def setUp(self):
+        self.before = dict(name="Ana", key="", items={reload.SWORD: 1})
+        self.after = dict(self.before, key="0000000000000003")
+
+    def problems(self, **after):
+        return checks.brought_problems(dict(before=self.before, after=dict(self.after, **after), item=reload.SWORD,
+                                            existing=[KEPT["key"]]))
+
+    def test_a_brought_character_gets_a_fresh_id_and_keeps_its_name_and_sword(self):
+        self.assertEqual(self.problems(), [])
+        self.assertRegex(" ".join(self.problems(key=KEPT["key"], items={}, name="Prisoner")), "reused.*name.*count was 0")
+        self.assertRegex(self.problems(items={reload.SWORD: 2})[0], "count was 2")
+        with self.assertRaisesRegex(Missing, "items"):
+            self.problems(items=None)
+        self.before["items"] = {}
+        with self.assertRaisesRegex(Missing, "to bring"):
+            self.problems()
+
+    def test_the_host_record_needs_the_same_name_level_perk_and_spell(self):
+        record = dict(name="Ana", level=9, perks=[ARMSMAN], spells=[FIREBOLT_SPELL])
+        expected = dict(name="Ana", level=9)
+
+        def kept(row, keys=("3",)):
+            return checks.kept_problems(dict(key="3", keys=list(keys), record=row), expected,
+                                        perk=ARMSMAN, spell=FIREBOLT_SPELL)
+
+        self.assertEqual(kept(record), [])
+        self.assertEqual(len(kept(dict(record, level=1, perks=[], spells=[]))), 3)
+        self.assertRegex(kept(None, keys=())[0], "no record")
+        with self.assertRaises(Missing):
+            kept(dict(record, perks=None))
+
+    def test_the_whole_join_is_traced_and_the_character_compared_on_both_sides(self):
         ctx = offline()
+        base = dict(name="Ana", gold=0, worn=2, favorites=0, globals=3, race=1, base="a", base_bytes=40, skills="b",
+                    perks=[], spells=[], level=1)
+        guest = dict(base, race=2, base="c", skills="d", level=9, gold=37, perks=[[1, 1]], spells=[2])
+        sheets = iter([base, base, base, dict(guest, installed=True)])
+        ctx.player_command.side_effect = lambda who, request: dict(installed=False, **next(sheets)) \
+            if ctx.joins_picking.call_count == 0 else dict(dict(installed=False), **next(sheets))
+        records = [self.before, self.after]
+        ctx.player_record.side_effect = records
+        record = dict(name="Ana", level=9, perks=[ARMSMAN], spells=[FIREBOLT_SPELL])
+        ctx.kept_records.side_effect = [{KEPT["key"]: {}}, {self.after["key"]: record}]
+        module = "coop_harness.actions.brought_character."
+        with patch(module + "population"), patch(module + "visit_exit"), \
+                patch(module + "arrival.prepare_guest", return_value=dict(guest, installed=False)), \
+                patch(module + "arrival.healthy") as healthy, \
+                patch.object(guest_brings_character_into_hosts_world, "watched_host") as watch:
+            entered = guest_brings_character_into_hosts_world.run(ctx)
+            healthy.assert_called_once_with(ctx)
+        # --quit-to-desktop host compares the guest's solo game with this sheet.
+        self.assertEqual((entered["guest"]["level"], entered["guest"]["gold"]), (9, 37))
+        host = watch.return_value.__enter__.return_value
+        self.assertEqual(host.method_calls, [call.expect_not_pushed(), call.expect_guest_on_spot()])
+        ctx.joins_picking.assert_called_once_with("from its own game", "bring", name="Ana")
+        self.assertFalse(ctx.cleanup_errors)
+
+
+class ChangedLooks(unittest.TestCase):
+    def setUp(self):
+        ctx = self.ctx = offline()
         ctx.player_copy.return_value = 41
         ctx.race_panel.return_value = 0
         ctx.menus.return_value = {"HUD Menu"}
         ctx.takes_input.return_value = True
-        ctx.other_players.return_value = {41: [1, 2, 3]}
-        ctx.player_snapshot.return_value = dict(identity=dict(name="Restyled"))
-        ctx.player_race_on_host.return_value = NORD_VAMPIRE_RACE
+        self.identity = dict(name="Restyled", race=NORD_VAMPIRE_RACE)
+        ctx.player_snapshot.return_value = ctx.actor_snapshot.return_value = dict(identity=self.identity)
         ctx.form_save.return_value = dict(flags=16, data="0102")
-        face = dict(tints=[dict(name="paint", color=12, alpha=.5)], painted=True)
-        ctx.player_command.return_value = face
-        join.scenario_guest_changes_looks_in_session(ctx)
+        self.face = dict(tints=[dict(name="paint", color=12, alpha=.5)], painted=True)
+        ctx.player_command.return_value = self.face
+
+    def test_the_host_sees_the_new_face_then_the_vampire(self):
+        ctx = self.ctx
+        guest_changes_looks_in_session.run(ctx)
         ctx.styles_character.assert_called_once()
         ctx.finishes_race_menu.assert_called_once()
-        self.assertEqual(ctx.form_save.call_count, 6)
         self.assertEqual(ctx.player_command.call_count, 4)
-        ctx.player_command.side_effect = [face, face] + [face, dict(tints=[], painted=False)] * 3
+        ctx.player_command.side_effect = [self.face, self.face] + [self.face, dict(tints=[], painted=False)] * 3
         with self.assertRaisesRegex(TestFailure, "vampire change.*painted.*tints"):
-            join.scenario_guest_changes_looks_in_session(ctx)
+            guest_changes_looks_in_session.run(ctx)
         self.assertEqual(ctx.rejoin_client.call_count, 2)
 
-    def test_a_replacement_during_the_face_change_is_fatal_even_if_the_original_returns(self):
-        ctx = offline()
-        ctx.player_copy.return_value = 41
-        ctx.race_panel.return_value = 0
-        ctx.menus.return_value = {"HUD Menu"}
-        ctx.takes_input.return_value = True
-        ctx.other_players.side_effect = [{42: [1, 2, 3]}, {41: [1, 2, 3]}]
-        with self.assertRaisesRegex(TestFailure, "replaced"):
-            join.scenario_guest_changes_looks_in_session(ctx)
-        self.assertEqual(ctx.other_players.call_count, 1)
-        ctx.rejoin_client.assert_called_once()
+    def test_a_replaced_copy_passes_when_it_looks_right(self):
+        self.ctx.player_copy.side_effect = [41, 42, 43]
+        guest_changes_looks_in_session.run(self.ctx)
+        self.assertEqual([c.args[1] for c in self.ctx.actor_snapshot.call_args_list], [42, 43])
+
+    def test_the_old_name_race_or_no_copy_at_all_fails(self):
+        for identity, error in ((dict(self.identity, name="Ana"), "host name was 'Ana'"),
+                                (dict(self.identity, race=0x13746), "vampire change.*host race")):
+            self.ctx.actor_snapshot.return_value = dict(identity=identity)
+            with self.subTest(identity=identity), self.assertRaisesRegex(TestFailure, error):
+                guest_changes_looks_in_session.run(self.ctx)
+        self.ctx.player_copy.side_effect = [41, None, None, None]
+        with self.assertRaisesRegex(TestFailure, "no guest copy"):
+            guest_changes_looks_in_session.run(self.ctx)
+
+    def test_an_unreadable_copy_is_inconclusive_and_the_guest_is_still_restored(self):
+        self.ctx.actor_snapshot.return_value = {}
+        with self.assertRaises(Inconclusive):
+            guest_changes_looks_in_session.run(self.ctx)
+        self.ctx.rejoin_client.assert_called_once()
 
 
 class HostMotion(unittest.TestCase):
@@ -476,9 +569,11 @@ class HostMotion(unittest.TestCase):
         ctx.joins_with_world.side_effect = TestFailure("admission refused")
         frame = dict(id=20, position=[0, 0, 0], t=1)
         ctx.host.rpc.side_effect = [dict(ok=True), dict(ok=True, dropped=0, entries=[frame])]
-        with tempfile.TemporaryDirectory() as folder, patch.object(join, "TRACES", Path(folder)):
+        with tempfile.TemporaryDirectory() as folder, patch.object(arrival_trace, "TRACES", Path(folder)):
             with self.assertRaisesRegex(TestFailure, "admission refused"):
-                join.scenario_guest_arrival_leaves_host_in_place(ctx)
+                with arrival_trace.watched_host(ctx) as host:
+                    ctx.joins_with_world("arrives")
+                    host.expect_not_pushed()
             self.assertEqual(json.loads(next(Path(folder).glob("*/bodies.json")).read_text()), [frame])
         self.assertEqual(ctx.host.rpc.call_args.args[0], {"cmd": "body_trace", "stop": True})
         self.assertFalse(ctx.cleanup_errors)
@@ -496,15 +591,15 @@ class HostMotion(unittest.TestCase):
             dict(ok=not dropped, dropped=dropped, entries=[frame(99, [0, 0, 0])]),
             dict(ok=True, dropped=0, entries=[frame(102.1, during or end), frame(102.2, end, 22)]),
             dict(ok=True, dropped=0, entries=[frame(102.3, end)])]
-        with tempfile.TemporaryDirectory() as folder, patch.object(join, "TRACES", Path(folder)), \
-                patch.object(join.time, "time", return_value=100):
+        with tempfile.TemporaryDirectory() as folder, patch.object(arrival_trace, "TRACES", Path(folder)), \
+                patch.object(arrival_trace.time, "time", return_value=100):
             try:
-                join.scenario_guest_arrival_leaves_host_in_place(ctx)
+                with arrival_trace.watched_host(ctx) as host:
+                    host.expect_not_pushed()
             finally:
                 self.assertTrue(ctx.host.rpc.call_args.args[0]["stop"])
                 frames = json.loads(next(Path(folder).glob("*/bodies.json")).read_text())
                 self.assertEqual([f["id"] for f in frames], [20, 20, 22, 20])
-                ctx.joins_with_world.assert_called_once_with("arrives")
                 self.assertFalse(ctx.cleanup_errors)
 
     def test_trace_includes_the_batch_drained_when_the_copy_is_added(self):

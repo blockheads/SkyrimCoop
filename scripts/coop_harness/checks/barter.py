@@ -1,10 +1,12 @@
 """Compare the shop, both open menus and both customers after one Skyrim purchase."""
 from dataclasses import dataclass
 
+from . import Missing, difference
+
 
 @dataclass(frozen=True)
 class Purse:
-    rolls: int
+    count: int
     gold: int
 
 
@@ -19,8 +21,8 @@ class Stock:
         return self.carried.gold + self.stored.gold
 
     @property
-    def rolls(self):
-        return self.carried.rolls + self.stored.rolls
+    def count(self):
+        return self.carried.count + self.stored.count
 
 
 @dataclass(frozen=True)
@@ -43,10 +45,6 @@ class Counter:
         return self.guest if who == "guest" else self.host
 
 
-def difference(label, actual, expected):
-    return [] if actual == expected else [f"{label} {actual}, expected {expected}"]
-
-
 def agreement(row):
     problems = difference("host record of guest", row.record, row.guest)
     problems += difference("guest carried stock", row.copy.carried, row.stock.carried)
@@ -64,7 +62,7 @@ def ready(row, starting_rolls, previous):
     """The next press must start from the preceding sale, even when the customer changes."""
     problems = agreement(row)
     if previous is None:
-        problems += difference("Belethor carried rolls", row.stock.carried.rolls, starting_rolls)
+        problems += difference("Belethor carried rolls", row.stock.carried.count, starting_rolls)
     else:
         problems += difference("host purse", row.host, previous.host)
         problems += difference("guest purse", row.guest, previous.guest)
@@ -77,9 +75,9 @@ def purchase(who, before, after, price):
     other = "host" if who == "guest" else "guest"
     problems = agreement(after)
     problems += difference(f"{other} purse", after.customer(other), before.customer(other))
-    problems += difference(f"{who} rolls", buyer.rolls, previous.rolls + 1)
+    problems += difference(f"{who} rolls", buyer.count, previous.count + 1)
     problems += difference(f"{who} paid", previous.gold - buyer.gold, price)
-    problems += difference("Belethor rolls", after.stock.rolls, before.stock.rolls - 1)
+    problems += difference("Belethor rolls", after.stock.count, before.stock.count - 1)
     problems += difference("vendor chest", after.stock.chest, before.stock.chest)
     problems += difference("merchant gold", after.stock.gold, before.stock.gold + price)
     if before.stock.chest:
@@ -87,10 +85,33 @@ def purchase(who, before, after, price):
     return problems
 
 
-def price_problems(receipts):
-    """The fixture gives the host higher Speech. A shared price would hide a wrong buyer."""
-    host = [row["price"] for row in receipts if row["buyer"] == "host"]
-    guest = [row["price"] for row in receipts if row["buyer"] == "guest"]
-    if not host or not guest or max(host) >= min(guest):
-        return [f"expected a lower host price with higher Speech, got host {host}, guest {guest}"]
+def higher_speech(levels, who):
+    other = "host" if who == "guest" else "guest"
+    return [] if levels[who] > levels[other] else [f"{who} Speech {levels[who]}, {other} {levels[other]}"]
+
+
+def price_problems(prices, who):
+    """A shared price would hide a purchase which used the wrong character's Speech."""
+    other = "host" if who == "guest" else "guest"
+    if not prices[who] or not prices[other]:
+        raise Missing(f"no price from both customers ({prices})")
+    if max(prices[who]) >= min(prices[other]):
+        return [f"expected a lower {who} price with higher Speech, got {who} {prices[who]}, {other} {prices[other]}"]
     return []
+
+
+def named(reply):
+    if not isinstance(reply.get("name"), str) or not reply["name"]:
+        raise Missing("item name unreadable")
+    return []
+
+
+def carries(stacks, item, name):
+    held = [stack["name"] for stack in stacks if stack["item"] == item]
+    return [] if name in held else [f"no {name} among stacks {held}"]
+
+
+def listed(entries, name, count):
+    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+        raise Missing(f"unreadable barter entries {entries!r}")
+    return difference(f"{name} entries in {entries}", entries.count(name), count)

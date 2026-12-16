@@ -4,7 +4,7 @@ import math
 from . import Missing, findings, actors
 from .bodies import ragdoll_apart
 from .inventory import equals as expected, number
-from .pairs import BLOW_TOLERANCE, KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP, KILL_MOVE_LAG
+from .pairs import KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP
 
 
 def require(value, label, kind):
@@ -92,21 +92,6 @@ def single_hit(row):
     return problems + expected(row.get("target"), 0, "victim combat target")
 
 
-def bash_step(previous, health, staggering):
-    loss = number(previous["health"], "previous health") - number(health, "bash health")
-    require(staggering, "stagger graph", bool)
-    return dict(health=health, drops=previous["drops"] + ([round(loss, 1)] if loss > 0.5 else []),
-                staggering=staggering, staggers=previous["staggers"] + int(staggering and not previous["staggering"]))
-
-
-def bash_counts(row, *, complete=False):
-    problems = []
-    for name, count in (("health drops", len(row["drops"])), ("staggers", row["staggers"])):
-        if count > 1 or complete and count != 1:
-            problems.append(f"{count} {name} for one bash, expected one")
-    return problems
-
-
 def experience(row, gain):
     before = point(row.get("before"), "previous level and XP", 2)
     after = point(row.get("after"), "current level and XP", 2)
@@ -114,31 +99,6 @@ def experience(row, gain):
     if matches:
         return []
     return [f"One-Handed {before} -> {after}, expected {'an increase' if gain else 'no change'}"]
-
-
-def fleeing_players(players):
-    problems = [f"{who} reads fleeing" for who, value in players.items() if value is True]
-    if not problems:
-        for who, value in players.items():
-            require(value, f"{who} fleeing", bool)
-    return problems
-
-
-def closing(row, guest, limit):
-    problems = expected(row.get("target"), f"{guest:X}", "controller target")
-    gap = math.dist(point(row.get("npc"))[:2], point(row.get("guest"))[:2])
-    if gap > limit:
-        problems.append(f"NPC {gap:.1f} from guest, expected at most {limit:g}")
-    return problems
-
-
-def heard(row, minimum):
-    problems = []
-    if number(row.get("target_noise"), "target noise") <= 0:
-        problems.append(f"noise {row['target_noise']}, expected a positive value")
-    if number(row.get("sound"), "sound term") <= minimum:
-        problems.append(f"sound term {row['sound']}, expected over {minimum:g}")
-    return problems
 
 
 def ready_to_kill(row):
@@ -156,49 +116,20 @@ def backstab(row):
     return problems
 
 
-def paired(row, *, by_frames, entry_seconds):
-    if row.get("idle") is None:
-        return ["no paired action for the attacker copy"]
-    problems = expected(row["idle"], require(row.get("expected_idle"), "original idle", int), "paired idle")
-    unit, limit = ("frame", 1) if by_frames else ("s", entry_seconds)
-    gap = abs(number(row.get("player"), "player entry") - number(row.get("wolf"), "wolf entry"))
-    if gap > limit:
-        problems.append(f"pair started {gap:g} {unit} apart, limit {limit}")
-    return problems
+def killed_by_copy(row):
+    copy = require(row.get("copy"), "the attacker's copy", int)
+    return expected(row.get("killer"), copy, "killer")
 
 
-def wolf_pair(row, tolerance):
-    """The guest's attack reaches the host by request. Its wolf may stand until the reply."""
-    problems, gaps = [], []
-    guest = row["attacker"] == "guest"
-    try:
-        if guest:
-            problems += expected(row.get("killer"), row["expected_killer"], "host killer")
-        else:
-            clocks = row["slowest"]
-            if abs(number(clocks.get("host"), "host clock") - number(clocks.get("guest"), "guest clock")) > 0.05:
-                problems.append(f"slowest clocks {clocks}, tolerance 0.05")
-    except Missing as error:
-        gaps.append(str(error))
-    host, copy = row["host"], row["guest"]
-    blows = [number(g.get("blow"), "blow") - number(g.get("start"), "start") for g in (host, copy)]
-    lag = host["start"] - copy["start"] if guest else copy["start"] - host["start"]
-    stood = number(copy.get("died"), "wolf copy death") - copy["blow"]
-    if abs(blows[0] - blows[1]) > BLOW_TOLERANCE:
-        problems.append(f"blow at {blows[0]:.3f}s on host, {blows[1]:.3f}s on guest, tolerance {BLOW_TOLERANCE}s")
-    if lag > KILL_MOVE_LAG:
-        problems.append(f"pair lag {lag:.3f}s, limit {KILL_MOVE_LAG}s")
-    limit = BLOW_TOLERANCE + (KILL_MOVE_LAG if guest else 0)
-    if stood > limit:
-        problems.append(f"wolf copy stood {stood:.3f}s after blow, limit {limit}s")
-    for name, a, b in zip(("distance", "bearing", "heading"), point(host.get("layout")), point(copy.get("layout"))):
-        if abs((a - b + 180) % 360 - 180) > tolerance:
-            problems.append(f"pair {name} host {a:.2f}, guest {b:.2f}, tolerance {tolerance}")
-    if row.get("pulled"):
-        problems.append(f"watcher pulled into the pair at {row['pulled']}")
-    elif not row.get("watcher_samples"):
-        gaps.append("no state recorded for the watching player")
-    return findings(problems, gaps)
+def same_fall(row):
+    """Motion needs at least three frames of each body."""
+    short = [f"{who} {count} frames" for who, count in row["frames"].items() if require(count, "frames", int) < 3]
+    return findings([row["beyond"]] if row["beyond"] else [], [f"too few ragdoll samples: {', '.join(short)}"] if short else [])
+
+
+def pair_watched(row):
+    problems = expected(row.get("paired"), False, "pair still playing")
+    return problems if require(row.get("views"), "views during the pair", int) else [*problems, "no view during the pair"]
 
 
 def wolf_hit(row, before, *, spell=False):

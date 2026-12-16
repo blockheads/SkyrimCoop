@@ -1,33 +1,34 @@
 """The two native views can disagree even with the same apparent pose."""
-import ast
 import json
 import tempfile
-from contextlib import nullcontext
+from contextlib import contextmanager
+from itertools import count
 import math
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import DEFAULT, Mock, call, patch
 
+from .actions import native_mounts as mounts
 from .checks import mounts as checks
 from .checks.riders import above_saddle, rider_motion, range_excess
 from .objects import AnimTrace
 from .session import Session
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive, TestFailure as Failure
 from .registrations import register_flows
 from .registry import Registry
 from .runner import Runner
-from .scenarios import native_mounts as mounts
+from .scenarios.mounts import native_mounted_join, native_mounts
 
 
 def views(driver=None, passenger=False):
     result = {}
-    for who, number in mounts.PLAYERS.items():
+    for who, number in checks.PLAYERS.items():
         base = int(number) * 100
         body = dict(life=5, root=[10, 20, 0], position=[10, 20, 0], changing=False, paired=False, dead=False)
         horse = dict(body, form=base, handle=base, yaw=0, interaction=bool(driver), driver=base + int(driver) if driver else 0,
                      target=base if driver else 0, steering=number == driver)
         riders = {}
-        for player in mounts.PLAYERS.values():
+        for player in checks.PLAYERS.values():
             handle = base + int(player)
             seated = passenger or player == driver
             riders[player] = dict(body, form=handle, handle=handle, nodes=True, interaction=seated, rider=handle if seated else 0,
@@ -41,10 +42,21 @@ def views(driver=None, passenger=False):
     return result
 
 
+POLLS = 12
+
+
+def poll(label, observe, seconds, *, explain=None):
+    """The last poll decides, like a real deadline."""
+    for _ in range(POLLS):
+        if result := observe():
+            return result
+    raise Failure(f"{label}: {explain()}" if explain else label)
+
+
 def sample(label, observe, timeout, **kw):
     if result := observe():
         return result
-    raise Failure(label)
+    raise Failure(f"{label}: {kw['explain']()}" if "explain" in kw else label)
 
 
 def solo_start(ctx, sit=3, rider=False, mount=False):
@@ -61,19 +73,6 @@ def solo_start(ctx, sit=3, rider=False, mount=False):
 
 
 class NativeSeats(unittest.TestCase):
-    def test_checks_read_values_without_loading_the_harness(self):
-        for path in Path(checks.__file__).parent.glob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text(), str(path))):
-                if isinstance(node, ast.ImportFrom):
-                    self.assertLessEqual(node.level, 1, path)
-                    modules = [] if node.level else [node.module]
-                elif isinstance(node, ast.Import):
-                    modules = [item.name for item in node.names]
-                else:
-                    continue
-                for module in modules:
-                    self.assertIn(module, {"math", "statistics", "itertools", "dataclasses", "collections", "bisect"}, path)
-
     def test_mounted_join_requires_explicit_selection(self):
         runner = Runner()
         runner.registry = Registry()
@@ -105,49 +104,16 @@ class NativeSeats(unittest.TestCase):
         self.assertTrue(checks.seat_problems(rows))
 
     def test_no_session_starts_before_the_native_seat_is_ready(self):
-        with patch.object(mounts.population, "fresh"), patch.object(mounts.pickup, "connect") as connect:
+        with patch.object(mounts.population, "fresh"), patch.object(mounts, "connect") as connect:
             for sit, rider, mount in ((2, False, False), (3, True, False), (3, False, True)):
                 with self.subTest(sit=sit, rider=rider, mount=mount):
                     ctx = Mock(failure=Failure)
                     horse = solo_start(ctx, sit, rider, mount)
-                    with self.assertRaisesRegex(Failure, "seated"):
-                        mounts.mounted_join(ctx)
+                    with self.assertRaisesRegex(Inconclusive, "seated"):
+                        native_mounted_join.run(ctx)
                     ctx.activate_ref.assert_called_once_with("host", horse["form"], "horse")
                     ctx.place_before.assert_called_once_with("host", horse["form"], 130, bearing=90)
             connect.assert_not_called()
-
-    def test_mounted_join_dismounts_the_guest_then_the_original_driver(self):
-        ctx = Mock(failure=Failure)
-        horse = solo_start(ctx)
-        solo, both = views("1"), views("1", True)
-        for who, row in solo.items():
-            row["riders"]["2"].update(combined_radii=57, passes_horse=who == "host")
-        for rows in (solo, both):
-            rows["host"]["horse"]["form"] = horse["form"]
-            rows["host"]["riders"]["1"].update(adopted=True, installed=False, controller=False, graph=False)
-        both["guest"]["horse"]["form"] = 42
-        both["guest"]["target"] = solo["host"]["target"] = 0
-        solo["guest"].update(target=solo["guest"]["horse"]["form"], ride_prompt=True)
-        solo["guest"]["eye"] = [-340, 20, 115]
-        free, later = views(), views()
-        free["guest"]["horse"].update(graph=8, played=120)
-        later["guest"]["horse"].update(graph=8, played=150)
-        # Each E press needs a clear local crosshair, followed by observations from both games.
-        reads = [*solo.values(), *solo.values(), *both.values(), both["guest"], *solo.values(), *solo.values(),
-                 solo["guest"], solo["guest"], solo["host"], *free.values(), *free.values(), *later.values()]
-        ctx.wait_for.side_effect = lambda label, observe, *a, **kw: observe() or sample(label, observe, *a, **kw)
-        with (patch.object(mounts.population, "fresh"), patch.object(mounts, "connect"),
-              patch.object(mounts, "shared_horse", return_value=7), patch.object(mounts, "approach"),
-              patch.object(mounts, "drive", return_value=both), patch.object(mounts, "read", side_effect=reads) as read,
-              patch.object(mounts, "monotonic", side_effect=[0, 0.4, 2, 2.4]),
-              patch.object(mounts, "watch_ride", return_value=nullcontext(Mock())) as record,
-              patch.object(mounts, "log"), patch("coop_harness.actions.input.log")):
-            mounts.mounted_join(ctx)
-        self.assertEqual(ctx.hold_key.call_args_list,
-                         [call("guest", "e", 0.12), call("guest", "e", 0.12), call("host", "e", 0.12)])
-        self.assertEqual(read.call_count, len(reads))
-        self.assertEqual([entry.args[1:] for entry in record.call_args_list],
-                         [("M2-passenger", "guest"), ("M3-passenger", "guest"), ("M4-driver", "host")])
 
     def test_an_exit_waits_for_ground_and_stable_capsules(self):
         ctx = Mock(failure=Failure)
@@ -158,97 +124,57 @@ class NativeSeats(unittest.TestCase):
 
         def check(label, observe, timeout, **kwargs):
             guest["grounded"] = False
-            self.assertIsNone(observe())
+            self.assertFalse(observe())
             guest["grounded"] = True
-            self.assertIsNone(observe())
+            self.assertFalse(observe())
             copy["collides"] = False
-            self.assertIsNone(observe())
+            self.assertFalse(observe())
             copy["collides"] = True
-            self.assertIsNone(observe())
-            self.assertIsNone(observe())
+            self.assertFalse(observe())
+            self.assertFalse(observe())
             return observe()
 
         ctx.wait_for.side_effect = check
         with (patch.object(mounts, "read", side_effect=lambda _ctx, who, _: standing[who]),
-              patch.object(mounts, "monotonic", side_effect=[0, 0.5, 0.7, 0.9])):
-            self.assertEqual(ride.landed("guest gets off", ("guest",), lambda r: checks.seat_problems(r, "1")),
+              patch.object(mounts, "monotonic", side_effect=[0, 0, 0.5, 0.5, 0.7, 0.9])):
+            self.assertEqual(ride.expect_landed("guest gets off", ("guest",), lambda r: checks.seat_problems(r, "1")),
                              standing)
 
     def test_watcher_looks_at_saddle_height_from_the_climbing_side(self):
         ctx = Mock(failure=Failure)
         ctx.wait_for.side_effect = sample
         ride = mounts.Ride(ctx, 7)
-        ride.last = views()
-        guest = ride.last["guest"]
+        ride.agreed = views()
+        guest = ride.agreed["guest"]
         guest["eye"] = [-340, 20, 115]
         with patch.object(mounts, "read", return_value=guest):
-            mounts.watch_from_flank(ride, "guest")
+            ride.watch_from_flank("guest", swap=False)
         ctx.place_before.assert_called_once_with("guest", guest["horse"]["form"], 350, bearing=270)
         ctx.held_a_frame.assert_called_once_with("guest")
         self.assertEqual(ctx.console_on.call_args_list,
                          [call("guest", "player.setangle z 90.000"), call("guest", "player.setangle x -2.454")])
         ctx.hold_key.assert_not_called()
 
-    def test_guest_looks_back_at_the_landed_host_without_repositioning_either_player(self):
-        ctx = Mock(failure=Failure)
-        ride = Mock(ctx=ctx)
-        riding = views("2", True)
-        free = views()
-        for rows in (riding, free):
-            rows["guest"]["horse"].update(graph=10, played=100)
-        guest = free["guest"]
-        guest["eye"] = [-125, 20, 205]
-        guest["riders"]["1"]["position"] = [10, 20, 0]
-        guest["riders"]["2"]["position"] = [10, 132, 0]
-
-        def landing(label, departing, check):
-            self.assertTrue(check(riding))
-            driver = guest["riders"]["2"]
-            for field, value in (("paired", True), ("grounded", False), ("changing", True), ("sit", 4),
-                                 ("interaction", True)):
-                with patch.dict(driver, {field: value}):
-                    self.assertTrue(check(free))
-            with patch.dict(guest, mount_camera=True):
-                self.assertTrue(check(free))
-            ctx.console_on.assert_not_called()
-            # M7 in 055344. The returning camera is still behind the horse. Turn from the driver's feet.
-            with patch.dict(guest["riders"]["1"], sit=3):
-                self.assertTrue(check(free))
-                self.assertTrue(check(free))
-            ctx.console_on.assert_called_once_with("guest", "player.setangle z 180.000")
-            return free
-
-        ride.landed.side_effect = landing
-        with (patch.object(mounts, "watch_ride"), patch.object(mounts, "ready_to_exit"),
-              patch.object(mounts, "key", return_value=1000) as press,
-              patch.object(mounts, "contact_problems", return_value=[])):
-            mounts.driver_gets_off(ride, "guest", riding)
-        press.assert_called_once_with(ctx, "guest", "e", 0.12)
-        ctx.place_before.assert_not_called()
-        self.assertEqual(ctx.console_on.call_args_list,
-                         [call("guest", "player.setangle z 180.000"), call("guest", "player.setangle z 90.000"),
-                          call("guest", "player.setangle x 45.000")])
-
     def test_driver_swap_keeps_the_same_climbing_side_in_view(self):
         ctx = Mock(failure=Failure)
         ride = mounts.Ride(ctx, 7)
-        ride.last = views("1")
+        ride.agreed = views("1")
         with patch.object(mounts, "aim_at_horse"):
-            mounts.watch_from_flank(ride, "guest", swap=True)
-            ride.last = views()
-            mounts.watch_from_flank(ride, "host", swap=True)
+            ride.watch_from_flank("guest", swap=True)
+            ride.agreed = views()
+            ride.watch_from_flank("host", swap=True)
             ride.bank = True
-            mounts.watch_from_flank(ride, "host", swap=True)
+            ride.watch_from_flank("host", swap=True)
         for name in checks.PLAYERS:
-            ctx.place_before.assert_any_call(name, ride.last[name]["horse"]["form"], 350, bearing=245)
-        ctx.place_before.assert_called_with("host", ride.last["host"]["horse"]["form"], 350, bearing=270)
+            ctx.place_before.assert_any_call(name, ride.agreed[name]["horse"]["form"], 350, bearing=245)
+        ctx.place_before.assert_called_with("host", ride.agreed["host"]["horse"]["form"], 350, bearing=270)
 
     def test_wait_for_the_watchers_eye_to_settle_after_leaving_horse_camera(self):
         ctx = Mock(failure=Failure)
 
-        def check(label, observe, timeout):
-            self.assertIsNone(observe())
-            self.assertIsNone(observe())
+        def check(label, observe, timeout, **kwargs):
+            self.assertFalse(observe())
+            self.assertFalse(observe())
             return observe()
 
         ctx.wait_for.side_effect = check
@@ -265,15 +191,6 @@ class NativeSeats(unittest.TestCase):
                          [call("host", "player.setangle z 80"), call("host", "player.placeatme 109E3D 1")])
         ctx.hold_key.assert_not_called()
 
-    def test_bank_runs_both_drives_without_asking_for_an_exit_from_a_bobbing_stop(self):
-        ctx = Mock(failure=Failure)
-        with (patch.object(mounts, "spawn", return_value=7) as spawn,
-              patch.object(mounts, "both_drives") as drives, patch.object(mounts, "driver_gets_off") as exit):
-            mounts.bank(ctx)
-        spawn.assert_called_once_with(ctx, 58.73)
-        self.assertTrue(drives.call_args.args[0].bank)
-        exit.assert_not_called()
-
     def test_horizontal_stop_keeps_the_distance_limits_on_the_bank(self):
         rows = views("1", True)
         rows["guest"]["horse"]["position"] = [10, 20, 18]
@@ -284,15 +201,18 @@ class NativeSeats(unittest.TestCase):
 
     def test_measured_jump_survives_a_later_harness_error(self):
         ctx = Mock(failure=Failure)
-        def interrupted(ride, who):
-            ride.failures.append("M1 jump")
-            raise OSError("trace lost")
-        with (patch.object(mounts, "spawn", return_value=1), patch.object(mounts.Ride, "until"),
-              patch.object(mounts, "board_driver", side_effect=interrupted),
-              self.assertRaisesRegex(Failure, "M1 jump.*trace lost") as caught):
-            mounts.run(ctx)
+        with self.assertRaisesRegex(Failure, "M1 jump.*trace lost") as caught:
+            with mounts.checked(mounts.Ride(ctx, 1)) as ride:
+                ride.failures.append("M1 jump")
+                raise OSError("trace lost")
         self.assertNotIsInstance(caught.exception, Inconclusive)
         self.assertIsInstance(caught.exception.__cause__, OSError)
+
+    def test_a_crash_is_never_folded_into_an_earlier_jump(self):
+        with self.assertRaises(GameCrash):
+            with mounts.checked(mounts.Ride(Mock(failure=Failure), 1)) as ride:
+                ride.failures.append("M1 jump")
+                raise GameCrash("guest crashed")
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
         # 042025, after both seats retired. The old guest spot put the host in the crosshair.
@@ -412,34 +332,17 @@ class NativeSeats(unittest.TestCase):
         self.assertIn("horse moved 15.0", issues)
         self.assertIn("need more than 57", issues)
 
-    def test_after_both_land_the_host_steps_back_and_the_guest_can_see_the_host_clear(self):
-        ctx = Mock(failure=Failure)
-        ride = mounts.Ride(ctx, 7)
-        ride.last, clear = views(), views()
-        for rows, tick in ((ride.last, 10), (clear, 11)):
+    def test_after_both_land_the_host_has_to_leave_its_landing_spot(self):
+        before, clear = views(), views()
+        for rows, tick in ((before, 10), (clear, 11)):
             rows["guest"]["horse"].update(graph=1, played=tick)
-            rows["guest"]["eye"] = [100, 20, 70]
         for row in clear.values():
             row["riders"]["1"].update(combined_radii=50, position=[-100, 20, 0], root=[-100, 20, 0], passes_horse=False)
-        self.assertFalse(checks.walk_clear_problems(ride.last, clear, "host"))
+        self.assertFalse(checks.walk_clear_problems(before, clear, "host"))
         clear["guest"]["riders"]["1"]["passes_horse"] = True
-        self.assertIn("passes_horse=True", " ".join(checks.walk_clear_problems(ride.last, clear, "host")))
-        clear["guest"]["riders"]["1"]["passes_horse"] = False
-        for row in clear.values():
-            row["horse"].update(position=[16, 28, 0], root=[16, 28, 0])
-        later = dict(clear, guest=dict(clear["guest"], horse=dict(clear["guest"]["horse"], played=12)))
-        ctx.wait_for.side_effect = lambda label, observe, *a, **kw: observe() or sample(label, observe, *a, **kw)
-        with (patch.object(mounts, "spawn", return_value=7), patch.object(mounts, "both_drives"),
-              patch.object(mounts, "driver_gets_off"), patch.object(mounts, "Ride", return_value=ride),
-              patch.object(mounts, "read", side_effect=[*clear.values(), *later.values(), *later.values()]),
-              patch.object(mounts, "monotonic", side_effect=[0, 0.4]), patch.object(mounts, "log") as log,
-              patch.object(mounts, "key") as press):
-            mounts.run(ctx)
-        press.assert_called_once_with(ctx, "host", "s", 1.5)
-        for who in mounts.PLAYERS:
-            log.assert_any_call(f"[{who}] horse moved 10.0 units in 3D as the host walked clear")
-        ctx.place_before.assert_not_called()
-        self.assertEqual(ctx.console_on.call_args_list[0], call("guest", "player.setangle z 270.000"))
+        self.assertIn("passes_horse=True", " ".join(checks.walk_clear_problems(before, clear, "host")))
+        before["host"]["riders"]["1"]["position"] = [-90, 20, 0]
+        self.assertIn("still beside the landing spot", " ".join(checks.walk_clear_problems(before, clear, "host")))
 
     def test_guest_driver_exit_reports_both_failures_from_the_last_sample(self):
         # Riverwood 20261213-160728. Both riders on foot, no guest graph record.
@@ -454,19 +357,15 @@ class NativeSeats(unittest.TestCase):
         with patch.dict(rows["guest"]["horse"], graph=7, played=10):
             self.assertEqual(checks.release_problems(rows), [paired])
 
-        def timeout(label, observe, seconds, *, explain):
-            self.assertIsNone(observe())
-            raise Failure(explain())
-
-        ctx = Mock()
-        ctx.wait_for.side_effect = timeout
-        with tempfile.TemporaryDirectory() as folder, patch.object(mounts, "read", side_effect=rows.values()) as read:
-            ctx.new_run_dir.return_value = Path(folder)
+        ctx = Mock(failure=Failure)
+        ctx.wait_for.side_effect = poll
+        with patch.object(mounts, "read", side_effect=list(rows.values()) * POLLS) as read:
             with self.assertRaises(Failure) as caught:
-                mounts.Ride(ctx, 42).until("exit", checks.release_problems)
-            self.assertEqual(json.loads((Path(folder) / "last.json").read_text()), rows)
-        self.assertEqual(str(caught.exception), f"{paired} | {playback}")
-        self.assertEqual(read.call_count, 2)
+                mounts.Ride(ctx, 42).expect("exit", checks.release_problems)
+        self.assertEqual(str(caught.exception), f"exit: {paired} | {playback}")
+        self.assertEqual(caught.exception.verdict, "FAIL")
+        self.assertEqual(read.call_count, 2 * POLLS)
+        self.assertEqual(ctx.observe.call_args.kwargs["row"], rows)
 
     def test_copy_root_is_compared_with_the_owners_position(self):
         rows = views()
@@ -506,6 +405,336 @@ class NativeSeats(unittest.TestCase):
         self.assertNotEqual(before, checks.identities(rows))
         rows["host"]["world"] += 1
         self.assertTrue(checks.seat_problems(rows))
+
+
+class Stable:
+    """Both games' readings of one horse. Each key press changes who sits where, and nothing else does."""
+
+    def __init__(self, ctx, *, solo=False):
+        self.ctx, self.solo = ctx, solo
+        self.driver, self.aboard = None, []
+        self.at = [3776.0, -12595.0, 0.0]
+        self.away = dict.fromkeys(checks.PLAYERS, 300)
+        self.tick = count(1)
+        self.presses, self.films = [], []
+        self.unreadable = self.broken = None
+        ctx.wait_for.side_effect = poll
+        ctx.place_before.side_effect = lambda who, form, gap, **kw: self.away.update({who: gap})
+        ctx.clear_way.side_effect = lambda who, bearings, distance: bearings[0]
+        ctx.game.side_effect = lambda who: who
+        ctx.graph_stream.side_effect = lambda who, request: dict(actors=[
+            dict(session_id=7, form=self.horse(who), role="owner" if who == (self.driver or "host") else "copy")])
+        ctx.check_desync.return_value = []
+        ctx.together.side_effect = lambda lanes, sync: [lane() for lane in lanes]
+
+    def horse(self, who):
+        return 0xFF001122 if self.solo and who == "host" else int(checks.PLAYERS[who]) * 100
+
+    def read(self, ctx, who, subject):
+        if self.unreadable == who:
+            raise Inconclusive("mount status unavailable")
+        row = views(checks.PLAYERS.get(self.driver), passenger=len(self.aboard) == 2)[who]
+        row["horse"].update(form=self.horse(who), position=[*self.at], root=[*self.at], graph=7, played=next(self.tick))
+        for player, number in checks.PLAYERS.items():
+            off = 0 if player in self.aboard else self.away[player]
+            at = [self.at[0] + off, *self.at[1:]]
+            row["riders"][number].update(position=at, root=at, combined_radii=50,
+                                         passes_horse=who != player and player not in self.aboard and off <= 50)
+        free = who not in self.aboard
+        row.update(eye=[0, 0, 70], first_person=free, ride_prompt=free, target=self.horse(who) if free else 0)
+        if self.solo and who == "host" and self.driver == "host":
+            row["riders"]["1"].update(adopted=True, installed=False, graph=False, controller=False)
+        if self.broken:
+            self.broken(who, row)
+        return row
+
+    def key(self, ctx, who, button, seconds):
+        self.presses.append((who, button))
+        if button == "w":
+            self.at[0] -= 400
+        elif button != "e":
+            self.away[who] = 100
+        elif who not in self.aboard:
+            self.aboard.append(who)
+            self.driver = self.driver or who
+        else:
+            leaving = [*self.aboard] if who == self.driver else [who]
+            self.away.update(dict.fromkeys(leaving, 20))
+            self.aboard = [player for player in self.aboard if player not in leaving]
+            self.driver = self.driver if self.aboard else None
+        return 20000
+
+    def forward(self, ctx, who, bearing, label, problems, seconds):
+        start = [*self.at]
+        self.presses.append((who, "forward"))
+        self.at[1] = -12000.0
+        assert not problems(self.at, start)
+
+    def world(self, ctx, who):
+        def actor(**row):
+            return dict(role=row.pop("role", "own"), placement=row)
+
+        riders = {str(int(checks.PLAYERS[who]) * 100 + int(number)): actor(riding=player in self.aboard)
+                  for player, number in checks.PLAYERS.items()}
+        horse = actor(role="own" if who == "host" else "copy", ridden=bool(self.aboard))
+        return {str(self.horse(who)): horse, **riders}
+
+    @contextmanager
+    def film(self, ride, section, *players, **kwargs):
+        self.films.append((section, *players))
+        ride.recording = Mock()
+        try:
+            yield
+        finally:
+            ride.recording = None
+
+    @contextmanager
+    def play(self):
+        tick = count()
+        with (patch.multiple(mounts, read=self.read, key=self.key, forward=self.forward, world=self.world,
+                             watch_ride=self.film, connect=DEFAULT, place_horse=DEFAULT,
+                             shared_horse=Mock(return_value=7), monotonic=lambda: next(tick) * 0.2),
+              patch.object(mounts.population, "fresh") as self.fresh,
+              patch.object(mounts.Ride, "film_riders", lambda ride, section: self.film(ride, section)),
+              patch.object(mounts.Ride, "expect_strides") as self.strides):
+            yield
+
+
+class Rides(unittest.TestCase):
+    """The scenarios themselves, over games which answer as the recorded ones did."""
+
+    ROUND_ONE = [("host", "e"), ("guest", "e"), ("host", "w"), ("guest", "e"), ("guest", "d"), ("host", "e"),
+                 ("guest", "e"), ("host", "e")]
+    FILMS = [("M1-driver", "host"), ("M2-passenger", "guest"), ("W1-host",), ("M3-passenger", "guest"),
+             ("M4-driver", "host"), ("M5-driver", "guest"), ("M6-passenger", "host"), ("W2-guest",)]
+
+    def setUp(self):
+        self.ctx = Mock(failure=Failure, cleanup_errors=[])
+        self.stable = Stable(self.ctx)
+
+    def test_both_drivers_swap_and_the_second_ride_ends_in_another_cell(self):
+        with self.stable.play():
+            native_mounts.run(self.ctx)
+        self.stable.fresh.assert_called_once_with(self.ctx, "WhiterunWatchtowerExterior")
+        self.assertEqual(self.stable.presses, [*self.ROUND_ONE, ("guest", "forward"), ("guest", "e"), ("host", "s")])
+        self.assertEqual(self.stable.films, [*self.FILMS, ("M7-both", "guest", "host")])
+        self.assertEqual([c.args[0] for c in self.stable.strides.call_args_list], ["host", "guest"])
+        self.assertEqual(self.ctx.expect.call_args_list, [call("horse", "agree")] * 2)
+        # The bearing of the shortest route, on the guest's own horse.
+        self.ctx.console_on.assert_any_call("guest", "000000C8.setangle z 0")
+
+    def test_the_bank_keeps_both_drives_and_stops_before_an_exit_from_a_bobbing_horse(self):
+        with self.stable.play():
+            native_mounts.bank(self.ctx)
+        self.stable.fresh.assert_called_once_with(self.ctx, "Riverwood")
+        self.assertEqual(self.stable.presses, [*self.ROUND_ONE, ("guest", "w")])
+        self.assertEqual(self.stable.films, self.FILMS)
+        self.ctx.clear_way.assert_not_called()
+
+    def test_the_guest_joins_a_host_already_riding(self):
+        stable = Stable(self.ctx, solo=True)
+        horse = dict(form=0xFF001122, handle=100)
+
+        def board(ctx):
+            stable.key(ctx, "host", "e", 0)
+            return mounts.SoloHorse(ctx, horse, Mock())
+
+        with stable.play(), patch.object(native_mounted_join, "solo_horse", board), \
+                patch.object(mounts.SoloHorse, "board"), patch.object(mounts.SoloHorse, "expect_seated"):
+            native_mounted_join.run(self.ctx)
+            self.assertEqual(stable.presses[1:], [("guest", "e"), ("host", "w"), ("guest", "e"), ("host", "e")])
+            self.assertEqual(stable.films, [("M2-passenger", "guest"), ("W1-host",), ("M3-passenger", "guest"),
+                                            ("M4-driver", "host")])
+
+            stable.key(self.ctx, "host", "e", 0)
+            horse["handle"] = 99
+            with mounts.SoloHorse(self.ctx, horse, Mock()).guest_joins() as ride:
+                with self.assertRaisesRegex(Failure, "host horse handle"):
+                    ride.expect_driver("host")
+
+    def ride(self):
+        ride = mounts.Ride(self.ctx, 7)
+        ride.expect_free()
+        return ride
+
+    def seat_both(self, ride, driver, passenger):
+        for who in (driver, passenger):
+            with ride.getting_on(who):
+                ride.press_activate(who)
+                ride.expect_driver(who) if who == driver else ride.expect_passenger(who)
+
+    def test_a_seat_that_never_shows_is_one_press_and_a_failure(self):
+        def unseated(who, row):
+            if who == "guest":
+                row["riders"]["1"]["pose"] = False
+
+        with self.stable.play():
+            ride = self.ride()
+            with self.assertRaisesRegex(Failure, "guest.*host rider pose=False") as caught:
+                with ride.getting_on("host"):
+                    ride.press_activate("host")
+                    self.stable.broken = unseated
+                    ride.expect_driver("host")
+        self.assertEqual(caught.exception.verdict, "FAIL")
+        self.assertEqual(self.stable.presses, [("host", "e")])
+
+    def test_a_lost_reading_is_inconclusive_and_a_crash_stays_a_crash(self):
+        with self.stable.play():
+            ride = self.ride()
+            self.stable.unreadable = "guest"
+            with self.assertRaises(Inconclusive):
+                ride.expect_free()
+            self.stable.unreadable = None
+            self.stable.broken = lambda who, row: row.pop("riders")
+            with self.assertRaises(Inconclusive):
+                ride.expect_free()
+            self.ctx.wait_for.side_effect = GameCrash("host crashed")
+            with self.assertRaises(GameCrash):
+                ride.expect_free()
+
+    def test_a_replaced_seat_or_a_horse_that_jumps_on_release_cannot_settle(self):
+        def replaced(who, row):
+            row["riders"]["2"]["serial"] += 1
+
+        with self.stable.play():
+            ride = self.ride()
+            self.seat_both(ride, "guest", "host")
+            self.stable.broken = replaced
+            with self.assertRaisesRegex(Failure, "rider 2 seat replaced"):
+                ride.expect_passenger("host")
+            self.stable.broken = None
+            with ride.driving("guest"):
+                ride.drive("guest")
+                ride.expect_stopped("guest")
+            with ride.getting_off("guest"):
+                ride.press_activate("guest")
+                self.stable.at[0] += 400
+                with self.assertRaisesRegex(Failure, "horse moved on dismount"):
+                    ride.turn_to_saddle("guest")
+
+    def test_the_former_driver_turns_only_once_it_stands(self):
+        with self.stable.play():
+            ride = self.ride()
+            self.seat_both(ride, "guest", "host")
+            ride.stopped = ride.agreed
+            for field, value in (("paired", True), ("grounded", False), ("changing", True), ("sit", 4),
+                                 ("interaction", True)):
+                rows = views()
+                rows["guest"]["riders"]["2"][field] = value
+                self.assertFalse(checks.guest_can_turn(rows["guest"]))
+            rows = views()
+            rows["guest"]["mount_camera"] = True
+            self.assertFalse(checks.guest_can_turn(rows["guest"]))
+            with ride.getting_off("guest"):
+                ride.press_activate("guest")
+                self.ctx.console_on.reset_mock()
+                # M7 in 055344. The passenger is still landing and the camera still behind the horse.
+                self.stable.broken = lambda who, row: row["riders"]["1"].update(sit=3)
+                ride.turn_to_saddle("guest")
+        self.ctx.console_on.assert_called_once_with("guest", "player.setangle z 270.000")
+
+    def test_a_short_ride_and_the_old_cell_both_fail(self):
+        with self.stable.play():
+            ride = self.ride()
+            self.seat_both(ride, "guest", "host")
+            with ride.driving("guest"):
+                with self.assertRaisesRegex(Failure, "host.*rode 0.0 units.*guest.*rode 0.0 units"):
+                    ride.expect_stopped("guest")
+                ride.drive("guest")
+                ride.expect_stopped("guest")
+            with self.assertRaisesRegex(Failure, "host.*still in exterior grid.*guest.*still in exterior grid"):
+                ride.expect_border_crossed()
+
+    def test_a_blocked_border_is_setup_and_a_crash_is_never_another_route(self):
+        with self.stable.play():
+            ride = self.ride()
+            self.ctx.clear_way.side_effect = Failure("tree")
+            with self.assertRaises(Inconclusive):
+                ride.face_border("guest")
+            self.assertEqual(self.ctx.clear_way.call_count, 8)
+            self.ctx.clear_way.side_effect = GameCrash("crash")
+            with self.assertRaises(GameCrash):
+                ride.face_border("guest")
+            self.assertEqual(self.ctx.clear_way.call_count, 9)
+        self.assertEqual(self.ctx.console_on.call_count, 0)
+
+    def test_the_horse_must_be_the_hosts_again_on_both_games(self):
+        with self.stable.play():
+            ride = self.ride()
+            self.seat_both(ride, "guest", "host")
+            ride.expect_games_agree("guest")
+            with self.assertRaisesRegex(Failure, "writer"):
+                ride.expect_games_agree("host")
+            ride.stopped = ride.agreed
+            with ride.getting_off("guest"):
+                ride.press_activate("guest")
+                ride.expect_everyone_off()
+            ride.expect_returned_to_host()
+            self.stable.driver = "guest"
+            with self.assertRaisesRegex(Failure, "host.*writer.*guest.*writer"):
+                ride.expect_returned_to_host()
+
+    def test_a_desync_of_either_ridden_actor_fails(self):
+        self.ctx.check_desync.return_value = ["cow [host 00000042, sid 17]", "horse [host 00000064, sid 7]"]
+        with self.stable.play():
+            ride = self.ride()
+            with ride.getting_on("host"):
+                ride.press_activate("host")
+                ride.expect_driver("host")
+            with self.assertRaisesRegex(Failure, "sid 7") as caught:
+                ride.expect_games_agree("host")
+        self.assertNotIn("cow", str(caught.exception))
+
+    def test_lanes_keep_the_strongest_verdict(self):
+        ride = mounts.Ride(self.ctx, 7)
+
+        def lane(error):
+            return Mock(side_effect=error)
+
+        for errors, expected in (((Inconclusive("gap"), Failure("slid")), "FAIL"),
+                                 ((Inconclusive("gap"), None), "INCONCLUSIVE")):
+            with self.assertRaises(Failure) as caught:
+                ride.together(*map(lane, errors))
+            self.assertEqual(caught.exception.verdict, expected)
+        with self.assertRaises(GameCrash):
+            ride.together(lane(Failure("slid")), lane(GameCrash("crash")))
+
+    def test_the_guest_looks_back_at_the_landed_host(self):
+        ride = mounts.Ride(self.ctx, 7)
+        ride.agreed = views()
+        guest = ride.agreed["guest"]
+        guest["eye"] = [100, 20, 70]
+        guest["riders"]["1"]["position"] = [-100, 20, 0]
+        ride.look_at_host()
+        self.assertEqual(self.ctx.console_on.call_args_list,
+                         [call("guest", "player.setangle z 270.000"), call("guest", "player.setangle x -0.000")])
+        self.ctx.place_before.assert_not_called()
+
+    def test_the_watcher_needs_strides_from_a_seated_pair(self):
+        def watch(frames, **rider):
+            frames = iter(frames)
+
+            def read(ctx, who, subject):
+                row = views("1", True)[who]
+                frame = next(frames, dict(feet={}))
+                at = frame.get("root", [0, 0, 0])
+                row["horse"].update(frame, position=at, root=at, handle=200, life=5)
+                for player in row["riders"].values():
+                    player.update(position=at, root=at)
+                row["riders"]["1"].update(rider)
+                return row
+
+            ride = mounts.Ride(self.ctx, 7)
+            ride.start = views("1", True)
+            self.ctx.wait_for.side_effect = poll
+            with patch.object(mounts, "read", read):
+                ride.expect_strides("host", 5)
+
+        watch(walk())
+        with self.assertRaisesRegex(Failure, "strides"):
+            watch(walk(rigid=True))
+        with self.assertRaisesRegex(Failure, "seat replaced"):
+            watch(walk(), serial=999)
 
 
 def walk(rigid=False):
@@ -861,7 +1090,7 @@ class ExitCapture(unittest.TestCase):
         self.ride = mounts.Ride(self.ctx, 42)
         self.ride.last = views("1", True)
         self.bodies, self.events = exit_samples(self.ride.last, dict.fromkeys(checks.PLAYERS, [110, 85, 60]))
-        self.stops = []
+        self.stops, self.dropped = [], 0
         for who in checks.PLAYERS:
             self.ctx.game(who).rpc = Mock(side_effect=lambda request, timeout=3, who=who: self.reply(who, request))
         for replacement in (patch("coop_harness.objects.TRACES", self.folder),
@@ -880,17 +1109,14 @@ class ExitCapture(unittest.TestCase):
         if request.get("stop"):
             self.stops.append((who, cmd))
             entries = (self.bodies if cmd == "body_trace" else self.events)[who]
-            return dict(ok=True, entries=entries, dropped=0)
+            return dict(ok=True, entries=entries, dropped=self.dropped)
         return dict(ok=True, entries=[], dropped=0)
 
-    def test_drive_records_controller_frames_and_floor_on_a_failed_stop_only_during_review(self):
+    def test_bank_keeps_the_frames_and_floor_of_a_failed_stop(self):
+        self.ride.bank, self.ride.agreed = True, self.ride.last
         self.ctx.terrain_scan = Mock(return_value={"ok": True, "columns": [[[-10]]]})
-        with mounts.watch_drive(self.ride, "host"):
-            pass
-        self.assertFalse(self.stops)
-        self.ctx.review_dir = self.folder
         with self.assertRaisesRegex(Failure, "stop failed"):
-            with mounts.watch_drive(self.ride, "guest"):
+            with self.ride.driving("guest"):
                 raise Failure("stop failed")
         path = next(self.folder.rglob("drive.json"))
         self.assertEqual(json.loads(path.read_text())["frames"], self.bodies)
@@ -899,16 +1125,57 @@ class ExitCapture(unittest.TestCase):
             self.assertIn((who, "body_trace"), self.stops)
         self.assertFalse(self.ctx.OPEN_TRACES)
 
-    def test_bank_requires_the_drawn_horse_in_both_modes(self):
-        self.ride.bank = True
+    def test_bank_requires_the_drawn_horse(self):
+        self.ride.bank, self.ride.agreed = True, self.ride.last
         self.bodies, self.events = exit_samples(self.ride.last, dict.fromkeys(checks.PLAYERS, [110] * 25))
         self.ctx.terrain_scan = Mock(return_value={"ok": True})
-        with mounts.watch_drive(self.ride, "host"):
-            pass  # The stub supplies rider frames instead of the requested horse.
-        with self.assertRaisesRegex(Inconclusive, "horse identity"):
-            self.ride.check_transitions()
+        with self.assertRaisesRegex(Inconclusive, "horse identity"), mounts.checked(self.ride):
+            with self.ride.driving("host"):
+                pass  # The stub supplies rider frames instead of the requested horse.
         path = next(self.folder.rglob("findings.json"))
         self.assertTrue(json.loads(path.read_text())["missing"])
+
+    def film_plains(self, paths, error=None, dropped=0):
+        """Each screen draws its own player and the other's copy."""
+        self.ride.agreed = self.ride.last
+        for who, number in checks.PLAYERS.items():
+            other = self.ride.last[who]["riders"]["2" if number == "1" else "1"]["form"]
+            self.bodies[who] = [dict(t=16000 * i, id=form, world=11, subject=form, actor_life=5, pelvis=[x, 0, 100])
+                                for i, x in enumerate(paths[who]) for form in (0x14, other)]
+            self.events[who] = [dict(kind="clips", actor=form, t=0, clips=["HorseRun"],
+                                     detail={"HorseRun": dict(loaded=True)}) for form in (0x14, other)]
+        self.dropped = dropped
+        with self.ride.driving("host"):
+            self.assertIsNotNone(self.ride.recording)
+            if error:
+                raise error
+
+    def test_the_plains_drive_judges_every_frame_on_both_screens(self):
+        smooth, jump = [0, 10, 20, 30], [0, 10, 110, 120]
+        self.film_plains(dict(host=smooth, guest=smooth))
+        self.assertEqual((self.ride.failures, self.ride.missing), ([], []))
+        self.assertIsNone(self.ride.recording)
+        self.film_plains(dict(host=smooth, guest=jump))
+        self.assertRegex(" ".join(self.ride.failures), r"W1-host FAIL \[guest")
+        self.assertNotIn("[host", " ".join(self.ride.failures))
+        self.assertTrue(next(self.folder.rglob("findings.json")).exists())
+
+    def test_a_plains_drive_without_frames_is_unproven(self):
+        smooth = [0, 10, 20, 30]
+        self.film_plains(dict(host=smooth, guest=smooth), dropped=3)
+        self.assertIn("dropped samples", " ".join(self.ride.missing))
+        self.ride.missing.clear()
+        self.film_plains(dict(host=smooth, guest=[]))
+        self.assertIn("fewer than two body samples", " ".join(self.ride.missing))
+        self.assertFalse(self.ride.failures)
+
+    def test_a_crash_during_a_plains_drive_still_releases_the_film(self):
+        smooth = [0, 10, 20, 30]
+        with self.assertRaises(GameCrash):
+            self.film_plains(dict(host=smooth, guest=smooth), error=GameCrash("guest crashed"))
+        self.assertEqual(len(self.stops), 4)
+        self.assertNotIn("_rider_watch", vars(self.ctx))
+        self.assertFalse(self.ctx.OPEN_TRACES)
 
     def test_timeout_saves_both_games_even_when_cleanup_fails_on_one(self):
         def broken(request, timeout=3):
@@ -957,10 +1224,8 @@ class ExitCapture(unittest.TestCase):
         self.assertIsNone(self.ride.recording)
 
     def test_a_known_jump_wins_over_missing_video(self):
-        self.ride.missing.append("lost video")
-        with self.assertRaisesRegex(Inconclusive, "lost video"):
-            self.ride.check_transitions()
-        self.ride.failures.append("jump")
-        with self.assertRaisesRegex(Failure, "jump.*lost video") as caught:
-            self.ride.check_transitions()
+        with self.assertRaisesRegex(Inconclusive, "lost video"), mounts.checked(self.ride):
+            self.ride.missing.append("lost video")
+        with self.assertRaisesRegex(Failure, "jump.*lost video") as caught, mounts.checked(self.ride):
+            self.ride.failures.append("jump")
         self.assertNotIsInstance(caught.exception, Inconclusive)

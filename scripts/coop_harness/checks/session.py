@@ -70,14 +70,30 @@ def damage_problems(row):
     return [] if 0 < health < row["before"] else [f"expected a health drop from {row['before']}, got {health}"]
 
 
-def refusal_problems(row, plugin=None):
-    status = field(row, "join", dict)
+def life_problems(row, host, dead):
+    """A row can agree with its roster while both still show the player's earlier state."""
+    health = roster_health(field(row, "players", list))
+    return differences(dict(dead=health == 0), dict(dead=dead), "roster ") + panel_problems(row, host)
+
+
+def join_answered(row):
+    """Wait for a terminal answer to this attempt. An admission must be checked immediately."""
     problems = differences(row, row["attempt"])
-    if plugin:
-        return problems + differences(status, dict(state="refused", reason="mods_differ", details=[f"extra {plugin}"]))
-    problems += differences(status, dict(state="refused", reason="refused"))
-    if "full" not in field(status, "message", str):
-        problems.append(f"expected a full party message, saw {status['message']!r}")
+    state = field(field(row, "join", dict), "state", str)
+    if state not in ("refused", "joined"):
+        problems.append(f"join still pending ({state})")
+    return problems
+
+
+def extra_mod(refusal, plugin):
+    return differences(refusal, dict(reason="mods_differ", details=[f"Only the guest loads {plugin}."],
+                                     message="Match the host's plugins and load order (1 difference)."))
+
+
+def full_party(refusal):
+    problems = differences(refusal, dict(reason="refused"))
+    if "full" not in field(refusal, "message", str):
+        problems.append(f"expected a full party message, saw {refusal['message']!r}")
     return problems
 
 
@@ -87,15 +103,11 @@ def notice_problems(row, message):
     return differences(row, {"text": message})
 
 
-def clipboard_problems(lines, message):
-    return [f"missing clipboard line {line!r}" for line in ("reason refused", f"message {message}") if line not in lines]
-
-
-def stub_problems(walk):
-    frames, stub = field(walk, "frames", list), field(walk, "stub_return", str)
-    if not field(walk, "ends_at_stub", bool) or len(frames) != 2 or frames[-1] != stub:
-        return [f"expected the walk to end at the stub ({stub}) after two frames, got {frames}"]
-    return []
+def clipboard_problems(lines, refusal):
+    """Copy gives the reason, the sentence and every detail, so a friend can be asked for help."""
+    wanted = [f"reason {refusal['reason']}", f"message {refusal['message']}",
+              *(f"detail {detail}" for detail in refusal.get("details") or [])]
+    return [f"missing clipboard line {line!r}" for line in wanted if line not in lines]
 
 
 def chat_problems(row, refusal, expected):

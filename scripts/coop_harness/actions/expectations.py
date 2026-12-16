@@ -3,12 +3,15 @@ import math
 import re
 import time
 
+from .inventory import bags
 from ..checks import Missing, recorded
+from ..checks.items import held
+from ..common import INSTANCE
 from ..comparisons import describe_world_differences
 from ..errors import Inconclusive
 from ..evidence import check, sample, until
 
-GAMES = (("host", ""), ("guest", "client"))
+GAMES = tuple(INSTANCE.items())
 
 
 def screens(game):
@@ -158,11 +161,9 @@ def party_tag(ctx, name, seconds):
 
 
 def party_carry(ctx, name, expected, seconds):
-    def counts():
-        return {who: row["all"] for who, row in ctx.party_carry(int(name, 16)).items()}
-
-    rows = until(ctx, f"{name}: every player and copy carries {expected}", counts,
-                 lambda row: recorded.carried(row, expected), seconds or 5)
+    item = int(name, 16)
+    rows = until(ctx, f"{name}: both bags and the guest record show {expected}", lambda: bags(ctx, item),
+                 lambda row: held(row, host=expected, guest=expected), seconds or 5)
     return {"party_carry": rows}
 
 

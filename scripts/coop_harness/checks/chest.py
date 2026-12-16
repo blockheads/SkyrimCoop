@@ -1,26 +1,23 @@
 """Take All, a visible menu and both games' container contents."""
-from . import Missing
-from .inventory import counts, equals, integer, number
-from .pickup import PLAYERS, view
+from . import Missing, compare_each
+from .inventory import equals, integer, number
 
 
-def settled(row):
-    return equals(row.get("carried"), integer(row.get("expected"), "shared bag"), "native bag")
+def settled(rows):
+    """Each player's native bag agrees with its shared record."""
+    return compare_each(rows, lambda who: equals(rows[who].get("carried"),
+                                                 integer(rows[who].get("expected"), f"{who} shared bag"),
+                                                 f"{who} native bag"))
 
 
-def contents(rows, held, carried=None, *, check_guest=False):
-    """The guest refreshes on open. A menu reader can block native bag counts."""
-    actual, expected = {}, {}
-    for who in PLAYERS:
-        row = view(rows, who)
-        if who == "host" or check_guest:
-            actual[f"{who} chest"] = row.get("held")
-            expected[f"{who} chest"] = held
-        if carried is not None:
-            for key in ("carried", "expected"):
-                actual[f"{who} {key}"] = row.get(key)
-                expected[f"{who} {key}"] = carried[who]
-    return counts(actual, expected)
+def held(rows, count):
+    return compare_each(rows, lambda who: equals(rows[who].get("held"), count, f"{who} chest"))
+
+
+def carried(rows, counts):
+    """The native bag and the shared record of each player."""
+    reads = [(who, key) for who in counts for key in ("carried", "expected")]
+    return compare_each(reads, lambda read: equals(rows[read[0]].get(read[1]), counts[read[0]], " ".join(read)))
 
 
 def lists(value, shown):
@@ -51,12 +48,3 @@ def item_differences(a, b, a_name="host", b_name="guest"):
 
 def agreement(row):
     return item_differences(row.get("host"), row.get("guest"))
-
-
-def no_rolls(items, roll):
-    if not isinstance(items, dict):
-        raise Missing("unreadable chest")
-    if roll not in items and str(roll) not in items:
-        return []
-    count = integer(items.get(roll, items.get(str(roll))), "chest sweet rolls")
-    return [f"chest holds {count} sweet rolls"]

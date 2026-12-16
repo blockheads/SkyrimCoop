@@ -2,7 +2,7 @@
 import math
 
 from . import Missing
-from .inventory import equals, number, point
+from .inventory import number, point
 from .session import differences, field
 
 
@@ -29,19 +29,11 @@ def abandoned(lines, text):
 
 def typed_in_place(row):
     moved = math.dist(point(row.get("before"), "before typing"), point(row.get("after"), "after typing"))
-    return [] if moved <= 5 else [f"guest moved {moved:.2f} units while typing, expected at most 5"]
+    return [] if moved <= 5 else [f"moved {moved:.2f} units while typing, expected at most 5"]
 
 
 def hands(row):
     return differences(row, dict(equipping=False, unequipping=False))
-
-
-def drawn(row, expected, original):
-    if row.get("copy") is None:
-        return ["guest shows no host copy"]
-    if original is not None and row["copy"] != original:
-        return [f"guest replaced host copy {original:X} with {row['copy']:X}"]
-    return equals(row.get("drawn"), expected, "host copy weapon drawn")
 
 
 def cursor(position):
