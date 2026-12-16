@@ -63,8 +63,8 @@ Real Skyrim scenarios remain separate evidence from the fake Steam implementatio
 The real two-account closed-game test found that the standard SKSE loader loses `+connect_lobby`: its
 `CreateProcess` has a null command line. Although the installed Steam DLL provides the Apps launch API,
 Skyrim's `joinlobby` URL parameters did not appear there. Our launcher (`Code/launcher/`) carried Steam's original
-command line to the game in `SKYRIMCOOP_LAUNCH_ARGS` until 2026-11-25; it is deleted with invites to a closed game
-([launcher.md](../../design/launcher.md)). In the rewrite, [Steam::GetLaunchArguments](../../../Code/adapters/Steam/Steam.cpp)
+command line to the game in `SKYRIMCOOP_LAUNCH_ARGS` until 2026-11-25, when we removed the launcher and support for invites to a closed game.
+In the rewrite, [Steam::GetLaunchArguments](../../../Code/adapters/Steam/Steam.cpp)
 reads the game's command line and the optional Apps API.
 
 ## Who can join a running game

@@ -257,8 +257,8 @@ uses the full Git build ID. Keep the adjacent `-symbols` directory for crash rep
 `scripts/test_package.py` checks archive discovery, symbol placement, UI contents and
 rejection of development binaries with a small temporary fixture. The offline archive
 check cannot show that the game loads the installed assets. The separate
-[`package_check.py`](../../scripts/package_check.py) runs a local mod sync, starts
-Skyrim and reads the UI path back from its log. It needs the [duo lock](#the-duo-lock).
+[`package_check.py`](../../scripts/package_check.py) installs the requirements and archive into a clean
+game directory, starts Skyrim through SKSE and reads the UI path back from its log. It needs the [duo lock](#the-duo-lock).
 
 ### Native slice checks
 

@@ -1,31 +1,17 @@
 #!/usr/bin/env python3
-"""Publish, sync, load, boot and unload the package through sms (docs/design/testing.md, Player package). Run it with
-`scripts/duo.py run -- python3 scripts/package_check.py [ZIP]`; SKYRIM_MOD_SYNC names the sms binary."""
-import hashlib
-import json
+"""Installs the package (scripts/package.sh) with its requirements (build/runtime-vendor: SKSE, Address Library,
+USSEP, Alternate Start) into a clean game folder with a new Proton prefix, as docs/install.md describes, and boots it
+through SKSE. A player build has no test harness, so this is a boot check read from the plugin's log.
+Run it with `scripts/duo.py run -- python3 scripts/package_check.py [ZIP]` (the shared duo display)."""
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-os.environ["COOP_DUO_USER"] = ""  # a player's install: this user's Steam, not the duo's (common.DUO_USER)
-from coop_harness import Session
-from coop_harness.game import Game
-from coop_harness.common import ROOT, STEAM_GAME, RUNTIME, PROTON, RUNTIME_VENDOR
-from coop_harness.errors import TestFailure
-from coop_harness.utilities import log
-from local_paths import setting
-
-ct = Session()
-
-HOME = ROOT / "build/clean-install"
-GAME = HOME / "game"
-MO2 = HOME / "mo2"
-SMS = Path(setting("SKYRIM_MOD_SYNC", shutil.which("sms") or ROOT.parent / "SkyrimModSync/target/release/sms"))
 # What a clean game must not have: SKSE, its plugins, ours, the vendor mods, our old launcher.
 OURS = ("Debug.log", "Logs", "SKSE", "Scripts", "SkyrimCoop", "SkyrimCoopStart.esp", "SkyrimCoopLauncher.exe",
         "SkyrimSELauncher.bethesda.exe", "unofficial skyrim special edition patch", "alternate start - live another life",
@@ -34,163 +20,97 @@ PLUGINS = ["*unofficial skyrim special edition patch.esp", "*alternate start - l
 
 
 def hardlink(source, dest):
-    os.link(os.path.realpath(source), dest)  # the file a link names: sms refuses links in a game folder
+    # Replace the directory entry so that the Steam or vendor file behind it stays intact.
+    Path(dest).unlink(missing_ok=True)
+    os.link(os.path.realpath(source), dest)
 
 
 def link_tree(source, dest):
     """Hardlinks (the Steam library and build/ share a drive)."""
     if source.is_dir():
-        shutil.copytree(source, dest, copy_function=hardlink, symlinks=False)
+        shutil.copytree(source, dest, copy_function=hardlink, symlinks=False, dirs_exist_ok=True)
     else:
         hardlink(source, dest)
 
 
-def clean_game():
-    """The Steam install's files, without SKSE, its plugins, anything of ours; Bethesda's launcher kept."""
-    if GAME.exists():
-        shutil.rmtree(GAME)
-    (GAME / "Data").mkdir(parents=True)
-    for source in STEAM_GAME.iterdir():
+def clean_game(steam, game):
+    """The Steam install's files, without SKSE, its plugins or anything of ours."""
+    if game.exists():
+        shutil.rmtree(game)
+    (game / "Data").mkdir(parents=True)
+    for source in steam.iterdir():
         if source.name != "Data" and not source.name.startswith(OURS) and not source.name.startswith("skse64"):
-            link_tree(source, GAME / source.name)
-    bethesda = STEAM_GAME / "SkyrimSELauncher.bethesda.exe"
-    if bethesda.exists():  # the old packages renamed Bethesda's launcher there
-        (GAME / "SkyrimSELauncher.exe").unlink(missing_ok=True)
-        hardlink(bethesda, GAME / "SkyrimSELauncher.exe")
-    for source in (STEAM_GAME / "Data").iterdir():
+            link_tree(source, game / source.name)
+    for source in (steam / "Data").iterdir():
         if not source.name.startswith(OURS):
-            link_tree(source, GAME / "Data" / source.name)
+            link_tree(source, game / "Data" / source.name)
 
 
-def mo2_instance(package):
-    """An MO2 instance whose profile is the playtest pack: our zip and the vendor files as two mods."""
-    if MO2.exists():
-        shutil.rmtree(MO2)
-    (MO2 / "profiles/Default").mkdir(parents=True)
-    (MO2 / "ModOrganizer.ini").write_text(f"[General]\ngameName=SkyrimSE\ngamePath=@ByteArray({GAME})\n")
-    with zipfile.ZipFile(package) as archive:
-        archive.extractall(MO2 / "mods/SkyrimCoop")
-    vendor = MO2 / "mods/Vendor"
-    vendor.mkdir(parents=True)
-    for source in RUNTIME_VENDOR.iterdir():
+def install(package, vendor, game, load_order):
+    """Install the requirements and player archive in the same order as docs/install.md."""
+    for source in vendor.iterdir():
         if source.name == "Data":
-            for data in source.iterdir():
-                link_tree(data, vendor / data.name)
+            link_tree(source, game / "Data")
         elif source.name.startswith("skse64_") and source.suffix in (".dll", ".exe"):
-            (vendor / "Root").mkdir(parents=True, exist_ok=True)
-            hardlink(source, vendor / "Root" / source.name)
-    profile = MO2 / "profiles/Default"
-    (profile / "modlist.txt").write_text("+SkyrimCoop\n+Vendor\n")
-    (profile / "plugins.txt").write_text("\n".join(PLUGINS) + "\n")
-    masters = ["Skyrim.esm", "Update.esm", "Dawnguard.esm", "HearthFires.esm", "Dragonborn.esm"]
-    (profile / "loadorder.txt").write_text("\n".join(masters + [p.lstrip("*") for p in PLUGINS]) + "\n")
-
-
-def sms(*args):
-    env = dict(os.environ, SMS_CONFIG_DIR=str(HOME / "sms"))
-    result = subprocess.run([str(SMS), "--json", *args], env=env, capture_output=True, text=True)
-    out = json.loads(result.stdout.strip().splitlines()[-1]) if result.stdout.strip() else {}
-    if result.returncode != 0:
-        raise TestFailure(f"sms {' '.join(args)}: {out.get('message') or result.stderr.strip()}")
-    return out
-
-
-def tree(root):
-    """Every file under root: size, inode and content (a same-size rewrite in place must show)."""
-    def digest(path):
-        value = hashlib.sha256()
-        with open(path, "rb") as file:
-            while block := file.read(1 << 20):
-                value.update(block)
-        return value.hexdigest()
-    return {str(p.relative_to(root)): (p.stat().st_size, p.stat().st_ino, digest(p)) for p in root.rglob("*") if p.is_file()}
-
-
-def settings():
-    """The settings files load rewrites: their bytes, None for one that does not exist."""
-    files = [ct.load_order_file(), ct.load_order_file().with_name("loadorder.txt")]
-    return {str(path): path.read_bytes() if path.exists() else None for path in files}
+            hardlink(source, game / source.name)
+    with tempfile.TemporaryDirectory(dir=game.parent) as stage, zipfile.ZipFile(package) as archive:
+        archive.extractall(stage)
+        link_tree(Path(stage), game / "Data")
+    load_order.parent.mkdir(parents=True, exist_ok=True)
+    load_order.write_text("\n".join(PLUGINS) + "\n")
 
 
 def main():
-    if not SMS.is_file():
-        raise TestFailure(f"no sms binary at {SMS}: build SkyrimModSync (cargo build --release) or set SKYRIM_MOD_SYNC")
+    os.environ["COOP_DUO_USER"] = ""  # a player's install: this user's Steam, not the duo's (common.DUO_USER)
+    from coop_harness import Session
+    from coop_harness.game import Game
+    from coop_harness.common import ROOT, STEAM_GAME, RUNTIME, PROTON, RUNTIME_VENDOR
+    from coop_harness.errors import TestFailure
+    from coop_harness.utilities import log
+
+    ct = Session()
+
+    home = ROOT / "build/clean-install"
+    game = home / "game"
     package = Path(sys.argv[1]) if len(sys.argv) > 1 else max(
         (p for p in (ROOT / "build/package").glob("SkyrimCoop-*.zip") if not p.stem.endswith("-full")),
         key=lambda path: path.stat().st_mtime)
-    ct.host = Game("", install=GAME, prefix=HOME / "prefix", display=":99")
+    ct.host = Game("", install=game, prefix=home / "prefix", display=":99")
     ct.games = (ct.host, ct.guest)
     if ct.prefix_processes():
-        ct.stop_game()
-    shutil.rmtree(ct.host.prefix, ignore_errors=True)
-    shutil.rmtree(HOME / "sms", ignore_errors=True)
-    shutil.rmtree(HOME / "store", ignore_errors=True)
-    clean_game()
+        raise TestFailure("the clean-install prefix is already in use")
+    if ct.host.prefix.exists():
+        shutil.rmtree(ct.host.prefix)
+    clean_game(STEAM_GAME, game)
     ct.prepare_prefix(bundled_start=False)
-    mo2_instance(package)
-
-    sms("host", "init", "--mo2", str(MO2), "--profile", "Default", "--name", "SkyrimCoop playtest")
-    published = sms("host", "publish")
-    log(f"Published {package.name}: {published['host_files']} host files")
-    env = dict(os.environ, SMS_CONFIG_DIR=str(HOME / "sms"))
-    serve = subprocess.Popen([str(SMS), "--json", "host", "serve", "--bind", "127.0.0.1:41894"], env=env,
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    try:
-        serving = json.loads(serve.stdout.readline())
-        local = ct.load_order_file().parent
-        sms("setup", "--game", str(GAME), "--store", str(HOME / "store"), "--local", str(local),
-            "--documents", str(ct.host.my_games))
-        synced = sms("sync", serving["code"], "--peer-address", "127.0.0.1:41894")
-        log(f"Synced: {synced['files_fetched']} files")
-    finally:
-        serve.terminate()
-        serve.wait()
-    before = tree(GAME)
-    settings_before = settings()
-    loaded = sms("load")
-    log(f"Loaded: {loaded['placed']} files placed, {loaded['set_aside']} set aside")
-    if (GAME / "SkyrimSELauncher.exe").read_bytes() != (RUNTIME_VENDOR / "skse64_loader.exe").read_bytes():
-        raise TestFailure("Steam's launcher slot does not hold SKSE's loader")
+    install(package, RUNTIME_VENDOR, game, ct.load_order_file())
 
     ct.ensure_virtual_display()
     env = {key: value for key, value in ct.game_env().items()
            if key not in ("SKYRIMCOOP_UI_DIR", "SKYRIMCOOP_LOG_LEVEL", "SKYRIMCOOP_NO_CRASH_REPORTS")}
-    plugin_log = GAME / "Data/SKSE/Plugins/logs/tp_client.log"
-    log(f"Booting {package.name} from {GAME} through SkyrimSELauncher.exe (SKSE's loader while loaded)")
-    output = open(HOME / "proton.log", "w")
-    launcher = subprocess.Popen([str(RUNTIME / "run"), "--", str(PROTON / "proton"), "waitforexitandrun",
-                                 str(GAME / "SkyrimSELauncher.exe")], env=env, cwd=GAME, stdout=output,
-                                stderr=subprocess.STDOUT, start_new_session=True)
+    plugin_log = game / "Data/SKSE/Plugins/logs/tp_client.log"
+    log(f"Booting {package.name} from {game} through skse64_loader.exe")
+    command = [str(RUNTIME / "run"), "--", str(PROTON / "proton"), "waitforexitandrun", str(game / "skse64_loader.exe")]
+    with (home / "proton.log").open("w") as output:
+        loader = subprocess.Popen(command, env=env, cwd=game, stdout=output, stderr=subprocess.STDOUT,
+                                  start_new_session=True)
     try:
         ui = ct.wait_for("the plugin's UI is ready", lambda: plugin_log.exists() and next(
-            (line for line in plugin_log.read_text(errors="replace").splitlines() if "UI: RmlUi" in line), None), 240, launcher)
+            (line for line in plugin_log.read_text(errors="replace").splitlines() if "UI: RmlUi" in line), None), 240, loader)
         log(ui)
-        installed = str(GAME / "Data/SKSE/Plugins/SkyrimCoop/ui")
+        installed = str(game / "Data/SKSE/Plugins/SkyrimCoop/ui")
         if not ui.rstrip().replace("\\", "/").endswith(installed):
             raise TestFailure(f"the UI does not come from the installed files ({installed})")
-        order = ct.load_order_file().read_text(errors="replace").splitlines()
-        if order != PLUGINS:
-            raise TestFailure(f"the load did not write the pack's plugins: Plugins.txt is {order!r}")
         time.sleep(30)  # the main menu, and any late failure
         problems = [line for line in plugin_log.read_text(errors="replace").splitlines()
                     if "[error]" in line or "[critical]" in line]
-        if launcher.poll() is not None or not ct.prefix_processes():
+        if loader.poll() is not None or not ct.prefix_processes():
             raise TestFailure("the game exited")
-        shot = HOME / "main-menu.png"
+        shot = home / "main-menu.png"
         subprocess.run(["import", "-display", ct.host.display, "-window", "root", str(shot)], check=False)
     finally:
         ct.stop_game()
-    # The plugin's own logs are the game's output, not part of the folder sms restores.
-    shutil.rmtree(GAME / "Data/SKSE/Plugins/logs", ignore_errors=True)
-    sms("unload")
-    after = tree(GAME)
-    if after != before:
-        changed = sorted(set(after.items()) ^ set(before.items()))[:10]
-        raise TestFailure(f"unload left the game folder changed: {changed}")
-    if settings() != settings_before:
-        raise TestFailure("unload did not restore Plugins.txt and loadorder.txt")
-    print(f"PASS: published, synced, loaded, booted (UI from the package), unloaded to the clean folder; "
-          f"{len(problems)} error lines; screenshot {shot}")
+    print(f"PASS: installed and booted (UI from the package); {len(problems)} error lines; screenshot {shot}")
     for line in problems[:20]:
         print("  ", line)
 

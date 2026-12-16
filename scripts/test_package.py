@@ -44,6 +44,32 @@ class PlayerPackage(unittest.TestCase):
     def package(self):
         return subprocess.run(["bash", "scripts/package.sh"], cwd=self.root, env=self.env, text=True, capture_output=True)
 
+    def test_clean_install_combines_the_loader_requirements_and_player_archive(self):
+        import package_check
+
+        result = self.package()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        archive, = (self.root / "build/package").glob("*.zip")
+        vendor = self.root / "vendor"
+        game = self.root / "game"
+        order = self.root / "prefix/plugins.txt"
+        for directory in (vendor, game):
+            (directory / "Data/SKSE/Plugins").mkdir(parents=True)
+        (vendor / "skse64_loader.exe").write_bytes(b"loader")
+        (vendor / "Data/SKSE/Plugins/Address.bin").write_bytes(b"addresses")
+        # The clean game shares files with Steam. Overlaying a package must leave the original intact.
+        old = self.root / "original"
+        old.write_bytes(b"original")
+        plugin = game / "Data/SKSE/Plugins/SkyrimCoop.dll"
+        os.link(old, plugin)
+        package_check.install(archive, vendor, game, order)
+        self.assertEqual(old.read_bytes(), b"original")
+        self.assertEqual(plugin.read_bytes(), self.dll.read_bytes())
+        self.assertEqual((game / "skse64_loader.exe").read_bytes(), b"loader")
+        self.assertEqual((plugin.parent / "Address.bin").read_bytes(), b"addresses")
+        self.assertTrue((plugin.parent / "SkyrimCoop/ui/join.rml").is_file())
+        self.assertEqual(order.read_text().splitlines()[-1], "*SkyrimCoopStart.esp")
+
     def test_tag_with_a_slash_still_makes_one_discoverable_archive_and_adjacent_symbols(self):
         result = self.package()
         self.assertEqual(result.returncode, 0, result.stderr)
