@@ -40,6 +40,7 @@ every other section needs the duo.
 - [A ragdolled copy holds its pose between updates](#a-ragdolled-copy-holds-its-pose-between-updates): small
 - [A script's reference added to a body is not on the guest's copy](#a-scripts-reference-added-to-a-body-is-not-on-the-guests-copy): small
 - [Revive leaves the body wrong](#revive-leaves-the-body-wrong): medium
+- [The host's own body invisible in third person](#the-hosts-own-body-invisible-in-third-person): small
 - [A dead NPC's copy apart after a host load](#a-dead-npcs-copy-apart-after-a-host-load): small
 
 **Physics**
@@ -380,15 +381,15 @@ Size: small. Needs: duo, then GameTests.
 
 ### A ragdolled copy holds its pose between updates
 
-Read, not measured (2026-11-23, `re/systems/actor-movement.md`, "A copy's pose between its owner's updates"): in a frame
-where none of its owner's updates are due, the real 63587 does not run on a copy, so it is not registered for the
-ragdoll passes (63761), and with its ragdoll in the world 63589 writes no skeleton either. A copy knocked down or
-getting up holds its pose for that frame; the blend (`PoseTimeline`) reaches it only in the frames with an update.
+On frames with no owner update, the copy skipped 63587. Havok moved the bodies while the skeleton held its pose.
+The original knockdown traces recorded 1,342 held frames (4%). Listing the graph for the physics passes reduced
+that to 0 of 3,507 frames in the old implementation. See [the measurements](re/systems/physics.md#a-graphs-ragdoll-passes-17104-2026-12-07).
 
-Agent task: measure it (held frames of a copy getting up), then register the graph in frames without an update as 63587
-does when a far graph's countdown has not run out, without stepping it; teach the fake the ragdoll passes first.
+The rewritten playback now registers the graph without advancing the animation on those frames.
+The `[ragdoll-passes]` GameTest covers the decision. Repeat the knockdown traces on the current plugin to confirm
+the skeleton follows the bodies through the get-up.
 
-Size: small. Needs: duo (knockdown scenarios), IDA (63587's countdown path).
+Size: small. Needs: duo (knockdown scenarios).
 
 ### Revive leaves the body wrong
 
@@ -418,6 +419,21 @@ flow (beside `travel_flows.cpp` "A dead following player travels with the party 
   `kill-move-kills-guest` passed 1 of 1 each.
 - **Unclear (triage 2026-11-28):** not seen since 2026-11-06 (every revive scenario passed on 2026-11-18 and
   2026-11-22). `revived-guest-gets-up --until-fail` (20 runs) settles it; clean there, delete this.
+
+### The host's own body invisible in third person
+
+The user's playtest of 2026-12-02 (the 4-plugin pack, Bleak Falls Barrow, while travelling or after a `coc`): the host's
+own body was gone in third person, and switching the view back and forth never brought it back. The report and logs
+show nothing about the body. Not reproduced on the duo (2026-12-03 and 04, USSEP and Alternate Start): 21 `coc`s,
+a party follow, door travel with the view key pressed at 0.3 to 2 s, 29 respawns and a save load. Entering third person
+clears the root's `kHidden`, so with both roots present it is not that bit
+([player-camera-roots.md](re/systems/player-camera-roots.md)). `/bug` reads only that bit and whether the model is
+culled (`body_hidden`, `drawn`).
+
+Agent task: add the other causes on that page to the report's snapshot (root missing, not in the scene, offset, bound,
+fade, shapes shown), then read the next report taken while the body is gone.
+
+Size: small. Needs: a report, or the duo with the pack.
 
 ### A dead NPC's copy apart after a host load
 
