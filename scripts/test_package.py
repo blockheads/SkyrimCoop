@@ -13,7 +13,11 @@ class PlayerPackage(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        # A pre-push hook exports the caller's Git directory even after we change directories.
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        self.env["COOP_SKYRIM_VERSION"] = "1.7.104"
+        subprocess.run(["git", "init", "-q"], cwd=self.root, env=self.env, check=True)
+        self.assertTrue((self.root / ".git").is_dir())
         scripts = self.root / "scripts"
         scripts.mkdir()
         for name in ("package.sh", "skyrim_runtime.py"):
@@ -38,8 +42,7 @@ class PlayerPackage(unittest.TestCase):
         (built / "SkyrimCoop.pdb").write_bytes(b"symbols")
 
     def package(self):
-        return subprocess.run(["bash", "scripts/package.sh"], cwd=self.root, text=True, capture_output=True,
-                              env=dict(os.environ, COOP_SKYRIM_VERSION="1.7.104"))
+        return subprocess.run(["bash", "scripts/package.sh"], cwd=self.root, env=self.env, text=True, capture_output=True)
 
     def test_tag_with_a_slash_still_makes_one_discoverable_archive_and_adjacent_symbols(self):
         result = self.package()
@@ -69,7 +72,7 @@ class PlayerPackage(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Code/sync/trade/rules/scratch.cpp", result.stderr)
         self.assertFalse((self.root / "build/commands").exists())
-        subprocess.run(["git", "add", "-f", str(scratch)], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "-f", str(scratch)], cwd=self.root, env=self.env, check=True)
         result = self.package()
         self.assertEqual(result.returncode, 0, result.stderr)
 
