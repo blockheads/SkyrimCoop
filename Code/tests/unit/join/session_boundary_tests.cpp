@@ -32,6 +32,7 @@ TEST_CASE("Host publication preserves the refusal and the private slot boundary"
     CHECK(DecideSlot(false, true, true, false, true, true) == CaptureSlot::Block);
     const SaveKey key{WorldId{1}, ActionId{4}};
     CHECK_FALSE(CaptureSubmitted(key, false, {}));
+    CHECK_FALSE(CaptureSubmitted(key, false, SaveKey{WorldId{1}, ActionId{5}}));
     CHECK(CaptureSubmitted(key, false, key) == EntryPhase::Refused);
     CHECK_FALSE(SamplePools(PlayerId{1}, PlayerId{1}, true, true, true));
     const auto ordinary = PlanSample(PlayerId{2}, PlayerId{1}, InventoryImage::Ordinary, false, nullptr);

@@ -23,6 +23,11 @@ Use `git show dc4d621a2:<path>` to consult the previous native mechanics and acc
 
 - Use named pure handlers in `Code/sync/<feature>/rules/` for **every gameplay decision**, including decisions
   about the next native step. Accept values and observations. Let the feature find records and apply the answer.
+  Follow one player action through to its result. Keep choices that depend on the same facts together.
+  For example, `AdvanceTransfer` decides how much to credit and whether to retry after each chest edit.
+  If a native call can change the facts, read them again before the next decision. A failed save can only
+  cancel the batch that submitted it. Drop wrappers that only repeat a rule's arguments and result.
+  Test what each player receives, including what happens on the next frame or retry.
 - Keep hooks limited to interception. Put handle resolution and native operations in `Code/adapters/` and
   Skyrim definitions in `Code/engine/`. Wire features in `Code/sync/game/`. Keep tests under `Code/tests/`.
 - Gate each rewrite milestone on offline `GameTests`. Keep focused unit, host authority and Wire checks.
