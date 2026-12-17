@@ -108,6 +108,9 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- Approved, not done: `friendly-fire-guest-lands-once` counts a Firebolt by its one effect on the victim (12F03) and checks
+  the total damage, instead of refusing a second drop in health. Firebolt's effect fades out (a taper, 26516 and 35081),
+  so one hit takes about 25 health and then about 0.55 more in all four failed runs. Sword and arrow keep their check.
 - Approved, not done: `client-melee-kill-credit` waits for a chat line from the guest instead of a camera shake before it
   reads the host's experience. A guest's own shake stays on its screen (`Scenes::Submit`, the-partys R10), so the wait
   could never end. Both are sent in order with everything else the guest sends.
