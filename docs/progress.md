@@ -118,6 +118,10 @@ Fixed:
   character's samples about 420 ms into the past (`PlaybackClock::Graph` shares its origin with them), which keeps the delay at
   400 for good. Seen live 12 s after the load, and shown with the real clock code outside Skyrim: 400 ms still at 60 s.
   Every copy is affected, so this is a bug for players after any long loading screen.
+  Fixed (`506f43f28`, `4b09d5328`): a graph update no longer changes how old movement looks, and packets that waited through our
+  own pause are not counted. The first version froze characters whose last position was old. The second does not.
+  `guest-joins-elsewhere` passed three times in a row. Whiterun still fails with this alone (14, 20, 8 and 17 late): the
+  queued updates remain, so the fresh sync point is still needed.
 
 - **1D, a cutscene's screen effect that stays** (`7c0323d8b`). Skyrim (18573) removes an effect by its form. Ours looked for the
   script that had started it, so a removal with no script behind it (the test's cleanup, or a mod's native call) cleared
@@ -131,6 +135,9 @@ Fixed:
   same fading burn after one Firebolt (100, 74.89, 73.11). And we raise the effect's event twice: `Landing.cpp` sends
   it after 34526, which has already sent it (0x1405d1f01). What 38786 adds after a success is the hit event
   (0x1406d7e2b), so `combat-targets.md` is wrong there, and a spell landed by us may raise no hit event at all.
+
+- Open, 1B: after a kill move the guest's own game names no killer (`friendly-fire-guest-lands-once`, seen twice): `NativeCredit`
+  passes none for any player victim, and 37896 writes that.
 
 Changed expectations, for the PR:
 
