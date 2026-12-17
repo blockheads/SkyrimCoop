@@ -123,8 +123,10 @@ Fixed:
   script that had started it, so a removal with no script behind it (the test's cleanup, or a mod's native call) cleared
   nothing. It now ends the first matching hold. A script still ends only its own. `player-stage-cutscene-reaches-party`
   passed three times in a row, with the new marker for its guest half.
-- Open, 1D: `cutscene-controls-reach-party`. A guest who leaves and rejoins during a cutscene does not get all controls back
-  when it ends (FFFFFABE, host FFFFFFFF). The same failure as in the starting run (02:18, 02:24), not caused by a fix.
+- **1D, the controls a joining guest never got back** (`f16f3a134`). Skyrim's save holds the disabled controls (68548, 68549), so a
+  guest who joins during a cutscene loads them disabled, and we thought they had been off all along. The host now tells the
+  guest which ones the cutscene had taken. `cutscene-controls-reach-party` passed three times in a row. Not covered: a host
+  who loads a save made in the middle of a cutscene.
 - Open, 1B: `friendly-fire-guest-lands-once`. The host saw two Firebolt effects (12F03) start from one cast, with the damage
   of one. Whether Skyrim alone does that is not known yet, so the changed expectation below is on hold.
 
