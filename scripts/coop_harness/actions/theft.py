@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from . import dialogue
-from .actors import discard_spawn, host_actors
+from .actors import discard_spawn, host_actors, matches_spawn
 from .chest import Chest
 from .crime import setup, targets
 from .expectations import GAMES
@@ -426,7 +426,7 @@ def spawn_npc(ctx, base, spawned, at=None):
             if not isinstance(actors, dict):
                 return None
             added = [int(key) for key in actors.keys() - before
-                     if (actors[key].get("identity") or {}).get("base") in (None, base)]
+                     if matches_spawn(ctx, int(key), (actors[key].get("identity") or {}).get("base"), base)]
             if len(added) > 1:
                 raise Inconclusive(f"ambiguous spawn of {base:X}: {added}")
             return added and added[0]

@@ -563,6 +563,35 @@ class Arrests(Story):
         self.assertEqual(self.ctx.console_on.call_args_list, [call("", "tgm"), call("client", "tgm"), call("", "tgm")])
 
 
+class Spawn(Story):
+    def spawn(self, *actors):
+        ctx = self.ctx
+        ctx.local_player.side_effect = [dict(local_actors={}), dict(local_actors={
+            str(form): dict(identity=dict(base=base)) for form, base in actors})]
+        ctx.wait_for = lambda description, observe, timeout: observe()
+        self.spawned = []
+        return story.spawn_npc(ctx, story.GUARD, self.spawned)
+
+    def test_only_the_guards_own_leveled_template_identifies_the_new_guard(self):
+        other, guard = 0xFF000010, 0xFF000011
+        for template in (dict(original=story.GUARD), dict(forms=[dict(id=story.GUARD)])):
+            self.ctx.player_command.side_effect = lambda game, request: (
+                template if request["actor"] == guard else dict(original=12, forms=[dict(id=13)]))
+            self.assertEqual(self.spawn((other, 0xFF000021), (guard, 0xFF000022)), guard)
+            self.assertEqual(self.spawned, [guard])
+
+    def test_an_unknown_base_does_not_steal_the_spawn(self):
+        guard = 0xFF000011
+        self.assertEqual(self.spawn((0xFF000010, None), (guard, story.GUARD)), guard)
+        self.ctx.player_command.assert_not_called()
+
+    def test_two_guards_are_still_ambiguous(self):
+        self.ctx.player_command.return_value = dict(original=story.GUARD)
+        with self.assertRaisesRegex(Inconclusive, "ambiguous spawn"):
+            self.spawn((0xFF000010, story.GUARD), (0xFF000011, 0xFF000022))
+        self.assertEqual(self.spawned, [])
+
+
 class Room(Story):
     """The staged room goes back whatever happened in it."""
 

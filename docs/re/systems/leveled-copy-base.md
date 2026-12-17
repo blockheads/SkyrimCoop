@@ -10,6 +10,11 @@ resolved by `TESLevCharacter__ResolveForReference` (14374): it rolls the list (1
 (the factory, a copy of the current base, then `CopyFromTemplateForms` 24720 with the pick), records
 `ExtraLeveledCreature {originalBase, templateBase = pick}` (20231 -> 11812) and sets it as the base (19785/37466).
 
+At `0x1401dce24`, 14374 passes the reference's previous base (`r13` from `[rsi+40h]`) and
+the selection (`rbp`) to 20231 before installing the temporary NPC at `0x1401dce32`.
+For a spawned guard, the harness checks `npc_templates` for the requested form in the original
+or template chain. A temporary form ID alone cannot identify the guard.
+
 Two paths roll it again, and both destroy the current base without checking it is a temporary:
 
 - `Character__RerollLeveledBase_37323`: from the cell's respawn loop (19231), the `ResetReference` native and

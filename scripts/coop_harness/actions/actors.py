@@ -56,6 +56,18 @@ def left_stage(ctx, npc, description, *, setup=False):
           lambda present: equals(present, False, f"{npc:X} still in local actors"), 10, setup=setup)
 
 
+def matches_spawn(ctx, form, seen, wanted):
+    """A leveled actor's temporary base must trace back to the requested NPC (14374)."""
+    if form < CREATED_ID:
+        return False
+    if seen == wanted:
+        return True
+    if type(seen) is not int or seen < CREATED_ID:
+        return False
+    tpl = ctx.player_command("", {"cmd": "npc_templates", "actor": form})
+    return tpl.get("original") == wanted or any(f.get("id") == wanted for f in tpl.get("forms") or ())
+
+
 def spawn_actor(ctx, base):
     """Identify the result of one placeatme, including a temporary leveled base."""
     before = set(host_actors(ctx))
@@ -74,10 +86,8 @@ def spawn_actor(ctx, base):
             if seen == wanted:
                 return int(form)
         for form, seen in added.items():
-            if type(seen) is int and seen >= CREATED_ID:
-                tpl = ctx.player_command("", {"cmd": "npc_templates", "actor": int(form)})
-                if tpl.get("original") == wanted or any(f.get("id") == wanted for f in tpl.get("forms") or ()):
-                    return int(form)
+            if matches_spawn(ctx, int(form), seen, wanted):
+                return int(form)
 
     try:
         npc = ctx.wait_for("[host] new NPC loaded", created, 15)
