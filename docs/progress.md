@@ -138,6 +138,10 @@ Fixed:
 - Open, 1B: `friendly-fire-guest-lands-once` fails about one run in four (2 of 8, then three passes). 12:00:58: the guest's arrow
   did no damage (the machine was swapping). 12:05:48: the back stab kill move never started (no swapping).
 
+- Open, not a suite failure, older than this work: when the other machine's clock runs slower than ours, the copies' buffer
+  shrinks over a long session. `PlaybackClock` keeps the smallest latency it ever saw, so drift counts as lateness. Simulated at
+  50 parts per million: nothing left of the buffer after about two hours outdoors, so copies would stutter. Not seen in a game.
+
 Changed expectations, for the PR:
 
 - `friendly-fire-guest-lands-once` (`7d520784c`): one Firebolt is exactly one 12F03 apply on the victim's own game, from the right
