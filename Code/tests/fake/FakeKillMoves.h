@@ -39,6 +39,7 @@ struct FakeKillMoves final : KillMovePort
     bool blocked{}, otherSweep{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
     bool refuseDeath{}, holdDeath{};
     int restrictions{};
+    int cutByDeath{};
     std::function<void()> nested;
     std::function<void(ActorLife)> restored;
 
@@ -63,6 +64,11 @@ struct FakeKillMoves final : KillMovePort
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
     [[nodiscard]] bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
     [[nodiscard]] bool Award(const Fatality& aDeath) override;
+    // A victim clip's KillMoveEnd (EndKillMove 38614) clears the kill flag in its blow's update.
+    void EndKillMove(ActorLife aVictim)
+    {
+        actors.at(aVictim.actor).killFlag = false;
+    }
     [[nodiscard]] PairActor& At(ActorLife aBody)
     {
         auto& actor = actors.at(aBody.actor);

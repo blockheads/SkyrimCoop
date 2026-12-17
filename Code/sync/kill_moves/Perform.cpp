@@ -112,6 +112,13 @@ void KillMoves::RevokePermission(const Run& aRun)
         m_pPort->AllowClipDeath(victim->key, victim->clipDeath);
 }
 
+bool KillMoves::HoldsClip(const Run& aRun) const
+{
+    return m_pPort && aRun.instance && !aRun.ended && aRun.pair.starter != m_session.Local() &&
+           HoldsForClip(*aRun.instance, m_pPort->Observe(aRun.pair.attack), aRun.pair.phase == PairPhase::Retired,
+                        aRun.blowLanded);
+}
+
 void KillMoves::ApplyDeaths()
 {
     for (auto& death : std::exchange(m_deaths, {}))
@@ -158,7 +165,8 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
             if (!StillPaired(*run.instance, seen))
                 Finish(run);
         }
-        if (run.playback == PairPlayback::Finishing)
+        const bool held = run.playback == PairPlayback::Finishing && HoldsClip(run);
+        if (run.playback == PairPlayback::Finishing && !held)
             Restore(run, false);
         if (run.playback == PairPlayback::Waiting && !run.awaitingNotice && !run.releasing)
             Start(run, aClock);
@@ -166,13 +174,15 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
             return;
         if (run.releasing || run.pair.phase == PairPhase::Retired)
             RevokePermission(run);
-        if (run.instance && run.playback == PairPlayback::Playing)
+        if (run.instance && (run.playback == PairPlayback::Playing || held))
         {
             m_paired.push_back(run.pair.attack.attacker);
             m_paired.push_back(run.pair.attack.victim);
         }
     }
-    std::erase_if(m_runs, [](const auto& aRow) { return aRow.second.pair.phase == PairPhase::Retired; });
+    std::erase_if(m_runs, [](const auto& aRow) {
+        return aRow.second.pair.phase == PairPhase::Retired && aRow.second.playback != PairPlayback::Finishing;
+    });
     ApplyDeaths();
     Publish();
 }

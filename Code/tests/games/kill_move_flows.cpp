@@ -483,6 +483,7 @@ TEST_CASE_METHOD(PairGames, "A guard finishes a guest on all three games without
     REQUIRE(task.allowed);
     home.Execute(task);
     home.Input()->Ended(active);
+    OtherClipsEnd(home, active.pair);
     Frame(10);
     CHECK(Dead(second));
     CHECK_FALSE(Dead(first));
@@ -549,6 +550,7 @@ TEST_CASE_METHOD(PairGames, "Crossed player finishers grant one clip and only it
     CHECK(winner.native.At(loser.body).dead);
     CHECK_FALSE(loser.native.At(loser.body).dead);
     winner.Input()->Ended(pair);
+    OtherClipsEnd(winner, pair.pair);
     Frame(10);
     CHECK(Dead(loser.body));
     CHECK_FALSE(Dead(winner.body));
@@ -622,6 +624,7 @@ TEST_CASE_METHOD(PairGames, "A player pair ignores the victim's late motion and 
     home.Execute(job);
     CHECK(home.native.At(second).dead);
     home.Input()->Ended(active);
+    OtherClipsEnd(home, active.pair);
     Frame(10);
     CHECK(Dead(second));
     CHECK(guest.native.At(second).dead);
@@ -696,6 +699,7 @@ TEST_CASE_METHOD(PairGames, "A pending clip kill leaves the fallen player copy f
 {
     const auto active = Begin(home, Swing(first, second));
     home.Input()->Ended(active);
+    OtherClipsEnd(home, active.pair);
     Frame();
     REQUIRE_FALSE(home.native.At(second).instance);
     REQUIRE_FALSE(home.Input()->OwnsGraph(active.instance.actors.victim));

@@ -321,6 +321,36 @@ TEST_CASE("A submitted native death waits for readback even under a scripted hol
     CHECK(DecideDeathPlayback(world, partner, true, seen) == DeathStep::Done);
 }
 
+TEST_CASE("A starter's death waits for the victim's own clip to leave its kill move or its pair", "[kill-move]")
+{
+    auto seen = ReadyPair().victim;
+    REQUIRE(seen);
+    seen->instance = started;
+    seen->killFlag = true;
+    CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Wait);
+    seen->killFlag = false;
+    CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
+    seen->killFlag = true;
+    seen->instance.reset();
+    CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
+}
+
+TEST_CASE("A following game holds its victim half until its clip leaves the kill move, unless retired without a blow",
+          "[kill-move]")
+{
+    auto seen = ReadyPair();
+    seen.victim->instance = started;
+    seen.victim->killFlag = true;
+    CHECK(HoldsForClip(started, seen, false, false));
+    CHECK(HoldsForClip(started, seen, true, true));
+    CHECK_FALSE(HoldsForClip(started, seen, true, false));
+    seen.victim->killFlag = false;
+    CHECK_FALSE(HoldsForClip(started, seen, false, true));
+    seen.victim->killFlag = true;
+    seen.victim->instance = NativeInstance{};
+    CHECK_FALSE(HoldsForClip(started, seen, false, true));
+}
+
 TEST_CASE("Swing admission ends at interruption or the grant deadline without waiting for a hit", "[kill-move]")
 {
     SwingWindow window{attack, false, 100};

@@ -65,7 +65,8 @@ class Duel:
         self.ctx.place_before(self.attacker, self.copy, gap)
         self.ctx.draw(self.attacker)
         self.hit = dict(weapon=weapon, before=play.player_health(self.ctx, self.victim),
-                        initial=play.asked_damage(self.ctx, self.attacker))
+                        initial=play.asked_damage(self.ctx, self.attacker),
+                        cursors={g: self.ctx.engine_events(g)[1] for g in (self.attacker, self.victim)})
 
     def expect_one_hit(self):
         """The damage the attacker's game asked for, once, on both games. The victim takes up no fight."""

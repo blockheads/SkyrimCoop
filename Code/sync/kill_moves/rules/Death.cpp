@@ -53,7 +53,11 @@ DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, bool aSubmitted
         return DeathStep::Wait;
     if (aSeen->dead)
         return DeathStep::Done;
-    return aSubmitted ? DeathStep::Wait : DeathStep::Die;
+    // A victim still in its pair's kill move would lose its clip's KillActor: KillImpl 37896 ends the pair.
+    // KillMoveEnd (38614) clears the flag in the blow's update; a pair cut short ends the instance.
+    if (aSubmitted || (aSeen->instance && aSeen->killFlag))
+        return DeathStep::Wait;
+    return DeathStep::Die;
 }
 
 std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const ActorFacts& aAttacker,

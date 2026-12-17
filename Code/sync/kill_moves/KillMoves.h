@@ -51,6 +51,8 @@ class KillMoves
         PairObservation before;
         PairPlayback playback{PairPlayback::Waiting};
         bool blowReported{};
+        bool blowLanded{};
+        bool ended{};
         bool releasing{};
         bool awaitingNotice{};
     };
@@ -83,6 +85,7 @@ class KillMoves
     void Start(Run& aRun, const PlaybackClock& aClock);
     void Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout = {});
     void Finish(Run& aRun);
+    [[nodiscard]] bool HoldsClip(const Run& aRun) const;
     void Release(Run& aRun);
     void Restore(Run& aRun, bool aFailed);
     void RevokePermission(const Run& aRun);

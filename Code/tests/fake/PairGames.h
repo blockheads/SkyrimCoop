@@ -86,6 +86,22 @@ struct PairGame
         REQUIRE(actor.instance);
         return {call.pair, *actor.instance};
     }
+    // A person's victim clip sends PairEnd, KillMoveEnd and KillActor in one update (kill-moves.md): the instance ends.
+    void VictimClipEnds(ActionId aPair)
+    {
+        for (const auto& call : native.calls)
+        {
+            auto& victim = native.At(call.actors.victim.body);
+            if (call.pair != aPair || !victim.instance || !victim.killFlag)
+                continue;
+            const PairEnded ended{aPair, *victim.instance};
+            native.EndKillMove(call.actors.victim.body);
+            for (auto& [id, actor] : native.actors)
+                if (actor.instance == ended.instance)
+                    actor.instance.reset();
+            Input()->Ended(ended);
+        }
+    }
     struct Job
     {
         QueuedKill task;
@@ -198,6 +214,13 @@ struct PairGames
         REQUIRE(aStarter.Pick(aAttack));
         Frame(6);
         return aStarter.Active();
+    }
+    // Every other game's own victim clip reaches its blow after the starter's.
+    void OtherClipsEnd(const PairGame& aStarter, ActionId aPair)
+    {
+        for (auto* current : {&home, &guest, &observer})
+            if (current != &aStarter)
+                current->VictimClipEnds(aPair);
     }
     bool Dead(ActorLife aBody)
     {

@@ -746,6 +746,18 @@ class PlayerKills(unittest.TestCase):
         ctx.place_before.assert_called_once_with("host", 42, duels.BACKSTAB_GAP, 193.5)
         ctx.console_on.assert_called_once_with("guest", "player.setangle z 93.500")
 
+    def test_a_hit_that_never_lands_keeps_each_games_hits_since_the_blow(self):
+        """20261217-161153: the guest's arrow did no damage and left nothing to tell a miss from a lost hit."""
+        ctx = context()
+        ctx.engine_events.side_effect = lambda game, since, **_: (
+            [dict(kind="hit", target=4278193590), dict(kind="activate")] if game == "guest" else [], since + 2)
+        with (patch.object(play, "until", side_effect=Failure("Timed out after 3s: [host] the victim takes the arrow")),
+              patch.object(play, "sample") as sampled, self.assertRaisesRegex(Failure, "takes the arrow")):
+            play.observe_hit(ctx, "guest", "", 42, "arrow", 100, 0, cursors={"guest": 7, "": 3})
+        self.assertEqual(ctx.engine_events.call_args_list, [call("guest", 7, strict=True), call("", 3, strict=True)])
+        self.assertEqual(sampled.call_args_list, [call(ctx, "[guest] hits since the arrow", [dict(kind="hit", target=4278193590)]),
+                                                  call(ctx, "[host] hits since the arrow", [])])
+
     def test_a_heading_must_agree_on_both_games_the_short_way_round(self):
         self.assertEqual(combat.faces(dict(own=359.0, copy=1.5), 0.5, 5), [])
         self.assertEqual(combat.faces(dict(own=93.5, copy=13.5), 93.5, 5), ["copy heading 13.5, expected 93.5"])
