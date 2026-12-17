@@ -86,7 +86,8 @@ Fixed:
   `map-marker-reaches-everyone`, which still fail at times: a wolf at the start stops the travel, and the test's own
   clearing of the marker leaves the host's record.
 - **1A, the guard arrests' missing guard** (`73e4300d5`, a changed expectation). `guest-guard-arrest-resist` passed three
-  times in a row. The fine and jail ones fail in their cleanup, and the fine one also had late reveals.
+  times in a row, and so did `guest-guard-arrest-jail` once cleanup brought both players back to the chest after the
+  arrest's travel (`5f3da672d`). `guest-guard-arrest-fine` still has 8 to 20 late copies on arrival in Whiterun.
 - **2B, the party's marker** (`efb2ff7dc`, a changed expectation). `map-marker-reaches-everyone` passed three times in a row.
 
 Understood, not fixed:
