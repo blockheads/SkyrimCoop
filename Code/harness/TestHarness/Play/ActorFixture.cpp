@@ -7,15 +7,19 @@
 #include <ExtraData/ExtraLeveledCreature.h>
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/ActorValueInfo.h>
+#include <Forms/MagicItem.h>
 #include <Forms/TESFaction.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESWorldSpace.h>
+#include <Functions/Magic.h>
 #include <Functions/References.h>
 #include <Misc/MiddleProcess.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <References.h>
 #include <TES.h>
 #include <TestHarness/Play/ActorFixture.h>
 #include <TestHarness/Play/ActorProbes.h>
@@ -34,6 +38,29 @@ using Json = nlohmann::json;
 Json Failure(const char* apReason)
 {
     return {{"ok", false}, {"error", apReason}};
+}
+
+Json SpellEffect(uint32_t aSpell, uint32_t aEffect)
+{
+    auto* player = PlayerCharacter::Get();
+    auto* spell = Cast<MagicItem>(TESForm::GetById(aSpell));
+    if (!player || !spell)
+        return Failure("Missing player or spell");
+    for (auto* item : spell->listOfEffects)
+    {
+        const auto* effect = item ? item->pEffectSetting : nullptr;
+        if (!effect || effect->formID != aEffect)
+            continue;
+        ENGINE_FUNCTION(resistance, 38737);
+        return {{"ok", true},
+                {"magnitude", item->data.fMagnitude},
+                {"taper_weight", effect->taperWeight},
+                {"taper_duration", effect->taperDuration},
+                {"taper_power", effect->taperCurve},
+                {"resistance_factor", resistance(&player->magicTarget, spell, item, nullptr)},
+                {"difficulty", GameplayFormulas::CalculateRealDamage(player, 1.f, false)}};
+    }
+    return Failure("Spell has no such effect");
 }
 
 Json NameData(uint32_t aForm)
@@ -240,6 +267,8 @@ Json Condition(std::string_view aCommand, Actor& aActor, const Json& aRequest)
 
 std::optional<Json> ActorFixture(std::string_view aCommand, const Json& aRequest)
 {
+    if (aCommand == "spell_effect")
+        return SpellEffect(aRequest.value("spell", 0u), aRequest.value("effect", 0u));
     if (aCommand == "name_data")
         return NameData(aRequest.value("ref", 0u));
     if (aCommand == "reference_effects")

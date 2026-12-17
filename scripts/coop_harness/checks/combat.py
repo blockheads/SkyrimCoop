@@ -80,12 +80,33 @@ def spell_damage(row):
     return [] if gap <= 5 else [f"copy dropped {gap:g} below the host NPC, limit 5"]
 
 
+def firebolt_damage(row, loss):
+    effect = require(row.get("effect"), "spell effect", dict)
+    magnitude, resistance, difficulty, duration, weight, power = (
+        number(effect.get(key), key) for key in ("magnitude", "resistance_factor", "difficulty",
+                                                "taper_duration", "taper_weight", "taper_power"))
+    if min(magnitude, resistance, difficulty, duration, weight, power) <= 0:
+        raise Missing(f"invalid Firebolt damage inputs: {effect}")
+    impact = magnitude * resistance * difficulty
+    # 34092 samples the decreasing taper at each tick's end, so its integral bounds the burn.
+    maximum = impact * (1 + weight * duration / (power + 1))
+    count = require(row.get("applications"), "Firebolt applications", int)
+    problems = expected(count, 1, "Firebolt applications")
+    if count == 1:
+        problems += expected(row.get("sources"), [require(row.get("caster"), "caster", int)], "Firebolt casters")
+    if not impact <= loss <= maximum:
+        problems.append(f"Firebolt took {loss:g}, expected {impact:g} to {maximum:g} including the taper")
+    return problems
+
+
 def single_hit(row):
     before, after = number(row.get("before"), "health before"), number(row.get("after"), "health after")
     asked = number(row.get("asked"), "requested damage")
     loss = before - after
+    if require(row.get("weapon"), "weapon", str) == "firebolt":
+        return firebolt_damage(row, loss) + expected(row.get("target"), 0, "victim combat target")
     problems = []
-    if require(row.get("weapon"), "weapon", str) != "firebolt" and not (asked > 0 and 0.5 * asked < loss < 1.5 * asked):
+    if not (asked > 0 and 0.5 * asked < loss < 1.5 * asked):
         problems.append(f"{row['weapon']} took {loss:g}, expected one hit of {asked:g} (within 50%)")
     if after < number(row.get("settled"), "health after first hit") - 0.5:
         problems.append(f"second health drop from {row['settled']:g} to {after:g}")

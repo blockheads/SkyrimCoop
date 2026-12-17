@@ -867,7 +867,16 @@ def asked_damage(ctx, game):
     return value
 
 
-def observe_hit(ctx, attacker, victim, copy, weapon, before, initial):
+FIRE_DAMAGE = 0x12F03
+
+
+def firebolt_start(ctx, attacker, victim):
+    effect = reading(ctx, victim, "spell_effect", spell=FIREBOLT, effect=FIRE_DAMAGE)
+    caster = player_copy(ctx, victim)
+    return dict(effect=effect, caster=caster, cursors={g: ctx.engine_events(g)[1] for g in (attacker, victim)})
+
+
+def observe_hit(ctx, attacker, victim, copy, weapon, before, initial, *, effect=None, caster=None, cursors=None):
     label = f"[{victim or 'host'}]"
     until(ctx, f"{label} the victim takes the {weapon}", lambda: ctx.player_health(victim),
           lambda health: combat.hit(health, before), 3)
@@ -881,11 +890,21 @@ def observe_hit(ctx, attacker, victim, copy, weapon, before, initial):
                     settled=matched["owner"], elapsed=time.monotonic() - start)
 
     def observed(row):
-        if combat.number(row["after"], "victim health") < row["settled"] - 0.5:
+        if weapon != "firebolt" and combat.number(row["after"], "victim health") < row["settled"] - 0.5:
             return []  # Stop immediately and judge the second drop with the hit counter.
         return combat.elapsed(row["elapsed"], 1)
 
     final = until(ctx, f"{label} one second with no second hit", read, observed, 2)
+    if weapon == "firebolt":
+        for game in (victim, attacker):
+            events, _ = ctx.engine_events(game, cursors[game], strict=True)
+            trace = [e for e in events if e["kind"] in ("hit", "magic_effect_apply", "spell_cast")]
+            sample(ctx, f"[{game}] Firebolt on {victim}", trace, [])
+            if game == victim:
+                applies = [e for e in trace if e["kind"] == "magic_effect_apply"
+                           and e.get("effect") == FIRE_DAMAGE and e.get("target") == 0x14]
+                final.update(effect=effect, applications=len(applies), caster=caster,
+                             sources=[e.get("caster") for e in applies])
     asked = (asked_damage(ctx, attacker) - initial) / 100
     check(ctx, f"{label} one {weapon} hit", dict(final, weapon=weapon, before=before, asked=asked), combat.single_hit)
 

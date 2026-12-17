@@ -17,7 +17,21 @@ time	op	id	rva	item
 2026-12-17T16:18:49Z	comment		0x5f01cd	{"addr": "0x1405f01cd", "comment": "End of greeting: 52857 after 35287 (0x1405f01c0) uses manager+30h as the choices flag. 52858 arms progress immediately after."}
 2026-12-17T16:18:49Z	comment		0x92abb9	{"addr": "0x14092abb9", "comment": "TopicClicked uses the selected row in this manager, not an INFO. The co-op 51509 hook submits the displayed row and turn instead. The host alone calls 35269 then 35283."}
 2026-12-17T16:25:28Z	read	55494	0xa25500	{"name": "papyrus::Game::shakeCamera"}
+2026-12-17T16:28:39Z	read	34092	0x5bcde0	{"name": "ActiveEffect::Update"}
+2026-12-17T16:29:03Z	read	26516	0x4220e0	{"name": "ActiveEffect::GetTaperedMagnitude"}
+2026-12-17T16:29:29Z	read	35074	0x5e7050	{"name": "ValueModifierEffect::Func1_35074"}
+2026-12-17T16:29:33Z	read	35078	0x5e71d0	{"name": "ValueModifierEffect::Func27_35078"}
+2026-12-17T16:29:33Z	read	35081	0x5e7340	{"name": "ValueModifierEffect::Func29_35081"}
+2026-12-17T16:29:33Z	read	35073	0x5e7000	{"name": "ValueModifierEffect::Func6_35073"}
+2026-12-17T16:29:46Z	comment		0x5bb101	{"addr": "0x1405bb101", "comment": "Tapered magnitude uses the same ActiveEffect's duration (+74h) minus elapsed (+70h), MGEF duration (+B8h), weight (+90h) and power (+B4h). A single FireDamageFFAimed can keep taking health."}
+2026-12-17T16:29:46Z	comment		0x5e737a	{"addr": "0x1405e737a", "comment": "The actor value delta is the current (possibly tapered) magnitude multiplied by dt in xmm6. Sent to vtable+100h in xmm2."}
 2026-12-17T16:34:29Z	comment		0xa25550	{"addr": "0x140a25550", "comment": "Game.ShakeCamera(None, ...): local player XYZ provides the origin. There is no remote target in this call. A quest shake reaches another game only through host scene playback."}
+2026-12-17T16:36:22Z	read	26507	0x421e80	{"name": "MagicTarget::GetResistance"}
+2026-12-17T16:36:23Z	read	34544	0x5d2fe0	{"name": "MagicTarget::CheckResistance"}
+2026-12-17T16:36:23Z	read	38737	0x6d4e30	{"name": "MagicTarget::CheckResistance_0"}
+2026-12-17T16:37:32Z	comment		0x6d4f60	{"addr": "0x1406d4f60", "comment": "38737 clamps both player resistances at fPlayerMaxResistance (0x1406d4f41). For Firebolt use AV 44 and the MGEF resistance AV 41. 26507 multiplies the two remaining fractions."}
+2026-12-17T16:40:08Z	read	35082	0x5e73c0	{"name": "ValueModifierEffect::Func4_35082"}
+2026-12-17T16:40:21Z	comment		0x5bd2d0	{"addr": "0x1405bd2d0", "comment": "34092 stores elapsed (+70h) first at 1405bd25b/26a, clipping the last dt to the remaining duration. ValueModifierEffect 35082 forwards dt to 35081. Its decreasing taper uses the end-of-frame magnitude, so its discrete sum cannot exceed the integral."}
 2026-12-17T16:46:33Z	read	55938	0xa3a550	{"name": "papyrus::ImageSpaceModifier::PopTo"}
 2026-12-17T16:46:33Z	read	55939	0xa3a580	{"name": "papyrus::ImageSpaceModifier::Remove"}
 2026-12-17T16:46:33Z	read	55949	0xa3abe0	{"name": "papyrus::ImageSpaceModifier::RemoveCrossFade"}

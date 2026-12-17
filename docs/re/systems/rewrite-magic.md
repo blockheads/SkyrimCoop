@@ -58,3 +58,22 @@ dispatch sites at 0x140801442 and 0x140801da7. Adding another hit after the rela
 would duplicate the event. DeliverScript rejects a remote character's personal
 event, accepts the local character's, and routes world events only on the host.
 These traces count native events, not the invocation of a particular quest script.
+
+### One Firebolt keeps burning
+
+Steam 1.7.104, [December 17 reads](../journal/1.7.104/agent-suite-one.tsv). Firebolt
+(`12FD0`) includes `FireDamageFFAimed` (`12F03`). Its zero-duration hit has a taper.
+Count applications of the fire effect on the victim's game. The native add sends
+`TESMagicEffectApplyEvent` at 0x1405d1f01.
+
+- For this hostile spell, `38737` reads magic resistance and the effect's resistance
+  value (fire), caps each for the player and calls `26507` at `0x1406d4f60`. The two
+  unresisted fractions multiply. For health damage, `35086` calls `37335` with the
+  difficulty adjustment enabled (`26503`).
+- `34092` updates elapsed time before calling slot 4 at `0x1405bd2d0`, shortening the
+  final tick to the time remaining. `35082` forwards that interval to `35081`.
+  `GetMagnitude` at `0x1405bb101` sends the remaining time and the effect's taper
+  fields to `26516`. For duration D, weight W and power P, the fraction at time t
+  in the taper is W × (1 − t/D)^P. `35081` multiplies by the interval at `0x1405e737a`.
+  With a decreasing curve each tick uses the lower endpoint magnitude. The sum of
+  those ticks is at most the integral, W × D / (P + 1) times the initial hit.
