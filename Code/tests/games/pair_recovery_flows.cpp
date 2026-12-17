@@ -8,6 +8,7 @@ TEST_CASE_METHOD(PairGames, "The clip can still queue its kill after both visibl
     const auto active = Begin(guest, Swing());
     const auto kills = guest.Input();
     kills->Ended(active);
+    OtherClipsEnd(guest, active.pair);
     Frame();
     REQUIRE_FALSE(guest.native.At(guard).instance);
     CHECK_FALSE(kills->OwnsGraph(active.instance.actors.attacker));
@@ -213,6 +214,7 @@ TEST_CASE_METHOD(PairGames, "Confirmed playback retries a refusal but only obser
     home.native.refuseDeath = true;
     guest.Execute(guest.Queue(active));
     guest.Input()->Ended(active);
+    OtherClipsEnd(guest, active.pair);
     Frame(8);
     REQUIRE(Dead(guard));
     REQUIRE(home.native.deaths.empty());
@@ -299,6 +301,7 @@ TEST_CASE_METHOD(PairGames, "The confirmed local statistics update retries only 
     guest.native.refuseAward = true;
     guest.Execute(guest.Queue(active));
     guest.Input()->Ended(active);
+    OtherClipsEnd(guest, active.pair);
     Frame(8);
     REQUIRE(Dead(guard));
     CHECK(guest.native.awards.empty());

@@ -153,7 +153,10 @@ void KillMoves::Finish(Run& aRun)
 void KillMoves::Process(const PairEnded& aEnd)
 {
     if (auto* run = Find(m_runs, aEnd.pair); run && run->instance == aEnd.instance)
+    {
+        run->ended = true;
         Finish(*run);
+    }
 }
 
 void KillMoves::Process(const QueuedKill& aTask)
@@ -268,6 +271,8 @@ void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
     else if (const auto* event = MessageAs<NotifyPairDeath>(aNotice))
     {
         const auto body = event->blow.victim;
+        if (auto* run = Find(m_runs, event->blow.pair))
+            run->blowLanded = true;
         if (m_pPort && m_applied.emplace(body.actor, body.life).second)
         {
             m_deaths.push_back({event->blow.attacker, body});
