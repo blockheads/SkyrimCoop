@@ -272,7 +272,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
         if (!MatchesLife(row, result.body))
             continue;
         const auto next = DecideBuild(m_view.world, result.body, &row->record.actor, row->binding, result.after,
-                                      StartingNpc(*row));
+                                      StartingNpc(*row), KindOf(row->record));
         if (next == BuildStep::Stale)
         {
             m_retries.erase(result.body.actor);
@@ -426,7 +426,8 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
         {
             const auto seen = m_pPort->Observe(m_view.world, id);
             const auto& target = row->record.actor;
-            const auto next = DecideBuild(m_view.world, key.body, &target, row->binding, seen);
+            const auto next =
+                DecideBuild(m_view.world, key.body, &target, row->binding, seen, false, KindOf(row->record));
             dressed = seen && seen->key == key && DressedForDisplay(next, seen->state, target.state);
         }
         const auto reason = WaitingFor(built, landed, posed, dressed);
@@ -446,8 +447,8 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
 {
     auto seen = m_pPort->Observe(m_view.world, aBody.actor);
     const auto* row = apTarget ? Find(m_view.actors, aBody.actor) : nullptr;
-    const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen,
-                                  row && StartingNpc(*row));
+    const auto kind = row ? KindOf(row->record) : CopyKind::Player;
+    const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen, row && StartingNpc(*row), kind);
     if (step == BuildStep::Create && apTarget)
         m_pPort->Create(m_view.world, aBody, KindOf(m_view.actors.at(aBody.actor).record), apTarget->looks);
     else if (step == BuildStep::Retire && seen)
@@ -487,6 +488,10 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state), draw);
             break;
         }
+        case BuildStep::Trim:
+            m_pPort->Trim(actor, ExcessCopyItems(kind, seen->carried, seen->inventory, seen->hands,
+                                                 apTarget->inventory, apTarget->hands));
+            break;
         case BuildStep::Create:
         case BuildStep::Retire:
         case BuildStep::Ready:

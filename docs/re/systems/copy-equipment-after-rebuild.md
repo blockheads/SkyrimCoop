@@ -82,8 +82,13 @@ calls `ActorEquipManager::UnequipObject` (`38901`, `0x1406dcb00`) with `abQueueE
 and `abApplyNow=true`, which enters `38934` (`0x1406df300`) and `38920` synchronously and
 clears worn lists via `16067` before returning, but leaves the item in the copy's inventory
 (and swapping a one-handed weapon to a two-handed weapon in `Equip` displaces the old hand
-without calling `TakeOff`). After `Dress` and `Equip`, `TrimCarried` removes any excess
-non-base `WornType`/`HeldType` items on `CopyKind::Player` via `ExcessCopyItems` and
-`RemoveItem` (`19689` -> `16059` with `apList=nullptr`, which takes loose unequipped count
-first at `0x14022ebe0` without touching still-worn lists). Non-player copies (`Placed`,
-`Created`) keep their inventories untouched because they own real lootable containers.
+without calling `TakeOff`). `ActorCopies::Observe` reads `CarriedItems` on `CopyKind::Player`
+and `DecideBuild` schedules a separate `BuildStep::Trim` after `State` (`CanRender(Trim)` is
+true) whenever `ExcessCopyItems` finds carried `WornType`/`HeldType` items beyond the union of
+what the copy currently wears/holds and what the owner's `ActorReport` targets. Keeping target
+items avoids add/remove loops if `38894` temporarily refuses an equip. `ActorCopies::Trim`
+removes the drops via `RemoveItem` (`19689` -> `16059` with `apList=nullptr`, which takes loose
+unequipped count first at `0x14022ebe0` without touching still-worn lists) and waits on
+`ReadingItems()` without blocking `Dress`; closing the menu wakes `Changes()` and re-runs
+`BuildStep::Trim` even when worn gear already matches. Non-player copies (`Placed`, `Created`)
+keep their inventories untouched because they own real lootable containers.

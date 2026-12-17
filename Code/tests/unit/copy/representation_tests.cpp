@@ -545,4 +545,26 @@ TEST_CASE("A player copy drops items its owner took off while NPC copies keep th
     // Two-handed weapon fills both hand fields on Hands while needing one carried item.
     CHECK(ExcessCopyItems(CopyKind::Player, {{bow, 1}, {sword, 1}}, {}, {.left = bow, .right = bow, .both = true}) ==
           std::vector<CopyDrop>{{sword, 1}});
+
+    // Target garments and hands stay even while 38894 refuses to equip them.
+    const std::vector<Garment> targetWorn{{helmet, 1, true}};
+    const Hands targetHands{.left = sword, .right = sword};
+    CHECK(ExcessCopyItems(CopyKind::Player, {{helmet, 1}, {sword, 2}, {arrow, 1}}, {}, {}, targetWorn, targetHands) ==
+          std::vector<CopyDrop>{{arrow, 1}});
+
+    // DecideBuild schedules Trim only for player copies with excess carried gear and leaves them renderable.
+    constexpr ActorLife life{SubjectId{2}, LifeId{3}};
+    const ActorKey key{WorldId{1}, life, 33, 4, 5, 6};
+    ActorReport target{life};
+    target.inventory = targetWorn;
+    NativeActor seen{key, true};
+    seen.inventory = targetWorn;
+    seen.carried = {{helmet, 1}, {arrow, 1}};
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Trim);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Placed) == BuildStep::Ready);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Created) == BuildStep::Ready);
+    CHECK(CanRender(BuildStep::Trim));
+    CHECK(AfterBuild(BuildStep::Trim, BuildStep::Trim, key, key) == BuildWork::Sleep);
+    seen.carried = {{helmet, 1}};
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
 }

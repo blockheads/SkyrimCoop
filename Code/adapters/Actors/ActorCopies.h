@@ -68,11 +68,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     using ChooseMode = ActorMode (*)(bool, bool, bool);
     using ChooseOverlaps = PlayerOverlaps (*)(const PlayerOverlaps&, const PlayerCapsules&, uint64_t,
                                               std::span<const RiderContact>);
-    using ChooseDrops = std::vector<CopyDrop> (*)(CopyKind, const std::map<ItemId, int32_t>&, std::span<const Garment>,
-                                                  const Hands&);
-    explicit ActorCopies(ChooseMode aChooseMode, ChooseOverlaps aChooseOverlaps = nullptr,
-                         ChooseDrops aChooseDrops = nullptr)
-        : m_chooseMode(aChooseMode), m_chooseOverlaps(aChooseOverlaps), m_chooseDrops(aChooseDrops)
+    explicit ActorCopies(ChooseMode aChooseMode, ChooseOverlaps aChooseOverlaps = nullptr)
+        : m_chooseMode(aChooseMode), m_chooseOverlaps(aChooseOverlaps)
     {
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
@@ -138,6 +135,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void FinishReanimate(Actor* apActor, void (*apReal)(Actor*));
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
+    void Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops) override;
     void FactionChanged(const Actor* apActor);
     [[nodiscard]] std::set<uint32_t> ChangedFactions() override;
     [[nodiscard]] std::optional<std::vector<FactionRank>> ReadFactions(const ActorSource& aSource) override;
@@ -311,7 +309,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     ChooseMode m_chooseMode;
     ChooseOverlaps m_chooseOverlaps;
-    ChooseDrops m_chooseDrops;
     std::atomic<bool> m_sharing;
     std::atomic<std::shared_ptr<const PlayerOverlaps>> m_overlaps;
     std::map<SubjectId, ActorLife> m_followers;

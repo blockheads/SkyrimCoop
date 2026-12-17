@@ -437,7 +437,8 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
                        actor->actorState.IsWeaponChanging(),
                        player ? 0U : npc->formID,
                        false,
-                       entry.material};
+                       entry.material,
+                       player ? CarriedItems(*actor) : std::map<ItemId, int32_t>{}};
 }
 
 void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks)

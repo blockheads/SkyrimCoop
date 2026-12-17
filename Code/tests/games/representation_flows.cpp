@@ -927,7 +927,77 @@ TEST_CASE_METHOD(ActorGames, "A player copy drops taken-off gear while an NPC co
     owner.hands = {};
     guest.Actors().Report(owner);
     home.population->front().actor->hands = {};
-    Settle();
+    Settle(200);
     CHECK(home.carried.at(second.actor).empty());
+    CHECK(away.actors.at(SubjectId{0x13486}).hands == Hands{});
     CHECK(away.carried.at(SubjectId{0x13486}).at(sword) == 1);
+}
+
+TEST_CASE_METHOD(ActorGames, "A refused garment is added once, kept in carried items and causes no loop",
+                 "[copies][outfit][req:general/same-on-every-game:R4]")
+{
+    constexpr ItemId ring{0xF6002};
+    auto owner = Dressed(second);
+    owner.inventory.clear();
+    owner.hands = {};
+    guest.Actors().Report(owner);
+    Settle();
+
+    home.containerEvents = true;
+    home.refuseWear.insert(ring);
+    home.bagAdds = 0;
+    home.bagRemoves = 0;
+    home.calls.clear();
+    owner.inventory = {{ring, 1, true}};
+    guest.Actors().Report(owner);
+    Settle();
+    CHECK(home.bagAdds == 1);
+    CHECK(home.bagRemoves == 0);
+    CHECK(home.carried.at(second.actor) == std::map<ItemId, int32_t>{{ring, 1}});
+    CHECK(home.changes.empty());
+
+    home.calls.clear();
+    Settle();
+    CHECK(home.bagAdds == 1);
+    CHECK(home.bagRemoves == 0);
+    CHECK(home.calls.empty());
+    CHECK(home.changes.empty());
+}
+
+TEST_CASE_METHOD(ActorGames, "An open item menu defers only carried-item trimming and trims once closed",
+                 "[copies][outfit][req:general/same-on-every-game:R4]")
+{
+    constexpr ItemId helmet{0x12E4D}, cuirass{0x12E49};
+    auto owner = Dressed(second);
+    owner.inventory = {{helmet, 1, true}};
+    owner.hands = {};
+    guest.Actors().Report(owner);
+    home.population = std::vector{NpcObservation{0x13486, 41, Dressed({SubjectId{0x13486}, LifeId{1}})}};
+    home.population->front().actor->inventory = {{helmet, 1, true}};
+    home.population->front().actor->hands = {};
+    Settle(100);
+    REQUIRE(home.actors.at(second.actor).inventory == std::vector{Garment{helmet, 1, true}});
+    REQUIRE(away.actors.at(SubjectId{0x13486}).inventory == std::vector{Garment{helmet, 1, true}});
+
+    // Both games have an item menu open while clothing changes on a player copy and on an NPC copy.
+    home.readingItems = true;
+    away.readingItems = true;
+    owner.inventory = {{cuirass, 1, true}};
+    guest.Actors().Report(owner);
+    home.population->front().actor->inventory = {{cuirass, 1, true}};
+    Settle(300);
+    CHECK(home.actors.at(second.actor).inventory == std::vector{Garment{cuirass, 1, true}});
+    CHECK(away.actors.at(SubjectId{0x13486}).inventory == std::vector{Garment{cuirass, 1, true}});
+    CHECK(host.Actors().Status()->actors.at(second.actor).ready);
+    CHECK(home.carried.at(second.actor) == std::map<ItemId, int32_t>{{cuirass, 1}, {helmet, 1}});
+    home.calls.clear();
+    Settle(500);
+    CHECK(home.calls.empty());
+
+    // Closing the menu runs the deferred trim even though worn gear already matches.
+    home.readingItems = false;
+    away.readingItems = false;
+    Settle(700);
+    CHECK(home.calls == std::vector{BuildStep::Trim});
+    CHECK(home.carried.at(second.actor) == std::map<ItemId, int32_t>{{cuirass, 1}});
 }

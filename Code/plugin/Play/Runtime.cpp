@@ -118,7 +118,7 @@ uint32_t WithoutDeath(uint32_t aEnabled)
 struct Adapters
 {
     std::atomic<std::shared_ptr<GameInput>> input;
-    Native::ActorCopies actors{&DecideActorMode, &DecideOverlaps, &ExcessCopyItems};
+    Native::ActorCopies actors{&DecideActorMode, &DecideOverlaps};
     Native::Developer developer{actors};
     Native::ActorAnimation animation{
         actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose, &Riding::Driving, &Paired}};

@@ -161,6 +161,7 @@ struct NativeActor
     uint32_t npcBase{}; // The actual local base. looks.base is the portable face.
     bool loading{};
     bool faceMaterial{true};
+    std::map<ItemId, int32_t> carried;
 };
 
 struct NpcChoice
@@ -239,6 +240,7 @@ enum class BuildStep : uint8_t
     Inventory,
     Hands,
     State,
+    Trim,
     Wait,
     Ready,
     Gone,
