@@ -65,3 +65,7 @@ time	op	id	rva	item
 2026-12-17T15:54:40Z	read	41453	0x7898e0	{"name": ""}
 2026-12-17T15:54:40Z	read	41466	0x78a2d0	{"name": ""}
 2026-12-17T15:54:46Z	comment		0x7837c1	{"addr": "0x1407837c1", "comment": "39054 calls here via 41370. 41466 consumes only ProcessLists +0x30 (high handles) before 41453 is queued at +0x783828. Whiterun guest-guard-arrest-fine 093255 and 093423: all 28 late NPCs logged at least one graph restoration 358-922 ms before deadline. Check subsequent replay progress separately."}
+2026-12-17T21:08:37Z	read	441528	0x1bfa00	{"name": "sub_1401BFA00"}
+2026-12-17T21:10:45Z	comment		0x628161	{"addr": "0x140628161", "comment": "442580: the loaded pair's modded half is (the file name's flag) OR IsGameModded(data, true). So in a modded game a load of an unflagged name still gives {id, 1}: the name alone never gives {id, 0}. Same at 0x140628c2a."}
+2026-12-17T21:10:45Z	comment	441528	0x1bfa00	{"addr": "0x1401bfa00", "comment": "IsGameModded(data, withPlayer): true when withPlayer and the player's +0xBED bit 3 is set, else whether a loaded file in the two lists at data +0xD70 (then +0xD88) counts as a mod (1401C55B0, not read)."}
+2026-12-17T21:10:45Z	name	441528	0x1bfa00	{"addr": "0x1401bfa00", "name": "TESDataHandler__IsGameModded"}

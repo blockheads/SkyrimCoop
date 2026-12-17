@@ -169,7 +169,7 @@ class GuestPlaythrough:
 
     def expect_solo_game_loaded(self):
         check(self.ctx, "unflagged solo load in a modded game", self.ctx.current_character("guest"),
-              lambda row: join.loaded_character(row, CHARACTER, modded=False))
+              lambda row: join.loaded_character(row, CHARACTER, modded=True))  # 442580: the name's flag or the game's
         self.solo = check(self.ctx, "solo gold after loading", self._items(),
                           lambda items: differences(items, self.gold))
 
