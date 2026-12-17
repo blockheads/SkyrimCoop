@@ -24,3 +24,7 @@ time	op	id	rva	item
 2026-12-17T14:44:09Z	read	13023	0x193d60	{"name": ""}
 2026-12-17T14:44:09Z	read	13067	0x196cc0	{"name": ""}
 2026-12-17T14:44:17Z	comment		0x195d35	{"addr": "0x140195d35", "comment": "Leveled copy reload: CRC32_32(handle) indexes BSTHashMap<uint32_t, QueuedReference*> at queuedHandles+8 under BSReadWriteLock +0x98. A live entry with non-null job gets only a priority update. After 13022 removes it, ref+0x9A can still be 1."}
+2026-12-17T14:47:12Z	read	53114	0x99ea50	{"name": ""}
+2026-12-17T14:47:12Z	read	53128	0x99f790	{"name": ""}
+2026-12-17T14:47:13Z	read	40536	0x74cd90	{"name": ""}
+2026-12-17T14:47:56Z	comment		0x99f7e1	{"addr": "0x14099f7e1", "comment": "Party pin removal hook, 53128 +0x51. Direct fixture calls to 40536 bypass this call site and leave HostMap's confirmed pin unchanged."}
