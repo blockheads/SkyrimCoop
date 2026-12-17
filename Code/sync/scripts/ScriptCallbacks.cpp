@@ -95,8 +95,8 @@ void ScriptCallbacks::Start(uintptr_t aQuery, uintptr_t aStack)
         m_stacks.insert_or_assign(aStack, StackState{it->second});
         m_queries.erase(it);
     }
-    else
-        m_stacks.erase(aStack);
+    // 104848 also re-queues an already-running stack from ProcessCall (104853) using CodeTasklet*
+    // or an already-consumed RawFuncCallQuery*. Leave any existing stack attribution intact.
 }
 
 void ScriptCallbacks::End(uintptr_t aStack)

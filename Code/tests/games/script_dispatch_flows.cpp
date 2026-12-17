@@ -264,6 +264,48 @@ TEST_CASE_METHOD(ScriptGames, "The dialogue payer survives a timer and a queued 
     CHECK(thirdBag.bag[goldStack] == 0);
 }
 
+TEST_CASE_METHOD(ScriptGames,
+                 "A guest dialogue fragment keeps its player when a tasklet re-queues a non-tasklet-safe native",
+                 "[scripts][req:party/who-the-player-is:R2][req:features/dialogue:R5]")
+{
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    const StackKey claw{ItemId{0x39647}};
+    awayBag.bag[claw] = 1;
+    guestInput.changed.Post(claw.base);
+    Frames();
+    REQUIRE(homeBag.bag[claw] == 0);
+    REQUIRE(awayBag.bag[claw] == 1);
+
+    const auto cause = Pick();
+    vm->Query(31, cause, 12, {});
+    vm->Start(31, 301);
+    // CodeTasklet::ExecuteCall (105204) -> ProcessCall (104853) re-queues the stack through 104848
+    // using the tasklet pointer (untracked by 104943) before calling Game.GetPlayer / Spell.Cast / RemoveItem.
+    vm->Start(0x7001, 301);
+
+    const auto player = vm->Native(301, 12).Plan({{"Game", "GetPlayer"}});
+    REQUIRE(player.remote);
+    CHECK(player.cause.line.player == ben);
+    CHECK(player.cause.line.character == second);
+    CHECK(vm->SamePlayer(301, copy, 0x14));
+
+    const auto cast = vm->Native(301, 12).Plan({{"Spell", "Cast"}, 0xEEF58, 0, 0, {}, 0x14});
+    CHECK(cast.targetPlayer);
+    CHECK(cast.cause.line.player == ben);
+
+    const auto takeClaw = vm->Native(301, 12).Plan({{"ObjectReference", "RemoveItem"}, 0x14, 0x39647});
+    REQUIRE(takeClaw.debit);
+    CHECK(takeClaw.cause.line.player == ben);
+    vm->Queue(41, DelayedScript{301, takeClaw.cause, takeClaw.debit});
+    const auto job = vm->Run(41, 301);
+    REQUIRE(job);
+    vm->Removed(job->cause, claw.base, 1);
+    vm->End(301);
+    Frames();
+    CHECK(awayBag.bag[claw] == 0);
+    CHECK(homeBag.bag[claw] == 0);
+}
+
 TEST_CASE_METHOD(ScriptGames, "A host save cannot capture the old balance after Skyrim finishes charging",
                  "[scripts][save][req:party/party-payment:R4]")
 {
