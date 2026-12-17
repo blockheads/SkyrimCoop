@@ -1082,15 +1082,32 @@ TEST_CASE("A reader between native lists postpones only the unpaid part of the s
     p.two.Move(HolderActions::Take, 1);
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK(p.two.items.bag.empty());
     CHECK(p.host.Contents().at(sword) == 2);
+    CHECK(p.host.menus.writes == 1);
     CHECK_FALSE(p.host.game.SavePoint());
+    const bool refill = GENERATE(false, true);
+    if (refill)
+    {
+        ++p.host.Contents()[sword];
+        for (const int32_t expected : {2, 3})
+        {
+            p.host.menus.reading = false;
+            p.Settle();
+            CHECK(p.one.items.bag.at(sword) == expected);
+            CHECK(p.two.items.bag.empty());
+            CHECK(p.host.Contents().at(sword) == 4 - expected);
+        }
+    }
     p.host.menus.duringWrite = {};
     p.host.menus.reading = false;
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 3);
-    CHECK(p.two.items.bag.empty());
+    CHECK(p.two.items.bag == (refill ? Bag{{sword, 1}} : Bag{}));
     CHECK(p.host.Contents().empty());
     CHECK(p.host.game.SavePoint());
+    p.Settle();
+    CHECK(p.host.menus.writes == (refill ? 4 : 3));
 }
 
 TEST_CASE("The guest's selected quest list moves once while a matching personal copy stays put",
