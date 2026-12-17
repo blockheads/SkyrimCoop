@@ -80,6 +80,7 @@ struct FakeDeath final : DeathPort
         observation.stage = aStage;
         observation.killer = aKiller;
         ragdoll = true;
+        rest = travel.Here();
         if (copies.player)
         {
             copies.player->state.dead = true;
@@ -179,7 +180,17 @@ struct FakeDeath final : DeathPort
             ragdoll = false;
             queuedRemoval = false;
         }
+        // 37996: each animation step puts a dead actor's reference back on its ragdoll's root, in that ragdoll's
+        // cell. A load into another cell builds the ragdoll anew where the actor arrives.
+        const auto here = travel.Here();
+        if (observation.stage == LifeStage::Alive || !ragdoll || !here || !rest)
+            return;
+        if (here->space == rest->space && here->place.cell == rest->place.cell)
+            travel.Stand(*rest);
+        else
+            rest = here;
     }
+    std::optional<Destination> rest;
     FakeDeathEvents events;
     bool refuseKill{};
     bool ShowDeath(const ActorKey& aCopy, bool aLive) override

@@ -11,4 +11,8 @@ namespace Coop
 [[nodiscard]] RecoveryStep DecideRecovery(const Recovery& aStatus, const PartyLife& aPlayer,
                                            std::span<const Survivor> aStanding, bool aPaused);
 [[nodiscard]] std::optional<ActorLife> NextLife(ActorLife aBody);
+// A return that landed already stands on its owner's game (Deaths::Landed).
+[[nodiscard]] bool StandsUp(const PartyLife& aMember);
+// Everyone down is a wipe until the world is replaced, unless a landed return stands up.
+[[nodiscard]] bool DecideWiped(bool aWiped, std::span<const PartyLife> aParty);
 } // namespace Coop

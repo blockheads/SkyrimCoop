@@ -32,7 +32,7 @@ class HostDeaths
     }
     [[nodiscard]] bool Wiped(size_t aPlaying) const
     {
-        return m_wiped || (Active() && m_down.size() == aPlaying);
+        return m_wiped || (Active() && !m_standing && m_down.size() == aPlaying);
     }
     [[nodiscard]] std::vector<ReturnOrder> Update(std::span<const PartyLife> aParty, uint64_t aNow, bool aPaused);
 
@@ -47,5 +47,6 @@ class HostDeaths
     PlayerId m_host;
     std::map<PlayerId, Fallen> m_down;
     bool m_wiped{};
+    bool m_standing{};
 };
 } // namespace Coop

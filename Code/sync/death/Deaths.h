@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/Travel.h>
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
@@ -25,8 +26,9 @@ class Deaths
     }
     [[nodiscard]] bool Returning() const
     {
-        return m_returning;
+        return m_returning || m_landed;
     }
+    void Landed(GameLoop, const Journey& aTrip);
     [[nodiscard]] std::shared_ptr<DeathControls> Controls() const
     {
         return m_controls;
@@ -65,6 +67,7 @@ class Deaths
     bool m_held{};
     bool m_restoring{};
     bool m_returning{};
+    bool m_landed{};
     bool m_ragdoll{};
     Recovery m_status{{}, RecoveryStage::Counting};
     std::optional<DeathObservation> m_seen;

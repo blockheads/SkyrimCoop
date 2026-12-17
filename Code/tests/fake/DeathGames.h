@@ -58,17 +58,26 @@ struct DeathGames
     {
         for (unsigned i = 0; i < aCount; ++i)
         {
-            for (auto& packet : guest.Outgoing())
-                host.Bind(ben).Receive(std::move(packet.bytes));
-            for (auto& packet : witness.game.Outgoing())
-                host.Bind(cy).Receive(std::move(packet.bytes));
-            now += 16;
-            home.Frame(now);
-            for (auto& packet : host.Outgoing())
-                (packet.destination == ben ? guest : witness.game).Bind(ana).Receive(std::move(packet.bytes));
+            Deliver(HostFrame());
             away.Frame(now);
             witness.Frame(now);
         }
+    }
+    // One host frame, its packets held back (they cross the guests' on the wire) until Deliver.
+    [[nodiscard]] std::vector<Packet> HostFrame()
+    {
+        for (auto& packet : guest.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        for (auto& packet : witness.game.Outgoing())
+            host.Bind(cy).Receive(std::move(packet.bytes));
+        now += 16;
+        home.Frame(now);
+        return host.Outgoing();
+    }
+    void Deliver(std::vector<Packet> aPackets)
+    {
+        for (auto& packet : aPackets)
+            (packet.destination == ben ? guest : witness.game).Bind(ana).Receive(std::move(packet.bytes));
     }
     void Send(PlayerId aSender, const RequestMessage& aMessage, WorldId aWorld = world)
     {

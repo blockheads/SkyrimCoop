@@ -249,6 +249,7 @@ void Travel::Follow(Landing& aMove, uint64_t aNow)
     if (!here)
         return;
     Send(TravelEvent::Arrived, trip.number, trip.trip, *here);
+    m_landed = trip;
     m_move.reset();
 }
 

@@ -923,3 +923,165 @@ TEST_CASE_METHOD(DeathGames, "A fallen guest and both dead copies follow a door 
     CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
     CHECK_FALSE(witness.copies.actors.at(second.actor).state.dead);
 }
+
+TEST_CASE_METHOD(DeathGames, "A guest that fell in the survivor's room stands on the survivor's spot, not on its body",
+                 "[death][travel][physics][req:features/respawn:R2]")
+{
+    auto spot = inn;
+    spot.place.x = 600;
+    home.travel.Stand(spot);
+    host.Trips().Gather();
+    Frames(20);
+    REQUIRE(away.travel.Here() == spot);
+    auto fell = inn;
+    fell.place.x = -400;
+    away.travel.Stand(fell);
+    Frames(10);
+    away.death.Die();
+    Frames(10);
+    REQUIRE(away.death.watching);
+    now += 10200;
+    Frames(30);
+    REQUIRE(away.death.revives == 1);
+    CHECK(away.death.stood == spot);
+    CHECK(away.travel.Here() == spot);
+    CHECK_FALSE(away.copies.player->state.dead);
+}
+
+TEST_CASE_METHOD(DeathGames, "A landing that crosses the host's cancel for a fight stands once on every game",
+                 "[death][travel][req:features/respawn:R1][req:features/respawn:R2]")
+{
+    away.death.Die();
+    Frames(6);
+    away.travel.Stand(jail);
+    away.travel.loading = true;
+    now += 10500;
+    Frames(5);
+    REQUIRE(away.travel.queue);
+    // The host cancels the return for a fight while the guest's load ends: the cancel and the landing cross.
+    Send(cy, MessageFrom<RequestFight>({third, 1}));
+    auto held = HostFrame();
+    away.travel.loading = false;
+    away.Frame(now);
+    REQUIRE(away.death.revives == 1);
+    const auto moves = away.travel.nativeMoves;
+    Deliver(std::move(held));
+    Frames(20);
+    CHECK(away.death.revives == 1);
+    CHECK(away.death.stood == inn);
+    CHECK_FALSE(guest.Life().Screen().visible);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+    CHECK_FALSE(witness.copies.actors.at(second.actor).state.dead);
+    Send(cy, MessageFrom<RequestFight>({third}));
+    now += 12000;
+    Frames(20);
+    CHECK(away.travel.nativeMoves == moves);
+    CHECK_FALSE(away.travel.queue);
+    CHECK(away.death.revives == 1);
+}
+
+TEST_CASE_METHOD(DeathGames, "A fight between a return's landing and the host's answer keeps the player up",
+                 "[death][travel][req:features/respawn:R1][req:features/respawn:R2]")
+{
+    away.death.Die();
+    Frames(6);
+    away.travel.Stand(jail);
+    now += 10500;
+    for (int i = 0; i < 40 && !away.death.revives; ++i)
+        Frames(1);
+    REQUIRE(away.death.revives == 1);
+    const auto moves = away.travel.nativeMoves;
+    // The landing's Arrived reaches the host together with the fight.
+    Send(cy, MessageFrom<RequestFight>({third, 1}));
+    Frames(20);
+    CHECK(away.death.revives == 1);
+    CHECK(away.death.stood == inn);
+    CHECK_FALSE(guest.Life().Screen().visible);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+    Send(cy, MessageFrom<RequestFight>({third}));
+    now += 12000;
+    Frames(20);
+    CHECK(away.travel.nativeMoves == moves);
+    CHECK(away.death.revives == 1);
+}
+
+TEST_CASE_METHOD(DeathGames, "A cancel that reaches a loading guest first leaves it dead where it lay",
+                 "[death][travel][req:features/respawn:R1]")
+{
+    away.death.Die();
+    Frames(6);
+    away.travel.Stand(jail);
+    away.travel.loading = true;
+    now += 10500;
+    Frames(5);
+    REQUIRE(away.travel.queue);
+    Send(cy, MessageFrom<RequestFight>({third, 1}));
+    Frames(5);
+    REQUIRE(away.travel.cancelled == 1);
+    away.travel.loading = false;
+    Frames(20);
+    CHECK(away.death.revives == 0);
+    CHECK(away.travel.Here() == jail);
+    CHECK(away.death.watching);
+    CHECK(home.copies.actors.at(second.actor).state.dead);
+}
+
+TEST_CASE_METHOD(DeathGames, "A landing that crosses the host's wipe ends the wipe and the host comes back at the guest",
+                 "[death][travel][req:features/respawn:R1][req:features/respawn:R2][req:features/respawn:R3]")
+{
+    auto spot = inn;
+    spot.place.x = 600;
+    home.travel.Stand(spot);
+    host.Trips().Gather();
+    Frames(20);
+    REQUIRE(away.travel.Here() == spot);
+    witness.death.Die();
+    away.death.Die();
+    Frames(6);
+    away.travel.Stand(jail);
+    witness.travel.Stand(cave);
+    away.travel.loading = witness.travel.loading = true;
+    now += 10500;
+    Frames(5);
+    REQUIRE(away.travel.queue);
+    REQUIRE(witness.travel.queue);
+    SECTION("the host dies before the landing")
+    {
+        // The host sees the wipe and drops the return; its word waits on the wire while the guest lands.
+        home.death.Die();
+        std::vector<Packet> held;
+        for (int i = 0; i < 6; ++i)
+            for (auto& packet : HostFrame())
+                held.push_back(std::move(packet));
+        REQUIRE(host.Life().Screen().stage == RecoveryStage::Wiped);
+        away.travel.loading = false;
+        away.Frame(now);
+        REQUIRE(away.death.revives == 1);
+        Deliver(std::move(held));
+    }
+    SECTION("the host dies between the landing and its answer")
+    {
+        away.travel.loading = false;
+        auto held = HostFrame();
+        away.Frame(now);
+        REQUIRE(away.death.revives == 1);
+        Deliver(std::move(held));
+        home.death.Die();
+    }
+    witness.travel.loading = false;
+    Frames(20);
+    CHECK(away.death.revives == 1);
+    CHECK(away.death.stood == spot);
+    CHECK_FALSE(guest.Life().Screen().visible);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+    CHECK_FALSE(witness.copies.actors.at(second.actor).state.dead);
+    CHECK(host.Life().Screen().stage == RecoveryStage::Counting);
+    CHECK(home.death.watching);
+    CHECK(home.death.revives == 0);
+    now += 10500;
+    Frames(30);
+    CHECK(home.death.revives == 1);
+    CHECK(home.death.stood == away.travel.Here());
+    CHECK(witness.death.revives == 1);
+    CHECK(host.World() == world);
+}

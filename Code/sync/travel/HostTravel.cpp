@@ -58,6 +58,7 @@ void HostTravel::Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAliv
             row->moving = {};
             row->deed = {};
             row->returning.reset();
+            row->dropped.reset();
             row->recall = {};
             row->player.here.reset();
         }
@@ -250,7 +251,7 @@ void HostTravel::Start(Journey aTrip)
     {
         ClearWarning(id, member);
         member.joining = false;
-        member.returning.reset();
+        member.DropReturn();
         member.recall = {};
         member.moving = aTrip.trip;
     }
@@ -273,6 +274,13 @@ TravelEffect HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelR
         if (trip->landed || aReport.number || !OnDestination(aReport.target, trip->move.target))
             return {};
         trip->landed = true;
+    }
+    else if (auto& dropped = aMember.dropped; dropped && aReport.trip == dropped->trip)
+    {
+        if (aReport.number || !OnDestination(aReport.target, dropped->target))
+            return {};
+        aMember.returning = ReturnTrip{*dropped, true};
+        dropped.reset();
     }
     else if (aReport.trip == aMember.recall && !aReport.number)
     {
@@ -327,6 +335,7 @@ void HostTravel::ReturnTo(GameLoop, PlayerId aPlayer, const Journey& aMove, uint
 {
     auto& member = m_players.at(aPlayer);
     member.returning = ReturnTrip{aMove};
+    member.dropped.reset();
     member.since = aNow;
     m_out.SendTo(aPlayer, MessageFrom<NotifyPartyTravel>(aMove));
 }
@@ -336,7 +345,7 @@ void HostTravel::CancelReturn(GameLoop, PlayerId aPlayer, ActionId aTrip)
     auto& member = m_players.at(aPlayer);
     if (!member.returning || member.returning->move.trip != aTrip)
         return;
-    member.returning.reset();
+    member.DropReturn();
     m_out.SendTo(aPlayer, MessageFrom<NotifyPartyTravel>({aTrip, m_host, 0, TravelOrder::CancelRecall}));
 }
 
@@ -405,7 +414,7 @@ void HostTravel::BetweenFrames(GameLoop, TravelPort& aPort, uint64_t aNow, std::
     for (auto& [id, member] : m_players)
     {
         if (member.returning && !member.returning->landed && aNow >= member.since && aNow - member.since >= 30000)
-            member.returning.reset();
+            member.DropReturn();
         if (id == m_host)
             continue;
         KeepTogether(id, member, *host, aNow);

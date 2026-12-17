@@ -68,6 +68,9 @@ RecoveryStep DecideRecovery(const Recovery& aStatus, const PartyLife& aPlayer, s
     if (aPlayer.alive || aPlayer.body != aStatus.body)
         return Wait;
     const auto& trip = aPlayer.returning;
+    // A landed return already stood the player up on its own game: only its next life is left to give.
+    if (trip && trip->landed)
+        return aPaused ? Wait : Stand;
     if (aStatus.stage != RecoveryStage::Returning)
         return trip ? Cancel : Wait;
     if (aPaused)
@@ -75,9 +78,19 @@ RecoveryStep DecideRecovery(const Recovery& aStatus, const PartyLife& aPlayer, s
     if (!trip)
         return aPlayer.place && !aStanding.empty() ? Travel : Wait;
     const auto anchor = std::ranges::find(aStanding, trip->move.leader, &Survivor::player);
-    if (anchor == aStanding.end())
-        return Cancel;
-    return trip->landed ? Stand : Wait;
+    return anchor == aStanding.end() ? Cancel : Wait;
+}
+
+bool StandsUp(const PartyLife& aMember)
+{
+    return !aMember.alive && aMember.returning && aMember.returning->landed;
+}
+
+bool DecideWiped(bool aWiped, std::span<const PartyLife> aParty)
+{
+    if (std::ranges::any_of(aParty, StandsUp))
+        return false;
+    return aWiped || (!aParty.empty() && std::ranges::none_of(aParty, &PartyLife::alive));
 }
 
 std::optional<ActorLife> NextLife(ActorLife aBody)

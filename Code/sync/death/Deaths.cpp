@@ -19,6 +19,8 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
             m_session.WaitForHostLoad();
         m_status = *notice;
         m_down = true;
+        if (notice->stage != RecoveryStage::Returning)
+            m_landed = false;
     }
     if (const auto* next = MessageAs<NotifyPlayerLife>(aNotice); next && *next != aView.local)
     {
@@ -140,6 +142,13 @@ void Deaths::ReturnCasters(const CopyView& aView)
     });
 }
 
+void Deaths::Landed(GameLoop, const Journey& aTrip)
+{
+    // The host's return order lands here: stand up in this update (DecideBody).
+    if (m_down && !m_returning && aTrip.order == TravelOrder::Recall && m_status.stage == RecoveryStage::Returning)
+        m_landed = true;
+}
+
 bool Deaths::Observe(GameLoop, const CopyView& aView)
 {
     if (!m_port || !m_session.AcceptingInput())
@@ -155,7 +164,7 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     const auto stage = m_seen->stage;
     if (m_restoring && (stage != LifeStage::Alive || m_port->RestoreDeath()))
         m_restoring = false;
-    switch (DecideBody(stage, m_down, m_returning, m_ragdoll))
+    switch (DecideBody(stage, m_down, m_returning, m_ragdoll, m_landed))
     {
     case BodyStep::Report: {
         m_down = true;
@@ -172,7 +181,7 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     case BodyStep::RemoveRagdoll:
         if (m_port->RemoveRagdoll())
         {
-            m_down = m_returning = m_ragdoll = false;
+            m_down = m_returning = m_landed = m_ragdoll = false;
             Release(false);
         }
         break;

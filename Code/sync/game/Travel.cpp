@@ -84,5 +84,8 @@ void Game::TravelBetweenFrames()
             m_ports.companions->Departing(*departure);
     }
     m_live->travel.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
+    // Before RecoverPlayers in this update, so a return stands up where it landed.
+    if (const auto landed = m_live->travel.TakeLanding(loop))
+        m_live->deaths.Landed(loop, *landed);
 }
 } // namespace Coop

@@ -2,6 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
+#include <utility>
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
 
@@ -32,6 +33,11 @@ class Travel
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow);
     [[nodiscard]] std::optional<TravelSignal> TakeDeparture(GameLoop);
+    // The trip this player just landed, once.
+    [[nodiscard]] std::optional<Journey> TakeLanding(GameLoop)
+    {
+        return std::exchange(m_landed, std::nullopt);
+    }
 
   private:
     void Life(ActorLife aPlayer);
@@ -57,6 +63,7 @@ class Travel
     std::deque<Landing> m_scripted;
     std::optional<TravelGate::Pass> m_completed;
     std::optional<TravelSignal> m_departure;
+    std::optional<Journey> m_landed;
     std::optional<uint64_t> m_warned;
     bool m_here{};
     bool m_gather{};

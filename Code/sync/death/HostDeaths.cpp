@@ -48,17 +48,16 @@ std::vector<ReturnOrder> HostDeaths::Update(std::span<const PartyLife> aParty, u
         return orders;
     std::vector<Survivor> standing;
     bool combat = false;
-    bool alive = false;
     for (const auto& member : aParty)
         if (member.alive)
         {
-            alive = true;
             combat |= member.fighting;
             if (member.place)
                 standing.push_back({member.player, member.place});
         }
-    // A loading survivor is still alive. Only replacing the world ends a wipe.
-    m_wiped |= !alive && !aParty.empty();
+    // A loading survivor is still alive.
+    m_wiped = DecideWiped(m_wiped, aParty);
+    m_standing = std::ranges::any_of(aParty, StandsUp);
     for (const auto& player : aParty)
     {
         if (player.alive)

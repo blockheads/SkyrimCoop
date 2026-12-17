@@ -48,7 +48,15 @@ class HostTravel
         Leash leash;
         ActionId moving{}, recall{}, deed{};
         std::optional<ReturnTrip> returning;
+        // A return dropped here may still land on its owner's game, which then stands up (Deaths::Landed).
+        std::optional<Journey> dropped;
         uint64_t since{};
+        void DropReturn()
+        {
+            if (returning && !returning->landed)
+                dropped = returning->move;
+            returning.reset();
+        }
     };
     struct Check
     {

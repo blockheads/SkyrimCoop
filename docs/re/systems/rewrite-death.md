@@ -157,8 +157,32 @@ byte at `0x140743AB8`. Queue consumption alone gives no guarantee about the skel
 
 **Inference.** The host takes the survivor's spot when ordering the return. The survivor can move
 afterwards. The order requires a settled report in the same space or interior, horizontal error
-below one unit and vertical error at most 32. A fight or loss of the survivor cancels it. See
-[physics](physics.md) for the risk of a moved reference being pulled back to its old ragdoll.
+below one unit and vertical error at most 32. A fight or loss of the survivor cancels it until
+it lands. See [physics](physics.md) for the risk of a moved reference being pulled back to its
+old ragdoll.
+
+### The return stands up in its landing's update (2026-12-17)
+
+**Read** (IDA, 1.7.104). `BSTEventSink<BSTransformDeltaEvent>::Handle` 37996 runs in the
+animation update. While `Actor::IsInRagdollState` 37491 holds and a graph holds a ragdoll, it
+puts the character controller and the reference on the ragdoll's root (`SetPosition` at
+`0x1406b1f89`). 37491 is true when actor `+0xE8` bit 31 is set, when the actor is dead (vfunc
+0x99) without `flags2` 0x10, when the knock state is 1-5 or 7, or when `flags1` bits 21-24 are 3.
+`Resurrect` 37321 zeroes the death and knock state, so 37491 is false after a revive.
+
+**Measured.** In death-spectate-guest and guest-respawns-beside-host-at-wall, the guest landed
+on the survivor's spot in its own cell. It was then revived one round trip later, after the host's
+next life, on the spot where its body lay. The landing and the revive were one or more animation
+updates apart. In run 062344 the host revived 0 units from its rest. In 081632 both players
+revived on their rest spots.
+
+**So** the owner revives in the update its Recall lands (`Deaths::Landed`, `DecideBody`), before
+37996 runs again. The host's Stand then only gives the next life, and a landed return is final:
+a fight, a lost anchor or a wipe the host saw first no longer cancels it (`DecideRecovery`,
+`DecideWiped`). The host keeps a return it dropped (a cancel, the 30 s limit, a party trip), so a
+landing that crossed the cancel on the wire still ends the fall. dc4d621a2 also revived on the
+owner's own arrival (`DeathService::OnRespawnArrival`). Until the next life arrives, the other
+games show the old life's dead copy, and the owner sends no reports.
 
 ## Live checks still needed
 
