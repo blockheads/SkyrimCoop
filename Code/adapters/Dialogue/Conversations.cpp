@@ -327,15 +327,23 @@ void Conversations::Topic(TESTopic* apTopic)
 
 uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<35287>* apReal)
 {
-    if (s_starting && m_mirror && apManager)
+    const auto target = m_target.load();
+    const bool matchesTarget = target && apManager && apManager->speaker == target->speaker.handle;
+    switch (m_decide.build(apManager != nullptr, s_starting, m_mirror.load(), matchesTarget))
+    {
+    case BuildAction::Native:
+        return apReal(apManager);
+    case BuildAction::SeedMirror:
     {
         const auto result = apReal(apManager);
         SeedMirror(*apManager);
         return result;
     }
-    const auto target = m_target.load();
-    if (!target || !apManager || apManager->speaker != target->speaker.handle)
-        return apReal(apManager);
+    case BuildAction::HoldMirror:
+        return 0;
+    case BuildAction::CollectHost:
+        break;
+    }
     const auto build = std::make_shared<BuildResult>();
     std::vector<uint32_t> calls;
     const auto result = [&] {

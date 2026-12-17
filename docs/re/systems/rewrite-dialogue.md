@@ -70,7 +70,7 @@ These are local code paths. Other input contexts, scripts, co-op restrictions an
   suspends only its own screen. A stalled display warns locally and keeps checking while the step is live.
 - `51509` and `51508` submit the displayed turn. `52857` waits for the shared rows. A refill arms the movie
   through `52858`. A hidden continuation also needs its skip key armed. Never populate a goodbye just to join it.
-- A mirror suppresses its own fragment, voice and subtitle. Only current recipients get live `37542` and `52626`
+- A mirror suppresses its own fragment, voice and subtitle. Once opened, it also skips `35287` (`MenuTopicManager::BuildList`, which clears `dialogueList` at `0x1405f0543` before rebuilding local choices or `35276`) whenever `Advance` (`35285`, `0x1405f0069`/`0x1405f01bd`), `SkipLine` (`35290`, `0x1405f0976`) or `35297` (`0x1405f1227`) fires after start, so relayed speech cannot overwrite the host's mirrored options. Only current recipients get live `37542` and `52626`
   events. Force display applies to the conversation subtitle. Voice needs a matching copy, AI process and 3D.
   The process check also protects `37541` after deletion. Copy upkeep already runs `37752`, the sound callback
   and the high-process lip graph. No late voice replay or independent scene casting is added.

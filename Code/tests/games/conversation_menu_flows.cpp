@@ -11,9 +11,11 @@ using namespace Coop::Tests;
 TEST_CASE_METHOD(ConversationGames, "The mirror arms one click even without a local voice",
                  "[dialogue][dialogue-race][req:features/dialogue:R5]")
 {
+    guest.menu.localTopics = {{{99, 98, 97, "Stale top-level"}}};
     guest.Ask();
     Frame();
-    REQUIRE(guest.menu.drawn.size() == 2);
+    const auto mirrored = guest.menu.drawn;
+    REQUIRE(mirrored.size() == 2);
     guest.menu.screen.highlight = 1;
     guest.menu.Elapse(375);
     SECTION("No local line")
@@ -22,6 +24,7 @@ TEST_CASE_METHOD(ConversationGames, "The mirror arms one click even without a lo
     SECTION("A local line ends inside the lock")
     {
         guest.menu.VoiceEnded();
+        CHECK(guest.menu.drawn == mirrored);
     }
     guest.menu.Elapse(374);
     CHECK_FALSE(guest.Click());
@@ -29,6 +32,7 @@ TEST_CASE_METHOD(ConversationGames, "The mirror arms one click even without a lo
     SECTION("A local line ends after the lock")
     {
         guest.menu.VoiceEnded();
+        CHECK(guest.menu.drawn == mirrored);
     }
     SECTION("A new INFO for the same wording keeps the armed drawing")
     {

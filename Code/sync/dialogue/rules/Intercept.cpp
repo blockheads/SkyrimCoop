@@ -32,4 +32,15 @@ WindowClose CloseForDialogue(std::string_view aName, bool aInteractive)
         return WindowClose::ForceHide;
     return WindowClose::Keep;
 }
+
+BuildAction DecideBuild(bool aHasManager, bool aStarting, bool aMirror, bool aMatchesTarget)
+{
+    if (!aHasManager)
+        return BuildAction::Native;
+    if (aMirror)
+        return aStarting ? BuildAction::SeedMirror : BuildAction::HoldMirror;
+    if (aMatchesTarget)
+        return BuildAction::CollectHost;
+    return BuildAction::Native;
+}
 } // namespace Coop

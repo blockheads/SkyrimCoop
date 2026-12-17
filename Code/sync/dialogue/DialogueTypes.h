@@ -27,12 +27,21 @@ enum class WindowClose : uint8_t
     ForceHide
 };
 
+enum class BuildAction : uint8_t
+{
+    Native,
+    SeedMirror,
+    HoldMirror,
+    CollectHost
+};
+
 struct DialogueDecisions
 {
     TalkPress (*talk)(bool, bool, bool, bool, bool);
     bool (*turn)(bool, bool, bool);
     WindowClose (*close)(std::string_view, bool);
     bool (*freeLook)(bool, ActionId, ActionId);
+    BuildAction (*build)(bool, bool, bool, bool);
 };
 
 struct Talker
