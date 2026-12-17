@@ -114,7 +114,10 @@ Fixed:
   keeps sending. With fresh points 3 to 13 are still late. The last three traced waited for the playback clock before
   their clips even began to load.
   Why the clock was behind: packets that waited while this game stood still count as network lateness
-  (`PlaybackClock::Observe`), so for 3 s after a loading screen every copy plays 400 ms behind instead of about 60.
+  (`PlaybackClock::Observe`), so the delay rises to its maximum of 400 ms. A graph point that arrives then shifts that
+  character's samples about 420 ms into the past (`PlaybackClock::Graph` shares its origin with them), which keeps the delay at
+  400 for good. Seen live 12 s after the load, and shown with the real clock code outside Skyrim: 400 ms still at 60 s.
+  Every copy is affected, so this is a bug for players after any long loading screen.
 
 - **1D, a cutscene's screen effect that stays** (`7c0323d8b`). Skyrim (18573) removes an effect by its form. Ours looked for the
   script that had started it, so a removal with no script behind it (the test's cleanup, or a mod's native call) cleared
