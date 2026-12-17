@@ -61,11 +61,13 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
                                   .unavailable = m_unavailable.has_value(),
                                   .accepting = accepting};
     const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, trigger);
+    const auto writeFile = [&] {
+        const auto [state, result] = StoredProgress(aPort.Store(last), work);
+        m_file = state;
+        return result;
+    };
     if (work == ProgressWork::RetryStore)
-    {
-        m_file = StoredProgress(aPort.Store(last), work);
-        return m_file == ProgressFile::Saved ? Ready : WriteFailed;
-    }
+        return writeFile();
     if (work == ProgressWork::Idle || work == ProgressWork::Failed)
         return work == ProgressWork::Failed ? WriteFailed : Ready;
     if (!CanReadProgress(aBoundary, aNow, m_unavailable))
@@ -166,8 +168,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
             m_reported = std::move(last.sheet);
         current.receivedThrough = last.receivedThrough;
         last = std::move(current);
-        m_file = StoredProgress(aPort.Store(last), work);
-        return m_file == ProgressFile::Saved ? Ready : WriteFailed;
+        return writeFile();
     }
     if (report && aHosting)
     {

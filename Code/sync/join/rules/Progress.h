@@ -4,6 +4,7 @@
 #include <join/CharacterTypes.h>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace Coop
 {
@@ -57,7 +58,7 @@ enum class RepairStep : uint8_t
                                     std::optional<ActorLife> aCurrent, unsigned aAttempts) noexcept;
 [[nodiscard]] bool FreshName(uint64_t aRead, uint64_t aPrevious, std::string_view aName,
                              std::string_view aStored) noexcept;
-[[nodiscard]] ProgressFile StoredProgress(bool aWritten, ProgressWork aWork) noexcept;
+[[nodiscard]] std::pair<ProgressFile, ProgressResult> StoredProgress(bool aWritten, ProgressWork aWork) noexcept;
 
 struct ProgressTrigger
 {

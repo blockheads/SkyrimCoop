@@ -660,9 +660,14 @@ TEST_CASE("A guest exit needs a stable read and a surviving file", "[join][progr
     CHECK(StoreProgress({.store = true}, {}));
     const auto fresh = NextProgress({5}, {6}, false, ProgressFile::Retry);
     REQUIRE(fresh == ProgressWork::ReadGuest);
-    const auto result = StoredProgress(false, fresh);
-    CHECK(result == ProgressFile::Retry);
-    CHECK(NextProgress({6}, {6}, false, result) == ProgressWork::RetryStore);
-    CHECK(StoredProgress(false, ProgressWork::RetryStore) == ProgressFile::Failed);
-    CHECK(StoredProgress(true, ProgressWork::RetryStore) == ProgressFile::Saved);
+    CHECK(StoredProgress(true, fresh) == std::pair{ProgressFile::Saved, ProgressResult::Ready});
+    const auto [retryFile, firstFailure] = StoredProgress(false, fresh);
+    CHECK(retryFile == ProgressFile::Retry);
+    CHECK(firstFailure == ProgressResult::WriteFailed);
+    CHECK(NextProgress({6}, {6}, false, retryFile) == ProgressWork::RetryStore);
+    const auto [failedFile, exhausted] = StoredProgress(false, ProgressWork::RetryStore);
+    CHECK(failedFile == ProgressFile::Failed);
+    CHECK(exhausted == ProgressResult::WriteFailed);
+    CHECK(NextProgress({6}, {6}, false, failedFile) == ProgressWork::Failed);
+    CHECK(StoredProgress(true, ProgressWork::RetryStore) == std::pair{ProgressFile::Saved, ProgressResult::Ready});
 }

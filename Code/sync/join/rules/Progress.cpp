@@ -256,11 +256,12 @@ bool FreshName(uint64_t aRead, uint64_t aPrevious, std::string_view aName, std::
     return aRead != aPrevious && !aName.empty() && aName != aStored;
 }
 
-ProgressFile StoredProgress(bool aWritten, ProgressWork aWork) noexcept
+std::pair<ProgressFile, ProgressResult> StoredProgress(bool aWritten, ProgressWork aWork) noexcept
 {
     if (aWritten)
-        return ProgressFile::Saved;
-    return aWork == ProgressWork::RetryStore ? ProgressFile::Failed : ProgressFile::Retry;
+        return {ProgressFile::Saved, ProgressResult::Ready};
+    return {aWork == ProgressWork::RetryStore ? ProgressFile::Failed : ProgressFile::Retry,
+            ProgressResult::WriteFailed};
 }
 
 bool VerifyProgressFile(bool aHosting, ProgressBoundary aBoundary) noexcept

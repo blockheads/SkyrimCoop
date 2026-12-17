@@ -936,15 +936,39 @@ TEST_CASE_METHOD(TransportGames, "A newer guest checkpoint has its own retry aft
     ++native.revision;
     Step();
     REQUIRE(native.writes == writes + 2);
+    const auto expected = sheet.perkPoints;
     const auto reads = native.progressReads;
-    REQUIRE(std::filesystem::remove(disk.directory));
-    Step();
-    CHECK(native.progressReads == reads);
-    CHECK(native.writes == writes + 3);
+    SECTION("Clearing the block lets the newer snapshot retry and save")
+    {
+        REQUIRE(std::filesystem::remove(disk.directory));
+        Step();
+        CHECK(native.progressReads == reads);
+        CHECK(native.writes == writes + 3);
+    }
+    SECTION("An exhausted retry stops writing on quiet frames until exit")
+    {
+        Step();
+        CHECK(native.progressReads == reads);
+        CHECK(native.writes == writes + 3);
+
+        REQUIRE(std::filesystem::remove(disk.directory));
+        Step();
+        CHECK(native.progressReads == reads);
+        CHECK(native.writes == writes + 3);
+        CHECK(disk.files.Load(visitor.account).empty());
+
+        visitor.play.Leave();
+        Step();
+        CHECK_FALSE(guest.InParty());
+        CHECK(native.progressReads == reads + 1);
+        CHECK(native.writes == writes + 4);
+    }
+    CHECK(local.native.writes == 0);
+    CHECK(native.notices.empty());
     const auto records = disk.files.Load(visitor.account);
     REQUIRE(records.size() == 1);
     REQUIRE(records.front().sheet);
-    CHECK(records.front().sheet->perkPoints == sheet.perkPoints);
+    CHECK(records.front().sheet->perkPoints == expected);
 }
 
 TEST_CASE_METHOD(TransportGames, "An unreadable player or failed guest write warns without trapping a guest",
