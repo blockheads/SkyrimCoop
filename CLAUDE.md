@@ -87,8 +87,8 @@ For ordinary fixes outside this rewrite, use the following sequence.
 3. **Unit tests** for the logic (`UnitTests`, `HostAuthorityTests`), then the fix.
 4. **The smoke test passes**, with `scripts/check.sh`.
 
-Iterate in tiers 1-2, not in Skyrim: the duo is shared and slow (two pairs on this machine, minutes a run;
-[which one a checkout uses](docs/design/testing.md#two-pairs)). So the duo is queued
+Iterate in tiers 1-2, not in Skyrim: the duo is shared and slow (one pair of games at a time, minutes a run;
+[a second pair](docs/design/testing.md#two-pairs) is off by default). So the duo is queued
 (automatically, by every command that uses it; `scripts/duo.py status` shows the queue) only to recreate a bug, write
 a scenario or build a feature; step 1's scenarios are rerun together in combined runs (before a push or merge, or at a
 cadence; another agent can do it). Every bug fixed this way leaves a fast test that

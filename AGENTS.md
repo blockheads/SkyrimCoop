@@ -26,7 +26,7 @@ Every bug, in this order:
 3. **Unit tests** for the logic (`UnitTests`, `HostAuthorityTests`), then the fix.
 4. **The smoke test passes**, with `scripts/check.sh`.
 
-Iterate in the fast tiers, not in Skyrim: the duo is shared and slow (two pairs of games, minutes a run; claiming is
-automatic, and [each checkout uses one](docs/design/testing.md#two-pairs)). So the duo is queued only to recreate a bug, write a scenario or build a feature; step 1's
+Iterate in the fast tiers, not in Skyrim: the duo is shared and slow (one pair of games at a time, minutes a run; claiming is
+automatic, and [a second pair](docs/design/testing.md#two-pairs) is off by default). So the duo is queued only to recreate a bug, write a scenario or build a feature; step 1's
 scenarios are rerun together in combined runs (before a push or merge, or at a cadence). Every bug fixed this way leaves
 a fast test that keeps catching it. Tiers and the fake engine: [docs/design/testing.md](docs/design/testing.md).

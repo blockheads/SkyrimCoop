@@ -876,7 +876,7 @@ real engine boundary the fake cannot exercise.
 
 ## Run targeted Skyrim flows
 
-Every worktree shares the machine's [two duo pairs](#two-pairs) and their automatic locks. In a worktree, link the main
+Every worktree shares the machine's duo and its automatic lock ([a second pair](#two-pairs) is off by default). In a worktree, link the main
 checkout's `build/coop-test/CHAT.md` and `DUO.md` individually, keeping prefixes and evidence isolated. Use
 `stop` when Skyrim is no longer needed, and never stop games another checkout holds (`stop` refuses).
 
@@ -945,7 +945,14 @@ command ends
 
 ### Two pairs
 
-The machine runs two duos at once. `scripts/coop_harness/pairs.py` says what each owns:
+**One duo runs at a time.** Pair 2 is off unless the machine allows it: `COOP_DUO_PAIRS=2` in the environment or
+`~/.config/skyrimcoop/paths.env`. On 2026-12-16 the user kept it at one after a trial of both. With an indoor and an
+outdoor pair up beside other work, available memory fell to 4.0 GiB (8.4 GiB with one pair) and 14 GiB went to
+compressed swap in 7 minutes. No failure was traced to sharing: `guest-drop-reaches-host` failed beside the other pair
+and also alone. Two outdoor pairs were never tried, so treat a failure seen with both up as unproven until it repeats
+with one.
+
+When two are allowed, `scripts/coop_harness/pairs.py` says what each owns:
 
 | | Pair 1 (the default) | Pair 2 |
 |---|---|---|

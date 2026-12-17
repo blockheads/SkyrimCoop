@@ -3142,6 +3142,9 @@ class DuoPairTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
         self.stops = []
+        two = patch.dict(os.environ, {"COOP_DUO_PAIRS": "2"})
+        two.start()
+        self.addCleanup(two.stop)
 
     def lock(self, pair, name="a", **kwargs):
         from coop_harness.duo_lock import DuoLock
@@ -3179,6 +3182,17 @@ class DuoPairTests(unittest.TestCase):
         self.lock(1, "a").acquire("x")
         with self.assertRaisesRegex(DuoBusy, "pair 2 is free"):
             self.lock(1, "b").acquire("y", wait=False)
+
+    def test_one_duo_at_a_time_unless_the_machine_allows_two(self):
+        from coop_harness.duo_lock import DuoBusy
+        with patch.dict(os.environ, {"COOP_DUO_PAIRS": "1"}):
+            self.lock(1, "a").acquire("x")
+            with self.assertRaisesRegex(DuoBusy, "one duo at a time"):
+                self.lock(2, "b").acquire("y")
+            with self.assertRaises(DuoBusy) as busy:
+                self.lock(1, "b").acquire("y", wait=False)
+        self.assertNotIn("pair 2", str(busy.exception), "never offered")
+        self.assertEqual(self.holders(), ["a", None])
 
     def test_a_crashed_holders_games_are_stopped_on_its_own_pair_only(self):
         self.stale(1)

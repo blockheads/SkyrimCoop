@@ -21,7 +21,7 @@ from . import controls
 from .common import LOG_LINE, PACK, PAIR, ROOT, TEST_HOME, log_time, resolve_pack
 from .errors import TestFailure
 from .objects import AnimTrace, trace_lines
-from .pairs import PAIR_ENV, PAIRS
+from .pairs import LIMIT, PAIR_ENV, PAIRS, allowed
 
 OWNER = f"repro-mcp ({ROOT.name})"
 TOOLS = {}
@@ -129,6 +129,8 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     if pair and pair != PAIR:
         if pair not in PAIRS:
             return {"ok": False, "error": f"no duo pair {pair}: 1 or 2"}
+        if not allowed(pair):
+            return {"ok": False, "error": f"pair {pair} is off: this machine runs one duo at a time ({LIMIT}=2 allows two)"}
         if (lock := session.duo_lock(OWNER)) is not None and lock.role:
             return {"ok": False, "error": f"this session holds or waits for pair {PAIR}: duo_stop first"}
         if _normalize_pack_arg(pack):

@@ -17,7 +17,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .pairs import PAIR_ENV, PAIRS, label, suffix
+from .pairs import LIMIT, PAIR_ENV, PAIRS, allowed, label, suffix
 
 try:
     import fcntl
@@ -47,7 +47,8 @@ RULES = """1. Claiming and freeing are automatic (`scripts/coop_harness/duo_lock
 5. A queue place is kept by waiting: one not polled for 5 minutes lapses and the next in line goes on. The MCP's
    `duo_stop` leaves the queue; `scripts/duo.py leave <name or id>` drops a stuck place by hand.
 6. The machine has two pairs, each with its own hold and queue: pair 1 (`duo.json`, this view's `DUO.md`) and pair 2
-   (`duo-2.json`, `DUO-2.md`). A checkout uses pair 1 unless `scripts/duo.py pair 2` or `COOP_DUO_PAIR=2` says so."""
+   (`duo-2.json`, `DUO-2.md`). Pair 2 is off unless the machine allows it (`COOP_DUO_PAIRS=2`); a checkout uses
+   pair 1 unless `scripts/duo.py pair 2` or `COOP_DUO_PAIR=2` says so."""
 
 TEMPLATE = "# Duo reservation\n\nThe two test Skyrims, shared by every agent and worktree.\n\n## Rules\n\n\n## Now\n\nfree\n\n" \
            "## Waiting\n\n\n## Log\n\n"
@@ -199,8 +200,8 @@ def live_hold(holder):
 
 
 def free_pairs(home, but):
-    """The other pairs nobody holds or waits for."""
-    states = {pair: read_state(home, pair) for pair in PAIRS if pair != but}
+    """The other pairs this machine may run that nobody holds or waits for."""
+    states = {pair: read_state(home, pair) for pair in PAIRS if pair != but and allowed(pair)}
     return [pair for pair, state in states.items() if not live_hold(state.get("holder"))
             and not any(alive(entry.get("token")) for entry in state.get("queue", []))]
 
@@ -332,6 +333,8 @@ class DuoLock:
         timeout seconds (None: no limit); then DuoBusy, keeping its place if keep_place (a later call goes on).
         capped: an interactive hold (the MCP's), which the first in line takes after CAP_MINUTES (over_cap).
         batch: a command that ends by itself (scenario), which keeps a keeper's hold it joins uncapped (capped_hold)."""
+        if not allowed(self.pair):
+            raise DuoBusy(f"{self.label} is off: this machine runs one duo at a time ({LIMIT}=2 allows two)")
         if self.role in ("holder", "joined"):
             if self.still_held():
                 self.touch()

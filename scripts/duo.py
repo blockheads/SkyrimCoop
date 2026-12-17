@@ -16,7 +16,7 @@ import time
 from coop_harness import Session
 from coop_harness.common import PAIR, ROOT
 from coop_harness.duo_lock import DuoBusy, DuoLock, age, cap_left, polled
-from coop_harness.pairs import PAIR_ENV, PAIR_FILE, PAIRS
+from coop_harness.pairs import LIMIT, PAIR_ENV, PAIR_FILE, PAIRS, allowed
 
 
 def show(pair, state):
@@ -24,7 +24,7 @@ def show(pair, state):
     left = cap_left(holder, state["queue"])
     print(f"Pair {pair}: " + (f"{DuoLock.describe(holder)}{'' if holder['alive'] else ' (STALE: process ended)'}"
                               + (f" (capped: the first in line takes it in {left:.0f} min)" if left is not None else "")
-                              if holder else "free") + (" [this checkout's pair]" if pair == PAIR else ""))
+                              if holder else "free" if allowed(pair) else f"off ({LIMIT})") + (" [this checkout's pair]" if pair == PAIR else ""))
     for index, entry in enumerate(state["queue"], 1):
         print(f"  {index}. {DuoLock.describe(entry)} (waiting {age(entry['since'])}, "
               f"last poll {age(polled(entry))} ago, id {entry['id']})")
@@ -35,6 +35,8 @@ def choose(pair, locks):
     if not pair:
         print(f"pair {PAIR}")
         return
+    if not allowed(pair):
+        sys.exit(f"pair {pair} is off: this machine runs one duo at a time ({LIMIT}=2 allows two)")
     for lock in locks:
         state = lock.status()
         if busy := [entry for entry in [state["holder"], *state["queue"]] if entry and entry["worktree"] == lock.worktree]:

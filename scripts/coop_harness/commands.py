@@ -1209,7 +1209,7 @@ class Commands:
         try:
             role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait, batch=command in BATCH_COMMANDS)
         except DuoBusy as error:
-            raise ctx.failure(f"the {lock.label} stayed busy for {wait:.0f} s (COOP_DUO_WAIT): {error}") from None
+            raise ctx.failure(f"{error} (waits {wait:.0f} s at most, COOP_DUO_WAIT)") from None
         log(f"{lock.label}: {'held' if role == 'holder' else 'joined this checkout’s hold'} ({lock.name})")
 
     def command_stop(ctx, args, _game):
