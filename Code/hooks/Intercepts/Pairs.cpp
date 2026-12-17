@@ -211,17 +211,25 @@ struct Dispatch : Detour<36991>
 
 template <uint32_t Id> struct KillImpl : Detour<Id>
 {
+    static void Native(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate)
+    {
+        if constexpr (Id == 37896)
+            Kill(Detour<Id>::Real, apVictim, apKiller, aDamage, aFlag, aImmediate);
+        else
+            Detour<Id>::Real(apVictim, apKiller, aDamage, aFlag, aImmediate);
+    }
+
     static void Hook(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate)
     {
         if (!s_callbacks.kill)
-            return Detour<Id>::Real(apVictim, apKiller, aDamage, aFlag, aImmediate);
+            return Native(apVictim, apKiller, aDamage, aFlag, aImmediate);
         const auto* caller = _ReturnAddress();
         auto source = KillCaller::Other;
         if (caller == s_taskKill)
             source = KillCaller::Task;
         else if (caller == s_playerKill)
             source = KillCaller::Player;
-        s_callbacks.kill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Detour<Id>::Real);
+        s_callbacks.kill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Native);
         if constexpr (Id == 37896)
             AfterKill(apVictim, apKiller);
     }

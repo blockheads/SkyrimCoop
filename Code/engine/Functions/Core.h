@@ -120,6 +120,7 @@ ENGINE_SIGNATURE(38896, void*(EquipManager*, Actor*, TESForm*, uint32_t)); // Ac
 ENGINE_SIGNATURE(38897, void*(EquipManager*, Actor*, TESForm*)); // ActorEquipManager::EquipShout
 ENGINE_SIGNATURE(38899, void(EquipManager*, Actor*)); // ActorEquipManager::UnequipAll
 ENGINE_SIGNATURE(38901, void*(EquipManager*, Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow, TESForm* apSlotToReplace)); // ActorEquipManager::UnequipObject
+ENGINE_SIGNATURE(38902, void(EquipManager*, Actor*, TESForm*, TESForm* apSlot)); // ActorEquipManager::UnequipSpellInSlot
 ENGINE_SIGNATURE(38903, void*(EquipManager*, Actor*, TESForm*, uint32_t)); // ActorEquipManager::UnequipSpellBySlot
 ENGINE_SIGNATURE(38904, void*(EquipManager*, Actor*, TESForm*)); // ActorEquipManager::UnequipShout
 ENGINE_SIGNATURE(38928, void*(EquipManager*, Actor* apActor, TESForm* apSpell, MagicEquipData* apData));

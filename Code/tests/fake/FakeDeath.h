@@ -1,6 +1,7 @@
 #pragma once
 #include <death/DeathPort.h>
 #include <death/rules/CriticalStage.h>
+#include <death/rules/Equipment.h>
 #include <fake/FakeDeathEvents.h>
 #include <fake/FakeTravel.h>
 #include <functional>
@@ -16,7 +17,7 @@ struct FakeDeath final : DeathPort
         copies.hasDeathPort = true;
     }
     DeathObservation observation;
-    bool unavailable{}, reloadHeld{}, inHead{}, ragdoll{}, refuseRemoval{}, hidden{};
+    bool unavailable{}, reloadHeld{}, inHead{}, playing{true}, ragdoll{}, refuseRemoval{}, hidden{};
     uint32_t enabled{0xff};
     unsigned revives{}, removals{}, deaths{}, quiet{}, watches{};
     std::optional<ActorKey> watching;
@@ -83,6 +84,11 @@ struct FakeDeath final : DeathPort
         {
             copies.player->state.dead = true;
             copies.player->state.health.current = 0;
+            // KillImpl 37896 empties every magic slot and the voice (38768, 38770, 38902, 38904).
+            auto& hands = copies.player->hands;
+            for (auto* magic : {&hands.leftSpell, &hands.rightSpell, &hands.voice})
+                if (!KeepMagic(KeepHands(true, playing), true, true))
+                    *magic = 0;
         }
     }
     void HoldReload(bool aHold) override

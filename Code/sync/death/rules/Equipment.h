@@ -8,6 +8,12 @@ namespace Coop
     return aPlayer && aPlaying;
 }
 
+// A kill empties the magic slots by selecting nothing. Any other change of spell or shout is the player's own.
+[[nodiscard]] constexpr bool KeepMagic(bool aKept, bool aDying, bool aEmptying)
+{
+    return aKept && aDying && aEmptying;
+}
+
 [[nodiscard]] constexpr bool ExcludeHeldBodies(bool aKept, bool aDead)
 {
     return aKept && aDead;

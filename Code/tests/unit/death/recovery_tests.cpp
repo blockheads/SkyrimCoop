@@ -107,6 +107,15 @@ TEST_CASE("Only a session player's weapon stays out of death drops and the corps
     CHECK(DecidePlayerUse(false, true) == PlayerUse::Native);
 }
 
+TEST_CASE("Only a kill is refused to empty a session player's spells and shout",
+          "[death][magic][req:features/respawn:R2]")
+{
+    CHECK(KeepMagic(true, true, true));
+    CHECK_FALSE(KeepMagic(false, true, true));
+    CHECK_FALSE(KeepMagic(true, false, true));
+    CHECK_FALSE(KeepMagic(true, true, false));
+}
+
 TEST_CASE("Only death and the co-op return spare a player's summon", "[death][summon][req:features/magic:R2]")
 {
     CHECK(KeepSummon(true, false, false));

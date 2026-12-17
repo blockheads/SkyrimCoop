@@ -8,12 +8,19 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Death.h>
+#include <ScopedSet.h>
 
 namespace Hooks
 {
 namespace
 {
 DeathCallbacks s_calls{};
+thread_local const Actor* s_dying{};
+
+bool KeepsMagic(Actor* apActor, const TESForm* apForm)
+{
+    return s_calls.keepMagic && s_calls.keepMagic(apActor, s_dying == apActor, !apForm);
+}
 
 struct DropHands : Detour<37320>
 {
@@ -21,6 +28,47 @@ struct DropHands : Detour<37320>
     {
         if (!s_calls.keepHands || !s_calls.keepHands(apActor))
             Real(apActor);
+    }
+};
+
+// KillImpl 37896 empties the magic twice: it selects nothing in every slot and the voice (38768, 38770), then unequips
+// what the hands and the voice still select (38902, 38904).
+struct RevertSpell : Detour<38768>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(Actor* apActor, uint32_t aSlot, TESForm* apSpell)
+    {
+        if (!KeepsMagic(apActor, apSpell))
+            Real(apActor, aSlot, apSpell);
+    }
+};
+
+struct SetShout : Detour<38770>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(Actor* apActor, TESForm* apShout)
+    {
+        if (!KeepsMagic(apActor, apShout))
+            Real(apActor, apShout);
+    }
+};
+
+struct UnequipSpell : Detour<38902>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(EquipManager* apManager, Actor* apActor, TESForm* apSpell, TESForm* apSlot)
+    {
+        if (!KeepsMagic(apActor, nullptr))
+            Real(apManager, apActor, apSpell, apSlot);
+    }
+};
+
+struct UnequipShout : Detour<38904>
+{
+    static constexpr bool kRecorded = false;
+    static void* Hook(EquipManager* apManager, Actor* apActor, TESForm* apShout)
+    {
+        return KeepsMagic(apActor, nullptr) ? nullptr : Real(apManager, apActor, apShout);
     }
 };
 
@@ -100,6 +148,10 @@ struct Toggle : Detour<68545>
 
 Initializer s_death([] {
     Install<DropHands>();
+    Install<RevertSpell>();
+    Install<SetShout>();
+    Install<UnequipSpell>();
+    Install<UnequipShout>();
     Install<EndsOnDeath>();
     Install<DispelVisitor>();
     Install<Mass>();
@@ -113,6 +165,13 @@ Initializer s_death([] {
 void SetDeathCallbacks(const DeathCallbacks& aCallbacks)
 {
     s_calls = aCallbacks;
+}
+
+void Kill(void (*apReal)(Actor*, Actor*, float, bool, bool), Actor* apActor, Actor* apKiller, float aDamage, bool aFlag,
+          bool aImmediate)
+{
+    const ScopedSet<const Actor*> dying(s_dying, apActor);
+    apReal(apActor, apKiller, aDamage, aFlag, aImmediate);
 }
 
 void AfterKill(Actor* apActor, Actor* apKiller)
