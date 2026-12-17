@@ -82,10 +82,13 @@ class Copies
     }
     [[nodiscard]] CopyWaits Waiting() const
     {
-        return {m_unseen.size(), m_unseen.empty() ? 0 : m_oldest, m_timeouts, m_drawCorrections};
+        return {m_unseen.size(), m_unseen.empty() ? 0 : m_oldest, m_timeouts, m_drawCorrections, m_ownerAway,
+                m_ownerAwayLongest};
     }
+    // aElsewhere: the owner reports from a place this game has not loaded.
     void Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
-                const std::function<bool(const ActorKey&)>& aPositioned);
+                const std::function<bool(const ActorKey&)>& aPositioned,
+                const std::function<bool(const ActorKey&)>& aElsewhere);
 
   private:
     void Discover(const Looks& aLooks, const SeatId& aId);
@@ -116,12 +119,14 @@ class Copies
     std::vector<RegistrationChange> m_changes;
     std::map<SubjectId, ActorKey> m_blockedRemoval;
     // Only new models wait. An ordinary outfit or value change never hides a live actor.
-    std::map<SubjectId, uint64_t> m_unseen;
+    std::map<SubjectId, FirstFrameClock> m_unseen;
     uint64_t m_now{};
     std::map<SubjectId, BuildRetry> m_retries;
     uint64_t m_oldest{};
     uint64_t m_timeouts{};
     uint64_t m_drawCorrections{};
+    uint64_t m_ownerAway{};
+    uint64_t m_ownerAwayLongest{};
     struct Pose
     {
         GraphStreamId stream;

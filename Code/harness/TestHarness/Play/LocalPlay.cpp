@@ -1,4 +1,5 @@
 #include <Messages/WorldMessages.h>
+#include <TestHarness/Play/Arrivals.h>
 #include <TestHarness/Play/BaselineFixture.h>
 #include <Opcodes.h>
 #include <Play/CharacterMenu.h>
@@ -70,17 +71,23 @@ QuestSnapshot s_journal;
 // Keep evidence after a scenario reloads, changes worlds or leaves the session.
 uint64_t s_timeouts{};
 uint64_t s_seenTimeouts{};
+uint64_t s_ownerAway{};
+uint64_t s_seenOwnerAway{};
+uint64_t s_ownerAwayLongest{};
 WorldId s_waitWorld{};
 
 void ObserveWaits()
 {
     auto* game = s_local->Playing();
     const auto world = game ? game->World() : WorldId{};
-    const auto count = game ? game->Actors().Waiting().timeouts : 0;
-    if (world != s_waitWorld || count < s_seenTimeouts)
-        s_seenTimeouts = 0;
-    s_timeouts += count - s_seenTimeouts;
-    s_seenTimeouts = count;
+    const auto waits = game ? game->Actors().Waiting() : CopyWaits{};
+    if (world != s_waitWorld || waits.timeouts < s_seenTimeouts || waits.ownerAway < s_seenOwnerAway)
+        s_seenTimeouts = s_seenOwnerAway = 0;
+    s_timeouts += waits.timeouts - s_seenTimeouts;
+    s_seenTimeouts = waits.timeouts;
+    s_ownerAway += waits.ownerAway - s_seenOwnerAway;
+    s_seenOwnerAway = waits.ownerAway;
+    s_ownerAwayLongest = std::max(s_ownerAwayLongest, waits.ownerAwayLongestMs);
     s_waitWorld = world;
 }
 
@@ -420,6 +427,7 @@ void BetweenFrames()
 #endif
     local.play->BetweenFrames(Creating());
     ObserveWaits();
+    TestHarness::ObserveArrivals();
     ObserveMenu();
     const auto* game = local.Playing();
     const bool waiting = game && game->Life().Waiting() && !local.play->Leaving();
@@ -551,6 +559,8 @@ CopyWaits ReadCopyWaits()
     auto* game = s_local->Playing();
     auto waits = game ? game->Actors().Waiting() : CopyWaits{};
     waits.timeouts = s_timeouts;
+    waits.ownerAway = s_ownerAway;
+    waits.ownerAwayLongestMs = s_ownerAwayLongest;
     return waits;
 }
 

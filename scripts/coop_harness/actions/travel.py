@@ -25,6 +25,26 @@ def arrival(ctx, game, before, description, seconds=60, *, setup=False):
           lambda current: travel.changed(current, before), seconds, setup=setup)
 
 
+def _arrivals(ctx, game):
+    journal = (ctx.game(game).read_status(live=True) or {}).get("arrivals")
+    if not isinstance(journal, list) or not all(isinstance(e, dict) and type(e.get("seq")) is int for e in journal):
+        raise Inconclusive(f"[{game or 'host'}] no arrival journal: {journal!r}")
+    return journal
+
+
+def arrivals_cursor(ctx, game):
+    """The sequence number the next entry of that game's arrival journal gets."""
+    return max((e["seq"] for e in _arrivals(ctx, game)), default=-1) + 1
+
+
+def arrivals_since(ctx, game, cursor):
+    """That game's arrival journal from cursor on, refused when entries since were dropped."""
+    journal = _arrivals(ctx, game)
+    if journal and journal[0]["seq"] > cursor:
+        raise Inconclusive(f"[{game or 'host'}] arrival journal lost entries {cursor} to {journal[0]['seq'] - 1}")
+    return [e for e in journal if e["seq"] >= cursor]
+
+
 def fade(ctx, game, seconds=15):
     until(ctx, f"[{game or 'host'}] the arrival's fade is over", lambda: input_state(ctx, game),
           dialogue.input_problems, seconds)

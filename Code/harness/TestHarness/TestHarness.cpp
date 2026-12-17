@@ -29,6 +29,7 @@
 #include <RTTI.h>
 #include <SaveLoadManager.h>
 #include <TestHarness/CommandServer.h>
+#include <TestHarness/Play/Arrivals.h>
 #include <TestHarness/ConsoleOutput.h>
 #include <TestHarness/ControlFiles.h>
 #include <TestHarness/GaitWatch.h>
@@ -246,7 +247,13 @@ Json Status()
             {"game", std::move(game)},
             {"unverified_callers", Engine::UnverifiedCallers()},
             {"lock_order", LockOrderStatus()},
-            {"copy_waits", {{"count", waits.count}, {"oldest_ms", waits.oldestMs}, {"timeouts", waits.timeouts}}},
+            {"copy_waits",
+             {{"count", waits.count},
+              {"oldest_ms", waits.oldestMs},
+              {"timeouts", waits.timeouts},
+              {"owner_away", waits.ownerAway},
+              {"owner_away_longest_ms", waits.ownerAwayLongestMs}}},
+            {"arrivals", ArrivalJournal()},
             {"clock_speed", ClockSpeed()},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
             {"boot", {{"command", s_files.BootCommand()}, {"state", s_files.BootState()}}},

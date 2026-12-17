@@ -62,7 +62,7 @@ void ActorCopies::Entry::Release()
     }
 }
 
-bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
+bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout, uint64_t aOwnerAwayMs)
 {
     auto* entry = Find(aActor.Key());
     if (!entry || !entry->model)
@@ -72,6 +72,9 @@ bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
     if (!actor || actor->GetNiNode() != entry->model)
         return false;
     entry->Show(*actor);
+    if (aOwnerAwayMs)
+        spdlog::info("Showing copy {:08X}, which waited {} ms for its owner to arrive from another place",
+                     entry->key.form, aOwnerAwayMs);
     if (!aTimeout.empty())
         spdlog::warn("Showing copy {:08X} after 1 s waiting for {}", entry->key.form, aTimeout);
     return true;

@@ -26,6 +26,8 @@ class Motion
     [[nodiscard]] std::optional<Location> Displayed(GameLoop, ActorLife aBody) const;
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;
     [[nodiscard]] bool Positioned(const ActorKey& aKey) const;
+    // The owner's latest report comes from a cell this game has not loaded.
+    [[nodiscard]] bool Elsewhere(const ActorKey& aKey) const;
     [[nodiscard]] uint64_t Playback() const
     {
         return m_clock.Tick();

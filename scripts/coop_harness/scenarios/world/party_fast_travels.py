@@ -1,4 +1,4 @@
-"""Each player fast travels from the river to Riverwood once. The other arrives too, and the trip's hours pass once on
+"""Each player fast travels from Chillfurrow Farm to Riverwood once. The other arrives too, and the trip's hours pass once on
 both clocks."""
 from ...actions.routes import party_trip
 
@@ -14,7 +14,9 @@ TESTS = ("test_travel_evidence",)
 def run(ctx):
     with party_trip(ctx) as trip:
         for leader in ("host", "guest"):
-            trip.go_to_river()
+            # No predators live here: the map refuses the whole party's trip while one player fights.
+            trip.go_to("Chillfurrow Farm", "cow Tamriel 6 -3")
             trip.fast_travel_to_riverwood(leader)
+            trip.expect_shown_on_arrival(leader)
             trip.expect_hours_pass(leader)
         trip.expect_equal_hours()

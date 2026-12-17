@@ -5,6 +5,7 @@
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <limits>
+#include <tuple>
 using namespace Coop;
 
 TEST_CASE("The same life can fall once and can never stand up again", "[copies][death]")
@@ -582,4 +583,36 @@ TEST_CASE("A player copy drops items its owner took off while NPC copies keep th
     CHECK(AfterBuild(BuildStep::Trim, BuildStep::Trim, key, key) == BuildWork::Sleep);
     seen.carried = {{helmet, 1}};
     CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
+}
+
+TEST_CASE("Only a player whose own game loads elsewhere holds the first-frame clock",
+          "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    const FirstFrameClock bound{1000};
+    // The owner still loads elsewhere: the clock waits for its first report here.
+    auto clock = StartFirstFrame(bound, 4000, true, false, true);
+    CHECK(clock.since == 4000);
+    CHECK(clock.away == 4000);
+    clock = StartFirstFrame(clock, 6000, true, false, true);
+    CHECK(clock.since == 6000);
+    CHECK(clock.awayMs == 2000);
+    // Its first report here starts the deadline, which no later frame moves. The wait so far is kept.
+    clock = StartFirstFrame(clock, 6017, true, false, false);
+    CHECK(clock.since == 6000);
+    CHECK_FALSE(clock.away);
+    CHECK(clock.awayMs == 2000);
+    // A second absence before the copy shows adds to the same wait.
+    clock = StartFirstFrame(clock, 7000, true, false, true);
+    clock = StartFirstFrame(clock, 7500, true, false, true);
+    CHECK(clock.since == 7500);
+    CHECK(clock.awayMs == 2500);
+    // An NPC, a landed player and an owner reporting from here keep the clock from the model's binding.
+    for (const auto& [player, landed, elsewhere] :
+         {std::tuple{false, false, true}, std::tuple{true, true, true}, std::tuple{true, false, false}})
+    {
+        const auto kept = StartFirstFrame(bound, 4000, player, landed, elsewhere);
+        CHECK(kept.since == 1000);
+        CHECK_FALSE(kept.away);
+        CHECK(kept.awayMs == 0);
+    }
 }

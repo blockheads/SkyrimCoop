@@ -22,6 +22,37 @@ def changed(current, before):
     return [f"still in cell {before}"] if cell(current) == cell(before, "starting cell") else []
 
 
+SHOWN_WITHIN_MS = 1000  # the copy deadline (general/arriving-later R6)
+SHOWN_AT = 16.0  # units between a copy when shown and its player where its own game arrived
+
+
+def shown_on_arrival(events, start):
+    """events: each game's arrival journal since the departure; start: each player's cell before it. Each game
+    first shows the other player after that player's own game arrived (`arrived`: a new cell, 3D, no loading
+    screen), within SHOWN_WITHIN_MS of both being there, and where that player stands."""
+    arrived, shown = {}, {}
+    for who in PLAYERS:
+        journal = [e for e in events[who] if isinstance(e, dict)]
+        arrived[who] = next((e for e in journal if e.get("kind") == "arrived" and e.get("cell") != start[who]), None)
+        shown[who] = next((e for e in journal if e.get("kind") == "copy_shown"), None)
+    problems = [f"[{who}] has not arrived" for who in PLAYERS if not arrived[who]]
+    problems += [f"[{who}] does not show the other player" for who in PLAYERS if not shown[who]]
+    if problems:
+        return problems
+    for who, other in zip(PLAYERS, reversed(PLAYERS)):
+        at = field(shown[who], "ms", int)
+        early = field(arrived[other], "ms", int) - at
+        if early > 0:
+            problems.append(f"[{who}] showed the {other} {early} ms before the {other}'s own game arrived")
+        late = at - max(field(arrived[who], "ms", int), field(arrived[other], "ms", int))
+        if late > SHOWN_WITHIN_MS:
+            problems.append(f"[{who}] showed the {other} {late} ms after both arrived, limit {SHOWN_WITHIN_MS}")
+        apart = math.dist(point(shown[who].get("position"), "copy")[:2], point(arrived[other].get("position"), who)[:2])
+        if apart > SHOWN_AT:
+            problems.append(f"[{who}] showed the {other} {apart:.0f} units from where it stands, limit {SHOWN_AT:.0f}")
+    return problems
+
+
 def together(pair, *, same_cell=True):
     problems = []
     if same_cell:

@@ -301,6 +301,12 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     actor->SetPosition(Point(aPlace), true);
 }
 
+bool ActorCopies::Holds(SubjectId aCell) const
+{
+    const auto* cell = CopyDestination(aCell);
+    return cell && cell->IsValid();
+}
+
 void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
 {
     bool changed{};
