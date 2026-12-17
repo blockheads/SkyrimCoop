@@ -143,6 +143,10 @@ Fixed:
 - `guest-quicksaves-after-loading-unflagged-save` 3 of 3 live (`ff09b9c66`).
 - Open, 1B: in `friendly-fire-guest-lands-once` the guest's arrow did the host no damage in 2 of 50 runs (12:00:58, 16:11:53), and in
   1 of 225 probe shots. Neither the button nor swapping explains it. A failure now keeps both games' hits (`114a05d2e`).
+- Fixed, 1A: a revived player came up where its body lay (`53fb1d368`): 37996 pulls a still dead player back to its ragdoll between
+  the landing and the host's next life. It now stands in the landing's own update. The "back beside" steps pass in 9 of 9 live runs.
+  Open in `death-spectate-guest` (4 of 6): the copy's ragdoll check can run into the ten-second return. Open in
+  `guest-respawns-beside-host-at-wall` (0 of 3): chair collisions differ 6 to 11 units in z, and the floor ray reads 24 to 55 units high.
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
   `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
 - Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice).
@@ -159,6 +163,8 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- (`1721b8513`) UnitTests `recovery_tests.cpp`: a return that has landed is final. A lost anchor or a fight after the landing no longer
+  cancels it, because the player already stands on its own game. Both still cancel a return that has not landed.
 - (`ed77fd26b`) UnitTests: a changed hand spell or voice is reported while playing. It used to wait for a save or an exit.
 - (`50d72f3d4`) The one-second limit on an unshown player copy starts at its owner's first report from this place, not while the owner's
   own game still loads (general/arriving-later R6). NPC copies keep the old clock. `party-fast-travels` now also fails if a player
