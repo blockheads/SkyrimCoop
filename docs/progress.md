@@ -94,8 +94,15 @@ Fixed:
   sends these saves between frames. Both a new save and an overwrite are sent there again. `guest-cannot-save` passed
   three times in a row. Overwriting a save has not been tried in Skyrim yet.
 
+- **1A, the party's fine** (`014b05dea`, a changed expectation). `guest-container-theft-and-fine` passed three times in a row.
+  `guest-crime-flags` passed twice and failed once: the guest's choice was lost, which may be the mod's fault.
+
 Changed expectations, for the PR:
 
+- `guest-container-theft-and-fine` and `guest-crime-flags` pay the fine in the guard's dialogue, picked by the guest
+  (`014b05dea`). A guest's choice runs on the host, so `PayFine` (40659) called on the guest's game alone left the
+  bounty. The assault scenario now makes both players unhurtable, since the stranger fights the guest until the fine is
+  paid. Bounty, split, confiscation and combat are checked as before.
 - `map-marker-reaches-everyone` removes the first pin through the map, as a player does, and checks that it is gone on the
   other game (`efb2ff7dc`). Clearing both games behind the mod left the host's record, so an identical second pin was
   no change.
@@ -108,8 +115,6 @@ Changed expectations, for the PR:
   update, or from anywhere else, against the Havok step still fail.
 - The world snapshot reads the high process list only, as `dc4d621a2` did. An NPC in a detached cell is no longer
   compared or counted. One in an attached cell, or a copy shown near a player, still fails.
-- Approved, not done: `guest-crime-flags` pays its fine through the guard, as a player does. A guest's accepted choice
-  runs in the host's dialogue, so `PayFine` (40659) called on the guest's game alone does nothing.
 
 ## Rewrite status, 2026-12-13
 
