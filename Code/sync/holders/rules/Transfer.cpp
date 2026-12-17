@@ -217,6 +217,37 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
                           std::move(carried)};
 }
 
+HolderTransfer AdvanceTransfer(HolderTransfer aTransfer, const HolderRead& aBefore,
+                               const std::optional<HolderRead>& aAfter)
+{
+    constexpr uint32_t kMaxWrites = 32;
+    if (!aAfter)
+    {
+        aTransfer.step = aTransfer.moved ? TransferStep::Partial : TransferStep::Wait;
+        return aTransfer;
+    }
+    const auto amount = ObservedMove(aTransfer.edit, aBefore, *aAfter);
+    if (!amount)
+    {
+        aTransfer.step = aTransfer.moved ? TransferStep::Done : TransferStep::Refuse;
+        return aTransfer;
+    }
+    if (aTransfer.edit.giftFilter)
+        aTransfer.giftValue = AddGiftValue(aTransfer.giftValue, aAfter->giftUnit, amount);
+    aTransfer.moved += amount;
+    aTransfer.edit.delta += amount;
+    aTransfer.edit.before = Count(aAfter->items, aTransfer.edit.item);
+    ++aTransfer.writes;
+    const auto nextCount = int64_t{aTransfer.edit.before} + aTransfer.edit.delta;
+    if (!aTransfer.edit.delta || aTransfer.edit.before < 0 || nextCount < 0 || nextCount > INT32_MAX)
+    {
+        aTransfer.step = TransferStep::Done;
+        return aTransfer;
+    }
+    aTransfer.step = aTransfer.writes >= kMaxWrites ? TransferStep::Partial : TransferStep::Change;
+    return aTransfer;
+}
+
 std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
 {
     if (!aMove.count || aMove.count > INT32_MAX || aMove.item == ItemId{} || aMove.item >= ItemId{0xff000000})

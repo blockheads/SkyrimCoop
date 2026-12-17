@@ -532,3 +532,40 @@ TEST_CASE("A gift provider must be the original living NPC", "[gift-menu][req:fe
     record.actor.body.life = LifeId{4};
     CHECK_FALSE(view.LivingNpc(provider));
 }
+
+TEST_CASE("Advancing a planned transfer tracks partial stores, gifts, late refusals and the 32-write bound",
+          "[container-transfer][gift-menu]")
+{
+    const HolderRead before{31, {}, {{ring, 2}}};
+    const auto planned = PlanHolderMove(guest, host, {HolderActions::Give, {ring, 4}}, before, {{ring, 4}},
+                                        GiftOffer{7, {}, {}, 0u, true});
+    REQUIRE(planned);
+    CHECK(AdvanceTransfer(*planned, before, std::nullopt).step == TransferStep::Wait);
+    CHECK(AdvanceTransfer(*planned, before, before).step == TransferStep::Refuse);
+
+    const HolderRead storedTwo{.handle = 31, .items = {{ring, 4}}, .attempted = 2, .giftUnit = 15};
+    const auto part = AdvanceTransfer(*planned, before, storedTwo);
+    CHECK(part.step == TransferStep::Change);
+    CHECK(part.moved == -2);
+    CHECK(part.giftValue == 30);
+    CHECK(part.edit.delta == 2);
+
+    const auto paused = AdvanceTransfer(part, storedTwo, std::nullopt);
+    CHECK(paused.step == TransferStep::Partial);
+    CHECK(paused.moved == -2);
+    CHECK(paused.edit.delta == 2);
+    const auto stopped =
+        AdvanceTransfer(part, storedTwo, HolderRead{.handle = 31, .items = {{ring, 4}}, .giftUnit = 99});
+    CHECK(stopped.step == TransferStep::Done);
+    CHECK(stopped.giftValue == 30);
+
+    const HolderRead stock{31, {}, {{ring, 3}}};
+    const HolderTransfer at31{.edit = {ring, 3, -3}, .carried = ring, .moved = 31, .writes = 31u};
+    const auto yielded = AdvanceTransfer(at31, stock, HolderRead{31, {}, {{ring, 2}}, false, 1});
+    CHECK(yielded.step == TransferStep::Partial);
+    CHECK(yielded.moved == 32);
+    CHECK(yielded.edit.delta == -2);
+    const auto finished = AdvanceTransfer(at31, stock, HolderRead{31, {}, {}, false, 3});
+    CHECK(finished.step == TransferStep::Done);
+    CHECK(finished.moved == 34);
+}

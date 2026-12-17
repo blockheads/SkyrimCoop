@@ -81,14 +81,28 @@ struct HolderCredit
 [[nodiscard]] HolderCredit CreditHolderTake(const Amount& aAmount, const std::optional<HolderTarget>& aSource,
                                             PlayerId aOther, bool aKey, bool aCredited);
 
+enum class TransferStep : uint8_t
+{
+    Change,
+    Wait,
+    Partial,
+    Done,
+    Refuse
+};
 struct HolderTransfer
 {
     HolderEdit edit;
     StackKey carried;
+    TransferStep step{TransferStep::Change};
+    int32_t moved{};
+    int32_t giftValue{};
+    uint32_t writes{};
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
                                                            const HolderRead& aHolder, const Bag& aBag,
                                                            const std::optional<GiftOffer>& aOffer);
+[[nodiscard]] HolderTransfer AdvanceTransfer(HolderTransfer aTransfer, const HolderRead& aBefore,
+                                             const std::optional<HolderRead>& aAfter);
 enum class HolderBlock : uint8_t
 {
     Reader,

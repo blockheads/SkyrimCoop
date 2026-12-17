@@ -1,6 +1,7 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <core/Lookup.h>
+#include <cstdlib>
 #include <holders/HostHolders.h>
 #include <holders/rules/Barter.h>
 #include <iterator>
@@ -9,43 +10,6 @@
 
 namespace Coop
 {
-namespace
-{
-struct Progress
-{
-    int32_t moved{};
-    int32_t remaining{};
-    int32_t value{};
-};
-
-// 16059 consumes one real list at a time. Re-find it after every call and yield to a reader
-// without repeating an already applied part. A native refusal ends the press.
-Progress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aEdit, HolderRead& aSeen)
-{
-    int32_t moved = 0;
-    int32_t value = 0;
-    for (int n = 0; n < 32 && aEdit.delta; ++n)
-    {
-        auto after = aPort.Change(aTarget, aEdit);
-        if (!after)
-            break;
-        const auto amount = ObservedMove(aEdit, aSeen, *after);
-        aSeen = std::move(*after);
-        if (!amount)
-            return {moved, 0, value};
-        if (aEdit.giftFilter)
-            value = AddGiftValue(value, aSeen.giftUnit, amount);
-        moved += amount;
-        aEdit.delta += amount;
-        const auto* current = Find(aSeen.items, aEdit.item);
-        aEdit.before = current ? *current : 0;
-        if (aEdit.delta < -aEdit.before || aEdit.delta > INT32_MAX - aEdit.before)
-            return {moved, 0, value};
-    }
-    return {moved, aEdit.delta < 0 ? -aEdit.delta : aEdit.delta, value};
-}
-} // namespace
-
 void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest)
 {
     if (!m_pPort)
@@ -204,7 +168,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return result;
     }
-    const auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag, aOffer);
+    auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag, aOffer);
     if (!plan)
     {
         Remember(*target, std::move(*seen), sender);
@@ -213,28 +177,38 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 
     const auto action = request.move->action;
     const auto owner = seen->owner;
-    const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
-    if (progress.remaining && !progress.moved)
+    // 16059 consumes one real list at a time. Re-find it after every call and yield to a reader
+    // without repeating an already applied part. A native refusal ends the press.
+    auto& transfer = *plan;
+    while (transfer.step == TransferStep::Change)
+    {
+        auto after = m_pPort->Change(*target, transfer.edit);
+        transfer = AdvanceTransfer(std::move(transfer), *seen, after);
+        if (after)
+            *seen = std::move(*after);
+    }
+    if (transfer.step == TransferStep::Wait)
         return {true};
     if (seen->handle)
         Remember(*target, std::move(*seen), sender);
-    if (!progress.moved)
+    if (transfer.step == TransferStep::Refuse)
         return reject(Reason::TransferFailed);
     // Credit what already crossed now. Only the unpaid remainder stays ahead of later presses.
-    if (progress.remaining)
+    const bool partial = transfer.step == TransferStep::Partial;
+    if (partial)
     {
         credited = true;
-        request.move->stack.count = progress.remaining;
+        request.move->stack.count = std::abs(transfer.edit.delta);
     }
     else
         m_pending.pop_front();
-    HolderResult result{.waiting = progress.remaining != 0,
-                        .amount = Amount{plan->carried, progress.moved},
+    HolderResult result{.waiting = partial,
+                        .amount = Amount{std::move(transfer.carried), transfer.moved},
                         .source = target,
                         .owner = owner,
                         .action = action};
     if (aOffer)
-        result.selection = GiftProgress{aOffer->ticket, progress.value};
+        result.selection = GiftProgress{aOffer->ticket, transfer.giftValue};
     return result;
 }
 
