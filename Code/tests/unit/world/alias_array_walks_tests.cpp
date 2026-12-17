@@ -51,3 +51,24 @@ TEST_CASE("Nested loads return each emptied list to the reader that owns it", "[
     });
     CHECK(outer == &reference);
 }
+
+TEST_CASE("Split Begin and End walks keep outermost ownership without a wrapping frame", "[alias-walks]")
+{
+    Walks walks;
+    Array first, second;
+    List reference, stack;
+    Walks::Frame outer, inner, nested;
+    walks.Begin(outer, &first);
+    CHECK(walks.Active());
+    CHECK(walks.Defer(&first, &reference));
+    walks.Begin(inner, &first);
+    CHECK(walks.Defer(&first, &reference));
+    walks.Begin(nested, &second);
+    CHECK(walks.Defer(&second, &stack));
+    CHECK(walks.End(nested) == &stack);
+    CHECK(walks.End(inner) == nullptr);
+    CHECK(walks.Active());
+    CHECK(walks.End(outer) == &reference);
+    CHECK_FALSE(walks.Active());
+    CHECK_FALSE(walks.Defer(&first, &reference));
+}

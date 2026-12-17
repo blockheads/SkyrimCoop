@@ -36,9 +36,17 @@ class Spells final : public MagicPort
     bool Add(MagicTarget*, MagicTarget::AddTargetData&, Engine::SignatureOf<34526>*) const;
     bool HitSpell(Actor*, SpellItem*, Actor*) const;
     bool CopyPerks(const Actor*) const;
+    enum class ConditionResult : uint8_t
+    {
+        Delegate,
+        Native,
+        False,
+        True,
+    };
+
     void Evaluate(ActiveEffect*, float, bool, Engine::SignatureOf<34062>*) const;
-    static std::optional<bool> CasterCondition(const TESConditionItem*, ConditionCheckParams&,
-                                               Engine::SignatureOf<29924>*);
+    static ConditionResult CasterCondition(const TESConditionItem*, ConditionCheckParams&,
+                                           Engine::SignatureOf<29924>*);
     void Visual(ActiveEffect*, bool, bool) const;
     std::optional<bool> Has(MagicTarget*, MagicItem*, EffectSetting*, BGSKeyword*, MagicItem**) const;
     BSPointerHandle<Projectile>* Fire(BSPointerHandle<Projectile>*, Projectile::LaunchData&, bool,

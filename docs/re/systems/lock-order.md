@@ -163,3 +163,50 @@ array before either outer lock. The two-sided stacks of run `20261212-035537-duo
 all six post-ENet reports to that order during the harness's earlier boot call. Keep other
 calls that take the same order outside the AI jobs too.
 
+### Pass-through hooks after the handler rewrite (2026-12-17)
+
+`LockOrder::IgnoreFrames` only covers the unwind entry of `Hook` itself. Taking the address of
+`Detour<Id>::Real` (passing `&Real` or `Real` to a callback) forces the compiler to emit an
+out-of-line `Detour<Id>::Real` inside `SkyrimCoop.dll` and puts both `Detour<Id>::Real` and the
+callback frame on the stack above the ignored `Hook`. During the rewrite, five ignored hooks
+(`Travel.cpp` `ProcessQueuedTravel` 40438, `References.cpp` `FinishAliases` 12728, `Scripts.cpp`
+`SendEvent` 104800 and `CheckItem` 29924, `Spatial.cpp` `List` 29889) passed `Real` to callbacks,
+turning Skyrim's own Havok/extra-data and alias/quest lock orders into `[ours]`.
+
+All five now call `Real` directly from `Hook` on pass-through paths, using stack-owned POD scope
+slots on `Hook`'s stack (keeping the existing intrusive `thread_local` pointers with zero heap
+allocation), or returning `std::nullopt` from `CheckItem`'s callback so `&Real` is only invoked
+when our callback actually rewrites the condition (where the callback frame intentionally keeps the
+stack `[ours]`). `test_coop_harness.py` (`LockOrderPassThroughTests`) enforces this invariant.
+
+Lock audit — none of our locks can be held when `Real` runs in any of the five changed hooks or the
+four newly-listed pass-through hooks:
+- `Travel.cpp` `ProcessQueuedTravel` (40438): `BeforeTravel` reads atomic `ActionInput`/`travel`,
+  takes `TravelGate::m_mutex` (a leaf lock) inside `Before()` and releases it before returning, and
+  constructs `TravelClock` (writing only `thread_local`). `AfterTravel` runs after `Real` returns.
+- `References.cpp` `FinishAliases` (12728): `BeginAliases` only links a stack `Frame` onto
+  `thread_local s_walks` (no lock). `EndAliases` takes `BSWriteLockGuard(list->lock)` only after
+  `Real` returns, in its own unignored frame.
+- `Scripts.cpp` `SendEvent` (104800): `BeforeEvent` reads atomic `Active()`, takes
+  `ScriptCallbacks::m_lock` (a leaf lock) inside `Event()` and releases it before returning, and
+  links a stack `ActiveEvent` onto `thread_local s_active`. `AfterEvent` runs after `Real` returns.
+- `Spatial.cpp` `List` (29889): `BeginList` checks atomic `Active()` and links a stack `Walk` onto
+  `thread_local s_walk` (no lock). `EndList` runs after `Real` returns.
+- `Scripts.cpp` `CheckItem` (29924): on every `std::nullopt` pass-through return, `CasterCondition`,
+  `Dispatch::Condition`, and `Dispatch::Evaluate` check only `thread_local`s, atomic snapshots, and
+  `ActorCopies::Key` (whose lock is released before return). No lock is held when `Hook` calls `Real`.
+- `Loading.cpp` `RunLoad` (442580, `LoadGame_HookTarget_Enter`): `started` posts a `LoadEvent`
+  (releasing its queue lock before returning) and starts an async file read; `finished` runs after
+  `Real`. No lock is held across `Real`. Missing from the list made native load orders
+  (`+0x17fa69 > +0x1047ff2` and `+0x15d694 > +0x167d55`) read as `[ours]`.
+- `Quests.cpp` `QuestStep<25049>` (`TESQuest::ClearAllAliases`, `0x1403d44b0`, read in IDA 1.7.104:
+  locks quest `+0xD0` for write and calls `BGSRefAlias::ClearRefAlias` -> 12719): `Refused(apQuest)`
+  reads only atomics and `thread_local` (`Journal::Replaying()`); no lock is taken or held. Missing
+  from the list made `[+0x3d44f2 > +0x187881 vs +0x1884d1 > +0x3d85c7]` read as `[ours]` alongside
+  `FinishAliases`.
+- `References.cpp` `Moved` (56626): runs `Real` first with no code of ours before it, and notifies
+  `s_refs.moved` only after `Real` returns.
+- `Combat.cpp` `UpdateGroup` (44703): `Fighting::Held` releases its `BSReadLockGuard(apGroup->lock)`
+  before returning; no lock is held when `Real` runs (restoring the `HookUpdateCombatGroup` entry
+  documented above).
+

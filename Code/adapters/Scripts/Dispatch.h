@@ -54,10 +54,19 @@ class Dispatch final : public ScriptPort, public RewardPort
     void DiscardPlacement(const CreatedReference& aCreated) override;
     bool ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override;
 
+    enum class EventAction : uint8_t
+    {
+        Skip,
+        Run,
+        Scoped,
+    };
+    static constexpr size_t kEventBytes = 192;
+    static constexpr size_t kWalkBytes = sizeof(void*) * 3;
+
     static bool Box(const MessageText* apText, IMessageBoxCallback* apCallback, const MessageButtons* apButtons);
     static bool Notice(const char* apText);
-    void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
-               Engine::SignatureOf<104800>* apReal);
+    EventAction BeforeEvent(uint64_t aHandle, const BSFixedString& aEvent, const void* apSender, void* apSlot);
+    static void AfterEvent(void* apSlot);
     void Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs,
                const BSFixedString* apName);
     void Discard(const void* apQuery);
@@ -77,14 +86,16 @@ class Dispatch final : public ScriptPort, public RewardPort
     BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
                                Engine::SignatureOf<56098>* apReal);
     bool Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex, Engine::SignatureOf<24304>* apReal);
-    bool List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29889>* apReal);
+    bool BeginList(const TESCondition* apList, const ConditionCheckParams& aParams, void* apSlot);
+    static bool EndList(const TESCondition* apList, bool aPassed, void* apSlot);
     bool Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, double* apResult, ConditionCommand* apReal);
     bool Location(TESObjectREFR* apSubject, TESObjectREFR* apOther, void* apKeyword, Engine::SignatureOf<21801>* apReal);
     uint64_t Poll(SkyrimVM* apVm, Engine::SignatureOf<54037>* apReal);
     bool Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engine::SignatureOf<53829>* apReal);
     bool Registration(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStack,
                       Engine::SignatureOf<53830>* apReal);
-    bool Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
+    std::optional<bool> Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+                                  Engine::SignatureOf<29924>* apReal);
 
   private:
     struct PapyrusCall;
@@ -92,7 +103,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     [[nodiscard]] std::optional<BSScript::CallResult> Question(ScriptCallbacks& aCalls, const ScriptView& aView,
                                                                const NativePlan& aPlan, uint32_t aSelf, uint32_t aOther,
                                                                BSScript::Stack& aStack, BSScript::IVirtualMachine* apVm);
-    bool Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
+    std::optional<bool> Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+                                 Engine::SignatureOf<29924>* apReal);
     bool Spatial(const TESConditionItem& aItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal,
                  SpatialQuestion aTest, ScriptCallbacks& aCalls, const ScriptView& aView, ActorLife aOnly);
     [[nodiscard]] std::vector<ScriptRange> PlayerRanges(const ScriptView& aView, uint32_t aSource) const;

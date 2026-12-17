@@ -3,11 +3,17 @@
 #include <SaveLoad.h>
 #include <adapters/World/LoadedAliases.h>
 #include <common/AliasArrayWalks.h>
+#include <new>
+#include <type_traits>
 
 namespace Coop::Native
 {
 namespace
 {
+using WalkFrame = AliasArrayWalks<ExtraAliasInstanceArray, ExtraDataList>::Frame;
+static_assert(sizeof(WalkFrame) <= kAliasWalkBytes && alignof(WalkFrame) <= alignof(void*));
+static_assert(std::is_trivially_destructible_v<WalkFrame>);
+
 thread_local AliasArrayWalks<ExtraAliasInstanceArray, ExtraDataList> s_walks;
 
 ExtraAliasInstanceArray* Aliases(const ExtraDataList& aList)
@@ -18,9 +24,15 @@ ExtraAliasInstanceArray* Aliases(const ExtraDataList& aList)
 
 // 12728 reads the count and unlocks the array after removing its final stale
 // entry. Finish the deferred part of 12047 only once that reader has returned.
-void FinishAliases(ExtraAliasInstanceArray* apArray, void* apReference, Engine::SignatureOf<12728>* apFinish)
+void BeginAliases(ExtraAliasInstanceArray* apArray, void* apSlot)
 {
-    auto* list = s_walks.Visit(apArray, [&] { apFinish(apArray, apReference); });
+    s_walks.Begin(*new (apSlot) WalkFrame{}, apArray);
+}
+
+void EndAliases(ExtraAliasInstanceArray* apArray, void* apSlot)
+{
+    auto* frame = std::launder(static_cast<WalkFrame*>(apSlot));
+    auto* list = s_walks.End(*frame);
     if (!list)
         return;
     const BSWriteLockGuard guard(list->lock);

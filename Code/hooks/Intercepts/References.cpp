@@ -24,9 +24,13 @@ struct FinishAliases : Detour<12728>
 {
     static void Hook(ExtraAliasInstanceArray* apArray, void* apRef)
     {
-        if (s_refs.finishAliases)
-            return s_refs.finishAliases(apArray, apRef, Real);
+        AliasWalk walk;
+        const bool active = s_refs.beginAliases != nullptr;
+        if (active)
+            s_refs.beginAliases(apArray, walk);
         Real(apArray, apRef);
+        if (active && s_refs.endAliases)
+            s_refs.endAliases(apArray, walk);
     }
 };
 
@@ -142,6 +146,7 @@ Initializer s_referenceHooks([] {
     Install<ForcedChange>();
     Install<RemoveFlags>();
     Install<Moved>();
+    LockOrder::IgnoreFrames(EntryOf<Moved>());
     Install<Axis<22053>>();
     Install<Axis<22054>>();
     Install<SetAngle>();

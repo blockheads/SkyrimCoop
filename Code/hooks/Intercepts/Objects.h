@@ -1,6 +1,7 @@
 #pragma once
 #include <Functions/Interface.h>
 #include <Functions/References.h>
+#include <cstddef>
 #include <string_view>
 
 struct TESObjectCELL;
@@ -32,9 +33,15 @@ void WatchCells(bool aOn);
 // The harness simulates a physical press at the same boundary.
 Engine::SignatureOf<19796> PressReference;
 
+struct AliasWalk
+{
+    alignas(void*) std::byte bytes[sizeof(void*) * 3]{};
+};
+
 struct ReferenceCallbacks
 {
-    void (*finishAliases)(ExtraAliasInstanceArray*, void*, Engine::SignatureOf<12728>*);
+    void (*beginAliases)(ExtraAliasInstanceArray*, AliasWalk&);
+    void (*endAliases)(ExtraAliasInstanceArray*, AliasWalk&);
     bool (*removeAlias)(ExtraDataList*, void*);
     void (*changed)(const TESForm*, uint32_t, bool);
     void (*removed)(uint32_t, uint32_t);

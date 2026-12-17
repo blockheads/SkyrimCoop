@@ -4209,6 +4209,39 @@ class LockOrderPassThroughTests(unittest.TestCase):
         self.assertGreater(calls, 0)
         self.assertLessEqual(calls, limit)
 
+    def test_ignored_hooks_never_pass_real_pointer(self):
+        # Passing &Real/Real to a callback emits out-of-line Detour::Real and leaves both
+        # Detour::Real and the callback frame above the ignored Hook, defeating IgnoreFrames.
+        # Only CheckItem is allowed to pass &Real, and only because its std::optional<bool>
+        # callback returns std::nullopt on pass-through so Hook calls Real directly; &Real is
+        # only invoked when our callback rewrites the condition (where our callback frame
+        # intentionally marks the stack as [ours]).
+        allowed = {"Code/hooks/Intercepts/Scripts.cpp:CheckItem"}
+        root = Path(__file__).resolve().parent.parent
+        broken = []
+        checked_allowed = set()
+        for path in sorted((root / "Code/hooks").rglob("*.cpp")):
+            text = path.read_text(errors="ignore")
+            ignored = {
+                entry.split("<", 1)[0]
+                for entry in re.findall(r"LockOrder::IgnoreFrames\((?:Hooks::)?EntryOf<([^>]+)>\(\)\)", text)
+            }
+            if not ignored:
+                continue
+            for match in re.finditer(r"struct\s+(\w+)\s*:\s*(?:Hooks::)?Detour<[^>]+>\s*\{(.*?)\n\};", text, re.S):
+                name, body = match.group(1), match.group(2)
+                if name not in ignored:
+                    continue
+                if re.search(r"[,(]\s*&?(?:Detour<[^>]+>::|Command::)?Real\b", body):
+                    key = f"{path.relative_to(root)}:{name}"
+                    if key in allowed:
+                        self.assertRegex(body, r"if\s*\(\s*const\s+auto\s+\w+\s*=\s*calls->condition\([^)]*&Real\)\s*\)\s*return\s+\*\w+;\s*return\s+Real\(")
+                        checked_allowed.add(key)
+                    else:
+                        broken.append(key)
+        self.assertEqual(checked_allowed, allowed)
+        self.assertEqual(broken, [], f"Ignored pass-through hooks pass Real to a callback: {broken}")
+
 
 class HeadTrackComparisonTests(unittest.TestCase):
     """ai_state.head_track: compared only where the engine reads the slots (compare_field)."""

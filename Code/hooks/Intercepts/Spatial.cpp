@@ -26,9 +26,11 @@ struct List : Detour<29889>
     static constexpr bool kRecorded = false;
     static bool Hook(const TESCondition* apList, ConditionCheckParams& aParams)
     {
-        if (const auto* calls = s_calls.load())
-            return calls->list(apList, aParams, &Real);
-        return Real(apList, aParams);
+        ConditionWalk walk;
+        const auto* calls = s_calls.load();
+        const bool tracking = calls && calls->beginList(apList, aParams, walk);
+        const bool passed = Real(apList, aParams);
+        return tracking ? calls->endList(apList, passed, walk) : passed;
     }
 };
 
