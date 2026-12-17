@@ -16,3 +16,5 @@ time	op	id	rva	item
 2026-12-17T16:18:49Z	comment		0x5efb54	{"addr": "0x1405efb54", "comment": "StartDialogue already built the candidate list at 0x1405ef999. For a blocking greeting, skip the initial 52857. The list still needs Advance to rebuild and show it."}
 2026-12-17T16:18:49Z	comment		0x5f01cd	{"addr": "0x1405f01cd", "comment": "End of greeting: 52857 after 35287 (0x1405f01c0) uses manager+30h as the choices flag. 52858 arms progress immediately after."}
 2026-12-17T16:18:49Z	comment		0x92abb9	{"addr": "0x14092abb9", "comment": "TopicClicked uses the selected row in this manager, not an INFO. The co-op 51509 hook submits the displayed row and turn instead. The host alone calls 35269 then 35283."}
+2026-12-17T16:25:28Z	read	55494	0xa25500	{"name": "papyrus::Game::shakeCamera"}
+2026-12-17T16:34:29Z	comment		0xa25550	{"addr": "0x140a25550", "comment": "Game.ShakeCamera(None, ...): local player XYZ provides the origin. There is no remote target in this call. A quest shake reaches another game only through host scene playback."}

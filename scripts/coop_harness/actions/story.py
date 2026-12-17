@@ -367,7 +367,9 @@ class StoryActions:
 
 
     def screen_marker(ctx, instance, other):
-        """An ordered party shake marks delivery of the preceding calls."""
+        """A host quest's party shake marks delivery of the preceding calls."""
+        if instance not in ("host", "") or other not in ("guest", "client"):
+            raise ValueError("Only the host can send a party shake to the guest")
         until(ctx, f"[{other or 'host'}] no shake before the marker", lambda: ctx.screen(other),
               lambda row: story.shake(row, False), 5, setup=True)
         ctx.script_call(instance, "Game", "ShakeCamera", [None, 0.5, 2.0])
