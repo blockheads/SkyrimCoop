@@ -23,6 +23,29 @@ ClockOrigin ObserveStamp(ClockOrigin aOrigin, LocalTick aReceipt, WriterTick aSt
     return aOrigin;
 }
 
+void WriterClock::Graph(LocalTick aPresentation, WriterTick aStamp)
+{
+    if (!origin.writer.value || provisional)
+    {
+        origin = ObserveStamp(origin, aPresentation, aStamp);
+        provisional = true;
+    }
+}
+
+LocalTick WriterClock::Observe(LocalTick aReceipt, WriterTick aStamp)
+{
+    if (!aStamp.value)
+        return {};
+    origin = ObserveStamp(provisional ? ClockOrigin{} : origin, aReceipt, aStamp);
+    provisional = false;
+    return origin.Local(aStamp);
+}
+
+bool PlaybackGap(uint64_t aPrevious, uint64_t aNow)
+{
+    return aPrevious && aNow > aPrevious && aNow - aPrevious > 1000;
+}
+
 PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals)
 {
     // Keep the last three seconds of jitter. Steer at 85–110% without rewinding a displayed frame.
@@ -35,7 +58,7 @@ PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arr
     if (aNow <= aLast.now)
         return aLast;
     const auto dt = aNow - aLast.now;
-    if (!aLast.now || dt > 1000)
+    if (!aLast.now || PlaybackGap(aLast.now, aNow))
         return {aNow, std::max(aLast.tick, target), delay};
 
     // At 144 Hz every integer step at 110% rounds down to a normal frame. Carry the remainder
