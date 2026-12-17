@@ -80,12 +80,17 @@ Fixed:
   neither wears nor should wear. `player-equipment-guest` and `client-beast-form-stays-client` passed three times in a row.
 - **1A, the theft scenarios' chest** (`c8026e85d`, a changed expectation). `guest-lockpick-party-alarm` passed three times in
   a row.
+- **2B, copies that never appeared** (`67338bc5b`). The host's pick for a leveled NPC replaced the base while the guest's own
+  model was still loading, and that old model was attached later (13023), so the copy waited for a pose for ever. The
+  copy is loaded again once its handle has left the queue (400332). No late copy in six runs of `party-fast-travels` and
+  `map-marker-reaches-everyone`, which still fail at times: a wolf at the start stops the travel, and the test's own
+  clearing of the marker leaves the host's record.
 
 Understood, not fixed:
 
-- **`guest-cannot-save`: the host freezes when its player types `save`.** The render step (36555) holds the renderer lock and
-  waits for the UI job, which runs the console's save, which needs the lock. The code before the rewrite saved between
-  frames. `suite-two`.
+- **`guest-cannot-save`: the host freezes when its player makes a new save in the Journal.** The render step (36555) holds
+  the renderer lock and waits for the UI job, which runs the Journal's save (52923 > 35727), which needs the lock. The
+  code before the rewrite sent these saves between frames. The console's save (22940) is already deferred. `suite-two`.
 
 Changed expectations, for the PR:
 
