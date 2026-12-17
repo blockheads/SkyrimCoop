@@ -43,8 +43,8 @@ enum class RequestStep : uint8_t
 {
     Ignore,
     Decline,
-    Rejoin,  // The failed move ends and the join recall takes over.
-    Abandon, // The failed move ends for a dead player.
+    EndStory,
+    EndDeed,
     Stand,
     Block,
     Clear, // The vote still waits for later combat reports in this batch.
@@ -55,6 +55,11 @@ enum class RequestStep : uint8_t
     LeashOff,
     Depart
 };
+struct TravelDecision
+{
+    RequestStep step{};
+    bool rejoin{}; // A living guest needs recall after a failed story move or private move.
+};
 // The host's own records at the time one request is read.
 struct TravelDesk
 {
@@ -64,8 +69,9 @@ struct TravelDesk
     ActionId story{};
     const TravelVote* vote{};
 };
-[[nodiscard]] RequestStep DecideRequest(const TravelRequest& aRequest, PlayerId aSender, const TravelMember* apMember,
-                                        const TravelDesk& aDesk, std::span<const PlayerId> aFighting);
+[[nodiscard]] TravelDecision DecideRequest(const TravelRequest& aRequest, PlayerId aSender,
+                                            const TravelMember* apMember, const TravelDesk& aDesk,
+                                            std::span<const PlayerId> aFighting);
 
 struct TravelOpening
 {

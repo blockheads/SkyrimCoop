@@ -51,17 +51,17 @@ bool WalkedTo(const TravelMember& aMember, const std::optional<Location>& aPlace
 
 namespace
 {
-RequestStep DecideUnreachable(const TravelRequest& aRequest, PlayerId aSender, const TravelMember& aMember,
-                              const TravelDesk& aDesk)
+TravelDecision DecideUnreachable(const TravelRequest& aRequest, PlayerId aSender, const TravelMember& aMember,
+                                 const TravelDesk& aDesk)
 {
     if (aSender == aDesk.host || aRequest.trip == ActionId{})
-        return RequestStep::Ignore;
-    const bool story = aMember.moving == aRequest.trip && aRequest.trip == aDesk.story;
-    const bool deed = aMember.deed == aRequest.trip && aMember.moving == ActionId{};
-    if (!story && !deed)
-        return RequestStep::Ignore;
-    // Use the join recall once the host has landed. A stale failure cannot start a journey.
-    return aMember.player.alive ? RequestStep::Rejoin : RequestStep::Abandon;
+        return {};
+    // A late failure for a private move cannot interrupt a story trip.
+    if (aMember.moving == aRequest.trip && aRequest.trip == aDesk.story)
+        return {RequestStep::EndStory, aMember.player.alive};
+    if (aMember.deed == aRequest.trip && aMember.moving == ActionId{})
+        return {RequestStep::EndDeed, aMember.player.alive};
+    return {};
 }
 
 RequestStep DecideAnswer(const TravelRequest& aRequest, PlayerId aSender, const TravelVote* apVote,
@@ -78,45 +78,45 @@ RequestStep DecideAnswer(const TravelRequest& aRequest, PlayerId aSender, const 
 }
 } // namespace
 
-RequestStep DecideRequest(const TravelRequest& aRequest, PlayerId aSender, const TravelMember* apMember,
-                          const TravelDesk& aDesk, std::span<const PlayerId> aFighting)
+TravelDecision DecideRequest(const TravelRequest& aRequest, PlayerId aSender, const TravelMember* apMember,
+                             const TravelDesk& aDesk, std::span<const PlayerId> aFighting)
 {
     if (!apMember || apMember->player.body != aRequest.body || !aDesk.hostHere)
-        return RequestStep::Decline;
+        return {RequestStep::Decline};
     const bool fresh = aRequest.number > apMember->last;
     switch (aRequest.event)
     {
     case TravelEvent::Story:
         // Only the host's own script can move the whole party.
         if (aSender != aDesk.host)
-            return RequestStep::Decline;
+            return {RequestStep::Decline};
         break;
     case TravelEvent::Unreachable:
         return DecideUnreachable(aRequest, aSender, *apMember, aDesk);
     case TravelEvent::Here:
-        return apMember->moving == ActionId{} && ValidArrival(aRequest.target) ? RequestStep::Stand
-                                                                               : RequestStep::Ignore;
+        return {apMember->moving == ActionId{} && ValidArrival(aRequest.target) ? RequestStep::Stand
+                                                                                : RequestStep::Ignore};
     case TravelEvent::Checked:
-        return DecideAnswer(aRequest, aSender, aDesk.vote, aFighting);
+        return {DecideAnswer(aRequest, aSender, aDesk.vote, aFighting)};
     case TravelEvent::Denied:
-        return fresh && apMember->player.alive && aRequest.block > TravelBlock::None &&
-                       aRequest.block <= TravelBlock::Busy
-                   ? RequestStep::Deny
-                   : RequestStep::Ignore;
+        return {fresh && apMember->player.alive && aRequest.block > TravelBlock::None &&
+                        aRequest.block <= TravelBlock::Busy
+                    ? RequestStep::Deny
+                    : RequestStep::Ignore};
     case TravelEvent::Arrived:
-        return RequestStep::Arrive;
+        return {RequestStep::Arrive};
     case TravelEvent::LeashOn:
-        return fresh ? RequestStep::LeashOn : RequestStep::Ignore;
+        return {fresh ? RequestStep::LeashOn : RequestStep::Ignore};
     case TravelEvent::LeashOff:
-        return fresh ? RequestStep::LeashOff : RequestStep::Ignore;
+        return {fresh ? RequestStep::LeashOff : RequestStep::Ignore};
     case TravelEvent::ToggleLeash:
         if (!fresh)
-            return RequestStep::Ignore;
-        return aDesk.leash ? RequestStep::LeashOff : RequestStep::LeashOn;
+            return {RequestStep::Ignore};
+        return {aDesk.leash ? RequestStep::LeashOff : RequestStep::LeashOn};
     default:
         break;
     }
-    return NewDeparture(aRequest, apMember->player, apMember->last) ? RequestStep::Depart : RequestStep::Decline;
+    return {NewDeparture(aRequest, apMember->player, apMember->last) ? RequestStep::Depart : RequestStep::Decline};
 }
 
 TravelOpening PlanJourney(ActionId aTrip, PlayerId aLeader, const TravelRequest& aRequest, const Destination& aHost,

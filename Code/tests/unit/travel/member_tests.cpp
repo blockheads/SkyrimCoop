@@ -106,9 +106,11 @@ TEST_CASE("A travel request needs the current life, the host and a newer number 
     auto guest = Guest();
     TravelDesk desk{.host = kHost, .hostHere = true, .leash = true};
     TravelRequest request{.body = kBody, .event = TravelEvent::Door, .number = 5, .target = kRoom};
-    const auto step = [&](PlayerId aSender = kGuest) { return DecideRequest(request, aSender, &guest, desk, {}); };
+    const auto step = [&](PlayerId aSender = kGuest) {
+        return DecideRequest(request, aSender, &guest, desk, {}).step;
+    };
     CHECK(step() == RequestStep::Depart);
-    CHECK(DecideRequest(request, kGuest, nullptr, desk, {}) == RequestStep::Decline);
+    CHECK(DecideRequest(request, kGuest, nullptr, desk, {}).step == RequestStep::Decline);
     desk.hostHere = false;
     CHECK(step() == RequestStep::Decline);
     desk.hostHere = true;
@@ -153,20 +155,26 @@ TEST_CASE("Only the failed story leg or lone deed hands a guest to the join reca
     constexpr ActionId story{7}, deed{8};
     const TravelDesk desk{.host = kHost, .hostHere = true, .story = story};
     TravelRequest request{.body = kBody, .event = TravelEvent::Unreachable, .trip = story};
-    const auto step = [&](PlayerId aSender = kGuest) { return DecideRequest(request, aSender, &guest, desk, {}); };
-    CHECK(step() == RequestStep::Ignore);
+    const auto decide = [&](PlayerId aSender = kGuest) { return DecideRequest(request, aSender, &guest, desk, {}); };
+    CHECK(decide().step == RequestStep::Ignore);
     guest.moving = story;
     guest.deed = deed;
-    CHECK(step() == RequestStep::Rejoin);
-    CHECK(step(kHost) == RequestStep::Ignore);
+    CHECK(decide(kHost).step == RequestStep::Ignore);
+    const bool alive = GENERATE(true, false);
+    guest.player.alive = alive;
+    const auto failedStory = decide();
+    CHECK(failedStory.step == RequestStep::EndStory);
+    CHECK(failedStory.rejoin == alive);
     request.trip = deed;
-    CHECK(step() == RequestStep::Ignore); // The story still owns this player's move.
+    CHECK(decide().step == RequestStep::Ignore);
     guest.moving = {};
-    CHECK(step() == RequestStep::Rejoin);
-    guest.player.alive = false;
-    CHECK(step() == RequestStep::Abandon);
+    const auto failedDeed = decide();
+    CHECK(failedDeed.step == RequestStep::EndDeed);
+    CHECK(failedDeed.rejoin == alive);
+    request.trip = story;
+    CHECK(decide().step == RequestStep::Ignore);
     request.trip = {};
-    CHECK(step() == RequestStep::Ignore);
+    CHECK(decide().step == RequestStep::Ignore);
 }
 
 TEST_CASE("A vote counts each expected life once and the last clear answer waits for combat reports",
@@ -177,17 +185,17 @@ TEST_CASE("A vote counts each expected life once and the last clear answer waits
     const TravelDesk desk{.host = kHost, .hostHere = true, .vote = &vote};
     TravelRequest request{.body = kBody, .event = TravelEvent::Checked, .trip = vote.trip.trip};
     constexpr std::array fighting{kOther};
-    CHECK(DecideRequest(request, kGuest, &guest, desk, {}) == RequestStep::Clear);
-    CHECK(DecideRequest(request, kGuest, &guest, desk, fighting) == RequestStep::Fight);
-    CHECK(DecideRequest(request, kOther, &guest, desk, {}) == RequestStep::Ignore);
+    CHECK(DecideRequest(request, kGuest, &guest, desk, {}).step == RequestStep::Clear);
+    CHECK(DecideRequest(request, kGuest, &guest, desk, fighting).step == RequestStep::Fight);
+    CHECK(DecideRequest(request, kOther, &guest, desk, {}).step == RequestStep::Ignore);
     request.block = TravelBlock::Air;
-    CHECK(DecideRequest(request, kGuest, &guest, desk, fighting) == RequestStep::Block);
+    CHECK(DecideRequest(request, kGuest, &guest, desk, fighting).step == RequestStep::Block);
     request.block = {};
     request.trip = ActionId{10};
-    CHECK(DecideRequest(request, kGuest, &guest, desk, {}) == RequestStep::Ignore);
+    CHECK(DecideRequest(request, kGuest, &guest, desk, {}).step == RequestStep::Ignore);
     request.trip = vote.trip.trip;
     vote.waiting[kGuest].life = LifeId{2};
-    CHECK(DecideRequest(request, kGuest, &guest, desk, {}) == RequestStep::Ignore);
+    CHECK(DecideRequest(request, kGuest, &guest, desk, {}).step == RequestStep::Ignore);
 
     vote.waiting = {{kOther, {}}, {kGuest, kBody}};
     const auto late = DecideTravelVote(vote, {}, 10100);

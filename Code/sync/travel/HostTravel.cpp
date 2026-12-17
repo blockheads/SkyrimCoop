@@ -103,8 +103,8 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
                                    std::span<const PlayerId> aFighting)
 {
     auto* member = Find(m_players, aSender);
-    const auto step = DecideRequest(aRequest, aSender, member,
-                                    {m_host, m_players.contains(m_host), m_leash, m_story, Vote()}, aFighting);
+    const TravelDesk desk{m_host, m_players.contains(m_host), m_leash, m_story, Vote()};
+    const auto [step, rejoin] = DecideRequest(aRequest, aSender, member, desk, aFighting);
     switch (step)
     {
     case RequestStep::Ignore:
@@ -112,12 +112,11 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
     case RequestStep::Decline:
         Decline(aLoop, aSender, aRequest);
         return {};
-    case RequestStep::Rejoin:
-    case RequestStep::Abandon:
-        // Only one of the two can name this trip.
-        (member->moving == aRequest.trip ? member->moving : member->deed) = {};
+    case RequestStep::EndStory:
+    case RequestStep::EndDeed:
+        (step == RequestStep::EndStory ? member->moving : member->deed) = {};
         ClearWarning(aSender, *member);
-        member->joining = step == RequestStep::Rejoin;
+        member->joining = rejoin;
         return {};
     case RequestStep::Stand:
         member->player.here = aRequest.target;
