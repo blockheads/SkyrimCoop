@@ -6,3 +6,5 @@ time	op	id	rva	item
 2026-12-17T10:49:51Z	comment	105204	0x14d2fa0	{"addr": "0x1414d2fa0", "comment": "[re]\nAddressLib ID 105204 (CodeTasklet::ExecuteCall)\nTasklet call opcode helper: updates frame IP, passes `this` (CodeTasklet*, which implements IFuncCallQuery) as &v10 along with pStack (+0x10) and inTasklet=1 to VirtualMachine::ProcessCall (104853, 0x1414d2ffb). If the callee is not tasklet-safe, 104853 re-queues (pStack, CodeTasklet*) via 104848."}
 2026-12-17T10:49:51Z	name	105204	0x14d2fa0	{"addr": "0x1414d2fa0", "name": "CodeTasklet__ExecuteCall"}
 2026-12-17T11:38:09Z	comment		0x5f0543	{"addr": "0x1405f0543", "comment": "Clears dialogueList (+0x20) before rebuilding from local choices or 35276; a live guest mirror must skip 35287 after start so Advance (35285) / SkipLine (35290) does not overwrite mirrored options"}
+2026-12-17T14:43:59Z	read	51144	0x912a80	{"name": "ContainerMenu__RebuildItemList"}
+2026-12-17T14:44:37Z	comment		0x912b8f	{"addr": "0x140912b8f", "comment": "Target side (1) appends to the same ItemList as g_thePlayer (0 at 0x140912b71). A form held on both sides appears twice in GFx entryList, e.g. Gold."}

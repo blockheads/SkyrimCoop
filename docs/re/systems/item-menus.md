@@ -19,6 +19,10 @@ GetSelectedItem returns nothing while UpdatePending is set.
 ItemList::Update_Impl (51031): UpdatePending = 1, then SendInventoryUpdateMessage (52849) for its owner.
 ```
 
+At 0x140912b71 (player) and 0x140912b8f (target), 51144 passes the same ItemList at +0x48.
+The GFx entryList includes both inventories. For example, the theft fixture shows one Gold row
+for the guest's purse and one for the chest, even while browsing only the chest.
+
 So a list freed while the menu lists it (a stack's last item removed, 16059) leaves the menu holding a freed pointer
 until 51144 runs, and nothing in the engine runs it for a change made outside the menu.
 

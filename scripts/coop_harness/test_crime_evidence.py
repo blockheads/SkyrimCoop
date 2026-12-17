@@ -216,10 +216,15 @@ class Story(unittest.TestCase):
     def use_status(self, *worlds):
         self.ctx.game.return_value.read_status.side_effect = [dict(world=world) for world in worlds]
 
-    def take_all_menus(self):
-        self.ctx.menu_var.return_value = 2
+    def take_all_menus(self, *, rolls=0, after="HUD Menu", gold=True):
+        entries = ["Gold", "Sweet Roll"] + ["Gold"] * gold + ["Sweet Roll"] * int(rolls > 0)
+        self.ctx.menu_var.side_effect = lambda _game, _menu, path: (
+            2 if path.endswith(".currentState")
+            else len(entries) if path.endswith(".length")
+            else entries[int(path.split(".")[-2])])
+        self.ctx.container_items.return_value = {story.SWEETROLL: story.ROLLS, story.GOLD: story.COINS}
         self.ctx.game.return_value.read_status.side_effect = [
-            dict(menus=["ContainerMenu"]), dict(menus=["HUD Menu"]),
+            dict(menus=["ContainerMenu"]), dict(menus=["ContainerMenu"]), dict(menus=[after]),
             dict(session=dict(world_ready=True), player=dict(has_3d=True), player_id=1, menus=[], kill_camera=False)]
 
     def chest(self, rolls=0):
@@ -302,7 +307,7 @@ class Chest(Story):
         ctx = self.ctx
         plain = dict(item=story.SWEETROLL, count=1, owner=0)
         stolen = dict(plain, owner=story.ORGNAR)
-        self.take_all_menus()
+        self.take_all_menus(rolls=1)
         ctx.item_count.return_value = 4
         ctx.player_command.return_value = dict(count=4)
         ctx.item_stacks.side_effect = [[plain], [plain, stolen, dict(stolen, count=2), dict(plain, item=1)]]
@@ -318,8 +323,7 @@ class Chest(Story):
 
     def test_a_guard_can_catch_a_guest_with_no_plain_roll_and_a_stale_bag_record_fails(self):
         ctx = self.ctx
-        ctx.menu_var.return_value = 2
-        ctx.game.return_value.read_status.side_effect = [dict(menus=["ContainerMenu"]), dict(menus=["Dialogue Menu"])]
+        self.take_all_menus(after="Dialogue Menu")
         ctx.item_stacks.return_value = [dict(item=story.SWEETROLL, count=3, owner=story.GUARD)]
         ctx.item_count.return_value = 3
         ctx.player_command.return_value = dict(count=3)
@@ -339,6 +343,42 @@ class Chest(Story):
             with self.assertRaises(TestFailure) as caught:
                 self.chest().guest_takes_all()
             self.assertEqual(caught.exception.verdict, verdict)
+        ctx.tap_key.assert_not_called()
+
+    def test_stock_checks_host_only_and_open_chest_requires_matching_contents_and_menu_rows(self):
+        ctx = self.ctx
+        stocked = {story.SWEETROLL: story.ROLLS, story.GOLD: story.COINS}
+        # Closed guest chest does not sync until opened; stock() must wait on host only.
+        ctx.item_count.side_effect = [story.ROLLS, story.COINS]
+        ctx.container_items.side_effect = lambda game, _ref: stocked if game == "" else {}
+        self.chest().stock()
+        ctx.container_items.assert_not_called()
+
+        # Opening the chest must fail before Take All if guest contents or menu rows disagree.
+        ctx.game.return_value.read_status.return_value = dict(menus=["ContainerMenu"])
+        ctx.menu_var.side_effect = lambda _game, _menu, path: (
+            2 if path.endswith(".currentState") else 2 if path.endswith(".length") else "Gold" if ".0." in path else "Sweet Roll")
+        with self.assertRaisesRegex(TestFailure, "both games show the same chest"):
+            self.chest().guest_takes_all()
+        ctx.tap_key.assert_not_called()
+
+        # Only the guest's purse appears. The chest's Gold row is missing.
+        ctx.item_count.side_effect = None
+        ctx.item_count.return_value = story.PURSE
+        ctx.container_items.side_effect = lambda _game, _ref: stocked
+        with self.assertRaisesRegex(TestFailure, "Gold listed stacks 1, expected 2"):
+            self.chest().guest_takes_all()
+        ctx.tap_key.assert_not_called()
+
+    def test_an_empty_purse_cannot_explain_a_second_gold_row(self):
+        self.take_all_menus()
+        ctx = self.ctx
+        ctx.game.return_value.read_status.side_effect = None
+        ctx.game.return_value.read_status.return_value = dict(menus=["ContainerMenu"])
+        ctx.item_count.return_value = 0
+        with self.assertRaisesRegex(TestFailure, "Gold listed stacks 2, expected 1"):
+            self.chest().guest_takes_all()
+        ctx.item_count.assert_called_once_with("client", 0x14, story.GOLD)
         ctx.tap_key.assert_not_called()
 
     def test_both_players_are_known_criminals(self):
@@ -394,7 +434,7 @@ class Lock(Story):
         self.chest().expect_unlocked_for_guest()
 
     def test_the_unseen_theft_requires_the_guest_to_receive_the_stolen_rolls(self):
-        self.take_all_menus()
+        self.take_all_menus(gold=False)
         self.ctx.item_count.return_value = 0
         self.ctx.player_command.return_value = dict(count=0)
         self.ctx.item_stacks.return_value = []
@@ -558,6 +598,21 @@ class Room(Story):
         self.assertIn(call("", "00000063.disable"), ctx.console_on.call_args_list)
         ctx.set_golds.assert_called_once_with({"": 10, "client": 20}, wait=False)
         ctx.both_go.assert_not_called()
+
+    def test_cleanup_reopens_a_stale_guest_chest_and_checks_the_original_contents(self):
+        self.stage()
+        ctx = self.ctx
+        original = {12: 1}
+        stale = {**original, story.GOLD: story.COINS, story.SWEETROLL: story.ROLLS}
+        with patch("coop_harness.actions.chest.Chest.open") as opened:
+            for refreshed in (original, stale):
+                ctx.container_items.side_effect = lambda game, ref: (
+                    original if not game else refreshed if opened.called else stale)
+                with story.crime_scene(ctx):
+                    pass
+                opened.assert_called_once_with("guest")
+                self.assertEqual(len(ctx.cleanup_errors), int(refreshed == stale))
+                opened.reset_mock()
 
     def test_a_party_apart_cannot_start(self):
         self.ctx.player_cell.side_effect = [111, 112]
