@@ -9,7 +9,7 @@ enum class FormType : uint8_t
     Global = 9,
     Faction = 11,
     HeadPart = 12,
-    Color = 13,
+    Eyes = 13,
     Race = 14,
     Spell = 22, // SpellItem (SPEL)
     Scroll = 23,
@@ -53,6 +53,7 @@ enum class FormType : uint8_t
     Shout = 119,
     Scene = 122, // SCEN
     ArtObject = 125,
+    Color = 133, // CLFM BGSColorForm (0x85), the factory 133 in 1.7.104
     Count = 0x87
 };
 

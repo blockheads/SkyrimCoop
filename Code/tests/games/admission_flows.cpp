@@ -1,5 +1,6 @@
 #include <Messages/ArrivalMessages.h>
 #include <fake/FakeCharacterMenu.h>
+#include <fake/PlayerBase.h>
 #include <fake/SaveGames.h>
 #include <game/NetworkGame.h>
 #include <join/CharacterMenu.h>
@@ -194,6 +195,28 @@ TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred
     CHECK(host.Playing()->SavedCharacters(909).empty());
     REQUIRE(host.Playing()->SavedCharacters(707).size() == 1);
     CHECK(host.Playing()->SavedCharacters(707).front().id == guestId);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A guest with a customised face joins with its hair color and face",
+                 "[transport][join][save-sync][req:features/session:R2]")
+{
+    // Every earlier join carried no head data. A hair color is a color form (CLFM 133), not eyes (13).
+    carried.sheet->base = CustomBase();
+    reader.forms = CustomBaseForms();
+    reader.result = LoadResult::Pending;
+    Connect();
+    for (int frame = 0; frame < 1000 && !reader.loads; ++frame)
+        Step();
+    REQUIRE(reader.loads == 1);
+    const auto update = reader.FinishLoad("SkyrimCoopa13f.ess");
+    REQUIRE(update.transfer);
+    guest.Playing()->Loaded(*update.transfer);
+    for (int frame = 0; frame < 500 && !guest.InParty() && !guest.Closed(); ++frame)
+        Step();
+    INFO(guest.Problem());
+    REQUIRE(guest.InParty());
+    REQUIRE(reader.sheet);
+    CHECK(reader.sheet->base == CustomBase());
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A second invite cannot replace the live offer after a refused backup",

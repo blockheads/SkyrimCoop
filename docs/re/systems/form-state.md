@@ -43,6 +43,10 @@ ints. So the bytes mean the same on any game with the same mods.
 
 - `ReadFormID` returns true for a reference whose form is gone (a nonzero index that resolves to 0). Upstream's
   hook returned true always; it returns the engine's meaning now.
+- Before a player base loads, `PortableForm::InspectBase` lists its references with the type each slot must
+  hold, and `FormState::Load` refuses a form of another type. The head data's hair color is a `BGSColorForm`,
+  type 133 (0x85, `ConcreteFormFactory<BGSColorForm,133>` at `0x14031b3c0`); 13 is EYES. Until 2026-12-17 it
+  said 13, so every character with head data failed at join. Types are only checked, never saved.
 
 Not covered yet:
 

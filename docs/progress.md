@@ -156,6 +156,9 @@ Fixed:
 - Fixed, 2E: `party-fast-travels` showed the host's copy while the host was still loading (`50d72f3d4`). 3 of 3 live from its new
   start (`80d8ab48e`). Open: four other late copies of the survey waited for a pose (party-buys-horse-host,
   dialogue-hover-while-guest-picks, guest-crosshair-finds-leaning-npc, an older party-fast-travels), and three in native-gift for a position.
+- Fixed, 2C: a guest whose character has head data (a hair color) could not join. The base parser took a hair color for eyes
+  (type 13, not CLFM 133), so the install refused the character after the load. Open: the join panel then shows "The host's world
+  didn't arrive or didn't load" instead of the install's problem, because it reads the failed entry before the problem arrives.
 
 - Open, not a suite failure, older than this work: when the other machine's clock runs slower than ours, the copies' buffer
   shrinks over a long session. `PlaybackClock` keeps the smallest latency it ever saw, so drift counts as lateness. Simulated at

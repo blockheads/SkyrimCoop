@@ -136,16 +136,28 @@ bool Scratch::Load(std::string_view aGame, std::string_view aCoSave)
 {
     auto* manager = BGSSaveLoadManager::Get();
     const auto* game = BGSSaveLoadGame::Get();
-    if (m_files.Active() || !manager || (game && game->IsSavingOrLoading()) || !HasHeaders(aGame, aCoSave))
+    const bool busy = game && game->IsSavingOrLoading();
+    if (m_files.Active() || !manager || busy || !HasHeaders(aGame, aCoSave))
+    {
+        spdlog::warn("Private load refused: slot in use {}, manager {}, saving or loading {}, headers {}",
+                     m_files.Active(), manager != nullptr, busy, HasHeaders(aGame, aCoSave));
         return false;
+    }
     if (!ReserveSlot(m_files, PrivateUse::Load))
+    {
+        spdlog::warn("Private load refused: no free slot");
         return false;
+    }
     m_submitting = true;
     ENGINE_FUNCTION(load, 35728);
-    const bool submitted = m_files.StageLoad(aGame, aCoSave) && load(manager, m_files.Name(), -1, 0, true);
+    const bool staged = m_files.StageLoad(aGame, aCoSave);
+    const bool submitted = staged && load(manager, m_files.Name(), -1, 0, true);
     m_submitting = false;
     if (!submitted)
+    {
+        spdlog::warn("Private load refused: staged {}, then the engine refused the load", staged);
         static_cast<void>(Clear());
+    }
     return submitted;
 }
 

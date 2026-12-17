@@ -1,6 +1,7 @@
 #include <Forms/ActorValueInfo.h>
 #include <Forms/BGSPerk.h>
 #include <Forms/SpellItem.h>
+#include <Forms/TESRace.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESShout.h>
 #include <Functions/Actor.h>
@@ -193,26 +194,40 @@ std::optional<ShoutLists> ApplyBase(PlayerCharacter& aPlayer, const CharacterShe
 {
     auto* base = PlayerBase(aPlayer);
     if (!base || !aPlayer.pSkills || !*aPlayer.pSkills || !HasTalentForms(aSheet) || !HasKnowledgeForms(aSheet))
+    {
+        spdlog::warn("Appearance refused: base {}, skills {}, talent forms {}, knowledge forms {}", base != nullptr,
+                     aPlayer.pSkills && *aPlayer.pSkills, HasTalentForms(aSheet), HasKnowledgeForms(aSheet));
         return {};
+    }
 
     ShoutLists shouts;
     shouts.party = ShoutIds(*base);
     // Teaching (22294) sets kKnown per word. Owning a shout says nothing about its next word.
     shouts.learnedWords = WordsWithFlag(*base, kPlayerKnows);
     if (!FormState::Load(*base, aSheet.base))
+    {
+        spdlog::warn("Appearance refused: the saved base of {} bytes did not load", aSheet.base.size());
         return {};
+    }
     base->fullName.value.Set(aSheet.name.c_str());
     base->actorData.level = aSheet.level;
     base->weight = aSheet.weight;
     base->MarkChanged(FormState::kBaseFlags);
     auto* race = base->raceForm.race;
     if (!race)
+    {
+        spdlog::warn("Appearance refused: the loaded base has no race");
         return {};
+    }
     if (race != aPlayer.race)
         aPlayer.SwitchRace(race, true);
     // 37925 can refuse a switch. Never equip the selected character on the previous race.
     if (PlayerBase(aPlayer) != base || aPlayer.race != race || base->raceForm.race != race)
+    {
+        spdlog::warn("Appearance refused: race {:08X} after switching to {:08X}, base kept {}",
+                     aPlayer.race ? aPlayer.race->formID : 0, race->formID, PlayerBase(aPlayer) == base);
         return {};
+    }
     ApplyTints(aPlayer, aSheet);
     shouts.character = ShoutIds(*base);
     return shouts;

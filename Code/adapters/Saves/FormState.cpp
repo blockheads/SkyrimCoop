@@ -141,23 +141,40 @@ bool Load(TESForm& aBase, std::string_view aBytes)
 {
     auto* game = Available();
     if (!game || !s_checks.base || !PlayerBase(aBase) || aBytes.size() > kLimit)
+    {
+        const auto* native = BGSSaveLoadGame::Get();
+        spdlog::warn("Base load refused: saving or loading {}, version {}, checks {}, player base {}, {} bytes",
+                     native && native->IsSavingOrLoading(), BGSSaveLoadGame::CurrentVersion(), s_checks.base != nullptr,
+                     PlayerBase(aBase), aBytes.size());
         return false;
+    }
     std::vector<std::pair<uint32_t, uint8_t>> forms;
     if (!s_checks.base(aBytes, forms))
+    {
+        spdlog::warn("Base load refused: the saved base does not parse");
         return false;
+    }
     for (const auto& [id, type] : forms)
     {
         if (!id)
             continue;
         const auto* form = TESForm::GetById(id);
         if (!form || form->formID != id || form->IsDeleted() || static_cast<uint8_t>(form->formType) != type)
+        {
+            spdlog::warn("Base load refused: form {:08X} of type {} is {}{}", id, type,
+                         !form ? "missing" : form->IsDeleted() ? "deleted" : "of type ",
+                         form && !form->IsDeleted() ? static_cast<int>(form->formType) : -1);
             return false;
+        }
     }
     BGSLoadFormBuffer buffer;
     Operation ids{.loading = &buffer};
     const ScopedSet scope(s_operation, &ids);
     if (!Prepare(buffer, aBytes))
+    {
+        spdlog::warn("Base load refused: the reference reader is not ready");
         return false;
+    }
     buffer.formId = aBase.formID;
     buffer.form = &aBase;
     buffer.changeFlags = kBaseFlags;
@@ -165,6 +182,7 @@ bool Load(TESForm& aBase, std::string_view aBytes)
     aBase.formFlags |= TESForm::STILL_LOADING;
     aBase.Load(&buffer);
     const bool consumed = buffer.position == buffer.size;
+    const auto position = buffer.position;
     // 35567 gives Init and Finish the header alone.
     buffer.SetData(nullptr, 0);
     aBase.InitLoadGame(&buffer);
@@ -172,6 +190,9 @@ bool Load(TESForm& aBase, std::string_view aBytes)
         aBase.FinishLoadGame(&buffer);
     aBase.formFlags &= ~TESForm::STILL_LOADING;
     game->EndLoading(wasClear);
+    if (!consumed || !ids.valid || aBase.IsDeleted())
+        spdlog::warn("Base load failed: read {} of {} bytes, references valid {}, deleted {}", position,
+                     aBytes.size(), ids.valid, aBase.IsDeleted());
     return consumed && ids.valid && !aBase.IsDeleted();
 }
 
