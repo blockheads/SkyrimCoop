@@ -75,3 +75,20 @@ same item in each hand. The frame check compares only the two equipped form IDs 
 `AIProcess::equippedObject` (+0xF0) and the weapon state bits. A matching pair of weapons
 needs no form lookup or slot checks (23605) until readback. An unchanged registration
 also keeps its worker view when equipment or vitals trigger a readback.
+
+Player copies (`CopyKind::Player`) start from an empty temporary `TESNPC` base and receive
+items only through `Outfit.cpp`'s `PutOn` (`AddObjectToContainer` + `38894`). `TakeOff`
+calls `ActorEquipManager::UnequipObject` (`38901`, `0x1406dcb00`) with `abQueueEquip=false`
+and `abApplyNow=true`, which enters `38934` (`0x1406df300`) and `38920` synchronously and
+clears worn lists via `16067` before returning, but leaves the item in the copy's inventory
+(and swapping a one-handed weapon to a two-handed weapon in `Equip` displaces the old hand
+without calling `TakeOff`). `ActorCopies::Observe` reads `CarriedItems` on `CopyKind::Player`
+and `DecideBuild` schedules a separate `BuildStep::Trim` after `State` (`CanRender(Trim)` is
+true) whenever `ExcessCopyItems` finds carried `WornType`/`HeldType` items beyond the union of
+what the copy currently wears/holds and what the owner's `ActorReport` targets. Keeping target
+items avoids add/remove loops if `38894` temporarily refuses an equip. `ActorCopies::Trim`
+removes the drops via `RemoveItem` (`19689` -> `16059` with `apList=nullptr`, which takes loose
+unequipped count first at `0x14022ebe0` without touching still-worn lists) and waits on
+`ReadingItems()` without blocking `Dress`; closing the menu wakes `Changes()` and re-runs
+`BuildStep::Trim` even when worn gear already matches. Non-player copies (`Placed`, `Created`)
+keep their inventories untouched because they own real lootable containers.

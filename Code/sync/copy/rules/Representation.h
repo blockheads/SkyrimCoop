@@ -64,5 +64,11 @@ enum class BuildWork : uint8_t
 [[nodiscard]] NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget);
 [[nodiscard]] BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
                                     const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
-                                    bool aStartingNpc = false);
+                                    bool aStartingNpc = false, CopyKind aKind = CopyKind::Player);
+
+// Player copies exist only to show worn and held gear. Non-player copies own lootable inventories.
+[[nodiscard]] std::vector<CopyDrop> ExcessCopyItems(CopyKind aKind, const std::map<ItemId, int32_t>& aCarried,
+                                                    std::span<const Garment> aWorn, const Hands& aHands,
+                                                    std::span<const Garment> aTargetWorn = {},
+                                                    const Hands& aTargetHands = {});
 } // namespace Coop

@@ -190,8 +190,8 @@ std::optional<bool> CorrectDraw(const NativeActor& aSeen, const ActorCondition& 
 
 bool CanRender(BuildStep aStep)
 {
-    // The body, its equipment and the graph are usable while a value write settles.
-    return aStep == BuildStep::Ready || aStep == BuildStep::State;
+    // The body, its equipment and the graph are usable while a value write or trim settles.
+    return aStep == BuildStep::Ready || aStep == BuildStep::State || aStep == BuildStep::Trim;
 }
 
 bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget)
@@ -440,7 +440,7 @@ NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget)
 
 BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
                       const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
-                                    bool aStartingNpc)
+                      bool aStartingNpc, CopyKind aKind)
 {
     if (!aSeen)
         return apTarget ? BuildStep::Create : BuildStep::Gone;
@@ -480,6 +480,55 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         return BuildStep::Hands;
     if (NeedsDraw(*aSeen, apTarget->state) || !SameCondition(aSeen->state, apTarget->state))
         return BuildStep::State;
+    if (!ExcessCopyItems(aKind, aSeen->carried, aSeen->inventory, aSeen->hands, apTarget->inventory, apTarget->hands)
+             .empty())
+        return BuildStep::Trim;
     return BuildStep::Ready;
+}
+
+namespace
+{
+void NeedItem(std::map<ItemId, int32_t>& aNeeded, ItemId aItem, int32_t aCount)
+{
+    if (aItem != ItemId{})
+        aNeeded[aItem] = std::max(aNeeded[aItem], aCount);
+}
+
+void NeedOutfit(std::map<ItemId, int32_t>& aNeeded, std::span<const Garment> aWorn, const Hands& aHands)
+{
+    for (const auto& item : aWorn)
+        if (item.worn)
+            NeedItem(aNeeded, item.item, 1);
+    if (aHands.both)
+    {
+        NeedItem(aNeeded, aHands.right, 1);
+        return;
+    }
+    const int32_t count = aHands.left == aHands.right ? 2 : 1;
+    NeedItem(aNeeded, aHands.left, count);
+    NeedItem(aNeeded, aHands.right, count);
+}
+
+int32_t KeptCount(const std::map<ItemId, int32_t>& aNeeded, ItemId aItem)
+{
+    const auto it = aNeeded.find(aItem);
+    return it == aNeeded.end() ? 0 : it->second;
+}
+} // namespace
+
+std::vector<CopyDrop> ExcessCopyItems(CopyKind aKind, const std::map<ItemId, int32_t>& aCarried,
+                                      std::span<const Garment> aWorn, const Hands& aHands,
+                                      std::span<const Garment> aTargetWorn, const Hands& aTargetHands)
+{
+    if (aKind != CopyKind::Player)
+        return {};
+    std::map<ItemId, int32_t> needed;
+    NeedOutfit(needed, aWorn, aHands);
+    NeedOutfit(needed, aTargetWorn, aTargetHands);
+    std::vector<CopyDrop> drops;
+    for (const auto& [item, carried] : aCarried)
+        if (const int32_t keep = KeptCount(needed, item); carried > keep)
+            drops.push_back({item, carried - keep});
+    return drops;
 }
 } // namespace Coop

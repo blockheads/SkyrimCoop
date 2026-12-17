@@ -80,6 +80,8 @@ std::optional<NativeActor> FakeCopies::Observe(WorldId aWorld, SubjectId aId) co
     if (it == actors.end() || it->second.key.world != aWorld)
         return {};
     auto seen = it->second;
+    if (const auto bag = carried.find(aId); bag != carried.end())
+        seen.carried = bag->second;
     if (racesWithoutFaceMaterial.contains(seen.looks.race))
         seen.faceMaterial = false;
     return seen;
@@ -142,6 +144,7 @@ void FakeCopies::Remove(const ActorKey& key)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
     m_waitingForSave.erase(key.registration);
+    m_waitingForMenu.erase(key.registration);
     customNames.erase(key.registration);
     const auto live = spawned.find(key.form);
     if (live != spawned.end() && live->second == key.registration)
@@ -166,6 +169,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
         reloadAfterLoad.clear();
     }
     m_waitingForSave.clear();
+    m_waitingForMenu.clear();
     customNames.clear();
     m_finished.clear();
     visible.clear();
@@ -173,6 +177,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     changes.clear();
     m_corpses.clear();
     m_outfits.clear();
+    carried.clear();
     values.clear();
     changed = {};
     linked.clear();
@@ -232,6 +237,7 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
         linked.erase(actor->key.body.actor);
         managers.erase(actor->key.body.actor);
         physics.erase(actor->key.body.actor);
+        carried.erase(actor->key.body.actor);
         actors.erase(aActor.Key().body.actor);
         const auto form = aActor.Key().form;
         if (form < 0xff000000)
@@ -453,9 +459,24 @@ void FakeCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& 
 {
     if (auto* actor = Resolve(aActor, BuildStep::Inventory))
     {
-        actor->inventory = aItems;
+        const auto id = actor->key.body.actor;
+        auto& bag = carried[id];
+        bool mutated{};
+        for (const auto& item : aItems)
+            if (item.worn && item.item != ItemId{} && bag[item.item] < 1)
+            {
+                bag[item.item] = 1;
+                ++bagAdds;
+                mutated = true;
+            }
+        actor->inventory.clear();
+        for (const auto& item : aItems)
+            if (!refuseWear.contains(item.item))
+                actor->inventory.push_back(item);
+        if (mutated && containerEvents)
+            changes.push_back({actor->key, actor->key});
         if (onWear)
-            onWear(actor->key.body.actor);
+            onWear(id);
     }
 }
 
@@ -463,9 +484,60 @@ void FakeCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
     if (auto* actor = Resolve(aActor, BuildStep::Hands); actor && actor->process)
     {
+        if (readingItems)
+        {
+            m_waitingForMenu.insert(actor->key.registration);
+            return;
+        }
+        const auto id = actor->key.body.actor;
+        auto& bag = carried[id];
+        bool mutated{};
+        const auto ensure = [&](ItemId aItem, int32_t aNeed) {
+            if (aItem != ItemId{} && bag[aItem] < aNeed)
+            {
+                bag[aItem] = aNeed;
+                ++bagAdds;
+                mutated = true;
+            }
+        };
+        if (aHands.both)
+            ensure(aHands.right, 1);
+        else
+        {
+            const int32_t need = aHands.left == aHands.right ? 2 : 1;
+            ensure(aHands.left, need);
+            ensure(aHands.right, need);
+        }
         actor->hands = aHands;
+        if (mutated && containerEvents)
+            changes.push_back({actor->key, actor->key});
         if (onWear)
-            onWear(actor->key.body.actor);
+            onWear(id);
+    }
+}
+
+void FakeCopies::Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::Trim))
+    {
+        if (readingItems)
+        {
+            m_waitingForMenu.insert(actor->key.registration);
+            return;
+        }
+        const auto id = actor->key.body.actor;
+        auto& bag = carried[id];
+        bool mutated{};
+        for (const auto& drop : aDrops)
+        {
+            bag[drop.item] -= drop.count;
+            if (bag[drop.item] <= 0)
+                bag.erase(drop.item);
+            ++bagRemoves;
+            mutated = true;
+        }
+        if (mutated && containerEvents)
+            changes.push_back({actor->key, actor->key});
     }
 }
 

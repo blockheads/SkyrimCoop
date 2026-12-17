@@ -41,6 +41,7 @@ struct CopyPort
     virtual void Revive(const PlaybackActor& aActor, bool aRaised) = 0;
     virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;
     virtual void Equip(const PlaybackActor& aActor, const Hands& aHands) = 0;
+    virtual void Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops) = 0;
     [[nodiscard]] virtual std::set<uint32_t> ChangedFactions() = 0;
     [[nodiscard]] virtual std::optional<std::vector<FactionRank>> ReadFactions(const ActorSource& aSource) = 0;
     [[nodiscard]] virtual std::optional<std::vector<FactionRank>> ReadFactions(const PlaybackActor& aActor) = 0;

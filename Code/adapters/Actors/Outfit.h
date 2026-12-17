@@ -6,6 +6,7 @@ struct TESForm;
 
 namespace Coop::Native
 {
+[[nodiscard]] std::map<ItemId, int32_t> CarriedItems(const Actor& aActor);
 [[nodiscard]] std::vector<Garment> Clothing(const Actor& aActor);
 [[nodiscard]] bool BothSlots(const TESForm* apItem);
 [[nodiscard]] Hands HeldItems(const Actor& aActor);

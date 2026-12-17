@@ -43,7 +43,7 @@ struct FakeCopies final : CopyPort
     void ClearCachedName(NativeActor& aCopy);
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;
-    bool guest{}, raceMenu{}, saving{};
+    bool guest{}, raceMenu{}, saving{}, readingItems{};
     // Model a VM job outliving the render in which it was submitted.
     void Render()
     {
@@ -104,6 +104,10 @@ struct FakeCopies final : CopyPort
     void BeginGuest() override;
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
+    std::map<SubjectId, std::map<ItemId, int32_t>> carried;
+    std::set<ItemId> refuseWear;
+    bool containerEvents{};
+    unsigned bagAdds{}, bagRemoves{};
     std::map<SubjectId, ActorKey> visible;
     std::vector<std::string> warnings;
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override
@@ -141,6 +145,8 @@ struct FakeCopies final : CopyPort
         for (const auto& [id, actor] : actors)
         {
             if (!saving && m_waitingForSave.erase(actor.key.registration))
+                changes.push_back({actor.key, actor.key});
+            if (!readingItems && m_waitingForMenu.erase(actor.key.registration))
                 changes.push_back({actor.key, actor.key});
             auto& previous = m_outfits[id];
             // Only the process slots and weapon flags are sampled. Tests post a registration
@@ -183,6 +189,7 @@ struct FakeCopies final : CopyPort
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
+    void Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops) override;
     std::map<uint32_t, std::vector<FactionRank>> factions;
     std::set<uint32_t> factionChanges;
     unsigned factionReads{};
@@ -204,6 +211,7 @@ struct FakeCopies final : CopyPort
     mutable std::map<SubjectId, Outfit> m_outfits;
     void UpdateModel(uint32_t aForm);
     std::set<uint64_t> m_waitingForSave;
+    std::set<uint64_t> m_waitingForMenu;
     std::set<uint32_t> m_finished;
     std::set<uint32_t> m_refused;
     DeferredRelease<ActorKey> m_pending;

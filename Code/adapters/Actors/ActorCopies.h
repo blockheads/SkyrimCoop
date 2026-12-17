@@ -135,6 +135,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void FinishReanimate(Actor* apActor, void (*apReal)(Actor*));
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
+    void Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops) override;
     void FactionChanged(const Actor* apActor);
     [[nodiscard]] std::set<uint32_t> ChangedFactions() override;
     [[nodiscard]] std::optional<std::vector<FactionRank>> ReadFactions(const ActorSource& aSource) override;
