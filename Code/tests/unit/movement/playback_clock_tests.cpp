@@ -148,3 +148,51 @@ TEST_CASE("A late position state cannot reset a graph or a live movement stream"
     CHECK(clock.Frame(actor, other).Due({50000}));
     CHECK(clock.Frame(actor, writer).origin.Local({90100}).value == 20100);
 }
+
+TEST_CASE("A loading stall cannot pin a stationary actor behind its writer's live clock",
+          "[copy-clock][arrival-clock][stall-clock][req:general/close-enough:R4]")
+{
+    const uint64_t offset = GENERATE(0u, 5000000u);
+    const bool priorLive = GENERATE(false, true);
+    constexpr SubjectId hostPlayer{2};
+    constexpr SubjectId delayedGuard{3};
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    clock.Advance(now);
+    if (priorLive)
+    {
+        REQUIRE(clock.Observe(hostPlayer, writer, {now + offset - 25}, now, true).value == now - (offset ? 0 : 25));
+        now += 33;
+        clock.Advance(now);
+    }
+
+    // Guest spends 2203 ms in a loading screen while the host enters a populated city.
+    const uint64_t stalledAt = now;
+    now += 2203;
+    const WriterTick staleState{stalledAt + offset - 75};
+    const WriterTick staleSample{stalledAt + offset - 45};
+    static_cast<void>(clock.Observe(actor, writer, staleState, now, false));
+    static_cast<void>(clock.Observe(actor, writer, staleSample, now, true));
+    static_cast<void>(clock.Observe(delayedGuard, writer, staleSample, now, true));
+    clock.Advance(now);
+
+    // Three frames later the reliable channel finishes draining a 455 ms old rest state for another guard.
+    for (int i = 0; i < 3; ++i)
+    {
+        now += 50;
+        clock.Advance(now);
+    }
+    static_cast<void>(clock.Observe(delayedGuard, writer, {now + offset - 455}, now, false));
+
+    const WriterTick refreshed{now + offset - 30};
+    clock.Graph(actor, writer, refreshed);
+    clock.Graph(delayedGuard, writer, refreshed);
+    for (int i = 0; i < 3; ++i)
+    {
+        now += 33;
+        clock.Advance(now);
+    }
+    CAPTURE(offset, priorLive);
+    CHECK(clock.Frame(actor, writer).Due(refreshed));
+    CHECK(clock.Frame(delayedGuard, writer).Due(refreshed));
+}

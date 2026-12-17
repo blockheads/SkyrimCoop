@@ -608,3 +608,63 @@ TEST_CASE_METHOD(PlaybackGames, "A distant fighting creature and a player keep f
     CHECK(fights == 12);
     CHECK(playerSteps == 12);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A stationary copy drained after a loading screen plays a fresh point on its writer's live clock",
+                 "[copies][copy-clock][stall-clock][req:general/arriving-later:R6]")
+{
+    Point(Loop());
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    host.Movement().Change({MotionChange::Start, {first, {}, now, {hall}}});
+    Frames(2);
+    REQUIRE(host.Movement().Current(first.actor));
+    now += 33;
+    host.Movement().Report({{first, host.Movement().Current(first.actor)->latest.action, now, {hall, 4}}, {}});
+    Frames(2);
+
+    const ActorLife citizen{SubjectId{99}, LifeId{1}};
+    const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
+    home.local[citizen.actor] = citizenSource;
+    const uint64_t arrivalStart = now;
+    std::vector<std::string> queued;
+    const auto pumpHost = [&](uint64_t aAt) {
+        host.UpdateAt(aAt);
+        for (auto& packet : host.Outgoing())
+            queued.push_back(std::move(packet.bytes));
+        host.BetweenFrames();
+    };
+    host.Actors().Report(Dressed(citizen));
+    pumpHost(arrivalStart);
+    pumpHost(arrivalStart + 10);
+    host.Movement().Change({MotionChange::Start, {citizen, {}, arrivalStart + 20, {hall, 20}}});
+    pumpHost(arrivalStart + 20);
+    pumpHost(arrivalStart + 25);
+    REQUIRE(host.Movement().Current(citizen.actor));
+    const auto citizenAction = host.Movement().Current(citizen.actor)->latest.action;
+    host.Movement().Report({{citizen, citizenAction, arrivalStart + 40, {hall, 20}}, {}});
+    pumpHost(arrivalStart + 40);
+    host.Movement().Change({MotionChange::Rest, {citizen, citizenAction, arrivalStart + 100, {hall, 20}}});
+    pumpHost(arrivalStart + 100);
+
+    // Guest stalls 2.2 s loading, drains the stale sample + rest, then gets a fresh point.
+    now = arrivalStart + 2203;
+    for (auto& bytes : queued)
+        guest.Bind(ana).Receive(std::move(bytes));
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+
+    auto fresh = Loop(1, now - 30);
+    fresh.next.stream.body = citizen;
+    fresh.state = "WhiterunIdle";
+    home.captured = fresh;
+    home.Emit(citizenSource, fresh);
+    for (int i = 0; i < 6; ++i)
+    {
+        now += 33;
+        Frame();
+    }
+    REQUIRE_FALSE(away.restores.empty());
+    CHECK(away.restores.back().state == fresh.state);
+    CHECK(awayActors.visible.contains(citizen.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+}

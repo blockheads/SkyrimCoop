@@ -6,9 +6,24 @@ namespace Coop
 {
 LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick aStamp, uint64_t aNow, bool aSample)
 {
-    const auto stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp, aSample);
+    const bool live = aSample && !PlaybackGap(m_time.now, aNow);
+    LocalTick stamp{};
+    if (live && aStamp.value)
+    {
+        auto& writer = m_writers[aWriter];
+        if (!writer.writer.value)
+            if (const auto* writers = Find(m_origins, aActor))
+                if (const auto* clock = Find(*writers, aWriter))
+                    writer = clock->movement;
+        writer = ObserveStamp(writer, {aNow}, aStamp);
+        stamp = writer.Local(aStamp);
+    }
+    else if (const auto* writer = Find(m_writers, aWriter); writer && writer->writer.value)
+        stamp = writer->Local(aStamp);
+    else
+        stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp, false);
     // A frame draining a local stall measures time in our queue. Otherwise keep the worst age per frame.
-    if (aSample && stamp.value < aNow && !PlaybackGap(m_time.now, aNow))
+    if (live && aStamp.value && stamp.value < aNow)
     {
         if (m_arrivals.empty() || m_arrivals.back().now != aNow)
             m_arrivals.push_back({aNow, stamp.value});
@@ -20,11 +35,15 @@ LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick 
 
 void PlaybackClock::Graph(SubjectId aActor, PlayerId aWriter, WriterTick aStamp)
 {
+    if (const auto* writer = Find(m_writers, aWriter); writer && writer->writer.value)
+        return;
     m_origins[aActor][aWriter].Graph({m_time.tick}, aStamp);
 }
 
 PlaybackFrame PlaybackClock::Frame(SubjectId aActor, PlayerId aWriter, WriterTick aFallback) const
 {
+    if (const auto* writer = Find(m_writers, aWriter); writer && writer->writer.value)
+        return {{m_time.tick}, *writer};
     const auto* writers = Find(m_origins, aActor);
     const auto* clock = writers ? Find(*writers, aWriter) : nullptr;
     if (const auto origin = clock ? clock->Presentation() : ClockOrigin{}; origin.writer.value)
