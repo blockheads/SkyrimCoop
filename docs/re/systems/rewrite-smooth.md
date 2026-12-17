@@ -17,7 +17,16 @@ the graph job for this binding. The timestamp stops advancing at the first compl
 stream releases the pose wait. After 1 s of elapsed game-loop time the same model is shown even if
 one prerequisite failed. The warning names the form and first outstanding condition. Later updates
 can still repair it. A rebuild after a timeout starts a new hold for the replacement model.
-This can flicker for up to another second. Check for it on the first live pass. A placed corpse can arrive in the save without a walking grant. The global
+This can flicker for up to another second. Check for it on the first live pass.
+
+A player's copy whose owner still reports from a cell this game has not attached has no clock: its
+owner's game still loads there, and the copy waits hidden (arriving-later R6). `Place` cannot land such a
+report (`CopyDestination` finds no cell), so the old 1 s showed the copy at its last spot while its own
+game still loaded (party-fast-travels, 2026-12-17: the follower arrived 1.2 to 1.9 s before the leader).
+The deadline counts from the owner's first report from an attached cell. NPC copies keep the plain clock.
+`copy_waits.owner_away` counts such waits and `owner_away_longest_ms` keeps the longest, and the log names each
+copy shown after one. The harness journals each game's `arrived` and `copy_shown` (wall clock) so that the
+scenario can check the order on both games. A placed corpse can arrive in the save without a walking grant. The global
 loading screen and the first draw before a placed actor is registered are separate concerns.
 
 [38054 and 40335](actor-movement.md) distinguish a culled skeleton from a stopped graph.

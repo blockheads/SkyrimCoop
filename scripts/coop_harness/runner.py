@@ -259,13 +259,12 @@ class Runner:
             elif unverified:
                 failures.append(f"{name} unverified_callers={unverified}")
             report = status.get("copy_waits")
+            log(f"{name} copy_waits: {report}")
             count = report.get("timeouts") if isinstance(report, dict) else None
             if type(count) is not int or count < 0:
                 gaps.append(f"{name} missing final copy counters")
             elif count:
                 failures.append(f"{name} revealed {count} late (one-second copy deadline)")
-            else:
-                log(f"{name} copy_waits: {report}")
         if failures:
             raise ctx.failure("native checks: " + " | ".join(failures + gaps))
         if gaps:

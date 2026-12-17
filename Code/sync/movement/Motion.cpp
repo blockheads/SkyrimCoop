@@ -59,6 +59,13 @@ bool Motion::Positioned(const ActorKey& aKey) const
            (!track->jump && track->landed.SameModel(aKey));
 }
 
+bool Motion::Elsewhere(const ActorKey& aKey) const
+{
+    const auto* track = Find(m_tracks, aKey.body.actor);
+    return m_pPort && track && track->state.latest.body == aKey.body && track->state.writer != m_session.Local() &&
+           !m_pPort->Holds(track->state.latest.place.cell);
+}
+
 void Motion::Change(const MotionEdit& aEdit)
 {
     m_session.Send(MessageFrom<RequestMotionEdit>(aEdit));

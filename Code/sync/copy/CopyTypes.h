@@ -202,6 +202,18 @@ struct CopyWaits
     uint64_t oldestMs{};
     uint64_t timeouts{};
     uint64_t drawCorrections{};
+    // Player copies that waited for an owner still loading in a place this game has not loaded, and the longest wait.
+    uint64_t ownerAway{};
+    uint64_t ownerAwayLongestMs{};
+};
+
+// A new model's first-frame clock. away: since when its owner reports from a place this game has not loaded;
+// awayMs: how long the copy has waited for its owner in all.
+struct FirstFrameClock
+{
+    uint64_t since{};
+    std::optional<uint64_t> away;
+    uint64_t awayMs{};
 };
 
 struct CopyView

@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from .exchanges import exchanges
 from .followers import follows, recruited, wait_destination, watch_arrival
-from .travel import arrival, arrival_view, fade, starting_cell, walk_back, walk_off_stack
+from .travel import arrival, arrival_view, arrivals_cursor, arrivals_since, fade, starting_cell, walk_back, walk_off_stack
 from .world import calendars
 from ..checks import Missing, travel, world
 from ..checks.exchanges import door_events, guest_door
@@ -74,8 +74,17 @@ class PartyTrip:
 
     def fast_travel_to_riverwood(self, leader):
         before = check(self.ctx, "host clock before the trip", self.ctx.calendar("host"), travel.clock, setup=True)
+        start = {who: dict(cell=starting_cell(self.ctx, who), arrivals=arrivals_cursor(self.ctx, who)) for who in PLAYERS}
         self._lead(leader, lambda: self.ctx.console_on(leader, f"fasttravel {INN_DOOR_OUTSIDE:X}"))
-        self.trips[leader] = dict(before=before)
+        self.trips[leader] = dict(before=before, start=start)
+
+    def expect_shown_on_arrival(self, leader):
+        """Each game shows the other player only once that player's own game has arrived, within a second of both
+        being there, where that player stands (general/arriving-later R6)."""
+        ctx, start = self.ctx, self.trips[leader]["start"]
+        until(ctx, f"after the {leader}'s trip, each game shows the other player once its game arrived",
+              lambda: {who: arrivals_since(ctx, who, start[who]["arrivals"]) for who in PLAYERS},
+              lambda events: travel.shown_on_arrival(events, {who: start[who]["cell"] for who in PLAYERS}), 10)
 
     # What both screens show on arrival
 

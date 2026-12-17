@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <movement/MovementPort.h>
+#include <set>
 
 namespace Coop::Tests
 {
@@ -114,6 +115,12 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
+    [[nodiscard]] bool Holds(SubjectId aCell) const override
+    {
+        return !unloaded.contains(aCell);
+    }
+    // Cells this game has not loaded: a copy cannot be placed there (CopyDestination finds none).
+    std::set<SubjectId> unloaded;
     void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     void RequestPoint(const ActorKey& aActor) override;

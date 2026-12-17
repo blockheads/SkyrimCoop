@@ -492,7 +492,9 @@ void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
     const auto& view = copies.View(loop);
     motion.Present(loop, view, copies.Sources(loop), mounts.Attached(loop), paired, mounts.Driving());
     if (showing)
-        copies.Reveal(loop, aNow, played, [this](const ActorKey& aKey) { return motion.Positioned(aKey); });
+        copies.Reveal(
+            loop, aNow, played, [this](const ActorKey& aKey) { return motion.Positioned(aKey); },
+            [this](const ActorKey& aKey) { return motion.Elsewhere(aKey); });
     combat.BetweenFrames(loop, view, copies.Sources(loop), aNow);
     crime.BetweenFrames(loop, view, host ? &host->crime : nullptr, aNow);
     stealth.BetweenFrames(loop, view, host ? &host->stealth : nullptr, aNow);

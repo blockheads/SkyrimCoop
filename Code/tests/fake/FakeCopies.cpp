@@ -204,7 +204,7 @@ bool FakeCopies::FinishRetirements()
         [](const ActorKey&) {});
 }
 
-bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
+bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout, uint64_t aOwnerAwayMs)
 {
     const auto& key = aActor.Key();
     const auto it = actors.find(key.body.actor);
@@ -212,6 +212,8 @@ bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
         return false;
     if (!aTimeout.empty())
         warnings.emplace_back(aTimeout);
+    if (aOwnerAwayMs)
+        ownerWaits.push_back(aOwnerAwayMs);
     visible[key.body.actor] = key;
     return true;
 }

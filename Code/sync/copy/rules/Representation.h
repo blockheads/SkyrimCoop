@@ -21,6 +21,8 @@ namespace Coop
 [[nodiscard]] std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
 [[nodiscard]] std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDressed);
 [[nodiscard]] bool HoldFirstFrame(std::string_view aReason, uint64_t aElapsed);
+[[nodiscard]] FirstFrameClock StartFirstFrame(FirstFrameClock aClock, uint64_t aNow, bool aPlayer, bool aLanded,
+                                              bool aOwnerElsewhere);
 [[nodiscard]] bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
                                std::optional<uint64_t> aThrough);
 [[nodiscard]] bool CanRefreshNpc(const ActorRecord* apRecord, ActorLife aBody);

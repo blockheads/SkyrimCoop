@@ -148,6 +148,7 @@ class Stories(unittest.TestCase):
             self.play(scenario, party_trip=trip)
             if scenario is party_fast_travels:
                 self.assertEqual(trip.fast_travel_to_riverwood.call_args_list, [call("host"), call("guest")])
+                self.assertEqual(trip.expect_shown_on_arrival.call_args_list, [call("host"), call("guest")])
                 self.assertEqual(steps(trip)[-1], "expect_equal_hours")
             elif scenario is party_uses_door:
                 self.assertEqual(trip.leave_inn.call_args_list, [call("host"), call("guest")])
@@ -218,6 +219,41 @@ class PartyTrips(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             trip.leave_inn("host")
         ctx.travel.assert_called_once()
+
+    def test_a_player_shows_only_after_its_own_game_arrives_and_within_a_second_of_both(self):
+        def journal(arrived, shown, copy=(0, 0, 0)):
+            # An arrival in the starting cell is no arrival.
+            return [dict(kind="arrived", cell=1, ms=0, position=[500, 500, 0]),
+                    dict(kind="arrived", cell=2, ms=arrived, position=[0, 0, 0]),
+                    dict(kind="copy_shown", actor=5, ms=shown, position=list(copy))]
+        start = dict(host=1, guest=1)
+        # The guest's game arrives a second before the host's: it shows the host just after the host's game arrives.
+        self.assertEqual(travel.shown_on_arrival(dict(host=journal(1200, 1250), guest=journal(200, 1300)), start), [])
+        # The old deadline: the guest shows the host while the host's game still loads.
+        self.assertEqual(travel.shown_on_arrival(dict(host=journal(1200, 1250), guest=journal(200, 1150)), start),
+                         ["[guest] showed the host 50 ms before the host's own game arrived"])
+        late = travel.shown_on_arrival(dict(host=journal(1200, 2201, copy=(17, 0, 0)), guest=journal(200, 1300)), start)
+        self.assertEqual(late, ["[host] showed the guest 1001 ms after both arrived, limit 1000",
+                                "[host] showed the guest 17 units from where it stands, limit 16"])
+        missing = dict(host=journal(1200, 1250)[:2], guest=journal(200, 1300)[1:])
+        self.assertEqual(travel.shown_on_arrival(missing, start), ["[host] does not show the other player"])
+        self.assertEqual(travel.shown_on_arrival(dict(host=[], guest=journal(200, 1300)), start),
+                         ["[host] has not arrived", "[host] does not show the other player"])
+
+    def test_the_arrival_journal_is_read_from_its_cursor_and_refused_once_it_lost_entries(self):
+        ctx = offline()
+        journal = [dict(seq=n, kind="arrived") for n in (4, 5, 6)]
+        ctx.game.return_value.read_status.return_value = dict(arrivals=journal)
+        self.assertEqual(actions.arrivals_cursor(ctx, ""), 7)
+        self.assertEqual(actions.arrivals_since(ctx, "", 5), journal[1:])
+        self.assertEqual(actions.arrivals_since(ctx, "", 4), journal)
+        with self.assertRaisesRegex(Inconclusive, "lost entries 3 to 3"):
+            actions.arrivals_since(ctx, "", 3)
+        ctx.game.return_value.read_status.return_value = dict(arrivals=[])
+        self.assertEqual(actions.arrivals_cursor(ctx, ""), 0)
+        ctx.game.return_value.read_status.return_value = {}
+        with self.assertRaises(Inconclusive):
+            actions.arrivals_cursor(ctx, "")
 
     def test_trip_hours_cross_midnight_and_count_once_for_either_leader(self):
         self.assertFalse(travel.advanced(clock(3, 0.3), clock(2, 23.8)))

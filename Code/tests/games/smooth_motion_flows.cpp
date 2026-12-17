@@ -559,6 +559,75 @@ TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an
     CHECK(awayActors.warnings.size() == 1);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays hidden until its first report here",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    // The host's own game still loads: its reports come from a cell the guest has not loaded.
+    constexpr SubjectId farm{346};
+    const bool stuck = GENERATE(false, true);
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    away.unloaded.insert(farm);
+    if (stuck)
+        awayActors.refuse = BuildStep::Hands;
+    host.Actors().Report(Dressed(first));
+    host.Movement().Change({MotionChange::Start, {first, {}, 920, {farm, 1}}});
+    Frames(8);
+    REQUIRE(awayActors.actors.contains(first.actor));
+    const auto& copies = guest.Actors();
+    now += 5000;
+    Frames(3);
+    CHECK_FALSE(awayActors.visible.contains(first.actor));
+    CHECK(copies.Waiting().count == 1);
+    CHECK(copies.Waiting().timeouts == 0);
+    CHECK(copies.Waiting().ownerAway == 1);
+    CHECK(copies.Waiting().ownerAwayLongestMs == 5000);
+
+    // Its own game shows it here: the copy appears where its owner stands.
+    const auto action = host.Movement().Current(first.actor)->latest.action;
+    const Location spot{hall, 888, 42, 6, .8f};
+    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    Frames(10);
+    if (!stuck)
+    {
+        REQUIRE(awayActors.visible.contains(first.actor));
+        CHECK(away.positions.at(first.actor) == spot);
+        CHECK(copies.Waiting().timeouts == 0);
+        CHECK(awayActors.ownerWaits == std::vector<uint64_t>{5000});
+        return;
+    }
+    // Any other wait counts from that first report here.
+    now += 999;
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(first.actor));
+    ++now;
+    Frame();
+    CHECK(awayActors.visible.contains(first.actor));
+    CHECK(copies.Waiting().timeouts == 1);
+    REQUIRE(awayActors.warnings.size() == 1);
+    CHECK(awayActors.warnings.front() == "build");
+    CHECK(awayActors.ownerWaits == std::vector<uint64_t>{5000});
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps the one-second deadline",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    constexpr SubjectId farm{346};
+    away.unloaded.insert(farm);
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
+    Frames(2);
+    const auto& copies = guest.Actors();
+    REQUIRE(copies.Waiting().count == 1);
+    now += 999;
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    ++now;
+    Frame();
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(copies.Waiting().timeouts == 1);
+    CHECK(copies.Waiting().ownerAway == 0);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A town-sized hitch lands once instead of sprinting across the missing street",
                  "[copies][copy-clock][req:general/close-enough:R4][req:features/movement:R1]")
 {

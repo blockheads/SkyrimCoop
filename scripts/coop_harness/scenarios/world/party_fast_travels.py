@@ -16,5 +16,6 @@ def run(ctx):
         for leader in ("host", "guest"):
             trip.go_to_river()
             trip.fast_travel_to_riverwood(leader)
+            trip.expect_shown_on_arrival(leader)
             trip.expect_hours_pass(leader)
         trip.expect_equal_hours()

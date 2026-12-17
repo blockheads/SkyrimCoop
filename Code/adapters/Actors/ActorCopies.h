@@ -121,7 +121,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool FinishRetirements(uint64_t aNowMs);
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
-    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout) override;
+    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout, uint64_t aOwnerAwayMs) override;
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
@@ -149,6 +149,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
+    [[nodiscard]] bool Holds(SubjectId aCell) const override;
     void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
 
     // In subject order for this world, including registrations waiting for 3D.
