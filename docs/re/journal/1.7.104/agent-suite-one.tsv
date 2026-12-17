@@ -25,3 +25,9 @@ time	op	id	rva	item
 2026-12-17T16:47:14Z	read	18567	0x2a3670	{"name": "ImageSpaceModifierInstanceForm::Apply"}
 2026-12-17T16:47:22Z	comment		0x2a3681	{"addr": "0x1402a3681", "comment": "A zero-strength ordinary image with zero secondary weight never initializes its start time. The MG04MonkSceneQuest outro can remain in TES at elapsed zero until Stop removes it."}
 2026-12-17T16:47:22Z	comment		0xa3a583	{"addr": "0x140a3a583", "comment": "Papyrus Remove delegates to 18573 with this modifier alone. No script-owner comparison here."}
+2026-12-17T17:26:14Z	read	68548	0xcefb80	{"name": "ControlMap::GetControlsState"}
+2026-12-17T17:26:14Z	read	68549	0xcefba0	{"name": "ControlMap::SetControlsState"}
+2026-12-17T17:26:14Z	read	55454	0xa23ee0	{"name": "papyrus::Game::DisablePlayerControls"}
+2026-12-17T17:26:14Z	read	68545	0xcefaa0	{"name": "ControlMap::ToggleControls"}
+2026-12-17T17:26:15Z	comment		0x74d8fe	{"addr": "0x14074d8fe", "comment": "68548 copied both ControlMap masks (+120 enabled, +124 stored) into var_F0 and var_EC. Save writes both DWORDs, including any 55454 cutscene locks."}
+2026-12-17T17:26:15Z	comment		0x74f419	{"addr": "0x14074f419", "comment": "68549 restored both saved ControlMap masks verbatim. A joining guest already has the host's disabled bits before the scene replays."}

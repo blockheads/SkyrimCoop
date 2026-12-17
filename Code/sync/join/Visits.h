@@ -33,6 +33,7 @@ struct Visitor
     // Runtime only, pinned to this visitor's native save.
     uint64_t journalRevision{};
     std::vector<uint32_t> screenImages;
+    uint32_t screenControls{};
 };
 
 struct Capture

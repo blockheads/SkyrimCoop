@@ -33,7 +33,9 @@ void ScreenPlayback::Play(ScenePort& aPort, const ScreenEffect& aEffect)
 {
     if (aEffect.op == ScreenOp::Driven)
         m_retryDriven.reset();
-    const auto plan = DecideScreenStep(m_taken, aPort.Read(), aEffect);
+    const auto plan = aEffect.op == ScreenOp::SavedControls
+                          ? RestoreControls(m_taken, aPort.Read(), aEffect.flags, m_layers)
+                          : DecideScreenStep(m_taken, aPort.Read(), aEffect);
     if (!plan.play || aPort.Play(*plan.play, nullptr))
         m_taken = plan.taken;
     else if (aEffect.op == ScreenOp::Driven)

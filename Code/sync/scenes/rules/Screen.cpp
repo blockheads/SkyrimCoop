@@ -158,6 +158,8 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
         return false;
     switch (aEffect.op)
     {
+    case ScreenOp::SavedControls:
+        return !aEffect.release && aEffect.flags && !(aEffect.flags & ~Control::map);
     case ScreenOp::Controls:
         return aEffect.flags && !(aEffect.flags & ~Control::all);
     case ScreenOp::Camera:

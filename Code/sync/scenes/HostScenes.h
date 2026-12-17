@@ -21,7 +21,7 @@ class HostScenes
     void Show(ScreenCall aCall, std::span<const PlayerId> aPlayers);
     void Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer);
     [[nodiscard]] std::vector<uint32_t> CaptureImages(GameLoop) const;
-    void Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCaptured);
+    void Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCaptured, uint32_t aControls);
     void Leave(GameLoop, PlayerId aPlayer);
     [[nodiscard]] std::vector<ScreenReply> Replies(bool aClosing);
 

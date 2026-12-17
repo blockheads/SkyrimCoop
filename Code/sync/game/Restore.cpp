@@ -113,7 +113,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
             {
                 batch.loaded = std::move(loaded.world);
                 batch.loadedBindings = std::move(*bindings);
-                m_live->host->RememberStory(batch, loaded.screenImages);
+                m_live->host->RememberStory(batch, loaded.screenImages, 0);
             }
         }
         visits.capture = std::move(batch);

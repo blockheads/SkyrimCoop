@@ -16,6 +16,8 @@ struct ScreenStepPlan
                            const std::optional<PackageSlot>& aInstalled);
 
 // Save each control's previous state on the first take. A later release cannot enable an unrelated lock.
+[[nodiscard]] ScreenStepPlan RestoreControls(TakenScreen aTaken, ScreenView aNow, uint32_t aSaved,
+                                              const ScreenLayers& aLayers);
 [[nodiscard]] ScreenStepPlan DecideScreenStep(TakenScreen aTaken, ScreenView aNow, ScreenEffect aEffect);
 [[nodiscard]] std::optional<SceneTarget> CameraTarget(ActorLife aBody, const CopyView& aView,
                                                       std::span<const ActorSource> aSources);

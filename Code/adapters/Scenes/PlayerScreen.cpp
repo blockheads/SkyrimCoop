@@ -169,8 +169,7 @@ ScreenView PlayerScreen::Read() const
     {
         ENGINE_FUNCTION(activate, 55568);
         ENGINE_FUNCTION(journal, 55569);
-        seen.enabled = m_enabled(map->enabledControls) &
-                       (Control::move | Control::fight | Control::look | Control::sneak | Control::menus);
+        seen.enabled = m_enabled(map->enabledControls) & Control::map;
         if (!controls->Data.povScriptMode)
             seen.enabled |= Control::scriptPov;
         if (!controls->Data.povBeastMode)
@@ -294,6 +293,8 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
         name.Release();
         return played;
     }
+    case ScreenOp::SavedControls:
+        return false; // Playback reconciles the save before issuing an ordinary toggle.
     case ScreenOp::Controls:
         return Toggle(flags, aEffect.release);
     case ScreenOp::Perspective:

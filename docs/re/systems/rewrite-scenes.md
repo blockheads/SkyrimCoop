@@ -83,6 +83,15 @@ normal script dispatch. A deed without an INFO keeps its own screen.
   42345 for activation and set the journal lock at 0x143258ec4. Only slots 0 and 1 are read
   by 42342. Read activation through 55568 and the journal through 55569. Never index the
   native array directly with a script or peer value.
+* PlayerCharacter::SaveGame calls 68548 at 0x14074d8f9 and writes both ControlMap
+  words (+0x120 enabled, +0x124 stored). LoadGame calls 68549 at 0x14074f414 to
+  restore them verbatim. A joining guest loaded 0xfffffabe before scene playback
+  (movement and jump, fighting, main menus off). Activation was still on. The take
+  and release had the same holder, but replay took only activation (0x4000).
+  Keep the ControlMap bits host playback actually took with the visitor's fresh
+  save. After replaying the current holds, the guest adopts the still-disabled
+  bits and returns any whose last holder let go during the transfer. A pre-existing
+  Skyrim lock never enters that mask.
 * Game.SetCameraTarget (55575), ForceFirstPerson (55564), ForceThirdPerson (55565) and
   SetPlayerAIDriven (55577) use the existing engine calls. 40586 sets bit 3 at player
   +0xbea. It dereferences the movement controller, and on release the process at +0xf8.

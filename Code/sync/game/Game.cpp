@@ -120,7 +120,8 @@ void Game::Host::Present(PlayerId aPlayer, const Visitor* apVisit)
     magic.WriteSnapshot(aPlayer);
     crime.Snapshot(loop, aPlayer);
     dialogue.Present(loop, aPlayer, inventory.Player(aPlayer).alive);
-    scenes.Join(loop, aPlayer, apVisit ? std::span(apVisit->screenImages) : std::span<const uint32_t>{});
+    scenes.Join(loop, aPlayer, apVisit ? std::span(apVisit->screenImages) : std::span<const uint32_t>{},
+                apVisit ? apVisit->screenControls : 0);
 }
 
 bool Game::Seats::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource) const

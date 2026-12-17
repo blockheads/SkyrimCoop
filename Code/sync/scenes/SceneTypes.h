@@ -79,7 +79,8 @@ namespace Control
 {
 inline constexpr uint32_t move = 0x401, fight = 0x40, look = 2, sneak = 0x80, menus = 0x100, scriptPov = 0x1000,
                           beastPov = 0x2000, activate = 0x4000, journal = 0x8000;
-inline constexpr uint32_t all = move | fight | look | sneak | menus | scriptPov | beastPov | activate | journal;
+inline constexpr uint32_t map = move | fight | look | sneak | menus;
+inline constexpr uint32_t all = map | scriptPov | beastPov | activate | journal;
 } // namespace Control
 
 struct ScreenCall

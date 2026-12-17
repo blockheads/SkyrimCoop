@@ -108,7 +108,7 @@ std::vector<uint32_t> HostScenes::CaptureImages(GameLoop) const
     return m_port ? CapturedImages(m_port->Images()) : std::vector<uint32_t>{};
 }
 
-void HostScenes::Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCaptured)
+void HostScenes::Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCaptured, uint32_t aControls)
 {
     const auto images = m_port ? m_port->Images() : ScreenImages{};
     RefreshSharedImages(images);
@@ -123,6 +123,13 @@ void HostScenes::Join(GameLoop, PlayerId aPlayer, std::span<const uint32_t> aCap
     std::ranges::sort(shared, {}, &ScreenChange::id);
     for (const auto& held : shared)
         m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>(JoinScene(held)));
+    // After replay, the guest knows which locks outlived the transfer.
+    if (aControls)
+    {
+        const auto id = m_output.NewAction();
+        const ScreenEffect saved{.op = ScreenOp::SavedControls, .flags = aControls};
+        m_output.SendTo(aPlayer, MessageFrom<NotifyScreenChange>({id, id, saved}));
+    }
     for (const auto form : ImagesToClear(aCaptured, images, shared, personal))
     {
         const auto id = m_output.NewAction();

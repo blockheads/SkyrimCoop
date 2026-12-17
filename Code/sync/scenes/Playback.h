@@ -14,6 +14,10 @@ class ScreenPlayback
     void Camera(ScenePort& aPort, const CopyView& aView, std::span<const ActorSource> aSources);
     void Detach(ScenePort* apOld);
     [[nodiscard]] bool Directing() const;
+    [[nodiscard]] uint32_t SavedControls() const
+    {
+        return m_taken.controls & Control::map;
+    }
 
   private:
     void Play(ScenePort& aPort, const ScreenEffect& aEffect);

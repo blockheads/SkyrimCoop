@@ -1154,3 +1154,37 @@ TEST_CASE_METHOD(SaveGames, "With no guest offers yet the first background save 
     REQUIRE(basis);
     CHECK_FALSE(*basis);
 }
+
+TEST_CASE("A guest returns only the controls the host took before the joining save",
+          "[screen][join][save-sync][req:party/the-partys:R10]")
+{
+    FakeScenes host, guest;
+    SaveGames games{{.scenes = &host}, {.scenes = &guest}};
+    constexpr auto mask = Control::move | Control::fight | Control::menus;
+    const SceneSource quest{{world}, 99};
+    const auto scene = [&](bool release) {
+        REQUIRE(games.host.ScreenInput()->Post(quest, {.op = ScreenOp::Controls, .release = release, .flags = mask}));
+        games.Frame(4);
+    };
+    const auto locked = GENERATE(0u, Control::fight);
+    host.view.enabled &= ~locked; // Already unavailable before the quest.
+    scene(false);
+    REQUIRE(host.view.enabled == ~mask);
+    games.writer.onSave = [&] { guest.view.enabled = host.view.enabled; }; // 68548 and 68549
+    REQUIRE(games.host.Enter(ben, games.brought));
+    games.Frame(4);
+    REQUIRE(guest.view.enabled == ~mask);
+    const auto ended = GENERATE(false, true);
+    if (ended)
+        scene(true);
+    games.PickUp();
+    games.Frame(18);
+    REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+    if (!ended)
+    {
+        CHECK(guest.view.enabled == ~mask);
+        scene(true);
+    }
+    CHECK(host.view.enabled == ~locked);
+    CHECK(guest.view.enabled == ~locked);
+}

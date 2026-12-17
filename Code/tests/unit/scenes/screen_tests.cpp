@@ -236,3 +236,19 @@ TEST_CASE("A busy menu reader can preserve only the same native walk",
     player.menu = MenuInput::Taken;
     CHECK_FALSE(CanWalk(player, player.cell, slot.form, true, slot));
 }
+
+TEST_CASE("Saved controls respect overlapping holds and the guest's current input", "[screen][join]")
+{
+    constexpr auto saved = Control::move | Control::fight | Control::menus;
+    CHECK(ValidScreenEffect({.op = ScreenOp::SavedControls, .flags = saved}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::SavedControls, .flags = saved | Control::activate}));
+
+    // Movement belongs to a local hold now. The guest already regained menus during load.
+    const ScreenLayers layers{{{}, ActionId{1}, {.op = ScreenOp::Controls, .flags = Control::move}}};
+    const auto plan = RestoreControls({.controls = Control::activate}, {.enabled = Control::menus}, saved, layers);
+    REQUIRE(plan.play);
+    CHECK(plan.play->op == ScreenOp::Controls);
+    CHECK(plan.play->release);
+    CHECK(plan.play->flags == Control::fight);
+    CHECK(plan.taken.controls == (Control::move | Control::activate));
+}

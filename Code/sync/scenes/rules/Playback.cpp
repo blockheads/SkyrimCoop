@@ -38,6 +38,19 @@ bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, uint32_t aPackage, boo
     return aInstalled ? aPlayer.driven && aPlayer.running == *aInstalled : aPlayer.idle;
 }
 
+ScreenStepPlan RestoreControls(TakenScreen aTaken, ScreenView aNow, uint32_t aSaved, const ScreenLayers& aLayers)
+{
+    // 68549 restored these locks before playback saw the first take. Return only those
+    // the host owned at capture, and only when the last local or shared hold ends.
+    const auto inherited = aSaved & ~aNow.enabled;
+    aTaken.controls |= inherited;
+    auto release = inherited;
+    for (const auto& layer : aLayers)
+        if (layer.effect.op == ScreenOp::Controls)
+            release &= ~layer.effect.flags;
+    return DecideScreenStep(aTaken, aNow, {.op = ScreenOp::Controls, .release = true, .flags = release});
+}
+
 ScreenStepPlan DecideScreenStep(TakenScreen aTaken, ScreenView aNow, ScreenEffect aEffect)
 {
     switch (aEffect.op)
