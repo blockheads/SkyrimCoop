@@ -9,11 +9,13 @@ from pathlib import Path
 from .common import (
     PREFIX_STEM,
     GAME,
+    PAIR,
     TEST_HOME,
     WINDOWS,
 )
 from .controls import Controls
 from .errors import TestFailure
+from .pairs import first_display, label, tracy_port
 
 FREE_ENV = "COOP_HARNESS_FREE"  # set: drive the games without holding the duo (a deliberate bypass)
 # Harness commands that only read or trace: any process may send them (the diagnostics: look, desync, world-diff).
@@ -79,8 +81,9 @@ def check_duo_held(request):
         from .actions.repro import windows_refuse_other
         return windows_refuse_other(duo_home(), command)
     from . import duo_lock  # a module, not names: mcp_reload keeps a running server's, which may predate the cap
-    if not duo_lock.holds_duo(duo_home()):
-        raise TestFailure(f"{request.get('cmd')}: this process holds no duo. Drive the games through the skyrim-coop MCP "
+    # Pair 1 as an older running server's module takes it (mcp_reload keeps that module).
+    if not duo_lock.holds_duo(duo_home(), **({} if PAIR == 1 else {"pair": PAIR})):
+        raise TestFailure(f"{request.get('cmd')}: this process holds no {label(PAIR)}. Drive the games through the skyrim-coop MCP "
                           f"(extend it if it lacks something), coop_test.py, or `scripts/duo.py run -- <command>`; "
                           f"{FREE_ENV}=1 bypasses on purpose. A hold ends at duo_stop, or after {getattr(duo_lock, 'CAP_MINUTES', 15):.0f} min held while others wait "
                           "(duo_start queues again)")
@@ -115,9 +118,9 @@ class Game:
             self.my_games = known_folder(DOCUMENTS) / "My Games/Skyrim Special Edition"
         else:
             self.my_games = self.prefix / "pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition"
-        base = int(os.environ.get("COOP_DISPLAY", ":99").lstrip(":"))
+        base = int(os.environ.get("COOP_DISPLAY", f":{first_display(PAIR)}").lstrip(":"))
         self.display = display or f":{base + bool(name)}"
-        self.tracy_port = 8086 + bool(name)  # TRACY_PORT: where `profile` captures it (sync/core/Profile.h)
+        self.tracy_port = tracy_port(PAIR, name)  # TRACY_PORT: where `profile` captures it (sync/core/Profile.h)
         self.rpc_connections = {}
         self.held_buttons = set()
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The repro MCP's robustness (docs/design/repro-mcp.md, Robustness): reload, rounds, the trace and log reads, the
 export of verbs and rounds, the duo refusal for bare sessions, and the scenario-origin check."""
+import contextlib
 import json
 import os
 import subprocess
@@ -16,10 +17,10 @@ from unittest.mock import Mock, call, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_scenarios  # noqa: E402
 from coop_harness import game as game_module, mcp_tools  # noqa: E402
-from coop_harness.actions import repro  # noqa: E402
+from coop_harness.actions import repro, together  # noqa: E402
 from coop_harness.actions.together import TogetherActions  # noqa: E402
 from coop_harness.duo_lock import Token, holds_duo  # noqa: E402
-from coop_harness.errors import TestFailure  # noqa: E402
+from coop_harness.errors import Inconclusive, TestFailure  # noqa: E402
 from coop_harness.objects import AnimTrace, trace_lines  # noqa: E402
 
 
@@ -435,6 +436,61 @@ class Export(unittest.TestCase):
                                 f"{name}: give it a scenario line (repro._line) or list it in repro.LOOKS")
 
 
+class LineCtx(TogetherActions):
+    """line_delay over a small loopback: `lo` is its queue ({"root", band: delay, pair: its filters}), as tc keeps it."""
+
+    def __init__(self, lo=None, pair=1, port=47312):
+        self.lo, self.pair, self.refuse, self.calls = {} if lo is None else lo, pair, None, []
+        self.session_port = Mock(return_value=port)
+
+    def failure(self, text):
+        return TestFailure(text)
+
+    @contextlib.contextmanager
+    def shared_setup(self, name):
+        yield
+
+    def delay(self, *args, **kwargs):
+        with patch.object(together, "PAIR", self.pair):
+            self.line_delay(*args, **kwargs)
+
+    def check(self):
+        with patch.object(together, "PAIR", self.pair):
+            self.check_line_delay()
+
+    def sudo(self, *command):
+        self.calls.append(command)
+        ok, after = True, lambda word: command[command.index(word) + 1]
+        if "lo" not in command:
+            return Mock(returncode=0, stderr="", stdout="")
+        if "show" in command:
+            lines = ["qdisc prio 1: root refcnt 2 bands 5"] if "root" in self.lo else ["qdisc noqueue 0: root refcnt 2"]
+            lines += [f"qdisc netem {10 * int(band[2:])}: parent {band} delay {delay}"
+                      for band, delay in self.lo.items() if str(band).startswith("1:")]
+            return Mock(returncode=0, stderr="", stdout="\n".join(lines))
+        if "filter" in command:
+            key = int(after("prio"))
+            if "del" in command:
+                ok = self.lo.pop(key, None) is not None
+            elif self.refuse in command:
+                return Mock(returncode=2, stderr="filter refused", stdout="")
+            else:
+                direction = "dport" if "dport" in command else "sport"
+                self.lo[key] = [*self.lo.get(key, []), (direction, after(direction), after("flowid"))]
+        elif "root" in command:
+            ok = ("root" in self.lo) == ("del" in command)
+            if "del" in command:
+                self.lo.clear()
+            else:
+                self.lo["root"] = True
+        elif "del" in command:
+            ok = self.lo.pop(after("parent"), None) is not None
+        else:
+            ok = "root" in self.lo
+            self.lo[after("parent")] = after("delay")
+        return Mock(returncode=0 if ok else 2, stderr="", stdout="")
+
+
 class Together(unittest.TestCase):
     """Both players at once: lanes from one moment, the first input scheduled in its game, the export."""
 
@@ -483,18 +539,7 @@ class Together(unittest.TestCase):
 
     @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
     def test_line_delay_needs_the_duo(self):
-        class Ctx(TogetherActions):
-            def __init__(self):
-                self.calls = []
-
-            def failure(self, text):
-                return TestFailure(text)
-
-            def sudo(self, *command):
-                self.calls.append(command)
-                return unittest.mock.Mock(returncode=0, stderr="")
-        ctx = Ctx()
-        ctx.session_port = unittest.mock.Mock(return_value=47312)
+        ctx = LineCtx()
         with patch.object(game_module, "FRONTS", set()), patch.dict(os.environ, {game_module.FREE_ENV: ""}), \
                 patch("coop_harness.duo_lock.holds_duo", return_value=False):
             with self.assertRaisesRegex(TestFailure, "holds no duo"):
@@ -504,29 +549,65 @@ class Together(unittest.TestCase):
         with patch.object(game_module, "FRONTS", set()), patch.dict(os.environ, {game_module.FREE_ENV: ""}), \
                 patch("coop_harness.duo_lock.holds_duo", return_value=True):
             ctx.line_delay(40)
+            filters = [command for command in ctx.calls if "filter" in command and "add" in command]
             ctx.line_delay(0)  # cleanup must also work after the world closes
         ctx.session_port.assert_called_once_with()
-        self.assertTrue(any("netem" in command for command in ctx.calls))
-        filters = [command for command in ctx.calls if "filter" in command]
         self.assertEqual(len(filters), 2)
         for direction, command in zip(("dport", "sport"), filters):
             self.assertEqual(command[command.index(direction) + 1], "47312")
             self.assertIn("match ip protocol 17 0xff", " ".join(command))
+        self.assertEqual((ctx.LINE_DELAY, ctx.lo), (0, {}))
+        self.assertFalse([command for command in ctx.calls if "coop2-host" in command],
+                         "both games meet on the loopback: the link carries only commands, the other pair's too")
+
+    @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
+    def test_each_pair_delays_only_its_own_line(self):
+        lo = {}
+        first, second = LineCtx(lo, 1, 5001), LineCtx(lo, 2, 5002)
+        with patch.object(game_module, "check_duo_held"):
+            first.delay(40)
+            second.delay(150)
+            self.assertEqual({part: lo[part] for part in ("1:4", "1:5")}, {"1:4": "40ms", "1:5": "150ms"})
+            self.assertEqual((lo[1], lo[2]), ([("dport", "5001", "1:4"), ("sport", "5001", "1:4")],
+                                              [("dport", "5002", "1:5"), ("sport", "5002", "1:5")]))
+            first.delay(0)  # as pair 1's next boot does too
+            second.check()
+            self.assertEqual(sorted(map(str, lo)), ["1:5", "2", "root"])
+            second.delay(0)
+        self.assertEqual(lo, {}, "the last one leaves the loopback as it was")
+
+    @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
+    def test_a_delay_an_older_checkout_wiped_is_noticed(self):
+        ctx = LineCtx()
+        with patch.object(game_module, "check_duo_held"):
+            ctx.delay(40)
+            ctx.check()
+            ctx.lo.clear()  # its boot deletes the loopback's whole queue
+            with self.assertRaisesRegex(Inconclusive, "another checkout"):
+                ctx.check()
+
+    @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
+    def test_line_delay_rolls_back_its_own_parts_when_the_last_filter_fails(self):
+        lo = {}
+        other, ctx = LineCtx(lo, 2, 5002), LineCtx(lo, 1, 5001)
+        ctx.refuse = "sport"
+        with patch.object(game_module, "check_duo_held") as held:
+            other.delay(150)
+            before = dict(lo)
+            with self.assertRaisesRegex(TestFailure, "filter refused"):
+                ctx.delay(40, jitter_ms=5)
+        held.assert_called_with({"cmd": "line_delay"})
+        self.assertEqual(lo, before)
         self.assertEqual(ctx.LINE_DELAY, 0)
 
-    def test_line_delay_rolls_back_both_links_and_loopback_when_the_last_filter_fails(self):
-        ctx = self.Ctx()
-        ctx.session_port = Mock(return_value=47312)
-        ctx.sudo = Mock(side_effect=lambda *cmd: Mock(returncode=int("sport" in cmd), stderr="filter refused"))
-        with patch.object(game_module, "check_duo_held") as held, self.assertRaisesRegex(TestFailure, "filter refused"):
-            ctx.line_delay(40, jitter_ms=5)
-        held.assert_called_once_with({"cmd": "line_delay"})
-        calls = [sent.args for sent in ctx.sudo.call_args_list]
-        self.assertIn("sport", calls[-4])
-        self.assertEqual([cmd[-6:] for cmd in calls[-3:]], [
-            ("tc", "qdisc", "del", "dev", device, "root") for device in ("coop2-host", "coop2-ns", "lo")
-        ])
-        self.assertEqual(ctx.LINE_DELAY, 0)
+    @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
+    def test_a_guest_on_its_own_steam_has_the_link_delayed_too(self):
+        ctx = LineCtx()
+        with patch.object(game_module, "check_duo_held"), patch.object(together, "CLIENT_USER", "coop2"):
+            ctx.line_delay(40)
+            added = [command[-5:] for command in ctx.calls if "root" in command and "netem" in command]
+            ctx.line_delay(0)
+        self.assertEqual(added, [(device, "root", "netem", "delay", "40ms") for device in ("coop2-host", "coop2-ns")])
 
     def test_together_exports_its_lanes(self):
         line = repro._line("together", {"lanes": [{"call": "verb", "args": {"name": "dialogue_press", "args": {"instance": "guest"}}},
@@ -568,6 +649,9 @@ class DuoRefusal(unittest.TestCase):
         self.token = Token(self.home / "duo-tokens")
         self.environment = patch.dict(os.environ, {"COOP_DUO_HOME": str(self.home)})
         self.environment.start()
+        pair = patch.object(game_module, "PAIR", 1)  # hold() writes pair 1's state, whatever this checkout uses
+        pair.start()
+        self.addCleanup(pair.stop)
         os.environ.pop(game_module.FREE_ENV, None)
 
     def tearDown(self):

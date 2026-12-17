@@ -240,6 +240,7 @@ class Commands:
                 ctx.run_console(f"player.setpos y {host_position[1]:.0f}", _game=_game)
 
             seen = ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, args.seconds, _game=_game)
+            ctx.check_same_world()
             for name, players in seen.items():
                 for actor, position in players.items():
                     log(f"{name} shows remote player {actor:08X} at ({position[0]:.0f}, {position[1]:.0f}, {position[2]:.0f})")
@@ -1208,8 +1209,8 @@ class Commands:
         try:
             role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait, batch=command in BATCH_COMMANDS)
         except DuoBusy as error:
-            raise ctx.failure(f"the duo stayed busy for {wait:.0f} s (COOP_DUO_WAIT): {error}") from None
-        log(f"duo: {'held' if role == 'holder' else 'joined this checkout’s hold'} ({lock.name})")
+            raise ctx.failure(f"the {lock.label} stayed busy for {wait:.0f} s (COOP_DUO_WAIT): {error}") from None
+        log(f"{lock.label}: {'held' if role == 'holder' else 'joined this checkout’s hold'} ({lock.name})")
 
     def command_stop(ctx, args, _game):
         """Stops the games; refused while another checkout holds the duo; frees this checkout's keeper hold."""
@@ -1217,7 +1218,7 @@ class Commands:
         if lock and not os.environ.get(TAKEOVER_ENV):
             holder = lock.status()["holder"]
             if holder and holder["alive"] and holder["worktree"] != lock.worktree:
-                raise ctx.failure(f"not ours to stop: the duo is held by {lock.describe(holder)}")
+                raise ctx.failure(f"not ours to stop: the {lock.label} is held by {lock.describe(holder)}")
         names = [_game.name] if args.instance else ["", "client"]
         stopped = True
         for name in names:
@@ -1326,7 +1327,7 @@ class Commands:
         elif args.command == "setup-display":
             ctx.setup_display()
         elif args.command == "screenshot":
-            args.output = args.output or ROOT / f"build/coop-test/screenshot-{_game.name or 'host'}.png"
+            args.output = args.output or TEST_HOME / f"screenshot-{_game.name or 'host'}.png"
             args.output.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(["import", "-display", _game.display, "-window", "root", str(args.output)], check=True)
             log(f"Saved {args.output}")

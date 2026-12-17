@@ -18,9 +18,10 @@ from typing import Any
 import anyio
 
 from . import controls
-from .common import LOG_LINE, PACK, ROOT, TEST_HOME, log_time, resolve_pack
+from .common import LOG_LINE, PACK, PAIR, ROOT, TEST_HOME, log_time, resolve_pack
 from .errors import TestFailure
 from .objects import AnimTrace, trace_lines
+from .pairs import PAIR_ENV, PAIRS
 
 OWNER = f"repro-mcp ({ROOT.name})"
 TOOLS = {}
@@ -112,7 +113,7 @@ def forget_old_crashes():
 
 @tool
 def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hooks: str = "", heap_history: int = 0,
-              plugins: str = "", pack: bool | str = False) -> dict:
+              plugins: str = "", pack: bool | str = False, pair: int = 0) -> dict:
     """Holds the shared duo (coop_harness/duo_lock.py) and boots both games in the background; then call duo_wait.
     Waits up to `wait` seconds in the queue; if still busy, fails keeping this session's place: call again within 5
     minutes or the place lapses (duo_stop gives it up). This server holds the duo until duo_stop or until it exits,
@@ -122,7 +123,18 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     both games record the engine's last N million allocations and frees and count double frees (HeapHistory.h; the
     verb expect_no_double_free). plugins: bundled mods both games load (common.MOD_PLUGINS, comma separated: USSEP and
     Alternate Start); without it they load none. pack: true, a pack name, or a pack directory (COOP_PACK,
-    docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped."""
+    docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped.
+    pair: which of the machine's two duos (docs/design/testing.md, Two pairs); 0 keeps this server's, at first
+    the checkout's own when it started (scripts/duo.py pair). Switching needs this session's duo stopped."""
+    if pair and pair != PAIR:
+        if pair not in PAIRS:
+            return {"ok": False, "error": f"no duo pair {pair}: 1 or 2"}
+        if (lock := session.duo_lock(OWNER)) is not None and lock.role:
+            return {"ok": False, "error": f"this session holds or waits for pair {PAIR}: duo_stop first"}
+        if _normalize_pack_arg(pack):
+            return {"ok": False, "error": "a pack duo runs on pair 1 only"}
+        _reimport({PAIR_ENV: str(pair), "COOP_PACK": "0"}, f"pair {pair}")
+        return sys.modules[__name__].TOOLS["duo_start"](cell, save, wait, disable_hooks, heap_history, plugins, pack, pair)
     target = _resolve_pack_target(pack)
     if not _pack_matches(target):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
@@ -146,7 +158,7 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     if save:
         command += ["--save", save]
     command += ["--plugins", plugins]
-    env = dict(os.environ)
+    env = {**os.environ, PAIR_ENV: str(PAIR)}
     if PACK:
         env.update(PACK["pin_env"])
     else:
@@ -157,7 +169,7 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
         env["SKYRIMCOOP_HEAP_HISTORY"] = str(heap_history)
     duo["process"] = subprocess.Popen(command, cwd=ROOT, env=env, stdout=duo["log"].open("w"), stderr=subprocess.STDOUT)
     return {"ok": True, "booting": True, "log": str(duo["log"]), "disabled_hooks": disable_hooks, "heap_history": heap_history,
-            "plugins": plugins, "pack": PACK and PACK["name"]}
+            "plugins": plugins, "pack": PACK and PACK["name"], "pair": PAIR}
 
 
 def _normalize_pack_arg(pack):
@@ -196,19 +208,21 @@ def _pack_matches(target):
 
 
 def _switch_pack(target):
-    """The harness reads COOP_PACK (common.PACK) when imported: switching imports it again (the server's reload) with
-    a fresh session, whose games are the pack's."""
+    """The pack's games, or back to the ones without it."""
+    orig_pack_dir = shared.get("_orig_pack_dir") if shared is not None else os.environ.get("COOP_PACK_DIR")
+    _reimport({"COOP_PACK_DIR": orig_pack_dir, **(target["pin_env"] if target else {"COOP_PACK": "0"})}, "pack")
+
+
+def _reimport(environment, what):
+    """The harness reads its pack and pair (common.PACK, PAIR) when imported: switching one imports it again (the
+    server's reload) with a fresh session, whose games are the new ones. A None value unsets the variable."""
     server = sys.modules["__main__"]  # scripts/coop_mcp.py
-    saved_env = {key: os.environ.get(key) for key in ("COOP_PACK", "COOP_PACK_DIR")}
-    new_env = dict(target["pin_env"]) if target else {"COOP_PACK": "0"}
-    orig_pack_dir = shared.get("_orig_pack_dir") if shared is not None else saved_env.get("COOP_PACK_DIR")
-    os.environ["COOP_PACK"] = new_env["COOP_PACK"]
-    if "COOP_PACK_DIR" in new_env:
-        os.environ["COOP_PACK_DIR"] = new_env["COOP_PACK_DIR"]
-    elif orig_pack_dir is not None:
-        os.environ["COOP_PACK_DIR"] = orig_pack_dir
-    else:
-        os.environ.pop("COOP_PACK_DIR", None)
+    saved_env = {key: os.environ.get(key) for key in environment}
+    for key, value in environment.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
     try:
         server.reload_harness()
         shared["session"] = sys.modules["coop_harness"].Session()
@@ -221,7 +235,7 @@ def _switch_pack(target):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = prev
-        raise TestFailure(f"failed to switch pack: {error}") from None
+        raise TestFailure(f"failed to switch {what}: {error}") from None
 
 
 def gated_hook_files() -> str:
@@ -255,7 +269,7 @@ def vanilla_start(cell: str = "QASmoke", wait: int = 90, plugin: bool = False, d
     duo["log"].parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, str(ROOT / "scripts/coop_test.py"), "launch", *([] if plugin else ["--vanilla"]), "--cell", cell,
                *(["--save", save] if save else []), *(["--main-menu"] if main_menu else [])]
-    env = dict(os.environ)
+    env = {**os.environ, PAIR_ENV: str(PAIR)}
     if PACK:
         env.update(PACK["pin_env"])
     else:

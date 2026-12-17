@@ -11,6 +11,7 @@ import time
 from skyrim_runtime import runtime_version, library_name, skse_dll, pe_version
 import local_paths
 from local_paths import setting
+from . import pairs
 
 CLI_HELP = """Co-op game tests and diagnostics.
 
@@ -20,7 +21,9 @@ See docs/design/testing.md for fixtures, ownership, selection and reporting.
 """
 
 ROOT = Path(__file__).resolve().parents[2]
-TEST_HOME = (ROOT / "build/coop-test").resolve()
+# Which of the machine's two duos this process drives; everything that pair's games write is under TEST_HOME.
+PAIR = 1 if sys.platform == "win32" else pairs.checkout_pair(ROOT)
+TEST_HOME = pairs.pair_home(ROOT, PAIR)
 
 # Player roles in scenarios map to the instance names used by traces and game commands.
 INSTANCE = {"host": "", "guest": "client"}
@@ -265,6 +268,9 @@ CLIENT_USER = setting("COOP_CLIENT_USER", "")
 # The OS user both duo games run as, with its own Steam, so the duo never uses the player's Steam; empty (the
 # default): this user's. With COOP_CLIENT_USER (invite tests) the host stays on this user's Steam.
 DUO_USER = setting("COOP_DUO_USER", "")
+# A pack is played in its own folder, and an invite's line crosses the one link between the namespaces: pair 1 only.
+if PAIR != 1 and (PACK or CLIENT_USER):
+    raise SystemExit(f"duo pair {PAIR} runs neither a pack (COOP_PACK) nor two accounts (COOP_CLIENT_USER): use pair 1")
 # The duo's game folder: STEAM_GAME's files linked, its own SKSE plugins (runtime.ensure_duo_game).
 # A managed pack dir (pack.json) is used directly; otherwise hardlinked on the pack's filesystem.
 GAME = Path(os.environ.get("SKYRIM_GAME_DIR",

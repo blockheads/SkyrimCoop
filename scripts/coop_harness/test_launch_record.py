@@ -56,7 +56,7 @@ class LaunchRecord(unittest.TestCase):
     def test_full_launch_records_direct_plugin_and_preserves_restart_options(self):
         ctx = self.ctx
         ctx.start_session = Mock(return_value=dict(port=3456))
-        for operation in ("run_console", "face_actor", "save_home", "save_baseline"):
+        for operation in ("run_console", "face_actor", "save_home", "save_baseline", "check_same_world"):
             setattr(ctx, operation, Mock())
         ctx.wait_for = Mock(side_effect=[[1, 2, 3], {"host": {1: [1, 2, 3]}, "client": {2: [1, 2, 3]}}])
         with patch.object(runtime, "PLUGINS", self.plugins):

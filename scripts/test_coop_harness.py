@@ -13,6 +13,7 @@ import signal
 import time
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
@@ -21,9 +22,10 @@ from coop_harness import Session
 from coop_harness.actions.actors import ActorsActions
 from coop_harness.actions.combat import CombatActions
 from coop_harness.actions.physics import PhysicsActions
-from coop_harness.common import ROOT, WINDOWS
+from coop_harness.common import PAIR, ROOT, WINDOWS
 from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
+from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
 from coop_harness.checks import dialogue
 from coop_harness.actions import arrival, carry, pickup
@@ -218,7 +220,7 @@ class Harness(unittest.TestCase):
         session = self.session
         self.assertNotEqual(session.host.control, session.guest.control)
         self.assertNotEqual(session.host.prefix, session.guest.prefix)
-        self.assertEqual((session.host.display, session.guest.display), (":99", ":100"))
+        self.assertEqual((session.host.display, session.guest.display), (f":{first_display(PAIR)}", f":{first_display(PAIR) + 1}"))
         session.host.rpc_connections["host"] = [None, Mock(), Mock()]
         session.guest.rpc_connections["guest"] = [None, Mock(), Mock()]
         session.host.held_buttons.add("right")
@@ -3128,6 +3130,235 @@ class DuoLockTests(unittest.TestCase):
         self.assertIn("keep me", text)
         self.assertIn("Claiming and freeing are automatic", text)
         self.assertLess(text.index("a (/wt/a): x. done"), text.index("old line"))
+
+
+@unittest.skipIf(WINDOWS, "the duo lock is Linux-only (fcntl)")
+class DuoPairTests(unittest.TestCase):
+    """The machine's two duos (coop_harness/pairs.py): nothing done to one waits for, stops or shows in the other."""
+    SCRIPTS = Path(__file__).resolve().parent
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.stops = []
+
+    def lock(self, pair, name="a", **kwargs):
+        from coop_harness.duo_lock import DuoLock
+        kwargs.setdefault("stop", lambda command, worktree: self.stops.append((command, worktree)) or True)
+        lock = DuoLock(self.home, f"/wt/{name}", name, out=io.StringIO(), pair=pair, **kwargs)
+        self.addCleanup(lock.release)
+        return lock
+
+    def holders(self):
+        return [(state := self.lock(pair).status()["holder"]) and state["name"] for pair in (1, 2)]
+
+    def stale(self, pair):
+        """A hold on that pair whose process ended and left its games."""
+        lock = self.lock(pair, f"gone{pair}", stop_command=[f"stop-gone{pair}"])
+        lock.acquire("scenario x")
+        lock.token.close()
+        return lock
+
+    def test_both_are_held_at_once_and_each_has_its_own_queue(self):
+        from coop_harness.duo_lock import DuoBusy
+        self.assertEqual(self.lock(1, "a").acquire("x", wait=False), "holder")
+        second = self.lock(2, "b")
+        self.assertEqual(second.acquire("y", wait=False), "holder")
+        waiter = self.lock(2, "c")
+        with self.assertRaisesRegex(DuoBusy, "^duo pair 2: held by b .*number 1 in the queue$"):
+            waiter.acquire("z", wait=False, keep_place=True)
+        self.assertEqual([len(self.lock(pair).status()["queue"]) for pair in (1, 2)], [0, 1])
+        second.release()
+        self.assertEqual(waiter.acquire("z", wait=False), "holder")
+        self.assertEqual(self.holders(), ["a", "c"])
+        self.assertEqual(self.stops, [])
+
+    def test_a_busy_pair_names_the_free_one(self):
+        from coop_harness.duo_lock import DuoBusy
+        self.lock(1, "a").acquire("x")
+        with self.assertRaisesRegex(DuoBusy, "pair 2 is free"):
+            self.lock(1, "b").acquire("y", wait=False)
+
+    def test_a_crashed_holders_games_are_stopped_on_its_own_pair_only(self):
+        self.stale(1)
+        self.stale(2)
+        self.assertEqual(self.lock(2, "heir", stop_command=["stop-heir2"]).acquire("y", wait=False), "holder")
+        self.assertEqual([worktree for _, worktree in self.stops], ["/wt/gone2"])
+        self.assertEqual(self.holders(), ["gone1", "heir"], "pair 1's stale hold waits for pair 1's next holder")
+
+    def test_the_cap_on_one_pair_leaves_the_other_hold_alone(self):
+        from coop_harness.duo_lock import DuoBusy
+        holds = [self.lock(pair, f"held{pair}") for pair in (1, 2)]
+        for hold in holds:
+            hold.acquire("repro session", capped=True)
+            with hold._state() as state:
+                state["holder"]["since"] -= 3600
+        waiter = self.lock(2, "w")
+        with self.assertRaises(DuoBusy):
+            waiter.acquire("repro session", wait=False, keep_place=True)
+        with waiter._state() as state:
+            state["queue"][0]["since"] -= 3600
+        self.assertEqual(waiter.acquire("repro session", wait=False), "holder")
+        self.assertEqual([worktree for _, worktree in self.stops], ["/wt/held2"])
+        self.assertEqual([hold.still_held() for hold in holds], [True, False])
+
+    def test_a_slow_takeover_on_one_pair_does_not_hold_up_the_other(self):
+        self.stale(1)
+        stopping, finish = threading.Event(), threading.Event()
+        heir = self.lock(1, "heir", stop=lambda *_: stopping.set() or finish.wait(10))
+        taking = threading.Thread(target=heir.acquire, args=("x",))
+        taking.start()
+        try:
+            self.assertTrue(stopping.wait(10))
+            started = time.monotonic()
+            self.assertEqual(self.lock(2, "b").acquire("y", wait=False), "holder")
+            self.assertLess(time.monotonic() - started, 5)
+            self.assertIsNone(heir.role)
+        finally:
+            finish.set()
+            taking.join(10)
+        self.assertEqual(heir.role, "holder")
+
+    def test_driving_needs_the_hold_of_that_pair(self):
+        from coop_harness.duo_lock import holds_duo
+        self.lock(2).acquire("x")
+        self.assertEqual([holds_duo(self.home, pair=pair) for pair in (1, 2)], [False, True])
+
+    def test_a_kept_hold_stays_on_its_pair(self):
+        keeper = self.home / "keeper.py"
+        keeper.write_text("import os, sys\nsys.path.insert(0, sys.argv[1])\nfrom coop_harness.duo_lock import DuoLock\n"
+                          "lock = DuoLock(sys.argv[2], '/wt/k', 'k', pair=int(os.environ['COOP_DUO_PAIR']))\n"
+                          "lock.keep(sys.argv[3], lambda: True, check_seconds=0.05, ready=lambda: print('ready', flush=True))\n")
+        self.lock(1, "other").acquire("x")
+        lock = self.lock(2, "k")
+        lock.acquire("duo --keep-running")
+        self.assertTrue(lock.park([sys.executable, str(keeper), str(self.SCRIPTS), str(self.home)]))
+        self.assertTrue(self.lock(2).status()["holder"]["keeper"])
+        self.assertFalse(self.lock(1, "k").release_checkout("Stopped"), "pair 1 is another checkout's")
+        self.assertTrue(self.lock(2, "k").release_checkout("Stopped"))
+        self.assertEqual(self.holders(), ["other", None])
+
+    def test_an_older_checkouts_lock_shares_pair_1_and_never_sees_pair_2(self):
+        """The lock module from before the second pair, from git, beside this one."""
+        root = self.SCRIPTS.parent
+        old = subprocess.run(["git", "-C", str(root), "show", "3d4661d92:scripts/coop_harness/duo_lock.py"],
+                             capture_output=True, text=True)
+        if old.returncode:
+            self.skipTest("a shallow clone without 3d4661d92")
+        (self.home / "old_lock.py").write_text(old.stdout)
+        with patch.object(sys, "path", [str(self.home), *sys.path]):
+            import old_lock
+        self.addCleanup(sys.modules.pop, "old_lock")
+        before = old_lock.DuoLock(self.home, "/wt/old", "old", out=io.StringIO(), stop=lambda *_: self.fail("stopped"))
+        self.addCleanup(before.release)
+        self.lock(2, "new").acquire("y")
+        self.assertEqual(before.acquire("x", wait=False), "holder")
+        from coop_harness.duo_lock import DuoBusy, holds_duo
+        self.assertTrue(old_lock.holds_duo(self.home) and holds_duo(self.home))
+        with self.assertRaisesRegex(DuoBusy, "held by old"):
+            self.lock(1, "new").acquire("x", wait=False)
+        before.release()
+        mine = self.lock(1, "new")
+        self.assertEqual(mine.acquire("x", wait=False), "holder")
+        with self.assertRaises(old_lock.DuoBusy):
+            before.acquire("x", wait=False)
+        self.assertEqual(self.holders(), ["new", "new"])
+
+    def test_each_pair_has_its_own_games_displays_and_ports(self):
+        script = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom coop_harness import Session\n"
+                  "from coop_harness import common, profiling, runner\ns = Session()\n"
+                  "print(json.dumps({'games': [[str(g.install), str(g.control), str(g.prefix), str(g.my_games), g.display, "
+                  "g.tracy_port, str(s.plugin_log(g.name))] for g in s.games], 'home': str(common.TEST_HOME), "
+                  "'profiles': str(profiling.PROFILES), 'traces': str(common.TRACES), 'stop': s.duo_lock().stop_command, "
+                  "'history': str(s.history_path())}))")
+
+        def read(pair):
+            env = {key: value for key, value in os.environ.items() if key not in ("COOP_DISPLAY", "COOP_PACK", "COOP_CLIENT_USER")}
+            done = subprocess.run([sys.executable, "-c", script, str(self.SCRIPTS)], capture_output=True, text=True,
+                                  env={**env, "COOP_DUO_PAIR": str(pair), "COOP_DUO_HOME": str(self.home)})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)
+
+        first, second = read(1), read(2)
+        self.assertEqual([game[4:6] for game in first["games"]], [[":99", 8086], [":100", 8087]])
+        self.assertEqual([game[4:6] for game in second["games"]], [[":199", 8088], [":200", 8089]])
+        self.assertTrue(first["home"].endswith("coop-test"), "pair 1 keeps the folder every checkout had")
+        for key in ("home", "profiles", "traces"):
+            self.assertNotEqual(first[key], second[key])
+        paths = [{value for game in each["games"] for value in game if isinstance(value, str)} for each in (first, second)]
+        self.assertFalse(paths[0] & paths[1])
+        self.assertEqual(first["history"], second["history"])
+        for pair, each in ((1, first), (2, second)):
+            self.assertIn(f"COOP_DUO_PAIR={pair}", each["stop"], "a waiter stops the pair the hold was on")
+
+    def test_stopping_one_pair_never_signals_the_others_processes(self):
+        from coop_harness.game import Game
+        games = {pair: Game("", install=self.home / str(pair), prefix=self.home / str(pair) / "prefix-host") for pair in (1, 2)}
+        session = Session()
+        self.addCleanup(session.close)
+        session.games = (games[2], games[2])
+        environs = {100 + pair: f"WINEPREFIX={game.prefix}/pfx".encode() for pair, game in games.items()}
+        signalled = []
+
+        def signal_process(pid, sig):
+            signalled.append(pid)
+            environs.pop(pid, None)
+        with patch.object(Session, "process_environs", lambda ctx: dict(environs)), \
+                patch.object(Session, "signal_process", lambda ctx, pid, sig: signal_process(pid, sig)):
+            session.stop_duo()
+        self.assertEqual(signalled, [102])
+
+    def test_a_guest_in_another_pairs_world_fails(self):
+        session = Session()
+        self.addCleanup(session.close)
+        worlds = {"": 7, "client": 7}
+        with patch.object(type(session.host), "read_status", lambda game: {"session": {"world": worlds[game.name]}}):
+            session.check_same_world()
+            worlds["client"] = 8
+            with self.assertRaisesRegex(TestFailure, "not in its own host's world"):
+                session.check_same_world()
+            worlds.update({"": 0, "client": 0})
+            with self.assertRaises(TestFailure):
+                session.check_same_world()
+
+    def test_a_checkout_chooses_its_pair(self):
+        from coop_harness.pairs import checkout_pair
+        with patch.dict(os.environ):
+            os.environ.pop("COOP_DUO_PAIR", None)
+            self.assertEqual(checkout_pair(self.home), 1)
+            (self.home / "build/coop-test").mkdir(parents=True)
+            (self.home / "build/coop-test/pair").write_text("2\n")
+            self.assertEqual(checkout_pair(self.home), 2)
+            os.environ["COOP_DUO_PAIR"] = "1"
+            self.assertEqual(checkout_pair(self.home), 1)
+            os.environ["COOP_DUO_PAIR"] = "3"
+            with self.assertRaisesRegex(SystemExit, "no duo pair '3'"):
+                checkout_pair(self.home)
+
+    def test_the_second_pair_refuses_a_pack_and_two_accounts(self):
+        for extra in ({"COOP_CLIENT_USER": "someone"},):
+            done = subprocess.run([sys.executable, "-c", "import coop_harness.common"], cwd=self.SCRIPTS, capture_output=True,
+                                  text=True, env={**os.environ, "COOP_DUO_PAIR": "2", **extra})
+            self.assertIn("use pair 1", done.stderr)
+            self.assertNotEqual(done.returncode, 0)
+
+    def test_the_reminder_and_the_nudge_know_both_pairs(self):
+        from coop_harness.duo_lock import DuoBusy
+        sys.path.insert(0, str(self.SCRIPTS))
+        import duo_hook
+        import duo_nudge
+        for pair, name in ((1, "a"), (2, "b")):
+            self.lock(pair, name).acquire("repro session", capped=True)
+            with self.assertRaises(DuoBusy):
+                self.lock(pair, "w").acquire("x", wait=False, keep_place=True)
+        self.assertIn("shared duo pair 2", duo_hook.warning("/wt/b", self.home, {"tool_name": "Read"}))
+        self.assertIn("shared duo (", duo_hook.warning("/wt/a", self.home, {"tool_name": "Read"}))
+        later = time.time() + 5 * 60
+        found = [duo_nudge.nudge(self.home, now=later, pair=pair) for pair in (1, 2)]
+        self.assertEqual([worker for worker, _ in found], ["a", "b"])
+        self.assertIn("duo pair 2", found[1][1])
+        self.assertEqual([duo_nudge.nudge(self.home, now=later + 60, pair=pair) for pair in (1, 2)], [None, None])
 
 
 @unittest.skipIf(WINDOWS, "the duo lock is Linux-only (fcntl)")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A Claude Code hook (.claude/settings.json, PostToolUse): a session that holds the shared duo while others wait is
+"""A Claude Code hook (.claude/settings.json, PostToolUse): a session that holds a duo pair while others wait is
 told to free it when it reads code, uses IDA or builds (docs/design/testing.md, The duo lock). Reminds, never blocks;
 reads duo.json without its mutex (written whole by os.replace), so a slow takeover never delays the agent."""
 import json
@@ -10,26 +10,25 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from coop_harness.duo_lock import CAP_MINUTES, alive, cap_left, home_of  # noqa: E402
+from coop_harness.duo_lock import CAP_MINUTES, alive, cap_left, home_of, live_hold, read_state  # noqa: E402
+from coop_harness.pairs import PAIRS, label  # noqa: E402
 
 EVERY_SECONDS = 120  # one reminder per session this often
 DRIVES_GAMES = re.compile(r"\b(coop_test\.py|duo\.py)\b")  # a Bash command that is using the duo, not working offline
 
 
 def warning(root, home, event, now=None):
-    """The reminder for this tool call, or None: this checkout holds the duo, someone waits, and the call is offline."""
+    """The reminder for this tool call, or None: this checkout holds a pair, someone waits for it, the call is offline."""
     tool = event.get("tool_name", "")
     if tool.startswith("mcp__skyrim-coop__") or \
             (tool == "Bash" and DRIVES_GAMES.search(str((event.get("tool_input") or {}).get("command", "")))):
         return None
-    try:
-        state = json.loads((Path(home) / "duo.json").read_text())
-    except (OSError, ValueError):
-        return None
+    return next(filter(None, (reminder(root, pair, read_state(home, pair), now) for pair in PAIRS)), None)
+
+
+def reminder(root, pair, state, now):
     holder = state.get("holder")
-    if not holder or Path(holder.get("worktree", "")).resolve() != Path(root).resolve():
-        return None
-    if not any(alive(token) for token in [holder.get("token"), *(join.get("token") for join in holder.get("joined", []))]):
+    if not live_hold(holder) or Path(holder.get("worktree", "")).resolve() != Path(root).resolve():
         return None
     queue = [entry for entry in state.get("queue", []) if alive(entry.get("token"))]
     if not queue:
@@ -40,7 +39,7 @@ def warning(root, home, event, now=None):
     left = cap_left(holder, queue, now)
     cap = (f" In {left:.0f} min the first in line stops your games and takes it (the {CAP_MINUTES:.0f}-minute cap)."
            if left is not None else "")
-    return (f"You hold the shared duo ({held:.0f} min, {holder.get('what', '')}) and {len(queue)} waiting, the "
+    return (f"You hold the shared {label(pair)} ({held:.0f} min, {holder.get('what', '')}) and {len(queue)} waiting, the "
             f"longest {longest:.0f} min. Free it before reading code, using IDA or building: the MCP's duo_stop (or "
             f"coop_test.py stop), then duo_start again with a written list of what to measure.{cap}")
 

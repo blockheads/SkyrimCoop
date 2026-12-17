@@ -17,6 +17,7 @@ from .errors import GameCrash
 from .reporting import deployed_hashes
 from .common import (
     PACK,
+    PAIR,
     PREFIX_STEM,
     parse_cgroup_size,
     VERSIONLIB_NAME,
@@ -82,8 +83,22 @@ class Runtime:
     def sudo(ctx, *command):
         return subprocess.run(["sudo", "-n", *command], capture_output=True, text=True)
 
+    @contextlib.contextmanager
+    def shared_setup(ctx, name):
+        """What both pairs use (the namespace, its delays, the duo user's Steam) is changed by one of them at a time."""
+        import fcntl
+        from .actions.repro import duo_home
+        duo_home().mkdir(parents=True, exist_ok=True)
+        with (duo_home() / f"{name}.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
     def ensure_client_netns(ctx):
         """The namespace, its link to this one (10.77.0.1 here, 10.77.0.2 there), NAT out and DNS; kept until reboot."""
+        with ctx.shared_setup("netns"):
+            ctx._set_up_client_netns()
+
+    def _set_up_client_netns(ctx):
         if CLIENT_NETNS not in ctx.sudo("ip", "netns", "list").stdout.split():
             log(f"Creating the client's network namespace {CLIENT_NETNS} (once per boot)")
             for command in (["ip", "netns", "add", CLIENT_NETNS],
@@ -97,10 +112,8 @@ class Runtime:
                             ["ip", "netns", "exec", CLIENT_NETNS, "ip", "route", "add", "default", "via", HOST_SIDE_ADDRESS]):
                 if (result := ctx.sudo(*command)).returncode != 0:
                     raise ctx.failure(f"netns setup failed: {' '.join(command)}: {result.stderr.strip()}")
-        # A delay a run left on the link (line_delay) never reaches the next boot.
-        ctx.sudo("tc", "qdisc", "del", "dev", "coop2-host", "root")
-        ctx.sudo("ip", "netns", "exec", CLIENT_NETNS, "tc", "qdisc", "del", "dev", "coop2-ns", "root")
-        ctx.sudo("ip", "netns", "exec", CLIENT_NETNS, "tc", "qdisc", "del", "dev", "lo", "root")
+        # A delay a run of this pair left on the line (line_delay) never reaches the next boot.
+        ctx.clear_line_delay()
         ctx.sudo("sysctl", "-q", "-w", "net.ipv4.ip_forward=1")
         # Forwarding is dropped by default here (Docker's policy): let the namespace's traffic through, then NAT it.
         for table, chain, rule in (("filter", "FORWARD", ["-i", "coop2-host", "-j", "ACCEPT"]),
@@ -680,7 +693,7 @@ class Runtime:
         if ready():
             ctx.allow_instance_user(_game=_game)
             return
-        log_file = ROOT / "build/coop-test/xorg-display.log"
+        log_file = TEST_HOME / f"xorg-display{_game.display.replace(':', '-')}.log"
         log_file.parent.mkdir(parents=True, exist_ok=True)
         if (Path("/etc/X11") / DUMMY_XORG_CONFIG).exists() and Path("/usr/lib/xorg/Xorg").exists():
             # The real binary: the Xorg wrapper only lets console users start a server.
@@ -726,7 +739,10 @@ class Runtime:
         if not user:
             return
         ctx.ensure_client_netns()
+        with ctx.shared_setup("steam"):  # every game of that user, of either pair, uses this one client
+            ctx._start_user_steam(user, _game)
 
+    def _start_user_steam(ctx, user, _game):
         def steam_pids():
             return [int(p) for p in subprocess.run(["pgrep", "-u", user, "-x", "steam"], capture_output=True,
                                                    text=True).stdout.split()]
@@ -1056,6 +1072,12 @@ class Runtime:
         # Level, not looking down after walking: aimed spells fly where the player looks.
         ctx.run_console("player.setangle x 0", _game=_game)
 
+    def check_same_world(ctx):
+        """The guest is in this pair's host's world. Every world has a random id, so another pair's shows here."""
+        worlds = {game.name or "host": ((game.read_status() or {}).get("session") or {}).get("world") for game in ctx.games}
+        if not worlds["host"] or worlds["host"] != worlds["client"]:
+            raise ctx.failure(f"the guest is not in its own host's world: {worlds}")
+
     def start_session(ctx, command, timeout=195, *, _game=None, until="ready"):
         """Both session spellings transfer a world. Allow the harness its full 190s deadline."""
         _game = ctx.game(_game)
@@ -1102,10 +1124,9 @@ class Runtime:
         return seen
 
     def report_game_memory(ctx):
-        """Prints each running game's memory (resident + swapped) and warns when a restart is due."""
-        _game = ctx.game()
+        """Prints each of this pair's games' memory (resident + swapped) and warns when a restart is due."""
         sizes = []
-        for status in Path("/proc").glob("[0-9]*/status"):
+        for status in [Path(f"/proc/{pid}/status") for game in ctx.games for pid in ctx.prefix_processes(_game=game)]:
             try:
                 if "SkyrimSE.exe" not in (status.parent / "cmdline").read_bytes().decode(errors="replace"):
                     continue
@@ -1165,6 +1186,7 @@ class Runtime:
         _game = ctx.game('client')
         ctx.start_session(f"join {port}", _game=_game)
         seen = ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, seconds, _game=_game)
+        ctx.check_same_world()
         for name in names:
             _game = ctx.game(name)
             ctx.apply_session_inis(name)

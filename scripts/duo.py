@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The shared duo's lock from the shell (docs/design/testing.md, The duo lock).
+"""The two duos' locks from the shell (docs/design/testing.md, The duo lock and Two pairs).
 
-  scripts/duo.py status [--json]       who holds it, the queue, their ages
+  scripts/duo.py status [--json]       who holds each pair, its queue, their ages
+  scripts/duo.py pair [1|2]            show or choose the pair this checkout's commands use (COOP_DUO_PAIR overrides)
   scripts/duo.py run -- <command...>   wait for the duo, hold it while the command runs, stop its games, free it
   scripts/duo.py leave <name or id>    drop a stuck queue place by hand
   scripts/duo.py keep <hold id>        (internal) the keeper of a hold whose games were left running"""
@@ -13,7 +14,35 @@ import sys
 import time
 
 from coop_harness import Session
+from coop_harness.common import PAIR, ROOT
 from coop_harness.duo_lock import DuoBusy, DuoLock, age, cap_left, polled
+from coop_harness.pairs import PAIR_ENV, PAIR_FILE, PAIRS
+
+
+def show(pair, state):
+    holder = state["holder"]
+    left = cap_left(holder, state["queue"])
+    print(f"Pair {pair}: " + (f"{DuoLock.describe(holder)}{'' if holder['alive'] else ' (STALE: process ended)'}"
+                              + (f" (capped: the first in line takes it in {left:.0f} min)" if left is not None else "")
+                              if holder else "free") + (" [this checkout's pair]" if pair == PAIR else ""))
+    for index, entry in enumerate(state["queue"], 1):
+        print(f"  {index}. {DuoLock.describe(entry)} (waiting {age(entry['since'])}, "
+              f"last poll {age(polled(entry))} ago, id {entry['id']})")
+
+
+def choose(pair, locks):
+    """Writes the checkout's pair; refused while one of its commands holds or waits for a pair."""
+    if not pair:
+        print(f"pair {PAIR}")
+        return
+    for lock in locks:
+        state = lock.status()
+        if busy := [entry for entry in [state["holder"], *state["queue"]] if entry and entry["worktree"] == lock.worktree]:
+            sys.exit(f"this checkout still uses {lock.label}: {DuoLock.describe(busy[0])}")
+    (ROOT / PAIR_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (ROOT / PAIR_FILE).write_text(f"{pair}\n")
+    print(f"this checkout's commands use pair {pair}; a running MCP server keeps its own until duo_start(pair={pair})"
+          + (f". {PAIR_ENV}={os.environ[PAIR_ENV]} is set here and overrides it" if os.environ.get(PAIR_ENV) else ""))
 
 
 def main():
@@ -28,28 +57,32 @@ def main():
     keep.add_argument("hold")
     leave = commands.add_parser("leave")
     leave.add_argument("who", help="the queue place's name or id (scripts/duo.py status)")
+    pair = commands.add_parser("pair")
+    pair.add_argument("number", nargs="?", type=int, choices=PAIRS)
     args = parser.parse_args()
 
     session = Session()
     lock = session.duo_lock()
     if not lock:
         sys.exit("no duo lock on Windows")
+    locks = [DuoLock(lock.home, lock.worktree, lock.name, lock.stop_command, pair=each) for each in PAIRS]
     if args.command == "status":
-        state = lock.status()
+        states = {each.pair: each.status() for each in locks}
         if args.json:
-            print(json.dumps(state, indent=1))
+            print(json.dumps(states, indent=1))
             return
-        holder = state["holder"]
-        left = cap_left(holder, state["queue"])
-        print("Now: " + (f"{DuoLock.describe(holder)}{'' if holder['alive'] else ' (STALE: process ended)'}"
-                         + (f" (capped: the first in line takes it in {left:.0f} min)" if left is not None else "")
-                         if holder else "free"))
-        for index, entry in enumerate(state["queue"], 1):
-            print(f"  {index}. {DuoLock.describe(entry)} (waiting {age(entry['since'])}, "
-                  f"last poll {age(polled(entry))} ago, id {entry['id']})")
+        for number, state in states.items():
+            show(number, state)
         return
+    if args.command == "pair":
+        return choose(args.number, locks)
     if args.command == "leave":
-        matches = lock.drop_queued(args.who)
+        matches = []
+        for each in locks:  # a place has one id, and a shared name is never dropped
+            matches += each.find_queued(args.who)
+        if len(matches) == 1:
+            for each in locks:
+                each.drop_queued(args.who)
         if len(matches) != 1:
             sys.exit(f"{len(matches)} queue places match {args.who}; none dropped"
                      + "".join(f"\n  id {entry['id']}: {DuoLock.describe(entry)}" for entry in matches))
@@ -70,10 +103,10 @@ def main():
     try:
         lock.acquire(" ".join(argv), timeout=args.timeout)
     except DuoBusy as error:
-        sys.exit(f"duo busy after {args.timeout:.0f} s: {error}")
+        sys.exit(f"{lock.label} busy after {args.timeout:.0f} s: {error}")
     code = 1
     try:
-        code = subprocess.run(argv).returncode
+        code = subprocess.run(argv, env={**os.environ, PAIR_ENV: str(PAIR)}).returncode
     finally:
         if session.duo_games_running():
             session.stop_duo()

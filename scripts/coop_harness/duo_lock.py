@@ -1,5 +1,6 @@
-"""The shared duo's lock (docs/design/testing.md, The duo lock): one hold, a FIFO queue, freed when its process ends.
+"""A duo pair's lock (docs/design/testing.md, The duo lock): one hold, a FIFO queue, freed when its process ends.
 
+Each pair has its own state, mutex and view (pairs.suffix), so nothing done to one waits for or touches the other.
 duo.json (under the duo.lock mutex) is the truth; DUO.md is a view written from it. Each hold, join and queue place
 owns a token file it keeps flock'ed while its process lives: a dead process's token is free, so its place is stale.
 A live process can still stop calling, so a queue place also lapses when its owner has not polled for a while."""
@@ -15,6 +16,8 @@ import threading
 import time
 import uuid
 from pathlib import Path
+
+from .pairs import PAIR_ENV, PAIRS, label, suffix
 
 try:
     import fcntl
@@ -42,7 +45,9 @@ RULES = """1. Claiming and freeing are automatic (`scripts/coop_harness/duo_lock
    the games: reading, thinking, writing a test or building hold nothing, so stop first and queue again later.
    An idle holder is told to free it while others wait (`scripts/duo_nudge.py`): act on it at once.
 5. A queue place is kept by waiting: one not polled for 5 minutes lapses and the next in line goes on. The MCP's
-   `duo_stop` leaves the queue; `scripts/duo.py leave <name or id>` drops a stuck place by hand."""
+   `duo_stop` leaves the queue; `scripts/duo.py leave <name or id>` drops a stuck place by hand.
+6. The machine has two pairs, each with its own hold and queue: pair 1 (`duo.json`, this view's `DUO.md`) and pair 2
+   (`duo-2.json`, `DUO-2.md`). A checkout uses pair 1 unless `scripts/duo.py pair 2` or `COOP_DUO_PAIR=2` says so."""
 
 TEMPLATE = "# Duo reservation\n\nThe two test Skyrims, shared by every agent and worktree.\n\n## Rules\n\n\n## Now\n\nfree\n\n" \
            "## Waiting\n\n\n## Log\n\n"
@@ -179,12 +184,30 @@ def home_of(root, fallback):
     return (Path(common).parent / "build/coop-test").resolve() if common else Path(fallback)
 
 
-def holds_duo(home, pid=None):
-    """Whether this process, or one it descends from, holds or joined the duo's live hold (duo.json)."""
+def read_state(home, pair=1):
+    """A pair's state without its mutex (written whole by os.replace): a slow takeover never delays the reader."""
     try:
-        holder = json.loads((Path(home) / "duo.json").read_text()).get("holder")
+        state = json.loads((Path(home) / f"duo{suffix(pair)}.json").read_text())
     except (OSError, ValueError):
-        return False
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def live_hold(holder):
+    """Whether a process behind this hold still runs: the holder's or a joined command's."""
+    return bool(holder) and any(alive(entry.get("token")) for entry in [holder, *holder.get("joined", [])])
+
+
+def free_pairs(home, but):
+    """The other pairs nobody holds or waits for."""
+    states = {pair: read_state(home, pair) for pair in PAIRS if pair != but}
+    return [pair for pair, state in states.items() if not live_hold(state.get("holder"))
+            and not any(alive(entry.get("token")) for entry in state.get("queue", []))]
+
+
+def holds_duo(home, pid=None, pair=1):
+    """Whether this process, or one it descends from, holds or joined that pair's live hold."""
+    holder = read_state(home, pair).get("holder")
     if not holder:
         return False
     live = {entry["pid"] for entry in [holder, *holder.get("joined", [])] if alive(entry.get("token"))}
@@ -206,10 +229,11 @@ def run_stop(command, worktree):
 class DuoLock:
     """One process's side of the lock: its hold, join or queue place (role) and the token behind it."""
 
-    def __init__(self, home, worktree, name, stop_command=None, stop=run_stop, out=sys.stderr):
+    def __init__(self, home, worktree, name, stop_command=None, stop=run_stop, out=sys.stderr, pair=1):
         self.home, self.worktree, self.name = Path(home), str(worktree), name
-        self.state_file, self.mutex_file = self.home / "duo.json", self.home / "duo.lock"
-        self.tokens, self.view = self.home / "duo-tokens", self.home / "DUO.md"
+        self.pair, self.label = pair, label(pair)
+        self.state_file, self.mutex_file = self.home / f"duo{suffix(pair)}.json", self.home / f"duo{suffix(pair)}.lock"
+        self.tokens, self.view = self.home / "duo-tokens", self.home / f"DUO{suffix(pair)}.md"
         self.stop_command = stop_command or []
         self.stop, self.out = stop, out
         self.token, self.role, self.id = None, None, None
@@ -339,7 +363,7 @@ class DuoLock:
                     return self.role
                 if not held and (place == 0 or (place is None and not queue)):
                     if holder and holder["worktree"] != self.worktree:
-                        self.out.write(f"duo: {holder['name']}'s hold is stale (its process ended): stopping its "
+                        self.out.write(f"{self.label}: {holder['name']}'s hold is stale (its process ended): stopping its "
                                        "games and taking over\n")
                         command = holder.get("stop") if Path(holder["worktree"]).is_dir() else self.stop_command
                         if not self.stop(command, holder["worktree"]):
@@ -360,9 +384,10 @@ class DuoLock:
                     if place else []
                 self.role = "queued"
                 left = cap_left(holder, queue) if place == 0 else None
-                message = (f"duo: held by {self.describe(holder)}" if holder else "duo: free, others first") + \
+                message = (f"{self.label}: held by {self.describe(holder)}" if holder else f"{self.label}: free, others first") + \
                           f"; {self.name} is number {place + 1} in the queue" + \
-                          (f" (its hold is capped: yours in {left:.0f} min at most)" if left is not None else "")
+                          (f" (its hold is capped: yours in {left:.0f} min at most)" if left is not None else "") + \
+                          "".join(f"; pair {pair} is free (COOP_DUO_PAIR={pair})" for pair in free_pairs(self.home, self.pair))
                 situation = (holder and holder["id"], place)
             if failure:
                 self.leave()
@@ -381,7 +406,7 @@ class DuoLock:
     def _end_capped(self, state, holder, queue):
         """The first in line ends a hold over its cap (over_cap): stops its games and frees it. A failure's text or None."""
         minutes = (time.time() - max(holder["since"], queue[0]["since"])) / 60
-        self.out.write(f"duo: {holder['name']} has held it {minutes:.0f} min with {len(queue)} waiting (cap "
+        self.out.write(f"{self.label}: {holder['name']} has held it {minutes:.0f} min with {len(queue)} waiting (cap "
                        f"{CAP_MINUTES:.0f} min): stopping its games and taking over\n")
         if not self.stop(holder.get("stop"), holder["worktree"]):
             return f"the capped holder's games would not stop: {self.describe(holder)}"
@@ -403,6 +428,9 @@ class DuoLock:
                     entry["polled"] = time.time()
                     return number
         return None
+
+    def find_queued(self, who):
+        return [entry for entry in self.status()["queue"] if who in (entry["id"], entry["name"])]
 
     def drop_queued(self, who):
         """Drops someone's queue place by hand (its id or name). The places matching: only a single match is dropped,
@@ -472,9 +500,10 @@ class DuoLock:
         keeper did not take it (the hold is still this process's)."""
         if self.role != "holder":
             return False
-        log = (self.home / "duo-keeper.log").open("a")
+        log = (self.home / f"duo-keeper{suffix(self.pair)}.log").open("a")
         process = subprocess.Popen(keeper_command + [self.id], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=log, start_new_session=True)
+                                   stderr=log, start_new_session=True,
+                                   env={**os.environ, PAIR_ENV: str(self.pair)})
         log.close()
         ready, _, _ = select.select([process.stdout], [], [], timeout)
         if not ready or process.stdout.readline().strip() != b"ready":

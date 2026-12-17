@@ -23,9 +23,11 @@ import subprocess
 import sys
 import zipfile
 
+from coop_harness.pairs import checkout_pair, pair_home
+
 ROOT = Path(__file__).resolve().parents[1]
 UNPACKED = ROOT / "build/coop-test/reports"
-TEST_HOME = ROOT / "build/coop-test"
+TEST_HOME = pair_home(ROOT, checkout_pair(ROOT))
 
 
 def unpack(path):

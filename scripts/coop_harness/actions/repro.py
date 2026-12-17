@@ -14,13 +14,14 @@ import time
 from pathlib import Path
 
 from .. import controls
-from ..common import BOOT_FILE, GAME, INSTANCE, PACK, ROOT, TEST_HOME, WINDOWS
+from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
 from ..evidence import check as verify, sample, until
 from . import expectations
 from .expectations import screens, settled
 from ..duo_lock import IDLE_MINUTES
+from ..pairs import PAIR_ENV, label
 from ..errors import Inconclusive, TestFailure
 from ..utilities import log
 
@@ -132,7 +133,7 @@ def duo_home():
         return Path(home)
     common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                             capture_output=True, text=True).stdout.strip()
-    return (Path(common).parent / "build/coop-test").resolve() if common else TEST_HOME
+    return (Path(common).parent if common else ROOT).joinpath("build/coop-test").resolve()
 
 
 # Windows has no shared queue (duo_lock needs flock): the process that claimed the duo owns it until its duo_stop or
@@ -189,8 +190,10 @@ class ReproActions:
             from ..duo_lock import DuoLock
             stop_env = [f"{k}={v}" for k, v in (PACK["pin_env"].items() if PACK else [("COOP_PACK", "0")])]
             ctx.DUO_LOCK = DuoLock(duo_home(), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
-                                   # COOP_PACK as this hold's games run: a waiter's stop must look in our prefixes
-                                   stop_command=["env", *stop_env, sys.executable,
+                                   # A server started before the second pair keeps a lock class that only knows pair 1.
+                                   **({} if PAIR == 1 else {"pair": PAIR}),
+                                   # COOP_PACK and the pair as this hold's games run: a waiter's stop looks in our prefixes
+                                   stop_command=["env", *stop_env, f"{PAIR_ENV}={PAIR}", sys.executable,
                                                  str(ROOT / "scripts/coop_test.py"), "stop"])
         return ctx.DUO_LOCK
 
@@ -229,7 +232,7 @@ class ReproActions:
             lock.leave()
             return f"left the queue, was number {number}" if number else "left the queue (the place had already lapsed)"
         if lock and lock.role != "holder":
-            raise ctx.failure(f"not ours to stop: this session holds no duo ({lock.role or 'none'})")
+            raise ctx.failure(f"not ours to stop: this session holds no {label(PAIR)} ({lock.role or 'none'})")
         if lock and not lock.still_held():  # taken at its cap, or freed by this checkout's stop: the games are not ours
             lock.release()
             return "already freed (its cap, or this checkout's stop); games left alone"
@@ -247,7 +250,7 @@ class ReproActions:
             return
         if lock.role == "holder" and ctx.duo_games_running():
             if lock.park([sys.executable, str(ROOT / "scripts/duo.py"), "keep"]):
-                print("duo: games left running; a keeper holds the duo until `coop_test.py stop` "
+                print(f"{label(PAIR)}: games left running; a keeper holds it until `coop_test.py stop` "
                       f"(or {IDLE_MINUTES:.0f} idle minutes)", file=sys.stderr)
                 return
         lock.release("Command ended")

@@ -2,14 +2,26 @@
 import collections
 import threading
 import time
-from ..common import ACTIVATE_KEY, CLIENT_NETNS, DOWN_KEY, UP_KEY
-from ..errors import TestFailure
+from ..common import ACTIVATE_KEY, CLIENT_NETNS, CLIENT_USER, DOWN_KEY, PAIR, UP_KEY
+from ..errors import Inconclusive, TestFailure
+from ..pairs import PAIRS
 from .. import game as game_module
 from ..voice_watch import VoiceWatch, layered
 
 # How far ahead the shared moment is: each lane reads its game's clock and queues its input before it.
 LEAD_SECONDS = 0.4
 FRAME_MS = 40.0  # each input runs in its game's first frame past the moment: one slow frame (25 fps) apart at most
+INSIDE = ("ip", "netns", "exec", CLIENT_NETNS)
+
+
+def _delay_band(pair):
+    """A pair's band in the loopback's queue (1:4, 1:5; 1-3 are the undelayed ones) and its delay's handle."""
+    return f"1:{3 + pair}", f"{30 + 10 * pair}:"
+
+
+def _delayed_links():
+    """The namespace's link ends the two games' line crosses, each with the prefix that reaches it."""
+    return (("coop2-host", ()), ("coop2-ns", INSIDE)) if CLIENT_USER else ()
 
 
 class TogetherActions:
@@ -67,38 +79,53 @@ class TogetherActions:
 
     def line_delay(ctx, ms=0, jitter_ms=0):
         """The line between the two games delays each packet `ms` (each way, plus up to `jitter_ms`), as between two
-        machines: netem on the guest's namespace link (runtime.py, ensure_client_netns), and on that namespace's loopback
-        for the game's port (both games run in it in the default duo and meet on 127.0.0.1; the command sockets go over
-        the link). 0 takes it off; unstage and every duo boot do too. One machine's loopback-fast line hides races two
-        players over the internet meet. The link is the duo's: refused without a current hold, so a stale session never
-        changes another's."""
+        machines: netem on the namespace's loopback for this pair's game port, where both games of the default duo meet,
+        and on the namespace's link too with COOP_CLIENT_USER, whose guest reaches its host across it. 0 takes it off;
+        unstage and every duo boot do too. One machine's loopback-fast line hides races two players over the internet
+        meet. Both duo pairs share that loopback: each has its own band and filters, and changes nothing else. Refused
+        without a current hold, so a stale session never changes another's."""
         game_module.check_duo_held({"cmd": "line_delay"})
         # ListenLocal binds a free UDP port. Resolve it before changing any queues, never during cleanup.
         port = ctx.session_port() if ms or jitter_ms else None
         netem = ["netem", "delay", f"{ms}ms", *([f"{jitter_ms}ms"] if jitter_ms else [])]
-        inside = ["ip", "netns", "exec", CLIENT_NETNS]
-        for device, prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
-            ctx.sudo(*prefix, "tc", "qdisc", "del", "dev", device, "root")
-            if not (ms or jitter_ms):
-                continue
-            if device != "lo":
-                commands = [["tc", "qdisc", "add", "dev", device, "root", *netem]]
-            else:  # Both directions on the local ENet connection, leaving TCP commands alone.
-                commands = [["tc", "qdisc", "add", "dev", "lo", "root", "handle", "1:", "prio", "bands", "4",
-                             "priomap", *["1"] * 16],
-                            ["tc", "qdisc", "add", "dev", "lo", "parent", "1:4", "handle", "40:", *netem],
-                            *[["tc", "filter", "add", "dev", "lo", "parent", "1:0", "protocol", "ip", "prio", "1", "u32",
-                               "match", "ip", "protocol", "17", "0xff",
-                               "match", "ip", direction, str(port), "0xffff", "flowid", "1:4"]
-                              for direction in ("dport", "sport")]]
-            for command in commands:
-                if (result := ctx.sudo(*prefix, *command)).returncode != 0:
-                    for undo, undo_prefix in (("coop2-host", []), ("coop2-ns", inside), ("lo", inside)):
-                        ctx.sudo(*undo_prefix, "tc", "qdisc", "del", "dev", undo, "root")  # none half on
-                    ctx.LINE_DELAY = 0
-                    raise ctx.failure(f"line_delay: {device}: {result.stderr.strip()}")
+        band, handle = _delay_band(PAIR)
+        with ctx.shared_setup("netns"):
+            ctx.clear_line_delay()
+            if ms or jitter_ms:
+                commands = [[*prefix, "tc", "qdisc", "add", "dev", device, "root", *netem] for device, prefix in _delayed_links()]
+                if "qdisc prio 1: root" not in ctx.sudo(*INSIDE, "tc", "qdisc", "show", "dev", "lo").stdout:
+                    commands.append([*INSIDE, "tc", "qdisc", "add", "dev", "lo", "root", "handle", "1:", "prio",
+                                     "bands", str(3 + len(PAIRS)), "priomap", *["1"] * 16])
+                commands.append([*INSIDE, "tc", "qdisc", "add", "dev", "lo", "parent", band, "handle", handle, *netem])
+                # Both directions on the local ENet connection, leaving TCP commands alone.
+                commands += [[*INSIDE, "tc", "filter", "add", "dev", "lo", "parent", "1:0", "protocol", "ip", "prio",
+                              str(PAIR), "u32", "match", "ip", "protocol", "17", "0xff",
+                              "match", "ip", direction, str(port), "0xffff", "flowid", band]
+                             for direction in ("dport", "sport")]
+                for command in commands:
+                    if (result := ctx.sudo(*command)).returncode != 0:
+                        ctx.clear_line_delay()  # none half on
+                        ctx.LINE_DELAY = 0
+                        raise ctx.failure(f"line_delay: {' '.join(command)}: {result.stderr.strip()}")
         ctx.LINE_DELAY = ms or jitter_ms
         return {"delay_ms": ms, "jitter_ms": jitter_ms}
+
+    def clear_line_delay(ctx):
+        """Takes this pair's delay off, and the shared queue with the last one (under shared_setup("netns"))."""
+        for device, prefix in _delayed_links():
+            ctx.sudo(*prefix, "tc", "qdisc", "del", "dev", device, "root")
+        band, handle = _delay_band(PAIR)
+        ctx.sudo(*INSIDE, "tc", "filter", "del", "dev", "lo", "parent", "1:0", "prio", str(PAIR))
+        ctx.sudo(*INSIDE, "tc", "qdisc", "del", "dev", "lo", "parent", band, "handle", handle)
+        left = ctx.sudo(*INSIDE, "tc", "qdisc", "show", "dev", "lo").stdout
+        if "qdisc prio 1: root" in left and "netem" not in left:
+            ctx.sudo(*INSIDE, "tc", "qdisc", "del", "dev", "lo", "root")
+
+    def check_line_delay(ctx):
+        """The delay is still on: a checkout from before the second pair takes every delay off when it boots a game."""
+        _, handle = _delay_band(PAIR)
+        if f"qdisc netem {handle}" not in ctx.sudo(*INSIDE, "tc", "qdisc", "show", "dev", "lo").stdout:
+            raise Inconclusive("another checkout took the delay off the line between the games")
 
     # --- Dialogue lanes: real keys and mouse through the game's input dispatch ---
 

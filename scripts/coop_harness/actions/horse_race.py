@@ -58,6 +58,7 @@ class HorseRace:
             self.ctx.line_delay(LINE_DELAY_MS)
             with exchanges(self.ctx) as self.messages:
                 yield
+            self.ctx.check_line_delay()
         finally:
             with cleanup(self.ctx):
                 self.ctx.line_delay(0)
