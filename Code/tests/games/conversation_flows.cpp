@@ -481,6 +481,35 @@ TEST_CASE_METHOD(ConversationGames, "A guard can greet again on the frame the ol
     CHECK(guest.Current().forced);
 }
 
+TEST_CASE_METHOD(ConversationGames, "A blocking guard greeting offers its reply only when Skyrim shows the list",
+                 "[dialogue][force-greet][req:features/dialogue:R5][req:features/dialogue:R8]")
+{
+    auto& reading = home.menu.reading;
+    reading.choices = true;
+    reading.lines = {{ben, {0x2A37F, 0x34037, 0x267EB, "You're making a mistake..."}}};
+    home.Ask(guard, true);
+    Frame();
+    REQUIRE(guest.menu.screen.open);
+    guest.menu.Elapse(750);
+    CHECK(guest.menu.drawn.empty());
+    CHECK(home.menu.drawn.empty());
+    CHECK_FALSE(guest.Click());
+
+    // 35285 rebuilds the same choices immediately before the native 52857.
+    ++reading.build;
+    reading.shown = true;
+    Frame();
+    REQUIRE(home.menu.picks.empty());
+    REQUIRE(guest.menu.drawn.size() == 1);
+    guest.menu.Elapse(750);
+    REQUIRE(guest.Click());
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().player == ben);
+    CHECK(home.menu.picks.front().topic == 0x2A37F);
+    CHECK(home.menu.picks.front().info == 0x34037);
+}
+
 TEST_CASE_METHOD(ConversationGames, "Invisible Continue shows no choices and a goodbye cannot reopen the menu",
                  "[dialogue][force-greet][req:features/dialogue:R5]")
 {

@@ -77,7 +77,8 @@ VoteDecision DecideVote(const Conversation& aCurrent, std::span<const JudgedRow>
 
 bool OfferLines(const DialogueReading& aReading)
 {
-    return aReading.active && !aReading.goodbye && (aReading.shown || !aReading.continued);
+    // A blocking greeting builds choices in 35282, then rebuilds them in 35285 before the first ShowList.
+    return aReading.active && !aReading.goodbye && (aReading.shown || (!aReading.continued && !aReading.choices));
 }
 
 LineCause CauseOf(const Conversation& aCurrent, std::span<const Talker> aParty, const DialogueLine& aLine)
