@@ -148,7 +148,9 @@ Fixed:
 - Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice). Open in `native-death`: a spell
   readied just before the host saves is not in the save yet.
 - `party-save` 6 of 7 live since the empty folders, the last 6 in a row. The miss: the host stalled 10 s at its start, once.
-- Open, 2E: `party-fast-travels` shows the host's copy while the host is still loading. The first-position clock changes.
+- Fixed, 2E: `party-fast-travels` showed the host's copy while the host was still loading (`50d72f3d4`). 3 of 3 live from its new
+  start (`80d8ab48e`). Open: four other late copies of the survey waited for a pose (party-buys-horse-host,
+  dialogue-hover-while-guest-picks, guest-crosshair-finds-leaning-npc, an older party-fast-travels), and three in native-gift for a position.
 
 - Open, not a suite failure, older than this work: when the other machine's clock runs slower than ours, the copies' buffer
   shrinks over a long session. `PlaybackClock` keeps the smallest latency it ever saw, so drift counts as lateness. Simulated at
@@ -156,6 +158,10 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- (`50d72f3d4`) The one-second limit on an unshown player copy starts at its owner's first report from this place, not while the owner's
+  own game still loads (general/arriving-later R6). NPC copies keep the old clock. `party-fast-travels` now also fails if a player
+  shows before its game arrived, more than 1 s after both arrived, or 16 units off.
+- (`80d8ab48e`) `party-fast-travels` starts at Chillfurrow Farm: the river's predators made the map refuse the trip.
 - (`ff09b9c66`) `guest-quicksaves-after-loading-unflagged-save` expects the loaded save to count as modded: Skyrim's load (442580,
   0x140628161) sets the flag when the name has it or the game is modded. Every later check is unchanged.
 - (`49c3c52e5`) GameTests, "Movement and graph events share the same clock with different game uptimes": a position stamped 200 ms
