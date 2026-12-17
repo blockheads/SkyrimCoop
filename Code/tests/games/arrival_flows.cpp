@@ -1,6 +1,7 @@
 #include <Wire/NotifyMessageFactory.h>
 #include <fake/SaveGames.h>
 #include <fake/TravelGames.h>
+#include <join/Installation.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -459,6 +460,29 @@ TEST_CASE_METHOD(SaveGames, "An inventory that never becomes readable fails the 
     CHECK(guest.Entry().phase == EntryPhase::Failed);
     CHECK(guest.LoadProblem() == "Timed out restoring equipment.");
     CHECK(reader.equipmentCalls == 0);
+}
+
+TEST_CASE_METHOD(SaveGames, "Character capture attributes invalid personal state before final sheet validation",
+                 "[join][records][req:features/session:R6]")
+{
+    writer.inheritedSheet = Trained();
+    writer.inheritedSheet.ingredients[31] = {5, 3};
+    writer.inheritedSheet.personal.rightSpell = 51;
+    const auto read = ReadCharacter(writer);
+    CHECK(read.problem.empty());
+    CHECK(read.sheet == writer.inheritedSheet);
+    CHECK(writer.calls == std::vector<std::string>{"knowledge"});
+
+    writer.inheritedSheet.base.clear();
+    const bool invalidEffects = GENERATE(false, true);
+    if (invalidEffects)
+        writer.inheritedSheet.personal.damage[0] = 1.f;
+    const auto failed = ReadCharacter(writer);
+    CHECK_FALSE(failed.sheet);
+    if (invalidEffects)
+        CHECK(failed.problem == "The character's personal effects could not be saved.");
+    else
+        CHECK(failed.problem == "Skyrim returned an incomplete character. Wait for loading to finish and retry.");
 }
 
 TEST_CASE("New and returning guests land at the host with its player, placed companion and dead guard",

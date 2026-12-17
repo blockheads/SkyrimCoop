@@ -12,43 +12,21 @@ namespace Coop
 CharacterRead ReadCharacter(CharacterPort& aPort)
 {
     CharacterSheet seen;
-    std::optional<PersonalState> personal;
-    std::optional<CharacterSheet> sheet;
-    for (const auto& [operation, failure] : CharacterReads())
-    {
-        switch (operation)
-        {
-        case CharacterReadStep::Discoveries:
-            if (!aPort.Knowledge(seen))
-                return {{}, failure};
-            break;
-        case CharacterReadStep::Personal:
-            personal = aPort.ReadPersonal();
-            if (!personal)
-                return {{}, failure};
-            break;
-        case CharacterReadStep::Carry:
-            if (!personal)
-                return {{}, failure};
-            personal = Personal::Capture(std::move(*personal));
-            if (!personal)
-                return {{}, failure};
-            seen.personal = std::move(*personal);
-            break;
-        case CharacterReadStep::Talents:
-            sheet = aPort.ReadTalents(std::exchange(seen, {}));
-            if (!sheet)
-                return {{}, failure};
-            break;
-        case CharacterReadStep::Validate:
-            if (!sheet)
-                return {{}, failure};
-            sheet = CaptureTalents(std::move(*sheet));
-            if (!sheet)
-                return {{}, failure};
-            break;
-        }
-    }
+    if (!aPort.Knowledge(seen))
+        return {{}, "Skyrim is still loading the character's discoveries."};
+    auto personal = aPort.ReadPersonal();
+    if (!personal)
+        return {{}, "Skyrim could not read the character's personal settings and effects."};
+    auto carried = Personal::Capture(std::move(*personal));
+    if (!carried)
+        return {{}, "The character's personal effects could not be saved."};
+    seen.personal = std::move(*carried);
+    auto native = aPort.ReadTalents(std::move(seen));
+    if (!native)
+        return {{}, "Skyrim could not read the character's appearance or skills."};
+    auto sheet = CaptureTalents(std::move(*native));
+    if (!sheet)
+        return {{}, "Skyrim returned an incomplete character. Wait for loading to finish and retry."};
     return {std::move(sheet), {}};
 }
 

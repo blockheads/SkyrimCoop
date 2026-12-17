@@ -4,18 +4,6 @@
 
 namespace Coop
 {
-std::span<const RequiredStep<CharacterReadStep>> CharacterReads()
-{
-    using enum CharacterReadStep;
-    static constexpr auto steps = std::to_array<RequiredStep<CharacterReadStep>>(
-        {{Discoveries, "Skyrim is still loading the character's discoveries."},
-         {Personal, "Skyrim could not read the character's personal settings and effects."},
-         {Carry, "The character's personal effects could not be saved."},
-         {Talents, "Skyrim could not read the character's appearance or skills."},
-         {Validate, "Skyrim returned an incomplete character. Wait for loading to finish and retry."}});
-    return steps;
-}
-
 std::span<const RequiredStep<TalentWrite>> TalentWrites()
 {
     using enum TalentWrite;

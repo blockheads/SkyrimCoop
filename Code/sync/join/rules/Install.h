@@ -23,14 +23,6 @@ template <class T> struct RequiredStep
     T operation;
     std::string_view failure;
 };
-enum class CharacterReadStep : uint8_t
-{
-    Discoveries,
-    Personal,
-    Carry,
-    Talents,
-    Validate
-};
 enum class TalentWrite : uint8_t
 {
     Validate,
@@ -51,7 +43,6 @@ enum class PersonalWrite : uint8_t
     Condition,
     Finish
 };
-[[nodiscard]] std::span<const RequiredStep<CharacterReadStep>> CharacterReads();
 [[nodiscard]] std::span<const RequiredStep<TalentWrite>> TalentWrites();
 [[nodiscard]] std::span<const RequiredStep<PersonalWrite>> PersonalWrites();
 
