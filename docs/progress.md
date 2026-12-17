@@ -43,6 +43,14 @@ Fixed:
   (`warehouse_traps_hurt_both`), other leveled picks (`guest-loots-hosts-roll`), the crosshair off the lever
   (`guest-pulls-lever-furniture`), the ring or secret door not moving (`ring-turns-for-client`,
   `sword-box-asks-client`), the wolf's copy without its rolls (`journey-dungeon-trip`).
+- **1A, the stale record of a guest's items** (`147f01766`). Skyrim sends no container event when it removes an untouched
+  item of the base container to nowhere (16059 skips 16065), so the guest never reported it. The hook on 16059 does now.
+  `dialogue-said-once-line` passed three times in a row. The other 17 get past the purse
+  and stop elsewhere: the claw or axe stays in the guest's bag (`dialogue-guest-leaves-mid-line`,
+  `dialogue-options-are-the-partys`, `relief-takes-client-relics`), the host gets the guest's blessing
+  (`dialogue-competing-picks-recover`, `dialogue-options-are-the-hosts`), the two games show different chests
+  (`guest-container-theft-and-fine`, `guest-lockpick-party-alarm`), the crime fixture's NPC is missing
+  (`guest-guard-arrest-*`), and single causes for the rest.
 
 ## Rewrite status, 2026-12-13
 
