@@ -127,6 +127,30 @@ TEST_CASE("Discarding a query removes only work which has not yet reached its st
     CHECK_FALSE(vm.SamePlayer(100, copy, 0x14));
 }
 
+TEST_CASE("Re-queuing a running stack from a tasklet keeps its guest cause and seller",
+          "[scripts][req:party/who-the-player-is:R2]")
+{
+    ScriptCallbacks vm(Party());
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    vm.Query(10, picked, lever, {});
+    vm.Start(10, 100);
+    vm.RememberSeller(100, guest);
+
+    // ProcessCall (104853) re-queues a running stack through 104848 with CodeTasklet* (never in 104943)
+    // or with the already-consumed RawFuncCallQuery* when deferring a non-tasklet-safe call.
+    vm.Start(999, 100);
+    vm.Start(10, 100);
+
+    const auto read = vm.Native(100, lever).Plan({{"Game", "GetPlayer"}});
+    CHECK(read.remote);
+    CHECK(read.cause.line.player == guest);
+    CHECK(read.cause.line.character == second);
+    CHECK(vm.SamePlayer(100, copy, 0x14));
+    CHECK(vm.Native(100, lever).seller == guest);
+    vm.End(100);
+    CHECK_FALSE(vm.Stack(100));
+}
+
 TEST_CASE("A missing doer releases the world task without handing over a personal cost",
           "[scripts][req:party/who-the-player-is:R2][req:party/which-player:R3]")
 {

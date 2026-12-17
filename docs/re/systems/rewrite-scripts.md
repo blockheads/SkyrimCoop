@@ -18,8 +18,16 @@
   its own copy by then.
 * 104848 takes the stack and the query smart pointer. At 0x1414b9987 and 0x1414b9994 they go into
   the same message. Associate them before the push at 0x1414b99b7. A false result still goes through
-  the overflow path at 0x1414b9a44 and 0x1414b9aea returns the original result. Keep the cause until
-  Stack destruction (104480), including latent waits and migration between threads.
+  the overflow path at 0x1414b9a44 and 0x1414b9aea returns the original result. 104848 is also called
+  for an already-running stack: `CodeTasklet::ExecuteCall` (105204, 0x1414d2ffb) passes `this`
+  (`CodeTasklet*`, an `IFuncCallQuery` never constructed by 104943) with `inTasklet=1` into
+  `VirtualMachine::ProcessCall` (104853), which re-queues `(stack, query)` through 104848 when the
+  target object is uninitialized (0x1414ba558), locked by another stack (0x1414ba6f5), or when
+  `!callee->CanBeCalledFromTasklets()` (vfunc +0x98, 0x1414ba9a0 -> 0x1414ba9b3); 104884 also
+  re-queues pending calls at 0x1414bf7aa. Because the tasklet query is absent from 104943's table
+  and a retried `RawFuncCallQuery` was already consumed on the first push, a miss in `Start` must
+  leave the stack's existing cause (and seller) intact. Keep the cause until Stack destruction
+  (104480), including latent waits and migration between threads.
 * NativeFunctionBase::Call 104651 reads stack +0x60 and copies frame +0x28 at 0x1414a9cb7. A
   completed nonlatent call writes stack +0x70 at 0x1414a9e28 and returns 0. Scope PlayerRef changes
   to the call. The comparison site is CodeTasklet 105220. 53954 and 53955 publish delayed jobs.
