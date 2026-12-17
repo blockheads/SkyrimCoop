@@ -22,13 +22,17 @@ struct ClockOrigin
 
 // A snapshot may have sat idle much longer than the playback buffer.
 [[nodiscard]] ClockOrigin ObserveStamp(ClockOrigin aOrigin, LocalTick aReceipt, WriterTick aStamp);
-// Graph-only snapshots use presentation time until a movement receipt establishes the writer's clock.
+
+// A stationary actor can have a fresh idle and a much older inherited position.
+// Keep their time estimates independent until a live movement sample arrives.
 struct WriterClock
 {
-    ClockOrigin origin;
-    bool provisional{};
+    ClockOrigin movement;
+    ClockOrigin graph;
+    bool sampled{};
     void Graph(LocalTick aPresentation, WriterTick aStamp);
-    [[nodiscard]] LocalTick Observe(LocalTick aReceipt, WriterTick aStamp);
+    [[nodiscard]] LocalTick Observe(LocalTick aReceipt, WriterTick aStamp, bool aSample);
+    [[nodiscard]] ClockOrigin Presentation() const;
 };
 
 struct PlaybackFrame

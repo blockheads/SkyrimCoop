@@ -6,7 +6,7 @@ namespace Coop
 {
 LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick aStamp, uint64_t aNow, bool aSample)
 {
-    const auto stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp);
+    const auto stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp, aSample);
     // A frame draining a local stall measures time in our queue. Otherwise keep the worst age per frame.
     if (aSample && stamp.value < aNow && !PlaybackGap(m_time.now, aNow))
     {
@@ -27,8 +27,8 @@ PlaybackFrame PlaybackClock::Frame(SubjectId aActor, PlayerId aWriter, WriterTic
 {
     const auto* writers = Find(m_origins, aActor);
     const auto* clock = writers ? Find(*writers, aWriter) : nullptr;
-    if (clock && clock->origin.writer.value)
-        return {{m_time.tick}, clock->origin};
+    if (const auto origin = clock ? clock->Presentation() : ClockOrigin{}; origin.writer.value)
+        return {{m_time.tick}, origin};
     return {{m_time.tick}, {{m_time.tick}, aFallback}};
 }
 

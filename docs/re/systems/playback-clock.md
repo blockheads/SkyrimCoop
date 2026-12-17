@@ -15,8 +15,8 @@ the host player had a point at tick 313297517 against playback tick 313297112.
 At 54.646 the player's sample still measured 434 ms, including that 405 ms offset.
 This outlasted the three-second window because every new movement sample renewed it.
 
-A graph-only snapshot uses the presentation clock until the writer supplies a position
-timestamp. Only real receipt time can set the origin used for sample ages. A graph
+A graph-only snapshot uses the presentation clock until the writer supplies a live
+movement sample. Only movement receipts can set the origin used for sample ages. A graph
 report can neither shift that origin nor pass its initial estimate to the first sample.
 This also prevents the feedback loop after a genuine spike on an active connection.
 
@@ -27,7 +27,28 @@ three-second expiry because the gap does not invalidate measured line latency. C
 subsequent frames normally. In this run it was the graph update backlog that spanned
 multiple frames. The later apparent 400+ ms movement ages came from the shifted origin.
 
-## Clock alone
+## A stationary actor
+
+A NotifyMotionState can inherit the actor's last position. The time since that actor
+moved can be much longer than the time since the owner sent the next idle. Using a
+ten-second-old state as the graph origin delayed that idle by ten seconds when no
+movement sample followed. The arrival clock test covers 20, 300, 2000, 10000 and
+60000 ms of inactivity at both equal and offset clock epochs.
+
+Until a live sample arrives, movement and graph each keep their own estimate.
+If the first graph point is already due on the position timeline, use that estimate
+to preserve elapsed time. The horse handoff test has a position at 800 received
+at 1150, followed by the same graph tick at presentation time 1306. Starting
+at 1306 would postpone the owner's next point at 850 until 1356, past the
+handoff at 1338. If the first point would instead wait on a stale position,
+start the graph estimate from presentation time.
+Motion::OnNotice stores point.tick once in local time. PlaceOnReceipt decides whether
+to place it immediately from the writer and resting state. A graph update cannot
+change either decision. A subsequent stop from the same writer uses the motion
+timeline, and a different writer has a separate clock. The first live sample uses
+ObserveStamp to correct a stale motion estimate and establishes the common timeline.
+
+## First measurement before separating inherited positions
 
 At 11:27:34 the guest had a 3547 ms gap. Its first update ended at 315058009
 with playback at 315057949, a 60 ms delay. Subsequent ages included 129 and
@@ -38,3 +59,13 @@ The clock change cannot drain a graph queue. All 23 late copies in that trace
 were already executing updates and still had 98–258 inputs queued. Heimskr's
 IdleHDRight and IdlePray had taken 474 and 219 ms before that. 10EBAF bound its
 one clip in 206 ms and was still 1572 ms behind the required pose at reveal.
+
+## Clock alone with the stationary actor correction
+
+At 11:45:37 a 2437 ms gap ended at 316137443 with playback at 316137383.
+All 17 late copies were replaying queued updates, with 76–216 inputs left,
+no pending clip tickets and no initial point still awaiting execution.
+Heimskr had spent 422 ms and 114 ms loading two clips and was 1970 ms behind
+the required pose. 10EBAF spent 60 ms on one clip and was 173 ms behind.
+The three uninstrumented runs had 14, 20 and 8 late copies. The graph backlog
+survives correcting both the playback delay and the inherited position.

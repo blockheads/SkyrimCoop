@@ -107,3 +107,44 @@ TEST_CASE("A graph-only snapshot can be presented before the first sample from a
     CHECK(clock.Frame(actor, writer).Due({80000}));
     CHECK(clock.Observe(actor, writer, {80025}, 10025, true).value == 10025);
 }
+
+TEST_CASE("A quiet actor's inherited position cannot postpone its first live idle",
+          "[copy-clock][arrival-clock][idle-clock][req:general/close-enough:R4]")
+{
+    const uint64_t idle = GENERATE(20u, 300u, 2000u, 10000u, 60000u);
+    const uint64_t offset = GENERATE(0u, 5000000u);
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    clock.Advance(now);
+    const WriterTick state{now + offset - idle};
+    const auto position = clock.Observe(actor, writer, state, now, false);
+    const WriterTick first{now + offset - 10};
+    for (int i = 0; i < 2; ++i)
+    {
+        clock.Graph(actor, writer, {now + offset - 10});
+        now += 33;
+        clock.Advance(now);
+    }
+    CAPTURE(idle, offset);
+    CHECK(clock.Frame(actor, writer).Due(first));
+    CHECK(clock.Observe(actor, writer, state, now, false).value == position.value);
+}
+
+TEST_CASE("A late position state cannot reset a graph or a live movement stream",
+          "[copy-clock][arrival-clock][idle-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    clock.Advance(20000);
+    clock.Graph(actor, writer, {90000});
+    CHECK(clock.Observe(actor, writer, {80000}, 20000, false).value == 20000);
+    CHECK(clock.Frame(actor, writer).Due({90000}));
+    CHECK(clock.Observe(actor, writer, {90033}, 20033, true).value == 20033);
+    CHECK(clock.Observe(actor, writer, {90066}, 20100, false).value == 20066);
+    clock.Graph(actor, writer, {90500});
+    CHECK(clock.Observe(actor, writer, {90099}, 20133, true).value == 20099);
+    const PlayerId other{2};
+    CHECK(clock.Observe(actor, other, {40000}, 20133, false).value == 20133);
+    clock.Graph(actor, other, {50000});
+    CHECK(clock.Frame(actor, other).Due({50000}));
+    CHECK(clock.Frame(actor, writer).origin.Local({90100}).value == 20100);
+}
