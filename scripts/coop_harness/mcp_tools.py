@@ -124,7 +124,7 @@ def duo_start(cell: str = "QASmoke", save: str = "", wait: int = 90, disable_hoo
     verb expect_no_double_free). plugins: bundled mods both games load (common.MOD_PLUGINS, comma separated: USSEP and
     Alternate Start); without it they load none. pack: true, a pack name, or a pack directory (COOP_PACK,
     docs/design/testing.md: The pack duo), its runtime and load order; switching needs the duo stopped.
-    pair: which of the machine's two duos (docs/design/testing.md, Two pairs); 0 keeps this server's, at first
+    pair: 2 only where the machine allows a second duo (docs/design/testing.md, Two pairs); 0 keeps this server's, at first
     the checkout's own when it started (scripts/duo.py pair). Switching needs this session's duo stopped."""
     if pair and pair != PAIR:
         if pair not in PAIRS:

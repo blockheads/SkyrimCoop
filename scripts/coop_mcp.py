@@ -37,7 +37,7 @@ take, fight; look, observe, why to see what happened; expect the correct behavio
 - Read an NPC's AI on the host: a copy's ai.* is 0 by design, and copies run no AI.
 - A verb's `why` says why it stopped, and its trace how it moved: read them before writing a script.
 - scene's `disagree` lists real desyncs already there; only new ones fail after it.
-- duo_start waits in its pair's queue (the machine has two duos: pair=1 or 2). Hold the duo only while you use it.
+- duo_start waits in the duo's queue: every worktree shares one. Hold the duo only while you use it.
 - Missing or awkward? Extend it, never script around it: add a verb (coop_harness/actions) or tool
   (coop_harness/mcp_tools.py), mcp_reload, then call it (a new verb by verb(name, args) at once).
 - rounds runs a call N times, one line each; trace_start/trace_read show animations; log greps the plugin logs.

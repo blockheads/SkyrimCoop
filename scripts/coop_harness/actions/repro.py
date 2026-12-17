@@ -21,7 +21,7 @@ from ..evidence import check as verify, sample, until
 from . import expectations
 from .expectations import screens, settled
 from ..duo_lock import IDLE_MINUTES
-from ..pairs import PAIR_ENV, label
+from ..pairs import PAIR_ENV, label as pair_label
 from ..errors import Inconclusive, TestFailure
 from ..utilities import log
 
@@ -232,7 +232,7 @@ class ReproActions:
             lock.leave()
             return f"left the queue, was number {number}" if number else "left the queue (the place had already lapsed)"
         if lock and lock.role != "holder":
-            raise ctx.failure(f"not ours to stop: this session holds no {label(PAIR)} ({lock.role or 'none'})")
+            raise ctx.failure(f"not ours to stop: this session holds no {pair_label(PAIR)} ({lock.role or 'none'})")
         if lock and not lock.still_held():  # taken at its cap, or freed by this checkout's stop: the games are not ours
             lock.release()
             return "already freed (its cap, or this checkout's stop); games left alone"
@@ -250,7 +250,7 @@ class ReproActions:
             return
         if lock.role == "holder" and ctx.duo_games_running():
             if lock.park([sys.executable, str(ROOT / "scripts/duo.py"), "keep"]):
-                print(f"{label(PAIR)}: games left running; a keeper holds it until `coop_test.py stop` "
+                print(f"{pair_label(PAIR)}: games left running; a keeper holds it until `coop_test.py stop` "
                       f"(or {IDLE_MINUTES:.0f} idle minutes)", file=sys.stderr)
                 return
         lock.release("Command ended")

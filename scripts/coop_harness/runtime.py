@@ -17,7 +17,6 @@ from .errors import GameCrash
 from .reporting import deployed_hashes
 from .common import (
     PACK,
-    PAIR,
     PREFIX_STEM,
     parse_cgroup_size,
     VERSIONLIB_NAME,
