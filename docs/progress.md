@@ -89,12 +89,10 @@ Fixed:
   times in a row, and so did `guest-guard-arrest-jail` once cleanup brought both players back to the chest after the
   arrest's travel (`5f3da672d`). `guest-guard-arrest-fine` still has 8 to 20 late copies on arrival in Whiterun.
 - **2B, the party's marker** (`efb2ff7dc`, a changed expectation). `map-marker-reaches-everyone` passed three times in a row.
-
-Understood, not fixed:
-
-- **`guest-cannot-save`: the host freezes when its player makes a new save in the Journal.** The render step (36555) holds
-  the renderer lock and waits for the UI job, which runs the Journal's save (52923 > 35727), which needs the lock. The
-  code before the rewrite sent these saves between frames. The console's save (22940) is already deferred. `suite-two`.
+- **2C, the host's freeze on a Journal save** (`f9fa4fe7b`). The render step (36555) holds the renderer lock and waits for the
+  UI job, which ran the Journal's save (52923 > 35727), which needs the lock. The rewrite had dropped the step that
+  sends these saves between frames. Both a new save and an overwrite are sent there again. `guest-cannot-save` passed
+  three times in a row. Overwriting a save has not been tried in Skyrim yet.
 
 Changed expectations, for the PR:
 
