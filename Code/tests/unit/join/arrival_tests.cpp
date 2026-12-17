@@ -197,8 +197,11 @@ TEST_CASE("Admission requires the installed image, and terminal replies cannot r
     const std::string digest(32, 'a');
     const EntryStatus initial{{world, {}}};
     const EntryStatus start{key, EntryPhase::Transfer, digest};
+    const EntryStatus missingBase{key, EntryPhase::MissingBase, digest};
     const EntryStatus installed{key, EntryPhase::Installed, digest};
     const EntryStatus ready{key, EntryPhase::Ready, digest};
+    const EntryStatus failed{key, EntryPhase::Failed};
+    const EntryStatus refused{key, EntryPhase::Refused};
     const EntryStatus timeout{key, EntryPhase::TimedOut};
     CHECK(DecideEntry(world, initial, start) == EntryStep::Advance);
     CHECK(DecideEntry(world, start, ready) == EntryStep::Ignore);
@@ -206,14 +209,37 @@ TEST_CASE("Admission requires the installed image, and terminal replies cannot r
     CHECK(DecideEntry(world, installed, ready) == EntryStep::Advance);
     CHECK(DecideEntry(world, ready, timeout) == EntryStep::Ignore);
     CHECK(DecideEntry(world, timeout, start) == EntryStep::Ignore);
-    CHECK(DecideReply({key}, true, 0, 15, initial) == ReplyStep::BeginTransfer);
-    CHECK(DecideReply(start, false, 14, 15, start) == ReplyStep::Ignore);
-    CHECK(DecideReply(start, true, 15, 15, start) == ReplyStep::Ignore);
-    CHECK(DecideReply(start, false, 15, 15, {key, EntryPhase::Transfer, "other"}) == ReplyStep::Ignore);
-    CHECK(DecideReply(start, false, 15, 15, start) == ReplyStep::Loading);
-    CHECK(DecideReply(start, false, 14, 15, installed) == ReplyStep::Ignore);
-    CHECK(DecideReply(start, false, 15, 15, {key, EntryPhase::Installed, "other"}) == ReplyStep::Ignore);
-    CHECK(DecideReply(start, false, 15, 15, installed) == ReplyStep::Admit);
+
+    using enum VisitPath;
+    const ReplyDecision ignore{ReplyStep::Ignore};
+    CHECK(DecideReply({key}, AwaitingWorld, 0, 15, false, initial) == ReplyDecision{ReplyStep::BeginTransfer});
+    CHECK(DecideReply({key}, Following, 0, 15, false, initial) == ignore);
+    for (const auto& rejection : {failed, refused})
+    {
+        CHECK(DecideReply(rejection, AwaitingWorld, 0, 0, false, initial) ==
+              ReplyDecision{ReplyStep::BeginTransfer, rejection.phase});
+        CHECK(DecideReply(start, Joining, 0, 15, false, rejection) == ReplyDecision{ReplyStep::Reject, rejection.phase});
+    }
+
+    for (const auto& reply : {start, missingBase, installed})
+    {
+        CHECK(DecideReply(start, Joining, 14, 15, true, reply) == ignore);
+        CHECK(DecideReply(start, AwaitingWorld, 15, 15, true, reply) == ignore);
+        CHECK(DecideReply(start, Joining, 15, 15, true, {key, reply.phase, "other"}) == ignore);
+    }
+    CHECK(DecideReply(start, Following, 0, 0, true, missingBase) == ignore);
+    CHECK(DecideReply(start, Following, 15, 15, true, missingBase) == ReplyDecision{ReplyStep::RetryFull});
+    CHECK(DecideReply(start, Following, 15, 15, false, missingBase) == ignore);
+    CHECK(DecideReply(start, Joining, 15, 15, false, start) == ReplyDecision{ReplyStep::Loading});
+    CHECK(DecideReply(start, Joining, 15, 15, false, installed) == ReplyDecision{ReplyStep::Admit});
+
+    CHECK(DecideReply(start, Joining, 15, 15, true, {{world, ActionId{5}}, EntryPhase::Installed, digest}) == ignore);
+    CHECK(DecideReply(start, Joining, 15, 15, true, {{WorldId{3}, key.action}, EntryPhase::Failed}) == ignore);
+    CHECK(DecideReply({key, EntryPhase::Transfer, "short"}, Joining, 15, 15, false,
+                      {key, EntryPhase::Installed, "short"}) == ignore);
+    CHECK(DecideReply(start, Following, 15, 15, true, ready) == ignore);
+    CHECK(DecideReply(start, Following, 15, 15, true, timeout) == ignore);
+    CHECK(DecideReply(ready, Following, 15, 15, true, installed) == ignore);
 }
 
 TEST_CASE("Only a prepared load repeats its transfer acknowledgement", "[join][load]")

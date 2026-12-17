@@ -3,17 +3,6 @@
 
 namespace Coop
 {
-VisitReply ReviewReply(const EntryStatus& aStatus, VisitPath aPath, size_t aOffset, size_t aSize, bool aBase,
-                       const EntryStatus& aReply)
-{
-    const auto step = DecideReply(aStatus, aPath == VisitPath::AwaitingWorld, aOffset, aSize, aReply);
-    if (step == ReplyStep::BeginTransfer && aStatus.phase != EntryPhase::Waiting)
-        return {step, aStatus.phase};
-    if (step == ReplyStep::RetryFull && !aBase)
-        return {ReplyStep::Ignore};
-    return {step};
-}
-
 std::optional<Character> PreviewVisitor(const Character& aChoice, CharacterPresence aPresence, const Character* apSaved,
                                         StoryId aStory, std::span<const Gift> aHistory)
 {

@@ -4,13 +4,6 @@
 
 namespace Coop
 {
-struct VisitReply
-{
-    ReplyStep step{};
-    std::optional<EntryPhase> refusal;
-};
-[[nodiscard]] VisitReply ReviewReply(const EntryStatus& aStatus, VisitPath aPath, size_t aOffset, size_t aSize,
-                                     bool aBase, const EntryStatus& aReply);
 [[nodiscard]] std::optional<Character> PreviewVisitor(const Character& aChoice, CharacterPresence aPresence,
                                                       const Character* apSaved, StoryId aStory,
                                                       std::span<const Gift> aHistory);

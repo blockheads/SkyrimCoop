@@ -75,7 +75,7 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     auto* visitor = Find(visitors, aPlayer);
     if (!visitor)
         return nullptr;
-    const auto reply = ReviewReply(visitor->status, visitor->path, visitor->offset, visitor->stream.Data.size(),
+    const auto reply = DecideReply(visitor->status, visitor->path, visitor->offset, visitor->stream.Data.size(),
                                    !visitor->stream.Base.empty(), aReply);
     switch (reply.step)
     {
@@ -83,6 +83,8 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
         break;
     case ReplyStep::BeginTransfer:
         visitor->path = VisitPath::Following;
+        [[fallthrough]];
+    case ReplyStep::Reject:
         if (reply.refusal)
             Leave(aPlayer, reply.refusal);
         break;
@@ -95,9 +97,6 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     case ReplyStep::Loading:
         // Transfer starts a fresh wait on the host clock after this frame's replies.
         visitor->since.reset();
-        break;
-    case ReplyStep::Reject:
-        Leave(aPlayer, aReply.phase);
         break;
     case ReplyStep::Admit:
         return visitor;

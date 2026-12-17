@@ -283,24 +283,29 @@ bool ReportLoading(EntryPhase aPhase, LoadResult aLoad, std::optional<uint64_t> 
     return !aLast || (aLoad == LoadResult::Reverting && aNow >= *aLast && aNow - *aLast >= kReportMs);
 }
 
-ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aSent, size_t aSize,
-                      const EntryStatus& aReply)
+ReplyDecision DecideReply(const EntryStatus& aStatus, VisitPath aPath, size_t aSent, size_t aSize, bool aHasBase,
+                          const EntryStatus& aReply)
 {
-    if (aAwaitingWorld && aReply.phase == EntryPhase::Waiting && aReply.key == SaveKey{aStatus.key.world, {}})
-        return ReplyStep::BeginTransfer;
+    if (aPath == VisitPath::AwaitingWorld && aReply.phase == EntryPhase::Waiting &&
+        aReply.key == SaveKey{aStatus.key.world, {}})
+    {
+        if (aStatus.phase != EntryPhase::Waiting)
+            return {ReplyStep::BeginTransfer, aStatus.phase};
+        return {ReplyStep::BeginTransfer};
+    }
     if (aReply.key != aStatus.key)
-        return ReplyStep::Ignore;
+        return {ReplyStep::Ignore};
     if (aReply.phase == EntryPhase::Failed || aReply.phase == EntryPhase::Refused)
-        return ReplyStep::Reject;
-    if (aAwaitingWorld || aSize == 0 || aSent != aSize || aStatus.phase != EntryPhase::Transfer ||
+        return {ReplyStep::Reject, aReply.phase};
+    if (aPath == VisitPath::AwaitingWorld || aSize == 0 || aSent != aSize || aStatus.phase != EntryPhase::Transfer ||
         aStatus.digest.size() != 32 || aStatus.digest != aReply.digest)
-        return ReplyStep::Ignore;
+        return {ReplyStep::Ignore};
     if (aReply.phase == EntryPhase::MissingBase)
-        return ReplyStep::RetryFull;
+        return {aHasBase ? ReplyStep::RetryFull : ReplyStep::Ignore};
     if (aReply.phase == EntryPhase::Transfer)
-        return ReplyStep::Loading;
+        return {ReplyStep::Loading};
     if (aReply.phase == EntryPhase::Installed)
-        return ReplyStep::Admit;
-    return ReplyStep::Ignore;
+        return {ReplyStep::Admit};
+    return {ReplyStep::Ignore};
 }
 } // namespace Coop

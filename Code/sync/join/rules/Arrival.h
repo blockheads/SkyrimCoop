@@ -35,10 +35,16 @@ enum class ReplyStep : uint8_t
     Reject,
     Admit
 };
+struct ReplyDecision
+{
+    ReplyStep step{};
+    std::optional<EntryPhase> refusal;
+    bool operator==(const ReplyDecision&) const = default;
+};
 [[nodiscard]] EntryStep DecideEntry(WorldId aWorld, const EntryStatus& aCurrent, const EntryStatus& aNotice);
 [[nodiscard]] bool InstallingEntry(EntryPhase aPhase, LoadResult aLoad) noexcept;
 [[nodiscard]] bool ReportLoading(EntryPhase aPhase, LoadResult aLoad, std::optional<uint64_t> aLast,
                                  uint64_t aNow) noexcept;
-[[nodiscard]] ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aSent, size_t aSize,
-                                    const EntryStatus& aReply);
+[[nodiscard]] ReplyDecision DecideReply(const EntryStatus& aStatus, VisitPath aPath, size_t aSent, size_t aSize,
+                                        bool aHasBase, const EntryStatus& aReply);
 } // namespace Coop
