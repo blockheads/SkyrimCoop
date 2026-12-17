@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, call, patch
 
 from .actions import combat as play
+from .actions.story import StoryActions
 from .checks import Missing, combat, death
 from .common import FIREBOLT, FLAMES
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
@@ -131,6 +132,10 @@ class Hits(unittest.TestCase):
                 ctx.host_world.side_effect = lambda npc: next(blows, after)
                 ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
                 ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=False)
+                ctx.game.return_value.read_status.side_effect = [{"frames": {"frames": n}} for n in (7, 8)]
+                ctx.player_record.return_value = {"name": "Ben"}
+                ctx.chat.side_effect = lambda _: {"lines": [
+                    dict(speaker="Ben:", text=ctx.say.call_args.args[1], system=False, perished=False)]}
                 skills = dict(host=[(15, 0), host_xp], guest=[(15, 0), (15, 5)])
                 ctx.skill.side_effect = lambda who, index: skills[who].pop(0)
                 ctx.copy_health_matches = Mock()
@@ -202,10 +207,73 @@ class Hits(unittest.TestCase):
         self.assertFalse(combat.experience(dict(before=[15, 99], after=[16, 0]), True))
         self.assertTrue(combat.experience(dict(before=[15, 99], after=[15, 99]), True))
         ctx = context()
-        ctx.skill.side_effect = [(15, 0), (15, 0), (15, 5), (15, 1)]
+        ctx.player_record.return_value = {"name": "Ben"}
+        ctx.game.return_value.read_status.side_effect = [{"frames": {"frames": n}} for n in (7, 8)]
+        xp = {"host": 0, "guest": 0}
+        ctx.skill.side_effect = lambda who, _: (15, xp[who])
+        before = fights.OneHanded(ctx)
+        xp["guest"] = 5
+
+        def delivered(viewer):
+            self.assertEqual(viewer, "host")
+            self.assertEqual(ctx.skill.call_count, 3)
+            xp["host"] = 1
+            who, text = ctx.say.call_args.args
+            self.assertEqual(who, "guest")
+            return {"lines": [dict(speaker="Ben:", text=text, system=False, perished=False)]}
+
+        ctx.chat.side_effect = delivered
         with self.assertRaisesRegex(Failure, "expected no change"):
-            fights.OneHanded(ctx).expect_only_guest_learns()
+            before.expect_only_guest_learns()
         self.assertEqual(ctx.skill.call_count, 4)
+        ctx.screen_marker.assert_not_called()
+
+    def test_host_xp_lands_a_frame_after_guest_chat(self):
+        ctx = context(3)
+        ctx.player_record.return_value = {"name": "Ben"}
+        ctx.chat.side_effect = lambda _: {"lines": [
+            dict(speaker="Ben:", text=ctx.say.call_args.args[1], system=False, perished=False)]}
+        xp = {"host": 0, "guest": 0}
+        ctx.skill.side_effect = lambda who, _: (15, xp[who])
+        before = fights.OneHanded(ctx)
+        xp["guest"] = 5
+        frames = iter((7, 7, 8))
+
+        def status(*, live):
+            self.assertTrue(live)
+            self.assertTrue(ctx.chat.called)
+            self.assertEqual(ctx.game.call_args, call("host"))
+            n = next(frames)
+            if n == 8:
+                xp["host"] = 1
+            return {"frames": {"frames": n}}
+
+        ctx.game.return_value.read_status.side_effect = status
+        with self.assertRaisesRegex(Failure, "expected no change"):
+            before.expect_only_guest_learns()
+        self.assertEqual(ctx.skill.call_count, 4)
+
+    def test_guest_chat_marker_rejects_old_text_and_wrong_speaker(self):
+        ctx = context()
+        ctx.player_record.return_value = {"name": "Ben"}
+        ctx.skill.side_effect = [(15, 0), (15, 0), (15, 5)] * 2
+        ctx.chat.side_effect = lambda _: {"lines": [
+            dict(speaker="Ben:", text="earlier", system=False, perished=False),
+            dict(speaker="Ana:", text=ctx.say.call_args.args[1], system=False, perished=False)]}
+        for _ in range(2):
+            with self.assertRaisesRegex(Failure, "no player line"):
+                fights.OneHanded(ctx).expect_only_guest_learns()
+        self.assertNotEqual(ctx.say.call_args_list[0], ctx.say.call_args_list[1])
+        self.assertEqual(ctx.skill.call_count, 6)
+
+    def test_guest_cannot_send_a_party_shake(self):
+        for who, other in (("guest", "host"), ("client", "")):
+            ctx = context()
+            with self.assertRaisesRegex(ValueError, "host"):
+                StoryActions.screen_marker(ctx, who, other)
+            ctx.screen.assert_not_called()
+            ctx.script_call.assert_not_called()
+
 
 class Fighting(unittest.TestCase):
     def test_target_flip_fails_even_if_it_could_flip_back(self):

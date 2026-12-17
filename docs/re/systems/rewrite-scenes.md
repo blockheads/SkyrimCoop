@@ -87,7 +87,10 @@ normal script dispatch. A deed without an INFO keeps its own screen.
   SetPlayerAIDriven (55577) use the existing engine calls. 40586 sets bit 3 at player
   +0xbea. It dereferences the movement controller, and on release the process at +0xf8.
 * FadeOutGame (55456) takes direction, colour, delay and duration. ShakeCamera (55494)
-  uses the local player position for a null origin. Playback uses that origin on each game.
+  uses the local player position for a null origin at [0x140a25550](../journal/1.7.104/agent-suite-one.tsv).
+  Only the host broadcasts a quest shake in `Scenes::Submit`. To check delivery in the other
+  direction, wait for a fresh guest chat line on the host. `Session::Send` orders that line
+  with the guest's earlier reliable requests.
   ShakeController (55495), SetHudCartMode (55498), TriggerScreenBlood (55584) and PlayBink
   (55488) use local devices. PlayBink passes the name and four flags to the movie player.
 * MusicType.Add/Remove (55273/55274), ImageSpaceModifier.Apply/ApplyCrossFade/Remove/

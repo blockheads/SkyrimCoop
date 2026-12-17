@@ -3,6 +3,7 @@ from contextlib import contextmanager
 
 from . import combat as play
 from .actors import copy_reading, wait_copy
+from .native_tools import guest_chat_marker
 from .physics import GAMES, dead_flag
 from ..checks import combat, magic
 from ..common import FLAMES, IRON_SWORD, LYDIA, MELEE_GAP, POSITION_TOLERANCE, RIGHT_HAND, SPELL_GAP, WEAPON_DRAWN, WOLF
@@ -229,6 +230,5 @@ class OneHanded:
     def expect_only_guest_learns(self):
         until(self.ctx, "[guest] gains One-Handed experience", lambda: self._now("guest"),
               lambda row: combat.experience(row, True), 5)
-        # Everything the guest sent before this marker has reached the host.
-        self.ctx.screen_marker("guest", "host")
+        guest_chat_marker(self.ctx)
         check(self.ctx, "[host] gains none", self._now("host"), lambda row: combat.experience(row, False))

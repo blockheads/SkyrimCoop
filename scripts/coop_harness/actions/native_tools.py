@@ -1,4 +1,7 @@
 """Chat, its developer commands and the guest's console in a fresh QASmoke visit."""
+from time import monotonic
+from uuid import uuid4
+
 from . import expectations, pickup, population
 from .dialogue import frame, input_state
 from .interface import _held, wait_chat
@@ -72,6 +75,20 @@ def character_name(ctx, who):
     if not isinstance(name, str) or not name:
         raise Inconclusive(f"[{who}] missing player name")
     return name
+
+
+def guest_chat_marker(ctx):
+    """The host has received everything the guest sent before this line on the reliable channel."""
+    name = character_name(ctx, "guest")
+    text = "marker " + uuid4().hex[:16]
+    ctx.say("guest", text)
+    deadline = monotonic() + 5
+    until(ctx, "[host] sees the guest's chat marker", lambda: ctx.chat("host")["lines"],
+          lambda lines: interface.delivery(lines, name, text), 5)
+    # Chat can be visible before another handler applies the same frame's requests.
+    seen = frame(ctx, "host")
+    until(ctx, f"[host] advances past chat frame {seen}", lambda: frame(ctx, "host"),
+          lambda now: [] if now > seen else [f"still at frame {now}"], max(0, deadline - monotonic()))
 
 
 def command(ctx, who, text):
