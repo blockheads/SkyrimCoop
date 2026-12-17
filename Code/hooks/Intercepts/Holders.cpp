@@ -14,6 +14,7 @@
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
+#include <ItemRemovalCall.h>
 #include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <intrin.h>
@@ -85,6 +86,12 @@ TESObjectREFR* Observed(TESObjectREFR* apRef)
     return Active() ? apRef : nullptr;
 }
 
+void ReportRemoved(uint32_t aOwner, uint32_t aItem)
+{
+    if (s_callbacks.removed)
+        s_callbacks.removed(aOwner, aItem);
+}
+
 struct RemoveFromChanges : Detour<16059>
 {
     static Handle* Hook(ExtraContainerChanges::Data* apChanges, Handle* apResult, TESObjectREFR* apRef,
@@ -93,9 +100,7 @@ struct RemoveFromChanges : Detour<16059>
     {
         const FreedWornList::Removal removal(s_freed);
         apList = removal.Forward(apList);
-        auto* owner = apRef;
-        if (!owner && apChanges)
-            owner = apChanges->parent;
+        auto* owner = apRef ? apRef : (apChanges ? apChanges->parent : nullptr);
         // A direct inventory removal has no outer 19689.
         if (apResult && Proposed(owner, apTo, apItem, apList, aCount, aReason))
         {
@@ -104,7 +109,10 @@ struct RemoveFromChanges : Detour<16059>
         }
         const ScopedSet removing(s_removing, true);
         const ItemMenuWatch::Change change(Observed(owner));
-        return Real(apChanges, apResult, apRef, apItem, aCount, aReason, apList, apTo, apDrop, apDropped);
+        return RunItemRemoval(
+            owner, apItem, aCount, apTo,
+            [&] { return Real(apChanges, apResult, apRef, apItem, aCount, aReason, apList, apTo, apDrop, apDropped); },
+            &ReportRemoved);
     }
 };
 

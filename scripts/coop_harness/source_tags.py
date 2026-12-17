@@ -161,6 +161,7 @@ FILE_TAGS = {
     "Code/common/FreedWornList": {"equipment", "inventory"},
     "Code/common/ItemMenuGate": HOLDERS,
     "Code/common/ItemMenuRebuild": HOLDERS,
+    "Code/common/ItemRemovalCall": HOLDERS,
     "Code/common/WornStacks": {"equipment", "inventory"},
     "Code/network/LoopbackPort": STEAM | {"network"},
 

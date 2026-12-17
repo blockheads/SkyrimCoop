@@ -63,6 +63,16 @@ class HookInstall(unittest.TestCase):
         self.assertLess(install.index("Hooks::Initializer::RunAll();"), install.index("HOOK_COMMIT;"))
         self.assertLess(install.index("HOOK_COMMIT;"), install.index("InstallProbes();"))
 
+    def test_remove_from_changes_reports_nowhere_removals_past_skipped_event(self):
+        # 16059 skips SendRemovedToNowhereEvents (16065) at 0x14023094f for untouched base-container items.
+        holders = (CODE / "hooks/Intercepts/Holders.cpp").read_text()
+        block = holders.partition("struct RemoveFromChanges : Detour<16059>")[2].partition("\n};")[0]
+        self.assertIn("RunItemRemoval(", block)
+        self.assertIn("&ReportRemoved", block)
+        self.assertIn("s_callbacks.removed(", holders)
+        items = (CODE / "plugin/Play/ItemInput.cpp").read_text()
+        self.assertIn(".removed =", items)
+
 
 if __name__ == "__main__":
     unittest.main()
