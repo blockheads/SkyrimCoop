@@ -18,3 +18,10 @@ time	op	id	rva	item
 2026-12-17T16:18:49Z	comment		0x92abb9	{"addr": "0x14092abb9", "comment": "TopicClicked uses the selected row in this manager, not an INFO. The co-op 51509 hook submits the displayed row and turn instead. The host alone calls 35269 then 35283."}
 2026-12-17T16:25:28Z	read	55494	0xa25500	{"name": "papyrus::Game::shakeCamera"}
 2026-12-17T16:34:29Z	comment		0xa25550	{"addr": "0x140a25550", "comment": "Game.ShakeCamera(None, ...): local player XYZ provides the origin. There is no remote target in this call. A quest shake reaches another game only through host scene playback."}
+2026-12-17T16:46:33Z	read	55938	0xa3a550	{"name": "papyrus::ImageSpaceModifier::PopTo"}
+2026-12-17T16:46:33Z	read	55939	0xa3a580	{"name": "papyrus::ImageSpaceModifier::Remove"}
+2026-12-17T16:46:33Z	read	55949	0xa3abe0	{"name": "papyrus::ImageSpaceModifier::RemoveCrossFade"}
+2026-12-17T16:46:44Z	read	18573	0x2a3dd0	{"name": "ImageSpaceModifierInstanceForm::Stop"}
+2026-12-17T16:47:14Z	read	18567	0x2a3670	{"name": "ImageSpaceModifierInstanceForm::Apply"}
+2026-12-17T16:47:22Z	comment		0x2a3681	{"addr": "0x1402a3681", "comment": "A zero-strength ordinary image with zero secondary weight never initializes its start time. The MG04MonkSceneQuest outro can remain in TES at elapsed zero until Stop removes it."}
+2026-12-17T16:47:22Z	comment		0xa3a583	{"addr": "0x140a3a583", "comment": "Papyrus Remove delegates to 18573 with this modifier alone. No script-owner comparison here."}

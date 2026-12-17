@@ -81,7 +81,7 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
         RefreshSharedImages(m_port->Images());
     if (Lasting(change.effect.op))
     {
-        const auto key = std::pair{player, aCall.source.owner};
+        const auto key = std::pair{player, ScreenOwner(m_holders, player, aCall.source, change.effect)};
         auto& layers = m_holders[key];
         change.holder = layers.empty() ? id : layers.front().holder;
         layers = ChangeScreen(std::move(layers), change);
