@@ -401,12 +401,16 @@ class FakeGames:
         if who == "guest":
             self.refused["guest"]["guest_save"]["total"] += 1
             return None
+        old = []
         if verify_overwrite:
             verify_overwrite(2)
-            for path in self.folder.iterdir():
-                path.unlink()
+            old = list(self.folder.iterdir())
+            if self.fault == "early delete":
+                old.pop().unlink()
         self.number += 1
         path = self.write(f"Save{self.number}.ess")
+        for previous in old:
+            previous.unlink()
         if self.fault == "guest lost" and not self.online:
             self.saved[path]["guest"]["gold"] = 0
         return path
@@ -465,6 +469,8 @@ class PartySaveRun(unittest.TestCase):
         ctx.player_command.side_effect = games.command
         ctx.console_on.side_effect = games.give
         ctx.journal_new_save.side_effect = games.journal
+        ctx.journal_load_list.side_effect = lambda who: dict(rows=[
+            dict(text="Inn", fileNum=float(games.number - (fault == "stale row")))])
         ctx.tap_key.side_effect = games.key
         ctx.load_latest_from_menu.side_effect = games.menu_load
         ctx.start_session.side_effect = games.host
@@ -501,6 +507,14 @@ class PartySaveRun(unittest.TestCase):
         self.assertEqual(self.games.loads, ["Quicksave0.ess", "Save1.ess", "Save2.ess", "Autosave0.ess", "Save3.ess"])
         self.assertEqual(self.games.refused["guest"]["guest_save"]["total"], 4)
         self.ctx.party_restored.assert_called_once_with(9)
+
+    def test_overwrite_keeps_both_old_files_until_both_replacements_exist(self):
+        with self.assertRaisesRegex(AssertionError, "overwrite order"):
+            self.play("early delete")
+
+    def test_overwrite_updates_the_journal_row(self):
+        with self.assertRaisesRegex(AssertionError, "Journal replacement"):
+            self.play("stale row")
 
     def test_loading_the_newest_row_instead_of_the_chosen_one_fails(self):
         with self.assertRaisesRegex(AssertionError, "native players match"):
