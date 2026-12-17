@@ -75,3 +75,13 @@ and the exterior anchors of modded locations need live observation.
 
 Deferred outside Steam 1.7.104 are MapPickCall, MapClearCall and CompassCall. Their guarded swaps stay off
 without verified offsets. Discovery uses no version-specific return address.
+
+## Removing the shared pin between placements
+
+The map's removal callback (53128 +0x51) calls 40536. A direct harness call to 40536
+bypasses the party hook at that call site. Clearing both games that way leaves the
+host's last confirmed pin intact. In the 2026-12-17 07:39:39 run, both players picked
+exactly (17224.771484375, -47227.8984375, 27.8515625) in world 60. HostMap suppressed
+the second pick as unchanged. At 08:57:49 the picks differed by 0.0078125 on Y and
+both arrived. Between placements the host now removes the guest's pin on the map
+and the guest checks that it disappeared before the host places the next pin.

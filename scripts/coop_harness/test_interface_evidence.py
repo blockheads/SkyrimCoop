@@ -191,6 +191,32 @@ class MarkerEvidence(unittest.TestCase):
         ctx.map_trip.assert_called_once_with("QASmoke")
         self.assertEqual([str(error) for error in ctx.cleanup_errors], ["guest"])
 
+    def test_second_pin_follows_a_players_removal_on_both_maps(self):
+        from .scenarios.world import map_marker_reaches_everyone
+
+        ctx = offline()
+        ctx.menus.return_value = set()
+        point = dict(world=60, position=[1, 2, 3])
+        events = []
+        ctx.place_map_marker.side_effect = lambda who: events.append(("place", who)) or point
+        ctx.remove_map_marker.side_effect = lambda who: events.append(("remove", who))
+        ctx.player_command.side_effect = lambda who, cmd: events.append((cmd["cmd"], who))
+
+        def observe(game, who, present, placed=None, *, setup=False):
+            if not setup:
+                events.append(("shown" if present else "gone", who))
+
+        with patch.object(hud, "wait_pin", observe):
+            map_marker_reaches_everyone.run(ctx)
+        clears = [("clear_map_marker", "host"), ("clear_map_marker", "guest")]
+        self.assertEqual(events, clears + [
+            ("place", "guest"), ("shown", "host"),
+            ("remove", "host"), ("gone", "guest"),
+            ("place", "host"), ("shown", "guest"),
+            ("remove", "guest"), ("gone", "host"),
+        ] + clears)
+        self.assertFalse(ctx.cleanup_errors)
+
     def test_the_shared_pin_is_compared_with_its_placer_and_cleared_for_both(self):
         here, elsewhere = dict(world=4, position=[0, 0, 0]), dict(world=4, position=[50, 0, 0])
         ctx = offline()

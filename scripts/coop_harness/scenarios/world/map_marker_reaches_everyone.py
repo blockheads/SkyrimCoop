@@ -13,10 +13,13 @@ TESTS = ("test_interface_evidence",)
 
 def run(ctx):
     with shared_map_pin(ctx) as pin:
-        for placer, other in (("guest", "host"), ("host", "guest")):
-            pin.start_without_one()
-            pin.place(placer)
-            pin.expect_shown(other)
+        pin.start_without_one()
+        pin.place("guest")
+        pin.expect_shown("host")
+        pin.remove("host")
+        pin.expect_gone("guest")
 
+        pin.place("host")
+        pin.expect_shown("guest")
         pin.remove("guest")
         pin.expect_gone("host")
