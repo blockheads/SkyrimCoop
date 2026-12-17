@@ -79,16 +79,6 @@ MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFa
     return Ignore;
 }
 
-BackupStep DecideBackup(const MenuStatus& aStatus, bool aCreated) noexcept
-{
-    // A new offer can arrive while still playing solo, or in the temporary creation room.
-    if (aCreated)
-        return BackupStep::Keep;
-    if (aStatus.inGame)
-        return aStatus.invalidRecords ? BackupStep::InvalidRecords : BackupStep::Take;
-    return aStatus.hasBackup ? BackupStep::Forget : BackupStep::Keep;
-}
-
 std::string_view PickerProblem(std::string_view aProblem) noexcept
 {
     return aProblem.empty() ? "Skyrim could not read your current character. Try joining again." : aProblem;
@@ -164,14 +154,20 @@ std::optional<PickRow> CreatedRow(std::span<const PickRow> aRows)
     return *it;
 }
 
-ChoicePlan PrepareChoice(MenuResponse aResponse, BackupStep aBackup, bool aHasBackup)
+ChoicePlan PrepareChoice(MenuResponse aResponse, const MenuStatus& aStatus, bool aCreated) noexcept
 {
     const bool create = aResponse == MenuResponse::Create;
-    if (aBackup == BackupStep::InvalidRecords)
-        return {.stop = true, .reason = create ? JoinReason::CreationUnavailable : JoinReason::Refused,
+    // A new offer can arrive while still playing solo, or in the temporary creation room.
+    if (aCreated)
+        return {.create = create};
+    if (!aStatus.inGame)
+        return {.forget = aStatus.hasBackup, .create = create};
+    if (aStatus.invalidRecords)
+        return {.stop = true,
+                .reason = create ? JoinReason::CreationUnavailable : JoinReason::Refused,
                 .warning = "SkyrimCoop can't read this save's party record. Load another save or join from the main "
                            "menu."};
-    return {false, aBackup != BackupStep::Keep && aHasBackup, aBackup == BackupStep::Take, create};
+    return {.forget = aStatus.hasBackup, .save = true, .create = create};
 }
 
 ChoicePlan AfterChoiceBackup(MenuResponse aResponse, bool aSaved, uint64_t aRevision,

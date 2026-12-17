@@ -400,6 +400,41 @@ TEST_CASE_METHOD(MenuFlow, "Every choice from solo play waits for a successful p
     CHECK(port.sent.size() == 1);
 }
 
+TEST_CASE_METHOD(MenuFlow, "A cancelled or replaced offer cannot submit a choice after backup",
+                 "[join][pick][req:features/session:R2][req:features/session:R6]")
+{
+    Open();
+    const bool cancelled = GENERATE(false, true);
+    const bool create = GENERATE(false, true);
+    port.allowBackup = GENERATE(false, true);
+    port.duringBackup = [this, cancelled] {
+        if (cancelled)
+            menu.Stop();
+        else
+            port.offer->world = WorldId{10};
+    };
+    Press(create ? Panel().choices.size() - 1 : 0);
+    CHECK(port.backups == 1);
+    CHECK(port.sent.empty());
+    CHECK(port.starts == 0);
+    CHECK(port.selected == 0);
+    CHECK_FALSE(menu.Creating());
+    CHECK(menu.Reason() == JoinReason::None);
+    if (cancelled)
+    {
+        CHECK(port.departures == std::vector{GuestDeparture::Quit});
+        CHECK_FALSE(DescribeJoin(menu.Facts(RoomState::Idle)).visible);
+    }
+    else
+    {
+        CHECK(port.departures.empty());
+        Frame();
+        CHECK(Panel().state == JoinState::ChoosingCharacter);
+        REQUIRE(port.offer);
+        CHECK(port.offer->world == WorldId{10});
+    }
+}
+
 TEST_CASE_METHOD(MenuFlow, "A main menu choice never returns to a previous solo picker",
                  "[join][pick][req:features/session:R2]")
 {

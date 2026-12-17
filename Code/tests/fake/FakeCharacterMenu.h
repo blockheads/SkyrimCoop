@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/FakeCreation.h>
+#include <functional>
 #include <join/CharacterMenuPort.h>
 #include <join/CreationRun.h>
 #include <join/rules/SaveRequests.h>
@@ -17,6 +18,7 @@ struct FakeCharacterMenu : CharacterMenuPort
     PlayerCapture current, created;
     std::vector<Selection> sent;
     std::vector<GuestDeparture> departures;
+    std::function<void()> duringBackup;
     bool allowBackup{true}, allowStart{true}, allowChoice{true}, displaced{};
     unsigned loads{}, reads{}, createdReads{}, backups{}, starts{}, cancelled{}, selected{};
     uint64_t account{};
@@ -52,6 +54,8 @@ struct FakeCharacterMenu : CharacterMenuPort
     {
         ++backups;
         status.hasBackup = allowBackup;
+        if (duringBackup)
+            duringBackup();
         return allowBackup;
     }
     void ForgetBackup() override

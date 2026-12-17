@@ -243,7 +243,7 @@ void CharacterMenu::Respond(const JoinDecision& aInput)
         break;
     }
 
-    auto choice = PrepareChoice(response, DecideBackup(status, m_created.has_value()), status.hasBackup);
+    auto choice = PrepareChoice(response, status, m_created.has_value());
     if (choice.forget)
         m_port.ForgetBackup();
     if (choice.save)

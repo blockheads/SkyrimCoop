@@ -48,14 +48,6 @@ enum class MenuResponse : uint8_t
     Create
 };
 
-enum class BackupStep : uint8_t
-{
-    Keep,
-    Take,
-    InvalidRecords,
-    Forget
-};
-
 [[nodiscard]] bool CanPick(const MenuStatus& aStatus) noexcept;
 [[nodiscard]] bool ExpiresWithOffer(JoinReason aReason) noexcept;
 [[nodiscard]] OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered, bool aSameOffer,
@@ -64,7 +56,6 @@ enum class BackupStep : uint8_t
 [[nodiscard]] CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancelled,
                                                   bool aSameOffer) noexcept;
 [[nodiscard]] MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts) noexcept;
-[[nodiscard]] BackupStep DecideBackup(const MenuStatus& aStatus, bool aCreated) noexcept;
 [[nodiscard]] std::string_view PickerProblem(std::string_view aProblem) noexcept;
 
 [[nodiscard]] bool InCreation(MenuPhase aPhase);
@@ -111,7 +102,7 @@ struct ChoicePlan
     JoinReason reason{};
     std::string_view warning;
 };
-[[nodiscard]] ChoicePlan PrepareChoice(MenuResponse aResponse, BackupStep aBackup, bool aHasBackup);
+[[nodiscard]] ChoicePlan PrepareChoice(MenuResponse aResponse, const MenuStatus& aStatus, bool aCreated) noexcept;
 [[nodiscard]] ChoicePlan AfterChoiceBackup(MenuResponse aResponse, bool aSaved, uint64_t aRevision,
                                            uint64_t aCurrent, bool aSameOffer);
 struct ChoiceDisplay

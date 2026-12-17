@@ -45,17 +45,33 @@ TEST_CASE("Menu decisions apply only to the offered revision and visible source"
 
 TEST_CASE("A choice protects only the solo world still being played", "[join][pick][req:features/session:R2]")
 {
-    CHECK(DecideBackup({.inGame = true, .invalidRecords = true}, false) == BackupStep::InvalidRecords);
-    MenuStatus status{.inGame = true};
-    CHECK(DecideBackup(status, false) == BackupStep::Take);
-    status.hasBackup = true;
-    CHECK(DecideBackup(status, false) == BackupStep::Take);
-    CHECK(DecideBackup(status, true) == BackupStep::Keep);
-    status = {.mainMenu = true, .hasBackup = true};
-    CHECK(DecideBackup(status, false) == BackupStep::Forget);
-    status.hasBackup = false;
-    CHECK(DecideBackup(status, false) == BackupStep::Keep);
-    CHECK(DecideBackup({.inGame = true}, true) == BackupStep::Keep);
+    const auto response = GENERATE(MenuResponse::Select, MenuResponse::Create);
+    const bool create = response == MenuResponse::Create;
+    const bool backup = GENERATE(false, true);
+    MenuStatus status{.inGame = true, .hasBackup = backup};
+
+    const auto solo = PrepareChoice(response, status, false);
+    CHECK(solo.save);
+    CHECK(solo.forget == backup);
+    CHECK(solo.create == create);
+
+    status.invalidRecords = true;
+    const auto invalid = PrepareChoice(response, status, false);
+    CHECK(invalid.stop);
+    CHECK_FALSE((invalid.save || invalid.forget));
+    CHECK(invalid.reason == (create ? JoinReason::CreationUnavailable : JoinReason::Refused));
+    CHECK(invalid.warning.contains("party record"));
+
+    // The creation room must never displace the player's original solo backup.
+    status.invalidRecords = GENERATE(false, true);
+    const auto created = PrepareChoice(response, status, true);
+    CHECK_FALSE((created.stop || created.forget || created.save));
+    CHECK(created.create == create);
+
+    const auto menu = PrepareChoice(response, {.mainMenu = true, .hasBackup = backup}, false);
+    CHECK(menu.forget == backup);
+    CHECK_FALSE((menu.stop || menu.save));
+    CHECK(menu.create == create);
 }
 
 TEST_CASE("Only a missing preview waiting on an inventory reader retries after the menu closes",
