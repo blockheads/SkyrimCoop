@@ -376,6 +376,9 @@ def crime_scene(ctx):
         with cleanup(ctx):
             # Take All can close the menu before the final contents reach the guest.
             if chest.item_differences(contents, ctx.container_items("client", SMALL_CHEST)):
+                # Both games animate the lid. Arrest travel leaves both players at the cell entrance.
+                place_before(ctx, "host", SMALL_CHEST, 130, bearing=90)
+                place_before(ctx, "guest", SMALL_CHEST, 130, bearing=270)
                 with Chest(ctx).open("guest"):
                     until(ctx, "both games show the restored chest",
                           lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES},
