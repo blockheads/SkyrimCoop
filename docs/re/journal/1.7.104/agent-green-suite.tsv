@@ -21,3 +21,5 @@ time	op	id	rva	item
 2026-12-17T15:01:11Z	comment	36854	0x665d30	{"addr": "0x140665D30", "comment": "Our name: creates the BufferedScreenshot source texture for the save header. Takes Renderer::Lock. A save run from Job_UI while Main 36555 holds that lock and waits for Job_UI (WaitForJobTask(0, 2)) never returns: guest-cannot-save, console save in an unpaused party game, 2026-12-17."}
 2026-12-17T16:32:07Z	read		0x5ef910	{"name": "MenuTopicManager::sub_35282"}
 2026-12-17T16:32:20Z	read		0x5f1227	{"name": "MenuTopicManager::sub_35297"}
+2026-12-17T17:37:03Z	read		0x5d1f01	{"name": "coop_RealAddTarget"}
+2026-12-17T17:37:04Z	read		0x6d7e2b	{"name": "MagicTarget::Func1_38786"}

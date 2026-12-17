@@ -127,8 +127,10 @@ Fixed:
   guest who joins during a cutscene loads them disabled, and we thought they had been off all along. The host now tells the
   guest which ones the cutscene had taken. `cutscene-controls-reach-party` passed three times in a row. Not covered: a host
   who loads a save made in the middle of a cutscene.
-- Open, 1B: `friendly-fire-guest-lands-once`. The host saw two Firebolt effects (12F03) start from one cast, with the damage
-  of one. Whether Skyrim alone does that is not known yet, so the changed expectation below is on hold.
+- Open, 1B: `friendly-fire-guest-lands-once`. Two things. The second drop in health is Skyrim's own: an unmodded game shows the
+  same fading burn after one Firebolt (100, 74.89, 73.11). And we raise the effect's event twice: `Landing.cpp` sends
+  it after 34526, which has already sent it (0x1405d1f01). What 38786 adds after a success is the hit event
+  (0x1406d7e2b), so `combat-targets.md` is wrong there, and a spell landed by us may raise no hit event at all.
 
 Changed expectations, for the PR:
 
