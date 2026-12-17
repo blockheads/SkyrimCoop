@@ -70,6 +70,7 @@ enum Stretch : uint8_t
     kElsewhere = 1,
     kMainLoopTasks = 2, // HookMainLoop's drain of MainLoopTasks, main thread
     kOurUpdate = 4,     // HookVMUpdate's World::Update, in the VM update job
+    kHavokStep = 8,     // bhkWorld::Step (77851), inside Main::Update / Job_Cell_animations
 };
 
 // An inversion whose reverse order was only ever seen in a stretch that never runs alongside this one. Elsewhere on
@@ -78,7 +79,9 @@ enum Stretch : uint8_t
 inline std::string StretchNames(uint8_t aStretches)
 {
     std::string names;
-    for (const auto& [cBit, cpName] : {std::pair{kElsewhere, "elsewhere"}, std::pair{kMainLoopTasks, "main loop tasks"}, std::pair{kOurUpdate, "our update"}})
+    for (const auto& [cBit, cpName] :
+         {std::pair{kElsewhere, "elsewhere"}, std::pair{kMainLoopTasks, "main loop tasks"}, std::pair{kOurUpdate, "our update"},
+          std::pair{kHavokStep, "havok step"}})
         if (aStretches & cBit)
             names += (names.empty() ? "" : "+") + std::string(cpName);
     return names.empty() ? "none" : names;
@@ -87,9 +90,12 @@ inline std::string StretchNames(uint8_t aStretches)
 inline bool KeptApartByFrame(uint8_t aStretch, uint8_t aReverseStretches) noexcept
 {
     // Our update is one job a frame, finished before the next starts (lock-order.md): two of its orders never overlap,
-    // whichever worker thread each ran on. StretchOverlap checks it each run.
+    // whichever worker thread each ran on. The Havok step (bhkWorld::Step 77851) runs inside Main::Update (main thread
+    // or Job_Cell_animations joined by WaitFrameJobs before Main::Update returns), never beside main loop tasks.
+    // StretchOverlap checks every claim each run.
     return (aStretch == kMainLoopTasks && aReverseStretches == kOurUpdate) ||
-           (aStretch == kOurUpdate && aReverseStretches == kMainLoopTasks) || (aStretch == kOurUpdate && aReverseStretches == kOurUpdate);
+           (aStretch == kOurUpdate && aReverseStretches == kMainLoopTasks) || (aStretch == kOurUpdate && aReverseStretches == kOurUpdate) ||
+           (aStretch == kMainLoopTasks && aReverseStretches == kHavokStep) || (aStretch == kHavokStep && aReverseStretches == kMainLoopTasks);
 }
 
 // Adds a stretch to an edge's history; OR only, so a sighting made while the edge is being published stays.
@@ -106,21 +112,27 @@ inline bool FirstReportOfKind(std::atomic<uint8_t>& aReported, bool aKeptApart) 
     return (aReported.fetch_or(cBit) & cBit) == 0;
 }
 
-// The frame's claim, checked each run: main loop tasks and our update are never active at once, nor our update on two
-// threads. Once seen, nothing is kept apart for the rest of the run.
+// The frame's claims, checked each run: main loop tasks never run on two threads, never run beside our update or
+// another thread's Havok step, and our update never runs on two threads. Once seen, nothing is kept apart for the rest
+// of the run.
 struct StretchOverlap
 {
-    std::atomic<uint32_t> Active[2]{};
+    std::atomic<uint32_t> Active[3]{};
     std::atomic<bool> Seen{false};
 
-    // True the first time the two stretches are seen active together.
-    bool Enter(uint8_t aStretch) noexcept
+    // True the first time stretches expected apart are seen active together.
+    // aMainLoopDepth is this thread's own active kMainLoopTasks count (CenterOnCell inside main loop tasks calls
+    // bhkWorld::Step synchronously on the main thread; another thread's count is 0 and trips the overlap check).
+    bool Enter(uint8_t aStretch, uint32_t aMainLoopDepth = 0) noexcept
     {
         const int cIndex = Index(aStretch);
         if (cIndex < 0)
             return false;
         const uint32_t cInside = Active[cIndex].fetch_add(1);
-        if (Active[1 - cIndex].load() == 0 && !(aStretch == kOurUpdate && cInside > 0))
+        const bool cConflict = (aStretch == kMainLoopTasks && (cInside > 0 || Active[1].load() > 0 || Active[2].load() > 0)) ||
+                               (aStretch == kOurUpdate && (Active[0].load() > 0 || cInside > 0)) ||
+                               (aStretch == kHavokStep && Active[0].load() > aMainLoopDepth);
+        if (!cConflict)
             return false;
         return !Seen.exchange(true);
     }
@@ -137,6 +149,9 @@ struct StretchOverlap
     }
 
   private:
-    static int Index(uint8_t aStretch) noexcept { return aStretch == kMainLoopTasks ? 0 : aStretch == kOurUpdate ? 1 : -1; }
+    static int Index(uint8_t aStretch) noexcept
+    {
+        return aStretch == kMainLoopTasks ? 0 : aStretch == kOurUpdate ? 1 : aStretch == kHavokStep ? 2 : -1;
+    }
 };
 }
