@@ -1,5 +1,6 @@
 """Replay combat, death and aggression observations without games."""
 import json
+import math
 import unittest
 from unittest.mock import MagicMock, Mock, call, patch
 
@@ -722,6 +723,34 @@ class PlayerKills(unittest.TestCase):
         self.assertEqual([c.args[4:] or c.kwargs["weapon"] for c in observed.call_args_list], ["sword", "arrow", "firebolt"])
         self.assertTrue(all(c.args[1:4] == ("guest", "host", 42) for c in observed.call_args_list))
         ctx.cast_spell.assert_called_once_with("guest", 42, FIREBOLT)
+
+    def test_a_blocked_back_turns_the_victim_away_from_where_the_attacker_stands(self):
+        """20261217-120548: every bearing behind the guest was blocked, the host stood 80 degrees off and no back stab
+        started. The victim turns its back to the spot the attacker got and both games show it before the swing."""
+        ctx = context()
+        facing = dict(guest=13.5)
+        ctx.player_snapshot.side_effect = lambda who: dict(placement=dict(rotation=[0, 0, math.radians(facing[who])]))
+        ctx.actors_on.side_effect = lambda who: {"42": dict(rotation=[0, 0, math.radians(facing["guest"])])}
+        ctx.place_before.return_value = dict(ok=True, bearing=273.5)
+
+        def console(who, line):
+            if line.startswith("player.setangle z "):
+                facing[who] = float(line.split()[-1])
+
+        ctx.console_on.side_effect = console
+        duel = duels.Duel.__new__(duels.Duel)
+        duel.ctx, duel.attacker, duel.victim, duel.copy = ctx, "host", "guest", 42
+        with patch.object(duels, "until", side_effect=lambda ctx, label, read, problems, seconds, **_:
+                          self.assertEqual(problems(read()), [])):
+            duel.steps_behind_with_sword()
+        ctx.place_before.assert_called_once_with("host", 42, duels.BACKSTAB_GAP, 193.5)
+        ctx.console_on.assert_called_once_with("guest", "player.setangle z 93.500")
+
+    def test_a_heading_must_agree_on_both_games_the_short_way_round(self):
+        self.assertEqual(combat.faces(dict(own=359.0, copy=1.5), 0.5, 5), [])
+        self.assertEqual(combat.faces(dict(own=93.5, copy=13.5), 93.5, 5), ["copy heading 13.5, expected 93.5"])
+        with self.assertRaises(Missing):
+            combat.faces(dict(own=None, copy=1.0), 0, 5)
 
     def test_kill_move_odds_return_to_default_after_a_failed_fight(self):
         ctx = context()

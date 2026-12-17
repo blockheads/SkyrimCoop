@@ -530,6 +530,13 @@ then swings normally. Measured: 3 of 13 sweeps failed in the layout above, 2 of 
 missed kill moves of S8. Sneak kill moves were refused only because the test's mark sat in a wall: with room behind the
 victim, `KillMoveSneakBackA` played 4 of 4.
 
+At 80 degrees off a back stab is still the pick but is refused (measured 2026-12-17, `friendly-fire-guest-lands-once`
+and a probe, guest at (-168, 2003) facing 13.5 in QASmoke): `KillMoveBackSideRoot00` has no angle condition (only the
+front root has `GetRelativeAngle` 90..270), and the instance ends in the frame it began, for the swing and again for the
+power attack. With the victim turned to face away from the same attacker spot the pair started. The clip and spot
+were the same, so not a missing root: the sweep in 32792 (inferred; the sweep's answer was not read). The harness's
+`place` had put the attacker there: it steps 20 degrees from a blocked bearing.
+
 By weapon, on a player: sword, dagger, greatsword and battleaxe pair; unarmed plays `pa_KillMoveH2HSuplex` 3 of 3; a mace from
 the front plays `ShortA` and `ShortC`. A mace or war axe from behind picks `pa_KillingBlow`, which the engine refuses, and
 swings normally (6 of 6). A real NPC gets the normal swing too (mace, 4 of 4, where a sword paired 7 of 7), so this does not

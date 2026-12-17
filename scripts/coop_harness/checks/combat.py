@@ -137,6 +137,16 @@ def backstab(row):
     return problems
 
 
+def faces(row, goal, limit):
+    """Each game's heading (degrees) within `limit` of `goal`, the short way round."""
+    out = []
+    for who, value in row.items():
+        number(value, f"{who} heading")
+        if abs((value - goal + 180) % 360 - 180) > limit:
+            out.append(f"{who} heading {value:g}, expected {goal:g}")
+    return out
+
+
 def killed_by_copy(row):
     copy = require(row.get("copy"), "the attacker's copy", int)
     return expected(row.get("killer"), copy, "killer")
