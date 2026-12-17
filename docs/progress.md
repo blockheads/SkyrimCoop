@@ -123,10 +123,12 @@ Changed expectations, for the PR:
 - Approved, not done: `friendly-fire-guest-lands-once` counts a Firebolt by its one effect on the victim (12F03) and checks
   the total damage, instead of refusing a second drop in health. Firebolt's effect fades out (a taper, 26516 and 35081),
   so one hit takes about 25 health and then about 0.55 more in all four failed runs. Sword and arrow keep their check.
-- Approved, not done: `client-melee-kill-credit` waits for a chat line from the guest instead of a camera shake before it
+- (`31c22e01c`) `client-melee-kill-credit` waits for a chat line from the guest instead of a camera shake before it
   reads the host's experience. A guest's own shake stays on its screen (`Scenes::Submit`, the-partys R10), so the wait
   could never end. Both are sent in order with everything else the guest sends.
-  `player-stage-cutscene-reaches-party` gets the same marker for its guest half (`expect_moment_stays_with`).
+  The host's experience is read on a later frame than the one that showed the line. It passed three times in a row.
+- Approved, not done: `player-stage-cutscene-reaches-party` gets the same marker for its guest half
+  (`expect_moment_stays_with`).
 - `guest-container-theft-and-fine` and `guest-crime-flags` pay the fine in the guard's dialogue, picked by the guest
   (`014b05dea`). A guest's choice runs on the host, so `PayFine` (40659) called on the guest's game alone left the
   bounty. The assault scenario now makes both players unhurtable, since the stranger fights the guest until the fine is
