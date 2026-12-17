@@ -626,3 +626,21 @@ TEST_CASE_METHOD(PairGames, "A death outside the clip cannot supply its queued k
     CHECK(guest.native.awards.empty());
     CHECK(guest.game.Kills().Totals().delivered == 0);
 }
+
+TEST_CASE_METHOD(PairGames, "The fallen player's own game knows the confirmed killer without awarding the kill",
+                 "[combat][kill-move][friendly-fire][req:party/between-players:R3]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    const auto job = guest.Queue(active);
+    CHECK_FALSE(job.credit);
+    guest.Execute(job);
+    guest.Input()->Ended(active);
+    Frame(8);
+    REQUIRE(Dead(third));
+    REQUIRE(observer.native.credits.size() == 1);
+    CHECK(observer.native.credits.front() == second);
+    REQUIRE(home.native.credits.size() == 1);
+    CHECK_FALSE(home.native.credits.front());
+    for (const auto* game : {&home, &guest, &observer})
+        CHECK(game->native.awards.empty());
+}

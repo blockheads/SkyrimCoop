@@ -46,6 +46,7 @@ ENGINE_SIGNATURE(34573, uint32_t(void*, ActiveEffect*)); // DispelEffectFunctor:
 ENGINE_SIGNATURE(34993, void(ActiveEffect*)); // SummonCreatureEffect::CreateSummon
 ENGINE_SIGNATURE(35086, void(ActiveEffect*, Actor* apTarget, float aEffectValue, unsigned int unk1)); // ValueModifierEffect::Func32_35086
 ENGINE_SIGNATURE(35088, float(ValueModifierEffect*, float aSeconds)); // applied fraction of a skill use
+ENGINE_SIGNATURE(38737, float(MagicTarget*, MagicItem*, EffectItem*, TESBoundObject*)); // Actor::CheckResistance
 ENGINE_SIGNATURE(38795, GameList<ActiveEffect>*(MagicTarget*)); // MagicTarget::GetActiveEffectList
 ENGINE_SIGNATURE(52004, void(MagicFavorites*, TESForm*));
 ENGINE_SIGNATURE(52011, void(MagicFavorites*)); // MagicFavorites::PruneUnknown

@@ -27,10 +27,13 @@ struct EffectSetting : TESForm
     uint16_t unk4C;
     uint8_t pad4E[2];
     void* unk50;
-    uint32_t unk54;
+    float taperWeight;
     TESForm* pHitShader; // effectShader
     void* unk5C;
-    uint8_t unk60[0x18];
+    uint8_t unk60[0xC];
+    float taperCurve;
+    float taperDuration;
+    uint32_t unkBC;
     EffectArchetypes::ArchetypeID eArchetype;
     void* unk80[2];
     uint32_t castType;
@@ -42,6 +45,8 @@ struct EffectSetting : TESForm
 };
 
 static_assert(offsetof(EffectSetting, flags) == 0x68);
+static_assert(offsetof(EffectSetting, taperWeight) == 0x90);
+static_assert(offsetof(EffectSetting, taperCurve) == 0xB4 && offsetof(EffectSetting, taperDuration) == 0xB8);
 static_assert(offsetof(EffectSetting, pHitShader) == 0x98);
 static_assert(offsetof(EffectSetting, eArchetype) == 0xC0);
 static_assert(offsetof(EffectSetting, castType) == 0xD8 && offsetof(EffectSetting, deliveryType) == 0xDC);

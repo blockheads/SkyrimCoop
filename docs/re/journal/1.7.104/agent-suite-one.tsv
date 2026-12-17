@@ -17,7 +17,21 @@ time	op	id	rva	item
 2026-12-17T16:18:49Z	comment		0x5f01cd	{"addr": "0x1405f01cd", "comment": "End of greeting: 52857 after 35287 (0x1405f01c0) uses manager+30h as the choices flag. 52858 arms progress immediately after."}
 2026-12-17T16:18:49Z	comment		0x92abb9	{"addr": "0x14092abb9", "comment": "TopicClicked uses the selected row in this manager, not an INFO. The co-op 51509 hook submits the displayed row and turn instead. The host alone calls 35269 then 35283."}
 2026-12-17T16:25:28Z	read	55494	0xa25500	{"name": "papyrus::Game::shakeCamera"}
+2026-12-17T16:28:39Z	read	34092	0x5bcde0	{"name": "ActiveEffect::Update"}
+2026-12-17T16:29:03Z	read	26516	0x4220e0	{"name": "ActiveEffect::GetTaperedMagnitude"}
+2026-12-17T16:29:29Z	read	35074	0x5e7050	{"name": "ValueModifierEffect::Func1_35074"}
+2026-12-17T16:29:33Z	read	35078	0x5e71d0	{"name": "ValueModifierEffect::Func27_35078"}
+2026-12-17T16:29:33Z	read	35081	0x5e7340	{"name": "ValueModifierEffect::Func29_35081"}
+2026-12-17T16:29:33Z	read	35073	0x5e7000	{"name": "ValueModifierEffect::Func6_35073"}
+2026-12-17T16:29:46Z	comment		0x5bb101	{"addr": "0x1405bb101", "comment": "Tapered magnitude uses the same ActiveEffect's duration (+74h) minus elapsed (+70h), MGEF duration (+B8h), weight (+90h) and power (+B4h). A single FireDamageFFAimed can keep taking health."}
+2026-12-17T16:29:46Z	comment		0x5e737a	{"addr": "0x1405e737a", "comment": "The actor value delta is the current (possibly tapered) magnitude multiplied by dt in xmm6. Sent to vtable+100h in xmm2."}
 2026-12-17T16:34:29Z	comment		0xa25550	{"addr": "0x140a25550", "comment": "Game.ShakeCamera(None, ...): local player XYZ provides the origin. There is no remote target in this call. A quest shake reaches another game only through host scene playback."}
+2026-12-17T16:36:22Z	read	26507	0x421e80	{"name": "MagicTarget::GetResistance"}
+2026-12-17T16:36:23Z	read	34544	0x5d2fe0	{"name": "MagicTarget::CheckResistance"}
+2026-12-17T16:36:23Z	read	38737	0x6d4e30	{"name": "MagicTarget::CheckResistance_0"}
+2026-12-17T16:37:32Z	comment		0x6d4f60	{"addr": "0x1406d4f60", "comment": "38737 clamps both player resistances at fPlayerMaxResistance (0x1406d4f41). For Firebolt use AV 44 and the MGEF resistance AV 41. 26507 multiplies the two remaining fractions."}
+2026-12-17T16:40:08Z	read	35082	0x5e73c0	{"name": "ValueModifierEffect::Func4_35082"}
+2026-12-17T16:40:21Z	comment		0x5bd2d0	{"addr": "0x1405bd2d0", "comment": "34092 stores elapsed (+70h) first at 1405bd25b/26a, clipping the last dt to the remaining duration. ValueModifierEffect 35082 forwards dt to 35081. Its decreasing taper uses the end-of-frame magnitude, so its discrete sum cannot exceed the integral."}
 2026-12-17T16:46:33Z	read	55938	0xa3a550	{"name": "papyrus::ImageSpaceModifier::PopTo"}
 2026-12-17T16:46:33Z	read	55939	0xa3a580	{"name": "papyrus::ImageSpaceModifier::Remove"}
 2026-12-17T16:46:33Z	read	55949	0xa3abe0	{"name": "papyrus::ImageSpaceModifier::RemoveCrossFade"}
@@ -31,3 +45,35 @@ time	op	id	rva	item
 2026-12-17T17:26:14Z	read	68545	0xcefaa0	{"name": "ControlMap::ToggleControls"}
 2026-12-17T17:26:15Z	comment		0x74d8fe	{"addr": "0x14074d8fe", "comment": "68548 copied both ControlMap masks (+120 enabled, +124 stored) into var_F0 and var_EC. Save writes both DWORDs, including any 55454 cutscene locks."}
 2026-12-17T17:26:15Z	comment		0x74f419	{"addr": "0x14074f419", "comment": "68549 restored both saved ControlMap masks verbatim. A joining guest already has the host's disabled bits before the scene replays."}
+2026-12-17T17:34:26Z	read	34526	0x5d1da0	{"name": "coop_RealAddTarget"}
+2026-12-17T17:34:26Z	read	38786	0x6d7b90	{"name": "MagicTarget::Func1_38786"}
+2026-12-17T17:34:26Z	read	34604	0x5d4e30	{"name": "sub_1405D4E30"}
+2026-12-17T17:34:39Z	comment		0x5d1f01	{"addr": "0x1405d1f01", "comment": "34526 itself dispatches TESMagicEffectApplyEvent on ScriptEventSourceHolder + 0x738. Target, caster and EffectSetting form ID are sent BEFORE magichit at 0x1405d1fb0 can refuse an entry. Do not publish again on success."}
+2026-12-17T17:34:39Z	comment		0x6d7e2b	{"addr": "0x1406d7e2b", "comment": "38786 after successful 34526: ScriptEventSourceHolder + 0x5D8 is TESHitEvent (spell, projectile, flags). TESMagicEffectApplyEvent already ran in the base."}
+2026-12-17T17:37:11Z	read	19364	0x2d5130	{"name": "coop_pushEvent"}
+2026-12-17T17:41:55Z	read		0x801442	{"name": "FlameProjectile::sub_44207"}
+2026-12-17T17:41:56Z	read		0x801da7	{"name": "FlameProjectile::sub_44213"}
+2026-12-17T17:44:19Z	comment		0x801da7	{"addr": "0x140801da7", "comment": "Projectile impact has its own TESHitEvent path (ScriptEventSourceHolder +0x5D8), independent of Actor 38786. Check both screens before synthesizing OnHit on a relayed spell."}
+2026-12-17T17:44:19Z	comment		0x801442	{"addr": "0x140801442", "comment": "Separate projectile hit path with target, shooter, source form and projectile base on +0x5D8. 34526 magic application is not required by this dispatch."}
+2026-12-17T17:45:58Z	read	40733	0x75e300	{"name": "PlayerCharacter::KillImpl"}
+2026-12-17T17:45:58Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
+2026-12-17T17:46:58Z	comment		0x6aa981	{"addr": "0x1406aa981", "comment": "With a null killer, take g_invalidRefHandle at 6AA996 and overwrite the earlier pair handle at Actor+108. The victim's game needs the confirmed attacker passed into KillImpl."}
+2026-12-17T17:46:58Z	comment		0x75e3b1	{"addr": "0x14075e3b1", "comment": "PlayerCharacter 40733 reports the supplied killer handle before forwarding the same actor to 37896. Restore victim identity at the call, not by editing the handle afterwards."}
+2026-12-17T17:53:56Z	read	41035	0x76b430	{"name": "sub_14076B430"}
+2026-12-17T17:53:56Z	read	33230	0x5610d0	{"name": "sub_1405610D0"}
+2026-12-17T17:53:56Z	read	44740	0x81afe0	{"name": "sub_14081AFE0"}
+2026-12-17T17:53:56Z	read	37735	0x6a1170	{"name": "Actor::KillImmediate"}
+2026-12-17T17:53:56Z	read	37011	0x66cfa0	{"name": "sub_14066CFA0"}
+2026-12-17T17:53:56Z	read	37426	0x683550	{"name": "Character::sub_37426"}
+2026-12-17T17:53:56Z	read	38468	0x6c5220	{"name": "Actor::SetActorValueModifiers"}
+2026-12-17T17:53:57Z	read	37335	0x6797c0	{"name": "Actor::DoDamage"}
+2026-12-17T17:53:57Z	read	37380	0x67ea40	{"name": "Actor::GetCrimeFaction"}
+2026-12-17T17:53:57Z	read	38606	0x6cc3d0	{"name": "Actor__HandleHealthDamage"}
+2026-12-17T17:53:57Z	comment		0x66cfcf	{"addr": "0x14066cfcf", "comment": "ActorKillStats (37011) requires killer == gPlayerCharacter3; a player victim killed by another actor copy increments no misc stat."}
+2026-12-17T17:53:57Z	comment		0x6aa6cd	{"addr": "0x1406aa6cd", "comment": "Perk entry 9 and VATS kill count require killer == gPlayerCharacter3 and victim != gPlayerCharacter3; skipped when another actor kills the local player."}
+2026-12-17T17:53:57Z	comment		0x6aa80c	{"addr": "0x1406aa80c", "comment": "Murder alarm flag (flags1 bit 2) needs Actor::GetCrimeFaction(victim); PlayerCharacter has none, and Justice::Murder ignores player-on-player."}
+2026-12-17T17:53:57Z	comment		0x6cc43b	{"addr": "0x1406cc43b", "comment": "Plain health-zero death passes the attacker to Actor::QueueKill (37316), so vanilla PlayerCharacter::KillImpl (40733) and Actor+0x108 carry the killer handle."}
+2026-12-17T17:53:57Z	comment		0x6a126f	{"addr": "0x1406a126f", "comment": "KillImmediate (37735) reads Actor+0x108 for terminal TESDeathEvent and only touches killer base/crime if killer == gPlayerRefHandle and flags1 bit 2 is set."}
+2026-12-17T17:54:08Z	comment	41035	0x76b430	{"addr": "0x14076b430", "comment": "BSTEventSource<BGSActorDeathEvent>::SendEvent called by PlayerCharacter::KillImpl (40733) on PlayerCharacter+0x338."}
+2026-12-17T17:54:08Z	comment	33230	0x5610d0	{"addr": "0x1405610d0", "comment": "CombatController::HasTarget check in Actor::KillImpl (37896) before murder alarm evaluation."}
+2026-12-17T17:54:08Z	comment	44740	0x81afe0	{"addr": "0x14081afe0", "comment": "Actor::KillImpl (37896) witness/dialogue alert helper; ignores the killer argument."}

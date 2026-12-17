@@ -337,3 +337,20 @@ TEST_CASE("Swing admission ends at interruption or the grant deadline without wa
     CHECK(KeepSwing(window, SwingState{2}, 125));
     CHECK_FALSE(KeepSwing(window, SwingState{}, 130));
 }
+
+TEST_CASE("Confirmed playback names the killer on the fallen player's own game without crediting starter or witness",
+          "[kill-move][friendly-fire]")
+{
+    const ActorLife witness{SubjectId{5}, LifeId{6}};
+    const ActorLife stale{partner.actor, LifeId{99}};
+    CHECK(PlaybackCredit(lead, partner, partner, true) == lead);
+    CHECK_FALSE(PlaybackCredit(lead, stale, partner, true));
+    CHECK_FALSE(PlaybackCredit(lead, partner, lead, true));
+    CHECK_FALSE(PlaybackCredit(lead, partner, lead, false));
+    CHECK_FALSE(PlaybackCredit(lead, partner, witness, true));
+    CHECK_FALSE(PlaybackCredit(lead, partner, {}, true));
+    CHECK(PlaybackCredit(lead, partner, witness, false) == lead);
+    CHECK_FALSE(PlaybackCredit({}, partner, partner, true));
+    CHECK_FALSE(PlaybackCredit(partner, partner, partner, true));
+    CHECK_FALSE(PlaybackCredit(lead, {}, {}, true));
+}

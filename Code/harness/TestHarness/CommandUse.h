@@ -86,7 +86,7 @@ namespace TestHarness
             "act_state", "activate_text", "swing_cast", "map_status", "menu_var", "menu_flags", "activate_watch",
             "quest_fragments_reset", "quest_fragments", "story_trace", "change_log_reset", "change_log", "form", "quest",
             "actor", "actor_place", "commanded", "factions", "actor_pools", "npc_templates", "combat_targets", "sight",
-            "is_current_package", "faction_rank", "relationship_rank", "name_data", "reference_effects", "camera",
+            "is_current_package", "faction_rank", "relationship_rank", "name_data", "spell_effect", "reference_effects", "camera",
             "path_probe", "records", "player_record", "guest_item_count", "player_state", "world_clock", "controller",
             "ragdoll", "skeleton", "ragdoll_contacts", "body_trace", "jitter", "ray", "surroundings", "terrain",
             "terrain_result", "global", "door_lock", "form_save", "world_state", "objects", "destruction", "ref_enabled",

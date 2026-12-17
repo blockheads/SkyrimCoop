@@ -124,7 +124,7 @@ void KillMoves::ApplyDeaths()
             continue;
         if (step == DeathStep::Die && seen.victim)
         {
-            const auto credit = NativeCredit(death.attacker, death.victim, m_local, seen.victim->player);
+            const auto credit = PlaybackCredit(death.attacker, death.victim, m_local, seen.victim->player);
             death.submitted = m_pPort->Die(seen.victim->key, credit);
         }
         m_deaths.push_back(death);

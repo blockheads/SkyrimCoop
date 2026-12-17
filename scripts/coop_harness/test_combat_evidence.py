@@ -46,9 +46,22 @@ class Hits(unittest.TestCase):
         for loss in (5, 15):
             bad = dict(good, weapon="arrow", asked=10, settled=100-loss, after=100-loss, target=12)
             self.assertEqual(len(combat.single_hit(bad)), 2)
-        spell = dict(good, weapon="firebolt", asked=0)
-        self.assertFalse(combat.single_hit(spell))
-        self.assertIn("second", combat.single_hit(dict(spell, after=94))[0])
+        self.assertIn("second", combat.single_hit(dict(good, after=94))[0])
+
+    def test_firebolt_counts_applications_and_bounds_the_entire_burn(self):
+        effect = dict(magnitude=30, resistance_factor=0.8, difficulty=0.5,
+                      taper_duration=1, taper_weight=0.3, taper_power=2)
+        # Impact 12, burn at most 1.2. A small late drop is part of this cast.
+        row = dict(weapon="firebolt", before=100, settled=88, after=87, asked=0, target=0,
+                   effect=effect, applications=1, sources=[42], caster=42)
+        self.assertFalse(combat.single_hit(row))
+        self.assertTrue(combat.single_hit(dict(row, sources=[43])))
+        for count in (0, 2):
+            self.assertTrue(combat.single_hit(dict(row, applications=count)))
+        for loss in (11, 12 + 2 * 1.2, 24):
+            self.assertTrue(combat.single_hit(dict(row, after=100-loss)))
+        with self.assertRaises(Missing):
+            combat.single_hit(dict(row, effect={}))
 
     def test_second_hit_is_not_lost_to_a_fresh_read(self):
         ctx = context()
@@ -694,6 +707,8 @@ class PlayerKills(unittest.TestCase):
 
     def test_each_weapon_starts_sheathed_and_at_full_health(self):
         ctx = context()
+        ctx.engine_events.return_value = ([], 1)
+        ctx.game.return_value.rpc.return_value = {"ok": True}
         with (patch.object(play, "player_copy", return_value=42), patch.object(play, "count_item", return_value=0),
               patch.object(play, "player_health", return_value=100), patch.object(play, "asked_damage", return_value=3),
               patch.object(play, "observe_hit") as observed,

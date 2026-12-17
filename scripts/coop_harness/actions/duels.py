@@ -54,6 +54,7 @@ class Duel:
 
     def hits_with_firebolt(self):
         self._readies("firebolt", SPELL_GAP, self.ctx.give_spell, FIREBOLT)
+        self.hit.update(play.firebolt_start(self.ctx, self.attacker, self.victim))
         self.ctx.cast_spell(self.attacker, self.copy, FIREBOLT)
 
     def _readies(self, weapon, gap, give, *item):
