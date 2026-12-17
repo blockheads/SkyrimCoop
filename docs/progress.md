@@ -97,7 +97,8 @@ Fixed:
   row. It passed three times in a row, but only after the save folders were emptied by hand: in a full run
   `party-save` and `native-death` still stop at "Unexpected save folder contents", so neither is green yet.
 - Open: the guest crashed in XAudio2_7.dll (+0x186FA, a null read) at 10:13:04 while launching `party-save`, with the
-  machine short of memory. Seen once, cause unknown.
+  machine short of memory. Seen once, cause unknown. It was 7 s after the start, with no Skyrim or mod frame on the
+  stack, and matches neither the quit crash (`2026-11-01-quit-native-heap.md`) nor a hazard in `audio.md`.
 
 - **1A, the party's fine** (`014b05dea`, a changed expectation). `guest-container-theft-and-fine` passed three times in a row.
   `guest-crime-flags` then lost a guest's choice once, which was ours:
