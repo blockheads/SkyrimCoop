@@ -44,7 +44,7 @@ struct Stats
     uint32_t TooDeep;   // acquisitions nested deeper than tracked (no order checks for them)
     uint32_t TableFull;   // lock pairs not recorded because the edge table is full
     uint32_t TableResets; // times the edge table filled up and started over
-    bool StretchesOverlapped; // main loop tasks and our update ran at once: nothing is kept apart
+    bool StretchesOverlapped; // frame stretches expected apart ran at once: nothing is kept apart
     uint32_t Unmeasured;      // IgnoreFrames calls not listed: their frames read as ours
     bool DisabledByRequest;   // SKYRIMCOOP_LOCKORDER=0
     uint64_t TrackedDepth;    // Sum of sampled thread depths, including pending acquisitions.

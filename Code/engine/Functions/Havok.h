@@ -23,6 +23,7 @@ struct InteractionEvent;
 struct InteractionResult;
 struct SwingCollector;
 struct bhkCharacterController;
+struct bhkWorld;
 struct bhkWorldM;
 struct bhkWorldObject;
 struct hkEventContext;
@@ -68,6 +69,7 @@ ENGINE_SIGNATURE(63865, hkbNodeIterator*(hkbNodeIterator*, uint32_t, hkbNode*));
 ENGINE_SIGNATURE(63867, hkbNode*(hkbNodeIterator*)); // hkbNodeIterator::Next
 ENGINE_SIGNATURE(63895, void(void*)); // hkbNodeIterator::FreeLists
 ENGINE_SIGNATURE(77794, void(bhkWorldObject*)); // bhkWorldObject::UpdateCollisionFilter
+ENGINE_SIGNATURE(77851, bool(bhkWorld*, bool)); // bhkWorld::Step
 ENGINE_SIGNATURE(77924, int64_t(bhkWorldM*, void* apListener)); // bhkWorldM: a step listener added, once
 ENGINE_SIGNATURE(78077, bool(bhkWorldObject*, uint32_t)); // bhkRigidBody::SetMotionType
 ENGINE_SIGNATURE(78082, void(bhkWorldObject*, const HavokVector*, const HavokVector*)); // bhkRigidBody::SetPositionAndRotation

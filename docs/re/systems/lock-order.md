@@ -210,3 +210,60 @@ four newly-listed pass-through hooks:
   before returning; no lock is held when `Real` runs (restoring the `HookUpdateCombatGroup` entry
   documented above).
 
+### Main loop tasks and `bhkWorld::Step` (2026-12-17)
+
+`WorldObjects::BetweenFrames` > `WorldRefs::Apply` > `SetFlags` (`Code/adapters/World/Edits.cpp`) calls
+`TESObjectREFR::Disable` (19801, `0x1402f2d80`) in `kMainLoopTasks`. `Disable` removes the reference's 3D
+(`ExtraDataList::RemoveExtraData` 12355 takes the extra-data list write lock at `+0x17fa69`, then
+`bhkWorldObject::SetProperty` 77803 takes the Havok world write lock at `+0x1047ff2`). The reverse order
+comes from `bhkWorld::Step` (77851, `0x14104ac30`, taking the Havok world write lock at `+0x104ad57`, then
+its callbacks locking `ExtraDataList` at `+0x170bad` `ExtraDataList::SetActionRef` 12000 or `+0x17e87d`),
+reported in `party-uses-door` and `guest-respawns-beside-host-at-wall`.
+
+Proof in IDA 1.7.104 that `bhkWorld::Step` (77851) never runs beside `kMainLoopTasks`:
+
+1. **Every caller of `bhkWorld::Step` (77851, `bhkWorld`/`bhkWorldM` vfunc 50 `+0x190`)**:
+   - `UpdateExteriorWorldJob` (18870, `0x1402b79a0`): only queued by `TES::RunCellAnimationsAndPhysics`
+     (13291, `0x1401a1500`) on `gJobList_TES_CellAnimations` and joined synchronously by `JobList::Finish`
+     (`0x1401a1700`) before `RunCellAnimationsAndPhysics` returns.
+   - `TESObjectCELL` 18889 (`0x1402b9750`): only called directly by `TES::RunCellAnimationsAndPhysics`
+     (`0x1401a15e4`, interior cell) or via `Pre_UpdateManagedNodesJob` (`0x1402b7ba0`) /
+     `UpdateManagedNodesJob` (`0x1402b79e0`, queued only by `GridCellArray` 15963 `0x140227750`, whose sole
+     caller is `TES::RunCellAnimationsAndPhysics` at `0x1401a16d5`), both on `gJobList_TES_CellAnimations`
+     and joined by `JobList::Finish`.
+   - `TES::RunCellAnimationsAndPhysics` (13291): only called by `Job_Cell_animations` (39067, `0x1406e54d0`),
+     `PlayerCharacter::ProcessQueuedTravel` (40438, main thread inside `Main::Update`), and `PlayerCharacter`
+     40744 (`0x14075ed50`, main thread inside `ProcessQueuedTravel` and `BGSSaveLoadManager::LoadGlobalData`).
+   - `bhkWorld` 77921 (`0x14104f260`): only called by `TESObjectCELL` 13676 (`0x1401b5930`), whose only
+     callers are `TES` 13381 (`0x1401a7980`, called only by `BGSSaveLoadGame__FinishLoadGlobalData` and its
+     neighbor on the main thread) and `BSTEventSink_PositionPlayerEvent_::Handle` (`0x1401aa380`, main thread).
+   - `bhkWorld` 77936 (`0x141050440`): zero code xrefs.
+2. **Frame boundary (`MainLoop::Hook` and `Main::Update` 36564, `0x140658870`)**:
+   - `MainLoop::Hook` drains `s_betweenFrames()` inside `kMainLoopTasks` on the main thread before calling
+     `Main::Update` (36564).
+   - Inside `Main::Update`, when unpaused (`!gIsInMenuMode1 && !*(main + 22)`), `JobListManager::StartFrameJobs`
+     (35408, `0x14060eaf0`, called at `0x140658b0f`) sets mode `+108 = 1` and signals wake event `+88`.
+   - `JobListManager::ServingThreadProc` (35423, `0x14060f1e0`) wakes on `+88`, resets done event `+96`, runs
+     and joins every one of the 7 frame job lists registered in `qword_143220A78` by `SetupJobLists` (35402,
+     `0x14060d740`)—including `"Main render scene"` (`0x1420B4ED0`), which contains `Job_Cell_animations`
+     (39067, entry 10)—calling `JobList::Begin`, `WaitForSingleObjectEx(list->event, INFINITE)`, and
+     `JobList::Finish` on each list, and signals done event `+96` (`0x14060f377`) only after all 7 lists finish.
+   - `Main::Update` waits on `WaitForJobTask(0, 1)` (`0x140659135`, signaled by `Job_JobListEnd` 39046 at the
+     end of list 0 `"Main update cells"`, proving the serving thread has already reset `+96`), and then
+     unconditionally calls `JobListManager::WaitFrameJobs` (35409, `0x14060eb80`, at `0x14065932f`) to wait on
+     `+96` and clear mode `+108 = 0` before returning to the next frame's `MainLoop::Hook`.
+   - When paused, `StartFrameJobs` is not called. In loading mode (`JobListManager::SetLoadingMode` 35407,
+     `0x14060e9c0`, mode 2), `ServingThreadProc` runs `JobListManager::RunLoadingLoop` (39039, `0x1406e4c20`),
+     which updates UI, renderer, music, and input polling only and never runs `Job_Cell_animations` or
+     `bhkWorld::Step`.
+
+`Frames.cpp` wraps `bhkWorld::Step` (`HavokStep : Detour<77851>`, pass-through with `IgnoreFrames`, holding no
+lock of ours across `Real`) in `LockOrder::FrameStretch(kHavokStep)`. `KeptApartByFrame` keeps only
+`kMainLoopTasks <-> kHavokStep` apart (not `kOurUpdate <-> kHavokStep`, not `kHavokStep <-> kHavokStep`, and
+not `kElsewhere`), and `StretchOverlap` checks on every entry that `kMainLoopTasks` never runs on two threads
+or beside another thread's `kHavokStep` (tripping `stretches_overlapped` and failing the run if it ever does;
+a synchronous `CenterOnCell` called from `BetweenFrames` on the main thread itself—boot `coc QASmoke` or
+character creation room—runs `bhkWorld::Step` on the same thread while `t_mainLoopDepth == 1`, which cannot
+deadlock with itself and is distinguished from another thread whose `t_mainLoopDepth == 0`).
+
+
