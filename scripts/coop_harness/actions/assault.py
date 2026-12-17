@@ -5,7 +5,7 @@ from .crime import setup, targets
 from .expectations import GAMES
 from .physics import place_before
 from .theft import (
-    ORGNAR, WHITERUN, PartyCrime, crime_scene, detection, guest_body, npc_copy, spawn_npc, watch,
+    ORGNAR, WHITERUN, PartyCrime, crime_scene, detection, guest_body, npc_copy, spawn_npc, unhurt_party, watch,
 )
 from ..checks import compare_each, crime as rules
 from ..checks.inventory import counts, equals
@@ -17,7 +17,7 @@ RIFT = 0x2816B  # a hold with no bounty and no witness here
 @contextmanager
 def orgnar_and_guest(ctx):
     """Orgnar sees the guest before him. The host is invisible."""
-    with crime_scene(ctx) as scene:
+    with crime_scene(ctx) as scene, unhurt_party(ctx):
         ctx.console_on("", "player.setav invisibility 1")
         victim = spawn_npc(ctx, ORGNAR, scene.spawned)
         place_before(ctx, "client", npc_copy(ctx, victim), 120, bearing=20)
@@ -29,8 +29,8 @@ def orgnar_and_guest(ctx):
 
 class Assault(PartyCrime):
     def __init__(self, ctx, victim, guest, spawned):
-        super().__init__(ctx, victim, guest)
-        self.victim, self.spawned, self.stranger = victim, spawned, None
+        super().__init__(ctx, victim, guest, spawned)
+        self.victim, self.stranger = victim, None
 
     # The enemy flag of a hold the party owes nothing.
 
@@ -95,6 +95,10 @@ class Assault(PartyCrime):
               lambda row: rules.target(row, self.guest), 15)
         check(self.ctx, "the bounty is the party's, not any copy's", self._owes("", self.stranger),
               lambda value: equals(value, 0, "stranger's bounty"))
+
+    def guest_pays_fine(self):
+        # The guest stays in combat with the stranger while the host meets the guard.
+        super().guest_pays_fine(away_from_fight=True)
 
     def expect_stranger_calms_down(self):
         until(self.ctx, "the stranger stops fighting", lambda: targets(self.ctx, self.stranger, copy=self.guest),

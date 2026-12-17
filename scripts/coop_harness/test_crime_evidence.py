@@ -472,6 +472,49 @@ class Lock(Story):
 
 
 class Arrests(Story):
+    def test_guard_choices_are_read_from_the_ready_host_menu(self):
+        ctx = self.ctx
+        with patch.object(story.dialogue, "wait_open"), patch.object(story.dialogue, "wait_voice"), \
+                patch.object(story.dialogue, "ready") as ready:
+            ctx.client_shows_hosts_list.side_effect = lambda desc: ready.called
+            self.assertTrue(story.guard_dialogue(ctx, NPC, 7, "after greeting"))
+            ready.assert_called_once_with(ctx, "")
+
+
+    def test_assault_and_theft_pay_through_the_guards_shared_dialogue(self):
+        for party in (self.chest(), assault.Assault(self.ctx, NPC, GUEST, [])):
+            ctx = self.ctx
+            ctx.reset_mock()
+            ctx.player_cell.return_value = 111
+            ctx.force_greet.return_value = True
+            ctx.crime_command.return_value = dict(sentence=0)
+            choices = [(t, 241070 if t == story.TOPICS["fine"] else 1, "choice") for t in story.TOPICS.values()]
+            with patch.object(story, "spawn_npc", return_value=12), \
+                    patch.object(story, "npc_copy", return_value=13), \
+                    patch.object(story, "guard_dialogue", return_value=choices) as talk, \
+                    patch.object(story, "follow_host") as travel:
+                party.guest_pays_fine()
+            ctx.force_greet.assert_called_once_with("", 12)
+            if isinstance(party, assault.Assault):
+                ctx.put_player.assert_called_once_with("", ctx.stage_spot())
+                ctx.place_before.assert_called_once_with("", 12, 120, bearing=20)
+            talk.assert_called_once_with(ctx, 12, 13, "for the guard's arrest")
+            ctx.pick_with_keys.assert_called_once_with("client", story.TOPICS["fine"])
+            travel.assert_not_called()
+            ctx.both_go.assert_not_called()
+            ctx.expect_conversation_over.assert_called_once_with()
+            ctx.crime_command.assert_not_called()
+
+
+    def test_a_guard_who_recognizes_the_guest_requires_a_reply_before_payment(self):
+        choices = [(t, 1, "choice") for t in story.TOPICS.values()]
+        with patch.object(story, "guard_dialogue", side_effect=[
+                [(0x2A37F, 213047, "You're making a mistake...")], choices]), \
+                patch.object(story.dialogue, "option") as offered:
+            self.guard().expect_dialogue_on_both()
+        self.ctx.pick_with_keys.assert_called_once_with("client", 0x2A37F)
+        offered.assert_called_once_with(self.ctx, "client", story.TOPICS["fine"])
+
     def test_the_guard_must_offer_every_choice_and_the_guest_picks_one(self):
         guard = self.guard()
         with patch.object(story, "guard_dialogue", side_effect=[[(t, 1, "x") for t in story.TOPICS.values()],
@@ -564,6 +607,24 @@ class Arrests(Story):
 
 
 class Spawn(Story):
+    def test_spawn_waits_for_registration_within_the_original_placement_deadline(self):
+        ctx = self.ctx
+        def actor(sid):
+            return dict(local_actors={str(0xFF000010): dict(identity=dict(base=story.ORGNAR), session_id=sid)})
+
+        ctx.local_player.side_effect = [dict(local_actors={}), actor(-1), actor(0)]
+
+        def wait(description, observe, timeout):
+            self.assertEqual(timeout, 10)
+            self.assertFalse(observe())
+            return observe()
+
+        ctx.wait_for = wait
+        spawned = []
+        self.assertEqual(story.spawn_npc(ctx, story.ORGNAR, spawned), 0xFF000010)
+        self.assertEqual(spawned, [0xFF000010])
+        ctx.console_on.assert_called_once_with("", "player.placeatme 13479 1")
+
     def spawn(self, *actors):
         ctx = self.ctx
         ctx.local_player.side_effect = [dict(local_actors={}), dict(local_actors={
@@ -610,6 +671,12 @@ class Room(Story):
 
         ctx.player_command.side_effect = command
 
+    def test_cleanup_does_not_mark_an_untouched_chest_owned(self):
+        self.stage()
+        with story.crime_scene(self.ctx):
+            pass
+        self.assertNotIn("set_owner", [c.args[1] for c in self.ctx.crime_command.call_args_list])
+
     def test_a_failed_step_and_a_failed_cleanup_are_both_kept(self):
         ctx = self.ctx
         self.stage()
@@ -619,6 +686,8 @@ class Room(Story):
                 self.assertEqual((scene.home, scene.rolls), (111, 2))
                 ctx.set_party_gold.assert_called_once_with(story.PURSE)
                 scene.spawned.append(NPC)
+                ctx.player_command.return_value = dict(references=[dict(id=story.SMALL_CHEST, owner=story.GUARD)])
+                ctx.player_command.side_effect = None
                 raise TestFailure("no charge")
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["menu stuck"])
         self.assertIn(call("", "set_owner", target=story.SMALL_CHEST, owner=7), ctx.crime_command.call_args_list)
@@ -795,6 +864,15 @@ class PocketsAndAssault(Story):
     def flags(self, *enemies):
         self.ctx.crime_command.side_effect = [
             dict(bounty=[dict(faction=assault.RIFT, violent=0, nonviolent=0, enemy=enemy)]) for enemy in enemies]
+
+    def test_assault_keeps_players_alive_while_the_stranger_fights_until_payment(self):
+        ctx = self.ctx
+        with patch.object(assault, "crime_scene") as scene, patch.object(assault, "spawn_npc", return_value=12), \
+                patch.object(assault, "npc_copy", return_value=13), patch.object(assault, "detection"):
+            scene.return_value.__enter__.return_value = story.Scene(111, 0)
+            with assault.orgnar_and_guest(ctx):
+                self.assertIn(call("client", "tgm"), ctx.console_on.call_args_list)
+        self.assertEqual(ctx.console_on.call_args_list.count(call("client", "tgm")), 2)
 
     def test_a_guests_pardon_that_reaches_the_host_fails(self):
         crimes = self.assault()
