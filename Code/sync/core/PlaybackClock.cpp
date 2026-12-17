@@ -6,11 +6,9 @@ namespace Coop
 {
 LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick aStamp, uint64_t aNow, bool aSample)
 {
-    auto& origin = m_origins[aActor][aWriter];
-    origin = ObserveStamp(origin, {aNow}, aStamp);
-    const auto stamp = origin.Local(aStamp);
-    // The delay depends only on the worst late stamp in each frame. A crowd shares that slot.
-    if (aSample && stamp.value < aNow)
+    const auto stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp, aSample);
+    // A frame draining a local stall measures time in our queue. Otherwise keep the worst age per frame.
+    if (aSample && stamp.value < aNow && !PlaybackGap(m_time.now, aNow))
     {
         if (m_arrivals.empty() || m_arrivals.back().now != aNow)
             m_arrivals.push_back({aNow, stamp.value});
@@ -22,17 +20,15 @@ LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick 
 
 void PlaybackClock::Graph(SubjectId aActor, PlayerId aWriter, WriterTick aStamp)
 {
-    // A graph-only snapshot describes the pose to show on the current playback frame.
-    auto& origin = m_origins[aActor][aWriter];
-    origin = ObserveStamp(origin, {m_time.tick}, aStamp);
+    m_origins[aActor][aWriter].Graph({m_time.tick}, aStamp);
 }
 
 PlaybackFrame PlaybackClock::Frame(SubjectId aActor, PlayerId aWriter, WriterTick aFallback) const
 {
     const auto* writers = Find(m_origins, aActor);
-    const auto* origin = writers ? Find(*writers, aWriter) : nullptr;
-    if (origin && origin->writer.value)
-        return {{m_time.tick}, *origin};
+    const auto* clock = writers ? Find(*writers, aWriter) : nullptr;
+    if (const auto origin = clock ? clock->Presentation() : ClockOrigin{}; origin.writer.value)
+        return {{m_time.tick}, origin};
     return {{m_time.tick}, {{m_time.tick}, aFallback}};
 }
 

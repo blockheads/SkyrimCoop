@@ -1,0 +1,150 @@
+#include <catch2/catch.hpp>
+#include <core/PlaybackClock.h>
+
+using namespace Coop;
+
+namespace
+{
+constexpr SubjectId actor{1};
+constexpr PlayerId writer{1};
+}
+
+TEST_CASE("A graph report cannot turn playback delay into permanent network jitter",
+          "[copy-clock][arrival-clock][req:general/close-enough:R4]")
+{
+    const bool gap = GENERATE(false, true);
+    const bool graph = GENERATE(false, true);
+    const uint64_t offset = GENERATE(0u, 100000u);
+    PlaybackClock clock;
+    uint64_t now = 100000;
+    REQUIRE(clock.Observe(actor, writer, {now + offset}, now, false).value == now);
+    const auto frame = [&](uint64_t dt, bool point) {
+        now += dt;
+        if (point)
+            clock.Graph(actor, writer, {now + offset - 10});
+        const auto mapped = clock.Observe(actor, writer, {now + offset - 25}, now, true);
+        clock.Advance(now);
+        return now - mapped.value;
+    };
+    for (int i = 0; i < 100; ++i)
+        frame(33, false);
+    REQUIRE(now - clock.Tick() == 85);
+    if (gap)
+    {
+        const auto queued = clock.Observe(actor, writer, {now + offset + 10}, now + 2935, true);
+        REQUIRE(queued.value == now + 10);
+        frame(2935, false);
+        CHECK(now - clock.Tick() == 85);
+    }
+    for (int i = 0; i < 3; ++i)
+        frame(33, false);
+    CHECK(frame(33, graph) == 25);
+    for (int i = 0; i < 1800; ++i)
+        frame(33, false);
+    CHECK(frame(33, false) == 25);
+    CHECK(now - clock.Tick() == 85);
+}
+
+TEST_CASE("Only a local stall discounts samples on the frame they are drained",
+          "[copy-clock][arrival-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    clock.Advance(10000);
+    REQUIRE(clock.Observe(actor, writer, {10000}, 10000, false).value == 10000);
+    const uint64_t dt = GENERATE(33u, 1000u, 2935u);
+    const auto now = 10000 + dt;
+    const auto late = clock.Observe(actor, writer, {now - 800}, now, true);
+    REQUIRE(late.value == now - 800);
+    clock.Advance(now);
+    const auto before = clock.Tick();
+    CHECK(before >= 9940);
+    if (dt > 1000)
+    {
+        CHECK(now - before == 60);
+        auto quiet = clock;
+        quiet.Advance(now + 33);
+        CHECK(now + 33 - quiet.Tick() == 60);
+        const auto next = clock.Observe(actor, writer, {now + 33 - 340}, now + 33, true);
+        CHECK(next.value == now + 33 - 340);
+        clock.Advance(now + 33);
+        CHECK(clock.Tick() >= before);
+        CHECK(clock.Tick() < before + 33);
+    }
+    else
+    {
+        clock.Advance(now + 1100);
+        CHECK(now + 1100 - clock.Tick() == 400);
+    }
+}
+
+TEST_CASE("A real line spike expires even when graph updates continue",
+          "[copy-clock][arrival-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    uint64_t now = 10000;
+    clock.Advance(now);
+    REQUIRE(clock.Observe(actor, writer, {now - 340}, now, true).value == now - 340);
+    for (int i = 0; i < 1800; ++i)
+    {
+        now += 33;
+        clock.Advance(now);
+        if (i == 80)
+            REQUIRE(now - clock.Tick() == 400);
+        clock.Graph(actor, writer, {now + 23});
+        const auto sample = clock.Observe(actor, writer, {now + 8}, now + 33, true);
+        if (i == 1799)
+            CHECK(sample.value == now + 8);
+    }
+    CHECK(now - clock.Tick() == 85);
+}
+
+TEST_CASE("A graph-only snapshot can be presented before the first sample from a different epoch",
+          "[copy-clock][arrival-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    clock.Advance(10000);
+    clock.Graph(actor, writer, {80000});
+    CHECK(clock.Frame(actor, writer).Due({80000}));
+    CHECK(clock.Observe(actor, writer, {80025}, 10025, true).value == 10025);
+}
+
+TEST_CASE("A quiet actor's inherited position cannot postpone its first live idle",
+          "[copy-clock][arrival-clock][idle-clock][req:general/close-enough:R4]")
+{
+    const uint64_t idle = GENERATE(20u, 300u, 2000u, 10000u, 60000u);
+    const uint64_t offset = GENERATE(0u, 5000000u);
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    clock.Advance(now);
+    const WriterTick state{now + offset - idle};
+    const auto position = clock.Observe(actor, writer, state, now, false);
+    const WriterTick first{now + offset - 10};
+    for (int i = 0; i < 2; ++i)
+    {
+        clock.Graph(actor, writer, {now + offset - 10});
+        now += 33;
+        clock.Advance(now);
+    }
+    CAPTURE(idle, offset);
+    CHECK(clock.Frame(actor, writer).Due(first));
+    CHECK(clock.Observe(actor, writer, state, now, false).value == position.value);
+}
+
+TEST_CASE("A late position state cannot reset a graph or a live movement stream",
+          "[copy-clock][arrival-clock][idle-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    clock.Advance(20000);
+    clock.Graph(actor, writer, {90000});
+    CHECK(clock.Observe(actor, writer, {80000}, 20000, false).value == 20000);
+    CHECK(clock.Frame(actor, writer).Due({90000}));
+    CHECK(clock.Observe(actor, writer, {90033}, 20033, true).value == 20033);
+    CHECK(clock.Observe(actor, writer, {90066}, 20100, false).value == 20066);
+    clock.Graph(actor, writer, {90500});
+    CHECK(clock.Observe(actor, writer, {90099}, 20133, true).value == 20099);
+    const PlayerId other{2};
+    CHECK(clock.Observe(actor, other, {40000}, 20133, false).value == 20133);
+    clock.Graph(actor, other, {50000});
+    CHECK(clock.Frame(actor, other).Due({50000}));
+    CHECK(clock.Frame(actor, writer).origin.Local({90100}).value == 20100);
+}

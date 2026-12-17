@@ -23,6 +23,35 @@ ClockOrigin ObserveStamp(ClockOrigin aOrigin, LocalTick aReceipt, WriterTick aSt
     return aOrigin;
 }
 
+void WriterClock::Graph(LocalTick aPresentation, WriterTick aStamp)
+{
+    if (sampled || !aStamp.value)
+        return;
+    // A late graph point may already be due on the inherited timeline. Keep that
+    // head start, but never project a fresh idle into the future using an old position.
+    if (!graph.writer.value && movement.writer.value && movement.Local(aStamp).value <= aPresentation.value)
+        graph = movement;
+    graph = ObserveStamp(graph, aPresentation, aStamp);
+}
+
+LocalTick WriterClock::Observe(LocalTick aReceipt, WriterTick aStamp, bool aSample)
+{
+    movement = ObserveStamp(movement, aReceipt, aStamp);
+    if (aSample && aStamp.value)
+        sampled = true;
+    return movement.Local(aStamp);
+}
+
+ClockOrigin WriterClock::Presentation() const
+{
+    return sampled || !graph.writer.value ? movement : graph;
+}
+
+bool PlaybackGap(uint64_t aPrevious, uint64_t aNow)
+{
+    return aPrevious && aNow > aPrevious && aNow - aPrevious > 1000;
+}
+
 PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals)
 {
     // Keep the last three seconds of jitter. Steer at 85–110% without rewinding a displayed frame.
@@ -35,7 +64,7 @@ PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arr
     if (aNow <= aLast.now)
         return aLast;
     const auto dt = aNow - aLast.now;
-    if (!aLast.now || dt > 1000)
+    if (!aLast.now || PlaybackGap(aLast.now, aNow))
         return {aNow, std::max(aLast.tick, target), delay};
 
     // At 144 Hz every integer step at 110% rounds down to a normal frame. Carry the remainder

@@ -5,6 +5,26 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE_METHOD(PlaybackGames, "A seated guard with a ten second old position plays the next idle on arrival",
+                 "[copies][copy-clock][idle-clock][req:general/arriving-later:R6]")
+{
+    now = 10900;
+    const auto position = Start();
+    auto point = Loop(1, now - 10);
+    point.state = "SitIdle";
+    Point(point);
+    home.Emit(source, {point.next, {StepAt(now)}});
+    for (int frame = 0; frame < 6; ++frame)
+    {
+        now += 33;
+        Frame();
+    }
+    CHECK(away.restores == std::vector{point});
+    CHECK(away.steps.size() == 1);
+    CHECK(away.positions.at(guard.actor) == position.place);
+    CHECK(awayActors.visible.contains(guard.actor));
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frames over the real motion wire",
                  "[copies][copy-clock][wire][req:general/close-enough:R2][req:general/close-enough:R3]")
 {

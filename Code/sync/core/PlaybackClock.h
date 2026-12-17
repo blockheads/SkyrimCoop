@@ -21,7 +21,7 @@ class PlaybackClock
     }
 
   private:
-    std::map<SubjectId, std::map<PlayerId, ClockOrigin>> m_origins;
+    std::map<SubjectId, std::map<PlayerId, WriterClock>> m_origins;
     std::vector<Arrival> m_arrivals;
     PlaybackTime m_time;
 };
