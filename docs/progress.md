@@ -116,9 +116,10 @@ Fixed:
   Why the clock was behind: packets that waited while this game stood still count as network lateness
   (`PlaybackClock::Observe`), so for 3 s after a loading screen every copy plays 400 ms behind instead of about 60.
 
-- Open, 1D: `player-stage-cutscene-reaches-party` gets past its marker and then finds the monks' vision (the screen effect
-  EF961) still on both screens 5 s after it was removed. We track an effect by the script that started it, while
-  Skyrim (18573) removes it by its form alone. One unmodded game clears it with the same calls, so this is ours.
+- **1D, a cutscene's screen effect that stays** (`7c0323d8b`). Skyrim (18573) removes an effect by its form. Ours looked for the
+  script that had started it, so a removal with no script behind it (the test's cleanup, or a mod's native call) cleared
+  nothing. It now ends the first matching hold. A script still ends only its own. `player-stage-cutscene-reaches-party`
+  passed three times in a row, with the new marker for its guest half.
 - Open, 1B: `friendly-fire-guest-lands-once`. The host saw two Firebolt effects (12F03) start from one cast, with the damage
   of one. Whether Skyrim alone does that is not known yet, so the changed expectation below is on hold.
 
@@ -131,7 +132,7 @@ Changed expectations, for the PR:
   reads the host's experience. A guest's own shake stays on its screen (`Scenes::Submit`, the-partys R10), so the wait
   could never end. Both are sent in order with everything else the guest sends.
   The host's experience is read on a later frame than the one that showed the line. It passed three times in a row.
-- Approved, not done: `player-stage-cutscene-reaches-party` gets the same marker for its guest half
+- (`4ce625ca7`) `player-stage-cutscene-reaches-party` gets the same marker for its guest half
   (`expect_moment_stays_with`).
 - `guest-container-theft-and-fine` and `guest-crime-flags` pay the fine in the guard's dialogue, picked by the guest
   (`014b05dea`). A guest's choice runs on the host, so `PayFine` (40659) called on the guest's game alone left the
