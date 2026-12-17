@@ -16,6 +16,10 @@ Shared causes read in the code so far. None has a failing fast test or a fix yet
 - **NPCs "left behind" after the party went home.** The harness reads high and middle-high actors. Before the rewrite it
   read high ones only, so residents of a loaded but detached cell now count. Not yet confirmed in a live game.
 
+- **The host crashes when a script plays an object's animation and waits** (the three trap scenarios in both runs, and
+  `journey-dungeon-trip`). `PlayAnimationAndWait`'s hook reads the animation's name after the engine call. The name
+  lives in the script stack's frame, which the registered wait can free first. Before the rewrite it was read before the call.
+
 Once, the host game never started: SKSE's loader logged `Launching SkyrimSE.exe failed (731)`. Cause unknown.
 
 ## Rewrite status, 2026-12-13
