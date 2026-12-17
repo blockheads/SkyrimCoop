@@ -93,3 +93,12 @@ Every actor written by the same `PlayerId` shares that game's single monotonic c
 non-gap movement samples (`aSample && !PlaybackGap`) via `ObserveStamp`. Old snapshots and
 post-stall drains stay per actor until a live sample establishes the writer's clock, and a
 stall-drained sample never sets `sampled = true`.
+
+On two machines with different clock epochs, a first live sample that arrived 150–390 ms
+late could pin the shared writer origin up to 400 ms late for the rest of the session when
+`ObserveStamp` required a >400 ms overshoot before rebasing. `ObserveStamp` now moves the
+origin whenever `mapped > aReceipt` (smallest latency seen is the truth). `Motion::Track::Append`
+preserves the current rendered `Target(aTick)` into `predicted` before clearing queued points
+on a tightened timestamp so copies blend smoothly forward without stepping back, and
+`Bodies::OnNotice` keeps queued body samples strictly increasing in local time. Graph inputs
+stay ordered in writer ticks and never skip or repeat when the origin tightens.

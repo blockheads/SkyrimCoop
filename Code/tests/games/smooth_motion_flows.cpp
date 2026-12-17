@@ -736,3 +736,44 @@ TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested poin
     Frames(10);
     CHECK(away.scheduled.lock() == installing);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "Tightening a writer clock origin mid-walk never steps back or drops graph updates",
+                 "[copies][copy-clock][shared-clock][req:general/close-enough:R2][req:general/close-enough:R4]")
+{
+    constexpr uint64_t kEpochOffset = 5000000;
+    Point(Loop(1, now + kEpochOffset - 350));
+    host.Movement().Change({MotionChange::Start, {guard, {}, now + kEpochOffset - 350, {hall, 0}}});
+    Frames(2);
+    REQUIRE(host.Movement().Current(guard.actor));
+    const auto action = host.Movement().Current(guard.actor)->latest.action;
+    // First live sample arrives 350 ms late on a different clock epoch.
+    host.Movement().Report({{guard, action, now + kEpochOffset - 350, {hall, 10}}, {}});
+    Frames(2);
+    REQUIRE(awayActors.visible.contains(guard.actor));
+
+    // Queue ordered graph updates while the origin tightens by 325 ms on the next live samples.
+    GraphRun run{Loop(1, now + kEpochOffset - 350).next};
+    std::vector<float> expectedSteps;
+    for (uint64_t i = 1; i <= 6; ++i)
+    {
+        auto input = StepAt(now + kEpochOffset - 350 + i * 33);
+        input.step = 0.01f * static_cast<float>(i);
+        run.inputs.push_back(input);
+        expectedSteps.push_back(input.step);
+    }
+    home.Emit(source, run);
+
+    float lastX = away.positions.at(guard.actor).x;
+    for (int i = 1; i <= 15; ++i)
+    {
+        now += 33;
+        const float targetX = 10.f + static_cast<float>(i) * 4.f;
+        host.Movement().Report({{guard, action, now + kEpochOffset - 25, {hall, targetX}}, {}});
+        Frame();
+        const float currentX = away.positions.at(guard.actor).x;
+        CHECK(currentX >= lastX - 0.01f);
+        lastX = currentX;
+    }
+    CHECK(lastX > 50.f);
+    CHECK(away.steps == expectedSteps);
+}

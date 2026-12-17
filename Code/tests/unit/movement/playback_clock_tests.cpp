@@ -196,3 +196,73 @@ TEST_CASE("A loading stall cannot pin a stationary actor behind its writer's liv
     CHECK(clock.Frame(actor, writer).Due(refreshed));
     CHECK(clock.Frame(delayedGuard, writer).Due(refreshed));
 }
+
+TEST_CASE("A late first live sample tightens to the smallest latency seen on both one and two machines",
+          "[copy-clock][arrival-clock][shared-clock][req:general/close-enough:R4]")
+{
+    const uint64_t offset = GENERATE(0u, 5000000u);
+    const uint64_t old = GENERATE(25u, 150u, 300u, 390u, 600u, 2200u);
+    constexpr SubjectId npcA{1};
+    constexpr SubjectId npcB{2};
+    constexpr SubjectId player{3};
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    clock.Advance(now);
+    now += 2200;
+    clock.Advance(now);
+    for (int i = 0; i < 3; ++i)
+        clock.Advance(now += 33);
+    static_cast<void>(clock.Observe(npcA, writer, {now + offset - old}, now, true));
+    for (int i = 0; i < 1800; ++i)
+    {
+        clock.Advance(now += 33);
+        static_cast<void>(clock.Observe(npcA, writer, {now + offset - 25}, now, true));
+        static_cast<void>(clock.Observe(player, writer, {now + offset - 25}, now, true));
+        static_cast<void>(clock.Observe(npcB, writer, {now + offset - 25}, now, false));
+    }
+    const auto lag = [&](SubjectId aSubject) {
+        const auto frame = clock.Frame(aSubject, writer, {});
+        uint64_t t = now + offset;
+        while (!frame.Due({t}))
+            --t;
+        return now + offset - t;
+    };
+    CAPTURE(offset, old);
+    CHECK(lag(player) == 85);
+    CHECK(lag(npcA) == 85);
+    CHECK(lag(npcB) == 85);
+
+    // A genuine late sample after a good origin still raises jitter delay.
+    clock.Advance(now += 33);
+    const auto late = clock.Observe(player, writer, {now + offset - 225}, now, true);
+    CHECK(now - late.value == (offset ? 200u : 225u));
+    for (int i = 0; i < 40; ++i)
+        clock.Advance(now += 33);
+    CHECK(now - clock.Tick() >= 250);
+}
+
+TEST_CASE("A writer clock tracks slow forward drift and clock restarts without losing jitter",
+          "[copy-clock][arrival-clock][shared-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    uint64_t writerNow = 6000000;
+    clock.Advance(now);
+    REQUIRE(clock.Observe(actor, writer, {writerNow - 25}, now, true).value == now);
+    // Slow forward drift: writer advances 34 ms per 33 ms local frame.
+    for (int i = 0; i < 200; ++i)
+    {
+        now += 33;
+        writerNow += 34;
+        clock.Advance(now);
+        const auto mapped = clock.Observe(actor, writer, {writerNow - 25}, now, true);
+        CHECK(mapped.value == now);
+    }
+    CHECK(now - clock.Tick() == 60);
+    // Writer clock jumps ahead by 100 s (restart / forward epoch jump).
+    now += 33;
+    writerNow += 100033;
+    clock.Advance(now);
+    CHECK(clock.Observe(actor, writer, {writerNow - 25}, now, true).value == now);
+    CHECK(clock.Frame(actor, writer).Due({writerNow - 90}));
+}

@@ -18,7 +18,7 @@ ClockOrigin ObserveStamp(ClockOrigin aOrigin, LocalTick aReceipt, WriterTick aSt
     if (!aStamp.value)
         return aOrigin;
     const auto mapped = aOrigin.Local(aStamp);
-    if (!aOrigin.writer.value || (mapped.value > aReceipt.value && mapped.value - aReceipt.value > 400))
+    if (!aOrigin.writer.value || mapped.value > aReceipt.value)
         return {aReceipt, aStamp};
     return aOrigin;
 }

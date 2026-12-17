@@ -95,8 +95,11 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         if (!play || !AcceptBodySample(&play->track, play->track.writer, *sample))
             return;
         play->track.latest = *sample;
-        auto& point = play->points.emplace_back(*sample);
+        auto point = *sample;
         point.tick = m_clock.Observe(sample->id.subject, play->track.writer, {point.tick}, aNow, true).value;
+        while (!play->points.empty() && play->points.back().tick >= point.tick)
+            play->points.pop_back();
+        play->points.push_back(std::move(point));
         if (play->points.size() > 64)
             play->points.pop_front();
     }
