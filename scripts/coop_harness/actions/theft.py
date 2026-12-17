@@ -6,10 +6,12 @@ from dataclasses import dataclass, field
 
 from . import dialogue
 from .actors import discard_spawn, host_actors
+from .chest import Chest
 from .crime import setup, targets
 from .expectations import GAMES
 from .inventory import count_now, guest_record, open_menus, wait_count, wait_menu
 from .magic import reading
+from .menus import item_list
 from .physics import place_before
 from .travel import arrived_party
 from ..checks import Missing, actors, arrest, chest, crime as rules, dialogue as talk, menus, travel
@@ -83,13 +85,12 @@ class WatchedChest(PartyCrime):
         self.expect_guest_rolls(stolen=0, setup=True)
 
     def stock(self):
-        """The owner's sweet rolls and gold, which the guest sees in the chest too."""
+        """The owner's sweet rolls and gold on the host. Closed chests refresh when opened."""
         ctx = self.ctx
         ctx.console_on("", f"{SMALL_CHEST:X}.additem {SWEETROLL:X} {ROLLS}")
         ctx.console_on("", f"{SMALL_CHEST:X}.additem f {COINS}")
         wait_count(ctx, "the owner's sweet rolls lie in the chest", "", SMALL_CHEST, SWEETROLL, ROLLS, 5, setup=True)
-        until(ctx, "both games show the same chest",
-              lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES}, chest.agreement, 10)
+        wait_count(ctx, "the owner's gold lies in the chest", "", SMALL_CHEST, GOLD, COINS, 5, setup=True)
 
     def guest_steps_into_view(self):
         """The guest stands at the chest and the witness turns to it."""
@@ -103,6 +104,14 @@ class WatchedChest(PartyCrime):
             ctx.activate_ref("client", SMALL_CHEST, "chest")
         until(ctx, "the guest's container menu lists the chest", self._list,
               lambda row: rules.chest_ready(row, LISTS_SHOWN), 5)
+        until(ctx, "both games show the same chest",
+              lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES}, chest.agreement, 10)
+        # 51144 combines both inventories. Count the purse only if it has gold.
+        purse = count_now(ctx, "client", 0x14, GOLD)
+        until(ctx, "the guest's chest menu lists the stocked items",
+              lambda: item_list(ctx, "client", CONTAINER_MENU),
+              lambda row: (menus.listed_stacks(row, "Sweet Roll", int(self.rolls > 0) + 1)
+                           + menus.listed_stacks(row, "Gold", 1 + int(purse > 0))), 10)
         ctx.tap_key("client", TAKE_ALL_KEY)
         # A guard may already have opened its dialogue, so only this menu has to be gone.
         wait_menu(ctx, "client", CONTAINER_MENU, False, 5, description="Take All closes the chest")
@@ -364,6 +373,14 @@ def crime_scene(ctx):
         with cleanup(ctx):
             ctx.console_on("", f"player.setav invisibility {invisible}")
         restore_items(ctx, "", contents, container=True)
+        with cleanup(ctx):
+            # Take All can close the menu before the final contents reach the guest.
+            if chest.item_differences(contents, ctx.container_items("client", SMALL_CHEST)):
+                with Chest(ctx).open("guest"):
+                    until(ctx, "both games show the restored chest",
+                          lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES},
+                          lambda rows: chest.agreement(rows) + chest.item_differences(
+                              contents, rows["host"], "original", "host"), 10)
         for game, bag in bags.items():
             restore_items(ctx, game, bag)
         with cleanup(ctx):

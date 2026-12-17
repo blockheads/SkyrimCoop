@@ -138,6 +138,23 @@ void Spell(Actor& aActor, uint32_t aHand, uint32_t aId, bool aSelected)
 }
 } // namespace
 
+std::map<ItemId, int32_t> CarriedItems(const Actor& aActor)
+{
+    std::map<ItemId, int32_t> carried;
+    const auto* changes = aActor.FindContainerChanges();
+    if (!changes || !changes->entries)
+        return carried;
+    for (const auto* row : *changes->entries)
+    {
+        if (!row || !row->form || row->form->IsTemporary() || row->count <= 0)
+            continue;
+        if (!WornType(row->form->formType) && !HeldType(row->form->formType))
+            continue;
+        carried[ItemId{row->form->formID}] += row->count;
+    }
+    return carried;
+}
+
 std::vector<Garment> Clothing(const Actor& aActor)
 {
     std::vector<Garment> worn;
@@ -276,14 +293,16 @@ void ActorCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>&
 
 void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
-    const auto ref = Resolve(aActor.Key());
+    auto* entry = Find(aActor.Key());
+    if (!entry)
+        return;
+    const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
     if (ReadingItems())
     {
-        if (auto* entry = Find(aActor.Key()))
-            entry->waitingForMenu = true;
+        entry->waitingForMenu = true;
         return;
     }
     SelectVoice(*actor, aHands.voice);
@@ -328,6 +347,31 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
             PutOn(*actor, *item, item->formType == FormType::Light ? nullptr : slot,
                   aHands.left == aHands.right ? 2 : 1);
         }
+    }
+}
+
+void ActorCopies::Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops)
+{
+    auto* entry = Find(aActor.Key());
+    if (!entry || entry->kind != CopyKind::Player)
+        return;
+    if (ReadingItems())
+    {
+        entry->waitingForMenu = true;
+        return;
+    }
+    const auto ref = entry->Resolve();
+    auto* actor = ref.Get();
+    if (!actor || actor->IsDeleted())
+        return;
+    for (const auto& drop : aDrops)
+    {
+        if (actor->IsDeleted())
+            return;
+        if (auto* form = TESForm::GetById(static_cast<uint32_t>(drop.item));
+            form && !form->IsTemporary() && (WornType(form->formType) || HeldType(form->formType)))
+            actor->RemoveItem(static_cast<TESBoundObject*>(form), drop.count, ITEM_REMOVE_REASON::kRemove, nullptr,
+                              nullptr);
     }
 }
 

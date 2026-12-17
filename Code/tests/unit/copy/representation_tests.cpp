@@ -523,3 +523,48 @@ TEST_CASE("Only a live NPC with a mismatched package needs a fresh record", "[ai
     seen.key.body.life = LifeId{4};
     CHECK_FALSE(NeedsPackageRefresh(row, seen));
 }
+
+TEST_CASE("A player copy drops items its owner took off while NPC copies keep theirs", "[copies][outfit]")
+{
+    constexpr ItemId sword{0x12EB7}, helmet{0x12E4D}, shield{0x12EB6}, bow{0x13985}, arrow{0x1397D};
+    const std::map<ItemId, int32_t> carried{{sword, 2}, {helmet, 1}, {shield, 1}, {bow, 1}, {arrow, 1}};
+    const std::vector<Garment> worn{{helmet, 1, true}, {shield, 1, true}};
+    const Hands hands{.left = shield, .right = sword};
+
+    CHECK(ExcessCopyItems(CopyKind::Placed, carried, worn, hands).empty());
+    CHECK(ExcessCopyItems(CopyKind::Created, carried, worn, hands).empty());
+    CHECK(ExcessCopyItems(CopyKind::Player, carried, worn, hands) ==
+          std::vector<CopyDrop>{{sword, 1}, {arrow, 1}, {bow, 1}});
+
+    // Dual-wielding two of the same weapon keeps both; taking one off drops one; taking both off drops both.
+    const std::map<ItemId, int32_t> dual{{sword, 2}};
+    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {.left = sword, .right = sword}).empty());
+    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {.right = sword}) == std::vector<CopyDrop>{{sword, 1}});
+    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {}) == std::vector<CopyDrop>{{sword, 2}});
+
+    // Two-handed weapon fills both hand fields on Hands while needing one carried item.
+    CHECK(ExcessCopyItems(CopyKind::Player, {{bow, 1}, {sword, 1}}, {}, {.left = bow, .right = bow, .both = true}) ==
+          std::vector<CopyDrop>{{sword, 1}});
+
+    // Target garments and hands stay even while 38894 refuses to equip them.
+    const std::vector<Garment> targetWorn{{helmet, 1, true}};
+    const Hands targetHands{.left = sword, .right = sword};
+    CHECK(ExcessCopyItems(CopyKind::Player, {{helmet, 1}, {sword, 2}, {arrow, 1}}, {}, {}, targetWorn, targetHands) ==
+          std::vector<CopyDrop>{{arrow, 1}});
+
+    // DecideBuild schedules Trim only for player copies with excess carried gear and leaves them renderable.
+    constexpr ActorLife life{SubjectId{2}, LifeId{3}};
+    const ActorKey key{WorldId{1}, life, 33, 4, 5, 6};
+    ActorReport target{life};
+    target.inventory = targetWorn;
+    NativeActor seen{key, true};
+    seen.inventory = targetWorn;
+    seen.carried = {{helmet, 1}, {arrow, 1}};
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Trim);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Placed) == BuildStep::Ready);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Created) == BuildStep::Ready);
+    CHECK(CanRender(BuildStep::Trim));
+    CHECK(AfterBuild(BuildStep::Trim, BuildStep::Trim, key, key) == BuildWork::Sleep);
+    seen.carried = {{helmet, 1}};
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
+}
