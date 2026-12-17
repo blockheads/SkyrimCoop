@@ -2,9 +2,10 @@
 
 ## Getting the duo suite green, started 2026-12-16
 
-Branch `agent/green-suite`. Two agents each run all 158 scenarios at `97c452d5b` before any fix: `suite-one` on pair 1,
-`suite-two` on pair 2, logs in `build/coop-test/full/run1.log` of their worktrees. The first seven scenarios that
-failed in one run failed in the other with the same errors.
+Branch `agent/green-suite`. Two agents each ran all 158 scenarios at `97c452d5b` before any fix, side by side on
+2026-12-16 and 17: `suite-one` on pair 1 (26 passed, 112 failed, 20 inconclusive), `suite-two` on pair 2 (29, 108, 21).
+151 of 158 ended the same way in both, 25 of them passing. Ended differently: `enchanted-npc-pools-match-owner`, `guest-hidden-theft-host-seen`, `quest-dresses-every-player`, `native-mounted-join`, `sneak-client-player`, `guest-drop-reaches-host`, `death-stage-runs-once`.
+Logs: `build/coop-test/full/run1.log` in each worktree.
 
 Shared causes read in the code so far. None has a failing fast test or a fix yet:
 
@@ -21,6 +22,24 @@ Shared causes read in the code so far. None has a failing fast test or a fix yet
   lives in the script stack's frame, which the registered wait can free first. Before the rewrite it was read before the call.
 
 Once, the host game never started: SKSE's loader logged `Launching SkyrimSE.exe failed (731)`. Cause unknown.
+
+### Who fixes what
+
+No scenario is with both agents. A cause that turns out to lie in the other agent's files goes back to `green-suite`.
+Done means the scenario passed three times in a row after a reviewed fix was merged.
+
+- **1A, `suite-one`: The host's record of a guest's items doesn't follow what the guest gives up.** "every player's purse is empty (guest record 140, expected 0)" and its kin: the fixture takes 140 gold, the guest's bag is empty and the host's record is not. One cause is a guess until it is read. `dialogue-competing-picks-recover`, `dialogue-guest-barter-return-accepts-choice`, `dialogue-guest-leaves-mid-line`, `dialogue-hover-while-guest-picks`, `dialogue-options-are-the-hosts`, `dialogue-options-are-the-partys`, `dialogue-question-answered-by-who-can`, `dialogue-said-once-line`, `party-buys-house-guest`, `guest-container-theft-and-fine`, `guest-crime-flags`, `guest-guard-arrest-fine`, `guest-guard-arrest-jail`, `guest-guard-arrest-resist`, `guest-lockpick-party-alarm`, `party-buys-horse-host`, `relief-takes-client-relics`, `dropped-item-handed-back`
+- **1B, `suite-one`: A copy keeps the items its owner took off or put away.** `Outfit.cpp` `PutOn` adds, `TakeOff` only unequips. Several have a second finding of their own. `client-beast-form-stays-client`, `client-melee-kill-credit`, `death-spectate-guest`, `friendly-fire-guest-lands-once`, `guest-drags-dead-host`, `spectator-watches-kill-move`, `player-equipment-guest`
+- **1C, `suite-one`: A picked up item stays lying in the world, and other item and container differences.** `quest-gold-turn-in-guest`, `alias-item-guest-drops`, `guest-holds-into-npc`, `guest-drop-reaches-host`, `guest-loot-menu-follows-corpse`, `guest-pickpockets-lucan`, `native-barter`, `held_copy_shown_again_frees_no_list_twice`, `world-changes-reach-guest`, `two-players-race-for-horse`, `journey-town-visit`, `host-book-keeps-world-running`, `quest-dresses-every-player`
+- **1D, `suite-one`: Dialogue, followers, crime and quests.** The first three stop at "vanilla recruitment fills the shared follower alias". `follower-anchor-dies`, `follower-travels-with-anchor`, `save-load-gate`, `native-followers`, `native-gift`, `dialogue-npc-starts`, `dialogue-picker-gets-speech-experience`, `dialogue-witness`, `copy-ends-voice-line`, `guest-theft-warned`, `guest-hidden-theft-host-seen`, `native-quests`, `marriage-is-the-partys`, `dragon-soul-reaches-party`, `stale-alias-reference-loads`, `guest-craft-raises-story`, `player-stage-cutscene-reaches-party`, `cutscene-controls-reach-party`
+- **2A, `suite-two`: Host crash: a script plays an object's animation and waits.** FIRST. `Intercepts/Objects.cpp` `PlayAnimationAndWait` reads the name after the engine call. `scythes_hurt_both`, `spike_wall_hurts_both`, `warehouse_traps_hurt_both`, `journey-dungeon-trip`, `guest-loots-hosts-roll`, `guest-pulls-lever-furniture`, `ring-turns-for-client`, `sword-box-asks-client`
+- **2B, `suite-two`: The engine's lock orders read as ours, and one that is ours.** With it the harness reading that calls loaded but detached NPCs "left behind" (`Diagnostics/Snapshot.cpp`). `guest-joins-elsewhere`, `native-physics`, `party-uses-door`, `party-fast-travels`, `party-quick-travel`, `map-marker-reaches-everyone`, `host-map-keeps-world-running`, `party-world-map-markers`, `party-travel-mounted-guest`, `guest-respawns-beside-host-at-wall`, `names-in-every-case`, `guest-location-change-starts-story`
+- **2C, `suite-two`: Joining a late or second save.** transfer_failed, or neither game shows the other player. `golden-claw-party-tag`, `greybeards-scene-casts-party`, `journey-first-session`, `elder-scroll-vision-reaches-party`, `faendal-letter`, `ragdoll-lies-as-host`, `guest-swaps-armor-after-join`, `visit-exit`, `guest_keeps_own_state_on_reload`, `guest-picks-character-at-join`, `guest-quicksaves-after-loading-unflagged-save`, `native-death`, `party-save`, `guest-cannot-save`, `guest-changes-looks-in-session`, `vilkas-counts-client-hits`, `enchanted-npc-pools-match-owner`
+- **2D, `suite-two`: Copies: late reveals, poses, furniture, mounts.** `host-ahead-npcs-reach-guest`, `npc-copies`, `riders-hit-through-each-other`, `guest-horse-in-trap`, `party-stacks-on-arrival`, `death-stage-runs-once`, `copies_follow_owners_graphs_in_town`, `copy_deleted_while_clips_load`, `copy-poses-every-frame-guest`, `copy-unloads-with-stored-package`, `copy-worker-drives-furniture`, `npc-counter-copy-falls-back-in`, `native-mounted-join`, `native-mounts`, `death-host-npc`, `reanimated-npc-stands-on-copies`, `sneak-client-player`
+- **2E, `suite-two`: Combat, magic, stealth, input and physics.** `compass-enemies-on-guest`, `flames-client-hits-host-npc`, `fus-ro-dah-guest-hits-host`, `guest-summons-familiar`, `guest-trips-platform-guard`, `guest-vampire-lord`, `host-cannot-loot-guest`, `host-dies-guest-still-fought`, `kill-moves-cross`, `kill-moves-every`, `party-aggro-host-first`, `shout-disintegrates-lying-host`, `shrine-blesses-client`, `keyboard-carry`, `guest-push-mixed-like-vanilla`, `native-tools`, `other-player-looking-leaves-eye-hidden`, `guest-reads-word-wall`, `guest-sleep-fires-host-script`, `shared-wait-guest`
+- **Needs a second Steam account (`COOP_CLIENT_USER`), not a pass:** `first-time-join-by-invite`, `guest-joins-by-invite`, `loaded-save-hosts-then-joins-friend`
+
+Fixed: none yet.
 
 ## Rewrite status, 2026-12-13
 
