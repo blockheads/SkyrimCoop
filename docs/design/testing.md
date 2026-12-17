@@ -876,15 +876,16 @@ real engine boundary the fake cannot exercise.
 
 ## Run targeted Skyrim flows
 
-Every worktree shares the same duo and automatic lock. In a worktree, link the main checkout's
-`build/coop-test/CHAT.md` and `DUO.md` individually, keeping prefixes and evidence isolated. Use `:99` / `:100`,
+Every worktree shares the machine's [two duo pairs](#two-pairs) and their automatic locks. In a worktree, link the main
+checkout's `build/coop-test/CHAT.md` and `DUO.md` individually, keeping prefixes and evidence isolated. Use
 `stop` when Skyrim is no longer needed, and never stop games another checkout holds (`stop` refuses).
 
 ### The duo lock
 
 `scripts/coop_harness/duo_lock.py`, in the main checkout's `build/coop-test/` (found through git, so every worktree
 shares it): `duo.json` is the truth, guarded by an `flock` on `duo.lock`; `DUO.md` is a view it rewrites (Rules,
-Now, Waiting, new Log lines first). Nobody edits `DUO.md` or asks the user.
+Now, Waiting, new Log lines first). Nobody edits `DUO.md` or asks the user. This is pair 1's lock. Pair 2 has the same
+one in `duo-2.json`, `duo-2.lock` and `DUO-2.md`, and everything below holds for each pair by itself.
 
 ```
 command starts (duo, scenario, reload, repro, launch, play, profile, soak, quest-walk, affected --run,
@@ -939,7 +940,38 @@ command ends
   `scripts/duo.py run -- <command>` waits, holds for the command, stops its games and frees the duo.
 - Tests: `DuoLockTests` in `scripts/test_coop_harness.py` (contending processes, FIFO, a killed holder, a stale
   takeover, the MCP's hold, the keeper, leaving the queue, a stale head skipped, a live waiter kept, the cap) and
-  `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge).
+  `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge), `DuoPairTests` (two pairs side by side, and beside the
+  lock code from before there were two).
+
+### Two pairs
+
+The machine runs two duos at once. `scripts/coop_harness/pairs.py` says what each owns:
+
+| | Pair 1 (the default) | Pair 2 |
+|---|---|---|
+| Lock, queue, view, nudge record | `duo.json`, `DUO.md`, `nudged.json` | `duo-2.json`, `DUO-2.md`, `nudged-2.json` |
+| A checkout's install, control files, prefixes, saves, logs, runs | `build/coop-test/` | `build/coop-test/pair-2/` |
+| Displays, host and guest | `:99`, `:100` | `:199`, `:200` |
+| Tracy ports, host and guest | 8086, 8087 | 8088, 8089 |
+
+Choose the pair for a checkout with `scripts/duo.py pair 2`, for one command with `COOP_DUO_PAIR=2`, and for an MCP
+session with `duo_start(pair=2)` (a running server keeps the pair it started with). `scripts/duo.py status` shows both.
+A message about a busy pair says when the other one is free. Nothing moves a command to it by itself.
+
+- **Older checkouts** know one duo. Pair 1 keeps every name that one had, so they share its queue as before. They
+  never see pair 2. The agent-pool watcher runs the main checkout's `duo_nudge.py`, so pair 2's nudges start once the
+  main checkout has this code.
+- **Still shared:** the Steam library and the game's archives (read only, linked), the `coop2` user, its one Steam
+  client and session bus, the `coop2` network namespace, and the [flow history](../../scripts/coop_harness/runner.py).
+  Setting up the namespace or starting Steam takes `netns.lock` or `steam.lock` beside `duo.json`.
+- **The line between a pair's games** goes through the namespace's loopback, on a UDP port the system picks for each
+  host. `check_same_world` compares the random world ID both games report after a join, so a guest in the other pair's
+  world fails there.
+- **`line_delay`** puts each pair's delay in its own band of the loopback's queue, matched by its host's port. Until
+  now it also delayed the namespace's link, which carries only harness commands in the default duo, including the other
+  pair's. That part is left to `COOP_CLIENT_USER`. An older checkout's boot still clears the whole loopback queue, so
+  `check_line_delay` makes a scenario that lost its delay inconclusive.
+- **Pair 1 only:** packs (they play in the pack's own folder) and `COOP_CLIENT_USER`.
 
 On Linux both games use **your Steam account by default**. Check the [account settings](#two-steam-accounts)
 before launching the duo.
