@@ -6,6 +6,7 @@
 #include <WorkerView.h>
 #include <atomic>
 #include <kill_moves/KillMovePort.h>
+#include <kill_moves/PairCallTypes.h>
 #include <kill_moves/PairCallbacks.h>
 #include <map>
 #include <mutex>

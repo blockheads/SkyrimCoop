@@ -134,8 +134,7 @@ void Pairs::RestrictPlayer(const NativeInstance& aInstance)
     if (!Current(*row, actor) || Membership(*row, *actor) != aInstance || !actor->IsInKillMove())
         return;
     auto* camera = PlayerCamera::Get();
-    if (camera && PairCallbacks::LeavesFirstPerson({camera->cameraTarget == row->recovery->target,
-                                                    camera->IsFirstPerson()}))
+    if (camera && LeavesFirstPerson({camera->cameraTarget == row->recovery->target, camera->IsFirstPerson()}))
         camera->ForceThirdPerson();
 }
 
@@ -219,7 +218,7 @@ void Pairs::Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestor
             facts.dead = actor->IsDead();
             facts.sameCell = SubjectId{actor->parentCell->formID} == aBefore.place.cell;
         }
-        return PairCallbacks::Undoes(aStep, facts);
+        return Undoes(aStep, facts);
     };
     if (undoes(RestoreStep::Clip))
         actor->StopPairClip();

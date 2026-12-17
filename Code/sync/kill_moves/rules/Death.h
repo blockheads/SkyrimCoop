@@ -1,5 +1,5 @@
 #pragma once
-#include <kill_moves/PairTypes.h>
+#include <kill_moves/PairCallTypes.h>
 #include <party/ActivityTypes.h>
 
 namespace Coop
@@ -9,8 +9,6 @@ namespace Coop
 [[nodiscard]] bool MatchesTask(const Pair& aPair, const NativeInstance& aStarted, const QueuedKill& aTask);
 [[nodiscard]] std::optional<Blow> ResolveBlow(const Pair& aPair, const NativeInstance& aStarted,
                                               const QueuedKill& aTask, const KillDelivery& aDelivery);
-[[nodiscard]] KillQueueStep DecideQueuedKill(const KillQuery& aKill);
-[[nodiscard]] HoldRelease DecideHoldRelease(const DeathHold& aHold);
 [[nodiscard]] bool AllowsClipDeath(const Pair& aPair, PlayerId aLocal);
 // The victim's earlier permission, once the pair can no longer kill.
 [[nodiscard]] std::optional<bool> RestoredClipDeath(const PairRun& aRun, PlayerId aLocal);

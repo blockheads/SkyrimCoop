@@ -27,9 +27,9 @@ HoldRelease Pairs::HoldOf(const Entry& aEntry, const Actor& aActor, bool aCopy)
     const auto* middle = ProcessOf(aActor);
     if (!middle)
         return HoldRelease::None;
-    return PairCallbacks::Release({aCopy, aEntry.recovery.has_value(), aEntry.recovery && aEntry.recovery->held,
-                                   aActor.IsInKillMove(), middle->inDeferredKill != 0,
-                                   static_cast<uint32_t>(middle->deferredKill)});
+    return DecideHoldRelease({aCopy, aEntry.recovery.has_value(), aEntry.recovery && aEntry.recovery->held,
+                              aActor.IsInKillMove(), middle->inDeferredKill != 0,
+                              static_cast<uint32_t>(middle->deferredKill)});
 }
 
 void Pairs::ReleaseHold(const Entry& aEntry, Actor& aActor)
@@ -76,7 +76,7 @@ void Pairs::QueueKill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFla
             if (killer->scene)
                 query.killerPair = killer->scene->pair.instance;
         }
-        switch (PairCallbacks::Queue(query))
+        switch (DecideQueuedKill(query))
         {
         case KillQueueStep::Refuse:
             return;

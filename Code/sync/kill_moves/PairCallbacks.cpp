@@ -81,39 +81,4 @@ void PairCallbacks::Ended(PairEnded aEnd)
     if (const auto view = Read(); view && aEnd.instance.actors.victim.world == view->world)
         Post(aEnd);
 }
-
-bool PairCallbacks::AdmitsSwing(const SwingMark& aMark, const Attack& aAttack, bool aTargetPresent)
-{
-    return Coop::AdmitsSwing(aMark, aAttack, aTargetPresent);
-}
-
-bool PairCallbacks::SwingStillOpen(const SwingMark& aMark, uint64_t aSwing)
-{
-    return Coop::SwingStillOpen(aMark, aSwing);
-}
-
-bool PairCallbacks::CanEnterPair(const PairBody& aBody)
-{
-    return Coop::CanEnterPair(aBody);
-}
-
-bool PairCallbacks::LeavesFirstPerson(const PairCamera& aCamera)
-{
-    return Coop::LeavesFirstPerson(aCamera);
-}
-
-bool PairCallbacks::Undoes(RestoreStep aStep, const RestoreFacts& aFacts)
-{
-    return Coop::Undoes(aStep, aFacts);
-}
-
-HoldRelease PairCallbacks::Release(const DeathHold& aHold)
-{
-    return DecideHoldRelease(aHold);
-}
-
-KillQueueStep PairCallbacks::Queue(const KillQuery& aKill)
-{
-    return DecideQueuedKill(aKill);
-}
 } // namespace Coop

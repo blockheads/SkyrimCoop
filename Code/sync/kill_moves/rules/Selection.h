@@ -1,6 +1,6 @@
 #pragma once
 #include <core/rules/Playback.h>
-#include <kill_moves/PairTypes.h>
+#include <kill_moves/PairCallTypes.h>
 #include <party/ActivityTypes.h>
 
 namespace Coop
@@ -13,15 +13,12 @@ namespace Coop
 // No native reader means there is no loaded body to refuse.
 [[nodiscard]] bool MayTakeRole(bool aNative, bool aAccepting, WorldId aWorld, const ActorFacts& aActor,
                                const std::optional<PairEligibility>& aSeen);
-[[nodiscard]] bool CanEnterPair(const PairBody& aBody);
 [[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
 [[nodiscard]] bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow);
 [[nodiscard]] bool ReplacesSwing(const SwingWindow* apCurrent, const Attack& aAttack);
 [[nodiscard]] SwingWindow OpenSwing(const Attack& aAttack, bool aWoundUp, uint64_t aNow);
 [[nodiscard]] SwingWindow FollowSwing(SwingWindow aSwing, const std::optional<SwingState>& aState, uint64_t aNow);
 [[nodiscard]] bool ClosesSwing(const SwingWindow& aSwing, const OrdinaryHit& aHit);
-[[nodiscard]] bool AdmitsSwing(const SwingMark& aMark, const Attack& aAttack, bool aTargetPresent);
-[[nodiscard]] bool SwingStillOpen(const SwingMark& aMark, uint64_t aSwing);
 // The host numbers swings per attacker's life. A refused selection still uses its number up.
 [[nodiscard]] bool CountsSwing(PlayerId aSender, const Attack& aAttack, const ActorFacts& aAttacker, uint64_t aLast);
 [[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
@@ -44,7 +41,5 @@ namespace Coop
 [[nodiscard]] bool StillPaired(const NativeInstance& aInstance, const PairObservation& aSeen);
 [[nodiscard]] bool CanRestore(const PairActor& aBefore, const std::optional<PairActor>& aCurrent);
 [[nodiscard]] bool RestrictsLocal(const Attack& aAttack, ActorLife aLocal);
-[[nodiscard]] bool LeavesFirstPerson(const PairCamera& aCamera);
-[[nodiscard]] bool Undoes(RestoreStep aStep, const RestoreFacts& aFacts);
 [[nodiscard]] PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& aSeen);
 } // namespace Coop
