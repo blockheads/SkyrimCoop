@@ -117,6 +117,42 @@ handle, as in `TESObjectREFR::MoveTo`. Movement publishes the resulting position
 stack completes when the request is posted. A later refusal, a missing marker or an unloaded
 destination can leave the actor in place. This does not replace player travel.
 
+## Scripted object animations (56205, 56206)
+
+Read in IDA on Steam 1.7.104 (2026-12-17, instance `n5o0`).
+
+* `papyrus::ObjectReference::PlayAnimationAndWait` (56206, `0x140A473F0`) is a latent native function.
+  `NativeFunctionBase::Call` (104651, `0x1414A9C10`) registers the stack as waiting (`coop_waitOnLatent`,
+  104851, `0x1414B9EE0`) before calling `MarshalAndDispatch` (56605, `0x140A5A430`).
+* `56605` extracts `apAnimation` and `apEventName` (`BSFixedString*`) directly from the live `BSScript::StackFrame`
+  through `Stack::GetStackFrameVariable` and `BSScript::Variable::GetString` (`104285`, `0x141490600`, returning
+  `&var->data.str`).
+* Inside `56206`, `apAnimation` is copied into a local `BSFixedString` (`0x140A4743C`), then
+  `IAnimationGraphManagerHolder::NotifyAnimationGraph` runs (`0x140A47451`). On success,
+  `SkyrimScript::Internal::AnimationCallbacks::RegisterWait` (53364, `0x1409AF0D0`) registers the stack on
+  `CallbackList` (53357, `0x1409AE710`).
+* **Why `apAnimation` can be freed before `56206` returns:**
+  1. **Synchronous immediate return (`0x140A47513`):** if `apSelf` is an `Actor`, `NotifyAnimationGraph` returns
+     `false`, or `53364` fails to register the callback, `56206` calls `IVirtualMachine::ReturnFromLatent`
+     (`vtable+0x158`, `104807`, `0x1414B4840`) at `0x140A4754C` and still returns `1` (`0x140A4755E`).
+     `104807` calls `VirtualMachine::ProcessReturn` (`104854`, `0x1414BAE50`, `aPopFrame=1`) at `0x1414B4A1A`,
+     which calls `BSScript::Stack::PopFrame` (`104481`, `0x14149E420`) at `0x1414BB014`. `PopFrame` destroys
+     the frame (`StackFrame::Dtor`, `104515`, `0x1414A1BF0`, releasing its `BSFixedString` arguments) and either
+     deallocates the stack page (`0x14149E5E8`, filling it with `0xDB` under heap quarantine) or zeros the frame
+     (`0x14149E60C`). All six host crashes in `scythes_hurt_both`, `spike_wall_hurts_both`,
+     `warehouse_traps_hurt_both`, `guest-loots-hosts-roll`, `guest-pulls-lever-furniture` and
+     `ring-turns-for-client` showed `0x140A4755D` (right after `0x140A4754C`) on the stack and `strlen(0xDBDBDBDBDBDBDBDB)`.
+  2. **Asynchronous callback:** once `53364` publishes the wait, an animation thread firing
+     `AnimationCallbacks::Handle` (`53356`, `0x1409AE6A0`) -> `CallbackList::sub_53350` (`53350`, `0x1409ADBB0`)
+     can call `ReturnFromLatent` (`0x1409ADC5E`) and pop the frame before `56206` returns.
+* `papyrus::ObjectReference::PlayAnimation` (56205, `0x140A47370`) is non-latent and returns directly without
+  popping the stack frame.
+* `Hooks::PlayAnimation` and `Hooks::PlayAnimationAndWait` (`Code/hooks/Intercepts/Objects.cpp`) both copy the
+  animation name before calling `Real` through `Coop::RunScriptAnimation` (`Code/common/ObjectAnimationCall.h`).
+  Audit of all other `Detour` hooks in `Code/hooks/Intercepts/` confirmed no other hook reads a `BSScript::StackFrame`
+  argument pointer after a latent `Real` (`CallNative` already copies `PlaySubGraphAnimation`'s argument before
+  `original()` in `Code/adapters/Scripts/NativeCalls.cpp`).
+
 ## Live checks still needed
 
 * Pull a lever as a guest while the host player is dead. Have a script name the player and activate two

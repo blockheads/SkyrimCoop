@@ -9,6 +9,7 @@
 #include <Hooks/Memory.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Objects.h>
+#include <ObjectAnimationCall.h>
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <intrin.h>
@@ -117,10 +118,11 @@ struct PlayAnimation : Detour<56205>
 {
     static bool Hook(void* apVm, uint32_t aStack, TESObjectREFR* apRef, BSFixedString* apName)
     {
-        const auto result = Real(apVm, aStack, apRef, apName);
-        if (result && s_objects.animation)
-            s_objects.animation(apRef, apName);
-        return result;
+        if (!s_objects.animation)
+            return Real(apVm, aStack, apRef, apName);
+        return Coop::RunScriptAnimation(
+            apName, [&] { return Real(apVm, aStack, apRef, apName); },
+            [&](std::string_view aName) { s_objects.animation(apRef, aName); });
     }
 };
 
@@ -128,10 +130,11 @@ struct PlayAnimationAndWait : Detour<56206>
 {
     static bool Hook(void* apVm, uint32_t aStack, TESObjectREFR* apRef, BSFixedString* apName, BSFixedString* apEnd)
     {
-        const auto result = Real(apVm, aStack, apRef, apName, apEnd);
-        if (result && s_objects.animation)
-            s_objects.animation(apRef, apName);
-        return result;
+        if (!s_objects.animation)
+            return Real(apVm, aStack, apRef, apName, apEnd);
+        return Coop::RunScriptAnimation(
+            apName, [&] { return Real(apVm, aStack, apRef, apName, apEnd); },
+            [&](std::string_view aName) { s_objects.animation(apRef, aName); });
     }
 };
 

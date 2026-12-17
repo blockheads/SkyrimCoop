@@ -214,14 +214,14 @@ void Snap(TESObjectREFR* apRef, NiControllerSequence* apTo)
             WorldRefs::Finish(*apRef, *apTo, *offset);
 }
 
-void Animation(TESObjectREFR* apRef, BSFixedString* apName)
+void Animation(TESObjectREFR* apRef, std::string_view aName)
 {
     const auto input = Input();
-    if (!input || !input->Hosting() || !apName || !apName->AsAscii() || !WorldRefs::Physical(apRef))
+    if (!input || !input->Hosting() || aName.empty() || !WorldRefs::Physical(apRef))
         return;
     if (auto* node = apRef->GetNiNode())
         s_clips.Hold(node, std::chrono::steady_clock::now());
-    input->Animate(apRef->formID, apName->AsAscii());
+    input->Animate(apRef->formID, std::string(aName));
 }
 
 void Damage(TESObjectREFR* apRef, float aDamage, bool aAllow, Engine::SignatureOf<19526>* apReal)
