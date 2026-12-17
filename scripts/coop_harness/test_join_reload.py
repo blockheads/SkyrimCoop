@@ -386,7 +386,7 @@ class UnflaggedSaves(unittest.TestCase):
         kept = dict(key="1234", items={"0:F": 12})
         solo = dict(items={"0:F": 17, "0:A": 3})
         ctx.player_record.side_effect = [kept, dict(items={}), solo, solo, kept, back or solo]
-        ctx.current_character.side_effect = [dict(SAFE, modded=False), restored]
+        ctx.current_character.side_effect = [SAFE, restored]  # 442580 adds the game's own flag to the name's
         ctx.guest.read_status.side_effect = [{}, dict(menus=["Main Menu"], player_id=0, session=dict(world_ready=False))]
         ctx.make_quicksave.side_effect = lambda who: self.write_pair("Quicksave0_0BADF00D_1_QASmoke")
         ctx.journal_character_rows.return_value = dict(saves=1, rows=["0BADF00D", "FFFFFFFF"])

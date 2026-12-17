@@ -56,6 +56,11 @@ class Suite(unittest.TestCase):
             setattr(ctx, method, Mock())
         ctx.duo_lock = Mock(return_value=Mock(role="holder"))
         ctx.duo_games_running = Mock(return_value=False)
+        for side, game in (("host", ctx.host), ("client", ctx.guest)):
+            game.prefix = self.root / side
+            game.my_games = game.prefix / "pfx/drive_c/Documents/My Games/Skyrim Special Edition"
+            (game.my_games / "Saves").mkdir(parents=True)
+            (game.my_games / "SKSE").mkdir(parents=True)
         ctx.git_head = Mock(return_value="main")
         ctx.history_path = Mock(return_value=self.root / "history.jsonl")
         ctx.run_flow.return_value = self.result("take")

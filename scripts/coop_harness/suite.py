@@ -12,6 +12,7 @@ from .common import BOOT_TIMEOUT, CLIENT_USER, HOME_CELL, WORLD_TIMEOUT
 from .errors import Inconclusive, TestFailure
 from .loaded import loaded_result
 from .reporting import FlowResult
+from .save_folders import launch_saves
 from .utilities import atomic_write
 
 
@@ -80,7 +81,16 @@ def launch(ctx, flow, folder):
             raise Inconclusive("another command in this checkout owns the duo")
         if ctx.duo_games_running():
             raise Inconclusive("a pair is already running in this checkout")
-        return play(ctx, flow, args)
+        result = None
+        try:
+            with launch_saves(ctx, flow.name):
+                result = play(ctx, flow, args)
+        except Exception as error:
+            if result is None:
+                return FlowResult(flow.name, 0, [("setup", error)], None, {}, directory=folder)
+            result.failures.append(("cleanup", error))
+            traceback.print_exc()
+        return result
     finally:
         ctx.duo_finish()
 

@@ -991,7 +991,12 @@ python3 scripts/coop_test.py stop
 
 `duo` deploys the current harness DLL and loader and records each player's home. Use `duo --save NAME --level N`
 for a saved story. `reload` swaps a rebuilt DLL into a running duo and reconnects it; it needs the resident loader.
-On Linux each game has its own saves in a separate Proton prefix under `build/coop-test`. To override
+On Linux each game has its own saves in a separate Proton prefix under `build/coop-test`. After each launch
+`run` removes a new save only if SKSE's log and the folder's events show that this game wrote it. Older, changed
+or unclear files stay. `party-save` and `native-death` need empty folders: `run` renames both `Saves` folders
+to `Saves.coop-prior` and puts them back once the games have stopped, or before the next launch if the harness
+was killed. Leftovers it cannot attribute move to `coop-unclaimed-*` beside `Saves`
+([`save_folders.py`](../../scripts/coop_harness/save_folders.py)). To override
 `SKYRIM_STEAM_LIBRARY`, `SKYRIM_STEAM_GAME_DIR`, `IDA_DIR` or the account settings, use the environment
 or `~/.config/skyrimcoop/paths.env` (`KEY=value` lines). [Environment values](../../scripts/local_paths.py)
 take precedence, even when empty. `SKYRIM_GAME_DIR`, `SKYRIM_PROTON_DIR`, `SKYRIM_RUNTIME_DIR` and

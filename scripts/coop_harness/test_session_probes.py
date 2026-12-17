@@ -227,7 +227,7 @@ class SaveProbes(unittest.TestCase):
                 ctx.guest.read_status.side_effect = [{}, menu]
                 ctx.takes_input.return_value = True
                 ctx.player_record.side_effect = [kept, dict(items={}), solo, solo, kept, items]
-                ctx.current_character.side_effect = [unflagged, restored]
+                ctx.current_character.side_effect = [self.identity, restored]
                 ctx.console_on.side_effect = lambda who, cmd: write_pair(cmd[5:]) if cmd.startswith("save ") else None
                 ctx.save_files.side_effect = lambda who: {p.name for p in folder.glob("*.ess")}
                 ctx.saves_written.side_effect = lambda path: path.exists

@@ -260,6 +260,9 @@ IDA 1.7.104, read for "`host-menu-loads-party`: the host's Journal opens an empt
   (inferred from the read; measured: `character_id` 0). A load of a save named without the engine's fields parses to
   id 0 (109348), but the load (442580, read at `0x140628161` and `0x140628C2A`) takes the name's modded flag or else
   `IsGameModded`, so that gives `{0, game modded}`, not `{0, 0}`.
+  The same holds for a name with the engine's fields and flag 0 (instructions at `0x140628161` to `0x14062817F` read
+  2026-12-17): in a modded game Skyrim's own load of `Save904_0BADF00D_0_...` gives `{0BADF00D, 1}`. Measured in four
+  runs of `guest-quicksaves-after-loading-unflagged-save`. `{id, 0}` there only ever came from our own calls.
 - **The name keeps the game's flag, the pair does not.** `MakeSaveName` (35749) moves the pair to
   `{id, IsGameModded}` only for a nonzero id (also `RefreshModdedFlag` 35750), but writes `IsGameModded` into every
   name (`0x1406241D8`; both read). In a modded game (any Creation Club content) the saves are named `{0, 1}` while the pair stays
