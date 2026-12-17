@@ -46,7 +46,7 @@ void Animation::Capture(GameLoop aLoop, std::span<const ActorSource> aSources, u
     for (const auto& source : aSources)
         if (source.playback != PlayerId{})
             if (const auto graph = m_pPort->ObserveGraph(world, source.body))
-                Play(aLoop, PlaybackActor(graph->key), source.playback);
+                Play(aLoop, PlaybackActor(graph->key), source.playback, false);
     // A copy can stay loaded and keep moving after its owner loses the high process.
     // Only an observed registration change ends a recording. A quiet frame is valid.
     std::erase_if(m_recordings, [&](const auto& aRow) {
@@ -79,7 +79,7 @@ void Animation::Capture(GameLoop aLoop, std::span<const ActorSource> aSources, u
     }
 }
 
-void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors)
+void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors, bool aHidden)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
@@ -112,7 +112,7 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
     ActorLife body;
     if (const auto* point = MessageAs<NotifyGraphPoint>(aNotice))
     {
-        OnPoint(*point);
+        OnPoint(*point, aHidden);
         body = point->next.stream.body;
     }
     else if (const auto* run = MessageAs<NotifyGraphRun>(aNotice))
@@ -131,12 +131,16 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
     }
 }
 
-void Animation::OnPoint(const GraphPoint& aPoint)
+void Animation::OnPoint(const GraphPoint& aPoint, bool aHidden)
 {
     const auto id = aPoint.next.stream.body.actor;
     const auto* old = Find(m_streams, id);
     const auto* position = old ? &old->position : nullptr;
-    if (!AcceptPoint(position, aPoint) || !NeedsPoint(position, aPoint))
+    // A refresh at the received cursor can still be ahead of the job on the worker.
+    const bool ahead = aHidden && old && old->retryAfter && aPoint.tick > old->played &&
+                       (!old->point || aPoint.tick > old->point->tick) &&
+                       (!old->job || aPoint.tick > old->job->tick);
+    if (!AcceptPoint(position, aPoint) || (!ahead && !NeedsPoint(position, aPoint)))
         return;
     const auto retry = old && old->position.next.stream == aPoint.next.stream ? old->retryAfter : 0;
     auto& stream = m_streams[id];
@@ -193,7 +197,7 @@ std::vector<GraphTime> Animation::Played() const
     return times;
 }
 
-void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
+void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, bool aHidden)
 {
     const auto& key = aActor.Key();
     auto* stream = Find(m_streams, key.body.actor);
@@ -201,14 +205,18 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
         return;
     if (stream->position.state == GraphPhase::Ended || std::ranges::find(m_paired, key.body) != m_paired.end())
         return;
-    if (stream->position.state == GraphPhase::Interrupted)
+    const bool interrupted = stream->position.state == GraphPhase::Interrupted;
+    const bool behind = aHidden && NeedsArrivalPoint(stream->inputs, stream->position.tick);
+    if (interrupted || behind)
     {
         if (const auto retry = RetryPoint(m_clock.Tick(), stream->retryAfter))
         {
             m_session.Send(MessageFrom<RequestGraphRefresh>(stream->position.next.stream));
             stream->retryAfter = *retry;
         }
-        return;
+        // Keep replaying until the owner answers. A quiet graph might never step again.
+        if (interrupted)
+            return;
     }
     const auto* writer = Find(m_writers, key.body.actor);
     const auto frame = m_clock.Frame(key.body.actor, writer ? *writer : aOwner);
@@ -227,7 +235,8 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
                 m_bodyEvents.emplace_back(key, event);
             stream->installed = key;
             stream->played = job->tick;
-            stream->retryAfter = 0;
+            if (!aHidden)
+                stream->retryAfter = 0;
             stream->job.reset();
         }
         const auto graph = m_pPort->ObserveGraph(key.world, key.body);

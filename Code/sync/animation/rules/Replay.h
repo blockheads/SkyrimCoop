@@ -20,6 +20,7 @@ namespace Coop
 [[nodiscard]] ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
                                       const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint,
                                       const TimedInput* apInput, PlaybackFrame aFrame);
+[[nodiscard]] bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest);
 // The next graph job stops at a file load or the first operation beyond the presentation clock.
 [[nodiscard]] size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame);
 [[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint);

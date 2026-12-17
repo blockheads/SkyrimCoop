@@ -608,3 +608,172 @@ TEST_CASE_METHOD(PlaybackGames, "A distant fighting creature and a player keep f
     CHECK(fights == 12);
     CHECK(playerSteps == 12);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A stationary copy drained after a loading screen plays a fresh point on its writer's live clock",
+                 "[copies][copy-clock][stall-clock][req:general/arriving-later:R6]")
+{
+    Point(Loop());
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    host.Movement().Change({MotionChange::Start, {first, {}, now, {hall}}});
+    Frames(2);
+    REQUIRE(host.Movement().Current(first.actor));
+    now += 33;
+    host.Movement().Report({{first, host.Movement().Current(first.actor)->latest.action, now, {hall, 4}}, {}});
+    Frames(2);
+
+    const ActorLife citizen{SubjectId{99}, LifeId{1}};
+    const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
+    home.local[citizen.actor] = citizenSource;
+    const uint64_t arrivalStart = now;
+    std::vector<std::string> queued;
+    const auto pumpHost = [&](uint64_t aAt) {
+        host.UpdateAt(aAt);
+        for (auto& packet : host.Outgoing())
+            queued.push_back(std::move(packet.bytes));
+        host.BetweenFrames();
+    };
+    host.Actors().Report(Dressed(citizen));
+    pumpHost(arrivalStart);
+    pumpHost(arrivalStart + 10);
+    host.Movement().Change({MotionChange::Start, {citizen, {}, arrivalStart + 20, {hall, 20}}});
+    pumpHost(arrivalStart + 20);
+    pumpHost(arrivalStart + 25);
+    REQUIRE(host.Movement().Current(citizen.actor));
+    const auto citizenAction = host.Movement().Current(citizen.actor)->latest.action;
+    host.Movement().Report({{citizen, citizenAction, arrivalStart + 40, {hall, 20}}, {}});
+    pumpHost(arrivalStart + 40);
+    host.Movement().Change({MotionChange::Rest, {citizen, citizenAction, arrivalStart + 100, {hall, 20}}});
+    pumpHost(arrivalStart + 100);
+
+    // Guest stalls 2.2 s loading, drains the stale sample + rest, then gets a fresh point.
+    now = arrivalStart + 2203;
+    for (auto& bytes : queued)
+        guest.Bind(ana).Receive(std::move(bytes));
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+
+    auto fresh = Loop(1, now - 30);
+    fresh.next.stream.body = citizen;
+    fresh.state = "WhiterunIdle";
+    home.captured = fresh;
+    home.Emit(citizenSource, fresh);
+    for (int i = 0; i < 6; ++i)
+    {
+        now += 33;
+        Frame();
+    }
+    REQUIRE_FALSE(away.restores.empty());
+    CHECK(away.restores.back().state == fresh.state);
+    CHECK(awayActors.visible.contains(citizen.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for the owner's current pose",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    const auto point = Loop();
+    Point(point);
+    Start();
+    const auto& key = awayActors.actors.at(guard.actor).key;
+    const auto installing = away.scheduled.lock();
+    REQUIRE(installing);
+    GraphRun backlog{point.next};
+    auto current = point;
+    for (uint64_t i = 1; i <= 100; ++i)
+    {
+        current.tick = point.tick + i * 30;
+        backlog.inputs.push_back(StepAt(current.tick));
+        ++current.next.operation;
+        ++current.next.update;
+    }
+    current.state = "MarketIdle";
+    current.clips = {{3, "Pray"}};
+    home.captured = current;
+    home.Emit(source, backlog);
+    now = 1100;
+    Frame();
+    REQUIRE(installing->Execute(key, away) == GraphResult::Applied);
+    Frames(8);
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    // A duplicate of the pending refreshed point cannot wipe its in-flight clip read.
+    REQUIRE(away.jobs.size() == 1);
+    const auto clipJob = away.TakeJob();
+    home.Emit(source, current);
+    Frames(3);
+    CHECK(away.jobs.empty());
+    clipJob.Complete(7);
+    Frames(3);
+    const auto replacement = away.scheduled.lock();
+    REQUIRE(replacement);
+    REQUIRE(replacement->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    CHECK(away.queued == std::vector<std::string>{"Pray"});
+    CHECK(away.restores.back().state == current.state);
+    CHECK(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R4]")
+{
+    Point(Loop());
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    away.deferGraph = true;
+    auto point = Loop(2);
+    Point(point);
+    const auto installing = away.scheduled.lock();
+    REQUIRE(installing);
+    GraphRun backlog{point.next};
+    for (uint64_t i = 1; i <= 100; ++i)
+        backlog.inputs.push_back(StepAt(point.tick + i * 30));
+    home.Emit(source, backlog);
+    point.next.operation += 100;
+    point.next.update += 100;
+    point.tick += 3000;
+    home.captured = point;
+    Frames(10);
+    CHECK(away.scheduled.lock() == installing);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Tightening a writer clock origin mid-walk never steps back or drops graph updates",
+                 "[copies][copy-clock][shared-clock][req:general/close-enough:R2][req:general/close-enough:R4]")
+{
+    constexpr uint64_t kEpochOffset = 5000000;
+    Point(Loop(1, now + kEpochOffset - 350));
+    host.Movement().Change({MotionChange::Start, {guard, {}, now + kEpochOffset - 350, {hall, 0}}});
+    Frames(2);
+    REQUIRE(host.Movement().Current(guard.actor));
+    const auto action = host.Movement().Current(guard.actor)->latest.action;
+    // First live sample arrives 350 ms late on a different clock epoch.
+    host.Movement().Report({{guard, action, now + kEpochOffset - 350, {hall, 10}}, {}});
+    Frames(2);
+    REQUIRE(awayActors.visible.contains(guard.actor));
+
+    // Queue ordered graph updates while the origin tightens by 325 ms on the next live samples.
+    GraphRun run{Loop(1, now + kEpochOffset - 350).next};
+    std::vector<float> expectedSteps;
+    for (uint64_t i = 1; i <= 6; ++i)
+    {
+        auto input = StepAt(now + kEpochOffset - 350 + i * 33);
+        input.step = 0.01f * static_cast<float>(i);
+        run.inputs.push_back(input);
+        expectedSteps.push_back(input.step);
+    }
+    home.Emit(source, run);
+
+    float lastX = away.positions.at(guard.actor).x;
+    for (int i = 1; i <= 15; ++i)
+    {
+        now += 33;
+        const float targetX = 10.f + static_cast<float>(i) * 4.f;
+        host.Movement().Report({{guard, action, now + kEpochOffset - 25, {hall, targetX}}, {}});
+        Frame();
+        const float currentX = away.positions.at(guard.actor).x;
+        CHECK(currentX >= lastX - 0.01f);
+        lastX = currentX;
+    }
+    CHECK(lastX > 50.f);
+    CHECK(away.steps == expectedSteps);
+}

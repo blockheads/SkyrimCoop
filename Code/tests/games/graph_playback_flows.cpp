@@ -177,21 +177,22 @@ TEST_CASE_METHOD(PlaybackGames, "Movement and graph events share the same clock 
     const auto point = Loop(1, start);
     Point(point);
     auto sample = host.Movement().Current(guard.actor)->latest;
-    sample.tick += 200;
+    now = 1060;
+    sample.tick += 60;
     sample.place.x = 50;
     host.Movement().Report({sample, {}});
-    home.Emit(source, {point.next, {Event(43), StepAt(start + 100)}});
+    home.Emit(source, {point.next, {Event(43), StepAt(start + 30)}});
     Frames(3);
-    now = 1159;
+    now = 1089;
     Frame();
     CHECK(away.events.empty());
-    now = 1160;
+    now = 1090;
     Frame();
     CHECK(away.positions.at(guard.actor).x == Approx(30));
     CHECK(away.restores == std::vector{point});
     CHECK(away.events.size() == 1);
     REQUIRE(guest.Graphs().Played().size() == 1);
-    CHECK(guest.Graphs().Played().front().tick == start + 100);
+    CHECK(guest.Graphs().Played().front().tick == start + 30);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A graph refresh survives a temporarily unavailable capture",

@@ -384,3 +384,48 @@ TEST_CASE("A graph lookup releases every returned reference after the last locke
     CHECK(graph.releases == static_cast<int>(returned));
     CHECK_FALSE(graph.releasedUnderLock);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A newer point on the same graph can use its pending clip reader",
+                 "[animation][clip-lifetime][arrival-pose][req:features/animation:E6]")
+{
+    auto point = Idle(1, "Turn");
+    Point(point);
+    REQUIRE(away.jobs.size() == 1);
+    const auto job = away.TakeJob();
+    ++point.next.operation;
+    ++point.next.update;
+    ++point.tick;
+    point.state = "TurnHalfway";
+    Point(point);
+    job.Complete(12);
+    Frames(3);
+    CHECK(away.queued == std::vector<std::string>{"Turn"});
+    CHECK(away.released.empty());
+    CHECK(away.bound == std::vector<std::string>{"Turn"});
+    CHECK(away.restores == std::vector{point});
+}
+
+TEST_CASE("A matching clip name cannot transfer a reader across replacement graphs",
+          "[animation][clip-lifetime][arrival-pose][req:features/animation:E6]")
+{
+    FakeCopies actors;
+    FakePlayback native(actors);
+    native.local[guard.actor] = source;
+    ClipQueue queue;
+    auto old = queue.Request(source, {47, "Turn"});
+    queue.BetweenFrames(native);
+    const auto pending = native.TakeJob();
+    old.reset();
+    auto& key = native.local.at(guard.actor);
+    ++key.graph;
+    const auto replacement = queue.Request(key, {47, "Turn"});
+    pending.Complete(11);
+    queue.BetweenFrames(native);
+    CHECK(native.released == std::vector<uint64_t>{11});
+    CHECK(native.bound.empty());
+    CHECK(replacement->result == ClipResult::Pending);
+    REQUIRE(native.jobs.size() == 1);
+    native.TakeJob().Complete(12);
+    queue.BetweenFrames(native);
+    CHECK(replacement->result == ClipResult::Bound);
+}

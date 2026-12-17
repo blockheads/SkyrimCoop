@@ -148,3 +148,121 @@ TEST_CASE("A late position state cannot reset a graph or a live movement stream"
     CHECK(clock.Frame(actor, other).Due({50000}));
     CHECK(clock.Frame(actor, writer).origin.Local({90100}).value == 20100);
 }
+
+TEST_CASE("A loading stall cannot pin a stationary actor behind its writer's live clock",
+          "[copy-clock][arrival-clock][stall-clock][req:general/close-enough:R4]")
+{
+    const uint64_t offset = GENERATE(0u, 5000000u);
+    const bool priorLive = GENERATE(false, true);
+    constexpr SubjectId hostPlayer{2};
+    constexpr SubjectId delayedGuard{3};
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    clock.Advance(now);
+    if (priorLive)
+    {
+        REQUIRE(clock.Observe(hostPlayer, writer, {now + offset - 25}, now, true).value == now - (offset ? 0 : 25));
+        now += 33;
+        clock.Advance(now);
+    }
+
+    // Guest spends 2203 ms in a loading screen while the host enters a populated city.
+    const uint64_t stalledAt = now;
+    now += 2203;
+    const WriterTick staleState{stalledAt + offset - 75};
+    const WriterTick staleSample{stalledAt + offset - 45};
+    static_cast<void>(clock.Observe(actor, writer, staleState, now, false));
+    static_cast<void>(clock.Observe(actor, writer, staleSample, now, true));
+    static_cast<void>(clock.Observe(delayedGuard, writer, staleSample, now, true));
+    clock.Advance(now);
+
+    // Three frames later the reliable channel finishes draining a 455 ms old rest state for another guard.
+    for (int i = 0; i < 3; ++i)
+    {
+        now += 50;
+        clock.Advance(now);
+    }
+    static_cast<void>(clock.Observe(delayedGuard, writer, {now + offset - 455}, now, false));
+
+    const WriterTick refreshed{now + offset - 30};
+    clock.Graph(actor, writer, refreshed);
+    clock.Graph(delayedGuard, writer, refreshed);
+    for (int i = 0; i < 3; ++i)
+    {
+        now += 33;
+        clock.Advance(now);
+    }
+    CAPTURE(offset, priorLive);
+    CHECK(clock.Frame(actor, writer).Due(refreshed));
+    CHECK(clock.Frame(delayedGuard, writer).Due(refreshed));
+}
+
+TEST_CASE("A late first live sample tightens to the smallest latency seen on both one and two machines",
+          "[copy-clock][arrival-clock][shared-clock][req:general/close-enough:R4]")
+{
+    const uint64_t offset = GENERATE(0u, 5000000u);
+    const uint64_t old = GENERATE(25u, 150u, 300u, 390u, 600u, 2200u);
+    constexpr SubjectId npcA{1};
+    constexpr SubjectId npcB{2};
+    constexpr SubjectId player{3};
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    clock.Advance(now);
+    now += 2200;
+    clock.Advance(now);
+    for (int i = 0; i < 3; ++i)
+        clock.Advance(now += 33);
+    static_cast<void>(clock.Observe(npcA, writer, {now + offset - old}, now, true));
+    for (int i = 0; i < 1800; ++i)
+    {
+        clock.Advance(now += 33);
+        static_cast<void>(clock.Observe(npcA, writer, {now + offset - 25}, now, true));
+        static_cast<void>(clock.Observe(player, writer, {now + offset - 25}, now, true));
+        static_cast<void>(clock.Observe(npcB, writer, {now + offset - 25}, now, false));
+    }
+    const auto lag = [&](SubjectId aSubject) {
+        const auto frame = clock.Frame(aSubject, writer, {});
+        uint64_t t = now + offset;
+        while (!frame.Due({t}))
+            --t;
+        return now + offset - t;
+    };
+    CAPTURE(offset, old);
+    CHECK(lag(player) == 85);
+    CHECK(lag(npcA) == 85);
+    CHECK(lag(npcB) == 85);
+
+    // A genuine late sample after a good origin still raises jitter delay.
+    clock.Advance(now += 33);
+    const auto late = clock.Observe(player, writer, {now + offset - 225}, now, true);
+    CHECK(now - late.value == (offset ? 200u : 225u));
+    for (int i = 0; i < 40; ++i)
+        clock.Advance(now += 33);
+    CHECK(now - clock.Tick() >= 250);
+}
+
+TEST_CASE("A writer clock tracks slow forward drift and clock restarts without losing jitter",
+          "[copy-clock][arrival-clock][shared-clock][req:general/close-enough:R4]")
+{
+    PlaybackClock clock;
+    uint64_t now = 1000000;
+    uint64_t writerNow = 6000000;
+    clock.Advance(now);
+    REQUIRE(clock.Observe(actor, writer, {writerNow - 25}, now, true).value == now);
+    // Slow forward drift: writer advances 34 ms per 33 ms local frame.
+    for (int i = 0; i < 200; ++i)
+    {
+        now += 33;
+        writerNow += 34;
+        clock.Advance(now);
+        const auto mapped = clock.Observe(actor, writer, {writerNow - 25}, now, true);
+        CHECK(mapped.value == now);
+    }
+    CHECK(now - clock.Tick() == 60);
+    // Writer clock jumps ahead by 100 s (restart / forward epoch jump).
+    now += 33;
+    writerNow += 100033;
+    clock.Advance(now);
+    CHECK(clock.Observe(actor, writer, {writerNow - 25}, now, true).value == now);
+    CHECK(clock.Frame(actor, writer).Due({writerNow - 90}));
+}

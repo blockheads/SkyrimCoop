@@ -54,3 +54,14 @@ time	op	id	rva	item
 2026-12-17T15:28:43Z	comment		0x99145b	{"addr": "0x14099145b", "comment": "Journal New Save (52923): tail jump to 35727 with device 2, stats 0, null name. Return address is FxDelegate +0x1AE (0x14117AC7E), observed Job_UI thread 428 in 083819 guest-cannot-save."}
 2026-12-17T15:28:43Z	comment		0x9914ba	{"addr": "0x1409914ba", "comment": "Journal overwrite tail-jumps to 35533 with the selected row from manager+0x100. Defer the complete operation, never return queued success to 35533 before its conditional deletion."}
 2026-12-17T15:28:43Z	comment	36854	0x665d30	{"addr": "0x140665d30", "comment": "BufferedScreenshot for the save header (35672) takes Renderer::Lock. 2026-12-17 guest-cannot-save 083819: Journal New Save (52923 tail jump to 35727 from FxDelegate 82641, return 0x14117AC7E), on Job_UI, stalls while Main 36555 holds this lock and waits for Job_UI. The console has a different return site (22940+0xC9)."}
+2026-12-17T16:56:50Z	read	40055	0x72a2c0	{"name": ""}
+2026-12-17T16:56:51Z	read	43621	0x7da170	{"name": ""}
+2026-12-17T16:56:51Z	read	63969	0xbe75d0	{"name": ""}
+2026-12-17T16:59:39Z	comment		0x7da245	{"addr": "0x1407da245", "comment": "43621 gets the actor's graph manager, resolves the event's files at 7DA203 and passes that list plus slot, priority, callback and lock into 63968. No graph stream cursor or timestamp in the request. A replacement sync point on the same live registration/model/graph can use an identical pending clip request."}
+2026-12-17T16:59:39Z	comment		0x72a309	{"addr": "0x14072a309", "comment": "40055 swaps completed clip handles into MiddleProcess +1B8, 0x20 per slot. Separate from 43621's pending file request. Do not infer continued residency after a completed set is released or replaced."}
+2026-12-17T15:54:02Z	read	39054	0x6e5170	{"name": ""}
+2026-12-17T15:54:02Z	read	41370	0x7836e0	{"name": ""}
+2026-12-17T15:54:03Z	read	63587	0xbcedb0	{"name": ""}
+2026-12-17T15:54:40Z	read	41453	0x7898e0	{"name": ""}
+2026-12-17T15:54:40Z	read	41466	0x78a2d0	{"name": ""}
+2026-12-17T15:54:46Z	comment		0x7837c1	{"addr": "0x1407837c1", "comment": "39054 calls here via 41370. 41466 consumes only ProcessLists +0x30 (high handles) before 41453 is queued at +0x783828. Whiterun guest-guard-arrest-fine 093255 and 093423: all 28 late NPCs logged at least one graph restoration 358-922 ms before deadline. Check subsequent replay progress separately."}

@@ -152,3 +152,31 @@ TEST_CASE("An update at the operation limit still gets its own generate pass", "
     queue[64].due = 11;
     CHECK(DueInputs(queue, frame) == 64);
 }
+
+TEST_CASE("Only a hidden arrival backlog beyond one second and one job asks for a fresh point",
+          "[animation][arrival-pose][req:general/arriving-later:R6]")
+{
+    std::deque<TimedInput> queue;
+    CHECK_FALSE(NeedsArrivalPoint(queue, 5000));
+    queue.push_back({{GraphOperation::Event}});
+    CHECK_FALSE(NeedsArrivalPoint(queue, 5000));
+
+    // Five updates spanning less than one second stay within the reveal window.
+    queue.clear();
+    for (uint64_t i = 0; i < 5; ++i)
+        queue.push_back({{GraphOperation::Update, 1000 + i * 200}, 1000 + i * 200});
+    CHECK_FALSE(NeedsArrivalPoint(queue, 1999));
+
+    // Four updates spanning over one second still fit in a single graph job (kUpdatesPerJob = 4).
+    queue.clear();
+    for (uint64_t i = 0; i < 4; ++i)
+        queue.push_back({{GraphOperation::Update, 1000 + i * 400}, 1000 + i * 400});
+    queue.push_back({{GraphOperation::Event}, 2200});
+    queue.push_back({{GraphOperation::Generate}, 2200});
+    CHECK_FALSE(NeedsArrivalPoint(queue, 2200));
+
+    // Five updates spanning at least 1000 ms require a fresh sync point.
+    queue.push_back({{GraphOperation::Update, 2250}, 2250});
+    CHECK(NeedsArrivalPoint(queue, 2250));
+    CHECK_FALSE(NeedsArrivalPoint(queue, 1999));
+}

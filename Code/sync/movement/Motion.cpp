@@ -180,9 +180,10 @@ void Motion::Track::Append(const ActorSample& aPoint, uint64_t aTick)
     if (aPoint.tick <= last.tick)
     {
         // A stale snapshot's clock origin was replaced by a live one. Never interpolate backwards.
+        if (!predicted && !jump)
+            predicted = Target(aTick);
         points.clear();
         correction = {};
-        predicted.reset();
     }
     // With only a start, allow an ordinary first interval to begin immediately. If
     // opening samples were lost, the copy has instead been standing here for a while.

@@ -6,7 +6,7 @@
 
 namespace Coop
 {
-// An old NPC snapshot must not set the clock for every actor that player controls.
+// A live sample establishes one clock per writer. Old snapshots stay per actor until then.
 class PlaybackClock
 {
   public:
@@ -22,6 +22,7 @@ class PlaybackClock
 
   private:
     std::map<SubjectId, std::map<PlayerId, WriterClock>> m_origins;
+    std::map<PlayerId, ClockOrigin> m_writers;
     std::vector<Arrival> m_arrivals;
     PlaybackTime m_time;
 };
