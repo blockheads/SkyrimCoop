@@ -73,11 +73,14 @@ TEST_CASE("Recovery requires the same body, its landing and a living anchor", "[
     CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Travel);
     member.returning = ReturnTrip{{ActionId{3}, host, 0, TravelOrder::Recall, farEnd}};
     CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Wait);
+    CHECK(DecideRecovery(status, member, {}, false) == RecoveryStep::Cancel);
+    CHECK(DecideRecovery({down, RecoveryStage::Fighting}, member, survivors, false) == RecoveryStep::Cancel);
     member.returning->landed = true;
     CHECK(DecideRecovery(status, member, survivors, true) == RecoveryStep::Wait);
     CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Stand);
-    CHECK(DecideRecovery(status, member, {}, false) == RecoveryStep::Cancel);
-    CHECK(DecideRecovery({down, RecoveryStage::Fighting}, member, survivors, false) == RecoveryStep::Cancel);
+    // A landed return already stands on its owner's game: neither a lost anchor nor a fight takes it back.
+    CHECK(DecideRecovery(status, member, {}, false) == RecoveryStep::Stand);
+    CHECK(DecideRecovery({down, RecoveryStage::Fighting}, member, survivors, false) == RecoveryStep::Stand);
     member.body = *NextLife(down);
     CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Wait);
 }
@@ -92,6 +95,35 @@ TEST_CASE("One authorization cannot issue two revives while waiting for native r
     CHECK(DecideBody(LifeStage::Alive, true, true, true) == BodyStep::RemoveRagdoll);
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Waiting, false));
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Wiped, false));
+}
+
+TEST_CASE("A return stands up on its own landing, before the host's next life", "[death][travel][physics]")
+{
+    // 37996 keeps a dead reference on its ragdoll each animation step: the landing's own update revives.
+    CHECK(DecideBody(LifeStage::Dead, true, false, false, true) == BodyStep::Revive);
+    CHECK(DecideBody(LifeStage::Dead, true, false, true, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Alive, true, false, true, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Alive, true, true, true, true) == BodyStep::RemoveRagdoll);
+    CHECK(DecideBody(LifeStage::Dying, true, false, false, true) == BodyStep::None);
+}
+
+TEST_CASE("A landed return ends a wipe the host saw first; otherwise a wipe lasts until the world is replaced",
+          "[death][travel][req:features/respawn:R3]")
+{
+    PartyLife hostDown{host, {SubjectId{1}, LifeId{1}}, false, false, hall};
+    PartyLife guestDown{guest, down, false, false, hall};
+    CHECK_FALSE(StandsUp(guestDown));
+    CHECK(DecideWiped(false, std::vector{hostDown, guestDown}));
+    CHECK_FALSE(DecideWiped(false, {}));
+    guestDown.returning = ReturnTrip{{ActionId{3}, host, 0, TravelOrder::Recall, farEnd}};
+    CHECK_FALSE(StandsUp(guestDown));
+    CHECK(DecideWiped(true, std::vector{hostDown, guestDown}));
+    guestDown.returning->landed = true;
+    CHECK(StandsUp(guestDown));
+    CHECK_FALSE(DecideWiped(true, std::vector{hostDown, guestDown}));
+    hostDown.alive = true;
+    CHECK(DecideWiped(true, std::vector{hostDown}));
+    CHECK_FALSE(DecideWiped(false, std::vector{hostDown}));
 }
 
 TEST_CASE("Only a session player's weapon stays out of death drops and the corpse's mass", "[death][items]")
