@@ -9,3 +9,6 @@ time	op	id	rva	item
 2026-12-17T12:56:59Z	read	77851	0x104ac30	{"name": "bhkWorld::Func50_77851"}
 2026-12-17T12:57:00Z	read	35409	0x60eb80	{"name": "JobListManager::WaitFrameJobs"}
 2026-12-17T12:57:00Z	read	35423	0x60f1e0	{"name": "JobListManager::ServingThreadProc"}
+2026-12-17T14:15:23Z	read	13057	0x195c90	{"name": "TESQueuedHandles::QueueReference"}
+2026-12-17T14:15:24Z	read	13060	0x196600	{"name": "TESQueuedHandles::IsQueued"}
+2026-12-17T14:15:24Z	read	13023	0x193d60	{"name": "QueuedReference::End"}
