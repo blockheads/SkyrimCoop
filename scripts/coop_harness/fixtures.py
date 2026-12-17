@@ -94,7 +94,7 @@ class Fixtures:
                     "copies": (sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated
                                else sorted(a for a in ctx.remote_npcs(ctx.actors_on(name)) if a < CREATED_ID) if PACK else []),
                     "items": ctx.carried_items(name),
-                    # The voice slot (a shout or power), which unequip_all clears.
+                    # The voice slot (a shout or power), which unequip_all (38899) leaves alone: reset_player clears it.
                     "voice": ctx.player_record(name)["magic"]["shout"]}
             atomic_write(ctx.game(name).control / HOME_FILE, json.dumps(home) + "\n")
         log("Recorded both players' baseline (home.json)")
@@ -187,9 +187,11 @@ class Fixtures:
                     verb = "additem" if change > 0 else "removeitem"
                     ctx.run_console(f"player.{verb} {int(item):08X} {abs(change)}", _game=_game)
         voice = home.get("voice", "0:0")
+        worn_voice = ctx.player_record(instance)["magic"]["shout"]
         if (sorted(me.get("equipment", [])) != home["equipment"] or ctx.foreign_in_hands(state, home)
-                or ctx.player_record(instance)["magic"]["shout"] != voice):
+                or worn_voice != voice):
             # Not the console's unequipall: a guest's goes to the host (no reference function in the engine's table).
+            # It takes off worn items and the hands' spells, never the voice.
             _game.rpc({"cmd": "unequip_all"})
             for item in home["equipment"]:
                 ctx.run_console(f"player.equipitem {item:08X}", _game=_game)
@@ -198,6 +200,8 @@ class Fixtures:
                 if mod != "0":
                     raise ctx.failure(f"{instance or 'host'}: cannot restore the baseline's plugin shout {voice}")
                 ctx.run_console(f"player.equipshout {base}", _game=_game)
+            elif worn_voice != voice:
+                _game.rpc({"cmd": "clear_voice"})
         if home.get("level") and ctx.game_state(instance).get("level") != home["level"]:
             ctx.run_console(f"player.setlevel {home['level']}", _game=_game)
         values = me.get("values") or {}

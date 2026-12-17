@@ -112,6 +112,8 @@ IDA 1.7.104 and the duo, read for `guest_keeps_own_state_on_reload` (0 of 6 in t
   Flames and Unrelenting Force before its save, and the guest's hands and shout stay its own.
 - **The harness reset's `unequipall` did nothing on the guest:** the guest's console sends it to the host
   (`console.md`, "A guest's `player.unequipall`"). The reset unequips through `unequip_all` (`Actor::UnEquipAll`).
+  Since the port of 2026-12-12 that command is 38899 alone (worn items and hand spells, read), so a flow's shout stayed
+  equipped ("left behind: player's voice 0:13E07"). The reset clears it as its own step, `clear_voice` (38904).
 - **The record a leave sends was lost.** A guest's leave sends its record (`GuestRecord::OnLeaving`) and closes the
   connection. `enet_peer_disconnect` resets the peer's queues (`enet_peer_reset_queues`), and a host receiving the
   disconnect in the same `enet_host_service` as the record resets its queues too (`enet_protocol_handle_disconnect`):

@@ -87,3 +87,7 @@ time	op	id	rva	item
 2026-12-17T21:10:45Z	name	60039	0xb21d20	{"addr": "0x140b21d20", "name": "hkbBlenderGenerator::BlendChildren_60039"}
 2026-12-17T21:37:41Z	comment		0xb22380	{"addr": "0x140b22380", "comment": "60039's unwind/inner part, not on the path of the pose matcher crash beyond the loop at 0x140b2246e."}
 2026-12-17T21:37:50Z	comment		0xb22380	{"addr": "0x140b22380", "comment": "Inside 60039 (0x140b21d20), not a function of its own: the crashing loop over the children's poses follows at 0x140b2246e."}
+2026-12-17T14:47:13Z	read	38899	0x6dc8a0	{"name": ""}
+2026-12-17T14:47:14Z	read	38904	0x6dce10	{"name": ""}
+2026-12-17T14:47:43Z	read	41255	0x778cb0	{"name": ""}
+2026-12-17T14:47:56Z	comment		0x6dc8d4	{"addr": "0x1406dc8d4", "comment": "UnequipAll player prelude 41255 zeros +0xA08 and +0xA10. The worn visitor and two hand-spell removals below do not clear equippedShout (+0x1E8). Clear voice via 38904 separately during fixture reset."}

@@ -498,6 +498,17 @@ Json Command(const Json& aRequest)
         removeAll(manager, actor);
         return {{"ok", true}};
     }
+    if (command == "clear_voice") // unequip_all's 38899 leaves the equipped shout or power
+    {
+        auto* actor = Cast<Actor>(TESForm::GetById(aRequest.value("actor", 0x14u)));
+        auto* manager = EquipManager::Get();
+        if (!manager || !actor || actor->IsDeleted() || !actor->currentProcess || Coop::Native::ReadingItems())
+            return Error("actor or equipment unavailable");
+        ENGINE_FUNCTION(clearVoice, 38904);
+        if (actor->equippedShout)
+            clearVoice(manager, actor, actor->equippedShout);
+        return {{"ok", true}, {"cleared", !actor->equippedShout}};
+    }
     if (command == "character")
     {
         const auto read = Coop::ReadCharacter(Coop::Runtime::Saves().Player());

@@ -53,6 +53,7 @@ TEST_CASE("Input, polling and direct gameplay entry are distinct routes", "[harn
     CheckUse({{"cmd", "activate"}}, "engine", true);
     CheckUse({{"cmd", "strip"}}, "engine", true);
     CheckUse({{"cmd", "unequip_all"}}, "engine", true);
+    CheckUse({{"cmd", "clear_voice"}}, "engine", true);
     CheckUse({{"cmd", "dialogue_pick"}}, "engine", true);
     CheckUse({{"cmd", "join_world"}}, "control", true);
     CheckUse({{"cmd", "console"}, {"line", "getpos x"}}, "console", true);

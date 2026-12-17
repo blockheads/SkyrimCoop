@@ -63,7 +63,7 @@ namespace TestHarness
 
     // Direct entry into an engine action skips its initiating input, even if downstream gameplay runs normally.
     if (oneOf(command, {"activate", "dialogue_pick", "force_greet", "interrupt", "main_menu", "scan_saves",
-                        "drop", "strip", "unequip_all", "path_request"}))
+                        "drop", "strip", "unequip_all", "clear_voice", "path_request"}))
         return engine();
 
     // ItemFixture::Store bypasses ContainerMenu both for a posted holder move and for direct RemoveItem.
