@@ -75,9 +75,23 @@ Fixed:
   step (77851) takes the same two locks the other way around. The step runs only inside the frame, whose job lists the
   main loop waits for (35409), so the two cannot meet. A check on every step fails the run if they ever do.
   `party-uses-door` passed three times in a row.
+- **1B, gear a copy's owner took off** (`72438501c`, `f5da21a0c`). Equipping adds an item to a player's copy and taking off
+  (38901) leaves it carried, so the copy collected everything its owner ever wore. A build step removes what the copy
+  neither wears nor should wear. `player-equipment-guest` and `client-beast-form-stays-client` passed three times in a row.
+- **1A, the theft scenarios' chest** (`c8026e85d`, a changed expectation). `guest-lockpick-party-alarm` passed three times in
+  a row.
+
+Understood, not fixed:
+
+- **`guest-cannot-save`: the host freezes when its player types `save`.** The render step (36555) holds the renderer lock and
+  waits for the UI job, which runs the console's save, which needs the lock. The code before the rewrite saved between
+  frames. `suite-two`.
 
 Changed expectations, for the PR:
 
+- The theft scenarios compare the chest once the guest opens it, not while it is closed: a closed chest is read on demand
+  (`scripts/rewrite_coverage.tsv`). They also check its menu now, which lists the guest's own gold and rolls beside the
+  chest's (51144). Cleanup opens the chest again on the guest when its closed contents are old.
 - The lock checker keeps our main loop tasks and the Havok step apart, with the proof in `lock-order.md`. Orders from our
   update, or from anywhere else, against the Havok step still fail.
 - The world snapshot reads the high process list only, as `dc4d621a2` did. An NPC in a detached cell is no longer
