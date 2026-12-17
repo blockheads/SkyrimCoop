@@ -88,6 +88,36 @@ void TakeOff(Actor& aActor, TESForm& aItem, TESForm* apSlot)
         unequip(manager, &aActor, &aItem, nullptr, 1, apSlot, false, true, false, true, nullptr);
 }
 
+std::map<ItemId, int32_t> CarriedItems(const Actor& aActor)
+{
+    std::map<ItemId, int32_t> carried;
+    const auto* changes = aActor.FindContainerChanges();
+    if (!changes || !changes->entries)
+        return carried;
+    for (const auto* row : *changes->entries)
+    {
+        if (!row || !row->form || row->form->IsTemporary() || row->count <= 0)
+            continue;
+        if (!WornType(row->form->formType) && !HeldType(row->form->formType))
+            continue;
+        carried[ItemId{row->form->formID}] += row->count;
+    }
+    return carried;
+}
+
+void TrimCarried(CopyKind aKind, Actor& aActor, ActorCopies::ChooseDrops aChooseDrops)
+{
+    if (!aChooseDrops || aKind != CopyKind::Player || aActor.IsDeleted())
+        return;
+    const auto drops = aChooseDrops(aKind, CarriedItems(aActor), Clothing(aActor), HeldItems(aActor));
+    for (const auto& drop : drops)
+        if (!aActor.IsDeleted())
+            if (auto* form = TESForm::GetById(static_cast<uint32_t>(drop.item));
+                form && !form->IsTemporary() && (WornType(form->formType) || HeldType(form->formType)))
+                aActor.RemoveItem(static_cast<TESBoundObject*>(form), drop.count, ITEM_REMOVE_REASON::kRemove, nullptr,
+                                  nullptr);
+}
+
 bool MarkedWorn(const Actor& aActor, TESForm& aItem, bool aLeft)
 {
     const auto* changes = aActor.FindContainerChanges();
@@ -259,10 +289,19 @@ ActorCondition Condition(Actor& aActor)
 
 void ActorCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
 {
-    const auto ref = Resolve(aActor.Key());
+    auto* entry = Find(aActor.Key());
+    if (!entry)
+        return;
+    const auto kind = entry->kind;
+    const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
+    if (ReadingItems())
+    {
+        entry->waitingForMenu = true;
+        return;
+    }
     const auto worn = Clothing(*actor);
     for (const auto& item : worn)
         if (std::ranges::find(aItems, item) == aItems.end())
@@ -272,18 +311,22 @@ void ActorCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>&
         if (item.worn && std::ranges::find(worn, item) == worn.end())
             if (auto* base = Item(item.item, false))
                 PutOn(*actor, *base, nullptr);
+    TrimCarried(kind, *actor, m_chooseDrops);
 }
 
 void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
-    const auto ref = Resolve(aActor.Key());
+    auto* entry = Find(aActor.Key());
+    if (!entry)
+        return;
+    const auto kind = entry->kind;
+    const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
     if (ReadingItems())
     {
-        if (auto* entry = Find(aActor.Key()))
-            entry->waitingForMenu = true;
+        entry->waitingForMenu = true;
         return;
     }
     SelectVoice(*actor, aHands.voice);
@@ -300,6 +343,7 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
                 TakeOff(*actor, *right, slot);
             PutOn(*actor, *right, slot);
         }
+        TrimCarried(kind, *actor, m_chooseDrops);
         return;
     }
     const auto& slots = DefaultObjectManager::Get();
@@ -329,6 +373,7 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
                   aHands.left == aHands.right ? 2 : 1);
         }
     }
+    TrimCarried(kind, *actor, m_chooseDrops);
 }
 
 void ActorCopies::Revive(const PlaybackActor& aActor, bool aRaised)

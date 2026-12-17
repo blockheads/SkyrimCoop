@@ -96,6 +96,7 @@ struct FakeCopies final : CopyPort
     void BeginGuest() override;
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
+    std::map<SubjectId, std::map<ItemId, int32_t>> carried;
     std::map<SubjectId, ActorKey> visible;
     std::vector<std::string> warnings;
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override

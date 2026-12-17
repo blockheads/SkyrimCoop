@@ -482,4 +482,54 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         return BuildStep::State;
     return BuildStep::Ready;
 }
+
+namespace
+{
+void NeedItem(std::map<ItemId, int32_t>& aNeeded, ItemId aItem, int32_t aCount)
+{
+    if (aItem != ItemId{})
+        aNeeded[aItem] = std::max(aNeeded[aItem], aCount);
+}
+
+void NeedWorn(std::map<ItemId, int32_t>& aNeeded, std::span<const Garment> aWorn)
+{
+    for (const auto& item : aWorn)
+        if (item.worn)
+            NeedItem(aNeeded, item.item, 1);
+}
+
+std::map<ItemId, int32_t> NeededCopyItems(std::span<const Garment> aWorn, const Hands& aHands)
+{
+    std::map<ItemId, int32_t> needed;
+    NeedWorn(needed, aWorn);
+    if (aHands.both)
+    {
+        NeedItem(needed, aHands.right, 1);
+        return needed;
+    }
+    const int32_t count = aHands.left == aHands.right ? 2 : 1;
+    NeedItem(needed, aHands.left, count);
+    NeedItem(needed, aHands.right, count);
+    return needed;
+}
+
+int32_t KeptCount(const std::map<ItemId, int32_t>& aNeeded, ItemId aItem)
+{
+    const auto it = aNeeded.find(aItem);
+    return it == aNeeded.end() ? 0 : it->second;
+}
+} // namespace
+
+std::vector<CopyDrop> ExcessCopyItems(CopyKind aKind, const std::map<ItemId, int32_t>& aCarried,
+                                      std::span<const Garment> aWorn, const Hands& aHands)
+{
+    if (aKind != CopyKind::Player)
+        return {};
+    const auto needed = NeededCopyItems(aWorn, aHands);
+    std::vector<CopyDrop> drops;
+    for (const auto& [item, carried] : aCarried)
+        if (const int32_t keep = KeptCount(needed, item); carried > keep)
+            drops.push_back({item, carried - keep});
+    return drops;
+}
 } // namespace Coop

@@ -1,6 +1,7 @@
 #include <EngineNames.h>
 #include <algorithm>
 #include <copy/rules/Population.h>
+#include <copy/rules/Representation.h>
 #include <fake/FakeCopies.h>
 #include <utility>
 
@@ -149,6 +150,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     changes.clear();
     m_corpses.clear();
     m_outfits.clear();
+    carried.clear();
     values.clear();
     changed = {};
     linked.clear();
@@ -208,6 +210,7 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
         linked.erase(actor->key.body.actor);
         managers.erase(actor->key.body.actor);
         physics.erase(actor->key.body.actor);
+        carried.erase(actor->key.body.actor);
         actors.erase(aActor.Key().body.actor);
         const auto form = aActor.Key().form;
         if (form < 0xff000000)
@@ -421,9 +424,21 @@ void FakeCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& 
 {
     if (auto* actor = Resolve(aActor, BuildStep::Inventory))
     {
+        const auto id = actor->key.body.actor;
+        auto& bag = carried[id];
+        for (const auto& item : aItems)
+            if (item.worn && item.item != ItemId{})
+                bag[item.item] = std::max(bag[item.item], 1);
         actor->inventory = aItems;
+        if (const auto it = created.find(id); it != created.end())
+            for (const auto& drop : ExcessCopyItems(it->second, bag, actor->inventory, actor->hands))
+            {
+                bag[drop.item] -= drop.count;
+                if (bag[drop.item] <= 0)
+                    bag.erase(drop.item);
+            }
         if (onWear)
-            onWear(actor->key.body.actor);
+            onWear(id);
     }
 }
 
@@ -431,9 +446,28 @@ void FakeCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
     if (auto* actor = Resolve(aActor, BuildStep::Hands); actor && actor->process)
     {
+        const auto id = actor->key.body.actor;
+        auto& bag = carried[id];
+        if (aHands.both && aHands.right != ItemId{})
+            bag[aHands.right] = std::max(bag[aHands.right], 1);
+        else
+        {
+            const int32_t need = aHands.left == aHands.right ? 2 : 1;
+            if (aHands.left != ItemId{})
+                bag[aHands.left] = std::max(bag[aHands.left], need);
+            if (aHands.right != ItemId{})
+                bag[aHands.right] = std::max(bag[aHands.right], need);
+        }
         actor->hands = aHands;
+        if (const auto it = created.find(id); it != created.end())
+            for (const auto& drop : ExcessCopyItems(it->second, bag, actor->inventory, actor->hands))
+            {
+                bag[drop.item] -= drop.count;
+                if (bag[drop.item] <= 0)
+                    bag.erase(drop.item);
+            }
         if (onWear)
-            onWear(actor->key.body.actor);
+            onWear(id);
     }
 }
 

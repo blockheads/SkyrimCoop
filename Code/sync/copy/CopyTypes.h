@@ -39,6 +39,13 @@ enum class CopyKind : uint8_t
     Created
 };
 
+struct CopyDrop
+{
+    ItemId item{};
+    int32_t count{};
+    bool operator==(const CopyDrop&) const = default;
+};
+
 // ExtraTextDisplayData::ClearCachedName (12769) discards the only copy of a custom name.
 struct NameCache
 {

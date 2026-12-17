@@ -902,3 +902,32 @@ TEST_CASE_METHOD(ActorGames, "A guest announces its own actor once per change an
     Settle();
     CHECK(home.actors.at(second.actor).state.level == away.player->state.level);
 }
+
+TEST_CASE_METHOD(ActorGames, "A player copy drops taken-off gear while an NPC copy keeps its carried items",
+                 "[copies][outfit][req:general/same-on-every-game:R4]")
+{
+    constexpr ItemId sword{0x12EB7}, ring{0xF6002}, bow{0x13985}, arrow{0x1397D};
+    auto owner = Dressed(second);
+    owner.inventory = {{ring, 1, true}, {arrow, 1, true}};
+    owner.hands = {.right = sword};
+    guest.Actors().Report(owner);
+    home.population = std::vector{NpcObservation{0x13486, 41, Dressed({SubjectId{0x13486}, LifeId{1}})}};
+    home.population->front().actor->hands = {.right = sword};
+    Settle();
+    REQUIRE(home.carried.at(second.actor) == std::map<ItemId, int32_t>{{sword, 1}, {arrow, 1}, {ring, 1}});
+    REQUIRE(away.carried.at(SubjectId{0x13486}).at(sword) == 1);
+
+    // Swap from 1H sword to 2H bow, then take everything off.
+    owner.hands = {.left = bow, .right = bow, .both = true};
+    guest.Actors().Report(owner);
+    Settle();
+    CHECK(home.carried.at(second.actor) == std::map<ItemId, int32_t>{{arrow, 1}, {bow, 1}, {ring, 1}});
+
+    owner.inventory.clear();
+    owner.hands = {};
+    guest.Actors().Report(owner);
+    home.population->front().actor->hands = {};
+    Settle();
+    CHECK(home.carried.at(second.actor).empty());
+    CHECK(away.carried.at(SubjectId{0x13486}).at(sword) == 1);
+}
