@@ -195,4 +195,12 @@ PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& 
         return PairExit::Partner;
     return PairExit::Done;
 }
+
+bool HoldsForClip(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired, bool aBlowLanded)
+{
+    // KillMoveEnd (38614) clears the victim's kill flag in the update of its PairEnd and KillActor.
+    if (aRetired && !aBlowLanded)
+        return false;
+    return aSeen.victim && InInstance(aSeen.victim, aInstance.actors.victim, aInstance) && aSeen.victim->killFlag;
+}
 } // namespace Coop

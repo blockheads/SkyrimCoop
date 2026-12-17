@@ -29,6 +29,7 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     CHECK(guest.native.awards.empty());
     const auto done = guest.Execute(job);
     guest.Input()->Delivered(done);
+    OtherClipsEnd(guest, active.pair);
     Frame(8);
     CHECK(Dead(guard));
     CHECK_FALSE(home.Input()->Protected(guard));
@@ -99,8 +100,10 @@ TEST_CASE_METHOD(PairGames, "A host ActorKill before or after pair death never i
 TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the host after the pair started",
                  "[kill-move][pair-hold][reentry][req:features/kill-moves:E6]")
 {
+    ActionId pair{};
     guest.native.nested = [&] {
         const auto active = guest.Active();
+        pair = active.pair;
         const auto input = guest.Input();
         const auto& instance = active.instance;
         CHECK(input->OwnsGraph(instance.actors.attacker));
@@ -120,7 +123,9 @@ TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the h
         guest.game.BetweenFrames();
     };
     REQUIRE(guest.Pick(Swing()));
-    Frame(10);
+    Frame(4);
+    OtherClipsEnd(guest, pair);
+    Frame(6);
     CHECK(Dead(guard));
     CHECK(guest.native.awards.size() == 1);
     REQUIRE(host.Movement().Current(guard.actor));
@@ -201,6 +206,7 @@ TEST_CASE_METHOD(PairGames, "A victim owner's confirmation waits for the starter
         CHECK_FALSE(job.credit);
         guest.Execute(job);
         guest.Input()->Ended(active);
+        OtherClipsEnd(guest, active.pair);
         Frame(8);
         REQUIRE(host.Movement().Current(third.actor));
         CHECK(host.Movement().Current(third.actor)->writer == ben);
@@ -403,12 +409,14 @@ TEST_CASE_METHOD(PairGames, "Two independent pairs finish in opposite order with
     const auto immediate = home.Queue(npc);
     home.Execute(immediate);
     home.Input()->Ended(npc);
+    OtherClipsEnd(home, npc.pair);
     Frame(6);
     REQUIRE(Dead(third));
     CHECK_FALSE(Dead(guard));
     CHECK(guest.native.awards.empty());
     CHECK(observer.native.At(third).controls == 31);
     guest.Execute(delayed);
+    OtherClipsEnd(guest, player.pair);
     Frame(5);
     REQUIRE(Dead(guard));
     REQUIRE(guest.native.awards.size() == 1);
@@ -564,6 +572,7 @@ TEST_CASE_METHOD(PairGames, "Weapon pairs drop the guard at the killing task on 
         starter.Input()->Ended(active);
     starter.Execute(job);
     REQUIRE(starter.native.At(guard).dead);
+    OtherClipsEnd(starter, active.pair);
     Frame(4);
     REQUIRE(Dead(guard));
     for (auto* game : {&home, &guest, &observer})
@@ -635,6 +644,7 @@ TEST_CASE_METHOD(PairGames, "The fallen player's own game knows the confirmed ki
     CHECK_FALSE(job.credit);
     guest.Execute(job);
     guest.Input()->Ended(active);
+    OtherClipsEnd(guest, active.pair);
     Frame(8);
     REQUIRE(Dead(third));
     REQUIRE(observer.native.credits.size() == 1);
@@ -643,4 +653,57 @@ TEST_CASE_METHOD(PairGames, "The fallen player's own game knows the confirmed ki
     CHECK_FALSE(home.native.credits.front());
     for (const auto* game : {&home, &guest, &observer})
         CHECK(game->native.awards.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "A fallen player's own clip reaches its blow after the starter's, then dies",
+                 "[combat][kill-move][friendly-fire][req:features/kill-moves:E6][req:party/between-players:R3]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    auto& own = observer.native;
+    REQUIRE(own.At(third).instance);
+    REQUIRE(own.At(third).killFlag);
+    const auto job = guest.Queue(active);
+    guest.Input()->Ended(active);
+    guest.Execute(job);
+    Frame(8);
+    REQUIRE(Dead(third));
+    // The starter's clip ran ahead and its pair is retired: the fallen player's clip has not reached KillActor yet.
+    CHECK(own.deaths.empty());
+    CHECK(own.stopped.empty());
+    CHECK(own.At(third).instance);
+    CHECK(own.At(second).instance);
+    observer.VictimClipEnds(active.pair);
+    Frame(4);
+    REQUIRE(own.deaths.size() == 1);
+    CHECK(own.credits.front() == second);
+    CHECK(own.cutByDeath == 0);
+    CHECK(own.stopped.empty());
+    CHECK(own.At(third).dead);
+    CHECK_FALSE(own.At(second).instance);
+    CHECK_FALSE(own.At(second).killFlag);
+    CHECK_FALSE(observer.Input()->Protected(third));
+}
+
+TEST_CASE_METHOD(PairGames, "A pair cut short without a blow ends on every game at once",
+                 "[combat][kill-move][friendly-fire][req:features/kill-moves:R2]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    auto& own = observer.native;
+    REQUIRE(own.At(third).instance);
+    SECTION("The attacker is staggered or dies: its clip ends before the blow")
+    {
+        guest.Input()->Ended(active);
+        Frame(8);
+    }
+    SECTION("The starter leaves")
+    {
+        host.Leave(ben);
+        Frame(8);
+    }
+    CHECK_FALSE(own.At(third).instance);
+    CHECK_FALSE(own.At(third).killFlag);
+    CHECK_FALSE(own.At(third).dead);
+    CHECK(own.deaths.empty());
+    CHECK_FALSE(Dead(third));
+    CHECK_FALSE(observer.Input()->Protected(third));
 }

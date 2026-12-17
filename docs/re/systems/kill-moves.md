@@ -217,6 +217,22 @@ A person's victim clip sends `PairEnd`, `KillMoveEnd` and `KillActor` in one upd
   The host in a session does the same (0.58 s). Its other kill moves (`2HMStabA`, `2HMUnderSwingLeg`) send
   `KillActor`. So the harness takes a victim's blow as its `KillActor`, else its `KillMoveEnd` (`kill_blow`).
 
+### Each game's victim half ends by its own clip (2026-12-17, `friendly-fire-guest-lands-once`)
+
+The duo's guest, the victim, failed one back stab in three: its own clip never sent `KillActor`. Measured over 18
+traced back stabs: the guest's victim clip reaches its blow -75 to +29 ms from the host's. When the host's clip ran
+ahead, the host's pair reached `Finishing` (and its blow, `NotifyPairDeath`) while the guest's clip was a frame or two
+short of its blow. The guest then stopped its halves (`KillMoves::Restore`: the attacker copy's `pairedStop`, then
+the victim's `PairEnd`) and ran the starter's death (`KillImpl` 37896, whose death action ends a pair). The guest saw
+`DeathAnim` instead of its `KillActor`.
+- **Read** (`EndKillMove` 38614, comment at `0x1406cc8b0`): `QueueKill`, `EndDeferredKill`, then the kill flag
+  (`flags2 0x4000`) cleared. A person's victim clip sends `PairEnd`, `KillMoveEnd` and `KillActor` in one update
+  (above), so the flag is off in the update of its blow.
+- **Now.** A game that follows the starter keeps its halves while its victim is in the instance with its kill flag
+  (`HoldsForClip`), and the starter's death waits for the same (`DecideDeathPlayback`). A pair the starter retires
+  without a blow (attacker staggered, dead, gone) stops at once, as before; so does a run whose own pair ended.
+  dc4d621a2 never stopped a game's pair on another game's word: each game's clips ended themselves.
+
 ## Every kill move (2026-11-23, `kill-moves-every`)
 
 The kill moves are idles (IDLE records) in the action idle tree, not engine code: a normal swing's pick walks

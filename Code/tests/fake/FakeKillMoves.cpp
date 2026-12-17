@@ -200,6 +200,16 @@ bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredi
         return false;
     deaths.push_back(aVictim);
     credits.push_back(aCredit);
+    // KillImpl 37896's death action ends a victim's pair mid-clip: its KillActor never comes.
+    if (actor->killFlag && actor->instance)
+    {
+        ++cutByDeath;
+        actor->killFlag = false;
+        const auto current = *actor->instance;
+        for (auto& [id, other] : actors)
+            if (other.instance == current)
+                other.instance.reset();
+    }
     actor->dead = !holdDeath;
     if (actor->dead)
         events[aVictim.body.actor].Begin();

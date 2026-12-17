@@ -80,3 +80,5 @@ time	op	id	rva	item
 2026-12-17T21:05:45Z	read	32792	0x54e170	{"name": "BGSSynchronizedAnimationInstance::LayoutParticipants"}
 2026-12-17T21:11:52Z	read	37996	0x6b1ab0	{"name": "BSTEventSink_BSTransformDeltaEvent_::Handle"}
 2026-12-17T21:11:56Z	comment		0x6b1deb	{"addr": "0x1406b1deb", "comment": "suite-one 2026-12-17: while 37491 IsInRagdollState (a dead actor counts) and a graph holds a ragdoll, every transform delta puts the character controller (vfunc +0x18, x 0.0142875) and the reference (SetRotationZ, SetPosition) on the ragdoll root (63605). A dead player moved by SetPosition is put back here on the next animation step."}
+2026-12-17T21:46:29Z	read	38614	0x6cc840	{"name": "Character::EndKillMove"}
+2026-12-17T21:46:45Z	comment		0x6cc8b0	{"addr": "0x1406cc8b0", "comment": "Kill flag cleared after QueueKill and EndDeferredKill: once KillMoveEnd ran, IsInKillMove is false. SkyrimCoop holds a starter's death (KillMoves ApplyDeaths) until then, so the victim's clip reaches KillActor first."}
