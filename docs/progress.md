@@ -104,6 +104,9 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- Approved, not done: `client-melee-kill-credit` waits for a chat line from the guest instead of a camera shake before it
+  reads the host's experience. A guest's own shake stays on its screen (`Scenes::Submit`, the-partys R10), so the wait
+  could never end. Both are sent in order with everything else the guest sends.
 - `guest-container-theft-and-fine` and `guest-crime-flags` pay the fine in the guard's dialogue, picked by the guest
   (`014b05dea`). A guest's choice runs on the host, so `PayFine` (40659) called on the guest's game alone left the
   bounty. The assault scenario now makes both players unhurtable, since the stranger fights the guest until the fine is
