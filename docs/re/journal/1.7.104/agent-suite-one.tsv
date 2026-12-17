@@ -77,3 +77,6 @@ time	op	id	rva	item
 2026-12-17T17:54:08Z	comment	41035	0x76b430	{"addr": "0x14076b430", "comment": "BSTEventSource<BGSActorDeathEvent>::SendEvent called by PlayerCharacter::KillImpl (40733) on PlayerCharacter+0x338."}
 2026-12-17T17:54:08Z	comment	33230	0x5610d0	{"addr": "0x1405610d0", "comment": "CombatController::HasTarget check in Actor::KillImpl (37896) before murder alarm evaluation."}
 2026-12-17T17:54:08Z	comment	44740	0x81afe0	{"addr": "0x14081afe0", "comment": "Actor::KillImpl (37896) witness/dialogue alert helper; ignores the killer argument."}
+2026-12-17T21:05:45Z	read	32792	0x54e170	{"name": "BGSSynchronizedAnimationInstance::LayoutParticipants"}
+2026-12-17T21:11:52Z	read	37996	0x6b1ab0	{"name": "BSTEventSink_BSTransformDeltaEvent_::Handle"}
+2026-12-17T21:11:56Z	comment		0x6b1deb	{"addr": "0x1406b1deb", "comment": "suite-one 2026-12-17: while 37491 IsInRagdollState (a dead actor counts) and a graph holds a ragdoll, every transform delta puts the character controller (vfunc +0x18, x 0.0142875) and the reference (SetRotationZ, SetPosition) on the ragdoll root (63605). A dead player moved by SetPosition is put back here on the next animation step."}

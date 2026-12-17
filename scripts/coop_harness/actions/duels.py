@@ -13,6 +13,7 @@ from ..objects import AnimTrace, RagdollTrace
 
 BACKSTAB = "pa_KillMove1HMBackStab"
 BACKSTAB_GAP = 140  # the walking victim is in reach by the time the swing starts
+FACING_LIMIT = 5  # degrees: a copy's heading is its owner's, to its last sample
 
 
 @contextmanager
@@ -81,7 +82,19 @@ class Duel:
         self.ctx.give_sword(self.attacker)
         self.ctx.draw(self.attacker)
         facing = play.heading(self.ctx.player_snapshot(self.victim).get("placement") or {})
-        self.ctx.place_before(self.attacker, self.copy, BACKSTAB_GAP, (facing + 180) % 360)
+        placed = self.ctx.place_before(self.attacker, self.copy, BACKSTAB_GAP, (facing + 180) % 360)
+        # A blocked back puts the attacker up to 160 degrees round: the victim turns its back to where it stands.
+        self._victim_faces((play.measured(placed.get("bearing"), "placed bearing") + 180) % 360)
+
+    def _victim_faces(self, goal):
+        self.ctx.console_on(self.victim, f"player.setangle z {goal:.3f}")
+
+        def read():
+            return dict(own=play.heading(self.ctx.player_snapshot(self.victim).get("placement") or {}),
+                        copy=play.heading(self.ctx.actors_on(self.attacker).get(str(self.copy)) or {}))
+
+        until(self.ctx, f"[{self.victim}] faces {goal:.0f} on both games", read,
+              lambda row: combat.faces(row, goal, FACING_LIMIT), 3)
 
     def wounds_victim(self):
         """One blow from death on both games."""

@@ -271,7 +271,8 @@ class InputActions:
     def place_before(ctx, instance, target, gap, bearing=None, position=None):
         """The player stands `gap` units from `target`, facing it (yaw and pitch, in the same frame), on a spot the plugin
         checked with rays: a floor under it, headroom, nothing between it and the target. A blocked bearing gives way to
-        the nearest clear one (logged); none clear fails, naming what blocked each. Returns once it stands on the ground
+        the nearest clear one (logged); none clear fails, naming what blocked each. Returns the plugin's answer (its
+        `bearing` is where the player stands) once it stands on the ground
         and has landed: the move leaves its character controller in
         the air for a moment, and a draw or a cast started then, or during the landing animation the
         graph plays after the controller is down (bInJumpState), goes wrong. The controller notices the
@@ -288,6 +289,7 @@ class InputActions:
         ctx.wait_for(f"[{instance or 'host'}] stands on the ground", lambda: ctx.game_frame(instance) >= moved + 3
                  and ctx.local_player(instance).get("character_state") == ON_GROUND
                  and not ctx.graph_bools(instance, "bInJumpState")["bInJumpState"], 5)
+        return placed
 
 
     def give_sword(ctx, instance):

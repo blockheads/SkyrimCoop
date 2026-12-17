@@ -135,8 +135,11 @@ Fixed:
   (batch time limit) and 3 need a second account. `scripts/check.sh` passed on the same revision.
 - Harness, 2C and others: the runner removes the autosaves a run made and gives `party-save` and `native-death` empty save
   folders (`c1c27151b`). Not run live yet.
-- Open, 2A: the guest crashed in `scythes_hurt_both` (14:39, 0xB22464). Our sync point writes the owner's child count onto a pose matcher
-  whose own list is shorter (since `bfd78f19c`). A fix is written.
+- Fixed, 2A: the guest's crash in `scythes_hurt_both` (14:39, 0xB22464, `b8a939080`). Our sync point wrote the owner's child count
+  onto a pose matcher whose own list was shorter (since `bfd78f19c`). 3 of 3 live.
+- Fixed, 1B: the back stab of `friendly-fire-guest-lands-once` (`9a2c9483c`, staging). A blocked spot put the attacker 80 degrees off
+  the victim's back, where Skyrim refuses the pair. Open: the host's `pairedStop` can end the guest's pair before its `KillActor`.
+- `guest-quicksaves-after-loading-unflagged-save` 3 of 3 live (`ff09b9c66`).
 - Open, 1B: `friendly-fire-guest-lands-once` fails about one run in four (2 of 8, then three passes). 12:00:58: the guest's arrow
   did no damage (the machine was swapping). 12:05:48: the back stab kill move never started (no swapping).
 
