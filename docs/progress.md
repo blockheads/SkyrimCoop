@@ -17,10 +17,6 @@ Shared causes read in the code so far. None has a failing fast test or a fix yet
 - **NPCs "left behind" after the party went home.** The harness reads high and middle-high actors. Before the rewrite it
   read high ones only, so residents of a loaded but detached cell now count. Not yet confirmed in a live game.
 
-- **The host crashes when a script plays an object's animation and waits** (the three trap scenarios in both runs, and
-  `journey-dungeon-trip`). `PlayAnimationAndWait`'s hook reads the animation's name after the engine call. The name
-  lives in the script stack's frame, which the registered wait can free first. Before the rewrite it was read before the call.
-
 Once, the host game never started: SKSE's loader logged `Launching SkyrimSE.exe failed (731)`. Cause unknown.
 
 ### Who fixes what
@@ -39,7 +35,14 @@ Done means the scenario passed three times in a row after a reviewed fix was mer
 - **2E, `suite-two`: Combat, magic, stealth, input and physics.** `compass-enemies-on-guest`, `flames-client-hits-host-npc`, `fus-ro-dah-guest-hits-host`, `guest-summons-familiar`, `guest-trips-platform-guard`, `guest-vampire-lord`, `host-cannot-loot-guest`, `host-dies-guest-still-fought`, `kill-moves-cross`, `kill-moves-every`, `party-aggro-host-first`, `shout-disintegrates-lying-host`, `shrine-blesses-client`, `keyboard-carry`, `guest-push-mixed-like-vanilla`, `native-tools`, `other-player-looking-leaves-eye-hidden`, `guest-reads-word-wall`, `guest-sleep-fires-host-script`, `shared-wait-guest`
 - **Needs a second Steam account (`COOP_CLIENT_USER`), not a pass:** `first-time-join-by-invite`, `guest-joins-by-invite`, `loaded-save-hosts-then-joins-friend`
 
-Fixed: none yet.
+Fixed:
+
+- **2A, the host crash** (`4eb771796`). `PlayAnimationAndWait`'s hook reads the name before the call. Ten runs of the
+  eight scenarios, no crash. They all still fail or stay inconclusive for other reasons: the trap misses the host
+  (`scythes_hurt_both`), a pillar turned differently (`spike_wall_hurts_both`), incomplete engine events
+  (`warehouse_traps_hurt_both`), other leveled picks (`guest-loots-hosts-roll`), the crosshair off the lever
+  (`guest-pulls-lever-furniture`), the ring or secret door not moving (`ring-turns-for-client`,
+  `sword-box-asks-client`), the wolf's copy without its rolls (`journey-dungeon-trip`).
 
 ## Rewrite status, 2026-12-13
 
