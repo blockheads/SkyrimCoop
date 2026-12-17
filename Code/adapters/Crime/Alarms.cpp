@@ -113,8 +113,7 @@ void Justice::Steal(const Theft& aDeed)
     ENGINE_FUNCTION(steal, 37422);
     if (aDeed.container)
     {
-        if (!CrimeCallbacks::CanAlarm(
-                {true, true, target->GetHandle().handle.iBits == aDeed.container->handle, same}))
+        if (!CanAlarm({true, true, target->GetHandle().handle.iBits == aDeed.container->handle, same}))
             return;
         const auto total = StealValue(target, aDeed.stack);
         // ContainerAlarm already fell back to the container for an unowned list.
@@ -139,10 +138,9 @@ void Justice::Steal(const Theft& aDeed)
     }
     const auto found = handle ? Reference(handle) : Reference{};
     auto* keeper = found.Get();
-    const auto present = CrimeCallbacks::Keeper(
-        {keeper ? keeper->formID : 0, keeper && keeper->currentProcess, Identify(keeper)});
-    const auto alarm =
-        CrimeCallbacks::TheftAlarm({target->formID, ItemId{owner->formID}}, created, same, present);
+    const auto present =
+        AlarmKeeper({keeper ? keeper->formID : 0, keeper && keeper->currentProcess, Identify(keeper)});
+    const auto alarm = LooseAlarm({target->formID, ItemId{owner->formID}}, created, same, present);
     if (alarm)
         steal(player, alarm->form == target->formID ? target : keeper, target->baseForm, aDeed.stack.count, 0, owner,
               true);
@@ -152,8 +150,8 @@ void Justice::StealAlarm(Actor* apActor, TESObjectREFR* apRef, TESForm* apItem, 
                          TESForm* apOwner, bool aWarn, Engine::SignatureOf<37422>* apReal) const
 {
     const auto world = m_world.load();
-    const auto route = world ? CrimeCallbacks::TheftRoute({world->host, m_canAct(), Identify(apActor),
-                                                           !apItem && aTotal > 0, s_doer != nullptr})
+    const auto route = world ? DecideTheft({world->host, m_canAct(), Identify(apActor),
+                                            !apItem && aTotal > 0, s_doer != nullptr})
                              : Accusation::Native;
     if (route == Accusation::Native)
         return apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
@@ -172,7 +170,7 @@ void Justice::CaughtPicking(PlayerCharacter* apPlayer, TESObjectREFR* apVictim, 
     if (!world || apPlayer != PlayerCharacter::Get())
         return apReal(apPlayer, apVictim, apItem, aCount);
     auto* target = Cast<Actor>(apVictim);
-    const auto route = CrimeCallbacks::CaughtRoute(world->host, m_canAct(), Identify(target));
+    const auto route = DecideCaughtPicking(world->host, m_canAct(), Identify(target));
     if (route == Accusation::Report)
         world->input->Alarm({.player = Body(apPlayer, true), .victim = Body(target, false)});
     if (route != Accusation::Party)
@@ -190,8 +188,8 @@ void Justice::Pickpocket(ActorLife aPlayer, ActorLife aVictim)
     const auto thief = actors->Resolve(aPlayer);
     const auto victim = actors->Resolve(aVictim);
     const auto* cell = thief.Get() ? thief.Get()->GetParentCellEx() : nullptr;
-    if (!CrimeCallbacks::CanAlarm({m_canAct(), thief.Get() != nullptr, victim.Get() != nullptr,
-                                   cell && victim.Get() && cell == victim.Get()->GetParentCellEx()}))
+    if (!CanAlarm({m_canAct(), thief.Get() != nullptr, victim.Get() != nullptr,
+                   cell && victim.Get() && cell == victim.Get()->GetParentCellEx()}))
         return;
     const ScopedSet scope(s_doer, thief.Get());
     ENGINE_FUNCTION(alarm, 37423);
@@ -200,7 +198,7 @@ void Justice::Pickpocket(ActorLife aPlayer, ActorLife aVictim)
 
 uintptr_t Justice::OpenLock(TESObjectREFR* apRef, Engine::SignatureOf<51959>* apReal) const
 {
-    if (const auto world = m_world.load(); world && CrimeCallbacks::CountsOpening(world->host, m_canAct()))
+    if (const auto world = m_world.load(); world && CountsOpening(world->host, m_canAct()))
         ++world->opening;
     return apReal(apRef);
 }
@@ -216,7 +214,7 @@ bool Justice::LockCrime(void* apMenu, Engine::SignatureOf<51981>* apReal) const
     const auto* target = LockTarget();
     const LockAttempt attempt{world->host, m_canAct(), world->opening.load(), world->caught.load(),
                               target ? target->formID : 0};
-    switch (CrimeCallbacks::Lock(attempt))
+    switch (DecideLock(attempt))
     {
     case LockStep::Ignore:
         return false;
@@ -243,8 +241,8 @@ bool Justice::TryLock(ActorLife aPlayer, uint32_t aLock)
     auto* target = Cast<TESObjectREFR>(TESForm::GetById(aLock));
     const bool lock = target && !target->IsDeleted() && target->formType == FormType::Reference;
     const auto* cell = lock ? target->GetParentCellEx() : nullptr;
-    if (!CrimeCallbacks::CanAlarm({m_canAct(), thief.Get() != nullptr, lock,
-                                   cell && thief.Get() && cell == thief.Get()->GetParentCellEx()}))
+    if (!CanAlarm({m_canAct(), thief.Get() != nullptr, lock,
+                   cell && thief.Get() && cell == thief.Get()->GetParentCellEx()}))
         return false;
     const ScopedSet scope(s_doer, thief.Get());
     const ScopedSet active(LockTarget(), target);
@@ -255,7 +253,7 @@ bool Justice::TryLock(ActorLife aPlayer, uint32_t aLock)
 
 void Justice::Caught(uint32_t aOpening)
 {
-    if (const auto world = m_world.load(); world && CrimeCallbacks::AcceptsCaught(world->opening, aOpening))
+    if (const auto world = m_world.load(); world && AcceptsCaught(world->opening, aOpening))
         world->caught = aOpening;
 }
 
@@ -266,8 +264,8 @@ Accusation Justice::Accuse(Actor* apVictim, Actor* apAttacker, Actor* apPlayer) 
         return Accusation::Native;
     if (!m_canAct())
         return Accusation::Ignore;
-    return CrimeCallbacks::Violence(world->host, apPlayer && (apAttacker == apPlayer || Copy(apAttacker)),
-                                    apVictim == apPlayer || Copy(apVictim));
+    return DecideViolence(world->host, apPlayer && (apAttacker == apPlayer || Copy(apAttacker)),
+                          apVictim == apPlayer || Copy(apVictim));
 }
 
 void Justice::Assault(Actor* apVictim, Actor* apAttacker, bool aHostile, uint32_t aValue,
@@ -300,7 +298,7 @@ void Justice::Werewolf(Actor* apWitness, Actor* apActor, Engine::SignatureOf<374
     const auto world = m_world.load();
     if (!world)
         return apReal(apWitness, apActor);
-    const auto route = CrimeCallbacks::SightingRoute(world->host, m_canAct(), Identify(apActor));
+    const auto route = DecideSighting(world->host, m_canAct(), Identify(apActor));
     if (route == Accusation::Native)
         return apReal(apWitness, apActor);
     if (route != Accusation::Party)
@@ -316,7 +314,7 @@ void Justice::Trespass(Actor* apActor, TESObjectREFR* apRef, TESForm* apOwner, u
     const auto world = m_world.load();
     if (!world)
         return apReal(apActor, apRef, apOwner, aCrime);
-    const auto route = CrimeCallbacks::SightingRoute(world->host, m_canAct(), Identify(apActor));
+    const auto route = DecideSighting(world->host, m_canAct(), Identify(apActor));
     if (route == Accusation::Native)
         return apReal(apActor, apRef, apOwner, aCrime);
     if (route != Accusation::Party)
@@ -328,7 +326,7 @@ void Justice::Trespass(Actor* apActor, TESObjectREFR* apRef, TESForm* apOwner, u
 
 void* Justice::Knowledge(void* apProcess, Actor* apWitness, Actor* apTarget, Engine::SignatureOf<39515>* apReal) const
 {
-    const bool doer = CrimeCallbacks::AsksForDoer(s_doer != nullptr, apTarget == PlayerCharacter::Get());
+    const bool doer = AsksForDoer(s_doer != nullptr, apTarget == PlayerCharacter::Get());
     return apReal(apProcess, apWitness, doer ? s_doer : apTarget);
 }
 
@@ -337,9 +335,9 @@ int32_t Justice::Detection(Actor* apWitness, Actor* apTarget, uint32_t aPriority
 {
     if (s_doer || s_seen) // The common detection call has neither scope.
     {
-        const auto known = CrimeCallbacks::Detection({s_doer != nullptr, s_seen != nullptr,
-                                                      apTarget == PlayerCharacter::Get(), s_seen && s_seen == apWitness,
-                                                      apWitness == apTarget || Copy(apWitness)});
+        const auto known = WitnessDetection({s_doer != nullptr, s_seen != nullptr,
+                                             apTarget == PlayerCharacter::Get(), s_seen && s_seen == apWitness,
+                                             apWitness == apTarget || Copy(apWitness)});
         if (known)
             return *known;
     }
@@ -410,7 +408,7 @@ void* Justice::Judge(AIProcess* apProcess, Actor* apWitness, Engine::SignatureOf
         present = doer.Get() != nullptr;
         detected = present && state(apWitness, doer.Get());
     }
-    switch (CrimeCallbacks::Witness(finding, playing, present, detected))
+    switch (StepWitness(finding, playing, present, detected))
     {
     case WitnessStep::Native:
         return apReal(apProcess, apWitness);
@@ -449,7 +447,7 @@ void Justice::Warning(AIProcess* apProcess, Actor* apActor, Engine::SignatureOf<
         return apReal(apProcess, apActor);
     const Reference target(package->packTarget->handle);
     auto* thief = target.Get();
-    const auto suspected = CrimeCallbacks::Suspected(Identify(thief));
+    const auto suspected = SuspectOfWarning(Identify(thief));
     const ScopedSet<Actor*> warned(s_warned, suspected == WarningTarget::Thief ? thief : nullptr);
     const ScopedSet missing(s_missingThief, suspected == WarningTarget::Departed);
     apReal(apProcess, apActor);
@@ -480,7 +478,7 @@ bool Justice::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_
 int32_t Justice::Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::SignatureOf<37667>* apReal) const
 {
     const auto normal = apReal(apActor, apOther, aIgnore);
-    if (!CrimeCallbacks::ReactsToParty(normal, aIgnore) || !Grudge(apActor, apOther))
+    if (!ReactsToParty(normal, aIgnore) || !Grudge(apActor, apOther))
         return normal;
     auto* player = PlayerCharacter::Get();
     return player && player->currentProcess ? apReal(apActor, player, aIgnore) : normal;
@@ -489,7 +487,7 @@ int32_t Justice::Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::
 WarningTarget Justice::Recipient(TESObjectREFR* apPassed, bool aStart)
 {
     const auto* thief = aStart ? s_doer : s_warned;
-    return CrimeCallbacks::Warning(apPassed == PlayerCharacter::Get(), thief != nullptr, !aStart && s_missingThief);
+    return Coop::Warned(apPassed == PlayerCharacter::Get(), thief != nullptr, !aStart && s_missingThief);
 }
 
 Actor* Justice::WarnedThief()

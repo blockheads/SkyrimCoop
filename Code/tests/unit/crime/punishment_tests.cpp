@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <crime/CrimeCallTypes.h>
 #include <crime/rules/Alarms.h>
 #include <crime/rules/Punishment.h>
 #include <crime/rules/Witness.h>
@@ -47,6 +48,10 @@ TEST_CASE("A sentence empties the host's bag natively and tells the guests", "[c
 
 TEST_CASE("Only the host serves the party's sentence", "[crime][sentence]")
 {
+    CHECK(RunsPunishment(true, true, 5));
+    CHECK_FALSE(RunsPunishment(false, true, 5));
+    CHECK_FALSE(RunsPunishment(true, false, 5));
+    CHECK_FALSE(RunsPunishment(true, true, 0));
     CHECK(PlanSentence(false, false, false, 40).native);
     CHECK_FALSE(PlanSentence(false, false, false, 40).share);
     CHECK(PlanSentence(true, true, true, 40).share);
@@ -96,19 +101,32 @@ TEST_CASE("Only the host raises a theft alarm and a container menu waits for its
     CHECK(DecideCaughtPicking(true, true, Suspect::OtherPlayer) == Accusation::Ignore);
 }
 
+TEST_CASE("Only the host raises a sighting against a party member", "[crime][alarm]")
+{
+    CHECK(DecideSighting(true, true, Suspect::Here) == Accusation::Party);
+    CHECK(DecideSighting(true, true, Suspect::OtherPlayer) == Accusation::Party);
+    CHECK(DecideSighting(true, true, Suspect::Npc) == Accusation::Native);
+    CHECK(DecideSighting(false, true, Suspect::Here) == Accusation::Ignore);
+    CHECK(DecideSighting(true, false, Suspect::OtherPlayer) == Accusation::Ignore);
+}
+
 TEST_CASE("A broken pick is reported until the host answers for that opening", "[crime][alarm]")
 {
+    CHECK(CountsOpening(false, true));
+    CHECK_FALSE(CountsOpening(true, true));
+    CHECK_FALSE(CountsOpening(false, false));
     LockAttempt pick{.playing = true, .opening = 3, .lock = 0x1234};
     CHECK(DecideLock(pick) == LockStep::Report);
+    CHECK(AcceptsCaught(3, 3));
     pick.caught = 3;
     CHECK(DecideLock(pick) == LockStep::Caught);
     pick.opening = 4;
+    CHECK_FALSE(AcceptsCaught(4, 3));
     CHECK(DecideLock(pick) == LockStep::Report);
     pick.lock = 0xff000001;
     CHECK(DecideLock(pick) == LockStep::Ignore);
     pick.host = true;
     CHECK(DecideLock(pick) == LockStep::Party);
-    CHECK_FALSE(AcceptsCaught(4, 3));
 }
 
 TEST_CASE("A finding judges one crime record and one witness", "[crime][witness]")

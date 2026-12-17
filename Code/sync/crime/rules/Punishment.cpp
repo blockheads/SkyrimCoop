@@ -1,3 +1,4 @@
+#include <crime/CrimeCallTypes.h>
 #include <crime/rules/Alarms.h>
 #include <crime/rules/Punishment.h>
 

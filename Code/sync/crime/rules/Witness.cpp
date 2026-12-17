@@ -1,3 +1,4 @@
+#include <crime/CrimeCallTypes.h>
 #include <crime/rules/Witness.h>
 
 namespace Coop

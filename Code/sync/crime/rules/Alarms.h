@@ -10,18 +10,7 @@ namespace Coop
 [[nodiscard]] bool CheckLock(const Offence& aAlarm, const LockRoll& aLast);
 [[nodiscard]] bool AcceptAlarm(PlayerId aHost, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
                                const ActorFacts& aVictim, uint64_t aLast);
-[[nodiscard]] Accusation DecideViolence(bool aHost, bool aPlayerAttacker, bool aPlayerVictim);
-[[nodiscard]] Accusation DecideTheft(const TheftCall& aCall);
-[[nodiscard]] Accusation DecideCaughtPicking(bool aHost, bool aPlaying, Suspect aVictim);
-// Trespass and werewolf sightings.
-[[nodiscard]] Accusation DecideSighting(bool aHost, bool aPlaying, Suspect aDoer);
-[[nodiscard]] bool CanAlarm(const AlarmSite& aSite);
-[[nodiscard]] uint32_t AlarmKeeper(const KeeperFacts& aKeeper);
 
-[[nodiscard]] bool CountsOpening(bool aHost, bool aPlaying);
-[[nodiscard]] LockStep DecideLock(const LockAttempt& aAttempt);
-[[nodiscard]] bool AcceptsCaught(uint32_t aOpening, uint32_t aReply);
-[[nodiscard]] std::optional<TheftTarget> LooseAlarm(TheftTarget aItem, bool aCreated, bool aSameCell, uint32_t aKeeper);
 [[nodiscard]] SkillUpdates SentenceLoss(const CharacterSheet& aSheet, uint32_t aLosses);
 [[nodiscard]] bool EvidenceTarget(HolderId aTarget, const ActorFacts& aCurrent);
 [[nodiscard]] bool Evidence(const StackKey& aItem, ItemId aOwner);

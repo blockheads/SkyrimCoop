@@ -63,8 +63,8 @@ void UpdateGuestTrespass(Actor* aActor)
     ENGINE_FUNCTION(add, 11635);
     static const VersionDbPtr<uint32_t> warningTime(371115);
     TESObjectCELL* cell = aActor->GetParentCellEx();
-    const auto mark = CrimeCallbacks::Trespass(cell != nullptr, cell && cell->IsTrespassing(PlayerCharacter::Get()),
-                                               extra(&aActor->extraData) != nullptr);
+    const auto mark = MarkTrespass(cell != nullptr, cell && cell->IsTrespassing(PlayerCharacter::Get()),
+                                   extra(&aActor->extraData) != nullptr);
     if (mark == TrespassMark::Clear)
     {
         aActor->flags2 &= ~SkyrimRuntime::Trespassing;
@@ -198,9 +198,9 @@ void Justice::Maintain(ActorLife aCopy, bool aChanged, bool aDetect)
     if (!actor || !Copy(actor))
         return;
     ENGINE_FUNCTION(reset, 37668);
-    const auto plan = CrimeCallbacks::Upkeep((actor->flags2 & SkyrimRuntime::AttackOnSight) != 0,
-                                             (player->flags2 & SkyrimRuntime::AttackOnSight) != 0, aChanged, aDetect,
-                                             actor->currentProcess != nullptr);
+    const auto plan = PlanUpkeep((actor->flags2 & SkyrimRuntime::AttackOnSight) != 0,
+                                 (player->flags2 & SkyrimRuntime::AttackOnSight) != 0, aChanged, aDetect,
+                                 actor->currentProcess != nullptr);
     if (plan.copyAttack)
         actor->flags2 =
             (actor->flags2 & ~SkyrimRuntime::AttackOnSight) | (player->flags2 & SkyrimRuntime::AttackOnSight);
@@ -223,20 +223,20 @@ bool Justice::Grudge(Actor* apWitness, Actor* apTarget) const
     if (!apWitness || !apTarget || !m_combat.Copy(apTarget))
         return false;
     const auto world = m_world.load();
-    if (!world || !CrimeCallbacks::MayHoldGrudge({world->host, m_canAct(), Copy(apTarget),
-                                                  Copy(apWitness) || apWitness == PlayerCharacter::Get()}))
+    if (!world || !MayHoldGrudge({world->host, m_canAct(), Copy(apTarget),
+                                  Copy(apWitness) || apWitness == PlayerCharacter::Get()}))
         return false;
     ENGINE_FUNCTION(crimes, 11726);
     const auto* found = crimes(&apWitness->extraData);
     const bool enemy = PlayerEnemy(apWitness->GetCrimeFaction());
     const bool victim = found && (found->entry.data || found->entry.next);
     const bool angry = apWitness->IsAngryWithPlayer();
-    if (CrimeCallbacks::Grudge(enemy, victim, angry, false))
+    if (HasGrudge(enemy, victim, angry, false))
         return true;
     auto* lists = ProcessLists::Get();
     auto* player = PlayerCharacter::Get();
     for (uint32_t type = 0; lists && player && type < CrimeEngine::cCrimeTypes; ++type)
-        if (CrimeCallbacks::Grudge(enemy, victim, angry, lists->HasKnownCrime(nullptr, player, apWitness, type, 0, -1)))
+        if (HasGrudge(enemy, victim, angry, lists->HasKnownCrime(nullptr, player, apWitness, type, 0, -1)))
             return true;
     return false;
 }

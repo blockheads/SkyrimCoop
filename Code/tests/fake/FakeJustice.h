@@ -1,4 +1,5 @@
 #pragma once
+#include <crime/CrimeCallTypes.h>
 #include <crime/CrimePort.h>
 #include <fake/ConversationGames.h>
 #include <fake/FakeCombat.h>
@@ -131,7 +132,7 @@ struct FakeJustice final : CrimePort
         if (const auto found = drops.find(aDeed.object); found != drops.end())
         {
             const auto& drop = found->second;
-            const auto target = CrimeCallbacks::TheftAlarm(drop.item, true, drop.keeperCell == cell, drop.keeper);
+            const auto target = LooseAlarm(drop.item, true, drop.keeperCell == cell, drop.keeper);
             if (!target)
                 return;
             targets.push_back(*target);
@@ -142,7 +143,7 @@ struct FakeJustice final : CrimePort
     void Assault(const Strike& aHit)
     {
         const auto route =
-            CrimeCallbacks::Violence(host, players.contains(aHit.attacker.actor), players.contains(aHit.victim.actor));
+            DecideViolence(host, players.contains(aHit.attacker.actor), players.contains(aHit.victim.actor));
         if (route == Accusation::Party)
             Assign(aHit.attacker, aHit.sequence);
     }

@@ -658,8 +658,8 @@ TEST_CASE_METHOD(CrimeGames, "A crime victim, angry witness or answering guard p
                  "[combat][party-aggro][crime][req:features/combat:R1]")
 {
     const auto reason = GENERATE(0, 1, 2);
-    REQUIRE_FALSE(CrimeCallbacks::Grudge(false, false, false, false));
-    REQUIRE(CrimeCallbacks::Grudge(false, reason == 0, reason == 1, reason == 2));
+    REQUIRE_FALSE(HasGrudge(false, false, false, false));
+    REQUIRE(HasGrudge(false, reason == 0, reason == 1, reason == 2));
     // Skyrim initially put the crime on its player. The guest is known with stealth points left.
     home.combat.local[guard.actor] = {guard, 1, 9, first, {first}};
     Frame();

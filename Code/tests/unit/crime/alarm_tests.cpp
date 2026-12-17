@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <crime/CrimeCallTypes.h>
 #include <crime/rules/Alarms.h>
 #include <crime/rules/Punishment.h>
 #include <crime/rules/Witness.h>

@@ -5,6 +5,7 @@
 #include <Functions/Interface.h>
 #include <adapters/Combat/Fighting.h>
 #include <atomic>
+#include <crime/CrimeCallTypes.h>
 #include <crime/CrimePort.h>
 
 struct Skills;
