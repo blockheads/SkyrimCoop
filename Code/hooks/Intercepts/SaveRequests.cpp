@@ -16,19 +16,29 @@ namespace
 {
 SaveRequestCallbacks s_callbacks{};
 const void* s_consoleReturn{};
+const void* s_journalReturn{};
 constexpr int32_t kSynchronous = 2;
 
 SaveCall Source(int32_t aDevice, const void* apCaller)
 {
-    if (aDevice == 3 || aDevice == 5)
+    switch (aDevice)
+    {
+    case 3:
+    case 5:
         return SaveCall::Autosave;
-    if (aDevice == 4)
+    case 4:
         return SaveCall::Quicksave;
-
-    // Journal overwrite (35533) tests the result. Only the known 22940 return site ignores it.
-    if (aDevice == kSynchronous && s_consoleReturn && apCaller == s_consoleReturn)
-        return SaveCall::Console;
-    return SaveCall::Manual;
+    case kSynchronous:
+        break;
+    default:
+        return SaveCall::Manual;
+    }
+    // 52923 tail-jumps. Inside 35533 the return address is different and the result is synchronous.
+    if (!apCaller)
+        return SaveCall::Manual;
+    if (apCaller == s_journalReturn)
+        return SaveCall::Journal;
+    return apCaller == s_consoleReturn ? SaveCall::Console : SaveCall::Manual;
 }
 
 bool Forward(SaveCall aCall, const char* apName = nullptr)
@@ -48,6 +58,21 @@ struct SaveImpl : Hooks::Detour<35727>
         if (!s_callbacks.save)
             return Real(apManager, aDevice, aOutputStats, apName);
         return s_callbacks.save(Source(aDevice, _ReturnAddress()), {apManager, aDevice, aOutputStats, apName}, {});
+    }
+};
+
+// Defer the whole overwrite, before 35533 can decide to delete the selected save.
+struct JournalOverwrite : Detour<35533>
+{
+    static bool Hook(GameplaySaveEntry* apEntry)
+    {
+        if (!s_callbacks.save || !s_journalReturn || _ReturnAddress() != s_journalReturn)
+            return Real(apEntry);
+        if (!apEntry || !apEntry->fileName.data)
+            return false;
+        return s_callbacks.save(SaveCall::Journal,
+                                {BGSSaveLoadManager::Get(), kSynchronous, 0, apEntry->fileName.data, apEntry->fileTime},
+                                {});
     }
 };
 
@@ -117,9 +142,14 @@ struct QueueSaveLoad : Hooks::Detour<35769>
 Initializer s_requests([] {
     s_consoleReturn = Engine::CallReturn(22940, SkyrimRuntime::ConsoleSaveReturn, 35727);
     if (!s_consoleReturn)
-        spdlog::warn("No verified console save site for Skyrim {}. Device 2 saves will run synchronously.",
+        spdlog::warn("No verified console save site for Skyrim {}. Console saves will run synchronously.",
                      SkyrimRuntime::Name);
 
+    if constexpr (SkyrimRuntime::JournalSaveReturn != 0)
+    {
+        s_journalReturn = Engine::VirtualReturn(82641, SkyrimRuntime::JournalSaveReturn, SkyrimRuntime::JournalSaveCall);
+        Install<JournalOverwrite>();
+    }
     Install<CreateSaveFile>();
     Install<WriteSaveFile>();
     Install<SaveImpl>();
@@ -146,7 +176,6 @@ bool SaveInvocation::Run() const
 void RunDeferredSave(const DeferredSave& aSave)
 {
     if (s_callbacks.save)
-        s_callbacks.save(SaveCall::Console,
-                         {BGSSaveLoadManager::Get(), kSynchronous, aSave.outputStats, aSave.name.c_str()}, aSave.world);
+        s_callbacks.save(aSave.call, aSave.Replay(BGSSaveLoadManager::Get()), aSave.world);
 }
 } // namespace Hooks

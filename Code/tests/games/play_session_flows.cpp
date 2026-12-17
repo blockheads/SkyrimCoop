@@ -40,6 +40,21 @@ void Loaded(TransportPlayer& aPlayer)
 }
 } // namespace
 
+TEST_CASE_METHOD(TransportGames, "A host Journal save leaves the UI job before taking a screenshot",
+                 "[play][transport][journal-save][req:features/session:R3]")
+{
+    Connect();
+    Until([&] { return ManualSave(local) == SaveAction::Write; });
+    const auto ui = local.native.access.Read();
+    REQUIRE(DecideSaveRequest(SaveRequest::Journal, *ui) == SaveAction::Defer);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, *visitor.native.access.Read()) == SaveAction::Refuse);
+    Step();
+    const auto next = local.native.access.Read();
+    REQUIRE(next != ui);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, *next, ui->world) == SaveAction::Write);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, *next, ui->world + 1) == SaveAction::Cancel);
+}
+
 TEST_CASE_METHOD(TransportGames, "A boot load precedes hosting and a refused later load keeps the party",
                  "[play][transport][load][save-identity][req:features/session:R3]")
 {

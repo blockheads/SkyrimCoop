@@ -10,20 +10,42 @@ on the same runtime cover successful writes and replacement without a party.
 
 **Read in the executable.** The claim that callers ignore the result of 35727 has an important exception.
 
-- Journal 52923 calls 35727 with device 2 for a new save and calls 35533 for an overwrite.
+- Journal 52923 tail-jumps to 35727 with device 2 and a null name for New Save at 0x99145B,
+  or to 35533 with the selected catalogue entry at 0x9914BA. Both return to the indirect call
+  in FxDelegate::Callback (82641, `FF 53 08` at 0x117AC7B, return +0x1AE). The callback ignores AL.
   At 0x6145fe and 0x614620, 35533 calls 35727, tests AL and stops on failure. On the generated-name
   path it calls DeleteSavegame at 0x614637 only on success. SKSE patches that deletion too.
   Reporting a queued save as successful here could delete the old save before its replacement exists.
 - Console 22940 passes a stack name, device 2 and computed output flags at 0x3751e4. The return site
   0x3751e9 (22940 + 0xc9) overwrites AL with 1. Main 36564 calls 442673 at 0x659311, after job signals
-  at 0x6590b1 and before the 35409 wait at 0x65932f. Defer only this caller on the host. The hook
+  at 0x6590b1 and before the 35409 wait at 0x65932f. The hook
   observer jumps to the detour, preserving the return address. The hook resolves
   [ConsoleSaveReturn](../../../Code/engine/RuntimeVersion.h) once at installation and warns once if
-  unavailable. An unrecognized caller stays synchronous even while jobs run. A Journal or mod call
-  in that interval can still use the result to decide whether to delete an old save.
+  unavailable. Unrecognized callers stay synchronous, including 35533's own calls to 35727.
 - Waiting and sleeping can call 35732, which updates the sky and tail-calls 35727 with device 3.
   The native queue is another route. Main 36564 processes it at 0x65890a before the job signals.
   Travel 13363 also calls 35772 at 0x1a693a. An entry to 35727 alone does not identify a serial update.
+
+### Host Journal freeze on 2026-12-17
+
+In `083819-guest-cannot-save` the last action was the host's Journal New Save, during
+fixture setup. Main 36555 held Renderer::Lock (0x6565E9) while waiting for Job_UI at
+0x6568F3. Job_UI thread 428 returned to 0x117AC7E through the save hook. It was blocked
+at 0x665D5A taking that same lock in BufferedScreenshot (36854), called by the save header
+writer (35672, 0x61ED0A) inside 35727 (0x622A95). This happens before the choice between
+synchronous and asynchronous file output.
+
+Host Journal calls are posted to the same between-frame drain as console saves. New Save
+retains its null name. For overwrite the queued value owns the exact file name and file time.
+Replay checks the published host lifetime and records and finds the same row in the current
+list (35747, manager +0x100). If the row is missing the operation fails. Otherwise 35533
+runs in full. Only its synchronous call to 35727 owns the SKSE writer and file receipt.
+
+The queued F5 and device 3/5 requests below run through 35772 from Main or travel.
+For the direct device 3 path, 35732 tail-jumps to 35727 after updating the sky. The
+travel caller 40445 runs inside 40438 on Main. Party sleep and wait execute 40414/40415
+from the [rest driver](rewrite-time.md) between frames. None of those paths goes through
+the Journal callback. They keep their native timing.
 
 ## Queued requests
 
