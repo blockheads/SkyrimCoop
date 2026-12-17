@@ -61,6 +61,9 @@ Fixed:
   our frames on the stack, and four were missing from the ignored list. `guest-joins-elsewhere` passed three times in
   a row, and none of the 12 scenarios blames us for an engine order any more. The order that is ours
   (`WorldRefs::Apply`) is still reported in `party-uses-door` and `party-quick-travel`.
+- **1A, a script's spell on a guest** (`92a6bfb70`). `Spell.Cast` (55744) runs on the host alone, and a cast by the guest's
+  copy on itself or by a host NPC on the copy was dropped as if it were a spell the copy only shows. It goes to the
+  guest now. `dialogue-options-are-the-hosts` passed three times in a row, `dialogue-competing-picks-recover` once.
 
 ## Rewrite status, 2026-12-13
 
