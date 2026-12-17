@@ -87,7 +87,8 @@ Fixed:
   clearing of the marker leaves the host's record.
 - **1A, the guard arrests' missing guard** (`73e4300d5`, a changed expectation). `guest-guard-arrest-resist` passed three
   times in a row, and so did `guest-guard-arrest-jail` once cleanup brought both players back to the chest after the
-  arrest's travel (`5f3da672d`). `guest-guard-arrest-fine` still has 8 to 20 late copies on arrival in Whiterun.
+  arrest's travel (`5f3da672d`). `guest-guard-arrest-fine` then failed only on late
+  copies in Whiterun, fixed below.
 - **2B, the party's marker** (`efb2ff7dc`, a changed expectation). `map-marker-reaches-everyone` passed three times in a row.
 - **2C, the host's freeze on a Journal save** (`f9fa4fe7b`). The render step (36555) holds the renderer lock and waits for the
   UI job, which ran the Journal's save (52923 > 35727), which needs the lock. The rewrite had dropped the step that
@@ -107,21 +108,9 @@ Fixed:
   choice named a list that no longer existed. Choices are now offered once Skyrim shows them. `guest-crime-flags` passed three
   times in a row.
 
-- Open, cause measured: the late characters on arrival in Whiterun (`guest-guard-arrest-fine`). All 34 were in the high
-  process list, so 39054/41370 is ruled out. 33 of them had about 3 to 4 seconds of owner updates queued from the
-  travel and a copy plays too few per job to catch up within its second. `suite-two` is trying a fresh sync point.
-  Why the queue exists: the guest's game stands still for about 3 s while it loads, and the host, already in Whiterun,
-  keeps sending. With fresh points 3 to 13 are still late. The last three traced waited for the playback clock before
-  their clips even began to load.
-  Why the clock was behind: packets that waited while this game stood still count as network lateness
-  (`PlaybackClock::Observe`), so the delay rises to its maximum of 400 ms. A graph point that arrives then shifts that
-  character's samples about 420 ms into the past (`PlaybackClock::Graph` shares its origin with them), which keeps the delay at
-  400 for good. Seen live 12 s after the load, and shown with the real clock code outside Skyrim: 400 ms still at 60 s.
-  Every copy is affected, so this is a bug for players after any long loading screen.
-  Fixed (`506f43f28`, `4b09d5328`): a graph update no longer changes how old movement looks, and packets that waited through our
-  own pause are not counted. The first version froze characters whose last position was old. The second does not.
-  `guest-joins-elsewhere` passed three times in a row. Whiterun still fails with this alone (14, 20, 8 and 17 late): the
-  queued updates remain, so the fresh sync point is still needed.
+- Fixed, 2B: the playback clock (`506f43f28`, `4b09d5328`). Packets that waited while this game stood still counted as network
+  lateness, so the delay rose to its maximum of 400 ms, and a graph point arriving then kept it there for good: after any long
+  loading screen every copy played late. Alone this left Whiterun failing. The rest of that fix is listed below.
 
 - **1D, a cutscene's screen effect that stays** (`7c0323d8b`). Skyrim (18573) removes an effect by its form. Ours looked for the
   script that had started it, so a removal with no script behind it (the test's cleanup, or a mod's native call) cleared
