@@ -110,6 +110,9 @@ Fixed:
 - Open, cause measured: the late characters on arrival in Whiterun (`guest-guard-arrest-fine`). All 34 were in the high
   process list, so 39054/41370 is ruled out. 33 of them had about 3 to 4 seconds of owner updates queued from the
   travel and a copy plays too few per job to catch up within its second. `suite-two` is trying a fresh sync point.
+  Why the queue exists: the guest's game stands still for about 3 s while it loads, and the host, already in Whiterun,
+  keeps sending. With fresh points 3 to 13 are still late. The last three traced waited for the playback clock before
+  their clips even began to load.
 
 Changed expectations, for the PR:
 
