@@ -1798,6 +1798,26 @@ TEST_CASE("Guests and the host race for one merchant item while a reader delays 
     CHECK(p.host.menus.speech.empty());
 }
 
+TEST_CASE("One buyer sees the stale price before the unreadable selection, once each",
+          "[barter][item-menu][req:general/own-game-first:R2]")
+{
+    Players p({{coins, 10}});
+    OpenShops(p, {{sword, 1}});
+    // Reopen and buy before the host can return a new price. The next selection fails locally.
+    Shop(p.one);
+    Shop(p.one, HolderMove{HolderActions::Take, {sword, 1}}, 7);
+    const auto handle = p.one.menus.objects.at(shopkeeper.form).handle;
+    p.one.game.Holders().Use({{shopkeeper.form, handle, true}, {}, true});
+    const std::vector<std::string> expected{"The merchant's stock changed. Choose again.",
+                                            "This item cannot be moved."};
+    p.Step();
+    REQUIRE(p.one.menus.notices == expected);
+    p.Settle();
+    CHECK(p.one.menus.notices == expected);
+    CHECK(p.host.menus.notices.empty());
+    CHECK(p.two.menus.notices.empty());
+}
+
 TEST_CASE("Two seven-gold barter presses spend once and only the buyer sees the refusals",
           "[barter][item-menu][req:party/each-players-own:R4][req:general/own-game-first:R2]")
 {

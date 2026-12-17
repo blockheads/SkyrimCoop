@@ -110,12 +110,9 @@ TEST_CASE("Holder returns precede queued scripts and a submitted trainer deposit
     CHECK(PlanFee(payment, {kProviderAttempts - 1}, {}, {}).step == FeeStep::Exhausted);
 }
 
-TEST_CASE("Pending input delays a gift and each refusal has one turn per batch", "[holders][gift]")
+TEST_CASE("A gift waits for earlier menu input", "[holders][gift]")
 {
-    const auto busy = FinishMenu(1);
-    CHECK_FALSE(busy.showGift);
-    CHECK(busy.notices == std::array{MenuNotice::Barter, MenuNotice::Holder});
-    const auto drained = FinishMenu(0);
-    CHECK(drained.showGift);
-    CHECK(drained.notices == busy.notices);
+    CHECK_FALSE(CanPresentGift({}, 0));
+    CHECK_FALSE(CanPresentGift(GiftWindow{}, 1));
+    CHECK(CanPresentGift(GiftWindow{}, 0));
 }

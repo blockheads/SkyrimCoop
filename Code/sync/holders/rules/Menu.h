@@ -1,5 +1,4 @@
 #pragma once
-#include <array>
 #include <holders/rules/Transfer.h>
 
 namespace Coop
@@ -111,17 +110,6 @@ struct LootCheck
 
 [[nodiscard]] bool TryBinding(bool aPlaying, bool aEarlier);
 [[nodiscard]] std::optional<ItemId> BoundResult(const HolderMove& aMove, const std::optional<HolderRead>& aAfter);
-enum class MenuNotice : uint8_t
-{
-    Barter,
-    Holder
-};
-struct MenuFinish
-{
-    bool showGift{};
-    std::array<MenuNotice, 2> notices{};
-};
-[[nodiscard]] MenuFinish FinishMenu(size_t aQueued);
 
 struct TradeReply
 {
@@ -157,6 +145,7 @@ struct GiftPlan
     bool complete{};
     std::optional<GiftOffer> next;
 };
+[[nodiscard]] bool CanPresentGift(const std::optional<GiftWindow>& aWindow, size_t aQueued);
 [[nodiscard]] GiftPlan PresentGift(const GiftWindow& aWindow, const std::optional<HolderTarget>& aTarget,
                                    const std::optional<HolderTarget>& aOpen, uint64_t aList, bool aReady, bool aVisible,
                                    uint64_t aNow);

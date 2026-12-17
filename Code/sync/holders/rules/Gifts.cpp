@@ -24,6 +24,11 @@ GiftNoticeStep ReceiveGift(const GiftOffer& aOffer, uint64_t aLast, const std::o
     return GiftNoticeStep::Finish;
 }
 
+bool CanPresentGift(const std::optional<GiftWindow>& aWindow, size_t aQueued)
+{
+    return aWindow && !aQueued;
+}
+
 GiftPlan PresentGift(const GiftWindow& aWindow, const std::optional<HolderTarget>& aTarget,
                      const std::optional<HolderTarget>& aOpen, uint64_t aList, bool aReady, bool aVisible,
                      uint64_t aNow)

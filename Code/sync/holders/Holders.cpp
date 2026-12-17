@@ -314,20 +314,16 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
     }
     else
         Present(aView, aCreated);
-    const auto finish = FinishMenu(m_inputs.size());
-    if (finish.showGift)
-        ShowGift(aView, aSources, aNow);
+    ShowGift(aView, aSources, aNow);
     m_changed.clear();
     for (const auto earned : m_earned)
         m_pPort->EarnSpeech(earned);
     m_earned.clear();
     // A notification can trigger another callback. Read each refusal immediately before use.
-    for (const auto notice : finish.notices)
-    {
-        auto& pending = notice == MenuNotice::Barter ? m_shopRefusal : m_refusal;
-        if (const auto reason = std::exchange(pending, {}))
-            m_pPort->Notify(notice == MenuNotice::Barter ? BarterRefusal(*reason) : HolderRefusal(*reason));
-    }
+    if (const auto reason = std::exchange(m_shopRefusal, {}))
+        m_pPort->Notify(BarterRefusal(*reason));
+    if (const auto reason = std::exchange(m_refusal, {}))
+        m_pPort->Notify(HolderRefusal(*reason));
     return PresentBinding(aView, aCreated);
 }
 } // namespace Coop

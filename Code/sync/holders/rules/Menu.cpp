@@ -224,12 +224,6 @@ std::optional<ItemId> BoundResult(const HolderMove& aMove, const std::optional<H
     return aMove.stack.item.base;
 }
 
-MenuFinish FinishMenu(size_t aQueued)
-{
-    // A batch can report each refusal once, with the barter response first.
-    return {!aQueued, {MenuNotice::Barter, MenuNotice::Holder}};
-}
-
 TradeReply ResolveTrade(const BarterResult& aResult, uint64_t aOpening, std::optional<float> aAward)
 {
     if (aResult.refusal && (aAward || aResult.press == aOpening))

@@ -43,7 +43,7 @@ void Holders::FinishGift(const GiftOffer& aOffer)
 
 void Holders::ShowGift(const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow)
 {
-    if (!m_gift)
+    if (!CanPresentGift(m_gift, m_inputs.size()))
         return;
     auto& window = *m_gift;
     const auto& offer = window.offer;
