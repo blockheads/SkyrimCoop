@@ -612,6 +612,34 @@ TEST_CASE_METHOD(TravelGames, "The host's vision moves everyone even inside the 
     CHECK(away.native.nativeMoves == 1);
 }
 
+TEST_CASE_METHOD(TravelGames, "A guest missing the story marker is recalled only after the host lands",
+                 "[travel][cutscene][req:features/travel:R2][req:party/who-the-player-is:R6]")
+{
+    away.native.missing = cave;
+    home.native.loading = true;
+    home.native.queue = QueuedMove{cave};
+    host.Trips().Gate()->Story(*home.native.queue);
+    Frames(12);
+    CHECK(away.native.fallbacks == 0);
+    CHECK(away.native.follows.empty());
+    CHECK(away.native.Here() == inn);
+    CHECK(other.native.Here() == cave);
+
+    home.native.loading = false;
+    // Only the settled destination can fail. Make the cell available for the subsequent recall.
+    for (int i = 0; i < 20 && !away.native.fallbacks; ++i)
+        Frames();
+    REQUIRE(away.native.fallbacks == 1);
+    CHECK(home.native.Here() == cave);
+    away.native.missing.reset();
+    Frames(16);
+    Together(cave);
+    CHECK(away.native.follows == std::vector{cave});
+    REQUIRE_FALSE(away.native.signals.empty());
+    CHECK(away.native.signals.back().personal);
+    CHECK(away.native.fallbacks == 1);
+}
+
 TEST_CASE_METHOD(TravelGames, "A scripted guest move starts on its own player and a change of place follows that player",
                  "[travel][body][req:party/who-the-player-is:R6][req:features/travel:R1]")
 {
