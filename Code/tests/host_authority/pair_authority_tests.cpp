@@ -65,6 +65,7 @@ TEST_CASE_METHOD(PairGames, "Only the confirmed starter of this pair can end thi
     CHECK(guest.native.awards.empty());
 
     const auto completed = guest.Execute(guest.Queue(active));
+    OtherClipsEnd(guest, active.pair);
     Frame(5);
     REQUIRE(Dead(guard));
     REQUIRE(host.Movement().Current(guard.actor));
