@@ -120,24 +120,24 @@ int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor)
     return SpeechCheck::Cost(price);
 }
 
-bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams,
-                        Engine::SignatureOf<29924>* apReal)
+std::optional<bool> Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+                                       Engine::SignatureOf<29924>* apReal)
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
     if (s_checking || !apItem || (DirectTest::Shared(apItem->function) && !apItem->flags.global))
-        return apReal(apItem, aParams);
+        return {};
     const auto question = SpatialQuestion::Condition(apItem->function);
     const bool checksCounter = apItem->function == 74 || apItem->flags.global;
     if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None &&
         !(checksCounter && aParams.packageDataList))
-        return apReal(apItem, aParams);
+        return {};
     const auto calls = Active();
     if (!calls)
-        return apReal(apItem, aParams);
+        return {};
     const auto view = calls->View();
     if (view->local != view->host || view->party.empty())
-        return apReal(apItem, aParams);
+        return {};
     const auto event = !line && (!script || script->line.player == PlayerId{}) && aParams.questStartEvent
                            ? StoryPlayer(*view, *aParams.questStartEvent)
                            : std::optional<ScriptCause>{};
@@ -145,6 +145,11 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
                             : event.value_or(script ? *script : ScriptCause{view->world});
     const ScopedSet checking(s_checking, true);
     std::optional<TESConditionItem> compared;
+    const auto passthrough = [&] -> std::optional<bool> {
+        if (compared)
+            return apReal(apItem, aParams);
+        return {};
+    };
     if (checksCounter)
     {
         // A package can already be running on a registered guest without a VM or topic on the stack.
@@ -175,7 +180,7 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
                 apItem = &*compared;
             }
         if (DirectTest::Shared(apItem->function))
-            return apReal(apItem, aParams);
+            return passthrough();
         if (apItem->function == 74 && !apItem->flags.usesAliases && !apItem->flags.usePackData)
         {
             if (const auto lhs = value(static_cast<const TESGlobal*>(apItem->params[0])))
@@ -184,20 +189,20 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
                 return DirectTest::Passes(*lhs, apItem->flags.opCode,
                                           apItem->flags.global ? (rhs.global ? rhs.global->f : 0.f) : rhs.value);
             }
-            return apReal(apItem, aParams);
+            return passthrough();
         }
     }
     if (question.test != SpatialTest::None)
     {
         if (SpatialQuestion::Solo(*view))
-            return apReal(apItem, aParams);
+            return passthrough();
         const auto* direct = SpatialQuestion::Party(cause) ? nullptr : calls->Character(*view, cause);
         if (!direct && cause.personal)
             return false;
         return Spatial(*apItem, aParams, apReal, question, *calls, *view, direct ? direct->body : ActorLife{});
     }
     if (!line && !script && !event)
-        return apReal(apItem, aParams);
+        return passthrough();
     const auto* member = calls->Character(*view, cause);
     if (!member)
         return false;

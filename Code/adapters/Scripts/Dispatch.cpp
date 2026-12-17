@@ -288,19 +288,37 @@ bool Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
     return true;
 }
 
-void Dispatch::Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
-                     Engine::SignatureOf<104800>* apReal)
+namespace
+{
+struct ActiveEvent
+{
+    std::shared_ptr<ScriptCallbacks> calls;
+    Invocation event;
+    const Invocation* previous{};
+};
+static_assert(sizeof(ActiveEvent) <= Dispatch::kEventBytes && alignof(ActiveEvent) <= alignof(void*));
+} // namespace
+
+Dispatch::EventAction Dispatch::BeforeEvent(uint64_t aHandle, const BSFixedString& aEvent, const void* apSender,
+                                            void* apSlot)
 {
     const auto calls = Active();
     if (!calls)
-        return apReal(apVm, aHandle, aEvent, apArgs);
+        return EventAction::Run;
     const auto plugin = ScriptEvent::Plugin(Key(apSender), m_image, m_imageEnd);
     const auto cause = calls->Event({aHandle, Text(aEvent), plugin}, Parent(*calls));
     if (!cause)
-        return;
-    const Invocation event{calls.get(), *cause};
-    const ScopedSet<const Invocation*> scope(s_active, &event);
-    apReal(apVm, aHandle, aEvent, apArgs);
+        return EventAction::Skip;
+    auto* active = new (apSlot) ActiveEvent{calls, {calls.get(), *cause}, s_active};
+    s_active = &active->event;
+    return EventAction::Scoped;
+}
+
+void Dispatch::AfterEvent(void* apSlot)
+{
+    auto* active = std::launder(static_cast<ActiveEvent*>(apSlot));
+    s_active = active->previous;
+    active->~ActiveEvent();
 }
 
 void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs,

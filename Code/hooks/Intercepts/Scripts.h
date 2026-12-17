@@ -3,12 +3,28 @@
 #include <Functions/Forms.h>
 #include <Functions/Misc.h>
 #include <Functions/Papyrus.h>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 
 namespace Hooks
 {
+enum class EventStep : uint8_t
+{
+    Skip,
+    Run,
+    Scoped,
+};
+
+struct EventScope
+{
+    alignas(void*) std::byte bytes[192]{};
+};
+
 struct ScriptCalls
 {
-    void (*event)(void*, uint64_t, const BSFixedString&, void*, const void*, Engine::SignatureOf<104800>*);
+    EventStep (*beforeEvent)(uint64_t, const BSFixedString&, const void*, EventScope&);
+    void (*afterEvent)(EventScope&);
     void (*query)(void*, const BSScript::Variable*, const BSScript::Arguments*, const BSFixedString*);
     void (*discard)(const void*);
     void (*start)(const void*, BSScript::Stack*);
@@ -23,7 +39,7 @@ struct ScriptCalls
     BSScript::Variable* (*cast)(GuestScripts::DelayFunctor*, BSScript::Variable*, Engine::SignatureOf<55744>*);
     BSScript::Variable* (*add)(AddItemFunctor*, BSScript::Variable*, Engine::SignatureOf<56095>*);
     BSScript::Variable* (*remove)(RemoveItemFunctor*, BSScript::Variable*, Engine::SignatureOf<56098>*);
-    bool (*condition)(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
+    std::optional<bool> (*condition)(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
 };
 
 void SetScriptCalls(const ScriptCalls* apCalls);

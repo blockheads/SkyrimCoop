@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <DirectCall.h>
 #include <Events.h>
 #include <Functions/Forms.h>
@@ -267,6 +268,7 @@ Initializer s_quests([] {
     Install<QuestStep<25001>>();
     Install<QuestStep<25015>>();
     Install<QuestStep<25049>>();
+    LockOrder::IgnoreFrames(EntryOf<QuestStep<25049>>());
     Install<Reset>();
     Install<Clear<25051>>();
     Install<Force<25052, TESObjectREFR>>();

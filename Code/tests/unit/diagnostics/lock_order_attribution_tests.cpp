@@ -32,6 +32,15 @@ TEST_CASE("A report names the frame that made it ours", "[locks]")
     CHECK(OurFrame(frames, module, {}) == 2);
     constexpr std::array<uintptr_t, 3> engineOnly{0x1100, 0x5000, 0x2050};
     CHECK(OurFrame(engineOnly, module, passThrough) == -1);
+    // Passing &Real to a callback puts Detour::Real (0x1900) and the callback (0x1800) above the ignored Hook (0x2050).
+    constexpr std::array<uintptr_t, 6> viaCallback{0x1100, 0x5000, 0x1900, 0x1800, 0x2050, 0x6000};
+    CHECK(OurFrame(viaCallback, module, passThrough) == 2);
+    // Calling Real directly from Hook leaves only the ignored Hook frame during the engine call,
+    // while an after-callback running outside Real still reads as ours.
+    constexpr std::array<uintptr_t, 4> directReal{0x1100, 0x5000, 0x2050, 0x6000};
+    CHECK(OurFrame(directReal, module, passThrough) == -1);
+    constexpr std::array<uintptr_t, 5> afterCallback{0x1100, 0x5000, 0x1800, 0x2050, 0x6000};
+    CHECK(OurFrame(afterCallback, module, passThrough) == 2);
 }
 
 TEST_CASE("A pass-through hook's code is its own unwind entry", "[locks]")

@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <Functions/Havok.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -253,6 +254,7 @@ Initializer s_combatHooks([] {
     Install<StartGroup>();
     Install<JoinGroup>();
     Install<UpdateGroup>();
+    LockOrder::IgnoreFrames(EntryOf<UpdateGroup>());
     Install<UpdateCombat>();
     Install<SelectTarget>();
     Install<Hostile>();

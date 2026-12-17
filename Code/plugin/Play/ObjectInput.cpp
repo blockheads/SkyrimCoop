@@ -366,8 +366,15 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
         },
     });
     static const auto& bodies = aBodies;
+    static_assert(sizeof(Hooks::AliasWalk) >= Native::kAliasWalkBytes &&
+                  alignof(Hooks::AliasWalk) >= alignof(void*));
     Hooks::SetReferenceCallbacks({
-        .finishAliases = &Native::FinishAliases,
+        .beginAliases = [](ExtraAliasInstanceArray* apArray, Hooks::AliasWalk& aWalk) {
+            Native::BeginAliases(apArray, aWalk.bytes);
+        },
+        .endAliases = [](ExtraAliasInstanceArray* apArray, Hooks::AliasWalk& aWalk) {
+            Native::EndAliases(apArray, aWalk.bytes);
+        },
         .removeAlias = &Native::RemoveLoadedAlias,
         .changed =
             [](const TESForm* apForm, uint32_t aFlags, bool aRecorded) {

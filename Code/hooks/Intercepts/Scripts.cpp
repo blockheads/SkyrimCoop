@@ -16,9 +16,14 @@ struct SendEvent : Detour<104800>
     static constexpr bool kRecorded = false;
     static void Hook(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs)
     {
-        if (const auto* calls = s_calls.load())
-            return calls->event(apVm, aHandle, aEvent, apArgs, _ReturnAddress(), &Real);
+        EventScope scope;
+        const auto* calls = s_calls.load();
+        const auto step = calls ? calls->beforeEvent(aHandle, aEvent, _ReturnAddress(), scope) : EventStep::Run;
+        if (step == EventStep::Skip)
+            return;
         Real(apVm, aHandle, aEvent, apArgs);
+        if (step == EventStep::Scoped)
+            calls->afterEvent(scope);
     }
 };
 
@@ -158,7 +163,8 @@ struct CheckItem : Detour<29924>
     static bool Hook(const TESConditionItem* apItem, ConditionCheckParams& aParams)
     {
         if (const auto* calls = s_calls.load())
-            return calls->condition(apItem, aParams, &Real);
+            if (const auto result = calls->condition(apItem, aParams, &Real))
+                return *result;
         return Real(apItem, aParams);
     }
 };

@@ -1,0 +1,11 @@
+time	op	id	rva	item
+2026-12-17T10:12:48Z	name	104481	0x149e420	{"addr": "0x14149e420", "name": "BSScript::Stack::PopFrame"}
+2026-12-17T10:12:48Z	name	104515	0x14a1bf0	{"addr": "0x1414a1bf0", "name": "BSScript::StackFrame::Dtor"}
+2026-12-17T10:12:48Z	name	53364	0x9af0d0	{"addr": "0x1409af0d0", "name": "SkyrimScript::Internal::AnimationCallbacks::RegisterWait"}
+2026-12-17T10:12:49Z	comment		0xa4754c	{"addr": "0x140a4754c", "comment": "Synchronous ReturnFromLatent (vtable+0x158, 104807): calls ProcessReturn (104854) -> Stack::PopFrame (104481) -> StackFrame::Dtor (104515) & DeallocatePage, destroying/freeing the stack page holding apAnimation/apEventName before PlayAnimationAndWait returns 1."}
+2026-12-17T10:12:49Z	comment		0xa4755e	{"addr": "0x140a4755e", "comment": "Always returns 1 (latent handled), even after LABEL_11 already returned from latent and freed the stack frame."}
+2026-12-17T10:12:49Z	comment		0x14b4a1a	{"addr": "0x1414b4a1a", "comment": "ReturnFromLatent (104807) synchronously calls ProcessReturn(vm, stack, popFrame=1, sync=0) -> Stack::PopFrame (104481), freeing the latent native's StackFrame before the native returns if called inline."}
+2026-12-17T10:12:49Z	comment		0x149e5e8	{"addr": "0x14149e5e8", "comment": "Deallocates the stack page when popped StackFrame starts at page+4 (else memset zeros the frame at 0x14149e60c); invalidates BSFixedString* args pointing into the frame."}
+2026-12-17T10:12:49Z	name	104285	0x1490600	{"addr": "0x141490600", "name": "BSScript::Variable::GetString"}
+2026-12-17T10:20:16Z	name	25049	0x3d44b0	{"addr": "0x1403d44b0", "name": "TESQuest::ClearAllAliases"}
+2026-12-17T10:20:17Z	comment		0x3d44ed	{"addr": "0x1403d44ed", "comment": "Locks quest +0xD0 for write before iterating ref aliases and calling BGSRefAlias::ClearRefAlias (0x1403d4703 -> 12719); pure vanilla quest stop/cleanup path hooked by QuestStep<25049>."}
