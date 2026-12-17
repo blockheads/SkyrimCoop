@@ -114,6 +114,10 @@ Fixed:
   keeps sending. With fresh points 3 to 13 are still late. The last three traced waited for the playback clock before
   their clips even began to load.
 
+- Open, 1D: `player-stage-cutscene-reaches-party` gets past its marker and then finds the monks' vision (the screen effect
+  EF961) still on both screens 5 s after it was removed. `suite-one` suspects that we track an effect by the script that
+  started it, while Skyrim (18573) removes it by its form alone.
+
 Changed expectations, for the PR:
 
 - Approved, not done: `friendly-fire-guest-lands-once` counts a Firebolt by its one effect on the victim (12F03) and checks
