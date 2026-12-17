@@ -76,20 +76,11 @@ TEST_CASE("A holder reports an unresolved mismatch once and resets after a good 
     CHECK_FALSE(AllowHolderWrite({}, locked, 1, true));
 }
 
-TEST_CASE("A partial holder movement credits only the crossed lists before a reader wait", "[holders]")
+TEST_CASE("An incomplete sale rolls back changed stock and waits before its first write", "[holders]")
 {
     HolderRead before{81, {}, {{key, 3}}};
     HolderRead after{81, {}, {{key, 2}}, false, 1};
     const HolderEdit edit{key, 3, -3};
-    const auto first = NextList({}, edit, before, after, 1);
-    REQUIRE(first.again);
-    CHECK(first.moved == 1);
-    CHECK(first.remaining == 2);
-    CHECK_FALSE(NextList({}, edit, before, after, 32).again);
-    const auto wait = NextList(first, {key, 2, -2}, after, {}, 2);
-    CHECK(HolderCreditStep(wait) == TransferCredit::Partial);
-    CHECK(HolderCreditStep(NextList({}, edit, before, {}, 1)) == TransferCredit::Wait);
-    CHECK(HolderCreditStep(NextList({}, edit, before, before, 1)) == TransferCredit::Refuse);
     CHECK(ResolveStock(edit, before, after, false, 64).step == SaleStep::Rollback);
     CHECK(ResolveStock(edit, before, {}, false, 1).step == SaleStep::Wait);
     CHECK(ResolveStock(edit, before, {}, true, 1).step == SaleStep::Rollback);

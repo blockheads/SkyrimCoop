@@ -56,22 +56,6 @@ enum class ListRead : uint8_t
                                    const Bag& aBag, bool aGiftOpen);
 [[nodiscard]] bool BorrowsGift(const std::optional<GiftOffer>& aOffer, PlayerId aSender, PlayerId aHost);
 
-struct TransferProgress
-{
-    int32_t moved{}, remaining{}, value{};
-    int32_t before{}, delta{};
-    bool again{};
-};
-[[nodiscard]] TransferProgress NextList(TransferProgress aProgress, const HolderEdit& aEdit, const HolderRead& aSeen,
-                                        const std::optional<HolderRead>& aAfter, unsigned aWrites);
-enum class TransferCredit : uint8_t
-{
-    Wait,
-    Refuse,
-    Partial,
-    Done
-};
-[[nodiscard]] TransferCredit HolderCreditStep(const TransferProgress& aProgress);
 [[nodiscard]] bool CanDeposit(bool aPort, int32_t aCount);
 [[nodiscard]] std::optional<HolderEdit> PlanDeposit(const HolderRead& aBefore, StackKey aItem, int32_t aCount);
 

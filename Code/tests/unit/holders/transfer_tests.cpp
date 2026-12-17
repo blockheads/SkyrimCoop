@@ -151,6 +151,44 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
     CHECK(ObservedMove(transfer->edit, chest, chest) == 0);
 }
 
+TEST_CASE("A busy reader pauses a take but a refused change ends it", "[container-transfer]")
+{
+    const HolderRead chest{31, {}, {{ring, 3}}};
+    const auto take = PlanHolderMove(guest, host, {HolderActions::Take, {ring, 3}}, chest, {}, {});
+    REQUIRE(take);
+    CHECK(AdvanceTransfer(*take, chest, {}).step == TransferStep::Wait);
+    CHECK(AdvanceTransfer(*take, chest, chest).step == TransferStep::Refuse);
+
+    const HolderRead after{31, {}, {{ring, 2}}, false, 1};
+    const auto first = AdvanceTransfer(*take, chest, after);
+    REQUIRE(first.step == TransferStep::Change);
+    CHECK(first.edit.before == 2);
+    CHECK(first.edit.delta == -2);
+    const auto paused = AdvanceTransfer(first, after, {});
+    CHECK(paused.step == TransferStep::Partial);
+    CHECK(paused.moved == 1);
+    const auto stopped = AdvanceTransfer(first, after, after);
+    CHECK(stopped.step == TransferStep::Done);
+    CHECK(stopped.moved == 1);
+}
+
+TEST_CASE("A large deposit yields after 32 lists and credits only the items stored", "[container-transfer]")
+{
+    HolderRead chest{31};
+    auto store = PlanHolderMove(guest, host, {HolderActions::Store, {ring, 33}}, chest, {{ring, 33}}, {});
+    REQUIRE(store);
+    for (int n = 1; n <= 32; ++n)
+    {
+        REQUIRE(store->step == TransferStep::Change);
+        const HolderRead after{31, {}, {{ring, n}}, false, 1};
+        *store = AdvanceTransfer(*store, chest, after);
+        chest = after;
+    }
+    CHECK(store->step == TransferStep::Partial);
+    CHECK(store->moved == -32);
+    CHECK(store->edit.delta == 1);
+}
+
 TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change either holder", "[container-transfer]")
 {
     HolderRead chest{31, {}, {{ring, 2}}};

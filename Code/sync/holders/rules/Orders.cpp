@@ -1,6 +1,5 @@
 #include <holders/rules/Barter.h>
 #include <holders/rules/Orders.h>
-#include <party/rules/Payment.h>
 
 namespace Coop
 {
@@ -82,39 +81,6 @@ ListRead CheckHolder(const HolderRequest& aRequest, const std::optional<HolderRe
     if (aRequest.move->stack.item.HasBinding())
         return CanMoveBinding(*aRequest.move, *aRead, aBag) ? ListRead::Binding : ListRead::Insufficient;
     return ListRead::Transfer;
-}
-
-TransferProgress NextList(TransferProgress aProgress, const HolderEdit& aEdit, const HolderRead& aSeen,
-                          const std::optional<HolderRead>& aAfter, unsigned aWrites)
-{
-    aProgress.again = false;
-    auto delta = aEdit.delta;
-    if (aAfter)
-    {
-        const auto amount = ObservedMove(aEdit, aSeen, *aAfter);
-        aProgress.remaining = 0;
-        if (!amount)
-            return aProgress;
-        if (aEdit.giftFilter)
-            aProgress.value = AddGiftValue(aProgress.value, aAfter->giftUnit, amount);
-        aProgress.moved += amount;
-        delta += amount;
-        const auto it = aAfter->items.find(aEdit.item);
-        aProgress.before = it == aAfter->items.end() ? 0 : it->second;
-        if (delta < -aProgress.before || delta > INT32_MAX - aProgress.before)
-            return aProgress;
-        aProgress.delta = delta;
-        aProgress.again = delta && aWrites < 32;
-    }
-    aProgress.remaining = delta < 0 ? -delta : delta;
-    return aProgress;
-}
-
-TransferCredit HolderCreditStep(const TransferProgress& aProgress)
-{
-    if (!aProgress.moved)
-        return aProgress.remaining ? TransferCredit::Wait : TransferCredit::Refuse;
-    return aProgress.remaining ? TransferCredit::Partial : TransferCredit::Done;
 }
 
 bool CanDeposit(bool aPort, int32_t aCount)

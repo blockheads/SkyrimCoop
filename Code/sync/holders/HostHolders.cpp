@@ -1,6 +1,7 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <core/Lookup.h>
+#include <cstdlib>
 #include <holders/HostHolders.h>
 #include <holders/rules/Barter.h>
 #include <iterator>
@@ -9,26 +10,6 @@
 
 namespace Coop
 {
-namespace
-{
-// 16059 consumes one real list at a time. Re-find it after every call.
-TransferProgress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aEdit, HolderRead& aSeen)
-{
-    TransferProgress progress;
-    unsigned writes = 0;
-    do
-    {
-        auto after = aPort.Change(aTarget, aEdit);
-        progress = NextList(progress, aEdit, aSeen, after, ++writes);
-        if (after)
-            aSeen = std::move(*after);
-        aEdit.before = progress.before;
-        aEdit.delta = progress.delta;
-    } while (progress.again);
-    return progress;
-}
-} // namespace
-
 void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest)
 {
     const auto* last = Find(m_last, aSender);
@@ -186,38 +167,43 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return result;
     }
-    const auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag, aOffer);
-    if (!plan)
+    auto transfer = PlanHolderMove(sender, m_host, *request.move, *seen, aBag, aOffer);
+    if (!transfer)
     {
         Remember(*target, std::move(*seen), sender);
         return reject(Reason::Insufficient);
     }
 
-    const auto action = request.move->action;
     const auto owner = seen->owner;
-    const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
-    const auto credit = HolderCreditStep(progress);
-    if (credit == TransferCredit::Wait)
+    do
+    {
+        auto after = m_pPort->Change(*target, transfer->edit);
+        *transfer = AdvanceTransfer(std::move(*transfer), *seen, after);
+        if (after)
+            seen = std::move(after);
+    } while (transfer->step == TransferStep::Change);
+
+    if (transfer->step == TransferStep::Wait)
         return {true};
     if (seen->handle)
         Remember(*target, std::move(*seen), sender);
-    if (credit == TransferCredit::Refuse)
+    if (transfer->step == TransferStep::Refuse)
         return reject(Reason::TransferFailed);
-    // Credit what already crossed now. Only the unpaid remainder stays ahead of later presses.
-    if (credit == TransferCredit::Partial)
+
+    HolderResult result{.waiting = transfer->step == TransferStep::Partial,
+                        .amount = Amount{std::move(transfer->carried), transfer->moved},
+                        .source = target,
+                        .owner = owner,
+                        .action = request.move->action};
+    if (aOffer)
+        result.selection = GiftProgress{aOffer->ticket, transfer->giftValue};
+    if (result.waiting)
     {
         credited = true;
-        request.move->stack.count = progress.remaining;
+        request.move->stack.count = std::abs(transfer->edit.delta);
     }
     else
         m_pending.pop_front();
-    HolderResult result{.waiting = credit == TransferCredit::Partial,
-                        .amount = Amount{plan->carried, progress.moved},
-                        .source = target,
-                        .owner = owner,
-                        .action = action};
-    if (aOffer)
-        result.selection = GiftProgress{aOffer->ticket, progress.value};
     return result;
 }
 

@@ -217,6 +217,34 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
                           std::move(carried)};
 }
 
+HolderTransfer AdvanceTransfer(HolderTransfer aTransfer, const HolderRead& aBefore,
+                               const std::optional<HolderRead>& aAfter)
+{
+    // 16059 moves one list at a time. A refusal ends the press even if earlier lists succeeded.
+    if (aAfter)
+    {
+        auto& edit = aTransfer.edit;
+        const auto amount = ObservedMove(edit, aBefore, *aAfter);
+        ++aTransfer.writes;
+        aTransfer.moved += amount;
+        if (edit.giftFilter)
+            aTransfer.giftValue = AddGiftValue(aTransfer.giftValue, aAfter->giftUnit, amount);
+        edit.delta += amount;
+        edit.before = Count(aAfter->items, edit.item);
+        const auto nextCount = int64_t{edit.before} + edit.delta;
+        if (!amount || !edit.delta || nextCount < 0 || nextCount > INT32_MAX)
+        {
+            aTransfer.step = aTransfer.moved ? TransferStep::Done : TransferStep::Refuse;
+            return aTransfer;
+        }
+        if (aTransfer.writes < 32)
+            return aTransfer;
+    }
+    // A reader or the per-frame limit can interrupt a press. Keep its place in line.
+    aTransfer.step = aTransfer.moved ? TransferStep::Partial : TransferStep::Wait;
+    return aTransfer;
+}
+
 std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
 {
     if (!aMove.count || aMove.count > INT32_MAX || aMove.item == ItemId{} || aMove.item >= ItemId{0xff000000})

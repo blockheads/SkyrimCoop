@@ -1082,14 +1082,25 @@ TEST_CASE("A reader between native lists postpones only the unpaid part of the s
     p.two.Move(HolderActions::Take, 1);
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK(p.two.items.bag.empty());
     CHECK(p.host.Contents().at(sword) == 2);
     CHECK_FALSE(p.host.game.SavePoint());
     p.host.menus.duringWrite = {};
     p.host.menus.reading = false;
-    p.Settle();
+    SECTION("The first guest is still owed both remaining items")
+    {
+        p.Settle();
+        CHECK(p.two.items.bag.empty());
+        CHECK(p.host.Contents().empty());
+    }
+    SECTION("A refill cannot increase the unpaid part of the first take")
+    {
+        p.host.Contents()[sword] += 2;
+        p.Settle();
+        CHECK(p.two.items.bag == Bag{{sword, 1}});
+        CHECK(p.host.Contents() == Bag{{sword, 1}});
+    }
     CHECK(p.one.items.bag.at(sword) == 3);
-    CHECK(p.two.items.bag.empty());
-    CHECK(p.host.Contents().empty());
     CHECK(p.host.game.SavePoint());
 }
 
