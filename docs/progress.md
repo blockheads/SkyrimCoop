@@ -123,6 +123,8 @@ Fixed:
   script that had started it, so a removal with no script behind it (the test's cleanup, or a mod's native call) cleared
   nothing. It now ends the first matching hold. A script still ends only its own. `player-stage-cutscene-reaches-party`
   passed three times in a row, with the new marker for its guest half.
+- Open, 1D: `cutscene-controls-reach-party`. A guest who leaves and rejoins during a cutscene does not get all controls back
+  when it ends (FFFFFABE, host FFFFFFFF). The same failure as in the starting run (02:18, 02:24), not caused by a fix.
 - Open, 1B: `friendly-fire-guest-lands-once`. The host saw two Firebolt effects (12F03) start from one cast, with the damage
   of one. Whether Skyrim alone does that is not known yet, so the changed expectation below is on hold.
 
