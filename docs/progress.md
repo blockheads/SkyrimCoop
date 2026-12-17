@@ -131,19 +131,18 @@ Fixed:
   guest who joins during a cutscene loads them disabled, and we thought they had been off all along. The host now tells the
   guest which ones the cutscene had taken. `cutscene-controls-reach-party` passed three times in a row. Not covered: a host
   who loads a save made in the middle of a cutscene.
-- Open, 1B: `friendly-fire-guest-lands-once`. Two things. The second drop in health is Skyrim's own: an unmodded game shows the
-  same fading burn after one Firebolt (100, 74.89, 73.11). And we raise the effect's event twice: `Landing.cpp` sends
-  it after 34526, which has already sent it (0x1405d1f01). What 38786 adds after a success is the hit event
-  (0x1406d7e2b), so `combat-targets.md` is wrong there, and a spell landed by us may raise no hit event at all.
-
-- Open, 1B: after a kill move the guest's own game names no killer (`friendly-fire-guest-lands-once`, seen twice): `NativeCredit`
-  passes none for any player victim, and 37896 writes that.
+- Fixed, 1B: a relayed spell sent its effect event twice (`ada057b68`): 34526 sends it before the entry can be refused, and
+  `Landing.cpp` sent it again. The hit event was right already: the projectile raises one in each game.
+- Fixed, 1B: after a kill move the fallen player's own game names the killer (`197787d1b`). We passed none for any player
+  victim, and 37896 wrote that over the killer. The starter's and the witness's games still pass none: no reward.
+- Open, 1B: `friendly-fire-guest-lands-once` fails about one run in four (2 of 8, then three passes). 12:00:58: the guest's arrow
+  did no damage (the machine was swapping). 12:05:48: the back stab kill move never started (no swapping).
 
 Changed expectations, for the PR:
 
-- Approved, not done: `friendly-fire-guest-lands-once` counts a Firebolt by its one effect on the victim (12F03) and checks
-  the total damage, instead of refusing a second drop in health. Firebolt's effect fades out (a taper, 26516 and 35081),
-  so one hit takes about 25 health and then about 0.55 more in all four failed runs. Sword and arrow keep their check.
+- `friendly-fire-guest-lands-once` (`7d520784c`): one Firebolt is exactly one 12F03 apply on the victim's own game, from the right
+  caster, and the health lost lies between the impact and the impact with its taper, both from the spell's own record. An
+  unmodded game shows the same second, smaller loss (100, 74.89, 73.11). Sword and arrow keep the one-drop check.
 - (`31c22e01c`) `client-melee-kill-credit` waits for a chat line from the guest instead of a camera shake before it
   reads the host's experience. A guest's own shake stays on its screen (`Scenes::Submit`, the-partys R10), so the wait
   could never end. Both are sent in order with everything else the guest sends.
