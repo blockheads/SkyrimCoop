@@ -4785,15 +4785,16 @@ class TestAuditScenarioFixes(unittest.TestCase):
     def test_crime_spawn_npc_and_guest_theft_witness_bearing(self):
         from coop_harness.actions import theft as crime
         ctx = Mock()
-        ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {"100": {}}}]
+        orgnar = {"identity": {"base": 0x13479}}
+        ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {str(0xFF000064): orgnar}}]
         ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
         spawned = []
         crime.spawn_npc(ctx, 0x13479, spawned, at=0xABC)
         cmds = [c.args for c in ctx.console_on.call_args_list]
         self.assertIn(("", "ABC.placeatme 13479 1"), cmds)
-        self.assertIn(("", "64.moveto ABC"), cmds)
+        self.assertIn(("", "FF000064.moveto ABC"), cmds)
         ctx.console_on.reset_mock()
-        ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {"200": {}}}]
+        ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {str(0xFF0000C8): orgnar}}]
         crime.spawn_npc(ctx, 0x13479, spawned, at=None)
         self.assertEqual(ctx.console_on.call_args_list[0].args, ("", "player.placeatme 13479 1"))
 
