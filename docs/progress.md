@@ -71,9 +71,15 @@ Fixed:
 - **2B, NPCs reported as left behind** (`74345b134`, a changed expectation). The harness counted NPCs of cells Skyrim
   keeps loaded but detached, the same ones on both games. None of the 12 scenarios reports one now, and
   `host-map-keeps-world-running` passed three times in a row.
+- **2B, the lock order that is ours** (`1a71a28b1`). `WorldRefs::Apply` disables a reference between frames, and the Havok
+  step (77851) takes the same two locks the other way around. The step runs only inside the frame, whose job lists the
+  main loop waits for (35409), so the two cannot meet. A check on every step fails the run if they ever do.
+  `party-uses-door` passed three times in a row.
 
 Changed expectations, for the PR:
 
+- The lock checker keeps our main loop tasks and the Havok step apart, with the proof in `lock-order.md`. Orders from our
+  update, or from anywhere else, against the Havok step still fail.
 - The world snapshot reads the high process list only, as `dc4d621a2` did. An NPC in a detached cell is no longer
   compared or counted. One in an attached cell, or a copy shown near a player, still fails.
 - Approved, not done: the theft scenarios compare a chest once the guest has opened it. Closed chests are read on

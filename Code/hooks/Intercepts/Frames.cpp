@@ -1,6 +1,7 @@
 #include <BSCore/LockOrder.h>
 #include <BSCore/LockOrderAttribution.h>
 #include <Functions/Core.h>
+#include <Functions/Havok.h>
 #include <Functions/Misc.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -43,11 +44,24 @@ struct UpdateVM : Detour<53926>
         return Real(apVM, aDelta);
     }
 };
+
+struct HavokStep : Detour<77851>
+{
+    static bool Hook(bhkWorld* apWorld, bool aUnk)
+    {
+        // Marks bhkWorld::Step as its own stretch (lock-order.md); holds no lock of ours across Real.
+        const LockOrder::FrameStretch stretch(LockOrderAttribution::kHavokStep);
+        return Real(apWorld, aUnk);
+    }
+};
+
 Initializer s_frames([] {
     Install<MainLoop>();
     Install<UpdateVM>();
+    Install<HavokStep>();
     LockOrder::IgnoreFrames(EntryOf<MainLoop>());
     LockOrder::IgnoreFrames(EntryOf<UpdateVM>());
+    LockOrder::IgnoreFrames(EntryOf<HavokStep>());
 });
 } // namespace
 

@@ -73,6 +73,7 @@ std::atomic<uint32_t> s_threadCount{0};
 thread_local ThreadSlot* t_slot = nullptr;
 thread_local bool t_reporting = false;
 thread_local uint8_t t_stretch = LockOrderAttribution::kElsewhere;
+thread_local uint32_t t_mainLoopDepth = 0;
 LockOrderAttribution::StretchOverlap s_stretchOverlap;
 
 // Observed "Outer held, then Inner taken" pairs, keyed by the locks and both modes.
@@ -818,12 +819,18 @@ void IgnoreFrames(const void* apFunction) noexcept
 FrameStretch::FrameStretch(uint8_t aStretch) noexcept
     : m_stretch(t_stretch, aStretch)
 {
-    if (s_stretchOverlap.Enter(aStretch))
-        spdlog::critical("LockOrder: main loop tasks and our update ran at once: no order is kept apart by the frame from now on");
+    const uint32_t cMainLoopDepth = t_mainLoopDepth;
+    if (aStretch == LockOrderAttribution::kMainLoopTasks)
+        ++t_mainLoopDepth;
+    if (s_stretchOverlap.Enter(aStretch, cMainLoopDepth))
+        spdlog::critical("LockOrder: frame stretches expected apart ran at once ({}): no order is kept apart by the frame from now on",
+                         LockOrderAttribution::StretchNames(aStretch));
 }
 
 FrameStretch::~FrameStretch() noexcept
 {
+    if (t_stretch == LockOrderAttribution::kMainLoopTasks)
+        --t_mainLoopDepth;
     s_stretchOverlap.Leave(t_stretch);
 }
 

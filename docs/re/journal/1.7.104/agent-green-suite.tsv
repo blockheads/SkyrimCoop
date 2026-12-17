@@ -6,3 +6,6 @@ time	op	id	rva	item
 2026-12-17T11:18:06Z	read	104853	0x14ba380	{"name": "sub_1414BA380"}
 2026-12-17T11:18:07Z	read	105204	0x14d2fa0	{"name": "CodeTasklet__ExecuteCall"}
 2026-12-17T12:05:21Z	read		0x5f04e0	{"name": "MenuTopicManager::BuildList"}
+2026-12-17T12:56:59Z	read	77851	0x104ac30	{"name": "bhkWorld::Func50_77851"}
+2026-12-17T12:57:00Z	read	35409	0x60eb80	{"name": "JobListManager::WaitFrameJobs"}
+2026-12-17T12:57:00Z	read	35423	0x60f1e0	{"name": "JobListManager::ServingThreadProc"}

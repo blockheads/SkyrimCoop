@@ -136,6 +136,65 @@ TEST_CASE("Our update on two threads at once keeps nothing apart", "[locks]")
     CHECK_FALSE(frame.KeptApart(kMainLoopTasks, kOurUpdate));
 }
 
+TEST_CASE("An inversion between main loop tasks and the Havok step is kept apart by the frame", "[locks]")
+{
+    using namespace LockOrderAttribution;
+    CHECK(StretchNames(kHavokStep) == "havok step");
+    // WorldRefs::Apply -> SetFlags in MainLoopTasks against bhkWorld::Step in Main::Update / Job_Cell_animations.
+    CHECK(KeptApartByFrame(kMainLoopTasks, kHavokStep));
+    CHECK(KeptApartByFrame(kHavokStep, kMainLoopTasks));
+    // Our update and other stretches are not kept apart from the Havok step, nor two Havok steps from each other.
+    CHECK_FALSE(KeptApartByFrame(kOurUpdate, kHavokStep));
+    CHECK_FALSE(KeptApartByFrame(kHavokStep, kOurUpdate));
+    CHECK_FALSE(KeptApartByFrame(kHavokStep, kHavokStep));
+    CHECK_FALSE(KeptApartByFrame(kElsewhere, kHavokStep));
+    CHECK_FALSE(KeptApartByFrame(kMainLoopTasks, kHavokStep | kElsewhere));
+    CHECK_FALSE(KeptApartByFrame(kMainLoopTasks, kHavokStep | kOurUpdate));
+}
+
+TEST_CASE("Main loop tasks and the Havok step seen at once keep nothing apart", "[locks]")
+{
+    using namespace LockOrderAttribution;
+    StretchOverlap frame;
+    // Two Havok steps at once (e.g. multiple cells) or our update beside a Havok step do not trip the claim.
+    CHECK_FALSE(frame.Enter(kHavokStep));
+    CHECK_FALSE(frame.Enter(kHavokStep));
+    CHECK_FALSE(frame.Enter(kOurUpdate));
+    CHECK(frame.KeptApart(kMainLoopTasks, kHavokStep));
+    frame.Leave(kOurUpdate);
+    frame.Leave(kHavokStep);
+    // Main loop tasks entering while a Havok step is still running: the frame's claim failed.
+    CHECK(frame.Enter(kMainLoopTasks));
+    CHECK_FALSE(frame.Enter(kMainLoopTasks));
+    frame.Leave(kMainLoopTasks);
+    frame.Leave(kMainLoopTasks);
+    frame.Leave(kHavokStep);
+    CHECK_FALSE(frame.KeptApart(kMainLoopTasks, kHavokStep));
+    CHECK_FALSE(frame.KeptApart(kHavokStep, kMainLoopTasks));
+    CHECK_FALSE(frame.KeptApart(kMainLoopTasks, kOurUpdate));
+
+    // Opposite order: another thread's Havok step (mainLoopDepth 0) entering while main loop tasks are running.
+    StretchOverlap reverse;
+    CHECK_FALSE(reverse.Enter(kMainLoopTasks));
+    // Same-thread CenterOnCell -> bhkWorld::Step inside main loop tasks (mainLoopDepth 1) cannot deadlock with itself.
+    CHECK_FALSE(reverse.Enter(kHavokStep, 1));
+    CHECK(reverse.KeptApart(kMainLoopTasks, kHavokStep));
+    // Re-entering main loop tasks while that Havok step is active still trips the claim.
+    CHECK(reverse.Enter(kMainLoopTasks, 1));
+    reverse.Leave(kMainLoopTasks);
+    reverse.Leave(kHavokStep);
+    reverse.Leave(kMainLoopTasks);
+    CHECK_FALSE(reverse.KeptApart(kMainLoopTasks, kHavokStep));
+
+    // Another thread entering Havok step while main loop tasks are active trips the claim immediately.
+    StretchOverlap otherThread;
+    CHECK_FALSE(otherThread.Enter(kMainLoopTasks));
+    CHECK(otherThread.Enter(kHavokStep, 0));
+    otherThread.Leave(kHavokStep);
+    otherThread.Leave(kMainLoopTasks);
+    CHECK_FALSE(otherThread.KeptApart(kMainLoopTasks, kHavokStep));
+}
+
 TEST_CASE("A status read before delayed lock hooks commit cannot disable the audit for the run", "[locks]")
 {
     LockOrderAttribution::TrackingHooks tracking;
