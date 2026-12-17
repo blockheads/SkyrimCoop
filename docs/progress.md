@@ -115,8 +115,10 @@ Fixed:
   their clips even began to load.
 
 - Open, 1D: `player-stage-cutscene-reaches-party` gets past its marker and then finds the monks' vision (the screen effect
-  EF961) still on both screens 5 s after it was removed. `suite-one` suspects that we track an effect by the script that
-  started it, while Skyrim (18573) removes it by its form alone.
+  EF961) still on both screens 5 s after it was removed. We track an effect by the script that started it, while
+  Skyrim (18573) removes it by its form alone. One unmodded game clears it with the same calls, so this is ours.
+- Open, 1B: `friendly-fire-guest-lands-once`. The host saw two Firebolt effects (12F03) start from one cast, with the damage
+  of one. Whether Skyrim alone does that is not known yet, so the changed expectation below is on hold.
 
 Changed expectations, for the PR:
 
