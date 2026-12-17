@@ -18,7 +18,12 @@ This is a port of previously recorded mechanics. The new hooks have not been che
   Regeneration and Respite. The 29924 intercept handles GetIsID Player for this caster during the initial
   check and 34062. Keep a single intercept here when integrating general condition handling. After success
   the adapter raises TESMagicEffectApplyEvent and combat handles the hostile NPC reaction normally supplied
-  by 38786. Damage during 35086 is already on the target's game.
+  by 38786. Damage during 35086 is already on the target's game. Direct host `Spell.Cast` (55747 -> 55744)
+  onto a guest copy also covers actor casters (`OtherPlayer` self-cast such as Brenuin's `TIF__00060022`
+  `FavorJobsBeggarsAbility.Cast(Game.GetPlayer(), Game.GetPlayer())`, 1-argument self-casts with empty
+  `target` handle, and host-owned `Npc` casters); non-direct spells shown by copies stay ignored so nothing
+  lands twice, and `HostMagic::Land` routes ordinary self-casts to the target owner (only `Summon` goes to
+  the host).
 - [Visuals](change-events.md). 34094 and 34065 identify persistent effects by controller. 34050 forgets the
   controller before destruction. Check an instant flash separately from a lasting look, including a late join.
   Check a detected actor and night vision on the other screen. Neither should show the caster's private view.

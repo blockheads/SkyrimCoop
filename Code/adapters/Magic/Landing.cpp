@@ -126,8 +126,9 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         if (!MagicCallbacks::CanInfluence(author, destination, control))
             return false;
     }
-    const bool direct = !caster && aData.pCaster && !aData.pCaster->IsTemporary() &&
-                        ScriptCast::Matches(aData.pCaster, spell, target);
+    const bool scriptCast = ScriptCast::Matches(aData.pCaster, spell, target);
+    const bool objectDirect = !caster && aData.pCaster && !aData.pCaster->IsTemporary() && scriptCast;
+    const bool direct = objectDirect || (caster && scriptCast);
     const auto step = MagicCallbacks::Landing({source, destination, caster == target, view->guest, Personal(setting),
                                                caster && caster != target && m_combat.Together(caster, target), kind,
                                                direct});
@@ -142,7 +143,7 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         return taken;
     }
     const auto* from = view->actors->Find(caster);
-    if ((!from && !direct) || !to || !setting || !spell || !m_canAct())
+    if ((!from && !objectDirect) || !to || !setting || !spell || !m_canAct())
         return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
     uint32_t index = 0;
     while (index < spell->listOfEffects.length && spell->listOfEffects[index] != aData.pEffectItem)
@@ -156,7 +157,7 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     SpellLanding event{from ? from->life : ActorLife{}, to->life, 0, setting->formID, static_cast<uint16_t>(index),
                        aData.fMagnitude, aData.fUnkFloat1, {point.x, point.y, point.z},
                        static_cast<uint8_t>(aData.eCastingSource), aData.bDualCast, aData.bAreaTarget, kind};
-    if (direct)
+    if (objectDirect)
         event.object = aData.pCaster->formID;
     if (!ReadSpell(event, *spell, aData.pSource))
     {
@@ -194,10 +195,13 @@ SpellResult Spells::Apply(const SpellLanding& e)
     {
         if (!caster)
             return SpellResult::Missing;
-        if (caster->IsDead() || Side(*view, caster) != SpellSide::OtherPlayer ||
+        const auto casterSide = Side(*view, caster);
+        const bool hostScript = view->guest && target == PlayerCharacter::Get() && e.kind == LandingKind::Ordinary &&
+                                !e.crafted && (caster == target || casterSide == SpellSide::NpcCopy);
+        if (caster->IsDead() || (!hostScript && casterSide != SpellSide::OtherPlayer) ||
             (caster != target && m_combat.Together(caster, target)))
             return SpellResult::Refused;
-        if (!m_copies.Trained(e.caster, *caster))
+        if (casterSide == SpellSide::OtherPlayer && !m_copies.Trained(e.caster, *caster))
             return SpellResult::Missing;
     }
     if (e.kind == LandingKind::HitSpell)
@@ -245,7 +249,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     const bool hostile = caster && spell->iHostileCount > 0 && caster != target;
     {
         const ScopedSet scope(s_add, &data);
-        const ScopedSet player(s_playerCaster, caster);
+        const ScopedSet player(s_playerCaster, Side(*view, caster) == SpellSide::OtherPlayer ? caster : nullptr);
         ENGINE_FUNCTION(add, 34526);
         if (!add(&target->magicTarget, data))
             return SpellResult::Refused;

@@ -73,8 +73,8 @@ SpellLandingStep JudgeLanding(const LandingFacts& aFacts)
         return aFacts.from == Player || aFacts.from == Npc ? SpellLandingStep::Native : SpellLandingStep::Ignore;
     }
     // 55744 can cast directly onto a guest copy without launching any projectile on the guest.
-    if (aFacts.from == World && aFacts.to == OtherPlayer && !aFacts.guest && aFacts.direct &&
-        aFacts.kind == LandingKind::Ordinary)
+    if (aFacts.to == OtherPlayer && !aFacts.guest && aFacts.direct && aFacts.kind == LandingKind::Ordinary &&
+        (aFacts.from == World || aFacts.from == Npc || (aFacts.from == OtherPlayer && aFacts.same)))
         return SpellLandingStep::AskOwner;
     if (aFacts.from == OtherPlayer)
         return SpellLandingStep::Ignore;
@@ -170,10 +170,14 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
         return false;
     if (aEffect.kind != LandingKind::HitSpell && !Form(aEffect.effect))
         return false;
+    const bool hostDirect = aFrom == aHost && aTarget.owner != aHost && aTarget.player && aTarget.alive &&
+                            (!aTarget.use || aTarget.use->role != Role::Victim) &&
+                            aEffect.kind == LandingKind::Ordinary && !aEffect.crafted;
     if (aEffect.object)
-        return aFrom == aHost && aTarget.owner != aHost && aTarget.player && aTarget.alive &&
-               (!aTarget.use || aTarget.use->role != Role::Victim) && Form(aEffect.object) &&
-               aEffect.caster == ActorLife{} && aEffect.kind == LandingKind::Ordinary && !aEffect.crafted;
+        return hostDirect && Form(aEffect.object) && aEffect.caster == ActorLife{};
+    if (hostDirect && aSource.alive && aSource.body == aEffect.caster &&
+        (aEffect.caster == aEffect.target || (!aSource.player && aSource.owner == aHost)))
+        return true;
     if (!aSource.player || !aSource.alive || !Owns(aFrom, aEffect.caster, aSource))
         return false;
     if (aEffect.kind == LandingKind::Summon)
