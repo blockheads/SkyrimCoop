@@ -14,6 +14,13 @@ bool SceneQuery::FromReport() const
     return guest || !player;
 }
 
+BaseReload DecideBaseReload(bool aHasModel, bool aQueued, bool aDisabled) noexcept
+{
+    if (aQueued)
+        return BaseReload::AfterLoad;
+    return aHasModel && !aDisabled ? BaseReload::Now : BaseReload::None;
+}
+
 SubjectId PlayerSubject(PlayerId aPlayer)
 {
     return aPlayer == PlayerId{} ? SubjectId{} : SubjectId{(1ULL << 32) | static_cast<uint32_t>(aPlayer)};

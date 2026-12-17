@@ -357,6 +357,8 @@ std::vector<RegistrationChange> ActorCopies::Changes()
             if (rerolled)
                 entry.base = Cast<TESNPC>(actor->baseForm);
         }
+        if (entry.reloadModel)
+            entry.ReloadBase(*actor);
         const bool hadMaterial = entry.material;
         const bool hadProcess = entry.process;
         Refresh(entry, *actor);

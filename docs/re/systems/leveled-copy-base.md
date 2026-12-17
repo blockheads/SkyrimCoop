@@ -93,3 +93,36 @@ the collector or is held as a copy) and is destroyed there as that reference's o
 change, and an older record goes (`UnsetChanged`, 14609), as the engine's own leveled resolve leaves it; on load the
 base is built again from the ExtraLeveledCreature. A permanent base (a leveled item's pick, `ReferenceStates`) is
 still recorded. UnitTests `[base-change]` model 19529 and 12095: recording the temporary destroys it under the copy.
+
+## Base replacement while a 3D load is in flight (2026-12-17)
+
+Measured on the duo (`party-fast-travels` `000847DF` and `00105987`, `map-marker-reaches-everyone` `00105A35` and
+`00105A25`) and read in IDA 1.7.104 (`TESQueuedHandles::QueueReference` 13057 `0x140195c90`, `TESQueuedHandles::IsQueued`
+13060 `0x140196600`, `QueuedReference::End` 13023 `0x140193d60`, `Actor::SetObjectReference` 37466 `0x140686600`,
+`Actor::Load3D` 37177 `0x1406713e0`):
+
+1. When the guest loads an exterior cell, `QueueReference` (13057) creates a `QueuedCharacter` job for the guest's local
+   leveled roll (e.g. Wolf, `WolfProject`) and sets `ref + 0x9A = 1` (`IsQueued` 13060).
+2. While that job is in flight (handle in the queue, no model attached yet), `Copies::Apply` runs `BuildStep::Appearance`
+   before checking `key.model`, calling `ActorCopies::Choose` -> `MatchTemplate` (`Code/adapters/Actors/Population.cpp`),
+   which swaps `actor->baseForm` (and `actor->race`, via 37466) to the host's pick (e.g. Hare `HareProject` or Skeever
+   `SkeeverProject`).
+3. Previously `MatchTemplate` only called `Reload3D()` when `GetNiNode() != nullptr`. Even calling `Reload3D()` while the
+   old handle is still in `TESQueuedHandles` cannot replace it: `QueueReference` (13057) only updates priority for an
+   already-queued handle, and `QueuedReference::End` (13023) still attaches the stale Wolf `NiNode` and `WolfProject`
+   behavior graph ~45 ms later.
+4. Once `13023` attaches the stale model, `actor->baseForm` already matches the host (`DecideBuild` returns `Ready`), while
+   the live `BShkbAnimationGraph` stays permanently on `WolfProject` (`3985643394`) vs the host's `HareProject`
+   (`3301807084`) / `SkeeverProject` (`2229700859`), so `DecideReplay` stays in `Wait` forever and `Copies::Reveal` hits
+   the 1 s deadline (`waiting for pose`).
+
+The outstanding job is the non-null value in the handle map at `400332` (singleton +0x08).
+QueueReference hashes the reference handle with CalculateCRC32_32 (68220) and checks that map
+under the lock at +0x98. Both End (13023) and Finish (13022) remove the entry via 13067.
+Only End writes 2 to +0x9A. After Finish, 13060 can still return true for a reference with no job.
+
+After a base change, `ActorCopies::Choose` checks the map under a read lock and releases it before
+any reload. `DecideBaseReload` in `copy/rules/Population.cpp` defers while a job exists. Otherwise
+an enabled actor with a model reloads immediately, including after Finish. For pending copies,
+`Changes` checks the map before Refresh. Once the handle leaves, an attached model can be
+reloaded for the new base. A future load of a bare reference already sees the new base.

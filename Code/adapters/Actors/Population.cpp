@@ -3,16 +3,19 @@
 #include <ExtraData/ExtraTextDisplayData.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
+#include <Functions/Core.h>
 #include <Functions/References.h>
 #include <Primitives.h>
 #include <RTTI.h>
 #include <TES.h>
+#include <TESQueuedHandles.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Appearance.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
+#include <copy/CopyTypes.h>
 #include <core/ProfileTypes.h>
 #include <string_view>
 #include <utility>
@@ -49,7 +52,30 @@ void AppendHandles(std::vector<uint32_t>& aHandles, const GameArray<uint32_t>& a
         aHandles.insert(aHandles.end(), aList.data, aList.data + aList.length);
 }
 
+bool IsQueuedLoad(uint32_t aHandle)
+{
+    // Finish (13022) can leave the queued byte set. Use QueueReference's duplicate check.
+    POINTER_SKYRIMSE(TESQueuedHandles*, queuedHandles, 400332);
+    auto* queue = queuedHandles.Get() ? *queuedHandles.Get() : nullptr;
+    if (!queue)
+        return false;
+    ENGINE_FUNCTION(crc, 68220);
+    uint32_t hash{};
+    crc(hash, aHandle);
+    const BSReadLockGuard guard(queue->lock);
+    const auto* job = queue->jobs.Find(aHandle, hash);
+    return job && job->value;
+}
+
 } // namespace
+
+void ActorCopies::Entry::ReloadBase(Actor& aActor)
+{
+    const auto reload = DecideBaseReload(aActor.GetNiNode() != nullptr, IsQueuedLoad(handle), aActor.IsDisabled());
+    reloadModel = reload == BaseReload::AfterLoad;
+    if (reload == BaseReload::Now)
+        aActor.Reload3D();
+}
 
 TESNPC* ActorCopies::MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
 {
@@ -75,8 +101,6 @@ TESNPC* ActorCopies::MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
     if (aActor.baseForm != built)
         return nullptr;
     aActor.UnsetChanged(TESObjectREFR::CHANGE_REFR_BASEOBJECT);
-    if (aActor.GetNiNode() && !aActor.IsDisabled())
-        aActor.Reload3D();
     return built;
 }
 
@@ -225,6 +249,8 @@ void ActorCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
         auto* built = MatchTemplate(*actor, *base, aChoice.pick);
         if (!built || actor->baseForm != built)
             return;
+        if (built != base)
+            entry->ReloadBase(*actor);
         entry->base = built;
         Refresh(*entry, *actor);
         Publish();

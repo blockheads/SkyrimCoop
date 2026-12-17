@@ -75,8 +75,16 @@ struct FakeCopies final : CopyPort
     std::set<uint32_t> aliases, persistent, disabled;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
-    // A job remembers the loader's answer until 13022 or 13023, even across admission.
-    std::map<uint32_t, bool> loading;
+    // A job remembers the loader's answer and the base form it started loading until 13022 or 13023, even across admission.
+    struct QueuedLoad
+    {
+        bool load{};
+        uint32_t base{};
+    };
+    std::map<uint32_t, QueuedLoad> loading;
+    std::map<uint32_t, uint32_t> modelBase; // The template base whose 3D/behavior graph is currently attached.
+    std::set<uint32_t> reloadAfterLoad;
+    std::set<uint32_t> queuedByte; // +0x9A survives 13022 even after the handle is gone.
     bool StartModel(uint32_t aForm);
     void FinishModel(uint32_t aForm);
     std::map<SubjectId, CopyKind> created;
@@ -105,7 +113,25 @@ struct FakeCopies final : CopyPort
     std::vector<RegistrationChange> Changes() override
     {
         for (const auto form : std::exchange(m_finished, {}))
+        {
+            if (reloadAfterLoad.contains(form) && !loading.contains(form))
+            {
+                reloadAfterLoad.erase(form);
+                if (const auto it = actors.find(SubjectId{form});
+                    it != actors.end() && it->second.key.model && !disabled.contains(form))
+                {
+                    const auto before = it->second.key;
+                    it->second.key.model = 0;
+                    it->second.key.graph = 0;
+                    localModels.erase(form);
+                    modelBase.erase(form);
+                    StartModel(form);
+                    changes.push_back({before, it->second.key});
+                    continue;
+                }
+            }
             UpdateModel(form);
+        }
         std::erase_if(missing, [this](const auto& aRow) {
             if (unavailable.contains(aRow.first))
                 return false;
