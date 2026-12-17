@@ -131,6 +131,12 @@ Fixed:
   and a clip read again from the start when its request was replaced (`a716ffa68`). The scenario passed 3/3 twice. In the second
   series the machine swapped during two runs. The three other arrival scenarios and `guest-guard-arrest-jail` passed once each.
 - Seen once in 671 runs: Skyrim exits 4 s after launch, with no crash log (12:54, `guest-guard-arrest-jail`). Cause unknown.
+- 2026-12-17, the suite on `ff24d317a`, two duos at once, 13:04 to 14:59: 59 of 158 passed, 72 failed, 19 inconclusive, 5 not run
+  (batch time limit) and 3 need a second account. `scripts/check.sh` passed on the same revision.
+- Harness, 2C and others: the runner removes the autosaves a run made and gives `party-save` and `native-death` empty save
+  folders (`c1c27151b`). Not run live yet.
+- Open, 2A: the guest crashed in `scythes_hurt_both` (14:39, 0xB22464). Our sync point writes the owner's child count onto a pose matcher
+  whose own list is shorter (since `bfd78f19c`). A fix is written.
 - Open, 1B: `friendly-fire-guest-lands-once` fails about one run in four (2 of 8, then three passes). 12:00:58: the guest's arrow
   did no damage (the machine was swapping). 12:05:48: the back stab kill move never started (no swapping).
 
@@ -140,6 +146,8 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- (`ff09b9c66`) `guest-quicksaves-after-loading-unflagged-save` expects the loaded save to count as modded: Skyrim's load (442580,
+  0x140628161) sets the flag when the name has it or the game is modded. Every later check is unchanged.
 - (`49c3c52e5`) GameTests, "Movement and graph events share the same clock with different game uptimes": a position stamped 200 ms
   after the start arrived at the same moment as the start, which cannot happen. Time now passes first. Every check is kept, and
   the new version passes with the old rule too.
