@@ -68,6 +68,18 @@ Fixed:
 - **1A, a guest's dialogue options replaced by its own** (`647a36e8c`). Skyrim builds the list again (35287) when the NPC
   has spoken, over the host's options the guest shows. An open mirror keeps them now. `dialogue-options-are-the-partys`
   passed three times in a row, `dialogue-question-answered-by-who-can` once.
+- **2B, NPCs reported as left behind** (`74345b134`, a changed expectation). The harness counted NPCs of cells Skyrim
+  keeps loaded but detached, the same ones on both games. None of the 12 scenarios reports one now, and
+  `host-map-keeps-world-running` passed three times in a row.
+
+Changed expectations, for the PR:
+
+- The world snapshot reads the high process list only, as `dc4d621a2` did. An NPC in a detached cell is no longer
+  compared or counted. One in an attached cell, or a copy shown near a player, still fails.
+- Approved, not done: the theft scenarios compare a chest once the guest has opened it. Closed chests are read on
+  demand since the rewrite (`scripts/rewrite_coverage.tsv`, `same-on-every-game` R4).
+- Approved, not done: `guest-crime-flags` pays its fine through the guard, as a player does. A guest's accepted choice
+  runs in the host's dialogue, so `PayFine` (40659) called on the guest's game alone does nothing.
 
 ## Rewrite status, 2026-12-13
 
