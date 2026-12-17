@@ -63,7 +63,11 @@ Fixed:
   (`WorldRefs::Apply`) is still reported in `party-uses-door` and `party-quick-travel`.
 - **1A, a script's spell on a guest** (`92a6bfb70`). `Spell.Cast` (55744) runs on the host alone, and a cast by the guest's
   copy on itself or by a host NPC on the copy was dropped as if it were a spell the copy only shows. It goes to the
-  guest now. `dialogue-options-are-the-hosts` passed three times in a row, `dialogue-competing-picks-recover` once.
+  guest now. `dialogue-options-are-the-hosts` and `dialogue-competing-picks-recover` passed three times in a
+  row each.
+- **1A, a guest's dialogue options replaced by its own** (`647a36e8c`). Skyrim builds the list again (35287) when the NPC
+  has spoken, over the host's options the guest shows. An open mirror keeps them now. `dialogue-options-are-the-partys`
+  passed three times in a row, `dialogue-question-answered-by-who-can` once.
 
 ## Rewrite status, 2026-12-13
 
