@@ -94,7 +94,10 @@ Fixed:
   sends these saves between frames. Both a new save and an overwrite are sent there again. `guest-cannot-save` passed
   three times in a row. `party-save` now also
   checks an overwrite (`4071da9ff`): both new files are complete before either old one goes, and the list shows the new
-  row. It passed three times in a row.
+  row. It passed three times in a row, but only after the save folders were emptied by hand: in a full run
+  `party-save` and `native-death` still stop at "Unexpected save folder contents", so neither is green yet.
+- Open: the guest crashed in XAudio2_7.dll (+0x186FA, a null read) at 10:13:04 while launching `party-save`, with the
+  machine short of memory. Seen once, cause unknown.
 
 - **1A, the party's fine** (`014b05dea`, a changed expectation). `guest-container-theft-and-fine` passed three times in a row.
   `guest-crime-flags` passed twice and failed once: the guest's choice was lost, which may be the mod's fault.
