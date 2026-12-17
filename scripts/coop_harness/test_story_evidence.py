@@ -694,6 +694,33 @@ class PartyScripts(unittest.TestCase):
         self.assertFalse(story.moment(affected, True, ALL_CONTROLS, FADE_TO_BLACK_IMOD))
         self.assertTrue(story.shake({"shake": {"seconds": 0}}, True))
 
+    def test_guest_fade_must_stay_local_through_chat_delivery(self):
+        ctx = self.ctx
+        ctx.screen_marker.return_value = dict(controls=ALL_CONTROLS, imods=[])
+        ctx.player_record.return_value = {"name": "Ben"}
+        ctx.chat.side_effect = lambda _: {"lines": [
+            dict(speaker="Ben:", text=ctx.say.call_args.args[1], system=False, perished=False)]}
+        clear = dict(controls=ALL_CONTROLS, imods=[])
+        leaked = dict(controls=0xFFFFFF00, imods=[FADE_TO_BLACK_IMOD])
+        ctx.screen.return_value = clear
+        frames = iter((7, 7, 8))
+
+        def status(*, live):
+            self.assertTrue(live)
+            self.assertTrue(ctx.chat.called)
+            self.assertEqual(ctx.game.call_args, call("host"))
+            n = next(frames)
+            if n == 8:
+                ctx.screen.return_value = leaked
+            return {"frames": {"frames": n}}
+
+        ctx.game.return_value.read_status.side_effect = status
+        with self.assertRaisesRegex(Failure, "controls taken.*image modifiers"):
+            cutscenes.expect_moment_stays_with(ctx, "guest")
+        ctx.chat.assert_called_once_with("host")
+        ctx.screen.assert_called_once_with("host")
+        ctx.screen_marker.assert_not_called()
+
     def test_the_vision_ends_on_both_screens_while_the_shake_stays_with_the_host(self):
         still, shaking = {"shake": {"seconds": 0}}, {"shake": {"seconds": 0.5}}
         loop, outro = dict(imods=[cutscenes.MONK_LOOP_IMOD]), dict(imods=[cutscenes.MONK_OUTRO_IMOD])

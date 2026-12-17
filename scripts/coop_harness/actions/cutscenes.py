@@ -1,6 +1,7 @@
 """What story scripts do to each player's controls, screen and body."""
 from contextlib import contextmanager
 
+from .native_tools import guest_chat_marker
 from .pickup import PLAYERS
 from ..checks import story
 from ..checks.story import expected, present
@@ -77,9 +78,14 @@ def personal_moment(ctx, who):
 
 
 def expect_moment_stays_with(ctx, who):
-    """A party camera shake sent after the moment arrives on the other screen, where nothing else changed."""
+    """Read the other screen as soon as it receives the marker sent after the moment."""
     other = "guest" if who == "host" else "host"
-    check(ctx, f"[{other}] keeps controls and screen", ctx.screen_marker(who, other),
+    if who == "guest":
+        guest_chat_marker(ctx)
+        screen = ctx.screen(other)
+    else:
+        screen = ctx.screen_marker(who, other)
+    check(ctx, f"[{other}] keeps controls and screen", screen,
           lambda row: story.moment(row, False, ALL_CONTROLS, FADE_TO_BLACK_IMOD))
 
 
