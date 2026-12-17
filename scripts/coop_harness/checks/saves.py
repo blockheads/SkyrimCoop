@@ -200,3 +200,18 @@ def retained_guest(row):
     if len(matches) != 1:
         return [f"expected one kept character {key}, saw {len(matches)}"]
     return differences(matches[0], expected, f"kept character {key} ")
+
+
+def replacement(rows, number):
+    """Scaleform returns the manual save number as a numeric index."""
+    if len(rows) == 1 and join.index(rows[0]["fileNum"]) and rows[0]["fileNum"] == number:
+        return []
+    return [f"expected only Save{number}, saw {rows}"]
+
+
+def overwrite_order(events, previous, replacement):
+    writes = [i for i, (action, name) in enumerate(events) if action == "written" and name in replacement]
+    removals = [i for i, (action, name) in enumerate(events) if action == "removed" and name in previous]
+    if {events[i][1] for i in writes} != replacement or {events[i][1] for i in removals} != previous:
+        return [f"missing file events in {events}"]
+    return [] if max(writes) < min(removals) else [f"old save removed before replacement completed in {events}"]

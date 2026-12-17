@@ -1,4 +1,5 @@
 """The host's save files, the party each one brings back and the guest it keeps."""
+import re
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +11,7 @@ from ..common import INN, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..utilities import log
-from . import arrival, join, native_save, population, solo_save, visit_exit
+from . import arrival, join, native_save, population, save_watch, solo_save, visit_exit
 
 
 @contextmanager
@@ -71,7 +72,17 @@ class PartySaves:
         return self._keep(self.ctx.journal_new_save(""), "Save", self.owned)
 
     def overwrites(self, saved):
-        return self._keep(solo_save.overwrite(self.ctx, saved.path, saved.pair), "Save", {})
+        with save_watch.watch(self.host_folder) as events:
+            new = self._keep(solo_save.overwrite(self.ctx, saved.path, saved.pair), "Save", {})
+        check(self.ctx, "Journal overwrite order", events,
+              lambda row: saves.overwrite_order(row, {p.name for p in saved.pair}, {p.name for p in new.pair}))
+        number = re.match(r"Save(\d+)", new.path.stem)
+        if not number:
+            raise Inconclusive(f"Cannot read save number from {new.path.name}")
+        rows = self.ctx.journal_load_list("")["rows"]
+        check(self.ctx, "Journal replacement", rows, lambda row: saves.replacement(row, int(number[1])))
+        log(f"Journal overwrite {events}, Load rows {rows}")
+        return new
 
     def quicksaves(self):
         self.ctx.tap_key("", QUICKSAVE_KEY)
