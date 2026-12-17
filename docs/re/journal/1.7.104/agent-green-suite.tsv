@@ -23,3 +23,5 @@ time	op	id	rva	item
 2026-12-17T16:32:20Z	read		0x5f1227	{"name": "MenuTopicManager::sub_35297"}
 2026-12-17T17:37:03Z	read		0x5d1f01	{"name": "coop_RealAddTarget"}
 2026-12-17T17:37:04Z	read		0x6d7e2b	{"name": "MagicTarget::Func1_38786"}
+2026-12-17T19:47:26Z	read	38899	0x6dc8a0	{"name": "coop_unequipAll"}
+2026-12-17T21:12:06Z	read		0x628161	{"name": "LoadGame_HookTarget_Enter"}
