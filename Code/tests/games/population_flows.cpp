@@ -812,6 +812,51 @@ TEST_CASE_METHOD(Inn, "A rerolled placed predator takes the host's wolf on a dis
     CHECK(next.state.level == rerolled.state.level);
 }
 
+TEST_CASE_METHOD(Inn, "A leveled placed copy whose queued 3D load was in flight reloads its model for the host's pick",
+                 "[copies][npc-choice][copy-level][req:features/actors:E2][req:general/same-on-every-game:R5]")
+{
+    constexpr uint32_t hare = 0x6dc9d, wolf = 0x23abe, resolved = 0xff000f00, placed = 0x105987;
+    constexpr SubjectId id{placed};
+    auto owner = Dressed({});
+    owner.looks.base = hare;
+    owner.looks.name = "Rabbit";
+    auto local = owner.looks;
+    local.base = wolf;
+    local.name = "Wolf";
+    awayActors.bases[hare] = {owner.looks};
+    awayActors.bases[wolf] = awayActors.bases[resolved] = {local};
+    awayActors.placedBase[placed] = resolved;
+    // The guest's cell load starts a QueuedCharacter job for its local Wolf roll before the host's Hare pick arrives.
+    awayActors.guest = false;
+    REQUIRE(awayActors.StartModel(placed));
+    awayActors.guest = true;
+    SECTION("Finish removed the handle but left the queued byte on an actor with a model")
+    {
+        awayActors.FinishModel(placed);
+        Scan();
+        awayActors.queuedByte.insert(placed);
+        REQUIRE_FALSE(awayActors.loading.contains(placed));
+        REQUIRE(awayActors.modelBase.at(placed) == wolf);
+        homeActors.population = std::vector<NpcObservation>{{placed, 22, owner}};
+        Scan();
+        CHECK(awayActors.modelBase.at(placed) == hare);
+    }
+    SECTION("End attaches the old model after the host pick")
+    {
+        homeActors.population = std::vector<NpcObservation>{{placed, 22, owner}};
+        Scan();
+        REQUIRE(awayActors.actors.contains(id));
+        CHECK(awayActors.actors.at(id).looks.base == hare);
+        awayActors.FinishModel(placed);
+        Scan();
+        REQUIRE(awayActors.loading.contains(placed));
+        awayActors.FinishModel(placed);
+        Scan();
+        REQUIRE(awayActors.modelBase.contains(placed));
+        CHECK(awayActors.modelBase.at(placed) == hare);
+    }
+}
+
 TEST_CASE_METHOD(Inn, "A reference in a generated exterior cell waits for the guest grid and lands at the host spot",
                  "[copies][guest-own-npc][req:features/actors:E6][req:general/arriving-later:R1]")
 {

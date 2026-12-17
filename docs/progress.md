@@ -75,15 +75,32 @@ Fixed:
   step (77851) takes the same two locks the other way around. The step runs only inside the frame, whose job lists the
   main loop waits for (35409), so the two cannot meet. A check on every step fails the run if they ever do.
   `party-uses-door` passed three times in a row.
+- **1B, gear a copy's owner took off** (`72438501c`, `f5da21a0c`). Equipping adds an item to a player's copy and taking off
+  (38901) leaves it carried, so the copy collected everything its owner ever wore. A build step removes what the copy
+  neither wears nor should wear. `player-equipment-guest` and `client-beast-form-stays-client` passed three times in a row.
+- **1A, the theft scenarios' chest** (`c8026e85d`, a changed expectation). `guest-lockpick-party-alarm` passed three times in
+  a row.
+- **2B, copies that never appeared** (`67338bc5b`). The host's pick for a leveled NPC replaced the base while the guest's own
+  model was still loading, and that old model was attached later (13023), so the copy waited for a pose for ever. The
+  copy is loaded again once its handle has left the queue (400332). No late copy in six runs of `party-fast-travels` and
+  `map-marker-reaches-everyone`, which still fail at times: a wolf at the start stops the travel, and the test's own
+  clearing of the marker leaves the host's record.
+
+Understood, not fixed:
+
+- **`guest-cannot-save`: the host freezes when its player makes a new save in the Journal.** The render step (36555) holds
+  the renderer lock and waits for the UI job, which runs the Journal's save (52923 > 35727), which needs the lock. The
+  code before the rewrite sent these saves between frames. The console's save (22940) is already deferred. `suite-two`.
 
 Changed expectations, for the PR:
 
+- The theft scenarios compare the chest once the guest opens it, not while it is closed: a closed chest is read on demand
+  (`scripts/rewrite_coverage.tsv`). They also check its menu now, which lists the guest's own gold and rolls beside the
+  chest's (51144). Cleanup opens the chest again on the guest when its closed contents are old.
 - The lock checker keeps our main loop tasks and the Havok step apart, with the proof in `lock-order.md`. Orders from our
   update, or from anywhere else, against the Havok step still fail.
 - The world snapshot reads the high process list only, as `dc4d621a2` did. An NPC in a detached cell is no longer
   compared or counted. One in an attached cell, or a copy shown near a player, still fails.
-- Approved, not done: the theft scenarios compare a chest once the guest has opened it. Closed chests are read on
-  demand since the rewrite (`scripts/rewrite_coverage.tsv`, `same-on-every-game` R4).
 - Approved, not done: `guest-crime-flags` pays its fine through the guard, as a player does. A guest's accepted choice
   runs in the host's dialogue, so `PayFine` (40659) called on the guest's game alone does nothing.
 

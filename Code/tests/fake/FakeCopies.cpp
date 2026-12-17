@@ -7,6 +7,21 @@
 
 namespace Coop::Tests
 {
+namespace
+{
+uint32_t PickedBase(const FakeCopies& aCopies, uint32_t aForm)
+{
+    if (const auto it = aCopies.actors.find(SubjectId{aForm}); it != aCopies.actors.end())
+        return it->second.looks.base;
+    if (const auto it = aCopies.placedBase.find(aForm); it != aCopies.placedBase.end())
+        if (const auto base = aCopies.bases.find(it->second); base != aCopies.bases.end())
+            return base->second.looks.base;
+    if (const auto it = aCopies.placed.find(aForm); it != aCopies.placed.end())
+        return it->second.base;
+    return 0;
+}
+} // namespace
+
 void FakeCopies::BeginGuest()
 {
     guest = true;
@@ -17,7 +32,8 @@ void FakeCopies::BeginGuest()
 bool FakeCopies::StartModel(uint32_t aForm)
 {
     const bool load = DecideActorMode(guest, aForm == 0x14, actors.contains(SubjectId{aForm})) != ActorMode::Hidden;
-    loading.try_emplace(aForm, load);
+    queuedByte.insert(aForm);
+    loading.try_emplace(aForm, QueuedLoad{load, PickedBase(*this, aForm)});
     if (!load)
     {
         m_refused.insert(aForm);
@@ -31,9 +47,11 @@ void FakeCopies::FinishModel(uint32_t aForm)
     const auto job = loading.extract(aForm);
     if (job.empty())
         return;
-    if (job.mapped())
+    if (job.mapped().load)
     {
+        queuedByte.erase(aForm);
         localModels.insert(aForm);
+        modelBase[aForm] = job.mapped().base;
         hidden.erase(aForm);
         m_refused.erase(aForm);
         const auto it = actors.find(SubjectId{aForm});
@@ -144,7 +162,12 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     hidden.clear();
     m_refused.clear();
     if (aCleanup != CopyCleanup::Leave)
+    {
         loading.clear();
+        queuedByte.clear();
+        modelBase.clear();
+        reloadAfterLoad.clear();
+    }
     m_waitingForSave.clear();
     m_waitingForMenu.clear();
     customNames.clear();
@@ -255,7 +278,15 @@ void FakeCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
         actor->npcBase = nextForm++;
         bases[actor->npcBase] = bases.at(aChoice.pick);
         actor->looks = bases.at(actor->npcBase).looks;
-        Rebuild(actor->key.body.actor);
+        const auto reload =
+            DecideBaseReload(actor->key.model != 0, loading.contains(actor->key.form), disabled.contains(actor->key.form));
+        if (reload == BaseReload::Now)
+        {
+            modelBase[actor->key.form] = actor->looks.base;
+            Rebuild(actor->key.body.actor);
+        }
+        else if (reload == BaseReload::AfterLoad)
+            reloadAfterLoad.insert(actor->key.form);
     }
     if (!aChoice.name.empty())
     {

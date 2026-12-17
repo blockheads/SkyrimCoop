@@ -60,6 +60,16 @@ struct SceneQuery
     [[nodiscard]] bool FromReport() const;
 };
 
+// A queued 3D load (13057) reads the actor's base before 13023 attaches it. Swapping a placed
+// copy's leveled base while that job is in flight must wait for 13023/13022 before calling Reload3D.
+enum class BaseReload : uint8_t
+{
+    None,
+    Now,
+    AfterLoad
+};
+[[nodiscard]] BaseReload DecideBaseReload(bool aHasModel, bool aQueued, bool aDisabled) noexcept;
+
 struct NpcObservation
 {
     uint32_t form{};

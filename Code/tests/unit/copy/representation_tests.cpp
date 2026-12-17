@@ -427,6 +427,21 @@ TEST_CASE("Only a different temporary roll can change a placed base", "[copies][
     CHECK_FALSE(ChooseNpc(actor, {.base = 0xff000123}).pick);
 }
 
+TEST_CASE("A leveled base change defers Reload3D until an in-flight queued 3D load finishes",
+          "[copies][npc-choice][req:features/actors:E2]")
+{
+    // No queued load and no 3D yet: future load will read the new base.
+    CHECK(DecideBaseReload(false, false, false) == BaseReload::None);
+    // 3D already attached with no queued load: Reload3D immediately unless disabled.
+    CHECK(DecideBaseReload(true, false, false) == BaseReload::Now);
+    CHECK(DecideBaseReload(true, false, true) == BaseReload::None);
+    // QueuedCharacter already in flight (13057): Reload3D now would only bump priority and 13023 would still attach the
+    // stale base's model/graph. Defer Reload3D until 13023/13022 removes the handle from TESQueuedHandles.
+    CHECK(DecideBaseReload(false, true, false) == BaseReload::AfterLoad);
+    CHECK(DecideBaseReload(true, true, false) == BaseReload::AfterLoad);
+    CHECK(DecideBaseReload(false, true, true) == BaseReload::AfterLoad);
+}
+
 TEST_CASE("A departure follows the previous placed handle only, never a replacement or summon", "[copies]")
 {
     const ActorSource source{{SubjectId{50}, LifeId{1}}, 50, 23};

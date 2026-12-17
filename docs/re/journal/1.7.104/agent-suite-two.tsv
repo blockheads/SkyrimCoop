@@ -18,3 +18,9 @@ time	op	id	rva	item
 2026-12-17T12:17:06Z	name	39039	0x6e4c20	{"addr": "0x1406e4c20", "name": "JobListManager::RunLoadingLoop"}
 2026-12-17T12:17:06Z	comment	35423	0x60f1e0	{"addr": "0x14060f1e0", "comment": "ServingThread loop: waits on wake event +88, resets done event +96, runs and joins all 7 frame job lists in qword_143220A78 (including Main render scene -> Job_Cell_animations 39067 -> bhkWorld::Step 77851) when mode +108 == 1 (or RunLoadingLoop when mode == 2, UI/render only), then signals done event +96 for WaitFrameJobs (35409)."}
 2026-12-17T12:17:06Z	comment	35408	0x60eaf0	{"addr": "0x14060eaf0", "comment": "Called from Main::Update (36564, 0x140658b0f) when unpaused: clears dynamic job lists, sets JobListManager mode +108 = 1, signals wake event +88. Main::Update blocks on WaitForJobTask(0,1) and unconditionally joins via WaitFrameJobs (35409) before returning to next frame's MainLoopTasks."}
+2026-12-17T14:44:08Z	read	13057	0x195c90	{"name": ""}
+2026-12-17T14:44:09Z	read	13060	0x196600	{"name": ""}
+2026-12-17T14:44:09Z	read	13022	0x193b90	{"name": ""}
+2026-12-17T14:44:09Z	read	13023	0x193d60	{"name": ""}
+2026-12-17T14:44:09Z	read	13067	0x196cc0	{"name": ""}
+2026-12-17T14:44:17Z	comment		0x195d35	{"addr": "0x140195d35", "comment": "Leveled copy reload: CRC32_32(handle) indexes BSTHashMap<uint32_t, QueuedReference*> at queuedHandles+8 under BSReadWriteLock +0x98. A live entry with non-null job gets only a priority update. After 13022 removes it, ref+0x9A can still be 1."}
