@@ -1,5 +1,23 @@
 # Progress
 
+## Getting the duo suite green, started 2026-12-16
+
+Branch `agent/green-suite`. Two agents each run all 158 scenarios at `97c452d5b` before any fix: `suite-one` on pair 1,
+`suite-two` on pair 2, logs in `build/coop-test/full/run1.log` of their worktrees. The first seven scenarios that
+failed in one run failed in the other with the same errors.
+
+Shared causes read in the code so far. None has a failing fast test or a fix yet:
+
+- **A copy keeps what its owner took off** ("its copy carries ..."). `Outfit.cpp`'s `PutOn` adds a missing item to the
+  copy. `TakeOff` only unequips it.
+- **The engine's lock orders read as ours.** `Intercepts/Travel.cpp` hands `&Real` to a callback, so `Detour::Real` and
+  the callback stand on the stack. `LockOrder::IgnoreFrames` covers only `Hook`. Other hooks pass `&Real` too.
+- **A lock order that is ours:** `WorldObjects::BetweenFrames` > `WorldRefs::Apply` > `SetFlags` against the Havok step.
+- **NPCs "left behind" after the party went home.** The harness reads high and middle-high actors. Before the rewrite it
+  read high ones only, so residents of a loaded but detached cell now count. Not yet confirmed in a live game.
+
+Once, the host game never started: SKSE's loader logged `Launching SkyrimSE.exe failed (731)`. Cause unknown.
+
 ## Rewrite status, 2026-12-13
 
 Steam Skyrim SE 1.7.104 is the development target. The [architecture guide](architecture.md)

@@ -945,12 +945,10 @@ command ends
 
 ### Two pairs
 
-**One duo runs at a time.** Pair 2 is off unless the machine allows it: `COOP_DUO_PAIRS=2` in the environment or
-`~/.config/skyrimcoop/paths.env`. On 2026-12-16 the user kept it at one after a trial of both. With an indoor and an
-outdoor pair up beside other work, available memory fell to 4.0 GiB (8.4 GiB with one pair) and 14 GiB went to
-compressed swap in 7 minutes. No failure was traced to sharing: `guest-drop-reaches-host` failed beside the other pair
-and also alone. Two outdoor pairs were never tried, so treat a failure seen with both up as unproven until it repeats
-with one.
+**One duo runs at a time unless the machine allows two:** `COOP_DUO_PAIRS=2` in the environment or
+`~/.config/skyrimcoop/paths.env`. The user allowed two on this machine on 2026-12-16. Memory is the limit. In the
+first trial, an indoor and an outdoor pair beside other work left 4.0 GiB available (8.4 GiB with one pair) and 14 GiB
+went to compressed swap in 7 minutes. When a scenario fails with both up and passes with one, suspect the load first.
 
 When two are allowed, `scripts/coop_harness/pairs.py` says what each owns:
 
