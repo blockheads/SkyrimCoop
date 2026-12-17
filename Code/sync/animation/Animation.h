@@ -19,9 +19,9 @@ class Animation
     [[nodiscard]] std::vector<GraphTime> Played() const;
 
     void Writer(GameLoop, ActorLife aBody, PlayerId aWriter, PlayerId aHost);
-    void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors, bool aHidden);
     void Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
-    void Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner);
+    void Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, bool aHidden);
     void BetweenFrames(GameLoop, std::span<const ActorLife> aPaired);
     void Shutdown(GameLoop);
 
@@ -39,7 +39,7 @@ class Animation
         uint64_t retryAfter{};
     };
     bool SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint);
-    void OnPoint(const GraphPoint& aPoint);
+    void OnPoint(const GraphPoint& aPoint, bool aHidden);
     void OnRun(const GraphRun& aRun);
     [[nodiscard]] bool Ready(Stream& aStream, const ActorKey& aKey);
     void Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFrame aFrame);

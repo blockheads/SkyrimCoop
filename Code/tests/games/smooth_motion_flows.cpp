@@ -668,3 +668,71 @@ TEST_CASE_METHOD(PlaybackGames, "A stationary copy drained after a loading scree
     CHECK(awayActors.visible.contains(citizen.actor));
     CHECK(guest.Actors().Waiting().timeouts == 0);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for the owner's current pose",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    const auto point = Loop();
+    Point(point);
+    Start();
+    const auto& key = awayActors.actors.at(guard.actor).key;
+    const auto installing = away.scheduled.lock();
+    REQUIRE(installing);
+    GraphRun backlog{point.next};
+    auto current = point;
+    for (uint64_t i = 1; i <= 100; ++i)
+    {
+        current.tick = point.tick + i * 30;
+        backlog.inputs.push_back(StepAt(current.tick));
+        ++current.next.operation;
+        ++current.next.update;
+    }
+    current.state = "MarketIdle";
+    current.clips = {{3, "Pray"}};
+    home.captured = current;
+    home.Emit(source, backlog);
+    now = 1100;
+    Frame();
+    REQUIRE(installing->Execute(key, away) == GraphResult::Applied);
+    Frames(8);
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    // A duplicate of the pending refreshed point cannot wipe its in-flight clip read.
+    REQUIRE(away.jobs.size() == 1);
+    const auto clipJob = away.TakeJob();
+    home.Emit(source, current);
+    Frames(3);
+    CHECK(away.jobs.empty());
+    clipJob.Complete(7);
+    Frames(3);
+    const auto replacement = away.scheduled.lock();
+    REQUIRE(replacement);
+    REQUIRE(replacement->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    CHECK(away.queued == std::vector<std::string>{"Pray"});
+    CHECK(away.restores.back().state == current.state);
+    CHECK(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R4]")
+{
+    Point(Loop());
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    away.deferGraph = true;
+    auto point = Loop(2);
+    Point(point);
+    const auto installing = away.scheduled.lock();
+    REQUIRE(installing);
+    GraphRun backlog{point.next};
+    for (uint64_t i = 1; i <= 100; ++i)
+        backlog.inputs.push_back(StepAt(point.tick + i * 30));
+    home.Emit(source, backlog);
+    point.next.operation += 100;
+    point.next.update += 100;
+    point.tick += 3000;
+    home.captured = point;
+    Frames(10);
+    CHECK(away.scheduled.lock() == installing);
+}

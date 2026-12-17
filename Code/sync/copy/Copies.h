@@ -76,6 +76,10 @@ class Copies
     {
         return !m_unseen.empty();
     }
+    [[nodiscard]] bool WaitingToShow(GameLoop, SubjectId aActor) const
+    {
+        return m_unseen.contains(aActor);
+    }
     [[nodiscard]] CopyWaits Waiting() const
     {
         return {m_unseen.size(), m_unseen.empty() ? 0 : m_oldest, m_timeouts, m_drawCorrections};

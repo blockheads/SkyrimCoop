@@ -8,6 +8,8 @@ namespace Coop
 {
 namespace
 {
+constexpr unsigned kUpdatesPerJob = 4;
+
 bool ValidClip(const ClipSet& aClip)
 {
     return (aClip.slot == 3 || aClip.slot == 4 || aClip.slot == 47) && !aClip.event.empty() &&
@@ -154,6 +156,22 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
     return {gap ? Feed::Interrupt : Feed::Append, after};
 }
 
+bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest)
+{
+    // A city can stream several seconds of updates during a loading screen. A single
+    // job cannot drain this queue, and the hidden model has only one second to catch up.
+    if (aInputs.empty() || !aInputs.front().due)
+        return false;
+    const auto first = *aInputs.front().due;
+    if (aLatest < first || aLatest - first < 1000)
+        return false;
+    unsigned updates{};
+    for (const auto& entry : aInputs)
+        if (entry.input.kind == GraphOperation::Update && ++updates > kUpdatesPerJob)
+            return true;
+    return false;
+}
+
 size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
 {
     size_t count{};
@@ -170,7 +188,7 @@ size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
                 ++count;
             break;
         }
-        if (updates == 4 && input.kind != GraphOperation::Generate)
+        if (updates == kUpdatesPerJob && input.kind != GraphOperation::Generate)
             break;
         if (input.kind == GraphOperation::Update)
             ++updates;

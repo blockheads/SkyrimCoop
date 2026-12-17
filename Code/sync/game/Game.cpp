@@ -1,4 +1,5 @@
 #include <Messages/ArrivalMessages.h>
+#include <Messages/PlaybackMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <core/Lookup.h>
@@ -335,7 +336,9 @@ void Game::Live::PublishFrame(uint64_t aNow)
     // Drain the driver's last graph operations onto the ordered lane before its detach.
     mounts.Update(loop);
     kills.Capture(loop, aNow, copies.Sources(loop), copies.View(loop));
-    copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) { animation.Play(loop, aActor, aOwner); });
+    copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
+        animation.Play(loop, aActor, aOwner, copies.WaitingToShow(loop, aActor.Key().body.actor));
+    });
 }
 
 void Game::Notice(const NotifyMessage& aNotice)
@@ -366,7 +369,9 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->magic.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->motion.OnNotice(loop, aNotice, m_now);
     m_live->physics.OnNotice(loop, aNotice, m_now);
-    m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
+    const auto* point = MessageAs<NotifyGraphPoint>(aNotice);
+    m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop),
+                               point && m_live->copies.WaitingToShow(loop, point->next.stream.body.actor));
     m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
     m_live->combat.OnNotice(loop, aNotice);
