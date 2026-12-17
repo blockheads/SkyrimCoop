@@ -3,3 +3,5 @@ time	op	id	rva	item
 2026-12-17T06:52:11Z	read	56605	0xa5a430	{"name": "sub_140A5A430"}
 2026-12-17T06:52:21Z	comment		0xa5a4f2	{"addr": "0x140a5a4f2", "comment": "PlayAnimationAndWait 56206 returns here. Its two BSFixedString* arguments point into the script stack's frame (GetStackFrameVariable > sub_141490600). After a registered wait they may already be freed: duo crash 2026-12-17, our hook read the name after the call (strlen on 0xDB filler)."}
 2026-12-17T06:52:21Z	comment		0xa474a4	{"addr": "0x140a474a4", "comment": "registers stack a2 for the animation event a5 on the reference; on success the native returns latent, without a result of its own"}
+2026-12-17T11:18:06Z	read	104853	0x14ba380	{"name": "sub_1414BA380"}
+2026-12-17T11:18:07Z	read	105204	0x14d2fa0	{"name": "CodeTasklet__ExecuteCall"}

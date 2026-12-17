@@ -51,6 +51,12 @@ Fixed:
   (`dialogue-competing-picks-recover`, `dialogue-options-are-the-hosts`), the two games show different chests
   (`guest-container-theft-and-fine`, `guest-lockpick-party-alarm`), the crime fixture's NPC is missing
   (`guest-guard-arrest-*`), and single causes for the rest.
+- **1A, a guest's script acting for the host** (`eeff2cafd`). `ProcessCall` (104853) queues a running stack again before a
+  native that tasklets may not call, with a query we never saw, and our lookup then forgot the stack's player. It keeps
+  the player until the stack ends. `dialogue-guest-leaves-mid-line` passed three times in a row. Left: the guest's copy
+  casting on itself is dropped (`dialogue-competing-picks-recover`, `dialogue-options-are-the-hosts`), the mirrored
+  list is rebuilt from the guest's own topics (`dialogue-options-are-the-partys`, 1 of 4), both lists keep 11 options
+  (`dialogue-question-answered-by-who-can`), and a draugr's pose (`relief-takes-client-relics`, whose actions pass).
 
 ## Rewrite status, 2026-12-13
 
