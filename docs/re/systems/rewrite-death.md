@@ -54,6 +54,28 @@ zero at `0x141063A47`). 37507 branches on this bit at `0x140689A1F` and `0x14068
 the next life. Controller reuse, listener registration, graph recovery and camera transitions still
 need a live comparison. No process data is transplanted between allocations.
 
+## What a kill takes from the hands
+
+**Read (1.7.104, 2026-12-17).** 37896 empties the hands in three places.
+
+- At `0x1406AA406`, right after `InterruptCast` 38757, it calls `RevertSelectedSpell` 38768 with no
+  spell for all four magic slots. `SelectSpell` 38826 then takes the spell out of the process's hand
+  (`0x1406DA102`) and clears `selectedSpells`. At `0x1406AA429` it clears the voice (38770 with null).
+- At `0x1406AAE8C` it drops the shield, torch and drawn weapon (37320, [death drops](death-drops.md)).
+- At `0x1406AAEC2` and `0x1406AAEE6` it unequips the spell each hand still selects (38902), at
+  `0x1406AAF03` the shout (38904). Ordinarily the first step left these nothing. Holding the first
+  step alone only moved the loss here (measured: `native-death`, 2026-12-17 16:11).
+
+Holding 37320 alone kept weapons and lost every spell and shout. The hands were empty before anything
+read them: the return, the party record and a save made during the death. `dc4d621a2` had the same gap.
+Its `Revive` could equip a spell again but never found one. `native-death` showed it once its save
+folders were clean.
+
+For a session's player, own or copy, both magic steps are now refused while 37896 runs for that actor
+(`KeepMagic`). Choosing a spell or shout passes, in death too. Outside 37896 nothing is refused.
+The return still equips the spell: 40491 makes a process with empty hands, and `EquipSpell` 38928
+fills the hand (`0x1406DE708`) whether or not the spell is still selected.
+
 ## What ends a servant
 
 **Read.** Player kill 40733 calls 37896 at `0x14075E3EC`. The latter sets dying at `0x1406AADC8`.

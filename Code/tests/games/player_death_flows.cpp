@@ -822,6 +822,33 @@ TEST_CASE_METHOD(DeathGames, "The same drawn sword stays private through death, 
     check();
 }
 
+TEST_CASE_METHOD(DeathGames, "A readied spell and shout outlast death and the return on every game",
+                 "[death][magic][req:features/respawn:R2]")
+{
+    constexpr uint32_t flames = 0x12fcd, firebolt = 0x12fd0, force = 0x13e07;
+    auto& owner = *away.copies.player;
+    owner.hands = {};
+    owner.hands.leftSpell = flames;
+    owner.hands.rightSpell = firebolt;
+    owner.hands.voice = force;
+    const auto readied = owner.hands;
+    Frames(14);
+    const auto check = [&] {
+        CHECK(owner.hands == readied);
+        for (const auto* other : {&home, &witness})
+            CHECK(other->copies.actors.at(second.actor).hands == readied);
+    };
+    check();
+    away.death.Die();
+    Frames(14);
+    REQUIRE(home.copies.actors.at(second.actor).state.dead);
+    check();
+    now += 10500;
+    Frames(32);
+    REQUIRE(away.death.revives == 1);
+    check();
+}
+
 TEST_CASE_METHOD(DeathGames, "Losing the last fighting NPC starts a fresh ten seconds for the fallen guest",
                  "[death][combat][req:features/respawn:R1][req:features/respawn:R2]")
 {

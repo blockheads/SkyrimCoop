@@ -173,6 +173,8 @@ ENGINE_SIGNATURE(38738, void(Actor*, SpellItem*, float));
 ENGINE_SIGNATURE(38753, void(Actor*, bool, bool, bool, bool)); // Actor::CastPermanentMagic
 ENGINE_SIGNATURE(38757, void(Actor*, bool abRefund)); // Actor::InterruptCast
 ENGINE_SIGNATURE(38766, void(Actor*, SpellItem*, Actor* apAttacker, TESBoundObject* apWeapon)); // Actor::ApplySpell
+ENGINE_SIGNATURE(38768, void(Actor*, uint32_t aSlot, TESForm* apSpell)); // Actor::RevertSelectedSpell
+ENGINE_SIGNATURE(38770, void(Actor*, TESForm* apShout)); // Actor::SetEquippedShout
 ENGINE_SIGNATURE(38785, void(PlayerCharacter*, float)); // Character::UpdateMagicAndRegen
 ENGINE_SIGNATURE(38820, void(Actor*)); // Character::FinishReanimate
 ENGINE_SIGNATURE(38825, void(Actor*)); // Actor::ClearPowerCooldowns

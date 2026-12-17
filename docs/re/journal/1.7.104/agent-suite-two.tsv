@@ -91,3 +91,26 @@ time	op	id	rva	item
 2026-12-17T14:47:14Z	read	38904	0x6dce10	{"name": ""}
 2026-12-17T14:47:43Z	read	41255	0x778cb0	{"name": ""}
 2026-12-17T14:47:56Z	comment		0x6dc8d4	{"addr": "0x1406dc8d4", "comment": "UnequipAll player prelude 41255 zeros +0xA08 and +0xA10. The worn visitor and two hand-spell removals below do not clear equippedShout (+0x1E8). Clear voice via 38904 separately during fixture reset."}
+2026-12-17T21:36:02Z	read	38757	0x6d6690	{"name": "Actor::InterruptCast"}
+2026-12-17T21:36:02Z	read	38768	0x6d6d40	{"name": "Actor::RevertSelectedSpell"}
+2026-12-17T21:36:03Z	read	38770	0x6d6e90	{"name": "Character::sub_38770"}
+2026-12-17T21:36:26Z	read	38896	0x6dc560	{"name": "ActorEquipManager::EquipSpellBySlot"}
+2026-12-17T21:36:29Z	read	38826	0x6d9fa0	{"name": "TESObjectREFR::sub_38826"}
+2026-12-17T21:36:29Z	read	38927	0x6de540	{"name": "sub_1406DE540"}
+2026-12-17T21:36:52Z	read		0x6de5b0	{"name": "sub_1406DE540"}
+2026-12-17T21:37:13Z	read	38928	0x6de5c0	{"name": "coop_RealEquipSpell"}
+2026-12-17T21:37:37Z	name	38826	0x6d9fa0	{"addr": "0x1406d9fa0", "name": "Actor::SelectSpell"}
+2026-12-17T21:37:37Z	name	38927	0x6de540	{"addr": "0x1406de540", "name": "ActorEquipManager__IsTorchHandSlot"}
+2026-12-17T21:37:41Z	comment		0x6aa406	{"addr": "0x1406aa406", "comment": "KillImpl empties all four magic slots: RevertSelectedSpell(actor, 0..3, null), then SetEquippedShout(null) at 0x1406aa429. Both run long before DropHeldItemsOnDeath (0x1406aae8c), so holding 37320 alone does not keep a dying player's spells or shout."}
+2026-12-17T21:37:41Z	comment	38826	0x6d9fa0	{"addr": "0x1406d9fa0", "comment": "38826 Actor::SelectSpell(actor, slot, spell or null). Returns at once when the slot already holds it. Null sends the unequip event, removes the old spell from the process's hand (0x1406da102) and clears selectedSpells (+0x1C8 + slot*8)."}
+2026-12-17T21:37:41Z	comment		0x6de708	{"addr": "0x1406de708", "comment": "EquipSpell fills the hand before and apart from the selection at 0x1406de844, so equipping a spell that is still selected after a process rebuild does put it back in the hand."}
+2026-12-17T21:37:48Z	name	38927	0x6de540	{"addr": "0x1406de540", "name": "ActorEquipManager__MayHoldWeaponInEitherHand"}
+2026-12-17T21:37:50Z	comment	38927	0x6de540	{"addr": "0x1406de540", "comment": "38927: true for a weapon (form type 41) and a hand slot when bit 30 of the dword at +0x108 of the object at Actor+0x1F8 is set. The object was not typed here (race data flags by its place, not checked). Not on the path of a dying player's spells."}
+2026-12-17T22:13:30Z	read	39354	0x6f5270	{"name": "sub_1406F5270"}
+2026-12-17T22:13:35Z	read	40733	0x75e300	{"name": "PlayerCharacter::KillImpl"}
+2026-12-17T22:13:36Z	read	37372	0x67e340	{"name": "sub_14067E340"}
+2026-12-17T22:13:47Z	read	39185	0x6eab10	{"name": "sub_1406EAB10"}
+2026-12-17T22:14:08Z	comment		0x6aaec2	{"addr": "0x1406aaec2", "comment": "KillImpl's second pass over the magic: UnequipSpellInSlot(selected left), at 0x1406aaee6 (selected right), then UnequipShout at 0x1406aaf03. In an ordinary death the pass at 0x1406aa406 has already emptied the slots and these get null. Keeping the spells means holding both passes."}
+2026-12-17T22:14:08Z	comment	39354	0x6f5270	{"addr": "0x1406f5270", "comment": "Sets one byte of the high process (+0x454). Not on the path of the hands."}
+2026-12-17T22:14:08Z	comment	37372	0x67e340	{"addr": "0x14067e340", "comment": "37372: removes an object from the process's hands (39194-style 0x1406eb260, no slot). Callers RemoveSpell and DeselectSpell, neither from KillImpl directly."}
+2026-12-17T22:14:15Z	read	38902	0x6dcd30	{"name": "ActorEquipManager::UnequipSpellInSlot"}

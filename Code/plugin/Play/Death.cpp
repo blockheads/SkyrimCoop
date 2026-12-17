@@ -79,6 +79,11 @@ void ConnectDeath(Native::PlayerDeath& aDeath, std::shared_ptr<GameInput> (*aInp
     s_input = aInput;
     Hooks::SetDeathCallbacks({
         .keepHands = [](Actor* apActor) { return KeepHands(s_native->Player(apActor), bool(Controls())); },
+        .keepMagic =
+            [](Actor* apActor, bool aDying, bool aEmptying) {
+                // Ordinary spell changes stop here, before the session is looked up.
+                return aDying && KeepMagic(KeepHands(s_native->Player(apActor), bool(Controls())), aDying, aEmptying);
+            },
         .spareEffect = &SpareEffect,
         .killed = &Killed,
         .mass = [](const NiAVObject* apRoot) { return Controls() ? s_native->BodyWeight(apRoot) : std::nullopt; },
