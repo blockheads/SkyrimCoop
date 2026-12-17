@@ -114,3 +114,9 @@ time	op	id	rva	item
 2026-12-17T22:14:08Z	comment	39354	0x6f5270	{"addr": "0x1406f5270", "comment": "Sets one byte of the high process (+0x454). Not on the path of the hands."}
 2026-12-17T22:14:08Z	comment	37372	0x67e340	{"addr": "0x14067e340", "comment": "37372: removes an object from the process's hands (39194-style 0x1406eb260, no slot). Callers RemoveSpell and DeselectSpell, neither from KillImpl directly."}
 2026-12-17T22:14:15Z	read	38902	0x6dcd30	{"name": "ActorEquipManager::UnequipSpellInSlot"}
+2026-12-17T14:47:13Z	read	22612	0x3678f0	{"name": ""}
+2026-12-17T14:47:13Z	read	40444	0x744320	{"name": ""}
+2026-12-17T15:00:04Z	read	40438	0x743090	{"name": ""}
+2026-12-17T15:00:04Z	read	40442	0x743e50	{"name": ""}
+2026-12-17T15:00:05Z	read	53102	0x99c180	{"name": ""}
+2026-12-17T15:00:26Z	read	53095	0x99b4e0	{"name": ""}

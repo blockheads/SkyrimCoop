@@ -148,6 +148,11 @@ class Stories(unittest.TestCase):
             self.play(scenario, party_trip=trip)
             if scenario is party_fast_travels:
                 self.assertEqual(trip.fast_travel_to_riverwood.call_args_list, [call("host"), call("guest")])
+                # The river's predators fight a player on arrival, and the map refuses the party's trip for that.
+                trip.go_to_river.assert_not_called()
+                self.assertEqual(trip.go_to.call_args_list, [call("Chillfurrow Farm", "cow Tamriel 6 -3")] * 2)
+                self.assertEqual(steps(trip)[:4], ["go_to", "fast_travel_to_riverwood", "expect_shown_on_arrival",
+                                                   "expect_hours_pass"])
                 self.assertEqual(trip.expect_shown_on_arrival.call_args_list, [call("host"), call("guest")])
                 self.assertEqual(steps(trip)[-1], "expect_equal_hours")
             elif scenario is party_uses_door:
