@@ -1,8 +1,11 @@
 #include <DirectCall.h>
+#include <ObjectAnimationCall.h>
 #include <algorithm>
 #include <array>
 #include <catch2/catch.hpp>
 #include <limits>
+#include <memory>
+#include <string>
 #include <world/rules/Activation.h>
 #include <world/rules/Console.h>
 #include <world/rules/NpcMove.h>
@@ -332,4 +335,59 @@ TEST_CASE("A placed marker and a free host NPC are required for a guest script m
     move.marker = 0x1c001;
     move.offset[1] = std::numeric_limits<float>::quiet_NaN();
     CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+}
+
+TEST_CASE("A latent object animation copies its name before the engine call can pop its stack frame",
+          "[objects][world][scripts]")
+{
+    struct FakeFixedString
+    {
+        const char* data{};
+        [[nodiscard]] const char* AsAscii() const { return data; }
+    };
+
+    SECTION("a stack frame zeroed by Stack::PopFrame during Real still reports the animation")
+    {
+        // Matches 104481 (0x14149E60C): non-head StackFrame is zeroed in place when ReturnFromLatent runs inline.
+        FakeFixedString frameSlot{"Play01"};
+        std::string reported;
+        const bool ok = RunScriptAnimation(
+            &frameSlot,
+            [&] {
+                frameSlot.data = nullptr;
+                return true;
+            },
+            [&](std::string_view aName) { reported = aName; });
+        CHECK(ok);
+        CHECK(reported == "Play01");
+    }
+
+    SECTION("a stack page freed by Stack::PopFrame during Real is never read afterwards")
+    {
+        // Matches 104481 (0x14149E5E8): head StackFrame page is deallocated when ReturnFromLatent runs inline.
+        auto page = std::make_unique<FakeFixedString>(FakeFixedString{"Trigger01"});
+        const FakeFixedString* arg = page.get();
+        std::string reported;
+        const bool ok = RunScriptAnimation(
+            arg,
+            [&] {
+                page.reset();
+                return true;
+            },
+            [&](std::string_view aName) { reported = aName; });
+        CHECK(ok);
+        CHECK(reported == "Trigger01");
+    }
+
+    SECTION("failed, null or empty calls do not report an animation")
+    {
+        const FakeFixedString frameSlot{"Play01"};
+        int calls = 0;
+        CHECK_FALSE(RunScriptAnimation(&frameSlot, [] { return false; }, [&](std::string_view) { ++calls; }));
+        CHECK(RunScriptAnimation(static_cast<const FakeFixedString*>(nullptr), [] { return true; },
+                                 [&](std::string_view) { ++calls; }));
+        const FakeFixedString empty{""};
+        CHECK(RunScriptAnimation(&empty, [] { return true; }, [&](std::string_view) { ++calls; }));
+        CHECK(calls == 0);
+    }
 }

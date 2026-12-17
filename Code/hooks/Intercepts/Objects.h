@@ -1,6 +1,7 @@
 #pragma once
 #include <Functions/Interface.h>
 #include <Functions/References.h>
+#include <string_view>
 
 struct TESObjectCELL;
 struct TESTrapHitEvent;
@@ -17,7 +18,7 @@ struct ObjectCallbacks
     void (*lock)(TESObjectREFR*);
     void (*open)(TESObjectREFR*, bool);
     void (*snap)(TESObjectREFR*, NiControllerSequence*);
-    void (*animation)(TESObjectREFR*, BSFixedString*);
+    void (*animation)(TESObjectREFR*, std::string_view);
     bool (*held)(const void*);
     void (*damage)(TESObjectREFR*, float, bool, Engine::SignatureOf<19526>*);
     void (*repair)(TESObjectREFR*);
