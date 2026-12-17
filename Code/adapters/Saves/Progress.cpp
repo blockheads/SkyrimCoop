@@ -57,7 +57,22 @@ template <class T> struct StoryChanges final : BSTEventSink<T>
     }
 };
 
+// 38826 (Actor::SelectSpell) and 38770 (the voice) raise TESEquipEvent only when a selection changes.
+struct MagicChanges final : BSTEventSink<TESEquipEvent>
+{
+    BSTEventResult OnEvent(const TESEquipEvent* apEvent, const EventDispatcher<TESEquipEvent>*) override
+    {
+        if (!apEvent || !apEvent->actor || apEvent->actor->formID != 0x14)
+            return BSTEventResult::kOk;
+        const auto* form = TESForm::GetById(apEvent->baseObject);
+        if (form && (form->formType == FormType::Spell || form->formType == FormType::Shout))
+            SignalProgress();
+        return BSTEventResult::kOk;
+    }
+};
+
 MenuChanges s_menus;
+MagicChanges s_magic;
 RaceChanges s_races;
 StoryChanges<LevelIncreaseEvent> s_levels;
 StoryChanges<SkillIncreaseEvent> s_skills;
@@ -87,6 +102,7 @@ bool WatchProgress()
 
     ui->MenuOpenCloseSource()->RegisterSink(&s_menus);
     events->switchRaceCompleteEvent.RegisterSink(&s_races);
+    events->equipEvent.RegisterSink(&s_magic);
     s_levelSource()->RegisterSink(&s_levels);
     s_skillSource()->RegisterSink(&s_skills);
     s_spellSource()->RegisterSink(&s_spells);
@@ -102,7 +118,10 @@ void StopWatchingProgress()
     if (auto* ui = UI::Get())
         ui->MenuOpenCloseSource()->UnRegisterSink(&s_menus);
     if (auto* events = EventDispatcherManager::Get())
+    {
         events->switchRaceCompleteEvent.UnRegisterSink(&s_races);
+        events->equipEvent.UnRegisterSink(&s_magic);
+    }
     s_levelSource()->UnRegisterSink(&s_levels);
     s_skillSource()->UnRegisterSink(&s_skills);
     s_spellSource()->UnRegisterSink(&s_spells);

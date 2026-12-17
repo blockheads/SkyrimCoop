@@ -1039,6 +1039,40 @@ TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit a
     CHECK(guest.Closed());
 }
 
+TEST_CASE_METHOD(TransportGames, "A spell the guest readies just before a host save is in its hand after the load",
+                 "[play][transport][save][load][req:features/session:R2]")
+{
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    constexpr uint32_t firebolt = 0x12fcd;
+    // A favourites key selects it: no menu closes, only the equip event of 38826 bumps the revision.
+    visitor.files.sheet->personal.rightSpell = firebolt;
+    ++visitor.native.revision;
+    const auto reads = visitor.native.progressReads;
+    Until([&] {
+        if (ManualSave(local) != SaveAction::Write)
+            return false;
+        const auto records = ReadRecords(*WriteParty(*local.native.access.Read()));
+        return records && std::ranges::any_of(records->characters, [&](const Character& aCharacter) {
+                   return aCharacter.account == visitor.account && aCharacter.sheet &&
+                          aCharacter.sheet->personal.rightSpell == firebolt;
+               });
+    });
+    CHECK(visitor.native.progressReads == reads + 1);
+    const auto chosen = WriteParty(*local.native.access.Read());
+    REQUIRE(chosen);
+
+    visitor.files.sheet->personal.rightSpell = 0;
+    Prepare(local);
+    Step();
+    REQUIRE(host.Held());
+    local.native.archive.Replace(chosen);
+    local.native.nextWorld = WorldId{42};
+    Loaded(local);
+    Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+    CHECK(visitor.files.sheet->personal.rightSpell == firebolt);
+}
+
 TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three guests and the world on the same listener",
                  "[play][load][join][saves][transport][arrival-stack]"
                  "[req:features/session:R3][req:party/between-players:R5]")

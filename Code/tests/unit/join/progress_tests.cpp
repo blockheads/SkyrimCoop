@@ -214,12 +214,6 @@ TEST_CASE("Saves and exit compare personal state even without a progress event",
     {
         personal.damage[0] = -12;
     }
-    SECTION("Selected magic")
-    {
-        personal.leftSpell = 33;
-        personal.rightSpell = 34;
-        personal.voice = 35;
-    }
     SECTION("Camera")
     {
         personal.firstPerson = true;
@@ -242,6 +236,37 @@ TEST_CASE("Saves and exit compare personal state even without a progress event",
     REQUIRE(plan);
     CHECK(plan->report);
     CHECK(plan->store);
+}
+
+TEST_CASE("A chosen hand spell or shout is reported while playing, a swap back is not",
+          "[join][progress][req:features/session:R2]")
+{
+    auto last = Player();
+    last.sheet->personal.rightSpell = 34;
+    auto read = last;
+    auto& personal = read.sheet->personal;
+    SECTION("Left hand")
+    {
+        personal.leftSpell = 33;
+    }
+    SECTION("Right hand emptied")
+    {
+        personal.rightSpell = 0;
+    }
+    SECTION("Shout")
+    {
+        personal.voice = 35;
+    }
+    const auto saved = ProgressFile::Saved;
+    const auto plan = DecideProgress(last, *last.sheet, read, false, saved);
+    REQUIRE(plan);
+    CHECK(plan->report);
+    CHECK(plan->store);
+    // A favourites swap that ends on the reported spell needs nothing.
+    const auto back = DecideProgress(last, *last.sheet, last, false, saved);
+    REQUIRE(back);
+    CHECK_FALSE(back->report);
+    CHECK_FALSE(back->store);
 }
 
 TEST_CASE("A bag checkpoint can have a newer view than the host's last sheet",

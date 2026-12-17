@@ -120,3 +120,8 @@ time	op	id	rva	item
 2026-12-17T15:00:04Z	read	40442	0x743e50	{"name": ""}
 2026-12-17T15:00:05Z	read	53102	0x99c180	{"name": ""}
 2026-12-17T15:00:26Z	read	53095	0x99b4e0	{"name": ""}
+2026-12-17T22:46:15Z	read	38895	0x6dc4f0	{"name": "ActorEquipManager::EquipSpell"}
+2026-12-17T22:46:27Z	read	39192	0x6eb1a0	{"name": "ActorProcess::AddEquippedObject"}
+2026-12-17T22:46:30Z	read	37375	0x67e8d0	{"name": "Character::sub_37375"}
+2026-12-17T22:46:53Z	comment		0x6da1bb	{"addr": "0x1406da1bb", "comment": "Inlined SendEquipEvent(equipped=1) for the new spell: holder+0x478 is the TESEquipEvent source. With 0x1406da029 (the old spell, equipped=0) every change of a slot's selected spell raises the equip event; a re-select of the same spell returns at 0x1406d9fd5 without one."}
+2026-12-17T22:46:53Z	comment	38386	0x6c2af0	{"addr": "0x1406c2af0", "comment": "Sends TESEquipEvent. Callers include Actor::SelectSpell 38826 and the voice setter 38770: a hand spell or shout change on the player raises it."}

@@ -10,6 +10,7 @@ It keeps no payload, actor, menu or skill pointer.
 | Skill increase | 41561 credits level experience at `78df8b` and calls 40303 with the player and skill at `78df98`. That sender calls `SkillIncrease::GetEventSource` (40320). Multiple increases can occur in the same loop. |
 | Learned spell | `Actor::AddSpell` (38716) checks the player at `6d3f06` and spell types 0 or 9 before `SpellsLearned::GetEventSource` (38874) at `6d3f30`. |
 | Soul gain | The value sink (38505) checks for a positive delta at `6c6f57` and calls `DragonSoulsGained::GetEventSource` (38520) at `6c6f61`. Restoration already silences that sink. |
+| Held spell or shout | `Actor::SelectSpell` (38826) returns at `6d9fd5` when the slot already holds the spell. Otherwise it sends `TESEquipEvent` for the old spell (`SendEquipEvent` 38386 at `6da029`) and the new one (inlined at `6da1bb`). The voice setter 38770 sends it twice the same way. `EquipSpell` (38895, 38928) and `ActorProcess::AddEquippedObject` (39192) send none. The observer takes the player's events for a spell or shout. |
 | Player base | `TESActorBaseData::SetLevel` (14385) writes the level then calls virtual slot 0x0A with flag 2. `Actor::AddShout` (38718) calls that slot with 0x10 at `6d4230`. The TESNPC and TESActorBase tables (195816 and 195790) both resolve it to `TESActorBase::AddChange` (24385). |
 
 For ordinary forms 24385 jumps to `TESForm::AddChange` (14607) at `3b04cc`. The change recorder
@@ -23,8 +24,10 @@ Cell loads can mark many leveled actors' bases. The 24385 detour skips per-call 
 ## Capture and gaps
 
 Only the host sees the `Save` boundary. Its save contains the last sheet received from each
-guest. A guest's timers, held spells and view can therefore be stale on a host reload. They
-travel with the next changed sheet or with the guest's exit report if it can still send one.
+guest. A guest's timers and view can therefore be stale on a host reload. They travel with the next
+changed sheet or with the guest's exit report if it can still send one. A chosen hand spell or shout
+is compared while playing: a favourites key changes it without any menu (native-death readied one
+1.2 s before the host's save). Measured: one report a change, a 0.65 ms read and a 13.4 KB record.
 
 Wire `Hooks::SetActorBaseChangeCallback(&Coop::Native::ActorBaseChanged)` and call
 `Native::WatchProgress()` once the UI is ready. Stop on the registering thread before unload and

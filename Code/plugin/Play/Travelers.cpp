@@ -188,7 +188,14 @@ std::optional<Character> Travelers::ReadProgress(const Character& aSelected, Act
     if (Native::Creation::RaceMenu())
         return {};
     if (!aHosting)
-        return CapturePlayer(aSelected.account, aSelected.id, aSelected.lastWorld, aBody);
+    {
+        using namespace std::chrono;
+        const auto start = steady_clock::now();
+        auto read = CapturePlayer(aSelected.account, aSelected.id, aSelected.lastWorld, aBody);
+        spdlog::debug("Local character read took {} us",
+                      duration_cast<microseconds>(steady_clock::now() - start).count());
+        return read;
+    }
     if (Native::ReadingItems())
         return {};
     Character seen;

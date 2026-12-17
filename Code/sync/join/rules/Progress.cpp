@@ -206,14 +206,16 @@ bool FullProgressRead(ProgressWork aWork, ActorLife aPrevious, ActorLife aCurren
 
 namespace
 {
-// Compare regeneration, timers, held magic and camera movement at full checkpoints.
+// Compare regeneration, timers and camera movement at full checkpoints. A chosen hand spell or shout is the
+// player's choice and a host save keeps it.
 auto ProgressFields(const CharacterSheet& aSheet)
 {
     return std::tie(aSheet.name, aSheet.level, aSheet.base, aSheet.tints, aSheet.weight, aSheet.experience,
                     aSheet.threshold, aSheet.skills, aSheet.perkPoints, aSheet.perks, aSheet.spells, aSheet.words,
                     aSheet.values, aSheet.permanent, aSheet.ingredients, aSheet.enchantments, aSheet.books,
                     aSheet.personal.training, aSheet.personal.favorites, aSheet.personal.globals,
-                    aSheet.personal.counters);
+                    aSheet.personal.counters, aSheet.personal.leftSpell, aSheet.personal.rightSpell,
+                    aSheet.personal.voice);
 }
 } // namespace
 
