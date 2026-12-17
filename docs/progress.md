@@ -85,6 +85,8 @@ Fixed:
   copy is loaded again once its handle has left the queue (400332). No late copy in six runs of `party-fast-travels` and
   `map-marker-reaches-everyone`, which still fail at times: a wolf at the start stops the travel, and the test's own
   clearing of the marker leaves the host's record.
+- **1A, the guard arrests' missing guard** (`73e4300d5`, a changed expectation). `guest-guard-arrest-resist` passed three
+  times in a row. The fine and jail ones fail in their cleanup, and the fine one also had late reveals.
 
 Understood, not fixed:
 
@@ -94,6 +96,8 @@ Understood, not fixed:
 
 Changed expectations, for the PR:
 
+- The crime fixture knows its own guard when Skyrim rolled a temporary base for it (14374): the base has to trace back to
+  the requested NPC. Another leveled NPC is not taken, and two matching ones are still ambiguous (`73e4300d5`).
 - The theft scenarios compare the chest once the guest opens it, not while it is closed: a closed chest is read on demand
   (`scripts/rewrite_coverage.tsv`). They also check its menu now, which lists the guest's own gold and rolls beside the
   chest's (51144). Cleanup opens the chest again on the guest when its closed contents are old.
