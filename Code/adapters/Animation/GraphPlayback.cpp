@@ -19,6 +19,7 @@
 #endif
 #include <adapters/Animation/GraphPicks.h>
 #include <animation/ReplayTypes.h>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -181,6 +182,9 @@ class SkyrimGraph final : public GraphTarget
         data.deltaTime = aStep.step;
         data.force = false;
         data.interpAllowed = false;
+        // A far graph's countdown from before its replay would make 63587 skip this update. Unset, as a step leaves it.
+        m_graph.interpCountdown[0] = 0.f;
+        m_graph.interpCountdown[1] = std::numeric_limits<float>::lowest();
 #if COOP_TEST_HARNESS
         if (const auto* observe = g_graphObserver.load())
             observe->begin(m_poses);

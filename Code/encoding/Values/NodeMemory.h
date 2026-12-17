@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // A behaviour node's memory between updates (its internal state object: a state machine's state and transitions, a
@@ -60,6 +61,11 @@ struct Member
     const Class* Struct = nullptr; // a struct's, or an array of structs' element class
     Pointer Kind = Pointer::kUnknown;
 };
+struct NamedMember
+{
+    std::string_view Name;
+    Member Value;
+};
 struct Class
 {
     uint32_t Size = 0;
@@ -70,6 +76,11 @@ struct Class
 [[nodiscard]] uint32_t PlainSize(uint8_t aType) noexcept;
 // Whether the class holds a pointer it cannot carry anywhere: its memory points into its own graph.
 [[nodiscard]] bool HasPointers(const Class& acClass) noexcept;
+
+// The plain members one class declares, written onto a node after it was activated. The ones its internal state names
+// stay the activation's: a pose matcher's state leaves out its blender's, whose numActiveChildren counts the node list.
+[[nodiscard]] std::vector<Member> RuntimeMembers(std::span<const NamedMember> acDeclared,
+                                                 std::span<const std::string_view> acState);
 
 // hkArray's layout (64-bit): data, size, capacity and flags.
 struct ArrayView

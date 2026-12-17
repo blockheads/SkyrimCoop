@@ -258,3 +258,47 @@ TEST_CASE("An array longer than any state's is refused before its storage is ask
     CHECK_FALSE(Read(reader, Raw(copy), cMachine, &hooks));
     CHECK(hooks.Blocks.empty());
 }
+
+TEST_CASE("A pose matcher's active child count stays its activation's, not its owner's", "[node-memory]")
+{
+    // hkbBlenderGenerator's plain members and the names in hkbBlenderGeneratorInternalState (offsets read in IDA).
+    // A pose matcher's own state leaves them out. Two children over a node list of one read a null pose (60039).
+    struct Blender
+    {
+        std::array<uint8_t, 0x4C> Node;
+        float BlendParameter; // 4C
+        std::array<uint8_t, 0x90 - 0x50> Children;
+        float EndIntervalWeight;   // 90
+        int32_t NumActiveChildren; // 94
+    };
+    const std::array<NamedMember, 4> cDeclared{
+        {{"blendParameter", {offsetof(Blender, BlendParameter), kReal}},
+         {"children", {0x60, kArray, kPointer}},
+         {"endIntervalWeight", {offsetof(Blender, EndIntervalWeight), kReal}},
+         {"numActiveChildren", {offsetof(Blender, NumActiveChildren), kInt32}}}};
+    constexpr std::array<std::string_view, 4> cState{"childrenInternalStates", "sortedChildren", "endIntervalWeight",
+                                                     "numActiveChildren"};
+    const Class cBlender{sizeof(Blender), RuntimeMembers(cDeclared, cState)};
+    const Blender owner{{}, 0.5f, {}, 0.25f, 2};
+    Blender copy{{}, 0.f, {}, 1.f, 1};
+    REQUIRE(Apply(Bytes(owner, cBlender), copy, cBlender));
+    CHECK(copy.BlendParameter == 0.5f);
+    CHECK(copy.NumActiveChildren == 1);
+    CHECK(copy.EndIntervalWeight == 1.f);
+}
+
+TEST_CASE("A node without an internal state carries its runtime members, pointers left out", "[node-memory]")
+{
+    const Class cPlain{4, {{0, kReal}}};
+    const Class cPointing{8, {{0, kPointer}}};
+    const std::array<NamedMember, 5> cDeclared{{{"secondsElapsed", {0x58, kReal}},
+                                                {"mode", {0x5C, kEnum, kInt8}},
+                                                {"target", {0x60, kPointer}},
+                                                {"time", {0x68, kStruct, 0, 0, &cPlain}},
+                                                {"link", {0x70, kStruct, 0, 0, &cPointing}}}};
+    const auto cMembers = RuntimeMembers(cDeclared, {});
+    REQUIRE(cMembers.size() == 3);
+    CHECK(cMembers[0].Offset == 0x58);
+    CHECK(cMembers[1].Offset == 0x5C);
+    CHECK(cMembers[2].Offset == 0x68);
+}
