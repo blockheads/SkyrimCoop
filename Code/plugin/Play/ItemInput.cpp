@@ -170,6 +170,11 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
         input->holderChanges.Post(aTo);
 }
 
+void Removed(uint32_t aOwner, uint32_t aBase)
+{
+    Moved(aOwner, 0, aBase);
+}
+
 void Transferred(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 {
     // Re-equipping the saved outfit also calls Changed, but never moves a list between containers.
@@ -209,6 +214,7 @@ void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput>
         .barter = &Barter,
         .payment = &Payment,
         .move = &Move,
+        .removed = &Removed,
         .outfit = &CopySignal,
         .holds = &Native::HoldsList,
         .unequipAll = &Native::UnequipAll,

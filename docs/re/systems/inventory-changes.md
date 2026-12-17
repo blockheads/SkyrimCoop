@@ -731,3 +731,23 @@ further.
   (`0x1406DE9C1`; 38928 and 38930 the same, the unequips 38933 to 38935 read the race at `+0x1F8` instead), and all
   six (38928 to 38930, 38933 to 38935) end with a call (38557) that reads the process (`+0xF8`) whatever the item
   (`0x1406DEC6C`): a null actor always faults.
+
+## Base-container removals to nowhere skip `TESContainerChangedEvent` (2026-12-17, IDA 1.7.104, read)
+
+`InventoryChanges::RemoveItem` (16059, `0x14022DA70`) looks up the item's `InventoryEntryData` in `ExtraContainerChanges::Data`
+(`0x14022DB41`) and sets `v20 = 0` (`0x14022DB79`). When an item lives only in the reference's base `TESContainer` (no changes
+entry yet, `v19 == nullptr` at `0x14022DDF4` — e.g. `Player` `00000007`'s starting 140 gold `0000000F` or iron dagger
+`0001397E` in `Skyrim.esm`), or when the loop frees `v302` before falling into the base-container remainder (`0x1402300DD`),
+removal enters `LABEL_623` (`0x1402300FC`) with `v20 == nullptr`.
+
+- `kDropping` (`a6 == 3`, `0x140230699`) calls `InventoryChanges__SendRemovedToNowhereEvents` (16065, `0x140230727`).
+- A move to a target (`a8 != nullptr`, `0x140230833`) calls `AddObjectToContainer` (`0x140230940`), which fires
+  `SendContainerChangedEvent` (16149).
+- Any other removal with no target (`a6 != 3 && !a8`, such as console `player.removeitem`, Papyrus `RemoveItem(item, n)`
+  without a destination, or `RemoveAllItems` 441568 with no target) tests `if (!v20) goto LABEL_742` at `0x14023094F`,
+  skips `SendRemovedToNowhereEvents` (`0x14023099b`), creates/updates the negative `InventoryEntryData` (`-count`) at
+  `0x1402307F2`..`0x1402309CB`, and returns with no `TESContainerChangedEvent`.
+
+Because `ContainerEvents` never hears those removals, `Hooks::RemoveFromChanges` (16059, `Code/hooks/Intercepts/Holders.cpp`)
+captures the owner and item form IDs before `Real` whenever `!apTo && aCount > 0` and notifies `ItemInput` after `Real`
+returns so the player's bag and watched holders re-read the base item.

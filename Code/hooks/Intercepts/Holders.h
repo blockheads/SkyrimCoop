@@ -38,6 +38,7 @@ struct HolderCallbacks
     uintptr_t (*payment)(TESObjectREFR*, TESObjectREFR*, uint32_t, PaymentCaller, PayGold){};
     bool (*move)(const TESObjectREFR*, const TESObjectREFR*, const TESBoundObject*, ExtraDataList*, int32_t,
                  ITEM_REMOVE_REASON){};
+    void (*removed)(uint32_t aOwner, uint32_t aItem){};
     std::shared_ptr<std::atomic<bool>> (*outfit)(const Actor*){};
     bool (*holds)(const TESObjectREFR&, const TESBoundObject*, const ExtraDataList*){};
     void (*unequipAll)(EquipManager&, Actor&, ClearEquipment){};

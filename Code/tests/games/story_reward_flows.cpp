@@ -2,6 +2,7 @@
 #include <fake/FakePlay.h>
 #include <fake/FakeScripts.h>
 #include <fake/RewardGames.h>
+#include <game/GameInput.h>
 #include <game/Progress.h>
 #include <world/rules/Console.h>
 
@@ -504,6 +505,37 @@ TEST_CASE_METHOD(RewardGames, "Arrivals keep their own purses and catch up only 
     CHECK(other.bag.bag.at(goldStack) == 102);
     for (const auto* peer : {&home, &away, &other})
         CHECK(host.HostItems()->CountItem(peer->seat, kGold) == peer->bag.bag.at(goldStack));
+}
+
+TEST_CASE_METHOD(RewardGames, "A guest removing untouched base-container items updates the host record",
+                 "[purse][join][req:party/each-players-own:R3][req:party/the-partys:R5]")
+{
+    const StackKey dagger{ItemId{0x1397E}};
+    home.bag.bag[goldStack] = home.profile.bag[goldStack] = 140;
+    home.bag.bag[dagger] = home.profile.bag[dagger] = 1;
+    away.profile.bag[goldStack] = 140;
+    away.profile.bag[dagger] = 1;
+    Start();
+    Join(away);
+    REQUIRE(host.HostItems()->CountItem(ben, kGold) == 140);
+    REQUIRE(host.HostItems()->CountItem(ben, dagger.base) == 1);
+
+    // Downstream coverage of what follows the 16059 removal notice (RunItemRemoval is unit-tested
+    // in item_removal_call_tests.cpp): once GameInput::changed receives the removed base items,
+    // the guest reconciles its bag and updates the host's record.
+    away.bag.bag.erase(goldStack);
+    away.bag.bag.erase(dagger);
+    GameInput input;
+    input.playing = true;
+    input.changed.Post(kGold);
+    input.changed.Post(dagger.base);
+    input.Deliver(away.game, true);
+    Frame(8);
+
+    CHECK(host.HostItems()->CountItem(ben, kGold) == 0);
+    CHECK(host.HostItems()->CountItem(ben, dagger.base) == 0);
+    CHECK(host.HostItems()->CountItem(ana, kGold) == 140);
+    CHECK(host.HostItems()->CountItem(ana, dagger.base) == 1);
 }
 
 TEST_CASE_METHOD(RewardGames, "A console bribe count travels only in the guest's own misc stats",
