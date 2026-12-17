@@ -113,6 +113,8 @@ Fixed:
   Why the queue exists: the guest's game stands still for about 3 s while it loads, and the host, already in Whiterun,
   keeps sending. With fresh points 3 to 13 are still late. The last three traced waited for the playback clock before
   their clips even began to load.
+  Why the clock was behind: packets that waited while this game stood still count as network lateness
+  (`PlaybackClock::Observe`), so for 3 s after a loading screen every copy plays 400 ms behind instead of about 60.
 
 - Open, 1D: `player-stage-cutscene-reaches-party` gets past its marker and then finds the monks' vision (the screen effect
   EF961) still on both screens 5 s after it was removed. We track an effect by the script that started it, while
