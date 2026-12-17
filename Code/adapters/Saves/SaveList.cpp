@@ -27,6 +27,21 @@ void ClearRows(const UISaveLoadManager& aManager) noexcept
 }
 } // namespace
 
+std::optional<bool> OverwriteSave(BGSSaveLoadManager* apManager, std::string_view aName, uint64_t aTime)
+{
+    ENGINE_FUNCTION(overwrite, 35533);
+    if (!apManager)
+        return {};
+    const auto& rows = apManager->saveGameList;
+    for (uint32_t i = 0; i < rows.length; ++i)
+    {
+        auto* row = rows[i];
+        if (row && row->fileTime == aTime && row->fileName.data && aName == row->fileName.data)
+            return overwrite(row);
+    }
+    return {};
+}
+
 void SetSaveRowSource(HideSaveRows aHidden) noexcept
 {
     s_hidden.store(aHidden, std::memory_order_release);

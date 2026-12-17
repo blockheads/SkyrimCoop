@@ -299,8 +299,9 @@ IDA 1.7.104, read for the wipe (the host chooses the save, `../../design/death.m
 - Our update (`Plugin::Update`, every service) runs inside the Papyrus VM's update job (`HookVMUpdate`, 53926), on a
   job thread, while the main thread waits for it (`Main::sub_36555` 36555, `WaitForJobTask(0, 2)`). `Save_Impl` called
   there hung the host: a save serializes the VM, the main thread waited on the job, the job on the save (seen as the
-  HangWatchdog's main loop stalled in 36555, every job thread idle). The console's `save` works because the console
-  runs on the main thread.
+  HangWatchdog's main loop stalled in 36555, every job thread idle). The console save can run while frame jobs are active.
+  The Journal can run directly on Job_UI. A party keeps the game running with that menu open.
+  See [the save boundary](save-boundary.md#which-calls-can-move) for the two distinct callers.
 - So the join flow's save and load run from `MainLoopTasks`, drained by `HookMainLoop` (36564) on the main thread
   between frames (`JoinBridge::SaveNow` answers on a later update; `WriteAndLoad` loads on the next frame). The fake
   engine follows the same rule (`FakeEngine::RunMainLoop`).

@@ -27,6 +27,7 @@ ENGINE_SIGNATURE(15330, bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESF
 ENGINE_SIGNATURE(15331, bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*, bool)); // BGSDynamicPersistenceManager::DemoteReference
 ENGINE_SIGNATURE(19378, bool(BGSSaveLoadGame*, bool)); // BGSSaveLoadGame::SetThreadLoading
 ENGINE_SIGNATURE(35511, bool(void*, uint32_t, uint32_t)); // BGSSaveLoadGame::RemoveChangeFlags
+ENGINE_SIGNATURE(35533, bool(GameplaySaveEntry*)); // Journal overwrite, including conditional deletion
 ENGINE_SIGNATURE(35577, bool(const BGSSaveLoadGame*, const TESForm*, uint32_t)); // BGSSaveLoadGame::GetChange
 ENGINE_SIGNATURE(35639, bool(uint32_t, BGSSaveFormBuffer*)); // BGSSaveLoadManager::SaveGlobalData
 ENGINE_SIGNATURE(35642, bool(uint32_t, BGSLoadFormBuffer*)); // BGSSaveLoadManager::LoadGlobalData

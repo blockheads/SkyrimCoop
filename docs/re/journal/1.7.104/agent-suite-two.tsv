@@ -28,3 +28,29 @@ time	op	id	rva	item
 2026-12-17T14:47:12Z	read	53128	0x99f790	{"name": ""}
 2026-12-17T14:47:13Z	read	40536	0x74cd90	{"name": ""}
 2026-12-17T14:47:56Z	comment		0x99f7e1	{"addr": "0x14099f7e1", "comment": "Party pin removal hook, 53128 +0x51. Direct fixture calls to 40536 bypass this call site and leave HostMap's confirmed pin unchanged."}
+2026-12-17T15:22:01Z	read	22940	0x375120	{"name": ""}
+2026-12-17T15:22:02Z	read	35533	0x6145c0	{"name": ""}
+2026-12-17T15:22:02Z	read	35727	0x6227f0	{"name": ""}
+2026-12-17T15:22:02Z	read	35772	0x625b90	{"name": ""}
+2026-12-17T15:22:02Z	read	36555	0x6565b0	{"name": ""}
+2026-12-17T15:22:02Z	read	52923	0x991430	{"name": ""}
+2026-12-17T15:22:25Z	read	13363	0x1a6540	{"name": ""}
+2026-12-17T15:22:25Z	read	35732	0x623160	{"name": ""}
+2026-12-17T15:22:25Z	read	35747	0x6239f0	{"name": ""}
+2026-12-17T15:22:25Z	read	36564	0x658870	{"name": ""}
+2026-12-17T15:22:25Z	read	82641	0x117aad0	{"name": ""}
+2026-12-17T15:22:44Z	read		0x117ac70	{"name": ""}
+2026-12-17T15:27:58Z	read	35672	0x61e9e0	{"name": ""}
+2026-12-17T15:27:58Z	read	36854	0x665d30	{"name": ""}
+2026-12-17T15:28:11Z	read		0x990170	{"name": ""}
+2026-12-17T15:28:12Z	read	52896	0x990190	{"name": ""}
+2026-12-17T15:28:12Z	read		0x623060	{"name": ""}
+2026-12-17T15:28:12Z	read		0x6231d0	{"name": ""}
+2026-12-17T15:28:17Z	read	36601	0x65b6c0	{"name": ""}
+2026-12-17T15:28:17Z	read	40445	0x744600	{"name": ""}
+2026-12-17T15:28:17Z	read	52251	0x961dd0	{"name": ""}
+2026-12-17T15:28:18Z	read	55491	0xa25460	{"name": ""}
+2026-12-17T15:28:18Z	read	55493	0xa254e0	{"name": ""}
+2026-12-17T15:28:43Z	comment		0x99145b	{"addr": "0x14099145b", "comment": "Journal New Save (52923): tail jump to 35727 with device 2, stats 0, null name. Return address is FxDelegate +0x1AE (0x14117AC7E), observed Job_UI thread 428 in 083819 guest-cannot-save."}
+2026-12-17T15:28:43Z	comment		0x9914ba	{"addr": "0x1409914ba", "comment": "Journal overwrite tail-jumps to 35533 with the selected row from manager+0x100. Defer the complete operation, never return queued success to 35533 before its conditional deletion."}
+2026-12-17T15:28:43Z	comment	36854	0x665d30	{"addr": "0x140665d30", "comment": "BufferedScreenshot for the save header (35672) takes Renderer::Lock. 2026-12-17 guest-cannot-save 083819: Journal New Save (52923 tail jump to 35727 from FxDelegate 82641, return 0x14117AC7E), on Job_UI, stalls while Main 36555 holds this lock and waits for Job_UI. The console has a different return site (22940+0xC9)."}

@@ -106,6 +106,8 @@ SaveRequest Request(Hooks::SaveCall aCall)
     {
     case Manual:
         return SaveRequest::Save;
+    case Journal:
+        return SaveRequest::Journal;
     case Console:
         return SaveRequest::Console;
     case Autosave:
@@ -156,18 +158,18 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     const auto action = DecideSaveRequest(request, *view, aDeferredWorld);
     if (action == SaveAction::Cancel)
         return false;
+    if (action == SaveAction::Defer)
+    {
+        if (aCall == Hooks::SaveCall::Console && !name)
+            return Refuse(request, *view, SaveFailure::NativeFailed);
+        s_deferred.Post({view->world, aCall, aSave});
+        return true;
+    }
     // The last party may already have ended. This also protects ordinary solo saves.
     if (NativeDeletionPending())
         return Refuse(request, *view, SaveFailure::CleaningUp);
     if (SaveWrite::Active())
         return Refuse(request, *view, SaveFailure::Busy);
-    if (action == SaveAction::Defer)
-    {
-        if (!name)
-            return Refuse(request, *view, SaveFailure::NativeFailed);
-        s_deferred.Post({view->world, aSave.outputStats, name});
-        return true;
-    }
 
     // The VM can create more work while Skyrim freezes it. Check this exact world twice.
     SaveWrite::Check check;
@@ -180,6 +182,15 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     }
     if (action == SaveAction::Refuse)
         return Refuse(request, *view, DeniedSave(request, view->mode));
+
+    // 35533 calls 35727 itself. Only that inner call owns the writer and its created/written receipt.
+    if (aSave.overwriteTime)
+    {
+        if (name)
+            if (const auto result = Native::OverwriteSave(aSave.manager, name, *aSave.overwriteTime))
+                return *result;
+        return Refuse(request, *view, SaveFailure::NativeFailed);
+    }
 
     // A solo save after hosting still carries the whole party. Pin the exact version
     // and require its SKSE write before the Journal may retire an older pair.

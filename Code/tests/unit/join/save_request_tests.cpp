@@ -1,4 +1,6 @@
+#include <SaveInvocation.h>
 #include <catch2/catch.hpp>
+#include <core/Posted.h>
 #include <join/SavePublication.h>
 #include <join/rules/SaveRequests.h>
 #include <memory>
@@ -164,7 +166,46 @@ TEST_CASE("An interrupted write warns even after an earlier refused autosave", "
     CHECK_FALSE(message.clearFade);
 }
 
-TEST_CASE("Only the host console can defer and replay needs a fresh publication in the same world",
+TEST_CASE("A UI job posts one owned save request and preserves a generated name",
+          "[save][journal-save][req:features/session:R3]")
+{
+    Posted<Hooks::DeferredSave> pending;
+    char name[] = "before";
+    pending.Post({9, Hooks::SaveCall::Console, {nullptr, 2, 5, name}});
+    pending.Post({9, Hooks::SaveCall::Journal, {nullptr, 2, 0, nullptr}});
+    pending.Post({9, Hooks::SaveCall::Journal, {nullptr, 2, 0, name, 123}});
+    name[0] = 'X';
+    const auto batch = pending.Drain();
+    REQUIRE(batch.size() == 3);
+    CHECK(pending.Drain().empty());
+    const auto console = batch[0].Replay(nullptr);
+    REQUIRE(console.name);
+    CHECK(std::string_view(console.name) == "before");
+    CHECK(console.outputStats == 5);
+    CHECK(batch[1].call == Hooks::SaveCall::Journal);
+    CHECK(batch[1].Replay(nullptr).name == nullptr);
+    const auto replacement = batch[2].Replay(nullptr);
+    CHECK(replacement.overwriteTime == 123);
+    REQUIRE(replacement.name);
+    CHECK(std::string_view(replacement.name) == "before");
+}
+
+TEST_CASE("Journal replay checks the current host publication before a write or overwrite",
+          "[save][journal-save][req:features/session:R3]")
+{
+    SaveAccess host{SaveMode::Host, 7};
+    CHECK(DecideSaveRequest(SaveRequest::Journal, host) == SaveAction::Defer);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, host, 7) == SaveAction::Refuse);
+    host.records = std::make_shared<const std::string>("ready");
+    CHECK(DecideSaveRequest(SaveRequest::Journal, host, 7) == SaveAction::Write);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, host, 8) == SaveAction::Cancel);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, {}, 7) == SaveAction::Cancel);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, {SaveMode::Guest, 7}, 7) == SaveAction::Cancel);
+    CHECK(DecideSaveRequest(SaveRequest::Journal, {}) == SaveAction::Forward);
+    CHECK(MayCloseGift(SaveRequest::Journal));
+}
+
+TEST_CASE("A deferred console save needs a fresh host publication in the same world",
           "[save][req:features/session:R3]")
 {
     SaveAccess host{SaveMode::Host, 7, std::make_shared<const std::string>("first")};

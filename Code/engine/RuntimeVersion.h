@@ -57,8 +57,12 @@ inline constexpr AliasRead QuestLocations[]{
     {23884, 0x12C}, {21654, 0x3E}, {21656, 0x3E}, {21661, 0x3C}, {21665, 0x3D},
     {21666, 0x3D}, {21687, 0x35}, {21689, 0x35}, {21690, 0x3D}, {21691, 0x3D}};
 
-// Return from ConsoleFunc::SaveGame's call to 35727. Zero leaves all device 2 saves synchronous.
+// Return from ConsoleFunc::SaveGame's call to 35727. Zero leaves console saves synchronous.
 inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 0} ? 0xC9 : 0;
+
+// Journal 52923 tail-jumps to New Save or overwrite. Both return to FxDelegate::Callback (82641).
+inline constexpr ptrdiff_t JournalSaveReturn = Version == std::array{1, 7, 104, 0} ? 0x1AE : 0;
+inline constexpr std::array<uint8_t, 3> JournalSaveCall{0xFF, 0x53, 0x08};
 
 // Actor::Update asks whether the player sneaks, then tests this teammate's package.
 inline constexpr ptrdiff_t TeammateSneakCall = Version == std::array{1, 7, 104, 0} ? 0x53F : 0;
