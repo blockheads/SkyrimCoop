@@ -138,10 +138,17 @@ Fixed:
 - Fixed, 2A: the guest's crash in `scythes_hurt_both` (14:39, 0xB22464, `b8a939080`). Our sync point wrote the owner's child count
   onto a pose matcher whose own list was shorter (since `bfd78f19c`). 3 of 3 live.
 - Fixed, 1B: the back stab of `friendly-fire-guest-lands-once` (`9a2c9483c`, staging). A blocked spot put the attacker 80 degrees off
-  the victim's back, where Skyrim refuses the pair. Open: the host's `pairedStop` can end the guest's pair before its `KillActor`.
+  the victim's back, where Skyrim refuses the pair.
+- Fixed, 1B: the host's word that a kill move ended cut the guest's pair short before its own `KillActor` (`24838150d`).
 - `guest-quicksaves-after-loading-unflagged-save` 3 of 3 live (`ff09b9c66`).
-- Open, 1B: `friendly-fire-guest-lands-once` fails about one run in four (2 of 8, then three passes). 12:00:58: the guest's arrow
-  did no damage (the machine was swapping). 12:05:48: the back stab kill move never started (no swapping).
+- Open, 1B: in `friendly-fire-guest-lands-once` the guest's arrow did the host no damage in 2 of 50 runs (12:00:58, 16:11:53), and in
+  1 of 225 probe shots. Neither the button nor swapping explains it. A failure now keeps both games' hits (`114a05d2e`).
+- Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
+  `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
+- Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice). Open in `native-death`: a spell
+  readied just before the host saves is not in the save yet.
+- `party-save` 6 of 7 live since the empty folders, the last 6 in a row. The miss: the host stalled 10 s at its start, once.
+- Open, 2E: `party-fast-travels` shows the host's copy while the host is still loading. The first-position clock changes.
 
 - Open, not a suite failure, older than this work: when the other machine's clock runs slower than ours, the copies' buffer
   shrinks over a long session. `PlaybackClock` keeps the smallest latency it ever saw, so drift counts as lateness. Simulated at
