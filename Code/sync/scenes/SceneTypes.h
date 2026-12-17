@@ -28,6 +28,7 @@ struct SceneSource
 {
     ScriptCause cause;
     uint64_t owner{};
+    bool direct{}; // Native call on the form without a calling script frame.
     [[nodiscard]] PlayerPart Part(const ScriptView& aView, uint32_t aForm, bool aMove = false) const;
     [[nodiscard]] MessageRoute Message(const ScriptView& aView) const;
     [[nodiscard]] std::optional<ScreenEffect> Follow(const ScriptView& aView, uint32_t aForm) const;
@@ -115,4 +116,5 @@ struct TakenScreen
 };
 
 using ScreenLayers = std::vector<ScreenChange>;
+using ScreenHolders = std::map<std::pair<PlayerId, uint64_t>, ScreenLayers>;
 } // namespace Coop

@@ -630,7 +630,7 @@ Handled Dispatch::PapyrusCall::Screen()
     const auto screens = input->screens.load();
     if (!screens || input->ActiveScripts() != calls)
         return {};
-    ScreenCapture capture{*input, *screens, {plan.cause, caller}, waiting};
+    ScreenCapture capture{*input, *screens, {plan.cause, caller, !top.pPrevious}, waiting};
     switch (capture.Read(callback, view, args, self))
     {
     case ScreenPath::Original:

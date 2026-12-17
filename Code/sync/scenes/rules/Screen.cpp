@@ -291,6 +291,29 @@ bool Lasting(ScreenOp aOp)
     return aOp <= ScreenOp::Blend;
 }
 
+uint64_t ScreenOwner(const ScreenHolders& aHolders, PlayerId aPlayer, const SceneSource& aSource,
+                     const ScreenEffect& aEffect)
+{
+    if (!aSource.direct || aEffect.op != ScreenOp::Image || !aEffect.release)
+        return aSource.owner;
+
+    // 18573 stops the first instance by form. A direct Remove has no script holder of its own.
+    auto owner = aSource.owner;
+    std::optional<ActionId> first;
+    for (const auto& [key, layers] : aHolders)
+    {
+        if (key.first != aPlayer)
+            continue;
+        for (const auto& layer : layers)
+            if (SameResource(layer.effect, aEffect) && (!first || layer.id < *first))
+            {
+                first = layer.id;
+                owner = key.second;
+            }
+    }
+    return owner;
+}
+
 ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange)
 {
     if (!Lasting(aChange.effect.op))

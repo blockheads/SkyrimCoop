@@ -1051,6 +1051,38 @@ TEST_CASE_METHOD(SceneGames, "A lone combat restriction stays local when a cutsc
     CHECK_FALSE(away.view.enabled & fight);
 }
 
+TEST_CASE_METHOD(SceneGames, "Remove on a form stops the quest's zero-strength outro on every screen",
+                 "[screen][cutscene][req:party/the-partys:R10]")
+{
+    const ScreenEffect outro{.op = ScreenOp::Image, .form = 0xef961, .strength = 0.f};
+    const ScreenEffect stop{.op = ScreenOp::Image, .release = true, .form = outro.form};
+    const SceneSource direct{{world}, outro.form, true};
+    REQUIRE(vm->Post(quest, outro));
+    Frames();
+    REQUIRE(home.images.contains(outro.form));
+    REQUIRE(away.images.contains(outro.form));
+
+    SECTION("A form call has no quest frame")
+    {
+        REQUIRE(vm->Post(direct, stop));
+    }
+    SECTION("Two scripts give back only their own holds")
+    {
+        REQUIRE(vm->Post(other, outro));
+        Frames();
+        REQUIRE(vm->Post(quest, stop));
+        Frames();
+        REQUIRE(vm->Post(quest, stop));
+        Frames();
+        CHECK(home.images.contains(outro.form));
+        CHECK(away.images.contains(outro.form));
+        REQUIRE(vm->Post(other, stop));
+    }
+    Frames();
+    CHECK(home.images.empty());
+    CHECK(away.images.empty());
+}
+
 TEST_CASE_METHOD(SceneGames, "A shake and FadeToBlack image arrive and clear with or without a control hold",
                  "[cutscene][screen][req:party/the-partys:R10]")
 {

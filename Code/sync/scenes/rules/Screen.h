@@ -23,6 +23,8 @@ namespace Coop
 [[nodiscard]] std::vector<uint32_t> ImagesToClear(std::span<const uint32_t> aCaptured, const ScreenImages& aImages,
                                                   const ScreenLayers& aShared, const ScreenLayers& aPersonal);
 [[nodiscard]] bool Lasting(ScreenOp aOp);
+[[nodiscard]] uint64_t ScreenOwner(const ScreenHolders& aHolders, PlayerId aPlayer, const SceneSource& aSource,
+                                   const ScreenEffect& aEffect);
 [[nodiscard]] ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange);
 [[nodiscard]] std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers);
 [[nodiscard]] ScreenChange JoinScene(ScreenChange aActive);

@@ -54,6 +54,22 @@ TEST_CASE("A second absorb can reapply the same image without duplicating a hold
     CHECK(ScreenStep(remaining, ChangeScreen(remaining, {ActionId{5}, other.holder, stop}), stop, {}) == stop);
 }
 
+TEST_CASE("Image removal by form consumes one shared instance and preserves private holds", "[screen]")
+{
+    const ScreenEffect image{.op = ScreenOp::Image, .form = 0xef961};
+    const ScreenEffect stop{.op = ScreenOp::Image, .release = true, .form = image.form};
+    const SceneSource direct{{world}, image.form, true};
+    const ScreenHolders held{{{guest, 10}, {{ActionId{1}, ActionId{1}, image}}},
+                             {{{}, 30}, {{ActionId{2}, ActionId{2}, image}}},
+                             {{{}, 20}, {{ActionId{3}, ActionId{3}, image}}}};
+    CHECK(ScreenOwner(held, {}, direct, stop) == 30);
+    CHECK(ScreenOwner(held, guest, direct, stop) == 10);
+    CHECK(ScreenOwner(held, host, direct, stop) == direct.owner);
+    CHECK(ScreenOwner(held, {}, direct, image) == direct.owner);
+    CHECK(ScreenOwner(held, {}, {{world}, 20}, stop) == 20);
+    CHECK(ScreenOwner(held, {}, {{world}, 40}, stop) == 40);
+}
+
 TEST_CASE("An image is still live at its last key and a held fade has no playback time",
           "[screen][join][req:general/arriving-later:R2][req:general/arriving-later:R3]")
 {

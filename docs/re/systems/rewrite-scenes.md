@@ -99,6 +99,22 @@ normal script dispatch. A deed without an INFO keeps its own screen.
   Resolve plugin forms with [CommonLib's form types](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/F/FormTypes.h)
   and the session's common load order. No VM arguments or pointers cross the wire.
 
+### Removing an image by form
+
+Steam 1.7.104, [December 17 reads](../journal/1.7.104/agent-suite-one.tsv). The monks'
+quest fragment calls `LoopFX.PopTo(OutroFX, fimodstrength)`. At `0x140a3a55c` PopTo
+(`55938`) stops the loop and tail-calls Trigger with the supplied strength. If neither
+weight is positive, Apply (`18567`, `0x1402a3681`) never sets the start time. Remove
+(`55939`) passes the form alone to `18573`, which removes the first matching instance.
+
+Measured in QASmoke with the vanilla stand-in and SkyrimCoop absent. Applying `EF95F`
+at frame 22 and switching to `EF961` with strength zero at frame 226 left one outro
+with start −10001 at frame 430. Remove on the outro form at frame 634 left none,
+confirmed at frame 836. In co-op the same form stayed in both games after cleanup.
+A direct native call has no previous Papyrus frame, so its caller handle names the
+form instead of the quest. For that Remove, use the first matching image hold in the
+same audience. A script with a caller frame releases only its own hold.
+
 ### A guest arriving during an image modifier
 
 Steam 1.7.104, [reads on 2026-12-13](../journal/1.7.104/rewrite-scenes.tsv).
