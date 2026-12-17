@@ -87,6 +87,7 @@ Fixed:
   clearing of the marker leaves the host's record.
 - **1A, the guard arrests' missing guard** (`73e4300d5`, a changed expectation). `guest-guard-arrest-resist` passed three
   times in a row. The fine and jail ones fail in their cleanup, and the fine one also had late reveals.
+- **2B, the party's marker** (`efb2ff7dc`, a changed expectation). `map-marker-reaches-everyone` passed three times in a row.
 
 Understood, not fixed:
 
@@ -96,6 +97,9 @@ Understood, not fixed:
 
 Changed expectations, for the PR:
 
+- `map-marker-reaches-everyone` removes the first pin through the map, as a player does, and checks that it is gone on the
+  other game (`efb2ff7dc`). Clearing both games behind the mod left the host's record, so an identical second pin was
+  no change.
 - The crime fixture knows its own guard when Skyrim rolled a temporary base for it (14374): the base has to trace back to
   the requested NPC. Another leveled NPC is not taken, and two matching ones are still ambiguous (`73e4300d5`).
 - The theft scenarios compare the chest once the guest opens it, not while it is closed: a closed chest is read on demand
