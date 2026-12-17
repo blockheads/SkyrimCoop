@@ -144,6 +144,10 @@ TEST_CASE("Forced closure precedes the first display only", "[dialogue][force-gr
     screen = {true, true};
     CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Suspend);
     CHECK(DecideMenu(menu, {}, screen, guest) == MenuStep::Hide);
+    CHECK(OfferLines({.active = true}));
+    CHECK_FALSE(OfferLines({.active = true, .choices = true}));
+    CHECK(OfferLines({.active = true, .choices = true, .shown = true}));
+    CHECK_FALSE(OfferLines({.active = true, .choices = true, .goodbye = true, .shown = true}));
     CHECK_FALSE(OfferLines({.active = true, .continued = true}));
     CHECK(OfferLines({.active = true, .continued = true, .shown = true}));
 }

@@ -2,7 +2,22 @@
 
 This maps the rewrite to the existing [dialogue findings](dialogue.md) and [copy upkeep](actor-ai-and-copies.md).
 The witness checks below are from [read-only IDA work](../journal/1.7.104/rewrite-dialogue.tsv) on 2026-12-12.
-There are no new live measurements.
+
+## A blocking guard greeting
+
+Steam 1.7.104, [December 17 observations](../journal/1.7.104/agent-suite-one.tsv). In
+`guest-crime-flags` the guest could press Accept on topic `2A37F` during guard greeting `CD9EA`.
+Both screens then showed the same row on a new list with no answer. The greeting belongs to
+the blocking branch `3403E` in Skyrim.esm.
+
+- StartDialogue (`35282`) builds candidates at `0x1405ef999`. The blocking branch at
+  `0x1405efb54` skips the initial ShowList. Advance (`35285`) rebuilds at `0x1405f01c0`,
+  then calls ShowList (`52857`) at `0x1405f01cd` with the choice flag from the root INFO.
+  Keep these choices hidden until that native show, even when the movie could take input earlier.
+- The `51509` hook submits the row, topic and displayed turn. The host refreshes before judging
+  the vote. If the rebuild has overtaken it, the list number differs and the host restores the
+  list without calling `35269` and `35283`. Equal row text cannot establish that the same INFO
+  still applies to this player.
 
 ## One speaker, one script
 
