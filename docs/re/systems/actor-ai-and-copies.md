@@ -1093,3 +1093,25 @@ held (copy-lifecycle.md, "A held copy and a quest alias"); the pair stays whole 
 - `Actor::PutCreatedPackage` (37570) does nothing for an actor with no process or with `flags2` bit 0x8 (`+0x204`,
   CommonLib `kGettingOnOffMount`, `0x1406915D9`). Which of rider and mount holds that bit in a mount's transition was
   not read.
+
+### High vs. middle-high process lists in `WorldSnapshot` (2026-12-17, Steam 1.7.104)
+
+Read in IDA on 1.7.104 (`Character::GetDesiredProcessLevel_37503` `0x140688e40`, `TES::IsCellLoaded` 13308
+`0x1401a2200`, `ProcessLists::AddToLevelList` 41289 `0x14077a790`, `Actor::MoveToMiddleHigh` 37624 `0x140696060`):
+
+- `TES::IsCellLoaded(TES, cell, true)` returns true only for `cell+0x44` (`cellState`) 6–7 (attaching/attached: the
+  player's active interior cell or 5×5 exterior grid). With 3D or a queued 3D load, `GetDesiredProcessLevel` returns 0
+  (`highActorHandleArray`, `+0x30`).
+- `TES::IsCellLoaded(TES, cell, false)` returns true for `cellState` 3–5 (loaded in Skyrim's interior/exterior cell
+  buffer, detached from the active scene). With 3D still attached, `GetDesiredProcessLevel` returns 1
+  (`middleHighActorHandleArray`, `+0x60`). `MoveToMiddleHigh` switches movement to the unloaded set (Virtual Path
+  Follower) and drops the actor from high-only animation jobs (`CollectAnimatedHighActors` 41466) without unloading 3D.
+
+Measured on the duo (`guest-location-change-starts-story` and `map-marker-reaches-everyone`): after both players return
+to `QASmoke` (`0x32ae7`), residents of the previously visited cell (`0001A66E` Hulda, `0001A671` Mikael, `000813BA`
+Sinmir, `000D7505` Saadia in Bannered Mare `0x1605e`; 21 Riverwood NPCs in `0x9712..0x9772`) remain in
+`middleHighActorHandleArray` (`process_level = 1`, `has_3d = True`, detached cell) on both games while only the other
+player copy is in `highActorHandleArray` (`process_level = 0`, cell `0x32ae7`). `ActorCopies::ReadNpcs` intentionally
+reads both lists so moving across a door or grid boundary preserves NPC identities (`docs/design/rewrite.md`), whereas
+`Diagnostics::WorldSnapshot` (`Snapshot.cpp`) now reads `highActorHandleArray` only, matching `dc4d621a2`'s
+`SkyrimBridge::GetLoadedActorFormIds` so detached buffered-cell residents do not report as "left behind" or desynced.

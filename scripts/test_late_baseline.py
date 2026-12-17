@@ -2,6 +2,8 @@
 import contextlib
 import itertools
 import json
+from pathlib import Path
+import re
 import unittest
 from unittest.mock import Mock, patch
 
@@ -291,6 +293,65 @@ class LateBaseline(unittest.TestCase):
              patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
             with self.assertRaises(TestFailure):
                 self.session.dismiss_pack_popups()
+
+    def test_world_snapshot_reads_high_process_actors_only(self):
+        # Middle-high actors belong to detached cells in Skyrim's cell buffer (TES::IsCellLoaded(cell, true) == false).
+        # WorldSnapshot must read highActorHandleArray only, matching dc4d621a2's GetLoadedActorFormIds.
+        snapshot = (Path(__file__).resolve().parent.parent / 'Code/plugin/Diagnostics/Snapshot.cpp').read_text()
+        match = re.search(r'nlohmann::json WorldSnapshot\([^)]*\)\s*\{(.*?)\n\}', snapshot, re.S)
+        self.assertIsNotNone(match)
+        body = match.group(1)
+        self.assertIn('highActorHandleArray', body)
+        self.assertNotIn('middleHighActorHandleArray', body)
+
+    def test_high_list_npc_left_in_qasmoke_still_fails_baseline(self):
+        self.fixture()
+        self.home['npcs'] = []
+        self.home['copies'] = []
+        host_status = dict(
+            player=dict(local_actors={'108142': dict(session_id=108142, position=[10, 20, 30], dead=False, health=100)}),
+            actors={'4278192180': dict(other_player=True, has_3d=True)},
+        )
+        client_status = dict(
+            player=dict(local_actors={}),
+            actors={'4278192181': dict(other_player=True, has_3d=True)},
+        )
+        statuses = {'': host_status, 'client': client_status}
+        with patch.object(self.session, 'owned_npcs', Session.owned_npcs.__get__(self.session)), \
+             patch.object(self.session, 'remote_npcs', Session.remote_npcs.__get__(self.session)), \
+             patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
+             patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
+             patch.object(self.session.host, 'read_status', return_value=host_status), \
+             patch.object(self.session.guest, 'read_status', return_value=client_status):
+            problems = self.session.check_baseline()
+        self.assertIn("host: still owns NPCs ['0001A66E']", problems)
+
+    def test_copy_still_shown_near_player_still_fails_baseline(self):
+        self.fixture()
+        self.home['npcs'] = []
+        self.home['copies'] = []
+        host_status = dict(
+            player=dict(local_actors={}),
+            actors={'4278192180': dict(other_player=True, has_3d=True)},
+        )
+        client_status = dict(
+            player=dict(local_actors={}),
+            actors={
+                '4278192181': dict(other_player=True, has_3d=True),
+                '108142': dict(other_player=False, has_3d=True, actual=[10, 20, 30]),
+                '108145': dict(other_player=False, has_3d=False, actual=[10, 20, 30]),
+            },
+        )
+        statuses = {'': host_status, 'client': client_status}
+        with patch.object(self.session, 'owned_npcs', Session.owned_npcs.__get__(self.session)), \
+             patch.object(self.session, 'remote_npcs', Session.remote_npcs.__get__(self.session)), \
+             patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
+             patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
+             patch.object(self.session.host, 'read_status', return_value=host_status), \
+             patch.object(self.session.guest, 'read_status', return_value=client_status):
+            problems = self.session.check_baseline()
+        self.assertIn("client: still shows NPC copies ['0001A66E']", problems)
+        self.assertFalse(any('0001A671' in problem for problem in problems))
 
 
 if __name__ == '__main__':

@@ -373,11 +373,11 @@ nlohmann::json WorldSnapshot(const Coop::CopyView* apView, ActorRead aRead)
     if (!player || !lists || player->IsStillLoading())
         return world;
 
-    // Copy both tiers before looking up handles. A query can change the process lists.
+    // Copy the high-process list only (attached cells; middle-high actors are in detached buffered cells).
     std::set<uint32_t> handles;
-    for (const auto* list : {&lists->highActorHandleArray, &lists->middleHighActorHandleArray})
-        if (list->data && list->length)
-            handles.insert(list->data, list->data + list->length);
+    const auto& high = lists->highActorHandleArray;
+    if (high.data && high.length)
+        handles.insert(high.data, high.data + high.length);
     const Frame frame{aRead, IndexActors(apView)};
     world["20"] = Observe(*player, frame);
     for (const auto handle : handles)

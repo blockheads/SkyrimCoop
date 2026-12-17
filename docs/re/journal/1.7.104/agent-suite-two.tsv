@@ -9,3 +9,6 @@ time	op	id	rva	item
 2026-12-17T10:12:49Z	name	104285	0x1490600	{"addr": "0x141490600", "name": "BSScript::Variable::GetString"}
 2026-12-17T10:20:16Z	name	25049	0x3d44b0	{"addr": "0x1403d44b0", "name": "TESQuest::ClearAllAliases"}
 2026-12-17T10:20:17Z	comment		0x3d44ed	{"addr": "0x1403d44ed", "comment": "Locks quest +0xD0 for write before iterating ref aliases and calling BGSRefAlias::ClearRefAlias (0x1403d4703 -> 12719); pure vanilla quest stop/cleanup path hooked by QuestStep<25049>."}
+2026-12-17T11:26:02Z	comment	41289	0x77a790	{"addr": "0x14077a790", "comment": "Adds handle *a2 to ProcessLists::allProcesses[a3] (+0x90 + 8*level: 0=high +0x30, 1=middle-high +0x60, 2=middle-low +0x78, 3=low +0x48) under the process-list write lock if not already present."}
+2026-12-17T11:26:02Z	comment	13308	0x1a2200	{"addr": "0x1401a2200", "comment": "TES::IsCellLoaded (13308): cell+0x44 (cellFlags[4], CellState): 3..5 (loaded in interior/exterior cell buffer, detached) returns !a3; 6..7 (attaching/attached) returns 1. Called by Character::GetDesiredProcessLevel_37503: a3=1 -> level 0 (high), a3=0 -> level 1 (middle-high)."}
+2026-12-17T11:26:21Z	name	41289	0x77a790	{"addr": "0x14077a790", "name": "ProcessLists::AddToLevelList"}
