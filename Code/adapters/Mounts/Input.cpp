@@ -2,6 +2,7 @@
 #include <TES.h>
 #include <adapters/Mounts/NativeRide.h>
 #include <format>
+#include <mounts/RideCallTypes.h>
 
 namespace Coop::Native
 {
@@ -37,7 +38,7 @@ bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
     if (!frame || state->closing || !mount->IsMount())
         return false;
     const auto* player = PlayerCharacter::Get();
-    if (!player || !RideCallbacks::OfferSeat(mount->IsDead(), HeldBy(player) != nullptr))
+    if (!player || !CanOfferSeat(mount->IsDead(), HeldBy(player) != nullptr))
         return false;
     const auto* horse = frame->ByActor(mount);
     const auto slot = HeldBy(mount);
@@ -65,9 +66,9 @@ bool Riding::Driving(const Actor* apActor)
 bool Riding::Prompt(TESNPC* apNpc, TESObjectREFR* apTarget, BSString* apText, std::optional<bool> aPlayer,
                     Engine::SignatureOf<24716>* apOriginal)
 {
-    auto step = RideCallbacks::Prompt(aPlayer);
+    auto step = DecideRidePrompt(aPlayer);
     if (step == RidePrompt::ReadNative)
-        step = RideCallbacks::Prompt(aPlayer, apOriginal(apNpc, apTarget, apText));
+        step = DecideRidePrompt(aPlayer, apOriginal(apNpc, apTarget, apText));
     if (step != RidePrompt::OfferPassenger)
         return step == RidePrompt::Show;
     if (!apText || !BoardingTarget(apTarget, false))
@@ -100,7 +101,7 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
         const std::lock_guard guard(state->lock);
         previous = state->approach;
     }
-    if (!RideCallbacks::AskForRide(previous, horse->key.body, rider->key.body, frame->player))
+    if (!AsksForRide(previous, horse->key.body, rider->key.body, frame->player))
         return apOriginal(apRider, apHorse);
     const auto press = state->input.begin(frame->world, frame->player, horse->key.body);
     if (!press)
@@ -137,7 +138,7 @@ void Riding::Attached(RefrInteraction* apLink)
         return;
     const auto* rider = frame->ByHandle(apLink->actorHandle);
     const auto* horse = frame->ByHandle(apLink->targetHandle);
-    if (!rider || !horse || !RideCallbacks::Watch(g_attaching != nullptr, rider->key.body, frame->player))
+    if (!rider || !horse || !WatchesLink(g_attaching != nullptr, rider->key.body, frame->player))
         return;
     if (auto link = ReadLink(*rider, *horse); link && link->native.get() == apLink)
         state->Register(std::move(link));
@@ -191,12 +192,11 @@ void RideState::Register(std::shared_ptr<NativeLink> aLink, uint64_t aSoloPress)
     if (closing || !current || current->world != aLink->rider.key.world || links.contains(aLink->native.get()))
         return; // 38699 resumes the interaction installed by 41532.
     const auto claim =
-        RideCallbacks::Claim({.link = {aLink->rider.key.world, aLink->rider.key.body,
-                                       aLink->horse.key.body, ++s_serial},
-                              .soloPress = aSoloPress,
-                              .approach = approach,
-                              .installing = g_attaching ? std::optional{*g_attaching} : std::nullopt,
-                              .player = current->player});
+        ClaimLink({.link = {aLink->rider.key.world, aLink->rider.key.body, aLink->horse.key.body, ++s_serial},
+                   .soloPress = aSoloPress,
+                   .approach = approach,
+                   .installing = g_attaching ? std::optional{*g_attaching} : std::nullopt,
+                   .player = current->player});
     if (!claim)
         return;
     if (claim->endsApproach)

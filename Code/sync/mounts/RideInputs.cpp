@@ -5,47 +5,6 @@
 
 namespace Coop
 {
-RidePrompt RideCallbacks::Prompt(std::optional<bool> aPlayer, std::optional<bool> aNative)
-{
-    return DecideRidePrompt(aPlayer, aNative);
-}
-
-bool RideCallbacks::OfferSeat(bool aDeadHorse, bool aRiding)
-{
-    return CanOfferSeat(aDeadHorse, aRiding);
-}
-
-bool RideCallbacks::AskForRide(const std::optional<RidePress>& aApproach, ActorLife aHorse, ActorLife aRider,
-                               ActorLife aPlayer)
-{
-    return AsksForRide(aApproach, aHorse, aRider, aPlayer);
-}
-
-bool RideCallbacks::Watch(bool aInstalling, ActorLife aRider, ActorLife aPlayer)
-{
-    return WatchesLink(aInstalling, aRider, aPlayer);
-}
-
-std::optional<LinkClaim> RideCallbacks::Claim(const LinkSeen& aSeen)
-{
-    return ClaimLink(aSeen);
-}
-
-HorseSighting RideCallbacks::Sight(const HorseReading& aSeen, ActorLife aPlayer)
-{
-    return DecideHorseSighting(aSeen, aPlayer);
-}
-
-SaddleExit RideCallbacks::Leave(const SaddleReading& aSeen)
-{
-    return DecideSaddleExit(aSeen);
-}
-
-std::vector<Interaction> RideCallbacks::Dismount(std::span<const SeatedRider> aRiders)
-{
-    return DismountOrder(aRiders);
-}
-
 std::optional<RidePress> RideInputs::Begin(WorldId aWorld, ActorLife aRider, ActorLife aHorse)
 {
     const std::lock_guard guard(m_lock);

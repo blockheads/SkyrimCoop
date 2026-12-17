@@ -8,6 +8,7 @@
 #include <NetImmerse/NiNode.h>
 #include <ScopedSet.h>
 #include <adapters/Mounts/NativeRide.h>
+#include <mounts/RideCallTypes.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -190,7 +191,7 @@ void Riding::DismountSummon(uint32_t aHorseHandle)
     for (const auto& id : Links(m_state->world))
         if (const auto link = m_state->Find(id); link && link->horse.handle == aHorseHandle)
             riders.push_back({id, link->driver != nullptr});
-    for (const auto& id : RideCallbacks::Dismount(riders))
+    for (const auto& id : DismountOrder(riders))
     {
         // Every call may detach another link.
         const auto link = m_state->Find(id);
@@ -216,7 +217,7 @@ void Riding::LeaveSaddle(const Interaction& aLink)
         .quickStarted = link->started,
         .gettingOnOff = ((rider->flags2 | pair.horse.Get()->flags2) & Actor::GETTING_ON_OFF_MOUNT) != 0,
         .sitState = static_cast<int>(rider->actorState.GetSitSleepState())};
-    switch (RideCallbacks::Leave(seen))
+    switch (DecideSaddleExit(seen))
     {
     case SaddleExit::None:
         break;

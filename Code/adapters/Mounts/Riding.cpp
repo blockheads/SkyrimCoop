@@ -3,6 +3,7 @@
 #include <Utils.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Mounts/NativeRide.h>
+#include <mounts/RideCallTypes.h>
 #include <utility>
 
 namespace Coop::Native
@@ -212,7 +213,7 @@ HorseSurvey Riding::Horses() const
                     seen.rider = driver->key.body;
             }
         }
-        const auto sighting = RideCallbacks::Sight(seen, frame->player);
+        const auto sighting = DecideHorseSighting(seen, frame->player);
         if (sighting == HorseSighting::Skip)
             continue;
         const auto where = m_copies.ReadLocation(source);

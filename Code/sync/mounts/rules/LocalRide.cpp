@@ -1,3 +1,4 @@
+#include <mounts/RideCallTypes.h>
 #include <mounts/rules/Boarding.h>
 #include <mounts/rules/Dismount.h>
 #include <mounts/rules/LocalRide.h>

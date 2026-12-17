@@ -1,6 +1,5 @@
 #pragma once
 #include <mounts/MountTypes.h>
-#include <span>
 
 namespace Coop
 {
@@ -104,15 +103,4 @@ struct CleanupEnd
 [[nodiscard]] CleanupEnd DecideCleanupEnd(bool aForgetting, const RideLink& aRecord, LinkPhase aBefore, bool aLinked,
                                           ActorLife aLocal);
 [[nodiscard]] bool NeedsPassengerLanding(const RideLink& aRecord, const SeatView& aSeen, ActorLife aLocal);
-
-// Native callbacks. Each answer uses only what the callback saw.
-[[nodiscard]] bool CanOfferSeat(bool aDeadHorse, bool aRiding);
-[[nodiscard]] bool AsksForRide(const std::optional<RidePress>& aApproach, ActorLife aHorse, ActorLife aRider,
-                               ActorLife aPlayer);
-[[nodiscard]] bool WatchesLink(bool aInstalling, ActorLife aRider, ActorLife aPlayer);
-[[nodiscard]] std::optional<LinkClaim> ClaimLink(const LinkSeen& aSeen);
-[[nodiscard]] HorseSighting DecideHorseSighting(const HorseReading& aSeen, ActorLife aPlayer);
-[[nodiscard]] SaddleExit DecideSaddleExit(const SaddleReading& aSeen);
-// The passengers leave first, while the driver still holds the mount.
-[[nodiscard]] std::vector<Interaction> DismountOrder(std::span<const SeatedRider> aRiders);
 } // namespace Coop

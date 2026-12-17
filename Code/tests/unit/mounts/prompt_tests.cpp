@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include <mounts/rules/Boarding.h>
+#include <mounts/RideCallTypes.h>
 
 using namespace Coop;
 

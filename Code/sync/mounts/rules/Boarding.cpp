@@ -1,3 +1,4 @@
+#include <mounts/RideCallTypes.h>
 #include <mounts/rules/Boarding.h>
 #include <mounts/rules/Passenger.h>
 #include <party/rules/Activities.h>
