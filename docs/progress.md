@@ -145,8 +145,9 @@ Fixed:
   1 of 225 probe shots. Neither the button nor swapping explains it. A failure now keeps both games' hits (`114a05d2e`).
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
   `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
-- Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice). Open in `native-death`: a spell
-  readied just before the host saves is not in the save yet.
+- Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice).
+- Fixed, 2C: a guest reports a chosen spell or shout at once, so a host save right after has it (`ed77fd26b`). `native-death` 3 of 3
+  live, its first passes. One late NPC under heavy swap before them, not counted.
 - `party-save` 6 of 7 live since the empty folders, the last 6 in a row. The miss: the host stalled 10 s at its start, once.
 - Fixed, 2E: `party-fast-travels` showed the host's copy while the host was still loading (`50d72f3d4`). 3 of 3 live from its new
   start (`80d8ab48e`). Open: four other late copies of the survey waited for a pose (party-buys-horse-host,
@@ -158,6 +159,7 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- (`ed77fd26b`) UnitTests: a changed hand spell or voice is reported while playing. It used to wait for a save or an exit.
 - (`50d72f3d4`) The one-second limit on an unshown player copy starts at its owner's first report from this place, not while the owner's
   own game still loads (general/arriving-later R6). NPC copies keep the old clock. `party-fast-travels` now also fails if a player
   shows before its game arrived, more than 1 s after both arrived, or 16 units off.
