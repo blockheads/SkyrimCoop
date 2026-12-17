@@ -180,6 +180,19 @@ call until the victim returns or its life retires. Retirement discards an undeli
 This does not replay the death, story dispatch, perks or loot. There is no such award for a player
 victim. Verify the actual stat, other side effects and player crime separately in Skyrim.
 
+In vanilla Skyrim, a fatal plain blow (`37335` -> `38468` -> `38606` at `0x1406cc43b` -> `37316`)
+passes the attacker into `PlayerCharacter::KillImpl` (`40733`), which sends `BGSActorDeathEvent`
+on `PlayerCharacter+0x338` (`41035`) with that killer handle and forwards to `Actor::KillImpl`
+(`37896`). At `0x1406aa981`..`0x1406aa99c`, a null killer overwrites `Actor+0x108` (`killerHandle`)
+with `g_invalidRefHandle`, erasing the handle `38613` recorded on entering the pair. Passing the
+confirmed attacker copy on the fallen player's own game (`PlaybackCredit` in `Perform.cpp` only)
+preserves `Actor+0x108`, `BGSActorDeathEvent`, and both `TESDeathEvent` notifications (`37896` and
+`37735` at `0x1406a126f`) without side effects: `37011` (`0x14066cfcf`) and `37896`'s perk/VATS
+branch (`0x1406aa6cd`) require `killer == gPlayerCharacter3`, `PlayerCharacter` has no crime faction
+(`37380` before setting `flags1` bit 2 at `0x1406aa80c`), `Justice::Murder` (`37426`) ignores
+player-on-player kills on both host and guest, and `AcceptBlow` emits no `reward` for a player
+victim. Starter tasks (`PairCallbacks::Queued`) and witness copies keep null credit.
+
 ## Wiring and order
 
 1. [Runtime](../../../Code/plugin/Play/Runtime.cpp) owns `Native::Pairs s_pairs{s_actors, s_animation}`.

@@ -21,4 +21,6 @@ enum class DeathStep : uint8_t
                                                  const ActorFacts& aVictim, const Blow& aBlow);
 [[nodiscard]] std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
                                                     bool aVictimPlayer);
+[[nodiscard]] std::optional<ActorLife> PlaybackCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
+                                                      bool aVictimPlayer);
 } // namespace Coop

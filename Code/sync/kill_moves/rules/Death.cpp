@@ -81,4 +81,13 @@ std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, Acto
         return {};
     return aKiller;
 }
+
+std::optional<ActorLife> PlaybackCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer)
+{
+    if (aKiller == ActorLife{} || aKiller == aLocal || aKiller == aVictim)
+        return {};
+    if (aVictimPlayer && aLocal != ActorLife{} && aVictim == aLocal)
+        return aKiller;
+    return NativeCredit(aKiller, aVictim, aLocal, aVictimPlayer);
+}
 } // namespace Coop

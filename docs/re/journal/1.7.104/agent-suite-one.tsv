@@ -55,3 +55,25 @@ time	op	id	rva	item
 2026-12-17T17:41:56Z	read		0x801da7	{"name": "FlameProjectile::sub_44213"}
 2026-12-17T17:44:19Z	comment		0x801da7	{"addr": "0x140801da7", "comment": "Projectile impact has its own TESHitEvent path (ScriptEventSourceHolder +0x5D8), independent of Actor 38786. Check both screens before synthesizing OnHit on a relayed spell."}
 2026-12-17T17:44:19Z	comment		0x801442	{"addr": "0x140801442", "comment": "Separate projectile hit path with target, shooter, source form and projectile base on +0x5D8. 34526 magic application is not required by this dispatch."}
+2026-12-17T17:45:58Z	read	40733	0x75e300	{"name": "PlayerCharacter::KillImpl"}
+2026-12-17T17:45:58Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
+2026-12-17T17:46:58Z	comment		0x6aa981	{"addr": "0x1406aa981", "comment": "With a null killer, take g_invalidRefHandle at 6AA996 and overwrite the earlier pair handle at Actor+108. The victim's game needs the confirmed attacker passed into KillImpl."}
+2026-12-17T17:46:58Z	comment		0x75e3b1	{"addr": "0x14075e3b1", "comment": "PlayerCharacter 40733 reports the supplied killer handle before forwarding the same actor to 37896. Restore victim identity at the call, not by editing the handle afterwards."}
+2026-12-17T17:53:56Z	read	41035	0x76b430	{"name": "sub_14076B430"}
+2026-12-17T17:53:56Z	read	33230	0x5610d0	{"name": "sub_1405610D0"}
+2026-12-17T17:53:56Z	read	44740	0x81afe0	{"name": "sub_14081AFE0"}
+2026-12-17T17:53:56Z	read	37735	0x6a1170	{"name": "Actor::KillImmediate"}
+2026-12-17T17:53:56Z	read	37011	0x66cfa0	{"name": "sub_14066CFA0"}
+2026-12-17T17:53:56Z	read	37426	0x683550	{"name": "Character::sub_37426"}
+2026-12-17T17:53:56Z	read	38468	0x6c5220	{"name": "Actor::SetActorValueModifiers"}
+2026-12-17T17:53:57Z	read	37335	0x6797c0	{"name": "Actor::DoDamage"}
+2026-12-17T17:53:57Z	read	37380	0x67ea40	{"name": "Actor::GetCrimeFaction"}
+2026-12-17T17:53:57Z	read	38606	0x6cc3d0	{"name": "Actor__HandleHealthDamage"}
+2026-12-17T17:53:57Z	comment		0x66cfcf	{"addr": "0x14066cfcf", "comment": "ActorKillStats (37011) requires killer == gPlayerCharacter3; a player victim killed by another actor copy increments no misc stat."}
+2026-12-17T17:53:57Z	comment		0x6aa6cd	{"addr": "0x1406aa6cd", "comment": "Perk entry 9 and VATS kill count require killer == gPlayerCharacter3 and victim != gPlayerCharacter3; skipped when another actor kills the local player."}
+2026-12-17T17:53:57Z	comment		0x6aa80c	{"addr": "0x1406aa80c", "comment": "Murder alarm flag (flags1 bit 2) needs Actor::GetCrimeFaction(victim); PlayerCharacter has none, and Justice::Murder ignores player-on-player."}
+2026-12-17T17:53:57Z	comment		0x6cc43b	{"addr": "0x1406cc43b", "comment": "Plain health-zero death passes the attacker to Actor::QueueKill (37316), so vanilla PlayerCharacter::KillImpl (40733) and Actor+0x108 carry the killer handle."}
+2026-12-17T17:53:57Z	comment		0x6a126f	{"addr": "0x1406a126f", "comment": "KillImmediate (37735) reads Actor+0x108 for terminal TESDeathEvent and only touches killer base/crime if killer == gPlayerRefHandle and flags1 bit 2 is set."}
+2026-12-17T17:54:08Z	comment	41035	0x76b430	{"addr": "0x14076b430", "comment": "BSTEventSource<BGSActorDeathEvent>::SendEvent called by PlayerCharacter::KillImpl (40733) on PlayerCharacter+0x338."}
+2026-12-17T17:54:08Z	comment	33230	0x5610d0	{"addr": "0x1405610d0", "comment": "CombatController::HasTarget check in Actor::KillImpl (37896) before murder alarm evaluation."}
+2026-12-17T17:54:08Z	comment	44740	0x81afe0	{"addr": "0x14081afe0", "comment": "Actor::KillImpl (37896) witness/dialogue alert helper; ignores the killer argument."}
