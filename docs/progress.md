@@ -135,6 +135,13 @@ Fixed:
   `Landing.cpp` sent it again. The hit event was right already: the projectile raises one in each game.
 - Fixed, 1B: after a kill move the fallen player's own game names the killer (`197787d1b`). We passed none for any player
   victim, and 37896 wrote that over the killer. The starter's and the witness's games still pass none: no reward.
+- Fixed, 2B: characters a second or more late after arriving in a city, up to 34 in `guest-guard-arrest-fine`. The guest stands
+  still 2 to 3 s while loading and the host keeps sending. Three causes: an old position drained after the pause held a resting
+  character's clock back for good (`7cdeeef95`, `d03957560`: one clock a writer, set by the smallest latency seen); seconds
+  of queued animation that four updates a job cannot catch up (`d8f6feab2`: a copy still hidden asks for a fresh pose);
+  and a clip read again from the start when its request was replaced (`a716ffa68`). The scenario passed 3/3 twice. In the second
+  series the machine swapped during two runs. The three other arrival scenarios and `guest-guard-arrest-jail` passed once each.
+- Seen once in 671 runs: Skyrim exits 4 s after launch, with no crash log (12:54, `guest-guard-arrest-jail`). Cause unknown.
 - Open, 1B: `friendly-fire-guest-lands-once` fails about one run in four (2 of 8, then three passes). 12:00:58: the guest's arrow
   did no damage (the machine was swapping). 12:05:48: the back stab kill move never started (no swapping).
 
@@ -144,6 +151,9 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- (`49c3c52e5`) GameTests, "Movement and graph events share the same clock with different game uptimes": a position stamped 200 ms
+  after the start arrived at the same moment as the start, which cannot happen. Time now passes first. Every check is kept, and
+  the new version passes with the old rule too.
 - `friendly-fire-guest-lands-once` (`7d520784c`): one Firebolt is exactly one 12F03 apply on the victim's own game, from the right
   caster, and the health lost lies between the impact and the impact with its taper, both from the spell's own record. An
   unmodded game shows the same second, smaller loss (100, 74.89, 73.11). Sword and arrow keep the one-drop check.
