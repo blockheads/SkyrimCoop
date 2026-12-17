@@ -11,8 +11,10 @@
 #include <ScopedSet.h>
 #include <Values/GraphState.h>
 #include <Values/NodeMemory.h>
+#include <algorithm>
 #include <bit>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -129,7 +131,8 @@ const NodeMemory::Class* StateOf(std::string_view aNodeClass)
 
 // A node's plain members, of its class and its parents up to the node bases: a BS node's runtime ones, which have no
 // internal state (BSTimerModifier::secondsElapsed), and the ones another node writes (a blender's blendParameter,
-// frozen by BSCyclicBlendTransitionGenerator 63132). The rest equal the template's on every game.
+// frozen by BSCyclicBlendTransitionGenerator 63132). The rest equal the template's on every game. What a class's
+// carried state names stays the activation's, for a pose matcher's blender too (59586 restores none of it).
 const NodeMemory::Class* RuntimeOf(const hkClass* apNodeClass)
 {
     static std::mutex s_lock;
@@ -147,17 +150,21 @@ const NodeMemory::Class* RuntimeOf(const hkClass* apNodeClass)
         if (cName == "hkbNode" || cName == "hkbGenerator" || cName == "hkbModifier" || cName == "hkbTransitionEffect" ||
             cName == "hkbBindable" || cName == "hkReferencedObject")
             break;
+        std::vector<NodeMemory::NamedMember> declared;
         for (int32_t i = 0; i < pLevel->numDeclaredMembers; ++i)
         {
             const hkClassMember& cMember = pLevel->declaredMembers[i];
-            const uint8_t cValue = cMember.type == NodeMemory::kEnum || cMember.type == NodeMemory::kFlags
-                                       ? cMember.subtype
-                                       : cMember.type;
-            const auto* pStruct = cMember.type == NodeMemory::kStruct ? Reflected(cMember.klass) : nullptr;
-            if (NodeMemory::PlainSize(cValue) || (pStruct && !NodeMemory::HasPointers(*pStruct)))
-                pClass->Members.push_back({cMember.offset, cMember.type, cMember.subtype,
-                                           uint16_t(std::max<int16_t>(cMember.cArraySize, 0)), pStruct});
+            declared.push_back({cMember.name ? cMember.name : "",
+                                {cMember.offset, cMember.type, cMember.subtype,
+                                 uint16_t(std::max<int16_t>(cMember.cArraySize, 0)),
+                                 cMember.type == NodeMemory::kStruct ? Reflected(cMember.klass) : nullptr}});
         }
+        std::vector<std::string_view> state;
+        const hkClass* pState = StateOf(cName) ? ClassNamed(std::string(cName) + "InternalState") : nullptr;
+        for (int32_t i = 0; pState && i < pState->numDeclaredMembers; ++i)
+            if (const char* pName = pState->declaredMembers[i].name)
+                state.emplace_back(pName);
+        std::ranges::copy(NodeMemory::RuntimeMembers(declared, state), std::back_inserter(pClass->Members));
     }
     if (pClass->Members.empty())
         pClass.reset();

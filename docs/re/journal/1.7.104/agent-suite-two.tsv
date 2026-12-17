@@ -69,3 +69,21 @@ time	op	id	rva	item
 2026-12-17T21:10:45Z	comment		0x628161	{"addr": "0x140628161", "comment": "442580: the loaded pair's modded half is (the file name's flag) OR IsGameModded(data, true). So in a modded game a load of an unflagged name still gives {id, 1}: the name alone never gives {id, 0}. Same at 0x140628c2a."}
 2026-12-17T21:10:45Z	comment	441528	0x1bfa00	{"addr": "0x1401bfa00", "comment": "IsGameModded(data, withPlayer): true when withPlayer and the player's +0xBED bit 3 is set, else whether a loaded file in the two lists at data +0xD70 (then +0xD88) counts as a mod (1401C55B0, not read)."}
 2026-12-17T21:10:45Z	name	441528	0x1bfa00	{"addr": "0x1401bfa00", "name": "TESDataHandler__IsGameModded"}
+2026-12-17T21:00:08Z	read	60039	0xb21d20	{"name": "sub_140B21D20"}
+2026-12-17T21:00:12Z	read		0xb22380	{"name": "sub_140B21D20"}
+2026-12-17T21:01:56Z	read	59527	0xb01da0	{"name": "hkbBlenderGenerator::sub_59527"}
+2026-12-17T21:03:00Z	read	59586	0xb051b0	{"name": "hkbPoseMatchingGenerator::sub_59586"}
+2026-12-17T21:03:00Z	read	59528	0xb01df0	{"name": "hkbBlenderGenerator::sub_59528"}
+2026-12-17T21:05:25Z	comment		0xb22464	{"addr": "0x140b22464", "comment": "60039 reads activeChildTracks[i] for i < numActiveChildren (+0x94). Crash 2026-12-17 14:39:40 (guest, skeleton C3B0E, DraugrBehavior 'Reanimate Pose Matcher'): count 2, node list with one child, second pointer null. The count came from our sync point's runtime members, written after the walk."}
+2026-12-17T21:05:25Z	comment	59586	0xb051b0	{"addr": "0x140b051b0", "comment": "59586 hkbPoseMatchingGenerator::setInternalState: only its own five (currentMatch +0xD4, bestMatch +0xD8, timeSinceBetterMatch +0xDC, error +0xE0, resetCurrentMatchLocalTime +0xE4). Its blender part (childrenInternalStates +0x70, numActiveChildren +0x94, ...) is in no state, unlike a plain blender's (59540)."}
+2026-12-17T21:05:25Z	comment	59534	0xb027f0	{"addr": "0x140b027f0", "comment": "59534 recomputes childrenInternalStates and numActiveChildren (+0x94) from the children's weights. True when a child became active or inactive: 59521/59522 then set graph +0x12E, and 58329 rebuilds the node list at its end. So count and list agree after every update."}
+2026-12-17T21:05:25Z	comment	59575	0xb04330	{"addr": "0x140b04330", "comment": "59575 hkbPoseMatchingGenerator::activate: currentMatch -1, all child weights 0, then 59583 with step 0 picks from this game's ragdoll and snaps its weight to 1 (one active child), then the blender's activate 59521."}
+2026-12-17T21:05:25Z	comment		0xbceec7	{"addr": "0x140bceec7", "comment": "The behaviour update is skipped (+0x245 = +0x246 = 0) while a far graph's interpolation countdown (+0x1E8/+0x1EC) still runs, even with interpolation no longer allowed (+0x2B). Unset is {0, -FLT_MAX}, as LABEL_32 leaves it. A replayed update has to unset it first."}
+2026-12-17T21:05:26Z	name	59586	0xb051b0	{"addr": "0x140b051b0", "name": "hkbPoseMatchingGenerator::setInternalState_59586"}
+2026-12-17T21:05:26Z	name	59575	0xb04330	{"addr": "0x140b04330", "name": "hkbPoseMatchingGenerator::activate_59575"}
+2026-12-17T21:05:26Z	name	59534	0xb027f0	{"addr": "0x140b027f0", "name": "hkbBlenderGenerator::ComputeActiveChildren_59534"}
+2026-12-17T21:05:26Z	name	58376	0xacf480	{"addr": "0x140acf480", "name": "hkbBehaviorGraph::generateNodes_58376"}
+2026-12-17T21:10:45Z	comment	60039	0xb21d20	{"addr": "0x140b21d20", "comment": "60039: the blender's blend (59528 generate calls it). Reads one child track pointer for each active child. See 0x140b22464."}
+2026-12-17T21:10:45Z	name	60039	0xb21d20	{"addr": "0x140b21d20", "name": "hkbBlenderGenerator::BlendChildren_60039"}
+2026-12-17T21:37:41Z	comment		0xb22380	{"addr": "0x140b22380", "comment": "60039's unwind/inner part, not on the path of the pose matcher crash beyond the loop at 0x140b2246e."}
+2026-12-17T21:37:50Z	comment		0xb22380	{"addr": "0x140b22380", "comment": "Inside 60039 (0x140b21d20), not a function of its own: the crashing loop over the children's poses follows at 0x140b2246e."}

@@ -1,6 +1,7 @@
 #include "Values/NodeMemory.h"
 
 #include <Wire/Serialization.h>
+#include <algorithm>
 #include <cstring>
 
 // Unsafe: walks a node's own memory by its reflected layout (offsets, strides, array views), as Havok does.
@@ -64,6 +65,20 @@ bool HasPointers(const Class& acClass) noexcept
             return true;
     }
     return false;
+}
+
+std::vector<Member> RuntimeMembers(std::span<const NamedMember> acDeclared, std::span<const std::string_view> acState)
+{
+    std::vector<Member> members;
+    for (const auto& [cName, cMember] : acDeclared)
+    {
+        if (std::ranges::find(acState, cName) != acState.end())
+            continue;
+        const uint8_t cValue = cMember.Type == kEnum || cMember.Type == kFlags ? cMember.Subtype : cMember.Type;
+        if (PlainSize(cValue) || (cMember.Type == kStruct && cMember.Struct && !HasPointers(*cMember.Struct)))
+            members.push_back(cMember);
+    }
+    return members;
 }
 
 namespace

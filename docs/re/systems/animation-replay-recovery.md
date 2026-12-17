@@ -404,6 +404,25 @@ What it established, and still holds:
   reflection: `BSTimerModifier::secondsElapsed`, `BSEventEveryNEventsModifier::numberOfEventsSeen`, the tweener's
   `startTransform` and `time`, the look-at's `timeStep`.
 
+### A pose matcher's active children (read 2026-12-17)
+
+Read for a guest crash at 60039+0x744 (`crash-2026-12-17-14-39-40.log`, a skeleton in `scythes_hurt_both`).
+
+- A blender's generate (59528 > 60039) reads one child pose for each of its `numActiveChildren` (+0x94). The graph's
+  generate (58376) fills those pointers from the node list's active children. Two counted over one listed is a null read.
+- The engine keeps both alike: 59534 recounts from the children's weights at activation (59521) and on every update
+  (59522), and a change sets graph +0x12E, so 58329 rebuilds the node list at its end.
+- A plain blender's state restores the count before the restoring walk reads its children (59540, 59326).
+  `hkbPoseMatchingGenerator` has its own state (59584 to 59586) with `currentMatch` and four more, and nothing of its
+  blender. Its activation (59575) picks from this game's ragdoll and leaves one child active.
+- Our sync point wrote the owner's plain members onto the node after the walk, the blender's count among them. A member
+  named by a class's own carried state is left to the activation now (`NodeMemory::RuntimeMembers`).
+- Any update corrects the count, so the crash also needs a generate with no update since the restore. 63587 skips the
+  behaviour update while a far graph's countdown (+0x1E8, +0x1EC) runs, even with interpolation no longer allowed.
+  A copy that this game had stepped in chunks until its first point can have one. A replayed step unsets it first.
+- After a restore the copy can still blend from its own first pick, until its owner's pick takes over in the next
+  updates. The children's weights are in no state.
+
 ### A graph's whole state (read 2026-11-09)
 
 Havok saves and restores a whole behaviour graph itself; nothing in the game calls either.
