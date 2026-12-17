@@ -303,6 +303,60 @@ TEST_CASE("Only a host's direct object cast may ask the living player to run its
     CHECK_FALSE(AcceptLanding(host, host, effect, {}, target, {}, {}));
 }
 
+TEST_CASE("Host script direct casts from a guest copy on itself or a host NPC reach the guest once",
+          "[EffectRules][req:features/magic:E1]")
+{
+    using enum SpellSide;
+    // Direct 55744 script casts on host targeting a guest copy: World, Player, Npc, and self-casting OtherPlayer.
+    CHECK(JudgeLanding({.from = World, .to = OtherPlayer, .direct = true}) == SpellLandingStep::AskOwner);
+    CHECK(JudgeLanding({.from = Player, .to = OtherPlayer, .direct = true}) == SpellLandingStep::AskOwner);
+    CHECK(JudgeLanding({.from = Npc, .to = OtherPlayer, .direct = true}) == SpellLandingStep::AskOwner);
+    CHECK(JudgeLanding({.from = OtherPlayer, .to = OtherPlayer, .same = true, .direct = true}) ==
+          SpellLandingStep::AskOwner);
+    // Other casters or non-direct ordinary spells the copy shows must still be ignored so nothing lands twice.
+    CHECK(JudgeLanding({.from = OtherPlayer, .to = OtherPlayer, .same = true, .direct = false}) ==
+          SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = OtherPlayer, .to = OtherPlayer, .same = false, .direct = true}) ==
+          SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = Npc, .to = OtherPlayer, .direct = false}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = World, .to = OtherPlayer, .direct = false}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = NpcCopy, .to = OtherPlayer, .direct = true}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = Hidden, .to = OtherPlayer, .direct = true}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = OtherPlayer, .to = OtherPlayer, .same = true, .guest = true, .direct = true}) ==
+          SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = Npc, .to = OtherPlayer, .guest = true, .direct = true}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = OtherPlayer, .to = OtherPlayer, .same = true, .privateEffect = true, .direct = true}) ==
+          SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({.from = OtherPlayer, .to = OtherPlayer, .same = true, .kind = LandingKind::Summon,
+                        .direct = true}) == SpellLandingStep::Ignore);
+
+    const PlayerId host{1}, guest{2};
+    ActorFacts target{{SubjectId{6}, LifeId{2}}, guest, true, true};
+    ActorFacts npc{{SubjectId{9}, LifeId{1}}, host, false, true};
+    const ActionId ride{7};
+
+    // Host script self-cast (e.g. Gift of Charity: Spell.Cast(player, player)), even while mounted.
+    SpellLanding selfCast{target.body, target.body, 0xeef58, 0xd6947};
+    CHECK(AcceptLanding(host, host, selfCast, target, target, ride, ride));
+    CHECK_FALSE(AcceptLanding(guest, host, selfCast, target, target, {}, {}));
+    target.alive = false;
+    CHECK_FALSE(AcceptLanding(host, host, selfCast, target, target, {}, {}));
+    target.alive = true;
+    target.use = Claim{Role::Victim, ride};
+    CHECK_FALSE(AcceptLanding(host, host, selfCast, target, target, {}, {}));
+    target.use.reset();
+    selfCast.crafted.emplace().effects.push_back({ItemId{0xd6947}});
+    selfCast.spell = 0;
+    CHECK_FALSE(AcceptLanding(host, host, selfCast, target, target, {}, {}));
+
+    // Host script NPC cast onto a guest copy (e.g. Spell.Cast(akSpeaker, player)).
+    const SpellLanding npcCast{npc.body, target.body, 0xeef58, 0xd6947};
+    CHECK(AcceptLanding(host, host, npcCast, npc, target, {}, {}));
+    CHECK_FALSE(AcceptLanding(guest, host, npcCast, npc, target, {}, {}));
+    npc.alive = false;
+    CHECK_FALSE(AcceptLanding(host, host, npcCast, npc, target, {}, {}));
+}
+
 TEST_CASE("Unblamed guest script launches cannot supply a shooter, weapon or ordinary trap",
           "[EffectRules][req:features/magic:E3]")
 {

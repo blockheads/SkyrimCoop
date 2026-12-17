@@ -76,14 +76,15 @@ void HostMagic::Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFac
         ++m_rejected;
         return;
     }
-    if (!aEffect.object && aTarget.player && aEffect.kind == LandingKind::Ordinary && aEffect.spell)
+    if (!aEffect.object && aTarget.player && aEffect.kind == LandingKind::Ordinary && aEffect.spell &&
+        aSource.player && aEffect.caster != aEffect.target)
     {
         // Remember one possible use per approved effect, without retaining the spell recipe.
         while (!m_landings.empty() && (m_landings.size() >= 256 || m_landings.front().until <= aNow))
             m_landings.pop_front();
         m_landings.push_back({aEffect.caster, aEffect.target, aEffect.spell, aEffect.effect, aEffect.entry, aNow + 5000});
     }
-    m_out.SendTo(aEffect.caster == aEffect.target ? m_host : aTarget.owner, MessageFrom<NotifySpellLanding>(aEffect));
+    m_out.SendTo(aEffect.kind == LandingKind::Summon ? m_host : aTarget.owner, MessageFrom<NotifySpellLanding>(aEffect));
 }
 
 void HostMagic::Heal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster, const ActorFacts& aTarget,
