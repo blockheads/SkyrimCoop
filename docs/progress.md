@@ -57,6 +57,10 @@ Fixed:
   casting on itself is dropped (`dialogue-competing-picks-recover`, `dialogue-options-are-the-hosts`), the mirrored
   list is rebuilt from the guest's own topics (`dialogue-options-are-the-partys`, 1 of 4), both lists keep 11 options
   (`dialogue-question-answered-by-who-can`), and a draugr's pose (`relief-takes-client-relics`, whose actions pass).
+- **2B, Skyrim's lock orders read as ours** (`7e3fc19f2`). Five pass-through hooks gave `Real` to a callback, which left
+  our frames on the stack, and four were missing from the ignored list. `guest-joins-elsewhere` passed three times in
+  a row, and none of the 12 scenarios blames us for an engine order any more. The order that is ours
+  (`WorldRefs::Apply`) is still reported in `party-uses-door` and `party-quick-travel`.
 
 ## Rewrite status, 2026-12-13
 
