@@ -18,6 +18,10 @@ bool ClipQueue::Slot::Finish(AnimationPort& aPort)
 {
     if (!token)
         return true;
+    // A newer owner point may have dropped the only ticket for this exact file set.
+    // Keep the reader and its callback alive. Only the consumer changes.
+    if (current.ticket.expired() && current.key == next.key && current.clip == next.clip)
+        current = std::exchange(next, {});
     const auto result = aPort.PollClips(token);
     if (!result)
         return false;

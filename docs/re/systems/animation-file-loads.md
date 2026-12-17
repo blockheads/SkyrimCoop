@@ -175,3 +175,24 @@ frees its callback on reassign and at `EndInstantInteraction`, 39798's rule; a l
 `ClipCallbacksFreed`);
 UnitTests `[next-clip-load]`; GameTests "A copy's second instant idle while its first's clips load leaves the first's
 callback live" and the interaction's end beside it (animation_replay_flows.cpp).
+
+## Reusing an orphaned pending file request (2026-12-17)
+
+Read in IDA on 1.7.104; observed on the duo (`guest-guard-arrest-fine`, runs `105813` and `115114`).
+When a refreshed sync point replaces an unplayed point that already queued a clip load for the same
+slot and event (`1A67B` `NPC_TurnToWalkLeft180`, `37057` `NPC_TurnToWalkLeft90`, `3706A` `NPC_TurnLeft90`),
+dropping the old ticket caused `ClipQueue` to discard the completed load and start an identical second read.
+
+`43621` fetches the actor's graph manager, resolves the event to its file list (`+0x7DA203`), and passes that
+list plus slot, priority, callback and lock to `63968` → `63969`. Neither graph stream cursor nor timestamp
+enters the request. Binding is separate: `40055` (`+0x72A309`) swaps the completed clip handles into
+`MiddleProcess +0x1B8` (stride `0x20` per slot), which Skyrim can later replace.
+
+**The fix** (`Code/sync/animation/ClipQueue.cpp`): when the active request's ticket has expired and the
+waiting ticket names the exact same `ActorKey` (registration, model and graph) and `ClipSet` (slot and event),
+`ClipQueue::Slot::Finish` hands the in-flight reader to the waiting ticket without cancelling or starting a
+second read. The bind still checks `CanBind`, and no completed result is cached or transferred across a
+replacement graph.
+
+Tests: GameTests "A newer point on the same graph can use its pending clip reader" and "A matching clip name
+cannot transfer a reader across replacement graphs" (`clip_lifetime_flows.cpp`).
