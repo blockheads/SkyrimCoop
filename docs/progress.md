@@ -100,7 +100,11 @@ Fixed:
   machine short of memory. Seen once, cause unknown.
 
 - **1A, the party's fine** (`014b05dea`, a changed expectation). `guest-container-theft-and-fine` passed three times in a row.
-  `guest-crime-flags` passed twice and failed once: the guest's choice was lost, which may be the mod's fault.
+  `guest-crime-flags` then lost a guest's choice once, which was ours:
+- **1A, a guest's reply to a guard lost** (`5bb25bce9`). When a guard's greeting forces a choice, Skyrim builds the list
+  (35282), then builds it again (35285) and only then shows it (52857). We offered the first one, so a quick guest's
+  choice named a list that no longer existed. Choices are now offered once Skyrim shows them. `guest-crime-flags` passed three
+  times in a row.
 
 - Open, cause measured: the late characters on arrival in Whiterun (`guest-guard-arrest-fine`). All 34 were in the high
   process list, so 39054/41370 is ruled out. 33 of them had about 3 to 4 seconds of owner updates queued from the
