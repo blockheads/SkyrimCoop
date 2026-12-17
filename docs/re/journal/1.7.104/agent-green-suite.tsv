@@ -17,3 +17,5 @@ time	op	id	rva	item
 2026-12-17T14:59:56Z	read	36854	0x665d30	{"name": "sub_140665D30"}
 2026-12-17T15:00:25Z	read		0x6568f8	{"name": "Main::sub_36555"}
 2026-12-17T15:00:38Z	read		0x117ac7e	{"name": "FxDelegate::Callback"}
+2026-12-17T15:01:11Z	comment	35672	0x61e9e0	{"addr": "0x14061E9E0", "comment": "Our name: writes the save file's header (magic, version, player name, level, location, play time, race, sex, level progress, file time), then the screenshot through 0x140665D30. Called inside Save_Impl 35727, so every save needs Renderer::Lock."}
+2026-12-17T15:01:11Z	comment	36854	0x665d30	{"addr": "0x140665D30", "comment": "Our name: creates the BufferedScreenshot source texture for the save header. Takes Renderer::Lock. A save run from Job_UI while Main 36555 holds that lock and waits for Job_UI (WaitForJobTask(0, 2)) never returns: guest-cannot-save, console save in an unpaused party game, 2026-12-17."}
