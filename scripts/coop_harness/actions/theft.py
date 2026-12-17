@@ -23,6 +23,8 @@ from ..evidence import check, sample, until
 WHITERUN, GUARD, ORGNAR = 0x267EA, 0x267EE, 0x13479
 WHITERUN_JAIL = 0x4A376
 TOPICS = {"fine": 0x267DB, "jail": 0x267DD, "resist": 0x267DC}
+MISTAKE = 0x2A37F
+FINE_IN_PLACE = 0x3ADAE
 LOCKPICK = 0xA
 PRISON_CLOTHES = (0x13105, 0x13106)
 CONTAINER_MENU, LOCK_MENU = "ContainerMenu", "Lockpicking Menu"
@@ -33,9 +35,10 @@ PURSE = 500  # each player can pay its share of any fine here
 class PartyCrime:
     """A crime the guest commits: who sees it, the bounty it brings and the fine that ends it."""
 
-    def __init__(self, ctx, witness, guest):
+    def __init__(self, ctx, witness, guest, spawned=None):
         self.ctx, self.witness, self.guest = ctx, witness, guest
         self.charged, self.hold = {}, WHITERUN
+        self.spawned = spawned if spawned is not None else []
 
     def snapshot_purses(self):
         return self.ctx.player_golds()
@@ -57,9 +60,33 @@ class PartyCrime:
         watch(self.ctx, "nobody charges the party", self.ctx.party_bounty,
               lambda rows: rules.both(rows, rules.uncharged), 2)
 
-    def guest_pays_fine(self):
-        """Skyrim's own payment (40659), which also takes back what was stolen."""
-        self.ctx.crime_command("client", "pay", faction=self.hold, stolen=True)
+    def guest_pays_fine(self, *, away_from_fight=False):
+        """The guest selects the guard's fine. The host runs the topic script."""
+        ctx = self.ctx
+        home = ctx.player_cell("")
+        if away_from_fight:
+            ctx.put_player("", ctx.stage_spot())
+        guard = spawn_npc(ctx, GUARD, self.spawned)
+        copy = npc_copy(ctx, guard)
+        if away_from_fight:
+            place_before(ctx, "", guard, 120, bearing=20)
+        else:
+            place_before(ctx, "client", copy, 120, bearing=20)
+        ctx.console_on("", f"{guard:X}.setangle z 0")
+        # This guard arrived after the crime and received no witness alarm (40076).
+        check(ctx, "the guard greets the party", ctx.force_greet("", guard),
+              lambda started: equals(started, True, "greeting"), setup=True)
+        arrest = Arrest(ctx, guard, copy, self.guest, 0, home)
+        choices = arrest.expect_dialogue_on_both()
+        arrest.guest_picks("fine")
+        if any(topic == TOPICS["fine"] and info == FINE_IN_PLACE for topic, info, _ in choices):
+            ctx.expect_conversation_over()
+            check(ctx, "the party stays in the room", {who: ctx.player_cell(game) for who, game in GAMES},
+                  lambda rows: counts(rows, dict(host=home, guest=home)))
+        else:
+            arrest.expect_party_released_by_guard()
+            ctx.both_go(HOME_CELL)
+            self.guest = guest_body(ctx)
 
     def expect_fine_split(self, purses, fine):
         check(self.ctx, "the fine is large enough to split", fine, lambda n: rules.at_least(n, 2, "fine"), setup=True)
@@ -75,8 +102,8 @@ class PartyCrime:
 class WatchedChest(PartyCrime):
     """The test room's chest, its owner's goods and the guest helping itself."""
 
-    def __init__(self, ctx, witness, guest, owner, rolls):
-        super().__init__(ctx, witness, guest)
+    def __init__(self, ctx, witness, guest, owner, rolls, spawned=None):
+        super().__init__(ctx, witness, guest, spawned)
         self.owner, self.rolls = owner, rolls
 
     def give_guest_own_roll(self):
@@ -92,9 +119,12 @@ class WatchedChest(PartyCrime):
         wait_count(ctx, "the owner's sweet rolls lie in the chest", "", SMALL_CHEST, SWEETROLL, ROLLS, 5, setup=True)
         wait_count(ctx, "the owner's gold lies in the chest", "", SMALL_CHEST, GOLD, COINS, 5, setup=True)
 
+    def return_to_chest(self):
+        place_before(self.ctx, "client", SMALL_CHEST, 100)
+
     def guest_steps_into_view(self):
         """The guest stands at the chest and the witness turns to it."""
-        place_before(self.ctx, "client", SMALL_CHEST, 100)
+        self.return_to_chest()
         face_guest(self.ctx, self.witness)
         detection(self.ctx, "the witness sees the guest at the chest", self.witness, self.guest)
 
@@ -216,8 +246,13 @@ class Arrest(WatchedChest):
     def expect_dialogue_on_both(self):
         """Both screens show the guard's own choices: pay, go to jail, resist."""
         choices = guard_dialogue(self.ctx, self.witness, self.copy, "for the guard's arrest")
+        if [line[0] for line in choices] == [MISTAKE]:
+            self.ctx.pick_with_keys("client", MISTAKE)
+            dialogue.option(self.ctx, "client", TOPICS["fine"])
+            choices = guard_dialogue(self.ctx, self.witness, self.copy, "after the guard recognizes the guest")
         check(self.ctx, "the guard offers the fine, jail and resisting", choices,
               lambda rows: arrest.choices(rows, TOPICS.values()))
+        return choices
 
     def expect_guest_nearest(self):
         places = {**positions(self.ctx), "npc": self.ctx.host_npc_state(self.witness).get("position")}
@@ -279,7 +314,7 @@ def orgnars_chest(ctx):
         until(ctx, "both games show Orgnar as the chest's owner",
               lambda: {who: ctx.crime_command(game, "owns", target=SMALL_CHEST).get("owner") for who, game in GAMES},
               lambda row: counts(row, dict(host=ORGNAR, guest=ORGNAR)), 5, setup=True)
-        yield WatchedChest(ctx, witness, guest, ORGNAR, scene.rolls)
+        yield WatchedChest(ctx, witness, guest, ORGNAR, scene.rolls, scene.spawned)
 
 
 @contextmanager
@@ -365,7 +400,9 @@ def crime_scene(ctx):
                 ctx.both_go(HOME_CELL)
         remove_npcs(ctx, scene.spawned)
         with cleanup(ctx):
-            ctx.crime_command("", "set_owner", target=SMALL_CHEST, owner=owner)
+            # 20198 marks ownership changed even for an identical owner.
+            if chest_owner(ctx) != owner:
+                ctx.crime_command("", "set_owner", target=SMALL_CHEST, owner=owner)
         with cleanup(ctx):
             ctx.crime_command("", "set_warnings", warnings=warnings)
         with cleanup(ctx):
@@ -432,10 +469,15 @@ def spawn_npc(ctx, base, spawned, at=None):
                      if matches_spawn(ctx, int(key), (actors[key].get("identity") or {}).get("base"), base)]
             if len(added) > 1:
                 raise Inconclusive(f"ambiguous spawn of {base:X}: {added}")
-            return added and added[0]
+            if not added:
+                return None
+            actor = added[0]
+            if actor not in spawned:
+                spawned.append(actor)
+            # A new local actor can still be awaiting its host registration.
+            return None if actors[str(actor)].get("session_id") == -1 else actor
 
         actor = ctx.wait_for("a local crime-fixture NPC", created, 10)
-        spawned.append(actor)
         if at is not None:
             ctx.console_on("", f"{actor:X}.moveto {at:X}")
         return actor
@@ -599,9 +641,9 @@ def guard_dialogue(ctx, guard, copy, description):
     """Both games hold the guard's dialogue with the same choices, and its line has ended."""
     dialogue.wait_open(ctx, "", guard, 20)
     dialogue.wait_open(ctx, "client", copy, 10)
-    choices = ctx.client_shows_hosts_list(description)
     dialogue.wait_voice(ctx, "", guard, playing=False, seconds=30)
-    return choices
+    dialogue.ready(ctx, "")
+    return ctx.client_shows_hosts_list(description)
 
 
 def follow_host(ctx, origin, *, combined=False):

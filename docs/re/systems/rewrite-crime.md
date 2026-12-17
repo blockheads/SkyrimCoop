@@ -16,6 +16,19 @@ The following addresses are virtual addresses at image base 0x140000000.
 - 21435 (0x140331740) writes a double through argument four. 0x140331800 is the simple item case.
   During host dialogue line judgment, a gold condition on the player or candidate gets the combined spendable
   count. A script or a private menu count has no such context.
+- Faction.PlayerPayCrimeGold (55805) reads g_thePlayer at 0x140a34b30 and dispatches
+  vtable +0x5d8 at 0x140a34b43 (40659). The other caller is the console handler (22625).
+  A guest chooses the fine topic 267DB in the shared arrest dialogue. Its script runs on
+  the host, where the party bill is split. A guest-only call cannot settle that bill.
+  In Skyrim - Misc.bsa the fragment for arrest INFO 267E0 passes true, true
+  (confiscation and travel). After recognition topic 2A37F, INFO 3ADAE passes true, false
+  (confiscation in place). Both display the same fine topic. A guard staged after the
+  alarm has no confrontation package (40076). The fixture starts its greeting through
+  37200 and the guest selects the replies. During assault the guard meets the host
+  away from the fight so the stranger can keep attacking the guest until payment.
+- TESObjectREFR::SetOwner (20198) records change 0x40 at 0x14030076b even for the
+  existing owner. Restoring an untouched chest after assault therefore introduced a
+  host-only difference. Cleanup compares ownership before writing.
 - 40659 (0x14075A660) reads the price again at 0x14075A77D and calls 37511(player, null, price) at
   0x14075A78B. Capture that bill once for the host inventory split. 0x14075A808 calls 16120 on the stolen
   container if requested. The third argument to 40659 queues travel at 0x14075A848, it does not impose a sentence.

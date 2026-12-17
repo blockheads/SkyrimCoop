@@ -38,5 +38,6 @@ def seen_theft_is_fined(chest):
 
 def unseen_theft_is_free(chest):
     chest.stock()
+    chest.return_to_chest()
     chest.guest_takes_all()
     chest.expect_no_charge()
