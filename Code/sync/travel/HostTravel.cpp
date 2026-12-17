@@ -114,6 +114,8 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
         return {};
     case RequestStep::EndStory:
     case RequestStep::EndDeed:
+        if (!member)
+            return {};
         (step == RequestStep::EndStory ? member->moving : member->deed) = {};
         ClearWarning(aSender, *member);
         member->joining = rejoin;

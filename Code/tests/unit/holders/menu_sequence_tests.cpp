@@ -78,8 +78,8 @@ TEST_CASE("A holder reports an unresolved mismatch once and resets after a good 
 
 TEST_CASE("An incomplete sale rolls back changed stock and waits before its first write", "[holders]")
 {
-    HolderRead before{81, {}, {{key, 3}}};
-    HolderRead after{81, {}, {{key, 2}}, false, 1};
+    const HolderRead before{81, {}, {{key, 3}}};
+    const HolderRead after{81, {}, {{key, 2}}, false, 1};
     const HolderEdit edit{key, 3, -3};
     CHECK(ResolveStock(edit, before, after, false, 64).step == SaleStep::Rollback);
     CHECK(ResolveStock(edit, before, {}, false, 1).step == SaleStep::Wait);
@@ -112,7 +112,6 @@ TEST_CASE("Holder returns precede queued scripts and a submitted trainer deposit
 
 TEST_CASE("A gift waits for earlier menu input", "[holders][gift]")
 {
-    CHECK_FALSE(CanPresentGift({}, 0));
-    CHECK_FALSE(CanPresentGift(GiftWindow{}, 1));
-    CHECK(CanPresentGift(GiftWindow{}, 0));
+    CHECK_FALSE(CanPresentGift(1));
+    CHECK(CanPresentGift(0));
 }

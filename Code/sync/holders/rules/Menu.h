@@ -145,7 +145,7 @@ struct GiftPlan
     bool complete{};
     std::optional<GiftOffer> next;
 };
-[[nodiscard]] bool CanPresentGift(const std::optional<GiftWindow>& aWindow, size_t aQueued);
+[[nodiscard]] bool CanPresentGift(size_t aQueued);
 [[nodiscard]] GiftPlan PresentGift(const GiftWindow& aWindow, const std::optional<HolderTarget>& aTarget,
                                    const std::optional<HolderTarget>& aOpen, uint64_t aList, bool aReady, bool aVisible,
                                    uint64_t aNow);
