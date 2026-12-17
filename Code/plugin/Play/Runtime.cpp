@@ -133,8 +133,9 @@ struct Adapters
     Native::Containers holders{actors};
     Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet};
     Native::PlayerScreen screen{actors, &ScriptInput, &WithoutDeath};
-    Native::Conversations dialogue{actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
-                                   {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness}};
+    Native::Conversations dialogue{
+        actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
+        {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness, &DecideBuild}};
     Native::Simulation physics{actors, &CanAct};
     Native::Fighting combat{
         actors, &CanAct,

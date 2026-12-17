@@ -186,3 +186,14 @@ TEST_CASE("Only a hidden active conversation releases the native look limit", "[
     CHECK_FALSE(FreeLookForWitness(false, live, {}));
     CHECK_FALSE(FreeLookForWitness(true, {}, {}));
 }
+
+TEST_CASE("A live guest mirror holds native topic builds after start", "[dialogue][req:features/dialogue:R4]")
+{
+    CHECK(DecideBuild(true, true, true, false) == BuildAction::SeedMirror);
+    CHECK(DecideBuild(true, false, true, false) == BuildAction::HoldMirror);
+    CHECK(DecideBuild(true, false, false, true) == BuildAction::CollectHost);
+    CHECK(DecideBuild(true, true, false, true) == BuildAction::CollectHost);
+    CHECK(DecideBuild(true, false, false, false) == BuildAction::Native);
+    CHECK(DecideBuild(false, false, true, false) == BuildAction::Native);
+    CHECK(DecideBuild(false, true, true, false) == BuildAction::Native);
+}

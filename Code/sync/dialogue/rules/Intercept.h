@@ -7,4 +7,5 @@ namespace Coop
 [[nodiscard]] bool TurnForSpeaker(bool aTurns, bool aTalkingToPlayer, bool aMatchingTarget);
 [[nodiscard]] bool FreeLookForWitness(bool aCanAct, ActionId aConversation, ActionId aDisplayed);
 [[nodiscard]] WindowClose CloseForDialogue(std::string_view aName, bool aInteractive);
+[[nodiscard]] BuildAction DecideBuild(bool aHasManager, bool aStarting, bool aMirror, bool aMatchesTarget);
 } // namespace Coop

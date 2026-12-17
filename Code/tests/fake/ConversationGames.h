@@ -1,6 +1,7 @@
 #pragma once
 #include <dialogue/DialoguePort.h>
 #include <dialogue/DialogueTypes.h>
+#include <dialogue/rules/Intercept.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeHolders.h>
@@ -26,17 +27,21 @@ struct FakeConversation final : DialoguePort
     std::vector<NpcSpeech> heard;
     const FakeCopies* speakers{};
     std::vector<DialogueRow> drawn;
+    std::vector<DialogueRow> localTopics;
     std::string answer;
     unsigned delay{};
     CursorPosition heldAt;
-    bool holding{};
+    bool holding{}, mirror{};
     // The movie takes one click after 750 ms. 52858 starts that interval again.
     void Elapse(unsigned aMs)
     {
         delay = aMs >= delay ? 0 : delay - aMs;
     }
+    // 35285 Advance calls BuildList (35287) before ShowList (52857) and VoiceReady (52858).
     void VoiceEnded()
     {
+        if (DecideBuild(true, false, mirror, false) == BuildAction::Native && !localTopics.empty())
+            drawn = localTopics;
         if (!display.HoldsProgress())
             delay = 750;
     }
@@ -53,7 +58,7 @@ struct FakeConversation final : DialoguePort
     PlayerId looking{};
     HeadObservation* head{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
-    bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
+    bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true}, isGuest{};
 
     bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
     {
@@ -125,11 +130,13 @@ struct FakeConversation final : DialoguePort
     bool Open(const Conversation&) override
     {
         screen.open = screen.ready = opening;
+        mirror = opening && isGuest;
         return opening;
     }
     void Hide() override
     {
         display = {};
+        mirror = false;
         screen.open = false;
         screen.highlight.reset();
         drawn.clear();
@@ -208,6 +215,7 @@ struct TalkGame
                                             .quests = &quests})
     {
         menu.speakers = &copies;
+        menu.isGuest = id != ana;
     }
     const Conversation& Current()
     {
