@@ -31,3 +31,13 @@ time	op	id	rva	item
 2026-12-17T17:26:14Z	read	68545	0xcefaa0	{"name": "ControlMap::ToggleControls"}
 2026-12-17T17:26:15Z	comment		0x74d8fe	{"addr": "0x14074d8fe", "comment": "68548 copied both ControlMap masks (+120 enabled, +124 stored) into var_F0 and var_EC. Save writes both DWORDs, including any 55454 cutscene locks."}
 2026-12-17T17:26:15Z	comment		0x74f419	{"addr": "0x14074f419", "comment": "68549 restored both saved ControlMap masks verbatim. A joining guest already has the host's disabled bits before the scene replays."}
+2026-12-17T17:34:26Z	read	34526	0x5d1da0	{"name": "coop_RealAddTarget"}
+2026-12-17T17:34:26Z	read	38786	0x6d7b90	{"name": "MagicTarget::Func1_38786"}
+2026-12-17T17:34:26Z	read	34604	0x5d4e30	{"name": "sub_1405D4E30"}
+2026-12-17T17:34:39Z	comment		0x5d1f01	{"addr": "0x1405d1f01", "comment": "34526 itself dispatches TESMagicEffectApplyEvent on ScriptEventSourceHolder + 0x738. Target, caster and EffectSetting form ID are sent BEFORE magichit at 0x1405d1fb0 can refuse an entry. Do not publish again on success."}
+2026-12-17T17:34:39Z	comment		0x6d7e2b	{"addr": "0x1406d7e2b", "comment": "38786 after successful 34526: ScriptEventSourceHolder + 0x5D8 is TESHitEvent (spell, projectile, flags). TESMagicEffectApplyEvent already ran in the base."}
+2026-12-17T17:37:11Z	read	19364	0x2d5130	{"name": "coop_pushEvent"}
+2026-12-17T17:41:55Z	read		0x801442	{"name": "FlameProjectile::sub_44207"}
+2026-12-17T17:41:56Z	read		0x801da7	{"name": "FlameProjectile::sub_44213"}
+2026-12-17T17:44:19Z	comment		0x801da7	{"addr": "0x140801da7", "comment": "Projectile impact has its own TESHitEvent path (ScriptEventSourceHolder +0x5D8), independent of Actor 38786. Check both screens before synthesizing OnHit on a relayed spell."}
+2026-12-17T17:44:19Z	comment		0x801442	{"addr": "0x140801442", "comment": "Separate projectile hit path with target, shooter, source form and projectile base on +0x5D8. 34526 magic application is not required by this dispatch."}

@@ -1,7 +1,6 @@
 #include <AI/AIProcess.h>
 #include <Components/TESCondition.h>
 #include <Effects/ActiveEffect.h>
-#include <Events.h>
 #include <Forms/BGSPerk.h>
 #include <Forms/MagicItem.h>
 #include <Forms/SpellItem.h>
@@ -243,9 +242,6 @@ SpellResult Spells::Apply(const SpellLanding& e)
     data.bDualCast = e.dual;
     data.bAreaTarget = e.area;
     data.eCastingSource = static_cast<MagicSystem::CastingSource>(e.hand);
-    auto* events = EventDispatcherManager::Get();
-    if (!events)
-        return SpellResult::Missing;
     const bool hostile = caster && spell->iHostileCount > 0 && caster != target;
     {
         const ScopedSet scope(s_add, &data);
@@ -255,11 +251,9 @@ SpellResult Spells::Apply(const SpellLanding& e)
             return SpellResult::Refused;
     }
     resolved.Applied(m_enchantments);
-    // Actor's 38786 normally raises this after the base add. Let listeners cast independently.
+    // 34526 already sent TESMagicEffectApplyEvent. Its listeners can change the world.
     if (Read() != view || !m_canAct())
         return SpellResult::Applied;
-    const TESMagicEffectApplyEvent event{target, source, e.effect};
-    events->magicEffectApplyEvent.PushEvent(&event);
     view->input->Changed(e.target);
     return hostile ? SpellResult::Attacked : SpellResult::Applied;
 }

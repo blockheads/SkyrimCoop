@@ -374,10 +374,12 @@ Aldis (`41FB9`) went from the host to the guest's copy when the guest was the ne
 ## Who counts as attacked, and the friendly-hit count (2026-12-11, IDA 1.7.104, read)
 
 - **A spell's attack comes from the actor's own `AddTarget`.** `Actor`'s override of `MagicTarget::AddTarget`
-  (38786) calls the base 34526 and only then, after a success, sends `TESMagicEffectApplyEvent` and, for a spell with
+  (38786) calls the base 34526, which sends `TESMagicEffectApplyEvent` at 0x1405d1f01 before
+  `magichit` decides success. After success 38786 sends `TESHitEvent` at 0x1406d7e2b and, for a spell with
   hostile effects (`MagicItem`+0x70 above 0) from a caster of another base, queues task 0x62 (36988), which runs
   `fUnk_Attacked` 38626 with the target's aggression. Spell types 1, 4 and 10 (7 too for the task) and an effect
-  setting with flag 0x10 are left out. 34526 called by itself raises neither.
+  setting with flag 0x10 are left out of the hit. 34526 alone sends the apply event but does not send the hit
+  or queue the task. See [the Firebolt trace](rewrite-magic.md).
 - **The friendly-hit count is the player's alone.** 38626 counts hits only when the attacker is `g_thePlayer` (and
   the victim's combat group does not hold it yet) and the victim is its ally or friend (reaction 2 or 3) or commanded
   by it: an allowance of 1000 with form flag 0x100000, else one of four settings (370673, 370670, 370679, 370676;

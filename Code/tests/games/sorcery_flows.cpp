@@ -1277,3 +1277,17 @@ TEST_CASE_METHOD(FightGames, "A werewolf's howl follows its script after each ra
     Frames(3);
     CHECK_FALSE(home.magic.shouts.contains(second.actor));
 }
+
+TEST_CASE_METHOD(FightGames, "A relayed Firebolt announces its entry once even if the victim resists",
+                 "[magic][friendly-fire][req:features/magic:R1][req:general/once:R1]")
+{
+    const bool resisted = GENERATE(false, true);
+    const SpellLanding bolt{second, first, 0x12fd0, 0x12f03, 0, 25.f};
+    home.magic.outcome = resisted ? SpellResult::Refused : SpellResult::Attacked;
+    guest.magic.input->Post(bolt);
+    Frames(10);
+    CHECK(home.magic.attempts == std::vector{bolt});
+    CHECK(home.magic.applyEvents == std::vector{bolt});
+    CHECK(home.magic.applied.size() == (resisted ? 0u : 1u));
+    CHECK(guest.magic.applyEvents.empty());
+}
