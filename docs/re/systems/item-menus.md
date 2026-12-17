@@ -175,3 +175,13 @@ The host player's menu passes both references, the selected live list and the or
 Direction comes from the references. A teammate hand-off and a chest deposit can have the same direction.
 For a guest the holder in the host's world still changes without a player destination and the guest receives a
 separate credit. Host scripts that examine both ends of the transfer can therefore see a removal with no recipient.
+
+## Reopening the test chest after travel
+
+In 1.7.104, TESObjectCONT::Activate (17887) tests the lid state at 0x140281e02.
+State 1 calls HandleOpen directly. The other branch calls 14284 at 0x140281e2c and
+returns success even though an animated lid still needs its event (14285) to open the menu.
+After arrest travel the party arrives at the cell entrance. Moving the guest back into view
+restored the menu in both jail runs that reached cleanup, but the host still reported state 4
+(Close active) for the full lid check. The fixture brings both players back to the chest for
+the inspection so both games play the animation in view.

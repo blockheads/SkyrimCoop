@@ -640,6 +640,10 @@ class Room(Story):
                 with story.crime_scene(ctx):
                     pass
                 opened.assert_called_once_with("guest")
+                ctx.place_before.assert_has_calls([
+                    call("host", story.SMALL_CHEST, 130, bearing=90),
+                    call("guest", story.SMALL_CHEST, 130, bearing=270)])
+                ctx.place_before.reset_mock()
                 self.assertEqual(len(ctx.cleanup_errors), int(refreshed == stale))
                 opened.reset_mock()
 
