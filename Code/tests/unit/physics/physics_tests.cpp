@@ -133,7 +133,7 @@ TEST_CASE("A knock is held only while lying and a get-up starts once",
 
 TEST_CASE("A copy's fall lasts from its owner's knock until the owner rises", "[physics][knock-hold][req:features/physics:E14]")
 {
-    const Fall told{}, seen{true};
+    const Fall told{.told = 1000}, seen{.seen = true};
     const auto lies = [](KnockStep aStep, bool aRead = true, uint8_t aKnock = 1) {
         return FallFacts{.copy = true, .knock = aKnock, .read = aRead, .step = aStep};
     };
@@ -142,8 +142,16 @@ TEST_CASE("A copy's fall lasts from its owner's knock until the owner rises", "[
         CHECK(FollowFall({}, lies(KnockStep::Knock, true, state)) == seen);
     auto event = lies(KnockStep::None, false, 2);
     event.event = true;
+    event.now = 1000;
     CHECK(FollowFall({}, event) == told);
-    CHECK(FollowFall(told, lies(KnockStep::None)) == told); // The owner's body is still on its way.
+    auto later = lies(KnockStep::None);
+    later.now = 1000 + kToldFallMs;
+    CHECK(FollowFall(told, later) == told); // The owner's body is still on its way.
+    ++later.now;
+    CHECK_FALSE(FollowFall(told, later)); // It never came: the owner rose without an event.
+    CHECK(FollowFall(seen, later) == std::nullopt);
+    later.read = false;
+    CHECK(FollowFall(seen, later) == seen); // Once seen, only the owner's body ends it.
     CHECK(FollowFall(told, lies(KnockStep::Hold)) == seen);
     CHECK(FollowFall(seen, lies(KnockStep::Hold)) == seen);
     CHECK(FollowFall(seen, lies(KnockStep::None, false)) == seen); // No read of its ragdoll this frame.

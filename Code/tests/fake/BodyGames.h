@@ -143,8 +143,10 @@ struct FakeBodies final : BodyPort
         }
         return result;
     }
+    uint64_t knockClock{};
     void UpdateKnocks(std::span<const BodyCommand> aCommands)
     {
+        knockClock += 33; // One frame of BodyGames.
         for (auto& [id, body] : limp)
         {
             auto& phase = At(id).sample.phase;
@@ -152,7 +154,7 @@ struct FakeBodies final : BodyPort
             const uint8_t state = phase == BodyPhase::Down ? 1 : phase == BodyPhase::Rising ? 5 : 0;
             body.fall = FollowFall(body.fall, {true, phase == BodyPhase::Dead, state, !unloaded.contains(id),
                                                command == aCommands.end() ? KnockStep::None : command->knock,
-                                               std::exchange(body.event, false)});
+                                               std::exchange(body.event, false), knockClock});
             body.updates += knockUpdates;
             if (body.updates < 2 || body.fall || phase != BodyPhase::Down)
                 continue;

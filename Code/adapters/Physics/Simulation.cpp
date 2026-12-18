@@ -112,6 +112,7 @@ void Simulation::Groups(std::span<const BodyCommand> aCommands)
 // must lie in the published jobs, and compare the pointer Skyrim gives them without following ours.
 void Simulation::FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs)
 {
+    const auto now = GetTickCount64();
     const auto knocked = m_copies.TakeKnocked();
     std::map<BodyId, Fall> falls;
     for (const auto& [id, copy] : m_present)
@@ -128,7 +129,7 @@ void Simulation::FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs
             continue;
         auto* actor = static_cast<Actor*>(form);
         const FallFacts facts{true, actor->IsDead(), actor->actorState.GetKnockState(),
-                              m_scene.contains(id), step, event};
+                              m_scene.contains(id), step, event, now};
         if (const auto next = FollowFall(falling ? std::optional{fall->second} : std::nullopt, facts))
         {
             falls.emplace(id, *next);

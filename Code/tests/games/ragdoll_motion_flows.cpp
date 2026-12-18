@@ -153,6 +153,31 @@ TEST_CASE("A copy its owner's graph event knocks stays down until the owner's bo
     CHECK(away.native.selfRaised == 0);
 }
 
+TEST_CASE("A copy knocked by a graph event alone gets up when its owner's body never comes",
+          "[physics][animation][knock-hold][req:features/physics:E14]")
+{
+    BodyGames games(true, true, true);
+    auto& home = games.home;
+    auto& away = games.away;
+    home.playback.local[guard.actor] = source;
+    away.playback.eventNames = {{40, GraphEvent::Ragdoll}};
+    away.native.knockUpdates = 1;
+    games.host.Actors().Report(Dressed(guard));
+    games.Frame(8);
+    away.native.Add(fallen, 10, BodyPhase::Standing);
+    const auto point = Loop(1, games.now - 100);
+    home.playback.captured = point;
+    home.playback.Emit(source, point);
+    games.Frame(4);
+    home.playback.Emit(source, {point.next, {Event(40), StepAt(games.now - 80)}});
+    games.Frame(30); // The owner loads: no get-up event and no lying body.
+    REQUIRE(std::ranges::count(away.playback.bodyChanges, GraphEvent::Ragdoll) == 1);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Down);
+    games.Frame(40);
+    CHECK(away.native.selfRaised == 1);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Rising);
+}
+
 TEST_CASE_METHOD(BodyGames, "A copy knocked in this game alone gets up by itself",
                  "[physics][knock-hold][req:features/physics:E14]")
 {

@@ -56,5 +56,7 @@ enum class PushStep : uint8_t
 [[nodiscard]] PushStep CapsulePush(bool aCopy, bool aPlayer, bool aInHand, bool aHeldElsewhere);
 [[nodiscard]] bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept;
 [[nodiscard]] bool HoldKnock(uint8_t aState) noexcept;
+// An owner's body is sent from its first frame down. A fall only its graph told of is given up after this.
+inline constexpr uint64_t kToldFallMs = 2000;
 [[nodiscard]] std::optional<Fall> FollowFall(std::optional<Fall> aFall, const FallFacts& aFacts);
 } // namespace Coop

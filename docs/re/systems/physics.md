@@ -612,7 +612,9 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   - `FollowFall` (`sync/physics/rules/Playback.cpp`) now decides it. A fall starts with our knock, from the owner's body
     or from its graph's Ragdoll event. It lasts through frames that could not read the ragdoll. It ends with the owner's
     rise, when the knock state leaves 1 to 4, when the copy is dead or no copy, and when a read copy gets no order any
-    more (its owner's body is gone), so no copy lies for good.
+    more (its owner's body is gone). A fall only the graph event told of is given up after 2 s without the owner's lying
+    body (`kToldFallMs`): the owner's GetUpBegin would end it, but a load or a teleport can reset its graph without one.
+    Skyrim then raises the copy as it would alone. So no copy lies for good. (That case is read, not seen live.)
   - A copy knocked by this game alone (an explosion here, its owner standing) is no fall: Skyrim raises it.
   - The worker's read: the falls are written and read on the frame thread only. Each body frame publishes the lying
     copies in an immutable `Jobs` (`WorkerView`: a release store of the stamp after the snapshot, an acquire load in

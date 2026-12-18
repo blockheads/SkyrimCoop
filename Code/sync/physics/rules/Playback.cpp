@@ -164,9 +164,11 @@ std::optional<Fall> FollowFall(std::optional<Fall> aFall, const FallFacts& aFact
     if (!aFacts.copy || aFacts.dead || !lies || aFacts.step == KnockStep::Rise)
         return {};
     if (aFacts.step == KnockStep::Knock || aFacts.step == KnockStep::Hold)
-        return Fall{true};
+        return Fall{.seen = true};
     if (aFacts.event && !aFall)
-        return Fall{};
+        return Fall{.told = aFacts.now};
+    if (aFall && !aFall->seen && aFacts.now - aFall->told > kToldFallMs)
+        return {};
     // Its owner's body was here and gives no order any more: the fall is over.
     if (aFall && aFall->seen && aFacts.read)
         return {};
