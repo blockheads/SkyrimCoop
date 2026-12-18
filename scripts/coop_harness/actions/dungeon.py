@@ -35,7 +35,8 @@ def dungeon_trip(ctx):
                 if (ctx.player_snapshot(who).get("state") or {}).get("weapon_drawn"):
                     ctx.sheathe(who)
         with cleanup(ctx):
-            if not knew_firebolt:
+            # Only what the trip taught: a run that stopped before the spell step leaves nothing to remove.
+            if not knew_firebolt and ctx.has_spell("guest", PLAYER, FIREBOLT):
                 ctx.console_on("guest", f"player.removespell {FIREBOLT:08X}")
         restore_carried(ctx, bags)
         with cleanup(ctx):

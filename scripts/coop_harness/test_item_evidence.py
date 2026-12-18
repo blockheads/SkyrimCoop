@@ -5,7 +5,7 @@ from unittest.mock import Mock, call, patch
 from .actions.inventory import InventoryActions
 from .checks import Missing, equipment as outfits, inventory, items, ownership
 from .common import (
-    ACTIVATE_KEY, HEIRLOOM, HOME_CELL, IRON_SWORD, MENU_RIGHT_KEY, TAB_KEY,
+    ACTIVATE_KEY, FIREBOLT, HEIRLOOM, HOME_CELL, IRON_SWORD, MENU_RIGHT_KEY, TAB_KEY,
     WEAPON_DRAWN, WEAPON_SHEATHED,
 )
 from .errors import Inconclusive, TestFailure as Failure
@@ -612,6 +612,18 @@ class OwnershipEvidence(unittest.TestCase):
                 compare(ref, {})
             with self.assertRaisesRegex(Missing, "rotation"):
                 compare(ref, dict(pose={"Ring": {}}))
+
+    def test_the_trip_removes_firebolt_only_if_it_taught_it(self):
+        # journey-dungeon-trip, 2026-12-18 09:19: stopped before the spell step, the cleanup's removespell failed.
+        for knew, knows, removed in ((False, False, False), (False, True, True), (True, True, False)):
+            ctx = scenario()
+            ctx.player_cell.return_value = 1
+            ctx.container_items.return_value, ctx.menus.return_value = {}, set()
+            ctx.player_snapshot.return_value = {}
+            ctx.has_spell.side_effect = [knew, knows]
+            with self.subTest(knew=knew, knows=knows), dungeon.dungeon_trip(ctx):
+                pass
+            self.assertEqual(call("guest", f"player.removespell {FIREBOLT:08X}") in ctx.console_on.call_args_list, removed)
 
     def test_pressure_plate_checks_both_transitions_and_releases_on_failure(self):
         def cross(ctx):
