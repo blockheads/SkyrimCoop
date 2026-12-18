@@ -121,7 +121,11 @@ class Speaker:
 
     def expect_copy_says_only_owner_lines(self):
         """Since the mark the copy said exactly its owner's lines, each a replay, and runs no AI of its own."""
-        row = dict(host=dict(self.ctx.voice_starts("", self.npc)), guest=dict(self.ctx.voice_calls("guest", self.copy)),
+        calls = self.ctx.voice_calls("guest", self.copy)
+        # Split by replay: the evidence log keeps string keys only.
+        guest = {kind: {name: n for (name, replayed), n in calls.items() if replayed is (kind == "replayed")}
+                 for kind in ("replayed", "own")}
+        row = dict(host=dict(self.ctx.voice_starts("", self.npc)), guest=guest,
                    running_package=(self.ctx.actor_on("guest", self.copy).get("ai") or {}).get("running_package"))
         check(self.ctx, "the copy says only its owner's lines and runs no AI", row, rules.copy_lines)
 

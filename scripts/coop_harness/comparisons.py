@@ -17,6 +17,8 @@ from .common import (
     CHANGES_CONTENTS,
     CHANGES_FORM_FLAGS,
     CHANGES_HAVOK_MOVED,
+    CHANGES_LOCK,
+    DOOR_MOVING,
     CHANGES_MOVED,
     CHANGES_OWN,
     CREATED_ID,
@@ -201,7 +203,7 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
         if field == "rotation" and simulated(host) and simulated(guest):
             continue
         if field == "lock":  # no lock reads as unlocked at level 0, as the lock row does
-            a, b = (v or {"level": 0, "locked": False} for v in (a, b))
+            a, b = (v or UNLOCKED for v in (a, b))
         if field == "flags" and a is not None and b is not None:
             a, b = a & ~FORM_NOT_SYNCED, b & ~FORM_NOT_SYNCED
         if field == "changes":
@@ -211,6 +213,9 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             if loose:
                 a, b = (a or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED), (b or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED)
             a, b = (a or 0) & ~CHANGES_OWN or None, (b or 0) & ~CHANGES_OWN or None
+            # A lock's record on one game only, while the locks agree: nothing a player sees.
+            if (host.get("lock") or UNLOCKED) == (guest.get("lock") or UNLOCKED):
+                a, b = (a or 0) & ~CHANGES_LOCK or None, (b or 0) & ~CHANGES_LOCK or None
             # A form-flags record for a flag each game keeps itself (a look-at target): equal flags otherwise.
             if ((host.get("flags") or 0) ^ (guest.get("flags") or 0)) & ~FORM_NOT_SYNCED == 0:
                 a, b = (a or 0) & ~CHANGES_FORM_FLAGS or None, (b or 0) & ~CHANGES_FORM_FLAGS or None
@@ -262,8 +267,14 @@ def resting_place(ref):
     return body["position"] if body.get("node", "").startswith("Weapon  (") else ref["position"]
 
 
+UNLOCKED = {"level": 0, "locked": False}
+
+
 def moving(ref):
-    """A dynamic body of the reference is awake in this reading: still falling, rolling or swinging."""
+    """A dynamic body of the reference is awake in this reading: still falling, rolling or swinging; or a door is
+    opening or closing."""
+    if (ref or {}).get("open_state") in DOOR_MOVING:
+        return True
     return any(b.get("awake") and b.get("motion") in DYNAMIC_MOTIONS for b in (ref or {}).get("collision") or ())
 
 

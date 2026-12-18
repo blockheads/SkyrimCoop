@@ -32,6 +32,9 @@ namespace TestHarness::Scripts
         return aFunction == "Apply" || aFunction == "Remove";
     if (aClass == "DialogueFollowerScript")
         return aFunction == "DismissFollower" || aFunction == "DismissAnimal";
+    // The story event a courtship ends in (marriage-is-the-partys' wedding fixture).
+    if (aClass == "Keyword")
+        return aFunction == "SendStoryEvent";
     return (aClass == "Message" && aFunction == "Show") ||
            (aClass == "Debug" && aFunction == "SendAnimationEvent") ||
            (aClass == "PlayerVampireQuestScript" && aFunction == "VampireCure");

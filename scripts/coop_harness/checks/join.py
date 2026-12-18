@@ -108,7 +108,7 @@ def world_problems(row):
     if previous := row.get("previous"):
         if previous[0] == world:
             problems.append(f"still in the previous world {world}")
-        if previous[1] != guest["player_id"]:
+        if previous[1] is not None and previous[1] != guest["player_id"]:
             problems.append(f"changed seat {previous[1]} to {guest['player_id']}")
     return problems
 

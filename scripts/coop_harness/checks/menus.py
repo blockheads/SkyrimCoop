@@ -210,6 +210,9 @@ def goodbye(row):
 
 
 def quantity(value):
+    """The quantity clip's _visible: an absent clip reads null, which is no prompt."""
+    if value is None:
+        return []
     if type(value) not in (bool, int, float) or value not in (0, 1):
         raise Missing(f"unreadable quantity prompt {value!r}")
     return []

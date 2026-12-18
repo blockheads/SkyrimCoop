@@ -67,7 +67,8 @@ def joins_as_new_character(ctx):
     customize(ctx)
     made = created(ctx, attempt[0])
     log(f"[guest] before transfer {made}")
-    world = native_save.wait_world(ctx)
+    # A guest that joined before in this session is admitted to a later seat than two.
+    world = native_save.wait_world(ctx, seat=None)
     session = ctx.player_command("guest", {"cmd": "status"}).get("session")
     check(ctx, "[guest] original join to the host world", session, lambda r: differences(r, dict(
         request=attempt[0], state="ready", transfer=True, world=world)))

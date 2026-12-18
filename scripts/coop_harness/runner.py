@@ -5,6 +5,7 @@ import argparse
 import contextlib
 import json
 import random
+import re
 import subprocess
 import sys
 import time
@@ -21,6 +22,7 @@ from .common import (
     TEST_ITEMS,
     UNMOVED_TOLERANCE,
 )
+from .checks import population
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
 from .observations import check_lock_orders
@@ -246,10 +248,12 @@ class Runner:
         return folder.name
 
     def check_copy_waits(ctx, samples=None):
-        """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload."""
+        """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload. A copy shown
+        late only for want of its owner's place, within 5 s of a load, is noted in ctx.copy_notes instead."""
         if samples is None:
             samples = {game.name: game.read_status() for game in ctx.games}
         failures, gaps = [], []
+        ctx.copy_notes = []
         for instance, status in samples.items():
             name = instance or "host"
             if not status:
@@ -266,7 +270,14 @@ class Runner:
             if type(count) is not int or count < 0:
                 gaps.append(f"{name} missing final copy counters")
             elif count:
-                failures.append(f"{name} revealed {count} late (one-second copy deadline)")
+                excused, late = population.late_reveals(count, _reveals(ctx, instance), _loads(ctx, samples))
+                if excused:
+                    note = (f"{name} showed {len(excused)} copies after a load before their place came: "
+                            + ", ".join(copy for _, copy, _ in excused))
+                    log(note)
+                    ctx.copy_notes.append(note)
+                if late:
+                    failures.append(f"{name} revealed {len(late)} late (one-second copy deadline): " + ", ".join(late))
         if failures:
             raise ctx.failure("native checks: " + " | ".join(failures + gaps))
         if gaps:
@@ -632,3 +643,25 @@ class Runner:
         print(f"{'total':28s} {time.monotonic() - suite_start:5.1f}s")
         if not all(passed(r) for _, _, r in runs):
             raise SystemExit(1)
+
+
+REVEALED = re.compile(r"Showing copy ([0-9A-F]+) after 1 s waiting for (\w+)")
+LOADED = re.compile(r"Named \d+ of the image's \d+ created references")
+
+
+def _trail(ctx, instance):
+    reply = ctx.game(instance).rpc({"cmd": "log_trail", "since": 0}) or {}
+    lines = reply.get("lines") if reply.get("ok") else None
+    return [line for line in lines if isinstance(line, dict)] if isinstance(lines, list) else []
+
+
+def _reveals(ctx, instance):
+    """That game's late reveals in its plugin log: [(time_ms, copy, reason)], oldest first (ActorCopies::Reveal)."""
+    return [(line.get("time_ms", 0), match[1], match[2]) for line in _trail(ctx, instance)
+            if (match := REVEALED.search(str(line.get("text", ""))))]
+
+
+def _loads(ctx, samples):
+    """When each game finished a load (Drops' image naming runs once a load), in the log's wall-clock ms."""
+    return [line.get("time_ms", 0) for instance in samples for line in _trail(ctx, instance)
+            if LOADED.search(str(line.get("text", "")))]

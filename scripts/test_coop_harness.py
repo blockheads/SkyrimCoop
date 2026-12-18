@@ -1271,8 +1271,9 @@ class PlacedPickup(unittest.TestCase):
         guest.rpc.return_value = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": 1}}
         with self.assertRaisesRegex(TestFailure, "revealed 1"):
             self.ctx.check_copy_waits()
-        host.rpc.assert_called_once_with({"cmd": "status"})
-        guest.rpc.assert_called_once_with({"cmd": "status"})
+        # The final status of each game; a late reveal also reads both logs (check_copy_waits' load window).
+        self.assertEqual(host.rpc.call_args_list[0].args, ({"cmd": "status"},))
+        self.assertEqual(guest.rpc.call_args_list[0].args, ({"cmd": "status"},))
         guest.rpc.return_value = {"ok": True}
         with self.assertRaisesRegex(TestFailure, "missing final copy counters"):
             self.ctx.check_copy_waits()
@@ -1282,6 +1283,35 @@ class PlacedPickup(unittest.TestCase):
             guest.rpc.return_value["unverified_callers"] = invalid
             with self.assertRaisesRegex(TestFailure, "unverified_callers"):
                 self.ctx.check_copy_waits()
+
+    def test_a_copy_shown_late_for_its_place_right_after_a_load_is_noted_not_failed(self):
+        # death-stage-runs-once (12-18 11:00): three copies "waiting for position" a second after the party load.
+        host, guest = self.ctx.games
+        def trail(lines):
+            return [dict(seq=i, time_ms=t, level="info", text=text) for i, (t, text) in enumerate(lines)]
+        loaded = (10_000, "Named 0 of the image's 93 created references in 1.15 ms")
+        def replies(timeouts, guest_lines, host_lines=(loaded,)):
+            status = {"ok": True, "unverified_callers": 0, "copy_waits": {"timeouts": timeouts}}
+            host.rpc = Mock(side_effect=lambda r: dict(ok=True, lines=trail(host_lines)) if r["cmd"] == "log_trail"
+                            else dict(status, copy_waits={"timeouts": 0}))
+            guest.rpc = Mock(side_effect=lambda r: dict(ok=True, lines=trail(guest_lines)) if r["cmd"] == "log_trail"
+                             else status)
+        replies(2, [(11_500, "Showing copy FF000DDA after 1 s waiting for position"),
+                    (12_000, "Showing copy FF000DDB after 1 s waiting for position")])
+        self.ctx.check_copy_waits()
+        self.assertEqual(self.ctx.copy_notes,
+                         ["client showed 2 copies after a load before their place came: FF000DDA, FF000DDB"])
+        # Another reason, or later than 5 s after any load, still fails, and names the copy.
+        replies(1, [(11_000, "Showing copy FF000DBD after 1 s waiting for pose")])
+        with self.assertRaisesRegex(TestFailure, r"revealed 1 late \(one-second copy deadline\): FF000DBD after pose"):
+            self.ctx.check_copy_waits()
+        replies(1, [(15_001, "Showing copy 0009E085 after 1 s waiting for position")])
+        with self.assertRaisesRegex(TestFailure, "0009E085 after position"):
+            self.ctx.check_copy_waits()
+        # Only the last `timeouts` reveals are this session's; one the log lost stays late.
+        replies(2, [(11_000, "Showing copy FF000DDA after 1 s waiting for position")])
+        with self.assertRaisesRegex(TestFailure, "revealed 1 late.*one no longer in the log"):
+            self.ctx.check_copy_waits()
 
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games

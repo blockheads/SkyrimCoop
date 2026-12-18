@@ -469,7 +469,8 @@ class ShopAndChest(unittest.TestCase):
         self.guest.read_status.return_value = dict(menus=[])
         self.ctx.menu_var.side_effect = [1, 2, 6, None]
         self.ctx.item_count.side_effect = [100, 100]
-        with self.assertRaises(Inconclusive):
+        # No quantity clip (null) and no payment: a failure naming both, never a second Buy.
+        with self.assertRaisesRegex(Failure, "no quantity prompt and the purse still holds 100"):
             menus.buy_first(self.ctx, "host")
         self.assertEqual(self.ctx.tap_key.call_args_list, [call("host", MENU_RIGHT_KEY), call("host", ACTIVATE_KEY)])
 
@@ -477,10 +478,12 @@ class ShopAndChest(unittest.TestCase):
         # dialogue-guest-barter-return-accepts-choice, 2026-12-18 09:31: one read straight after the press got nothing.
         self.assertFalse(rules.purchase_step(dict(prompt=None, gold=129, before=140, price=11)))
         self.assertFalse(rules.purchase_step(dict(prompt=1.0, gold=140, before=140, price=11)))
+        # An absent quantity clip reads null (pair-2 11:30): no prompt, not an unreadable one.
+        for absent in (None, 0):
+            self.assertEqual(rules.purchase_step(dict(prompt=absent, gold=140, before=140, price=271)),
+                             ["no quantity prompt and the purse still holds 140 (price 271)"])
         with self.assertRaises(Missing):
-            rules.purchase_step(dict(prompt=None, gold=140, before=140, price=271))
-        self.assertEqual(rules.purchase_step(dict(prompt=0, gold=140, before=140, price=271)),
-                         ["no quantity prompt and the purse still holds 140 (price 271)"])
+            rules.purchase_step(dict(prompt="?", gold=140, before=140, price=271))
 
     def test_highlight_must_move_to_the_named_row_before_the_next_input(self):
         start = [2.0, "Gold", "$Sweet Roll (2)", 0.0, "Gold"]

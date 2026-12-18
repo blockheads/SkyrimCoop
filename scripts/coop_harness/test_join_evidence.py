@@ -267,8 +267,10 @@ class PartySaves(unittest.TestCase):
             guest_keeps_own_state_on_reload.run(ctx)
         ctx.host_loads_party.assert_called_once_with(quick=True)
         ctx.hold_key.assert_any_call("client", "1", 0.1)
-        self.assertEqual([c for c in ctx.method_calls if c[0] in ("disconnect_client", "joins_with_world")],
-                         [call.disconnect_client(), call.joins_with_world(what="with its own favorites and effects")])
+        # The guest returns as the character it played (the host kept it), not the one its solo game loaded.
+        self.assertEqual([c for c in ctx.method_calls if c[0] in ("disconnect_client", "joins_with_world", "joins_picking")],
+                         [call.disconnect_client(),
+                          call.joins_picking("returns with its own favorites and effects", "kept", key="guest")])
         self.assertEqual(ctx.player_command.call_count, 10)
         self.assertFalse(ctx.cleanup_errors)
 
