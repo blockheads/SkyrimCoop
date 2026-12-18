@@ -202,6 +202,10 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- **`scripts/check.sh`, whole, on `63c10d9eb` (suite-one): passed, exit 0, 1369 s** (Linux UnitTests 843, HostAuthority 88, TPTests
+  16, GameTests 1368; Windows 852, 88, 16, 1368; lints, dead code, layout, script and harness suites).
+- Merged `974523df0`: a fall only the owner's graph event told of is given up after 2 s without the owner's body (`kToldFallMs`),
+  so a load or teleport on the owner cannot leave the copy lying for good. Red first; read, not seen live.
 - Merged `63c10d9eb` (suite-one): a copy's fall is held from its owner's knock (the body's Knock step or the owner's Ragdoll
   graph event) to the owner's rise, through frames without a read (`FollowFall`, `Simulation::FollowFalls`; the hold was a set
   rebuilt from frames that had already read the copy lying). `ReplayKnock(Down, Dead)` holds. Unit and two GameTests flows red
