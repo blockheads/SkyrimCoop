@@ -1,4 +1,7 @@
+#include <Messages/ObjectMessages.h>
 #include <Messages/TravelMessages.h>
+#include <Wire/Archive.h>
+#include <Wire/Buffer.h>
 #include <fake/TravelGames.h>
 
 using namespace Coop;
@@ -129,4 +132,31 @@ TEST_CASE("A replaced native target cannot use the approval for a previous marke
     CHECK_FALSE(gate.Drain().arrived);
     CHECK(gate.Before({jail}).step == TravelGate::Step::Cancel);
     CHECK(gate.Before({cave}).step == TravelGate::Step::Wait);
+}
+
+TEST_CASE_METHOD(TravelGames, "Only the host's own clear of temp effects reaches the party",
+                 "[travel][world][visual][authority][req:general/same-on-every-game:R2]")
+{
+    // A guest's Game.ClearTempEffects stays on its game; the clear's notice has no request form.
+    guest.Objects().Inputs()->Visual({.stop = true, .clear = true});
+    CHECK(guest.Objects().Inputs()->Drain().empty());
+    // Session::Send takes only requests: forge the notice's bytes as the host would write them.
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    Wire::Write(writer, world);
+    MessageFrom<NotifyWorldVisual>(WorldVisual{.stop = true}).Serialize(writer);
+    const auto forged = buffer.ToString(writer.Size());
+    host.Bind(ben).Receive(forged);
+    Frames(10);
+    for (const auto* side : {&home, &away, &other})
+        CHECK(side->objects.clears == 0);
+    // The same bytes from the host are a clear.
+    guest.Bind(ana).Receive(forged);
+    Frames(2);
+    CHECK(away.objects.clears == 1);
+    host.Objects().Inputs()->Visual({.stop = true, .clear = true});
+    Frames(10);
+    CHECK(away.objects.clears == 2);
+    CHECK(other.objects.clears == 1);
+    CHECK(home.objects.clears == 0);
 }
