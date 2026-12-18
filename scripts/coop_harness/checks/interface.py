@@ -42,5 +42,15 @@ def cursor(position):
     return [number(axis, "cursor position") for axis in position]
 
 
+def resting(position, point, reach=2):
+    """The cursor already sits on that point (move_cursor's own reach): moving there makes no rollover."""
+    return all(abs(round(t - p)) <= reach for t, p in zip(cursor(point), cursor(position)))
+
+
+def off_row(point, width, scale):
+    """A point a row's width to the left of the row's middle: outside the row, so coming back is a rollover."""
+    return [round(point[0] - width * scale[0]), point[1]]
+
+
 def moved(position, before):
     return [] if cursor(position) != cursor(before) else [f"menu cursor still at {before}"]

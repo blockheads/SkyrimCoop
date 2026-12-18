@@ -431,6 +431,19 @@ class PlayerEffects(unittest.TestCase):
         self.assertTrue(rules.claw_offers(choices, CLAW_TOPIC, CLAW_FOUND_LINES, NO_CLAW_LINE))
         self.assertFalse(rules.claw_offers(choices, CLAW_TOPIC, CLAW_FOUND_LINES))
 
+    def test_a_resting_cursor_leaves_the_row_before_it_hovers_it(self):
+        # dialogue-hover-while-guest-picks, 2026-12-18 09:34: the guest's keys recentred the host's list under its resting
+        # cursor, so option 1 sat under it; move_cursor made no move and no rollover highlighted it.
+        from .actions import dialogue_mouse as mouse
+        for cursor, moves in (([500, 400], [[440, 400], [500, 400]]), ([200, 100], [[500, 400]])):
+            with self.subTest(cursor=cursor):
+                ctx = Mock()
+                ctx.game_state.return_value = {"cursor": cursor}
+                ctx.cursor_index.return_value = 1
+                with patch.object(mouse, "target", return_value={"row": {"_width": 120.0}, "point": [500, 400]}):
+                    mouse.hover(ctx, "", 1, [0.5, 0.5], settle=False)
+                self.assertEqual([c.args[1] for c in ctx.move_cursor.call_args_list], moves)
+
     def test_a_copy_says_only_its_owners_lines(self):
         # copy-ends-voice-line: a copy runs no AI (its package reads -1 by design), so what is checked is what it says.
         host = {"lydia_greet.fuz": 1}

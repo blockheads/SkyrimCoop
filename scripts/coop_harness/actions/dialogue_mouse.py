@@ -1,6 +1,6 @@
 """Mouse input for Skyrim's recentered dialogue list; clip slots are not option indices."""
 
-from ..checks import dialogue as rules
+from ..checks import dialogue as rules, interface
 from ..evidence import check
 
 LIST = '_root.DialogueMenu_mc.TopicList.'
@@ -56,6 +56,9 @@ def target(ctx, instance, index, scale):
 def hover(ctx, instance, index, scale, settle=True):
     result = target(ctx, instance, index, scale)
     point = result['point']
+    # The list recenters under a resting cursor (another player's keys): a row is highlighted on rollover only.
+    if interface.resting(ctx.game_state(instance)['cursor'], point):
+        ctx.move_cursor(instance, interface.off_row(point, result['row']['_width'], scale))
     ctx.move_cursor(instance, point)
     if settle:
         ctx.wait_for(f'[{instance or "host"}] mouse highlights option {index}',
