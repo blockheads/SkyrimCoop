@@ -13,6 +13,8 @@ from ..evidence import check, sample, until
 from ..game import between_visits
 from .magic import reading
 
+PLACE_AGAIN = 2.0  # seconds off the stage before a spawn is placed there again
+
 
 def copy_reading(ctx, game, form, key, **details):
     """A loaded game can answer that a copy is absent. A lost status cannot."""
@@ -188,8 +190,21 @@ class ActorsActions:
             start = check(ctx, f"[host] position of {npc:X}", ctx.host_npc_state(npc).get("position"),
                           actors.positioned, setup=True)
             ctx.place("", f"{npc:08X}", goal, start)
-            until(ctx, "[host] NPC on the stage", lambda: ctx.host_npc_state(npc).get("position"),
-                  lambda at: actors.staged(at, goal, vertical=True), 10, setup=True)
+            placed = [time.monotonic()]
+
+            def position():
+                # Its own AI can walk it off the stage at once (an unrestrained wolf runs at its target): place again.
+                at = ctx.host_npc_state(npc).get("position")
+                try:
+                    off = actors.staged(at, goal, vertical=True)
+                except Missing:
+                    return at
+                if off and time.monotonic() > placed[0] + PLACE_AGAIN:
+                    ctx.place("", f"{npc:08X}", goal, at)
+                    placed[0] = time.monotonic()
+                return at
+
+            until(ctx, "[host] NPC on the stage", position, lambda at: actors.staged(at, goal, vertical=True), 10, setup=True)
             return npc, session_id, copy_on_stage(ctx, session_id, goal)
         except BaseException:
             discard_spawn(ctx, npc)
