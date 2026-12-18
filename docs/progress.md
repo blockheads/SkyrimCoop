@@ -202,6 +202,18 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `bf1c71f5e` **(changed expectation)**: `check_world` holds a reference's collision and pose rows while its dynamic
+  bodies are awake in either game and compares them once it sleeps in both; still awake after 15 s FAILS as 'still moving'
+  with the game it is awake in. Evidence: trace 20261218-051844 (both games on flight tracks, 9 and 16 degrees apart
+  mid-fall; 0.00 after rest). elder-scroll with it: 0 of 3. Left: corpses still awake 15 s after the vision starts in both
+  games (1019A9, DE, F2, F3, DD) or on the guest only (A9, DE); asleep in both and 1 to 2 degrees apart (1019DC, F3, MSTT
+  1019EC); the created spoon and knife; 'client revealed 1 late' (3 of 3).
+- The clip files (suite-one, 05:20), proven live on copy 1348B: the copy binds a furniture idle's set (process slot 4), then our
+  `ActorCopies::Place` -> MoveTo 56626 -> StopInteractingQuick 38697 -> 39798 releases the slot; the enter clip then has no
+  file and is over at 0.0133 s. Fix in work: an instant set held in our own map, who holds a set as a pure rule.
+- Image names, read (suite-two): PlacedId answers nothing for the save's created spoons (live, both games). Inventory's table
+  (`s_drops`, `PlaceDrop`, `Bind`) covers session drops only. Proposal agreed: bind the loaded image's created item references
+  in the same table under subjects made from the image form id.
 - Merged `0ba870c7e`: hook `FollowNode : Detour<19826>` (TESObjectREFR__UpdateFromCollisionNode, our name) scopes the engine's
   copy of a moved body's node to its reference; `ReferencePlaced` (pure) = a move mark outside that scope, or a follow that left
   the reference more than 1 unit from its node (the fall rescue). Ported from dc4d621a2's `PlacedByGame::Mark` / `kPlacedApart`.
@@ -361,6 +373,9 @@ Changed expectations, for the PR:
 - (`cde8050ef`) `guest-respawns-beside-host-at-wall`: the host stood inside an open kettle (ref 60209, Kettle01), where
   Skyrim's controller sinks with nobody dead (-3.6, -5.5; a returning guest -25). The spot picker now leaves out floors with a
   loose item within the capsule's reach. The floor tolerance and the 3 s are unchanged.
+- (`bf1c71f5e`) the end comparison, every scenario: a body's place and its nodes' pose are compared once the reference sleeps
+  in both games (it was compared mid-fall, which matched only while every frame of a fall was sent as a rest); still awake
+  after 15 s fails as 'still moving'.
 - (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
 - (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
   joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the
