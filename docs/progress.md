@@ -202,6 +202,10 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `763bdee24` (`PlacedBody` admits `ImageSubject`; a drop's name stays refused; GameTests "A loose item the save made,
+  knocked by the guest's own physics, returns to the host's rest", red before) and `5ce9555e9` (a launch death's record names
+  the crash logs it kept, boot.json carries them, and the scenario's start counts them as known; a crash after the relaunch
+  is still new; harness test of the whole path red first). Script tests and 1,425 module tests run here after the merge.
 - Merged `1c104b1c9` (+ docs `d4ecf3d6f`): `JointedGroup` = the dead, or a Loose group of more than one part; never a living
   actor. Unit cases red on the previous head (a living Down group answered PlaceAsleep; Settled with latest Down repaired
   before the hold); GameTests "A thrown player lies down on the other game until its owner rises, never placed asleep".
