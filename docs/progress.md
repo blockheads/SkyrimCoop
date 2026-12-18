@@ -158,7 +158,14 @@ Fixed:
   quickload `state.noise` is 0 on the host and 50 on the guest's copies.
 - Open, 2C: `greybeards-scene-casts-party` waits for a scene Skyrim never starts (MQ105 stage 270 only disables controls, and no
   MQ105 scene has the player). It needs another scene; it never passed before the rewrite either.
-- Open, 2C: `journey-first-session` compared the copy's base bytes with the guest's. It will compare face, level, pools and skills.
+- Fixed, 2C: `journey-first-session`'s stricter copy check found two bugs. A copy's face was written into the block every face-less
+  NPC base shares (`24b2d5abc`), and a copy lacked the spells on its player's base (`a5a687b73`, rule in `ca7e8208c`). Whole
+  scenario: 4 passes in 6 runs on the fixed plugin. The misses: the race menu's pointer at 0,0 once, and a guest crash at launch.
+- Fixed, 1C: every new fact renumbered the dialogue list and refused a pick in flight (`be47f6c5d`).
+  `dialogue-question-answered-by-who-can` 3 passes in a row, one under swap. Open: its clicked-text read (2 of 8), and
+  `dialogue-witness`: the host's `LineFor` answers vary between calls for a topic that is not random; not understood.
+- Open, launches: a game died or hung at its own start three times today in about a thousand launches (12:54 exit after 4 s; 18:03
+  no plugin heartbeat; 19:39 crash in Wine's XAudio2_7 audio thread 4 s after start, no plugin frame). A full run will meet one.
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
   `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
 - Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice).
@@ -181,6 +188,10 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- (`1156895aa`) `journey-first-session`: the host's copy is compared by what the host reads from it (face bytes, level, pools, 18
+  skills, spells by HasSpell), not by its base's bytes. The old check tested the old design, which loaded the whole saved base.
+- (`1ce94e7bb`) `journey-first-session`: the kept record is asked for its race and its own spells. The race's two spells are the
+  race record's and are checked by HasSpell on both arrivals.
 - (`1721b8513`) UnitTests `recovery_tests.cpp`: a return that has landed is final. A lost anchor or a fight after the landing no longer
   cancels it, because the player already stands on its own game. Both still cancel a return that has not landed.
 - (`ed77fd26b`) UnitTests: a changed hand spell or voice is reported while playing. It used to wait for a save or an exit.
