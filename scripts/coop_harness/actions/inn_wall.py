@@ -53,7 +53,9 @@ def outer_wall(ctx, x, y, z):
 def expect_guest_on_hosts_side(ctx):
     """A clear line at chest height, read as soon as the guest is back."""
     host, guest = ctx.my_position("host"), ctx.my_position("guest")
-    ray = play.layer_ray(ctx, "guest", *play.chest_ray(host, guest))
+    # Within 40 units no wall can stand between them (death.wall reads no ray), and on the host's own spot there is
+    # no line to cast.
+    ray = play.layer_ray(ctx, "guest", *play.chest_ray(host, guest)) if distance(host, guest) > 40 else None
     check(ctx, "the guest is back on the host's side of the wall",
           dict(host=host, guest=guest, gap=distance(host, guest), ray=ray), death.wall)
 

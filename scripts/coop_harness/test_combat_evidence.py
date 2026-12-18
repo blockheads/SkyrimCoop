@@ -791,6 +791,13 @@ class InnWall(unittest.TestCase):
             with self.subTest(near=near, beyond=beyond), patch.object(play, "layer_ray", side_effect=[near, beyond]):
                 self.assertEqual(bool(inn_wall.outer_wall(context(), 0, 0, 0)), found)
 
+    def test_a_guest_back_on_the_host_s_own_spot_needs_no_chest_ray(self):
+        ctx = context()
+        ctx.my_position.return_value = [-684.96, -480.91, 0.35]  # both players, to the unit (2026-12-17)
+        with patch.object(play, "layer_ray") as ray:
+            inn_wall.expect_guest_on_hosts_side(ctx)
+        ray.assert_not_called()
+
     def test_the_floor_is_not_a_loose_kettle_over_the_feet_but_is_one_under_them(self):
         kettle, floor = dict(hit=True, point=[0, 0, 33], normal=[0, 0, 1], layer=4, simulated=True), \
             dict(hit=True, point=[0, 0, 0], normal=[0, 0, 1], layer=1, simulated=False)
