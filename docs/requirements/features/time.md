@@ -54,8 +54,8 @@ guest has the host's weather, date and hour) and `journey-first-session`; time p
 `journey-town-visit`. R2 `UnitTests "[menus]"`, on the duo `host-map-keeps-world-running`,
 `guest-journal-keeps-world-running`, `host-menus-keep-world-running`,
 `journals-keep-npcs-simulating`. R3 `HostAuthorityTests "[TimeScale]"`,
-`GameTests "[shared]"` (the two slowed clock flows), on the duo only `host-kill-move` (the pair plays at the same
-pace on both games).
+`GameTests "[shared]"` (the slowed clock flows, with a load after a wipe), on the duo `host-kill-move` (the pair plays
+at the same pace on both games), `save-load-gate` and `native-death` (normal speed after a load).
 
 Nothing checks: the weather of two regions at once, on the duo (the list); a wait refused or cancelled by another
 player on the duo (R1; `GameTests "[wait]"`, the flow of a wait released, holds today's opposite in its first case:

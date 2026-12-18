@@ -284,8 +284,9 @@ class SaveGate(unittest.TestCase):
         self.assertEqual([steps[i] for i in loads], ["host_quickloads", "host_loads_from_menu", "host_loads_by_name",
                                                      "host_loads_after_wipe", "host_loads_door_autosave"])
         for start in loads:
-            self.assertEqual(steps[start + 1:start + 7], ["expect_follower_with_guest", "inventories", "expect_fight_runs",
-                                                          "expect_same_world", "expect_inventories", "expect_follower_with_guest"])
+            self.assertEqual(steps[start + 1:start + 8], ["expect_normal_speed", "expect_follower_with_guest", "inventories",
+                                                          "expect_fight_runs", "expect_same_world", "expect_inventories",
+                                                          "expect_follower_with_guest"])
 
     def test_the_host_loads_only_once_both_players_show_the_wipe(self):
         fallen, standing = (dict(ok=True, native_dead=dead, stage=stage) for dead, stage in ((True, "wiped"), (False, "hidden")))
@@ -301,6 +302,16 @@ class SaveGate(unittest.TestCase):
             self.assertLess(steps.index("journal_new_save"), steps.index("moves_past_save"))
             if not error:
                 ctx.party_restored.assert_called_once_with(12)
+    def test_a_load_that_leaves_both_games_equally_slow_fails(self):
+        # Measured 2026-12-18 (save-load-gate 20261218-030341): both games at 0.8 after the wipe's load.
+        slow = 0.800000011920929
+        for host, guest, error in ((1.0, 1.0, None), (slow, slow, TestFailure), (1.0, slow, TestFailure),
+                                   (1.0, None, Inconclusive)):
+            ctx = offline()
+            ctx.clock_speed.side_effect = {"": host, "client": guest}.get
+            with self.subTest(host=host, guest=guest), self.assertRaises(error) if error else nullcontext():
+                self.party(ctx).expect_normal_speed()
+
     def test_only_a_new_door_autosave_can_restore_both_players_outside(self):
         ctx = offline()
         ctx.player_record.return_value = dict(level=12)

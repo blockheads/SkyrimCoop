@@ -2,7 +2,7 @@
 from contextlib import ExitStack, contextmanager
 from time import monotonic
 
-from . import native_save
+from . import native_save, reloads
 from .party_save import PartySaves
 from ..checks import Missing, death
 from ..checks.combat import elapsed, expected
@@ -49,6 +49,9 @@ class InnParty(PartySaves):
 
     def expect_both_alive(self):
         observe(self.ctx, "Both players stand alive", death.standing)
+
+    def expect_normal_speed(self):
+        reloads.expect_normal_speed(self.ctx, "wipe's load")
 
     def expect_loaded(self):
         """The host's load has both players in a new world, alive or not."""

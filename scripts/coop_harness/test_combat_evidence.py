@@ -12,7 +12,8 @@ from .common import FIREBOLT, FLAMES
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
 from .actions import duels, fallen, fights, inn_wall, native_death, party_aggro, unrelenting_force
 from .scenarios.combat import (
-    client_melee_kill_credit, friendly_fire_guest_lands_once, fus_ro_dah_guest_hits_host, spectator_watches_kill_move,
+    client_melee_kill_credit, friendly_fire_guest_lands_once, fus_ro_dah_guest_hits_host,
+    native_death as native_death_scenario, spectator_watches_kill_move,
 )
 from .scenarios.world import death_host_npc
 
@@ -391,6 +392,26 @@ class NativeDeath(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "wipe ended"):
             native_death.hold_wipe(ctx, 7)
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
+
+    def test_the_wipes_load_must_bring_both_clocks_back(self):
+        party = Mock()
+        native_death_scenario.host_loads_after_a_wipe(party, "saved")
+        steps = [c[0] for c in party.method_calls]
+        self.assertEqual(steps[-2:], ["expect_both_alive", "expect_normal_speed"])
+        # Measured 2026-12-17 (native-death 174119, a PASS): the host ended at 0.8.
+        slow = 0.800000011920929
+        for host, guest, error in ((1.0, 1.0, None), (slow, 1.0, Failure), (slow, slow, Failure), (1.0, None, Inconclusive)):
+            ctx = context()
+            ctx.clock_speed.side_effect = {"": host, "client": guest}.get
+            read = native_death.InnParty.__new__(native_death.InnParty)
+            read.ctx = ctx
+            with self.subTest(host=host, guest=guest):
+                if error is None:
+                    read.expect_normal_speed()
+                    continue
+                with self.assertRaises(error) as failure:
+                    read.expect_normal_speed()
+                self.assertIs(type(failure.exception), error)
 
     def test_both_games_are_read_once_per_poll_and_cannot_combine_different_rounds(self):
         ctx = context(2)

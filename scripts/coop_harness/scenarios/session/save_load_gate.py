@@ -1,5 +1,5 @@
 """The host loads its game in five ways while the guest's follower is with them. Each time the party plays on through a
-minute's fight: neither game freezes, the follower stays with the guest and nobody loses an item."""
+minute's fight: neither game freezes or stays in slow motion, the follower stays with the guest and nobody loses an item."""
 from ...actions.reloads import guests_follower
 
 
@@ -7,7 +7,8 @@ from ...actions.reloads import guests_follower
 NAME = "save-load-gate"
 TAGS = ("heavy", "matrix", "save", "v1")
 FIXTURE = "baseline"
-REQUIREMENTS = ("features/session:R3", "general/arriving-later:R1", "features/followers:R2")
+REQUIREMENTS = ("features/session:R3", "general/arriving-later:R1", "features/followers:R2",
+                "features/time:R3")
 TESTS = ("test_v1_evidence",)
 
 
@@ -29,6 +30,7 @@ def run(ctx):
 
 
 def party_plays_on(party):
+    party.expect_normal_speed()
     party.expect_follower_with_guest()
     bags = party.inventories()
     party.expect_fight_runs(seconds=60)

@@ -23,6 +23,12 @@ def guests_follower(ctx):
         yield Party(ctx, npc)
 
 
+def expect_normal_speed(ctx, after):
+    """Nothing slows time after a load: the death camera's 0.8 ends with the old world."""
+    until(ctx, f"both clocks run at normal speed after the {after}",
+          lambda: dict(host=ctx.clock_speed(""), guest=ctx.clock_speed("client")), rules.normal_speed, 10)
+
+
 class Party:
     def __init__(self, ctx, npc):
         self.ctx = ctx
@@ -81,6 +87,9 @@ class Party:
               lambda pair: differences(pair, dict(host=outside, guest=outside)))
 
     # What has to hold after each one.
+
+    def expect_normal_speed(self):
+        expect_normal_speed(self.ctx, self.last)
 
     def expect_follower_with_guest(self, seconds=15):
         """Still recruited, not waiting, following the guest's copy of this session and in its cell."""

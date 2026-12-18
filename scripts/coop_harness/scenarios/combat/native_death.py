@@ -1,6 +1,6 @@
-"""When both players are dead nothing loads until the host picks a save, and that load brings both back alive. The same
-save loaded in ordinary play brings back the guest still dead. It follows the host out of the inn and comes back there
-with all it had but its timed blessing."""
+"""When both players are dead nothing loads until the host picks a save, and that load brings both back alive, at normal
+speed. The same save loaded in ordinary play brings back the guest still dead. It follows the host out of the inn and
+comes back there with all it had but its timed blessing."""
 from ...actions.native_death import inn_party
 
 
@@ -9,7 +9,7 @@ NAME = "native-death"
 TAGS = ("death", "save", "travel")
 FIXTURE = "loaded"
 CELL = "RiverwoodSleepingGiantInn"
-REQUIREMENTS = ("features/respawn:R1", "features/respawn:R2", "features/respawn:R3", "features/spectating:R3", "features/spectating:R4", "features/session:R3", "general/arriving-later:R1")
+REQUIREMENTS = ("features/respawn:R1", "features/respawn:R2", "features/respawn:R3", "features/spectating:R3", "features/spectating:R4", "features/session:R3", "features/time:R3", "general/arriving-later:R1")
 TESTS = ("test_combat_evidence", "test_party_save")
 
 
@@ -34,6 +34,7 @@ def host_loads_after_a_wipe(party, saved):
     party.loads_from_journal()
     party.expect_restored(saved)
     party.expect_both_alive()
+    party.expect_normal_speed()
 
 
 def dead_guest_follows_the_host_outside(party, saved):

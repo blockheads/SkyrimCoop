@@ -13,6 +13,18 @@ def progress(row):
             for p in after_frames(field(row.get("now"), who, int), field(row.get("before"), who, int), 300)]
 
 
+def normal_speed(row):
+    """Two games can agree on a slowed clock. After a load both run at 1."""
+    problems, gaps = [], []
+    for who in PLAYERS:
+        rate = row.get(who)
+        if type(rate) not in (int, float):
+            gaps.append(f"[{who}] clock rate unread")
+        elif abs(rate - 1) > 0.01:
+            problems.append(f"[{who}] clock runs at {rate:.2f}")
+    return findings(problems, gaps)
+
+
 def inventory(row):
     return compare_each(PLAYERS, lambda who: _bag(row, who))
 
