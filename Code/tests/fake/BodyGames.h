@@ -14,6 +14,18 @@ namespace Coop::Tests
 {
 constexpr BodyId bucket{SubjectId{0x1263}}, saucer{SubjectId{0x1264}}, fallen{guard.actor, guard.life};
 
+// One solver step at this angular velocity (radians a second, world space).
+inline BodyRotation Turned(const BodyRotation& q, const BodyVector& aSpeed, float aSeconds)
+{
+    const float rate = std::hypot(aSpeed.x, aSpeed.y, aSpeed.z), half = rate * aSeconds / 2;
+    if (rate == 0)
+        return q;
+    const float s = std::sin(half) / rate, w = std::cos(half);
+    const BodyVector v{aSpeed.x * s, aSpeed.y * s, aSpeed.z * s};
+    return {w * q.x + v.x * q.w + v.y * q.z - v.z * q.y, w * q.y + v.y * q.w + v.z * q.x - v.x * q.z,
+            w * q.z + v.z * q.w + v.x * q.y - v.y * q.x, w * q.w - v.x * q.x - v.y * q.y - v.z * q.z};
+}
+
 struct FakeBodies final : BodyPort
 {
     BodyScene scene;
@@ -239,7 +251,9 @@ struct FakeBodies final : BodyPort
                     p.position.x += goal.linear.x * seconds;
                     p.position.y += goal.linear.y * seconds;
                     p.position.z += goal.linear.z * seconds;
-                    p.rotation = goal.rotation;
+                    // A ragdoll's limb turns at the written speed. Loose objects still take the goal's turn at once.
+                    p.rotation = command.id.life == LifeId{} ? goal.rotation
+                                                             : Turned(p.rotation, goal.angular, seconds);
                 }
                 read.awake = true;
             }

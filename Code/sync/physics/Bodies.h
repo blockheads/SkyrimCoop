@@ -5,6 +5,7 @@
 #include <deque>
 #include <functional>
 #include <physics/BodyPort.h>
+#include <physics/rules/Playback.h>
 #include <physics/rules/Watch.h>
 #include <set>
 
@@ -37,6 +38,7 @@ class Bodies
     {
         BodyTrack track;
         std::deque<BodySample> points;
+        std::optional<FlightStart> start; // an actor's ragdoll taking up the flight
         uint64_t model{};
         uint64_t started{};
         uint64_t touched{};

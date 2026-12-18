@@ -35,6 +35,23 @@ BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
     return {q.x / length, q.y / length, q.z / length, q.w / length};
 }
 
+BodyRotation Product(BodyRotation a, BodyRotation b)
+{
+    return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z,
+            a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+}
+
+// This share of a turn, the short way round.
+BodyRotation Part(BodyRotation aTurn, float aShare)
+{
+    const float sine = std::sqrt(aTurn.x * aTurn.x + aTurn.y * aTurn.y + aTurn.z * aTurn.z);
+    if (sine < 1e-6f)
+        return {0, 0, 0, 1};
+    const float half = std::atan2(sine, std::abs(aTurn.w)) * aShare;
+    const float scale = std::copysign(std::sin(half) / sine, aTurn.w);
+    return {aTurn.x * scale, aTurn.y * scale, aTurn.z * scale, std::cos(half)};
+}
+
 bool FreeFlight(const RigidPose& a, const RigidPose& b, float seconds)
 {
     // Check both endpoint velocities and the actual travel. Contacts and a
@@ -220,6 +237,27 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     if (jointed)
         return BodyWrite::PlaceAsleep;
     return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
+}
+
+BodySample TakeUp(const FlightStart& aStart, const BodySample& aGoal, uint64_t aNow)
+{
+    const auto elapsed = aNow - std::min(aNow, aStart.at);
+    const auto count = aGoal.parts.size();
+    if (elapsed >= kTakeUpMs || aStart.seen.parts.size() != count || aStart.goal.parts.size() != count)
+        return aGoal;
+    const float left = 1.f - static_cast<float>(elapsed) / static_cast<float>(kTakeUpMs);
+    auto result = aGoal;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto& seen = aStart.seen.parts[i];
+        const auto& goal = aStart.goal.parts[i];
+        const auto gap = Difference(seen.position, goal.position);
+        auto& part = result.parts[i];
+        part.position = {part.position.x + gap.x * left, part.position.y + gap.y * left, part.position.z + gap.z * left};
+        const auto turn = Product(seen.rotation, {-goal.rotation.x, -goal.rotation.y, -goal.rotation.z, goal.rotation.w});
+        part.rotation = Product(Part(turn, left), part.rotation);
+    }
+    return result;
 }
 
 std::vector<RigidPose> SteerGroup(const BodySample& aSeen, const BodySample& aGoal, float aFrame)

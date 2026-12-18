@@ -1201,6 +1201,10 @@ Now `ActorCopies::RecordDeath` notes the actor after 37896, `Copies::ReportDeath
 `Bodies` claims the fall in the same pass. The reliable channel keeps the two in order. The 100 ms read stays for a death
 that did not come through 37896.
 
+A copy whose ragdoll still starts late takes up the flight over 0.2 s (`TakeUp`, from dc4d621a2's `RagdollStart`).
+`SteerGroup` already limited how fast a distance is closed, but turned a limb onto its goal within 50 ms. 64 units or more
+behind, it is still placed, as dc4d621a2 did.
+
 ## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
 
 `BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the

@@ -346,6 +346,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         play.started = aNow;
         play.model = aRead.model;
         play.final = false;
+        play.start.reset();
         aBody.watch = {};
         // Standing replaces the first bone's identity with the scene node.
         // A late viewer may start a get-up once, even across this change.
@@ -391,7 +392,11 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     if (aCommand.write == BodyWrite::Steer)
     {
         const float frame = static_cast<float>(aNow - std::min(aNow, m_previous)) / 1000.f;
-        aCommand.parts = SteerGroup(aRead.sample, goal, frame);
+        // From the last frame: it lay still until then.
+        if (first && !track.resting && goal.id.life != LifeId{})
+            play.start = FlightStart{aRead.sample, goal, std::min(aNow, m_previous)};
+        const bool takingUp = play.start && !track.resting;
+        aCommand.parts = SteerGroup(aRead.sample, takingUp ? TakeUp(*play.start, goal, aNow) : goal, frame);
     }
     else if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
     {
