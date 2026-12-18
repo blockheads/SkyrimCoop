@@ -118,7 +118,7 @@ struct FakeConversation final : DialoguePort
     PlayerId looking{};
     HeadObservation* head{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
-    bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true}, isGuest{};
+    bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true}, isGuest{}, leaving{};
 
     bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
     {
@@ -139,9 +139,10 @@ struct FakeConversation final : DialoguePort
         if (head)
             head->slots[4] = Gaze{aCause.character};
     }
-    bool Start(const LineCause& aCause, bool) override
+    bool Start(const LineCause& aCause, bool aForced) override
     {
-        if (fighting)
+        // 37200 refuses a forced greeting while the manager still has a speaker (35288).
+        if (fighting || (aForced && leaving))
             return false;
         starts.push_back(aCause);
         if (onStart)
@@ -175,9 +176,14 @@ struct FakeConversation final : DialoguePort
         if (onSkip)
             onSkip();
     }
+    void Release() override
+    {
+        leaving = false;
+    }
     void End() override
     {
         ++ends;
+        leaving = true; // shutMenu: the speaker stays until its next update
         looking = {};
         if (head)
             head->slots[4].reset();

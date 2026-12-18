@@ -70,6 +70,8 @@ void HostDialogue::Begin(DialoguePort& aPort, std::span<Talker> aParty, const Di
     }
     m_current.greeting = m_current.forced ? vote.greeting : 0;
     const auto cause = CauseOf(m_current, aParty, {.info = m_current.greeting});
+    if (m_current.forced)
+        aPort.Release();
     if (aPort.Start(cause, m_current.forced))
     {
         aPort.Face(cause);

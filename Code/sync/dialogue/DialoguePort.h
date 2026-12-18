@@ -20,6 +20,8 @@ class DialoguePort
     [[nodiscard]] virtual bool Say(const LineCause& aCause) = 0;
     virtual void Skip() = 0;
     virtual void End() = 0;
+    // Skyrim refuses a forced greeting while the last speaker is still leaving: it is gone after this.
+    virtual void Release() = 0;
 
     // Each game's own screen and copies.
     [[nodiscard]] virtual DialogueScreen Screen() = 0;

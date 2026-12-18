@@ -623,6 +623,13 @@ Actor::SetDialogueWithPlayer (37200), start
   return true                               <- whatever 35282 answered
 ```
 
+**A forced start needs an empty manager** (read 2026-12-18, 0x140672E30). With `forceGreet`, 37200 first asks 35288 for
+the manager's speaker and returns false while there is one (an actor running a package of type 21 is let through). An
+unforced start goes on to `StartDialogue`, which ends another speaker's conversation itself. `shutMenu` (+0xB3) leaves
+the speaker until its next update, so a greeting forced on the same frame was refused and lost: a guard or a courier
+could not break into a talk with somebody else (`dialogue-npc-starts`, 5 of 5). Before every
+forced start the host now ends whoever is left with `EndDialogue` (35294), what `StartDialogue` does for an unforced one.
+
 So a start is real only when the manager's speaker is the actor afterwards. An NPC with no topic that passes (Hilde,
 most guards) says its hello and starts nothing, in single player too. `HostConversation::OnStart` checks the speaker after
 `DialogueBridge::Start` and answers such an ask with `DialogueStartFailedRequest::NothingToSay`; the asker's chat reads
