@@ -260,13 +260,6 @@ def vision_arrival(rows, before):
             + together(rows))
 
 
-def stage_reached(stage, wanted):
-    """A quest's current stage at or past `wanted`."""
-    if type(stage) is not int:
-        raise Missing("no quest stage")
-    return [] if stage >= wanted else [f"stage {stage}, waiting for {wanted}"]
-
-
 def vision_bodies_awake(world, simulated):
     """The host's jointed simulated references (more than one body whose motion is in `simulated`) with a body still
     awake, from world_state."""
