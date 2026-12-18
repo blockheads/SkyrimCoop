@@ -200,8 +200,8 @@ class Runtime:
         steam = Path(f"/home/{ctx.instance_user(_game=_game)}/.steam/steam") if ctx.instance_user(_game=_game) else STEAM
         env.update(SteamAppId="489830", SteamGameId="489830", STEAM_COMPAT_DATA_PATH=str(_game.prefix),
                    STEAM_COMPAT_CLIENT_INSTALL_PATH=str(steam),
-                   # Wine's err: lines reach proton.log: a process that dies in Wine's start-up says why
-                   # (docs/progress.md, `failed (731)`); fixme: stays off. Proton's default, -all, hides both.
+                   # Wine's err: lines and who ends a process (process channel) reach proton.log: a start-up death
+                   # (`failed (731)`) shows its cause or its killer; fixme: stays off. Proton's default, -all, hides all.
                    WINEDEBUG=env.get("WINEDEBUG", WINE_ERRORS),
                    SKYRIMCOOP_LOG_LEVEL=env.get("SKYRIMCOOP_LOG_LEVEL", "debug"),
                    # A use after free stops at its first read (HeapHistory.h); about 500 MB a game. 0 turns it off.
