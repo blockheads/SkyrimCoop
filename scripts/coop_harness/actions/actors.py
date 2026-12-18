@@ -74,7 +74,7 @@ def spawn_actor(ctx, base):
     """Identify the result of one placeatme, including a temporary leveled base."""
     before = set(host_actors(ctx))
     wanted = int(base, 16) if isinstance(base, str) else int(base)
-    ctx.console_on("", f"player.placeatme {base} 1")
+    ctx.console_on("", f"player.placeatme {wanted:08X} 1")  # the console reads a form id as hex
     added = {}
 
     def created():

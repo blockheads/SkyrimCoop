@@ -26,6 +26,17 @@ def offline():
 
 
 class SpawnStaging(unittest.TestCase):
+    def test_a_base_given_as_a_number_is_placed_by_its_hex_form_id(self):
+        # dragon-soul-reaches-party: ENC_DRAGON = 0x1CA03 went to the console as 117251, "Item '117251' not found".
+        from .actions import actors as staging
+        for base in (0x1CA03, "0001CA03"):
+            ctx = Mock()
+            with patch.object(staging, "host_actors", return_value={}), \
+                 patch.object(staging, "sample"):
+                ctx.wait_for.return_value = 0xFF000900
+                staging.spawn_actor(ctx, base)
+            ctx.console_on.assert_called_once_with("", "player.placeatme 0001CA03 1")
+
     def test_a_spawn_its_ai_walks_off_the_stage_is_placed_again(self):
         # guest-drags-dead-host, 2026-12-18 09:16: hold_respawn's wolf (unrestrained, to fight) ran 400 units at its
         # target after the place; the stage wait read it 567 units off for 10 s and never placed it again.
