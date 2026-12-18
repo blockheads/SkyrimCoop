@@ -205,6 +205,7 @@ ENGINE_SIGNATURE(40055, void(AIProcess*, uint32_t, AnimationClipSet*));
 ENGINE_SIGNATURE(40150, void(Actor*, bool));
 ENGINE_SIGNATURE(40245, Actor*(Actor*));
 ENGINE_SIGNATURE(40255, void(Actor*, bool)); // Actor::DoReset3D
+ENGINE_SIGNATURE(40694, bool(const PlayerCharacter*, const TESTopicInfo*)); // PlayerCharacter::SaidRecently
 ENGINE_SIGNATURE(40414, void(PlayerCharacter*, int32_t)); // PlayerCharacter::StartSleep
 ENGINE_SIGNATURE(40415, bool(PlayerCharacter*, int32_t)); // PlayerCharacter::StartWait
 ENGINE_SIGNATURE(40416, uint64_t(PlayerCharacter*)); // PlayerCharacter::InterruptSleepWait

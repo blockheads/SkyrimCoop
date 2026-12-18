@@ -52,7 +52,10 @@ class GuestPick(unittest.TestCase):
     def lydia(self, *readings):
         ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
         ctx.session_players.return_value = {"Rin": False}
-        ctx.player_command.return_value = dict(player_id=9)
+        lines = dict(ok=True, topic_flags=0, lines=[dict(info=42, flags=0, said_once=False, reset=0, said_recently=False, passes=True)])
+        ctx.player_command.side_effect = lambda game, request: lines if request["cmd"] == "judged_line" else dict(
+            player_id=9)
+        ctx.other_player.return_value = 0x2000
         ctx.dialogue.side_effect = readings
         ctx.pick_line_with_keys = partial(talk.DialogueActions.pick_line_with_keys, ctx)
         return ctx, Witnessed(ctx, dict(form=71, subject=120, position=[0, 75, 1]), 72)
@@ -97,7 +100,7 @@ class GuestPick(unittest.TestCase):
         ctx.close_dialogues.side_effect = Failure("close")
         wrong = "spoken INFO.*conversation.*step.*picker"
         with self.assertRaisesRegex(Failure, wrong), talks.speaker(ctx, "A2C8E"):
-            talk.guest_answer(ctx, self.guest["shared"], 71, 9, 42)
+            talk.guest_answer(ctx, self.guest["shared"], 71, 9, [42])
         self.assertEqual(ctx.dialogue.call_count, 1)
         last = ctx.observe.call_args.kwargs
         self.assertEqual(last["row"], answer)

@@ -99,12 +99,24 @@ def says(ctx, info):
                  lambda state: rules.expect("spoken INFO", state.get("current_info"), info), 10)
 
 
-def guest_answer(ctx, turn, npc, visitor, info):
+def guest_lines(ctx, topic, npc, character):
+    """The INFOs the host's game can say for the guest's pick of the topic (rules.rolls), judged for its character."""
+    request = dict(cmd="judged_line", topic=topic, speaker=npc, player=int(character), lines=True)
+    reply = ctx.player_command("", request)
+    sample(ctx, f"[host] the lines of topic {topic:X} for the guest's character", reply)
+    try:
+        return rules.rolls(reply)
+    except Missing as error:
+        raise Inconclusive(f"[host] the lines of topic {topic:X}: {error}") from error
+
+
+def guest_answer(ctx, turn, npc, visitor, lines):
     def problems(host):
-        return rules.guest_line(host, turn, npc, visitor, info)
+        return rules.guest_line(host, turn, npc, visitor, lines)
 
     # Stop on an extra step or replacement. Judge the terminal row after the wait has recorded it.
-    host = until(ctx, f"the host resolves the guest's request for INFO {info:X}", lambda: ctx.dialogue("host"),
+    wanted = ", ".join(f"{info:X}" for info in lines)
+    host = until(ctx, f"the host resolves the guest's request for INFO {wanted}", lambda: ctx.dialogue("host"),
                  lambda state: [] if rules.overshot(state, turn, 1) else problems(state), 10)
     return check(ctx, "the host says the selected INFO in the background", host, problems)
 

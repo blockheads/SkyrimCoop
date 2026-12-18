@@ -100,3 +100,17 @@ time	op	id	rva	item
 2026-12-18T00:42:48Z	read		0x67a046	{"name": ""}
 2026-12-18T00:58:56Z	read	40694	0x75c610	{"name": "coop_saidRecently"}
 2026-12-18T01:08:31Z	name	39318	0x6f3ef0	{"addr": "0x1406F3EF0", "name": "AIProcess_ResetPackageState"}
+2026-12-18T01:27:51Z	read	29889	0x4a6e70	{"name": "sub_1404A6E70"}
+2026-12-18T01:27:59Z	read	29895	0x4a6fa0	{"name": "sub_1404A6FA0"}
+2026-12-18T01:28:04Z	name	29889	0x4a6e70	{"addr": "0x1404A6E70", "name": "TESCondition_IsTrueParams"}
+2026-12-18T01:28:04Z	name	29895	0x4a6fa0	{"addr": "0x1404A6FA0", "name": "TESCondition_EvaluateItems"}
+2026-12-18T01:28:06Z	comment	29895	0x4a6fa0	{"addr": "0x1404A6FA0", "comment": "29895: walks the item list; item +0x30 bit 0 is OR (an OR run is one term of the AND). Sets params+0x28 when a run's result came from a deferred read. 25615 calls it (via 29889) for the owner quest's dialogue conditions (+0x108) and the INFO's (+0x30)."}
+2026-12-18T01:29:17Z	read		0x5f0188	{"name": "MenuTopicManager::sub_35285"}
+2026-12-18T01:29:20Z	read		0x5f15e8	{"name": "coop_RealAddTopic"}
+2026-12-18T01:30:12Z	read		0x6b4470	{"name": ""}
+2026-12-18T01:30:58Z	comment		0x3ef5cf	{"addr": "0x1403EF5CF", "comment": "With a5, or a6 an INFO whose subtype's table entry is 0, skips any INFO in the history list a7 (node +0x20 INFO, or +0x30 quest and +0x28 topic both equal). AddTopic 35303 passes a7 = 0, so a list build never skips here."}
+2026-12-18T01:30:58Z	comment	40694	0x75c610	{"addr": "0x14075C610", "comment": "40694 PlayerCharacter said-recently: the INFO's formID in the player's hash set at +0x600 (size +0x5E4). 25544 asks it only for an INFO with reset hours (+0x3E)."}
+2026-12-18T01:38:25Z	read	25615	0x3f2b00	{"name": "TESTopicInfo::sub_25615"}
+2026-12-18T01:42:22Z	name	25615	0x3f2b00	{"addr": "0x1403F2B00", "name": "TESTopicInfo__Passes"}
+2026-12-18T01:42:22Z	name	40694	0x75c610	{"addr": "0x14075C610", "name": "PlayerCharacter__SaidRecently"}
+2026-12-18T01:42:22Z	name	25544	0x3ef3c0	{"addr": "0x1403EF3C0", "name": "TESTopic__LineFor"}

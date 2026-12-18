@@ -163,10 +163,38 @@ def turn_problems(current, before, steps=1):
     return problems
 
 
-def guest_line(host, turn, npc, visitor, info):
+RANDOM, RANDOM_END, SAID_IN_CYCLE = 0x2, 0x20, 0x8000
+
+
+def rolls(topic):
+    """The INFOs Skyrim can give a player for a topic (25544), from the harness's `judged_line` lines: the first passing
+    line not said within its reset hours, or a draw among the passing random lines before it. A do-all-before-repeating topic draws from the random
+    lines said in this cycle only when none is left."""
+    fresh, said = [], []
+    cycle = field(topic, "topic_flags") & 1
+    for line in field(topic, "lines", list):
+        if not field(line, "passes", bool):
+            continue
+        if field(line, "reset") and field(line, "said_recently", bool):
+            continue
+        flags = field(line, "flags")
+        if not flags & RANDOM:
+            if not fresh and not said:
+                return [field(line, "info")]
+            break
+        (said if cycle and flags & SAID_IN_CYCLE else fresh).append(field(line, "info"))
+        if flags & RANDOM_END:
+            break
+    return fresh or said
+
+
+def guest_line(host, turn, npc, visitor, lines):
+    """The host says one of the picker's own lines for the picked row (`rolls`), at the next step, for the picker."""
     shared = field(host, "shared", dict)
-    return (talking(host, npc, menu=False) + difference("spoken INFO", field(host, "current_info"), info)
-            + turn_problems(shared, turn) + difference("picker", field(shared, "target"), visitor))
+    spoken = field(host, "current_info")
+    said = [] if spoken in lines else [f"spoken INFO {spoken}, expected one of {sorted(lines)}"]
+    return (talking(host, npc, menu=False) + said + turn_problems(shared, turn)
+            + difference("picker", field(shared, "target"), visitor))
 
 
 def guest_choice(rows, npc, copy, visitor, topic):

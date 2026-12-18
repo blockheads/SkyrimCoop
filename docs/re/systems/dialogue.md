@@ -939,3 +939,22 @@ raised the list number, and a pick made in flight was refused. In dialogue-quest
 the guest's refused click on Lucan's host-only line, three fact changes at 3 s apart raised the list from 5 to 8 with
 the same rows. The reading's `build` now numbers native list builds only. A rejudge makes a new list only if its rows
 or choices change.
+
+## How a topic picks its line (25544, 25615, 40694; read 2026-12-17)
+
+`TESTopic__LineFor` (25544) first asks the topic's quest (running, its own conditions). It then walks the topic's
+INFOs in order:
+- It skips an INFO with reset hours (+0x3E) that `PlayerCharacter__SaidRecently` (40694) finds. That is the INFO's
+  form ID in the hash set at player +0x600.
+- It skips an INFO that `TESTopicInfo__Passes` (25615) refuses. 25615 refuses a deleted form (0x20), a said say-once
+  line, and a line whose quest dialogue conditions (quest +0x108) or own conditions fail. Both condition lists
+  are a `TESCondition` held in place, INFO +0x30, so 29889 gets its address.
+- With nothing collected, the first passing non-random line wins.
+- Passing Random (0x2) lines are collected, up to a Random End (0x20) or a passing non-random line, and one is drawn
+  (`GetRandomNumber`). Under the topic's DoAllBeforeRepeating (+0x30 bit 0), lines marked said in the cycle (0x8000)
+  are drawn only when no other is left.
+- With `a5`, or `a6` an INFO of the right subtype, INFOs in the history list `a7` are skipped too. AddTopic (35303)
+  passes `a7 = 0`.
+
+So a random topic draws again at each call. Lydia's "Wait here." (75084) draws between 5C83B (0x3) and 3015D47
+(0x23). Both are Goodbye lines, and Advance (35285) shuts the menu after one.

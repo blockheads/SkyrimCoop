@@ -165,20 +165,68 @@ class GuestChoice(unittest.TestCase):
         ctx.session_players.return_value = {"Rin": False}
         accepted = dict(self.host, current_info=91, shared=dict(self.host["shared"], step=3))
         follower = dict(ready=True, member=True, leader=4006)
-        ctx.player_command.side_effect = [dict(player_id=6), dict(follower, human=71, teammate=True),
+        lines = dict(ok=True, topic_flags=0, lines=[dict(info=91, flags=0, said_once=False, reset=0, said_recently=False, passes=True)])
+        ctx.player_command.side_effect = [dict(player_id=6), lines, dict(follower, human=71, teammate=True),
                                          dict(follower, player=4006)]
+        ctx.other_player.return_value = 4006
         lydia = Witnessed(ctx, dict(form=71, subject=120, position=[0, 0, 0]), 72)
         ctx.dialogue.side_effect = [self.host, self.guest, accepted]
         lydia.guest_picks(native_followers.RECRUIT)
         ctx.pick_line_with_keys.assert_called_once_with("guest", 1, state=self.guest)
         lydia.expect_follows_guest()
         self.assertEqual(ctx.player_command.call_args_list, [
-            call("guest", {"cmd": "status"}), call("host", {"cmd": "follower_status", "actor": 71}),
+            call("guest", {"cmd": "status"}),
+            call("", dict(cmd="judged_line", topic=native_followers.RECRUIT, speaker=71, player=4006, lines=True)),
+            call("host", {"cmd": "follower_status", "actor": 71}),
             call("guest", {"cmd": "follower_status", "actor": 72})])
         for change in (dict(step=2), dict(target=1), dict(id=9)):
             wrong = dict(accepted, shared=dict(accepted["shared"], **change))
-            self.assertTrue(rules.guest_line(wrong, self.guest["shared"], 71, 6, 91))
-        self.assertTrue(rules.guest_line(accepted, self.guest["shared"], 71, 6, 90))
+            self.assertTrue(rules.guest_line(wrong, self.guest["shared"], 71, 6, [91]))
+        self.assertTrue(rules.guest_line(accepted, self.guest["shared"], 71, 6, [90]))
+
+
+class GuestOwnLine(unittest.TestCase):
+    """The picker says its own roll of the row's topic (E7, dc4d621a2's random-lines case)."""
+
+    @staticmethod
+    def topic(*lines, cycle=0):
+        return dict(topic_flags=cycle, lines=[dict(info=info, flags=flags, said_once=False, reset=0, said_recently=False,
+                                                   passes=passes) for info, flags, passes in lines])
+
+    def test_a_topic_with_one_passing_line_gives_that_line(self):
+        self.assertEqual(rules.rolls(self.topic((5, 0, False), (6, 0, True), (7, 0, True))), [6])
+        self.assertEqual(rules.rolls(self.topic((5, 0, False))), [])
+
+    def test_a_random_topic_draws_among_its_passing_random_lines_until_a_stop(self):
+        R, END = rules.RANDOM, rules.RANDOM_END
+        self.assertEqual(rules.rolls(self.topic((5, R, True), (6, R, False), (7, R, True), (8, 0, True))), [5, 7])
+        self.assertEqual(rules.rolls(self.topic((5, R, True), (6, R | END, True), (7, R, True))), [5, 6])
+        said = R | rules.SAID_IN_CYCLE
+        self.assertEqual(rules.rolls(self.topic((5, said, True), (6, R, True), cycle=1)), [6])
+        self.assertEqual(rules.rolls(self.topic((5, said, True), cycle=1)), [5])
+        self.assertEqual(rules.rolls(self.topic((5, said, True), (6, R, True))), [5, 6])
+        recent = self.topic((5, R, True), (6, R, True))
+        recent["lines"][0].update(reset=24, said_recently=True)
+        self.assertEqual(rules.rolls(recent), [6])
+        recent["lines"][0]["said_recently"] = False
+        self.assertEqual(rules.rolls(recent), [5, 6])
+        recent["lines"][0]["reset"] = 0
+        recent["lines"][0]["said_recently"] = True
+        self.assertEqual(rules.rolls(recent), [5, 6])
+        del recent["lines"][0]["said_recently"]
+        recent["lines"][0]["reset"] = 24
+        with self.assertRaises(Missing):
+            rules.rolls(recent)
+
+    def test_the_guest_says_its_own_roll_not_the_row_s_listed_line(self):
+        # Wait here. (75084): the row lists the host's roll 3015D47, the guest's own is 5C83B.
+        turn = dict(id=8, step=2, participants=[6], target=6)
+        spoken = dict(menu=False, speaker=71, speaker_talking=True, current_info=0x5C83B,
+                      shared=dict(turn, step=3))
+        both = rules.rolls(self.topic((0x5C83B, rules.RANDOM, True), (0x3015D47, rules.RANDOM, True)))
+        self.assertFalse(rules.guest_line(spoken, turn, 71, 6, both))
+        self.assertTrue(rules.guest_line(spoken, turn, 71, 6, [0x3015D47]))  # the old, listed-INFO expectation
+        self.assertTrue(rules.guest_line(dict(spoken, current_info=0x5C83C), turn, 71, 6, both))
 
 
 class CompetingClicks(unittest.TestCase):

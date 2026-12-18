@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 import math
 
-from . import dialogue as talk, dialogue_mouse, native_followers, pickup, population
+from . import combat, dialogue as talk, dialogue_mouse, native_followers, pickup, population
 from .talks import Speaker
 from ..checks import Missing, dialogue as rules
 from ..checks.dialogue import bearing, gap
@@ -110,9 +110,11 @@ class Witnessed(Speaker):
         """Pick the guest's one line for the topic. Returns once Lydia says it, with the host's menu closed."""
         rows = until(self.ctx, f"the guest alone can pick {topic:X}", lambda: talk.pair(self.ctx),
                      lambda row: rules.guest_choice(row, self.npc, self.copy, self.visitor, topic), 20)
-        index, line = next((i, o) for i, o in enumerate(rows["guest"]["options"]) if o["topic"] == topic)
+        index = next(i for i, o in enumerate(rows["guest"]["options"]) if o["topic"] == topic)
+        # A random topic's row shows one player's roll. The guest's pick says its own (E7).
+        lines = talk.guest_lines(self.ctx, topic, self.npc, combat.player_copy(self.ctx, ""))
         self.ctx.pick_line_with_keys("guest", index, state=rows["guest"])
-        talk.guest_answer(self.ctx, rows["guest"]["shared"], self.npc, self.visitor, line["info"])
+        talk.guest_answer(self.ctx, rows["guest"]["shared"], self.npc, self.visitor, lines)
 
     def expect_same_next_list(self):
         until(self.ctx, "both games finish or show the same next list", lambda: talk.pair(self.ctx),

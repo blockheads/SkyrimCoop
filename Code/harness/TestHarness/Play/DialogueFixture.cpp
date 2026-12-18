@@ -2,6 +2,7 @@
 #include <Forms/TESGlobal.h>
 #include <Forms/TESTopic.h>
 #include <Forms/TESTopicInfo.h>
+#include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/Interface.h>
 #include <Interface/FxDelegateArgs.h>
@@ -91,6 +92,25 @@ Json Conditions(const TESTopicInfo& aInfo, Actor& aSpeaker, Actor& aCharacter)
     return {{"ok", true}, {"conditions", std::move(rows)}};
 }
 
+// The topic's lines in its order, as 25544 walks them: flags, Skyrim's player's said-recently (40694), 25615.
+Json Lines(const TESTopic& aTopic, Actor& aSpeaker, Actor& aCharacter)
+{
+    ENGINE_FUNCTION(passes, 25615);
+    ENGINE_FUNCTION(saidRecently, 40694);
+    Json rows = Json::array();
+    for (uint32_t i = 0; i < aTopic.numTopicInfos; ++i)
+    {
+        auto* info = aTopic.topicInfos[i];
+        if (!info)
+            continue;
+        bool deferred = false;
+        rows.push_back({{"info", info->formID}, {"flags", info->flags}, {"said_once", info->saidOnce},
+                        {"reset", info->timeUntilReset}, {"said_recently", saidRecently(PlayerCharacter::Get(), info)},
+                        {"passes", passes(info, &deferred, &aSpeaker, &aCharacter)}});
+    }
+    return {{"ok", true}, {"topic_flags", aTopic.topicFlags}, {"lines", std::move(rows)}};
+}
+
 Json Judge(const Json& aRequest, TESTopicInfo* apInfo, const Coop::GameInput* apInput)
 {
     auto* topic = apInfo ? apInfo->parentTopic : Cast<TESTopic>(TESForm::GetById(aRequest.value("topic", 0u)));
@@ -123,6 +143,8 @@ Json Judge(const Json& aRequest, TESTopicInfo* apInfo, const Coop::GameInput* ap
     const Coop::Native::LineJudgement judging(*topic, *speaker, *character, candidate);
     if (apInfo)
         return Conditions(*apInfo, *speaker, *character);
+    if (aRequest.value("lines", false))
+        return Lines(*topic, *speaker, *character);
     const auto* line = topic->LineFor(speaker, character);
     return {{"ok", true}, {"line", line ? line->formID : 0u}};
 }
