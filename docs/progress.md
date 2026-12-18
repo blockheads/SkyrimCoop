@@ -164,6 +164,11 @@ Fixed:
 - Fixed, 1C: every new fact renumbered the dialogue list and refused a pick in flight (`be47f6c5d`).
   `dialogue-question-answered-by-who-can` 3 passes in a row, one under swap. Open: its clicked-text read (2 of 8), and
   `dialogue-witness`: the host's `LineFor` answers vary between calls for a topic that is not random; not understood.
+- Fixed, 2C: `golden-claw-party-tag` 3 in a row (`b3fed6ab7` waits for the rolling body, `ae593b601`). `journey-first-session`
+  3 in a row on `6addf831d`. Open: `elder-scroll-vision-reaches-party` (the guest shows EFSH 5D608 on WEAP 1019D3, the host not).
+- Launches, explained: the guest's crash is a race in Wine's xaudio2 (`docs/re/crashes/2026-12-17-xaudio2-callback-race.md`,
+  the user decides what to do); the host's death is Wine's process creation failing with nothing logged, so the games now
+  launch with Wine's err channel on (`6addf831d`).
 - Open, launches: a game died or hung at its own start three times today in about a thousand launches (12:54 exit after 4 s; 18:03
   no plugin heartbeat; 19:39 crash in Wine's XAudio2_7 audio thread 4 s after start, no plugin frame). A full run will meet one.
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
@@ -192,6 +197,11 @@ Changed expectations, for the PR:
   skills, spells by HasSpell), not by its base's bytes. The old check tested the old design, which loaded the whole saved base.
 - (`1ce94e7bb`) `journey-first-session`: the kept record is asked for its race and its own spells. The race's two spells are the
   race record's and are checked by HasSpell on both arrivals.
+- (`fbd72628a`) `dialogue-witness`: a random topic's spoken INFO is the picker's own roll (any line 25544 can give that
+  player), not the INFO listed in the menu row. Exact for a one-line topic.
+- (`ae593b601`) End comparison: a tree's branch bones and the cairn banners' bones (MSTT B6336, B6337) are left out. Each game
+  poses them on its own clock and only near or on camera; one game alone moved them as far within a second as the two
+  games differed. Their placement, flags and bodies are still compared.
 - (`1721b8513`) UnitTests `recovery_tests.cpp`: a return that has landed is final. A lost anchor or a fight after the landing no longer
   cancels it, because the player already stands on its own game. Both still cancel a return that has not landed.
 - (`ed77fd26b`) UnitTests: a changed hand spell or voice is reported while playing. It used to wait for a save or an exit.
