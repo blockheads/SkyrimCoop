@@ -202,6 +202,10 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Measured (suite-two, 05:40): Skyrim alone (one game, no guest ever joined) keeps the vision's corpses awake long after they
+  appear: last awake frame of 1019A9 and 1019DE at 37.2, 38.4 and 37.6 s in three boots, others at 14 to 36 s; the host in a
+  session: 37.8 s. The session adds nothing on the host. Decided: check_world's 15 s stays; elder-scroll waits for the vision's
+  jointed references to sleep on the host (bound 60 s) before its end comparison (changed expectation, to come).
 - Merged `bf1c71f5e` **(changed expectation)**: `check_world` holds a reference's collision and pose rows while its dynamic
   bodies are awake in either game and compares them once it sleeps in both; still awake after 15 s FAILS as 'still moving'
   with the game it is awake in. Evidence: trace 20261218-051844 (both games on flight tracks, 9 and 16 degrees apart
