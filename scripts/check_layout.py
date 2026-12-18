@@ -258,7 +258,7 @@ def hook_sites(text, constants):
 
 
 # Count every conditional in production, including observer imports. Lower the ceiling when a gate goes away.
-HARNESS_LIMIT = 53
+HARNESS_LIMIT = 55
 HARNESS_OBSERVERS = {
     "adapters/Combat/Hits.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
     "adapters/Dialogue/Speech.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
@@ -277,6 +277,7 @@ HARNESS_OBSERVERS = {
     "adapters/Animation/ClipFiles.cpp": ("adapters/Animation/GraphObserver.h", "g_clipObserver"),
     "plugin/Play/Online.cpp": ("Play/OnlineObserver.h", "g_onlineObserver"),
     "hooks/Intercepts/Ui.cpp": ("Intercepts/Observers.h", "Hooks::g_inputObserver"),
+    "adapters/Physics/Simulation.cpp": ("adapters/Physics/WriteObserver.h", "g_bodyWriteObserver"),
     "plugin/Ui/UiService.cpp": ("Ui/LayoutObserver.h", "Ui::g_layoutObserver"),
 }
 # The two lifecycle bindings are the only production entry points. Only the harness installs trace detours.

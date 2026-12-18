@@ -4,6 +4,9 @@
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <adapters/Physics/Simulation.h>
+#if COOP_TEST_HARNESS
+#include <adapters/Physics/WriteObserver.h>
+#endif
 #include <algorithm>
 
 namespace Coop::Native
@@ -177,6 +180,10 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
             if (part->referencedObject->IsActive())
                 SleepBody(*part, &StillToSleep, busy, own);
     }
+#if COOP_TEST_HARNESS
+    if (const auto observe = g_bodyWriteObserver.load())
+        observe(aModel.form, aCommand.write);
+#endif
     if (place || aCommand.followNode)
         for (auto* collision : place ? aModel.collisions : aModel.behind)
             FollowBody(*collision);

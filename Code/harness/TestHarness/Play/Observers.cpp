@@ -7,6 +7,8 @@
 #include <adapters/Diagnostics/Outcomes.h>
 #include <adapters/Interface/WindowObserver.h>
 #include <adapters/Pairs/ActionObserver.h>
+#include <adapters/Physics/WriteObserver.h>
+#include <TestHarness/Play/BodyReads.h>
 
 namespace Hooks
 {
@@ -29,6 +31,7 @@ namespace Coop::Native
 std::atomic<ClipObserver> g_clipObserver{&TestHarness::WatchClipReader};
 std::atomic<ActionObserver> g_actionObserver{};
 std::atomic<const OutcomeObserver*> g_outcomeObserver{};
+std::atomic<BodyWriteObserver> g_bodyWriteObserver{&TestHarness::Bodies::ObserveWrite};
 } // namespace Coop::Native
 
 namespace Ui

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <TestHarness/Play/BodyFixture.h>
+#include <physics/BodyTypes.h>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -49,6 +50,8 @@ Json Inspect(std::string_view aCommand, Actor& aActor);
 Json Trace(const Json& aRequest);
 void PollTrace(const Coop::Motion* apMotion);
 void StopTrace();
+// A body write the adapter carried out (g_bodyWriteObserver): counted for a traced reference's next row.
+void ObserveWrite(uint32_t aForm, Coop::BodyWrite aWrite);
 Json Jitter(const Json& aRequest);
 void PollJitter(const Coop::Motion* apMotion);
 void StopJitter();
