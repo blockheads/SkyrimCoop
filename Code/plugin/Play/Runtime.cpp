@@ -64,6 +64,7 @@
 #include <chrono>
 #include <copy/rules/Population.h>
 #include <copy/rules/Attributes.h>
+#include <copy/rules/Noise.h>
 #include <copy/rules/Representation.h>
 #include <core/Profile.h>
 #include <dialogue/rules/Intercept.h>
@@ -467,7 +468,7 @@ bool InterceptActorJob(Actor* apActor, ActorJob aJob)
         return true;
     case ActorStep::MaintainCopy:
         if (seen.copy)
-            Native::Upkeep(*apActor, live.pairs.ClipDeathAllowed(*seen.copy), &MaintainCopyLife);
+            Native::Upkeep(*apActor, live.pairs.ClipDeathAllowed(*seen.copy), &MaintainCopyLife, &CountDownNoise);
         break;
     case ActorStep::KeepIdle:
         if (seen.copy)

@@ -115,6 +115,14 @@ struct PoolWrite
     bool operator==(const PoolWrite&) const = default;
 };
 
+// An actor's action noise (+0x11C) and the seconds it lasts (+0x120), written by SetActionValue 37711.
+struct ActionNoise
+{
+    int32_t value{};
+    float timer{};
+    bool operator==(const ActionNoise&) const = default;
+};
+
 struct CopyVitality
 {
     bool dead{}, clipDeath{}, dying{}, lying{}, paired{}; // Skyrim reports dead even while dying.

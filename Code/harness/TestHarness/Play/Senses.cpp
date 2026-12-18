@@ -36,6 +36,7 @@ nlohmann::json Senses(uint32_t aActor, uint32_t aTarget, bool aQueryEye)
                           {"actor", actor->formID},
                           {"target", target.Get()->formID},
                           {"noise", actor->iActionValue},
+                          {"noise_timer", actor->fTimerOnAction},
                           {"sneaking", actor->actorState.IsSneaking()},
                           {"sneak", actor->GetActorValue(ActorValueInfo::kSneak)},
                           {"movement_noise", actor->GetActorValue(ActorValueInfo::kMovementNoiseMult)},

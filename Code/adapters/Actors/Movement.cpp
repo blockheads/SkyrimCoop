@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <AI/AITimer.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Forms/TESPackage.h>
@@ -432,7 +433,8 @@ void ActorCopies::KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) cons
 
 // Character::UpdateAI also owns cell attachment, voice and flags. Keep those updates on
 // a copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
-void Upkeep(Actor& aActor, bool aClipDeath, CopyLifeAction (*aStep)(CopyVitality))
+void Upkeep(Actor& aActor, bool aClipDeath, CopyLifeAction (*aStep)(CopyVitality),
+            ActionNoise (*aNoise)(ActionNoise, float))
 {
     ENGINE_FUNCTION(voice, 37752);
     ENGINE_FUNCTION(protectedFlags, 37227);
@@ -441,6 +443,9 @@ void Upkeep(Actor& aActor, bool aClipDeath, CopyLifeAction (*aStep)(CopyVitality
         return;
     voice(&aActor, false);
     aActor.UpdateSoundCallback(false);
+    const auto noise = aNoise({aActor.iActionValue, aActor.fTimerOnAction}, FrameTimer::Seconds());
+    aActor.iActionValue = noise.value;
+    aActor.fTimerOnAction = noise.timer;
     CopyVitality seen{aActor.IsDead(), aClipDeath};
     if (seen.dead)
     {

@@ -89,6 +89,7 @@ world needs whoever decides; a copy runs it from `HookUpdateAI`. **Helper**: no 
 | vfunc 0x4A, 24126, vfunc 0x4B | `GetCurrentScene` (CL), `BGSScene::UpdatePhase` (ours; meh: `BGSScene::sub_24126`), `SetCurrentScene` (CL) | With `boolBits` 8: advances the actor's running scene, or drops it | decision (quest scenes, the host's) | no |
 | vfunc 0x99 | `IsDead` (CL) | Sets `boolFlags` `kCanSpeak` (1<<13, CL) when alive, not knocked down, not unconscious. Read by scene dialogue (37468), `CommentOnPlayerAction` and combat grunts (0x8022B0 → SpeakSound): the local game choosing what the actor says | upkeep of a decision input | no: a copy's lines are its owner's, so it keeps `kCanSpeak` clear (as spawned) |
 | 37752 | `Character::UpdateVoiceTimer` (ours; meh: `Character::sub_37752`) | Counts the voice line's timer (`Actor::voiceTimer` +0x110) down; at 0 marks it ended (`soundCallBackSet` 1, or 2 when talking to the player) | upkeep | **yes** |
+| inline, 0x14067A046 | (no function) | Counts the action noise's timer (`Actor::fTimerOnAction` +0x120, `Misc::seconds` 410199) down; at or below 0 clears the noise (`iActionValue` +0x11C), which SetActionValue 37711 sets for 5 s on a swing, a shot or a cast | upkeep | **yes** (`CountDownNoise`, 2026-12-17). Without it a copy's replayed swing left 50 for good: the timer stayed at 5.0 while its owner's ran out, so a desync check after any fight could see noise 0 against 50 |
 | vfunc 0x40 = 37544 | `Actor::UpdateSoundCallback` (CL `UpdateSoundCallBack`) | Starts a queued line (`soundCallBackSet` 3, set by `SpeakSound` 37542 or its sound's callback): timer from the sound's duration, the face's expression, the subtitle. Ends an ended one: hides the subtitle, clears head tracking, the dialogue menu's topic when it is the speaker's | upkeep | **yes** |
 | 39344, 37715, 39345, 29559, 19822, 37493 | `ActorProcess::IsDoingFavor` (meh), `Character::IsFollowingOrEscorting` (ours), `AIProcess::GetFavorPackage` (ours, high +0x358), `TESPackage::GetLocationPosition` (ours; IntuitiveDragonRideControl hooks it as `TESPackage_sub_140437ac0`), `TESObjectREFR::GetDistanceSquared` (ours), `Character::SetDoingFavor` (ours) | A follower doing a favour stops when the player is too far from the favour's spot | decision | no |
 | 38011 | `Character::ShouldRotateToTrack` (ours; meh: `Character::sub_38011`) | Whether the body turns toward the headtracking target, from the package and target → `boolBits` `kShouldRotateToTrack` | decision | no (the sync turns copies) |
@@ -123,7 +124,7 @@ death-defiance-system hooks 37227 and patches UpdateAI's essential check in the 
 (+0x96A). The search found no plugin, SkyMP or upstream Tilted Online code that calls UpdateAI's
 upkeep for actors without AI: nobody else cuts it.
 
-The four upkeep rows are what `HookUpdateAI` runs for copies. The voice line one is proven by
+The upkeep rows are what `HookUpdateAI` runs for copies (the noise countdown since 2026-12-17). The voice line one is proven by
 `copy-ends-voice-line`: without it, a copy queued its owner's greeting and never played it (the
 scenario fails at "copy's line plays", control run 2026-10-12); with it, the copy's line plays and
 ends within 0.15 s of its owner's. A line's state `soundCallBackSet` 3 with no sound behind it can

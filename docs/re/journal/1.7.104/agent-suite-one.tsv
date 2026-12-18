@@ -114,3 +114,4 @@ time	op	id	rva	item
 2026-12-18T01:42:22Z	name	25615	0x3f2b00	{"addr": "0x1403F2B00", "name": "TESTopicInfo__Passes"}
 2026-12-18T01:42:22Z	name	40694	0x75c610	{"addr": "0x14075C610", "name": "PlayerCharacter__SaidRecently"}
 2026-12-18T01:42:22Z	name	25544	0x3ef3c0	{"addr": "0x1403EF3C0", "name": "TESTopic__LineFor"}
+2026-12-18T02:12:45Z	read	37711	0x69fe50	{"name": "Actor__SetActionValue"}
