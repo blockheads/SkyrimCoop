@@ -106,7 +106,7 @@ class Conversations final : public DialoguePort
     std::atomic<std::shared_ptr<const DialogueDisplay>> m_display;
     std::atomic<std::shared_ptr<const BuildResult>> m_build;
     std::atomic<uint32_t> m_response;
-    uint64_t m_judgement{}, m_facts{};
+    uint64_t m_listBuild{}, m_facts{};
     std::atomic<bool> m_shown, m_mirror, m_closing;
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;

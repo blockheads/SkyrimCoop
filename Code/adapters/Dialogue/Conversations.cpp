@@ -392,8 +392,11 @@ void Conversations::Judge(MenuTopicManager& aManager, Actor* apSpeaker, const Di
 {
     const auto input = m_input();
     m_facts = input ? input->JudgementRevision() : 0;
-    ++m_judgement;
-    m_judged = m_build.load();
+    // A rejudge of the same native list (new facts, another roster) keeps its number: only its rows can change.
+    const auto build = m_build.load();
+    if (build != m_judged)
+        ++m_listBuild;
+    m_judged = build;
     m_candidates = aRoster.players;
     m_lines.clear();
     const auto target = m_target.load();
@@ -440,7 +443,7 @@ DialogueReading Conversations::Read(ActorLife aSpeaker)
         return {};
     const auto* info = manager->currentTopicInfo;
     return {true, manager->rootTopicInfo != nullptr, manager->forceGoodbye, m_judged && m_judged->continued,
-            m_shown.load(), manager->canSkip, Id(info), m_response.load(), m_lines, m_judged ? m_judgement : 0};
+            m_shown.load(), manager->canSkip, Id(info), m_response.load(), m_lines, m_judged ? m_listBuild : 0};
 }
 
 bool Conversations::Say(const LineCause& aCause)
