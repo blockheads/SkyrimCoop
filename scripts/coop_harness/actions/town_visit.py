@@ -91,7 +91,8 @@ class TownVisit:
 
     def guest_buys_first_item(self):
         """One purchase in the menu. Only the guest's Speech improves."""
-        shop.buy(self.ctx, "client", self.speech)
+        shop.buy_first(self.ctx, "client")
+        shop.expect_speech(self.ctx, "client", self.speech)
 
     def expect_guest_paid_and_got_it(self):
         self.paid = purchase(self.ctx, self.gold, self.bags)

@@ -482,6 +482,16 @@ class TownVisit(unittest.TestCase):
             self.assertEqual(list(folder.iterdir()), [replaced])
             self.assertEqual(replaced.read_bytes(), b"another game saved here")
 
+    def test_the_guest_buys_once_and_its_own_speech_is_judged(self):
+        ctx = offline()
+        visit = town_visit.TownVisit(ctx, files=None)
+        visit.speech = dict(trader=15.0, other=20.0)
+        with patch.object(town_visit.shop, "buy_first", autospec=True) as buys, \
+                patch.object(town_visit.shop, "expect_speech", autospec=True) as judged:
+            visit.guest_buys_first_item()
+        buys.assert_called_once_with(ctx, "client")
+        judged.assert_called_once_with(ctx, "client", visit.speech)
+
     def test_purchase_needs_real_loot_on_the_guest_and_in_the_hosts_record(self):
         ctx = offline()
         ctx.carried_gold.return_value = dict(host=50, guest=40, record=40)
