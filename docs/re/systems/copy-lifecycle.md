@@ -354,3 +354,14 @@ before the exit event (a graph stream sync point) leaves it riding: `ReplayState
 Tests: GameTests `[copies]` (the three flows at the end of `copy_flows.cpp`) and "A quest deletes a placed NPC a guest
 talks to" (`dialogue_races.cpp`); UnitTests `SpeakerUpdate::Skipped`; the two scenarios named above and
 `leveled-placed-npc-is-hosts`. The fake cannot fault: the dialogue hook itself is proven only by the scenario.
+
+## An NPC copy's face is its own game's (2026-12-17, open)
+
+`DecideBuild` asks an NPC's copy for its appearance only when `ChooseNpc` has a base pick or a name: that is all
+`Choose` can change. It used to compare the whole face, and a copy whose face differed waited at that step for
+good, so its owner's package and condition never arrived (`golden-claw-party-tag`, `elder-scroll-vision-reaches-party`).
+
+Open: the same base held different face values on the two games. For the fox base `829B3` the host read every
+slider as `FLT_MAX` and every preset as `0xFFFFFFFF` (unset), while the guest's copy read set values (sliders
+0.06, 0.1, -1.0, 0.5, ...; presets 1, `0xFFFFFFFF`, 1, `0x13`); in another run the guest read the unset values too.
+What writes an NPC base's `faceMorphs` (`TESNPC` +0x258) during play was not found.
