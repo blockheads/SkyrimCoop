@@ -14,6 +14,27 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
+**PAUSED by the user, 2026-12-18 12:01.** Both agents wait for a message, both duos are free, no game or build runs.
+To resume: tell each agent to go on (their "Next" lines are at the end of `build/to-green-suite.md` in their worktrees).
+
+- `agent/green-suite` is `01d1747d4` plus this note: everything reviewed from both agents is merged; UnitTests 850,
+  HostAuthorityTests 88, TPTests 16, GameTests 1378 and the harness suites pass on it. Not pushed since `97c452d5b`; the
+  whole `scripts/check.sh` has not run on it.
+- Count at the pause: 77 in the measured run, plus 21 that failed there and have passed live since on their fix (most
+  once, on an agent's branch), so about 98 of 158. 23 were rerun and still fail, 33 failed and were not rerun,
+  `kill-moves-every` never finished, 3 need a second Steam account.
+- `suite-one` (pair 1, tree clean at `c4c10701c`): owes the merge; four agreed test fixes (the house's chest, the
+  follower's distance, a far NPC out of the baseline's recording, the stopped host's late pose in `party-quick-travel`);
+  one probe run for the claw (two fixes, `d127db230` and `e775b0ec3`, pass their flow and fail in the game); `Adjoins`
+  with "known indoors" (my review finding on `b13ea1735`); `native-mounts` W2 and `copy-poses-every-frame-guest` STILL
+  fail with the border step in, so that fix is not confirmed live; `ragdoll-lies-as-host` x3 with the new check and
+  `kill-moves-every` alone did not run.
+- `suite-two` (pair 2): UNCOMMITTED in its tree, not built: the theft fix (`ResolvedOwner`, 20194: an item without its
+  own owner is its cell's; cause of `guest-theft-warned` and `dialogue-mouse-picks-fine/jail`). Its live batch stopped
+  after `npc-copies`; results in its `build/live1.log`, its PASS/FAIL list with notes was not sent yet.
+- Open with the user: a second Steam account for three scenarios; the missed Enter in `agent send`; reporting the Wine
+  audio crash; whether to build a per-effect apply so a blessing's recast does not cure disease again.
+
 The user's bar since 12-18 09:20: first ask whether a player would notice the failure or whether the check tests Skyrim's
 own chance. If not, change the test (own commit, "(changed expectation)", evidence) and move on; about an hour a scenario
 before it is parked. One live pass confirms a test fix; a mod fix with timing in it still gets three.
