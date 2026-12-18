@@ -141,7 +141,8 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
             // Compare consecutive native observations, even while awaiting a reliable start's action ID.
             auto& history = m_history[id];
             if (history.previous)
-                history.jumped |= ArrivesAt(*history.previous, *place);
+                history.jumped |=
+                    ArrivesAt(*history.previous, *place, m_pPort->Borders(history.previous->cell, place->cell));
             const auto interval = SampleInterval(row ? &row->record : nullptr, *place, players,
                                                  source.fighting || source.body == aDriving);
             const auto jump = history.previous ? std::optional{history.jumped} : std::nullopt;
@@ -336,7 +337,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             track.correction = {};
         }
         const auto target = track.Target(m_clock.Tick());
-        const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump);
+        const bool border = seen && m_pPort->Borders(seen->place.cell, target.cell);
+        const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump, border);
         if (!seen)
             continue;
         switch (step)
@@ -345,7 +347,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             break;
         case TravelStep::Place:
             // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
-            m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target));
+            m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
         case TravelStep::Drive:
             targets.push_back({seen->key, target, track.state.driver != ActorLife{}});

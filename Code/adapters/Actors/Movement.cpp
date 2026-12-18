@@ -315,7 +315,9 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);
     }
-    if (actor->parentCell != cell)
+    // Over an outdoor border Skyrim changes the cell itself (37352). MoveTo there takes a rider off its horse.
+    const bool carried = !aArrival && actor->GetNiNode() && Borders(PlaceKey(*actor), aPlace.cell);
+    if (actor->parentCell != cell && !carried)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
         actor->MoveTo(cell, Point(aPlace));
@@ -331,6 +333,18 @@ bool ActorCopies::Holds(SubjectId aCell) const
 {
     const auto* cell = CopyDestination(aCell);
     return cell && cell->IsValid();
+}
+
+bool ActorCopies::Borders(SubjectId aFrom, SubjectId aTo) const
+{
+    if (aFrom == aTo)
+        return false;
+    const auto* from = CopyDestination(aFrom);
+    const auto* to = CopyDestination(aTo);
+    int32_t x{}, y{}, u{}, v{};
+    return from && to && from->IsFullyLoaded() && to->IsFullyLoaded() && !from->IsInterior() && !to->IsInterior() &&
+           from->worldspace && from->worldspace == to->worldspace && from->GetGrid(x, y) && to->GetGrid(u, v) &&
+           std::abs(x - u) <= 1 && std::abs(y - v) <= 1;
 }
 
 void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)

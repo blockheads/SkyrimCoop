@@ -247,6 +247,37 @@ TEST_CASE_METHOD(PlaybackGames, "A slow grant does not turn a continuous guest r
     CHECK(host.Movement().Current(second.actor)->latest.place.x == away.player->x);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A guest walking over an outdoor cell border never jumps on the host's screen",
+                 "[copies][copy-step][cells][req:features/movement:R1][req:general/close-enough:R3]")
+{
+    const auto spot = [](float aX) { return Location{GeneratedCell(0x3c, aX < 4096.f ? 0 : 1, 0), aX, 100}; };
+    awayActors.player = Dressed(second);
+    away.player = spot(3900);
+    Frames(6);
+    auto shown = 3900.f;
+    for (int i = 0; i < 60; ++i)
+    {
+        now += 20;
+        away.player = spot(3900.f + 8.f * static_cast<float>(i));
+        home.moves.clear();
+        Frame();
+        if (i > 15)
+        {
+            REQUIRE(home.positions.contains(second.actor));
+            const auto& copy = home.positions.at(second.actor);
+            INFO("frame " << i << ": " << shown << " -> " << copy.x);
+            CHECK(copy.x >= shown);
+            CHECK(copy.x - shown <= 12.f);
+            CHECK(copy.cell == spot(copy.x).cell);
+            CHECK(std::ranges::find(home.moves, TravelStep::Place) == home.moves.end());
+            shown = copy.x;
+        }
+        else if (home.positions.contains(second.actor))
+            shown = home.positions.at(second.actor).x;
+    }
+    CHECK(shown > 4250.f);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at player cadence",
                  "[copies][copy-clock][npc-copies][req:general/close-enough:R5]")
 {

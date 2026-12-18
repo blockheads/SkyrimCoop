@@ -75,6 +75,37 @@ TEST_CASE("A player's movement waits for the current grant and closes with one r
     CHECK_FALSE(RecordMovement(body, PlayerId{5}, &active, rest, next, 300));
 }
 
+TEST_CASE("A step over an outdoor border is a step, a door or a city gate is an arrival", "[movement][cells]")
+{
+    const Location here{GeneratedCell(0x3c, 0, 0), 4090, 100};
+    const Location over{GeneratedCell(0x3c, 1, 0), 4100, 100};
+    CHECK(Adjoins(here, over));
+    CHECK_FALSE(ArrivesAt(here, over, true));
+    CHECK(ArrivesAt(here, {over.cell, 4200, 100}, true));
+    // A city's worldspace has Tamriel's coordinates: without Skyrim's word its gate is an arrival.
+    CHECK(ArrivesAt(here, over));
+    CHECK(ArrivesAt(here, {SubjectId{0x1a273}, 4090, 100}));
+    CHECK_FALSE(Adjoins(here, {GeneratedCell(0x3c, 2, 0), 8200, 100}));
+
+    const ActorLife body{SubjectId{1}, LifeId{1}};
+    const ActorSample first{body, {}, 100, here}, second{body, {}, 200, over};
+    CHECK(Interpolate(first, second, 150).cell == here.cell);
+    CHECK(Interpolate(first, second, 150).x == 4095.f);
+    CHECK(Interpolate(first, second, 180).cell == over.cell);
+
+    const ActorKey key{WorldId{1}, body, 10, 5, 6};
+    const MotionState walk{second, PlayerId{1}};
+    const Representation row{{PlayerId{1}, true, ActorReport{body}}, key};
+    Controller seen{key, here};
+    CHECK(DecideStep(key.world, PlayerId{2}, walk, &row, seen, over, false, true) == TravelStep::Drive);
+    CHECK(DecideStep(key.world, PlayerId{2}, walk, &row, seen, over, false) == TravelStep::Place);
+    // A copy without its model walks nowhere. Placing it is what lets Skyrim build one.
+    const ActorKey bare{key.world, body, 10, 5};
+    const Representation unbuilt{row.record, bare};
+    CHECK(DecideStep(key.world, PlayerId{2}, walk, &unbuilt, Controller{bare, here}, over, false, true) ==
+          TravelStep::Place);
+}
+
 TEST_CASE("Movement samples retain spacing across clock origins", "[copy-clock]")
 {
     const auto idle = ObserveStamp({}, {31000}, {1000});

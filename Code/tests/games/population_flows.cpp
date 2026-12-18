@@ -1197,6 +1197,12 @@ TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cel
         CHECK(away.positions.at(kDragon).cell == GeneratedCell(kTamriel, 14, -13));
         Fly(61450, -49773, 36413, std::nullopt);
         Scan();
+        CHECK(away.positions.at(kDragon).x > 61430);
+        for (int i = 0; i < 3; ++i)
+        {
+            now += 50;
+            Frames(2);
+        }
         CHECK(away.positions.at(kDragon).cell == GeneratedCell(kTamriel, 15, -13));
         CHECK(away.positions.at(kDragon).x == 61450);
         CHECK(copies.Waiting().timeouts == 0);

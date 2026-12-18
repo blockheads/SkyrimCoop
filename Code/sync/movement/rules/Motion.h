@@ -30,10 +30,13 @@ namespace Coop
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);
 [[nodiscard]] bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
-[[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo);
+// The same cell, or two whose positions are neighbours on the outdoor grid. Within one action that is a walk.
+[[nodiscard]] bool Adjoins(const Location& aFrom, const Location& aTo);
+// aBorder: the two cells are outdoor neighbours here (MovementPort::Borders).
+[[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder = false);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);
 [[nodiscard]] TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                                     const Representation* apRow, const std::optional<Controller>& aSeen,
-                                    const Location& aTarget, bool aJump);
+                                    const Location& aTarget, bool aJump, bool aBorder = false);
 } // namespace Coop
