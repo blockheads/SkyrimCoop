@@ -525,6 +525,15 @@ def base_problems(row):
     return problems
 
 
+def copy_body_problems(row):
+    """The host's copy against the guest's own player, as each game reads it: equal facts, not equal save bytes."""
+    guest, copy = row["guest"], row["copy"]
+    own, theirs = field(guest, "face", str), field(copy, "face", str)
+    problems = [] if own == theirs else [f"copy face section ({section_shown(own)} -> {section_shown(theirs)})"]
+    want = {key: field(guest, key) for key in guest if key != "face"}
+    return problems + differences(copy, want, "copy ")
+
+
 def same_identity(row, made):
     return differences(row, {k: field(made, k) for k in ("name", "race", "female", "weight")})
 

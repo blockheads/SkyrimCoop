@@ -3,14 +3,14 @@ import math
 from contextlib import contextmanager
 
 from .journeys import PLAYER, Bags, actor_copy, close_menu, expect_kept
-from .join import base_view, face_view
+from .join import face_view
 from .physics import place_before, player_position
 from .session import host_alone
 from .visits import poses_end_as_hosts
 from ..checks import Missing, join, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
-from ..common import ACTIVATE_KEY, ITEM_LISTS, NEW_CHARACTER_NAME, SMALL_CHEST, SWEETROLL
+from ..common import ACTIVATE_KEY, ITEM_LISTS, NEW_CHARACTER_NAME, NPC_FACE, SMALL_CHEST, SWEETROLL
 from ..errors import cleanup
 from ..evidence import check, until
 from .magic import status
@@ -18,6 +18,8 @@ from .magic import status
 PRISONER_CLOTHES = (0x3C9FE, 0x3CA00)
 KHAJIIT_SPELLS = (0x12FCD, 0x12FCC, 0xAA01D, 0xAA01E)
 SPOT = 30  # two players on one spot, as they stand when they arrive together
+SKILLS = range(6, 24)  # OneHanded to Enchanting
+POOLS = ("health", "magicka", "stamina", "max_health", "max_magicka", "max_stamina")
 
 
 @contextmanager
@@ -111,8 +113,20 @@ class NewFriend:
         check(ctx, "both games show the created identity",
               dict(guest=ctx.player_snapshot("guest").get("identity"), host=actor_copy(ctx, "host", self.copy).get("identity")),
               lambda pair: [p for who, seen in pair.items() for p in differences(seen, identity, f"{who} ")])
-        check(ctx, "the host's copy has the guest's body", base_view(ctx, self.copy), join.base_problems)
+        until(ctx, "the host's copy has the guest's body",
+              lambda: dict(guest=self._body("guest", PLAYER), copy=self._body("host", self.copy)), join.copy_body_problems, 15)
         until(ctx, "the host's copy wears the created face", lambda: face_view(ctx, self.copy), join.face_problems, 15)
+
+    def _body(self, game, form):
+        """What that game reads of the character: its face section, level, pools, skills and spells."""
+        ctx = self.ctx
+        actor = ctx.player_snapshot(game) if form == PLAYER else (status(ctx, game).get("world") or {}).get(str(form)) or {}
+        values = actor.get("values") or {}
+        facts = dict(face=ctx.form_save(game, form, base=True, flags=NPC_FACE).get("data"),
+                     level=(actor.get("identity") or {}).get("level"))
+        facts.update({name: values.get(name) for name in POOLS})
+        facts.update({f"skill {index}": ctx.actor_value(game, form, index) for index in SKILLS})
+        return facts | {f"spell {spell:X}": ctx.has_spell(game, form, spell) for spell in KHAJIIT_SPELLS}
 
     def expect_starting_kit(self):
         """One set of prisoner's clothes, worn on both screens, and the race's spells."""

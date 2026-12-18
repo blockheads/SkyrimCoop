@@ -6,7 +6,7 @@ from contextlib import ExitStack, nullcontext
 from unittest.mock import call, create_autospec, patch
 
 from .actions import dungeon, first_session, journeys, routes, town_visit, travel as actions
-from .checks import Missing, travel
+from .checks import Missing, join, travel
 from .actions.chest import Chest, ChestMenu
 from .actions.theft import Arrest
 from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
@@ -339,6 +339,37 @@ class FirstSession(unittest.TestCase):
                              ["host 3CA00 not worn"])
         with self.assertRaises(Missing):
             travel.dressed(dict(guest=None, host=None), first_session.PRISONER_CLOTHES)
+
+    def test_copy_body_is_what_the_host_reads_and_a_fresh_copys_skills_fail(self):
+        # A Khajiit's own skills (racial bonuses) against a copy left at a fresh base's values.
+        own = {6: 20.0, 8: 20.0, 13: 20.0, 14: 20.0, 15: 25.0, 16: 20.0}  # Sneak 15 +10, five more +5
+        skills = {index: own.get(index, 15.0) for index in first_session.SKILLS}
+        pools = dict(health=50.0, magicka=50.0, stamina=50.0, max_health=50.0, max_magicka=50.0, max_stamina=50.0)
+        spells = dict.fromkeys(first_session.KHAJIIT_SPELLS, True)
+        games = dict(guest=(0x14, skills, spells), host=(0xFF000ABC, dict.fromkeys(skills, 5.0), spells))
+        ctx = offline()
+        ctx.player_snapshot.return_value = dict(identity=dict(level=1), values=pools)
+        ctx.form_save.return_value = dict(data="0138040a")
+        ctx.actor_value.side_effect = lambda game, form, index: games[game][1][index]
+        ctx.has_spell.side_effect = lambda game, form, spell: games[game][2][spell]
+        friend = first_session.NewFriend(ctx)
+        friend.copy = 0xFF000ABC
+        world = dict(world={str(0xFF000ABC): dict(identity=dict(level=1), values=pools)})
+        with patch.object(first_session, "status", return_value=world) as read:
+            row = dict(guest=friend._body("guest", 0x14), copy=friend._body("host", friend.copy))
+        read.assert_called_once_with(ctx, "host")
+        self.assertEqual(ctx.form_save.call_args_list[1], call("host", 0xFF000ABC, base=True, flags=0x800))
+        problems = join.copy_body_problems(row)
+        self.assertEqual(len(problems), 18)
+        self.assertIn("copy skill 15 was 5.0, expected 25.0", problems)
+        games["host"] = games["guest"]
+        with patch.object(first_session, "status", return_value=world):
+            row["copy"] = friend._body("host", friend.copy)
+        self.assertEqual(join.copy_body_problems(row), [])
+        for change in (dict(level=2), dict(max_health=60.0), dict(face="0138040b"), {"spell 12FCD": False}):
+            self.assertEqual(len(join.copy_body_problems(dict(row, copy=row["copy"] | change))), 1, change)
+        with self.assertRaises(Missing):
+            join.copy_body_problems(dict(row, copy=row["copy"] | {"skill 6": None}))
 
     def test_kept_record_reports_every_lost_fact_and_rejects_an_unreadable_bag(self):
         row = dict(key="abc", name="Ana", items={"0:64B3D": 1}, spells=["0:12FCD"])
