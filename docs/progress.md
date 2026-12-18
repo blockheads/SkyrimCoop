@@ -202,6 +202,12 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- After the clock fix, single runs (03:12 to 03:16): guest-crime-flags PASS, spectator-watches-kill-move PASS,
+  names-in-every-case PASS; host-cannot-loot-guest FAIL (the host's activation of the guest's body never arrives).
+- Corpses: `9635e80ae` (suite-two, not merged) lets the guest's island sleep (awake 223 of 2,229 frames, was 1,441 of 1,516) but
+  it sleeps up to 2.5 degrees off; elder-scroll still 0 of 3. Follow-up agreed: a jointed loose group is placed whole and asleep.
+- REGRESSION to find (suite-two): created Dwemer spoons (MISC AEBF4, F03F8 at (-8132, 331, 16867)) differ or exist on the host
+  only at elder-scroll's end, in every run of 2026-12-18 and in none of the 26 of 2026-12-17.
 - FOUND 03:11 (suite-one), a second real clock bug: a load after a death (or during any slowdown) leaves both games at 0.8.
   `TimeInput.cpp`'s rate callback notes Skyrim's request only while `Playing()`; the engine's 1 during the load is lost and
   `Time::Release` writes back the 0.8 noted before. Probe run 20261218-030341 (save-load-gate, a PASS: the scenario did not look
