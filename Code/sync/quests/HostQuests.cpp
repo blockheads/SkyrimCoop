@@ -159,6 +159,8 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
                 m_dynamic.insert(form);
                 role = NameRole(role, ActorFor(aView, ref), aObjects(ref));
             }
+            else if (NamesDrop(role.target))
+                m_dynamic.insert(form);
         }
         if (!ValidQuest(*next))
             continue;

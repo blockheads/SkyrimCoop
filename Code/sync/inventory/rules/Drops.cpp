@@ -29,12 +29,6 @@ std::optional<Quantity> ApproveDrop(const Taker* apPlayer, const Report& aReport
     return stack;
 }
 
-SubjectId DropId(ActionId aAction)
-{
-    // Placed ids have no high word. Alias ids have a plugin quest in that word, never FF.
-    return SubjectId{0xff00000000000000ULL | static_cast<uint64_t>(aAction)};
-}
-
 Pose SavedDropPose(Pose aPose)
 {
     if (!aPose.tick)

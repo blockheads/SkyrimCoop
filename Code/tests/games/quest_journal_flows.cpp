@@ -446,9 +446,13 @@ TEST_CASE_METHOD(JournalGames, "A quest item bound while both play reaches every
                  "[world][quests][party-items][loose][req:features/items:E4][req:party/the-partys:R4]")
 {
     const bool guestTakes = GENERATE(true, false);
-    CAPTURE(guestTakes);
+    // Placed by the game's data, or created while the party plays and named by its drop.
+    const bool created = GENERATE(false, true);
+    CAPTURE(guestTakes, created);
     constexpr uint32_t form = 0x39656, slot = 11;
-    constexpr SubjectId lying{form};
+    constexpr ActionId drop{77};
+    const SubjectId lying = created ? DropId(drop) : SubjectId{form};
+    away.drops[drop] = form;
     const StackKey plain{ItemId{0x39647}};
     auto claw = plain;
     claw.alias = AliasId(lute, slot);
@@ -468,7 +472,7 @@ TEST_CASE_METHOD(JournalGames, "A quest item bound while both play reaches every
     Frame();
     // 25052 fills the host's alias. Skyrim on a guest only displays it.
     a.stacks.at(lying).item = claw;
-    home.records[lute] = {lute, kQuestRunning, 10, {10}, {}, {{slot, RoleKind::Reference, {form}}}};
+    home.records[lute] = {lute, kQuestRunning, 10, {10}, {}, {{slot, RoleKind::Reference, created ? ObjectId{0, drop} : ObjectId{form}}}};
     host.JournalInput()->Changed(lute);
     Frame();
     REQUIRE((guestTakes ? guest : host).Items().PickUp(lying));

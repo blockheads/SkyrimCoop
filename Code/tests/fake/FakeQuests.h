@@ -47,6 +47,7 @@ struct FakeQuests final : QuestPort
     std::map<uint32_t, StorySchema> schemas;
     std::map<uint32_t, StoryReference> handles;
     std::map<uint32_t, int> reads;
+    std::map<ActionId, uint32_t> drops; // this game's twin of an item created while the party plays
     std::vector<RoleTarget> roles;
     bool itemFails{};
     int restores{}, opened{}, inspected{};
@@ -82,9 +83,11 @@ struct FakeQuests final : QuestPort
     }
     std::optional<LocatedRole> Locate(uint32_t, const RoleTarget& aRole) override
     {
-        if (unavailable.contains(aRole.form))
+        const auto& target = aRole.role.target;
+        const bool drop = !target.form && target.birth != ActionId{};
+        if (unavailable.contains(aRole.form) || (drop && !drops.contains(target.birth)))
             return {};
-        const auto form = aRole.copy ? aRole.copy->form : aRole.form;
+        const auto form = drop ? drops.at(target.birth) : aRole.copy ? aRole.copy->form : aRole.form;
         if (roles.empty() || roles.back().role != aRole.role || roles.back().copy != aRole.copy)
             roles.push_back(aRole);
         if (aRole.role.kind == RoleKind::Location)

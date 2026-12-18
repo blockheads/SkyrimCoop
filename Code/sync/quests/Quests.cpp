@@ -50,7 +50,7 @@ std::optional<LocatedRole> Quests::Locate(uint32_t aQuest, const QuestRole& aRol
             local.copy = actor->binding;
         }
     }
-    else if (aRole.target.birth != ActionId{})
+    else if (aRole.target.birth != ActionId{} && !NamesDrop(aRole.target))
     {
         const auto address = aObjects(aRole.target);
         if (!address)

@@ -24,6 +24,12 @@ enum class RoleKind : uint8_t
     Unshared
 };
 
+// An item dropped or created while the party plays has no shared form, only its drop's action.
+[[nodiscard]] constexpr bool NamesDrop(ObjectId aTarget)
+{
+    return !aTarget.form && aTarget.birth != ActionId{};
+}
+
 // A reference can be placed (with a cell to load it from), a shared creation or empty.
 // Unshared leaves the role alone. A local FF number never identifies another game's copy.
 struct QuestRole

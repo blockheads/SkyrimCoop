@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <core/rules/ImageSubject.h>
 #include <quests/rules/Journal.h>
 #include <quests/rules/Story.h>
 
@@ -82,6 +83,14 @@ TEST_CASE("Quest roles never confuse a personal form number with a shared creati
     CHECK(NameRole(here, actor, {}).target == ObjectId{});
     QuestRecord row{4, 1, 10, {10}, {{20, 3}}, {here}};
     CHECK_FALSE(ValidQuest(row));
+    // An item created while the party plays goes by its drop. Nothing but a reference can be one.
+    row.roles = {{3, RoleKind::Reference, {0, ActionId{5}}}};
+    CHECK(ValidQuest(row));
+    row.roles.front().kind = RoleKind::Location;
+    CHECK_FALSE(ValidQuest(row));
+    CHECK(DropAction(DropId(ActionId{5})) == ActionId{5});
+    CHECK(DropAction(ImageId(0xff000843)) == ActionId{});
+    CHECK(DropAction(SubjectId{0x39656}) == ActionId{});
     row.roles = {NameRole(here, actor, {}), {4, RoleKind::Location, {5}}};
     CHECK(ValidQuest(row));
     CHECK(ObjectiveIn(row, 20) == 3);

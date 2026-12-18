@@ -43,6 +43,10 @@ only, after checking the list. An actor's role stays displayed only. The guest's
 empty, so `BoundItem` remembers which reference holds the alias. A role that clears leaves the
 binding in place, as with one from the transferred save: the clear can arrive before the pickup.
 
+An item created while the party plays (a console placement, a drop) has a different FF form in each
+game. The role names it by its drop's action (`DropAction`, the part of `DropId` both games know).
+Sent as a bare FF form it became `Unshared`, and the guest was never told to bind it.
+
 ## Where the displayed target comes from
 
 * 25066 returns a reference handle through its second argument. 25067 returns a location.
