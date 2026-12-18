@@ -202,6 +202,17 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `cde8050ef` **(changed expectation)**: a spot for a player is taken only where no loose item stands within the capsule's
+  reach (`terrain.open_floors`; the scan now says which surface a loose body has; headroom counts the column's next surface).
+  guest-respawns-beside-host-at-wall on the clear spot (-705, -521): 6 of 6 PASS, the guest's deepest point 0.35 each time (3
+  on the committed rule: 04:24 to 04:26). Green. Not read: why Skyrim's controller goes down in an open kettle.
+- Alvor (suite-one, 04:20): an animation fault. `BlacksmithForgePull` has a clip trigger at 2.0 s (AnimObjDraw of the iron); on
+  the first forge visit the copy is at once in `BlacksmithForgeHammer` with the iron drawn, on the second it is right. Fits
+  "a clip without its file is over at once and runs its triggers" (animation-replay-recovery.md); not yet seen directly.
+- Corpses (suite-two, 04:22): the host sends a moving corpse as rests. `ObserveBody` answers `Place` for a loose body whose read
+  is `placed` (the change funnel's CHANGE_REFR_MOVE 0x2, set each frame for these containers), `DecideBody` makes it `SetDown`.
+  The guest places each frame instead of following a flight, and each rest restarts the repair bound. Next: name the 0x2
+  caller with a stack (harness `change_log` filter), and what keeps the host's island awake 50 s.
 - Merged `60357e0a3`: a settled jointed group asleep off its track's rest is placed again (`BodyTask::Repair`, at most
   `kRestRepairs` 3 a rest); a flow with two containers in one island, the chase ended by the bound. Live count, four vision
   rounds: 0 to 15 guest places a corpse a round and end gaps at most 0.53 degrees in rounds 0 to 2. Round 3: the host's island
@@ -330,6 +341,9 @@ Changed expectations, for the PR:
 - (`756eb027f`) harness unit test `scheduled_input_tests.cpp`: the case that pinned "a result is gone once read" now reads it
   twice, since a reply lost on the way must not lose the result (kept for the last 256 tickets).
 - (`19f1f83a8`) unit test for a customised face: a hair colour's form type is CLFM 133 (the earlier number was wrong).
+- (`cde8050ef`) `guest-respawns-beside-host-at-wall`: the host stood inside an open kettle (ref 60209, Kettle01), where
+  Skyrim's controller sinks with nobody dead (-3.6, -5.5; a returning guest -25). The spot picker now leaves out floors with a
+  loose item within the capsule's reach. The floor tolerance and the 3 s are unchanged.
 - (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
 - (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
   joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the
