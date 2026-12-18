@@ -59,9 +59,13 @@ def guest_leaves_during_an_answer(lydia):
     lydia.guest.activates()
     lydia.guest_picks(WAIT)
     lydia.expect_heard_by_both()
-    lydia.expect_same_next_list()
+    # Both of her Wait lines are goodbyes (flag 0x1): Advance (35285) shuts the menu after one.
+    lydia.expect_over()
+    lydia.expect_waits()
 
+    lydia.guest.activates()
     lydia.guest_picks(FOLLOW)
     lydia.expect_heard_by_both()
     lydia.guest.leaves()
     lydia.expect_guest_out()
+    lydia.expect_follows_again()

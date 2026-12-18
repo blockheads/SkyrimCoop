@@ -116,10 +116,6 @@ class Witnessed(Speaker):
         self.ctx.pick_line_with_keys("guest", index, state=rows["guest"])
         talk.guest_answer(self.ctx, rows["guest"]["shared"], self.npc, self.visitor, lines)
 
-    def expect_same_next_list(self):
-        until(self.ctx, "both games finish or show the same next list", lambda: talk.pair(self.ctx),
-              lambda rows: rules.followed(rows, self.npc, self.copy), 30)
-
     def expect_guest_out(self):
         """The host never had to open a menu, both games let Lydia go and the guest can walk off."""
         def read():
@@ -141,6 +137,15 @@ class Witnessed(Speaker):
 
     def expect_over(self):
         self.ctx.expect_conversation_over(20)
+
+    def expect_waits(self):
+        """Her Wait order holds on both games: still a member and in the follower slot, waiting with no leader (the
+        native Wait value set), as Companion.expect_waiting reads it."""
+        native_followers.check(self.ctx, {"host": self.npc, "guest": self.copy}, "human", waiting=True)
+
+    def expect_follows_again(self):
+        """The Follow order cleared Wait: she follows the guest's copy again on both games."""
+        native_followers.check(self.ctx, {"host": self.npc, "guest": self.copy}, "human", "guest")
 
     def expect_follows_guest(self):
         forms = {"host": self.npc, "guest": self.copy}
