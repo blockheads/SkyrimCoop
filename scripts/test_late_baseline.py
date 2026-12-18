@@ -34,6 +34,8 @@ class LateBaseline(unittest.TestCase):
                          player_snapshot=Mock(return_value=self.player),
                          owned_npcs=Mock(return_value=[0x1A67F]),
                          remote_npcs=Mock(return_value={0x1A67F}),
+                         copy_subjects=Mock(return_value={0x1A67F}),
+                         shown_copy_subjects=Mock(return_value=[0x1A67F]),
                          actors_on=Mock(return_value={}), other_player=Mock(return_value=1),
                          load_home=Mock(return_value=self.home), player_cell=Mock(return_value=44),
                          dialogue=Mock(return_value={}), reset_player=Mock(), reset_world=Mock(),
@@ -76,7 +78,7 @@ class LateBaseline(unittest.TestCase):
     def test_qasmoke_pack_keeps_resident_plugin_actors_and_drops_spawned(self):
         functions = self.fixture()
         functions['owned_npcs'].return_value = [0x1A67F, 0xFF000800]
-        functions['remote_npcs'].return_value = {0x1A67F, 0xFF000801}
+        functions['copy_subjects'].return_value = {0x1A67F, 0xFF000801}
         with patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
             self.session.save_home()
         for call in functions['atomic_write'].call_args_list:
@@ -117,7 +119,7 @@ class LateBaseline(unittest.TestCase):
         functions = self.fixture()
         self.home['world']['live'] = True
         functions['owned_npcs'].return_value = [0x1A67F, 0xFF000800]
-        functions['remote_npcs'].return_value = [0x1A67F, 0xFF000801]
+        functions['copy_subjects'].return_value = {0x1A67F, 0xFF000801}
         problems = self.session.check_baseline()
         self.assertTrue(any('FF000800' in problem for problem in problems))
         self.assertTrue(any('FF000801' in problem for problem in problems))
@@ -156,7 +158,7 @@ class LateBaseline(unittest.TestCase):
         functions = self.fixture()
         self.home['world'].pop('live', None)
         functions['owned_npcs'].side_effect = lambda name: [0x1A67F, 0xD8C56, 0xFF000800] if not name else []
-        functions['remote_npcs'].return_value = {0x1A67F, 0xD8C56, 0xFF000801}
+        functions['copy_subjects'].return_value = {0x1A67F, 0xD8C56, 0xFF000801}
         with patch('coop_harness.fixtures.PACK', {'name': 'sample'}):
             self.session.reset_baseline()
             commands = [call.args for call in functions['console_on'].call_args_list]
@@ -167,7 +169,7 @@ class LateBaseline(unittest.TestCase):
             self.assertFalse(any('000D8C56' in problem for problem in problems))
 
             functions['owned_npcs'].side_effect = lambda name: [0x1A67F, 0xD8C56] if not name else []
-            functions['remote_npcs'].return_value = {0x1A67F, 0xD8C56}
+            functions['copy_subjects'].return_value = {0x1A67F, 0xD8C56}
             self.assertEqual(self.session.check_baseline(), [])
 
     def test_cleanup_reloads_the_booted_save_when_a_player_left_its_cell(self):
@@ -355,6 +357,8 @@ class LateBaseline(unittest.TestCase):
         statuses = {'': host_status, 'client': client_status}
         with patch.object(self.session, 'owned_npcs', Session.owned_npcs.__get__(self.session)), \
              patch.object(self.session, 'remote_npcs', Session.remote_npcs.__get__(self.session)), \
+             patch.object(self.session, 'copy_subjects', Session.copy_subjects.__get__(self.session)), \
+             patch.object(self.session, 'shown_copy_subjects', Session.shown_copy_subjects.__get__(self.session)), \
              patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
              patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
              patch.object(self.session.host, 'read_status', return_value=host_status), \
@@ -374,13 +378,15 @@ class LateBaseline(unittest.TestCase):
             player=dict(local_actors={}),
             actors={
                 '4278192181': dict(other_player=True, has_3d=True),
-                '108142': dict(other_player=False, has_3d=True, actual=[10, 20, 30]),
-                '108145': dict(other_player=False, has_3d=False, actual=[10, 20, 30]),
+                '108142': dict(other_player=False, has_3d=True, actual=[10, 20, 30], session_id=108142),
+                '108145': dict(other_player=False, has_3d=False, actual=[10, 20, 30], session_id=108145),
             },
         )
         statuses = {'': host_status, 'client': client_status}
         with patch.object(self.session, 'owned_npcs', Session.owned_npcs.__get__(self.session)), \
              patch.object(self.session, 'remote_npcs', Session.remote_npcs.__get__(self.session)), \
+             patch.object(self.session, 'copy_subjects', Session.copy_subjects.__get__(self.session)), \
+             patch.object(self.session, 'shown_copy_subjects', Session.shown_copy_subjects.__get__(self.session)), \
              patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
              patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
              patch.object(self.session.host, 'read_status', return_value=host_status), \
@@ -388,6 +394,54 @@ class LateBaseline(unittest.TestCase):
             problems = self.session.check_baseline()
         self.assertIn("client: still shows NPC copies ['0001A66E']", problems)
         self.assertFalse(any('0001A671' in problem for problem in problems))
+
+
+    def guest_shows(self, actors):
+        """check_baseline on the guest showing `actors` ({local form: shared subject}), the host owning nothing new."""
+        host_status = dict(player=dict(local_actors={}), actors={'4278192180': dict(other_player=True, has_3d=True)})
+        client_status = dict(player=dict(local_actors={}), actors={
+            '4278192181': dict(other_player=True, has_3d=True, session_id=0x100000001),
+            **{str(form): dict(other_player=False, has_3d=True, session_id=subject) for form, subject in actors.items()}})
+        statuses = {'': host_status, 'client': client_status}
+        homes = {'': {**self.home, 'copies': []}, 'client': self.home}  # the host owns its NPCs: no copies
+        with patch.object(self.session, 'copy_subjects', Session.copy_subjects.__get__(self.session)), \
+             patch.object(self.session, 'shown_copy_subjects', Session.shown_copy_subjects.__get__(self.session)), \
+             patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
+             patch.object(self.session, 'load_home', side_effect=lambda name: homes[name]), \
+             patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
+             patch.object(self.session.host, 'read_status', return_value=host_status), \
+             patch.object(self.session.guest, 'read_status', return_value=client_status):
+            return self.session.check_baseline()
+
+    def test_a_copy_renumbered_by_a_load_is_the_same_copy(self):
+        # A party load gives Lydia's copy a new local form (FF000A78, then FF001132); her subject stays (2026-12-17).
+        self.fixture()
+        lydia = 0x80000000FF000CC1
+        self.home['world']['live'] = True
+        self.home['copies'] = [0x1A67F, lydia]
+        problems = self.guest_shows({0x1A67F: 0x1A67F, 0xFF001132: lydia})
+        self.assertFalse(any('copies' in problem for problem in problems), problems)
+        problems = self.guest_shows({0x1A67F: 0x1A67F, 0xFF001132: lydia, 0xFF001140: 0x80000000FF000D00})
+        self.assertIn("client: still shows NPC copies ['80000000FF000D00']", problems)
+
+    def test_a_baseline_copy_no_longer_shown_fails_placed_or_created(self):
+        self.fixture()
+        lydia = 0x80000000FF000CC1
+        self.home['world']['live'] = True
+        self.home['copies'] = [0x1A67F, lydia]
+        self.assertIn("client: no longer shows NPC copies ['80000000FF000CC1']",
+                      self.guest_shows({0x1A67F: 0x1A67F}))
+        self.assertIn("client: no longer shows NPC copies ['0001A67F']",
+                      self.guest_shows({0xFF001132: lydia}))
+
+
+    def test_two_copies_of_one_npc_still_fail(self):
+        # The old check caught a second copy by its new local form; the subjects alone would not.
+        self.fixture()
+        self.home['world']['live'] = True
+        self.home['copies'] = [0x1A67F]
+        self.assertIn("client: shows more than one copy of NPC ['0001A67F']",
+                      self.guest_shows({0x1A67F: 0x1A67F, 0xFF001140: 0x1A67F}))
 
 
 if __name__ == '__main__':

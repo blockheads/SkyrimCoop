@@ -94,6 +94,15 @@ class InputActions:
     def remote_npcs(ctx, actors):
         return {int(a) for a, s in actors.items() if s.get("other_player") is False and s.get("has_3d") is True}
 
+    def shown_copy_subjects(ctx, actors):
+        """The shared subject of each NPC copy shown, one per copy: a load renumbers a created NPC's copy, never its
+        subject."""
+        return [int(s["session_id"]) for s in actors.values()
+                if s.get("other_player") is False and s.get("has_3d") is True and s.get("session_id") is not None]
+
+    def copy_subjects(ctx, actors):
+        return set(ctx.shown_copy_subjects(actors))
+
 
     def comes_to_rest(ctx, read, still=0.5, within=2.0):
         """A wait_for predicate: the position `read()` returns, once it has moved less than `within`

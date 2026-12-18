@@ -92,8 +92,9 @@ class Fixtures:
                     # Keep placed plugin residents (< CREATED_ID) in pack QASmoke; drop spawned FF actors.
                     "npcs": (sorted(ctx.owned_npcs(name)) if populated
                              else sorted(a for a in ctx.owned_npcs(name) if a < CREATED_ID) if PACK else []),
-                    "copies": (sorted(ctx.remote_npcs(ctx.actors_on(name))) if populated
-                               else sorted(a for a in ctx.remote_npcs(ctx.actors_on(name)) if a < CREATED_ID) if PACK else []),
+                    # The copies' shared subjects (a created NPC's has the high bit): a load renumbers the copies.
+                    "copies": (sorted(ctx.copy_subjects(ctx.actors_on(name))) if populated
+                               else sorted(a for a in ctx.copy_subjects(ctx.actors_on(name)) if a < CREATED_ID) if PACK else []),
                     "items": ctx.carried_items(name),
                     # The voice slot (a shout or power), which unequip_all (38899) leaves alone: reset_player clears it.
                     "voice": ctx.player_record(name)["magic"]["shout"]}
@@ -381,8 +382,14 @@ class Fixtures:
             actors = ctx.actors_on(name)
             if ctx.other_player(actors) is None:
                 problems.append(f"{game}: does not show the other player")
-            if copies := ctx.baseline_npc_additions(ctx.remote_npcs(actors), home, "copies"):
+            subjects = ctx.copy_subjects(actors)
+            if copies := ctx.baseline_npc_additions(subjects, home, "copies"):
                 problems.append(f"{game}: still shows NPC copies {[f'{n:08X}' for n in copies]}")
+            if gone := sorted(set(home.get("copies", [])) - subjects):
+                problems.append(f"{game}: no longer shows NPC copies {[f'{n:08X}' for n in gone]}")
+            shown = ctx.shown_copy_subjects(actors)
+            if twice := sorted({n for n in shown if shown.count(n) > 1}):
+                problems.append(f"{game}: shows more than one copy of NPC {[f'{n:08X}' for n in twice]}")
             if "items" in home:  # a home.json recorded before items were: none to compare
                 problems.extend(ctx.items_apart(name, home))
         if not problems:
