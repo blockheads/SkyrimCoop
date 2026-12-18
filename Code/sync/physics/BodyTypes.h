@@ -57,6 +57,20 @@ enum class KnockStep : uint8_t
     Hold,
     Rise
 };
+// A copy lies because its owner fell. Skyrim's knock update may not raise it until the owner rises.
+struct Fall
+{
+    bool seen{}; // The owner's lying body has arrived. Before that only its graph's event told of the fall.
+    bool operator==(const Fall&) const = default;
+};
+struct FallFacts
+{
+    bool copy{}, dead{};
+    uint8_t knock{}; // ActorState's: 1 to 4 lying or on its way down, 5 and 6 getting up.
+    bool read{};     // This frame read its ragdoll, so a step of None is an answer.
+    KnockStep step{};
+    bool event{}; // Its owner's Ragdoll graph event knocked it this frame.
+};
 struct BodyCommand
 {
     BodyId id;

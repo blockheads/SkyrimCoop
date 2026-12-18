@@ -99,6 +99,74 @@ TEST_CASE_METHOD(BodyGames, "A living knockdown rests reliably through packet lo
     CHECK_FALSE(away.game.Physics().Current(fallen));
 }
 
+TEST_CASE_METHOD(BodyGames, "A knocked copy never gets up by itself before its owner",
+                 "[physics][knock-hold][req:features/physics:E14][req:features/physics:E8]")
+{
+    // shout-disintegrates-lying-host: the knock update ran twice before the next body frame, the second unheld.
+    away.native.knockUpdates = GENERATE(1, 2);
+    const bool unread = GENERATE(false, true);
+    Fall(false);
+    if (unread)
+    {
+        away.native.unloaded.insert(fallen); // A frame without a read of the copy's ragdoll.
+        Frame(2);
+        away.native.unloaded.erase(fallen);
+    }
+    Frame(6);
+    CHECK(away.native.selfRaised == 0);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Down);
+    home.native.At(fallen).sample.phase = BodyPhase::Rising;
+    Frame(5);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Rising);
+    CHECK(away.native.selfRaised == 0);
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Rise, &BodyCommand::knock) == 1);
+}
+
+TEST_CASE("A copy its owner's graph event knocks stays down until the owner's body tells of the rise",
+          "[physics][animation][knock-hold][req:features/physics:E14][req:features/physics:E8]")
+{
+    BodyGames games(true, true, true);
+    auto& home = games.home;
+    auto& away = games.away;
+    home.playback.local[guard.actor] = source;
+    away.playback.eventNames = {{40, GraphEvent::Ragdoll}};
+    away.native.knockUpdates = GENERATE(1, 2);
+    games.host.Actors().Report(Dressed(guard));
+    games.Frame(8);
+    away.native.Add(fallen, 10, BodyPhase::Standing);
+    const auto point = Loop(1, games.now - 100);
+    home.playback.captured = point;
+    home.playback.Emit(source, point);
+    games.Frame(4);
+    REQUIRE(away.playback.restores.size() == 1);
+    home.playback.Emit(source, {point.next, {Event(40), StepAt(games.now - 80)}});
+    games.Frame(6); // The owner's lying body has not arrived yet.
+    REQUIRE(std::ranges::count(away.playback.bodyChanges, GraphEvent::Ragdoll) == 1);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Down);
+    home.native.Add(fallen, 15, BodyPhase::Down).awake = true;
+    games.Frame(8);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Down);
+    CHECK(away.native.selfRaised == 0);
+    home.native.At(fallen).sample.phase = BodyPhase::Rising;
+    games.Frame(6);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Rising);
+    CHECK(away.native.selfRaised == 0);
+}
+
+TEST_CASE_METHOD(BodyGames, "A copy knocked in this game alone gets up by itself",
+                 "[physics][knock-hold][req:features/physics:E14]")
+{
+    host.Actors().Report(Dressed(guard));
+    Frame(6);
+    home.native.Add(fallen, 12, BodyPhase::Standing);
+    away.native.Add(fallen, 12, BodyPhase::Standing);
+    away.native.knockUpdates = 1;
+    away.native.KnockHere(fallen);
+    Frame(4);
+    CHECK(away.native.selfRaised == 1);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Rising);
+}
+
 TEST_CASE_METHOD(BodyGames, "A thrown player lies down on the other game until its owner rises, never placed asleep",
                  "[physics][knock-rest][req:features/physics:E8]")
 {

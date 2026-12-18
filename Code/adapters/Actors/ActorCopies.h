@@ -84,6 +84,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<ActorKey> GuestCopy(uint32_t aForm, bool aNpcOnly) const;
     [[nodiscard]] std::optional<ActorKey> Key(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
+    // Its owner's fall, told by its graph before the owner's body arrives. Physics takes it in the same pass.
+    void KnockDown(Actor& aCopy, ActorLife aBody);
+    [[nodiscard]] std::vector<ActorLife> TakeKnocked();
     void FinishedLoading(uint32_t aHandle);
     [[nodiscard]] std::shared_ptr<std::atomic<bool>> ChangeSignal(const Actor* apActor) const;
     [[nodiscard]] static Attribute ReadAttribute(const Actor& aActor, uint32_t aId);
@@ -339,6 +342,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::mutex m_modelLock;
     void RecordRevival(Actor* apActor);
     std::map<uint32_t, const Actor*> m_revived;
+    std::vector<ActorLife> m_knocked;
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;
     struct HorseController

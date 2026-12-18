@@ -605,6 +605,23 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
   - lying (1, 3): counts the timer down; gets up (5 queued, 6 getting up, 0) once the ragdoll is still (37689: its
     root's and torso's squared speeds under 0.025) or the timer runs out. It stays down while `IsDead(false)`
     (37483), which counts essential down (life state 7), and state 3 also stays while essential down.
+- **A copy's knock update is skipped from its owner's knock until its owner rises** (2026-12-18, seen in 16 probed
+  `shout-disintegrates-lying-host` runs, 4 failed). A ragdoll that has just gone limp passes 37689, so the second update
+  after the knock raises it: 3 and 28 ms after ours, on an animation worker, before any body frame had read the copy as
+  lying. The hold was rebuilt each body frame from that read, so it came too late, and a frame without a read dropped it.
+  - `FollowFall` (`sync/physics/rules/Playback.cpp`) now decides it. A fall starts with our knock, from the owner's body
+    or from its graph's Ragdoll event. It lasts through frames that could not read the ragdoll. It ends with the owner's
+    rise, when the knock state leaves 1 to 4, when the copy is dead or no copy, and when a read copy gets no order any
+    more (its owner's body is gone), so no copy lies for good.
+  - A copy knocked by this game alone (an explosion here, its owner standing) is no fall: Skyrim raises it.
+  - The worker's read: the falls are written and read on the frame thread only. Each body frame publishes the lying
+    copies in an immutable `Jobs` (`WorkerView`: a release store of the stamp after the snapshot, an acquire load in
+    `Pin`), and 39896's hook pins one for the call. A knock and its hold are in the same frame's snapshot, for a graph
+    event too: the animation pass runs before the physics pass. What is left is the time from the knock to the publish
+    at the end of that pass: two knock updates would have to run inside it (the first only ends the lead-in). Not seen.
+  - Its lifetime: the hook only compares the `Actor*` Skyrim passes with the published ones and never follows ours. A copy
+    destroyed between frames leaves a pointer until the next publish. Only a new actor at that address, itself in state 1
+    or 3 within that one frame, could match, and it would lie one frame longer. A load withdraws the view (`Detach`).
 - "The graph has its ragdoll": every graph of the actor's manager asked `BShkbAnimationGraph` vfunc 1 (63620):
   its `hkbRagdollDriver` (`+0xF0`) has a ragdoll instance. **A bleeding-out player has none**: knocked after it went
   down (the TESEnterBleedoutEvent), it stays in lead-in for good. Knocked first, it lies through its bleedout. So the
@@ -613,7 +630,7 @@ real death replaced it, `docs/design/death.md`); the engine's side holds for any
 - While the player bleeds out the knock update is not run for it at all (it lies on, the engine's
   essential-down hold); the stillness test (37689) never passes for it either. Its rest is read from its ragdoll's
   bodies instead: all asleep (their islands inactive), as for any body at rest.
-- A copy is not bleeding out: its knock update runs (the removed hook skipped it for a held one while lying). Its
+- A copy is not bleeding out: its knock update runs, except while its owner's fall holds it (above). Its
   replayed actions carry the owner's flags1 (`AnimationSystem::PlayReplayedAction`) but not the knock bits (since
   2026-10-26): set from an owner's action, a copy's knock state went to lying or getting up with its ragdoll never
   added to the world (its bodies read motion 0 at the origin).

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <physics/BodyTypes.h>
 
 // Our collision groups on loose objects' bodies (docs/re/systems/physics.md, "The collision filter"): which game
 // simulates a body decides what it meets here. The engine hands out groups counting up from 1; these are far above.
@@ -55,4 +56,5 @@ enum class PushStep : uint8_t
 [[nodiscard]] PushStep CapsulePush(bool aCopy, bool aPlayer, bool aInHand, bool aHeldElsewhere);
 [[nodiscard]] bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept;
 [[nodiscard]] bool HoldKnock(uint8_t aState) noexcept;
+[[nodiscard]] std::optional<Fall> FollowFall(std::optional<Fall> aFall, const FallFacts& aFacts);
 } // namespace Coop

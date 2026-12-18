@@ -565,8 +565,20 @@ bool ActorCopies::FinishRetirements(uint64_t aNowMs)
         });
 }
 
+void ActorCopies::KnockDown(Actor& aCopy, ActorLife aBody)
+{
+    aCopy.currentProcess->KnockExplosion(&aCopy, &aCopy.position, 0.f);
+    m_knocked.push_back(aBody);
+}
+
+std::vector<ActorLife> ActorCopies::TakeKnocked()
+{
+    return std::exchange(m_knocked, {});
+}
+
 void ActorCopies::Clear(CopyCleanup aCleanup)
 {
+    m_knocked.clear();
     {
         const std::lock_guard lock(m_factionLock);
         m_changedFactions.clear();

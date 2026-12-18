@@ -145,7 +145,7 @@ KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
         return KnockStep::Knock;
     if (aSeen == BodyPhase::Down)
     {
-        if (aGoal == BodyPhase::Down)
+        if (aGoal == BodyPhase::Down || aGoal == BodyPhase::Dead) // Its own death may come a moment later.
             return KnockStep::Hold;
         if (aGoal == BodyPhase::Rising || aGoal == BodyPhase::Standing)
             return KnockStep::Rise;
@@ -156,6 +156,21 @@ KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
 bool SingleBody(const BodySample& aSample)
 {
     return aSample.phase == BodyPhase::Loose && aSample.parts.size() == 1;
+}
+
+std::optional<Fall> FollowFall(std::optional<Fall> aFall, const FallFacts& aFacts)
+{
+    const bool lies = aFacts.knock >= 1 && aFacts.knock <= 4;
+    if (!aFacts.copy || aFacts.dead || !lies || aFacts.step == KnockStep::Rise)
+        return {};
+    if (aFacts.step == KnockStep::Knock || aFacts.step == KnockStep::Hold)
+        return Fall{true};
+    if (aFacts.event && !aFall)
+        return Fall{};
+    // Its owner's body was here and gives no order any more: the fall is over.
+    if (aFall && aFall->seen && aFacts.read)
+        return {};
+    return aFall;
 }
 
 bool JointedGroup(const BodySample& aSample)

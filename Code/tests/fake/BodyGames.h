@@ -6,6 +6,8 @@
 #include <fake/FixtureGame.h>
 #include <fake/PlaybackGames.h>
 #include <physics/BodyPort.h>
+#include <physics/rules/Playback.h>
+#include <utility>
 
 namespace Coop::Tests
 {
@@ -47,6 +49,22 @@ struct FakeBodies final : BodyPort
     bool neighborMoving{};
     bool blocked{};
     bool graphPaused{};
+    // Skyrim's knock update (39896) runs on the animation workers, up to this often between two body frames. The first
+    // ends the lead-in. The next raises a lying actor nobody holds: a ragdoll just gone limp counts as still (37689).
+    struct Limp
+    {
+        int updates{};
+        bool event{};
+        std::optional<Fall> fall;
+    };
+    int knockUpdates{};
+    std::map<BodyId, Limp> limp;
+    int selfRaised{};
+    void KnockHere(BodyId aId) // An explosion in this game alone.
+    {
+        Add(aId, At(aId).sample.root.x, BodyPhase::Down);
+        limp[aId] = {};
+    }
     int releases{};
     int clears{};
     BodyRead& Add(BodyId aId, float aX = 0, BodyPhase aPhase = BodyPhase::Loose)
@@ -97,7 +115,11 @@ struct FakeBodies final : BodyPort
             {
                 const auto state = (*knock)[id.subject];
                 if (state == 2 && read.sample.phase == BodyPhase::Standing)
+                {
                     Add(id, read.sample.root.x, BodyPhase::Down);
+                    if (knockUpdates)
+                        limp[id] = {.event = true};
+                }
                 if (state == 5)
                     read.sample.phase = BodyPhase::Rising;
             }
@@ -120,6 +142,26 @@ struct FakeBodies final : BodyPort
             read.axis = {};
         }
         return result;
+    }
+    void UpdateKnocks(std::span<const BodyCommand> aCommands)
+    {
+        for (auto& [id, body] : limp)
+        {
+            auto& phase = At(id).sample.phase;
+            const auto command = std::ranges::find(aCommands, id, &BodyCommand::id);
+            const uint8_t state = phase == BodyPhase::Down ? 1 : phase == BodyPhase::Rising ? 5 : 0;
+            body.fall = FollowFall(body.fall, {true, phase == BodyPhase::Dead, state, !unloaded.contains(id),
+                                               command == aCommands.end() ? KnockStep::None : command->knock,
+                                               std::exchange(body.event, false)});
+            body.updates += knockUpdates;
+            if (body.updates < 2 || body.fall || phase != BodyPhase::Down)
+                continue;
+            phase = BodyPhase::Rising;
+            ++selfRaised;
+            if (knock)
+                (*knock)[id.subject] = 5;
+        }
+        std::erase_if(limp, [&](const auto& aRow) { return At(aRow.first).sample.phase != BodyPhase::Down; });
     }
     void Present(std::span<const BodyCommand> aCommands) override
     {
@@ -146,6 +188,8 @@ struct FakeBodies final : BodyPort
             if (command.knock == KnockStep::Knock)
             {
                 Add(command.id, read.sample.root.x, BodyPhase::Down);
+                if (knockUpdates)
+                    limp[command.id] = {};
                 if (knock)
                     (*knock)[command.id.subject] = 2;
             }
@@ -210,6 +254,7 @@ struct FakeBodies final : BodyPort
                 At(id).awake = true;
             else if (!placed.contains(id))
                 At(id).awake = false;
+        UpdateKnocks(aCommands);
     }
     [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override
     {

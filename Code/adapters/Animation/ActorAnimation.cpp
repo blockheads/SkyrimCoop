@@ -196,7 +196,7 @@ void ActorAnimation::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEv
         !NeedsBodyChange(aEvent, actor->actorState.GetKnockState()))
         return;
     if (aEvent == GraphEvent::Ragdoll)
-        actor->currentProcess->KnockExplosion(actor, &actor->position, 0.f);
+        m_copies.KnockDown(*actor, key.body);
     else
     {
         // Its graph already got the input. BeginGetUp must not send another action.

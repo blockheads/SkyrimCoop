@@ -165,6 +165,7 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
 {
     BodyScene scene;
     m_scene.clear();
+    m_present.clear();
     if (!m_canAct())
         return scene;
     if (!m_jobs.Read())
@@ -211,6 +212,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
                 m_next->controllers.insert(controller);
         }
         const BodyId id{aLife.actor, aLife.life};
+        if (aCopy)
+            m_present.emplace(id, Copy{apActor->formID, apActor});
         // Keep the life that started this grip. Its copy may already have been
         // rebound or removed before the next between-frames pass.
         if (!m_grabHandle && handle && held == apActor->formID)

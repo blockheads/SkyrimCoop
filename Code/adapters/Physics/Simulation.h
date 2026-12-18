@@ -101,6 +101,7 @@ class Simulation final : public BodyPort
     void ReleaseGrab(BodyId aId);
     void Groups(std::span<const BodyCommand> aCommands);
     void Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& aJobs);
+    void FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs);
     [[nodiscard]] WorkerView<Jobs>::Snapshot Active() const;
     static bool Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase);
     ActorCopies& m_copies;
@@ -109,6 +110,13 @@ class Simulation final : public BodyPort
     WorkerView<Jobs> m_jobs;
     std::shared_ptr<Jobs> m_next;
     std::map<BodyId, Model> m_scene;
+    struct Copy
+    {
+        uint32_t form{};
+        const TESObjectREFR* identity{};
+    };
+    std::map<BodyId, Copy> m_present; // This pass's copies.
+    std::map<BodyId, Fall> m_falls;
     BodyId m_grabbedActor{};
     uint32_t m_grabHandle{};
     FilterMap m_filters;

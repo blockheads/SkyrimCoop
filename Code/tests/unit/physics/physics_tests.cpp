@@ -128,6 +128,37 @@ TEST_CASE("A knock is held only while lying and a get-up starts once",
     CHECK(ReplayKnock(BodyPhase::Rising, BodyPhase::Rising, true) == KnockStep::None);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Rising, true) == KnockStep::None);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Dead, false) == KnockStep::None);
+    CHECK(ReplayKnock(BodyPhase::Down, BodyPhase::Dead, true) == KnockStep::Hold);
+}
+
+TEST_CASE("A copy's fall lasts from its owner's knock until the owner rises", "[physics][knock-hold][req:features/physics:E14]")
+{
+    const Fall told{}, seen{true};
+    const auto lies = [](KnockStep aStep, bool aRead = true, uint8_t aKnock = 1) {
+        return FallFacts{.copy = true, .knock = aKnock, .read = aRead, .step = aStep};
+    };
+    // It starts in the frame of the knock, in the lead-in too.
+    for (const uint8_t state : {1, 2, 3, 4})
+        CHECK(FollowFall({}, lies(KnockStep::Knock, true, state)) == seen);
+    auto event = lies(KnockStep::None, false, 2);
+    event.event = true;
+    CHECK(FollowFall({}, event) == told);
+    CHECK(FollowFall(told, lies(KnockStep::None)) == told); // The owner's body is still on its way.
+    CHECK(FollowFall(told, lies(KnockStep::Hold)) == seen);
+    CHECK(FollowFall(seen, lies(KnockStep::Hold)) == seen);
+    CHECK(FollowFall(seen, lies(KnockStep::None, false)) == seen); // No read of its ragdoll this frame.
+    // It ends with the owner's rise, with the owner's body, and when it lies no longer or is no living copy.
+    CHECK_FALSE(FollowFall(seen, lies(KnockStep::Rise)));
+    CHECK_FALSE(FollowFall(seen, lies(KnockStep::None)));
+    for (const uint8_t state : {0, 5, 6})
+        CHECK_FALSE(FollowFall(seen, lies(KnockStep::Hold, true, state)));
+    auto other = lies(KnockStep::Hold);
+    other.dead = true;
+    CHECK_FALSE(FollowFall(seen, other));
+    other.dead = false;
+    other.copy = false;
+    CHECK_FALSE(FollowFall(seen, other));
+    CHECK_FALSE(FollowFall({}, lies(KnockStep::None))); // Knocked in this game alone.
 }
 
 TEST_CASE("A script motion carries allowActivate separately through the wire",

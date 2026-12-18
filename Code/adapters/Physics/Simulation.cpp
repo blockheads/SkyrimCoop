@@ -3,6 +3,7 @@
 #include <Havok/Ragdoll.h>
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Physics/Simulation.h>
 #if COOP_TEST_HARNESS
 #include <adapters/Physics/WriteObserver.h>
@@ -107,6 +108,36 @@ void Simulation::Groups(std::span<const BodyCommand> aCommands)
     m_filters = std::move(next);
 }
 
+// The animation workers run the knock update (39896). Only this thread keeps the falls; the workers see the copies that
+// must lie in the published jobs, and compare the pointer Skyrim gives them without following ours.
+void Simulation::FollowFalls(std::span<const BodyCommand> aCommands, Jobs& aJobs)
+{
+    const auto knocked = m_copies.TakeKnocked();
+    std::map<BodyId, Fall> falls;
+    for (const auto& [id, copy] : m_present)
+    {
+        const auto command = std::ranges::find(aCommands, id, &BodyCommand::id);
+        const auto step = command == aCommands.end() ? KnockStep::None : command->knock;
+        const bool event = std::ranges::find(knocked, ActorLife{id.subject, id.life}) != knocked.end();
+        const auto fall = m_falls.find(id);
+        const bool falling = fall != m_falls.end();
+        if (!falling && step == KnockStep::None && !event)
+            continue;
+        auto* form = TESForm::GetById(copy.form);
+        if (!form || form != copy.identity || form->formType != Actor::Type || form->IsDeleted())
+            continue;
+        auto* actor = static_cast<Actor*>(form);
+        const FallFacts facts{true, actor->IsDead(), actor->actorState.GetKnockState(),
+                              m_scene.contains(id), step, event};
+        if (const auto next = FollowFall(falling ? std::optional{fall->second} : std::nullopt, facts))
+        {
+            falls.emplace(id, *next);
+            aJobs.lying.insert(actor);
+        }
+    }
+    m_falls = std::move(falls);
+}
+
 void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& aJobs)
 {
     auto* object = Resolve(aModel.form, aModel.identity, aModel.node);
@@ -120,8 +151,6 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
             actor->currentProcess->KnockExplosion(actor, &actor->position, 0.f);
             return;
         }
-        if (aCommand.knock == KnockStep::Hold)
-            aJobs.lying.insert(actor);
         if (aCommand.knock == KnockStep::Rise)
         {
             ENGINE_FUNCTION(beginGetUp, 40150);
@@ -218,6 +247,7 @@ void Simulation::Present(std::span<const BodyCommand> aCommands)
         else if (const auto it = m_scene.find(command.id); it != m_scene.end())
             Apply(command, it->second, *m_next);
     }
+    FollowFalls(aCommands, *m_next);
     m_scene.clear();
     m_jobs.Publish(std::move(m_next));
     m_enabled = true;
@@ -227,6 +257,8 @@ void Simulation::Clear(bool aReplaced)
 {
     Detach();
     m_scene.clear();
+    m_present.clear();
+    m_falls.clear();
     m_next.reset();
     if (!aReplaced)
     {
