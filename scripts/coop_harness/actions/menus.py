@@ -9,7 +9,7 @@ from ..checks.inventory import equals, menu_state, ready
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from ..common import (
-    ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, IN_FURNITURE, ITEM_LISTS, MENU_RIGHT_KEY,
+    ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, ITEM_LISTS, MENU_RIGHT_KEY,
     SPEECH_SKILL, TAB_KEY,
 )
 
@@ -289,12 +289,17 @@ def buy_first(ctx, game):
     ctx.tap_key(game, MENU_RIGHT_KEY)
     until(ctx, "the merchant's item list takes input", lambda: movie(CATEGORY),
           lambda r: dialogue.expect("list state", r["value"], 2), 10)
-    until(ctx, "the purchase has a price", lambda: movie(CARD + "itemInfo.value"),
-          lambda r: rules.price(r["value"]), 10)
+    price = until(ctx, "the purchase has a price", lambda: movie(CARD + "itemInfo.value"),
+                  lambda r: rules.price(r["value"]), 10)["value"]
+    who = "guest" if game in ("guest", "client") else "host"
+    before = ctx.item_count(who, 0x14, GOLD)
     ctx.tap_key(game, ACTIVATE_KEY)
-    prompt = ctx.menu_var(game, BARTER, CARD + "QuantityMenu_mc._visible")
-    check(ctx, "read the quantity prompt", prompt, rules.quantity)
-    if prompt:
+    # One press: a stack asks how many, a single item is paid at once. Neither, the press is never repeated.
+    row = until(ctx, "the purchase asks how many or is paid",
+                lambda: dict(prompt=ctx.menu_var(game, BARTER, CARD + "QuantityMenu_mc._visible"),
+                             gold=ctx.item_count(who, 0x14, GOLD), before=before, price=price),
+                rules.purchase_step, 5)
+    if row["prompt"]:
         ctx.tap_key(game, ENTER_KEY)
 
 

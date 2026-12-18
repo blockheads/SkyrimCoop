@@ -213,3 +213,14 @@ def quantity(value):
     if type(value) not in (bool, int, float) or value not in (0, 1):
         raise Missing(f"unreadable quantity prompt {value!r}")
     return []
+
+
+def purchase_step(row):
+    """After one press on a priced item: the quantity prompt shows, or the purse paid (a single item)."""
+    gold, before = number(row.get("gold"), "purse"), number(row.get("before"), "purse before")
+    if gold < before:
+        return []
+    quantity(row.get("prompt"))
+    if row["prompt"]:
+        return []
+    return [f"no quantity prompt and the purse still holds {gold:g} (price {row.get('price')})"]
