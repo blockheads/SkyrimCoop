@@ -152,18 +152,23 @@ nlohmann::json BodyPose(Actor& aActor)
     const auto& p = aActor.position;
     float from[]{p.x, p.y, p.z + 50.f};
     const float to[]{p.x, p.y, p.z - 2000.f};
+    auto skipped = nlohmann::json::array();
     for (int i = 0; i < 4; ++i)
     {
         const auto hit = GameRaycast::CastRay(from, to, 30, aActor.formID, aActor.parentCell);
         if (!hit || !hit->Hit)
             return nullptr;
         const float floor = hit->Point[2];
-        if (hit->Layer != 12 && !hit->Simulated && !Cast<Actor>(TESForm::GetById(hit->Reference)))
+        const bool actor = Cast<Actor>(TESForm::GetById(hit->Reference)) != nullptr;
+        if (hit->Layer != 12 && !hit->Simulated && !actor)
             return {{"floor_gap", p.z - floor}, {"root", root->world.translate.z - floor},
                     {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},
                     {"pelvis", pelvis->world.translate.z - floor}, {"head", head->world.translate.z - floor},
-                    {"floor", hit->Reference}};
-        from[2] = floor - .5f; // Skip trigger volumes, actors and loose items.
+                    {"floor", hit->Reference}, {"skipped", std::move(skipped)}};
+        // Skip trigger volumes, actors and loose items. Keep what was passed: the actor may stand on it.
+        skipped.push_back({{"ref", hit->Reference}, {"layer", hit->Layer}, {"simulated", hit->Simulated},
+                           {"actor", actor}, {"gap", p.z - floor}});
+        from[2] = floor - .5f;
     }
     return nullptr;
 }

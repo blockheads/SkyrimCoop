@@ -370,8 +370,8 @@ def compare_field(field, owner, copy, owner_snapshot):
     if field.startswith("ragdoll."):
         return None  # each game's physics, shown (`look`); how bodies move over time is RagdollTrace's
     if field.startswith("pose."):
-        if field == "pose.floor" or owner is None or copy is None:
-            return None  # what it stands on, or no reading (no 3D, no floor found)
+        if field in ("pose.floor", "pose.skipped") or owner is None or copy is None:
+            return None  # what it stands on and what the ray passed, or no reading (no 3D, no floor found)
         gap = abs(owner - copy)
         return None if gap <= POSE_TOLERANCE else f"{gap:.0f} units apart (how its body stands)"
     if field == "placement.position":
@@ -572,7 +572,7 @@ def body_problems(snapshot, bones=True):
         return []
     problems = []
     if pose["floor_gap"] > FLOAT_TOLERANCE:
-        problems.append(f"body: floats {pose['floor_gap']:.0f} units above the floor")
+        problems.append(f"body: floats {pose['floor_gap']:.0f} units above the floor (passed {pose.get('skipped')})")
     elif pose["floor_gap"] < -FLOAT_TOLERANCE:
         problems.append(f"body: sunk {-pose['floor_gap']:.0f} units into the floor")
     if not bones:
