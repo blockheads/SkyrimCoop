@@ -96,3 +96,7 @@ time	op	id	rva	item
 2026-12-18T00:39:27Z	comment		0x46fa68	{"addr": "0x14046FA68", "comment": "Follow state's end (28638): followTarget <- invalid handle."}
 2026-12-18T00:39:40Z	comment	34604	0x5d4e30	{"addr": "0x1405D4E30", "comment": "BSTEventSource::SendEvent shape (34604): lock, add pending sinks, call each sink's vfunc 1 until one stops, remove pending. Not on the magic-apply path itself."}
 2026-12-18T00:39:40Z	comment	37011	0x66cfa0	{"addr": "0x14066CFA0", "comment": "ActorKill statistics sink (37011): counts kills only when the killer is Skyrim's player (see 0x14066cfcf)."}
+2026-12-18T00:41:34Z	read	25544	0x3ef3c0	{"name": "TESTopic::sub_25544"}
+2026-12-18T00:42:48Z	read		0x67a046	{"name": ""}
+2026-12-18T00:58:56Z	read	40694	0x75c610	{"name": "coop_saidRecently"}
+2026-12-18T01:08:31Z	name	39318	0x6f3ef0	{"addr": "0x1406F3EF0", "name": "AIProcess_ResetPackageState"}

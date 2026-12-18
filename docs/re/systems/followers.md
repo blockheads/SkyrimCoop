@@ -67,7 +67,7 @@ restarted the package and the follower stayed on the host's player. Only a follo
 A member found following Skyrim's player has therefore proved its package (`ProvenFollow`), and the next
 pass restarts it onto its guest.
 No stale target outlives the procedure: its end (28638) writes the invalid handle, and the process's package reset
-(`sub_1406F3EF0`, run by every package pick and init, a run-once package such as a forced greeting, its clearing,
+(`AIProcess_ResetPackageState` 39318, run by every package pick and init, a run-once package such as a forced greeting, its clearing,
 scene action packages, `PutCreatedPackage` and the sandbox procedure) writes it too. A sandbox or a scene after a
 follow therefore shows no target. A package that targets the player is running its own follow, and its start would
 prove it the same way.
