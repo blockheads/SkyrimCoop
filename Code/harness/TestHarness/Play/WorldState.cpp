@@ -16,9 +16,10 @@
 #include <TestHarness/Play/BodyFixture.h>
 #include <TestHarness/Play/BodyReads.h>
 #include <TestHarness/Play/LocalPlay.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <TestHarness/Play/WorldReads.h>
 #include <Utils.h>
+#include <adapters/Inventory/Aliases.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <cstdlib>
 #include <format>
 #include <inventory/StackTypes.h>
@@ -213,6 +214,10 @@ struct Snapshot
                 Contents(aRef, *base, row);
             if (aRef.HasStoredChanges())
                 row["stored"] = true;
+            // The quest (above) and alias (below) a lying item is bound to.
+            if (aRef.IsTemporary())
+                if (const auto alias = Coop::Native::ReadAlias(aRef.extraData); alias && *alias != Coop::SubjectId{})
+                    row["alias"] = static_cast<uint64_t>(*alias);
         }
         if (aRef.extraData.GetByType(ExtraDataType::RefrPath))
             row["on_path"] = true;

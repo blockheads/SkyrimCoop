@@ -150,6 +150,9 @@ class InventoryActions:
         bind_alias(ctx, quest, alias, ref)
         twin = until(ctx, "[guest] the item lies in its world",
                      lambda: placed_refs(ctx, "client", item, lying["client"]), inventory.has_ref, 10, setup=True)[0]
+        # The host looks at a quest's created items once a second. No player takes one before that.
+        until(ctx, "[guest] its item is the quest's", lambda: ctx.world_state("client", [twin]).get(twin, {}),
+              lambda row: inventory.named_by_alias(row, quest, alias), 5)
         if taker is not None:
             game = "" if taker in ("", "host") else "client"
             ctx.player_command(game, {"cmd": "activate", "object": twin if game else ref})

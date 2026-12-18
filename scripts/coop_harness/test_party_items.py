@@ -8,7 +8,7 @@ from .actions import input as input_actions
 from .actions.input import InputActions
 from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
-from .checks import Missing, items, rewards
+from .checks import Missing, inventory, items, rewards
 from .checks.barter import Purse, Stock
 from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE
 from .errors import Inconclusive, TestFailure as Failure
@@ -37,7 +37,8 @@ class Party:
         ctx.player_copy.side_effect = AssertionError("a copy wears an outfit, it carries no bag")
         ctx.item_count.side_effect = self.count
         ctx.item_stacks.side_effect = self.stacks
-        ctx.world_state.side_effect = lambda who: {ref: dict(base=item, flags=0) for ref, item in self.floor[self.who(who)].items()}
+        ctx.world_state.side_effect = lambda who, ids=None: {ref: dict(base=item, flags=0, alias=0x39645 << 32 | 16)
+                                                             for ref, item in self.floor[self.who(who)].items()}
         ctx.console_on.side_effect = self.console
         ctx.player_command.side_effect = self.command
         ctx.alias_item.side_effect = self.alias_item
@@ -317,6 +318,12 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(placed, dict(ref=100, twin=101))
         self.assertEqual([c.args[0] for c in games.ctx.run_console.call_args_list],
                          ["resetquest 39645", "setstage 39645 10", "player.placeatme 12EB7 1"])
+
+    def test_a_guests_item_is_the_quests_once_it_has_the_aliass_name(self):
+        self.assertEqual(inventory.named_by_alias(dict(alias=0x39645 << 32 | 11), 0x39645, 11), [])
+        self.assertTrue(inventory.named_by_alias(dict(alias=0x39645 << 32 | 16), 0x39645, 11))
+        with self.assertRaises(Missing):
+            inventory.named_by_alias({}, 0x39645, 11)
 
 
 class Gathering(unittest.TestCase):
