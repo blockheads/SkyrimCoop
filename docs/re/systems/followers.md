@@ -66,6 +66,11 @@ start runs while loading, before input is accepted, and resolves Skyrim's player
 restarted the package and the follower stayed on the host's player. Only a follow procedure writes `followTarget`.
 A member found following Skyrim's player has therefore proved its package (`ProvenFollow`), and the next
 pass restarts it onto its guest.
+No stale target outlives the procedure: its end (28638) writes the invalid handle, and the process's package reset
+(`sub_1406F3EF0`, run by every package pick and init, a run-once package such as a forced greeting, its clearing,
+scene action packages, `PutCreatedPackage` and the sandbox procedure) writes it too. A sandbox or a scene after a
+follow therefore shows no target. A package that targets the player is running its own follow, and its start would
+prove it the same way.
 
 DialogueFollower (750BA) has humanoid alias 0 and animal alias 1. Recruitment already fills the host's alias
 through the existing dialogue path. PlayerFollowerPackage (5C84B) still stores a reference to player 14;
