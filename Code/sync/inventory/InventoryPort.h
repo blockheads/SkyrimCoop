@@ -37,6 +37,8 @@ struct DropPort
     virtual DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) = 0;
     // Withdraw only the exact original. A refused binding returns by pickup with its real list.
     virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
+    // After a world replacement: name each save-created item reference no drop holds. Returns how many.
+    virtual size_t NameImage(SubjectId (*aName)(uint32_t aForm)) = 0;
 };
 
 enum class ItemNames : uint8_t

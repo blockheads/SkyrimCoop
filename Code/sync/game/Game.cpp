@@ -3,6 +3,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <core/Lookup.h>
+#include <core/rules/ImageSubject.h>
 #include <game/Game.h>
 #include <inventory/rules/Pickup.h>
 #include <quests/QuestTypes.h>
@@ -393,14 +394,23 @@ bool Game::ReleaseWorld()
 bool Game::ClearCopies()
 {
     // Old Havok bodies cannot be released through the new world's handles.
-    if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_cleanup != CopyCleanup::Leave))
+    const bool replaced = m_cleanup != CopyCleanup::Leave;
+    if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(replaced))
         return false;
+    if (replaced)
+        NameImage(); // FreeAll forgot the old world's names.
     if (m_ports.time)
         m_ports.time->Release(m_cleanup != CopyCleanup::Leave);
     if (m_ports.copies)
         m_ports.copies->Clear(m_cleanup);
     m_cleanup = CopyCleanup::Leave;
     return true;
+}
+
+void Game::NameImage()
+{
+    if (auto* drops = m_ports.inventory.Drops())
+        static_cast<void>(drops->NameImage(&ImageId));
 }
 
 void Game::BetweenFrames()

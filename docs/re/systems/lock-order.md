@@ -302,3 +302,11 @@ The `[ours]` tag on one of them came from `MoveJob` (56101) passing `&Real` to `
 follows `CheckItem`: its callback returns `std::nullopt` on a pass-through, and `Hook` calls `Real` itself. It is
 listed in `IgnoreFrames` and in `LockOrderPassThroughTests`. The player's own scripted move still calls `Real`
 from the callback, so a report reached that way stays `[ours]`.
+
+### The form table walk (2026-12-18)
+
+`NameImageReferences` (adapters/Inventory/Drops.cpp) holds `gFormMapLock` (400517) for read while it walks `gFormMap`.
+Under it, it only reads each entry's form type: no engine call, no other lock. Our `s_lock` is taken after the release.
+`LookupFormByID` (14617) takes the same lock for read on every `GetById`, so the walk adds no order. It runs between
+frames from `Game::ClearCopies` (after a world replacement) and from `Game::OpenHost`.
+

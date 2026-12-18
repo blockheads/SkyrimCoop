@@ -1,4 +1,6 @@
 #include <catch2/catch.hpp>
+#include <core/rules/ImageSubject.h>
+#include <core/rules/NpcSubject.h>
 #include <inventory/rules/Drops.h>
 #include <limits>
 
@@ -118,4 +120,21 @@ TEST_CASE("A drop's form belongs only to the image that actually contains it",
     // The loaded reference may still be waiting for its cell when the host saves again.
     CHECK(ItemForSave(*saved, InventoryImage::Ordinary, 0) == saved);
     CHECK(ItemForSave(*saved, InventoryImage::Fresh, 0) == saved);
+}
+
+TEST_CASE("A save-created item has one image name that no drop, placed item or actor can take",
+          "[Items][drops][image][req:features/items:R2]")
+{
+    constexpr uint32_t spoon = 0xff000f87;
+    const auto name = ImageId(spoon);
+    CHECK(ImageSubject(name));
+    CHECK(static_cast<uint32_t>(name) == spoon);
+    CHECK(ImageId(spoon) == name);
+    CHECK(ImageId(0x0001a2b3) == SubjectId{});
+    CHECK_FALSE(ImageSubject(SubjectId{}));
+    CHECK_FALSE(ImageSubject(SubjectId{0x0001a2b3}));
+    CHECK_FALSE(ImageSubject(NpcSubject(spoon)));
+    CHECK_FALSE(ImageSubject(DropId(ActionId{spoon})));
+    CHECK_FALSE(ImageSubject(DropId(ActionId{(1ULL << 55) - 1})));
+    CHECK(name != DropId(ActionId{spoon}));
 }

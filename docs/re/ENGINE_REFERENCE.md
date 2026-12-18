@@ -8,7 +8,7 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **1016** distinct engine addresses used; **282** have code in CommonLib or SKSE; **157** have no community name at all.
+- **1018** distinct engine addresses used; **284** have code in CommonLib or SKSE; **157** have no community name at all.
 - **347** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
@@ -563,8 +563,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Drops.cpp:85](../../Code/adapters/Inventory/Drops.cpp#L85) |  |
-| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Drops.cpp:34](../../Code/adapters/Inventory/Drops.cpp#L34) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Drops.cpp:91](../../Code/adapters/Inventory/Drops.cpp#L91) |  |
+| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Drops.cpp:40](../../Code/adapters/Inventory/Drops.cpp#L40) |  |
 | 23607 | `0x38fa30` | `GetLeftHandSlot` | SKSE meh | call | `left` | [Unequip.cpp:45](../../Code/adapters/Inventory/Unequip.cpp#L45) |  |
 | 23608 | `0x38fa40` | `GetRightHandSlot` | SKSE meh | call | `right` | [Unequip.cpp:46](../../Code/adapters/Inventory/Unequip.cpp#L46) |  |
 | 36165 | `0x63f130` | `BGSCreatedObjectManager::AddWeaponEnchantment` | CL SKSE meh | call | `forHand` | [ChangeStack.cpp:61](../../Code/adapters/Inventory/ChangeStack.cpp#L61) |  |
@@ -1175,6 +1175,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 25086 | `0x3da3d0` | `TESQuest::sub_25086` | meh | call | `loadDialogue` | [TESQuest.cpp:71](../../Code/engine/Forms/TESQuest.cpp#L71) |  |
 | 25544 | `0x3ef3c0` | `TESTopic__LineFor` | IDA meh | call | `s_lineFor` | [TESTopic.cpp:8](../../Code/engine/Forms/TESTopic.cpp#L8) |  |
 | 369711 | `0x209c9d0` | `?` | IDA | data | `s_shared` | [TESNPC.h:51](../../Code/engine/Forms/TESNPC.h#L51) |  |
+| 400507 | `0x21a3808` | `gFormMap` | CL meh | data | `s_map` | [FormTable.h:19](../../Code/engine/Forms/FormTable.h#L19) |  |
+| 400517 | `0x21a3c98` | `TESForm::allFormsMapLock` | CL meh | data | `s_lock` | [FormTable.h:24](../../Code/engine/Forms/FormTable.h#L24) |  |
 
 ## engine/Functions
 

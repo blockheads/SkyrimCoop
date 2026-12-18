@@ -1,5 +1,6 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <core/rules/ImageSubject.h>
 #include <fake/ActorGames.h>
 #include <fake/ChestGames.h>
 #include <party/rules/Ownership.h>
@@ -127,6 +128,31 @@ TEST_CASE_METHOD(Party, "The host must resolve a live reference before an unregi
     CHECK(away.pickups == std::vector{arrows});
     CHECK(home.pickups.empty());
     CHECK_FALSE(home.objects.at(plate));
+}
+
+TEST_CASE_METHOD(Party, "The host takes an image name only for a reference its own image named",
+                 "[Items][image][req:features/items:R2]")
+{
+    // A game that joined later can hold a save-created reference the host's image never had.
+    const Quantity spoon{StackKey{ItemId{0x33765}}, 1};
+    constexpr DropSite inn{0x13487, 0, {45, 63, 89}, {0, 0, 2}};
+    const NativeDrop there{0xff000f99, 7788}, here{0xff000f99, 3344};
+    const auto name = ImageId(there.form);
+    away.loose[there] = {spoon, inn};
+    REQUIRE(away.NameImage(&ImageId) == 1);
+    guest.Items().PickUp(name);
+    Settle();
+    CHECK(authority.CountStack(ben, spoon.item) == 0);
+    CHECK(away.pickups.empty());
+    CHECK(away.loose.contains(there));
+
+    home.loose[here] = {spoon, inn};
+    REQUIRE(home.NameImage(&ImageId) == 1);
+    guest.Items().PickUp(name);
+    Settle();
+    CHECK(authority.CountStack(ben, spoon.item) == 1);
+    CHECK(away.pickups == std::vector{spoon});
+    CHECK(home.loose.empty());
 }
 
 TEST_CASE("Only the full host stack can transfer, and a failed transfer leaves it available", "[Items][stack]")

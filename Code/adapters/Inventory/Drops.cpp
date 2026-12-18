@@ -1,3 +1,4 @@
+#include <Forms/FormTable.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
@@ -13,9 +14,13 @@
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <Values/Holdings.h>
 #include <mutex>
+#include <set>
+#include <spdlog/spdlog.h>
+#include <vector>
 
 namespace Coop::Native
 {
@@ -24,6 +29,7 @@ namespace
 // Pickup can run on a worker. No engine call under this lock, and no pointer survives a call.
 std::mutex s_lock;
 std::map<NativeDrop, SubjectId> s_drops;
+std::set<NativeDrop> s_imageNames; // Named by NameImage: a drop's own binding replaces these.
 thread_local bool s_droppingAlias{};
 
 class PinnedDrop
@@ -113,10 +119,10 @@ DropRead Bind(NativeDrop aRef, SubjectId aObject, bool aPending)
             return {};
         it->second = aObject;
     }
-    else if (it != s_drops.end())
+    else if (it != s_drops.end() && !s_imageNames.erase(aRef))
         return {};
     else
-        s_drops.emplace(aRef, aObject);
+        s_drops.insert_or_assign(aRef, aObject);
     return {DropState::Bound, aRef.form};
 }
 
@@ -188,10 +194,43 @@ TESObjectREFR* ResolveDrop(SubjectId aObject)
                : nullptr;
 }
 
+size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm))
+{
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<uint32_t> created;
+    {
+        auto& lock = FormTable::Lock();
+        const BSReadLockGuard guard(lock);
+        if (const auto* table = FormTable::Get())
+            for (const auto& entry : *table)
+                if (entry.key >= 0xff000000 && entry.value && entry.value->formType == FormType::Reference)
+                    created.push_back(entry.key);
+    }
+    // Handles are made outside the table's lock: each id is looked up again, as any later reader would.
+    size_t bound{};
+    for (const auto id : created)
+    {
+        auto* ref = Cast<TESObjectREFR>(TESForm::GetById(id));
+        if (!ref || ref->IsDeleted() || !ItemBase(ref->baseForm))
+            continue;
+        // A quest-created reference keeps its quest and alias name (PlacedId).
+        if (const auto alias = ReadAlias(ref->extraData); alias && *alias != SubjectId{})
+            continue;
+        const NativeDrop key{id, ref->GetHandle().handle.iBits};
+        const std::lock_guard lock(s_lock);
+        if (s_drops.emplace(key, aName(id)).second && s_imageNames.insert(key).second)
+            ++bound;
+    }
+    const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    spdlog::info("Named {} of the image's {} created references in {:.2f} ms", bound, created.size(), spent);
+    return bound;
+}
+
 void ForgetDrops()
 {
     const std::lock_guard lock(s_lock);
     s_drops.clear();
+    s_imageNames.clear();
 }
 
 std::optional<GroundStack> PlacedItems::InspectDrop(NativeDrop aRef)
@@ -252,6 +291,11 @@ DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop
     if (!ref || !Matches(*ref, {aItem.item, aItem.count}))
         return {};
     return Bind(local, aItem.object, aOriginal.has_value());
+}
+
+size_t PlacedItems::NameImage(SubjectId (*aName)(uint32_t aForm))
+{
+    return NameImageReferences(aName);
 }
 
 bool PlacedItems::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)

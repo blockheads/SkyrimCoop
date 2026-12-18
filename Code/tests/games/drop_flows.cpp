@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <core/rules/ImageSubject.h>
 #include <fake/ChestGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
@@ -433,6 +434,61 @@ TEST_CASE_METHOD(SaveGames, "The guest adopts a dropped reference already in the
     Frame(6);
     CHECK(awayBag.pickups == std::vector{stack});
     CHECK_FALSE(homeBag.objects.at(id));
+}
+
+TEST_CASE_METHOD(SaveGames, "A loose item the save made is one item on both games after a party load",
+                 "[drops][loose][load][image][req:features/items:R2]")
+{
+    // A spoon the save already held (no party drop row): each game loads the same FF number, its own handle.
+    const Quantity spoon{StackKey{ItemId{0x33765}}, 1};
+    Arrive();
+    PartyArchive archive;
+    const auto saved = OrdinarySave(*this, archive);
+    const auto records = ReadRecords(saved);
+    REQUIRE(records);
+    REQUIRE(records->inventory.objects.empty());
+    const NativeDrop here{0xff000f87, 3344}, there{0xff000f87, 5566};
+    homeBag.loose = {{here, {spoon, inn}}};
+    awayBag.loose = {{there, {spoon, inn}}};
+    Resume(rewindWorld, saved);
+    Frame(24);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    const auto name = ImageId(here.form);
+    REQUIRE(homeBag.twins.at(name) == here);
+    REQUIRE(awayBag.twins.at(name) == there);
+    SECTION("The guest picks it up and it leaves the host's floor")
+    {
+        REQUIRE(guest.Items().PickUp(name));
+        Frame(8);
+        CHECK(awayBag.pickups == std::vector{spoon});
+        CHECK(homeBag.pickups.empty());
+        CHECK(awayBag.CountStack(spoon.item) == 1);
+        CHECK(homeBag.loose.empty());
+        CHECK(awayBag.loose.empty());
+    }
+    SECTION("The host picks it up and it leaves the guest's floor")
+    {
+        REQUIRE(host.Items().PickUp(name));
+        Frame(8);
+        CHECK(homeBag.pickups == std::vector{spoon});
+        CHECK(awayBag.pickups.empty());
+        CHECK(homeBag.loose.empty());
+        CHECK(awayBag.loose.empty());
+    }
+    SECTION("A name only the guest holds is refused and the item stays")
+    {
+        // A game that joined later loaded a newer image: the host never named this one.
+        const NativeDrop later{0xff000f99, 7788};
+        awayBag.loose[later] = {spoon, inn};
+        awayBag.twins[ImageId(later.form)] = later;
+        awayBag.objects[ImageId(later.form)] = true;
+        awayBag.stacks[ImageId(later.form)] = spoon;
+        guest.Items().PickUp(ImageId(later.form));
+        Frame(8);
+        CHECK(awayBag.pickups.empty());
+        CHECK(awayBag.loose.contains(later));
+        CHECK(awayBag.CountStack(spoon.item) == 0);
+    }
 }
 
 TEST_CASE_METHOD(Party, "A story sword belongs to each recipient and the guest can drop just its own",
