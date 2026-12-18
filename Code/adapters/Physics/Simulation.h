@@ -8,6 +8,7 @@
 #include <set>
 
 struct Actor;
+struct bhkNiCollisionObject;
 struct TESForm;
 struct hkbRagdollDriver;
 
@@ -29,7 +30,9 @@ class Simulation final : public BodyPort
     bool SetMotion(const BodySetting& aSetting) override;
     void Clear(bool aReplaced) override;
     void Detach();
-    void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}) const;
+    void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}, bool aFollowingNode = false) const;
+    // Around the engine copying a moved body's node to its reference (19826): how far the reference ends from it.
+    void FollowNode(const bhkNiCollisionObject* apObject, bool aBegin) const;
     void Motion(const SetMotionTypeFunctor* apFunctor) const;
     void Interaction(const void* apListener, const InteractionEvent* apEvent, InteractionResult* apResult) const;
     bool Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, const float* apImpulse) const;
@@ -42,6 +45,8 @@ class Simulation final : public BodyPort
     {
         bool placed{};
         char axis{};
+        bool followed{}; // every move mark came from the reference following its node
+        float followApart{};
     };
     struct Batch
     {

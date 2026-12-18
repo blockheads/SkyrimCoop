@@ -11,6 +11,8 @@
 #include <Projectiles/Projectile.h>
 #include <TESObjectREFR.h>
 
+struct bhkNiCollisionObject;
+
 struct Actor;
 struct BSAnimationGraphManager;
 struct AlchemyItem;
@@ -98,6 +100,8 @@ ENGINE_SIGNATURE(19786, void(TESObjectREFR*, const NiPoint3&)); // TESObjectREFR
 ENGINE_SIGNATURE(19787, void(TESObjectREFR*, float aAngle)); // TESObjectREFR::SetRotationX
 ENGINE_SIGNATURE(19788, void(TESObjectREFR*, float aAngle)); // TESObjectREFR::SetRotationY
 ENGINE_SIGNATURE(19789, void(TESObjectREFR*, float aAngle)); // TESObjectREFR::SetRotationZ
+// The reference follows its collision node (78382's notify): aChanged 1 position, 2 rotation, 3 both. Ours: no community name.
+ENGINE_SIGNATURE(19826, void(bhkNiCollisionObject*, uint32_t aChanged)); // TESObjectREFR__UpdateFromCollisionNode
 ENGINE_SIGNATURE(19796, bool(TESObjectREFR*, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing)); // TESObjectREFR::ActivateRef
 ENGINE_SIGNATURE(19800, void(TESObjectREFR*, bool aResetInventory)); // TESObjectREFR::Enable
 ENGINE_SIGNATURE(19801, void(TESObjectREFR*)); // TESObjectREFR::Disable

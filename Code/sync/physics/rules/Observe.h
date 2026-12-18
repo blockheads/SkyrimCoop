@@ -23,4 +23,8 @@ struct BodyObservation
 [[nodiscard]] std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* apTrack,
                                                      const BodyObservation& aFacts);
 [[nodiscard]] bool InMotion(const BodySample& aSample);
+// A reference following its own node is the body's motion, not a placement: only a mark made outside that, or a
+// follow that left the reference away from its node (the engine's fall rescue), places it.
+inline constexpr float kFollowApart = 1.f;
+[[nodiscard]] bool ReferencePlaced(const BodyRead& aRead);
 } // namespace Coop

@@ -40,6 +40,11 @@ bool InMotion(const BodySample& aSample)
     });
 }
 
+bool ReferencePlaced(const BodyRead& aRead)
+{
+    return (aRead.placed && !aRead.followed) || aRead.followApart > kFollowApart;
+}
+
 std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* apTrack,
                                       const BodyObservation& aFacts)
 {
@@ -52,7 +57,7 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
             return {};
         // A real reference placement can supersede a guest push. Small moves
         // while following that very stream are the normal body-to-node update.
-        if (aFacts.host && aRead.placed &&
+        if (aFacts.host && ReferencePlaced(aRead) &&
             (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
             return BodyChange::Place;
         if (!ours && ((!aFacts.settling && aRead.touched) || aFacts.released))

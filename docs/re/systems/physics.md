@@ -836,6 +836,27 @@ placed again (`BodyTask::Repair`), up to `kRestRepairs` (3) times per rest, then
 island to sleep, so it never fights a woken island or a player standing on it. The bound covers two groups that keep
 waking each other.
 
+## A reference follows its own node (read in IDA and measured on 1.7.104, 2026-12-18)
+
+Each frame a dynamic body moves, the engine's node update also moves its reference:
+
+```text
+UpdateCellNode (66C180) > NiNode::UpdateTransformAndBounds > NiAVObject::UpdateWorldData
+  bhkCollisionObject 78179 > 105CE50 > 78382: the node written from the body
+    collision object +0x18 & 4 (kNotify): g_collisionNodeMoved (143337738) = 19826 (ours: UpdateFromCollisionNode),
+    aChanged 1 position, 2 rotation, 3 both
+      SetPosition (19790) and SetAngle (19786): AddChange CHANGE_REFR_MOVE (0x2), not recorded after the first
+      a reference below its cell's land (-128) or water is moved back (SetStartingPosition, vtable+672)
+```
+
+- Single clutter has the notify flag too: the Dwemer spoons drew 16 and 5 of these during one fall (change_log stacks).
+- Our `SetAngle` detour reports every call as a move, so a body moving itself looked placed each frame it turned. On
+  the host that made each frame of a tumbling body a new rest (`Place`); MQ206's corpses streamed one rest a frame and
+  the guest placed each.
+- `FollowNode` (19826) marks its calls. The adapter reports `followed` (every mark came from it) and `followApart`
+  (how far the reference ended from its node). `ReferencePlaced` counts a mark outside it, or a follow that left the
+  reference more than 1 unit from its node (the rescue), as a placement. A script's `SetPosition` stays one.
+
 ## When an island sleeps (read in IDA on 1.7.104, 2026-11-16)
 
 Havok sleeps an island in two steps. Read in IDA (names ours, from Havok 2010's; 62263 and 62314 read for their
