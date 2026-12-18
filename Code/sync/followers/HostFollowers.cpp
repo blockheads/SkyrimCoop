@@ -148,6 +148,8 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
     FollowTargets targets;
     std::vector<CompanionRef> restart;
     std::map<SubjectId, PartyFollower> visible;
+    const auto host = std::ranges::find(aParty, m_host, &Leader::player);
+    const auto skyrimPlayer = host != aParty.end() ? host->handle : 0u;
     for (auto& [form, member] : m_members)
     {
         const auto* actor = Find(aScene.actors, form);
@@ -156,6 +158,7 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
             member.retry = {};
             continue;
         }
+        member.package = ProvenFollow(*actor, member.package, skyrimPlayer);
         const auto* leader = actor->waiting ? nullptr : FollowWhom(aParty, member.prefers, m_host, actor->place);
         if (actor->body != ActorLife{})
             visible[actor->body.actor] = {actor->body, leader ? leader->body : ActorLife{}, true, actor->waiting};

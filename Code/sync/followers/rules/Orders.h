@@ -15,6 +15,7 @@ namespace Coop
 [[nodiscard]] bool RequestActivation(const Companion& aActor);
 [[nodiscard]] bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer,
                                ActorFacts aTarget, PlayerId aHost);
+[[nodiscard]] uint32_t ProvenFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aSkyrimPlayer);
 [[nodiscard]] bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired);
 [[nodiscard]] FollowStep NextFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired,
                                     bool aChanged, FollowRetry aRetry, uint64_t aNow);

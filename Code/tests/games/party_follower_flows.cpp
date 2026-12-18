@@ -423,6 +423,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
 {
     auto& ai = home.followers;
     auto& npc = ai.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
+    Procedure(host, npc);
     npc.combat = true;
     ai.sneaking.insert(ben);
     host.FollowerChanged(Order(npc, FollowerWrite::Follow, ben, second));
@@ -500,6 +501,30 @@ TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one 
         CHECK(member.leader == host.HostItems()->Player(ben).body);
         CHECK_FALSE(member.waiting);
     }
+}
+
+TEST_CASE_METHOD(SaveGames, "A loaded follower whose package started while loading follows its guest again",
+                 "[followers][join][req:features/followers:R2][req:features/session:R3]")
+{
+    Arrive();
+    auto& npc = followers.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
+    Procedure(host, npc);
+    host.FollowerChanged(Order(npc, FollowerWrite::Follow, ben, second));
+    Frame(5);
+    REQUIRE(npc.target == static_cast<uint32_t>(ben));
+    const auto save = SaveNow();
+    const auto before = followers.restarts.size();
+    Resume(rewindWorld, save);
+    // Skyrim restarts 5C84B while the game loads, before input is accepted, so on the host's player.
+    npc.ref.handle += 1;
+    npc.target = 14;
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    now += 250;
+    Frame(8);
+    REQUIRE(followers.targets.at(kPlaced).leader == static_cast<uint32_t>(ben));
+    CHECK(npc.target == static_cast<uint32_t>(ben));
+    CHECK(followers.restarts.size() > before);
 }
 
 TEST_CASE_METHOD(RideGames, "Only a confirmed driver adds an owned horse to the fast travel list",
@@ -685,6 +710,7 @@ TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away 
     const auto& npc = ai.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
     host.Actors().Report(Dressed(npc.body));
     host.FollowerChanged(Order(npc, FollowerWrite::Recruit, ben, second));
+    Procedure(host, npc);
     Frame(8);
     REQUIRE(npc.target == static_cast<uint32_t>(ben));
     host.Leave(ben);
