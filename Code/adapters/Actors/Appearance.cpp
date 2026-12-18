@@ -104,7 +104,7 @@ bool InitializeBase(TESNPC& aNpc, const Appearance& aLooks)
         aNpc.headData = Memory::New<TESNPC::HeadData>();
     aNpc.headData->hairColor = reinterpret_cast<BGSColorForm*>(hair);
     aNpc.headData->headTexture = reinterpret_cast<BGSTextureSet*>(texture);
-    if (!aNpc.faceMorphs)
+    if (!aNpc.faceMorphs || aNpc.faceMorphs == TESNPC::SharedFaceMorphs())
         aNpc.faceMorphs = Memory::New<TESNPC::FaceMorphs>();
     std::ranges::copy(face.sliders, aNpc.faceMorphs->option);
     std::ranges::copy(face.presets, aNpc.faceMorphs->presets);

@@ -129,3 +129,6 @@ time	op	id	rva	item
 2026-12-17T23:47:48Z	comment	20751	0x31b3c0	{"addr": "0x14031b3c0", "comment": "BGSColorForm (CLFM) form type is 133 (0x85), from the factory's template argument. 13 (0x0D) is EYES. TESNPC head data's hair color references this type."}
 2026-12-18T00:54:46Z	read	38781	0x6d7560	{"name": "Actor::VisitSpells"}
 2026-12-18T00:54:57Z	comment	38781	0x6d7560	{"addr": "0x1406d7560", "comment": "Visits addedSpells (Actor+0x190), then the base's TESSpellList (base+0xA8), then the race's (race+0x48), then a non-player's process list. Actor::HasSpell 38782 answers from these: a copy whose temporary base has no spell list lacks its player's base spells."}
+2026-12-18T00:58:13Z	comment	369711	0x209c9d0	{"addr": "0x14209C9D0", "comment": "Shared TESNPC::FaceMorphs (0x5C: 19 sliders FLT_MAX, 4 presets) every base points at until it has its own; never write through it. InitializeData 24659 resets +0x258 to it, SaveGame 24777 saves no morphs for it."}
+2026-12-18T00:58:13Z	comment		0x3bbec5	{"addr": "0x1403bbec5", "comment": "faceMorphs (+0x258) back to the shared default TESNPC_DefaultFaceMorphs, its own block (0x5C) freed"}
+2026-12-18T00:58:13Z	comment		0x3c7975	{"addr": "0x1403c7975", "comment": "Morphs are saved only when faceMorphs is set and not the shared default"}

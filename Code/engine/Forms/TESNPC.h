@@ -5,6 +5,7 @@
 #include <Components/TESRaceForm.h>
 #include <Components/BGSOverridePackCollection.h>
 #include <Primitives.h>
+#include <VersionDb.h>
 
 struct BGSColorForm;
 struct BGSTextureSet;
@@ -43,6 +44,13 @@ struct TESNPC : TESActorBase
             std::copy(std::begin(acRhs.presets), std::end(acRhs.presets), std::begin(presets));
         }
     };
+    static_assert(sizeof(FaceMorphs) == 0x5C);
+    // Every base points here until it has its own (InitializeData 24659). Writing through it changes them all.
+    static FaceMorphs* SharedFaceMorphs() noexcept
+    {
+        POINTER_SKYRIMSE(FaceMorphs, s_shared, 369711);
+        return s_shared.Get();
+    }
 
     struct HeadData
     {
