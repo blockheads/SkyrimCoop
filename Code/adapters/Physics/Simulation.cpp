@@ -169,8 +169,9 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
     if (aCommand.write == BodyWrite::Sleep || aCommand.write == BodyWrite::PlaceAsleep)
     {
         const auto busy = [&](const auto* apOther) { return m_moving.contains(apOther); };
+        // A group's own joints push its parts as they settle (a ragdoll actor's or a container's).
         const auto own = [&](const auto* apOther) {
-            return actor && std::ranges::find(parts, apOther) != parts.end();
+            return parts.size() > 1 && std::ranges::find(parts, apOther) != parts.end();
         };
         for (const auto* part : parts)
             if (part->referencedObject->IsActive())

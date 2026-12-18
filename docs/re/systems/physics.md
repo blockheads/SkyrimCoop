@@ -809,6 +809,24 @@ one this game moves, plays or holds; otherwise it waits for Havok (`BodyPredicti
 Sleeping the island regardless froze the guest's own carried object, still for a moment in its hands against the
 pile (it jumped 75 units).
 
+### A jointed group is placed whole and asleep (measured on 1.7.104, 2026-12-18)
+
+A container with a ragdoll model (MQ206's `DesecratedStormCloak`, CONT EBE06: 11 parts) is not held on a written pose
+by its joints. After a place and its collide step, the guest's chain sat 0.4 to 0.9 degrees off the host's rest, and
+steering it (`SteerGroup`) never closed that gap. With an exact pose required to sleep, the guest steered both corpses
+in every frame (their parts' velocities were 20 times the gap toward the rest). The island stayed awake while the
+host's slept, and the chain drifted up to 6 degrees.
+
+Sleeping it near the rest instead (within 1 unit and 0.05 rad) left bones up to 2.5 degrees off. A place's collide
+step could move the chain further, and steering brought it back to the edge of that tolerance. So a jointed group,
+like a dead actor's ragdoll, gets its whole pose and its sleep in one step (`PlaceAsleep`). Within 2 s of the rest
+(`kSettleMs`), a group the joints moved off the pose is placed asleep again (an island kept awake, say by a player
+standing on it). After that it settles as it lies. Its own parts' settling does not count against the island's
+stillness. A later flight wakes it by steering. A single body has no joints, so it still gets a collide step and is
+steered until it is on the rest.
+
+A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
+about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.
 
 ## When an island sleeps (read in IDA on 1.7.104, 2026-11-16)
 

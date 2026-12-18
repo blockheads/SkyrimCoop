@@ -1,9 +1,12 @@
 #pragma once
+#include <cstdint>
 #include <physics/BodyGroupTypes.h>
 #include <physics/BodyTypes.h>
 
 namespace Coop
 {
+// How long after a rest a placed body is still put to sleep or placed again.
+inline constexpr uint64_t kSettleMs = 2000;
 [[nodiscard]] bool SamePose(const BodySample& aLeft, const BodySample& aRight, float aDistance = 0.5f,
                             float aAngle = 0.01f);
 [[nodiscard]] bool QuietBody(const BodySample& aAnchor, const BodySample& aNow);

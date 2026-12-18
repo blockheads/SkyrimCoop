@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
@@ -27,6 +28,9 @@ struct FakeBodies final : BodyPort
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded, keyframed;
     std::map<BodyId, RigidPose> nodes;
+    // A jointed group (a container's ragdoll): awake after a place or steer step, its joints hold the last part this
+    // far (radians) off the written pose. Skyrim's held 0.4 to 0.9 degrees, and steering never removed it.
+    std::map<BodyId, float> jointSettle;
     float seconds{0.033f};
     bool neighborMoving{};
     bool blocked{};
@@ -157,6 +161,12 @@ struct FakeBodies final : BodyPort
                 nodes[command.id] = read.sample.parts.front();
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
                 read.awake = neighborMoving;
+            // Awake after the write (a sleep the island refused too), the joints settle it.
+            if (const auto it = jointSettle.find(command.id);
+                it != jointSettle.end() && read.sample.parts.size() > 1 && read.awake &&
+                (command.write == BodyWrite::Place || command.write == BodyWrite::Steer ||
+                 command.write == BodyWrite::PlaceAsleep))
+                read.sample.parts.back().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
         }
     }
     [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override
