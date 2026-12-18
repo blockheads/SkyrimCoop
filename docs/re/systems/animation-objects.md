@@ -55,6 +55,34 @@ and unload events itself.
 Readout: snapshot `state.anim_objects` (ANIO, drawn), compared owner against copy. The MCP's `expect(check="props")`
 checks every copy against its owner.
 
+### A point taken as the idle starts (2026-12-18)
+
+**Read** (IDA, 1.7.104). An event sent between two graph updates (63591) enters its states at once. Their enter events
+(59365) go into the character's queue (`hkbCharacter` +0x80) and wait there:
+
+```
+63358, one manager update
+  -> 63587 for each graph: 58329 (the behaviour's update), then 63583 drains the queue
+       (up to 5 passes; what is left is cleared; after LoadState it is only cleared)
+  -> 63588 hands the drained events on: AnimObjLoad and AnimObjDraw reach 42888 and 42889
+  -> 63589 generates the pose
+```
+
+So the queue is empty after an update, but not always before the next one. The owner's point is taken just before 58329.
+If the idle was entered since the last update, the point has no prop yet, and the copy's restore empties its own queue,
+so the copy never gets one.
+
+**Measured** (duo, riders-hit-through-each-other, 2026-12-17): a hunter's point had 4 events waiting, with
+`IdlePickaxe_Floor` at time 0. The owner held 203139 (`AnimObjectPickAxeWall`), the copy nothing. 14 of that run's 651
+points had events waiting.
+
+**So** an owner's point waits for an empty queue (`CanTakePoint`), which is the next update unless another event came in
+between. The log names the events it waits for.
+
+**Measured with the wait** (duo, the same scenario, 2026-12-18): a cheering NPC's point waited for `IdleOffsetStop`,
+`AnimObjLoad`, `AnimObjDraw` and `HeadTrackingOff`, and was taken 17 ms later with `AnimObjectCheerSlow` running. The
+owner and its copy both ended with prop 619124, drawn. The hunter's pickaxe itself did not come up again in those runs.
+
 ### Replacing a prop on graph restore
 
 Rechecked 43577 at `0x1407d88f0` in IDA on Steam 1.7.104, 2026-12-12. The first argument is

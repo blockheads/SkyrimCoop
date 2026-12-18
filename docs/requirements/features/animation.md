@@ -99,7 +99,10 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   releases its variable set unless the graph keeps it when inactive (`+0x48`). Activating a node enters each
   machine's start state before its state is set, and entering a state raises its enter events (59365) into the
   queue: a graph restored that way held 6 to 13 events where its source's queue was empty. *Read 2026-11-09 (the
-  same note, "A graph's whole state"); the counts measured.* A node's sync info (eight sync points and their count)
+  same note, "A graph's whole state"); the counts measured.* A source's queue is empty only after its update: 63583
+  drains it there, and 63588 hands the events on. An event sent between updates (63591) enters its states at once, and
+  their enter events wait for the next update. A point taken before that update has neither the events nor the props
+  they bring (E9), so an owner's point waits for an empty queue. *Read 2026-12-18 (IDA, 1.7.104).* A node's sync info (eight sync points and their count)
   is not zeroed when its node info is made (59327): it is copied from the node's previous entry, else left as the
   memory was. The default sync update (58538) writes a count of 0, but a state machine (59348), behaviour graph
   (58336), behaviour reference (59242) and manual selector (59553) never write their own, so their count can be

@@ -22,9 +22,10 @@ bool NeedsRagdollPass(bool aUpdated, bool aHasDriver, bool aSuspended)
     return !aUpdated && aHasDriver && !aSuspended;
 }
 
-bool CanTakePoint(bool aPaired, bool aKillMove)
+bool CanTakePoint(bool aPaired, bool aKillMove, int32_t aWaitingEvents)
 {
-    return !aPaired && !aKillMove;
+    // The drain (63583) after the next update hands on waiting events, and the props they bring.
+    return !aPaired && !aKillMove && aWaitingEvents == 0;
 }
 
 bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock)

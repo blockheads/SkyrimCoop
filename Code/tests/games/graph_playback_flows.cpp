@@ -470,6 +470,34 @@ TEST_CASE_METHOD(PlaybackGames, "A graph restored after a missed unload puts the
     CHECK(away.props.at(guard.actor) == working.props);
 }
 
+// An event sent between updates enters states at once (63591). Their enter events wait for the drain (63583) that
+// follows the next update, and 63588 hands them to the prop handlers after that.
+TEST_CASE_METHOD(PlaybackGames, "A point asked for as a miner starts to dig still brings the pickaxe",
+                 "[animation][props][replay-start][req:features/animation:E9][req:features/animation:E11]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    auto& recorder = *home.recorder;
+    const std::vector<GraphProp> pickaxe{{203139, true}};
+    std::vector<GraphProp> held;
+    int32_t waiting = 4; // the dig was entered since the last update
+    for (int step = 0; step < 3; ++step)
+    {
+        std::optional<GraphPoint> point;
+        if (recorder.WantsPoint() && CanTakePoint(false, false, waiting))
+        {
+            point = Loop();
+            point->props = held;
+        }
+        RecordStep(recorder, now - 100, .016f, {}, std::move(point));
+        if (std::exchange(waiting, 0))
+            held = pickaxe;
+        Frames(3);
+        now += 16;
+    }
+    REQUIRE(away.restores.size() == 1);
+    CHECK(away.props[guard.actor] == pickaxe);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A copy's replayed swing falls silent when its owner's does",
                  "[animation][copies][stealth][req:features/animation:R3]")
 {
@@ -953,7 +981,7 @@ TEST_CASE_METHOD(PlaybackGames, "A point waits past pair teardown for both the k
     REQUIRE(graph.WantsPoint());
     const auto capture = [&](bool aPair, bool aKill, bool aClip) {
         now += 100;
-        const bool take = graph.WantsPoint() && CanTakePoint(aPair, aKill) && !aClip;
+        const bool take = graph.WantsPoint() && CanTakePoint(aPair, aKill, 0) && !aClip;
         RecordStep(graph, now - 100, .1f, {}, take ? std::optional(Loop()) : std::nullopt);
         Frames(3);
     };
