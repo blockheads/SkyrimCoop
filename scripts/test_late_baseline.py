@@ -193,7 +193,7 @@ class LateBaseline(unittest.TestCase):
             reload.assert_called_with('LateAfterElderKnowledge')
 
     def test_cleanup_in_the_home_cell_never_reloads(self):
-        functions = self.fixture()
+        self.fixture()
         with patch.object(self.session, 'booted_save', return_value='LateAfterElderKnowledge'), \
                 patch.object(self.session, 'load_party') as reload:
             self.session.reset_baseline()

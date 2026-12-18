@@ -195,11 +195,9 @@ Fixed:
 - For the user, a rough edge seen in `party-aggro-host-first`: an undetected bystander's wait is refused by Skyrim's own gate on
   the host's game ("enemies are nearby", no menu) but on a guest's game the Wait menu opens and the party's gate refuses on
   confirming the hour, with other words. Both refuse; the experience differs. Not changed.
-- PAUSED 2026-12-17 22:50 at the user's request. Both helpers idle, both duos free, no games running. State:
-  `agent/green-suite` holds every reviewed commit and is not pushed since `97c452d5b`. suite-one: nothing uncommitted; next a
-  clean `save-load-gate`, then the Hunter's anim objects (riders). suite-two: the XAudio work uncommitted (Python and docs;
-  native DLL seen loaded in both games, the 40-launch soak not done); then the corpses' ragdoll bones on elder-scroll.
-  Clean passes so far: `party-aggro-host-first` 3+, `compass-enemies-on-guest` 1, `save-load-gate` 1.
+- Resumed 2026-12-18 01:11. `compass-enemies-on-guest` 3 in a row (01:29 to 01:30) and one earlier: green.
+  `save-load-gate` FAIL, PASS, FAIL: both failures the harness reading the guest's record mid-load (`0496a88f0` fixes the wait).
+  suite-two stayed paused after the resume: `agent send` refuses its window while the user is in it.
 - Launch deaths, class B (a Wine child exits with code 1, silently, before any Windows code): 12:54, 18:03, 20:51 (explorer),
   22:01; about 0.8% of launches. Cause open. My lead (our stop racing the launch) was checked and is wrong. Wine's process
   channel is logged at launch (`7c67572a1`) for the next one. A launch with a proven signature is relaunched once, recorded in
@@ -239,6 +237,10 @@ Changed expectations, for the PR:
   race record's and are checked by HasSpell on both arrivals.
 - (`fbd72628a`) `dialogue-witness`: a random topic's spoken INFO is the picker's own roll (any line 25544 can give that
   player), not the INFO listed in the menu row. Exact for a one-line topic.
+- (`ff1ca2421`) `dialogue-question-answered-by-who-can`: a click that is said must settle on the said line's plain text (the
+  host's answer, written over the row by `Conversations::Answer`), not stay on the row with the player's name. A refused click
+  still ends on the row. It passed before only when read within 30 ms of the click.
+- (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
 - (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
   joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the
   bystander's wait and fast travel refused), that owner and copy agree on the native flag, that it is set once detected,
