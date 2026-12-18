@@ -37,6 +37,7 @@ def state(speaker, menu=True):
                             forced=False, picked=""),
                 options=[dict(topic=40, info=41, text="Rumors?", quest=70),
                          dict(topic=40, info=42, text="Trade [Rin]", quest=70)],
+                choices=[dict(topic=40, info=41, eligible=[1, 9]), dict(topic=40, info=42, eligible=[9])],
                 viewer=dict(position=[0, 0, 1], yaw=0, speaker=[0, 75, 1], look_limited=menu))
 
 
@@ -77,6 +78,25 @@ class GuestPick(unittest.TestCase):
             ctx.activate_on.assert_not_called()
             ctx.tap_key.assert_not_called()
             ctx.remove_host_npc.assert_called_once_with(71)
+
+    def test_the_guest_shows_the_shared_lines_though_the_hosts_closed_menu_found_another(self):
+        # Belethor, 2026-12-18: the same three texts, the first by line 525988 in the shared list and 693822 on the host.
+        def rows(guest, host=(1, 2), shared=(9, 2), texts=("Sell?", "Business?")):
+            def listed(infos):
+                return [dict(topic=40 + i, info=info, text=text) for i, (info, text) in enumerate(zip(infos, texts))]
+            return dict(host=dict(options=listed(host), choices=[dict(topic=40 + i, info=info) for i, info in enumerate(shared)]),
+                        guest=dict(options=listed(guest)))
+
+        self.assertFalse(rules.shared_list(rows(guest=(9, 2))))
+        self.assertIn("lines", " ".join(rules.shared_list(rows(guest=(1, 2)))))
+        wrong = rows(guest=(9, 2))
+        wrong["guest"]["options"][1]["text"] = "Bought?"
+        self.assertIn("options in order", " ".join(rules.shared_list(wrong)))
+        wrong["guest"]["options"].pop()
+        self.assertEqual(len(rules.shared_list(wrong)), 2)
+        self.assertTrue(rules.shared_list(dict(host=dict(options=[], choices=[]), guest=dict(options=[]))))
+        with self.assertRaises(Missing):
+            rules.shared_list(dict(rows((9, 2)), host=dict(options=[])))
 
     def test_a_host_only_line_is_not_a_guest_pick_even_when_the_names_match(self):
         for message in (self.host, self.guest):

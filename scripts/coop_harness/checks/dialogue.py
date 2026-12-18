@@ -38,9 +38,17 @@ def lines(state):
 
 
 def shared_list(rows):
-    host, guest = lines(rows["host"]), lines(rows["guest"])
+    """The host's topics and texts in order, each by the line the party shares. The host's own menu can stay closed, and
+    then holds the line Skyrim found for the host's player."""
+    def texts(who):
+        return [(option["topic"], option["text"]) for option in options(rows[who])]
+
+    host, guest = texts("host"), texts("guest")
+    shared = [(field(choice, "topic"), field(choice, "info")) for choice in field(rows["host"], "choices", list)]
+    shown = [(topic, info) for topic, info, _ in lines(rows["guest"])]
     problems = [] if host else ["host has no options"]
-    return problems + difference("guest options in order", guest, host)
+    return (problems + difference("guest options in order", guest, host)
+            + difference("guest lines in order", shown, shared))
 
 
 def offered(state, topic, *, info=None, present=True):
