@@ -156,7 +156,8 @@ class EquipmentEvidence(unittest.TestCase):
         duo = Wardrobe()
         armor_swap.run(duo.ctx)
         self.assertFalse(duo.ctx.cleanup_errors)
-        duo.ctx.player_command.assert_called_once_with("guest", {"cmd": "leave_session"})
+        # Pair-2 10:04: leaving restored the guest's own game, never the main menu; the shared leave quits from there.
+        duo.ctx.guest_leaves_to_main_menu.assert_called_once_with()
         duo.ctx.joins_picking.assert_called_once_with("joins again", "kept", key="000000000000abcd")
         keys = [c.args[1] for c in duo.ctx.tap_key.call_args_list]
         self.assertEqual(keys, [TAB_KEY, MENU_RIGHT_KEY, ACTIVATE_KEY, MENU_RIGHT_KEY, ACTIVATE_KEY, TAB_KEY, TAB_KEY])

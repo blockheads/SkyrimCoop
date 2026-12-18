@@ -112,11 +112,8 @@ class Character:
         key = ctx.player_record("guest").get("key")
         if not join.valid_key(key):
             raise Inconclusive("missing guest character key before leaving in iron armor")
-        ctx.player_command("guest", {"cmd": "leave_session"})
-        until(ctx, "[guest] leaving returns to the main menu",
-              lambda: ctx.game_state("guest").get("main_menu"), ready, 30)
-        until(ctx, "[host] removes the leaving guest", lambda: ctx.game_state("host").get("players"),
-              lambda players: equals(players, [], "remaining players"), 15)
+        # A visit begun from a loaded game restores that game on leaving: the shared leave quits it to the main menu.
+        ctx.guest_leaves_to_main_menu()
         ctx.joins_picking("joins again", "kept", key=key)
         self.copy = None
 
