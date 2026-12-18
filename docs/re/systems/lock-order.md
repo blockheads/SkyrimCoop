@@ -318,3 +318,11 @@ Under it, it only reads each entry's form type: no engine call, no other lock. O
 `LookupFormByID` (14617) takes the same lock for read on every `GetById`, so the walk adds no order. It runs between
 frames from `Game::ClearCopies` (after a world replacement) and from `Game::OpenHost`.
 
+
+### The cell under a flyer (2026-12-18)
+
+`PlaceKey` (adapters/Actors/Movement.cpp) names a body in a sky cell by the grid under it through
+`FindCellAt` (13641), which holds `g_worldCellMapLock` (564236) for read over one hash lookup: no engine call,
+no other lock under it. Its callers run on the main thread between frames, holding no engine lock. The engine
+takes the same lock for read on the main thread too (`ExteriorCellLoader::QueueCellLoad`, `TESObjectREFR` 19844,
+`LoadCell` 20460 through 13641), so this adds no order. A cell added to a map (20507 to 20509) takes it for write.

@@ -1137,3 +1137,78 @@ TEST_CASE_METHOD(Inn, "A transferred quest message can no longer hide the host c
     CHECK(awayActors.aliasMessages.at(kOrgnar) == "Suspicious Guard");
     CHECK(awayActors.bases.at(owner.looks.base).looks.name == before);
 }
+
+namespace
+{
+constexpr uint32_t kTamriel = 0x3c;
+constexpr uint32_t kDragonRef = 0x43788;
+constexpr SubjectId kDragon{kDragonRef};
+constexpr uint32_t kPeakForm = 0x9747;
+constexpr SubjectId kPeak{kPeakForm};
+
+// The vision's dragon flies high: Skyrim keeps it in Tamriel's sky cell, a generated cell read as grid (0,0).
+struct Sky : PlaybackGames
+{
+    void Scan()
+    {
+        now += 160;
+        Frames(12);
+    }
+    void Fly(float aX, float aY, float aZ, std::optional<CellName> aUnder)
+    {
+        home.flying[22] = {{0xff000a15, kTamriel, Grid{0, 0}}, aUnder};
+        home.locations[22] = {SubjectId{}, aX, aY, aZ};
+    }
+    Sky()
+    {
+        // Grid (0,0) is far from the guest.
+        away.unloaded.insert(GeneratedCell(kTamriel, 0, 0));
+        homeActors.population = std::vector<NpcObservation>{{kDragonRef, 22, Dressed({})}};
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cell under it and shows on time",
+                 "[copies][spawn-loading][cells][req:general/arriving-later:R6]")
+{
+    const auto& copies = guest.Actors();
+    SECTION("It lands in the cell it flew over: no cell change")
+    {
+        Fly(60417, -49773, 36413, CellName{kPeakForm, kTamriel, Grid{14, -13}});
+        Scan();
+        now += 1000;
+        Scan();
+        REQUIRE(away.positions.contains(kDragon));
+        CHECK(away.positions.at(kDragon).cell == kPeak);
+        CHECK(away.positions.at(kDragon).z == 36413);
+        CHECK(awayActors.visible.contains(kDragon));
+        CHECK(copies.Waiting().timeouts == 0);
+        home.flying.erase(22);
+        home.locations[22] = {kPeak, 59518, -49938, 35424};
+        Scan();
+        CHECK(away.positions.at(kDragon) == home.locations[22]);
+        CHECK(copies.Waiting().timeouts == 0);
+    }
+    SECTION("It crosses a grid border in flight: the copy follows as any NPC")
+    {
+        Fly(61430, -49773, 36413, std::nullopt);
+        Scan();
+        REQUIRE(away.positions.contains(kDragon));
+        CHECK(away.positions.at(kDragon).cell == GeneratedCell(kTamriel, 14, -13));
+        Fly(61450, -49773, 36413, std::nullopt);
+        Scan();
+        CHECK(away.positions.at(kDragon).cell == GeneratedCell(kTamriel, 15, -13));
+        CHECK(away.positions.at(kDragon).x == 61450);
+        CHECK(copies.Waiting().timeouts == 0);
+    }
+    SECTION("A guest without that grid attached gets no destination")
+    {
+        away.unloaded.insert(kPeak);
+        Fly(60417, -49773, 36413, CellName{kPeakForm, kTamriel, Grid{14, -13}});
+        Scan();
+        CHECK((!away.positions.contains(kDragon) || away.positions.at(kDragon).cell != kPeak));
+        now += 1000;
+        Scan();
+        CHECK(copies.Waiting().timeouts == 1);
+    }
+}

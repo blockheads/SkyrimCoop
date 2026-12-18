@@ -236,3 +236,8 @@ time	op	id	rva	item
 2026-12-18T12:50:29Z	read	20543	0x311640	{"name": "TESWorldSpace::GetSkyCell"}
 2026-12-18T12:51:43Z	read	19538	0x2e2520	{"name": "sub_1402E2520"}
 2026-12-18T12:51:54Z	comment	19538	0x2e2520	{"addr": "0x1402e2520", "comment": "19538, per-body havok load: reads the body's saved position (12) and rotation quaternion (16) unless status bit 2 (then the reference's own), sets them (vfuncs 432, 424, scale 0.0142875) when within 4096 of the reference; status bit 1 = keyframed, flag 1 = velocities follow."}
+2026-12-18T13:12:05Z	read	13641	0x1b4b50	{"name": "sub_1401B4B50"}
+2026-12-18T13:12:12Z	name	13641	0x1b4b50	{"addr": "0x1401b4b50", "name": "TESWorldSpace__FindCellAt"}
+2026-12-18T13:12:14Z	comment	13641	0x1b4b50	{"addr": "0x1401b4b50", "comment": "13641, our name. (world, x, y): the cell at that grid in the worldspace's cellMap (+0x58, key (x<<16)|y, CRC32), under the global cell-map read lock 0x1431DF4D0; never loads. Null for a cell not yet initialized (form flags bit 3) unless the thread's +0x5D8 flag is set. LoadCell 20460 asks it first."}
+2026-12-18T13:22:19Z	comment		0x2f1f74	{"addr": "0x1402f1f74", "comment": "Sky cell rule: an actor (form type 0x3E) whose ActorState1 fly state (+0xC8 bits 18-20, mask 0x1C0000) is set and not perching (5) goes into the worldspace's sky cell (20543); one already in a sky cell (cell flag 0x2000) stays; else the grid cell under its position."}
+2026-12-18T13:22:36Z	comment	564236	0x31df4d0	{"addr": "0x1431df4d0", "comment": "564236, our name g_worldCellMapLock: BSReadWriteLock over every worldspace's cellMap (+0x58). Read by FindCellAt 13641, ExteriorCellLoader::QueueCellLoad, TESObjectREFR 19844, navmesh; written when a cell is added (20507-20509)."}

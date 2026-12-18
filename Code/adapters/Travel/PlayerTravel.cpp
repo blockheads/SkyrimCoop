@@ -119,7 +119,7 @@ std::optional<Destination> PlayerTravel::Here() const
     if (auto at = m_actors.ReadPlayerPlace())
         result.place = *at;
     else
-        result.place.cell = CellKey(*cell);
+        result.place.cell = PlaceKey(*player);
     if (result.place.cell == SubjectId{})
         return {};
     return result;

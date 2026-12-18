@@ -23,12 +23,37 @@
 
 namespace Coop::Native
 {
+namespace
+{
+CellName NameOf(const TESObjectCELL& aCell)
+{
+    CellName name{aCell.formID, aCell.worldspace ? aCell.worldspace->formID : 0};
+    if (int32_t x{}, y{}; aCell.worldspace && aCell.GetGrid(x, y))
+        name.grid = Grid{x, y};
+    return name;
+}
+} // namespace
+
 SubjectId CellKey(const TESObjectCELL& aCell)
 {
-    if (!aCell.IsTemporary())
-        return SubjectId{aCell.formID};
-    int32_t x{}, y{};
-    return aCell.worldspace && aCell.GetGrid(x, y) ? GeneratedCell(aCell.worldspace->formID, x, y) : SubjectId{};
+    return NameCell(NameOf(aCell));
+}
+
+SubjectId PlaceKey(const TESObjectCELL& aCell, float aX, float aY)
+{
+    auto* world = aCell.worldspace;
+    const bool sky = world && world->skyCell == &aCell;
+    std::optional<CellName> under;
+    // The sky cell's own grid is never set: name the cell under the body (a lookup, never a load).
+    if (const auto grid = sky ? GridOf(aX, aY) : std::nullopt)
+        if (const auto* cell = world->FindCellAt(grid->x, grid->y))
+            under = NameOf(*cell);
+    return NamePlace(NameOf(aCell), sky, under ? &*under : nullptr, aX, aY);
+}
+
+SubjectId PlaceKey(const TESObjectREFR& aRef)
+{
+    return aRef.parentCell ? PlaceKey(*aRef.parentCell, aRef.position.x, aRef.position.y) : SubjectId{};
 }
 
 namespace
@@ -54,7 +79,7 @@ Location Position(const Actor& aActor)
     const auto* process = aActor.currentProcess;
     const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
     const auto& p = aActor.position;
-    return {CellKey(*aActor.parentCell),
+    return {PlaceKey(aActor),
             p.x,
             p.y,
             p.z,
@@ -239,7 +264,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     auto* actor = ref.Get();
     if (!actor || !actor->parentCell || !actor->IsDead() || actor->IsInKillMove())
         return false;
-    if (CellKey(*actor->parentCell) != aPlace.cell)
+    if (PlaceKey(*actor) != aPlace.cell)
     {
         // Only remote player copies follow the trip here. The local player travels through 40438.
         // As for a living copy, moving the reference can be required to load its model.
@@ -280,7 +305,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     auto* actor = ref.Get();
     if (!actor || (!actor->parentCell && (entry->kind != CopyKind::Placed || !actor->IsPersistent())))
         return;
-    auto* cell = actor->parentCell && CellKey(*actor->parentCell) == aPlace.cell ? actor->parentCell
+    auto* cell = actor->parentCell && PlaceKey(*actor) == aPlace.cell ? actor->parentCell
                                                                                  : CopyDestination(aPlace.cell);
     if (!cell)
         return;
@@ -353,7 +378,7 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
         return false;
     const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->MovementBody(apActor) : nullptr;
-    if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != CellKey(*apActor->parentCell) ||
+    if (!body || !body->goal || !apActor->parentCell || body->goal->place.cell != PlaceKey(*apActor) ||
         apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
         apActor->IsDead())
         return false;
@@ -387,7 +412,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
             return true;
         const auto& goal = body.goal->place;
         // A native door or reattachment can move an actor between publication and the job.
-        if (!apActor->parentCell || CellKey(*apActor->parentCell) != goal.cell)
+        if (!apActor->parentCell || PlaceKey(*apActor) != goal.cell)
             return true;
         const auto* process = apActor->currentProcess;
         if (!process || !process->middleProcess || !process->middleProcess->charController ||

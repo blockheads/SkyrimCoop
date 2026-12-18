@@ -7,12 +7,9 @@ namespace Coop
 {
 std::optional<TravelCell> GridCell(const Location& aPlace)
 {
-    const auto x = std::floor(static_cast<double>(aPlace.x) / 4096.0);
-    const auto y = std::floor(static_cast<double>(aPlace.y) / 4096.0);
-    // Exterior cells pack two signed coordinates. Check before converting a wire float.
-    if (!(x >= INT16_MIN && x <= INT16_MAX && y >= INT16_MIN && y <= INT16_MAX))
-        return {};
-    return TravelCell{static_cast<int32_t>(x), static_cast<int32_t>(y)};
+    // Exterior cells pack two signed coordinates. GridOf checks before converting a wire float.
+    const auto grid = GridOf(aPlace.x, aPlace.y);
+    return grid ? std::optional{TravelCell{grid->x, grid->y}} : std::nullopt;
 }
 
 bool ValidDestination(const Destination& aTarget)

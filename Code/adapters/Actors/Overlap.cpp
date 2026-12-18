@@ -29,7 +29,7 @@ uint16_t CapsuleGroup(uint32_t aFilter)
 PlayerCapsule Capsule(const Actor& aActor)
 {
     const auto& at = aActor.position;
-    PlayerCapsule result{{CellKey(*aActor.parentCell), at.x, at.y, at.z}};
+    PlayerCapsule result{{PlaceKey(aActor), at.x, at.y, at.z}};
     if (const auto* space = aActor.parentCell->worldspace; space && !aActor.parentCell->IsInterior())
         result.worldspace = space->formID;
     // SeatRider (40358) gives the rider's bodies the horse's group. Never exempt the horse.
