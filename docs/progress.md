@@ -195,6 +195,10 @@ Fixed:
 - For the user, a rough edge seen in `party-aggro-host-first`: an undetected bystander's wait is refused by Skyrim's own gate on
   the host's game ("enemies are nearby", no menu) but on a guest's game the Wait menu opens and the party's gate refuses on
   confirming the hour, with other words. Both refuse; the experience differs. Not changed.
+- Fixed, 1C: an owner's graph sync point taken while events were still waiting in its queue had no prop, so the copy never got
+  AnimObjLoad/Draw (`7dce03624`, `CanTakePoint`). Seen live on a cheering NPC; the hunter's pickaxe itself did not recur.
+- 02:08: 3 in a row each: `dialogue-question-answered-by-who-can` (clean), `save-load-gate` and `riders-hit-through-each-other`
+  (with swap bursts; passes under swap count).
 - Resumed 2026-12-18 01:11. `compass-enemies-on-guest` 3 in a row (01:29 to 01:30) and one earlier: green.
   `save-load-gate` FAIL, PASS, FAIL: both failures the harness reading the guest's record mid-load (`0496a88f0` fixes the wait).
   suite-two stayed paused after the resume: `agent send` refuses its window while the user is in it.
