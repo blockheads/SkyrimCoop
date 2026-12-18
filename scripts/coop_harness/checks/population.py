@@ -304,3 +304,18 @@ def census(row):
                 "dead", "ready", "yaw", "model_changed", "looks", "outfit", "hands", "state", "process", "observed", "expected")
         actors.append({key: actor[key] for key in keys if key in actor})
     return dict(actors=actors, changed_models=row.get("changed_models"), pending_clips=row.get("pending_clips"))
+
+
+LOAD_WINDOW_MS = 5000  # a copy whose owner's first place has not come yet, this soon after a load, is the load's
+
+
+def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS):
+    """The copies a game showed after its one-second deadline (copy_waits' timeouts): (excused, late). reveals: that
+    game's [(time_ms, copy, reason)] from its log, oldest first, the last `count` of them the counted ones; loads: both
+    games' load times (ms). Only 'position' within window_ms after a load is excused; any other reason, a reveal
+    outside the window, or one the log no longer has stays late."""
+    counted = reveals[-count:] if count else []
+    excused = [r for r in counted if r[2] == "position" and any(0 <= r[0] - load <= window_ms for load in loads)]
+    late = [f"{copy} after {reason}" for _, copy, reason in counted if (_, copy, reason) not in excused]
+    late += ["one no longer in the log"] * (count - len(counted))
+    return excused, late
