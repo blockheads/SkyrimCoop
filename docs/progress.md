@@ -202,6 +202,14 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `1c104b1c9` (+ docs `d4ecf3d6f`): `JointedGroup` = the dead, or a Loose group of more than one part; never a living
+  actor. Unit cases red on the previous head (a living Down group answered PlaceAsleep; Settled with latest Down repaired
+  before the hold); GameTests "A thrown player lies down on the other game until its owner rises, never placed asleep".
+  Live proof owed: fus-ro-dah x3, spectator x3, shout-disintegrates x3 on pair 1.
+- Merged `cb7656453` (the image names' binding); suite-two's check.sh on it passed every step except its own not-yet-fixed red
+  cases. Commit 2 (physics admits the image range) to come.
+- Orgnar confirmed live, 2 of 2 (suite-one, 06:32): after the host's death Skyrim picks the guest's copy (FF000836, FF00083A:
+  alive, lost, not known, detect 1, visible, not sneaking, 91 and 111 units) and our rule writes nobody over it.
 - REGRESSION I merged, found 06:15: `b18876aeb`'s `jointed = Dead || parts.size() > 1` in `FollowGroup` (and `60357e0a3`'s Repair,
   before the Down hold) also catches a LIVING knocked-down actor's ragdoll, so its rest is placed asleep. Since then:
   fus-ro-dah-guest-hits-host 1 of 3 (knock 6 on the copy while its owner reads 1), shout-disintegrates-lying-host FAIL, PASS,
