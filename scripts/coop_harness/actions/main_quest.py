@@ -35,11 +35,15 @@ class ElderScroll:
               lambda row: story.vision_arrival(row, self.before), 60)
 
     def expect_vision_bodies_rest_on_the_host(self):
-        """The vision's corpses fall where Alduin's attack left them, and Skyrim keeps their island awake a long while:
-        settled 37.2 to 38.4 s after appearing on one game alone (three boots) and 37.8 s on the host in a session.
-        Wait for the host, which simulates them; the guest then has check_world's own wait to follow the last rest."""
+        """The vision's corpses lie where Alduin's attack left them, and Skyrim wakes them again late in the fight:
+        settled 37.2 to 38.4 s after appearing on one game alone (three boots) and 37.8 s on the host in a session,
+        after a last wake in stage 35, the fight. Stage 40 followed it (41.45 s after setstage, the corpses asleep
+        from about 40.9 s; one boot). So: the fight over, then the host, which simulates them, has them asleep; the
+        guest then has check_world's own wait to follow the last rest."""
+        until(self.ctx, "MQ206 past the vision's fight (stage 40)", lambda: self.ctx.quest_stage("host", MQ206),
+              lambda stage: story.stage_reached(stage, 40), 90)
         until(self.ctx, "the vision's jointed bodies asleep on the host", lambda: self.ctx.world_state("host"),
-              lambda world: story.vision_bodies_awake(world, DYNAMIC_MOTIONS), 60)
+              lambda world: story.vision_bodies_awake(world, DYNAMIC_MOTIONS), 30)
 
     def expect_guest_followed_the_host(self):
         """The guest's own copy of the story's move must not lead a trip."""

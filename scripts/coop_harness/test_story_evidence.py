@@ -810,8 +810,10 @@ class PartyScripts(unittest.TestCase):
 
         rpc.side_effect = exchange
         ctx.world_state.return_value = {0x1019A9: dict(collision=[dict(motion=3, awake=False)] * 2)}
+        ctx.quest_stage.return_value = 40
         try:
             flow.run(ctx)
+            ctx.quest_stage.assert_called_with("host", 0x36193)
             ctx.world_state.assert_called_with("host")
         finally:
             ctx.console_on.assert_called_once_with("host", "setstage MQ206 20")
@@ -851,6 +853,10 @@ class PartyScripts(unittest.TestCase):
         self.assertEqual(story.vision_bodies_awake(world, {1, 2, 3, 6}), [])
         with self.assertRaises(Missing):
             story.vision_bodies_awake({}, {1, 2, 3, 6})
+        self.assertEqual(story.stage_reached(35, 40), ["stage 35, waiting for 40"])
+        self.assertEqual(story.stage_reached(42, 40), [])
+        with self.assertRaises(Missing):
+            story.stage_reached(None, 40)
 
     def test_save_precondition_does_not_join_two_different_snapshots(self):
         ctx = self.ctx
