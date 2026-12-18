@@ -465,6 +465,9 @@ class RagdollTrace:
     TURN = -0.5          # cosine between two frames' moves: below it, the second turns back on the first
     MAX_SHAKE = 6        # turn-backs within any second of one series before it is jitter (a fall bounces once or twice)
     MAX_STRAY = 25.0     # units between a simulated ragdoll body and the bone it moves (the skeleton left behind)
+    STRAY_FOR = 0.15     # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
+    MAX_STEP = 25.0      # units the drawn skeleton may move in one frame whatever its owner's does
+    FRAME = 0.05         # seconds: a longer frame's step is taken as so much of it
 
     def __init__(self, ctx, name, actors):
         _game = ctx.host
@@ -749,24 +752,55 @@ class RagdollTrace:
         (knockdown-front-and-back, 2026-11-11: a copy pushed out of the guest's view, its head node still for 3 s)."""
         return not frame.get("flags_3d", 0) & (1 << 20)
 
+    def drawn_step(self, frames):
+        """The furthest any bone, the pelvis or the head moved in one frame: a person sees it jump."""
+        def seen(frame):
+            return [frame.get("pelvis"), frame.get("head"), *((b or {}).get("bone") for b in frame["bodies"])]
+
+        worst = 0.0
+        for f, g in zip(frames, frames[1:]):
+            if self.drawn(f) and self.drawn(g):
+                share = min(1.0, self.FRAME / max((g["t"] - f["t"]) / 1e6, 1e-6))
+                worst = max([worst, *(math.dist(a, b) * share for a, b in zip(seen(f), seen(g)) if a and b)])
+        return worst
+
+    def left_behind(self, frames):
+        """The longest the drawn skeleton stayed more than MAX_STRAY off its simulated bodies: (seconds, units)."""
+        best, since, far = (0.0, 0.0), None, 0.0
+        for f in frames:
+            off = max((math.dist(b["bone"], b["position"]) for b in f["bodies"]
+                       if b and b.get("bone") and b.get("motion") in DYNAMIC_MOTIONS), default=0.0) if self.drawn(f) else 0.0
+            if since is not None:
+                best = max(best, ((f["t"] - since) / 1e6, far))
+            if off <= self.MAX_STRAY:
+                since, far = None, 0.0
+            else:
+                since, far = f["t"] if since is None else since, max(far, off)
+        return best
+
     def beyond_owner(self, owner_game, owner, copy_game, copy):
         """What the copy's bodies do that its owner's do not, as text, or None: a getting-up owner's own bones shake and
         flicker in Skyrim (2026-11-11: 8 to 55 flickers a run on the host's own Lydia, its copy's count within one or
-        two), so the copy is held to its owner's, with a margin."""
+        two), so the copy is held to its owner's, with a margin. Flickers and jumps are judged on what is drawn: on the
+        frame it dies a copy's bodies drift up to 40 units and return while no bone moves (2026-12-18)."""
         own, cop = self.measure(owner_game, owner), self.measure(copy_game, copy)
         if not cop:
             return None
-        flickers = lambda m: sum(len(v["flickers"]) for v in m["series"].values()) if m else 0
+        flickers = lambda m: sum(len(v["flickers"]) for n, v in m["series"].items() if not n.startswith("body")) if m else 0
         shake = lambda m: max((v["worst"] for v in m["series"].values()), default=0) if m else 0
         stray = lambda m: m["stray"] if m else 0.0
+        seconds, _ = self.left_behind(self.frames(copy_game, copy))
+        step, owners = self.drawn_step(self.frames(copy_game, copy)), self.drawn_step(self.frames(owner_game, owner))
         found = []
         # A still owner's copy may not flicker at all; a flickering owner's by half as much again.
         if flickers(cop) > flickers(own) + (max(2, flickers(own) // 2) if flickers(own) else 0):
             found.append(f"{flickers(cop)} flickers, its owner {flickers(own)}")
         if shake(cop) > max(self.MAX_SHAKE, shake(own) + 3):
             found.append(f"a series turned back {shake(cop)} times within a second, its owner's {shake(own)}")
-        if stray(cop) > max(self.MAX_STRAY, stray(own) + 5):
-            found.append(f"a bone {stray(cop):.0f} units off its body, its owner's {stray(own):.0f}")
+        if seconds > self.STRAY_FOR and stray(cop) > max(self.MAX_STRAY, stray(own) + 5):
+            found.append(f"a bone {stray(cop):.0f} units off its body for {seconds:.2f} s, its owner's {stray(own):.0f}")
+        if step > max(self.MAX_STEP, 1.5 * owners):
+            found.append(f"the skeleton jumped {step:.0f} units in a frame, its owner's {owners:.0f}")
         # Its owner's ragdoll asleep for REST_AFTER seconds and still traced, the copy's never was.
         if own and own["rest"] is not None and cop["rest"] is None and own["seconds"] - own["rest"] > self.REST_AFTER:
             found.append(f"NEVER came to rest, its owner's did {own['seconds'] - own['rest']:.1f} s before the trace's end")
