@@ -219,6 +219,9 @@ Changed expectations, for the PR:
   race record's and are checked by HasSpell on both arrivals.
 - (`fbd72628a`) `dialogue-witness`: a random topic's spoken INFO is the picker's own roll (any line 25544 can give that
   player), not the INFO listed in the menu row. Exact for a one-line topic.
+- (`45f92a230`) End comparison: `state.noise` of a player's copy is compared on the host only. On a guest the 0 is designed
+  (`AcceptNoise` refuses it) and the one reader, CalculateDetection 37774, has its answer discarded there (`HideDetection`). The
+  host's copy of a guest and every NPC copy stay compared.
 - (`17027b566`) `dialogue-witness`: "Wait here." ends the conversation (both lines are goodbyes; 35285 shuts the menu), so the
   scenario expects it over and Lydia waiting on both games, then talks to her again before "Follow me". It expected a next
   list in the same conversation. No vanilla run was made for it.
