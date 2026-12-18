@@ -229,3 +229,5 @@ time	op	id	rva	item
 2026-12-18T10:34:15Z	comment	19826	0x2f4360	{"addr": "0x1402f4360", "comment": "Writes the reference's position (SetPosition) and angle (SetAngle) from its collision node: both AddChange CHANGE_REFR_MOVE (0x2). Moves a reference that fell below its cell's land (-128) or water back via vtable+672. Engine bookkeeping, not a placement."}
 2026-12-18T11:51:16Z	read	14617	0x1e5860	{"name": "LookupFormByID"}
 2026-12-18T11:51:40Z	comment		0x1e5890	{"addr": "0x1401e5890", "comment": "gFormMap (400507) holds BSTHashMap<FormID, TESForm*>*: capacity +0xC, sentinel +0x18, entries +0x28, 24-byte entries {key, value, next}; next==0 is a free slot. Read under gFormMapLock (400517) for read. SkyrimCoop walks it the same way for save-created item references (FormTable)."}
+2026-12-18T12:35:56Z	read	55307	0xa1c640	{"name": "sub_140A1C640"}
+2026-12-18T12:36:00Z	name	55307	0xa1c640	{"addr": "0x140a1c640", "name": "NativeFunction1_ReferenceAlias__Call"}

@@ -204,6 +204,14 @@ four newly-listed pass-through hooks:
   reads only atomics and `thread_local` (`Journal::Replaying()`); no lock is taken or held. Missing
   from the list made `[+0x3d44f2 > +0x187881 vs +0x1884d1 > +0x3d85c7]` read as `[ours]` alongside
   `FinishAliases`.
+- `Quests.cpp` `Force<25052>` (`TESQuest::ForceRefIntoAlias`, `0x1403d4fa0`, read in IDA 1.7.104: locks the
+  quest's alias lock for write at `+0x3d5006`, then `BGSRefAlias::InitializeRefAlias` 24011 reaches
+  `ExtraAliasInstanceArray::AddSorted` 12718, the array's write lock at `+0x18772f`): `Refused(apQuest)` reads only
+  atomics and `thread_local`; `Changed` runs after `Real` returns. Papyrus `ReferenceAlias.ForceRefTo` 55288 jumps
+  straight into it from its native call 55307. Missing from the list made `[+0x3d5006 > +0x18772f vs +0x1884d1 >
+  +0x3d85c7]` (against a load's `FinishAliases`) read as `[ours]`, about four a run (suite-one,
+  `20261218-061219-shout-disintegrates-lying-host`). `Force<25054>` (locations) has the same shape and is not
+  listed until a report shows it.
 - `References.cpp` `Moved` (56626): runs `Real` first with no code of ours before it, and notifies
   `s_refs.moved` only after `Real` returns.
 - `Combat.cpp` `UpdateGroup` (44703): `Fighting::Held` releases its `BSReadLockGuard(apGroup->lock)`

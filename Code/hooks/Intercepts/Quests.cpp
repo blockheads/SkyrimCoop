@@ -272,6 +272,7 @@ Initializer s_quests([] {
     Install<Reset>();
     Install<Clear<25051>>();
     Install<Force<25052, TESObjectREFR>>();
+    LockOrder::IgnoreFrames(EntryOf<Force<25052, TESObjectREFR>>());
     Install<Clear<25053>>();
     Install<Force<25054, BGSLocation>>();
     Install<EnsureStarted>();
