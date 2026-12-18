@@ -195,8 +195,12 @@ Fixed:
 - For the user, a rough edge seen in `party-aggro-host-first`: an undetected bystander's wait is refused by Skyrim's own gate on
   the host's game ("enemies are nearby", no menu) but on a guest's game the Wait menu opens and the party's gate refuses on
   confirming the hour, with other words. Both refuse; the experience differs. Not changed.
-- Launch deaths, class B (a Wine child exits with code 1, silently): 12:54, 18:03, 20:51 (explorer), 22:01. Lead: the wineserver
-  kills with exit code 1 while it shuts down, so a launch racing the previous stop. Being checked before XAudio.
+- Launch deaths, class B (a Wine child exits with code 1, silently, before any Windows code): 12:54, 18:03, 20:51 (explorer),
+  22:01; about 0.8% of launches. Cause open. My lead (our stop racing the launch) was checked and is wrong. Wine's process
+  channel is logged at launch (`7c67572a1`) for the next one. A launch with a proven signature is relaunched once, recorded in
+  `launch_deaths` and counted in the summary (`3db7c25f8`): a decision of mine under the user's "do whatever you want to fix
+  those crashes"; list it in the PR.
+- `party-aggro-host-first`: 5 passes in a row on `39f7be179` (22:27 to 22:34).
 - Launches, explained: the guest's crash is a race in Wine's xaudio2 (`docs/re/crashes/2026-12-17-xaudio2-callback-race.md`,
   the user decides what to do); the host's death is Wine's process creation failing with nothing logged, so the games now
   launch with Wine's err channel on (`6addf831d`).
