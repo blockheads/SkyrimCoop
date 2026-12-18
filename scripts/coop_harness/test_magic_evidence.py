@@ -568,12 +568,14 @@ class Bodies(unittest.TestCase):
         ctx.host_npc_state.return_value = dict(dead=True)
         ctx.actors_on.return_value = {"12": dict(dead=True), "44": dict(dead=True)}
         body = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=4)), placement=dict(position=[0, 0, 0]))
-        world = {form: body for form in ("20", "11", "12", "44")}
+        world = {form: body for form in ("20", "11", "44")}
+        # 12 is the dead body's copy, which the guest retires (pair-2 09:24: FF000DBD stayed dead, FF000DBE rose).
+        world["12"] = dict(body, state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
         ctx.game.return_value.read_status.return_value = dict(world=world)
         with patch.object(dead, "player_copy", return_value=91):
             reanimated_npc_stands_on_copies.run(ctx)
         ctx.reanimate.assert_called_once_with(11)
-        ctx.copy_of.assert_called_once_with("client", 2)
+        self.assertEqual(ctx.copy_of.call_args_list, [call("client", 2)] * 2)  # after the raise and after the rejoin
         self.assertEqual(ctx.console_on.call_args_list.count(call("host", "B.kill")), 2)
         world["44"] = dict(body, mod=dict(runtime=dict(life_state=2)))
         with patch.object(dead, "player_copy", return_value=91), self.assertRaisesRegex(Failure, "guest life state 2"):

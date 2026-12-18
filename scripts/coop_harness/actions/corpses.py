@@ -94,6 +94,8 @@ class Zombie(Corpse):
         for who, body in (("host", self.npc), ("guest", self.copy)):
             self.ctx.turn_to(INSTANCE[who], face=body)
         self.ctx.reanimate(self.npc)
+        # A raised body is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation).
+        self.copy = self.ctx.copy_of("client", self.session)
 
     def host_walks_off(self):
         # North, off the line between the players' home spots: its ash pile stays where it ends.
