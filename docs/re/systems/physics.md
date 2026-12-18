@@ -823,7 +823,9 @@ like a dead actor's ragdoll, gets its whole pose and its sleep in one step (`Pla
 (`kSettleMs`), a group the joints moved off the pose is placed asleep again (an island kept awake, say by a player
 standing on it). After that it settles as it lies. Its own parts' settling does not count against the island's
 stillness. A later flight wakes it by steering. A single body has no joints, so it still gets a collide step and is
-steered until it is on the rest.
+steered until it is on the rest. Jointed means dead, or a loose group with more than one part (`JointedGroup`).
+A living actor's ragdoll has many parts too, but a knocked-down copy is held where its owner lies until the owner
+rises: placing it asleep broke fus-ro-dah-guest-hits-host (1c104b1c9).
 
 A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
 about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.
