@@ -1188,6 +1188,26 @@ Expire it on observed unload or replacement, without forcing a different type on
 A model pointer reused between observations can mask replacement. Check WarehouseTraps before and
 after a host reload, with a guest still in the cell and with a fresh join.
 
+## A saved body's pose and a hanging chain after a load (Steam 1.7.104, read 2026-12-18)
+
+The per-body reader 19538 (`0x1402e2520`) restores more than the status byte. Unless the status says to take
+the reference's own transform (group bit 2), it reads the body's saved position (12 bytes) and rotation
+quaternion (16 bytes). When that position lies within 4096 units of the reference, it sets them on the rigid
+body (vfuncs 432 and 424, the position scaled by 0.0142875). Status bit 1 still makes the body keyframed, and
+flag 1 means its linear and angular velocities follow. So a load puts each body of a reference with a havok
+change (`CHANGE_REFR_HAVOK_MOVE`, written by 19534 and 19537 per body, queued by 523922 through 35587, read by
+19535) back at its saved pose. A reference without that change gets its bodies from the model.
+
+Seen with the hanging plant C9FE7 (FLOR 38B0C, trace `20261218-063508-plant`): a keyframed root, b_Upper and
+b_Lower. After the guest loaded the host's image, the chain was asleep at the guest's own pose, 2.2 units from the
+host's. Two later loads of the same image kept each game's own pose (b_Lower x: host -611.89, guest -614.07 then
+-614.10). The guest has no track for it, so nothing asks.
+
+Open:
+- Whether the host's image has a havok change for C9FE7. It most likely does not, since a saved pose would have
+  matched. We have no reader for an ESS change form to confirm it.
+- Why two games build the same chain from one model and settle it 2.2 units apart.
+
 ## Worker velocity writes (Steam 1.7.104, read 2026-12-12)
 
 77851 takes the world write lock when `bUseWorldLock_HAVOK` is enabled (`0x14104ad52`), invokes

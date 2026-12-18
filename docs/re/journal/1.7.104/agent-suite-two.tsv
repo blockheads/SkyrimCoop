@@ -234,3 +234,5 @@ time	op	id	rva	item
 2026-12-18T12:50:56Z	comment		0x311683	{"addr": "0x140311683", "comment": "skyCell at worldspace +0xF8 (CommonLibSSE-NG TESWorldSpace::skyCell). Made on first ask: a runtime cell (FF id) whose exterior grid is never set, so it reads as (0,0). Flying dragons live here on the host (elder-scroll vision, FF000A15)."}
 2026-12-18T12:50:56Z	comment		0x3116a6	{"addr": "0x1403116a6", "comment": "A child worldspace with parent-use flag 0x40 (+0xA2) shares its parent's (+0x158) sky cell."}
 2026-12-18T12:50:29Z	read	20543	0x311640	{"name": "TESWorldSpace::GetSkyCell"}
+2026-12-18T12:51:43Z	read	19538	0x2e2520	{"name": "sub_1402E2520"}
+2026-12-18T12:51:54Z	comment	19538	0x2e2520	{"addr": "0x1402e2520", "comment": "19538, per-body havok load: reads the body's saved position (12) and rotation quaternion (16) unless status bit 2 (then the reference's own), sets them (vfuncs 432, 424, scale 0.0142875) when within 4096 of the reference; status bit 1 = keyframed, flag 1 = velocities follow."}
