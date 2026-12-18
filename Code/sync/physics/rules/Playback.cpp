@@ -164,20 +164,21 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     if (!aRest)
         return aFirst && !SamePose(seen, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
 
-    // A place clears contacts. Give clutter a collide step before sleeping it. A dead
-    // ragdoll needs its entire pose and sleep in one step, before powered joints pull.
-    // A jointed group's joints hold it a little off the written pose, which steering never removes: sleep it near.
+    // A place clears contacts. Give clutter a collide step before sleeping it. A jointed group (a dead ragdoll, a
+    // container's ragdoll) needs its entire pose and sleep in one step: its joints move it off the pose otherwise.
+    // Within 2 s of the rest it is placed again; then it settles as it lies.
+    const bool jointed = seen.phase == BodyPhase::Dead || seen.parts.size() > 1;
     if (aPlaced)
     {
-        if (!(seen.parts.size() > 1 ? near : SamePose(seen, aGoal)))
-            return seen.phase == BodyPhase::Dead ? BodyWrite::PlaceAsleep : BodyWrite::Steer;
-        return aSeen.awake && aElapsed < 2000 ? BodyWrite::Sleep : BodyWrite::None;
+        if (!SamePose(seen, aGoal))
+            return !jointed ? BodyWrite::Steer : aElapsed < kSettleMs ? BodyWrite::PlaceAsleep : BodyWrite::None;
+        return aSeen.awake && aElapsed < kSettleMs ? BodyWrite::Sleep : BodyWrite::None;
     }
     if (!aSeen.awake && SamePose(seen, aGoal))
         return {};
     if (!near && aElapsed < 300 && SamePose(seen, aGoal, 64.f, 4.f))
         return BodyWrite::Steer;
-    if (seen.phase == BodyPhase::Dead)
+    if (jointed)
         return BodyWrite::PlaceAsleep;
     return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
 }

@@ -137,35 +137,41 @@ TEST_CASE("A bounce, a slow slide or one moving bone keeps a body in flight", "[
     CHECK(SteerGroup(corpse, turn, 0.2f)[1].angular.x == Approx(10.471976));
 }
 
-TEST_CASE("A placed jointed group sleeps near its rest while a single body is steered onto it", "[physics][rest]")
+TEST_CASE("A jointed group is placed whole and asleep, again only within the settle window", "[physics][rest]")
 {
     // MQ206's DesecratedStormCloak (CONT EBE06): its joints held it 0.4 to 0.9 degrees off the host's rest.
     auto chest = plate;
     chest.parts.push_back({{1, 2, 13}});
-    BodyRead seen{chest, 1, true};
     const auto settle = [](float aAngle) { return BodyRotation{std::sin(aAngle / 2), 0, 0, std::cos(aAngle / 2)}; };
+    BodyRead seen{chest, 1, true};
     seen.sample.parts.back().rotation = settle(0.012f);
-    seen.sample.parts.back().position.z += 0.3f;
+
+    // A rest: placed whole and asleep, not placed and given a collide step as clutter is.
+    CHECK(FollowGroup(seen, chest, false, true, false, 400) == BodyWrite::PlaceAsleep);
+    // Placed, the joints moved it: placed asleep again within the window, then left as it lies.
+    CHECK(FollowGroup(seen, chest, false, true, true, 520) == BodyWrite::PlaceAsleep);
+    CHECK(FollowGroup(seen, chest, false, true, true, kSettleMs) == BodyWrite::None);
+    // On the pose: a refused sleep is tried again within the window; asleep there, nothing more.
+    seen.sample = chest;
     CHECK(FollowGroup(seen, chest, false, true, true, 520) == BodyWrite::Sleep);
-    CHECK(FollowGroup(seen, chest, false, true, true, 2200) == BodyWrite::None);
     seen.awake = false;
     CHECK(FollowGroup(seen, chest, false, true, true, 520) == BodyWrite::None);
+    // A later flight: steered from where it sleeps (placed first if far).
+    auto moving = chest;
+    for (auto& part : moving.parts)
+        part.position.x += 20;
+    CHECK(FollowGroup(seen, moving, false, false, false, 0) == BodyWrite::Steer);
+    CHECK(FollowGroup(seen, moving, true, false, false, 0) == BodyWrite::Steer);
+    for (auto& part : moving.parts)
+        part.position.x += 100;
+    CHECK(FollowGroup(seen, moving, true, false, false, 0) == BodyWrite::Place);
 
-    // Not near: steered back, a dead one placed asleep in one step.
-    seen.awake = true;
-    seen.sample.parts.back().rotation = settle(0.08f);
-    CHECK(FollowGroup(seen, chest, false, true, true, 520) == BodyWrite::Steer);
-    seen.sample = corpse;
-    seen.sample.parts.back().position.z += 3;
-    CHECK(FollowGroup(seen, corpse, false, true, true, 520) == BodyWrite::PlaceAsleep);
-
-    // One body has no joints to hold it off: it is steered until it is on the rest.
+    // One body has no joints to hold it off: placed for its collide step, then steered until it is on the rest.
     BodyRead single{plate, 1, true};
     single.sample.parts.front().position.x += 0.7f;
+    CHECK(FollowGroup(single, plate, false, true, false, 400) == BodyWrite::Place);
     CHECK(FollowGroup(single, plate, false, true, true, 520) == BodyWrite::Steer);
-    single.sample.parts.front().position.x = plate.parts.front().position.x;
-    single.sample.parts.front().rotation = settle(0.012f);
-    CHECK(FollowGroup(single, plate, false, true, true, 520) == BodyWrite::Steer);
+    CHECK(FollowGroup(single, plate, false, true, true, kSettleMs + 500) == BodyWrite::Steer);
 }
 
 TEST_CASE("Place once for rest, preserving the collision step and the get-up event", "[physics][rising]")

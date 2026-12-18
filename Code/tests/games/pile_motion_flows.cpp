@@ -1,6 +1,7 @@
 #include <cmath>
 #include <fake/BodyGames.h>
 #include <physics/BodyGroupTypes.h>
+#include <physics/rules/Playback.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -147,41 +148,76 @@ TEST_CASE_METHOD(BodyGames, "A bumped bucket passes its motion to a plate and th
     CHECK(away.native.Count(BodyWrite::Place) == 0);
 }
 
-TEST_CASE_METHOD(BodyGames, "A jointed container's rest sleeps where its joints hold it instead of being steered forever",
+TEST_CASE_METHOD(BodyGames, "A jointed container's rest is placed whole and asleep instead of being steered forever",
                  "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
 {
     // MQ206's DesecratedStormCloak (CONT EBE06): an 11-part ragdoll the guest steered every frame after the rest.
     for (auto* game : {&home, &away})
         game->native.At(saucer).sample.parts.resize(3);
     away.native.jointSettle[saucer] = 0.012f;
-    home.native.At(saucer).touched = true;
-    for (int i = 1; i <= 6; ++i)
+    const auto flight = [&](float aFrom) {
+        home.native.At(saucer).touched = true;
+        for (int i = 1; i <= 6; ++i)
+        {
+            home.native.Move(saucer, aFrom + 10.f * static_cast<float>(i));
+            Frame();
+        }
+        home.native.At(saucer).awake = false;
+    };
+    const auto onRest = [&] {
+        const auto& rest = home.native.At(saucer).sample.parts;
+        const auto& held = away.native.At(saucer).sample.parts;
+        REQUIRE(held.size() == rest.size());
+        for (size_t i = 0; i < rest.size(); ++i)
+        {
+            CHECK(held[i].position.x == Approx(rest[i].position.x).margin(2));
+            const auto& a = held[i].rotation;
+            const auto& b = rest[i].rotation;
+            CHECK(std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2));
+        }
+    };
+    const auto settled = [&] {
+        const auto writes = away.native.writes.size();
+        Frame(30);
+        CHECK(away.native.writes.size() == writes);
+    };
+
+    SECTION("It sleeps exactly on the rest")
     {
-        home.native.Move(saucer, 10.f * static_cast<float>(i));
-        Frame();
-    }
-    // The guest's own player standing on it keeps its island awake past the sleep window, then steps off.
-    const bool standing = GENERATE(false, true);
-    away.native.neighborMoving = standing;
-    home.native.At(saucer).awake = false;
-    Frame(standing ? 90 : 60);
-    away.native.neighborMoving = false;
-    REQUIRE(away.Track(saucer).resting);
-    const auto steers = away.native.Count(BodyWrite::Steer);
-    Frame(30);
-    CHECK(away.native.Count(BodyWrite::Steer) == steers);
-    CHECK(away.native.Count(BodyWrite::Place) <= 2);
-    // Havok deactivates a still island on its own once the player is off; the fake does not.
-    if (!standing)
+        flight(0);
+        Frame(60);
+        REQUIRE(away.Track(saucer).resting);
+        settled();
         CHECK_FALSE(away.native.At(saucer).awake);
-    const auto& rest = home.native.At(saucer).sample.parts;
-    const auto& held = away.native.At(saucer).sample.parts;
-    REQUIRE(held.size() == rest.size());
-    for (size_t i = 0; i < rest.size(); ++i)
+        CHECK(away.native.Count(BodyWrite::PlaceAsleep) >= 1);
+        onRest();
+    }
+    SECTION("The guest's own player standing on it refuses the sleep: placed again for 2 s, then left as it lies")
     {
-        CHECK(held[i].position.x == Approx(rest[i].position.x).margin(2));
-        const auto& a = held[i].rotation;
-        const auto& b = rest[i].rotation;
-        CHECK(std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2));
+        away.native.neighborMoving = true;
+        flight(0);
+        Frame(100);
+        REQUIRE(away.Track(saucer).resting);
+        settled();
+        // Placed asleep each frame of the settle window only (Skyrim's window is wall time; frames here are 33 ms).
+        CHECK(away.native.Count(BodyWrite::PlaceAsleep) <= kSettleMs / 33 + 2);
+        away.native.neighborMoving = false;
+        settled();
+        onRest();
+    }
+    SECTION("A later flight wakes it, it follows, and the next rest places it asleep again")
+    {
+        flight(0);
+        Frame(60);
+        REQUIRE_FALSE(away.native.At(saucer).awake);
+        const auto steers = away.native.Count(BodyWrite::Steer);
+        flight(60);
+        CHECK(away.native.Count(BodyWrite::Steer) > steers);
+        Frame(60);
+        REQUIRE(away.Track(saucer).resting);
+        CHECK(away.Track(saucer).latest.parts.front().position.x == 120);
+        settled();
+        CHECK_FALSE(away.native.At(saucer).awake);
+        onRest();
     }
 }
