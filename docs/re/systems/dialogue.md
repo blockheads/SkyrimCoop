@@ -929,3 +929,13 @@ guest's game: the native runs (OpenInventory with abForceOpen true: Reach::Force
   yet shown in Skyrim.
 - Not covered: `OpenTradeIfPlayerNear` (56860: a mode-3 open gated on distance to this game's player, reached only
   through a data table), gifts (`ShowGiftMenu`, latent, returns a count: a routed call answers None).
+
+## A new judgement is not a new list (2026-12-17)
+
+The host judges each player's lines again when the party's facts change (`ScriptCallbacks::Changed`: balances or the
+party view, a quest stage a script set, a story native), with no native list build. The adapter reported its count of
+judgements as the reading's `build`, and `HostDialogue::Refresh` counts a new build as a new list. So every new fact
+raised the list number, and a pick made in flight was refused. In dialogue-question-answered-by-who-can (pair 1), after
+the guest's refused click on Lucan's host-only line, three fact changes at 3 s apart raised the list from 5 to 8 with
+the same rows. The reading's `build` now numbers native list builds only. A rejudge makes a new list only if its rows
+or choices change.
