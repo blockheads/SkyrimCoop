@@ -33,6 +33,7 @@ class Session(Runtime, Commands, Actions, Reporting, Fixtures, Runner, Observati
         self.KNOWN_CRASHES = {game.name: set(self.crash_logs(game.name)) for game in self.games}
         self._next_crash_check = 0.0
         self.launch_deaths = []  # each launch relaunched after dying in Wine's start-up (await_or_relaunch)
+        self.pending_launches = {}  # instance -> its launch until the heartbeat (args, launcher, run_dir, relaunched)
         self.registry = Registry()
         register_flows(self.registry)
         self.phase = None

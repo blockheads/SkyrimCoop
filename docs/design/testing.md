@@ -1075,6 +1075,8 @@ the launch's `+process` logging waits for the next one). So such a launch is sta
 - The dead launch's logs, and any crash log it caused, are kept in the run folder's `launch-death-<game>-<time>/`.
 - Each relaunch is in the run's `result.json` (`launch_deaths`) and in the run's summary line. The suite's final
   line counts them.
+- A crash log written before that game's heartbeat counts too, if that launch's proton.log has the explorer or
+  `nodrv_CreateWindow` line. This holds whichever game the duo is waiting on (`check_for_crash`).
 - A second death in the same launch fails as before. A crash or hang after the heartbeat is never relaunched.
 
 ### Quitting to desktop

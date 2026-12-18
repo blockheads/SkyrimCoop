@@ -88,23 +88,33 @@ class LaunchDeaths(unittest.TestCase):
         self.assertEqual(raised.exception.signature, "skse64_loader.log: Launching SkyrimSE.exe failed (731)")
 
     def relaunching(self, *outcomes):
+        """await_launch answers with `outcomes` in turn; start_launch registers a new launch as the real one does."""
         ctx = self.ctx
         ctx.await_launch = Mock(side_effect=list(outcomes))
-        ctx.start_launch = Mock(return_value="second launcher")
         ctx.stop_game = Mock(return_value=True)
         ctx.collect_logs = Mock()
+        self.relaunched = []
+
+        def start_launch(args, run_dir, *, _game=None):
+            launcher = f"second {_game.name or 'host'} launcher"
+            self.relaunched.append(_game)
+            ctx.pending_launches[_game.name] = dict(args=args, launcher=launcher, run_dir=run_dir, relaunched=False)
+            return launcher
+        ctx.start_launch = Mock(side_effect=start_launch)
+        for game in ctx.games:
+            ctx.pending_launches[game.name] = dict(args=argparse.Namespace(), launcher=self.launcher(),
+                                                   run_dir=self.run_dir, relaunched=False)
         return ctx
 
     def test_a_death_is_kept_recorded_and_relaunched_once(self):
         crash = self.root / "crash-2026-12-17-20-51-52.log"
         crash.write_text("77397+0x31")
-        ctx = self.relaunching(LaunchDeath("host", "proton.log: nodrv_CreateWindow"), "second launcher")
+        ctx = self.relaunching(LaunchDeath("", "proton.log: nodrv_CreateWindow"), "alive")
         ctx.crash_logs = Mock(return_value=[crash])
-        launcher = self.launcher()
-        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), launcher, self.run_dir, _game=self.game),
-                         "second launcher")
+        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game), "alive")
         ctx.stop_game.assert_called_once_with(_game=self.game)
-        ctx.start_launch.assert_called_once()
+        self.assertEqual(self.relaunched, [self.game])
+        self.assertEqual(ctx.await_launch.call_args.args[1], "second host launcher")
         [record] = ctx.launch_deaths
         self.assertEqual((record["game"], record["signature"]), ("host", "proton.log: nodrv_CreateWindow"))
         kept = Path(record["logs"])
@@ -113,18 +123,64 @@ class LaunchDeaths(unittest.TestCase):
         ctx.observe.assert_called_once_with("launch_death", **record)
 
     def test_a_second_death_in_the_same_launch_fails(self):
-        ctx = self.relaunching(LaunchDeath("host", "a"), LaunchDeath("host", "b"))
+        ctx = self.relaunching(LaunchDeath("", "a"), LaunchDeath("", "b"))
         with self.assertRaises(LaunchDeath):
-            ctx.await_or_relaunch(argparse.Namespace(), self.launcher(), self.run_dir, _game=self.game)
-        self.assertEqual(ctx.start_launch.call_count, 1)
+            ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game)
+        self.assertEqual(len(self.relaunched), 1)
         self.assertEqual(len(ctx.launch_deaths), 1)
 
     def test_a_crash_after_our_dll_loaded_is_never_relaunched(self):
         ctx = self.relaunching(GameCrash("host crashed: XAudio2_7"))
         with self.assertRaises(GameCrash):
-            ctx.await_or_relaunch(argparse.Namespace(), self.launcher(), self.run_dir, _game=self.game)
-        ctx.start_launch.assert_not_called()
+            ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game)
+        self.assertEqual(self.relaunched, [])
         self.assertEqual(ctx.launch_deaths, [])
+
+    def test_the_guests_windowless_crash_while_the_duo_waits_on_the_host_relaunches_the_guest(self):
+        ctx = self.relaunching()
+        guest, crash = ctx.guest, self.root / "crash-guest.log"
+        crash.write_text("77397+0x31")
+        ctx.pending_launches["client"]["launcher"].proton_log.write_text(
+            "0024:err:win:get_desktop_window failed to start explorer 1\n")
+        ctx.crash_logs = Mock(side_effect=lambda name: [crash] if name == "client" else [])
+        del ctx.check_for_crash  # the real one: it sees the guest's crash while the host is awaited
+        ctx._next_crash_check = 0.0
+        host_waits = []
+
+        def await_launch(args, launcher, *, _game=None):
+            if _game is self.game and not host_waits:
+                host_waits.append(launcher)
+                ctx.check_for_crash()
+            return f"{_game.name or 'host'} alive on {launcher}"
+        ctx.await_launch = Mock(side_effect=await_launch)
+        first_guest = ctx.pending_launches["client"]["launcher"]
+        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game),
+                         f"host alive on {ctx.pending_launches['']['launcher']}")
+        self.assertEqual(self.relaunched, [guest])
+        self.assertEqual([(d["game"], d["signature"]) for d in ctx.launch_deaths],
+                         [("client", "proton.log: get_desktop_window failed to start explorer")])
+        # the duo then waits on the guest it started first: the relaunched one is awaited instead
+        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), first_guest, self.run_dir, _game=guest),
+                         "client alive on second client launcher")
+
+    def test_a_crash_is_a_launch_death_only_before_the_heartbeat_and_with_the_proton_line(self):
+        ctx = self.relaunching()
+        crash = self.root / "crash-host.log"
+        crash.write_text("crash")
+        ctx.crash_logs = Mock(side_effect=lambda name: [crash] if name == "" else [])
+        del ctx.check_for_crash
+        for explained, pending, expected in ((False, True, GameCrash), (True, False, GameCrash), (True, True, LaunchDeath)):
+            ctx.KNOWN_CRASHES = {"": set(), "client": set()}
+            ctx._next_crash_check = 0.0
+            ctx.pending_launches[""]["launcher"].proton_log.write_text(
+                "00f4:err:winediag:nodrv_CreateWindow\n" if explained else "fsync: up and running.\n")
+            saved = ctx.pending_launches.pop("") if not pending else None
+            ctx.crash_report = Mock(return_value="report")
+            with self.assertRaises(GameCrash if expected is GameCrash else LaunchDeath) as raised:
+                ctx.check_for_crash()
+            self.assertIs(type(raised.exception), expected)
+            if saved:
+                ctx.pending_launches[""] = saved
 
     def test_the_result_carries_and_prints_each_relaunch(self):
         record = dict(time="22:01:08", game="host", signature="skse64_loader.log: Launching SkyrimSE.exe failed (731)",

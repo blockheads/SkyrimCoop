@@ -666,6 +666,10 @@ class Runtime:
             new = [path for path in ctx.crash_logs(name) if path not in ctx.KNOWN_CRASHES[name]]
             if new:
                 ctx.KNOWN_CRASHES[name].update(new)
+                # Before its heartbeat, a crash its proton.log explains (no window: explorer died) is a launch death.
+                if (pending := ctx.pending_launches.get(name)) and \
+                        (signature := ctx.proton_death(pending["launcher"])):
+                    raise LaunchDeath(name, signature, new)
                 raise GameCrash(f"{name or 'host'} crashed:\n" + ctx.crash_report(name, new[-1]))
 
     def remove_plugin(ctx):
@@ -935,7 +939,9 @@ class Runtime:
             atomic_write(_game.control / "boot.txt", command + "\n")  # run by the plugin at the main menu
             _game.controls.file("boot.txt")
         log(f"Launching Skyrim ({'to the main menu' if main_menu else f'start command: {command!r}'})")
-        return ctx.start_game(run_dir, _game=_game)
+        launcher = ctx.start_game(run_dir, _game=_game)
+        ctx.pending_launches[_game.name] = dict(args=args, launcher=launcher, run_dir=run_dir, relaunched=False)
+        return launcher
 
     def await_launch(ctx, args, launcher, *, _game=None):
         """Waits for a started game: our plugin's heartbeat, then the main menu or the boot command's world."""
@@ -955,6 +961,7 @@ class Runtime:
 
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", heartbeat,
                           args.boot_timeout, launcher, _game=_game)
+        ctx.pending_launches.pop(_game.name, None)  # our DLL runs: no longer a launch death
         log(f"Plugin alive in Skyrim (Windows PID {status['pid']})")
 
         def arrived():
@@ -995,39 +1002,61 @@ class Runtime:
         loader = _game.my_games / "SKSE/skse64_loader.log"
         if fresh(loader) and ctx.LOADER_DEATH.search(loader.read_text(errors="replace")):
             return "skse64_loader.log: Launching SkyrimSE.exe failed (731)"
-        text = proton.read_text(errors="replace") if proton.exists() else ""
-        if marker := next((marker for marker in ctx.PROTON_DEATHS if marker in text), None):
-            return f"proton.log: {marker}"
+        if signature := ctx.proton_death(launcher):
+            return signature
         plugin = _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log"
         if launcher.poll() is not None and not any(fresh(path) for path in (_game.my_games / "SKSE/skse64.log", plugin)):
             return "the launcher exited with no new SKSE or plugin log"
         return None
 
+    def proton_death(ctx, launcher):
+        """This launch's proton.log names Wine's start-up failure (PROTON_DEATHS), else None."""
+        proton = getattr(launcher, "proton_log", None)
+        if not isinstance(proton, Path) or not proton.exists():
+            return None
+        text = proton.read_text(errors="replace")
+        marker = next((marker for marker in ctx.PROTON_DEATHS if marker in text), None)
+        return marker and f"proton.log: {marker}"
+
     def await_or_relaunch(ctx, args, launcher, run_dir, *, _game=None):
-        """await_launch; a launch that provably died in Wine's start-up is kept, recorded in launch_deaths and started
-        once more. A second death, or any crash after our DLL loaded, fails as always (testing.md, Launch deaths)."""
+        """await_launch; a launch that provably died in Wine's start-up (this game's, or the other game's still
+        waiting for its heartbeat) is kept, recorded in launch_deaths and started once more. A second death, or any
+        crash after a heartbeat, fails as always (testing.md, Launch deaths)."""
         _game = ctx.game(_game)
-        try:
-            return ctx.await_launch(args, launcher, _game=_game)
-        except LaunchDeath as death:
-            name = _game.name or "host"
-            kept = run_dir / f"launch-death-{name}-{time.strftime('%H%M%S', time.localtime(death.time))}"
-            kept.mkdir(parents=True, exist_ok=True)
-            if not ctx.stop_game(_game=_game):
-                raise ctx.failure(f"{death}; its processes would not stop for the relaunch") from death
-            ctx.collect_logs(kept, _game=_game)
-            if isinstance(proton := getattr(launcher, "proton_log", None), Path) and proton.exists():
-                shutil.copy(proton, kept / proton.name)
-            for crash in ctx.crash_logs(_game.name):  # its consequence (no window), kept with it, not reported again
-                if crash not in ctx.KNOWN_CRASHES[_game.name]:
-                    shutil.copy(crash, kept / crash.name)
-                    ctx.KNOWN_CRASHES[_game.name].add(crash)
-            record = dict(time=time.strftime("%H:%M:%S", time.localtime(death.time)), game=name,
-                          signature=death.signature, logs=str(kept))
-            ctx.launch_deaths.append(record)
-            ctx.observe("launch_death", **record)
-            log(f"[{name}] LAUNCH DEATH, relaunching once: {death.signature} (logs kept in {kept})")
-            return ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+        while True:
+            # The other game's wait may have relaunched this one: wait on its newest launcher.
+            launcher = ctx.pending_launches.get(_game.name, {}).get("launcher", launcher)
+            try:
+                return ctx.await_launch(args, launcher, _game=_game)
+            except LaunchDeath as death:
+                ctx.relaunch_dead(death)
+
+    def relaunch_dead(ctx, death):
+        """Keeps and records a launch death and starts that game once more; a second death in it is raised."""
+        dead = ctx.game(death.game)
+        pending = ctx.pending_launches.get(death.game)
+        if not pending or pending["relaunched"]:
+            raise death
+        name = death.game or "host"
+        kept = pending["run_dir"] / f"launch-death-{name}-{time.strftime('%H%M%S', time.localtime(death.time))}"
+        kept.mkdir(parents=True, exist_ok=True)
+        if not ctx.stop_game(_game=dead):
+            raise ctx.failure(f"{death}; its processes would not stop for the relaunch") from death
+        ctx.collect_logs(kept, _game=dead)
+        if isinstance(proton := getattr(pending["launcher"], "proton_log", None), Path) and proton.exists():
+            shutil.copy(proton, kept / proton.name)
+        crashes = set(death.crashes) | {crash for crash in ctx.crash_logs(death.game)
+                                         if crash not in ctx.KNOWN_CRASHES[death.game]}
+        for crash in crashes:  # its consequence (no window), kept with it, not reported again
+            shutil.copy(crash, kept / crash.name)
+            ctx.KNOWN_CRASHES[death.game].add(crash)
+        record = dict(time=time.strftime("%H:%M:%S", time.localtime(death.time)), game=name,
+                      signature=death.signature, logs=str(kept))
+        ctx.launch_deaths.append(record)
+        ctx.observe("launch_death", **record)
+        log(f"[{name}] LAUNCH DEATH, relaunching once: {death.signature} (logs kept in {kept})")
+        ctx.start_launch(pending["args"], pending["run_dir"], _game=dead)
+        ctx.pending_launches[death.game]["relaunched"] = True
 
     def start_game(ctx, run_dir, *, _game=None):
         """Starts SKSE's loader in the game's prefix; returns the launcher process (it lives as long as the game)."""

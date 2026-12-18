@@ -21,9 +21,9 @@ class Inconclusive(TestFailure):
 class LaunchDeath(TestFailure):
     """A game died in Wine's start-up before our DLL loaded, shown by a named signature (signature)."""
 
-    def __init__(self, game, signature):
-        super().__init__(f"{game} died in Wine's start-up before our DLL loaded: {signature}")
-        self.game, self.signature = game, signature
+    def __init__(self, game, signature, crashes=()):
+        super().__init__(f"{game or 'host'} died in Wine's start-up before our DLL loaded: {signature}")
+        self.game, self.signature, self.crashes = game, signature, list(crashes)  # game: the instance name
 
 
 class GameCrash(TestFailure):
