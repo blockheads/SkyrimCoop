@@ -1,6 +1,8 @@
 #pragma once
 #include <magic/MagicTypes.h>
 #include <party/ActivityTypes.h>
+#include <span>
+#include <vector>
 
 namespace Coop
 {
@@ -20,6 +22,8 @@ namespace Coop
                                  const ActorFacts& aTarget, ActionId aRide, ActionId aOther,
                                  const AuraState* apCaster = nullptr);
 [[nodiscard]] size_t DiscardInvalidPerks(PlayerTraining& aTraining);
+// What a player knows beyond its race (Actor::HasSpell 38782): its added spells, then its base's. A copy's base has none.
+[[nodiscard]] std::vector<uint32_t> KnownSpells(std::span<const uint32_t> aAdded, std::span<const uint32_t> aBase);
 [[nodiscard]] bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody,
                                  const ActorFacts& aLeader);
 [[nodiscard]] bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);

@@ -377,3 +377,11 @@ TEST_CASE("Unblamed guest script launches cannot supply a shooter, weapon or ord
     shot.scripted = false;
     CHECK_FALSE(AcceptSpellFlight(guest, host, shot, {}));
 }
+
+TEST_CASE("A copy knows its player's added spells and those on its base, once each", "[EffectRules][copies]")
+{
+    const std::vector<uint32_t> added{0x2B96C}, base{0x12FCD, 0x12FCC, 0x2B96C};
+    CHECK(KnownSpells(added, base) == std::vector<uint32_t>{0x2B96C, 0x12FCD, 0x12FCC});
+    CHECK(KnownSpells({}, base) == std::vector<uint32_t>{0x12FCD, 0x12FCC, 0x2B96C});
+    CHECK(KnownSpells(added, {}) == added);
+}

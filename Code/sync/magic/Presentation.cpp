@@ -52,6 +52,8 @@ void Magic::Observe(const CopyView& aView, uint64_t aNow, std::span<const MagicE
         auto observed = m_port->Observe(record.actor.body);
         if (!observed)
             continue;
+        if (observed->training)
+            observed->training->spells = KnownSpells(observed->training->spells, m_port->BaseSpells());
         const auto* previous = Find(m_seen, id);
         if (previous ? *previous == *observed : EmptyEffects(*observed))
             continue;

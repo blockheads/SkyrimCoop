@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace Coop
 {
@@ -13,6 +14,8 @@ struct MagicPort
                          std::shared_ptr<const SpellBook> aCopies) = 0;
     virtual void Clear(const MagicCallbacks& aInput, bool aReplaced) = 0;
     [[nodiscard]] virtual std::optional<AuraState> Observe(ActorLife aBody) const = 0;
+    // The spells on this game's player's base (its spell list), apart from its added ones.
+    [[nodiscard]] virtual std::vector<uint32_t> BaseSpells() const = 0;
     [[nodiscard]] virtual bool Trained(ActorLife aBody) const = 0;
     // No value means the copy is unavailable. Otherwise return the number of unsupported rows.
     [[nodiscard]] virtual std::optional<uint32_t> Train(ActorLife aBody, const PlayerTraining& aTraining,
