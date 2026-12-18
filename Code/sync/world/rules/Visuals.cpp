@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <world/rules/Activation.h>
 #include <world/rules/Visuals.h>
@@ -23,6 +24,8 @@ bool RelayVisual(bool aHost, bool aInterpreting, bool aScript, bool aPersonal)
 
 bool ValidVisual(const WorldVisual& aVisual)
 {
+    if (ClearsEffects(aVisual))
+        return true;
     if (!aVisual.subgraph.empty())
         return aVisual.subgraph.size() <= kSubgraphLength && aVisual.subgraph.find('\0') == std::string::npos &&
                ValidTarget(aVisual.target) && aVisual.target.object == ObjectId{} && aVisual.facing == VisualTarget{} &&
@@ -55,6 +58,12 @@ VisualTarget NameVisual(VisualAnchor aAnchor, uint32_t aHandle, ActorLife aLocal
 std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aTarget, VisualTarget aFacing,
                                            bool aSnapshot)
 {
+    if (aCue.clear)
+    {
+        if (aSnapshot)
+            return {};
+        return WorldVisual{.stop = true};
+    }
     // 34769. A negative lifetime lasts until stopped. A one-shot shader can start already finished.
     if (!std::isfinite(aCue.age) || aCue.age < 0.f || !std::isfinite(aCue.lifetime))
         return {};
@@ -75,6 +84,23 @@ std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aT
     if (!ValidVisual(visual))
         return {};
     return visual;
+}
+
+bool ClearsEffects(const WorldVisual& aVisual)
+{
+    return aVisual == WorldVisual{.stop = true};
+}
+
+std::optional<ActionId> ClearAfter(std::span<const ActionId> aUnlanded)
+{
+    if (aUnlanded.empty())
+        return {};
+    return aUnlanded.back();
+}
+
+bool ClearDue(std::optional<ActionId> aAfter, std::span<const ActionId> aUnlanded)
+{
+    return !aAfter || std::ranges::find(aUnlanded, *aAfter) == aUnlanded.end();
 }
 
 bool SameVisual(const WorldVisual& aFirst, const WorldVisual& aSecond)

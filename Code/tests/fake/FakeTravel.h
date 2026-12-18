@@ -29,6 +29,8 @@ struct FakeTravel final : TravelPort, TravelCompanions
     unsigned nativeMoves{}, cancelled{}, alignments{}, fallbacks{};
     std::optional<Destination> missing;
     bool loading{}, unavailable{}, menu{}, dialogue{};
+    // The native move loaded its cell: references there set their 3D.
+    std::function<void(const Destination&)> onLoaded;
 
     void Stand(const Destination& aAt)
     {
@@ -126,6 +128,8 @@ struct FakeTravel final : TravelPort, TravelCompanions
         Stand(target);
         menu = dialogue = false;
         ++nativeMoves;
+        if (onLoaded)
+            onLoaded(target);
         pass.hours = skippedHours;
         aGate.Moved(pass);
     }

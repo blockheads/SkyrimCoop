@@ -335,6 +335,7 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
         .stop = [](TESObjectREFR* apRef, TESForm* apForm) {
             Visual([&] { return std::optional{WorldRefs::StopVisual(apRef, apForm)}; });
         },
+        .clear = [] { Visual([] { return std::optional{VisualCue{.stop = true, .clear = true}}; }); },
     });
     Hooks::SetObjectCallbacks({
         .choice = [](uint32_t aHandle) {

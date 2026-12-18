@@ -12,6 +12,11 @@ namespace Coop
 [[nodiscard]] std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aTarget,
                                                         VisualTarget aFacing, bool aSnapshot);
 [[nodiscard]] bool SameVisual(const WorldVisual& aFirst, const WorldVisual& aSecond);
+// A stop with nothing named: every temp effect ends, as Game.ClearTempEffects (41398) did on the host.
+[[nodiscard]] bool ClearsEffects(const WorldVisual& aVisual);
+// The latest trip still travelling when a clear arrives; the clear waits until it has landed.
+[[nodiscard]] std::optional<ActionId> ClearAfter(std::span<const ActionId> aUnlanded);
+[[nodiscard]] bool ClearDue(std::optional<ActionId> aAfter, std::span<const ActionId> aUnlanded);
 
 enum class VisualStep : uint8_t
 {

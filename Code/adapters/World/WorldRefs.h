@@ -42,6 +42,7 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] std::vector<VisualCue> Playing() const override;
     [[nodiscard]] VisualAnchor Anchor(uint32_t aHandle) const override;
     bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) override;
+    void ClearEffects() override;
     [[nodiscard]] std::vector<GlobalReading> Variables() const override;
     [[nodiscard]] std::optional<GlobalReading> Variable(uint32_t aForm) const override;
     [[nodiscard]] std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) override;

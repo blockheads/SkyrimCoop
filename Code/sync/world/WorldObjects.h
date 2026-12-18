@@ -3,6 +3,8 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
+#include <optional>
+#include <span>
 #include <world/PlacementWatch.h>
 #include <world/WorldInput.h>
 #include <world/WorldPort.h>
@@ -27,8 +29,9 @@ class WorldObjects
     [[nodiscard]] std::optional<ObjectAddress> ReplicaOf(ObjectId aId) const;
     void Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal);
     void Rest(GameLoop, ActorLife aPlayer, ActionId aCompleted, uint64_t aNow);
-    void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
-    void BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
+    // aUnlanded: this player's trips not landed yet (Travel::Unlanded).
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow, std::span<const ActionId> aUnlanded);
+    void BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow, std::span<const ActionId> aUnlanded);
     void Shutdown(GameLoop, const CopyView& aView, bool aReplaced);
 
   private:
@@ -58,6 +61,8 @@ class WorldObjects
     WorldPort* m_port;
     std::shared_ptr<WorldInput> m_input;
     std::vector<Showing> m_visuals, m_kept;
+    // Each waits for the trip it came after (ClearAfter).
+    std::deque<std::optional<ActionId>> m_clears;
     std::map<uint32_t, float> m_globals;
     std::set<uint32_t> m_personal, m_written;
     std::map<ObjectId, ActionId> m_used;

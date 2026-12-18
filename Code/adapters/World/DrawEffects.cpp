@@ -146,6 +146,12 @@ VisualAnchor WorldRefs::Anchor(uint32_t aHandle) const
     return ref->formType == FormType::Reference ? VisualAnchor{ref->formID} : VisualAnchor{};
 }
 
+void WorldRefs::ClearEffects()
+{
+    if (auto* lists = ProcessLists::Get())
+        lists->ClearTempEffects();
+}
+
 bool WorldRefs::Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing)
 {
     const DrawTarget target(m_actors, aTarget);

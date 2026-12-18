@@ -8,6 +8,7 @@
 #include <fake/FakeScripts.h>
 #include <fake/FakeTime.h>
 #include <fake/FakeTravel.h>
+#include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
 #include <movement/rules/Overlap.h>
 
@@ -33,6 +34,7 @@ struct TravelingGame
     FakeMap map;
     FakeScripts scripts;
     FakeScenes scenes;
+    FakeWorld objects;
     FixtureGame game;
     bool followedDuringUpdate{};
     PlayerOverlaps overlaps;
@@ -64,10 +66,12 @@ struct TravelingGame
                 .travel = &native,
                 .companions = &native,
                 .dialogue = &menu,
+                .objects = &objects,
                 .scripts = &scripts, .followers = &followers,
                 .maps = &map, .scenes = &scenes})
     {
         native.Stand(aStart);
+        native.onLoaded = [this](const Destination&) { objects.Loaded3D(); };
         playback.onLanding = [this](const ActorKey& aKey) { Refresh(aKey.registration); };
         native.grid = {road.space, {{-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}}};
     }

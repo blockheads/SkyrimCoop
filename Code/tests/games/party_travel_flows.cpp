@@ -926,3 +926,35 @@ TEST_CASE_METHOD(TravelGames, "Travelling ends a guest's conversation and the gu
     CHECK(guest.Conversations().Current().participants.empty());
     CHECK(home.menu.ends == 2);
 }
+
+TEST_CASE_METHOD(TravelGames, "A story script's clear of temp effects reaches each player after its vision trip lands",
+                 "[travel][world][visual][cutscene][req:general/same-on-every-game:R2]")
+{
+    // MQ206 stage 20 moves the player into the vision, waits 0.001 s and calls Game.ClearTempEffects (41398).
+    // The pickaxe's enchant glow comes back with its 3D on each landing (19730), so a clear landing first misses it.
+    constexpr uint32_t pickaxe = 0x1019d3, glow = 0x5d608;
+    for (auto* world : {&home.objects, &away.objects, &other.objects})
+        world->enchanted[pickaxe] = glow;
+    away.native.loading = true;
+    home.native.queue = QueuedMove{cave};
+    host.Trips().Gate()->Story(*home.native.queue);
+    Frames(4);
+    REQUIRE(home.native.Here() == cave);
+    REQUIRE(home.objects.Glowing(pickaxe));
+    home.objects.ClearEffects();
+    host.Objects().Inputs()->Visual({.stop = true, .clear = true});
+    guest.Objects().Inputs()->Visual({.stop = true, .clear = true});
+    CHECK(guest.Objects().Inputs()->Drain().empty());
+    Frames(12);
+    CHECK(other.native.Here() == cave);
+    CHECK_FALSE(other.objects.Glowing(pickaxe));
+    CHECK(away.objects.clears == 0);
+    away.native.loading = false;
+    Frames(30);
+    Together(cave);
+    CHECK_FALSE(away.objects.Glowing(pickaxe));
+    CHECK(away.objects.clears == 1);
+    CHECK(other.objects.clears == 1);
+    CHECK(home.objects.clears == 1);
+    CHECK(away.objects.draws.empty());
+}

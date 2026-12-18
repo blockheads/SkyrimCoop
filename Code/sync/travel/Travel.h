@@ -2,6 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
+#include <vector>
 #include <utility>
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
@@ -33,6 +34,16 @@ class Travel
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow);
     [[nodiscard]] std::optional<TravelSignal> TakeDeparture(GameLoop);
+    // The trips ordered here and not landed yet, oldest first.
+    [[nodiscard]] std::vector<ActionId> Unlanded() const
+    {
+        std::vector<ActionId> trips;
+        if (m_move)
+            trips.push_back(m_move->journey.trip);
+        for (const auto& move : m_scripted)
+            trips.push_back(move.journey.trip);
+        return trips;
+    }
     // The trip this player just landed, once.
     [[nodiscard]] std::optional<Journey> TakeLanding(GameLoop)
     {

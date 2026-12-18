@@ -10,6 +10,7 @@ struct WorldVisualCallbacks
 {
     void (*play)(BSTempEffect*);
     void (*stop)(TESObjectREFR*, TESForm*);
+    void (*clear)();
 };
 
 void SetWorldVisualCallbacks(WorldVisualCallbacks aCallbacks);

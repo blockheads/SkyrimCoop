@@ -375,7 +375,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
     m_live->combat.OnNotice(loop, aNotice);
-    m_live->objects.OnNotice(loop, aNotice, m_now);
+    m_live->objects.OnNotice(loop, aNotice, m_now, m_live->travel.Unlanded());
     TravelNotice(aNotice);
 }
 
@@ -530,7 +530,7 @@ void Game::Live::ObjectsBetweenFrames(WorldPort& aPort, uint64_t aNow)
             host->inventory.Spawn(loop, stack);
         host->objects.BetweenFrames(loop, aPort, view.local, copies.Sources(loop));
     }
-    objects.BetweenFrames(loop, view, aNow);
+    objects.BetweenFrames(loop, view, aNow, travel.Unlanded());
 }
 
 void Game::Live::UpdateStory(const GamePorts& aPorts, uint64_t aNow)
