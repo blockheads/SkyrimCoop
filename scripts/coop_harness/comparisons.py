@@ -678,10 +678,10 @@ def compare_actors(worlds, trails=None):
                 # tracking's player on player) is hidden (docs/re/systems/stealth.md, A player's noise).
                 if field == "state.noise" and owned["player"] and other != "host":
                     continue
-                # A pool's regen delay (+0x1C/+0x20/+0x24) counts down only in 38461, which 38785 skips for the dead: it
-                # freezes at death on each game (docs/re/systems/actor-values.md).
-                if field.startswith("values.") and field.endswith("_regen.delay") and mine.get("state.dead") \
-                        and theirs.get("state.dead"):
+                # A pool's regen delay (+0x1C/+0x20/+0x24) counts down only in 38461, which 38785 runs only for a living
+                # actor the engine updates (kProcessMe): it freezes otherwise (docs/re/systems/actor-values.md).
+                if field.startswith("values.") and field.endswith("_regen.delay") and (
+                        mine.get("state.dead") or owned["mod"].get("process_me") is False):
                     continue
                 reason = compare_field(field, mine.get(field), theirs.get(field), owned)
                 if reason and field == "placement.position" and on_trail(theirs.get(field), (trails or {}).get((game, sid))):

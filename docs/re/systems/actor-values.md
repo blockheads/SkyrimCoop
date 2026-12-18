@@ -49,8 +49,10 @@ The snapshot's `values.stamina_regen` reads all five (delay, damaged, rate, spri
 
 A dead actor's delays freeze (read 2026-12-17): 38785 skips the three updates for the dead, so 38461 never counts a
 delay down again. Each game keeps whatever its own last loss left (save-load-gate: a wolf dead in the loaded game, the
-host's owner 1.97, the guest's copy, built dead after the load, 0), so the duo compares a delay only while the owner
-lives; `damaged` and the rate stay compared. A fresh high process zeroes all three (39703, `0x14071B621`), reached
+host's owner 1.97, the guest's copy, built dead after the load, 0). An actor the engine no longer updates
+(`kProcessMe` cleared, as the harness's freeze does) keeps its delay the same way (party-aggro-host-first: a frozen
+living wolf, owner 2.64, copy 0). So the duo compares a delay only while the owner lives and is updated;
+`damaged` and the rate stay compared. A fresh high process zeroes all three (39703, `0x14071B621`), reached
 from `Actor::MoveToHigh` and `PlayerCharacter::Resurrect`; what an NPC's `Actor::Resurrect` (37321) does with a frozen
 delay is unread.
 

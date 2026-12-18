@@ -264,12 +264,14 @@ class CurrentActorLinks(unittest.TestCase):
         self.worlds["client"]["4278193596"] = npc | {"role": "copy", "state": {"noise": 50}}
         self.assertIn("Wolf", self.problems())
 
-    def test_a_regen_delay_is_compared_while_its_owner_lives(self):
+    def test_a_regen_delay_is_compared_while_its_owner_s_regen_runs(self):
         # save-load-gate 2026-12-17: a wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.
-        npc = {"player": False, "identity": {"name": "Wolf"}, "mod": {"session_id": (1 << 63) + 9, "life": 2}}
+        # party-aggro-host-first 2026-12-17: a living wolf the harness froze (kProcessMe cleared), owner 2.64, copy 0.
         regen = lambda delay: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 10.25}}
-        for dead, reported in ((True, False), (False, True)):
-            with self.subTest(dead=dead):
+        for dead, processed, reported in ((True, True, False), (False, False, False), (False, True, True)):
+            npc = {"player": False, "identity": {"name": "Wolf"},
+                   "mod": {"session_id": (1 << 63) + 9, "life": 2, "process_me": processed}}
+            with self.subTest(dead=dead, processed=processed):
                 self.worlds["host"]["4278193624"] = npc | {"role": "own", "state": {"dead": dead}, "values": regen(1.97)}
                 self.worlds["client"]["4278193626"] = npc | {"role": "copy", "state": {"dead": dead}, "values": regen(0.0)}
                 self.assertEqual("stamina_regen.delay" in self.problems(), reported)
