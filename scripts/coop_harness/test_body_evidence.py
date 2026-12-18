@@ -373,11 +373,13 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
 
     def readings(self, ctx, rows):
-        """Each reading: (differences, {ref: (host awake, guest awake)})."""
-        def read(idle_samples=None, awake=None):
-            differences, state = rows.pop(0)
+        """Each reading: (differences, {ref: (host awake, guest awake)}[, references compared loosely])."""
+        def read(idle_samples=None, awake=None, loosened=None):
+            differences, state, *loose = rows.pop(0)
             if awake is not None:
                 awake.update(state)
+            if loosened is not None and loose:
+                loosened.extend(loose[0])
             return differences
         ctx.shared_world_differences.side_effect = read
 
@@ -450,6 +452,16 @@ class SharedWorld(unittest.TestCase):
         self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
         self.assertEqual(result["cup"], dict(collision="moved"))  # asleep in both and apart
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["not_compared"], ["bucket", "corpse"])
+
+    def test_the_last_reading_names_what_it_compared_loosely(self):
+        # An unmoved body (world_state's 'moved' False on both games) passes within UNMOVED_TOLERANCE: counted, not hidden.
+        ctx = context()
+        door = {"door": dict(lock="closed")}
+        self.readings(ctx, [(door, {}, ["C9FE7 (FLOR 38B0C)", "CA00F (MISC 318F3)"]), (door, {}, ["C9FE7 (FLOR 38B0C)"])])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx), door)
+        self.assertEqual(ctx.loosened, ["C9FE7 (FLOR 38B0C)"])
+        self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 (FLOR 38B0C)"])
 
     def test_world_differences_reports_which_game_has_the_reference_awake(self):
         def ref(awake, x):

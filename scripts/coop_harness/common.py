@@ -528,6 +528,9 @@ WORLD_FIELDS = ("base", "cell", "flags", "position", "rotation", "scale", "has_3
                 "lock", "open_state", "owner", "items", "changes", "pose", "collision", "graph", "effects")
 WORLD_TOLERANCES = {"position": 1.0, "position_3d": 1.0, "rotation": 0.01, "scale": 0.001}
 POSE_TOLERANCE, ROTATE_TOLERANCE, BODY_TOLERANCE, BODY_TURN_TOLERANCE = 1.0, 0.01, 2.0, 0.02
+# A simulated body no game moved this session: where it lies within this, any turn, no node pose (each game settles it
+# itself after a load). The Bannered Mare's 247 lay 1.49 units apart at most, the plant C9FE7 2.2 (physics.md).
+UNMOVED_TOLERANCE = 4.0
 CREATED_ID = 0xFF000000
 # Scenery: each game's own, never compared (one-simulator.md, piece 10). A reference with a script of these classes
 # or one extending them (world_state's "scripts"), or one on a TranslateTo path ("on_path": moved on its game's clock).

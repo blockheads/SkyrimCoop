@@ -19,6 +19,7 @@ from .common import (
     ROOT,
     TEST_HOME,
     TEST_ITEMS,
+    UNMOVED_TOLERANCE,
 )
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
@@ -346,13 +347,18 @@ class Runner:
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
                 sample(ctx, "head targets read on one game only", one_sided)
-            ctx.not_compared = []
+            ctx.not_compared, ctx.loosened = [], []
             try:
                 ctx.comparison_checks(known_world, own_checks="own-checks" in flow.tags,
                                       host_moving="host-moving-bodies" in flow.tags)
             finally:
                 if not_compared := list(getattr(ctx, "not_compared", None) or []):
                     note = f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared)
+                    log(note)
+                    run.result.notes.append(note)
+                if loosened := list(getattr(ctx, "loosened", None) or []):
+                    note = (f"{len(loosened)} compared loosely, no game moved them (within {UNMOVED_TOLERANCE:g} units, any turn): "
+                            + ", ".join(loosened[:20]) + (f" (+{len(loosened) - 20} more)" if len(loosened) > 20 else ""))
                     log(note)
                     run.result.notes.append(note)
 

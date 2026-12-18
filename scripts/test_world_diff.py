@@ -118,6 +118,59 @@ class Scenery(unittest.TestCase):
         moved = {**body, "position": [-300.0, -2.0, 167.0]}
         self.assertIn("collision", next(iter(world_differences({host["id"]: host}, {guest["id"]: {**guest, "collision": [moved]}}).values())))
 
+    # names-in-every-case, 2026-12-18 06:03: the Bannered Mare's hanging plant C9FE7, asleep on both games and moved by
+    # neither, its b_Lower 2.2 units apart (each game settles the chain itself after a load: physics.md, "The plant").
+    HANGING = {"id": 0xC9FE7, "base": 0x38B0C, "type": 39, "cell": 0x1605E, "flags": 0, "position": [-612.0, -353.0, 270.0],
+               "rotation": [0.0, 0.0, 0.0], "moved": False,
+               "pose": {"b_Lower": {"position": [-612.0, -353.0, 234.0], "rotate": [1.0] + [0.0] * 8}},
+               "collision": [{"node": "b_Upper", "in_world": True, "motion": 1, "awake": False,
+                              "position": [-612.0, -353.0, 250.0], "rotation": [0.0, 0.0, 0.0, 1.0]},
+                             {"node": "b_Lower", "in_world": True, "motion": 1, "awake": False,
+                              "position": [-612.0, -353.0, 234.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]}
+
+    def hanging(self, z, turn=0.0, moved=False, pose_z=None):
+        lower = {**self.HANGING["collision"][1], "position": [-612.0, -353.0, z], "rotation": [turn, 0.0, 0.0, (1 - turn * turn) ** 0.5]}
+        pose = {"b_Lower": {"position": [-612.0, -353.0, pose_z if pose_z is not None else z], "rotate": [0.5] + [0.0] * 8}}
+        return {**self.HANGING, "moved": moved, "collision": [self.HANGING["collision"][0], lower], "pose": pose}
+
+    def test_an_unmoved_body_within_four_units_any_turn_agrees_and_is_counted(self):
+        host, guest = {**self.HANGING, "changes": 0x400}, {**self.hanging(236.2, turn=0.6), "changes": 0x400}
+        loosened = []
+        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
+        self.assertEqual(loosened, ["C9FE7 (FLOR 38B0C)"])
+
+    def test_an_unmoved_body_that_agrees_strictly_is_not_counted(self):
+        loosened = []
+        self.assertEqual(world_differences({0xC9FE7: self.HANGING}, {0xC9FE7: dict(self.HANGING)}, loosened=loosened), {})
+        self.assertEqual(loosened, [])
+
+    def test_an_unmoved_body_beyond_four_units_is_still_a_difference(self):
+        far = self.hanging(229.0)
+        self.assertIn("collision", reference_differences(self.HANGING, far))
+
+    def test_an_unmoved_reference_placed_elsewhere_is_still_a_difference(self):
+        # The Bannered Mare's coin bag D790C, 2026-12-17: (342, -407) on the host, (-59, -445) on the guest.
+        elsewhere = {**self.HANGING, "position": [-212.0, -353.0, 270.0]}
+        self.assertIn("position", reference_differences(self.HANGING, elsewhere))
+
+    def test_an_unmoved_body_out_of_the_world_on_one_game_is_still_a_difference(self):
+        gone = {**self.HANGING, "collision": [self.HANGING["collision"][0], {**self.HANGING["collision"][1], "in_world": False}]}
+        self.assertIn("collision", reference_differences(self.HANGING, gone))
+
+    def test_a_moved_body_two_units_apart_still_fails(self):
+        # Moved this session (one game wrote to it or holds its track): today's limits, its nodes' pose included.
+        for host_moved, guest_moved in ((True, False), (False, True), (True, True)):
+            with self.subTest(host=host_moved, guest=guest_moved):
+                host, guest = {**self.HANGING, "moved": host_moved}, self.hanging(236.2, moved=guest_moved)
+                loosened = []
+                differences = world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened)
+                self.assertIn("collision", next(iter(differences.values())))
+                self.assertEqual(loosened, [])
+
+    def test_a_row_without_the_moved_reading_is_compared_strictly(self):
+        host = {key: value for key, value in self.HANGING.items() if key != "moved"}
+        self.assertIn("collision", reference_differences(host, self.hanging(236.2)))
+
     def test_a_harvested_plant_is_still_a_difference(self):
         picked = {**self.PHEASANT, "flags": 0x2000}
         self.assertIn("flags", next(iter(world_differences({self.PHEASANT["id"]: self.PHEASANT}, {picked["id"]: picked}).values())))

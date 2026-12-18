@@ -1245,6 +1245,16 @@ Open:
 - Whether the host's image has a havok change for C9FE7. It most likely does not, since a saved pose would have
   matched. We have no reader for an ESS change form to confirm it.
 - Why two games build the same chain from one model and settle it 2.2 units apart.
+- Parked (decision-small-details.md): an arrival exchange that would put such bodies on the host's pose. The
+  guest lists a shared cell's sleeping loose bodies, the host answers those its own game has elsewhere: one
+  request of about 6.8 KB for the Bannered Mare's 247 (positions exact, rotations in 47 bits within 1.5e-4 rad;
+  a pose hash flagged 71 to 86 of the 247 as different against 13 real). Built and tested offline on
+  `agent/suite-two-arrival-wip` (51b5ff9df), not merged: nobody sees a chain 2 units off, clutter 0.3 units off, both
+  asleep, neither ever moved. Instead, the end comparison checks a body no game moved this session (world_state's
+  `moved`: our physics never wrote to it nor holds its track in that game) for being there and lying within
+  4 units (`UNMOVED_TOLERANCE`), any turn, without its nodes' pose. The note counts the ones that pass only that
+  way. A body moved on the host while the guest was elsewhere, whose track was dropped before the guest came, reads
+  as unmoved there.
 
 ## Worker velocity writes (Steam 1.7.104, read 2026-12-12)
 

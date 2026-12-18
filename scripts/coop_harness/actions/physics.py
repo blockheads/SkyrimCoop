@@ -416,7 +416,7 @@ class PhysicsActions:
             return host, guest, host_again, guest_again
 
 
-    def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES, awake=None):
+    def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES, awake=None, loosened=None):
         """world_differences over the cells both games have loaded (the exterior grids around two players differ)."""
         worlds = ctx.sample_worlds(idle_samples)
         cells = {r["cell"] for r in worlds[0].values()} & {r["cell"] for r in worlds[1].values()}
@@ -430,7 +430,8 @@ class PhysicsActions:
             return refs
 
         host, guest = cut(worlds[0]), cut(worlds[1])
-        return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake)
+        return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake,
+                                 loosened=loosened)
 
 
     def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False):
@@ -438,19 +439,20 @@ class PhysicsActions:
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
         in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving.
         host_moving (a scene Skyrim itself keeps in motion, asked for by the scenario): one still awake on the host
-        then is listed in ctx.not_compared instead; awake on the guest only, or asleep and apart, still fails."""
+        then is listed in ctx.not_compared instead; awake on the guest only, or asleep and apart, still fails.
+        ctx.loosened: the references the last reading let pass only because no game moved them."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        ctx.not_compared = []
+        ctx.not_compared, ctx.loosened = [], []
         try:
             awake = {}
-            quick = ctx.shared_world_differences(idle_samples=0, awake=awake)
+            quick = ctx.shared_world_differences(idle_samples=0, awake=awake, loosened=ctx.loosened)
             start = time.monotonic()
             streaks, held = bodies.settling(quick, known, awake, {}, start, first=True)
             while streaks or held:
                 for ref in held:
                     seen[ref].append(awake.get(ref, (False, False)))
-                awake = {}
-                current = ctx.shared_world_differences(awake=awake)
+                awake, ctx.loosened = {}, []
+                current = ctx.shared_world_differences(awake=awake, loosened=ctx.loosened)
                 readings.append(current)
                 now = time.monotonic()
                 streaks, held = bodies.settling(current, known, awake, streaks, now, was_held=held)
@@ -475,7 +477,7 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        not_compared=ctx.not_compared,
+                        not_compared=ctx.not_compared, loosened=ctx.loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
 

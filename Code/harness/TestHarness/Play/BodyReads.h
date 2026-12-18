@@ -52,6 +52,8 @@ void PollTrace(const Coop::Motion* apMotion);
 void StopTrace();
 // A body write the adapter carried out (g_bodyWriteObserver): counted for a traced reference's next row.
 void ObserveWrite(uint32_t aForm, Coop::BodyWrite aWrite);
+// A body write reached this reference in the running game: the end comparison's 'moved'.
+[[nodiscard]] bool Written(uint32_t aForm);
 Json Jitter(const Json& aRequest);
 void PollJitter(const Coop::Motion* apMotion);
 void StopJitter();

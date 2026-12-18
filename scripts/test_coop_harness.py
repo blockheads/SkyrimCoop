@@ -427,6 +427,16 @@ class Harness(unittest.TestCase):
         self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], False)
         self.assertEqual(result.notes, [])
 
+    def test_the_result_counts_the_bodies_compared_loosely(self):
+        session = self.runner_fixture()
+        def compare(known_world, own_checks=False, host_moving=False):
+            session.loosened = ["C9FE7 (FLOR 38B0C)", "CA00F (MISC 318F3)"]
+        session.comparison_checks = Mock(side_effect=compare)
+        result = session.run_flow("first", {})
+        self.assertFalse(result.failures)
+        self.assertIn("2 compared loosely, no game moved them (within 4 units, any turn): C9FE7 (FLOR 38B0C), CA00F (MISC 318F3)",
+                      result.notes)
+
     @unittest.skipIf(WINDOWS, "game users and ACLs")
     def test_the_games_user_can_write_my_games_this_user_creates(self):
         # A fresh worktree's My Games was this user's only: SKSE (run as coop2) could not log, CrashLogger failed to load.

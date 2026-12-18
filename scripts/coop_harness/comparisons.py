@@ -35,6 +35,7 @@ from .common import (
     RAISED_PELVIS,
     ROTATE_TOLERANCE,
     SCENERY_SCRIPTS,
+    UNMOVED_TOLERANCE,
     VALUE_TOLERANCE,
     LOOPING_BANNER_BASES,
     WORLD_FIELDS,
@@ -117,10 +118,10 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
-def collision_difference(a, b, turns=True, places=True, skip_places=frozenset()):
+def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE):
     """Two lists of physics bodies ({node, in_world, position, rotation}) that differ, in order; a simulated body's
     turn too (an animated one turns on each game's clock), unless turns is False (a plant's sway). places False (or a
-    node in skip_places): only how many bodies and which are in the world."""
+    node in skip_places): only how many bodies and which are in the world. tolerance: how far apart a body may lie."""
     a, b = a or [], b or []
     if len(a) != len(b):
         return f"{len(a)} bodies vs {len(b)}"
@@ -131,7 +132,7 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset())
         if not places or x["node"] in skip_places:
             if x["in_world"] != y["in_world"]:
                 different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'}")
-        elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], BODY_TOLERANCE) or turned(x, y):
+        elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance) or turned(x, y):
             different.append(
                 f"{x['node']}: {'in' if x['in_world'] else 'out of'} world at {show_value('position', x['position'])} vs "
                 f"{'in' if y['in_world'] else 'out of'} at {show_value('position', y['position'])}"
@@ -139,17 +140,32 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset())
     return "; ".join(different[:4])
 
 
-def reference_differences(host, guest, host_again=(), guest_again=()):
+def unmoved(ref):
+    """A simulated reference no game moved this session: world_state reads 'moved' False (our physics never wrote to
+    it nor holds its track in this game). A row without the reading counts as moved."""
+    return simulated(ref) and ref.get("moved") is False
+
+
+def reference_differences(host, guest, host_again=(), guest_again=(), loosened=None, strict=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'}. host_again,
-    guest_again: the reference sampled again in each game, to skip what animates on its own."""
+    guest_again: the reference sampled again in each game, to skip what animates on its own. A body neither game moved
+    is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes' pose (unless
+    strict); loosened gets True appended when that let a difference pass."""
     differences = {}
     loose = loose_object(host) and loose_object(guest)
+    settled = not strict and unmoved(host) and unmoved(guest)
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
         plant = FORM_TYPE_NAMES.get(host.get("type")) == "FLOR"
         if loose and field in LOOSE_PLACE_FIELDS:
             continue
+        if settled and field in ("position", "position_3d") and a is not None and b is not None:
+            if not near(a, b, UNMOVED_TOLERANCE):
+                differences[field] = f"{show_value(field, a)} vs {show_value(field, b)}"
+            continue
         if field == "pose":
+            if settled:
+                continue
             # A plant's pose is its own sway (a hanging pheasant's chain swings on each game's physics); harvested is its
             # flag and where it hangs its bodies' places, compared as any.
             if plant:
@@ -176,8 +192,9 @@ def reference_differences(host, guest, host_again=(), guest_again=()):
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
             if FORM_TYPE_NAMES.get(host.get("type")) == "EXPL":
                 continue
-            if text := collision_difference(a, b, turns=not plant, places=not loose,
-                                            skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset())):
+            if text := collision_difference(a, b, turns=not plant and not settled, places=not loose,
+                                            skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset()),
+                                            tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE):
                 differences[field] = text
             continue
         # A physics object's turn is its bodies' (collision, as quaternions): its angles flip near a pitch of 90°.
@@ -213,6 +230,8 @@ def reference_differences(host, guest, host_again=(), guest_again=()):
             differences[field] = f"{show_value(field, a)} vs {show_value(field, b)}"
             if field in ("flags", "changes"):
                 differences[field] += f" (bits {(a or 0) ^ (b or 0):#x})"
+    if settled and loosened is not None and reference_differences(host, guest, host_again, guest_again, strict=True).keys() - differences.keys():
+        loosened.append(True)
     return differences
 
 
@@ -248,11 +267,12 @@ def moving(ref):
     return any(b.get("awake") and b.get("motion") in DYNAMIC_MOTIONS for b in (ref or {}).get("collision") or ())
 
 
-def world_differences(host, guest, host_again=(), guest_again=(), awake=None):
+def world_differences(host, guest, host_again=(), guest_again=(), awake=None, loosened=None):
     """Where the guest's world differs from the host's: {reference: {field: 'host vs guest'}}. A reference one game
     lacks differs in "present"; created references pair up by base and position (their ids differ per game).
     host_again, guest_again: each game sampled again, so what animates on its own is skipped. awake: filled with
-    {reference: (awake on the host, awake on the guest)} for each reference that differs."""
+    {reference: (awake on the host, awake on the guest)} for each reference that differs. loosened: filled with each
+    reference that agrees only because no game moved it (reference_differences)."""
     # Scenery is left out: a placed one if either game reads it so, a created one by its own fields (created ids are
     # each game's own).
     left_out = {i for world in (host, guest) for i, r in world.items() if i < CREATED_ID and scenery(r)}
@@ -263,11 +283,16 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None):
         if ref_id < CREATED_ID:
             if ref_id not in guest:
                 differences[reference_label(ref)] = {"present": "host only"}
-            elif fields := reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
-                                                 [again[ref_id] for again in guest_again if ref_id in again]):
-                differences[reference_label(ref)] = fields
-                if awake is not None:
-                    awake[reference_label(ref)] = (moving(ref), moving(guest[ref_id]))
+            else:
+                passed = []
+                fields = reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
+                                               [again[ref_id] for again in guest_again if ref_id in again], loosened=passed)
+                if passed and loosened is not None:
+                    loosened.append(reference_label(ref))
+                if fields:
+                    differences[reference_label(ref)] = fields
+                    if awake is not None:
+                        awake[reference_label(ref)] = (moving(ref), moving(guest[ref_id]))
     for ref_id, ref in guest.items():
         if ref_id < CREATED_ID and ref_id not in host:
             differences[reference_label(ref)] = {"present": "client only"}
@@ -284,7 +309,11 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None):
             differences[reference_label(ref, "host")] = {"present": "host only"}
             continue
         unpaired.remove(twin)
-        if fields := reference_differences(held_node_view(ref, twin), held_node_view(twin, ref)):
+        passed = []
+        fields = reference_differences(held_node_view(ref, twin), held_node_view(twin, ref), loosened=passed)
+        if passed and loosened is not None:
+            loosened.append(reference_label(ref, "host"))
+        if fields:
             differences[reference_label(ref, "host")] = fields
             if awake is not None:
                 awake[reference_label(ref, "host")] = (moving(ref), moving(twin))

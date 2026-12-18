@@ -14,6 +14,9 @@
 #include <TES.h>
 #include <TESObjectREFR.h>
 #include <TestHarness/Play/BodyFixture.h>
+#include <TestHarness/Play/BodyReads.h>
+#include <TestHarness/Play/LocalPlay.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <TestHarness/Play/WorldReads.h>
 #include <Utils.h>
 #include <cstdlib>
@@ -109,7 +112,12 @@ void Model(TESObjectREFR& aRef, const NiNode& aNode, bool aDetails, Json& aRow)
     if (auto pose = Pose(aNode); !pose.empty())
         aRow["pose"] = std::move(pose);
     if (auto bodies = BodyCollisions(aRef); !bodies.empty())
+    {
         aRow["collision"] = std::move(bodies);
+        // Moved this session: our physics wrote to it or holds its track (an unmoved one is compared loosely).
+        const auto subject = aRef.IsTemporary() ? Coop::Native::PlacedId(&aRef) : std::optional{Coop::SubjectId{aRef.formID}};
+        aRow["moved"] = Bodies::Written(aRef.formID) || (subject && Coop::LocalPlay::ReadBody({*subject}).has_value());
+    }
 }
 
 // 16039 only finds existing changes. Inspecting a chest must never roll its leveled lists.
