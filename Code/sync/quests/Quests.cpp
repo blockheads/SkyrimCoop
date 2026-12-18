@@ -78,6 +78,8 @@ void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const C
         shown[role.slot] = target ? target->address : RoleAddress{};
         if (target && target->promoted)
             m_promoted.try_emplace(target->address.handle, Promotion{aQuest});
+        if (target && NewlyFilled(role, target->address, Find(previous, role.slot)))
+            m_port->Bind(aQuest, role.slot, target->address.handle);
         if (!target || role.kind == RoleKind::Actor || role.target.birth != ActionId{})
             waiting.push_back(role);
     }

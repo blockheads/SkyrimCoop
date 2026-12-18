@@ -12,6 +12,8 @@ struct QuestPort
     virtual void Open(uint32_t aQuest, JournalStart aStart) = 0;
     [[nodiscard]] virtual std::optional<LocatedRole> Locate(uint32_t aQuest, const RoleTarget& aRole) = 0;
     virtual void Release(uint32_t aQuest, uint32_t aHandle) = 0;
+    // Give a lying item the alias its displayed role names, so a pickup finds the quest's own list.
+    virtual void Bind(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle) = 0;
     [[nodiscard]] virtual std::vector<JournalNotice> History() = 0;
     virtual void Append(const JournalNotice& aEntry) = 0;
     virtual void Notice(const JournalNotice& aEntry) = 0;

@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <common/AliasArrayWalks.h>
+#include <functional>
 #include <map>
 #include <quests/QuestPort.h>
 #include <set>
@@ -96,6 +97,12 @@ struct FakeQuests final : QuestPort
     void Release(uint32_t aQuest, uint32_t aHandle) override
     {
         released.emplace_back(aQuest, aHandle);
+    }
+    std::function<void(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle)> onBind; // 19652 on a lying item
+    void Bind(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle) override
+    {
+        if (onBind)
+            onBind(aQuest, aSlot, aHandle);
     }
     std::vector<JournalNotice> History() override
     {

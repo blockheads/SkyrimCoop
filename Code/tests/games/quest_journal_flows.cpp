@@ -10,6 +10,7 @@
 #include <fake/FixtureGame.h>
 #include <fake/TransportGames.h>
 #include <game/GameInput.h>
+#include <party/rules/Ownership.h>
 #include <quests/rules/Journal.h>
 #include <world/rules/Console.h>
 
@@ -439,6 +440,46 @@ TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and 
     CHECK(guest.JournalInput()->Role(radiant, 5) == RoleAddress{});
     CHECK(away.records[radiant].roles.empty());
     CHECK(away.notices.size() == 1);
+}
+
+TEST_CASE_METHOD(JournalGames, "A quest item bound while both play reaches every bag, whoever picks it up",
+                 "[world][quests][party-items][loose][req:features/items:E4][req:party/the-partys:R4]")
+{
+    const bool guestTakes = GENERATE(true, false);
+    CAPTURE(guestTakes);
+    constexpr uint32_t form = 0x39656, slot = 11;
+    constexpr SubjectId lying{form};
+    const StackKey plain{ItemId{0x39647}};
+    auto claw = plain;
+    claw.alias = AliasId(lute, slot);
+    claw.quest = true;
+    for (auto* bag : {&a, &b})
+    {
+        bag->objects[lying] = true;
+        bag->stacks[lying] = {plain, 1};
+    }
+    int binds{};
+    away.onBind = [&](uint32_t quest, uint32_t at, uint32_t handle) {
+        ++binds;
+        CHECK(handle == form);
+        b.stacks.at(lying).item.alias = AliasId(quest, at);
+        b.stacks.at(lying).item.quest = true;
+    };
+    Frame();
+    // 25052 fills the host's alias. Skyrim on a guest only displays it.
+    a.stacks.at(lying).item = claw;
+    home.records[lute] = {lute, kQuestRunning, 10, {10}, {}, {{slot, RoleKind::Reference, {form}}}};
+    host.JournalInput()->Changed(lute);
+    Frame();
+    REQUIRE((guestTakes ? guest : host).Items().PickUp(lying));
+    Frame();
+    CHECK(binds == 1);
+    for (auto* bag : {&a, &b})
+    {
+        CHECK(bag->CountStack(claw) == 1);
+        CHECK(bag->CountStack(plain) == 0);
+        CHECK_FALSE(bag->objects.at(lying));
+    }
 }
 
 TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live copy and forgets a superseded retry",

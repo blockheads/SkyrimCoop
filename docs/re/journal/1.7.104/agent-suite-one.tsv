@@ -181,3 +181,11 @@ time	op	id	rva	item
 2026-12-18T14:17:34Z	comment		0x71de50	{"addr": "0x14071de50", "comment": "AddressLib ID 39761. The listener's callback for a finished detection update: reacts (39765) only when the detection state's level (+16) is 0 or more, so the actor must really detect the other. Returns 3 (keep listening) otherwise, 0 once it reacted."}
 2026-12-18T14:17:34Z	read		0x6a2390	{"name": "Character::sub_37759"}
 2026-12-18T15:02:26Z	comment	38565	0x6c98f0	{"addr": "0x1406c98f0", "comment": "Actor::UpdateCombat 38565, from CombatUpdateJob (0x1408544E0). Its behaviour tree can set a path: CombatPath 49944 -> Actor::SetMovementPath -> MovementPathManagerArbiter::SetGoal (arbiter lock, write) -> Character__SeesTarget -> CombatGroup__HasTarget (group lock, read): the reverse of CombatGroup__Update -> 90868. Both are the engine's own orders. SkyrimCoop hooks it as a pass-through (lock-order.md)."}
+2026-12-18T16:02:04Z	read	19652	0x2e6810	{"name": "TESObjectREFR__AddAliasInstance"}
+2026-12-18T16:02:04Z	read	12046	0x1728e0	{"name": "ExtraDataList__AddAliasInstance"}
+2026-12-18T16:02:04Z	read	12718	0x187650	{"name": "ExtraAliasInstanceArray__AddSorted"}
+2026-12-18T16:02:04Z	read	24011	0x39fde0	{"name": "BGSRefAlias::InitializeRefAlias"}
+2026-12-18T16:07:28Z	comment	19652	0x2e6810	{"addr": "0x1402e6810", "comment": "AddressLib ID 19652. TESObjectREFR::AddAliasInstance(ref, quest, alias, instancedPackages): marks the reference changed (vfunc +0x50, 0x80000000), then ExtraDataList::AddAliasInstance 12046 on its list. The first step of BGSRefAlias::InitializeRefAlias 24011 and the only one that touches the reference's extra data: no package, faction, inventory or name work here. It does not look for an existing instance, so a second call adds a second entry. A guest calls it alone for a lying quest item."}
+2026-12-18T16:07:28Z	comment		0x39ff14	{"addr": "0x14039ff14", "comment": "AddAliasInstance 19652(ref, alias->owningQuest (+0x10), alias, instanced packages found by alias in the map at 14209A460, or null)."}
+2026-12-18T16:08:34Z	read	40725	0x75ddc0	{"name": "PlayerCharacter::OnMountStarted"}
+2026-12-18T16:08:34Z	read	15330	0x2049c0	{"name": "BGSDynamicPersistenceManager::PromoteReference"}

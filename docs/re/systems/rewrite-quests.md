@@ -10,6 +10,7 @@ Addresses below are instruction VAs. These findings describe the native paths. T
 `0x1403d508d`, promotes the reference at `0x1403d511a`, writes the map at `0x1403d511f` and calls
 `InitializeRefAlias` (24011) at `0x1403d5141`. The calls below depend on the alias and the target.
 The host does all of this once. Guest presentation never calls Force or Clear for either kind of alias.
+It makes one exception to leaving the fill alone, the [binding of a lying item](#a-lying-item-gets-its-binding).
 
 | Native work | Evidence | Guest ownership |
 |---|---|---|
@@ -26,6 +27,21 @@ Clearing also changes the world. 25051 calls 24012 at `0x1403d4d74`, including p
 cleanup, followed by a possible demotion at `0x1403d4f34`. A location fill (25054) calls 25053,
 updates its map and reservations and can store text at `0x1403d55d9`. Both native maps and the
 effects already in the transferred save stay in place on the guest.
+
+## A lying item gets its binding
+
+A quest item's alias sits in its reference's extra data (0x88) and moves into the bag with the list.
+The games agree on a pickup by that list, and a created reference has no other shared identity. A
+role filled after the guest's world loaded was displayed only, so the guest's item stayed plain.
+For a created one, Skyrim's own pickup then ran on the guest and the host heard nothing. For a
+placed one the host answered `DifferentStack`. After a host's pickup the guest's copy was not taken.
+
+19652 is the first step of 24011 and writes nothing but that list: it marks the reference changed
+and calls 12046, then 12718. It does not look for an existing instance, so a second call would add a
+second entry. `Journal::Bind` calls it once for a newly shown reference role, on an item reference
+only, after checking the list. An actor's role stays displayed only. The guest's quest slot remains
+empty, so `BoundItem` remembers which reference holds the alias. A role that clears leaves the
+binding in place, as with one from the transferred save: the clear can arrive before the pickup.
 
 ## Where the displayed target comes from
 
