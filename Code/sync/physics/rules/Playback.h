@@ -13,6 +13,8 @@ inline constexpr uint64_t kSettleMs = 2000;
 [[nodiscard]] bool SendBody(const BodySample& aLast, const BodySample& aNow);
 [[nodiscard]] BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aTick);
 [[nodiscard]] KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued);
+// Joints that pull a group off its pose: a dead ragdoll, a loose group (a container's ragdoll). Never a living actor.
+[[nodiscard]] bool JointedGroup(const BodySample& aSample);
 [[nodiscard]] BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst,
                                     bool aRest, bool aPlaced, uint64_t aElapsed);
 [[nodiscard]] std::vector<RigidPose> SteerGroup(const BodySample& aSeen, const BodySample& aGoal, float aFrame);

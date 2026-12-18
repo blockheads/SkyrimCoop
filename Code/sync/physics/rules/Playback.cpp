@@ -153,6 +153,11 @@ KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
     return {};
 }
 
+bool JointedGroup(const BodySample& aSample)
+{
+    return aSample.phase == BodyPhase::Dead || (aSample.phase == BodyPhase::Loose && aSample.parts.size() > 1);
+}
+
 BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst, bool aRest, bool aPlaced,
                       uint64_t aElapsed)
 {
@@ -164,10 +169,10 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     if (!aRest)
         return aFirst && !SamePose(seen, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
 
-    // A place clears contacts. Give clutter a collide step before sleeping it. A jointed group (a dead ragdoll, a
-    // container's ragdoll) needs its entire pose and sleep in one step: its joints move it off the pose otherwise.
+    // A place clears contacts. Give clutter a collide step before sleeping it. A jointed group needs its entire pose
+    // and sleep in one step: its joints move it off the pose otherwise.
     // Within 2 s of the rest it is placed again; then it settles as it lies.
-    const bool jointed = seen.phase == BodyPhase::Dead || seen.parts.size() > 1;
+    const bool jointed = JointedGroup(seen);
     if (aPlaced)
     {
         if (!SamePose(seen, aGoal))

@@ -245,6 +245,15 @@ TEST_CASE_METHOD(BodyView, "A settled jointed group a wake left asleep off its r
     track.latest.parts.pop_back();
     read.sample.parts.front().rotation = off(0.04f);
     CHECK(Plan(settled).task == BodyTask::Wait);
+
+    // A living actor knocked down is held where its owner lies, never repaired asleep.
+    read.sample.parts.push_back({{3, 0, 10}});
+    track.latest = read.sample;
+    track.latest.phase = read.sample.phase = BodyPhase::Down;
+    track.latest.id.life = read.sample.id.life = LifeId{3};
+    frame.model = read.model;
+    read.sample.parts.back().rotation = off(0.04f);
+    CHECK(Plan(settled).task == BodyTask::Hold);
 }
 
 TEST_CASE("A reference following its own node is not placed; a real mark or the fall rescue is",
