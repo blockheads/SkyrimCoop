@@ -377,9 +377,21 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
     return report
 
 
+STALL = 0.06  # seconds: a frame this long shows the place it began with, and the next frame shows the rest
+GALLOP = 700.0  # units a second, for a stalled frame and the next together (measured: 479 and 595, the driver's 600)
+
+
+def after_stall(track, index):
+    """This step only catches up with a game that stalled in the frame before: together they are an ordinary gallop."""
+    if index < 2:
+        return False
+    (first, start), (stalled, _), (now, end) = track[index - 2:index + 1]
+    return (stalled - first) / 1e6 > STALL and math.dist(start, end) <= GALLOP * (now - first) / 1e6
+
+
 def check_steps(report, label, track, began, most, snap, pop):
     snaps = []
-    for (previous, start), (now, end) in zip(track, track[1:]):
+    for index, ((previous, start), (now, end)) in enumerate(zip(track, track[1:]), 1):
         if now <= previous:
             report.missing.append(f"{label} body time did not advance")
             continue
@@ -390,7 +402,9 @@ def check_steps(report, label, track, began, most, snap, pop):
             continue
         detail = (f"{label} jumped {moved:.1f} units (height {end[2]-start[2]:+.1f}) in "
                   f"{seconds*1000:.1f} ms at {(now-began)/1e6:.3f} s, limit {limit:.1f}")
-        if moved <= snap and (not snaps or (pop and len(snaps) == 1 and now - snaps[0] <= pop * 1e6)):
+        if after_stall(track, index):
+            report.notes.append(f"after a stalled frame: {detail}")
+        elif moved <= snap and (not snaps or (pop and len(snaps) == 1 and now - snaps[0] <= pop * 1e6)):
             snaps.append(now)
             report.notes.append(f"allowed snap: {detail}")
         else:

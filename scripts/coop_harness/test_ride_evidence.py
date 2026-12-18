@@ -589,6 +589,22 @@ class RiderTraces(unittest.TestCase):
         track[-1]["pelvis"][2] += 70
         self.assertIn("guest 1F", self.review(snap=220, pop=0.05).failures[0])
 
+    def test_the_step_after_a_stalled_frame_counts_with_it_but_a_jump_there_still_fails(self):
+        # native-mounts, 2026-12-18: 93 ms showed 10 units, the next 29 ms the other 49. At a border, 46 ms then 71 units.
+        def ridden(stall, gap, step):
+            for row, t, z in zip(self.bodies["guest"][1::2], (0, stall, stall + gap, stall + gap + 16), (0, 10, 10 + step, 20 + step)):
+                row.update(t=t * 1000, pelvis=[0, 0, z])
+            for row, other in zip(self.bodies["guest"][::2], self.bodies["guest"][1::2]):
+                row["t"] = other["t"]
+            return self.review()
+
+        report = ridden(93, 29, 49)
+        self.assertFalse(report.failures or report.missing)
+        self.assertIn("after a stalled frame", report.notes[0])
+        self.assertIn("jumped 120.0", ridden(93, 29, 120).failures[0])
+        self.assertIn("jumped 71.0", ridden(46, 5, 71).failures[0])
+        self.assertIn("jumped 49.0", ridden(17, 29, 49).failures[0])
+
     def test_clip_gap_and_taken_entry_event_survive_missing_samples_on_the_other_game(self):
         self.events["host"] += [dict(kind="input", actor=20, t=11, event="HorseEnter", taken=False),
                                 dict(kind="clips", actor=20, t=10, clips=[], detail={}),
