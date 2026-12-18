@@ -72,6 +72,23 @@ from a stack copy (`JudgedRules`):
 - except `GetRelationshipRank` (403): an NPC's relationship with the player is the party's standing (the user,
   2026-10-30), so it stays the host's player's. Example: Proventus's house line asks for the Jarl's friend.
 
+### A shared read with no reference parameter (2026-12-17)
+
+**Read** (IDA, 1.7.104). `GetRelationshipRank` 21679 compares the subject's base NPC with its reference argument's
+base NPC (`+0x40`, through `GetRelationshipIndex`). 29924 gives an item run on the subject with no reference in its
+first parameter the params' target (`0x1404a8183`). A guest's copy has its own temporary NPC base. So when the host
+judges Lydia's recruit line (INFO B0EE9, `GetRelationshipRank >= 1` with no reference) for the guest's character,
+the rank is 0.
+
+**Measured** (pair 1, `info_conditions` with the item's parameters): the line's six items are all true for the host's
+player. For the guest's copy, only 403 is false. The rewrite kept 403 in `DirectTest::Shared` and passed it through,
+so the rule above ("stays the host's player's") was lost whenever Skyrim filled the reference from the target.
+
+**So** a shared read (403, 375, 376, 459) judged for another player's character runs with Skyrim's player where the
+params' subject or target is that character (`DirectTest::PlayerStandsIn`, `SharedRead` in
+`adapters/Scripts/Conditions.cpp`). It failed follower-anchor-dies, follower-travels-with-anchor, save-load-gate
+(recruitment) and dialogue-witness.
+
 `IsTrue` is on every condition's stack, on every thread: `LockOrder::IgnoreFrames` covers its pass-through, so an engine
 lock order seen there is not ours unless a judgement runs (`JudgedIsTrue`).
 

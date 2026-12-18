@@ -248,6 +248,19 @@ TEST_CASE("Spells preserve the victim and read explicit and implicit player fact
     CHECK(DirectTest{45, true}.Redirect().runOnCharacter);
 }
 
+TEST_CASE("A shared read judged for another player's character reads Skyrim's player",
+          "[conditions][dialogue][req:party/who-the-player-is:R4]")
+{
+    // Lydia's recruit line (INFO B0EE9): GetRelationshipRank with no reference reads the judged character.
+    for (const uint16_t function : {375, 376, 403, 459})
+    {
+        CHECK(DirectTest::PlayerStandsIn(function, false));
+        CHECK_FALSE(DirectTest::PlayerStandsIn(function, true));
+    }
+    CHECK_FALSE(DirectTest::PlayerStandsIn(71, false));
+    CHECK_FALSE(DirectTest::PlayerStandsIn(72, false));
+}
+
 TEST_CASE("Sight survives a delayed renewal until the camera reports loss or stops watching", "[questions][sight]")
 {
     const auto view = Party();

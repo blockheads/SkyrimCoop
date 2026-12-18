@@ -79,6 +79,14 @@ bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts
            aTarget.owner == aHost && !aTarget.use;
 }
 
+uint32_t ProvenFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aSkyrimPlayer)
+{
+    // A start during a load comes before input is accepted. Only a follow procedure writes followTarget.
+    if (aProvenPackage || !IsFollower(aActor) || !aSkyrimPlayer || aActor.target != aSkyrimPlayer)
+        return aProvenPackage;
+    return aActor.package;
+}
+
 bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired)
 {
     // The procedure caches the handle, including after a load. Never reset a favour or a combat package.

@@ -29,6 +29,25 @@ namespace
 using RunOn = TESConditionItem::RunOn;
 thread_local bool s_checking;
 
+// A shared read judged for another player's character reads Skyrim's player (DirectTest::PlayerStandsIn).
+std::optional<bool> SharedRead(const TESConditionItem& aItem, const ConditionCheckParams& aParams,
+                               Engine::SignatureOf<29924>* apReal)
+{
+    const auto* line = ActiveLine();
+    TESObjectREFR* character = line ? line->character : nullptr;
+    TESObjectREFR* player = PlayerCharacter::Get();
+    if (!character || !player || !DirectTest::PlayerStandsIn(aItem.function, character == player) ||
+        (aParams.actionRef != character && aParams.targetRef != character))
+        return {};
+    auto params = aParams;
+    if (params.actionRef == character)
+        params.actionRef = player;
+    if (params.targetRef == character)
+        params.targetRef = player;
+    const ScopedSet checking(s_checking, true);
+    return apReal(&aItem, params);
+}
+
 TESObjectREFR* Subject(const TESConditionItem& aItem, const ConditionCheckParams& aParams)
 {
     switch (aItem.runOn)
@@ -125,8 +144,10 @@ std::optional<bool> Dispatch::Evaluate(const TESConditionItem* apItem, Condition
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
-    if (s_checking || !apItem || (DirectTest::Shared(apItem->function) && !apItem->flags.global))
+    if (s_checking || !apItem)
         return {};
+    if (DirectTest::Shared(apItem->function) && !apItem->flags.global)
+        return SharedRead(*apItem, aParams, apReal);
     const auto question = SpatialQuestion::Condition(apItem->function);
     const bool checksCounter = apItem->function == 74 || apItem->flags.global;
     if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None &&
@@ -180,7 +201,11 @@ std::optional<bool> Dispatch::Evaluate(const TESConditionItem* apItem, Condition
                 apItem = &*compared;
             }
         if (DirectTest::Shared(apItem->function))
+        {
+            if (const auto read = SharedRead(*apItem, aParams, apReal))
+                return read;
             return passthrough();
+        }
         if (apItem->function == 74 && !apItem->flags.usesAliases && !apItem->flags.usePackData)
         {
             if (const auto lhs = value(static_cast<const TESGlobal*>(apItem->params[0])))

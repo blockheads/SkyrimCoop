@@ -85,3 +85,14 @@ time	op	id	rva	item
 2026-12-17T22:42:42Z	read	37491	0x687c20	{"name": "Actor::IsInRagdollState"}
 2026-12-17T23:13:57Z	comment	37491	0x687c20	{"addr": "0x140687c20", "comment": "37491 IsInRagdollState: true if actor+0xE8 bit 31, or dead (vfunc 0x99) without flags2 0x10, or knock state 1-5/7, or flags1 bits 21-24 == 3. Resurrect 37321 zeroes death and knock state, so a revived actor is no longer pulled to its ragdoll by 37996 (coop: a return revives in its landing's update)."}
 2026-12-17T23:13:57Z	comment	37996	0x6b1ab0	{"addr": "0x1406b1ab0", "comment": "37996: while 37491 holds and a graph holds a ragdoll, puts the controller and the reference on the ragdoll root (SetPosition at 0x1406b1f89): a dead player moved within the cell goes back to its body each animation step."}
+2026-12-17T23:49:52Z	read	21679	0x33b740	{"name": "GameFunc::native::GetRelationshipRank"}
+2026-12-17T23:49:58Z	read	22589	0x3669b0	{"name": "GameFunc::handler::GetRelationshipRank"}
+2026-12-17T23:51:17Z	read	29924	0x4a7b10	{"name": "TESConditionItem::IsTrue"}
+2026-12-17T23:54:57Z	comment	21679	0x33b740	{"addr": "0x14033b740", "comment": "21679 GetRelationshipRank(subject, ref): rank between the subject's base NPC and ref's base NPC (+0x40, GetRelationshipIndex). As a condition with no reference parameter, 29924 passes the params' target. A guest's copy has its own temporary base, so a line judged for it reads rank 0 (coop: Shared reads stand in Skyrim's player, Conditions.cpp SharedRead)."}
+2026-12-18T00:39:16Z	read		0x46fa68	{"name": "BGSProcedureFollowExecState::sub_28638"}
+2026-12-18T00:39:16Z	read		0x4703aa	{"name": "BGSProcedureFollowExecState::sub_28643"}
+2026-12-18T00:39:16Z	read		0x6f3f69	{"name": "sub_1406F3EF0"}
+2026-12-18T00:39:27Z	comment	39318	0x6f3ef0	{"addr": "0x1406F3EF0", "comment": "Resets an AIProcess's package state on a new package (PickAndInitPackage, SetRunOncePackage, ClearRunOncePackage, scene action, sandbox, PutCreatedPackage): writes the invalid handle to followTarget (+0x110) among others. So a package after a follow never keeps a stale follow target."}
+2026-12-18T00:39:27Z	comment		0x46fa68	{"addr": "0x14046FA68", "comment": "Follow state's end (28638): followTarget <- invalid handle."}
+2026-12-18T00:39:40Z	comment	34604	0x5d4e30	{"addr": "0x1405D4E30", "comment": "BSTEventSource::SendEvent shape (34604): lock, add pending sinks, call each sink's vfunc 1 until one stops, remove pending. Not on the magic-apply path itself."}
+2026-12-18T00:39:40Z	comment	37011	0x66cfa0	{"addr": "0x14066CFA0", "comment": "ActorKill statistics sink (37011): counts kills only when the killer is Skyrim's player (see 0x14066cfcf)."}
