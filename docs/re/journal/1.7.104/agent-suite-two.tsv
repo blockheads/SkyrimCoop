@@ -127,3 +127,5 @@ time	op	id	rva	item
 2026-12-17T22:46:53Z	comment	38386	0x6c2af0	{"addr": "0x1406c2af0", "comment": "Sends TESEquipEvent. Callers include Actor::SelectSpell 38826 and the voice setter 38770: a hand spell or shout change on the player raises it."}
 2026-12-17T21:08:37Z	read		0x628156	{"name": "LoadGame_HookTarget_Enter"}
 2026-12-17T23:47:48Z	comment	20751	0x31b3c0	{"addr": "0x14031b3c0", "comment": "BGSColorForm (CLFM) form type is 133 (0x85), from the factory's template argument. 13 (0x0D) is EYES. TESNPC head data's hair color references this type."}
+2026-12-18T00:54:46Z	read	38781	0x6d7560	{"name": "Actor::VisitSpells"}
+2026-12-18T00:54:57Z	comment	38781	0x6d7560	{"addr": "0x1406d7560", "comment": "Visits addedSpells (Actor+0x190), then the base's TESSpellList (base+0xA8), then the race's (race+0x48), then a non-player's process list. Actor::HasSpell 38782 answers from these: a copy whose temporary base has no spell list lacks its player's base spells."}

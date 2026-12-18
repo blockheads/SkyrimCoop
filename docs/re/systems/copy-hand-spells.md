@@ -37,3 +37,11 @@ also reads a loaded copy's hands: a hand the owner holds a spell in that holds n
 Tests: scenario `copy-keeps-spell-after-party-travel`; GameTests "A player's copy whose 3D comes back holds its owner's spell,
 not only selects it" (the fake learns both places: `HeldSpells`, `EquipSpells`, `Unload3D`); UnitTests `[hand-spell]`.
 Readout: `mod.selected_spells` beside `state.hands`.
+
+## What a copy knows (2026-12-17)
+
+`Actor::HasSpell` (38782) answers through `Actor::VisitSpells` (38781), which walks the actor's added spells
+(+0x190), then its base's spell list (`TESActorBase::spellList` +0xA0, its lists at +0xA8), then its race's. A new
+character's Flames and Healing are on its base's list (the player base 7's), not added. A copy has the same race
+but a temporary base with an empty list, so a player's training now carries its base's spells with its added ones,
+and the copy holds them all as added spells. The host judges a guest's dialogue conditions on its copy.

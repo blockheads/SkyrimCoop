@@ -146,6 +146,19 @@ void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& a
             aSpells.push_back(spell->formID);
 }
 
+std::vector<uint32_t> KnownSpells(PlayerCharacter& aPlayer)
+{
+    std::map<uint32_t, uint8_t> perks;
+    std::vector<uint32_t> known;
+    ReadPerksAndSpells(aPlayer, perks, known);
+    const auto* base = PlayerBase(aPlayer);
+    const auto* lists = base ? base->spellList.lists : nullptr;
+    for (uint32_t i = 0; lists && lists->spells && i < lists->spellCount; ++i)
+        if (const auto* spell = lists->spells[i]; PluginForm(spell) && !std::ranges::contains(known, spell->formID))
+            known.push_back(spell->formID);
+    return known;
+}
+
 bool ReadLearned(PlayerCharacter& aPlayer, CharacterSheet& aSheet)
 {
     const auto* base = PlayerBase(aPlayer);

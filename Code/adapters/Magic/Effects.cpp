@@ -92,7 +92,9 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             const auto id = ActorValueInfo::kOneHanded + i;
             training.skills[i] = ActorCopies::ReadAttribute(*player, id);
         }
-        ReadPerksAndSpells(*player, training.perks, training.spells);
+        ReadPerkRanks(*player, training.perks);
+        // A copy's temporary base has no spell list, so its player's base spells go to its added list.
+        training.spells = KnownSpells(*player);
         const auto* base = ::Cast<TESNPC>(player->baseForm);
         if (!base)
             return {};
