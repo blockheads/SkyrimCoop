@@ -166,6 +166,13 @@ Fixed:
   `dialogue-witness`: the host's `LineFor` answers vary between calls for a topic that is not random; not understood.
 - Fixed, 2C: `golden-claw-party-tag` 3 in a row (`b3fed6ab7` waits for the rolling body, `ae593b601`). `journey-first-session`
   3 in a row on `6addf831d`. Open: `elder-scroll-vision-reaches-party` (the guest shows EFSH 5D608 on WEAP 1019D3, the host not).
+- Fixed, 1C: a copy's action noise never counted down (`51dd54d27`; UpdateAI does it inline at 0x14067A046, I read it). It is the
+  owner 0 / copy 50 difference after fights (save-load-gate, compass-enemies-on-guest, party-aggro-host-first,
+  riders-hit-through-each-other). `save-load-gate` passed once, under swap. `dialogue-witness`: three clean passes.
+- Owed fast tests before the PR: a GameTests flow for `0142958cd` (conditions model) and one for `51dd54d27` (the copy's
+  per-frame actor job is outside any port, so the fake cannot run it yet).
+- Open, 2C: `elder-scroll-vision-reaches-party`: MQ206's script calls `Game.ClearTempEffects` (41398) on the host only, so the
+  guest keeps an enchant glow the host lost. Fix chosen: the host relays a script's clear.
 - Launches, explained: the guest's crash is a race in Wine's xaudio2 (`docs/re/crashes/2026-12-17-xaudio2-callback-race.md`,
   the user decides what to do); the host's death is Wine's process creation failing with nothing logged, so the games now
   launch with Wine's err channel on (`6addf831d`).

@@ -27,3 +27,4 @@ time	op	id	rva	item
 2026-12-17T21:12:06Z	read		0x628161	{"name": "LoadGame_HookTarget_Enter"}
 2026-12-17T22:05:36Z	read	63587	0xbcedb0	{"name": "BShkbAnimationGraph::sub_63587"}
 2026-12-17T22:05:36Z	read	59586	0xb051b0	{"name": "hkbPoseMatchingGenerator::setInternalState_59586"}
+2026-12-18T02:49:49Z	read		0x67a046	{"name": "Character::UpdateAI"}
