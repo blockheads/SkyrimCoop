@@ -121,6 +121,7 @@ class Reporting:
     def record_boot(ctx, args, folder, launch):
         boot = {key: getattr(args, key, None) for key in BOOT_OPTIONS}
         boot.update(launch, plugins=duo_plugins(args) or [], load_only=getattr(args, "load_only", False),
+                    launch_deaths=list(getattr(ctx, "launch_deaths", None) or []),
                     folder=str(folder), revision=ctx.git_head(ref="--verify"), dirty=ctx.checkout_dirty(), runtime=str(SKYRIM_VERSION),
                     processes={game.name: ctx.game_process(game.name) for game in ctx.games})
         text = json.dumps(boot, indent=2) + "\n"

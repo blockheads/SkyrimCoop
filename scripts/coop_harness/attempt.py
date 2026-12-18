@@ -139,8 +139,10 @@ class Attempt:
             return
         atomic_write(self.folder / BOOT_FILE, json.dumps(boot, indent=2) + "\n")
         for game, prior in boot.get("prior_crashes", {}).items():
-            # A game may have crashed before this command began.
-            self.prior_crashes[game] = {p for p in self.prior_crashes[game] if p.name in prior}
+            # A game may have crashed before this command began. A launch death's crash was kept with it.
+            kept = {name for death in boot.get("launch_deaths", []) if death.get("game") == (game or "host")
+                    for name in death.get("crashes", [])}
+            self.prior_crashes[game] = {p for p in self.prior_crashes[game] if p.name in set(prior) | kept}
         self.crashes()
         validate_games(ctx, boot)
         validate_fixture(self.flow, boot)

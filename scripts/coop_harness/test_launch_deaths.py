@@ -122,6 +122,38 @@ class LaunchDeaths(unittest.TestCase):
         self.assertIn(crash, ctx.KNOWN_CRASHES[""])  # its consequence is kept with it, not reported again
         ctx.observe.assert_called_once_with("launch_death", **record)
 
+    def test_the_scenario_after_a_relaunch_does_not_report_the_deaths_crash_as_new(self):
+        # suite-one 20261218-061722: the guest's explorer death was relaunched, and the run still failed "guest crashed".
+        from .attempt import Attempt
+        crash = self.root / "crash-2026-12-18-06-16-56.log"
+        crash.write_text("77397+0x31")
+        ctx = self.relaunching(LaunchDeath("client", "proton.log: get_desktop_window failed to start explorer"),
+                               "alive")
+        launch = dict(started=time.time(), prior_crashes={"": [], "client": []})  # listed before the launch
+        ctx.crash_logs = Mock(side_effect=lambda name: [crash] if name == "client" else [])
+        ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=ctx.guest)
+        [record] = ctx.launch_deaths
+        self.assertEqual(record["crashes"], [crash.name])
+        ctx.git_head = Mock(return_value="abc")
+        ctx.checkout_dirty = Mock(return_value=False)
+        ctx.game_process = Mock(return_value=None)
+        ctx.record_boot(argparse.Namespace(), self.run_dir, launch)
+        self.assertEqual(json.loads((self.game.control / "boot.json").read_text())["launch_deaths"], [record])
+        ctx.registry = Mock(launches={"next": SimpleNamespace(save=None, fixture="saved", cell=None, name="next")})
+        ctx.new_run_dir = Mock(return_value=self.root / "next")
+        (self.root / "next").mkdir()
+        ctx.crash_report = Mock(return_value="report")
+        attempt = Attempt(ctx, "next", False)
+        with patch("coop_harness.attempt.validate_games"), patch("coop_harness.attempt.validate_fixture"):
+            attempt.launch()  # no GameCrash: the death's crash was kept with it
+        self.assertIn(crash, attempt.prior_crashes["client"])
+        # A crash after the relaunch is still new.
+        later = self.root / "crash-2026-12-18-06-20-00.log"
+        later.write_text("crash")
+        ctx.crash_logs = Mock(side_effect=lambda name: [crash, later] if name == "client" else [])
+        with self.assertRaises(GameCrash):
+            attempt.crashes()
+
     def test_a_second_death_in_the_same_launch_fails(self):
         ctx = self.relaunching(LaunchDeath("", "a"), LaunchDeath("", "b"))
         with self.assertRaises(LaunchDeath):
