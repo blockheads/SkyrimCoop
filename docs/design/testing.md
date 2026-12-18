@@ -1158,6 +1158,18 @@ no audio driver at all, though, Skyrim queues voice lines that never start, and 
 null device (`ALSA_CONFIG_PATH`, `/tmp/skyrimcoop-alsa-null.conf`, `game_env`): it discards the sound and keeps
 time, and never touches a sound card. The games are muted anyway.
 
+### Native XAudio
+
+Every test prefix runs Microsoft's `xaudio2_7.dll` (9.29, the DirectX June 2010 redistributable), not Wine's builtin.
+The builtin's voice callback list races Skyrim's audio start-up, and a game died in its audio thread about once in
+500 launches ([the crash](../re/crashes/2026-12-17-xaudio2-callback-race.md)). On the user's decision (2026-12-17),
+`prepare_prefix` installs it before each launch as winetricks' `xact_x64` does: the DLL into `system32`, `regsvr32`,
+and `xaudio2_7=n` in `WINEDLLOVERRIDES` (`game_env`). The redistributable comes from Microsoft once, into
+`build/third_party/directx-jun2010/`. Its SHA-256 and the DLL's are in `common.py`. A prefix whose DLL already has that
+hash is left alone. One Proton has reset gets it again, and a failed download stops the launch.
+
+`COOP_BUILTIN_XAUDIO=1` keeps Wine's builtin. Use it to see what players run: they still get the builtin and the race.
+
 ### The pack duo
 
 `COOP_PACK=1` (or a pack name/directory, MCP `duo_start(pack=true)` or `pack="<name>"`)

@@ -65,10 +65,38 @@ at 19:38:17 and 19:40:49. There is no vmstat for either moment. Both crashes are
 own user and play to ALSA's null device (`runtime.py`, `null_alsa_config`), so host and guest have the same audio
 setup and no device is shared. With two crashes, the guest-only pattern may be chance.
 
-## Options (undecided)
+## What was done (the user's decision, 2026-12-17)
 
-- Microsoft's XAudio2_7 (DirectX June 2010 redist) in the test prefixes with `xaudio2_7=n`. It needs a download, and
-  it makes the test games differ from what players run under Proton.
+The test prefixes run Microsoft's XAudio2_7 (`docs/design/testing.md`, Native XAudio). Players are still exposed:
+Proton gives them Wine's builtin, with this race. Reporting it to Wine or Proton is left to the user.
+
+- Source: Microsoft's DirectX June 2010 redistributable, fetched once into `build/third_party/directx-jun2010/`.
+  - Its SHA-256 (`DIRECTX_REDIST_SHA256`) is of the file Microsoft serves today, re-signed with SHA-256
+    Authenticode (Microsoft Code Signing PCA 2011, timestamp 2021-02-18).
+  - winetricks 20250102's `helper_directx_Jun2010` pins 8746ee1a…0c0d, a mirror's copy signed before that, so it
+    cannot match.
+  - The DLL inside is the same either way: `xaudio2_7.dll` 9.29 (DXSDK_JUN10.100602-0421, x64, from
+    `Jun2010_XAudio_x64.cab`), Microsoft-signed 2010-06-02, SHA-256 `XAUDIO_SHA256` (f8636ccc…4314).
+- `prepare_prefix` puts it in `system32` unless that file already has the hash, runs `regsvr32` as winetricks'
+  `xact_x64` does, and `game_env` sets `xaudio2_7=n`. `COOP_BUILTIN_XAUDIO=1` keeps the builtin. A failed download
+  stops the launch and names the URL.
+- Seen on pair 2 (22:40):
+  - Both games map the prefix's `system32\xaudio2_7.dll`; the builtin would map Proton's `lib/wine` copy, as
+    `x3daudio1_7.dll` still does.
+  - No `FAudio_AudioCli` thread, the builtin's mixer thread from the 19:39 kernel line. Wine's `audio_client_ti`
+    and Skyrim's `LibAudioUpdate` threads run.
+  - `dialogue-guest-leaves-mid-line` passes, with the host's Lucan and the guest's copy each starting both voice
+    files twice. A voice line never starts without working audio.
+  - The first launch spends about 4 s a game on the install and `regsvr32`; later launches skip it.
+- 40 launches on pair 2 (2026-12-18, `guest-joins-elsewhere` ×20, fresh boots): no crash log and no audio-thread
+  crash. 19 passed. One failed on a queued console line during a lock-order inversion in AI package code, not audio.
+  The bug was about 1 in 500 launches, so this shows only no harm.
+- Start-up time unchanged: launch to the player in the world, 5 boots each interleaved, median 14.8 s with the
+  builtin (`COOP_BUILTIN_XAUDIO=1`) and 14.1 s native.
+
+## Options considered
+
+- Microsoft's XAudio2_7 in the test prefixes (chosen).
 - Accept it as a Wine bug. Reporting it to Wine or Proton is the user's to send.
 - Staggering the launches only makes the race rarer, so it is not a fix.
 

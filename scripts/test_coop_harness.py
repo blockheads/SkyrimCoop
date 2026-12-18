@@ -243,6 +243,7 @@ class Harness(unittest.TestCase):
             self.session.host = game
             self.session.games = (game, self.session.guest)
             self.session.enable_bundled_start = Mock()
+            self.session.install_native_xaudio = Mock()
             self.session.prepare_prefix(bundled_start=False)
             self.session.enable_bundled_start.assert_not_called()
             self.assertIn("bShowTutorials=0", (game.my_games / "Skyrim.ini").read_text())
@@ -263,7 +264,9 @@ class Harness(unittest.TestCase):
             game.my_games.mkdir(parents=True)
             self.session.host = game
             self.session.games = (game, self.session.guest)
+            self.session.install_native_xaudio = Mock()
             self.session.prepare_prefix(bundled_start=False)
+            self.session.install_native_xaudio.assert_called_once_with(_game=game)  # every launch prepares it
             prefs = (game.my_games / "SkyrimPrefs.ini").read_text()
             self.assertIn("bFreebiesSeen=1", prefs[prefs.index("[General]"):])
 
@@ -425,7 +428,7 @@ class Harness(unittest.TestCase):
             calls = []
             with patch.object(session, "instance_user", return_value="coop2"), patch.object(session, "own_prefix"), \
                  patch.object(session, "sudo", side_effect=lambda *command: calls.append(command)), \
-                 patch.object(session, "enable_bundled_start"):
+                 patch.object(session, "enable_bundled_start"), patch.object(session, "install_native_xaudio"):
                 with contextlib.suppress(Exception):  # the rest of the preparation is not this test's
                     session.prepare_prefix(_game=game)
             self.assertIn(("setfacl", "-R", "-m", "u:coop2:rwX,d:u:coop2:rwX", str(game.my_games)), calls)
@@ -471,8 +474,69 @@ class Harness(unittest.TestCase):
              patch.dict("os.environ", {"WINEDLLOVERRIDES": "dxgi=n"}):
             os.environ.pop("ALSA_CONFIG_PATH", None)
             env = session.game_env(_game=session.host)
-        self.assertEqual(env["WINEDLLOVERRIDES"], "dxgi=n")
+        self.assertEqual(env["WINEDLLOVERRIDES"].split(";")[0], "dxgi=n")
+        self.assertNotIn("winepulse.drv=d", env["WINEDLLOVERRIDES"])
         self.assertNotIn("ALSA_CONFIG_PATH", env)
+
+    @unittest.skipIf(WINDOWS, "Wine DLL overrides")
+    def test_games_run_microsofts_xaudio_unless_asked_for_the_builtin(self):
+        session = self.session
+        with patch.object(session, "instance_user", return_value=None), patch.object(session, "shown", return_value=True):
+            for environ, expected in (({}, "xaudio2_7=n"), ({"WINEDLLOVERRIDES": "dxgi=n"}, "dxgi=n;xaudio2_7=n"),
+                                      ({"WINEDLLOVERRIDES": "xaudio2_7=b"}, "xaudio2_7=b")):
+                with patch.dict("os.environ", environ):
+                    if not environ:
+                        os.environ.pop("WINEDLLOVERRIDES", None)
+                    os.environ.pop("COOP_BUILTIN_XAUDIO", None)
+                    self.assertEqual(session.game_env(_game=session.host)["WINEDLLOVERRIDES"], expected)
+            with patch.dict("os.environ", {"COOP_BUILTIN_XAUDIO": "1", "WINEDLLOVERRIDES": "dxgi=n"}):
+                self.assertEqual(session.game_env(_game=session.host)["WINEDLLOVERRIDES"], "dxgi=n")
+
+    @unittest.skipIf(WINDOWS, "Wine prefixes")
+    def test_a_prefix_gets_microsofts_xaudio_once_and_again_if_replaced(self):
+        from coop_harness import runtime
+        session = self.session
+        dll = b"MZ microsoft xaudio2_7"
+        with tempfile.TemporaryDirectory() as temp:
+            cache, prefix = Path(temp) / "cache", Path(temp) / "prefix"
+            cache.mkdir()
+            (cache / "xaudio2_7.dll").write_bytes(dll)
+            system32 = prefix / "pfx/drive_c/windows/system32"
+            system32.mkdir(parents=True)
+            (system32 / "xaudio2_7.dll").write_bytes(b"MZ Wine builtin DLL")
+            ran = []
+            with patch.multiple(runtime, XAUDIO_CACHE=cache, XAUDIO_SHA256=hashlib.sha256(dll).hexdigest()), \
+                 patch.object(session.host, "prefix", prefix), \
+                 patch.object(session, "instance_user", return_value=None), \
+                 patch.object(session, "instance_runtime", return_value=Path("/runtime")), \
+                 patch.dict("os.environ", {}), \
+                 patch.object(runtime.subprocess, "run",
+                              side_effect=lambda command, **kw: ran.append(command) or Mock(returncode=0)):
+                os.environ.pop("COOP_BUILTIN_XAUDIO", None)
+                self.assertTrue(session.install_native_xaudio(_game=session.host))
+                self.assertEqual((system32 / "xaudio2_7.dll").read_bytes(), dll)
+                self.assertEqual(ran[-1][-3:], ["regsvr32", "/s", "xaudio2_7.dll"])
+                self.assertFalse(session.install_native_xaudio(_game=session.host))  # recognised by its hash
+                self.assertEqual(len(ran), 1)
+                (system32 / "xaudio2_7.dll").write_bytes(b"MZ Wine builtin DLL")  # Proton put its own back
+                self.assertTrue(session.install_native_xaudio(_game=session.host))
+                self.assertEqual(len(ran), 2)
+                (system32 / "xaudio2_7.dll").write_bytes(b"MZ Wine builtin DLL")
+                with patch.dict("os.environ", {"COOP_BUILTIN_XAUDIO": "1"}):
+                    self.assertFalse(session.install_native_xaudio(_game=session.host))
+                self.assertEqual((system32 / "xaudio2_7.dll").read_bytes(), b"MZ Wine builtin DLL")
+
+    @unittest.skipIf(WINDOWS, "Wine prefixes")
+    def test_a_missing_xaudio_download_fails_the_launch_and_says_how_to_go_on(self):
+        from coop_harness import runtime
+        session = self.session
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.multiple(runtime, XAUDIO_CACHE=Path(temp) / "cache"), \
+             patch.object(runtime.subprocess, "run", return_value=Mock(returncode=6, stderr="Could not resolve host")):
+            with self.assertRaisesRegex(TestFailure, r"XAudio2_7 is missing and could not be downloaded \(Could not "
+                                                     r"resolve host\): https://download\.microsoft\.com/.*"
+                                                     r"COOP_BUILTIN_XAUDIO=1"):
+                session.native_xaudio()
 
     def test_a_timeout_says_what_was_seen_and_a_crash_stays_as_it_is(self):
         session = self.session
@@ -5159,6 +5223,9 @@ class PackDuoTests(unittest.TestCase):
             }
             session = Session()
             self.addCleanup(session.close)
+            xaudio = patch.object(session, "install_native_xaudio")  # its own tests cover it
+            xaudio.start()
+            self.addCleanup(xaudio.stop)
             game = Game("", install=pack_dir, prefix=root / "pack-prefix-sample-host")
             (game.prefix / "pfx/drive_c/users/steamuser").mkdir(parents=True)
             session.games = (game, Game("client", install=pack_dir, prefix=root / "pack-prefix-sample-client"))

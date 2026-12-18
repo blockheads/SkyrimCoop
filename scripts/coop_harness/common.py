@@ -302,6 +302,17 @@ UI_SOURCE = ROOT / "Code/plugin/Ui/assets"
 CRASH_LOGGER_VERSION = "1.25.0"
 CRASH_LOGGER_SHA256 = "ce8592d60a2394bc05874d4cc759d3513686c3e26f841fe831a98c9d66fa979c"
 CRASH_LOGGER_FILES = ("CrashLogger.dll", "CrashLogger.pdb", "msdia140.dll")
+# Microsoft's XAudio2_7 in each test prefix instead of Wine's builtin, whose callback list races Skyrim's audio start-up
+# (docs/re/crashes/2026-12-17-xaudio2-callback-race.md). COOP_BUILTIN_XAUDIO=1 keeps the builtin, as players run it.
+DIRECTX_REDIST_URL = ("https://download.microsoft.com/download/8/4/A/84A35BF1-DAFE-4AE8-82AF-AD2AE20B6B14/"
+                      "directx_Jun2010_redist.exe")
+# Microsoft's file as it serves it since re-signing it on 2021-02-18 (SHA-256 Authenticode, Code Signing PCA 2011).
+# winetricks 20250102 (helper_directx_Jun2010) pins 8746ee1a84a083a90e37899d71d50d5c7c015e69688a466aa80447f011780c0d:
+# a mirror's copy signed before that, so it cannot match; the DLL inside carries its own 2010 signature.
+DIRECTX_REDIST_SHA256 = "053f76dcbb28802e23341b6a787e3b0791c0fa5c8d4d011b1044172dbf89c73b"
+# xaudio2_7.dll 9.29 (DXSDK_JUN10.100602-0421), x64, from the redist's Jun2010_XAudio_x64.cab.
+XAUDIO_CACHE = ROOT / "build/third_party/directx-jun2010"  # the shared cache, never committed
+XAUDIO_SHA256 = "f8636ccc37bbfc84107992b60e4226eb7237417112267ed64b08f72983ac4314"
 CRASH_LOGGER_INI = """[Debug]
 Auto Open Crash Log = false
 Auto Upload Crash Log = false
