@@ -28,7 +28,7 @@ bool ClipQueue::Slot::Finish(AnimationPort& aPort)
     const auto ticket = current.ticket.lock();
     const auto& key = current.key;
     const bool bind = ticket && *result && CanBind(key, aPort.ObserveGraph(key.world, key.body));
-    const bool bound = bind && aPort.BindClips(key, current.clip, *result);
+    const bool bound = bind && aPort.BindClips(key, current.clip, HolderOf(current.clip), *result);
     if (*result && !bound)
         aPort.ReleaseClips(*result);
     if (ticket)

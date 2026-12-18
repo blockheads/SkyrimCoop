@@ -77,6 +77,14 @@ TEST_CASE("A graph point accepts only one set of each native clip kind", "[anima
     CHECK_FALSE(AcceptPoint(nullptr, point));
 }
 
+TEST_CASE("Only an action's clips stay with the process: its interaction's end would release an instant set",
+          "[animation][clip-lifetime][walk-to-furniture]")
+{
+    CHECK(HolderOf({3, "attackStart"}) == ClipHolder::Process);
+    CHECK(HolderOf({4, "IdleChairFrontEnter"}) == ClipHolder::Copy);
+    CHECK(HolderOf({47, "NPC_TurnToWalkRight90"}) == ClipHolder::Copy);
+}
+
 TEST_CASE("An interrupted graph asks again after a missing answer, once per retry interval",
           "[animation][replay-start]")
 {

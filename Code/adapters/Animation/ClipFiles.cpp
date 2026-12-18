@@ -96,7 +96,8 @@ struct ActorAnimation::Files
 {
     uint64_t next{};
     std::map<uint64_t, std::unique_ptr<ClipReader>> pending;
-    std::map<uint64_t, std::pair<ActorKey, std::unique_ptr<FileSet>>> movement;
+    // ClipHolder::Copy, by registration and slot.
+    std::map<std::pair<uint64_t, uint8_t>, std::pair<ActorKey, std::unique_ptr<FileSet>>> held;
 };
 
 ActorAnimation::ActorAnimation(ActorCopies& aCopies, EngineGraphCalls aEngine)
@@ -162,15 +163,15 @@ ClipStatus ActorAnimation::Clips() const
 bool ActorAnimation::ReapAndCheckIdle()
 {
     std::erase_if(m_files->pending, [](const auto& aRow) { return aRow.second->detached && aRow.second->Finished(); });
-    std::erase_if(m_files->movement, [this](const auto& aRow) {
+    std::erase_if(m_files->held, [this](const auto& aRow) {
         const auto& key = aRow.second.first;
         const auto channel = Find(key.world, key.body);
         return !channel || channel->binding.key != key;
     });
-    return m_files->pending.empty() && m_files->movement.empty();
+    return m_files->pending.empty() && m_files->held.empty();
 }
 
-bool ActorAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet)
+bool ActorAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder, uint64_t aSet)
 {
     const auto ref = m_copies.Resolve(aActor);
     auto* actor = ref.Get();
@@ -189,19 +190,17 @@ bool ActorAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, uin
     }
     const auto load = m_files->pending.extract(it);
     auto& files = load.mapped()->Result().loaded.files;
-    if (aClip.slot == 47)
+    if (aHolder == ClipHolder::Copy)
     {
-        // Movement idles have no process slot. Retain their handles until replacement or retirement.
         auto held = std::make_unique<FileSet>();
         std::swap(held->files, files);
-        m_files->movement[aActor.registration] = {aActor, std::move(held)};
+        m_files->held[{aActor.registration, aClip.slot}] = {aActor, std::move(held)};
         return true;
     }
     ENGINE_FUNCTION(keep, 40055);
     auto& middle = *process->middleProcess;
     const BSScopedLock guard(middle.animationLock);
-    if (!middle.animationSets ||
-        (aClip.slot == 4 ? middle.animationSets->instantLoad : middle.animationSets->actionLoad))
+    if (!middle.animationSets || middle.animationSets->actionLoad)
         return false;
     keep(process, aClip.slot, &files);
     return true;

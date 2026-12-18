@@ -33,7 +33,9 @@ the reference's 3D goes (TESObjectREFR::Release3DRelatedData, 19302)
   replaying any trigger.
 - **When the triggers fire** (measured, duo trace 2026-11-16, Riverwood): the tanning idle fires AnimObjLoad/Draw
   again at each `00NextClip`, so a copy without the dagger has it within one loop. Alvor's forge idle and Embry's
-  lean fire them only as the idle starts.
+  lean fire them only as the idle starts. Corrected 2026-12-18: at the forge only the hammer's draw comes with the
+  state. The iron's draw is a trigger of `BlacksmithForgePull` at 2.0 s (`mt_behavior.hkx`; host, duo: 2.0 s after the
+  hammer). A copy that skips that clip for want of its file draws the iron at once ([file loads](animation-file-loads.md)).
 
 ## Why copies lacked them
 

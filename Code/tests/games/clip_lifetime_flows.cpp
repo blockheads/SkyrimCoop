@@ -319,6 +319,35 @@ TEST_CASE_METHOD(PlaybackGames, "A turn with no file request keeps the counter i
     CHECK(away.props.at(guard.actor) == point.props);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A copy that walks into another cell still has its furniture idle's files there",
+                 "[animation][clip-lifetime][walk-to-furniture][req:features/animation:E6]")
+{
+    auto walk = Start();
+    auto point = Loop();
+    Point(point);
+    // The owner loads the idle as its NPC sets off (39291 through 43622), seconds before it arrives.
+    GraphInput load{GraphOperation::Load};
+    load.clip = {4, "IdleChairFrontEnter"};
+    home.Emit(source, {point.next, {load, StepAt(910)}});
+    Frames(2);
+    REQUIRE(away.jobs.size() == 1);
+    away.TakeJob().Complete(12);
+    Frames(4);
+    REQUIRE(away.bound == std::vector<std::string>{"IdleChairFrontEnter"});
+    walk.tick = 960;
+    walk.place = {SubjectId{987}, 4100, 20};
+    host.Movement().Change({MotionChange::Teleport, walk});
+    Frames(4);
+    REQUIRE(away.positions.at(guard.actor).cell == walk.place.cell);
+    away.idles[9] = "IdleChairFrontEnter";
+    point.next.operation += 2;
+    ++point.next.update;
+    home.Emit(source, {point.next, {Event(9), StepAt(935)}});
+    Frames(4);
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.skippedIdles.empty());
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A second resident at the retired manager address starts without the old idle",
                  "[animation][clip-lifetime][req:features/animation:E6]")
 {
