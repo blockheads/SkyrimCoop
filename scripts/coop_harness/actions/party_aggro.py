@@ -6,16 +6,21 @@ from .actors import discard_spawn
 from .combat import npc_health, player_copy, wait_down
 from .magic import frame, reading, status
 from .population import ORGNAR
+from .world import menu_hours, open_rest, pick_hours
 from ..checks import crime, fights
 from ..checks.combat import expected, frames
-from ..common import FIREBOLT, HOME_CELL, INN, INSTANCE, LYDIA, SPELL_GAP, WOLF
+from ..common import FIREBOLT, HOME_CELL, INN, INN_DOOR_OUTSIDE, INSTANCE, LYDIA, SPELL_GAP, WOLF
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from ..objects import GodMode
 
 ANDURS = "00013BA8"
 # fCombatStaminaRegenRateMult 0.35 over the resting 10.25 and 5.0, measured on the owner's game.
-WOLF_COMBAT_REGEN, PLAYER_COMBAT_REGEN = 3.5875, 1.75
+WOLF_COMBAT_REGEN, PLAYER_COMBAT_REGEN, PLAYER_REGEN = 3.5875, 1.75, 5.0
+# Rest.cpp's CombatRefusal and Travel.cpp's TravelRefusal: the party's gates.
+WAIT_REFUSAL, TRAVEL_REFUSAL = "You cannot wait while the party is in combat.", " is in combat. The party cannot fast travel."
+# 40443's own refusal (off_1420AF308) for an enemy within fHostileActor*Distance (41402).
+NATIVE_WAIT_REFUSAL = "You cannot wait when enemies are nearby."
 EXECUTION_MARKER, PLATFORM_GUARD = 0x85373, 0x2E1D1
 PLATFORM_TRIGGER = 0xDAB6C  # OpeningSceneInterruptTrigger: stage 29 starts the guard's fight with the player
 
@@ -75,19 +80,31 @@ class Foe:
         if problems := self.ctx.check_desync():
             raise self.ctx.failure("after the fight: " + " | ".join(problems))
 
+    def expect_fight_with(self, target):
+        """The player it is after is in the fight on both games. The other one's native flag agrees with its copy's and
+        is set once the NPC detects that player, as Skyrim sets it; R7 for that player is the party's gates."""
+        bystander = fights.OTHER[target]
+
+        def read():
+            rows = party(self.ctx)
+            seen = self.ctx.crime_command("", "detection", actor=self.npc, target=player_on_host(self.ctx, bystander))
+            return dict(rows=rows, detection=(seen or {}).get("level"))
+
+        until(self.ctx, f"the {target} is in the fight and the {bystander}'s own flag agrees on both games", read,
+              lambda row: fights.fight_with(row["rows"], target, row["detection"]), 5)
+
     def expect_combat_regen(self):
-        """Stamina comes back at the combat rate for the wolf and both players, on owners and copies."""
+        """The wolf's stamina comes back at the combat rate on both games, and each player's and copy's at the rate its
+        own native flag gives (Skyrim's 38460, no rule of ours)."""
         def read():
             rows = party(self.ctx)
             for who, game in INSTANCE.items():
                 rows[f"the {who} game's wolf"] = fighter(status(self.ctx, game), self.form[who])
             return rows
 
-        rates = {}
-        for who in INSTANCE:
-            rates.update({who: PLAYER_COMBAT_REGEN, f"the {who} game's copy": PLAYER_COMBAT_REGEN,
-                          f"the {who} game's wolf": WOLF_COMBAT_REGEN})
-        until(self.ctx, "both games show the combat regen rate", read, lambda rows: fights.regen(rows, rates), 5)
+        wolves = {f"the {who} game's wolf": WOLF_COMBAT_REGEN for who in INSTANCE}
+        until(self.ctx, "both games show each body's native regen rate", read,
+              lambda rows: fights.native_regen(rows, PLAYER_COMBAT_REGEN, PLAYER_REGEN, wolves), 5)
 
 
 @contextmanager
@@ -255,6 +272,60 @@ def party(ctx):
 def expect_party_in_combat(ctx):
     until(ctx, "both players are in the fight on both games", lambda: party(ctx),
           lambda rows: fights.in_combat(rows, True), 5)
+
+
+def bystander_cannot_wait(ctx, who):
+    """That player presses Wait (T) a spell gap from the wolf. Skyrim's gate (40443, 41402: an actor within
+    fHostileActorInteriorDistance that targets the player or should attack it) refuses it with no menu on the host's
+    game, where the wolf is the party's enemy (our answer to 37534), and on the guest's game if the copy's fight lists
+    the guest, its own flag. Otherwise the menu opens, it confirms an hour and the party's gate (Rest.cpp) refuses it."""
+    game = INSTANCE[who]
+
+    def hud():
+        return ctx.player_command(game, {"cmd": "hud_messages"})
+
+    shown = hud().get("shown")
+    open_rest(ctx, game, False)
+
+    def answer():
+        return dict(native=not fights.shown_since(hud(), shown, NATIVE_WAIT_REFUSAL),
+                    menu=menu_hours(ctx, game) is not None)
+
+    row = until(ctx, f"[{who}] Wait answers", answer,
+                lambda r: [] if r["native"] or r["menu"] else ["neither the Wait menu nor Skyrim's refusal"], 5)
+    row["in_combat"] = party(ctx)[who].get("in_combat")
+    check(ctx, f"[{who}] Skyrim's gate answers as the wolf's side and the {who}'s flag say", row,
+          lambda r: fights.wait_answer(r["native"], who == "host", r["in_combat"]))
+    if row["native"]:
+        return
+    before = fights.lines_with(ctx.system_chat(game), WAIT_REFUSAL)
+    pick_hours(ctx, game, 1)
+
+    def read():
+        return dict(lines=ctx.system_chat(game), menu=ctx.shared_wait_menu(game))
+
+    until(ctx, f"[{who}] the party refuses the wait and closes the menu", read,
+          lambda r: fights.refused(r["lines"], before, WAIT_REFUSAL) + (
+              ["the Wait menu is still open"] if r["menu"] else []), 5)
+
+
+def bystander_cannot_fast_travel(ctx, who):
+    """That player fast travels (the console's FastTravel queues the move the map confirms): both games show the party's
+    refusal and the player stays in its cell."""
+    game = INSTANCE[who]
+    before = {other: fights.lines_with(ctx.system_chat(INSTANCE[other]), TRAVEL_REFUSAL) for other in INSTANCE}
+    cell = ctx.player_cell(game)
+    ctx.console_on(game, f"fasttravel {INN_DOOR_OUTSIDE:X}")
+
+    def read():
+        return {other: ctx.system_chat(INSTANCE[other]) for other in INSTANCE} | dict(cell=ctx.player_cell(game))
+
+    def refused(row):
+        problems = [f"[{other}] {problem}" for other in INSTANCE
+                    for problem in fights.refused(row[other], before[other], TRAVEL_REFUSAL)]
+        return problems + ([] if row["cell"] == cell else [f"the {who} left cell {cell} for {row['cell']}"])
+
+    until(ctx, f"both games refuse the {who}'s fast travel", read, refused, 5)
 
 
 def expect_party_at_peace(ctx):

@@ -7,7 +7,7 @@ from .actions.actors import ActorsActions, wait_copy
 from .actions.combat import CombatActions
 from .actions.input import InputActions
 from .checks import Missing, actors, counter, followers, npcs, population
-from .common import FIREBOLT
+from .common import FIREBOLT, MENU_ACCEPT_KEY, WAIT_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
 from .evidence import check
 from .actions import inn_visit, lucan_counter, native_followers, riverwood_wolf, stored_package
@@ -128,7 +128,8 @@ class PartyAggro(unittest.TestCase):
         """`fault` changes one thing the games show. Nothing of the scenario or its actions is replaced."""
         ctx = offline()
         ctx.hit_lands = CombatActions.hit_lands.__get__(ctx)
-        state = SimpleNamespace(hurt={}, health=5000, frames=0, bolts=[], console=[])
+        state = SimpleNamespace(hurt={}, health=5000, frames=0, bolts=[], console=[], menu={}, cell={"": 7, "client": 7},
+                                chat={"": [], "client": []}, hud={"": [], "client": []})
         self.state = state
 
         def target():
@@ -143,10 +144,14 @@ class PartyAggro(unittest.TestCase):
             fighting = bool(state.hurt) or fault.get("never_ends", False)
             if fault.get("only_its_target") and who != "wolf":
                 fighting = fighting and target() == who
+            if fault.get("copy_disagrees") and who != "wolf" and who not in state.hurt and form(who, game) != 0x14:
+                fighting = not fighting
+            if rate is None:  # 38460: a player's combat rate only while its own flag says it fights
+                rate = fault.get("player_rate", 1.75) if fighting else 5.0
             return dict(player=who != "wolf", ai_state=dict(in_combat=fighting), values=dict(stamina_regen=dict(rate=rate)))
 
         def world(game):
-            rows = {str(form(who, game)): live(game, who, fault.get("player_rate", 1.75)) for who in ("host", "guest")}
+            rows = {str(form(who, game)): live(game, who, None) for who in ("host", "guest")}
             wolf = live(game, "wolf", 3.5875)
             after = target()
             shown = fault.get("guest_shows", after) if game else after
@@ -159,8 +164,29 @@ class PartyAggro(unittest.TestCase):
         def reader(game):
             def read_status(**_):
                 state.frames += 100
-                return dict(world=world(game), actors={"game": game}, frames=dict(frames=state.frames))
+                menus = ["HUD Menu"] + (["Sleep/Wait Menu"] if game in state.menu else [])
+                return dict(world=world(game), actors={"game": game}, frames=dict(frames=state.frames),
+                            session=dict(world_ready=True), player_id=1, player=dict(has_3d=True), menus=menus,
+                            kill_camera=False)
             return Mock(read_status=read_status)
+
+        def tap(game, key, *_):
+            # 40443 near the wolf: the owner answers 37534 for every player, a copy only for a player its fight lists.
+            if key == WAIT_KEY:
+                listed = live(game, "guest" if game else "host", None)["ai_state"]["in_combat"]
+                if state.hurt and (listed if game else not fault.get("menu_opens")):
+                    state.hud[game].append("You cannot wait when enemies are nearby.")
+                else:
+                    state.menu[game] = 1
+            elif key == MENU_ACCEPT_KEY and state.menu.pop(game, None) and state.hurt and not fault.get("lets_wait"):
+                state.chat[game].append("You cannot wait while the party is in combat.")
+
+        def travel(game, line):
+            if state.hurt and not fault.get("lets_travel"):
+                for chat in state.chat.values():
+                    chat.append("Host is in combat. The party cannot fast travel.")
+            else:
+                state.cell[game] = 9
 
         def cast(game, wolf, spell):
             self.assertEqual((wolf, spell), (self.WOLF[game], FIREBOLT))
@@ -173,6 +199,8 @@ class PartyAggro(unittest.TestCase):
             state.console.append((game, line))
             if line.endswith(".stopcombat"):
                 state.hurt = {}
+            if line.startswith("fasttravel "):
+                travel(game, line)
 
         games = {game: reader(game) for game in ("", "client")}
         ctx.game = games.__getitem__
@@ -182,7 +210,13 @@ class PartyAggro(unittest.TestCase):
         ctx.host_npc_health = lambda npc: state.health
         ctx.spawn_host_npc.return_value = (11, 2, 12)
         ctx.check_desync.return_value = []
-        ctx.cast_spell, ctx.console_on = cast, console
+        ctx.cast_spell, ctx.console_on, ctx.tap_key = cast, console, tap
+        ctx.crime_command = lambda game, command, **_: dict(level=fault.get("detected", -7))
+        ctx.game_state = lambda game: dict(wait_hours=state.menu[game]) if game in state.menu else dict(time={})
+        ctx.player_command = lambda game, command: dict(messages=state.hud[game][-32:], shown=len(state.hud[game]))
+        ctx.shared_wait_menu = lambda game: game in state.menu
+        ctx.system_chat = state.chat.__getitem__
+        ctx.player_cell = state.cell.__getitem__
         aggro.run(ctx)
 
     def test_the_stronger_attacker_holds_the_wolf_both_ways_while_both_players_fight(self):
@@ -194,8 +228,13 @@ class PartyAggro(unittest.TestCase):
 
     def test_each_wrong_fight_is_named_and_the_wolf_is_still_removed(self):
         for fault, error, reason in (
-                (dict(only_its_target=True), TestFailure, "guest in combat"),
-                (dict(guest_unreadable=True), Inconclusive, "both players are in the fight"),
+                (dict(only_its_target=True, detected=58), TestFailure, "detects the guest .level 58. but the guest is"),
+                (dict(copy_disagrees=True), TestFailure, "the guest's copy disagrees with its owner"),
+                (dict(menu_opens=True), TestFailure, "did not refuse the wait for the NPC's owner"),
+                (dict(only_its_target=True, lets_wait=True), TestFailure, "party refuses the wait"),
+                (dict(lets_travel=True), TestFailure, "both games refuse the guest's fast travel"),
+                (dict(only_its_target=True), TestFailure, "both players are in the fight"),
+                (dict(guest_unreadable=True), Inconclusive, "guest in combat unreadable"),
                 (dict(guest_shows="guest"), TestFailure, "guest target"),
                 (dict(keeps_first=True), TestFailure, "goes for the guest"),
                 (dict(player_rate=5), TestFailure, "stamina"),

@@ -371,6 +371,26 @@ beside it; after, `Party aggro: NPC 0002E1D1 switches from FF000833 to 00000014`
 Aldis (`41FB9`) went from the host to the guest's copy when the guest was the nearer one. That the host entered through
 39765 was read, not traced in that run.
 
+### A bystander's flag, wait and travel (2026-12-17, IDA 1.7.104, read and measured)
+
+The player an NPC is not after is in its fight only once the NPC detects it (39765, 39747, 44704 above) or it
+attacks; its flag (41238/41261) counts the groups that list it. Measured on the duo (`party-aggro-host-first`, round
+2): a wolf after the guest, detection of the host -7 (no line of sight), the host's flag false on its own game and on
+its copy, for as long as it watched. dc4d621a2 passed that check only in runs where the wolf saw the host.
+
+R7 holds for that player through the gates:
+
+- Wait (T): `SleepWaitMenu::ToggleOpenMenu` (52490) asks only `Actor::CanSleepWait` (40443), which refuses ("You
+  cannot wait when enemies are nearby.") for `ProcessLists::AreHostileActorsNear` (41402): an actor within
+  `fHostileActorInteriorDistance` (2000; exterior 3000) whose combat group lists the player (`IsCombatTarget` 38571)
+  or that `ShouldAttackAtOwnAggression` (37533 -> 37534). The player's own flag is not read. On the host's game the
+  NPC is the owner, and `Fighting::Attack` answers 37534 yes for every player, so every player near it is refused
+  there. On a guest's game the NPC is a copy (`Fighting::Hostile` answers only for `CombatSide::Npc`), so only a
+  guest its fight lists is refused natively. An unlisted guest gets the menu, and the party's gate (`DecideRest`)
+  refuses the confirmed hour with "You cannot wait while the party is in combat." Measured: both cases.
+- Fast travel: the console's `FastTravel` reaches the host's party gate (`DecideFastTravel`, any fighting player
+  refuses it), whose refusal every game shows. The map's own check (40444) also asks 41402.
+
 ## Who counts as attacked, and the friendly-hit count (2026-12-11, IDA 1.7.104, read)
 
 - **A spell's attack comes from the actor's own `AddTarget`.** `Actor`'s override of `MagicTarget::AddTarget`

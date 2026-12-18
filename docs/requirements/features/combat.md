@@ -36,7 +36,8 @@ Checked by: a blow as its player saw it `UnitTests "[HitRules]"`, `GameTests "[c
 `"[melee-stagger]"`, `HostAuthorityTests "[Values]"`, `"[Combat]"`, on the duo `friendly-fire-guest-lands-once`,
 `friendly-fire-host-lands-once`, `melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R1 `GameTests
 "[party-aggro]"`, `UnitTests "[party-aggro]"`, on the duo `party-aggro-host-first`; R2 `GameTests "[compass]"`, on the
-duo `compass-enemies-on-guest`. Nothing checks the combat music or the refused wait and fast travel on a guest (R2),
+duo `compass-enemies-on-guest`, `party-aggro-host-first` (the refused wait and fast travel of the player the NPC is
+not after, on each game). Nothing checks the combat music (R2),
 a player far from the fight being in combat, or that hurt alone decides among players who have hurt an NPC (R1:
 today nearness is weighed with the hurt and can outweigh it). For the world's blow at a player the fast tests hold
 both answers ([own game first](../general/own-game-first.md)'s "Nothing checks").

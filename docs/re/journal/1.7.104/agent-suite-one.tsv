@@ -119,3 +119,10 @@ time	op	id	rva	item
 2026-12-18T03:33:36Z	read	41369	0x7833d0	{"name": "ProcessLists::UpdateHighActor"}
 2026-12-18T03:53:06Z	comment		0x6a3694	{"addr": "0x1406A3694", "comment": "the target's action noise (Actor +0x11C, written by SetActionValue 37711): the only game-logic reader of it (all [reg+11Ch] sites read 2026-12-17; the rest are its writers, save/load/revert and other structs)"}
 2026-12-18T03:53:06Z	comment	39179	0x6ea9c0	{"addr": "0x1406EA9C0", "comment": "reads AIProcess +0x11C (callers pass actor->currentProcess), not Actor::iActionValue"}
+2026-12-18T04:07:08Z	read	41402	0x785b30	{"name": "ProcessLists::AreHostileActorsNear"}
+2026-12-18T04:07:28Z	read		0x743f30	{"name": "Actor::CanSleepWait"}
+2026-12-18T04:07:34Z	comment		0x744008	{"addr": "0x140744008", "comment": "Native wait refusal: AreHostileActorsNear (41402), an actor near the player that targets it (IsCombatTarget) or would attack it at its own aggression. The player's own in-combat flag is not read here: a party bystander nobody targets gets the menu, and only the party's rest gate (DecideRest) refuses it."}
+2026-12-18T04:07:34Z	comment		0x785d2b	{"addr": "0x140785d2b", "comment": "Counts an actor within range only if the player is its combat target or ShouldAttackAtOwnAggression says yes."}
+2026-12-18T04:13:17Z	read	52490	0x9753a0	{"name": "SleepWaitMenu::ToggleOpenMenu"}
+2026-12-18T04:13:27Z	comment		0x97540a	{"addr": "0x14097540a", "comment": "The Wait key's only gate: CanSleepWait (40443). A player some nearby NPC's combat group lists (IsCombatTarget 38571, the listing that sets the player's own flag) gets 'You cannot wait when enemies are nearby.' and no menu."}
+2026-12-18T04:13:27Z	comment	38571	0x6c9f60	{"addr": "0x1406c9f60", "comment": "True when the actor's combat group lists aTarget (CombatGroup HasTarget): the same listing 41238/41261 count for the target player's in-combat flag."}

@@ -29,14 +29,24 @@ def menu_hours(ctx, instance):
     return hours
 
 
-def choose_hours(ctx, instance, hours, sleeping):
-    who = instance or "host"
-    until(ctx, f"[{who}] takes input", lambda: input_state(ctx, instance), dialogue.input_problems, 10, setup=True)
+def open_rest(ctx, instance, sleeping):
+    until(ctx, f"[{instance or 'host'}] takes input", lambda: input_state(ctx, instance), dialogue.input_problems, 10,
+          setup=True)
     if sleeping:
         ctx.place_before(instance, BED, 100)
         ctx.activate_on(instance, BED)
     else:
         ctx.tap_key(instance, WAIT_KEY)
+
+
+def choose_hours(ctx, instance, hours, sleeping):
+    open_rest(ctx, instance, sleeping)
+    pick_hours(ctx, instance, hours)
+
+
+def pick_hours(ctx, instance, hours):
+    """On the open rest menu: move the slider to `hours` and confirm."""
+    who = instance or "host"
 
     def slider():
         return {"hours": menu_hours(ctx, instance)}

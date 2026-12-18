@@ -1,6 +1,11 @@
 """A wolf goes for whichever player hurt it most and stays on that player. The other one hits it first, in both
-directions. Whoever it is after, both players are in the fight and everybody's stamina comes back at the combat rate."""
-from ...actions.party_aggro import expect_party_at_peace, expect_party_in_combat, wolf_between_players
+directions. While it is after one player, the other, a bystander it may not have detected, is in the party's fight:
+it can neither wait nor fast travel, on its own game and as a copy its native flag agrees, and every body regains stamina
+at the rate its own flag gives. Once both have hit it, both players are in the fight on both games."""
+from ...actions.party_aggro import (
+    bystander_cannot_fast_travel, bystander_cannot_wait, expect_party_at_peace, expect_party_in_combat,
+    wolf_between_players,
+)
 
 
 # recorded: 20261123-195232-copy-regen-rate-in-combat.jsonl, 5 calls (scripts/check_scenarios.py)
@@ -22,8 +27,10 @@ def wolf_turns_on_the_stronger_attacker(ctx, *, first, stronger):
         wolf.hit_by_firebolts(first, 1)
         wolf.expect_targets(first, seconds=5)
         wolf.expect_guest_sees_target(first)
-        expect_party_in_combat(ctx)
+        wolf.expect_fight_with(first)
         wolf.expect_combat_regen()
+        bystander_cannot_wait(ctx, stronger)
+        bystander_cannot_fast_travel(ctx, stronger)
 
         wolf.hit_by_firebolts(stronger, 4)
         wolf.expect_targets(stronger, seconds=8)

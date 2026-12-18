@@ -286,13 +286,100 @@ class PartyFights(unittest.TestCase):
         rows = {who: dict(in_combat=True, regen=1.75) for who in ("host", "guest")}
         self.assertFalse(fights.in_combat(rows, True))
         self.assertEqual(len(fights.in_combat(rows, False)), 2)
-        self.assertFalse(fights.regen(rows, dict(host=1.75, guest=1.7505)))
-        self.assertIn("expected 5", fights.regen(rows, dict(host=1.75, guest=5))[0])
+        self.assertFalse(fights.native_regen(rows, 1.75, 5, {}))
+        rows["guest"]["regen"] = 1.7505
+        self.assertFalse(fights.native_regen(rows, 1.75, 5, {}))
+        self.assertIn("expected 5", fights.native_regen(rows, 1.75, 5, dict(guest=5))[0])
         rows["guest"] = dict(in_combat=None, regen=None)
-        for check in (lambda: fights.in_combat(rows, True), lambda: fights.regen(rows, dict(host=1.75, guest=1.75))):
+        for check in (lambda: fights.in_combat(rows, True), lambda: fights.native_regen(rows, 1.75, 5, {})):
             with self.assertRaises(Missing):
                 check()
         self.assertEqual(len(fights.in_combat(rows, False)), 2)  # the host's violation and the guest's gap
+
+    def test_a_body_out_of_the_fight_regains_at_the_resting_rate_and_one_in_it_at_the_combat_rate(self):
+        rows = dict(host=dict(in_combat=False, regen=5.0), guest=dict(in_combat=True, regen=5.0))
+        self.assertEqual(fights.native_regen(rows, 1.75, 5, {}), ["guest regains 5 stamina a second, expected 1.75"])
+        rows["guest"]["regen"] = 1.75
+        self.assertFalse(fights.native_regen(rows, 1.75, 5, {}))
+
+    def test_the_bystander_s_flag_agrees_with_its_copy_and_follows_the_wolf_s_detection(self):
+        def rows(target, copy, bystander, its_copy):
+            return {"host": dict(in_combat=target), "the guest game's copy": dict(in_combat=copy),
+                    "guest": dict(in_combat=bystander), "the host game's copy": dict(in_combat=its_copy)}
+
+        # party-aggro-host-first 2026-12-17: the wolf after the host has not detected the guest (level -7).
+        self.assertFalse(fights.fight_with(rows(True, True, False, False), "host", -7))
+        self.assertFalse(fights.fight_with(rows(True, True, True, True), "host", -7))
+        self.assertEqual(fights.fight_with(rows(True, True, False, False), "host", 58),
+                         ["the NPC detects the guest (level 58) but the guest is not in combat"])
+        self.assertEqual(fights.fight_with(rows(True, True, True, False), "host", 58),
+                         ["the guest's copy disagrees with its owner: in combat True on its own game, False on the other"])
+        self.assertEqual(fights.fight_with(rows(True, False, True, True), "host", 0),
+                         ["the guest game's copy in combat False, expected True"])
+        self.assertFalse(fights.fight_with(rows(False, False, True, True), "guest", -7))  # the guest is the target
+        with self.assertRaises(Missing):
+            fights.fight_with(rows(True, True, None, False), "host", 0)
+        with self.assertRaises(Missing):
+            fights.fight_with(rows(True, True, False, False), "host", None)
+
+    def test_the_bystander_s_wait_meets_skyrim_s_gate_beside_an_owner_or_its_fight_and_the_party_s_otherwise(self):
+        native, party = foes.NATIVE_WAIT_REFUSAL, foes.WAIT_REFUSAL
+        # party-aggro-host-first 2026-12-17: the undetected host met 40443's refusal beside the owner wolf; the
+        # undetected guest got the menu beside its copy, the detected guest the refusal.
+        for who, listed, menu, error in (("host", False, None, None), ("guest", True, None, None),
+                                         ("guest", False, 1, None),
+                                         ("guest", False, None, "refused the wait for a player not in combat"),
+                                         ("host", False, 1, "did not refuse the wait for the NPC's owner")):
+            ctx = context()
+            ctx.player_command.side_effect = [dict(messages=[], shown=3)] + [
+                dict(messages=[native], shown=4) if menu is None else dict(messages=[], shown=3)] * 3
+            ctx.system_chat.side_effect = [[], [party]]
+            ctx.shared_wait_menu.return_value = False
+            with self.subTest(who=who, listed=listed, menu=menu), patch.object(foes, "open_rest") as opened, \
+                    patch.object(foes, "pick_hours") as pick, patch.object(foes, "menu_hours", return_value=menu), \
+                    patch.object(foes, "party", return_value={who: dict(in_combat=listed)}):
+                if error:
+                    with self.assertRaisesRegex(Failure, error):
+                        foes.bystander_cannot_wait(ctx, who)
+                else:
+                    foes.bystander_cannot_wait(ctx, who)
+                game = "client" if who == "guest" else ""
+                opened.assert_called_once_with(ctx, game, False)
+                self.assertEqual(pick.call_args_list, [call(ctx, game, 1)] if menu and not error else [])
+
+    def test_a_new_hud_line_is_one_shown_after_the_cursor(self):
+        line = foes.NATIVE_WAIT_REFUSAL
+        self.assertFalse(fights.shown_since(dict(messages=["a", line], shown=9), 8, line))
+        self.assertTrue(fights.shown_since(dict(messages=[line, "a"], shown=9), 8, line))
+        self.assertTrue(fights.shown_since(dict(messages=[line], shown=9), 9, line))
+        with self.assertRaises(Missing):
+            fights.shown_since(dict(messages=None, shown=9), 8, line)
+        with self.assertRaises(Missing):
+            fights.wait_answer(True, False, None)
+
+    def test_the_bystander_s_fast_travel_is_refused_on_both_games_and_it_stays(self):
+        line = "Host is in combat. The party cannot fast travel."
+        for cells, fails in (([7, 7], False), ([7, 9], True)):
+            ctx = context()
+            ctx.system_chat.side_effect = [[], [], [line], [line]]
+            ctx.player_cell.side_effect = cells
+            with self.subTest(cells=cells):
+                if fails:
+                    with self.assertRaisesRegex(Failure, "left cell 7 for 9"):
+                        foes.bystander_cannot_fast_travel(ctx, "guest")
+                else:
+                    foes.bystander_cannot_fast_travel(ctx, "guest")
+                ctx.console_on.assert_called_once_with("client", "fasttravel 13424")
+
+    def test_a_refusal_is_a_new_chat_line(self):
+        lines = ["Lydia: hello", "You cannot wait while the party is in combat."]
+        self.assertFalse(fights.refused(lines, 0, "You cannot wait while the party is in combat."))
+        self.assertEqual(fights.refused(lines, 1, "You cannot wait while the party is in combat."),
+                         ["no new line 'You cannot wait while the party is in combat.' (1 now, 1 before)"])
+        travel = " is in combat. The party cannot fast travel."
+        self.assertFalse(fights.refused(["Host is in combat. The party cannot fast travel."], 0, travel))
+        with self.assertRaises(Missing):
+            fights.refused(None, 0, travel)
 
     def test_candidates_survivor_eyes_and_compasses(self):
         players = dict(host=0x14, guest=71)
@@ -324,15 +411,21 @@ class PartyFights(unittest.TestCase):
             seen = dict(actual=1, wanted=1)
             with self.subTest(first=first), patch.object(foes, "guest_target", return_value=seen) as shown, \
                     patch.object(foes, "holds_target") as holds, patch.object(foes.Foe, "expect_combat_regen") as regen, \
+                    patch.object(foes.Foe, "expect_fight_with") as fight, \
+                    patch.object(party_aggro_host_first, "bystander_cannot_wait") as wait, \
+                    patch.object(party_aggro_host_first, "bystander_cannot_fast_travel") as travel, \
                     patch.object(party_aggro_host_first, "expect_party_in_combat") as fighting, \
                     patch.object(party_aggro_host_first, "expect_party_at_peace") as peace:
                 party_aggro_host_first.wolf_turns_on_the_stronger_attacker(ctx, first=first, stronger=stronger)
+            fight.assert_called_once_with(first)
+            wait.assert_called_once_with(ctx, stronger)
+            travel.assert_called_once_with(ctx, stronger)
             body = dict(host=("", 11), guest=("client", 12))
             self.assertEqual(ctx.cast_spell.call_args_list,
                              [call(*body[who], FIREBOLT) for who in [first] + [stronger] * 4])
             self.assertEqual([c.args[2] for c in shown.call_args_list], [body[first][0], body[stronger][0]])
             holds.assert_called_once_with(ctx, 11, forms[stronger])
-            self.assertEqual((regen.call_count, fighting.call_count, peace.call_count), (2, 2, 1))
+            self.assertEqual((regen.call_count, fighting.call_count, peace.call_count), (2, 1, 1))
             self.assertIn(call("", "0000000B.markfordelete"), ctx.console_on.call_args_list)
 
     def test_the_party_reading_resolves_each_games_own_copy(self):

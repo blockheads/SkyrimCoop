@@ -76,7 +76,8 @@ gold flow), `HostAuthorityTests "[Purse]"`, on the duo `income-shared-spend-own`
 "[crime]"`, `UnitTests "[CrimeRules]"`, on the duo `guest-theft-at-bar-bounty`, `guest-theft-bounty-message`,
 `guest-crime-flags`, `guest-theft-aggro`; R7 `UnitTests "[party-aggro]"`, `GameTests "[party-aggro][combat]"`,
 `"[copy-combat]"`, `"[compass]"`, on the duo `guest-angers-ally-party-enemy`, `guest-trips-platform-guard`,
-`host-dies-guest-still-fought`, `compass-enemies-on-guest`; R8 `GameTests "[world][ownership]"`, on the duo
+`host-dies-guest-still-fought`, `compass-enemies-on-guest`, `party-aggro-host-first` (a bystander's refused wait and
+fast travel); R8 `GameTests "[world][ownership]"`, on the duo
 `party-buys-house-host` and `-guest`, `party-rents-room-host` and `-guest`, `party-buys-horse-host`; R9 `GameTests
 "[shared]"` (the marker flows), `"[followers][items]"`, `HostAuthorityTests "[followers]"`, `"[Chat]"` (the
 marker), on the duo `map-marker-reaches-everyone`, `follower-switches-anchor`, `follower-dog`; R10 `GameTests
@@ -94,8 +95,8 @@ quest counting the party's items together and its hand-in (R4, today the last pl
 count); that gold a player finds, loots or is paid stays its own (R5: `GameTests "[purse]"`, `"[container-transfer]"`
 (the gold flow) and `HostAuthorityTests "[Purse]"` hold today's opposite, every gain of gold shared); a bounty
 raised in a second hold on the duo, where only its enemy flag is,
-or one cleared by a sentence served (R6); that a player the fight has not reached is in combat, a fast travel
-refused for another player's fight (today it is not), or any kill count (R7); a horse a guest buys (R8); that a
+or one cleared by a sentence served (R6); that a player the fight has not reached is in combat (Skyrim flags it only once the NPC
+detects it), or any kill count (R7); a horse a guest buys (R8); that a
 second player's recruit gives the party no second follower, or a place discovered on every map (R9); the camera,
 the music, the rumble, a video, a player far from the scene, or a mod's start-up notice kept to its own game (R10).
 
