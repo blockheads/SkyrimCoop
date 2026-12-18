@@ -38,8 +38,10 @@ class CreateGuest(unittest.TestCase):
         ctx.player_command.side_effect = [dict(ok=True), creating, creating, dict(session=session or self.ready)]
         with patch.object(create_guest, "_begin_join", return_value=(self.pending["request"], 2468)) as begin, \
                 patch.object(create_guest, "_pick_visible", return_value=(dict(kind="new"), list(offered))) as pick, \
-                patch.object(create_guest.native_save, "wait_world", return_value=17):
+                patch.object(create_guest.native_save, "wait_world", return_value=17) as world:
             made = create_guest.joins_as_new_character(ctx)
+        # The session's earlier joins took seat two: this admission's seat is whichever the host gives.
+        world.assert_called_once_with(ctx, seat=None)
         begin.assert_called_once_with(ctx, choose=True)
         self.assertEqual(pick.call_args.args[3], "new")
         return made

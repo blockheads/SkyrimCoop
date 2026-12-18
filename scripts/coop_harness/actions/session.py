@@ -28,7 +28,8 @@ def party_visit(ctx, previous=None):
         if previous and guest and host and playing_as(guest, guest=True) and playing_as(host, guest=False):
             world = guest["session"].get("world")
             if (world and world != previous[0] and world == host["session"].get("world")
-                    and guest["session"].get("transfer") is True and previous[1] != guest["player_id"]):
+                    and guest["session"].get("transfer") is True and previous[1] is not None
+                    and previous[1] != guest["player_id"]):
                 check(ctx, "host load", row, join.world_problems)
         return row
 

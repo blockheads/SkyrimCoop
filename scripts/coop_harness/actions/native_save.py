@@ -83,9 +83,10 @@ def shared_world(status, previous=0):
         return None
 
 
-def wait_world(ctx, previous=0):
-    """Fresh parties always install the guest in seat two."""
-    world, _ = party_visit(ctx, (previous, 2))
+def wait_world(ctx, previous=0, seat=2):
+    """Fresh parties install the guest in seat two; each later admission in one session takes the next seat (None:
+    any seat)."""
+    world, _ = party_visit(ctx, (previous, seat))
     return world
 
 

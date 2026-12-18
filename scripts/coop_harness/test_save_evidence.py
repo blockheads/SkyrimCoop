@@ -52,6 +52,14 @@ class SaveEvidence(unittest.TestCase):
         self.assertEqual(error.exception.verdict, "FAIL")
         self.assertEqual(ctx.guest.rpc.call_count, 4)
 
+    def test_a_later_admission_may_take_a_later_seat_only_when_no_seat_is_asked_for(self):
+        ctx = self.ctx
+        ctx.host.rpc.return_value = status(1, 82)
+        ctx.guest.rpc.return_value = status(5, 82, transfer=True)
+        self.assertEqual(native_save.wait_world(ctx, seat=None), 82)
+        with self.assertRaisesRegex(TestFailure, "changed seat 2 to 5"):
+            native_save.wait_world(ctx)
+
     def test_nullable_stage_survives_archive_replay_but_a_missing_key_cannot_match_it(self):
         host = dict(id=41, gold=2, level=1, alive=True, vampire_stage=None)
         guest = dict(id=0xF0123456789ABCDE, gold=9, level=10, alive=False, vampire_stage=3)
