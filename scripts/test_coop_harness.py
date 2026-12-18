@@ -82,7 +82,7 @@ class Harness(unittest.TestCase):
         turn = dict(id=8, step=2, target=6, participants=[6])
         for step, info in ((2, 0), (3, 0x2999), (3, option["info"])):
             answer = dict(host, shared=dict(turn, step=step), current_info=info)
-            problems = dialogue.guest_line(answer, turn, host["speaker"], 6, option["info"])
+            problems = dialogue.guest_line(answer, turn, host["speaker"], 6, {option["info"]})
             self.assertEqual(not problems, step == 3 and info == option["info"])
         cases = [
             ('unchanged usable list can be the next step', {}, {}, True),
