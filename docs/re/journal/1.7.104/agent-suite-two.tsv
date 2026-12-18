@@ -213,3 +213,10 @@ time	op	id	rva	item
 2026-12-18T02:50:47Z	read	55562	0xa2acf0	{"name": "papyrus::Game::ClearTempEffects"}
 2026-12-18T02:58:00Z	read		0x653a00	{"name": "kCtor_Base"}
 2026-12-18T02:58:09Z	comment	55562	0xa2acf0	{"addr": "0x140a2acf0", "comment": "Game.ClearTempEffects native (meh321 55562): tail-jumps to 41398 with the ProcessLists singleton in rcx; returns None, so 41398 is void(ProcessLists*). The coop hooks 41398 to relay a host script's clear."}
+2026-12-18T03:05:23Z	read	77397	0x1012480	{"name": "sub_141012480"}
+2026-12-18T03:05:32Z	read	77226	0x1007b70	{"name": "Renderer::Init"}
+2026-12-18T03:07:50Z	name	77396	0x1012060	{"addr": "0x141012060", "name": "Renderer__CreateDeviceAndSwapChain"}
+2026-12-18T03:07:50Z	name	77397	0x1012480	{"addr": "0x141012480", "name": "Renderer__CreateSwapChainRenderTarget"}
+2026-12-18T03:07:55Z	comment		0x10124ac	{"addr": "0x1410124ac", "comment": "renderWindows[idx].swapChain (Renderer +48h + idx*50h, field +18h); +31h calls its GetBuffer (vfunc +48h, IID_ID3D11Texture2D). Null when 77396's D3D11CreateDeviceAndSwapChain failed: crash 2026-12-17 20:51:52, Wine's explorer had not started so CreateWindowExA in 77226 returned no window."}
+2026-12-18T03:07:55Z	comment	77396	0x1012060	{"addr": "0x141012060", "comment": "77396: CreateDXGIFactory, adapter 0, D3D11CreateDeviceAndSwapChain into Renderer +60h (swap chain), +38h (device), +40h (context) with OutputWindow = Renderer +48h. The HRESULT is never checked."}
+2026-12-18T03:07:55Z	comment		0x1007d41	{"addr": "0x141007d41", "comment": "Window: the OS data's own HWND, else CreateWindowExA with the class name (ours after the InitRenderer hook's Prepare). Its result is never checked either; under Wine with no display driver it is null."}
