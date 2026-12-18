@@ -109,7 +109,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
     }
 }
 
-void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
+void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow,
+                            std::span<const ActionId> aUnlanded)
 {
     if (!m_port)
         return;
@@ -151,7 +152,16 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
         return;
     }
     if (const auto* visual = MessageAs<NotifyWorldVisual>(aNotice); visual && ValidVisual(*visual))
-        m_visuals.push_back({*visual, aNow});
+    {
+        if (ClearsEffects(*visual))
+        {
+            // The host's clear ended everything it relayed before.
+            m_visuals.clear();
+            m_clears.push_back(ClearAfter(aUnlanded));
+        }
+        else
+            m_visuals.push_back({*visual, aNow});
+    }
     if (const auto* changes = MessageAs<NotifyGlobals>(aNotice))
         for (const auto& value : changes->Values)
         {
@@ -191,7 +201,7 @@ void WorldObjects::Pick(const HarvestGrant& aGrant, ActorLife aPlayer)
     m_session.Send(MessageFrom<RequestObjectUse>(reply));
 }
 
-void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
+void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow, std::span<const ActionId> aUnlanded)
 {
     if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
         return;
@@ -212,7 +222,16 @@ void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
     const auto batch = std::exchange(m_work, {});
     for (const auto id : batch)
         Present(id, aNow);
-    Visuals(aView, aNow);
+    while (!m_clears.empty() && ClearDue(m_clears.front(), aUnlanded))
+    {
+        m_clears.pop_front();
+        m_port->ClearEffects();
+        for (auto& showing : m_visuals)
+            showing.shown = false;
+    }
+    // Visuals relayed after a clear wait for it.
+    if (m_clears.empty())
+        Visuals(aView, aNow);
     m_appeared.clear();
     for (const auto& grant : m_grants)
         Pick(grant, aView.local);

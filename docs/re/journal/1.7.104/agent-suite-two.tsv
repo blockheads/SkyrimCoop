@@ -149,3 +149,67 @@ time	op	id	rva	item
 2026-12-18T02:03:54Z	read		0xf4fe20	{"name": "NiControllerManager::Update"}
 2026-12-18T02:03:59Z	read	72460	0xf573e0	{"name": "NiControllerSequence::Update"}
 2026-12-18T02:04:03Z	comment		0xf57444	{"addr": "0x140f57444", "comment": "First update: the loop's phase starts at this game's own clock, so a looping idle (MSTT banner SpecialIdle) has a different phase in each game"}
+2026-12-18T02:26:27Z	read		0x2eb8a0	{"name": "TESObjectREFR::Set3D"}
+2026-12-18T02:26:30Z	read		0x2ebab7	{"name": "TESObjectREFR::sub_19730"}
+2026-12-18T02:26:47Z	read	36939	0x668930	{"name": "sub_140668930"}
+2026-12-18T02:27:11Z	read		0x2f6254	{"name": "TESObjectREFR::sub_19848"}
+2026-12-18T02:29:04Z	read	11706	0x164950	{"name": "ExtraDataList::GetCharge"}
+2026-12-18T02:29:15Z	read		0x2eba6d	{"name": "TESObjectREFR::sub_19730"}
+2026-12-18T02:32:32Z	read	41388	0x784b70	{"name": "ProcessLists::sub_41388"}
+2026-12-18T02:32:56Z	read	19730	0x2eb8f0	{"name": "TESObjectREFR::sub_19730"}
+2026-12-18T02:33:14Z	read	19872	0x2f7420	{"name": "TESObjectREFR::ApplyEffectShader"}
+2026-12-18T02:34:54Z	read	34913	0x5de900	{"name": "ShaderReferenceEffect::Update"}
+2026-12-18T02:35:01Z	read	34769	0x5db6e0	{"name": "ReferenceEffect::sub_34769"}
+2026-12-18T02:35:01Z	read	34763	0x5db4e0	{"name": "ReferenceEffect::Update"}
+2026-12-18T02:36:23Z	read	19853	0x2f6340	{"name": "TESObjectREFR::sub_19853"}
+2026-12-18T02:36:23Z	read	19731	0x2ebb20	{"name": "TESObjectREFR::sub_19731"}
+2026-12-18T02:37:13Z	read	41462	0x789ef0	{"name": "sub_140789EF0"}
+2026-12-18T02:37:24Z	read	34762	0x5db480	{"name": "PlayerCharacter::sub_34762"}
+2026-12-18T02:37:24Z	read	34682	0x5d88c0	{"name": "ReferenceEffect::GetClearWhenCellIsUnloaded"}
+2026-12-18T02:37:25Z	read	34910	0x5de270	{"name": "sub_1405DE270"}
+2026-12-18T02:37:26Z	read		0x5d8a90	{"name": "sub_1405D8920"}
+2026-12-18T02:37:26Z	read	29967	0x4a9860	{"name": "BSTempEffect::ctor"}
+2026-12-18T02:37:28Z	read	34759	0x5db020	{"name": "sub_1405DB020"}
+2026-12-18T02:39:22Z	read	41384	0x784770	{"name": "sub_140784770"}
+2026-12-18T02:39:23Z	read	41385	0x784960	{"name": "sub_140784960"}
+2026-12-18T02:39:50Z	read	41386	0x784ad0	{"name": "sub_140784AD0"}
+2026-12-18T02:39:52Z	read	41439	0x788830	{"name": "sub_140788830"}
+2026-12-18T02:41:37Z	read		0x78a0e0	{"name": "sub_14078A070"}
+2026-12-18T02:42:34Z	read		0x66bd20	{"name": "BSTaskPool_HandleTask"}
+2026-12-18T02:42:42Z	read		0xe0e050	{"name": "GFx_DefineExternalGradient"}
+2026-12-18T02:42:44Z	read	77870	0x104cdf0	{"name": "BSFadeNode::sub_77870"}
+2026-12-18T02:43:38Z	read	41440	0x788a30	{"name": "sub_140788A30"}
+2026-12-18T02:43:45Z	read		0x4b5da0	{"name": "ClearEffectForWeapon"}
+2026-12-18T02:43:45Z	read	30161	0x4b6180	{"name": "sub_1404B6180"}
+2026-12-18T02:43:50Z	read		0x66b9b0	{"name": "BSTaskPool_HandleTask"}
+2026-12-18T02:44:01Z	read	41398	0x785670	{"name": "sub_140785670"}
+2026-12-18T02:44:01Z	read	41449	0x789510	{"name": "sub_140789510"}
+2026-12-18T02:45:33Z	name	41398	0x785670	{"addr": "0x140785670", "name": "ProcessLists::ClearTempEffects"}
+2026-12-18T02:45:33Z	name	41440	0x788a30	{"addr": "0x140788A30", "name": "ProcessLists::RemoveTempEffect"}
+2026-12-18T02:45:33Z	name	41387	0x784b20	{"addr": "0x140784B20", "name": "ProcessLists::QueueRemoveTempEffect"}
+2026-12-18T02:45:33Z	name	41439	0x788830	{"addr": "0x140788830", "name": "ProcessLists::AddTempEffectNow"}
+2026-12-18T02:45:33Z	name	41386	0x784ad0	{"addr": "0x140784AD0", "name": "ProcessLists::AddTempEffect"}
+2026-12-18T02:45:33Z	name	41462	0x789ef0	{"addr": "0x140789EF0", "name": "ProcessLists::ClearCellTempEffectsIn"}
+2026-12-18T02:45:33Z	name	41463	0x78a070	{"addr": "0x14078A070", "name": "ProcessLists::UpdateTempEffectsIn"}
+2026-12-18T02:45:33Z	name	41449	0x789510	{"addr": "0x140789510", "name": "ProcessLists::FinishTempEffect"}
+2026-12-18T02:45:33Z	name	34759	0x5db020	{"addr": "0x1405DB020", "name": "ReferenceEffect::ctor"}
+2026-12-18T02:45:33Z	name	34910	0x5de270	{"addr": "0x1405DE270", "name": "ShaderReferenceEffect::ctor"}
+2026-12-18T02:45:33Z	name	34762	0x5db480	{"addr": "0x1405db480", "name": "ReferenceEffect::Start"}
+2026-12-18T02:45:33Z	name	19730	0x2eb8f0	{"addr": "0x1402eb8f0", "name": "TESObjectREFR::OnSet3DApplyEnchantGlow"}
+2026-12-18T02:45:33Z	name		0x2f6254	{"addr": "0x1402f6254", "name": "TESObjectREFR::ApplyEnchantGlow"}
+2026-12-18T02:45:33Z	name	36939	0x668930	{"addr": "0x140668930", "name": "TaskQueueInterface::QueueApplyEnchantGlow"}
+2026-12-18T02:45:41Z	comment	41398	0x785670	{"addr": "0x140785670", "comment": "Game.ClearTempEffects (papyrus 0x140a2acf7) and quit teardown: every temp effect in tempEffects (+0xE8) and magicEffects (+0x108) is finished (task 86 off the main thread) and released. MQ206 Fragment_4 calls it 0.001 s after moving the player into the Time-Wound vision, which ends the pickaxe 1019D3's enchant glow there."}
+2026-12-18T02:45:41Z	comment		0x2ebab7	{"addr": "0x1402ebab7", "comment": "A placed enchanted item's enchant glow: MGEF enchantShader (+0xA0, or the art's +0x28) on its own reference, lifetime -1, when the 3D is set and the enchantment is constant (vfunc +0x2A8 == 0) or the ref's charge (11706, -1 without ExtraCharge) is not 0. Each game makes its own; nothing in the save or the record says it."}
+2026-12-18T02:45:41Z	comment	41462	0x789ef0	{"addr": "0x140789EF0", "comment": "Cell unload: each effect whose cell (+0x18, its target's cell when made) is this cell loses the cell and, if GetClearWhenCellIsUnloaded (vfunc +0x158), leaves the list. Called only from 41388."}
+2026-12-18T02:45:41Z	comment		0x78a0e0	{"addr": "0x14078A0E0", "comment": "Per frame: vfunc +0x140 Update; false -> vfunc +0x138 finish, remove. A lifetime -1 shader with its 3D and controller stays."}
+2026-12-18T02:45:41Z	comment		0x5db0b1	{"addr": "0x1405db0b1", "comment": "BSTempEffect +0x18 cell = the target's parent cell at construction"}
+2026-12-18T02:45:41Z	comment		0x66b9de	{"addr": "0x14066b9de", "comment": "task 86: FinishTempEffect off the main thread (RemoveTempEffect, then vfunc +0x138)"}
+2026-12-18T02:45:41Z	comment		0x66b9bd	{"addr": "0x14066b9bd", "comment": "task 79: RemoveTempEffect off the main thread (41387)"}
+2026-12-18T02:45:41Z	comment		0x66bd2f	{"addr": "0x14066bd2f", "comment": "task 96: release an object's last reference on the main thread (ShaderReferenceEffect dtor runs here after ClearTempEffects)"}
+2026-12-18T02:45:41Z	comment		0x5d8a90	{"addr": "0x1405d8a90", "comment": "not on the path: a 3x3 matrix inverse, reached by a mistyped address"}
+2026-12-18T02:45:41Z	comment	41384	0x784770	{"addr": "0x140784770", "comment": "not on the path: drains the list at +0x148 (not temp effects)"}
+2026-12-18T02:45:41Z	comment	41385	0x784960	{"addr": "0x140784960", "comment": "not on the path: removes a handle's entries from the list at +0x148"}
+2026-12-18T02:45:41Z	comment	30161	0x4b6180	{"addr": "0x1404B6180", "comment": "not on the path: visitor that queues the removal of weapon blood effects"}
+2026-12-18T02:50:47Z	read	55562	0xa2acf0	{"name": "papyrus::Game::ClearTempEffects"}
+2026-12-18T02:58:00Z	read		0x653a00	{"name": "kCtor_Base"}
+2026-12-18T02:58:09Z	comment	55562	0xa2acf0	{"addr": "0x140a2acf0", "comment": "Game.ClearTempEffects native (meh321 55562): tail-jumps to 41398 with the ProcessLists singleton in rcx; returns None, so 41398 is void(ProcessLists*). The coop hooks 41398 to relay a host script's clear."}

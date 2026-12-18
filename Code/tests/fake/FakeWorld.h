@@ -26,6 +26,26 @@ struct FakeWorld final : WorldPort
                 return {id};
         return {};
     }
+    // 19730: an enchanted reference glows again each time its 3D is set. 41398 ends every temp effect.
+    std::map<uint32_t, uint32_t> enchanted;
+    unsigned clears{};
+    void Loaded3D()
+    {
+        for (const auto& [form, shader] : enchanted)
+            if (!Glowing(form))
+                playing.push_back({.target = form, .form = shader, .lifetime = -1.f});
+    }
+    [[nodiscard]] bool Glowing(uint32_t aForm) const
+    {
+        return std::ranges::any_of(playing, [&](const VisualCue& aCue) {
+            return aCue.target == aForm && enchanted.contains(aForm) && aCue.form == enchanted.at(aForm);
+        });
+    }
+    void ClearEffects() override
+    {
+        ++clears;
+        playing.clear();
+    }
     bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) override
     {
         if (aTarget.form && (!objects.contains(aTarget.form) || (!aVisual.stop && !At(aTarget.form).model)))

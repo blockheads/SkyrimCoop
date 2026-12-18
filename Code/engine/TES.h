@@ -108,6 +108,8 @@ struct ProcessLists
     // Stops the effect shader / art object playing on the reference (Papyrus EffectShader.Stop,
     // VisualEffect.Stop).
     void StopEffectShader(TESObjectREFR* apRef, TESForm* apEffectShader) noexcept;
+    // Game.ClearTempEffects: every temp effect in both lists ends (41398).
+    void ClearTempEffects() noexcept;
     void StopArtObject(TESObjectREFR* apRef, TESForm* apArtObject) noexcept;
     // ProcessLists::StopCombatAndAlarmOnActor (41340).
     void StopCombatAndAlarmOnActor(Actor* apActor, bool aNotAlarm) noexcept;

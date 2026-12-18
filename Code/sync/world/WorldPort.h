@@ -30,6 +30,8 @@ struct WorldPort
     [[nodiscard]] virtual std::vector<VisualCue> Playing() const = 0;
     [[nodiscard]] virtual VisualAnchor Anchor(uint32_t aHandle) const = 0;
     virtual bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) = 0;
+    // Every temp effect ends, as Game.ClearTempEffects does (41398).
+    virtual void ClearEffects() = 0;
     [[nodiscard]] virtual std::vector<GlobalReading> Variables() const = 0;
     [[nodiscard]] virtual std::optional<GlobalReading> Variable(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) = 0;

@@ -59,7 +59,9 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
         const auto visual = DescribeVisual(cue, target(cue.target), target(cue.facing), false);
         if (!visual)
             continue;
-        if (visual->stop)
+        if (ClearsEffects(*visual))
+            m_playing.clear();
+        else if (visual->stop)
             m_playing.erase(key(cue));
         else if (!visual->flash)
             m_playing[key(cue)] = cue;

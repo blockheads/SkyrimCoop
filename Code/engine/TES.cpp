@@ -85,6 +85,12 @@ void ProcessLists::StopEffectShader(TESObjectREFR* apRef, TESForm* apEffectShade
     s_stopEffectShader(this, apRef, apEffectShader);
 }
 
+void ProcessLists::ClearTempEffects() noexcept
+{
+    ENGINE_FUNCTION(s_clear, 41398);
+    s_clear(this);
+}
+
 void ProcessLists::StopCombatAndAlarmOnActor(Actor* apActor, bool aNotAlarm) noexcept
 {
     ENGINE_FUNCTION(s_stop, 41340);

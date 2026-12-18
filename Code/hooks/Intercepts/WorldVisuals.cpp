@@ -30,7 +30,20 @@ template <uint32_t Id> struct StopVisual : Detour<Id>
     }
 };
 
+// Every temp effect at once, from Game.ClearTempEffects or the quit teardown (41398).
+struct ClearVisuals : Detour<41398>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(ProcessLists* apLists)
+    {
+        if (s_callbacks.clear)
+            s_callbacks.clear();
+        Real(apLists);
+    }
+};
+
 Initializer s_hook([] {
+    Install<ClearVisuals>();
     Install<StartVisual>();
     Install<StopVisual<41395>>();
     Install<StopVisual<41396>>();

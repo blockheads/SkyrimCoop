@@ -17,6 +17,7 @@ struct VisualTarget
 };
 
 // The two parts of a VisualEffect are independent reference effects. Stop matches target and art or shader.
+// A stop with no target, facing or form clears every temp effect (Game.ClearTempEffects).
 inline constexpr uint32_t kSubgraphLength = 256;
 struct WorldVisual
 {

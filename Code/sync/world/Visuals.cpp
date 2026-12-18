@@ -91,5 +91,6 @@ void WorldObjects::Shutdown(GameLoop, const CopyView& aView, bool aReplaced)
                     m_port->Draw(stop, target, {});
             }
     m_visuals.clear();
+    m_clears.clear();
 }
 } // namespace Coop

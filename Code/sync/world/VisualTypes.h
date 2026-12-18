@@ -11,6 +11,7 @@ struct VisualCue
     uint32_t target{}, facing{}, form{};
     float lifetime{}, age{};
     bool stop{}, finished{}, camera{}, rotate{};
+    bool clear{}; // Game.ClearTempEffects (41398): every temp effect, no target
     std::optional<ActorLife> viewer;
     std::string subgraph;
 };

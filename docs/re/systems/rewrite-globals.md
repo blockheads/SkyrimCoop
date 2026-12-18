@@ -120,6 +120,27 @@ their respective handlers.
   Later snapshots match live submissions by target handle and art or shader. Identical overlapping
   plays share stop semantics. A submission proves queueing, not successful eventual 3D attachment.
   Short effects expire while waiting for a model. No engine clock or queue is mutated.
+* A placed enchanted item glows by itself in each game. When its 3D is set, 19730 (1402EB8F0) applies the
+  enchantment's MGEF enchant shader (+A0h) to the item at 1402EBAB7, with lifetime -1. Off the main thread it
+  queues task 70 for 19848. The check passes when the enchantment is constant (vfunc +2A8h is 0) or the charge
+  is not 0 (11706 gives -1 without ExtraCharge). Nothing in the record or the save names that effect.
+* Game.ClearTempEffects (140A2ACF7) is 41398 (140785670). It finishes and releases every effect in both
+  lists (+E8h, +108h), through task 86 off the main thread. A story script calling it is a shared world
+  action. MQ206 Fragment_4 moves the player into the Time-Wound and clears 0.001 s later, which ends the
+  pickaxe 1019D3's glow on the host only (elder-scroll, 2026-12-17). A cell unload clears instead through
+  41388 -> 41462, for effects whose +18h cell is that cell (34759 stores the target's cell at 1405DB0B1).
+* The clear relays as a `NotifyWorldVisual` that names nothing (`stop`, no target, facing or form). The host
+  hooks 41398 and relays it under the same gate as other script visuals: a host world script or the
+  interpreter, never a guest, a personal script or the quit teardown (14065478F). Papyrus' native 55562
+  tail-jumps with the singleton in rcx and returns None, so 41398 is `void(ProcessLists*)`. Each guest applies
+  it only after landing the trips it had ordered when the clear arrived. Otherwise the vision's load sets the
+  item's 3D after the clear and the glow comes back.
+* The two lists hold every temp effect of the game: +E8h decals, particles, debris, blood and SPG effects
+  (BSTempEffect*), +108h shader and model reference effects and summon placement effects
+  (ReferenceEffect), on every reference including copies. 41398 ends them all on the host, including the
+  host's effects on its copy of each guest's player, so a guest ending its own and its copies' effects shows
+  what the host shows. Visuals the host relays after its clear wait for the guest's clear and then play.
+  An effect a guest starts on its own player during the trip's load would end too, though the host never cleared it.
 
 ## Retirements
 

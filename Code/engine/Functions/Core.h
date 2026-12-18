@@ -143,6 +143,7 @@ ENGINE_SIGNATURE(41382, uint32_t*(ProcessLists*, uint32_t*, TESObjectREFR*)); //
 ENGINE_SIGNATURE(41386, void(ProcessLists*, BSTempEffect*)); // AddTempEffect, before the task queue
 ENGINE_SIGNATURE(41395, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41396, void(ProcessLists*, TESObjectREFR*, TESForm*));
+ENGINE_SIGNATURE(41398, void(ProcessLists*)); // ClearTempEffects; papyrus Game.ClearTempEffects (55562) tail-jumps here
 ENGINE_SIGNATURE(41402, bool(ProcessLists*, void*)); // ProcessLists::AreHostileActorsNear
 ENGINE_SIGNATURE(41408, int32_t(ProcessLists*, Actor*, uint32_t&)); // ProcessLists::RequestHighestDetectionLevelAgainstActor
 ENGINE_SIGNATURE(42824, bool(void*, Actor*)); // RightHandWeaponDrawHandler::Process_Origin

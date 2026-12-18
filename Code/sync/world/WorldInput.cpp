@@ -78,7 +78,7 @@ void WorldInput::Changed(uint32_t aForm, uint32_t aFields)
 
 void WorldInput::Visual(VisualCue aCue)
 {
-    if (m_host && aCue.target && (aCue.form || !aCue.subgraph.empty()))
+    if (m_host && (aCue.clear || (aCue.target && (aCue.form || !aCue.subgraph.empty()))))
         m_events.Post(std::move(aCue));
 }
 
