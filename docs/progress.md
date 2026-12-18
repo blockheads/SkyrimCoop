@@ -202,6 +202,10 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `825ba0619` (`AnswerRate`: every request of Skyrim's for a clock rate is noted, the others' limit applies only while
+  playing) and `04cf658b3` **(changed expectation, stricter)**: save-load-gate after each load and native-death after the wipe's
+  load expect both clocks at 1. Live: native-death 3 of 3; save-load-gate PASS, FAIL (Alvor's prop), PASS, PASS; 17 loads read
+  1.0/1.0.
 - The 0.8 fix live (suite-one, not committed yet): native-death 3 of 3 ending at 1.0/1.0; save-load-gate's nine loads all read
   1.0/1.0. save-load-gate is NOT green any more: FAIL 03:41 in the cleanup, Alvor's forge prop 830991 loaded but not drawn on the
   host (owner), drawn on the guest's copy, for the check's whole 0.8 s window. Cause unread (guess: a draw before its load on
