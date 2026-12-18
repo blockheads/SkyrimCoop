@@ -420,15 +420,21 @@ class ReproActions:
         name = name or getattr(ctx, "REPRO_CHECKPOINT", None)
         if not name:
             raise ctx.failure("no checkpoint to retry from: checkpoint first")
-        started, games = time.monotonic(), ("", "client")
-        since = {game: ctx.engine_events(game)[1] for game in games}
-        ctx.console_on("", f"load {name}")
-        loaded = lambda game: any(e["kind"] == "game_loaded" for e in ctx.engine_events(game, since[game])[0])
-        ctx.wait_for(f"both games load the checkpoint {name}", lambda: all(loaded(game) for game in games), 120)
-        ctx.wait_for("each game shows the other player again", ctx.both_see_each_other, 60)
-        ctx.wait_for("both games take input", lambda: all(ctx.takes_input(game) for game in games), 30)
+        started = time.monotonic()
+        ctx.load_party(name, f"the checkpoint {name}")
         ctx.refresh_handles()
         return {"seconds": round(time.monotonic() - started, 1)}
+
+    def load_party(ctx, save, label=None):
+        """The host loads `save` and the guest loads with it, as a party does: waits for both games' `game_loaded`,
+        each showing the other player and taking input."""
+        games = ("", "client")
+        since = {game: ctx.engine_events(game)[1] for game in games}
+        ctx.console_on("", f"load {save}")
+        loaded = lambda game: any(e["kind"] == "game_loaded" for e in ctx.engine_events(game, since[game])[0])
+        ctx.wait_for(f"both games load {label or save}", lambda: all(loaded(game) for game in games), 120)
+        ctx.wait_for("each game shows the other player again", ctx.both_see_each_other, 60)
+        ctx.wait_for("both games take input", lambda: all(ctx.takes_input(game) for game in games), 30)
 
     # --- The recorder ---
 
