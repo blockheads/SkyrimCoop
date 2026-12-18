@@ -199,6 +199,9 @@ Changed expectations, for the PR:
   race record's and are checked by HasSpell on both arrivals.
 - (`fbd72628a`) `dialogue-witness`: a random topic's spoken INFO is the picker's own roll (any line 25544 can give that
   player), not the INFO listed in the menu row. Exact for a one-line topic.
+- (`17027b566`) `dialogue-witness`: "Wait here." ends the conversation (both lines are goodbyes; 35285 shuts the menu), so the
+  scenario expects it over and Lydia waiting on both games, then talks to her again before "Follow me". It expected a next
+  list in the same conversation. No vanilla run was made for it.
 - (`ae593b601`) End comparison: a tree's branch bones and the cairn banners' bones (MSTT B6336, B6337) are left out. Each game
   poses them on its own clock and only near or on camera; one game alone moved them as far within a second as the two
   games differed. Their placement, flags and bodies are still compared.
