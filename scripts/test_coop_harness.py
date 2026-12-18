@@ -446,6 +446,24 @@ class Harness(unittest.TestCase):
                 self.assertIn("pcm.!default { type null }", config.read_text())
                 self.assertTrue(config.stat().st_mode & 0o004)
 
+    @unittest.skipIf(WINDOWS, "Wine's logging")
+    def test_both_games_launch_with_wines_errors_on_and_its_fixmes_off(self):
+        # A game that dies in Wine's start-up (SKSE's loader: `failed (731)`) leaves its reason in proton.log.
+        session = self.session
+        for user in ("coop2", None):
+            with patch.object(session, "instance_user", return_value=user), patch.object(session, "shown", return_value=True), \
+                 patch.dict("os.environ"):
+                os.environ.pop("WINEDEBUG", None)
+                for game in (session.host, session.guest):
+                    env = session.game_env(_game=game)
+                    self.assertEqual(env["WINEDEBUG"], "err+all,fixme-all")
+                    if user:  # another user's game gets it through sudo's env
+                        with patch.object(session, "ensure_client_netns"), patch.object(session, "user_bus", return_value="bus"):
+                            command = session.as_instance_user(["proton"], env, _game=game)
+                        self.assertIn("WINEDEBUG=err+all,fixme-all", command)
+        with patch.dict("os.environ", {"WINEDEBUG": "+loaddll"}), patch.object(session, "shown", return_value=True):
+            self.assertEqual(session.game_env(_game=session.host)["WINEDEBUG"], "+loaddll")
+
     @unittest.skipIf(WINDOWS, "Wine audio drivers")
     def test_games_run_as_this_user_keep_their_audio(self):
         session = self.session

@@ -262,6 +262,8 @@ SKSE_DIR = Path(setting("SKYRIM_SKSE_DIR", RUNTIME_VENDOR if not PACK and (RUNTI
                         else (PACK["game"] if PACK and PACK.get("managed") else STEAM_GAME)))
 ADDRESS_LIBRARY = Path(setting("SKYRIM_ADDRESS_LIBRARY_DIR", SKSE_DIR / "Data/SKSE/Plugins"))
 PROTON = Path(setting("SKYRIM_PROTON_DIR", STEAM_LIBRARY / "Proton 10.0"))
+# The games' Wine logging: errors only (a start-up death says why), no fixme: lines.
+WINE_ERRORS = "err+all,fixme-all"
 RUNTIME = Path(setting("SKYRIM_RUNTIME_DIR", STEAM_LIBRARY / "SteamLinuxRuntime_sniper"))
 STEAM = Path(os.environ.get("STEAM_COMPAT_CLIENT_INSTALL_PATH", Path.home() / ".steam/steam"))
 CLIENT_USER = setting("COOP_CLIENT_USER", "")
