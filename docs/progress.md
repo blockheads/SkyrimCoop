@@ -202,6 +202,10 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The 0.8 fix live (suite-one, not committed yet): native-death 3 of 3 ending at 1.0/1.0; save-load-gate's nine loads all read
+  1.0/1.0. save-load-gate is NOT green any more: FAIL 03:41 in the cleanup, Alvor's forge prop 830991 loaded but not drawn on the
+  host (owner), drawn on the guest's copy, for the check's whole 0.8 s window. Cause unread (guess: a draw before its load on
+  one game; 43572 does nothing for a missing entry).
 - Merged `9635e80ae` + `b18876aeb`: a jointed loose group (a container's ragdoll, a chain) is placed whole and asleep like a dead
   ragdoll, again only within 2 s of the rest (`kSettleMs`), and the adapter's sleep counts any group's own parts as its own.
   Corpse trace after: guest within 0.38 degrees of the host over 2,010 frames, awake 82 of 2,125 (was 1,441 of 1,516); no
