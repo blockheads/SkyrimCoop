@@ -499,6 +499,13 @@ class PartyFights(unittest.TestCase):
         ctx.unstage.assert_called_once_with()
         ctx.scene.assert_called_with(at="coc QASmoke", pin=False)
 
+    def test_both_innkeepers_are_frozen_before_either_stops_fighting(self):
+        ctx = context()
+        order = []
+        ctx.freeze.side_effect = lambda game, npc, *on: order.append(("freeze", npc))
+        ctx.console_on.side_effect = lambda game, line: order.append(("stop", int(line.split(".")[0], 16)))
+        foes.innkeepers_stop_fighting(ctx)
+        self.assertEqual(order, [("freeze", foes.ORGNAR), ("freeze", foes.DELPHINE), ("stop", foes.ORGNAR), ("stop", foes.DELPHINE)])
 
     def test_the_hosts_return_during_the_fight_is_final(self):
         def host(down):

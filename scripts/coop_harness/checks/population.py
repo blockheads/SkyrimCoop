@@ -6,7 +6,7 @@ from .inventory import point
 from .session import differences, field
 
 CREATED_ID = 0xFF000000
-ORGNAR = 0x13486
+ORGNAR, DELPHINE = 0x13486, 0x13485
 CHICKEN = 0xFA6D9
 
 
