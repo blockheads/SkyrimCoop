@@ -171,8 +171,13 @@ Fixed:
   riders-hit-through-each-other). `save-load-gate` passed once, under swap. `dialogue-witness`: three clean passes.
 - Owed fast tests before the PR: a GameTests flow for `0142958cd` (conditions model) and one for `51dd54d27` (the copy's
   per-frame actor job is outside any port, so the fake cannot run it yet).
-- Open, 2C: `elder-scroll-vision-reaches-party`: MQ206's script calls `Game.ClearTempEffects` (41398) on the host only, so the
-  guest keeps an enchant glow the host lost. Fix chosen: the host relays a script's clear.
+- Fixed, 2C: the host relays a story script's `Game.ClearTempEffects` (41398) and each guest applies it after landing the trip
+  before it (`0e5c57aa9`, `37a853159`). `elder-scroll-vision-reaches-party`: the pickaxe line is gone in 6 of 6 runs. Open there:
+  the corpses' ragdoll bones (CONT EBE06), and the cleanup cannot return a saved-story duo that ends outside its start cell
+  (decision: reload the save through the party path).
+- A red harness test (`test_dialogue_pick_completion...`) sat on this branch from `fbd72628a` until `1b97fc5a4` (about 80 min).
+- After the noise fix, first runs: `save-load-gate` PASS; `compass-enemies-on-guest` host player noise 50 vs its copy 0;
+  `party-aggro-host-first` players not both in combat in 5 s; `riders-hit-through-each-other` a created BOOK B1260 on the host only.
 - Open, launches, a third kind: a null read at SkyrimSE+10124B1 (77397+0x31) in renderer init 77226, 3.6 s after start, reached
   through our `InitRenderer` hook's trampoline call: the host at 00:45:08 and a guest at 20:51:52. Not read yet.
 - Machine: 20:55 to 21:02 swap was full (a helper's `find -L` through a prefix's `dosdevices/z:` held 10 GB). Runs in that
