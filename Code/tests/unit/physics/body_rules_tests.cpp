@@ -1,5 +1,6 @@
 #include <cmath>
 #include <catch2/catch.hpp>
+#include <core/rules/ImageSubject.h>
 #include <limits>
 #include <physics/rules/Authority.h>
 #include <physics/BodyGroupTypes.h>
@@ -85,6 +86,10 @@ TEST_CASE("Only the moving writer can spread, close or sample a whole group", "[
     edit.sample.parts[0].rotation.w = 0;
     CHECK_FALSE(ValidBody(edit.sample));
     CHECK_FALSE(PlacedBody(SubjectId{0xFF123456}));
+    // A save-created item named from the loaded image; a session drop's name stays out.
+    CHECK(PlacedBody(ImageId(0xff000f87)));
+    CHECK_FALSE(PlacedBody(SubjectId{0xff00000000000011ULL}));
+    CHECK_FALSE(PlacedBody(SubjectId{0xff800000000f0087ULL}));
 }
 
 TEST_CASE("A dead life can be dragged exclusively, released in flight, then handed back", "[physics][corpse-drag]")
