@@ -1,5 +1,6 @@
 #include "Link.h"
 #include "LoopbackPort.h"
+#include "Silence.h"
 
 #include <NoCopyMove.h>
 
@@ -21,6 +22,14 @@ ENetPeer* PeerOf(ConnectionId_t aConnection) noexcept
 ConnectionId_t IdOf(const ENetPeer* apPeer) noexcept
 {
     return reinterpret_cast<ConnectionId_t>(apPeer); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+}
+
+// enet's defaults end a peer after 5 to 30 s without an answer; a game on a load screen answers nothing.
+ENetPeer* Patient(ENetPeer* apPeer) noexcept
+{
+    if (apPeer)
+        enet_peer_timeout(apPeer, 0, kSilenceMs, kSilenceMs);
+    return apPeer;
 }
 
 struct EnetLink final : Link
@@ -82,7 +91,7 @@ struct EnetLink final : Link
 
     ConnectionId_t Connect(const ENetAddress& acAddress) noexcept override
     {
-        return m_pHost ? IdOf(enet_host_connect(m_pHost, &acAddress, kChannels, 0)) : 0;
+        return m_pHost ? IdOf(Patient(enet_host_connect(m_pHost, &acAddress, kChannels, 0))) : 0;
     }
 
     bool Poll(LinkEvent& aEvent) noexcept override
@@ -98,7 +107,10 @@ struct EnetLink final : Link
             aEvent.Code = event.data;
             switch (event.type)
             {
-            case ENET_EVENT_TYPE_CONNECT: aEvent.Type = LinkEvent::Kind::kConnect; return true;
+            case ENET_EVENT_TYPE_CONNECT:
+                Patient(event.peer); // a listener's peer is made by enet, not by Connect
+                aEvent.Type = LinkEvent::Kind::kConnect;
+                return true;
             case ENET_EVENT_TYPE_RECEIVE:
                 m_pPacket = event.packet;
                 aEvent.Type = LinkEvent::Kind::kReceive;

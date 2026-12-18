@@ -295,6 +295,23 @@ class Refusals(unittest.TestCase):
         self.ctx.restart_client.assert_not_called()
 
 
+class KilledGames(unittest.TestCase):
+    def test_a_killed_guest_is_waited_for_past_the_links_silence_limit(self):
+        # A killed game says no goodbye: the host knows the link lost 30 to 60 s later (Net::kSilenceMs, 43.5 s
+        # measured on loopback), so the old 40 s waits would end first.
+        from .actions import session as module
+        from .common import KILLED_GAME_DROP
+        self.assertGreater(KILLED_GAME_DROP, 60)
+        for restart in (lambda ctx: SessionActions.restart_client(ctx, b"*own.esp\n"),
+                        lambda ctx: JoinActions.restart_client_at_main_menu(ctx)):
+            ctx = offline()
+            with self.subTest(restart=restart), patch.object(module, "host_alone") as waited, \
+                    patch.object(actions, "host_alone") as joined:
+                restart(ctx)
+                calls = waited.call_args_list + joined.call_args_list
+                self.assertEqual([c.args[2] for c in calls], [KILLED_GAME_DROP])
+
+
 class GuestJournal(unittest.TestCase):
     def test_empty_journal_must_have_a_readable_length_on_the_right_page(self):
         for length in (0, None, -1, False):

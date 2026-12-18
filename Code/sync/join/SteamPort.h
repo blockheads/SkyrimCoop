@@ -30,6 +30,8 @@ struct SteamPort : SteamDirectory
     // Drain a full ENet window inside a frame, before ENet starts retransmitting.
     static constexpr int32_t kSendRate = 4 * 1024 * 1024;
     static constexpr int32_t kSendBuffer = 2 * 1024 * 1024;
+    // Steam's own limit for a connected peer's silence (10 s by default), as enet's Net::kSilenceMs (Tunnel.cpp).
+    static constexpr int32_t kSilenceMs = 30'000;
 
     struct LaunchArguments
     {

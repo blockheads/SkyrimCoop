@@ -1,8 +1,12 @@
 #include <join/Tunnel.h>
+#include <network/Silence.h>
 
 #include <algorithm>
 #include <array>
 #include <utility>
+
+// Steam and enet give a silent connection the same time before it is lost.
+static_assert(Coop::SteamPort::kSilenceMs == static_cast<int32_t>(Net::kSilenceMs));
 
 namespace Coop
 {

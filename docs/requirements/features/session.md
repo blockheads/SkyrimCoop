@@ -38,9 +38,10 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   keeps the whole party, and every guest goes along without joining again. A guest whose game cannot get that world
   tries again or leaves (R4); the others play on in it.
 - **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection, which is a
-  leave at once): its character is gone from every game, whatever it was doing with others ends, what it held is free,
-  and the others carry on. The leaver's own game is as it was before the session, its own saves, difficulty and
-  settings untouched ([tools](tools.md) R4), and says why; coming back is a join like any other (R1, R2).
+  leave once the link is known lost, 30 to 60 s after its last answer): its character is gone from every game,
+  whatever it was doing with others ends, what it held is free, and the others carry on. The leaver's own game is as
+  it was before the session, its own saves, difficulty and settings untouched ([tools](tools.md) R4), and says why;
+  coming back is a join like any other (R1, R2).
 - **R5. The host leaving ends the session,** and every guest is told why.
 - **R6. A join that cannot happen says why,** in words the joiner can act on (another version, other mods, a party as
   large as Steam's lobby allows, a host that cannot be reached). The host is told too, of a join that reached its
@@ -48,6 +49,15 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   arrives) ends and says why; it does not wait for ever.
 
 Accepted: the host's game may hitch while someone joins, and a guest's while the host saves.
+
+A link is known lost once it has heard nothing for 30 s (`Net::kSilenceMs`, every transport: enet's peers and the
+Steam connection under them); enet notices at its next resend, so between 30 and 60 s after the last answer (43.5 s
+measured, `UnitTests "[silence]"`). A game services no network during a load screen, and enet's own limit (5 to
+30 s, 7.5 s on loopback) dropped a guest during the host's 15.6 s load into the fine's release
+(`guest-guard-arrest-fine`, 2026-12-18): a load shorter than 30 s now keeps everyone. **Open:** (1) a game could
+announce a load before its load screen, so that only an announced load gets a long limit and a crash is still known
+in seconds; (2) a game could service its network during a load screen (a thread that keeps acknowledging while the
+main thread loads), which removes the reason for the limit.
 
 Out of scope for now: keeping someone out other than by not inviting them (a kick, a limit the host sets, a password);
 a grace time in which a guest whose connection dropped plays on where it stood.
@@ -61,11 +71,11 @@ save that lacks the joiner's character, then one that has it), on the duo `guest
 `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
 `guest-cannot-save`, `guest-cannot-load`, `guest_keeps_own_state_on_reload`, `host-menu-loads-party`; R4 `GameTests
 "[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`;
-R5 `GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
-`join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed,
-the host loading, with a guest playing, a save from before that guest joined (R2: `"[join][saves]"` has the guest
-leave first), the pick showing the character that enters (R2), a guest that cannot get the loaded world (R3), or a
-guest accepting an invite to another session (R1).
+R5 `GameTests "[session]"`, no duo scenario, a silent host (load screen or gone) `UnitTests "[silence]"`; R6
+`GameTests "[join]"`, `"[session][network]"`, on the duo `join-panel-shows-refusal`, `join-refused-plugins-differ`.
+Nothing checks R4 for a game that crashed or was closed, the host loading, with a guest playing, a save from before
+that guest joined (R2: `"[join][saves]"` has the guest leave first), the pick showing the character that enters (R2),
+a guest that cannot get the loaded world (R3), or a guest accepting an invite to another session (R1).
 Holding today's opposite: a returning player stands where it left (`GameTests "[join][join-placement]"`), not at
 the party (R2); the pick offers no new character from inside a game (`UnitTests "[join]"`, the picker's list; R2);
 in a game the host's Journal lists and loads only the loaded playthrough's saves (`GameTests "[load][saves]"`,

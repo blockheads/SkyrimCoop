@@ -6,7 +6,7 @@ import uuid
 from ..checks import join, session, visits
 from ..checks.session import differences
 from ..evidence import check, sample, until
-from ..common import BOOT_TIMEOUT, CLIENT_NETNS, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
+from ..common import BOOT_TIMEOUT, CLIENT_NETNS, KILLED_GAME_DROP, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
 from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready, playing_as
 from ..utilities import atomic_write
 
@@ -186,12 +186,12 @@ class SessionActions:
 
     def restart_client(ctx, plugins, dropped=True):
         """Starts the client game again with `plugins` as its Plugins.txt; it joins nothing yet. A game
-        killed in a session says no goodbye: the host must notice it stopped answering (enet's timeout,
-        up to 30 s) and drop the player, or the next game on that connection is taken for it."""
+        killed in a session says no goodbye: the host must notice it stopped answering (the link's silence limit,
+        lost within 60 s) and drop the player, or the next game on that connection is taken for it."""
         _game = ctx.game('client')
         ctx.stop_game(_game=_game)
         if dropped:
-            host_alone(ctx, "[host] drops the guest whose game ended", 40, hosting=False)
+            host_alone(ctx, "[host] drops the guest whose game ended", KILLED_GAME_DROP, hosting=False)
             _game = ctx.game('client')
         ctx.load_order_file(_game=_game).write_bytes(plugins)
         ctx.launch(argparse.Namespace(cell="QASmoke", save=None, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT), ctx.new_run_dir("restart"), _game=_game)

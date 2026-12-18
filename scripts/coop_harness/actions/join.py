@@ -23,6 +23,7 @@ from ..common import (
     FINISH_NAMING_OK,
     HAIR_CATEGORY,
     INSTANCE,
+    KILLED_GAME_DROP,
     HEAD_CATEGORY,
     JOURNAL_ROOT,
     JOURNAL_SYSTEM,
@@ -950,7 +951,7 @@ class JoinActions:
         _game = ctx.game('client')
         ctx.stop_game(_game=_game)
         if not steam:
-            host_alone(ctx, "[host] drops the guest whose game ended", 40)
+            host_alone(ctx, "[host] drops the guest whose game ended", KILLED_GAME_DROP)
         _game = ctx.game('client')
         ctx.launch(argparse.Namespace(cell=None, save=None, main_menu=True, boot_timeout=BOOT_TIMEOUT, world_timeout=WORLD_TIMEOUT),
                ctx.new_run_dir("main-menu"), _game=_game)

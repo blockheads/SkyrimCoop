@@ -229,12 +229,13 @@ bool LobbyId(uint64_t aId) noexcept
     return id.IsValid() && id.IsLobby() && id.GetAccountID() != 0;
 }
 
-std::array<SteamNetworkingConfigValue_t, 3> ConnectionOptions() noexcept
+std::array<SteamNetworkingConfigValue_t, 4> ConnectionOptions() noexcept
 {
-    std::array<SteamNetworkingConfigValue_t, 3> options{};
+    std::array<SteamNetworkingConfigValue_t, 4> options{};
     options[0].SetInt32(k_ESteamNetworkingConfig_SendRateMin, SteamPort::kSendRate);
     options[1].SetInt32(k_ESteamNetworkingConfig_SendRateMax, SteamPort::kSendRate);
     options[2].SetInt32(k_ESteamNetworkingConfig_SendBufferSize, SteamPort::kSendBuffer);
+    options[3].SetInt32(k_ESteamNetworkingConfig_TimeoutConnected, SteamPort::kSilenceMs);
     return options;
 }
 } // namespace

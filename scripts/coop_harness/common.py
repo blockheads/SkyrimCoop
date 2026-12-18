@@ -284,6 +284,9 @@ GAME = Path(os.environ.get("SKYRIM_GAME_DIR",
 PREFIX_STEM = f"pack-prefix-{PACK['slug']}" if (PACK and PACK.get("managed")) else ("pack-prefix" if PACK else "prefix")
 # How long a game may take to load our plugin, then to reach the world: a pack loads ~200 SKSE plugins.
 BOOT_TIMEOUT, WORLD_TIMEOUT = (900, 600) if PACK else (240, 180)
+# Seconds until the host drops a guest whose game was killed (no goodbye): a silent link is known lost 30 to 60 s
+# after its last answer (Net::kSilenceMs, Code/network/Silence.h), and the roster updates a moment later.
+KILLED_GAME_DROP = 70
 BUILD_HOME = ROOT / ("build/skyrim-1.6.1170" if SKYRIM_VERSION == "1.6.1170.0" else "build")
 DLL = Path(os.environ.get("COOP_DLL", BUILD_HOME / "windows/x64/dev/SkyrimCoop.dll"))
 LOADER = DLL.with_name("SkyrimCoopLoader.dll")
