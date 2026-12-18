@@ -9,4 +9,6 @@ namespace Coop::Native
 [[nodiscard]] std::optional<SubjectId> DropSubject(const TESObjectREFR& aRef);
 [[nodiscard]] TESObjectREFR* ResolveDrop(SubjectId aObject);
 void ForgetDrops();
+// Names every save-created item reference of the loaded image that no drop holds yet. Returns how many it named.
+size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm));
 } // namespace Coop::Native

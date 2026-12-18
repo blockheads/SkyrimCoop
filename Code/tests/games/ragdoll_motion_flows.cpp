@@ -1,4 +1,5 @@
 #include <Messages/BodyMessages.h>
+#include <cmath>
 #include <fake/BodyGames.h>
 
 using namespace Coop;
@@ -96,6 +97,36 @@ TEST_CASE_METHOD(BodyGames, "A living knockdown rests reliably through packet lo
     away.native.Add(fallen, 231, BodyPhase::Standing);
     Frame(6);
     CHECK_FALSE(away.game.Physics().Current(fallen));
+}
+
+TEST_CASE_METHOD(BodyGames, "A thrown player lies down on the other game until its owner rises, never placed asleep",
+                 "[physics][knock-rest][req:features/physics:E8]")
+{
+    // fus-ro-dah-guest-hits-host: a living ragdoll has many parts but is not a jointed group (the dead, loose groups).
+    const BodyId thrown{away.body.actor, away.body.life};
+    away.game.Actors().Report(Dressed(away.body));
+    Frame(6);
+    away.native.Add(thrown, 150, BodyPhase::Down).awake = true;
+    home.native.Add(thrown, 12, BodyPhase::Standing);
+    Frame(6);
+    away.native.Move(thrown, 180);
+    Frame(40);
+    REQUIRE(home.Track(thrown).resting);
+    REQUIRE(home.Track(thrown).latest.phase == BodyPhase::Down);
+    auto& copy = home.native.At(thrown);
+    CHECK(copy.sample.phase == BodyPhase::Down);
+    // A neighbour's wake leaves the copy asleep a little off the owner's rest: held there, never placed asleep.
+    copy.sample.parts.back().rotation = {std::sin(0.02f), 0, 0, std::cos(0.02f)};
+    copy.awake = false;
+    home.native.writes.clear();
+    Frame(24);
+    CHECK(home.native.Count(BodyWrite::PlaceAsleep) == 0);
+    CHECK(std::ranges::count(home.native.writes, KnockStep::Hold, &BodyCommand::knock) == 24);
+    CHECK(copy.sample.phase == BodyPhase::Down);
+    away.native.At(thrown).sample.phase = BodyPhase::Rising;
+    Frame(5);
+    CHECK(copy.sample.phase == BodyPhase::Rising);
+    CHECK(std::ranges::count(home.native.writes, KnockStep::Rise, &BodyCommand::knock) == 1);
 }
 
 TEST_CASE_METHOD(BodyGames, "A delayed bone map takes the complete falling pose without a limb jumping ahead",

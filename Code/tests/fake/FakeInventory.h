@@ -20,6 +20,8 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::optional<GroundStack> InspectDrop(NativeDrop aRef) override;
     DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) override;
     bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) override;
+    std::set<SubjectId> imageNames;
+    size_t NameImage(SubjectId (*aName)(uint32_t aForm)) override;
 
     bool grips{true}, aliases{true}, telekinesis{};
     GripPort* Grips() override

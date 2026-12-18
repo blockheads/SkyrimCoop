@@ -174,6 +174,31 @@ TEST_CASE("A jointed group is placed whole and asleep, again only within the set
     CHECK(FollowGroup(single, plate, false, true, true, kSettleMs + 500) == BodyWrite::Steer);
 }
 
+TEST_CASE("A living ragdoll is not a jointed group: a knocked-down actor's rest is not placed asleep",
+          "[physics][rest][knock]")
+{
+    // Every ragdoll has many parts. Only the dead and loose groups (a container's ragdoll) are placed whole and asleep.
+    auto down = plate;
+    down.phase = BodyPhase::Down;
+    down.parts.push_back({{1, 2, 13}});
+    BodyRead seen{down, 1, true};
+    seen.sample.parts.back().position.x += 0.7f;
+    CHECK(FollowGroup(seen, down, false, true, false, 400) == BodyWrite::Place);
+    CHECK(FollowGroup(seen, down, false, true, true, 520) == BodyWrite::Steer);
+    seen.sample = down;
+    CHECK(FollowGroup(seen, down, false, true, false, 400) == BodyWrite::Sleep);
+    for (const auto phase : {BodyPhase::Rising, BodyPhase::Standing})
+    {
+        seen.sample.phase = down.phase = phase;
+        seen.sample.parts.back().position.x += 0.7f;
+        CHECK(FollowGroup(seen, down, false, true, true, 520) == BodyWrite::Steer);
+        seen.sample = down;
+    }
+    down.phase = seen.sample.phase = BodyPhase::Dead;
+    seen.sample.parts.back().position.x += 0.7f;
+    CHECK(FollowGroup(seen, down, false, true, true, 520) == BodyWrite::PlaceAsleep);
+}
+
 TEST_CASE("Place once for rest, preserving the collision step and the get-up event", "[physics][rising]")
 {
     BodyRead seen{plate, 1, true};

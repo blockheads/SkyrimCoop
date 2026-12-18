@@ -47,10 +47,36 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
     }
     if (!loose.contains(*aOriginal) || loose.at(*aOriginal).stack != stack)
         return {};
+    // A drop's own binding replaces the image's name for the same reference.
+    std::erase_if(twins, [&](const auto& aRow) {
+        if (aRow.second != *aOriginal || !imageNames.erase(aRow.first))
+            return false;
+        objects.erase(aRow.first);
+        stacks.erase(aRow.first);
+        return true;
+    });
     twins[aItem.object] = *aOriginal;
     objects[aItem.object] = true;
     stacks[aItem.object] = stack;
     return {DropState::Bound, aOriginal->form};
+}
+
+size_t FakeInventory::NameImage(SubjectId (*aName)(uint32_t aForm))
+{
+    size_t named{};
+    for (const auto& [ref, ground] : loose)
+    {
+        const auto name = aName(ref.form);
+        if (name == SubjectId{} || std::ranges::any_of(twins, [&](const auto& aRow) { return aRow.second == ref; }) ||
+            twins.contains(name))
+            continue;
+        twins[name] = ref;
+        objects[name] = true;
+        stacks[name] = ground.stack;
+        imageNames.insert(name);
+        ++named;
+    }
+    return named;
 }
 
 bool FakeInventory::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)

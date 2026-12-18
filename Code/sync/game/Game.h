@@ -482,6 +482,7 @@ class Game
     void CollectGrants(Host& aHost);
     void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
+    void NameImage();
     void TransferItems();
     void RecordTransfer(Host& aHost, PlayerId aPlayer, bool aCredited, const HolderResult& aResult);
     void ReturnEvidence(Host& aHost);

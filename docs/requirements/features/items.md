@@ -38,7 +38,10 @@ one of two gets it `GameTests "[container-transfer]"` (the last-item flows); R1 
 `guest-container-take-keeps-extra-data`, `guest-container-theft-and-fine`. Nothing checks a merchant's gold, two
 players reaching for one item on the duo, or tempering and enchanting at a station on the duo (R2). Today a guest's
 purchase or sale of an ordinary item does not reach the host's merchant, and nothing watches the enchanter's rename
-(51415, E3).
+(51415, E3). A loose item the save itself created (an FF reference with no party drop row) is named from the loaded
+image on each game (`GameTests "[image]"`). A game that joined later loaded a newer image and can name items the
+host's own image never had: the host refuses those names, so such an item stays private to that game until the
+next party load.
 
 ## Engine facts
 

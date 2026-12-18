@@ -823,7 +823,9 @@ like a dead actor's ragdoll, gets its whole pose and its sleep in one step (`Pla
 (`kSettleMs`), a group the joints moved off the pose is placed asleep again (an island kept awake, say by a player
 standing on it). After that it settles as it lies. Its own parts' settling does not count against the island's
 stillness. A later flight wakes it by steering. A single body has no joints, so it still gets a collide step and is
-steered until it is on the rest.
+steered until it is on the rest. Jointed means dead, or a loose group with more than one part (`JointedGroup`).
+A living actor's ragdoll has many parts too, but a knocked-down copy is held where its owner lies until the owner
+rises: placing it asleep broke fus-ro-dah-guest-hits-host (1c104b1c9).
 
 A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
 about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.
@@ -1194,3 +1196,17 @@ lock at `0x140bc986d` and calls 63562 at `0x140bc98a5`. The driver calls are at 
 and `0x140bcaa96`. After the driver, `Driven` uses Skyrim's 78089/78090 setters with their own
 conditional world write entry and exit (`0x141058dea`/`0x141058e1d` and `0x141058eba`/`0x141058eed`).
 The graph lock alone gives no world write protection. No additional plugin lock spans the driver.
+
+## Items the loaded image created (Steam 1.7.104, read 2026-12-18)
+
+- A loose item a save made before the party (a Dwemer spoon knocked off a table, FF000F87 in LateAfterElderKnowledge)
+  has an FF form number and no party drop row, so neither game had a name for it. Each game moved it alone.
+- Every game loads the same image, so the same FF number names the same item there. After each world replacement and
+  at the host's first start, `NameImageReferences` walks the form table (`gFormMap` 400507 under `gFormMapLock`
+  400517 for read, as `LookupFormByID` 14617 reads it) and names each FF item reference no drop holds
+  `ImageId(form)` = `0xFF800000'<form>`. The key is (form, handle), so a later reference reusing the number does
+  not inherit the name (`ResolveDrop` checks the handle). A quest-aliased reference keeps its quest and alias name.
+  A party drop's own binding replaces the image's name for the same reference, never the reverse.
+- A game that joined later loaded a newer image. Names the host's image never had are refused by the host
+  (`HostAuthorityTests "[image]"`).
+

@@ -27,6 +27,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     }
     std::optional<GroundStack> InspectDrop(NativeDrop aRef) override;
     DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) override;
+    size_t NameImage(SubjectId (*aName)(uint32_t aForm)) override;
     bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) override;
     AliasPort* Aliases() override
     {

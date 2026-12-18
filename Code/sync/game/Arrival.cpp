@@ -15,7 +15,10 @@ namespace Coop
 bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
 {
     const auto seats = Active();
-    return seats && seats->OpenHost(aCharacter, apRecords);
+    if (!seats || !seats->OpenHost(aCharacter, apRecords))
+        return false;
+    NameImage();
+    return true;
 }
 
 bool Game::Seats::OpenHost(const Character& aCharacter, const WorldSave* apRecords) const
