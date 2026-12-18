@@ -18,9 +18,9 @@ FIGHTER = "00039CF4"  # a humanoid who can hold the sword
 @contextmanager
 def opponent(ctx, base, name):
     """A restrained NPC on the stage, owned by the host and shown to the guest."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
+    npc, session, copy = ctx.spawn_host_npc(base, restrained=True)
     try:
-        yield Opponent(ctx, npc, copy, name)
+        yield Opponent(ctx, npc, copy, name, session)
     finally:
         with cleanup(ctx):
             ctx.remove_host_npc(npc)
@@ -65,8 +65,8 @@ def fighter(ctx):
 
 
 class Opponent:
-    def __init__(self, ctx, npc, copy, name):
-        self.ctx, self.npc, self.copy, self.name = ctx, npc, copy, name
+    def __init__(self, ctx, npc, copy, name, session=None):
+        self.ctx, self.npc, self.copy, self.name, self.session = ctx, npc, copy, name, session
         self.shown = (("host", npc), ("guest", copy))
 
     def front(self):
@@ -182,6 +182,10 @@ class Opponent:
         until(self.ctx, f"[host] the {self.name} is {'dead' if dead else 'alive'}",
               lambda: dead_flag(self.ctx, "host", self.npc),
               lambda value: combat.expected(value, dead, "dead"), 10)
+        if not dead and self.session is not None:
+            # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation).
+            self.copy = self.ctx.copy_of("client", self.session)
+            self.shown = (("host", self.npc), ("guest", self.copy))
         wait_copy(self.ctx, f"[guest] its copy is {'dead' if dead else 'alive'}", self.copy, "dead",
                   lambda value: combat.expected(value, dead, "copy dead"), 5 if dead else 15)
 

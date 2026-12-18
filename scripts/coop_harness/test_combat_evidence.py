@@ -201,7 +201,9 @@ class Hits(unittest.TestCase):
             ctx.spawn_host_npc.return_value = 11, 2, 33
             ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
             ctx.actor_snapshot.side_effect = lambda who, actor: dict(state=dict(dead=dead[-1]))
-            ctx.actors_on.side_effect = lambda who, **options: {"33": dict(dead=dead[-1], equipped=worn)}
+            # The revived NPC's new life has a new copy on the guest (34); the dead body's (33) is gone.
+            ctx.copy_of.side_effect = lambda who, session: 34
+            ctx.actors_on.side_effect = lambda who, **options: {("34" if dead[-1] is False else "33"): dict(dead=dead[-1], equipped=worn)}
             with self.subTest(worn=worn), patch.object(fights, "AnimTrace") as traced:
                 if error:
                     with self.assertRaisesRegex(Failure, error):
@@ -213,6 +215,7 @@ class Hits(unittest.TestCase):
                     self.assertEqual([c.args[0] for c in trace.wait.call_args_list], ["", "client"])
                     self.assertEqual([c.args[0] for c in trace.wait_state.call_args_list], ["", "client"])
             self.assertEqual(dead, [True, False])
+            ctx.copy_of.assert_called_once_with("client", 2)
             ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_each_player_is_thrown_gets_up_and_walks(self):
