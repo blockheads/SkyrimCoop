@@ -645,7 +645,11 @@ class NpcStories(unittest.TestCase):
             counter.crossings([], "", arms)
         with self.assertRaises(Missing):
             counter.readable_heading(None)
-        self.assertTrue(counter.graph_retired([dict(actor="1:2")], dict(actor="1:2")))
+        self.assertTrue(counter.graph_retired([dict(actor="1:2", on_stream=True)], dict(actor="1:2")))
+        # The harness keeps the last row of a graph that no longer plays.
+        self.assertFalse(counter.graph_retired([dict(actor="1:2", on_stream=False)], dict(actor="1:2")))
+        with self.assertRaises(Missing):
+            counter.graph_retired([dict(actor="1:2")], dict(actor="1:2"))
         self.assertFalse(counter.graph_retired([], dict(actor="1:2")))
 
     def counter_visit(self):
