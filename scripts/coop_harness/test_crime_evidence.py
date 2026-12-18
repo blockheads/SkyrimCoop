@@ -839,6 +839,9 @@ class PocketsAndAssault(Story):
             self.assertEqual(len(crime.pickpocketed(before, {**taken, **wrong}, roll, 1)), 1, wrong)
         with self.assertRaises(Missing):
             crime.pickpocketed(before, {**taken, "guest record": None}, roll, 1)
+        # The copy before the guest opens its pockets is not filled yet (only a viewer gets a living NPC's contents).
+        stale = {**before, "guest": {roll: 0}}
+        self.assertEqual(crime.pickpocketed(stale, taken, roll, 1), [])
         # A confirmed duplicate is reported even when the record is unreadable.
         self.assertEqual(len(crime.pickpocketed(before, {**taken, "guest record": None, "guest bag": 3}, roll, 1)), 2)
 

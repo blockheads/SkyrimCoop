@@ -219,7 +219,9 @@ def calm(row):
 
 
 def pickpocketed(before, after, item, count):
-    """The victim loses the same items in both games. The guest's bag and the host's record gain them."""
+    """The host's victim loses the items, and its copy on the guest, filled from it when the guest opened the menu
+    (HostHolders sends a living NPC's contents only to a viewer), holds as many afterwards. The guest's bag and the
+    host's record gain them."""
     def victim(who):
         was, now = field(before, who, dict), field(after, who, dict)
         lost = {}
@@ -232,8 +234,12 @@ def pickpocketed(before, after, item, count):
     def thief(where):
         return equals(after.get(where), integer(before.get(where), where) + count, where)
 
+    def copy():
+        owner = integer(field(after, "host", dict).get(item, 0), "host")
+        return equals(integer(field(after, "guest", dict).get(item, 0), "guest"), owner, f"the copy's {item:X}, as its owner's")
+
     return compare_each(("host", "guest", "guest bag", "guest record"),
-                        lambda key: victim(key) if key in ("host", "guest") else thief(key))
+                        lambda key: victim(key) if key == "host" else copy() if key == "guest" else thief(key))
 
 
 def guest_inventory(row):

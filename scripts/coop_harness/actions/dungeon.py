@@ -160,7 +160,8 @@ class DungeonWolf:
 
     def carries(self, count):
         self.ctx.console_on("host", f"{self.npc:08X}.additem {SWEETROLL:X} {count}")
-        wait_count(self.ctx, "the wolf's copy carries the sweet rolls", "guest", self.copy, SWEETROLL, count, 10, setup=True)
+        # The host's wolf: a guest's copy is filled from it when the guest opens the body (HostHolders).
+        wait_count(self.ctx, "the wolf carries the sweet rolls on the host", "host", self.npc, SWEETROLL, count, 10, setup=True)
 
     def killed_with_sword_by_host(self):
         self._fight("", "melee", self.npc, PLAYER, MELEE_GAP, lambda: self.ctx.give_sword(""))

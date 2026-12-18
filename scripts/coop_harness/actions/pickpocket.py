@@ -24,9 +24,9 @@ def lucans_pockets(ctx):
         ctx.stage({"npcs": [{"name": "lucan", "ref": LUCAN, "frozen": True}]})
         ctx.console_on("", f"{LUCAN:X}.additem {SWEETROLL:X} {ROLLS}")
         pockets = Pockets(ctx)
-        until(ctx, "Lucan carries the sweet rolls in both games",
-              lambda: {who: items.get(SWEETROLL, 0) for who, items in pockets.victim().items()},
-              lambda row: counts(row, dict.fromkeys(("host", "guest"), lucan + ROLLS)), 10, setup=True)
+        # The host's Lucan: a guest's copy is filled from it when its menu opens (HostHolders, a viewer only).
+        until(ctx, "Lucan carries the sweet rolls on the host", lambda: dict(host=pockets.victim()["host"].get(SWEETROLL, 0)),
+              lambda row: counts(row, dict(host=lucan + ROLLS)), 10, setup=True)
         yield pockets
     finally:
         with cleanup(ctx):

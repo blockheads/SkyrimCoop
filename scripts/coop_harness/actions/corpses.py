@@ -74,7 +74,8 @@ def slain_merchant(ctx):
     """Belethor, dead in the clothes he wears, with three sweet rolls in his bag."""
     with slain(ctx, BELETHOR, restrained=True) as corpse:
         ctx.console_on("host", f"{corpse.npc:X}.additem {SWEETROLL:X} 3")
-        until(ctx, "the merchant's copy carries the sweet rolls", lambda: ctx.item_count("guest", corpse.copy, SWEETROLL),
+        # The host's Belethor: a guest's copy is filled from it when the guest opens the body (HostHolders).
+        until(ctx, "the merchant carries the sweet rolls on the host", lambda: ctx.item_count("host", corpse.npc, SWEETROLL),
               lambda count: expected(count, 3, "sweet rolls"), 5, setup=True)
         corpse.kill()
         corpse.expect_dead_on_both()
