@@ -202,6 +202,11 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Spoons (b), read in the code (suite-two, 04:00; not yet confirmed live): a loose reference created before the session and kept
+  in the save (0xFF... with no inventory alias, `PlacedId`) is never watched or named by physics, so neither the guest's Ask,
+  the host's Answer nor the host's stream can work for it. (a) folds into it: our records carry no items and the boot is only
+  each game's own physics on what still settles. Proposal agreed in direction: a shared name for the image's created
+  references, bound to the loaded image (E4), through inventory's existing notion of image items if it fits.
 - guest-respawns' sinking guest, read (suite-one, 03:59): the scenario puts the host at (-685, -481), inside Kettle01 (ref 60209,
   base 12FE6, at (-674.6, -469.9)); the terrain scan takes the floor under the kettle as free (a ray that starts inside a
   shape does not hit it). The host sinks there with nobody dead (-3.6, -5.5); the guest's return copies the spot. The copy is
