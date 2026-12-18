@@ -17,6 +17,8 @@ struct DirectTest
     uint32_t argument{};
     WatchedItem watch;
     [[nodiscard]] static bool Shared(uint16_t aFunction);
+    // Skyrim's player stands in for another player's character as a shared read's subject or target.
+    [[nodiscard]] static bool PlayerStandsIn(uint16_t aFunction, bool aLocalCharacter);
     [[nodiscard]] Judgement Redirect() const;
     [[nodiscard]] Judgement Judge(const ScriptView& aView, const ScriptCause& aCause) const;
     [[nodiscard]] static std::optional<float> Counter(const ScriptView& aView, const ScriptCause& aCause,
