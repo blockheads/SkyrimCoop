@@ -202,6 +202,14 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- FOUND 02:36 (suite-one), a real bug that reaches players: `Time::Enable` read the engine's requested clock rate from ID 388441,
+  a vtable pointer (20.2635 as a float); the rate is 388443. After another player's slowed clock ends (a death, Slow Time, a
+  kill cam), a game whose own engine set no rate since the session began runs 20 times too fast. In saved runs: the host at
+  20.26 in guest-respawns (11 of 11), death-spectate-guest, follower-anchor-dies, guest-crime-flags,
+  spectator-watches-kill-move and more; the guest at 20.26 in guest-drags-dead-host, fus-ro-dah-guest-hits-host,
+  host-dies-guest-still-fought, ragdoll-lies-as-host. suite-one finishes the fix; scenarios with a death or slow time are judged
+  again after it. Probably the "older clock-drift bug" noted earlier. Second oddity, unread: save-load-gate ends with both
+  games at 0.8.
 - Not a hang (01:47, guest-joins-elsewhere): the LockOrder reports are the engine's own two orders, kept apart by Main::Update
   36564 (the load in ProcessEvents, then the frame jobs, joined before the next frame). The guest ran its `coc`; the harness
   lost the answer: `console_result` erased it on a read whose reply timed out. Fixes with suite-two (`756eb027f`, `e5f063af6`).
