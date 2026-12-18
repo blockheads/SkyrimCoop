@@ -212,6 +212,14 @@ TEST_CASE("An empty offer allows creation and a refusal waits for the native men
     CHECK(DescribeJoin({.reason = JoinReason::CreationFailed}).message.contains("Character creation"));
 }
 
+TEST_CASE("Only a host that closes its session has left, and only a guest that plays can tell", "[join]")
+{
+    CHECK(LostHost(true, kHostEnded) == JoinReason::HostLeft);
+    CHECK(LostHost(true, 0) == JoinReason::LostConnection);
+    CHECK(LostHost(false, kHostEnded) == JoinReason::Unreachable);
+    CHECK(LostHost(false, 0) == JoinReason::Unreachable);
+}
+
 TEST_CASE("Error details survive publication and Back dismisses only the current notice",
           "[join][panel][req:features/session:R5][req:features/session:R6]")
 {

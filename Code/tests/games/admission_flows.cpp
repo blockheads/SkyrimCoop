@@ -819,7 +819,7 @@ TEST_CASE_METHOD(AdmissionGames, "A host load ending without a world closes the 
     CHECK(host.Reason() == JoinReason::HostLoadFailed);
     CHECK(DescribeJoin({.reason = host.Reason()}).state == JoinState::Ended);
     CHECK(host.Problem().contains("could not load"));
-    CHECK(guest.Reason() == JoinReason::LostConnection);
+    CHECK(guest.Reason() == JoinReason::HostLeft);
     CHECK(here.freeAttempts == 0);
     CHECK_FALSE(host.Hosting());
 
@@ -1092,7 +1092,7 @@ TEST_CASE_METHOD(AdmissionGames, "A guest sees why the host cannot save and join
     {
         host.Close();
         Until([&] { return guest.Closed(); });
-        CHECK(guest.Reason() == JoinReason::LostConnection);
+        CHECK(guest.Reason() == JoinReason::HostLeft);
         CHECK_FALSE(guest.Problem().empty());
         CHECK(reader.loads == 0);
         return;

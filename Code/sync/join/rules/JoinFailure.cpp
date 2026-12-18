@@ -7,6 +7,13 @@ JoinFailure DescribeFailure(JoinReason aReason, std::string_view aDetail)
     return {aReason, std::string(aDetail.empty() ? JoinReasonText(aReason) : aDetail)};
 }
 
+JoinReason LostHost(bool aPlaying, uint32_t aCode)
+{
+    if (!aPlaying)
+        return JoinReason::Unreachable;
+    return aCode == kHostEnded ? JoinReason::HostLeft : JoinReason::LostConnection;
+}
+
 JoinFailure EntryFailure(EntryPhase aPhase, std::string_view aProblem)
 {
     if (aPhase == EntryPhase::TimedOut)

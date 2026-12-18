@@ -43,7 +43,7 @@ struct NetworkGame::HostConnections
     void CloseRejected();
     void EndTunnel(Peer aPeer);
     [[nodiscard]] Peer Destination(PlayerId aPlayer) const;
-    void Drop(Peer aPeer);
+    void Drop(Peer aPeer, uint32_t aCode = 0);
     void Close();
 
   private:
@@ -67,7 +67,7 @@ struct NetworkGame::GuestConnection
     bool Receive(Peer aPeer, std::span<const uint8_t> aData, uint64_t aNow);
     void Advance(uint64_t aNow);
     [[nodiscard]] Peer Destination(PlayerId aPlayer) const;
-    void Drop(Peer aPeer);
+    void Drop(Peer aPeer, uint32_t aCode = 0);
     void Close();
 };
 

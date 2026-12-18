@@ -4,6 +4,7 @@
 #include <join/SteamRoom.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Compatibility.h>
+#include <join/rules/JoinFailure.h>
 #include <join/rules/Picker.h>
 
 namespace Coop
@@ -275,7 +276,7 @@ void NetworkGame::HostConnections::EndTunnel(Peer aPeer)
     tunnels.erase(route);
 }
 
-void NetworkGame::HostConnections::Drop(Peer aPeer)
+void NetworkGame::HostConnections::Drop(Peer aPeer, uint32_t)
 {
     const auto row = connections.extract(aPeer);
     if (row.empty())
@@ -287,6 +288,6 @@ void NetworkGame::HostConnections::Drop(Peer aPeer)
 void NetworkGame::HostConnections::Close()
 {
     for (const auto& [peer, state] : connections)
-        net.m_line->link->Disconnect(peer, 0);
+        net.m_line->link->Disconnect(peer, kHostEnded);
 }
 } // namespace Coop
