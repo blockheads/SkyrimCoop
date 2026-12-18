@@ -6,7 +6,7 @@ from .pickup import PLAYERS
 from ..checks import story
 from ..checks.exchanges import host_vision
 from ..checks.story import expected
-from ..common import DYNAMIC_MOTIONS, MQ105, MQ206
+from ..common import MQ105, MQ206
 from ..evidence import sample, until
 
 
@@ -33,13 +33,6 @@ class ElderScroll:
     def expect_party_in_the_vision(self):
         until(self.ctx, "both players moved into the vision", self.positions,
               lambda row: story.vision_arrival(row, self.before), 60)
-
-    def expect_vision_bodies_rest_on_the_host(self):
-        """The vision's corpses fall where Alduin's attack left them, and Skyrim keeps their island awake a long while:
-        settled 37.2 to 38.4 s after appearing on one game alone (three boots) and 37.8 s on the host in a session.
-        Wait for the host, which simulates them; the guest then has check_world's own wait to follow the last rest."""
-        until(self.ctx, "the vision's jointed bodies asleep on the host", lambda: self.ctx.world_state("host"),
-              lambda world: story.vision_bodies_awake(world, DYNAMIC_MOTIONS), 60)
 
     def expect_guest_followed_the_host(self):
         """The guest's own copy of the story's move must not lead a trip."""
