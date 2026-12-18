@@ -101,6 +101,7 @@ def play(ctx, flow, args):
     result = FlowResult(flow.name, 0, [], None, {}, directory=folder)
     phase = "launch"
     started = time.monotonic()
+    deaths = len(ctx.launch_deaths)
     try:
         ctx.command_duo(args)
         if flow.fixture == "loaded":
@@ -123,6 +124,7 @@ def play(ctx, flow, args):
             result.failures.append(("shutdown", error))
             traceback.print_exc()
         result.seconds = time.monotonic() - started
+        result.launch_deaths = ctx.launch_deaths[deaths:]
     return result
 
 
@@ -135,6 +137,7 @@ def combine(name, results, folder):
     total.launch_dirty = any(r.launch_dirty is not False for r in results)
     total.harness_dirty = any(r.harness_dirty is not False for r in results)
     total.restored = all(r.restored is not False for r in results)
+    total.launch_deaths = [death for result in results for death in result.launch_deaths]
     for result in results:
         total.failures.extend(result.failures)
         total.rounds.append(dict(name=result.name, verdict=result.verdict, status=result.status, seconds=result.seconds,
@@ -145,6 +148,9 @@ def combine(name, results, folder):
 
 def report(result):
     print(f"{result.status:12} {result.name}  {result.seconds:.1f}s")
+    for death in result.launch_deaths:
+        print(f"    relaunched  {death['time']} {death['game']} died in Wine's start-up: {death['signature']} "
+              f"(logs {death['logs']})")
     if result.failures:
         for phase, error in result.failures:
             print(f"    {phase}  {error}")
@@ -164,7 +170,8 @@ def run_one(ctx, flow, seed):
             report(result)
             atomic_write(result.directory / "result.json", json.dumps(
                 dict(name=part.name, verdict=result.verdict, status=result.status, result=result.text, seconds=result.seconds,
-                     controls=result.controls, action_controls=result.action_controls), indent=2) + "\n")
+                     controls=result.controls, action_controls=result.action_controls,
+                     launch_deaths=result.launch_deaths), indent=2) + "\n")
         results.append(result)
         if result.shutdown_failed:
             break
@@ -203,9 +210,12 @@ def execute(ctx, args):
     for flow in order:
         result = run_one(ctx, flow, seed)
         counts[result.status] += 1
+        counts["launch deaths"] += len(result.launch_deaths)
         if result.shutdown_failed:
             break
     print(f"\n{counts['PASS']} passed, {counts['FAIL']} failed, {counts['INCONCLUSIVE']} inconclusive"
-          + (f", {counts['ERROR']} harness errors" if counts['ERROR'] else ""))
+          + (f", {counts['ERROR']} harness errors" if counts['ERROR'] else "")
+          + (f", {counts['launch deaths']} launches relaunched after dying in Wine's start-up"
+             if counts['launch deaths'] else ""))
     if counts["PASS"] != len(order):
         raise SystemExit(1)

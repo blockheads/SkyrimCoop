@@ -1,0 +1,159 @@
+"""A launch that provably died in Wine's start-up, before our DLL, is relaunched once and recorded, never hidden."""
+import argparse
+import io
+import json
+import os
+import tempfile
+import time
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from . import suite
+from .errors import GameCrash, LaunchDeath
+from .reporting import FlowResult
+from .session import Session
+
+LOADER_LOG = """skse64 loader 02030010 01DD8EA46A192931 6.2 (9200)
+launching: SkyrimSE.exe (Z:\\game\\SkyrimSE.exe)
+Launching Z:\\game\\SkyrimSE.exe failed (731).
+"""
+
+
+class LaunchDeaths(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        ctx = self.ctx = Session()
+        self.addCleanup(ctx.close)
+        self.game = ctx.host
+        self.game.install = self.root / "game"
+        self.game.my_games = self.root / "My Games"
+        self.game.control = self.root / "control"
+        for path in (self.game.my_games / "SKSE", self.game.install / "Data/SKSE/Plugins/logs", self.game.control):
+            path.mkdir(parents=True)
+        self.run_dir = self.root / "run"
+        self.run_dir.mkdir()
+        ctx.crash_logs = Mock(return_value=[])
+        ctx.KNOWN_CRASHES = {"": set(), "client": set()}
+        ctx.check_for_crash = Mock()
+        ctx.observe = Mock()
+        ctx.prefix_processes = Mock(return_value=[1])
+
+    def launcher(self, running=True):
+        proton = self.run_dir / "proton.log"
+        proton.write_text("fsync: up and running.\n")
+        return Mock(started_at=time.time() - 1, proton_log=proton, poll=Mock(return_value=None if running else 0))
+
+    def write(self, path, text, age=0.0):
+        path.write_text(text)
+        if age:
+            os.utime(path, (time.time() - age, time.time() - age))
+
+    def test_each_named_signature_proves_a_death_and_nothing_else_does(self):
+        ctx, launcher = self.ctx, self.launcher()
+        self.assertIsNone(ctx.launch_death(launcher, _game=self.game))
+        loader = self.game.my_games / "SKSE/skse64_loader.log"
+        self.write(loader, LOADER_LOG, age=60)  # an earlier launch's log proves nothing
+        self.assertIsNone(ctx.launch_death(launcher, _game=self.game))
+        self.write(loader, LOADER_LOG)
+        self.assertEqual(ctx.launch_death(launcher, _game=self.game),
+                         "skse64_loader.log: Launching SkyrimSE.exe failed (731)")
+        loader.unlink()
+        for line, marker in (("0024:err:win:get_desktop_window failed to start explorer 1\n",
+                              "get_desktop_window failed to start explorer"),
+                             ("00f4:err:winediag:nodrv_CreateWindow Application tried to create a window\n",
+                              "nodrv_CreateWindow")):
+            launcher = self.launcher()
+            launcher.proton_log.write_text(line)
+            self.assertEqual(ctx.launch_death(launcher, _game=self.game), f"proton.log: {marker}")
+        launcher = self.launcher(running=False)
+        self.assertEqual(ctx.launch_death(launcher, _game=self.game), "the launcher exited with no new SKSE or plugin log")
+        self.write(self.game.my_games / "SKSE/skse64.log", "SKSE64 runtime: initialize\n")
+        self.assertIsNone(ctx.launch_death(launcher, _game=self.game))  # SKSE ran: not before our DLL
+        self.assertIsNone(ctx.launch_death(Mock(), _game=self.game))  # a launcher without its start record
+
+    def test_the_heartbeat_wait_stops_at_once_on_the_loaders_failure(self):
+        ctx, launcher = self.ctx, self.launcher()
+        self.write(self.game.my_games / "SKSE/skse64_loader.log", LOADER_LOG)
+        self.game.read_status = Mock(return_value=None)
+        args = argparse.Namespace(main_menu=True, vanilla=False, save=None, cell="x", boot_timeout=240, world_timeout=1)
+        started = time.monotonic()
+        with self.assertRaises(LaunchDeath) as raised:
+            ctx.await_launch(args, launcher, _game=self.game)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(raised.exception.signature, "skse64_loader.log: Launching SkyrimSE.exe failed (731)")
+
+    def relaunching(self, *outcomes):
+        ctx = self.ctx
+        ctx.await_launch = Mock(side_effect=list(outcomes))
+        ctx.start_launch = Mock(return_value="second launcher")
+        ctx.stop_game = Mock(return_value=True)
+        ctx.collect_logs = Mock()
+        return ctx
+
+    def test_a_death_is_kept_recorded_and_relaunched_once(self):
+        crash = self.root / "crash-2026-12-17-20-51-52.log"
+        crash.write_text("77397+0x31")
+        ctx = self.relaunching(LaunchDeath("host", "proton.log: nodrv_CreateWindow"), "second launcher")
+        ctx.crash_logs = Mock(return_value=[crash])
+        launcher = self.launcher()
+        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), launcher, self.run_dir, _game=self.game),
+                         "second launcher")
+        ctx.stop_game.assert_called_once_with(_game=self.game)
+        ctx.start_launch.assert_called_once()
+        [record] = ctx.launch_deaths
+        self.assertEqual((record["game"], record["signature"]), ("host", "proton.log: nodrv_CreateWindow"))
+        kept = Path(record["logs"])
+        self.assertTrue((kept / "proton.log").exists() and (kept / crash.name).exists())
+        self.assertIn(crash, ctx.KNOWN_CRASHES[""])  # its consequence is kept with it, not reported again
+        ctx.observe.assert_called_once_with("launch_death", **record)
+
+    def test_a_second_death_in_the_same_launch_fails(self):
+        ctx = self.relaunching(LaunchDeath("host", "a"), LaunchDeath("host", "b"))
+        with self.assertRaises(LaunchDeath):
+            ctx.await_or_relaunch(argparse.Namespace(), self.launcher(), self.run_dir, _game=self.game)
+        self.assertEqual(ctx.start_launch.call_count, 1)
+        self.assertEqual(len(ctx.launch_deaths), 1)
+
+    def test_a_crash_after_our_dll_loaded_is_never_relaunched(self):
+        ctx = self.relaunching(GameCrash("host crashed: XAudio2_7"))
+        with self.assertRaises(GameCrash):
+            ctx.await_or_relaunch(argparse.Namespace(), self.launcher(), self.run_dir, _game=self.game)
+        ctx.start_launch.assert_not_called()
+        self.assertEqual(ctx.launch_deaths, [])
+
+    def test_the_result_carries_and_prints_each_relaunch(self):
+        record = dict(time="22:01:08", game="host", signature="skse64_loader.log: Launching SkyrimSE.exe failed (731)",
+                      logs="/runs/x/launch-death-host-220108")
+        ctx = Mock(launch_deaths=[dict(record, time="earlier")])
+        ctx.command_duo = Mock(side_effect=lambda args: ctx.launch_deaths.append(record))
+        ctx.duo_games_running = Mock(return_value=False)
+        flow = SimpleNamespace(name="elder-scroll", fixture="loaded")
+        with patch.object(suite, "loaded_result", return_value=FlowResult("elder-scroll", 0, [], None, {})):
+            result = suite.play(ctx, flow, argparse.Namespace(run_dir=self.root))
+        self.assertEqual(result.launch_deaths, [record])
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            suite.report(result)
+        self.assertIn("relaunched  22:01:08 host died in Wine's start-up: skse64_loader.log: Launching SkyrimSE.exe "
+                      "failed (731) (logs /runs/x/launch-death-host-220108)", printed.getvalue())
+        self.ctx.registry = Mock(get=Mock(return_value=SimpleNamespace(rounds=None, fixture="loaded")))
+        self.ctx.git_head = Mock(return_value="abcd")
+        result.directory = self.root
+        self.ctx.record_flow_history(result)
+        self.assertEqual(json.loads((self.root / "result.json").read_text())["launch_deaths"], [record])
+        args = argparse.Namespace(command="run", names=("elder-scroll",), tag=None, repeat=1, shuffle=False, seed=None,
+                                  offline=False, dry_run=False)
+        with patch.object(suite, "select", return_value=[flow]), patch.object(suite, "run_one", return_value=result), \
+                redirect_stdout(printed):
+            suite.execute(self.ctx, args)
+        self.assertIn("1 passed, 0 failed, 0 inconclusive, 1 launches relaunched after dying in Wine's start-up",
+                      printed.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

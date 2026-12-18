@@ -14,7 +14,7 @@ class SaveFolders(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.ctx = Mock()
+        self.ctx = Mock(launch_deaths=[])  # a Session starts with none
         self.ctx.duo_lock.return_value.role = "holder"
         self.ctx.duo_games_running.return_value = False
         self.ctx.games = []

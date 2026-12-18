@@ -199,9 +199,9 @@ class Commands:
                     keep = False
                     raise Inconclusive("the deployed DLLs changed while the duo was starting")
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
-                    ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
+                    ctx.await_or_relaunch(launch_args, started.pop(name)[1], run_dir, _game=_game)
             for name, (launch_args, launcher) in started.items():
-                ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
+                ctx.await_or_relaunch(launch_args, launcher, run_dir, _game=ctx.game(name))
             if load_only:
                 if args.keep_running:
                     ctx.record_boot(args, run_dir, launch)

@@ -1061,6 +1061,22 @@ batch even without `--fail-fast`. `--until-fail N` stops at the first failure, r
 skips batch restoration; a flow's own `finally` cleanup still runs. Reports retain at-failure snapshots even if a
 flow cleaned up its actors before returning. `report`, `crash` and the original diagnostic commands remain available.
 
+### Launch deaths
+
+About 0.8% of launches die in Wine's start-up, before our DLL loads (2026-12-17). The cause is still open: a Wine
+child exits with code 1 before its start-up ends ([the write-up](../re/crashes/2026-12-17-renderer-no-window.md);
+the launch's `+process` logging waits for the next one). So such a launch is started once more, in the open
+(`await_or_relaunch`, green-suite's decision).
+- Proof, while there is no plugin heartbeat, is one of the named signatures (`launch_death`):
+  - `skse64_loader.log`'s `Launching ... failed (731)`;
+  - proton.log's `get_desktop_window failed to start explorer` or `nodrv_CreateWindow`;
+  - the launcher gone with no new SKSE or plugin log.
+- A timeout alone is not proof.
+- The dead launch's logs, and any crash log it caused, are kept in the run folder's `launch-death-<game>-<time>/`.
+- Each relaunch is in the run's `result.json` (`launch_deaths`) and in the run's summary line. The suite's final
+  line counts them.
+- A second death in the same launch fails as before. A crash or hang after the heartbeat is never relaunched.
+
 ### Quitting to desktop
 
 A disconnect destroys the session while Skyrim is still running. A harness unload must also drain

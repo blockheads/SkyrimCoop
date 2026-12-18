@@ -13,7 +13,7 @@ import sys
 import time
 import uuid
 from skyrim_runtime import game_executable
-from .errors import GameCrash
+from .errors import GameCrash, LaunchDeath
 from .reporting import deployed_hashes
 from .common import (
     PACK,
@@ -900,7 +900,7 @@ class Runtime:
         log(f"Copied the late save {save} into {target.parent}")
 
     def launch(ctx, args, run_dir, *, _game=None):
-        launched = ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+        launched = ctx.await_or_relaunch(args, ctx.start_launch(args, run_dir, _game=_game), run_dir, _game=_game)
         if "run_dir" in vars(ctx):
             ctx.record_restart(ctx.game(_game), run_dir)
         return launched
@@ -946,7 +946,14 @@ class Runtime:
         if vanilla and not VANILLA_HARNESS.exists():
             log(f"Vanilla run (no plugin): at the main menu, open the console (~) and type `{command}`")
             return launcher
-        status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", _game.read_status,
+        def heartbeat():
+            if status := _game.read_status():
+                return status
+            if signature := ctx.launch_death(launcher, _game=_game):
+                raise LaunchDeath(_game.name or "host", signature)
+            return None
+
+        status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", heartbeat,
                           args.boot_timeout, launcher, _game=_game)
         log(f"Plugin alive in Skyrim (Windows PID {status['pid']})")
 
@@ -968,6 +975,60 @@ class Runtime:
         ctx.apply_pack_world_memcap(_game=_game)
         return launcher
 
+    # The named signs that a launch died in Wine's start-up, before our DLL (docs/re/crashes/2026-12-17-renderer-no-window.md).
+    LOADER_DEATH = re.compile(r"^Launching .* failed \(731\)", re.M)
+    PROTON_DEATHS = ("get_desktop_window failed to start explorer", "nodrv_CreateWindow")
+
+    def launch_death(ctx, launcher, *, _game=None):
+        """The signature proving this launch died in Wine's start-up before our DLL loaded, else None. Only logs
+        written since the launch count; a timeout alone never does."""
+        _game = ctx.game(_game)
+        since, proton = getattr(launcher, "started_at", None), getattr(launcher, "proton_log", None)
+        if not isinstance(since, float) or not isinstance(proton, Path):
+            return None
+
+        def fresh(path):
+            try:
+                return path.stat().st_mtime >= since
+            except OSError:
+                return False
+        loader = _game.my_games / "SKSE/skse64_loader.log"
+        if fresh(loader) and ctx.LOADER_DEATH.search(loader.read_text(errors="replace")):
+            return "skse64_loader.log: Launching SkyrimSE.exe failed (731)"
+        text = proton.read_text(errors="replace") if proton.exists() else ""
+        if marker := next((marker for marker in ctx.PROTON_DEATHS if marker in text), None):
+            return f"proton.log: {marker}"
+        plugin = _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log"
+        if launcher.poll() is not None and not any(fresh(path) for path in (_game.my_games / "SKSE/skse64.log", plugin)):
+            return "the launcher exited with no new SKSE or plugin log"
+        return None
+
+    def await_or_relaunch(ctx, args, launcher, run_dir, *, _game=None):
+        """await_launch; a launch that provably died in Wine's start-up is kept, recorded in launch_deaths and started
+        once more. A second death, or any crash after our DLL loaded, fails as always (testing.md, Launch deaths)."""
+        _game = ctx.game(_game)
+        try:
+            return ctx.await_launch(args, launcher, _game=_game)
+        except LaunchDeath as death:
+            name = _game.name or "host"
+            kept = run_dir / f"launch-death-{name}-{time.strftime('%H%M%S', time.localtime(death.time))}"
+            kept.mkdir(parents=True, exist_ok=True)
+            if not ctx.stop_game(_game=_game):
+                raise ctx.failure(f"{death}; its processes would not stop for the relaunch") from death
+            ctx.collect_logs(kept, _game=_game)
+            if isinstance(proton := getattr(launcher, "proton_log", None), Path) and proton.exists():
+                shutil.copy(proton, kept / proton.name)
+            for crash in ctx.crash_logs(_game.name):  # its consequence (no window), kept with it, not reported again
+                if crash not in ctx.KNOWN_CRASHES[_game.name]:
+                    shutil.copy(crash, kept / crash.name)
+                    ctx.KNOWN_CRASHES[_game.name].add(crash)
+            record = dict(time=time.strftime("%H:%M:%S", time.localtime(death.time)), game=name,
+                          signature=death.signature, logs=str(kept))
+            ctx.launch_deaths.append(record)
+            ctx.observe("launch_death", **record)
+            log(f"[{name}] LAUNCH DEATH, relaunching once: {death.signature} (logs kept in {kept})")
+            return ctx.await_launch(args, ctx.start_launch(args, run_dir, _game=_game), _game=_game)
+
     def start_game(ctx, run_dir, *, _game=None):
         """Starts SKSE's loader in the game's prefix; returns the launcher process (it lives as long as the game)."""
         _game = ctx.game(_game)
@@ -983,9 +1044,12 @@ class Runtime:
                 'exec "${@:2}"',
                 "_", str(cg_path), *command,
             ]
-        return subprocess.Popen(
+        started = time.time()
+        launcher = subprocess.Popen(
             command,
             env=ctx.game_env(_game=_game), cwd=_game.install, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+        launcher.started_at, launcher.proton_log = started, Path(output.name)  # for launch_death
+        return launcher
 
     def process_memory(ctx, pid):
         """A process's resident, swapped and virtual bytes."""

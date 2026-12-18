@@ -36,6 +36,7 @@ class FlowResult:
     harness_dirty: bool | None = None
     notes: list = field(default_factory=list)
     rounds: list = field(default_factory=list)
+    launch_deaths: list = field(default_factory=list)  # launches relaunched after dying in Wine's start-up
 
     @property
     def shutdown_failed(self):

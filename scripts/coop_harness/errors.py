@@ -18,6 +18,14 @@ class Inconclusive(TestFailure):
     verdict = "INCONCLUSIVE"
 
 
+class LaunchDeath(TestFailure):
+    """A game died in Wine's start-up before our DLL loaded, shown by a named signature (signature)."""
+
+    def __init__(self, game, signature):
+        super().__init__(f"{game} died in Wine's start-up before our DLL loaded: {signature}")
+        self.game, self.signature = game, signature
+
+
 class GameCrash(TestFailure):
     """A crash is a confirmed failure even when it happens during launch."""
 
