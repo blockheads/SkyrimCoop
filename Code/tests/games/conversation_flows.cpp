@@ -130,6 +130,37 @@ TEST_CASE_METHOD(ConversationGames, "Every row is visible and only the eligible 
     CHECK(guest.menu.picks.empty());
 }
 
+TEST_CASE_METHOD(ConversationGames,
+                 "A topic's random lines with one text are one option, said with each picker's own line",
+                 "[dialogue][req:features/dialogue:R3][req:features/dialogue:E7]")
+{
+    // dc4d621a2's case: 25544 rolls a random topic for each player (Lydia's 5C83B or 3015D47 for "Wait here.").
+    home.Ask();
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.drawn.size() == 2);
+    CHECK(home.menu.drawn == guest.menu.drawn);
+    CHECK(home.menu.drawn[0].line.text == "Work?");
+    CHECK(home.menu.drawn[0].eligible == std::vector{ana, ben});
+
+    SECTION("The host's pick says the host's line")
+    {
+        home.Press(DialogueAction::Pick);
+        Frame();
+        REQUIRE(home.menu.picks.size() == 1);
+        CHECK(home.menu.picks.front().player == ana);
+        CHECK(home.menu.picks.front().info == 11);
+    }
+    SECTION("The guest's pick says the guest's line")
+    {
+        guest.Press(DialogueAction::Pick);
+        Frame();
+        REQUIRE(home.menu.picks.size() == 1);
+        CHECK(home.menu.picks.front().player == ben);
+        CHECK(home.menu.picks.front().info == 13);
+    }
+}
+
 TEST_CASE_METHOD(ConversationGames, "Only the first valid pick in the ordered inbox runs",
                  "[dialogue][dialogue-race][req:features/dialogue:R5]")
 {
