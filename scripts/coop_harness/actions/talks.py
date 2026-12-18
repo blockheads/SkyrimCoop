@@ -68,7 +68,23 @@ class Talker:
             mouse.hover(self.ctx, self.who, index, self.mouse_scale, settle=False)
 
     def clicks(self, info):
-        """Point at one line, see its own text highlighted, then click once. The movie keeps the clicked text."""
+        """Click a line the host refuses. Nothing answers it, so the menu keeps the clicked row's text."""
+        self._click_shows(info, lambda text: text)
+
+    def clicks_and_says(self, info):
+        """Click this player's own line. The host's answer (HostDialogue::Reply) is the said line's plain text, and
+        Menu.cpp's Answer writes it over the clicked row, so the player's name leaves it."""
+        name = self.name()
+        self._click_shows(info, lambda text: text.removesuffix(f" [{name}]"))
+
+    def name(self):
+        """This player's character name, as the host's game has it."""
+        return check(self.ctx, f"[{self.who}] one character in the party",
+                     [name for name, host in self.ctx.session_players("host").items() if host == (self.who == "host")],
+                     lambda found: rules.expect("characters", len(found), 1), setup=True)[0]
+
+    def _click_shows(self, info, settled):
+        """Point at one line, see its own text highlighted, then click once and wait for the text the menu ends with."""
         index, option = self.row(info)
         mouse.hover(self.ctx, self.who, index, self.mouse_scale)
         mouse.expect_rendered(self.ctx, self.who, option)
@@ -76,7 +92,7 @@ class Talker:
               lambda text: rules.unclicked(text, option["text"]), setup=True)
         self.ctx.click(self.who)
         until(self.ctx, f"[{self.who}] the menu takes the click", self.clicked_text,
-              lambda text: rules.expect("clicked text", text, option["text"]), 3)
+              lambda text: rules.expect("clicked text", text, settled(option["text"])), 3)
 
     def options(self):
         return check(self.ctx, f"[{self.who}] the list is readable", self.ctx.dialogue(self.who).get("options"),

@@ -23,6 +23,13 @@ def wait(description, poll, seconds, *, explain=None):
     raise Failure(f"Timed out after {seconds}s: {description} ({explain() if explain else ''})")
 
 
+def wait_twice(description, poll, seconds, *, explain=None):
+    """The deadline falls after the second reading."""
+    if result := poll() or poll():
+        return result
+    raise Failure(f"Timed out after {seconds}s: {description} ({explain() if explain else ''})")
+
+
 def state(speaker, menu=True):
     return dict(frame=10, menu=menu, open=True, speaker=speaker, speaker_talking=False, current_info=0,
                 swf=dict(state=1, allow_progress=1, cursor_index=1),
@@ -365,6 +372,26 @@ class SharedTurn(unittest.TestCase):
             with self.assertRaisesRegex(Failure, "missing from"):
                 guest.clicks(99)
             ctx.click.assert_not_called()
+
+    def test_a_said_click_settles_on_the_line_without_its_players_name(self):
+        """Menu.cpp's Answer writes HostDialogue::Reply's plain text over the clicked row."""
+        ctx = Mock(wait_for=wait_twice, failure=Failure)
+        ctx.dialogue.return_value = self.guest
+        ctx.session_players.return_value = {"Rin": False, "Ana": True}
+        guest = talks.Speaker(ctx, 71, 72).guest
+        with patch.object(talks.mouse, "calibrate"), patch.object(talks.mouse, "hover"), \
+                patch.object(talks.mouse, "value", return_value="Trade [Rin]"):
+            for shown in (["Trade [Rin]", "Trade"], ["Trade", "Trade"]):
+                ctx.menu_var.side_effect = ["", *shown]
+                guest.clicks_and_says(42)
+            for last in ("Trade [Rin]", "Rumors?", ""):  # It stays tagged, becomes another line or goes blank.
+                ctx.menu_var.side_effect = ["", "Trade [Rin]", last]
+                with self.subTest(last=last), self.assertRaisesRegex(Failure, "clicked text"):
+                    guest.clicks_and_says(42)
+            # A refused click gets no answer, so the row keeps its name.
+            ctx.menu_var.side_effect = ["", "Trade", "Trade"]
+            with self.assertRaisesRegex(Failure, "clicked text"):
+                guest.clicks(42)
 
     def test_missing_start_frame_cannot_shorten_a_highlight_hold(self):
         ctx = Mock(wait_for=wait, failure=Failure)

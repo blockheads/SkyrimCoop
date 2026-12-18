@@ -102,7 +102,8 @@ class Stories(unittest.TestCase):
             module.run(Mock())
         onmund.expect_refused.assert_called_once_with(onmund.host)
         lucan.expect_refused.assert_called_once_with(lucan.guest)
-        self.assertEqual(lucan.guest.clicks.call_args_list, [call(empty_handed), call(found)])
+        lucan.guest.clicks.assert_called_once_with(empty_handed)
+        lucan.guest.clicks_and_says.assert_called_once_with(found)
         lucan.guest.sweeps_mouse.assert_called_once_with(last=empty_handed)
         with meets(dialogue_options_are_the_partys, "lucan_awaits_claw", lucan):
             dialogue_options_are_the_partys.run(Mock())

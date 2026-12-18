@@ -48,7 +48,7 @@ def only_the_claw_holder_answers_lucan(ctx):
 
         step = lucan.step()
         lucan.guest.sweeps_mouse(last=empty_handed)
-        lucan.guest.clicks(found)
+        lucan.guest.clicks_and_says(found)
         lucan.expect_says_for_guest(found, step)
         lucan.expect_claw_handed_in()
         lucan.expect_line_ends()
