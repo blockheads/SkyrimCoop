@@ -428,7 +428,7 @@ class NarrowAmbientFilters(unittest.TestCase):
     FURN_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "FURN")
     ACTI_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
 
-    def test_wind_banner_pose_is_ignored_while_flags_and_presence_stay_checked(self):
+    def test_cairn_banner_pose_is_ignored_while_flags_and_presence_stay_checked(self):
         banner = {
             "id": 0x46F88, "base": 0xB6336, "type": self.MSTT_TYPE, "cell": 0x999, "flags": 0, "changes": 2,
             "position": [1.0, 2.0, 3.0],
@@ -439,6 +439,44 @@ class NarrowAmbientFilters(unittest.TestCase):
         disabled = {**swayed, "flags": 0x800}
         self.assertIn("flags", next(iter(world_differences({banner["id"]: banner}, {disabled["id"]: disabled}).values())))
         self.assertEqual(list(world_differences({banner["id"]: banner}, {}).values()), [{"present": "host only"}])
+
+    TREE_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "TREE")
+
+    def frozen_apart(self, ref, node, other_rotate):
+        """ref, and the same reference with its bone frozen at another phase (the elder-scroll and golden-claw runs)."""
+        return {**ref, "pose": {node: {**ref["pose"][node], "rotate": other_rotate}}}
+
+    def test_a_cairn_banners_looping_bones_are_not_state_but_its_place_and_flags_are(self):
+        banner = {
+            "id": 0x9BBB7, "base": 0xB6337, "type": self.MSTT_TYPE, "cell": 0x9766, "flags": 9, "changes": 0x10000000,
+            "position": [61024.8, -55505.5, 29589.3], "rotation": [0.0, 0.0, 1.2],
+            "pose": {"Banner3_Bot1_05": {"position": [61116.0, -55517.0, 29521.0], "rotate": [1.0] + [0.0] * 8}},
+        }
+        frozen = {**self.frozen_apart(banner, "Banner3_Bot1_05", [0.0, 1.0] + [0.0] * 7),
+                  "pose": {"Banner3_Bot1_05": {"position": [61132.0, -55545.0, 29556.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
+        self.assertEqual(world_differences({banner["id"]: banner}, {frozen["id"]: frozen}), {})
+        moved = {**frozen, "position": [61224.8, -55505.5, 29589.3]}
+        self.assertIn("position", next(iter(world_differences({banner["id"]: banner}, {moved["id"]: moved}).values())))
+        disabled = {**frozen, "flags": 9 | 0x800}
+        self.assertIn("flags", next(iter(world_differences({banner["id"]: banner}, {disabled["id"]: disabled}).values())))
+
+    def test_a_trees_swaying_branches_are_not_state_but_its_place_flags_and_bodies_are(self):
+        body = {"node": "TreePineForest03", "in_world": True, "motion": 5, "position": [11919.0, -75655.0, 6422.0],
+                "rotation": [0.0, 0.0, 0.0, 1.0]}
+        tree = {
+            "id": 0x5C197, "base": 0x4B016, "type": self.TREE_TYPE, "cell": 0x97EE, "flags": 0, "changes": 1,
+            "position": [11919.0, -75655.0, 6422.0], "rotation": [0.0, 0.0, 0.5], "collision": [body],
+            "pose": {"BranchBoneLow01": {"position": [11919.0, -75655.0, 6800.0],
+                                         "rotate": [-0.83, -0.36, -0.43, 0.36, -0.93, 0.08, -0.43, -0.09, 0.90]}},
+        }
+        swayed = self.frozen_apart(tree, "BranchBoneLow01", [-0.85, -0.38, -0.37, 0.36, -0.92, 0.12, -0.39, -0.04, 0.92])
+        self.assertEqual(world_differences({tree["id"]: tree}, {swayed["id"]: swayed}), {})
+        moved = {**swayed, "position": [12119.0, -75655.0, 6422.0]}
+        self.assertIn("position", next(iter(world_differences({tree["id"]: tree}, {moved["id"]: moved}).values())))
+        disabled = {**swayed, "flags": 0x800}
+        self.assertIn("flags", next(iter(world_differences({tree["id"]: tree}, {disabled["id"]: disabled}).values())))
+        fallen = {**swayed, "collision": [{**body, "in_world": False}]}
+        self.assertIn("collision", next(iter(world_differences({tree["id"]: tree}, {fallen["id"]: fallen}).values())))
 
     def test_sawmill_log_body_place_is_ignored_while_in_world_and_other_bodies_stay_checked(self):
         log_body = {"node": "MillLogLeft", "in_world": True, "motion": 4, "position": [19912.0, -43834.0, 119.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
