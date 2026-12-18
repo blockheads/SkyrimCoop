@@ -44,7 +44,11 @@ struct BodyFrameFacts
     uint64_t now{};
     uint64_t model{};
     BodyContact contact;
+    uint8_t repairs{}; // places of this rest after it had settled
 };
+
+// How often one rest may place a jointed group again after a wake left it asleep off the rest; then it lies as left.
+inline constexpr uint8_t kRestRepairs = 3;
 
 enum class BodyTask : uint8_t
 {
@@ -57,6 +61,7 @@ enum class BodyTask : uint8_t
     SendAxis,
     Record,
     Present,
+    Repair, // Present, once more for a settled rest
     Hold
 };
 

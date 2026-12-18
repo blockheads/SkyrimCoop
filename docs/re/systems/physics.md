@@ -828,6 +828,14 @@ steered until it is on the rest.
 A player sees the corpses snap to the host's rest during the vision's first seconds (the host's rests arrive over
 about 2.5 s while its ragdolls settle). That is the same as a dead actor's ragdoll rest today.
 
+A place can also wake a group's island-mate (measured over four vision rounds, eight corpses traced in both games). A
+new rest for 1019DE placed it against 1019A9, which woke in the same frame. The island slept with 1019DE's place
+0.7 s later, leaving 1019A9 asleep 2.35 degrees off its own rest. That is under the `moved` test's 2.9 degrees, so
+nothing placed it again. Now a settled jointed group that is asleep and off its track's rest (0.5 units, 0.01 rad) is
+placed again (`BodyTask::Repair`), up to `kRestRepairs` (3) times per rest, then left as it lies. It waits for the
+island to sleep, so it never fights a woken island or a player standing on it. The bound covers two groups that keep
+waking each other.
+
 ## When an island sleeps (read in IDA on 1.7.104, 2026-11-16)
 
 Havok sleeps an island in two steps. Read in IDA (names ours, from Havok 2010's; 62263 and 62314 read for their
