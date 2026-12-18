@@ -147,6 +147,10 @@ Fixed:
   the landing and the host's next life. It now stands in the landing's own update. The "back beside" steps pass in 9 of 9 live runs.
   Open in `death-spectate-guest` (4 of 6): the copy's ragdoll check can run into the ten-second return. Open in
   `guest-respawns-beside-host-at-wall` (0 of 3): chair collisions differ 6 to 11 units in z, and the floor ray reads 24 to 55 units high.
+- Fixed, 1C: a guest could not pick a line that asks for an NPC's friendship, such as recruiting Lydia (`0142958cd`). The host judged
+  403 against the guest copy's temporary base. `follower-anchor-dies` 3 of 3, `follower-travels-with-anchor` 2 clean passes.
+  Owed: a GameTests flow (the fake judges no conditions yet). Open: `save-load-gate`'s follower follows the host after a load, and
+  `dialogue-witness`'s second conversation finds the host's menu closed.
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
   `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
 - Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice).
@@ -156,6 +160,9 @@ Fixed:
 - Fixed, 2E: `party-fast-travels` showed the host's copy while the host was still loading (`50d72f3d4`). 3 of 3 live from its new
   start (`80d8ab48e`). Open: four other late copies of the survey waited for a pose (party-buys-horse-host,
   dialogue-hover-while-guest-picks, guest-crosshair-finds-leaning-npc, an older party-fast-travels), and three in native-gift for a position.
+- Fixed, 2C: a guest whose character has head data (a hair color) could not join. The base parser took a hair color for eyes
+  (type 13, not CLFM 133), so the install refused the character after the load. Open: the join panel then shows "The host's world
+  didn't arrive or didn't load" instead of the install's problem, because it reads the failed entry before the problem arrives.
 
 - Open, not a suite failure, older than this work: when the other machine's clock runs slower than ours, the copies' buffer
   shrinks over a long session. `PlaybackClock` keeps the smallest latency it ever saw, so drift counts as lateness. Simulated at

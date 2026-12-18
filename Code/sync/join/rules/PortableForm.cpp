@@ -9,7 +9,7 @@ namespace
 {
 constexpr uint32_t kMaxCount = 4096;
 constexpr uint32_t kMaxName = 1023; // 36002 copies into a 1024-byte stack array, then terminates it.
-constexpr uint8_t kTexture = 7, kClass = 10, kHeadPart = 12, kColor = 13, kRace = 14;
+constexpr uint8_t kTexture = 7, kClass = 10, kHeadPart = 12, kRace = 14, kColor = 133;
 constexpr uint8_t kSpell = 22, kLeveledSpell = 82, kShout = 119;
 
 struct Reader

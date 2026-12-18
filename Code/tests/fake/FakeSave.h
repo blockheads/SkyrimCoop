@@ -118,6 +118,8 @@ struct FakeSave final : SavePort, CharacterPort, SaveCataloguePort
         return *this;
     }
     std::map<uint32_t, std::vector<uint32_t>> archetypes;
+    // Skyrim's form types by ID. A parsed base must name each with its type, as FormState::Load checks.
+    std::map<uint32_t, uint8_t> forms;
     uint32_t instant{};
     bool missImmediateCast{};
     std::optional<PersonalState> ReadPersonal() override;

@@ -277,11 +277,17 @@ bool Storage::Save(SaveKey aKey, const std::string& aRecords)
 LoadResult Storage::Load(SaveKey aKey, const NativeSave& aFiles)
 {
     if (!FreeSlot())
+    {
+        spdlog::warn("Private load refused: the save slot is busy");
         return LoadResult::Refused;
+    }
     spdlog::debug("Submitting private load, ESS {} bytes, SKSE {} bytes", aFiles.game.size(), aFiles.coSave.size());
-    return m_loads.Load(aKey, aFiles, Now(), [this](const NativeSave& aPair) {
+    const auto result = m_loads.Load(aKey, aFiles, Now(), [this](const NativeSave& aPair) {
         return LoadPrivate(m_files, aPair) ? m_files.BaseName() : std::string_view{};
     });
+    if (result == LoadResult::Refused)
+        spdlog::warn("Private load refused before the engine's load began");
+    return result;
 }
 
 bool Storage::ChangingWorld() const
@@ -357,10 +363,16 @@ LoadResult Storage::Pump(Game* apGame)
     {
         const auto* game = BGSSaveLoadGame::Get();
         const bool settled = (!game || !game->IsSavingOrLoading()) && !Native::Creation::Loading();
-        update = m_loads.Pump(events, {.now = Now(),
-                                       .ready = settled && game && Ready(),
-                                       .mainMenu = settled && Native::Creation::MainMenu(),
-                                       .attached = apGame != nullptr});
+        const bool ready = settled && game && Ready();
+        const bool mainMenu = settled && Native::Creation::MainMenu();
+        update = m_loads.Pump(events,
+                              {.now = Now(), .ready = ready, .mainMenu = mainMenu, .attached = apGame != nullptr});
+        // A warning flushes the log, so the load events above are kept.
+        if (update.transfer &&
+            (update.transfer->result == LoadResult::Failed || update.transfer->result == LoadResult::Refused))
+            spdlog::warn("The host's world did not load ({}): settled {}, playable {}, main menu {}",
+                         update.transfer->result == LoadResult::Failed ? "failed" : "refused", settled, ready,
+                         mainMenu);
         if (update.recoveredParty)
         {
             Utils::ShowHudMessage("Party progress may be a moment behind this save. Check your last reward.");

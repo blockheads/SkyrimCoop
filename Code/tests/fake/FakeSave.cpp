@@ -7,6 +7,7 @@
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
 #include <join/rules/Personal.h>
+#include <join/rules/PortableForm.h>
 #include <join/rules/Travelers.h>
 #include <physics/BodyTypes.h>
 #include <random>
@@ -155,6 +156,11 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
 std::optional<ShoutLists> FakeSave::SetBase(const CharacterSheet& aSheet)
 {
     calls.emplace_back("base");
+    PortableForm::References references;
+    if (PortableForm::InspectBase(aSheet.base, references))
+        for (const auto& [id, type] : references)
+            if (id && (!forms.contains(id) || forms.at(id) != type))
+                return {};
     sheet = inheritedSheet;
     sheet->base = aSheet.base;
     sheet->level = aSheet.level;

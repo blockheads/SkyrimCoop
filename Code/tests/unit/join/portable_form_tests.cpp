@@ -1,31 +1,11 @@
 #include <catch2/catch.hpp>
+#include <fake/PlayerBase.h>
 #include <join/rules/PortableForm.h>
 #include <string>
 
 using namespace Coop::PortableForm;
+using namespace Coop::Tests;
 using namespace std::string_literals;
-
-namespace
-{
-std::string Word(uint32_t aValue)
-{
-    return {static_cast<char>(aValue), static_cast<char>(aValue >> 8), static_cast<char>(aValue >> 16),
-            static_cast<char>(aValue >> 24)};
-}
-
-// Version 78, the player base sections seen in 1.7.104 saves, with inline little-endian IDs.
-std::string BaseStart()
-{
-    const auto stats = "\x30\0\0\0\x32\0\x32\0\x01\0\0\0\x64\0\x64\0\0\0\0\0\x32\0\0\0"s;
-    const auto spells = "\x04"s + Word(0x12fcd) + "\x04"s + Word(0xfeabc801) + "\x04"s + Word(0x13e07);
-    return stats + spells + "\x08\0Prisoner"s;
-}
-
-std::string BaseBody()
-{
-    return BaseStart() + std::string(52, '\0') + Word(0x2f202) + Word(0x13746) + Word(0);
-}
-} // namespace
 
 TEST_CASE("Player base IDs retain their full or light slot and their expected type", "[join][portable-form]")
 {
@@ -36,12 +16,11 @@ TEST_CASE("Player base IDs retain their full or light slot and their expected ty
           References{
               {0x12fcd, 22}, {0xfeabc801, 82}, {0x13e07, 119}, {0x2f202, 10}, {0x13746, 14}, {0, 14}, {0x51507, 12}});
 
-    const auto head = "\x01"s + Word(0xa042c) + Word(0xa8b0c6) + Word(0x3b521) + "\x04"s + Word(0xfe017923);
-    const auto face = "\x01"s + Word(19) + std::string(size_t{19} * 4, '\0') + Word(4) + std::string(size_t{4} * 4, '\xff');
-    const auto custom = BaseBody() + head + face + "\x01";
+    const auto head = HeadData();
+    const auto custom = CustomBase();
     REQUIRE(InspectBase(custom, forms));
     REQUIRE(forms.size() == 9);
-    CHECK(forms[6].second == 13);
+    CHECK(forms[6].second == 133); // the hair color, CLFM 0x85
     CHECK(forms[7].second == 7);
     CHECK(forms[8].first == 0xfe017923);
     auto noTexture = custom;
