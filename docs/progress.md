@@ -202,6 +202,14 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The plant, what a load does (suite-two, IDA): a save keeps each body's pose only for a reference with a havok change (writer
+  19534/19537, load 523922 > 19535/19538, within 4096 units of the reference). Likeliest for C9FE7: the image has no such
+  change, so each game settles the chain itself (not confirmed: no ESS change-form reader; why 2.2 units apart is open).
+  General case: a loose body asleep off the host's pose after a load never moved, so nothing asks. Idea: on arrival the host
+  sends one compact list of its asleep loose groups and the guest asks for those that differ. Next: count bodies per cell, read
+  dc4d621a2's arrival handling, then a proposal.
+- elder-scroll 06:47 and 06:50 (probe builds, logs only): asleep-and-apart on 1019DC, F2, F3 and A9/DE awake on the guest only
+  again: 2 of the last 5 runs. After the sky cell.
 - The late reveals, read (suite-two, 06:51): a flying dragon is in its worldspace's sky cell (`TESWorldSpace::GetSkyCell` 20543,
   +0xF8, a runtime cell with no grid), which our `CellKey` names as grid (0,0); the guest's `CopyDestination` finds no attached
   cell with that key, `Place` returns before MoveTo/SetPosition, the copy never moves (1,350 units off) and the reveal waits for
