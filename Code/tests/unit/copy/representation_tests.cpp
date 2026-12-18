@@ -77,6 +77,40 @@ TEST_CASE("The registration, model and graph have separate lifetimes", "[copies]
     CHECK(DecideBuild(WorldId{2}, life, &target, {}, seen) == BuildStep::Stale);
 }
 
+TEST_CASE("An NPC copy whose face its game generated still takes its owner's package", "[copies][lifetime]")
+{
+    // A fox's copy read its own face values; the host reported the unset ones. Choosing can only change the base or
+    // name of an NPC, so a face difference must not hold the copy before its state.
+    constexpr ActorLife life{SubjectId{2}, LifeId{3}};
+    const ActorKey key{WorldId{1}, life, 33, 4, 5, 6};
+    ActorReport target{life};
+    target.looks.base = 0x829b3;
+    target.looks.name = "Fox";
+    target.looks.face.sliders.fill(std::numeric_limits<float>::max());
+    target.state.package = 0x10d485;
+    NativeActor seen{key, true};
+    seen.npcBase = 0x829b3;
+    seen.looks = target.looks;
+    seen.looks.face.sliders.fill(0.5F);
+    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::State);
+    seen.state.package = target.state.package;
+    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Ready);
+
+    seen.looks.name = "Wolf"; // A name is still chosen.
+    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Appearance);
+    CHECK(ChooseNpc(seen, target.looks).name == "Fox");
+    seen.looks.name = "Fox";
+    seen.npcBase = 0xff000801; // So is another template's base for a leveled one.
+    seen.looks.base = 0x23ab7;
+    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Appearance);
+    CHECK(ChooseNpc(seen, target.looks).pick == 0x829b3);
+
+    seen = {key, true}; // A player's copy takes the whole face.
+    seen.looks = target.looks;
+    seen.looks.face.sliders.fill(0.5F);
+    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Appearance);
+}
+
 TEST_CASE("A registered copy never runs local AI or damage while its serial view catches up", "[copies]")
 {
     for (const auto activity : {Activity::Ai, Activity::Damage, Activity::Script, Activity::Award})

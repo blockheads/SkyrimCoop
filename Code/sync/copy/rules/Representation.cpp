@@ -473,9 +473,15 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
 
     const auto& seen = aSeen->looks;
     const auto& want = apTarget->looks;
-    const bool nameChanged = (!aSeen->npcBase || !want.name.empty()) && !SameDisplayName(seen.name, want.name);
-    if (seen.base != want.base || seen.race != want.race || nameChanged || seen.female != want.female ||
-        seen.weight != want.weight || seen.face != want.face)
+    // An NPC's copy can only choose a base and a name. Each game may give the same NPC its own face.
+    if (aSeen->npcBase)
+    {
+        const auto choice = ChooseNpc(*aSeen, want);
+        if (choice.pick || !choice.name.empty())
+            return BuildStep::Appearance;
+    }
+    else if (seen.base != want.base || seen.race != want.race || !SameDisplayName(seen.name, want.name) ||
+             seen.female != want.female || seen.weight != want.weight || seen.face != want.face)
         return BuildStep::Appearance;
     if (!key.model)
         return BuildStep::Wait;

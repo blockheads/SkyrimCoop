@@ -969,6 +969,25 @@ TEST_CASE_METHOD(Inn, "A host disable or deletion hides the placed actor without
     CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
 }
 
+TEST_CASE_METHOD(Inn, "An NPC whose face the guest's game made differently still runs its owner's package",
+                 "[ai][copies][req:general/same-on-every-game:R1]")
+{
+    // A fox's base on the guest held generated face values, the host's the unset ones (golden-claw, 2026-12-17).
+    constexpr uint32_t package = 0x10d485;
+    auto& source = *homeActors.population->front().actor;
+    source.state.package = package;
+    auto own = source.looks;
+    own.face.sliders.fill(0.5F);
+    awayActors.bases[source.looks.base].looks = own;
+    Scan();
+    REQUIRE(awayActors.actors.contains(kInnkeeper));
+    const auto& copy = awayActors.actors.at(kInnkeeper);
+    REQUIRE(copy.npcBase == source.looks.base);
+    CHECK(copy.looks.face != source.looks.face);
+    CHECK(copy.state.package == package);
+    CHECK(guest.Actors().Status()->actors.at(kInnkeeper).ready);
+}
+
 TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without starting a local scene or breaking a save",
                  "[ai][scene][copies][scene-clear][req:general/same-on-every-game:R1]")
 {
