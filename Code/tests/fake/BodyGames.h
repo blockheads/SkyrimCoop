@@ -31,6 +31,11 @@ struct FakeBodies final : BodyPort
     // A jointed group (a container's ragdoll): awake after a place or steer step, its joints hold the last part this
     // far (radians) off the written pose. Skyrim's held 0.4 to 0.9 degrees, and steering never removed it.
     std::map<BodyId, float> jointSettle;
+    // One Havok island: a place of one member wakes the others. mateDrifts wakes (negative: every one) step the island
+    // before it sleeps again, and leave a woken jointed mate's last part mateSettle radians off, asleep.
+    std::map<BodyId, int> islands;
+    int mateDrifts{};
+    float mateSettle{0.04f};
     float seconds{0.033f};
     bool neighborMoving{};
     bool blocked{};
@@ -159,6 +164,17 @@ struct FakeBodies final : BodyPort
             }
             if (command.followNode || command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
                 nodes[command.id] = read.sample.parts.front();
+            if (const auto island = islands.find(command.id);
+                island != islands.end() && mateDrifts != 0 &&
+                (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep))
+            {
+                for (const auto& [mate, other] : islands)
+                    if (mate != command.id && other == island->second && scene.reads.at(mate).sample.parts.size() > 1)
+                        scene.reads.at(mate).sample.parts.back().rotation = {std::sin(mateSettle / 2), 0, 0,
+                                                                             std::cos(mateSettle / 2)};
+                if (mateDrifts > 0)
+                    --mateDrifts;
+            }
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
                 read.awake = neighborMoving;
             // Awake after the write (a sleep the island refused too), the joints settle it.

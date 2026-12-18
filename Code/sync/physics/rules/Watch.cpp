@@ -137,6 +137,10 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
         const bool viewer = loose ? !aFrame.host : !aFrame.owner;
         if (viewer && moved)
             return {BodyTask::Present, {Placed}}; // Recover a wake by steering, without a second teleport.
+        // A wake that left a jointed group asleep off the rest: its joints settle it, so place it again.
+        const bool jointed = sample.phase == BodyPhase::Dead || sample.parts.size() > 1;
+        if (viewer && jointed && !aRead.awake && aFrame.repairs < kRestRepairs && !SamePose(apTrack->latest, sample))
+            return {BodyTask::Repair, {Placed}};
         if (viewer && apTrack->latest.phase == BodyPhase::Down)
             return {BodyTask::Hold, {Settled}};
         return {BodyTask::Wait, {Settled}};

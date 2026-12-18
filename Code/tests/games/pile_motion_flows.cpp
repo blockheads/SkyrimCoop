@@ -2,6 +2,7 @@
 #include <fake/BodyGames.h>
 #include <physics/BodyGroupTypes.h>
 #include <physics/rules/Playback.h>
+#include <physics/rules/Watch.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -219,5 +220,71 @@ TEST_CASE_METHOD(BodyGames, "A jointed container's rest is placed whole and asle
         settled();
         CHECK_FALSE(away.native.At(saucer).awake);
         onRest();
+    }
+}
+
+TEST_CASE_METHOD(BodyGames, "Two jointed containers in one island: a place that wakes the other is repaired and ends",
+                 "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
+{
+    // MQ206: a new rest for 1019DE placed it against 1019A9, whose island slept with it 2.35 degrees off its rest.
+    for (auto* game : {&home, &away})
+        for (const auto id : {saucer, bucket})
+            game->native.At(id).sample.parts.resize(3);
+    away.native.islands = {{saucer, 1}, {bucket, 1}};
+    const auto flight = [&](BodyId aId, float aFrom) {
+        home.native.At(aId).touched = true;
+        for (int i = 1; i <= 6; ++i)
+        {
+            home.native.Move(aId, aFrom + 10.f * static_cast<float>(i));
+            Frame();
+        }
+        home.native.At(aId).awake = false;
+        Frame(60);
+        REQUIRE(away.Track(aId).resting);
+    };
+    const auto onRest = [&](BodyId aId) {
+        const auto& rest = home.native.At(aId).sample.parts;
+        const auto& held = away.native.At(aId).sample.parts;
+        REQUIRE(held.size() == rest.size());
+        bool on = true;
+        for (size_t i = 0; i < rest.size(); ++i)
+        {
+            const auto& a = held[i].rotation;
+            const auto& b = rest[i].rotation;
+            on = on && std::abs(held[i].position.x - rest[i].position.x) <= 2 &&
+                 std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2);
+        }
+        return on;
+    };
+    const auto settled = [&] {
+        const auto writes = away.native.writes.size();
+        Frame(30);
+        return away.native.writes.size() == writes;
+    };
+    flight(bucket, 200);
+    flight(saucer, 0);
+    REQUIRE(onRest(bucket));
+
+    SECTION("The woken mate is placed back once and both end on their rests")
+    {
+        away.native.mateDrifts = 1;
+        flight(saucer, 60);
+        Frame(90);
+        CHECK(settled());
+        CHECK(onRest(saucer));
+        CHECK(onRest(bucket));
+    }
+    SECTION("Each place waking the other: the chase ends at the bound, each left as it lies")
+    {
+        away.native.mateDrifts = -1;
+        flight(saucer, 60);
+        // 20 s of frames: without the bound the two would still be placing each other.
+        const auto placed = away.native.Count(BodyWrite::PlaceAsleep);
+        Frame(600);
+        CHECK(settled());
+        const uint64_t window = kSettleMs / 33 + 2;
+        CHECK(away.native.Count(BodyWrite::PlaceAsleep) - placed <= 2 * (kRestRepairs + 1ull) * window);
+        CHECK_FALSE(away.native.At(saucer).awake);
+        CHECK_FALSE(away.native.At(bucket).awake);
     }
 }

@@ -202,6 +202,28 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `60357e0a3`: a settled jointed group asleep off its track's rest is placed again (`BodyTask::Repair`, at most
+  `kRestRepairs` 3 a rest); a flow with two containers in one island, the chase ended by the bound. Live count, four vision
+  rounds: 0 to 15 guest places a corpse a round and end gaps at most 0.53 degrees in rounds 0 to 2. Round 3: the host's island
+  of all eight corpses (108 to 127 entities) stayed awake about 50 s after the third party load, 1019F5 at 5 to 40 units/s; the
+  guest got actions 611 to 3616 each marked `rest` and placed each (484 places), ending 3.85 degrees apart. Open: what keeps
+  the host's island awake, and why a body in flight is sent as a rest.
+- Alvor's prop, caught (suite-one, 04:13): both games load CAE10 and CAE0F and draw CAE10; the copy's graph also sends the draw
+  of CAE0F in the same update, the owner's does not (its log ends 5.5 s later). 43572 worked each time it was asked. Open: what
+  sends the second AnimObjDraw. The same difference sits in a saved PASS of native-death (17:41 on 12-17).
+- Spoons (b), read in the code (suite-two, 04:00; not yet confirmed live): a loose reference created before the session and kept
+  in the save (0xFF... with no inventory alias, `PlacedId`) is never watched or named by physics, so neither the guest's Ask,
+  the host's Answer nor the host's stream can work for it. (a) folds into it: our records carry no items and the boot is only
+  each game's own physics on what still settles. Proposal agreed in direction: a shared name for the image's created
+  references, bound to the loaded image (E4), through inventory's existing notion of image items if it fits.
+- guest-respawns' sinking guest, read (suite-one, 03:59): the scenario puts the host at (-685, -481), inside Kettle01 (ref 60209,
+  base 12FE6, at (-674.6, -469.9)); the terrain scan takes the floor under the kettle as free (a ray that starts inside a
+  shape does not hit it). The host sinks there with nobody dead (-3.6, -5.5); the guest's return copies the spot. The copy is
+  never touched. Agreed: test a clear spot first; if the guest stays on the floor, fix the spot picker (changed expectation).
+- Corpses, the last degree (suite-two, 03:58): the guest's island wakes again after an exact place (another corpse's place in
+  the island), its joints move it, it sleeps up to 2.35 degrees off, and `Settled` only acts past 2.9 degrees. 6 of 32
+  corpse-rounds at 0.5 degrees or more. Agreed: a settled jointed group asleep off its rest is placed again, bounded, with a
+  two-groups-in-one-island case.
 - Merged `825ba0619` (`AnswerRate`: every request of Skyrim's for a clock rate is noted, the others' limit applies only while
   playing) and `04cf658b3` **(changed expectation, stricter)**: save-load-gate after each load and native-death after the wipe's
   load expect both clocks at 1. Live: native-death 3 of 3; save-load-gate PASS, FAIL (Alvor's prop), PASS, PASS; 17 loads read
