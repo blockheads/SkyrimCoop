@@ -425,6 +425,32 @@ class SharedWorld(unittest.TestCase):
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
 
+    def test_a_scene_skyrim_keeps_moving_lists_what_is_still_awake_on_the_host_without_comparing_it(self):
+        fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),
+                "bucket": dict(pose="tipped")}
+        state = {"corpse": (True, True), "pot": (False, True), "bucket": (True, False)}
+        rest = {"cup": dict(collision="moved")}
+        readings = [(dict(fall, **rest), dict(state, cup=(True, True))), (dict(fall, **rest), state),
+                    (dict(fall, **rest), state)]
+        # Off (every other scenario): awake anywhere at the deadline fails.
+        ctx = context()
+        self.readings(ctx, list(readings))
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx, settle=15)
+        self.assertEqual(set(result), {"corpse", "pot", "bucket", "cup"})
+        self.assertEqual(ctx.not_compared, [])
+        # On: awake on the host at the deadline is listed, not failed; its other rows are still compared.
+        ctx = context()
+        self.readings(ctx, list(readings))
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx, settle=15, host_moving=True)
+        self.assertEqual(ctx.not_compared, ["bucket", "corpse"])
+        self.assertEqual(result["corpse"], dict(flags="1 vs 2"))
+        self.assertNotIn("bucket", result)
+        self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
+        self.assertEqual(result["cup"], dict(collision="moved"))  # asleep in both and apart
+        self.assertEqual(ctx.observe.call_args.kwargs["row"]["not_compared"], ["bucket", "corpse"])
+
     def test_world_differences_reports_which_game_has_the_reference_awake(self):
         def ref(awake, x):
             return dict(id=0x1019A9, base=0xEBE06, cell=1, type=28, flags=0, position=[0, 0, 0],

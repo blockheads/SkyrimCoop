@@ -433,11 +433,14 @@ class PhysicsActions:
         return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake)
 
 
-    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE):
+    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False):
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
-        in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving."""
+        in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving.
+        host_moving (a scene Skyrim itself keeps in motion, asked for by the scenario): one still awake on the host
+        then is listed in ctx.not_compared instead; awake on the guest only, or asleep and apart, still fails."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
+        ctx.not_compared = []
         try:
             awake = {}
             quick = ctx.shared_world_differences(idle_samples=0, awake=awake)
@@ -460,7 +463,10 @@ class PhysicsActions:
                     persistent = collections.defaultdict(dict)
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
-                    for ref, fields in bodies.still_moving(held, seen, settle).items():
+                    if host_moving:
+                        ctx.not_compared = bodies.host_moving(held, seen)
+                    moving = {ref: fields for ref, fields in held.items() if ref not in ctx.not_compared}
+                    for ref, fields in bodies.still_moving(moving, seen, settle).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
                     return persistent
@@ -469,6 +475,7 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
+                        not_compared=ctx.not_compared,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
 

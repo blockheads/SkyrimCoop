@@ -271,9 +271,11 @@ class Runner:
         if gaps:
             raise Inconclusive("native checks: " + " | ".join(gaps))
 
-    def comparison_checks(ctx, known_world, own_checks=False):
+    def comparison_checks(ctx, known_world, own_checks=False, host_moving=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
-        rest of a live place (walking animals, what each game created) is logged, not failed."""
+        rest of a live place (walking animals, what each game created) is logged, not failed. host_moving (the tag
+        `host-moving-bodies`, a scene Skyrim keeps in motion): a body still awake on the host at the deadline is
+        listed in ctx.not_compared instead of failing (check_world)."""
         until(ctx, "the guest follows the host's weather and calendar", ctx.world_sync_problems, lambda differences: differences, 5)
         if problems := ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())):
             if not own_checks:
@@ -281,7 +283,7 @@ class Runner:
             log("desync afterwards, outside this flow's own checks: " + " | ".join(problems))
         if dialogue := ctx.check_dialogue_trace():
             raise ctx.failure("the menus differ in a conversation: " + " | ".join(dialogue[:6]))
-        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set())):
+        if world := ctx.check_world(known_world | getattr(ctx, "SCENE_KNOWN_WORLD", set()), host_moving=host_moving):
             described = f"world differs afterwards ({len(world)} references): " + " | ".join(describe_world_differences(world, 20))
             if not own_checks:
                 raise ctx.failure(described)
@@ -340,11 +342,19 @@ class Runner:
                     log(f"copies' graphs, owner against copy: {apart}")
                     sample(ctx, "animation graph watch", apart)
 
-        def comparison():
+        def comparison(run):
             if one_sided := ctx.head_track_one_sided_line():
                 log(f"head targets read on one game only: {one_sided}")
                 sample(ctx, "head targets read on one game only", one_sided)
-            ctx.comparison_checks(known_world, own_checks="own-checks" in flow.tags)
+            ctx.not_compared = []
+            try:
+                ctx.comparison_checks(known_world, own_checks="own-checks" in flow.tags,
+                                      host_moving="host-moving-bodies" in flow.tags)
+            finally:
+                if not_compared := list(getattr(ctx, "not_compared", None) or []):
+                    note = f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared)
+                    log(note)
+                    run.result.notes.append(note)
 
         def restore():
             if leftovers := ctx.settle_baseline():
@@ -381,7 +391,7 @@ class Runner:
                     log(f"copies refused replayed animations: {refused}")
                     run.result.notes.append(str(refused))
             if not run.result.failures:
-                run.step("comparison", comparison)
+                run.step("comparison", comparison, run)
             run.save("final.json", run.inspect(ctx.games))
             if run.result.failures and until_fail:
                 run.result.restored = False
