@@ -1,5 +1,6 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <Functions/Interface.h>
 #include <Interface/Menus/SleepWaitMenu.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
@@ -48,6 +49,12 @@ bool Time::SuppressUpdate() const
 {
     const auto state = m_wait.load();
     return state != Wait::Idle && state != Wait::Driving;
+}
+
+void Time::Key(SleepWaitMenu& aMenu, UIMessage& aMessage)
+{
+    ENGINE_FUNCTION(handle, 82306);
+    handle(&aMenu, aMessage);
 }
 
 void Time::OpenRest(bool aSleep)

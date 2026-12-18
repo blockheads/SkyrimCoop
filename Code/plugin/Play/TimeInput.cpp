@@ -54,14 +54,29 @@ bool CancelRest()
     return true;
 }
 
-bool RestMessage(const SleepWaitMenu& aMenu, const UIMessage& aMessage)
+RestMessage Kind(const UIMessage& aMessage)
+{
+    switch (aMessage.eType)
+    {
+    case UIMessage::kUpdate: return RestMessage::Update;
+    case UIMessage::kHide:
+    case UIMessage::kForceHide: return RestMessage::Hide;
+    case UIMessage::kScaleformEvent: return RestMessage::Key;
+    default: return RestMessage::Other;
+    }
+}
+
+bool TakeRestMessage(SleepWaitMenu& aMenu, UIMessage& aMessage)
 {
     if (!Playing())
         return false;
-    if (aMessage.eType == UIMessage::kUpdate)
-        return s_time.SuppressUpdate();
-    if (aMenu.active && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide))
-        return CancelRest();
+    switch (AnswerRest(Kind(aMessage), aMenu.active, s_time.SuppressUpdate()))
+    {
+    case RestAnswer::Drop: return true;
+    case RestAnswer::Cancel: return CancelRest();
+    case RestAnswer::Movie: Native::Time::Key(aMenu, aMessage); return true;
+    case RestAnswer::Native: break;
+    }
     return false;
 }
 } // namespace
@@ -98,7 +113,7 @@ void ConnectTime()
             },
         .choose = &ChooseRest,
         .cancel = &CancelRest,
-        .consume = &RestMessage,
+        .consume = &TakeRestMessage,
     });
     Hooks::SetLiveMenuCallbacks({
         .playing = &Playing,
