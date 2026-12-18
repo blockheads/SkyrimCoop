@@ -23,14 +23,15 @@ struct FakeFollowers final : FollowerPort
         auto& member = scene.actors[aForm];
         member.ref = {aForm, aBase, aForm + 1};
         member.body = aBody;
-        member.active = member.teammate = member.follow = true;
+        // PlayerFollowerPackage 5C84B is a procedure package (type 18): only its observed start proves it.
+        member.active = member.teammate = true;
         member.package = 0x5c84b;
         return member;
     }
     Companion& Horse(uint32_t aForm, ActorLife aBody)
     {
         auto& horse = Add(aForm, aBody);
-        horse.teammate = horse.follow = false;
+        horse.teammate = false;
         horse.mount = horse.owned = true;
         return horse;
     }

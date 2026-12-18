@@ -58,6 +58,15 @@ respawn, a follower left in another cell then moved in, a real load door and a w
 follower on the guest's current copy. Console disable and kill of a copy do not reach these paths (disabled needs a
 sub-state; a copy's death is refused).
 
+A load restarts 5C84B before the party plays (2026-12-17, pair 1, the host's `follower_status` before and after a
+quickload). PlayerFollowerPackage is a procedure package (`packType` 18 at +0x24, not Follow 1), so the adapter's
+`follow` reading (a Follow package naming the player) is false for it. Only the start's observation proves it. The
+start runs while loading, before input is accepted, and resolves Skyrim's player because the target map is empty
+(`followTarget` 14 after every load). The host restores its members from the save without that proof, so nothing
+restarted the package and the follower stayed on the host's player. Only a follow procedure writes `followTarget`.
+A member found following Skyrim's player has therefore proved its package (`ProvenFollow`), and the next
+pass restarts it onto its guest.
+
 DialogueFollower (750BA) has humanoid alias 0 and animal alias 1. Recruitment already fills the host's alias
 through the existing dialogue path. PlayerFollowerPackage (5C84B) still stores a reference to player 14;
 the existing script context does not change that package data.

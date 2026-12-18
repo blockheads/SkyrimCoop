@@ -126,6 +126,23 @@ TEST_CASE("Reset only a stale player follow, including an observed custom proced
     CHECK_FALSE(IsFollower(actor));
 }
 
+TEST_CASE("A follower following Skyrim's player proves its package when its start went unseen", "[followers]")
+{
+    auto actor = Dog();
+    actor.package = 0x5c84b;
+    actor.target = 14;
+    CHECK(ProvenFollow(actor, 0, 14) == 0x5c84b);
+    CHECK(ProvenFollow(actor, 31, 14) == 31);
+    CHECK(ProvenFollow(actor, 0, 0) == 0);
+    actor.target = 0;
+    CHECK(ProvenFollow(actor, 0, 14) == 0);
+    actor.target = 88;
+    CHECK(ProvenFollow(actor, 0, 14) == 0);
+    actor.target = 14;
+    actor.teammate = false;
+    CHECK(ProvenFollow(actor, 0, 14) == 0);
+}
+
 TEST_CASE("Party arrival leaves a waiting, already landed or ridden companion alone", "[followers][travel]")
 {
     auto actor = Dog();
