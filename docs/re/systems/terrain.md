@@ -33,7 +33,7 @@ A 41x41 scan (1,000 units at 50) took 5 frames in the mine.
 
 Per cell, a column of downward rays on layer 30 (what stops a walking player), each going on 4 units under the last
 hit: up to 4 surfaces with height, normal z, reference and layer; an upward ray over each standable one (normal z
-> 0.5) gives its headroom. The loaded navmesh under the spot is rasterized into the same grid (no rays), labelled in
+> 0.5) gives its headroom, and the last value says whether a loose body has it. The loaded navmesh under the spot is rasterized into the same grid (no rays), labelled in
 pieces (`WalkFrom` from the player's triangle, then the target's, then the rest; links can be one way, a ledge down,
 so a later piece keeps an earlier piece's triangles).
 
@@ -41,6 +41,20 @@ so a later piece keeps an earlier piece's triangles).
 cell x tan(max slope) + 10 and it has the player's height of room. The rest is drawn by why it stopped (wall, drop,
 low ceiling), with the navmesh's pieces, obstacles, the player and the target. MCP `terrain`, verb `terrain`; the
 crossing's stalls and `fight`'s no_path carry its summary and file.
+
+## A spot with a loose item in it (2026-12-18)
+
+Measured in the Sleeping Giant Inn (`guest-respawns-beside-host-at-wall`), with the contacts of the player's proxy logged.
+
+- The kettle 60209 (`Kettle01`) stands open on the floor. A ray drops into it and meets its bottom at 5, then the floor
+  at 0. The headroom ray starts 5 over the floor and misses that bottom, so the floor read as free (column
+  `[5, kettle], [0, floor, room -1]`).
+- A player put there has its capsule in the kettle and sinks: the host to -3.6 and -5.5 with nobody dead, a returning
+  guest to -25. Its only contacts are the kettle and the floor. It climbs back over seconds. Why the controller goes
+  down is not read.
+- On a spot without a loose item the same return stayed at 0.35 in three runs.
+- `open_floors` gives the walkable floors with no loose item within the capsule's reach. A scenario that puts a player
+  on a scanned spot picks from those. An item narrower than a cell can stand between two rays and go unseen.
 
 ## Embershard Mine (2026-11-06)
 

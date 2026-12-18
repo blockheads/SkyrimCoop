@@ -1,7 +1,7 @@
 """The ground around a spot as a walking player meets it, from the harness's `terrain` scan (docs/re/systems/terrain.md).
 
 The scan gives, per grid cell, every surface a downward ray met (z, normal z, reference, layer, headroom over the
-standable ones) and the navmesh drawn into the same grid. Here: which floors the player can walk to from where it
+standable ones, whether a loose body has it) and the navmesh drawn into the same grid. Here: which floors the player can walk to from where it
 stands (a flood from its cell, a step allowed when no steeper than its controller's max slope), and two text views,
 top-down and a side profile toward a target. Pure functions: the scan is plain JSON.
 """
@@ -11,6 +11,7 @@ import math
 DEFAULT_SLOPE = 50.0      # degrees, when the controller is not a proxy one (scan capsule max_slope 0)
 EDGE_ALLOWANCE = 10.0     # units a capsule's round bottom rides over at any slope
 DEFAULT_HEADROOM = 120.0  # units a player needs above a floor, when the scan has no capsule
+DEFAULT_RADIUS = 18.0     # its capsule's, when the scan has none
 STANDABLE = 0.5           # a surface's normal z from which it is ground (60 degrees)
 RAMP = math.tan(math.radians(8))  # a floor rising more than this a cell reads as a ramp
 PIECES = "abcdefghijklmnopqrstuvwxyz"
@@ -39,9 +40,13 @@ def limits(scan):
 
 
 def standable(scan, row, col, headroom):
-    """The floors in that cell's column a player fits on: ground facing up with room above (-1: none within the check)."""
-    return [hit[0] for hit in scan["columns"][row * scan["cols"] + col]
-            if hit[1] > STANDABLE and (hit[4] < 0 or hit[4] >= headroom)]
+    """The floors in that cell's column a player fits on: ground facing up with room above (-1: none within the check).
+    The check starts 5 units up and misses a surface lower than that, so the column's next surface up also counts."""
+    hits = scan["columns"][row * scan["cols"] + col]
+    def room(hit):
+        above = [other[0] - hit[0] for other in hits if other[0] > hit[0]] + [hit[4]] * (hit[4] >= 0)
+        return min(above, default=math.inf)
+    return [hit[0] for hit in hits if hit[1] > STANDABLE and room(hit) >= headroom]
 
 
 def walk(scan, parents=None):
@@ -73,6 +78,23 @@ def walk(scan, parents=None):
             elif near not in blocked:
                 blocked[near] = why_blocked(scan, near, here, step, floors)
     return reached, blocked
+
+
+def open_floors(scan):
+    """walk()'s floors where a player can be put: no loose item within its capsule's reach, at any height it fills, and
+    nothing else standing there. A player put into a kettle sinks through the floor (docs/re/systems/terrain.md).
+    Only what a cell's ray met is known."""
+    capsule = scan.get("capsule") or {}
+    height = capsule.get("actor_height") or DEFAULT_HEADROOM
+    reach = (capsule.get("radius") or DEFAULT_RADIUS) + scan["cell"] * math.sqrt(0.5)
+    span = math.ceil(reach / scan["cell"])
+    def blocked(cell, z):
+        return any(-EDGE_ALLOWANCE < hit[0] - z < height and (hit[5] or hit[0] - z > EDGE_ALLOWANCE)
+                   for near in [cell, *neighbours(cell, span)]
+                   if 0 <= near[0] < scan["rows"] and 0 <= near[1] < scan["cols"]
+                   and math.dist(near, cell) * scan["cell"] <= reach
+                   for hit in scan["columns"][near[0] * scan["cols"] + near[1]])
+    return {cell: z for cell, z in walk(scan)[0].items() if not blocked(cell, z)}
 
 
 def on_navmesh(scan, cell, z):

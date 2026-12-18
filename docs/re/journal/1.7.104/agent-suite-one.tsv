@@ -141,3 +141,6 @@ time	op	id	rva	item
 2026-12-18T08:49:54Z	read		0x6277a3	{"name": "BGSSaveLoadManager__PrepareForLoad"}
 2026-12-18T08:50:51Z	read		0x8f3c47	{"name": "BleedoutCameraState::OnEnterState"}
 2026-12-18T08:50:52Z	read		0x8f3d17	{"name": "BleedoutCameraState::OnExitState"}
+2026-12-18T09:21:36Z	read	62648	0xb9ffa0	{"name": ""}
+2026-12-18T09:22:30Z	comment		0xb9f058	{"addr": "0x140b9f058", "comment": "The manifold is the hkArray<hkpRootCdPoint> (0x40 each) at hkpCharacterProxy +0x20 (data, size +0x28, capacity +0x2C); grown at 0x140b9f2f7. Passed here to 62648. Read 2026-12-18."}
+2026-12-18T09:22:30Z	comment		0x689f71	{"addr": "0x140689f71", "comment": "Outside kKeepVerticalInput (flag 0x800) Actor::Move copies the controller's position into the actor each step, z included: a player that sinks with a fixed x and y is its controller sinking. Read 2026-12-18."}

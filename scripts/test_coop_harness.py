@@ -2544,10 +2544,10 @@ class Terrain(unittest.TestCase):
                 if mark == " ":
                     columns.append([])
                 elif mark == "#":
-                    columns.append([[500, 1.0, 0, 30, -1]])
+                    columns.append([[500, 1.0, 0, 30, -1, False]])
                 else:
                     headroom = 60 if (r, c) in low else -1
-                    columns.append([[int(mark) * 10, 1.0, 0, 30, headroom]])
+                    columns.append([[int(mark) * 10, 1.0, 0, 30, headroom, False]])
         def at(cell, z):
             return [cell[1] * 50 + 25, (rows - cell[0]) * 50 - 25, z]
         return {"cell": 50.0, "rows": rows, "cols": cols, "west": 0.0, "north": rows * 50.0, "columns": columns,
@@ -2570,6 +2570,24 @@ class Terrain(unittest.TestCase):
         scan["columns"][0].insert(0, [225, 0.96, 0, 13, -1])  # a tree's flat branches
         reached, _ = terrain.walk(scan)
         self.assertEqual(reached, {(0, 0): 0, (0, 1): 0})
+
+    def test_the_floor_under_a_kettle_is_no_place_to_stand(self):
+        from coop_harness import terrain
+        scan = self.scan(["00000"] * 5)
+        scan["cell"], scan["capsule"]["radius"] = 20.0, 18.0
+        scan["west"], scan["north"], scan["player"] = 0.0, 100.0, [10, 90, 0]
+        # The inn's columns (20261218-041954): a ray drops into the open kettle and meets its bottom, then the floor.
+        # The floor's headroom ray starts at the bottom's height and misses it (-1).
+        scan["columns"][2 * 5 + 3] = [[5, 1.0, 0x60209, 4, -1, True], [0, 1.0, 0x600A1, 1, -1, False]]
+        self.assertEqual(terrain.standable(scan, 2, 3, 120.0), [5])
+        self.assertEqual(terrain.standable(scan, 2, 3, 0), [5, 0])  # where a player already stands
+        spots = terrain.open_floors(scan)
+        for cell in ((2, 3), (2, 2), (1, 3), (1, 2)):  # in it, and where the capsule would reach it
+            self.assertNotIn(cell, spots)
+        for cell in ((2, 1), (0, 0), (0, 3)):
+            self.assertIn(cell, spots)
+        scan["columns"][2 * 5 + 3][0][5] = False  # a doorstep of that height is ground
+        self.assertIn((2, 2), terrain.open_floors(scan))
 
     def test_the_way_to_the_navmesh_goes_round_the_wall_of_a_nook(self):
         from coop_harness import terrain

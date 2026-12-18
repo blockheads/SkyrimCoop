@@ -105,7 +105,8 @@ std::optional<Json> Column(float aX, float aY, float aTop, float aBottom)
                 }
                 above = ceiling->Point[2] + 4.f;
             }
-        surfaces.push_back({std::lround(z), std::round(hit->Normal[2] * 100.f) / 100.f, hit->Reference, hit->Layer, room});
+        surfaces.push_back({std::lround(z), std::round(hit->Normal[2] * 100.f) / 100.f, hit->Reference, hit->Layer, room,
+                            hit->Simulated});
     }
     return surfaces;
 }
