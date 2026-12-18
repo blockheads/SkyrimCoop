@@ -111,7 +111,10 @@ Json ReferenceEffects(uint32_t aForm)
                                {"loaded", row.loaded},
                                {"in_scene", row.inScene},
                                {"hidden", row.hidden},
-                               {"position", row.position}});
+                               {"position", row.position},
+                               {"cell", row.cell},
+                               {"age", row.age},
+                               {"lifetime", row.lifetime}});
     return {{"ok", true}, {"effects", std::move(effects)}};
 }
 
