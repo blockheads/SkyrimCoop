@@ -371,6 +371,17 @@ class FirstSession(unittest.TestCase):
         with self.assertRaises(Missing):
             join.copy_body_problems(dict(row, copy=row["copy"] | {"skill 6": None}))
 
+    def test_a_copys_face_written_into_the_shared_block_fails(self):
+        # A copy's sliders written through the block every face-less base shares (24b2d5abc): the fox read them.
+        clean = dict(shared=True, unset=True)
+        self.assertEqual(join.shared_face_problems(dict(host=clean, guest=clean)), [])
+        self.assertEqual(join.shared_face_problems(dict(host=clean, guest=dict(clean, unset=False))),
+                         ["guest unset was False, expected True"])
+        self.assertEqual(join.shared_face_problems(dict(host=dict(clean, shared=False), guest=clean)),
+                         ["host shared was False, expected True"])
+        with self.assertRaises(Missing):
+            join.shared_face_problems(dict(host=clean, guest=None))
+
     def test_kept_record_reports_every_lost_fact_and_rejects_an_unreadable_bag(self):
         row = dict(key="abc", name="Ana", items={"0:64B3D": 1}, spells=["0:12FCD"])
         self.assertFalse(travel.kept(row, "abc", name="Ana", items={SWEETROLL: 1}, spells=[0x12FCD]))
@@ -380,6 +391,14 @@ class FirstSession(unittest.TestCase):
         self.assertEqual(travel.kept({}, "abc", items={SWEETROLL: 1}), ["host has no kept character abc"])
         with self.assertRaises(Missing):
             travel.kept(dict(row, items=None), "abc", items={SWEETROLL: 1})
+        # The race's own spells come with the race: the record names the Khajiit, not its two abilities.
+        row = dict(row, race="0:13745", spells=["0:12FCD", "0:12FCC"])
+        self.assertFalse(travel.kept(row, "abc", spells=first_session.BASE_SPELLS, race=0x13745))
+        self.assertEqual(travel.kept(dict(row, race="0:13740"), "abc", race=0x13745),
+                         ["kept race 0:13740, expected 0:13745"])
+        self.assertEqual(len(travel.kept(dict(row, spells=[]), "abc", spells=first_session.BASE_SPELLS)), 2)
+        with self.assertRaises(Missing):
+            travel.kept(dict(row, race=None), "abc", race=0x13745)
 
 
 class Dungeon(unittest.TestCase):

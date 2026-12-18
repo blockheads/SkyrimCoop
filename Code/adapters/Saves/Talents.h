@@ -23,8 +23,8 @@ namespace Coop::Native
 [[nodiscard]] std::vector<uint32_t> ShoutIds(const TESNPC& aBase);
 void ReadPerkRanks(const PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks);
 void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks, std::vector<uint32_t>& aSpells);
-// What Actor::HasSpell (38782, through 38781) finds beyond the race: added spells, then the base's list.
-[[nodiscard]] std::vector<uint32_t> KnownSpells(PlayerCharacter& aPlayer);
+// The player base's spell list, which Actor::HasSpell (38782, through 38781) reads after the added spells.
+[[nodiscard]] std::vector<uint32_t> BaseSpellIds(const PlayerCharacter& aPlayer);
 // Observe perks, added spells and unlocked words after both sets of shouts are on the base.
 [[nodiscard]] bool ReadLearned(PlayerCharacter& aPlayer, CharacterSheet& aSheet);
 [[nodiscard]] std::string TalentName(uint32_t aForm);

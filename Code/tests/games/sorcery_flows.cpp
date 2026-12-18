@@ -692,6 +692,21 @@ TEST_CASE_METHOD(FightGames, "A missing, late, or unrelated heal cannot award pr
     CHECK(guest.magic.practice.empty());
 }
 
+TEST_CASE_METHOD(FightGames, "A copy knows the spells on its player's base, which its own base lacks",
+                 "[magic][copies][req:party/who-the-player-is:R4]")
+{
+    // A new Khajiit (journey-first-session, 2026-12-17): Flames and Healing on its base, one learned spell added.
+    constexpr uint32_t kFlames = 0x12fcd, kHealing = 0x12fcc, kBolt = 0x12fd0;
+    AuraState owner{second};
+    owner.training.emplace().spells = {kBolt};
+    guest.magic.baseSpells = {kFlames, kHealing, kBolt};
+    guest.magic.local[second.actor] = owner;
+    Frames(10);
+    JoinThird();
+    for (const auto* side : {&home, &other})
+        CHECK(side->magic.learned.at(second.actor) == std::vector<uint32_t>{kBolt, kFlames, kHealing});
+}
+
 TEST_CASE_METHOD(FightGames, "Copies know the player's Speech, perks and learned spells without casting abilities",
                  "[perks][values][magic][req:party/who-the-player-is:R4][req:general/arriving-later:R1]")
 {

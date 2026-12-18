@@ -17,6 +17,7 @@ class Spells final : public MagicPort
     void Clear(const MagicCallbacks&, bool) override;
     void DetachJobs(bool aReplaced = true);
     std::optional<AuraState> Observe(ActorLife) const override;
+    std::vector<uint32_t> BaseSpells() const override;
     bool Trained(ActorLife) const override;
     std::optional<uint32_t> Train(ActorLife, const PlayerTraining&, TrainingChanges) override;
     SpellResult Cast(const HandCast&) override;

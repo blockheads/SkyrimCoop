@@ -20,6 +20,7 @@ struct FakeMagic final : MagicPort
     std::map<SubjectId, PerkRanks> trained;
     std::map<SubjectId, decltype(PlayerTraining::skills)> skills;
     std::map<SubjectId, std::vector<uint32_t>> learned;
+    std::vector<uint32_t> baseSpells; // the player's base's list; a copy's base has none, so it reads `learned`
     uint32_t spellWrites{};
     std::map<SubjectId, std::vector<uint32_t>> shouts;
     std::map<uint32_t, uint32_t> hitSpells; // selected spell to granting perk
@@ -57,6 +58,10 @@ struct FakeMagic final : MagicPort
     {
         const auto it = local.find(aBody.actor);
         return it != local.end() && it->second.body == aBody ? it->second : AuraState{aBody};
+    }
+    [[nodiscard]] std::vector<uint32_t> BaseSpells() const override
+    {
+        return baseSpells;
     }
     [[nodiscard]] bool Trained(ActorLife aBody) const override
     {

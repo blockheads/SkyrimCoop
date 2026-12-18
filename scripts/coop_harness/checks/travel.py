@@ -307,8 +307,9 @@ def timer_deltas(before, after, wall, *, wait_hours=0, leader=None):
     return summary, problems
 
 
-def kept(row, key, *, name=None, items=None, spells=()):
-    """The host's record of one character. An omitted entry in a readable item list means zero."""
+def kept(row, key, *, name=None, items=None, spells=(), race=None):
+    """The host's record of one character. An omitted entry in a readable item list means zero. Its spells are what
+    the character itself knows (added and its saved base's); its race brings the race's own."""
     if not row:
         return [f"host has no kept character {key}"]
 
@@ -316,11 +317,14 @@ def kept(row, key, *, name=None, items=None, spells=()):
         kind, form = part
         if kind == "name":
             return equals(row.get("name"), name, "kept name")
+        if kind == "race":
+            return equals(field(row, "race", str), f"0:{race:X}", "kept race")
         if kind == "spell":
             return [] if f"0:{form:X}" in field(row, "spells", list) else [f"kept character lacks spell {form:X}"]
         return equals(field(row, "items", dict).get(f"0:{form:X}", 0), items[form], f"kept {form:X}")
 
-    return compare_each([*([("name", None)] if name else []), *(("item", item) for item in items or ()),
+    return compare_each([*([("name", None)] if name else []), *([("race", None)] if race else []),
+                         *(("item", item) for item in items or ()),
                          *(("spell", spell) for spell in spells)], fact)
 
 

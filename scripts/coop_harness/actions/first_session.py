@@ -10,15 +10,17 @@ from .visits import poses_end_as_hosts
 from ..checks import Missing, join, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
-from ..common import ACTIVATE_KEY, ITEM_LISTS, NEW_CHARACTER_NAME, NPC_FACE, SMALL_CHEST, SWEETROLL
+from ..common import ACTIVATE_KEY, ITEM_LISTS, KHAJIIT_RACE, NEW_CHARACTER_NAME, NPC_FACE, SMALL_CHEST, SWEETROLL
 from ..errors import cleanup
 from ..evidence import check, until
 from .magic import status
 
 PRISONER_CLOTHES = (0x3C9FE, 0x3CA00)
 KHAJIIT_SPELLS = (0x12FCD, 0x12FCC, 0xAA01D, 0xAA01E)
+BASE_SPELLS = KHAJIIT_SPELLS[:2]  # Flames and Healing, on the character's base; the other two are the race's
 SPOT = 30  # two players on one spot, as they stand when they arrive together
 SKILLS = range(6, 24)  # OneHanded to Enchanting
+FACELESS_NPC = 0x829B3  # a fox: no face of its own, so it shares the engine's one block (369711)
 POOLS = ("health", "magicka", "stamina", "max_health", "max_magicka", "max_stamina")
 
 
@@ -128,6 +130,13 @@ class NewFriend:
         facts.update({f"skill {index}": ctx.actor_value(game, form, index) for index in SKILLS})
         return facts | {f"spell {spell:X}": ctx.has_spell(game, form, spell) for spell in KHAJIIT_SPELLS}
 
+    def expect_shared_face_untouched(self):
+        """Building the players' copies wrote no face into the block every face-less NPC base shares."""
+        ctx = self.ctx
+        check(ctx, "a face-less NPC base keeps the shared unset face on both games",
+              {who: ctx.player_command(who, {"cmd": "form", "form": FACELESS_NPC}).get("face_morphs") for who in ("host", "guest")},
+              join.shared_face_problems)
+
     def expect_starting_kit(self):
         """One set of prisoner's clothes, worn on both screens, and the race's spells."""
         ctx = self.ctx
@@ -141,7 +150,8 @@ class NewFriend:
         check(ctx, "the guest knows its race's spells",
               {f"{spell:X}": ctx.has_spell("guest", PLAYER, spell) for spell in KHAJIIT_SPELLS},
               lambda row: differences(row, dict.fromkeys(row, True)))
-        expect_kept(ctx, self.key, name=NEW_CHARACTER_NAME, items=dict.fromkeys(PRISONER_CLOTHES, 1), spells=KHAJIIT_SPELLS)
+        expect_kept(ctx, self.key, name=NEW_CHARACTER_NAME, items=dict.fromkeys(PRISONER_CLOTHES, 1), spells=BASE_SPELLS,
+                    race=KHAJIIT_RACE)
 
     def expect_on_hosts_spot(self):
         ctx = self.ctx

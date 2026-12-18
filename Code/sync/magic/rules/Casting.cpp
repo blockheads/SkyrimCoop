@@ -227,4 +227,12 @@ bool EmptyEffects(const AuraState& aState)
     return aState.invisibility == 0.f && !aState.raised && aState.commander == ActorLife{} && aState.held.empty() &&
            aState.drawn.empty() && !aState.training;
 }
+std::vector<uint32_t> KnownSpells(std::span<const uint32_t> aAdded, std::span<const uint32_t> aBase)
+{
+    std::vector<uint32_t> known(aAdded.begin(), aAdded.end());
+    for (const auto spell : aBase)
+        if (!std::ranges::contains(known, spell))
+            known.push_back(spell);
+    return known;
+}
 } // namespace Coop

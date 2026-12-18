@@ -1,11 +1,14 @@
 #include <DynamicPersistence.h>
 #include <ExtraData/ExtraOwnership.h>
 #include <Forms/BGSLocation.h>
+#include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
 #include <Functions/Forms.h>
 #include <Play/Inputs.h>
 #include <RTTI.h>
+#include <algorithm>
+#include <cfloat>
 #include <TestHarness/Play/QuestFixtures.h>
 #include <game/GameInput.h>
 #include <quests/QuestInput.h>
@@ -52,9 +55,14 @@ Json Form(const Json& aRequest, bool aChange)
         return {{"ok", true}};
     }
     const auto* name = form->GetName();
-    return {{"ok", true}, {"type", static_cast<uint8_t>(form->formType)}, {"name", name ? name : ""},
-            {"owner", Owner(form)}, {"known", (form->formFlags & 0x40) != 0},
-            {"unlocked", (form->formFlags & TESForm::UNLOCKED) != 0}};
+    Json row{{"ok", true}, {"type", static_cast<uint8_t>(form->formType)}, {"name", name ? name : ""},
+             {"owner", Owner(form)}, {"known", (form->formFlags & 0x40) != 0},
+             {"unlocked", (form->formFlags & TESForm::UNLOCKED) != 0}};
+    // A base without a face of its own shares one block (369711): a write through it reaches every such base.
+    if (const auto* npc = Cast<TESNPC>(form); npc && npc->faceMorphs)
+        row["face_morphs"] = {{"shared", npc->faceMorphs == TESNPC::SharedFaceMorphs()},
+                              {"unset", std::ranges::all_of(npc->faceMorphs->option, [](float aValue) { return aValue == FLT_MAX; })}};
+    return row;
 }
 
 Json Alias(TESQuest& aQuest, const BGSBaseAlias& aAlias, const Coop::QuestInput* apInput)

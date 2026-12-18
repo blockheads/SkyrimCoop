@@ -534,6 +534,11 @@ def copy_body_problems(row):
     return problems + differences(copy, want, "copy ")
 
 
+def shared_face_problems(row):
+    """Each game's face-less NPC base: still on the shared block, its sliders unset (FLT_MAX)."""
+    return compare_each(row.items(), lambda pair: differences(pair[1] or {}, {"shared": True, "unset": True}, f"{pair[0]} "))
+
+
 def same_identity(row, made):
     return differences(row, {k: field(made, k) for k in ("name", "race", "female", "weight")})
 

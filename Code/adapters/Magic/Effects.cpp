@@ -92,9 +92,7 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             const auto id = ActorValueInfo::kOneHanded + i;
             training.skills[i] = ActorCopies::ReadAttribute(*player, id);
         }
-        ReadPerkRanks(*player, training.perks);
-        // A copy's temporary base has no spell list, so its player's base spells go to its added list.
-        training.spells = KnownSpells(*player);
+        ReadPerksAndSpells(*player, training.perks, training.spells);
         const auto* base = ::Cast<TESNPC>(player->baseForm);
         if (!base)
             return {};
@@ -178,6 +176,11 @@ bool Spells::Trained(ActorLife aBody) const
 {
     const auto ref = m_copies.ResolveBody(aBody);
     return ref.Get() && m_copies.Trained(aBody, *ref.Get());
+}
+std::vector<uint32_t> Spells::BaseSpells() const
+{
+    auto* player = PlayerCharacter::Get();
+    return player ? BaseSpellIds(*player) : std::vector<uint32_t>{};
 }
 std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTraining, TrainingChanges aChanges)
 {
