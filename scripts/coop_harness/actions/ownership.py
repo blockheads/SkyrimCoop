@@ -377,12 +377,12 @@ def furniture(ctx):
     for ref, fields in world_refs(ctx).items():
         if fields.get("cell") != BREEZEHOME_CELL:
             continue
-        if fields.get("items"):
-            chests.append(ref)
         with observing(f"reference {ref:X}"):
-            if fields["flags"] & 0x800:  # Decorating upgrades wait disabled.
+            if fields["flags"] & 0x800:  # Decorating upgrades wait disabled, their chests filled.
                 continue
             base = fields["base"]
+        if fields.get("items"):
+            chests.append(ref)
         if base not in names:
             names[base] = ctx.player_command("", {"cmd": "form", "form": base}).get("name")
         if "bed" in (names[base] or "").lower():
