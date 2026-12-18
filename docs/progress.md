@@ -202,6 +202,11 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- FOUND 03:11 (suite-one), a second real clock bug: a load after a death (or during any slowdown) leaves both games at 0.8.
+  `TimeInput.cpp`'s rate callback notes Skyrim's request only while `Playing()`; the engine's 1 during the load is lost and
+  `Time::Release` writes back the 0.8 noted before. Probe run 20261218-030341 (save-load-gate, a PASS: the scenario did not look
+  at the clock). Approved: always note the request, limit only while playing; a GameTests flow red first; save-load-gate then
+  expects both clocks at 1 after its load (a stricter expectation, for the PR's list).
 - Fixed: the clock rate address (`acc3c5bb4`; `OwnRate`, a once-a-session warn for a rate outside (0, 1], and the harness's
   end check that both games' clocks run at one rate). `death-spectate-guest` 3 in a row, clean (02:59 to 03:02): green.
   `guest-respawns-beside-host-at-wall`: PASS, FAIL, PASS; the inn's 18 to 20 references agree now. Its remaining cause: the
