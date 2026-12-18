@@ -84,9 +84,8 @@ class Scheduled
                 std::ranges::count_if(m_entries, [](const Entry& aEntry) { return aEntry.reply.is_null(); });
             return {{"ok", true}, {"done", false}, {"waiting", waiting}};
         }
-        auto reply = std::move(it->reply);
-        m_entries.erase(it);
-        return reply;
+        // Kept until the queue needs the room: a reply can be lost, so the caller may ask again.
+        return it->reply;
     }
 };
 } // namespace TestHarness::Controls
