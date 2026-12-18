@@ -56,8 +56,9 @@ def stock_shop(ctx, higher_speech):
     ctx.player_command("host", {"cmd": "give_item", "item": IRON_SWORD, "name": BLADE, "holder": VENDOR})
     # A second sword could be the one a script takes.
     wait_count(ctx, "Belethor carries one sword", "host", VENDOR, IRON_SWORD, 1, 5, setup=True)
-    until(ctx, f"[guest] Belethor's copy carries {BLADE}", lambda: ctx.item_stacks("guest", copy),
-          lambda stacks: rules.carries(stacks, IRON_SWORD, BLADE), 5)
+    # A living NPC's copy holds none of the host's stock: the guest's barter menu takes it from the host at open.
+    until(ctx, f"[host] Belethor carries {BLADE}", lambda: ctx.item_stacks("host", VENDOR),
+          lambda stacks: rules.carries(stacks, IRON_SWORD, BLADE), 5, setup=True)
     return Shop(ctx, copy, carried + ROLLS)
 
 
@@ -218,4 +219,4 @@ class Shop:
         self.ctx.script_call("host", "ObjectReference", "RemoveItem", [{"form": IRON_SWORD}, 1, True, None], on=VENDOR)
 
     def expect_blade_gone(self):
-        wait_count(self.ctx, "[guest] Belethor's copy gives up the sword", "guest", self.copy, IRON_SWORD, 0, 5)
+        wait_count(self.ctx, "[host] Belethor gives up the sword", "host", VENDOR, IRON_SWORD, 0, 5)

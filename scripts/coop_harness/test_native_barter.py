@@ -350,11 +350,13 @@ class ShopStock(unittest.TestCase):
         with self.assertRaisesRegex(Inconclusive, "guest Speech 15, host 100"):
             self.stock([2, 6, 1], "guest")
 
-    def test_a_copy_without_the_named_sword_is_a_failure(self):
+    def test_the_named_sword_is_read_on_the_hosts_belethor(self):
+        # A living NPC's copy holds none of the host's stock (pair-2 10:15: the guest's copy had no sword at all).
+        self.stock([2, 6, 1])
+        self.ctx.item_stacks.assert_called_with("host", barter.VENDOR)
         self.ctx.item_stacks.return_value = []
-        with self.assertRaisesRegex(Failure, "no Merchant's Blade") as caught:
+        with self.assertRaisesRegex(Inconclusive, "no Merchant's Blade"):
             self.stock([2, 6, 1])
-        self.assertNotIsInstance(caught.exception, Inconclusive)
 
 
 if __name__ == "__main__":
