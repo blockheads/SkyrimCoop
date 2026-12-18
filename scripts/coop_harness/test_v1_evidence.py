@@ -3,7 +3,7 @@ import unittest
 from contextlib import nullcontext
 from unittest.mock import Mock, call, patch
 
-from .actions import player_body, quit, reloads
+from .actions import corpses, player_body, quit, reloads
 from .checks import Missing, player_body as loot, reloads as rules, v1 as saving
 from .common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, HEIRLOOM, IRON_SWORD, SMALL_CHEST, TAB_KEY, UP_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
@@ -145,9 +145,11 @@ def guest(life=2):
                                                 mod=dict(runtime=dict(life_state=life)))}
 
 
-def activation(ctx, target=43):
+def activation(ctx, *targets, truncated=False):
+    """The cursor before the press, then what the engine activated after it."""
     ctx.game.return_value.rpc.side_effect = [dict(ok=True, next=6),
-        dict(ok=True, next=7, truncated=False, events=[dict(seq=6, kind="activate", object=target)])]
+        dict(ok=True, next=6 + len(targets), truncated=truncated,
+             events=[dict(seq=6 + i, kind="activate", object=target) for i, target in enumerate(targets)])]
 
 
 def heartbeat(frame, *menus):
@@ -169,8 +171,9 @@ class Loot(unittest.TestCase):
         activation(self.ctx)
         return body
 
-    def looted(self, *frames):
+    def looted(self, *frames, activated=(), truncated=False):
         body = self.body()
+        activation(self.ctx, *activated, truncated=truncated)
         self.ctx.game.return_value.read_status.side_effect = frames
         body.host_activates()
         body.expect_no_loot_menu()
@@ -204,14 +207,48 @@ class Loot(unittest.TestCase):
     def test_menu_and_frame_from_the_same_status_catch_one_frame_of_loot(self):
         with self.assertRaisesRegex(TestFailure, "opened as loot"):
             self.looted(heartbeat(9), heartbeat(69, "ContainerMenu"), heartbeat(70))
-        self.ctx.activate_on.assert_called_once_with("", 43)
+        self.ctx.activate_ref.assert_called_once_with("", 43, "the guest's body")
+        self.ctx.activate_on.assert_not_called()
         fatal = self.ctx.samples[-2]
         self.assertEqual(fatal["differences"], loot.no_loot(fatal["row"]))
         self.assertEqual(fatal["row"]["frame"], 69)
 
+    def test_an_activate_event_for_the_body_fails_and_a_lost_history_cannot_prove_there_was_none(self):
+        closed = heartbeat(9), heartbeat(70)
+        self.looted(*closed, activated=(44,))
+        self.setUp()
+        with self.assertRaisesRegex(TestFailure, "body was activated"):
+            self.looted(*closed, activated=(44, 43))
+        self.setUp()
+        with self.assertRaisesRegex(Inconclusive, "truncated"):
+            self.looted(*closed, truncated=True)
+
+    def control(self, *menus):
+        ctx = self.ctx
+        ctx.spawn_host_npc.return_value = (51, 9, 52)
+        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.copy_state.return_value = dict(dead=True)
+        ctx.menu_var.return_value = 2
+        ctx.game.return_value.rpc.side_effect = [dict(ok=True, next=6)]
+        ctx.game.return_value.read_status.side_effect = [heartbeat(n, *names) for n, names in enumerate(menus)]
+        with patch.object(corpses, "wait_copy"):
+            player_body.Guest(ctx).expect_press_opens_npc_loot()
+
+    def test_the_press_must_open_a_dead_npcs_loot_first(self):
+        self.control((), ("ContainerMenu",), ("ContainerMenu",), ())
+        self.ctx.activate_ref.assert_called_once_with("", 51, "the dead NPC")
+        self.ctx.tap_key.assert_called_once_with("", TAB_KEY)
+        self.assertEqual(self.ctx.console_on.call_args_list[-2:], [call("", "00000033.disable"), call("", "00000033.markfordelete")])
+
+    def test_a_key_that_never_reaches_the_game_fails_the_control(self):
+        with self.assertRaisesRegex(TestFailure, "ContainerMenu open"):
+            self.control(*[()] * 40)
+        self.ctx.activate_ref.assert_called_once()
+        self.ctx.tap_key.assert_not_called()
+
     def test_more_than_sixty_closed_frames_are_required_and_missing_menus_cannot_prove_it(self):
         self.looted(heartbeat(9), heartbeat(69), heartbeat(70))
-        self.assertEqual(self.ctx.samples[-1]["polls"], 2)
+        self.assertEqual(self.ctx.samples[-2]["polls"], 2)
         with self.assertRaises(Missing):
             loot.no_loot(dict(start=9, frame=70))
 
@@ -229,10 +266,11 @@ class Loot(unittest.TestCase):
         ctx.game_state.return_value = dict(online=True)
         ctx.race_panel.return_value = 0
         ctx.console_on.side_effect = [None, None, RuntimeError("disable"), None, None]
-        ctx.activate_on.side_effect = GameCrash("activation")
+        ctx.activate_ref.side_effect = GameCrash("activation")
         activation(ctx)
         ctx.game.return_value.read_status.return_value = dict(world=guest())
         with (patch.object(player_body, "input_state", return_value={}), patch.object(player_body, "input_problems", return_value=[]),
+              patch.object(player_body.Guest, "expect_press_opens_npc_loot"),
               self.assertRaisesRegex(GameCrash, "activation")):
             host_cannot_loot_guest.run(ctx)
         self.assertEqual(ctx.console_on.call_args_list[2:], [call("", line) for line in
