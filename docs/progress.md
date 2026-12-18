@@ -202,6 +202,16 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `63c10d9eb` (suite-one): a copy's fall is held from its owner's knock (the body's Knock step or the owner's Ragdoll
+  graph event) to the owner's rise, through frames without a read (`FollowFall`, `Simulation::FollowFalls`; the hold was a set
+  rebuilt from frames that had already read the copy lying). `ReplayKnock(Down, Dead)` holds. Unit and two GameTests flows red
+  with the old hold; a copy knocked in this game alone still rises. Live: **shout-disintegrates-lying-host 5 of 5 and
+  fus-ro-dah-guest-hits-host 5 of 5 (08:18 to 08:26): both on the green list** (shout failed 4 of 16 before, so the red cases
+  and the probe's trace carry it, not the five passes alone). 07:47's 'knock 0' was the same fault read after the get-up ended.
+- host-dies-guest-still-fought: Delphine's join is not certain (the listener 39765's callback 39761 needs a detection level of 0
+  or more; 3 of 3 in further vanilla fights, 5 of 6 in ours), so the stricter 'she fights the guest' step is dropped before it
+  was ever merged; the scenario ends both innkeepers' fights whether or not she joined. One run (080117, swap burst, set aside)
+  had Orgnar drop the guest about 12 s after the host's death.
 - Merged `74ec14b5d` (gated `g_bodyWriteObserver` in `Simulation::Apply`; body_trace's `writes`; layout budget 53 to 55) and
   `2a3c1e20e`: one loose body is steered within kSettleMs, then put exactly on its rest asleep ONCE (`Playback::final`), then only
   its sleep is tried (dc4d621a2's RestPlacer had the same 2 s). Unit and GameTests red first (a contact holding a body 1 degree
