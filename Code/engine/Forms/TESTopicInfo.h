@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Components/TESCondition.h"
 #include "Forms/TESForm.h"
 
 struct TESTopic;
@@ -16,7 +17,7 @@ struct TESTopicInfo : TESForm
 
     TESTopic* parentTopic{};   // 20
     TESTopicInfo* dataInfo{};  // 28
-    void* objConditions{};     // 30, TESCondition
+    TESCondition objConditions; // 30, held here: 25615 passes its address to 29889
     uint16_t infoIndex{};      // 38
     bool saidOnce{};           // 3A, said here (a kSayOnce line is not said again)
     uint8_t favorLevel{};      // 3B
@@ -35,6 +36,7 @@ struct TESTopicInfo : TESForm
 };
 
 static_assert(offsetof(TESTopicInfo, parentTopic) == 0x20);
+static_assert(offsetof(TESTopicInfo, objConditions) == 0x30);
 static_assert(offsetof(TESTopicInfo, saidOnce) == 0x3A);
 static_assert(offsetof(TESTopicInfo, flags) == 0x3C);
 static_assert(offsetof(TESTopicInfo, timeUntilReset) == 0x3E);

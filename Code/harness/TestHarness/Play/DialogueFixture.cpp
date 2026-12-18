@@ -72,8 +72,7 @@ Json Responses(TESTopicInfo& aInfo)
 Json Conditions(const TESTopicInfo& aInfo, Actor& aSpeaker, Actor& aCharacter)
 {
     Json rows = Json::array();
-    const auto* conditions = static_cast<const TESCondition*>(aInfo.objConditions);
-    for (const auto* test = conditions ? conditions->pHead : nullptr; test; test = test->next)
+    for (const auto* test = aInfo.objConditions.pHead; test; test = test->next)
     {
         const auto& rhs = test->comparison;
         const float value = !test->flags.global ? rhs.value : rhs.global ? rhs.global->f : 0.f;
