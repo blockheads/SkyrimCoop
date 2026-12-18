@@ -175,6 +175,10 @@ Fixed:
   before it (`0e5c57aa9`, `37a853159`). `elder-scroll-vision-reaches-party`: the pickaxe line is gone in 6 of 6 runs. Open there:
   the corpses' ragdoll bones (CONT EBE06), and the cleanup cannot return a saved-story duo that ends outside its start cell
   (decision: reload the save through the party path).
+- Fixed, 2C: a late save's cleanup reloads the save the duo booted from, through the party path, when a player left its unnamed
+  start cell; the baseline and world checks after it are unchanged.
+- Missing coverage: `elder-scroll-vision-reaches-party` stops inside the vision. Nothing plays the way back (MQ206 Fragment_25,
+  which moves the player out and calls `Game.ClearTempEffects` again), so that second relayed clear has no duo run.
 - A red harness test (`test_dialogue_pick_completion...`) sat on this branch from `fbd72628a` until `1b97fc5a4` (about 80 min).
 - After the noise fix, first runs: `save-load-gate` PASS; `compass-enemies-on-guest` host player noise 50 vs its copy 0;
   `party-aggro-host-first` players not both in combat in 5 s; `riders-hit-through-each-other` a created BOOK B1260 on the host only.

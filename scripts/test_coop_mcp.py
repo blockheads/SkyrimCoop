@@ -354,6 +354,7 @@ class Checkpoints(unittest.TestCase):
         ctx.takes_input.side_effect = lambda game: True
         ctx.refresh_handles.side_effect = lambda: steps.append(("refresh",))
         ctx.checkpoint.side_effect = lambda name="mcp-checkpoint": ReproActions.checkpoint(ctx, name)
+        ctx.load_party.side_effect = lambda save, label=None: ReproActions.load_party(ctx, save, label)
         return ctx, steps, ReproActions
 
     def test_retry_without_a_checkpoint_fails(self):

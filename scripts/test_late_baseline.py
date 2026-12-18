@@ -170,6 +170,42 @@ class LateBaseline(unittest.TestCase):
             functions['remote_npcs'].return_value = {0x1A67F, 0xD8C56}
             self.assertEqual(self.session.check_baseline(), [])
 
+    def test_cleanup_reloads_the_booted_save_when_a_player_left_its_cell(self):
+        # elder-scroll ends inside the vision: a late save's home has no coc name, so the party loads the save again.
+        functions = self.fixture()
+        cells = {"": 7, "client": 7}
+        functions['player_cell'].side_effect = lambda name: cells[name]
+        def load_party(save):
+            cells.update({"": 44, "client": 44})
+        # The settled baseline's save: the late save itself asks about Survival Mode again.
+        saves = {'coop-baseline': True}
+        saved = lambda instance, name: Mock(exists=Mock(return_value=saves.get(name, False)))
+        with patch.object(self.session, 'booted_save', return_value='LateAfterElderKnowledge'), \
+                patch.object(self.session, 'save_file', side_effect=saved), \
+                patch.object(self.session, 'load_party', side_effect=load_party) as reload:
+            self.session.reset_baseline()
+            reload.assert_called_once_with('coop-baseline')
+            saves.clear()
+            cells.update({"": 7, "client": 7})
+            self.session.reset_baseline()
+            reload.assert_called_with('LateAfterElderKnowledge')
+
+    def test_cleanup_in_the_home_cell_never_reloads(self):
+        functions = self.fixture()
+        with patch.object(self.session, 'booted_save', return_value='LateAfterElderKnowledge'), \
+                patch.object(self.session, 'load_party') as reload:
+            self.session.reset_baseline()
+        reload.assert_not_called()
+
+    def test_cleanup_outside_an_unnamed_home_without_a_save_still_fails(self):
+        functions = self.fixture()
+        functions['player_cell'].return_value = 7
+        with patch.object(self.session, 'booted_save', return_value=None), \
+                patch.object(self.session, 'load_party') as reload, \
+                self.assertRaisesRegex(TestFailure, "has no coc name"):
+            self.session.reset_baseline()
+        reload.assert_not_called()
+
     def deaths(self, functions, *states):
         """death_state per call: each game's in turn, one state each round."""
         rounds = iter(states)

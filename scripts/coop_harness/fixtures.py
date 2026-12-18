@@ -5,6 +5,7 @@ import time
 from .errors import Inconclusive, TestFailure
 from .comparisons import distance, is_close, near
 from .common import (
+    BASELINE_SAVE,
     CLEAR_WEATHER,
     CREATED_ID,
     ESCAPE_KEY,
@@ -259,6 +260,15 @@ class Fixtures:
     def reset_baseline(ctx):
         if ctx.game_state("client").get("online") is False:
             ctx.rejoin_client()
+        # A late save's home has no coc name: a player who left its cell (elder-scroll's vision) comes back by the
+        # party loading the settled baseline's save, as `retry` does (the late save itself asks about Survival again).
+        if booted := ctx.booted_save():
+            homes = {name: ctx.load_home(name) for name in ("", "client")}
+            if any(place.get("cell") and not place.get("cell_name") and ctx.player_cell(name) != place["cell"]
+                   for name, place in homes.items()):
+                save = BASELINE_SAVE if ctx.save_file("", BASELINE_SAVE).exists() else booted
+                log(f"a player left the late save's cell: the party loads {save}")
+                ctx.load_party(save)
         home = ctx.load_home("")
         # A conversation still running on an NPC about to go would be removed under it (the guest crash in 37541,
         # 2026-10-29): the play path for that is placed-speaker-deleted-mid-conversation, not the baseline.
