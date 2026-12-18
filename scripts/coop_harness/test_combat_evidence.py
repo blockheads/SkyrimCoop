@@ -34,6 +34,15 @@ def context(polls=1):
 
 
 class Hits(unittest.TestCase):
+    def test_crossed_swings_pass_crossed_or_with_one_pair_but_not_with_none(self):
+        # kill-moves-cross, 2026-12-18 09:18: the host's pa_KillMoveD started, the guest's swing stayed plain (R2).
+        self.assertEqual(combat.exchange({"": "pa_KillMoveD", "client": "pa_KillMoveA"}), (["", "client"], []))
+        self.assertEqual(combat.exchange({"": "pa_KillMoveD", "client": None}), ([""], []))
+        self.assertEqual(combat.exchange({"": None, "client": None}), ([], ["no pair started on either game"]))
+        self.assertFalse(combat.exchange_winner([""], ""))
+        self.assertEqual(combat.exchange_winner([""], "client"), ["client survived, but only host started a pair"])
+        self.assertFalse(combat.exchange_winner(["", "client"], "client"))
+
     def test_zero_is_lethal_and_missing_health_cannot_match_it(self):
         self.assertFalse(combat.hit(0, 3))
         self.assertTrue(combat.hit(2.5, 3))

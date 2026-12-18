@@ -622,10 +622,10 @@ def kill_move_check(game: str, target: str) -> dict:
 
 @tool
 def kill_move_exchange(first: str = "") -> dict:
-    """Both players, one hit from death and moving, swing at each other at once. crossed: each game started its own pair.
+    """Both players, one hit from death and moving, swing at each other at once. crossed: each game started its own pair; paired: the games that did.
     `first` (host or guest): that player swings first, the other once its pair has started on the first's game."""
     copies = {game: session.other_player(session.actors_on(game)) for game in ("", "client")}
-    return {"ok": True, "crossed": session.kill_move_exchange(copies, _game(first) if first else None)}
+    return {"ok": True, **session.kill_move_exchange(copies, _game(first) if first else None)}
 
 
 @tool

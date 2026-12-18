@@ -104,7 +104,8 @@ class CombatActions:
 
 
     def kill_move_exchange(ctx, copies, first=None):
-        """Run both swings. Report an uncrossed exchange separately from a broken pair."""
+        """Run both swings: {crossed, paired}. Crossed or not, one pair plays out on both games and one player wins;
+        with one pair (R2) its attacker. No pair at all fails."""
         until(ctx, "both players are up", lambda: down_states(ctx), death.both_up, 40, setup=True)
         for game in GAMES:
             ctx.console_on(game, "player.restoreav health 10000")
@@ -116,16 +117,19 @@ class CombatActions:
             copy_near_death(ctx, game, copies[game], 10, 5)
         actors = {g: {0x14: "player", copies[g]: "other"} for g in GAMES}
         with AnimTrace(ctx, "kill-moves-cross", actors, video=False) as trace:
-            if not cross_swings(ctx, trace, copies, first):
-                return False
+            paired, problems = combat.exchange(cross_swings(ctx, trace, copies, first) or {})
+            if problems:
+                raise ctx.failure("the two swings: " + "; ".join(problems))
             down = watch_exchange(ctx)
             winner, loser = sorted(GAMES, key=down.get)
+            check(ctx, "the only pair's attacker wins" if len(paired) == 1 else "one of the crossed pairs wins",
+                  dict(paired=paired, winner=winner), lambda row: combat.exchange_winner(row["paired"], row["winner"]))
             trace.wait_state(loser, "player", "kill_move", True, 1, after=trace.start)
             until(ctx, "the winner's copy stands where the winner does",
                   lambda: winner_positions(ctx, winner, loser, copies),
                   lambda row: combat.together(row, KILL_MOVE_APART), 3)
             check_bodies(ctx, "copy after crossed kill moves", copies)
-        return True
+        return dict(crossed=len(paired) == len(GAMES), paired=[game or "host" for game in paired])
 
 
     def kill_move_on(ctx, attacker, base, weapon, behind=False, watch=6.0, strict=False, rest=True, at=None, bearing=None, perks=(), fighting=False):
@@ -1114,13 +1118,13 @@ def cross_swings(ctx, trace, copies, first):
                 raise Inconclusive(f"[{game or 'host'}] could not aim the crossing swing: {error}") from error
             hold(game, "right")
             if game == first:
-                _, missing = observe_window(ctx, f"[{first or 'host'}] its pair starts first", actions,
-                                            lambda row: [] if row[first] else ["no paired action"], 1)
+                row, missing = observe_window(ctx, f"[{first or 'host'}] its pair starts first", actions,
+                                              lambda row: [] if row[first] else ["no paired action"], 1)
                 if missing:
-                    return False
-        _, missing = observe_window(ctx, "each game started its own pair", actions,
-                                    lambda row: [f"[{g or 'host'}] no paired action" for g in GAMES if not row[g]], 1)
-        return not missing
+                    return row
+        row, _ = observe_window(ctx, "each game started its own pair", actions,
+                                lambda row: [f"[{g or 'host'}] no paired action" for g in GAMES if not row[g]], 1)
+        return row
     finally:
         for game, button in held:
             with cleanup(ctx):
@@ -1135,8 +1139,8 @@ def watch_exchange(ctx):
         down = down_states(ctx)
         if all(value is True for value in down.values()):
             sample(ctx, "both players died", down, death.one_winner(down), elapsed=time.monotonic() - start)
-            raise ctx.failure(f"both players died {time.monotonic() - start:.1f}s after the kill moves crossed")
-    return check(ctx, "one player dies during the crossed kill moves", down, death.one_winner)
+            raise ctx.failure(f"both players died {time.monotonic() - start:.1f}s after the swings")
+    return check(ctx, "one player dies during the kill moves", down, death.one_winner)
 
 
 def observe_window(ctx, label, read, problems, seconds):

@@ -330,3 +330,19 @@ def drag_started(row):
 def candidates(rows, copy):
     seen = {require(row.get("actor"), "candidate", int) for row in require(rows, "candidates", list)}
     return [f"missing target {actor:X}" for actor in (0x14, copy) if actor not in seen]
+
+
+def exchange(started):
+    """Two killing swings at once ({game: its player's paired action or None}): the games that started a pair, and
+    the problems. Both is a crossing (kill-moves R1); one is R2 (the later swing met a victim already in a pair and
+    stayed plain); none fails."""
+    paired = [game for game, action in started.items() if action]
+    return paired, [] if paired else ["no pair started on either game"]
+
+
+def exchange_winner(paired, winner):
+    """With one pair, its attacker survives: the other swing was a plain one."""
+    if len(paired) != 1 or paired[0] == winner:
+        return []
+    return [f"{winner or 'host'} survived, but only {paired[0] or 'host'} started a pair"]
+

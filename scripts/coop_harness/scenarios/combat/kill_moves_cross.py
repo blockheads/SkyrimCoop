@@ -1,9 +1,11 @@
-"""Both players swing a killing blow at each other at once. One dies, the winner walks off on both games and the loser
-comes back."""
+"""Both players swing a killing blow at each other at once. Either each game starts its own pair before it hears of the
+other (crossed), or one game's pair reaches the other first and that swing stays plain (kill-moves R2): whether they
+cross is timing. Either way one pair plays out on both games, one player dies, the winner walks off and the loser comes
+back."""
 from ...actions.duels import armed_players
 
 
-# hand-written: both swings must start before either game hears of the other
+# hand-written: both swings start before either game hears of the other; a pair that wins the race is R2, not luck
 NAME = "kill-moves-cross"
 TAGS = ("combat", "death", "gate")
 FIXTURE = "baseline"

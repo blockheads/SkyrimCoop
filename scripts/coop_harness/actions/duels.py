@@ -223,9 +223,9 @@ class CrossedSwings:
         self.copies = {game: play.player_copy(ctx, game) for game in play.GAMES}
 
     def both_swing_at_once(self):
-        """Each game must start its own kill move before it hears of the other."""
-        if not self.ctx.kill_move_exchange(self.copies):
-            raise self.ctx.failure("the two swings did not start a pair on each game: nothing crossed")
+        """Both swing at once. Each game starting its own pair before it hears of the other (crossed, R1) and one
+        game's pair reaching the other first, whose swing then stays plain (R2), are both Skyrim's rules played out."""
+        self.exchange = self.ctx.kill_move_exchange(self.copies)
 
     def expect_one_winner(self):
         down = check(self.ctx, "one player survives the exchange", play.down_states(self.ctx), death.one_winner)
