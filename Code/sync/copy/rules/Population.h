@@ -25,8 +25,6 @@ enum class ActorStep : uint8_t
 };
 [[nodiscard]] ActorStep DecideActorStep(ActorJob aJob, ActorMode aMode, bool aDriving, bool aFollowing);
 
-// What the next full read will say of an actor just killed.
-[[nodiscard]] ActorReport Killed(ActorReport aReport);
 [[nodiscard]] bool ReadDeparture(const ActorSource& aSource, bool aReplaced);
 [[nodiscard]] NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture);
 

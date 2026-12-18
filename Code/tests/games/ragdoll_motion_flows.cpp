@@ -591,6 +591,27 @@ TEST_CASE_METHOD(KilledInFlight, "A killed NPC's fall is claimed on its first fr
     CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
 }
 
+TEST_CASE_METHOD(KilledInFlight, "The report of a kill already has what the corpse dropped and gained",
+                 "[copies][ragdoll-start][req:general/same-on-every-game:R1]")
+{
+    Frame(GENERATE(0, 1, 2, 3));
+    const ItemId sword{1234}, deathItem{4321};
+    // 37896 drops the weapon (37320) and adds the death items before it returns.
+    auto& actor = *home.actors.population->front().actor;
+    REQUIRE(actor.hands.right == sword);
+    Kill();
+    actor.hands.right = {};
+    actor.inventory = {{ItemId{788}, 1, true}, {deathItem, 1, false}};
+    const auto record = [&] -> const ActorReport& {
+        return away.game.Actors().Status()->actors.at(id.subject).record.actor;
+    };
+    for (int i = 0; i < 8 && !record().state.dead; ++i)
+        Fly();
+    REQUIRE(record().state.dead);
+    CHECK(record().hands.right == ItemId{});
+    CHECK(record().inventory == actor.inventory);
+}
+
 TEST_CASE_METHOD(KilledInFlight, "A ragdoll that starts late takes up the flight over 0.2 s, with no limb snapped round",
                  "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
 {

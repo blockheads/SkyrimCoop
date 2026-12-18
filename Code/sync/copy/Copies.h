@@ -94,7 +94,6 @@ class Copies
 
   private:
     void Discover(const Looks& aLooks, const SeatId& aId);
-    void ReportDeaths();
     void ReadValues();
     void ShowValues(std::span<const ActorLife> aPaired);
     void SyncFactions(std::span<const ActorLife> aPaired);

@@ -1197,9 +1197,13 @@ every 100 ms. In `ragdoll-lies-as-host` (3 of 3 failed) the copy's first goal wa
 fall in the two runs where it matched one exactly. The copy, still standing, was 62 to 85 units behind, so it was placed.
 A place moves the bodies, and the skeleton was drawn on them one frame later: 73 to 87 units between body and bone.
 
-Now `ActorCopies::RecordDeath` notes the actor after 37896, `Copies::ReportDeaths` reports it between frames, and
-`Bodies` claims the fall in the same pass. The reliable channel keeps the two in order. The 100 ms read stays for a death
-that did not come through 37896.
+Now `ActorCopies::RecordDeath` notes the actor after 37896, `Copies::Capture` reads the actors at once instead of at the
+next 100 ms, and `Bodies` claims the fall in the same pass. The reliable channel keeps the two in order. The 100 ms read
+stays for a death that did not come through 37896.
+
+What reacts to a record turning dead has its facts. The report is a full read made after 37896 returned, so it has the
+emptied hands, the dropped weapon and the death items. The killer comes from `ActorKill::Event`, sent inside 37896: the
+host holds that credit until the record is dead (`Combat::Update`) and sends it right after the record, as before.
 
 A copy whose ragdoll still starts late takes up the flight over 0.2 s (`TakeUp`, from dc4d621a2's `RagdollStart`).
 `SteerGroup` already limited how fast a distance is closed, but turned a limb onto its goal within 50 ms. 64 units or more

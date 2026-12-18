@@ -155,7 +155,10 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId&
         return;
     for (const auto& change : m_pPort->Changes())
         Changed(change);
-    ReportDeaths();
+    // A kill is read at once: the ragdoll flies from then on, and its body is claimed against this report. The read
+    // also has what the corpse dropped and gained.
+    if (!m_pPort->Deaths().empty())
+        m_nextRead = 0;
     if (!m_session.AcceptingInput() || aNow < m_nextRead)
         return;
     m_nextRead = aNow + 100;
@@ -175,19 +178,6 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId&
             CountPackageChange(m_view, *m_report, *player);
         m_report = std::move(player);
         Report(*m_report);
-    }
-}
-
-void Copies::ReportDeaths()
-{
-    // The ragdoll flies from the kill on. Its body is claimed against this report, not against the next read.
-    for (const auto form : m_pPort->Deaths())
-    {
-        auto* resident = Find(m_residents, NpcSubject(form));
-        if (!resident || resident->report.state.dead || !m_session.AcceptingInput())
-            continue;
-        resident->report = Killed(std::move(resident->report));
-        Report(resident->report);
     }
 }
 
