@@ -47,6 +47,13 @@ from `Actor::UpdateCombat` (38565), which needs a combat controller: a copy neve
 The snapshot's `values.stamina_regen` reads all five (delay, damaged, rate, sprinting, bow_zoomed:
 `Diagnostics::EngineReads::GetStaminaRegen`), in bug reports and the harness.
 
+A dead actor's delays freeze (read 2026-12-17): 38785 skips the three updates for the dead, so 38461 never counts a
+delay down again. Each game keeps whatever its own last loss left (save-load-gate: a wolf dead in the loaded game, the
+host's owner 1.97, the guest's copy, built dead after the load, 0), so the duo compares a delay only while the owner
+lives; `damaged` and the rate stay compared. A fresh high process zeroes all three (39703, `0x14071B621`), reached
+from `Actor::MoveToHigh` and `PlayerCharacter::Resurrect`; what an NPC's `Actor::Resurrect` (37321) does with a frozen
+delay is unread.
+
 ## A relayed effect's conditions (1.7.104, read in IDA 2026-11-23)
 
 A magic effect's own conditions (`EffectSetting` +0x190) are checked once, when an effect is added:

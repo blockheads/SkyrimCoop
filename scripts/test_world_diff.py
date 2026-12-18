@@ -264,6 +264,19 @@ class CurrentActorLinks(unittest.TestCase):
         self.worlds["client"]["4278193596"] = npc | {"role": "copy", "state": {"noise": 50}}
         self.assertIn("Wolf", self.problems())
 
+    def test_a_regen_delay_is_compared_while_its_owner_lives(self):
+        # save-load-gate 2026-12-17: a wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.
+        npc = {"player": False, "identity": {"name": "Wolf"}, "mod": {"session_id": (1 << 63) + 9, "life": 2}}
+        regen = lambda delay: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 10.25}}
+        for dead, reported in ((True, False), (False, True)):
+            with self.subTest(dead=dead):
+                self.worlds["host"]["4278193624"] = npc | {"role": "own", "state": {"dead": dead}, "values": regen(1.97)}
+                self.worlds["client"]["4278193626"] = npc | {"role": "copy", "state": {"dead": dead}, "values": regen(0.0)}
+                self.assertEqual("stamina_regen.delay" in self.problems(), reported)
+        self.worlds["client"]["4278193626"]["values"]["stamina_regen"]["damaged"] = False  # the rest stays compared
+        self.worlds["host"]["4278193624"]["state"] = self.worlds["client"]["4278193626"]["state"] = {"dead": True}
+        self.assertIn("stamina_regen.damaged", self.problems())
+
     def test_empty_or_partial_world_is_no_comparison(self):
         actor = self.worlds["host"]["20"]
         actor["placement"] = dict(position=[0, 0, 0], rotation=[0, 0, 0])
