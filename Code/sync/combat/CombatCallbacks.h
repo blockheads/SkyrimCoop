@@ -17,8 +17,8 @@ struct CombatCallbacks
     [[nodiscard]] static bool PlayerFinisher(CombatSide aAttacker, CombatSide aVictim, bool aDead);
     [[nodiscard]] static HitRoute Route(CombatSide aAttacker, CombatSide aVictim, bool aTogether,
                                         bool aReflection = false);
-    [[nodiscard]] static ActorLife Select(const Enemy& aEnemy, ActorLife aCurrent, std::span<const Candidate> aPlayers,
-                                          uint64_t aNow);
+    [[nodiscard]] static ActorLife Select(const Enemy& aEnemy, ActorLife aCurrent, ActorLife aSkyrim,
+                                          std::span<const Candidate> aPlayers, uint64_t aNow);
     [[nodiscard]] static GroupStep Group(uint64_t aWanted, uint64_t aHeld, bool aController, bool aShared, bool aTarget,
                                          bool aActive);
 };

@@ -14,6 +14,11 @@ float Recent(const Harm& aHarm, uint64_t aNow)
     const auto age = aNow - aHarm.tick;
     return age >= kDamageMemory ? 0.f : aHarm.amount * std::exp2(-static_cast<float>(age) / 5000.f);
 }
+
+bool Hidden(const Candidate& aPlayer)
+{
+    return aPlayer.invisible || (aPlayer.sneaking && aPlayer.detection <= 0);
+}
 } // namespace
 
 bool PursuesPlayers(const Enemy& aEnemy, bool aFighting, bool aTargetsPlayer, bool aEmpty, uint64_t aNow)
@@ -41,16 +46,18 @@ void Hurt(Enemy& aEnemy, ActorLife aPlayer, float aDamage, uint64_t aNow)
     aEnemy.injuries.push_back({aPlayer, aDamage, aNow});
 }
 
-ActorLife ChooseTarget(const Enemy& aEnemy, ActorLife aCurrent, std::span<const Candidate> aPlayers, uint64_t aNow)
+ActorLife ChooseTarget(const Enemy& aEnemy, ActorLife aCurrent, ActorLife aSkyrim, std::span<const Candidate> aPlayers,
+                       uint64_t aNow)
 {
     const Candidate* best = nullptr;
+    const Candidate* pick = nullptr;
     float most{};
     float current{};
     for (const auto& player : aPlayers)
     {
-        if (player.invisible || (player.sneaking && player.detection <= 0) || !std::isfinite(player.distance) ||
-            player.distance < 0)
+        if (Hidden(player) || !std::isfinite(player.distance) || player.distance < 0)
             continue;
+        pick = player.player == aSkyrim ? &player : pick;
         const auto hit = std::ranges::find(aEnemy.injuries, player.player, &Harm::player);
         const auto damage = hit == aEnemy.injuries.end() ? 0.f : Recent(*hit, aNow);
         const bool held = player.player == aCurrent;
@@ -69,6 +76,8 @@ ActorLife ChooseTarget(const Enemy& aEnemy, ActorLife aCurrent, std::span<const 
     }
     if (current > 0 && most <= current * 1.25f)
         return aCurrent;
+    if (!best)
+        best = pick; // Nobody qualifies: Skyrim's own pick stands (47195 falls back to the last one seen).
     return best ? best->player : ActorLife{};
 }
 } // namespace Coop

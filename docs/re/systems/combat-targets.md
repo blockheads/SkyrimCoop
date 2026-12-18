@@ -27,6 +27,19 @@ CombatTargetSelectorStandard::SelectTarget (47191, vfunc 6)
 - This held in QASmoke, and outdoors with the corpse about 9,500 units away (an attack about every 6 s, staggers on the
   guest). The NPCs stayed at `process_level` 0 there, so distance from the host's body did not lower it at that range.
 
+## Nobody qualifies: Skyrim's pick stands
+
+Measured in the Sleeping Giant Inn (2026-12-18, `host-dies-guest-still-fought`, two runs): Orgnar had lost both players in
+plain sight (`LOST`, not `KNOWN`, detection 1 or -1, stealth points 98 to 99). With the host alive our rule kept him, the current
+target. At the first pick after his death (29 and 81 ms later) 47195 fell back to the guest's copy, 91 and 111 units away.
+Our rule found no player that counts and wrote nobody over it, so he stopped fighting.
+
+`ChooseTarget` now takes Skyrim's pick and keeps it when no player counts. It must be one of the candidates, and neither
+invisible nor sneaking undetected.
+
+With it he goes on with the guest for the scenario's 12 s (5 of 5 runs). Delphine joins him 0.4 and 1.9 s after the host's
+death (two recorded runs) and still fought the guest 60 s later, after Orgnar's own fight was ended.
+
 ## A copy past the host's loaded cells
 
 Outdoors, a guest walking on past the host's loaded cells (about 10,700 units from a dead host's body): the copy leaves

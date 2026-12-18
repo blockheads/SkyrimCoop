@@ -41,16 +41,18 @@ def event_mark(ctx, game):
     return mark
 
 
-def event(ctx, game, since, label, kind, **fields):
-    def read():
-        reply = reading(ctx, game, "engine_events", since=since)
-        events = reply.get("events")
-        if not isinstance(events, list) or any(not isinstance(e, dict) or not e.get("kind") for e in events):
-            raise Inconclusive("invalid engine event history")
-        return dict(since=since, next=reply.get("next"), truncated=reply.get("truncated"),
-                    events=[{k: e.get(k) for k in ("seq", "kind", *fields)} for e in events if e["kind"] == kind])
+def events_since(ctx, game, since, kind, *fields):
+    reply = reading(ctx, game, "engine_events", since=since)
+    events = reply.get("events")
+    if not isinstance(events, list) or any(not isinstance(e, dict) or not e.get("kind") for e in events):
+        raise Inconclusive("invalid engine event history")
+    return dict(since=since, next=reply.get("next"), truncated=reply.get("truncated"),
+                events=[{k: e.get(k) for k in ("seq", "kind", *fields)} for e in events if e["kind"] == kind])
 
-    return until(ctx, label, read, lambda row: spells.event_problems(row, kind, fields), 5)
+
+def event(ctx, game, since, label, kind, **fields):
+    return until(ctx, label, lambda: events_since(ctx, game, since, kind, *fields),
+                 lambda row: spells.event_problems(row, kind, fields), 5)
 
 
 def script_frames(game, prefix):

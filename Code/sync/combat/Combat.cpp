@@ -30,10 +30,10 @@ HitRoute CombatCallbacks::Route(CombatSide aAttacker, CombatSide aVictim, bool a
     return JudgeHit(aAttacker, aVictim, aTogether, aReflection);
 }
 
-ActorLife CombatCallbacks::Select(const Enemy& aEnemy, ActorLife aCurrent, std::span<const Candidate> aPlayers,
-                                  uint64_t aNow)
+ActorLife CombatCallbacks::Select(const Enemy& aEnemy, ActorLife aCurrent, ActorLife aSkyrim,
+                                  std::span<const Candidate> aPlayers, uint64_t aNow)
 {
-    return ChooseTarget(aEnemy, aCurrent, aPlayers, aNow);
+    return ChooseTarget(aEnemy, aCurrent, aSkyrim, aPlayers, aNow);
 }
 
 GroupStep CombatCallbacks::Group(uint64_t aWanted, uint64_t aHeld, bool aController, bool aShared, bool aTarget,
