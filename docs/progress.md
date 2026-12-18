@@ -202,6 +202,16 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `f10eeb803` (after the revert `6cc6f4266` of the first attempt): a body in its worldspace's sky cell is named by the
+  grid cell under it (`GridOf`, `NameCell`, `NamePlace`; adapter `PlaceKey(ref)` at every place a body's place is named;
+  `FindCellAt` 13641, a lookup under the cell map's read lock, never a load). elder-scroll x3 on it: PASS, PASS, FAIL
+  (1019DE awake on the guest only); no late reveal in any. Limit, to be documented: a flyer over a grid the host never loaded.
+- Merged `8ab5f7751`: `ChooseTarget` takes Skyrim's pick (47191) and answers it when no player qualifies, unless that player is
+  hidden. Live: Orgnar fights the guest for the full 12 s, 5 of 5. host-dies-guest-still-fought is still red at a later line:
+  Delphine (13485) joins against the guest 0.4 to 1.9 s after the host's death and fights on, so the host never returns.
+- Merged `6863b5568` **(changed expectation)**: host-cannot-loot-guest 3 of 3 (07:19 to 07:23): GREEN.
+- Loose bodies asleep per place (suite-two's count, host / guest): QASmoke 4 / 4 of 4; the Bannered Mare 244 / 201 of 247;
+  Riverwood 41 / 39 of 51; Tamriel 14,-13: 4.
 - The sky cell, first attempt (`2e435ce9a`, NOT merged): elder-scroll 0 of 3. The sky key resolves on the guest, but MoveTo
   picks the exterior cell from worldspace and position (37313), a copy does not fly, so it stays in grid cell 9747 and never
   'reaches' a sky target. Decided (decision-sky-cell.md): the sky cell never reaches the wire: a body in it is named by the grid
@@ -480,6 +490,10 @@ Changed expectations, for the PR:
   in both games (it was compared mid-fall, which matched only while every frame of a fall was sent as a rest); still awake
   after 15 s fails as 'still moving'.
 - (`1ac9301c6`) `elder-scroll-vision-reaches-party` only (tag `host-moving-bodies`): the vision is a scripted fight in which
+- `6863b5568` host-cannot-loot-guest: the scenario waited for a TESActivateEvent on the guest's body, which `9fc5bd040` stops on
+  purpose (between-players R4). Now: the real Activate key on a dead NPC must open its loot (control), the same press on the
+  guest's body opens nothing and sends no activate event. The refusal in 51140 is no longer reached by a scenario; the GameTests
+  flow "A player offers no normal use or inventory even when a menu targets the corpse" covers what it protects.
   Skyrim alone keeps the corpses waking for 37 to 38 s and beyond (four boots measured; MQ206 stages 35/40/42 at 29/41/55 s).
   A reference still awake on the host at the comparison's 15 s deadline is listed as not compared, in the result's notes.
 - (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
