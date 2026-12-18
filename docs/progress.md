@@ -202,6 +202,15 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The vision's end, decided (06:10): the vision is a scripted fight (MQ206 stage 35 at 29 s, 40 at 41 s, 42 at 55 s) in which
+  Skyrim itself keeps waking the corpses; suite-two's two waits (`a4280334b`, `2050ef7af`, NOT merged, to be reverted) cannot
+  hold and moved the comparison into the fight's actors. Decision: the scenario ends where it did; check_world gets an
+  allowance a scenario must ask for (this one only): a reference still awake on the host at the 15 s deadline is listed as
+  'not compared: still moving on the host'; awake on the guest only and asleep-and-apart stay failures.
+- guest-crime-flags: 3 of 3 in the repeats (05:53 to 05:55): green. spectator-watches-kill-move: 3 of 3 FAIL (a view's ray meets
+  the wolf copy's body, layer 8, about 2.0 s into the pair, when its controller is removed); passed at 03:12; no expectation
+  changed until five runs each on HEAD and on b8d2fe2e3's Code say whether the physics commits changed it.
+  names-in-every-case: PASS, PASS, FAIL (06:03: FLOR C9FE7's b_Lower 2 units apart).
 - save-load-gate back on the green list (05:54): on the fixed code Alvor's copy binds IdleSharpeningWheelStart (3 files), our
   MoveTo ends his interaction four times, and the clip still starts with its file; clips without a file in the run: 0 on both
   games (2 without the fix). 9 passes in a row since 04:04.
