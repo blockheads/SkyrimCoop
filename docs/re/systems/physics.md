@@ -1291,6 +1291,9 @@ The graph lock alone gives no world write protection. No additional plugin lock 
 - A game that joined later loaded a newer image. Names the host's image never had are refused by the host
   (`HostAuthorityTests "[image]"`).
 - Physics takes these names as placed bodies (`PlacedBody` admits `ImageSubject`): a spoon the guest's own physics
-  knocks asks the host and returns to the host's rest (`GameTests "[physics][image]"`). A session drop's name is
-  still not a body here.
+  knocks asks the host and returns to the host's rest (`GameTests "[physics][image]"`).
+- An item dropped or placed while the party plays has its drop's name (`DropId`, `0xFF000000'<action>`), and physics
+  takes that too (`SessionDrop`). Until 2026-12-18 it did not: each game had the item where it first fell, and a
+  later push, carry-over or move by the host stayed in one game (guest-holds-into-npc, guest-push-mixed-like-vanilla:
+  the host streamed no body sample for it). `GameTests "[physics][drops]"`.
 

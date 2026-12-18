@@ -1,3 +1,4 @@
+#include <inventory/rules/Drops.h>
 #include <Messages/BodyMessages.h>
 #include <core/rules/ImageSubject.h>
 #include <fake/BodyGames.h>
@@ -318,6 +319,66 @@ TEST_CASE_METHOD(BodyGames, "A loose item the save made, knocked by the guest's 
     CHECK(away.native.At(spoon).sample.parts.front().position.x == Approx(0).margin(0.5));
     CHECK_FALSE(away.native.At(spoon).awake);
     CHECK(home.native.At(spoon).sample.parts.front().position.x == 0);
+}
+
+TEST_CASE_METHOD(BodyGames, "An item dropped while both play lies in one place wherever it is moved or kicked",
+                 "[physics][drops][req:features/physics:R1]")
+{
+    const BodyId mug{DropId(ActionId{77})};
+    REQUIRE(host.HostItems());
+    host.HostItems()->Place({mug.subject, plainMug, true, {}, {mug.subject}, 1});
+    home.native.Add(mug);
+    away.native.Add(mug);
+    Frame(5);
+    const auto& here = home.native.At(mug);
+    const auto& there = away.native.At(mug);
+    SECTION("The host sets it down elsewhere, one axis at a time, and it falls")
+    {
+        auto& body = home.native.At(mug);
+        constexpr BodyVector spot{200, 60, 100};
+        for (const char axis : {'Z', 'X', 'Y'})
+        {
+            auto& p = body.sample.parts.front().position;
+            (axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x) = axis == 'Z' ? spot.z : axis == 'Y' ? spot.y : spot.x;
+            body.sample.root.x = p.x;
+            body.placed = body.changed = true;
+            body.axis = axis;
+            Frame(2);
+        }
+        for (const float z : {80.f, 60.f, 40.f, 20.f})
+        {
+            body.sample.parts.front().position.z = z;
+            body.changed = body.awake = true;
+            Frame();
+        }
+        body.awake = false;
+    }
+    SECTION("The guest kicks it")
+    {
+        away.native.At(mug).touched = true;
+        for (int i = 1; i <= 8; ++i)
+        {
+            away.native.Move(mug, 20.f * static_cast<float>(i));
+            Frame();
+        }
+        away.native.At(mug).awake = false;
+        CHECK(home.Track(mug).writer == ben);
+    }
+    SECTION("The host kicks it")
+    {
+        home.native.At(mug).touched = true;
+        for (int i = 1; i <= 8; ++i)
+        {
+            home.native.Move(mug, 20.f * static_cast<float>(i));
+            Frame();
+        }
+        home.native.At(mug).awake = false;
+    }
+    Frame(60);
+    const auto& a = here.sample.parts.front().position;
+    const auto& b = there.sample.parts.front().position;
+    CHECK(a.x > 100);
+    CHECK(std::hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 0.5f);
 }
 
 TEST_CASE_METHOD(BodyGames, "One loose body a contact holds off its rest ends there asleep instead of being steered",

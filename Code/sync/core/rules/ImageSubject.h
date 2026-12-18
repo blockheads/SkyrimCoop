@@ -15,4 +15,11 @@ namespace Coop
     const auto value = static_cast<uint64_t>(aObject);
     return value >> 32 == 0xff800000 && static_cast<uint32_t>(value) >= 0xff000000;
 }
+
+// An item dropped or placed while the party plays (DropId): the FF byte, bit 55 clear, then its action.
+[[nodiscard]] constexpr bool SessionDrop(SubjectId aObject)
+{
+    const auto value = static_cast<uint64_t>(aObject);
+    return value >> 55 == 0x1fe && (value & ((1ULL << 55) - 1)) != 0;
+}
 } // namespace Coop
