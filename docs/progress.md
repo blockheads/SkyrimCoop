@@ -202,6 +202,12 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The late reveals, read (suite-two, 06:51): a flying dragon is in its worldspace's sky cell (`TESWorldSpace::GetSkyCell` 20543,
+  +0xF8, a runtime cell with no grid), which our `CellKey` names as grid (0,0); the guest's `CopyDestination` finds no attached
+  cell with that key, `Place` returns before MoveTo/SetPosition, the copy never moves (1,350 units off) and the reveal waits for
+  'position' to the 1 s deadline. Any flying dragon revealed while in the sky. Fix agreed: a sky cell's key names its worldspace
+  and resolves to the guest's own sky cell.
+- The five on HEAD so far (suite-one): spectator 4 PASS (and 1 launch death), shout-disintegrates PASS x4, FAIL x1 (knock 5).
 - elder-scroll x3 on everything (suite-two, 06:41 to 06:43): PASS 1, FAIL 2, both failures the late reveal alone (dragons 43788
   and 70E9B shown after 1 s, 'waiting for position'). No asleep-and-apart corpse, none awake on the guest only, no created-item
   difference. Not compared (still moving on the host): 1019A9, 1019DE (run 1), plus 1019F2 (run 3), none in run 2. The image
