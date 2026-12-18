@@ -202,6 +202,11 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The sky cell, first attempt (`2e435ce9a`, NOT merged): elder-scroll 0 of 3. The sky key resolves on the guest, but MoveTo
+  picks the exterior cell from worldspace and position (37313), a copy does not fly, so it stays in grid cell 9747 and never
+  'reaches' a sky target. Decided (decision-sky-cell.md): the sky cell never reaches the wire: a body in it is named by the grid
+  cell under its position, as dc4d621a2's `TravelService::CellAt` did. New in those runs: dragon 70E9B `state.casting` differing
+  at the end (once); MSTT 1019ED/1019EC awake on the guest only or apart.
 - The five-and-five (suite-one, 07:05; plugin checked by hash per run): spectator HEAD 4 PASS + 1 launch death, b8d2fe2e3's Code
   4 PASS 1 FAIL; shout-disintegrates HEAD 4 PASS 1 FAIL, old 4 PASS 1 FAIL, with the same record on both: BOTH ARE OLDER THAN
   TONIGHT'S COMMITS. So the jointed rule (wrong by its unit cases, fixed in `1c104b1c9`) was not their cause, and
