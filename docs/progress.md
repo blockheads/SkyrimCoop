@@ -195,6 +195,11 @@ Fixed:
 - For the user, a rough edge seen in `party-aggro-host-first`: an undetected bystander's wait is refused by Skyrim's own gate on
   the host's game ("enemies are nearby", no menu) but on a guest's game the Wait menu opens and the party's gate refuses on
   confirming the hour, with other words. Both refuse; the experience differs. Not changed.
+- PAUSED 2026-12-17 22:50 at the user's request. Both helpers idle, both duos free, no games running. State:
+  `agent/green-suite` holds every reviewed commit and is not pushed since `97c452d5b`. suite-one: nothing uncommitted; next a
+  clean `save-load-gate`, then the Hunter's anim objects (riders). suite-two: the XAudio work uncommitted (Python and docs;
+  native DLL seen loaded in both games, the 40-launch soak not done); then the corpses' ragdoll bones on elder-scroll.
+  Clean passes so far: `party-aggro-host-first` 3+, `compass-enemies-on-guest` 1, `save-load-gate` 1.
 - Launch deaths, class B (a Wine child exits with code 1, silently, before any Windows code): 12:54, 18:03, 20:51 (explorer),
   22:01; about 0.8% of launches. Cause open. My lead (our stop racing the launch) was checked and is wrong. Wine's process
   channel is logged at launch (`7c67572a1`) for the next one. A launch with a proven signature is relaunched once, recorded in
