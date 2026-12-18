@@ -521,11 +521,11 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [Companions.cpp:149](../../Code/adapters/Followers/Companions.cpp#L149) |  |
-| 24917 | `0x3ccaa0` | `Actor::IsSneaking` | meh | call | `sneak` | [Companions.cpp:58](../../Code/adapters/Followers/Companions.cpp#L58) |  |
-| 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | call | `canTalk` | [Companions.cpp:76](../../Code/adapters/Followers/Companions.cpp#L76) |  |
-| 39344 | `0x6f5120` | `ActorProcess::IsDoingFavor` | meh | call | `favor` | [Companions.cpp:107](../../Code/adapters/Followers/Companions.cpp#L107) |  |
-| 41076 | `0x76f6f0` | `PlayerCharacter::QLastRiddenMount` | meh | call | `lastHorse` | [Companions.cpp:128](../../Code/adapters/Followers/Companions.cpp#L128) |  |
+| 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [Companions.cpp:150](../../Code/adapters/Followers/Companions.cpp#L150) |  |
+| 24917 | `0x3ccaa0` | `Actor::IsSneaking` | meh | call | `sneak` | [Companions.cpp:59](../../Code/adapters/Followers/Companions.cpp#L59) |  |
+| 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | call | `canTalk` | [Companions.cpp:77](../../Code/adapters/Followers/Companions.cpp#L77) |  |
+| 39344 | `0x6f5120` | `ActorProcess::IsDoingFavor` | meh | call | `favor` | [Companions.cpp:108](../../Code/adapters/Followers/Companions.cpp#L108) |  |
+| 41076 | `0x76f6f0` | `PlayerCharacter::QLastRiddenMount` | meh | call | `lastHorse` | [Companions.cpp:129](../../Code/adapters/Followers/Companions.cpp#L129) |  |
 
 ## adapters/HeadTracking
 

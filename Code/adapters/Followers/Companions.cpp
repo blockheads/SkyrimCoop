@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <DynamicPersistence.h>
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
@@ -160,6 +161,21 @@ void Companions::Restart(const CompanionRef& aFollower)
         spdlog::debug("Restarting Follow for {:08X}", aFollower.form);
         ref.Get()->EvaluatePackageNow(true);
     }
+}
+
+void Companions::Hold(const CompanionRef& aHorse, bool aHeld)
+{
+    const Reference ref(aHorse.handle, nullptr, aHorse.form);
+    auto* manager = BGSDynamicPersistenceManager::Get();
+    auto* horse = ref.Get();
+    if (!manager || !horse)
+        return;
+    // 40725 does this for the player's own last horse, with the player as owner. A copy's ride runs none of it.
+    // The horse is its own owner here, so neither let-go touches the other.
+    if (aHeld)
+        manager->Promote(horse, horse);
+    else if (horse->extraData.Contains(ExtraDataType::PromotedRef))
+        manager->Demote(horse, horse);
 }
 
 void Companions::Missed(ActionId aTrip, const CompanionRef& aActor, bool aReplaced)

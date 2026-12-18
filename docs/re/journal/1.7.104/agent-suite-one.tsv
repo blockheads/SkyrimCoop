@@ -189,3 +189,13 @@ time	op	id	rva	item
 2026-12-18T16:07:28Z	comment		0x39ff14	{"addr": "0x14039ff14", "comment": "AddAliasInstance 19652(ref, alias->owningQuest (+0x10), alias, instanced packages found by alias in the map at 14209A460, or null)."}
 2026-12-18T16:08:34Z	read	40725	0x75ddc0	{"name": "PlayerCharacter::OnMountStarted"}
 2026-12-18T16:08:34Z	read	15330	0x2049c0	{"name": "BGSDynamicPersistenceManager::PromoteReference"}
+2026-12-18T16:15:41Z	read	52667	0x985a90	{"name": "TrainingMenu::Train"}
+2026-12-18T16:15:52Z	read		0x985818	{"name": "TrainingMenu::sub_52662"}
+2026-12-18T16:15:52Z	read	52664	0x985890	{"name": "sub_140985890"}
+2026-12-18T16:16:10Z	read	39318	0x6f3ef0	{"name": "AIProcess_ResetPackageState"}
+2026-12-18T16:16:10Z	read	39650	0x710480	{"name": "sub_140710480"}
+2026-12-18T16:16:11Z	read		0x98569c	{"name": "TrainingMenu::sub_52661"}
+2026-12-18T16:16:19Z	comment		0x985815	{"addr": "0x140985815", "comment": "TrainingMenu::ProcessMessage 52662: message type 1 (show) takes the trainer, type 7 (user event) with Accept (UserEvents +0x128) calls Train 52667 once, with Cancel (+0x130) queues its own hide. Any other type goes to the base."}
+2026-12-18T16:16:19Z	comment	52664	0x985890	{"addr": "0x140985890", "comment": "AddressLib ID 52664. The movie's 'Train' callback (registered by 52661): the menu from the delegate args +0x18, then Train 52667. The click path, beside the Accept message of 52662."}
+2026-12-18T16:16:19Z	comment	39650	0x710480	{"addr": "0x140710480", "comment": "Not on the path of any suite-one fix: a large AIProcess package switch, read only to find the caller of AIProcess_ResetPackageState."}
+2026-12-18T16:16:20Z	name	52664	0x985890	{"addr": "0x140985890", "name": "TrainingMenu__OnTrainClicked"}

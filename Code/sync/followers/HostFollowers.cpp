@@ -271,6 +271,10 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
 
 void HostFollowers::Shutdown(GameLoop, bool aReplaced)
 {
+    if (m_port && !aReplaced)
+        for (const auto& [form, horse] : m_held)
+            m_port->Hold(horse, false);
+    m_held.clear();
     if (!m_port || m_targets.empty())
         return;
     m_port->Publish({});

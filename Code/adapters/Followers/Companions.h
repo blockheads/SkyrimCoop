@@ -23,6 +23,7 @@ class Companions final : public FollowerPort
     void Publish(const FollowTargets& aTargets) override;
     void Track(ActorLife aBody, bool aMember) override;
     void Restart(const CompanionRef& aFollower) override;
+    void Hold(const CompanionRef& aHorse, bool aHeld) override;
     void Missed(ActionId aTrip, const CompanionRef& aActor, bool aReplaced) override;
     [[nodiscard]] bool Bring(const CompanionRef& aActor, const Destination& aArrival) override;
 

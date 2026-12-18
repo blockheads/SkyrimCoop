@@ -85,6 +85,19 @@ struct FakeFollowers final : FollowerPort
         restarts.push_back(aFollower.form);
         actor.target = targets.contains(aFollower.form) ? targets.at(aFollower.form).leader : 14;
     }
+    std::set<uint32_t> held;
+    void Hold(const CompanionRef& aHorse, bool aHeld) override
+    {
+        if (aHeld)
+            held.insert(aHorse.form);
+        else
+            held.erase(aHorse.form);
+    }
+    // A created reference goes with its cell, unless an owner in ExtraPromotedRef holds it (15330).
+    void UnloadCell()
+    {
+        std::erase_if(scene.actors, [&](const auto& aRow) { return !held.contains(aRow.first); });
+    }
     std::map<uint32_t, bool> missed;
     void Missed(ActionId, const CompanionRef& aActor, bool aReplaced) override
     {
