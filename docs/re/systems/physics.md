@@ -809,6 +809,16 @@ one this game moves, plays or holds; otherwise it waits for Havok (`BodyPredicti
 Sleeping the island regardless froze the guest's own carried object, still for a moment in its hands against the
 pile (it jumped 75 units).
 
+### A jointed group sleeps near its rest (measured on 1.7.104, 2026-12-18)
+
+A container with a ragdoll model (MQ206's `DesecratedStormCloak`, CONT EBE06: 11 parts) is not held on a written pose
+by its joints. After a place and its collide step, the guest's chain sat 0.4 to 0.9 degrees off the host's rest, and
+steering it (`SteerGroup`) never closed that gap. With an exact pose required to sleep, the guest steered both corpses
+in every frame (their parts' velocities were 20 times the gap toward the rest). The island stayed awake while the
+host's slept, and the chain drifted up to 6 degrees. So a placed group of more than one part sleeps once it is near the
+rest (1 unit, 0.05 rad). Its own parts' settling does not count against the island's stillness, as for a ragdoll
+actor. A single body has no joints to hold it off, so it is still steered until it is on the rest.
+
 
 ## When an island sleeps (read in IDA on 1.7.104, 2026-11-16)
 

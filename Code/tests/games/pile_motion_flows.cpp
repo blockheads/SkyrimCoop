@@ -1,3 +1,4 @@
+#include <cmath>
 #include <fake/BodyGames.h>
 #include <physics/BodyGroupTypes.h>
 
@@ -144,4 +145,43 @@ TEST_CASE_METHOD(BodyGames, "A bumped bucket passes its motion to a plate and th
     CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(72).margin(0.01));
     CHECK(away.native.Count(BodyWrite::Steer) == 0);
     CHECK(away.native.Count(BodyWrite::Place) == 0);
+}
+
+TEST_CASE_METHOD(BodyGames, "A jointed container's rest sleeps where its joints hold it instead of being steered forever",
+                 "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
+{
+    // MQ206's DesecratedStormCloak (CONT EBE06): an 11-part ragdoll the guest steered every frame after the rest.
+    for (auto* game : {&home, &away})
+        game->native.At(saucer).sample.parts.resize(3);
+    away.native.jointSettle[saucer] = 0.012f;
+    home.native.At(saucer).touched = true;
+    for (int i = 1; i <= 6; ++i)
+    {
+        home.native.Move(saucer, 10.f * static_cast<float>(i));
+        Frame();
+    }
+    // The guest's own player standing on it keeps its island awake past the sleep window, then steps off.
+    const bool standing = GENERATE(false, true);
+    away.native.neighborMoving = standing;
+    home.native.At(saucer).awake = false;
+    Frame(standing ? 90 : 60);
+    away.native.neighborMoving = false;
+    REQUIRE(away.Track(saucer).resting);
+    const auto steers = away.native.Count(BodyWrite::Steer);
+    Frame(30);
+    CHECK(away.native.Count(BodyWrite::Steer) == steers);
+    CHECK(away.native.Count(BodyWrite::Place) <= 2);
+    // Havok deactivates a still island on its own once the player is off; the fake does not.
+    if (!standing)
+        CHECK_FALSE(away.native.At(saucer).awake);
+    const auto& rest = home.native.At(saucer).sample.parts;
+    const auto& held = away.native.At(saucer).sample.parts;
+    REQUIRE(held.size() == rest.size());
+    for (size_t i = 0; i < rest.size(); ++i)
+    {
+        CHECK(held[i].position.x == Approx(rest[i].position.x).margin(2));
+        const auto& a = held[i].rotation;
+        const auto& b = rest[i].rotation;
+        CHECK(std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2));
+    }
 }

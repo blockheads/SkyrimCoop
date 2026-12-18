@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
@@ -27,6 +28,9 @@ struct FakeBodies final : BodyPort
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded, keyframed;
     std::map<BodyId, RigidPose> nodes;
+    // A jointed group (a container's ragdoll): after each place or steer step its joints hold the last part this far
+    // (radians) off the written pose. Skyrim's held 0.4 to 0.9 degrees, and steering never removed it.
+    std::map<BodyId, float> jointSettle;
     float seconds{0.033f};
     bool neighborMoving{};
     bool blocked{};
@@ -151,6 +155,14 @@ struct FakeBodies final : BodyPort
                     p.position.z += goal.linear.z * seconds;
                     p.rotation = goal.rotation;
                 }
+                read.awake = true;
+            }
+            if (const auto it = jointSettle.find(command.id);
+                it != jointSettle.end() && read.sample.parts.size() > 1 &&
+                (command.write == BodyWrite::Place || command.write == BodyWrite::Steer))
+            {
+                auto& last = read.sample.parts.back().rotation;
+                last = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
                 read.awake = true;
             }
             if (command.followNode || command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)

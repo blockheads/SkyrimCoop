@@ -166,9 +166,10 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
 
     // A place clears contacts. Give clutter a collide step before sleeping it. A dead
     // ragdoll needs its entire pose and sleep in one step, before powered joints pull.
+    // A jointed group's joints hold it a little off the written pose, which steering never removes: sleep it near.
     if (aPlaced)
     {
-        if (!SamePose(seen, aGoal))
+        if (!(seen.parts.size() > 1 ? near : SamePose(seen, aGoal)))
             return seen.phase == BodyPhase::Dead ? BodyWrite::PlaceAsleep : BodyWrite::Steer;
         return aSeen.awake && aElapsed < 2000 ? BodyWrite::Sleep : BodyWrite::None;
     }
