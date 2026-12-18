@@ -202,6 +202,11 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `40a32a749` (lock-order label: `Force<25052>`, our pass-through hook on TESQuest::ForceRefIntoAlias).
+- elder-scroll on everything (06:41, pair 2): FAIL on 'client revealed 1 late' alone. The late reveals are next for suite-two.
+- Hanging plant C9FE7, read (suite-two): the chain sleeps on both games and the host's rest is placed exactly on arrival; the 2.2
+  units come from the guest's rejoin: after it loads the host's image b_Lower is already asleep 2.2 units off, each game keeps
+  its own pose through later loads, and nothing asks because nothing moved. Next: what a load does with a hanging chain (IDA).
 - The nine on `460cd210d` (suite-one, 06:42): fus-ro-dah-guest-hits-host 3 of 3: green. shout-disintegrates-lying-host PASS,
   PASS, FAIL (knock 6 on the guest's copy of the host again); spectator-watches-kill-move PASS, FAIL, FAIL (layer 8 of the
   wolf's copy at +1.95 and +2.03 s). So the jointed rule was not all of it, or these are older flakes: suite-one measures
