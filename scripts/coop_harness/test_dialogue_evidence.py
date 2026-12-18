@@ -444,6 +444,21 @@ class PlayerEffects(unittest.TestCase):
                     mouse.hover(ctx, "", 1, [0.5, 0.5], settle=False)
                 self.assertEqual([c.args[1] for c in ctx.move_cursor.call_args_list], moves)
 
+    def test_a_character_unavailable_for_now_is_a_reading_to_wait_for(self):
+        # dialogue-guest-leaves-mid-line, 2026-12-18 09:33: right after the guest rejoined, the host refused to judge
+        # Lucan's line for the guest's character and the refusal ended the run.
+        game = Mock()
+        ctx = Mock(failure=Failure, game=Mock(return_value=game))
+        game.rpc.return_value = dict(ok=False, error="the selected character is unavailable: travelling")
+        with self.assertRaisesRegex(Missing, "FF000855: the selected character is unavailable: travelling"):
+            talk.DialogueActions.judged_line(ctx, "", 0x5D46F, 0x13487, 0xFF000855)
+        game.rpc.return_value = dict(ok=False, error="no such topic, speaker or player")
+        with self.assertRaisesRegex(Failure, "no such topic"):
+            talk.DialogueActions.judged_line(ctx, "", 0x5D46F, 0x13487, 0xFF000855)
+        game.rpc.return_value = dict(ok=True, line=0x2D4A8)
+        self.assertEqual(talk.DialogueActions.judged_line(ctx, "", 0x5D46F, 0x13487, 0xFF000855), 0x2D4A8)
+        self.assertEqual(game.rpc.call_count, 3)
+
     def test_a_copy_says_only_its_owners_lines(self):
         # copy-ends-voice-line: a copy runs no AI (its package reads -1 by design), so what is checked is what it says.
         host = {"lydia_greet.fuz": 1}

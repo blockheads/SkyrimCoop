@@ -129,9 +129,14 @@ Json Judge(const Json& aRequest, TESTopicInfo* apInfo, const Coop::GameInput* ap
         if (!view || view->local != view->host)
             return Failure("judge party dialogue on the host");
         const auto* member = Coop::ScriptPlayer(*view, character->formID);
-        if (!member || !member->alive || member->travelling ||
-            (member->player != view->local && (!member->handle || member->handle != character->GetHandle().handle.iBits)))
-            return Failure("the selected character is unavailable");
+        if (!member)
+            return Failure("the selected character is unavailable: not a player's character");
+        if (!member->alive)
+            return Failure("the selected character is unavailable: dead");
+        if (member->travelling)
+            return Failure("the selected character is unavailable: travelling");
+        if (member->player != view->local && (!member->handle || member->handle != character->GetHandle().handle.iBits))
+            return Failure("the selected character is unavailable: its player is on another body");
         candidate.player = member->player;
         candidate.character = member->body;
         if (const auto it = view->targets.find(speaker->formID); it != view->targets.end())

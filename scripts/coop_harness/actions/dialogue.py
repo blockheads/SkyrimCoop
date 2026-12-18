@@ -446,9 +446,18 @@ class DialogueActions:
 
 
     def judged_line(ctx, instance, topic, speaker, player):
-        """The line the speaker would say for the topic, judged for that player on that game (0: none)."""
+        """The line the speaker would say for the topic, judged for that player on that game (0: none). A character the
+        party has unavailable for now (dead, travelling, on another body: a rejoin) is a missing reading, waited on."""
         request = dict(cmd="judged_line", topic=topic, speaker=speaker, player=player)
-        return command_field(ctx, instance, request, "line")
+        reply = ctx.game(instance).rpc(request) or {}
+        if reply.get("ok"):
+            try:
+                return rules.field(reply, "line")
+            except Missing as error:
+                raise Inconclusive(f"[{instance or 'host'}] judged_line: {error}") from error
+        if rules.unavailable_character(reply.get("error")):
+            raise Missing(f"[{instance or 'host'}] judged_line for {player:08X}: {reply['error']}")
+        raise ctx.failure(f"[{instance or 'host'}] {request} refused: {reply.get('error', 'no answer')}")
 
 
     def console_number(ctx, instance, command):

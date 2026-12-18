@@ -523,6 +523,11 @@ def same_progress(now, before):
         f"{who} One-handed", skill(field(now, "skill", dict).get(who)), skill(before["skill"][who]))]
 
 
+def unavailable_character(error):
+    """judged_line's refusal of a character the party has unavailable for now (DialogueFixture's Judge)."""
+    return isinstance(error, str) and error.startswith("the selected character is unavailable")
+
+
 def copy_lines(row):
     """The copy says no line its owner did not: every Speak call on it since the mark (host: {file: n}, guest:
     {(file, replayed): n}) is a replay of its owner's, as often, and it runs no package (copies run no AI)."""
