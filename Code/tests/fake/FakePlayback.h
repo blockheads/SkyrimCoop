@@ -36,14 +36,27 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         return player;
     }
     std::map<uint32_t, Location> locations;
+    // Skyrim moves a high flyer into its worldspace's sky cell (20543), a generated cell whose grid is never set.
+    // under: the cell this game's map has at the flyer's grid, if any (13641).
+    struct SkyCell
+    {
+        CellName sky;
+        std::optional<CellName> under;
+    };
+    std::map<uint32_t, SkyCell> flying;
     std::vector<ActorSource> sources;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override
     {
         if (!aSource.handle)
             return player;
-        if (const auto it = locations.find(aSource.handle); it != locations.end())
-            return it->second;
-        return {};
+        const auto it = locations.find(aSource.handle);
+        if (it == locations.end())
+            return {};
+        auto place = it->second;
+        // The adapter's PlaceKey, as it reads an actor in the sky cell.
+        if (const auto sky = flying.find(aSource.handle); sky != flying.end())
+            place.cell = NamePlace(sky->second.sky, true, sky->second.under ? &*sky->second.under : nullptr, place.x, place.y);
+        return place;
     }
     std::map<SubjectId, ActorKey> local;
     std::map<SubjectId, Location> positions;

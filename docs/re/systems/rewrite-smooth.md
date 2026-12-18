@@ -47,6 +47,14 @@ the ordinary placement rule. A new life, model or teleport discards the old gues
 job refuses a target in a different cell. The [movement notes](actor-movement.md) cover the
 native ground step, airborne placement and old goals across travel.
 
+A high flyer is in its worldspace's sky cell (`TESWorldSpace::GetSkyCell` 20543, worldspace +0xF8): a generated
+cell with flag 0x2000 and no grid set, read as (0,0). `Character` 19799 puts an actor there while its own fly
+state (`ActorState1` +0xC8 bits 18-20) is set and not perching. A copy never flies, and `MoveTo` puts it in the
+grid cell under its position (37313), so a sky key could never match. `PlaceKey` names a body in the sky cell
+by the grid under it: that grid's cell from the cell map (`FindCellAt` 13641, under `g_worldCellMapLock`
+564236 for read, never a load), else the generated key of `GridOf`. This is dc4d621a2's `TravelService::CellAt`.
+Every reference or actor place is named through `PlaceKey`; only walks over attached cells use `CellKey`.
+
 The host reads its high and middle-high process lists. Players, riders, fighting or drawn actors,
 airborne and noncolliding actors, and walkers within 2048 units horizontally of any reported
 player use the 16 ms interval. Other walkers use 50 ms. No walk sample is needed for a reliable

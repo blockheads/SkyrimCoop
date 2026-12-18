@@ -13,11 +13,8 @@ namespace
 {
 SubjectId Exterior(uint32_t aWorld, float aX, float aY)
 {
-    const float x = std::floor(aX / 4096.f);
-    const float y = std::floor(aY / 4096.f);
-    if (!(x >= INT16_MIN && x <= INT16_MAX && y >= INT16_MIN && y <= INT16_MAX))
-        return {};
-    return GeneratedCell(aWorld, static_cast<int32_t>(x), static_cast<int32_t>(y));
+    const auto grid = GridOf(aX, aY);
+    return grid ? GeneratedCell(aWorld, grid->x, grid->y) : SubjectId{};
 }
 
 TESObjectCELL* LastCell(const Location& aPlace)

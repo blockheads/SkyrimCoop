@@ -116,6 +116,7 @@ ENGINE_SIGNATURE(20210, bool(const TESObjectREFR*, const Actor*, bool, bool)); /
 ENGINE_SIGNATURE(20219, MapMarkerData*(TESObjectREFR*)); // TESObjectREFR::GetMapMarkerData
 ENGINE_SIGNATURE(20221, Lock*(TESObjectREFR*)); // TESObjectREFR::AddLock
 ENGINE_SIGNATURE(20223, Lock*(const TESObjectREFR*)); // TESObjectREFR::GetLock
+ENGINE_SIGNATURE(13641, TESObjectCELL*(TESWorldSpace*, int32_t aXCoordinate, int32_t aYCoordinate)); // TESWorldSpace::FindCellAt (ours)
 ENGINE_SIGNATURE(20460, TESObjectCELL*(TESWorldSpace*, int32_t aXCoordinate, int32_t aYCoordinate)); // TESWorldSpace::sub_20460
 ENGINE_SIGNATURE(20496, void(TESWorldSpace*, NiPoint3*, bool)); // TESWorldSpace::AdjustWorldMapPosition
 ENGINE_SIGNATURE(20528, TESObjectCELL*(TESWorldSpace*)); // TESWorldSpace::GetPersistentCell
