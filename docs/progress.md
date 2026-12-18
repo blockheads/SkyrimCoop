@@ -202,6 +202,11 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- 09:15, the user asked why we are only at about 82 and why it takes so long. Counted from flow-history: of the 91 scenarios not
+  passing in the 12-17 full run, only 34 have been rerun since (21 of them now at three in a row); 57 have not been run at all
+  since; 555 runs on 41 scenarios in about 17 working hours, about 1.2 scenarios an hour; elder-scroll alone held suite-two
+  about eight hours. Change of course: re-measure with a full run on both pairs from this worktree at the current head, then go
+  wide (group the fresh failures by cause, cheapest and most shared first, about an hour a scenario before it is parked).
 - Merged `c9d533ef9` (suite-one): the '[ours]' pair 0x11d394e > 0x818c83 against 0x8185a5 > 0x11d4493 is the engine's own order
   under our pass-through hook `UpdateCombat` (38565): combat update > ActorMover::SetGoal (path arbiter, write) > HasTarget (group,
   read) against CombatGroup::Update (group, write) > 90868 (arbiter, read). Our callback returns before `Real` holding nothing.
