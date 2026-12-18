@@ -202,6 +202,15 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `c9d533ef9` (suite-one): the '[ours]' pair 0x11d394e > 0x818c83 against 0x8185a5 > 0x11d4493 is the engine's own order
+  under our pass-through hook `UpdateCombat` (38565): combat update > ActorMover::SetGoal (path arbiter, write) > HasTarget (group,
+  read) against CombatGroup::Update (group, write) > 90868 (arbiter, read). Our callback returns before `Real` holding nothing.
+- host-dies-guest-still-fought in its final form (both fights ended, uncommitted at 09:05): FAIL (that lock pair alone), PASS,
+  PASS, then PASS with the entry; x3 running.
+- ragdoll-lies-as-host 0 of 3 (08:59 to 09:02), NOT the fall hold: in the copy's first one or two frames of the fall the whole
+  ragdoll is placed 62 to 85 units ahead, on the owner's place by then, while the skeleton is still drawn at the standing spot;
+  the next frame the skeleton jumps after it. Reading (suite-one, not traced in code yet): the copy's ragdoll exists only once
+  the death is applied here, and `FollowGroup`'s first frame Places beyond 64 units instead of entering the flight from its pose.
 - **`scripts/check.sh`, whole, on `63c10d9eb` (suite-one): passed, exit 0, 1369 s** (Linux UnitTests 843, HostAuthority 88, TPTests
   16, GameTests 1368; Windows 852, 88, 16, 1368; lints, dead code, layout, script and harness suites).
 - Merged `974523df0`: a fall only the owner's graph event told of is given up after 2 s without the owner's body (`kToldFallMs`),
