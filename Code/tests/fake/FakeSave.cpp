@@ -260,7 +260,9 @@ std::optional<PersonalState> FakeSave::ReadPersonal()
     std::erase_if(seen.effects, [&](const TimedEffect& aEffect) {
         const auto it = archetypes.find(aEffect.spell);
         return it != archetypes.end() &&
-               std::ranges::any_of(it->second, [](uint32_t aType) { return !Personal::CanCarry(aType, 1, 0); });
+               std::ranges::any_of(it->second, [](const auto& aEffect) {
+                   return !Personal::CanCarry(aEffect.first, 1, 0, aEffect.second);
+               });
     });
     return seen;
 }

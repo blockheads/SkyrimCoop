@@ -167,7 +167,8 @@ bool Carryable(const MagicItem& aSpell, const PersonalChecks& aChecks)
     {
         const auto* setting = item ? item->pEffectSetting : nullptr;
         if (!setting ||
-            !aChecks.canCarry(static_cast<uint32_t>(setting->eArchetype), setting->castType, setting->deliveryType))
+            !aChecks.canCarry(static_cast<uint32_t>(setting->eArchetype), setting->castType, setting->deliveryType,
+                              item->data.iDuration))
             return false;
     }
     return true;

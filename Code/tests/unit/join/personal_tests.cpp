@@ -125,16 +125,23 @@ TEST_CASE("Only safe running effects may travel and an instant cast finishes onl
     CHECK_FALSE(Personal::Running(0, 1, true));
     CHECK_FALSE(Personal::Running(-1, 1, false));
     CHECK_FALSE(Personal::Running(1, std::numeric_limits<float>::infinity(), false));
-    CHECK(Personal::CanCarry(0, 1, 0));
-    CHECK_FALSE(Personal::CanCarry(18, 1, 4)); // Conjure Familiar
+    CHECK(Personal::CanCarry(0, 1, 0, 60));
+    CHECK_FALSE(Personal::CanCarry(18, 1, 4, 60)); // Conjure Familiar
     for (const auto type : {1u, 17u, 18u, 22u, 36u, 37u, 46u})
-        CHECK_FALSE(Personal::CanCarry(type, 1, 0));
-    CHECK_FALSE(Personal::CanCarry(0, 1, 1));
-    CHECK_FALSE(Personal::CanCarry(0, 1, 3));
-    CHECK(Personal::CanCarry(34, 1, 0));
-    CHECK_FALSE(Personal::CanCarry(0, 2, 0));
-    CHECK_FALSE(Personal::CanCarry(0, 1, 2));
-    CHECK_FALSE(Personal::CanCarry(0, 1, 4));
+        CHECK_FALSE(Personal::CanCarry(type, 1, 0, 60));
+    CHECK_FALSE(Personal::CanCarry(0, 1, 1, 60));
+    CHECK_FALSE(Personal::CanCarry(0, 1, 3, 60));
+    CHECK(Personal::CanCarry(34, 1, 0, 60));
+    CHECK_FALSE(Personal::CanCarry(0, 2, 0, 60));
+    CHECK_FALSE(Personal::CanCarry(0, 1, 2, 60));
+    CHECK_FALSE(Personal::CanCarry(0, 1, 4, 60));
+    // A shrine's blessing (AltarTalosSpell FB99A and its nine siblings): a lasting Fortify (34) beside an instant
+    // Cure Disease (3). Only the instant cure passes; a lasting one, or another instant archetype, does not.
+    CHECK(Personal::CanCarry(3, 1, 0, 0));
+    CHECK_FALSE(Personal::CanCarry(3, 1, 0, 60));
+    CHECK_FALSE(Personal::CanCarry(3, 1, 1, 0));
+    for (const auto type : {1u, 2u, 17u, 18u})
+        CHECK_FALSE(Personal::CanCarry(type, 1, 0, 0));
     CHECK(Personal::FinishCast(44, 44));
     CHECK_FALSE(Personal::FinishCast(44, 0));
     CHECK_FALSE(Personal::FinishCast(44, 45));

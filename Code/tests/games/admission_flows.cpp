@@ -965,7 +965,9 @@ TEST_CASE_METHOD(AdmissionGames, "A guest regains its own hands, potions and con
     own.favorites = {{StackKey{boots}, 3}};
     own.cooldowns = {{25, 40}};
     constexpr uint32_t blessing = 0xfb99a, familiar = 0x640b6;
-    reader.archetypes[familiar] = {18};
+    reader.archetypes[familiar] = {{18, 60}};
+    // AltarTalosSpell, as every shrine's blessing: a lasting Fortify beside an instant Cure Disease (Skyrim.esm).
+    reader.archetypes[blessing] = {{34, 28800}, {3, 0}};
     own.effects = {{blessing, 0, 30, 1440}, {familiar, 0, 5, 60}};
     const auto expected = ReadCharacter(reader).sheet;
     REQUIRE(expected);

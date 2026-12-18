@@ -33,7 +33,7 @@ enum class FieldResult : uint8_t
 [[nodiscard]] bool ValidDamage(float aDamage);
 [[nodiscard]] bool Valid(const PersonalState& aState);
 [[nodiscard]] bool Running(float aElapsed, float aDuration, bool aDispelled);
-[[nodiscard]] bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery);
+[[nodiscard]] bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery, int32_t aDuration);
 [[nodiscard]] bool FinishCast(uint32_t aCast, uint32_t aCurrent);
 [[nodiscard]] PersonalState Advance(PersonalState aState, float aPlayedSeconds);
 

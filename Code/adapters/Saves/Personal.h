@@ -21,7 +21,7 @@ struct PersonalChecks
     uint32_t (&unmatched)(const PersonalQuest&, const PersonalQuest&);
     std::optional<std::vector<uint32_t>> (&load)(const PersonalQuest&, const PersonalQuest&, float);
     bool (&running)(float, float, bool);
-    bool (&canCarry)(uint32_t, uint32_t, uint32_t);
+    bool (&canCarry)(uint32_t, uint32_t, uint32_t, int32_t);
     bool (&finishCast)(uint32_t, uint32_t);
     std::optional<float> (&resume)(const std::map<uint8_t, float>&, uint8_t, float);
 };

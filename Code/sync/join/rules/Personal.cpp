@@ -208,15 +208,16 @@ bool Running(float aElapsed, float aDuration, bool aDispelled)
     return !aDispelled && std::isfinite(aDuration) && aElapsed >= 0 && aElapsed < aDuration;
 }
 
-bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery)
+bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery, int32_t aDuration)
 {
     // Recasting invokes start scripts and may transform the actor, equip an item or summon another actor.
     // Keep self-applied stat modifiers and visual flags. Check every effect in the spell, including expired ones.
-    constexpr uint32_t value = 0, dual = 5, invisible = 11, light = 12, nightEye = 14, peak = 34;
+    // A shrine's blessing pairs its lasting Fortify with an instant Cure Disease, which the recast runs once more.
+    constexpr uint32_t value = 0, cureDisease = 3, dual = 5, invisible = 11, light = 12, nightEye = 14, peak = 34;
     constexpr uint32_t fireAndForget = 1, self = 0;
     return aCastType == fireAndForget && aDelivery == self &&
            (aArchetype == value || aArchetype == dual || aArchetype == invisible || aArchetype == light ||
-            aArchetype == nightEye || aArchetype == peak);
+            aArchetype == nightEye || aArchetype == peak || (aArchetype == cureDisease && aDuration == 0));
 }
 
 bool FinishCast(uint32_t aCast, uint32_t aCurrent)

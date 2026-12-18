@@ -154,5 +154,8 @@ a one-list view and looks up the tagged stack again after the call.
 
 Character installation checks the selected forms and spell effects before use. Automatic recasts
 cover self-targeted fire-and-forget spells made only of value, dual or peak value, invisibility,
-light and night-eye effects. Recasting a script, transformation or summon could run its start
-behavior again. Other timed effects still need a safe restore mechanism.
+light and night-eye effects, and an instant Cure Disease beside them: every shrine's blessing (the ten
+Altar*Spell records in Skyrim.esm, FB99A Talos) pairs a lasting Fortify (archetype 34) with Cure Disease
+(archetype 3, duration 0), and the recast casts the whole spell, so it cures once more. Recasting a script,
+transformation or summon could run its start behavior again. Other timed effects still need a safe restore
+mechanism.
