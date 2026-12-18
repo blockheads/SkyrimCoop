@@ -202,6 +202,17 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- REGRESSION I merged, found 06:15: `b18876aeb`'s `jointed = Dead || parts.size() > 1` in `FollowGroup` (and `60357e0a3`'s Repair,
+  before the Down hold) also catches a LIVING knocked-down actor's ragdoll, so its rest is placed asleep. Since then:
+  fus-ro-dah-guest-hits-host 1 of 3 (knock 6 on the copy while its owner reads 1), shout-disintegrates-lying-host FAIL, PASS,
+  PASS (knock 6; off the green list until 3 in a row on the fix), spectator-watches-kill-move 0 of 3 (probably the same).
+  suite-two fixes it first (finding-jointed-living.md). Not yet shown that asleep is what lets the copy rise.
+- Repeats on `ca563018c` done (suite-one): guest-crime-flags 3/3 and guest-drags-dead-host 3/3 count; names-in-every-case 2/3
+  (hanging FLOR C9FE7 2 units apart: suite-two's); host-cannot-loot-guest 0/3: the scenario waits for a TESActivateEvent
+  that `9fc5bd040` (12-12) stops on purpose (a player's tap on another player's copy is consumed before 19796; R4). Agreed
+  as a changed expectation: a real key press with the crosshair on the body, a control press on a dead NPC that opens
+  ContainerMenu, no activate event and no menu for the copy. One launch death at 06:17 (guest, 77397+0x31) that the
+  relaunch did not take: to be read.
 - Merged `1ac9301c6` **(changed expectation)** with the two reverts (`f0639c453`, `ebeb49372`): `check_world(host_moving=True)`
   for the tag `host-moving-bodies` (elder-scroll only) lists a reference still awake on the host at the 15 s deadline in the
   result's notes ("N not compared, still moving on the host: ...") instead of failing; awake on the guest only and
