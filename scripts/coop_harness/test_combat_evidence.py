@@ -676,7 +676,7 @@ class PlayerKills(unittest.TestCase):
         ctx = context(len(paired))
         spectator = Mock()
         spectator.view.side_effect = views
-        spectator.view_problems.side_effect = lambda view: [] if view == "clear" else [view]
+        spectator.view_problems.side_effect = lambda view, scene: [] if view == "clear" and scene == (33,) else [view]
         with patch.object(play, "graph_flag", side_effect=paired):
             fights.Opponent(ctx, 11, 33, "wolf").expect_clear_view_of_kill_move(spectator)
 
@@ -876,6 +876,16 @@ class Respawn(unittest.TestCase):
         with self.assertRaises(Missing):
             death.camera(dict(row, sight=None), 30)
         self.assertFalse(death.camera(dict(row, sight=None, position=[0, 0, 0], followed_head=[0, 0, 10]), 30))
+
+
+    def test_the_kill_moves_own_bodies_do_not_hide_it_but_a_wall_or_a_third_body_does(self):
+        row = dict(following=99, state=9, sight=dict(hit=True, layer=8, ref=33))
+        self.assertTrue(death.camera(row, 30, 9))
+        self.assertFalse(death.camera(row, 30, 9, (33,)))
+        self.assertFalse(death.camera(dict(row, sight=dict(hit=True, layer=8, ref=99)), 30, 9, (33,)))
+        for other in (dict(layer=8, ref=44), dict(layer=1, ref=0), dict(layer=1)):
+            with self.subTest(other=other):
+                self.assertEqual(len(death.camera(dict(row, sight=dict(other, hit=True)), 30, 9, (33,))), 1)
 
 
 class CombatPolls(unittest.TestCase):

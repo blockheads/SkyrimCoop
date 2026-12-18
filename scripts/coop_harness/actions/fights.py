@@ -111,13 +111,13 @@ class Opponent:
               lambda paired: combat.expected(paired, True, "bIsSynced"), 3)
 
     def expect_clear_view_of_kill_move(self, spectator):
-        """Every view the spectator has while the pair plays."""
+        """Every view the spectator has while the pair plays. The victim's body can pass the camera in a kill move."""
         views = 0
 
         def watched():
             nonlocal views
             view = spectator.view()
-            if wrong := spectator.view_problems(view):
+            if wrong := spectator.view_problems(view, (self.copy,)):
                 check(self.ctx, "the spectator's view of the kill move", view, lambda _: wrong)
             paired = play.graph_flag(self.ctx, "host", "bIsSynced")
             views += paired
