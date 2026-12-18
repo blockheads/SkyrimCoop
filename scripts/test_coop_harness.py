@@ -447,7 +447,7 @@ class Harness(unittest.TestCase):
                 self.assertTrue(config.stat().st_mode & 0o004)
 
     @unittest.skipIf(WINDOWS, "Wine's logging")
-    def test_both_games_launch_with_wines_errors_on_and_its_fixmes_off(self):
+    def test_both_games_launch_with_wines_errors_and_process_ends_on_and_its_fixmes_off(self):
         # A game that dies in Wine's start-up (SKSE's loader: `failed (731)`) leaves its reason in proton.log.
         session = self.session
         for user in ("coop2", None):
@@ -456,11 +456,11 @@ class Harness(unittest.TestCase):
                 os.environ.pop("WINEDEBUG", None)
                 for game in (session.host, session.guest):
                     env = session.game_env(_game=game)
-                    self.assertEqual(env["WINEDEBUG"], "err+all,fixme-all")
+                    self.assertEqual(env["WINEDEBUG"], "err+all,fixme-all,+process,SkyrimSE.exe:-process")
                     if user:  # another user's game gets it through sudo's env
                         with patch.object(session, "ensure_client_netns"), patch.object(session, "user_bus", return_value="bus"):
                             command = session.as_instance_user(["proton"], env, _game=game)
-                        self.assertIn("WINEDEBUG=err+all,fixme-all", command)
+                        self.assertIn("WINEDEBUG=err+all,fixme-all,+process,SkyrimSE.exe:-process", command)
         with patch.dict("os.environ", {"WINEDEBUG": "+loaddll"}), patch.object(session, "shown", return_value=True):
             self.assertEqual(session.game_env(_game=session.host)["WINEDEBUG"], "+loaddll")
 
