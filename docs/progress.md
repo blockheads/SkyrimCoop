@@ -202,6 +202,15 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `60357e0a3`: a settled jointed group asleep off its track's rest is placed again (`BodyTask::Repair`, at most
+  `kRestRepairs` 3 a rest); a flow with two containers in one island, the chase ended by the bound. Live count, four vision
+  rounds: 0 to 15 guest places a corpse a round and end gaps at most 0.53 degrees in rounds 0 to 2. Round 3: the host's island
+  of all eight corpses (108 to 127 entities) stayed awake about 50 s after the third party load, 1019F5 at 5 to 40 units/s; the
+  guest got actions 611 to 3616 each marked `rest` and placed each (484 places), ending 3.85 degrees apart. Open: what keeps
+  the host's island awake, and why a body in flight is sent as a rest.
+- Alvor's prop, caught (suite-one, 04:13): both games load CAE10 and CAE0F and draw CAE10; the copy's graph also sends the draw
+  of CAE0F in the same update, the owner's does not (its log ends 5.5 s later). 43572 worked each time it was asked. Open: what
+  sends the second AnimObjDraw. The same difference sits in a saved PASS of native-death (17:41 on 12-17).
 - Spoons (b), read in the code (suite-two, 04:00; not yet confirmed live): a loose reference created before the session and kept
   in the save (0xFF... with no inventory alias, `PlacedId`) is never watched or named by physics, so neither the guest's Ask,
   the host's Answer nor the host's stream can work for it. (a) folds into it: our records carry no items and the boot is only
