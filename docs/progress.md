@@ -147,6 +147,10 @@ Fixed:
   the landing and the host's next life. It now stands in the landing's own update. The "back beside" steps pass in 9 of 9 live runs.
   Open in `death-spectate-guest` (4 of 6): the copy's ragdoll check can run into the ten-second return. Open in
   `guest-respawns-beside-host-at-wall` (0 of 3): chair collisions differ 6 to 11 units in z, and the floor ray reads 24 to 55 units high.
+- Fixed, 1C: a guest could not pick a line that asks for an NPC's friendship, such as recruiting Lydia (`0142958cd`). The host judged
+  403 against the guest copy's temporary base. `follower-anchor-dies` 3 of 3, `follower-travels-with-anchor` 2 clean passes.
+  Owed: a GameTests flow (the fake judges no conditions yet). Open: `save-load-gate`'s follower follows the host after a load, and
+  `dialogue-witness`'s second conversation finds the host's menu closed.
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
   `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
 - Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice).
