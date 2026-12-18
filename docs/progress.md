@@ -159,6 +159,9 @@ Fixed:
 - Fixed, 2C: a guest whose character has head data (a hair color) could not join. The base parser took a hair color for eyes
   (type 13, not CLFM 133), so the install refused the character after the load. Open: the join panel then shows "The host's world
   didn't arrive or didn't load" instead of the install's problem, because it reads the failed entry before the problem arrives.
+- Launch, seen once each, cause unknown: Skyrim exited 4 s after launch with no crash log (12:54, `guest-guard-arrest-jail`), and
+  the host's plugin sent no heartbeat in 240 s (18:03, `faendal-letter`; Proton started, SKSE never ran; logs kept in suite-two's
+  `build/kept-faendal-launch/`). A second time makes it a task.
 
 - Open, not a suite failure, older than this work: when the other machine's clock runs slower than ours, the copies' buffer
   shrinks over a long session. `PlaybackClock` keeps the smallest latency it ever saw, so drift counts as lateness. Simulated at
