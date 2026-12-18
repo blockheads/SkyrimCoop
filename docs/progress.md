@@ -151,6 +151,14 @@ Fixed:
   403 against the guest copy's temporary base. `follower-anchor-dies` 3 of 3, `follower-travels-with-anchor` 2 clean passes.
   Owed: a GameTests flow (the fake judges no conditions yet). Open: `save-load-gate`'s follower follows the host after a load, and
   `dialogue-witness`'s second conversation finds the host's menu closed.
+- Fixed, 2C: copies of some NPCs never got their owner's package (`4cb01b98d`): the build waited for a face change an NPC copy
+  cannot make. `golden-claw-party-tag` and `elder-scroll-vision-reaches-party` pass their baseline now and fail later (the guest's
+  crosshair 89 to 214 units off Arvel; a weapon's effects and a banner's pose differ afterwards).
+- Fixed, 1C: a follower restarted during a load stayed on the host's player (`947a11f3e`). Open in `save-load-gate`: after the
+  quickload `state.noise` is 0 on the host and 50 on the guest's copies.
+- Open, 2C: `greybeards-scene-casts-party` waits for a scene Skyrim never starts (MQ105 stage 270 only disables controls, and no
+  MQ105 scene has the player). It needs another scene; it never passed before the rewrite either.
+- Open, 2C: `journey-first-session` compared the copy's base bytes with the guest's. It will compare face, level, pools and skills.
 - Fixed, harness: a reset clears the voice (`259eebe68`). `guest-summons-familiar` and `shout-disintegrates-lying-host` 3 of 3. Open:
   `fus-ro-dah-guest-hits-host`'s hook 101976 can rest 0.01 apart.
 - Fixed, 2C: a dying player keeps its spells and shout (`578b74cfd`, 37896 emptied them twice).
