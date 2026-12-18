@@ -256,6 +256,7 @@ Initializer s_combatHooks([] {
     Install<UpdateGroup>();
     LockOrder::IgnoreFrames(EntryOf<UpdateGroup>());
     Install<UpdateCombat>();
+    LockOrder::IgnoreFrames(EntryOf<UpdateCombat>());
     Install<SelectTarget>();
     Install<Hostile>();
     Install<Reaction>();

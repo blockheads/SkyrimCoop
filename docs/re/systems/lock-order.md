@@ -217,6 +217,21 @@ four newly-listed pass-through hooks:
 - `Combat.cpp` `UpdateGroup` (44703): `Fighting::Held` releases its `BSReadLockGuard(apGroup->lock)`
   before returning; no lock is held when `Real` runs (restoring the `HookUpdateCombatGroup` entry
   documented above).
+- `Combat.cpp` `UpdateCombat` (38565, 2026-12-18): for this game's own NPC `Fighting::Update` reads two published views
+  and returns; no lock and no engine call before `Real`. For a copy it runs the search update (37273) itself and never
+  reaches `Real`, so that frame stays ours. Missing from the list made the path arbiter / combat group pair above
+  (`[+0x11d394e > +0x818c83 vs +0x8185a5 > +0x11d4493]`) read as `[ours]` in `host-dies-guest-still-fought`
+  (`20261218-085403`), where two innkeepers fight. The stack, named from the build's PDB and IDA 1.7.104:
+
+```
+CombatUpdateJob (0x1408544E0)
+  UpdateCombat (ours) -> Actor::UpdateCombat 38565 -> CombatController__UpdateBehaviorLow -> CombatBehaviorThread::Update
+    CombatPath 49944 -> Actor::SetMovementPath -> ActorMover::SetGoal
+      MovementPathManagerArbiter::SetGoal 90853                   arbiter lock, write (+0x11d394e)
+        92193 -> 0x141244E70 -> Character__SeesTarget 37766 -> CombatGroup__HasTarget 44706   group lock, read (+0x818c83)
+```
+
+  The other side is `CombatManager__UpdateGroups` > 44703 > 41623 > 90868, as above; `UpdateGroup` was already listed.
 
 ### Main loop tasks and `bhkWorld::Step` (2026-12-17)
 
