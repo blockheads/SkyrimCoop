@@ -202,6 +202,12 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- save-load-gate back on the green list (05:54): on the fixed code Alvor's copy binds IdleSharpeningWheelStart (3 files), our
+  MoveTo ends his interaction four times, and the clip still starts with its file; clips without a file in the run: 0 on both
+  games (2 without the fix). 9 passes in a row since 04:04.
+- Orgnar (host-dies-guest-still-fought), read from recorded values: both players read LOST, not KNOWN before the host's death;
+  `ChooseTarget` takes a lost player only if visible and the current target or a damager, so with the host dead the answer is
+  nobody and a null handle is written. dc4d621a2 refused the same candidate but returned Skyrim's own pick. To confirm live.
 - Merged `ca563018c`: `HolderOf` (pure) says who keeps a copy's bound clip set; an instant set (slot 4) is now held in our own
   map like a movement set (47), so our move of a copy to another cell (MoveTo -> 38697 -> 39798) no longer throws its
   furniture idle's files away. GameTests flow red first (the fake learned that a move to another cell releases the process's
