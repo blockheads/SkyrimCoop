@@ -202,6 +202,22 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- THE KNOCK'S CAUSE, seen (suite-one, 16 probed shout runs, 4 failed): the copy's knock update (39896) runs its lying branch on
+  an animation worker 3 and 28 ms after our Knock, finds the ragdoll still and no hold, and queues BeginGetUp (state 5). Our hold
+  is a set rebuilt each body frame, only from a frame that has read the copy as lying. dc4d621a2 skipped 39896 for every living
+  copy in state 1 or 3. Fix agreed (suite-one, in the knock's rule and adapter): the hold belongs to the owner's fall, from our
+  Knock, through frames without a read, until we raise the copy or its state leaves 1 and 3. Then shout x5 and fus-ro-dah x5.
+- Delphine is Skyrim's (suite-one): the detection listener 39765's ally join (39751) starts her 1.6 to 1.9 s after Orgnar's
+  startcombat; in Skyrim alone she joins against the player too and fights on after Orgnar stops. The scenario will end both
+  fights and require that she fights the guest (changed expectation, to come).
+- Five traced elder-scroll runs on `ac21e3822` (suite-two, 07:36 to 07:40): PASS 2, FAIL 3: the skull 1019ED twice, the spoon
+  FF000F87 at cleanup once; no corpse failed. THE SKULL'S CAUSE: in `FollowGroup`'s Placed stage a single part is steered with
+  no bound while it is off the rest (run 3: about 33 steers a second for 14 s, awake throughout), and slept as it lies within
+  `SamePose` (run 1: 0.36 degrees off). The same in the Bannered Mare: 31 single-part clutter references awake on the guest only
+  (8 steered every frame, 23 neighbours kept awake in their islands), all holding a host-written rest. Agreed fix: steer only
+  within kSettleMs, then one exact PlaceAsleep, then nothing. Also agreed: a gated body-write observer for body_trace (layout
+  budget 53 to 55), and a one-page design before any code for an arrival exchange (the guest's asleep loose bodies as id +
+  pose hash, the host answers rests for those that differ; about 2.1 KB once for the inn's 266 parts).
 - Merged `f10eeb803` (after the revert `6cc6f4266` of the first attempt): a body in its worldspace's sky cell is named by the
   grid cell under it (`GridOf`, `NameCell`, `NamePlace`; adapter `PlaceKey(ref)` at every place a body's place is named;
   `FindCellAt` 13641, a lookup under the cell map's read lock, never a load). elder-scroll x3 on it: PASS, PASS, FAIL
