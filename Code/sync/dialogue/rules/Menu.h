@@ -9,6 +9,7 @@ enum class MenuStep : uint8_t
     Interrupt,
     Dismiss,
     Suspend,
+    Hold,
     Open,
     List,
     Answer,

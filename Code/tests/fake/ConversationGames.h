@@ -202,6 +202,9 @@ struct FakeConversation final : DialoguePort
     {
         display = {};
         mirror = false;
+        // 52663: the training menu hides itself when the dialogue menu closes.
+        if (screen.open && std::exchange(screen.training, false))
+            screen.otherMenu = false;
         screen.open = false;
         screen.highlight.reset();
         drawn.clear();

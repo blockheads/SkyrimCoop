@@ -101,6 +101,8 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
             m_menu.interrupted = id;
         }
         break;
+    case MenuStep::Hold:
+        break;
     case MenuStep::Open:
         if (m_pPort->Open(m_current))
         {

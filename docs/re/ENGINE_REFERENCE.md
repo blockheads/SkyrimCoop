@@ -511,10 +511,10 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37469 | `0x686770` | `Actor::CanTalkToPlayer` | IDA meh | call | `canTalk` | [Conversations.cpp:221](../../Code/adapters/Dialogue/Conversations.cpp#L221) |  |
 | 37542 | `0x68d490` | `Actor::SpeakSound` | IDA PL meh | call | `speak` | [Speech.cpp:151](../../Code/adapters/Dialogue/Speech.cpp#L151) |  |
 | 39465 | `0x6fe710` | `ActorProcess::SetDialogueHeadtrackSlot` | IDA meh | call | `look` | [Speech.cpp:45](../../Code/adapters/Dialogue/Speech.cpp#L45) |  |
-| 40496 | `0x749ed0` | `?` | - | call | `turn` | [Menu.cpp:199](../../Code/adapters/Dialogue/Menu.cpp#L199) | **undocumented** |
+| 40496 | `0x749ed0` | `?` | - | call | `turn` | [Menu.cpp:200](../../Code/adapters/Dialogue/Menu.cpp#L200) | **undocumented** |
 | 52626 | `0x983e80` | `SubtitleManager::ShowSubtitle` | IDA | call | `subtitle` | [Speech.cpp:143](../../Code/adapters/Dialogue/Speech.cpp#L143) |  |
-| 52853 | `0x98e180` | `?` | - | call | `show` | [Menu.cpp:198](../../Code/adapters/Dialogue/Menu.cpp#L198) | **undocumented** |
-| 52857 | `0x98e4e0` | `?` | IDA | call | `show` | [Menu.cpp:306](../../Code/adapters/Dialogue/Menu.cpp#L306) |  |
+| 52853 | `0x98e180` | `?` | - | call | `show` | [Menu.cpp:199](../../Code/adapters/Dialogue/Menu.cpp#L199) | **undocumented** |
+| 52857 | `0x98e4e0` | `?` | IDA | call | `show` | [Menu.cpp:307](../../Code/adapters/Dialogue/Menu.cpp#L307) |  |
 | 52858 | `0x98e5a0` | `?` | IDA | call | `ready` | [Menu.cpp:66](../../Code/adapters/Dialogue/Menu.cpp#L66) |  |
 
 ## adapters/Followers

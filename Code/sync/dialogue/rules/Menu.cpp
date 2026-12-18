@@ -10,7 +10,12 @@ MenuStep DecideMenu(const DialogueMenuState& aMenu, const Conversation& aCurrent
     if (!Participating(aCurrent, aLocal) || (aMenu.opened != ActionId{} && aMenu.opened != id))
         return aMenu.opened != ActionId{} ? MenuStep::Hide : MenuStep::Wait;
     if (aScreen.otherMenu)
-        return aCurrent.forced && aMenu.interrupted != id ? MenuStep::Interrupt : MenuStep::Suspend;
+    {
+        if (aCurrent.forced && aMenu.interrupted != id)
+            return MenuStep::Interrupt;
+        // Hiding the dialogue menu would close the training menu over it.
+        return aScreen.training && aScreen.open && aMenu.opened == id ? MenuStep::Hold : MenuStep::Suspend;
+    }
     if (!aScreen.open)
         return aCurrent.goodbye || aMenu.pending ? MenuStep::Wait : MenuStep::Open;
     if (aMenu.opened != id)

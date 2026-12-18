@@ -199,3 +199,12 @@ time	op	id	rva	item
 2026-12-18T16:16:19Z	comment	52664	0x985890	{"addr": "0x140985890", "comment": "AddressLib ID 52664. The movie's 'Train' callback (registered by 52661): the menu from the delegate args +0x18, then Train 52667. The click path, beside the Accept message of 52662."}
 2026-12-18T16:16:19Z	comment	39650	0x710480	{"addr": "0x140710480", "comment": "Not on the path of any suite-one fix: a large AIProcess package switch, read only to find the caller of AIProcess_ResetPackageState."}
 2026-12-18T16:16:20Z	name	52664	0x985890	{"addr": "0x140985890", "name": "TrainingMenu__OnTrainClicked"}
+2026-12-18T16:26:13Z	read	52660	0x9854a0	{"name": "sub_1409854A0"}
+2026-12-18T16:26:14Z	read	52659	0x985390	{"name": "IMenu::sub_52659"}
+2026-12-18T16:26:24Z	comment	52660	0x9854a0	{"addr": "0x1409854a0", "comment": "TrainingMenu destructor 52660: leaves BarterMode and the menu open/close events, releases its movie values and the trainer handle's reference."}
+2026-12-18T16:27:13Z	read	52663	0x985840	{"name": "BSTEventSink_MenuOpenCloseEvent_::Handle_5"}
+2026-12-18T16:27:13Z	read	52665	0x9858b0	{"name": "sub_1409858B0"}
+2026-12-18T16:27:38Z	comment	52663	0x985840	{"addr": "0x140985840", "comment": "TrainingMenu's MenuOpenCloseEvent sink 52663: when the Dialogue Menu (InterfaceStrings +0x98) closes it queues its own hide (+0x170, kHide). The training menu only lives over an open dialogue menu, unlike BarterMenu, which has no such sink."}
+2026-12-18T16:27:38Z	comment	52665	0x9858b0	{"addr": "0x1409858b0", "comment": "AddressLib ID 52665. The movie's 'Exit' callback of the training menu (registered by 52661): queues its own hide."}
+2026-12-18T16:27:39Z	name	52663	0x985840	{"addr": "0x140985840", "name": "TrainingMenu__OnMenuOpenClose"}
+2026-12-18T16:27:39Z	name	52665	0x9858b0	{"addr": "0x1409858b0", "name": "TrainingMenu__OnExitClicked"}

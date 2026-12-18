@@ -127,6 +127,40 @@ TEST_CASE_METHOD(ConversationGames, "A trader returns to the current list after 
     }
 }
 
+TEST_CASE_METHOD(ConversationGames, "A trainer's menu stays open for its lesson and returns to the current list",
+                 "[dialogue][training][req:features/dialogue:R5][req:party/each-players-own:R4]")
+{
+    auto& pupil = GENERATE(false, true) ? home : guest;
+    pupil.Ask();
+    Frame();
+    pupil.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    pupil.menu.screen.otherMenu = pupil.menu.screen.training = true;
+    Frame();
+    CHECK(pupil.menu.screen.training);
+    const auto refills = pupil.menu.refills;
+    home.menu.reading.lines = {{pupil.id, {31, 34, 12, "More?"}}};
+    Frame();
+    CHECK(pupil.menu.screen.training);
+    CHECK(pupil.menu.refills == refills); // A list drawn now would take the lesson's keys.
+    SECTION("The pupil closes it")
+    {
+        pupil.menu.screen.otherMenu = pupil.menu.screen.training = false;
+        Frame();
+        REQUIRE(pupil.menu.drawn.size() == 1);
+        CHECK(pupil.menu.drawn.front().line.topic == 31);
+        CHECK(home.menu.starts.size() == 1);
+    }
+    SECTION("The conversation ends under it")
+    {
+        home.menu.reading.active = false;
+        Frame();
+        CHECK_FALSE(pupil.menu.screen.training);
+        CHECK_FALSE(pupil.menu.screen.open);
+    }
+}
+
 TEST_CASE_METHOD(ConversationGames, "A private alternative on the same topic refuses only the wrong picker",
                  "[dialogue][req:features/dialogue:R3][req:features/dialogue:R4][req:general/own-game-first:R2]")
 {
