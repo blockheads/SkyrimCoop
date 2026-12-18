@@ -202,6 +202,63 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `763bdee24` (`PlacedBody` admits `ImageSubject`; a drop's name stays refused; GameTests "A loose item the save made,
+  knocked by the guest's own physics, returns to the host's rest", red before) and `5ce9555e9` (a launch death's record names
+  the crash logs it kept, boot.json carries them, and the scenario's start counts them as known; a crash after the relaunch
+  is still new; harness test of the whole path red first). Script tests and 1,425 module tests run here after the merge.
+- Merged `1c104b1c9` (+ docs `d4ecf3d6f`): `JointedGroup` = the dead, or a Loose group of more than one part; never a living
+  actor. Unit cases red on the previous head (a living Down group answered PlaceAsleep; Settled with latest Down repaired
+  before the hold); GameTests "A thrown player lies down on the other game until its owner rises, never placed asleep".
+  Live proof owed: fus-ro-dah x3, spectator x3, shout-disintegrates x3 on pair 1.
+- Merged `cb7656453` (the image names' binding); suite-two's check.sh on it passed every step except its own not-yet-fixed red
+  cases. Commit 2 (physics admits the image range) to come.
+- Orgnar confirmed live, 2 of 2 (suite-one, 06:32): after the host's death Skyrim picks the guest's copy (FF000836, FF00083A:
+  alive, lost, not known, detect 1, visible, not sneaking, 91 and 111 units) and our rule writes nobody over it.
+- REGRESSION I merged, found 06:15: `b18876aeb`'s `jointed = Dead || parts.size() > 1` in `FollowGroup` (and `60357e0a3`'s Repair,
+  before the Down hold) also catches a LIVING knocked-down actor's ragdoll, so its rest is placed asleep. Since then:
+  fus-ro-dah-guest-hits-host 1 of 3 (knock 6 on the copy while its owner reads 1), shout-disintegrates-lying-host FAIL, PASS,
+  PASS (knock 6; off the green list until 3 in a row on the fix), spectator-watches-kill-move 0 of 3 (probably the same).
+  suite-two fixes it first (finding-jointed-living.md). Not yet shown that asleep is what lets the copy rise.
+- Repeats on `ca563018c` done (suite-one): guest-crime-flags 3/3 and guest-drags-dead-host 3/3 count; names-in-every-case 2/3
+  (hanging FLOR C9FE7 2 units apart: suite-two's); host-cannot-loot-guest 0/3: the scenario waits for a TESActivateEvent
+  that `9fc5bd040` (12-12) stops on purpose (a player's tap on another player's copy is consumed before 19796; R4). Agreed
+  as a changed expectation: a real key press with the crosshair on the body, a control press on a dead NPC that opens
+  ContainerMenu, no activate event and no menu for the copy. One launch death at 06:17 (guest, 77397+0x31) that the
+  relaunch did not take: to be read.
+- Merged `1ac9301c6` **(changed expectation)** with the two reverts (`f0639c453`, `ebeb49372`): `check_world(host_moving=True)`
+  for the tag `host-moving-bodies` (elder-scroll only) lists a reference still awake on the host at the 15 s deadline in the
+  result's notes ("N not compared, still moving on the host: ...") instead of failing; awake on the guest only and
+  asleep-and-apart still fail. I ran the script tests and the 1,424 module tests after the merge.
+- Reviewed, waiting for suite-two's check.sh before merging: `cb7656453` names the loaded image's created item references alike
+  on every game (`ImageId` 0xFF80...|form, `FormTable` 400507/400517 typed, `NameImageReferences` at a world replacement and at
+  OpenHost; a drop's binding replaces an image name). GameTests: either game picks such an item up and it leaves the other's
+  floor; a name only the guest holds is refused. Before it, a guest's pickup of a save-created loose item named nothing.
+- guest-drags-dead-host: 3 of 3 in the repeats (06:05 to 06:09): green. fus-ro-dah-guest-hits-host: PASS, FAIL (06:11: the host
+  shows knock 6, expected 1 to 4).
+- The vision's end, decided (06:10): the vision is a scripted fight (MQ206 stage 35 at 29 s, 40 at 41 s, 42 at 55 s) in which
+  Skyrim itself keeps waking the corpses; suite-two's two waits (`a4280334b`, `2050ef7af`, NOT merged, to be reverted) cannot
+  hold and moved the comparison into the fight's actors. Decision: the scenario ends where it did; check_world gets an
+  allowance a scenario must ask for (this one only): a reference still awake on the host at the 15 s deadline is listed as
+  'not compared: still moving on the host'; awake on the guest only and asleep-and-apart stay failures.
+- guest-crime-flags: 3 of 3 in the repeats (05:53 to 05:55): green. spectator-watches-kill-move: 3 of 3 FAIL (a view's ray meets
+  the wolf copy's body, layer 8, about 2.0 s into the pair, when its controller is removed); passed at 03:12; no expectation
+  changed until five runs each on HEAD and on b8d2fe2e3's Code say whether the physics commits changed it.
+  names-in-every-case: PASS, PASS, FAIL (06:03: FLOR C9FE7's b_Lower 2 units apart).
+- save-load-gate back on the green list (05:54): on the fixed code Alvor's copy binds IdleSharpeningWheelStart (3 files), our
+  MoveTo ends his interaction four times, and the clip still starts with its file; clips without a file in the run: 0 on both
+  games (2 without the fix). 9 passes in a row since 04:04.
+- Orgnar (host-dies-guest-still-fought), read from recorded values: both players read LOST, not KNOWN before the host's death;
+  `ChooseTarget` takes a lost player only if visible and the current target or a damager, so with the host dead the answer is
+  nobody and a null handle is written. dc4d621a2 refused the same candidate but returned Skyrim's own pick. To confirm live.
+- Merged `ca563018c`: `HolderOf` (pure) says who keeps a copy's bound clip set; an instant set (slot 4) is now held in our own
+  map like a movement set (47), so our move of a copy to another cell (MoveTo -> 38697 -> 39798) no longer throws its
+  furniture idle's files away. GameTests flow red first (the fake learned that a move to another cell releases the process's
+  instant set). save-load-gate 3 of 3 after it, which proves only that nothing broke: the fault is rare. Proof on the fixed
+  code (a bound set outliving our move) is being probed.
+- Measured (suite-two, 05:40): Skyrim alone (one game, no guest ever joined) keeps the vision's corpses awake long after they
+  appear: last awake frame of 1019A9 and 1019DE at 37.2, 38.4 and 37.6 s in three boots, others at 14 to 36 s; the host in a
+  session: 37.8 s. The session adds nothing on the host. Decided: check_world's 15 s stays; elder-scroll waits for the vision's
+  jointed references to sleep on the host (bound 60 s) before its end comparison (changed expectation, to come).
 - Merged `bf1c71f5e` **(changed expectation)**: `check_world` holds a reference's collision and pose rows while its dynamic
   bodies are awake in either game and compares them once it sleeps in both; still awake after 15 s FAILS as 'still moving'
   with the game it is awake in. Evidence: trace 20261218-051844 (both games on flight tracks, 9 and 16 degrees apart
@@ -376,6 +433,9 @@ Changed expectations, for the PR:
 - (`bf1c71f5e`) the end comparison, every scenario: a body's place and its nodes' pose are compared once the reference sleeps
   in both games (it was compared mid-fall, which matched only while every frame of a fall was sent as a rest); still awake
   after 15 s fails as 'still moving'.
+- (`1ac9301c6`) `elder-scroll-vision-reaches-party` only (tag `host-moving-bodies`): the vision is a scripted fight in which
+  Skyrim alone keeps the corpses waking for 37 to 38 s and beyond (four boots measured; MQ206 stages 35/40/42 at 29/41/55 s).
+  A reference still awake on the host at the comparison's 15 s deadline is listed as not compared, in the result's notes.
 - (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
 - (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
   joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the

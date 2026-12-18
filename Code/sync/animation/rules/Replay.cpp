@@ -70,6 +70,13 @@ bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph)
     return aGraph && aGraph->key == aKey && aKey.registration && aKey.graph && aKey.model;
 }
 
+ClipHolder HolderOf(const ClipSet& aClip)
+{
+    // An interaction's end (39798) releases the process's instant set, and moving a copy to another cell ends one.
+    // A movement idle (47) has no place in the process.
+    return aClip.slot == 3 ? ClipHolder::Process : ClipHolder::Copy;
+}
+
 bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, GraphStreamId aStream)
 {
     return aKey.body.actor != SubjectId{} && aKey.body.life != LifeId{} && aKey.world == aWorld &&

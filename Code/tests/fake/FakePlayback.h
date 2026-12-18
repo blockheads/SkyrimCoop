@@ -119,6 +119,10 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<std::string> queued;
     std::vector<std::string> bound;
     std::vector<uint64_t> released;
+    // The files a copy has, by holder and slot. An idle whose event finds none is over at once (59263).
+    std::map<std::pair<SubjectId, ClipHolder>, std::map<uint8_t, std::string>> clipFiles;
+    std::map<uint16_t, std::string> idles;
+    std::vector<std::string> skippedIdles;
 
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
@@ -172,7 +176,8 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     [[nodiscard]] bool Generate(const ActorKey& aActor, uint64_t aTick) override;
     [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
     [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;
-    [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
+    [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder,
+                                 uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;
     void StopAnimation() override;
     [[nodiscard]] bool Reap();

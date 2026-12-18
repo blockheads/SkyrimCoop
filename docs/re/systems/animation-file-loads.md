@@ -196,3 +196,30 @@ replacement graph.
 
 Tests: GameTests "A newer point on the same graph can use its pending clip reader" and "A matching clip name
 cannot transfer a reader across replacement graphs" (`clip_lifetime_flows.cpp`).
+
+## A walk to furniture that crosses a cell lost the idle's files (2026-12-18)
+
+**Read** (IDA, 1.7.104). An NPC that walks to furniture loads the enter idle's files when it sets off, not when it
+arrives: the sit procedure (29148) ends the last interaction (39798), then loads the next set (43622, slot 4).
+39798 releases whatever instant set the process keeps. `MoveTo_Impl` (56626) of an actor always runs
+`StopInteractingQuick(actor, 1)` (38697), which always reaches 39798. `ActorCopies::Place` uses `MoveTo` when the owner's
+actor is in another cell.
+
+**Measured** (duo, `save-load-gate`, the copy `1348B`; the owner played no clip without its file):
+
+```
+16:38.059  the copy binds IdleChairCHILDFrontEnter, 7 files (slot 4)
+16:39.713  our MoveTo -> 38697 -> 39798: released, and the owner's load is already played
+16:46.737  IdleChairCHILDFrontEnter: Chair_CHILD_FrontEnterVar has no file, time 0.0133, over
+16:46.753  the next clip; the first one's file arrives now
+```
+
+Alvor's forge showed the same skip on three runs: the copy already in `BlacksmithForgeHammer` while its owner played
+`BlacksmithForgePull`. That his set was lost this way is inferred; he did not go to the forge in the five probe runs.
+
+**The fix:** `HolderOf` (`sync/animation/rules/Replay.h`) says who keeps a copy's set. An action's (slot 3) stays with the
+process. An instant set (4) is ours, like a movement idle's (47): kept until the next set of its slot or the copy's end.
+So no engine path that ends an interaction can take it.
+
+Tests: GameTests "A copy that walks into another cell still has its furniture idle's files there"; UnitTests
+"Only an action's clips stay with the process: its interaction's end would release an instant set".
