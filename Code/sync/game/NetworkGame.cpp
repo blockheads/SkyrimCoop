@@ -138,7 +138,7 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
         {
             if (auto* host = std::get_if<HostConnections>(&m_line->side); host && m_room)
                 host->EndTunnel(peer);
-            aSide.Drop(peer);
+            aSide.Drop(peer, event.Code);
             continue;
         }
         const bool accepted =

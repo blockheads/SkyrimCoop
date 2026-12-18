@@ -1,6 +1,6 @@
 """Return to a running solo inn after /leave and after the host goes to the main menu."""
 from . import arrival, native_save, population
-from ..common import CREATED_ID, ENTER_KEY, INN
+from ..common import CREATED_ID, ENTER_KEY, ESCAPE_KEY, INN
 from ..checks import Missing, visits
 from ..checks.session import differences, field
 from ..errors import Inconclusive
@@ -105,6 +105,7 @@ class InnGuest:
 
     def __init__(self, ctx):
         self.ctx = ctx
+        self.ended = None  # the host's log when it quit: until then the guest leaves by itself
         ctx.console_on("guest", f"player.placeatme {population.CHICKEN:08X} 1")
         self.chicken = None
         self.chicken = self._local_chicken()
@@ -191,14 +192,20 @@ class InnGuest:
     def expect_home_again(self):
         """The same unsaved game: its character, its chicken and no copy of anyone."""
         ctx = self.ctx
+        # After the host's quit the notice stays up, and the visit closes once the player has closed it.
         self.home = wait_status(ctx, "guest", "back in solo play", lambda s: visits.departed_problems(s, self.session),
-                                195, closed_since=self.left)
+                                195, closed_since=None if self.ended else self.left)
         same_character(ctx, "guest", self.solo, installed=False)
         solo_records(ctx, "guest")
         self._local_chicken()
 
     def expect_told_host_ended(self):
-        check(self.ctx, "[guest] notice after the host quit", self.home["game"].get("join"), visits.ended_notice)
+        ctx = self.ctx
+        check(ctx, "[guest] notice after the host quit", self.home["game"].get("join"), visits.ended_notice)
+        mark = ctx.log_mark("guest")
+        ctx.tap_key("guest", ESCAPE_KEY)
+        wait_status(ctx, "guest", "closed the notice and finished leaving",
+                    lambda s: visits.survivor_problems(s, self.session, True, dismissed=True), 15, closed_since=mark)
 
     def _local_chicken(self):
         def read():

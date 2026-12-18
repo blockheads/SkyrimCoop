@@ -160,6 +160,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
     [[nodiscard]] bool Holds(SubjectId aCell) const override;
+    [[nodiscard]] bool Borders(SubjectId aFrom, SubjectId aTo) const override;
     void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
 
     // In subject order for this world, including registrations waiting for 3D.

@@ -68,6 +68,8 @@ class Companion:
         check(self.ctx, self.forms, self.slot, dismissed=True)
 
     def guest_walks_away(self):
+        """From in front of the companion: QASmoke's hall has no navmesh, so it finds no way to a player across it."""
+        place_before(self.ctx, "guest", self.forms["guest"], 110)
         self.start = judge(self.ctx, "the companion's place before the walk", self.position("host"),
                            bodies.positioned, setup=True)
         walk_away(self.ctx)
@@ -108,10 +110,10 @@ class Companion:
 
 
 def walk_away(ctx):
-    """The guest holds Forward for 600 units along the first clear bearing."""
+    """The guest holds Forward for 450 units along the first clear bearing: the hall has no longer one from there."""
     start = judge(ctx, "guest starting position", ctx.my_position("guest"), bodies.positioned, setup=True)
     try:
-        way = ctx.clear_way("guest", list(range(0, 360, 15)), 650)
+        way = ctx.clear_way("guest", list(range(0, 360, 15)), 500)
     except GameCrash:
         raise
     except TestFailure as error:
@@ -120,7 +122,7 @@ def walk_away(ctx):
     ctx.press("guest", "forward")
     try:
         until(ctx, "the followed guest walks away", lambda: ctx.my_position("guest"),
-              lambda at: moved(at, start, 600), 15, setup=True)
+              lambda at: moved(at, start, 450), 15, setup=True)
     finally:
         with cleanup(ctx):
             ctx.release("guest", "forward")

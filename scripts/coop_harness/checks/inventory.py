@@ -73,6 +73,11 @@ def has_ref(refs):
     return [] if refs else ["no new reference"]
 
 
+def named_by_alias(row, quest, alias):
+    """The lying item is bound to the quest (WorldState's `alias`: the quest above, the alias below)."""
+    return equals(row.get("alias"), quest << 32 | alias, "the item's quest alias")
+
+
 def alias_holds(row, ref):
     return equals(row.get("ref"), ref, "alias reference")
 

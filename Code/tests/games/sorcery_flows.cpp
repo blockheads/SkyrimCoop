@@ -111,6 +111,35 @@ TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain disti
     CHECK(other.magic.known.at(second.actor).held.empty());
     CHECK(other.magic.shown.at(second.actor).invisibility == 0.f);
 }
+TEST_CASE_METHOD(FightGames, "A guest's burning spell shows its own HUD the victim's health bar at each loss",
+                 "[magic][combat][req:features/combat:R2]")
+{
+    JoinThird();
+    const auto left = [&](float aHealth) {
+        auto hurt = Dressed(guard);
+        hurt.state.health.current = aHealth;
+        host.Actors().Report(hurt);
+        Frames();
+        REQUIRE(guest.actors.actors.at(guard.actor).state.health.current == aHealth);
+    };
+    left(150);
+    CHECK(guest.native.bars.empty());
+    guest.magic.input->Post(fire);
+    Frames(2);
+    // Nothing was lost yet: a mend that lands shows no bar.
+    CHECK(guest.native.bars.empty());
+    left(140);
+    CHECK(guest.native.bars == std::vector{guard});
+    left(130);
+    CHECK(guest.native.bars == std::vector{guard, guard});
+    left(160);
+    CHECK(guest.native.bars.size() == 2);
+    CHECK(home.native.bars.empty());
+    CHECK(other.native.bars.empty());
+    Frames(110);
+    left(120);
+    CHECK(guest.native.bars.size() == 2);
+}
 TEST_CASE_METHOD(FightGames, "Landing carries the exact entry and cast inputs to the NPC owner, only success provokes",
                  "[magic][combat][req:features/magic:R1][req:general/own-game-first:R3]")
 {

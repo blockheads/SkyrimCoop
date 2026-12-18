@@ -18,6 +18,8 @@ class Combat
     void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow);
     void Shutdown(GameLoop);
     void Spell(GameLoop, ActorLife aCaster, ActorLife aVictim, uint64_t aNow);
+    // This player's spell reached another game's actor: its bar shows with the health it loses.
+    void Reached(GameLoop, const CopyView& aView, ActorLife aVictim, uint64_t aNow);
     void Pardoned(GameLoop, std::span<const ActorLife> aFighters);
     [[nodiscard]] CombatLosses Losses() const
     {
@@ -94,7 +96,7 @@ class Combat
         ActorLife body;
         float before{};
         uint64_t until{};
-        bool shown{};
+        bool asked{};
     };
     std::optional<Meter> m_health;
     uint64_t m_sequence{};

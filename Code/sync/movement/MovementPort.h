@@ -14,6 +14,8 @@ struct MovementPort : PlacementPort
     virtual void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) = 0;
     // This game has the cell attached, so a copy can be placed in it.
     [[nodiscard]] virtual bool Holds(SubjectId aCell) const = 0;
+    // Two attached outdoor neighbours of one worldspace: Skyrim carries a walking body from one to the other (37352).
+    [[nodiscard]] virtual bool Borders(SubjectId aFrom, SubjectId aTo) const = 0;
     // Replace the full set in subject order. A missing controller stops following its previous goal.
     virtual void SetDriveTargets(std::span<const DriveTarget> aTargets) = 0;
 };

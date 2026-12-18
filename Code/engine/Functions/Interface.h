@@ -62,6 +62,7 @@ ENGINE_SIGNATURE(82083, uint64_t(UI*));
 ENGINE_SIGNATURE(82256, bool(void*, void*, GFxValue*, const char*, const GFxValue*, uint32_t, bool)); // GFxValue::ObjectInterface::Invoke
 ENGINE_SIGNATURE(82270, void(void*, GFxValue*, void*)); // GFxValue::ObjectInterface::ObjectRelease
 ENGINE_SIGNATURE(82280, bool(void*, void*, uint32_t, int32_t)); // GFxValue::ObjectInterface::RemoveElements
+ENGINE_SIGNATURE(82306, UI_MESSAGE_RESULTS(IMenu*, UIMessage&)); // IMenu::ProcessMessage: a key goes to the movie
 #if COOP_SKYRIM_1_6_1170
 ENGINE_SIGNATURE(52488, void(const FxDelegateArgs&));
 #else

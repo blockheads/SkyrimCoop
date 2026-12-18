@@ -223,6 +223,18 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
     CHECK(CloseWindow(far, {1, false, false, 551}));
 }
 
+TEST_CASE("A player's keys reach the Sleep/Wait menu that does not pause the party",
+          "[menus][req:features/time:R1][req:features/time:R2]")
+{
+    const bool counting = GENERATE(false, true);
+    const bool held = GENERATE(false, true);
+    // 52486 passes a key on only from the main thread, and an unpaused menu gets its messages on the UI's job.
+    CHECK(AnswerRest(RestMessage::Key, counting, held) == RestAnswer::Movie);
+    CHECK(AnswerRest(RestMessage::Other, counting, held) == RestAnswer::Native);
+    CHECK(AnswerRest(RestMessage::Update, counting, held) == (held ? RestAnswer::Drop : RestAnswer::Native));
+    CHECK(AnswerRest(RestMessage::Hide, counting, held) == (counting ? RestAnswer::Cancel : RestAnswer::Native));
+}
+
 TEST_CASE("A region falls back to the shown sky and a held fade needs no restart",
           "[time][weather][req:general/same-on-every-game:E1]")
 {

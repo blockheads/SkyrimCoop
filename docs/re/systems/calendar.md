@@ -79,6 +79,16 @@ WaitStep                                                           40485
   effects, Sky; sleepSeconds -= step, or StopSleepWait 40417 at 0
 ```
 
+- **Keys need the main thread.** 52486 hands every other message, so also a key (`kScaleformEvent`, 6), to
+  `IMenu::ProcessMessage` (82306) only when the thread is `Main`'s (+0x28, the test at 0x140974E56). An unpaused game
+  runs the UI on `Job_UI`, so there the open menu takes no key: no hours, no Enter, no Escape. Until 2026-12-18 nobody
+  could rest in a party (five scenario runs). The hook gives a key to 82306 itself. That is safe off the main thread:
+  OK and Cancel only post a request.
+- **The family:** of all code that compares the thread with `Main`'s, two menus do it in ProcessMessage: this one and
+  `LockpickingMenu` (51950, around building its 3D: [lockpicking](lockpicking.md)). The stats menu's 52510 has a test of
+  its own ([live menus](rewrite-time.md#live-menus)). Read by the xrefs of `Main::singleton` near `GetCurrentThreadId`.
+- dc4d621a2 left this menu pausing (`MenuPauseRules::RunsInSession` did not list it), so its keys came on the main
+  thread. The rewrite made the open slider live (time R2) and met the test.
 - `SleepWaitMenu`: timer +0x30, root GFxValue +0x38, sleeping +0x50, active +0x51, size 0x58.
 - **A step is 900 game seconds, not an hour.** The menu takes four steps per slider hour, and only the step
   that crosses an hour resets its one-second timer. So progress is the remaining seconds

@@ -396,9 +396,9 @@ class LateBaseline(unittest.TestCase):
         self.assertFalse(any('0001A671' in problem for problem in problems))
 
 
-    def guest_shows(self, actors):
+    def guest_shows(self, actors, host_actors=None):
         """check_baseline on the guest showing `actors` ({local form: shared subject}), the host owning nothing new."""
-        host_status = dict(player=dict(local_actors={}), actors={'4278192180': dict(other_player=True, has_3d=True)})
+        host_status = dict(player=dict(local_actors=host_actors or {}), actors={'4278192180': dict(other_player=True, has_3d=True)})
         client_status = dict(player=dict(local_actors={}), actors={
             '4278192181': dict(other_player=True, has_3d=True, session_id=0x100000001),
             **{str(form): dict(other_player=False, has_3d=True, session_id=subject) for form, subject in actors.items()}})
@@ -434,6 +434,22 @@ class LateBaseline(unittest.TestCase):
         self.assertIn("client: no longer shows NPC copies ['0001A67F']",
                       self.guest_shows({0xFF001132: lydia}))
 
+
+    def test_a_story_npc_the_host_has_out_of_range_may_leave(self):
+        # LateOutsideHelgen's Alduin, 0x32DB7, flies past: 28,000 units from the party on the host (2026-12-18).
+        self.fixture()
+        self.home['world']['live'] = True
+        self.home['copies'] = [0x1A67F, 0x32DB7]
+        gone = "client: no longer shows NPC copies ['00032DB7']"
+        here = self.home['position']
+        for off, excused in ((28000, True), (9000, False), (None, False)):
+            row = {} if off is None else {'208311': dict(session_id=0x32DB7, position=[here[0], here[1] + off, here[2]])}
+            with self.subTest(off=off):
+                problems = self.guest_shows({0x1A67F: 0x1A67F}, host_actors=row)
+                self.assertEqual(gone not in problems, excused, problems)
+        self.home['world']['live'] = False
+        far = {'208311': dict(session_id=0x32DB7, position=[here[0], here[1] + 28000, here[2]])}
+        self.assertIn(gone, self.guest_shows({0x1A67F: 0x1A67F}, host_actors=far))
 
     def test_two_copies_of_one_npc_still_fail(self):
         # The old check caught a second copy by its new local form; the subjects alone would not.

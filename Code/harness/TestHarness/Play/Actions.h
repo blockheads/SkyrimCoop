@@ -84,7 +84,7 @@ private:
     ActionSteer::Axis m_yawAxis, m_pitchAxis;
     bool m_allowMenus = false;
     bool m_series = false;
-    double m_readySeconds = 5.0, m_seconds = 20.0;
+    double m_readySeconds = 5.0, m_seconds = 20.0, m_keepAfter = 0.0;
     // Its clocks: real time since it started, game time (frames it ran, not paused) since it ran.
     std::chrono::steady_clock::time_point m_started, m_lastPoll;
     double m_runSeconds = 0.0;

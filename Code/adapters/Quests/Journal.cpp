@@ -13,6 +13,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/Aliases.h>
+#include <adapters/Inventory/Drops.h>
 #include <adapters/Quests/Journal.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
@@ -66,6 +67,11 @@ QuestRole Role(TESQuest& aQuest, uint32_t aSlot)
     if (!ref)
         return role;
     role.target.form = ref->formID;
+    if (const auto drop = ref->IsTemporary() ? DropSubject(*ref) : std::nullopt; drop && SessionDrop(*drop))
+    {
+        role.target = {0, DropAction(*drop)};
+        return role;
+    }
     const auto* cell = ref->GetParentCellEx();
     if (!cell || ref->IsTemporary() || ref->formID == 0x14)
         return role;
@@ -162,6 +168,8 @@ std::optional<LocatedRole> Journal::Locate(uint32_t aQuest, const RoleTarget& aR
         const auto held = m_copies.Resolve(*aRole.copy);
         return ReferenceRole(held.Get());
     }
+    if (NamesDrop(role.target))
+        return ReferenceRole(ResolveDrop(DropId(role.target.birth)));
     if (role.target.birth != ActionId{})
     {
         const HeldObject held({aRole.form, aRole.handle});

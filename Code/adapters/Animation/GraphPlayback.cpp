@@ -146,7 +146,12 @@ class SkyrimGraph final : public GraphTarget
         const auto* words = m_graph.behaviorGraph->animationVariables;
         if (!words || !words->data || words->size != aPoint.variables.words.size() ||
             Project(m_graph) != aPoint.project)
+        {
+            spdlog::warn("Graph of {:X} refused a sync point: {} variables here, {} in it, {} project",
+                         m_graph.holder->formID, words && words->data ? words->size : 0, aPoint.variables.words.size(),
+                         Project(m_graph) == aPoint.project ? "the same" : "another");
             return false;
+        }
         hkEventContext context(&m_graph.character, m_graph.hkWorldM ? m_graph.hkWorldM->GetWorld() : nullptr);
         if (!GraphInternalState::Give(m_graph, context, aPoint.state, aPoint.variables.words))
             return false;

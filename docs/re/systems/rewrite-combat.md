@@ -24,6 +24,10 @@ The observations below describe the executable. The rewritten hooks still need a
   SetActorValueModifiers 38468 with the real attacker, damage modifier 2 and health 24.
   38606 observes actual health loss. Stagger comes from 37710. Skill use 40488 is suppressed during a
   player-on-player hit. EnemyHealth 52844 can need the subsequent pool change.
+- Skyrim asks for the bar in 38492, after any Health change caused by its own player (blow or spell) on another actor,
+  unless the player is locked on a target (+3053 bit 4). A copy's pool is written without a cause, so the mod asks
+  itself: at once for a relayed blow, and at each loss for 1.5 s after a blow or 5 s after a spell's landing.
+  Another player's blow in that time shows the bar too.
 - On Steam 1.7.104, 52844 queues a type 8 HUD message. The receiver can decline it.
   HUDMenu 51610 constructs the EnemyHealth object (vtable 215382) and 51612 iterates
   the HUD object list at +0x40, with its count at +0x50. In 51672 the active meter

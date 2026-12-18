@@ -43,6 +43,7 @@ class Conversations final : public DialoguePort
     [[nodiscard]] bool Say(const LineCause& aCause) override;
     void Skip() override;
     void End() override;
+    void Release() override;
 
     [[nodiscard]] DialogueScreen Screen() override;
     void CloseWindows() override;

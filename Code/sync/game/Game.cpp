@@ -518,6 +518,8 @@ void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
         ShowMap();
     for (const auto& attack : magic.BetweenFrames(loop, view, aNow))
         combat.Spell(loop, attack.caster, attack.target, aNow);
+    for (const auto& victim : magic.Reached(loop))
+        combat.Reached(loop, view, victim, aNow);
     animation.BetweenFrames(loop, paired);
 }
 

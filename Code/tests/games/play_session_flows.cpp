@@ -1019,7 +1019,7 @@ TEST_CASE_METHOD(TransportGames, "A guest quitting to the main menu leaves the s
     CHECK(ManualSave(visitor) == SaveAction::Forward);
 }
 
-TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit and reports the lost connection",
+TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit and says the host ended it",
                  "[play][session][network][session-exit][req:features/session:R4][req:features/session:R5]")
 {
     Connect();
@@ -1027,8 +1027,8 @@ TEST_CASE_METHOD(TransportGames, "The host's return to the menu ends the visit a
     Until([&] { return local.play.Idle() && visitor.native.requests == 1; });
     CHECK(host.Closed());
     CHECK(guest.Closed());
-    CHECK(guest.Reason() == JoinReason::LostConnection);
-    CHECK_FALSE(visitor.play.Problem().empty());
+    CHECK(guest.Reason() == JoinReason::HostLeft);
+    CHECK(visitor.play.Problem() == JoinReasonText(JoinReason::HostLeft));
     visitor.native.frame.mainMenu = true;
     Until([&] { return visitor.play.Idle(); });
     CHECK(ManualSave(visitor) == SaveAction::Forward);

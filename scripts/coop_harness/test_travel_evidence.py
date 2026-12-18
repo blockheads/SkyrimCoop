@@ -160,8 +160,13 @@ class Stories(unittest.TestCase):
                 self.assertEqual(trip.expect_same_view.call_count, 3)
                 self.assertEqual(steps(trip)[-2:], ["script_moves_guest_to_inn_door", "expect_both_at_inn_door"])
             else:
-                self.assertEqual(steps(trip), ["host_stalled", "guest_goes_out_and_back_in", "expect_together_in_inn",
-                                               "expect_party_stays"])
+                self.assertEqual(steps(trip), ["guest_takes_the_door_out", "host_stalled", "expect_guest_outside",
+                                               "guest_goes_back_in", "expect_together_in_inn", "expect_party_stays"])
+
+    def test_a_way_out_begins_with_the_loading_menu_or_the_next_cell(self):
+        self.assertTrue(travel.leaving(dict(menus=["HUD Menu"], cell=10), 10))
+        self.assertEqual(travel.leaving(dict(menus=["Loading Menu"], cell=10), 10), [])
+        self.assertEqual(travel.leaving(dict(menus=["HUD Menu"], cell=11), 10), [])
 
     def test_lydia_lands_after_both_players_have_shared_a_spot(self):
         lydia = stand_in(routes.Follower)
@@ -481,6 +486,16 @@ class TownVisit(unittest.TestCase):
             self.assertEqual(ctx.cleanup_errors, [])
             self.assertEqual(list(folder.iterdir()), [replaced])
             self.assertEqual(replaced.read_bytes(), b"another game saved here")
+
+    def test_the_guest_buys_once_and_its_own_speech_is_judged(self):
+        ctx = offline()
+        visit = town_visit.TownVisit(ctx, files=None)
+        visit.speech = dict(trader=15.0, other=20.0)
+        with patch.object(town_visit.shop, "buy_first", autospec=True) as buys, \
+                patch.object(town_visit.shop, "expect_speech", autospec=True) as judged:
+            visit.guest_buys_first_item()
+        buys.assert_called_once_with(ctx, "client")
+        judged.assert_called_once_with(ctx, "client", visit.speech)
 
     def test_purchase_needs_real_loot_on_the_guest_and_in_the_hosts_record(self):
         ctx = offline()

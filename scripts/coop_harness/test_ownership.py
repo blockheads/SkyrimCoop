@@ -125,6 +125,18 @@ class Use(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "record"):
             house.expect_key_for_everyone()
 
+    def test_a_decorating_upgrade_not_bought_yet_offers_no_chest_or_bed(self):
+        cell = buying.BREEZEHOME_CELL
+        rows = [dict(id=1, cell=cell, flags=0x800, base=10, items=[[0xF, 5]]),
+                dict(id=2, cell=cell, flags=0, base=10, items=[[0xF, 5]]),
+                dict(id=3, cell=cell, flags=0x800, base=11), dict(id=4, cell=cell, flags=0, base=11),
+                dict(id=5, cell=cell + 1, flags=0, base=10, items=[[0xF, 5]])]
+        names = {10: "Chest", 11: "Single Bed"}
+        ctx = Mock()
+        ctx.player_command.side_effect = lambda _, request: (
+            dict(references=rows) if request["cmd"] == "world_state" else dict(name=names[request["form"]]))
+        self.assertEqual(buying.furniture(ctx), dict(beds=[4], chests=[2]))
+
     def test_only_a_blocked_placement_allows_selecting_another_chest(self):
         ctx = scenario()
         ctx.place_before.side_effect = [TestFailure("no clear spot"), None]

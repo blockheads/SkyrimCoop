@@ -60,6 +60,40 @@ def snapping(owner_at, copy_at, owner_jump=20, copy_jump=20):
     return result
 
 
+def falling(bones, bodies, owner_bones=None, motion=2):
+    """A copy's fall beside its owner's: where each drawn bone and its body are, frame by frame."""
+    result = trace(bones, bodies, owner_bones or [0] * len(bones))
+    for game, own in (("", owner_bones or [0] * len(bones)), ("client", bodies)):
+        result.samples[game] = [dict(result.samples["client"][0], id=1 if game == "" else 2, t=1_000_000 + i * 16_000,
+                                     head=[bone, 0, 30], pelvis=[bone, 0, 0], flags_3d=0,
+                                     bodies=[{"bone": [bone, 0, 0], "position": [body, 0, 0], "motion": motion, "awake": True}])
+                                for i, (bone, body) in enumerate(zip(own if game == "" else bones, own))]
+    return result.beyond_owner("", 1, "client", 2)
+
+
+class FallAsDrawn(unittest.TestCase):
+    """ragdoll-lies-as-host, 2026-12-18."""
+
+    def test_bodies_that_drift_for_a_frame_under_a_still_skeleton_are_not_seen(self):
+        self.assertIsNone(falling([0] * 20, [0] * 5 + [21] + [0] * 14, motion=4))
+        self.assertIsNone(falling([0] * 20, [0] * 5 + [40] * 4 + [0] * 11))
+
+    def test_a_drawn_flicker_still_fails(self):
+        self.assertRegex(falling([0] * 5 + [12] + [0] * 14, [0] * 20), "flickers")
+
+    def test_a_skeleton_that_jumps_to_its_body_still_fails(self):
+        # The bandit's copy: its bodies flew on for a frame or two, then the skeleton jumped 86 to 184 units after them.
+        bodies = [0] * 5 + [95] * 15
+        self.assertRegex(falling([0] * 6 + [95] * 14, bodies), "jumped 95 units")
+
+    def test_a_throw_as_fast_as_its_owners_is_no_jump(self):
+        path = [0] * 5 + [40 * i for i in range(15)]
+        self.assertIsNone(falling(path, path, owner_bones=path))
+
+    def test_a_skeleton_left_behind_its_ragdoll_still_fails(self):
+        self.assertRegex(falling([0] * 30, [0] * 5 + [128] * 25), "off its body for 0")
+
+
 class GetUpSnaps(unittest.TestCase):
     def test_a_snap_its_owner_never_has_is_the_copys(self):
         self.assertEqual(len(snapping((), (30,)).copy_snaps("", 1, "client", 2)), 1)

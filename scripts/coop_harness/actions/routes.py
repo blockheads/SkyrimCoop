@@ -142,12 +142,20 @@ class PartyTrip:
     def host_stalled(self):
         return self.ctx.game_stalled("host")
 
-    def guest_goes_out_and_back_in(self):
+    def guest_takes_the_door_out(self):
+        """The host lets the door open, so it has to answer until the guest's load begins."""
         ctx = self.ctx
         self.inn = starting_cell(ctx, "guest")
         ctx.activate_on("guest", INN_DOOR_INSIDE)
-        arrival(ctx, "guest", self.inn, "out of the inn", 30)
-        fade(ctx, "guest")
+        until(ctx, "[guest] its way out begins", lambda: dict(menus=sorted(ctx.menus("guest")), cell=ctx.player_cell("guest")),
+              lambda row: travel.leaving(row, self.inn), 30)
+
+    def expect_guest_outside(self):
+        arrival(self.ctx, "guest", self.inn, "out of the inn", 30)
+        fade(self.ctx, "guest")
+
+    def guest_goes_back_in(self):
+        ctx = self.ctx
         ctx.activate_on("guest", INN_DOOR_OUTSIDE)
         until(ctx, "[guest] back in the inn", lambda: ctx.player_cell("guest"),
               lambda cell: equals(travel.cell(cell), self.inn, "cell"), 30)

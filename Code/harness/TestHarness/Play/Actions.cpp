@@ -183,6 +183,7 @@ bool Actions::Parse(const nlohmann::json& acSpec, std::string& aError)
     }
     m_allowMenus = acSpec.value("allow_menus", false);
     m_series = acSpec.value("series", false);
+    m_keepAfter = acSpec.value("keep_after", 0.0);
     m_readySeconds = acSpec.value("ready_seconds", m_readySeconds);
     m_seconds = acSpec.value("seconds", m_seconds);
     if (m_seconds < 0 || m_readySeconds < 0)
@@ -427,7 +428,7 @@ void Actions::Poll()
     }
 
     for (const auto& cCondition : m_keep)
-        if (!Holds(cCondition, read))
+        if (m_runSeconds >= m_keepAfter && !Holds(cCondition, read))
         {
             End("failed", std::format("frame {} ({:.2f} s): {} broke: {}", m_frames, m_runSeconds, cCondition.Kind, read));
             return;

@@ -65,7 +65,7 @@ std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, co
     if (aNow <= previous.tick)
         return {};
     const auto& from = previous.place;
-    if (from.cell != aPlace.cell || (aJump ? *aJump : ArrivesAt(from, aPlace)))
+    if (!Adjoins(from, aPlace) || (aJump ? *aJump : ArrivesAt(from, aPlace)))
         return MovementReport{sample, MotionChange::Teleport};
     if (from == aPlace)
     {
@@ -92,7 +92,7 @@ std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTra
 {
     const auto& first = aTrack.latest;
     if (aTrack.writer != aHere || aTrack.resting || aTrack.driver != ActorLife{} || !aPlace.lying ||
-        !ValidLocation(aPlace) || aPlace.cell != first.place.cell || aNow <= first.tick)
+        !ValidLocation(aPlace) || !Adjoins(first.place, aPlace) || aNow <= first.tick)
         return {};
     const ActorSample sample{first.body, first.action, aNow, aPlace};
     // The blow can precede the ragdoll. Start the quiet interval at its first real observation.
@@ -146,7 +146,7 @@ std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender
     const auto& sample = aEdit.sample;
     if (!apTrack || aEdit.change != MotionChange::Rest || apTrack->writer != aSender || apTrack->resting ||
         sample.body != apTrack->latest.body || sample.action != apTrack->latest.action ||
-        sample.tick < apTrack->latest.tick || sample.place.cell != apTrack->latest.place.cell ||
+        sample.tick < apTrack->latest.tick || !Adjoins(apTrack->latest.place, sample.place) ||
         !ValidLocation(sample.place))
         return {};
     auto rest = sample;
@@ -167,7 +167,7 @@ bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSampl
         return false;
     const auto& last = apTrack->latest;
     return last.body == aPoint.body && last.action == aPoint.action && last.tick < aPoint.tick &&
-           last.place.cell == aPoint.place.cell && ValidLocation(aPoint.place);
+           Adjoins(last.place, aPoint.place) && ValidLocation(aPoint.place);
 }
 
 std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionState* apTrack, PlayerId aSender,
@@ -192,7 +192,7 @@ std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionSt
     case MotionChange::Teleport:
         return MotionState{sample, writer, false, driver};
     case MotionChange::Rest:
-        if (!apTrack || apTrack->resting || sample.place.cell != apTrack->latest.place.cell)
+        if (!apTrack || apTrack->resting || !Adjoins(apTrack->latest.place, sample.place))
             return {};
         // Standing still ends the sample stream. Only ending the ride releases the driver.
         return MotionState{sample, writer, true, driver};
@@ -230,9 +230,19 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
            (aNew.resting && !aNew.latest.tick && aNew.latest.place.lying);
 }
 
-bool ArrivesAt(const Location& aFrom, const Location& aTo)
+bool Adjoins(const Location& aFrom, const Location& aTo)
 {
-    return aFrom.cell != aTo.cell || std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > kPlaceDistance;
+    if (aFrom.cell == aTo.cell)
+        return true;
+    const auto from = GridOf(aFrom.x, aFrom.y);
+    const auto to = GridOf(aTo.x, aTo.y);
+    return from && to && from != to && std::abs(from->x - to->x) <= 1 && std::abs(from->y - to->y) <= 1;
+}
+
+bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder)
+{
+    return (aFrom.cell != aTo.cell && !aBorder) ||
+           std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > kPlaceDistance;
 }
 
 bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow)
@@ -253,7 +263,7 @@ bool Reached(const Location& aSeen, const Location& aGoal)
 
 Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick)
 {
-    if (aFirst.tick >= aSecond.tick || aFirst.place.cell != aSecond.place.cell)
+    if (aFirst.tick >= aSecond.tick || !Adjoins(aFirst.place, aSecond.place))
         return aSecond.place;
     if (aTick <= aFirst.tick)
         return aFirst.place;
@@ -278,11 +288,12 @@ Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint
         place.yaw = first.yaw + std::remainder(last.yaw - first.yaw, 2.f * std::numbers::pi_v<float>) * facing;
     }
     place.pitch = std::lerp(first.pitch, last.pitch, facing);
+    place.cell = GridOf(place.x, place.y) == GridOf(first.x, first.y) ? first.cell : last.cell;
     return ValidLocation(place) ? place : last;
 }
 
 TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack, const Representation* apRow,
-                      const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump)
+                      const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump, bool aBorder)
 {
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
         apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.form ||
@@ -293,11 +304,11 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Hold;
     const auto& at = aSeen->place;
     // Moving back to an attached cell is what lets Skyrim build the next model.
-    if (at.cell != aTarget.cell)
+    if (at.cell != aTarget.cell && (!aSeen->key.model || !aBorder))
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
-    if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget))
+    if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
         return TravelStep::Place;
     if (!aTarget.collides || !aTarget.grounded)
         return at == aTarget ? TravelStep::Hold : TravelStep::Place;

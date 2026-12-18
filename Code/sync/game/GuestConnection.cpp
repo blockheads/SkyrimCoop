@@ -1,6 +1,7 @@
 #include <game/Connections.h>
 #include <join/SteamRoom.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/JoinFailure.h>
 #include <network/LoopbackPort.h>
 
 namespace Coop
@@ -143,12 +144,12 @@ NetworkGame::Peer NetworkGame::GuestConnection::Destination(PlayerId aPlayer) co
     return aPlayer == Admission::kHost ? host : 0;
 }
 
-void NetworkGame::GuestConnection::Drop(Peer aPeer)
+void NetworkGame::GuestConnection::Drop(Peer aPeer, uint32_t aCode)
 {
     if (aPeer == host)
     {
         host = 0;
-        net.Fail(DescribeFailure(net.m_game ? JoinReason::LostConnection : JoinReason::Unreachable));
+        net.Fail(DescribeFailure(LostHost(net.m_game != nullptr, aCode)));
     }
 }
 

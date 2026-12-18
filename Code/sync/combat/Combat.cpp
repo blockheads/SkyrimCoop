@@ -195,6 +195,19 @@ void Combat::Spell(GameLoop, ActorLife aCaster, ActorLife aVictim, uint64_t aNow
         static_cast<void>(Apply({aCaster, aVictim}, aNow, true));
 }
 
+void Combat::Reached(GameLoop, const CopyView& aView, ActorLife aVictim, uint64_t aNow)
+{
+    const auto* victim = LivingCombatant(aView, aVictim);
+    if (!victim || victim->player || victim->owner == aView.here)
+        return;
+    // Each landing of a held spell renews the watch. A burn goes on after the last one.
+    const uint64_t until = aNow + 5000;
+    if (m_health && m_health->body == aVictim)
+        m_health->until = until;
+    else
+        m_health = Meter{aVictim, victim->actor.state.health.current, until, true};
+}
+
 HitResult Combat::Apply(const Strike& hit, uint64_t aNow, bool aProvoke)
 {
     const auto key =
@@ -353,19 +366,19 @@ void Combat::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
             aDeath.submitted = m_pPort->Fall(*victim->binding, reward ? std::nullopt : std::optional{kill.killer});
         return aDeath.submitted && (!reward || m_pPort->Award(kill.victim));
     });
-    // EnemyHealth can refuse a full-health copy. Retry once on the actual pool write.
+    // EnemyHealth (51672) can refuse a full-health copy, so ask again as the pool falls (38492 does for its player).
     if (m_health)
     {
         const auto* target = LivingCombatant(aView, m_health->body);
         if (!target || aNow >= m_health->until)
             m_health.reset();
-        else if (!m_health->shown || target->actor.state.health.current < m_health->before)
+        else
         {
-            m_pPort->ShowHealth(m_health->body);
-            if (m_health->shown)
-                m_health.reset();
-            else
-                m_health->shown = true;
+            const float health = target->actor.state.health.current;
+            if (ShowsHealth(m_health->asked, m_health->before, health))
+                m_pPort->ShowHealth(m_health->body);
+            m_health->asked = true;
+            m_health->before = health;
         }
     }
     Capture(aView, aNow);

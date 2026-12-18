@@ -22,6 +22,18 @@ uint32_t SessionFlags(std::string_view aName, uint32_t aFlags, bool aPlaying, bo
     return aFlags & ~kPauseFlags;
 }
 
+RestAnswer AnswerRest(RestMessage aMessage, bool aCounting, bool aHeld)
+{
+    switch (aMessage)
+    {
+    case RestMessage::Update: return aHeld ? RestAnswer::Drop : RestAnswer::Native;
+    case RestMessage::Hide: return aCounting ? RestAnswer::Cancel : RestAnswer::Native;
+    case RestMessage::Key: return RestAnswer::Movie;
+    case RestMessage::Other: break;
+    }
+    return RestAnswer::Native;
+}
+
 bool CloseWindow(const MenuWatch& aWatch, const MenuTarget& aTarget)
 {
     if (aTarget.gone || aTarget.handle != aWatch.opened.handle || (aTarget.dead && !aWatch.opened.dead))

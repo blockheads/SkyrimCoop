@@ -374,6 +374,22 @@ place (within `kStill` across, `CopyStep::kRestBand` 4 units up or down) its own
 Walking counts: the step lands 0.04 short. Left out: a copy its capsule's collision holds off its owner's place
 (furniture, an NPC) or a ledge apart, whose own height is the true one until it catches up.
 
+## A walk over an outdoor cell border (2026-12-18)
+
+Skyrim changes a walking actor's cell without moving it: `Character::UpdateCellAttachment` (37352, from 37360 for high
+actors) reads the cell under the actor's position and queues task 84 (QueueUpdateParentCell). A copy is driven by the
+same controller, so its cell follows its steps too.
+
+- **The fault** (native-mounts W2): any change of cell counted as an arrival. Every 4096 units a copy was put on its
+  owner's newest point (y -16331 to -16386 in one frame) and stood still for 150 ms until playback caught up. `MoveTo`
+  also took a rider off its horse.
+- **Before the rewrite** (`dc4d621a2`, `MovementService`): another worldspace or another interior was an arrival. Two
+  cells of one worldspace were not compared.
+- **Now:** `MovementPort::Borders` answers for two attached, neighbouring outdoor cells of one worldspace. Only that step
+  is ordinary, and only under the usual arrival distance. Interpolation names the cell by `GridOf`.
+- A city's worldspace uses Tamriel's coordinates, so its grid alone cannot tell a gate from a border: the port compares
+  the worldspaces.
+
 ## A goal outlives its place (2026-11-24)
 
 On arriving somewhere, copies crossed the screen in a few frames (88 to 160 units each; what caps the

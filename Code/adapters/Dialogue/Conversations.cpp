@@ -2,6 +2,7 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESTopic.h>
+#include <Functions/Misc.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -500,5 +501,18 @@ void Conversations::End()
     m_build.store(nullptr);
     m_judged.reset();
     m_lines.clear();
+}
+
+void Conversations::Release()
+{
+    ENGINE_FUNCTION(s_end, 35294);
+    auto* manager = MenuTopicManager::Get();
+    if (!manager || !manager->speaker)
+        return;
+    auto* speaker = Cast<Actor>(TESObjectREFR::GetByHandle(manager->speaker));
+    if (speaker && speaker->currentProcess)
+        s_end.Get()(manager, speaker, false);
+    else
+        manager->Clear();
 }
 } // namespace Coop::Native

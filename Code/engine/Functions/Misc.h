@@ -48,6 +48,7 @@ ENGINE_SIGNATURE(35274, void(MenuTopicManager*)); // MenuTopicManager::Clear
 ENGINE_SIGNATURE(35283, void(MenuTopicManager*, bool aUnk1, bool aUnk2)); // MenuTopicManager::SaySelected
 ENGINE_SIGNATURE(35287, uint64_t(MenuTopicManager*)); // MenuTopicManager::BuildList
 ENGINE_SIGNATURE(35290, void(MenuTopicManager*)); // MenuTopicManager::SkipLine
+ENGINE_SIGNATURE(35294, uint64_t(MenuTopicManager*, TESObjectREFR*, bool)); // MenuTopicManager::EndDialogue
 ENGINE_SIGNATURE(35303, MenuTopicManager::Dialogue*(MenuTopicManager*, TESTopic*, void* apPrevious, bool aFront));
 ENGINE_SIGNATURE(35319, MenuTopicManager::Dialogue*(MenuTopicManager::Dialogue*, bool));
 ENGINE_SIGNATURE(35855, BSUIMessageData*(const BSFixedString* apType)); // CreateUIMessageData

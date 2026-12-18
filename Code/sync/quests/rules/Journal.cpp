@@ -96,7 +96,7 @@ bool ValidQuest(const QuestRecord& aRecord)
         }
         else if (role.actor != ActorLife{})
             return false;
-        if (role.target != ObjectId{} &&
+        if (role.target != ObjectId{} && !(NamesDrop(role.target) && role.kind == RoleKind::Reference) &&
             (!ValidObject(role.target) || (role.kind != RoleKind::Reference &&
                                           !(role.kind == RoleKind::Location && role.target.birth == ActionId{}))))
             return false;

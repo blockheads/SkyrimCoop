@@ -208,3 +208,20 @@ time	op	id	rva	item
 2026-12-18T16:27:38Z	comment	52665	0x9858b0	{"addr": "0x1409858b0", "comment": "AddressLib ID 52665. The movie's 'Exit' callback of the training menu (registered by 52661): queues its own hide."}
 2026-12-18T16:27:39Z	name	52663	0x985840	{"addr": "0x140985840", "name": "TrainingMenu__OnMenuOpenClose"}
 2026-12-18T16:27:39Z	name	52665	0x9858b0	{"addr": "0x1409858b0", "name": "TrainingMenu__OnExitClicked"}
+2026-12-18T16:52:26Z	read	40713	0x75d540	{"name": "sub_14075D540"}
+2026-12-18T16:52:26Z	read		0x6c6aae	{"name": "Actor::sub_38492"}
+2026-12-18T16:52:35Z	comment		0x6c6aae	{"addr": "0x1406c6aae", "comment": "38492, after a Health change (a5 = who caused it): if the cause is the player and the actor is not, and the player is not locked on a target (+3053 bit 4), the enemy health bar is asked for (52844). So every loss the player causes shows it, blow or spell. A pool write without a cause (a copy's) does not."}
+2026-12-18T16:52:35Z	comment		0x75d6be	{"addr": "0x14075d6be", "comment": "40713: the player's locked combat target (handle +2508, next/previous wish +2512, start/end wish +2516); shows that target's bar. Not on the path of a hit's bar."}
+2026-12-18T17:10:46Z	read	52486	0x974e00	{"name": "SleepWaitMenu::ProcessMessage"}
+2026-12-18T17:11:53Z	comment		0x974e56	{"addr": "0x140974e56", "comment": "SleepWaitMenu::ProcessMessage (52486): messages other than update, show and hide, so also a key (kScaleformEvent 6), reach IMenu::ProcessMessage (82306) only on the main thread (Main+0x28). In an unpaused game the UI runs on Job_UI: the open menu ignores every key."}
+2026-12-18T17:11:53Z	comment	82306	0x116ede0	{"addr": "0x14116ede0", "comment": "IMenu::ProcessMessage (82306), the menus' base handler: message 6 with data goes to the movie's HandleEvent (vtable +0x168) and answers 0; everything else answers 2 (pass on)."}
+2026-12-18T17:11:54Z	name	82306	0x116ede0	{"addr": "0x14116ede0", "name": "IMenu::ProcessMessage"}
+2026-12-18T17:15:14Z	read	36673	0x660410	{"name": "sub_140660410"}
+2026-12-18T17:15:15Z	read		0x5e0840	{"name": "ShaderReferenceEffect::sub_34934"}
+2026-12-18T17:15:15Z	read		0x5e1e50	{"name": "sub_1405E1E20"}
+2026-12-18T17:15:23Z	read	35282	0x5ef4c0	{"name": "MenuTopicManager::sub_35282"}
+2026-12-18T17:15:24Z	read	37200	0x672e30	{"name": "Actor::SetDialogueWithPlayer"}
+2026-12-18T17:15:24Z	read	35294	0x5f0ad0	{"name": "MenuTopicManager::EndDialogue"}
+2026-12-18T17:16:08Z	comment	35288	0x5f06c0	{"addr": "0x1405f06c0", "comment": "35288 MenuTopicManager::GetSpeaker: the reference behind the speaker handle (+0x68), null without one. SetDialogueWithPlayer (37200) refuses a FORCED greeting while it answers (unless the actor runs a package of type 21), also when shutMenu (+0xB3) already asked the conversation to end: the handle goes only with EndDialogue (35294) or Clear (35274). An unforced start has no such test."}
+2026-12-18T17:16:09Z	name	35288	0x5f06c0	{"addr": "0x1405f06c0", "name": "MenuTopicManager::GetSpeaker"}
+2026-12-18T17:16:09Z	name	35282	0x5ef4c0	{"addr": "0x1405ef4c0", "name": "MenuTopicManager::StartDialogue"}

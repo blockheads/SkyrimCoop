@@ -71,6 +71,7 @@ class Time final : public TimePort
     [[nodiscard]] bool Request();
     [[nodiscard]] bool Resting() const;
     [[nodiscard]] bool SuppressUpdate() const;
+    static void Key(SleepWaitMenu& aMenu, UIMessage& aMessage);
     void Opening(UI& aUi, IMenu& aMenu);
     [[nodiscard]] bool MapOpen() const;
     void PlayerModel(bool aHide);
