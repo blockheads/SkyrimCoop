@@ -260,6 +260,17 @@ def vision_arrival(rows, before):
             + together(rows))
 
 
+def vision_bodies_awake(world, simulated):
+    """The host's jointed simulated references (more than one body whose motion is in `simulated`) with a body still
+    awake, from world_state."""
+    if not world:
+        raise Missing("no references in the host's world")
+    jointed = {ref_id: [b for b in ref.get("collision") or [] if b.get("motion") in simulated]
+               for ref_id, ref in world.items()}
+    return [f"{ref_id:X} awake" for ref_id, parts in sorted(jointed.items())
+            if len(parts) > 1 and any(b.get("awake") for b in parts)]
+
+
 def together(rows):
     gap = math.dist(point(rows["guest"]), point(rows["host"]))
     return [] if gap < 300 else [f"guest {gap:g} from host, expected under 300"]

@@ -809,8 +809,10 @@ class PartyScripts(unittest.TestCase):
                         rows=[] if request["op"] == "begin" else list(events))
 
         rpc.side_effect = exchange
+        ctx.world_state.return_value = {0x1019A9: dict(collision=[dict(motion=3, awake=False)] * 2)}
         try:
             flow.run(ctx)
+            ctx.world_state.assert_called_with("host")
         finally:
             ctx.console_on.assert_called_once_with("host", "setstage MQ206 20")
             ops = [c.args[0]["op"] for c in rpc.call_args_list]
@@ -838,6 +840,17 @@ class PartyScripts(unittest.TestCase):
         self.assertTrue(story.together(dict(host=[0, 0, 300], guest=[0, 0, 0])))
         with self.assertRaises(Missing):
             story.together(dict(host=[], guest=[]))
+
+    def test_the_visions_jointed_bodies_are_waited_for_until_asleep_on_the_host(self):
+        def ref(*awake, motion=3, type_=28):
+            return dict(id=1, base=0xEBE06, type=type_, collision=[dict(motion=motion, awake=a) for a in awake])
+        world = {0x1019A9: ref(True, False), 0x1019DC: ref(False, False), 0x1019EC: ref(True),  # one body: not jointed
+                 0x1019F0: ref(True, True, motion=4)}  # keyframed: not simulated
+        self.assertEqual(story.vision_bodies_awake(world, {1, 2, 3, 6}), ["1019A9 awake"])
+        world[0x1019A9] = ref(False, False)
+        self.assertEqual(story.vision_bodies_awake(world, {1, 2, 3, 6}), [])
+        with self.assertRaises(Missing):
+            story.vision_bodies_awake({}, {1, 2, 3, 6})
 
     def test_save_precondition_does_not_join_two_different_snapshots(self):
         ctx = self.ctx

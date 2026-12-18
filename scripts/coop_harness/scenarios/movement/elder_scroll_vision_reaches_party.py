@@ -17,3 +17,4 @@ def run(ctx):
         scroll.host_reads_it()
         scroll.expect_party_in_the_vision()
         scroll.expect_guest_followed_the_host()
+        scroll.expect_vision_bodies_rest_on_the_host()
