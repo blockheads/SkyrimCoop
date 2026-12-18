@@ -1,7 +1,9 @@
 #include <TestHarness/Play/BaselineRecord.h>
 #include <TestHarness/Play/RecipeId.h>
+#include <algorithm>
 #include <bit>
 #include <format>
+#include <join/rules/PortableForm.h>
 #include <map>
 #include <set>
 #include <utility>
@@ -100,6 +102,16 @@ Json Personal(const Coop::PersonalState& aState)
 
 Json Record(const Coop::CharacterSheet& aSheet, const Coop::Bag& aBag)
 {
+    // What the character knows: its added spells and its saved base's (type 22), read by the join's own parser.
+    auto spells = aSheet.spells;
+    uint32_t race{};
+    Coop::PortableForm::References forms;
+    const bool parsed = Coop::PortableForm::InspectBase(aSheet.base, forms).has_value();
+    for (const auto& [id, type] : forms)
+        if (type == 22 && id && !std::ranges::contains(spells, id))
+            spells.push_back(id);
+        else if (type == 14 && id && !race)
+            race = id;
     auto perks = Json::array();
     for (const auto& [id, rank] : aSheet.perks)
         perks.push_back(Form(id));
@@ -125,7 +137,7 @@ Json Record(const Coop::CharacterSheet& aSheet, const Coop::Bag& aBag)
     const auto& own = aSheet.personal;
     return {{"name", aSheet.name}, {"level", aSheet.level}, {"base_bytes", aSheet.base.size()},
             {"perk_points", aSheet.perkPoints}, {"perks", std::move(perks)}, {"skills", std::move(skills)},
-            {"spells", Forms(aSheet.spells)}, {"words", Forms(aSheet.words)}, {"weight", aSheet.weight},
+            {"spells", Forms(spells)}, {"base_parsed", parsed}, {"race", Form(race)}, {"words", Forms(aSheet.words)}, {"weight", aSheet.weight},
             {"values", Values(aSheet.values)}, {"permanent_values", Values(aSheet.permanent)},
             {"tints", std::move(tints)}, {"ingredient_effects", std::move(ingredients)},
             {"enchantments", Forms(aSheet.enchantments)}, {"knowledge_present", true},
