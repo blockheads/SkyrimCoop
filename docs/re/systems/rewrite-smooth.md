@@ -29,18 +29,6 @@ copy shown after one. The harness journals each game's `arrived` and `copy_shown
 scenario can check the order on both games. A placed corpse can arrive in the save without a walking grant. The global
 loading screen and the first draw before a placed actor is registered are separate concerns.
 
-A high flyer lives in its worldspace's sky cell (read 2026-12-18, 1.7.104). `TESWorldSpace::GetSkyCell`
-(20543, `0x140311640`) makes it on first ask: a runtime cell (FF id) at worldspace +0xF8, whose exterior grid is
-never set. A child worldspace with parent-use flag 0x40 (+0xA2) shares its parent's (+0x158). The engine moves
-flying actors into it (`Actor::TryChangeSkyCellActorsProcessLevel`, `Character` 19799, `Actor::WarpTo`), and
-`TES::SetCurrentCell` asks for it on the main thread. Its unset grid read as (0,0), so the elder-scroll vision's
-dragons were sampled in Tamriel's grid cell (0,0). No game had that cell attached, so `Place` never moved the
-copy and it was shown late, "waiting for position", in every elder-scroll run. `NameCell` now names a sky cell
-by its worldspace alone (`SkyCell`, the grid half `0x80008000`, never a grid cell). `CopyDestination` gives this
-game's own sky cell when the game has a cell of that worldspace attached; otherwise there is still no
-destination. When the dragon lands, its next sample names a grid cell and the copy follows. The old code
-(dc4d621a2) keyed exterior cells by worldspace and grid too, and had no answer for the sky cell.
-
 [38054 and 40335](actor-movement.md) distinguish a culled skeleton from a stopped graph.
 The adapter acquires actor flags2 bit 29 for a held first pose only. Show and ordinary retirement
 release our bit. [63587](animation-replay-recovery.md) has a near path when interpolation is

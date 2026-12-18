@@ -25,11 +25,10 @@ namespace Coop::Native
 {
 SubjectId CellKey(const TESObjectCELL& aCell)
 {
-    const auto* world = aCell.worldspace;
-    CellName name{aCell.formID, world ? world->formID : 0};
-    name.sky = world && world->skyCell == &aCell;
-    name.grid = world && aCell.GetGrid(name.x, name.y);
-    return NameCell(name);
+    if (!aCell.IsTemporary())
+        return SubjectId{aCell.formID};
+    int32_t x{}, y{};
+    return aCell.worldspace && aCell.GetGrid(x, y) ? GeneratedCell(aCell.worldspace->formID, x, y) : SubjectId{};
 }
 
 namespace
@@ -41,17 +40,6 @@ TESObjectCELL* CopyDestination(SubjectId aTarget)
         auto* cell = TESForm::GetById(static_cast<uint32_t>(aTarget));
         return cell && !cell->IsDeleted() && cell->formType == FormType::Cell ? static_cast<TESObjectCELL*>(cell)
                                                                               : nullptr;
-    }
-    // A high flyer's sky cell: this game's own, for a worldspace it has attached (20543 on the main thread, as
-    // TES::SetCurrentCell does).
-    if (IsSkyCell(aTarget))
-    {
-        if (const auto* tes = TES::Get())
-            for (auto* cell : tes->AttachedCells())
-                if (auto* world = cell->worldspace; world && cell->IsFullyLoaded() && !cell->IsDeleted())
-                    if (auto* sky = world->GetSkyCell(); sky && CellKey(*sky) == aTarget)
-                        return sky;
-        return nullptr;
     }
     // Never load a cell from a peer's number. Let the local grid reach the destination.
     if (const auto* tes = TES::Get(); tes && aTarget > SubjectId{UINT32_MAX})
