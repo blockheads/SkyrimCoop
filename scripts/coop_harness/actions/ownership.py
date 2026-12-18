@@ -7,9 +7,11 @@ from . import dialogue, expectations
 from .inventory import bags, wait_menu
 from .mounts import body, world
 from .physics import place_before
+from .world import menu_hours
 from ..checks import chest, inventory, items, ownership
 from ..checks.dialogue import input_problems
 from ..checks.inventory import equals
+from ..checks.world import slider
 from ..common import (
     BANNERED_MARE, ESCAPE_KEY, HOME_CELL, HULDA, INSTANCE, PLAYER_BASE, PLAYER_FACTION, PLAYER_HORSE_FACTION,
     RENT_ROOM_NO_GOLD_INFO, RENT_ROOM_TOPIC, TAKE_ALL_KEY,
@@ -329,6 +331,9 @@ def sleeps_in(ctx, who, bed):
     ctx.activate_on(game, bed)
     try:
         wait_menu(ctx, game, SLEEP_MENU, True, 10, description=f"[{who}] sleeping in {bed:X} opens the sleep menu")
+        # The menu takes no key before its movie has run.
+        until(ctx, f"[{who}] the sleep menu has its slider", lambda: dict(hours=menu_hours(ctx, game)),
+              lambda row: slider(row["hours"]), 5)
     finally:
         with cleanup(ctx):
             if SLEEP_MENU in ctx.menus(game):

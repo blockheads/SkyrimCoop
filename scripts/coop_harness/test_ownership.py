@@ -21,6 +21,26 @@ def scenario():
     return ctx
 
 
+class Beds(unittest.TestCase):
+    def test_escape_waits_for_the_sleep_menus_slider(self):
+        # party-buys-house-guest, 2026-12-18: pressed 40 ms after the menu opened, and it stayed open.
+        log, hours = [], iter([None, 1.0])
+        ctx = scenario()
+        ctx.wait_for = lambda label, read, seconds, *, explain=None: read() or poll(label, read, seconds, explain=explain)
+        ctx.menus.side_effect = lambda game, **options: ["HUD Menu"] + ([] if "escape" in log else [buying.SLEEP_MENU])
+        ctx.game.return_value.read_status.side_effect = lambda **options: dict(menus=ctx.menus("client"))
+        ctx.tap_key.side_effect = lambda *args: log.append("escape")
+
+        def slider(*args):
+            log.append("slider")
+            return next(hours)
+
+        with patch.object(buying, "place_before"), patch.object(buying, "menu_hours", side_effect=slider), \
+                patch.object(buying.dialogue, "input_state"), patch.object(buying, "input_problems", return_value=[]):
+            buying.sleeps_in(ctx, "guest", 5)
+        self.assertEqual(log, ["slider", "slider", "escape"])
+
+
 class Sales(unittest.TestCase):
     def test_both_games_need_the_partys_owner_and_horse_faction(self):
         ours = dict(owner=PLAYER_FACTION, rank=1)
