@@ -210,6 +210,12 @@ Fixed:
   host-dies-guest-still-fought, ragdoll-lies-as-host. suite-one finishes the fix; scenarios with a death or slow time are judged
   again after it. Probably the "older clock-drift bug" noted earlier. Second oddity, unread: save-load-gate ends with both
   games at 0.8.
+- Audit (mine, 02:55): the 11 `POINTER_SKYRIMSE` ids with no community name, read in IDA by what lies at each address. Only
+  388441 was wrong (it holds `BSCoreMessage`'s vtable pointer; 68245 stores the requested rate at 388443 = 0x1420CCACC, confirmed
+  at 0x140CE3974). The others hold what their use expects: 190289 and 254749 are vtables compared as vtables; 369711 the shared
+  face block; 370871, 370879, 371398, 371401 plain floats (2000, 12000, 0, 1); 381142 and 385965 objects with a vtable, passed
+  by address; 400912 a float in .data. suite-one counted more unnamed ids by another pattern (functions and detours); those fail
+  loudly when wrong, a data pointer does not.
 - Not a hang (01:47, guest-joins-elsewhere): the LockOrder reports are the engine's own two orders, kept apart by Main::Update
   36564 (the load in ProcessEvents, then the frame jobs, joined before the next frame). The guest ran its `coc`; the harness
   lost the answer: `console_result` erased it on a read whose reply timed out. Fixes with suite-two (`756eb027f`, `e5f063af6`).
