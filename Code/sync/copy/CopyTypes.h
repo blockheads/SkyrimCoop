@@ -134,6 +134,12 @@ enum class CopyLifeAction : uint8_t
     DeferKill,
     FinishDeath
 };
+// What a copy's frame does in place of its UpdateAI.
+struct CopyUpkeep
+{
+    CopyLifeAction life{};
+    ActionNoise noise;
+};
 
 struct FurnitureReading
 {

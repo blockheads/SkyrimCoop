@@ -470,6 +470,28 @@ TEST_CASE_METHOD(PlaybackGames, "A graph restored after a missed unload puts the
     CHECK(away.props.at(guard.actor) == working.props);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A copy's replayed swing falls silent when its owner's does",
+                 "[animation][copies][stealth][req:features/animation:R3]")
+{
+    const auto point = Loop();
+    Point(point);
+    home.Swing(guard.actor);
+    home.Emit(source, {point.next, {Event(FakePlayback::kSwing), StepAt(920)}});
+    Frames(4);
+    REQUIRE(away.noise[guard.actor].value == 50);
+    const auto elapse = [&](int aFrames) {
+        for (int i = 0; i < aFrames; ++i)
+            for (auto* game : {&home, &away})
+                game->UpdateAI(guard.actor, .25f);
+    };
+    elapse(10);
+    CHECK(home.noise[guard.actor].value == 50);
+    CHECK(away.noise[guard.actor] == home.noise[guard.actor]);
+    elapse(11);
+    CHECK(home.noise[guard.actor].value == 0);
+    CHECK(away.noise[guard.actor] == home.noise[guard.actor]);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A distant NPC keeps moving when its owner stops animating the graph",
                  "[animation][replay-start][req:features/animation:R1][req:features/animation:R4]")
 {
