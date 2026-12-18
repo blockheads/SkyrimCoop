@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import uuid
+from local_paths import setting
 from skyrim_runtime import game_executable
 from .errors import GameCrash, LaunchDeath
 from .reporting import deployed_hashes
@@ -36,6 +37,8 @@ from .common import (
     CRASH_LOGGER_INI,
     CRASH_LOGGER_SHA256,
     CRASH_LOGGER_VERSION,
+    DIRECTX_REDIST_SHA256,
+    DIRECTX_REDIST_URL,
     DLL,
     DUMMY_XORG_CONFIG,
     DUO_USER,
@@ -54,6 +57,8 @@ from .common import (
     UI_SOURCE,
     VANILLA_HARNESS,
     WINDOWS,
+    XAUDIO_CACHE,
+    XAUDIO_SHA256,
 )
 
 
@@ -225,6 +230,8 @@ class Runtime:
                     overrides.append(entry)
             if (GAME / "d3dcompiler_47.dll").exists() and not any(o.split("=", 1)[0] == "d3dcompiler_47" for o in overrides):
                 overrides.append("d3dcompiler_47=n,b")
+        if not ctx.builtin_xaudio() and not any(o.split("=", 1)[0] == "xaudio2_7" for o in overrides):
+            overrides.append("xaudio2_7=n")  # Microsoft's, installed by install_native_xaudio
         if ctx.instance_user(_game=_game):  # in its namespace: reachable on its link
             env["SKYRIMCOOP_COMMAND_ADDRESS"] = CLIENT_ADDRESS
             # No sound server as that user: Wine's ALSA driver plays to ALSA's null device (never this user's
@@ -619,6 +626,76 @@ class Runtime:
         # The plugin fills in every other key (and its comment) on start.
         (PLUGINS / "CrashLogger.ini").write_text(CRASH_LOGGER_INI)
 
+    @staticmethod
+    def builtin_xaudio():
+        """COOP_BUILTIN_XAUDIO=1: the games run Wine's builtin xaudio2_7, as players do (testing.md, Native XAudio)."""
+        return setting("COOP_BUILTIN_XAUDIO", "") == "1"
+
+    def native_xaudio(ctx):
+        """Microsoft's x64 xaudio2_7.dll from the DirectX June 2010 redistributable, fetched once from Microsoft into
+        the shared cache and checked by SHA-256 (redistributable and DLL). Fails rather than fall back to the builtin."""
+        cache = XAUDIO_CACHE
+        dll = cache / "xaudio2_7.dll"
+        if dll.exists() and hashlib.sha256(dll.read_bytes()).hexdigest() == XAUDIO_SHA256:
+            return dll
+        redist = cache / "directx_Jun2010_redist.exe"
+        cache.mkdir(parents=True, exist_ok=True)
+        if not redist.exists() or hashlib.sha256(redist.read_bytes()).hexdigest() != DIRECTX_REDIST_SHA256:
+            log("Downloading Microsoft's DirectX June 2010 redistributable (XAudio2_7, ~100 MB)")
+            partial = redist.with_suffix(".part")
+            fetched = subprocess.run(["curl", "-sSfL", "-A", "curl", "-o", str(partial), DIRECTX_REDIST_URL],
+                                     capture_output=True, text=True)
+            if fetched.returncode != 0:
+                partial.unlink(missing_ok=True)
+                raise ctx.failure(f"Microsoft's XAudio2_7 is missing and could not be downloaded "
+                                  f"({fetched.stderr.strip() or fetched.returncode}): {DIRECTX_REDIST_URL}. "
+                                  f"COOP_BUILTIN_XAUDIO=1 runs Wine's builtin instead.")
+            digest = hashlib.sha256(partial.read_bytes()).hexdigest()
+            if digest != DIRECTX_REDIST_SHA256:
+                partial.unlink()
+                raise ctx.failure(f"DirectX redistributable checksum mismatch: {digest}")
+            os.replace(partial, redist)
+        if not shutil.which("cabextract"):
+            raise ctx.failure("cabextract is needed to unpack Microsoft's XAudio2_7 (apt install cabextract)")
+        work = cache / "extract"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        subprocess.run(["cabextract", "-q", "-d", str(work), "-F", "Jun2010_XAudio_x64.cab", str(redist)], check=True,
+                       capture_output=True)
+        subprocess.run(["cabextract", "-q", "-L", "-d", str(work), "-F", "xaudio2_7.dll",
+                        str(work / "Jun2010_XAudio_x64.cab")], check=True, capture_output=True)
+        digest = hashlib.sha256((work / "xaudio2_7.dll").read_bytes()).hexdigest()
+        if digest != XAUDIO_SHA256:
+            raise ctx.failure(f"xaudio2_7.dll from the redistributable has checksum {digest}, expected {XAUDIO_SHA256}")
+        os.replace(work / "xaudio2_7.dll", dll)
+        shutil.rmtree(work, ignore_errors=True)
+        return dll
+
+    def install_native_xaudio(ctx, *, _game=None):
+        """The prefix's system32 holds Microsoft's xaudio2_7.dll, registered as winetricks' xact_x64 does (regsvr32);
+        game_env sets xaudio2_7=n. A prefix that already has it (by hash) is left alone; one that does not (a new
+        prefix, or Proton put its builtin back) gets it now. True if it changed."""
+        _game = ctx.game(_game)
+        if ctx.builtin_xaudio():
+            return False
+        target = _game.prefix / "pfx/drive_c/windows/system32/xaudio2_7.dll"
+        if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == XAUDIO_SHA256:
+            return False
+        source = ctx.native_xaudio()
+        temporary = target.with_name(target.name + ".tmp")
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, target)
+        log(f"[{_game.name or 'host'}] installed Microsoft's xaudio2_7.dll in its prefix; registering it")
+        env = ctx.game_env(_game=_game)
+        registered = subprocess.run(
+            ctx.as_instance_user([str(ctx.instance_runtime(_game=_game) / "run"), "--", str(PROTON / "proton"), "run",
+                                  "regsvr32", "/s", "xaudio2_7.dll"], env, _game=_game),
+            env=env, cwd=_game.install, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
+        if registered.returncode != 0:
+            raise ctx.failure(f"regsvr32 xaudio2_7.dll failed in the {_game.name or 'host'}'s prefix "
+                              f"(exit {registered.returncode})")
+        return True
+
     def crash_logs(ctx, name):
         """CrashLoggerSSE's logs for a game instance, oldest first."""
         directory = TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE"
@@ -802,6 +879,7 @@ class Runtime:
             subprocess.run(ctx.as_instance_user([str(ctx.instance_runtime(_game=_game) / "run"), "--", str(PROTON / "proton"), "run", "wineboot", "-u"],
                                             ctx.game_env(_game=_game), _game=_game), env=ctx.game_env(_game=_game), cwd=_game.install, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            timeout=300)
+        ctx.install_native_xaudio(_game=_game)
         _game.my_games.mkdir(parents=True, exist_ok=True)
         acl_targets = [_game.my_games]
         if PACK:
