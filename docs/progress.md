@@ -192,6 +192,11 @@ Fixed:
   through our `InitRenderer` hook's trampoline call: the host at 00:45:08 and a guest at 20:51:52. Not read yet.
 - Machine: 20:55 to 21:02 swap was full (a helper's `find -L` through a prefix's `dosdevices/z:` held 10 GB). Runs in that
   window are void.
+- For the user, a rough edge seen in `party-aggro-host-first`: an undetected bystander's wait is refused by Skyrim's own gate on
+  the host's game ("enemies are nearby", no menu) but on a guest's game the Wait menu opens and the party's gate refuses on
+  confirming the hour, with other words. Both refuse; the experience differs. Not changed.
+- Launch deaths, class B (a Wine child exits with code 1, silently): 12:54, 18:03, 20:51 (explorer), 22:01. Lead: the wineserver
+  kills with exit code 1 while it shuts down, so a launch racing the previous stop. Being checked before XAudio.
 - Launches, explained: the guest's crash is a race in Wine's xaudio2 (`docs/re/crashes/2026-12-17-xaudio2-callback-race.md`,
   the user decides what to do); the host's death is Wine's process creation failing with nothing logged, so the games now
   launch with Wine's err channel on (`6addf831d`).
@@ -225,6 +230,10 @@ Changed expectations, for the PR:
   race record's and are checked by HasSpell on both arrivals.
 - (`fbd72628a`) `dialogue-witness`: a random topic's spoken INFO is the picker's own roll (any line 25544 can give that
   player), not the INFO listed in the menu row. Exact for a one-line topic.
+- (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
+  joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the
+  bystander's wait and fast travel refused), that owner and copy agree on the native flag, that it is set once detected,
+  and each body's regen rate by its own flag. It expected the native flag on both players.
 - (`3fe729149`) End comparison: a pool's regen delay is compared only while its owner lives. 38785 runs no regen update for the
   dead, so the delay freezes at the value it had and nothing reads it. `damaged` and the rate stay compared for the dead.
 - (`45f92a230`) End comparison: `state.noise` of a player's copy is compared on the host only. On a guest the 0 is designed
