@@ -169,8 +169,8 @@ Fixed:
 - Fixed, 1C: a copy's action noise never counted down (`51dd54d27`; UpdateAI does it inline at 0x14067A046, I read it). It is the
   owner 0 / copy 50 difference after fights (save-load-gate, compass-enemies-on-guest, party-aggro-host-first,
   riders-hit-through-each-other). `save-load-gate` passed once, under swap. `dialogue-witness`: three clean passes.
-- Owed fast tests before the PR: a GameTests flow for `0142958cd` (conditions model) and one for `51dd54d27` (the copy's
-  per-frame actor job is outside any port, so the fake cannot run it yet).
+- The two owed GameTests flows are in: `a31d22137` (conditions model, `DirectTest::PlayerStandsIn` shared by adapter and
+  fake) and `7abcb63c2` (`KeepCopy`, the copy's upkeep rule, run by the fake's actor frame).
 - Fixed, 2C: the host relays a story script's `Game.ClearTempEffects` (41398) and each guest applies it after landing the trip
   before it (`0e5c57aa9`, `37a853159`). `elder-scroll-vision-reaches-party`: the pickaxe line is gone in 6 of 6 runs. Open there:
   the corpses' ragdoll bones (CONT EBE06), and the cleanup cannot return a saved-story duo that ends outside its start cell
