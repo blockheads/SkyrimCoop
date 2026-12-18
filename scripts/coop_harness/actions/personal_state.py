@@ -102,8 +102,10 @@ class PersonalStates:
               lambda: dict(hands=hands(self.ctx)), lambda row: differences(row, dict(hands=HANDS)), 5)
 
     def guest_rejoins(self):
+        """Back in its solo game after the drop, the guest returns as the character it played, which the host kept."""
+        key = self.ctx.player_record("client").get("key")
         self.ctx.disconnect_client()
-        self.ctx.joins_with_world(what="with its own favorites and effects")
+        self.ctx.joins_picking("returns with its own favorites and effects", "kept", key=key)
 
     def expect_guest_kept_favorites_and_blessing(self):
         self._expect_guest("rejoin", GUEST)
