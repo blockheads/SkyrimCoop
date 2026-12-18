@@ -202,6 +202,12 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `9635e80ae` + `b18876aeb`: a jointed loose group (a container's ragdoll, a chain) is placed whole and asleep like a dead
+  ragdoll, again only within 2 s of the rest (`kSettleMs`), and the adapter's sleep counts any group's own parts as its own.
+  Corpse trace after: guest within 0.38 degrees of the host over 2,010 frames, awake 82 of 2,125 (was 1,441 of 1,516); no
+  collision-body difference in 3 runs. elder-scroll still red on: 1019F4's node pose about 1 degree (inside the body
+  tolerance, outside the pose tolerance) and the spoons. Spoons (a): the co-op record holds no items or bodies, so the
+  guest's pose after load 1 is not from our records; the next read is the save the guest was handed.
 - Spoons, read (suite-two, 03:34): bisected to the native XAudio (`f345798fe`), which only shifts timing. Underneath, two real
   gaps: (b) during a session the guest's physics moved an untouched loose spoon 7 units, asleep, with no track, and nothing
   brought it back (the guest writes nothing for an untouched body, the host has nothing to send); (a) the first party load
