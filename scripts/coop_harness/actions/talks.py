@@ -6,7 +6,7 @@ from functools import cached_property
 from . import dialogue as talk, dialogue_mouse as mouse
 from .physics import place_before
 from ..checks import dialogue as rules
-from ..common import ACTIVATE_KEY, DO_NOTHING_PACKAGE, TAB_KEY
+from ..common import ACTIVATE_KEY, TAB_KEY
 from ..errors import cleanup
 from ..evidence import check, until
 
@@ -115,16 +115,15 @@ class Speaker:
         self.ctx, self.npc, self.copy = ctx, npc, copy
         self.host, self.guest = Talker(ctx, "host", npc, self), Talker(ctx, "guest", copy, self)
 
-    def expect_copy_follows_host(self):
-        """The copy has the host's package or the idle one, so its own AI cannot speak."""
-        def packages():
-            guest = self.ctx.actor_on("guest", self.copy)
-            return dict(package_type=guest.get("mod", {}).get("package_type"),
-                        copy=guest.get("ai_state", {}).get("package"),
-                        owner=self.ctx.ai_state("host", self.npc).get("package"))
+    def mark_voices(self):
+        """Every Speak call on the NPC and on its copy is counted from here."""
+        self.ctx.voice_log_mark()
 
-        until(self.ctx, "the copy holds the host's package or the idle one", packages,
-              lambda row: rules.package(row, DO_NOTHING_PACKAGE), 5)
+    def expect_copy_says_only_owner_lines(self):
+        """Since the mark the copy said exactly its owner's lines, each a replay, and runs no AI of its own."""
+        row = dict(host=dict(self.ctx.voice_starts("", self.npc)), guest=dict(self.ctx.voice_calls("guest", self.copy)),
+                   running_package=(self.ctx.actor_on("guest", self.copy).get("ai") or {}).get("running_package"))
+        check(self.ctx, "the copy says only its owner's lines and runs no AI", row, rules.copy_lines)
 
     def party_leaves(self):
         self.ctx.close_dialogues()

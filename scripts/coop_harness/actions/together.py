@@ -368,6 +368,12 @@ class TogetherActions:
         return collections.Counter(row["file"] for row in reply["voices"]
                                    if row["actor"] == form and row["replay"] is bool(name))
 
+    def voice_calls(ctx, instance, form):
+        """Every Speak call on this actor since the mark, replayed or its own: {(file, replayed): n}."""
+        name = "client" if instance in ("client", "guest") else ""
+        reply = ctx.player_command(name, {"cmd": "flush_log", "voices_since": ctx.VOICE_LOG_MARK[name]})
+        return collections.Counter((row["file"], bool(row["replay"])) for row in reply["voices"] if row["actor"] == form)
+
     def expect_same_voice_starts(ctx, name):
         """Every voice file the host's engine started on the NPC since voice_log_mark reached the guest's copy as often,
         no more and no less (a replay adds one, a missed line drops one), and at least one did."""

@@ -431,6 +431,19 @@ class PlayerEffects(unittest.TestCase):
         self.assertTrue(rules.claw_offers(choices, CLAW_TOPIC, CLAW_FOUND_LINES, NO_CLAW_LINE))
         self.assertFalse(rules.claw_offers(choices, CLAW_TOPIC, CLAW_FOUND_LINES))
 
+    def test_a_copy_says_only_its_owners_lines(self):
+        # copy-ends-voice-line: a copy runs no AI (its package reads -1 by design), so what is checked is what it says.
+        host = {"lydia_greet.fuz": 1}
+        self.assertFalse(rules.copy_lines(dict(host=host, guest={("lydia_greet.fuz", True): 1}, running_package=0)))
+        own = rules.copy_lines(dict(host=host, guest={("lydia_greet.fuz", True): 1, ("lydia_idle.fuz", False): 1},
+                                    running_package=0))
+        self.assertEqual(own, ["the copy started lydia_idle.fuz itself (its own AI)", "lydia_idle.fuz: the copy 1, its owner 0"])
+        self.assertEqual(rules.copy_lines(dict(host=host, guest={("lydia_greet.fuz", True): 2}, running_package=0)),
+                         ["lydia_greet.fuz: the copy 2, its owner 1"])
+        self.assertEqual(rules.copy_lines(dict(host=host, guest={}, running_package=0x1A4B2)),
+                         ["the copy runs package 1A4B2", "lydia_greet.fuz: the copy 0, its owner 1"])
+        self.assertEqual(rules.copy_lines(dict(host={}, guest={}, running_package=0)), ["the host voiced nothing on the NPC"])
+
     def test_stress_compares_multiplicity_and_stage_on_both_games(self):
         self.assertFalse(rules.voice_starts(dict(host={"a": 2}, guest={"a": 2})))
         self.assertEqual(len(rules.voice_starts(dict(host={"a": 2}, guest={"a": 1, "b": 1}))), 2)

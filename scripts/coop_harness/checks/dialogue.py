@@ -1,4 +1,5 @@
 """Replay the two dialogue managers, their movies and the effects of a choice."""
+import collections
 import math
 
 from . import Missing, difference
@@ -522,12 +523,20 @@ def same_progress(now, before):
         f"{who} One-handed", skill(field(now, "skill", dict).get(who)), skill(before["skill"][who]))]
 
 
-def package(row, idle):
-    kind = field(row, "package_type")
-    if kind == idle:
-        return []
-    problems = [] if kind != -1 else ["copy has no package"]
-    return problems + difference("copy package", field(row, "copy"), field(row, "owner"))
+def copy_lines(row):
+    """The copy says no line its owner did not: every Speak call on it since the mark (host: {file: n}, guest:
+    {(file, replayed): n}) is a replay of its owner's, as often, and it runs no package (copies run no AI)."""
+    host, guest = field(row, "host", dict), field(row, "guest", dict)
+    if not host:
+        return ["the host voiced nothing on the NPC"]
+    package = field(row, "running_package")
+    problems = [f"the copy runs package {package:X}"] if package else []
+    problems += [f"the copy started {name} itself (its own AI)" for (name, replayed) in sorted(guest) if not replayed]
+    said = collections.Counter()
+    for (name, _), count in guest.items():
+        said[name] += count
+    return problems + [f"{name}: the copy {said[name]}, its owner {host.get(name, 0)}"
+                       for name in sorted(host.keys() | said.keys()) if said[name] != host.get(name, 0)]
 
 
 def stored_pair(runtime):
