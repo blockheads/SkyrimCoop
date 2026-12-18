@@ -124,6 +124,9 @@ class PlayActions:
         ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.host_npc_state(npc).get("dead"), 5)
         copy = ctx.resolve(target, "client")
         ctx.wait_on("client", f"its copy {copy:08X} dies", lambda actors: actors.get(str(copy), {}).get("dead"))
+        # A body on a slope rolls on for seconds: a player reaches for it where it lies.
+        lies = ctx.comes_to_rest(lambda: (ctx.actors_on("client").get(str(copy)) or {}).get("actual"))
+        ctx.wait_for(f"[client] its copy {copy:08X}'s body comes to rest", lies, 15)
 
     def reanimate(ctx, target, spell="16C3F"):
         """The host's player casts a target-actor Reanimate spell (default Dread Zombie, 16C3F) on dead `target` and
