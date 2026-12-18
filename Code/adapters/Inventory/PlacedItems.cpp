@@ -69,7 +69,9 @@ TESObjectREFR* ResolvePlacedItem(SubjectId aId)
     auto* quest = Cast<TESQuest>(TESForm::GetById(questId));
     if (!quest || quest->IsDeleted() || !quest->GetRefAlias(local))
         return nullptr;
-    auto* object = quest->GetAliasedRef(local);
+    if (auto* object = quest->GetAliasedRef(local); PlacedId(object) == aId)
+        return object;
+    auto* object = BoundItem(aId);
     return PlacedId(object) == aId ? object : nullptr;
 }
 

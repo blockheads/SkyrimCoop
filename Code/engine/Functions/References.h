@@ -18,6 +18,7 @@ struct BSAnimationGraphManager;
 struct AlchemyItem;
 struct BGSEncounterZone;
 struct EnchantmentItem;
+struct BGSBaseAlias;
 struct ExtraAliasInstanceArray;
 struct ExtraDataList;
 struct ExtraTextDisplayData;
@@ -90,6 +91,7 @@ ENGINE_SIGNATURE(19512, void(TESObjectREFR*)); // TESObjectREFR::AddLockChange
 ENGINE_SIGNATURE(19514, bool(TESObjectREFR*, NiPoint3*, NiPoint3*, TESForm**, TESObjectCELL*)); // TESObjectREFR::GetEditorLocation
 ENGINE_SIGNATURE(19516, bool(TESObjectREFR*, TESObjectCELL*, bool)); // Character::sub_19516
 ENGINE_SIGNATURE(19526, void(TESObjectREFR*, float, bool)); // TESObjectREFR::DamageObject
+ENGINE_SIGNATURE(19652, void(TESObjectREFR*, TESQuest*, BGSBaseAlias*, void* apInstancedPackages)); // TESObjectREFR__AddAliasInstance
 ENGINE_SIGNATURE(19665, void(TESObjectREFR*, float)); // TESObjectREFR::SetScale
 ENGINE_SIGNATURE(19689, BSPointerHandle<TESObjectREFR>*(TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, const NiPoint3* apRotate)); // TESObjectREFR::RemoveItem
 ENGINE_SIGNATURE(19694, bool(TESObjectREFR*, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)); // TESObjectREFR__UnequipForRemoveNoProcess

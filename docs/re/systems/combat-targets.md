@@ -115,8 +115,8 @@ The deciders, each read and gated for copies:
   `CombatGroup__RemoveStaleTargets` (44803) drops a target LOST past its timeouts on this game's detection. Not run
   for a group whose members are all copies (`HeldByOwners`): its targets stay its owners'.
 - `CombatManager__StartCombatGroup` (46873) / `__JoinCombatGroup` (46874): refused for a copy unless `Hold` calls
-  them. Measured: with only `StartCombat` refused, a player's copy got a controller another way (the allies-join
-  path, 46878, is the inferred route).
+  them. Measured: with only `StartCombat` refused, a player's copy got a controller another way. The route was not
+  traced. It is not 46878, as once noted here: that one only serves a spectator (39753, below).
 - `Actor::StartCombat` (38561) stays refused for a copy: it also ends packages, equips and leaves the scene.
 - `CanAttackActor` (37532) reads the actor's cached knowledge (`ShouldAttack` 37534), which a copy (no AI) lacks:
   measured, 46873 refused every copy. Inside `Hold` it answers yes; the owner's fight decided it.
@@ -350,8 +350,20 @@ StandardDetectionListener__ReactToDetection (39765): the detecting NPC reacts to
      the alarm instead; else AIProcess__StartAssault (40079) -> Actor::StartCombat (38561)
      -> CombatController__AddTarget (33228) -> CombatGroup__AddTarget (44704)
      a real-player target also sets kAngryWithPlayer on the NPC (37463)
-  (Character__ShouldJoinAllysCombat 39753 -> 46878: an NPC joining an ally's fight)
+  39751: joins the detected actor's fight -> assault (39359) with no target and that actor's group
+  39753 -> 46878 (0x1408524D0): only watches a fight (a SpectatorPackage); it joins nothing
 ```
+
+39751 (`0x14071D920`) says yes when the other is in combat, alive and in another group, and the NPC helps it (37536:
+assistance and faction reaction) but helps none of that group's targets. 39517 (`0x1406FFA90`) asks the same questions
+about every high actor, only to arm the listener on its `ActorKnowledge` (42700). The fight starts in the listener, and
+its callback (39761) reacts only to a detection level of 0 or more. So an ally in the same room joins once it detects the
+fighter, and not before.
+
+Measured with Orgnar and Delphine (2026-12-18, `host-dies-guest-still-fought`, 39751 and 39753 logged): in five runs the
+listener asked about Orgnar within 1.6 s of his fight and she joined his group. In one run 39751 answered yes to 39517 for
+12 s, the listener never asked about him, and she walked to her room. Vanilla, three fights: she joined each time, once
+from 1,100 units away.
 
 So the guard's group held the guest's copy only. To a Solitude guard the host's player is a friend: 39747 and 44704
 both said no. `HostAggro` counted a fight as the party's only for damage or a crime (`crime.md`), so the guard kept

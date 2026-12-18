@@ -574,7 +574,13 @@ class ReproActions:
         here = ctx.my_position("")
         spot = ctx.stage_spot()
         if math.dist(spot[:2], here[:2]) <= STAGE_RANGE:
-            return spot
+            if ctx.load_home("").get("cell_name"):
+                return spot
+            x, y, z = spot  # A story save's home is no flat hall: the stage lies on the ground there.
+            ground = (ctx.player_command("", {"cmd": "ray", "from": [x, y, z + 200.0], "to": [x, y, z - 500.0]}) or {}).get("ray") or {}
+            if not ground.get("hit"):
+                raise ctx.failure(f"no floor under the stage at {[round(v) for v in spot]}")
+            return [x, y, ground["point"][2]]
         heading = ctx.player_snapshot("")["placement"]["rotation"][2]
         reach = gap + 100.0 * index
         x, y = here[0] + math.sin(heading) * reach, here[1] + math.cos(heading) * reach

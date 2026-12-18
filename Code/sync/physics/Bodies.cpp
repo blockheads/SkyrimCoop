@@ -152,10 +152,13 @@ bool Bodies::Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodyS
 {
     const auto* row = Find(aActors.actors, aSample.id.subject);
     const ActorLife life{aSample.id.subject, aSample.id.life};
-    if (!row || row->record.actor.body != life || row->record.actor.state.dead != (aSample.phase == BodyPhase::Dead))
+    if (!row || row->record.actor.body != life)
         return false;
-    if (aSample.phase == BodyPhase::Dead)
-        if (const auto* root = aMotion(life.actor); root && root->latest.body == life)
+    const bool dead = row->record.actor.state.dead || aMotion.toldDeath(life);
+    if (dead != (aSample.phase == BodyPhase::Dead))
+        return false;
+    if (dead)
+        if (const auto* root = aMotion.motion(life.actor); root && root->latest.body == life)
             return root->writer == aActors.here;
     return row->record.owner == aActors.here;
 }
@@ -343,6 +346,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         play.started = aNow;
         play.model = aRead.model;
         play.final = false;
+        play.start.reset();
         aBody.watch = {};
         // Standing replaces the first bone's identity with the scene node.
         // A late viewer may start a get-up once, even across this change.
@@ -388,7 +392,11 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     if (aCommand.write == BodyWrite::Steer)
     {
         const float frame = static_cast<float>(aNow - std::min(aNow, m_previous)) / 1000.f;
-        aCommand.parts = SteerGroup(aRead.sample, goal, frame);
+        // From the last frame: it lay still until then.
+        if (first && !track.resting && goal.id.life != LifeId{})
+            play.start = FlightStart{aRead.sample, goal, std::min(aNow, m_previous)};
+        const bool takingUp = play.start && !track.resting;
+        aCommand.parts = SteerGroup(aRead.sample, takingUp ? TakeUp(*play.start, goal, aNow) : goal, frame);
     }
     else if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
     {

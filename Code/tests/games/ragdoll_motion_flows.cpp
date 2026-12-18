@@ -1,5 +1,6 @@
 #include <Messages/BodyMessages.h>
 #include <cmath>
+#include <core/rules/NpcSubject.h>
 #include <fake/BodyGames.h>
 
 using namespace Coop;
@@ -526,4 +527,118 @@ TEST_CASE_METHOD(BodyGames, "A dead guest supplies its own head and pelvis to bo
     Frame(70);
     CHECK(home.native.writes.empty());
     CHECK(observer.native.writes.empty());
+}
+
+namespace
+{
+// The host kills a resident that flies 50 units a frame, as ragdoll-lies-as-host's bandit does.
+struct KilledInFlight : BodyGames
+{
+    static constexpr uint32_t kForm = 0x13486;
+    static constexpr float kStep = 50;
+    BodyId id{NpcSubject(kForm)};
+    float x{};
+
+    KilledInFlight()
+    {
+        away.native.dying = &away.actors.actors;
+        home.actors.population = std::vector<NpcObservation>{{kForm, 31, Dressed({})}};
+        Frame(12);
+        id.life = host.Actors().Status()->actors.at(id.subject).record.actor.body.life;
+        REQUIRE(away.actors.actors.contains(id.subject));
+        away.native.Add(id, 0, BodyPhase::Standing);
+    }
+    void Kill()
+    {
+        home.actors.Kill(kForm);
+        home.native.Add(id, 0, BodyPhase::Dead).awake = true;
+        Speed(kStep);
+    }
+    void Speed(float aStep)
+    {
+        for (auto& part : home.native.At(id).sample.parts)
+            part.linear.x = aStep / 0.033f;
+    }
+    void Fly() // One frame of the fall.
+    {
+        Frame();
+        home.native.Move(id, x += kStep);
+    }
+    void Land()
+    {
+        Speed(0);
+        Frame(50);
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(KilledInFlight, "A killed NPC's fall is claimed on its first frame, whenever its record is next read",
+                 "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
+{
+    Frame(GENERATE(0, 1, 2, 3)); // Records are read every 100 ms, four of these frames.
+    const auto killed = now;
+    Kill();
+    for (int i = 0; i < 8 && !away.game.Physics().Current(id); ++i)
+        Fly();
+    const auto first = away.Track(id).latest;
+    CHECK(first.tick == killed);
+    CHECK(first.parts.front().position.x == 0);
+    for (int i = 0; i < 8; ++i)
+        Fly();
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK(away.native.stray == 0);
+    Land();
+    CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
+}
+
+TEST_CASE_METHOD(KilledInFlight, "The report of a kill already has what the corpse dropped and gained",
+                 "[copies][ragdoll-start][req:general/same-on-every-game:R1]")
+{
+    Frame(GENERATE(0, 1, 2, 3));
+    const ItemId sword{1234}, deathItem{4321};
+    // 37896 drops the weapon (37320) and adds the death items before it returns.
+    auto& actor = *home.actors.population->front().actor;
+    REQUIRE(actor.hands.right == sword);
+    Kill();
+    actor.hands.right = {};
+    actor.inventory = {{ItemId{788}, 1, true}, {deathItem, 1, false}};
+    const auto record = [&] -> const ActorReport& {
+        return away.game.Actors().Status()->actors.at(id.subject).record.actor;
+    };
+    for (int i = 0; i < 8 && !record().state.dead; ++i)
+        Fly();
+    REQUIRE(record().state.dead);
+    CHECK(record().hands.right == ItemId{});
+    CHECK(record().inventory == actor.inventory);
+}
+
+TEST_CASE_METHOD(KilledInFlight, "A ragdoll that starts late takes up the flight over 0.2 s, with no limb snapped round",
+                 "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
+{
+    constexpr float turn = 1.5f; // radians between the two games' arms at the death
+    away.native.ragdollDelay = 2; // 64 units at most behind the flight
+    Kill();
+    home.native.At(id).sample.parts.back().rotation = {std::sin(turn / 2), 0, 0, std::cos(turn / 2)};
+    while (away.native.At(id).sample.phase != BodyPhase::Dead || away.native.Count(BodyWrite::Steer) == 0)
+        Fly();
+    const auto angle = [](const RigidPose& aPart) { return 2 * std::atan2(aPart.rotation.x, aPart.rotation.w); };
+    auto last = away.native.At(id).sample.parts;
+    CHECK(angle(last.back()) <= turn * 0.033f / 0.2f + 0.01f);
+    CAPTURE(last.front().position.x, away.native.writes.back().parts.front().linear.x, x);
+    float fastest{}, quickest{};
+    for (int i = 0; i < 6; ++i)
+    {
+        Fly();
+        const auto parts = away.native.At(id).sample.parts;
+        fastest = std::max(fastest, parts.front().position.x - last.front().position.x);
+        quickest = std::max(quickest, angle(parts.back()) - angle(last.back()));
+        last = parts;
+    }
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK(away.native.stray == 0);
+    CHECK(fastest <= kStep + 64 * 0.033f / 0.2f); // the owner's own speed and the gap's
+    CHECK(quickest <= turn * 0.033f / 0.2f + 0.01f);
+    Land();
+    CHECK(angle(away.native.At(id).sample.parts.back()) == Approx(turn).margin(0.01));
+    CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
 }

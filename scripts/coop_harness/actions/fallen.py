@@ -70,8 +70,8 @@ class FallenPlayer:
                     spectating=self.ctx.death_state(self.who).get("spectating"),
                     camera=reading(self.ctx, self.who, "camera"))
 
-    def view_problems(self, view):
-        return death.watching(view, CHARACTER_LAYER, THIRD_PERSON)
+    def view_problems(self, view, scene=()):
+        return death.watching(view, CHARACTER_LAYER, THIRD_PERSON, scene)
 
     def presses_view_and_cycle_keys(self):
         self.ctx.player_command(self.who, {"cmd": "first_person"})

@@ -5,12 +5,17 @@
 #include <deque>
 #include <functional>
 #include <physics/BodyPort.h>
+#include <physics/rules/Playback.h>
 #include <physics/rules/Watch.h>
 #include <set>
 
 namespace Coop
 {
-using BodyRoot = std::function<const MotionState*(SubjectId)>;
+struct BodyRoot
+{
+    std::function<const MotionState*(SubjectId)> motion;
+    std::function<bool(ActorLife)> toldDeath; // this game's own kill, ahead of the actor's record
+};
 class HostBodies;
 struct BodyPoint;
 
@@ -33,6 +38,7 @@ class Bodies
     {
         BodyTrack track;
         std::deque<BodySample> points;
+        std::optional<FlightStart> start; // an actor's ragdoll taking up the flight
         uint64_t model{};
         uint64_t started{};
         uint64_t touched{};

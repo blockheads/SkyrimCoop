@@ -23,5 +23,15 @@ inline constexpr float kExactAngle = 0.001f;
 [[nodiscard]] BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst,
                                     bool aRest, bool aPlaced, uint64_t aElapsed,
                                     bool aFinal = false);
+// How a copy's ragdoll takes up its owner's flight: where it was and where it should have been when it began is blended
+// out over kTakeUpMs. The joints tie the bodies, so they go together (dc4d621a2's RagdollStart).
+inline constexpr uint64_t kTakeUpMs = 200;
+struct FlightStart
+{
+    BodySample seen;
+    BodySample goal;
+    uint64_t at{};
+};
+[[nodiscard]] BodySample TakeUp(const FlightStart& aStart, const BodySample& aGoal, uint64_t aNow);
 [[nodiscard]] std::vector<RigidPose> SteerGroup(const BodySample& aSeen, const BodySample& aGoal, float aFrame);
 } // namespace Coop

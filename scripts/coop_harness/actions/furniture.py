@@ -11,6 +11,7 @@ from . import expectations
 from .locomotion import installed_copy, other_player
 
 SAWMILL = 0x71DFC
+MILL_PARTS = ("71DFC (FURN 71C47)", "collision")  # its saw and log never stop, and the games are read a moment apart
 
 
 class CookingSpit:
@@ -48,6 +49,7 @@ def riverwood_sawmill(ctx):
     """The party in Riverwood, with the host's clock stopped so Hod keeps to his work."""
     try:
         ctx.scene(at=f"coc {OUTDOOR_CELL}")
+        ctx.SCENE_KNOWN_WORLD.add(MILL_PARTS)
         ctx.name_handle("mill", {"host": SAWMILL, "guest": SAWMILL})
         ctx.find("Hod", "hod")
         yield Sawmill(ctx)

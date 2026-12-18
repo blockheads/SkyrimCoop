@@ -618,6 +618,35 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     CHECK(horse.place.place.cell == inn.place.cell);
 }
 
+TEST_CASE("A guest's last horse outlives its cell on the host and travels with the party",
+          "[followers][mounts][travel][req:features/mounts:R4]")
+{
+    RideGames games{inn};
+    auto& ai = games.home.followers;
+    StableHorse(games).place = inn;
+    games.Drive(games.benGame);
+    CHECK(ai.held.contains(711));
+    games.benGame.Dismount();
+    games.Frame(12);
+    games.home.travel.markers[31] = road;
+    games.home.travel.queue = QueuedMove{{}, 31};
+    games.Frame();
+    ai.UnloadCell();
+    games.Frame(32);
+    CHECK(ai.missed.empty());
+    REQUIRE(ai.moved.size() == 1);
+    CHECK(ai.moved.front().first == 711);
+
+    // No longer the party's: the next trip leaves it, and it is Skyrim's to unload again.
+    ai.scene.actors.at(711).owned = false;
+    games.home.travel.markers[32] = inn;
+    games.home.travel.queue = QueuedMove{{}, 32};
+    games.Frame(32);
+    REQUIRE(games.home.travel.Here() == inn);
+    CHECK(ai.held.empty());
+    CHECK(ai.moved.size() == 1);
+}
+
 TEST_CASE("A stolen horse is never recalled and a horse last ridden by two players moves once",
           "[followers][mounts][travel][req:features/mounts:R4]")
 {

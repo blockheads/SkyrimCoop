@@ -144,6 +144,11 @@ TEST_CASE("Forced closure precedes the first display only", "[dialogue][force-gr
     screen = {true, true};
     CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Suspend);
     CHECK(DecideMenu(menu, {}, screen, guest) == MenuStep::Hide);
+    screen.training = true;
+    CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Hold);
+    CHECK(DecideMenu(menu, {}, screen, guest) == MenuStep::Hide);
+    menu.interrupted = {}; // A new forced greeting takes the screen from a lesson too.
+    CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Interrupt);
     CHECK(OfferLines({.active = true}));
     CHECK_FALSE(OfferLines({.active = true, .choices = true}));
     CHECK(OfferLines({.active = true, .choices = true, .shown = true}));

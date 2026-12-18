@@ -138,6 +138,21 @@ void ActorCopies::RecordRevival(Actor* apActor)
     }
 }
 
+void ActorCopies::RecordDeath(const Actor* apActor)
+{
+    if (apActor && apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local && apActor->IsDead())
+    {
+        const std::lock_guard guard(m_modelLock);
+        m_deaths.insert(apActor->formID);
+    }
+}
+
+std::set<uint32_t> ActorCopies::Deaths()
+{
+    const std::lock_guard guard(m_modelLock);
+    return std::exchange(m_deaths, {});
+}
+
 std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
 {
     const auto* lists = ProcessLists::Get();
@@ -442,6 +457,7 @@ void ActorCopies::ReleaseGuest(bool aReplaced)
     {
         const std::lock_guard guard(m_modelLock);
         m_revived.clear();
+        m_deaths.clear();
         m_finished.clear();
         refused = m_refused;
     }

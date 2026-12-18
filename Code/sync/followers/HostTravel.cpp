@@ -19,6 +19,21 @@ void HostFollowers::Ride(ActorLife aDriver, ActorLife aHorse, bool aBegin)
         m_ridden.erase(aHorse.actor);
 }
 
+void HostFollowers::HoldHorses()
+{
+    std::map<uint32_t, CompanionRef> wanted;
+    for (const auto& [player, horse] : m_horses)
+        if (horse.handle)
+            wanted[horse.form] = horse;
+    for (const auto& [form, horse] : m_held)
+        if (const auto* next = Find(wanted, form); !next || *next != horse)
+            m_port->Hold(horse, false);
+    for (const auto& [form, horse] : wanted)
+        if (const auto* last = Find(m_held, form); !last || *last != horse)
+            m_port->Hold(horse, true);
+    m_held = std::move(wanted);
+}
+
 void HostFollowers::Horses(const CompanionScene& aScene, std::span<const Leader> aParty)
 {
     const auto remember = [&](CharacterId aPlayer, const Companion& aHorse) {
@@ -57,6 +72,7 @@ void HostFollowers::Horses(const CompanionScene& aScene, std::span<const Leader>
         }
         ++it;
     }
+    HoldHorses();
     if (!m_departure)
         return;
     m_trip = {m_departure->trip};

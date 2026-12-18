@@ -86,9 +86,10 @@ TEST_CASE("Only the moving writer can spread, close or sample a whole group", "[
     edit.sample.parts[0].rotation.w = 0;
     CHECK_FALSE(ValidBody(edit.sample));
     CHECK_FALSE(PlacedBody(SubjectId{0xFF123456}));
-    // A save-created item named from the loaded image; a session drop's name stays out.
+    // A save-created item named from the loaded image, and one dropped while the party plays.
     CHECK(PlacedBody(ImageId(0xff000f87)));
-    CHECK_FALSE(PlacedBody(SubjectId{0xff00000000000011ULL}));
+    CHECK(PlacedBody(SubjectId{0xff00000000000011ULL}));
+    CHECK_FALSE(PlacedBody(SubjectId{0xff00000000000000ULL}));
     CHECK_FALSE(PlacedBody(SubjectId{0xff800000000f0087ULL}));
 }
 
@@ -320,4 +321,41 @@ TEST_CASE("An older action cannot take a newer flight or cross an unseen rest",
     CHECK_FALSE(DecideBody(facts, &rest, edit));
     edit.sample.action = rest.latest.action;
     CHECK(DecideBody(facts, &rest, edit));
+}
+
+TEST_CASE("A copy's ragdoll takes up its owner's flight over 0.2 s", "[physics][ragdoll-start]")
+{
+    auto standing = corpse, goal = corpse;
+    for (auto& part : goal.parts)
+        part.position.x += 60;
+    const float half = 0.75f; // the arm is 1.5 radians further round on the owner's game
+    goal.parts[1].rotation = {std::sin(half), 0, 0, std::cos(half)};
+    const FlightStart start{standing, goal, 1000};
+    const auto angle = [](const BodySample& aSample) {
+        return 2 * std::atan2(aSample.parts[1].rotation.x, aSample.parts[1].rotation.w);
+    };
+
+    const auto begun = TakeUp(start, goal, 1000);
+    CHECK(begun.parts[0].position.x == Approx(standing.parts[0].position.x));
+    CHECK(angle(begun) == Approx(0).margin(1e-5));
+
+    // The flight goes on meanwhile: the gap shrinks on top of it.
+    auto later = goal;
+    for (auto& part : later.parts)
+        part.position.x += 100;
+    const auto halfway = TakeUp(start, later, 1100);
+    CHECK(halfway.parts[0].position.x == Approx(later.parts[0].position.x - 30));
+    CHECK(angle(halfway) == Approx(0.75));
+
+    CHECK(TakeUp(start, later, 1000 + kTakeUpMs) == later);
+    // q and -q are one pose: no turn the long way round.
+    auto same = start;
+    same.seen = same.goal;
+    for (auto* value : {&same.seen.parts[1].rotation.x, &same.seen.parts[1].rotation.w})
+        *value = -*value;
+    CHECK(angle(TakeUp(same, goal, 1000)) == Approx(1.5));
+    // Another bone map: nothing to blend.
+    auto fewer = start;
+    fewer.seen.parts.pop_back();
+    CHECK(TakeUp(fewer, later, 1000) == later);
 }

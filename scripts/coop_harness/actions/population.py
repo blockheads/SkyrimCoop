@@ -4,7 +4,7 @@ from time import monotonic
 from . import pickup
 from ..checks import compare_each, population as rules
 from ..checks.population import (
-    CHICKEN as CHICKEN, CREATED_ID as CREATED_ID, ORGNAR, describe, follows as follows, innkeeper as innkeeper, one,
+    CHICKEN as CHICKEN, CREATED_ID as CREATED_ID, DELPHINE as DELPHINE, ORGNAR, describe, follows as follows, innkeeper as innkeeper, one,
     rendered as rendered, representative as representative,
 )
 from ..checks.session import differences, field

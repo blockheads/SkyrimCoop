@@ -181,3 +181,30 @@ time	op	id	rva	item
 2026-12-18T14:17:34Z	comment		0x71de50	{"addr": "0x14071de50", "comment": "AddressLib ID 39761. The listener's callback for a finished detection update: reacts (39765) only when the detection state's level (+16) is 0 or more, so the actor must really detect the other. Returns 3 (keep listening) otherwise, 0 once it reacted."}
 2026-12-18T14:17:34Z	read		0x6a2390	{"name": "Character::sub_37759"}
 2026-12-18T15:02:26Z	comment	38565	0x6c98f0	{"addr": "0x1406c98f0", "comment": "Actor::UpdateCombat 38565, from CombatUpdateJob (0x1408544E0). Its behaviour tree can set a path: CombatPath 49944 -> Actor::SetMovementPath -> MovementPathManagerArbiter::SetGoal (arbiter lock, write) -> Character__SeesTarget -> CombatGroup__HasTarget (group lock, read): the reverse of CombatGroup__Update -> 90868. Both are the engine's own orders. SkyrimCoop hooks it as a pass-through (lock-order.md)."}
+2026-12-18T16:02:04Z	read	19652	0x2e6810	{"name": "TESObjectREFR__AddAliasInstance"}
+2026-12-18T16:02:04Z	read	12046	0x1728e0	{"name": "ExtraDataList__AddAliasInstance"}
+2026-12-18T16:02:04Z	read	12718	0x187650	{"name": "ExtraAliasInstanceArray__AddSorted"}
+2026-12-18T16:02:04Z	read	24011	0x39fde0	{"name": "BGSRefAlias::InitializeRefAlias"}
+2026-12-18T16:07:28Z	comment	19652	0x2e6810	{"addr": "0x1402e6810", "comment": "AddressLib ID 19652. TESObjectREFR::AddAliasInstance(ref, quest, alias, instancedPackages): marks the reference changed (vfunc +0x50, 0x80000000), then ExtraDataList::AddAliasInstance 12046 on its list. The first step of BGSRefAlias::InitializeRefAlias 24011 and the only one that touches the reference's extra data: no package, faction, inventory or name work here. It does not look for an existing instance, so a second call adds a second entry. A guest calls it alone for a lying quest item."}
+2026-12-18T16:07:28Z	comment		0x39ff14	{"addr": "0x14039ff14", "comment": "AddAliasInstance 19652(ref, alias->owningQuest (+0x10), alias, instanced packages found by alias in the map at 14209A460, or null)."}
+2026-12-18T16:08:34Z	read	40725	0x75ddc0	{"name": "PlayerCharacter::OnMountStarted"}
+2026-12-18T16:08:34Z	read	15330	0x2049c0	{"name": "BGSDynamicPersistenceManager::PromoteReference"}
+2026-12-18T16:15:41Z	read	52667	0x985a90	{"name": "TrainingMenu::Train"}
+2026-12-18T16:15:52Z	read		0x985818	{"name": "TrainingMenu::sub_52662"}
+2026-12-18T16:15:52Z	read	52664	0x985890	{"name": "sub_140985890"}
+2026-12-18T16:16:10Z	read	39318	0x6f3ef0	{"name": "AIProcess_ResetPackageState"}
+2026-12-18T16:16:10Z	read	39650	0x710480	{"name": "sub_140710480"}
+2026-12-18T16:16:11Z	read		0x98569c	{"name": "TrainingMenu::sub_52661"}
+2026-12-18T16:16:19Z	comment		0x985815	{"addr": "0x140985815", "comment": "TrainingMenu::ProcessMessage 52662: message type 1 (show) takes the trainer, type 7 (user event) with Accept (UserEvents +0x128) calls Train 52667 once, with Cancel (+0x130) queues its own hide. Any other type goes to the base."}
+2026-12-18T16:16:19Z	comment	52664	0x985890	{"addr": "0x140985890", "comment": "AddressLib ID 52664. The movie's 'Train' callback (registered by 52661): the menu from the delegate args +0x18, then Train 52667. The click path, beside the Accept message of 52662."}
+2026-12-18T16:16:19Z	comment	39650	0x710480	{"addr": "0x140710480", "comment": "Not on the path of any suite-one fix: a large AIProcess package switch, read only to find the caller of AIProcess_ResetPackageState."}
+2026-12-18T16:16:20Z	name	52664	0x985890	{"addr": "0x140985890", "name": "TrainingMenu__OnTrainClicked"}
+2026-12-18T16:26:13Z	read	52660	0x9854a0	{"name": "sub_1409854A0"}
+2026-12-18T16:26:14Z	read	52659	0x985390	{"name": "IMenu::sub_52659"}
+2026-12-18T16:26:24Z	comment	52660	0x9854a0	{"addr": "0x1409854a0", "comment": "TrainingMenu destructor 52660: leaves BarterMode and the menu open/close events, releases its movie values and the trainer handle's reference."}
+2026-12-18T16:27:13Z	read	52663	0x985840	{"name": "BSTEventSink_MenuOpenCloseEvent_::Handle_5"}
+2026-12-18T16:27:13Z	read	52665	0x9858b0	{"name": "sub_1409858B0"}
+2026-12-18T16:27:38Z	comment	52663	0x985840	{"addr": "0x140985840", "comment": "TrainingMenu's MenuOpenCloseEvent sink 52663: when the Dialogue Menu (InterfaceStrings +0x98) closes it queues its own hide (+0x170, kHide). The training menu only lives over an open dialogue menu, unlike BarterMenu, which has no such sink."}
+2026-12-18T16:27:38Z	comment	52665	0x9858b0	{"addr": "0x1409858b0", "comment": "AddressLib ID 52665. The movie's 'Exit' callback of the training menu (registered by 52661): queues its own hide."}
+2026-12-18T16:27:39Z	name	52663	0x985840	{"addr": "0x140985840", "name": "TrainingMenu__OnMenuOpenClose"}
+2026-12-18T16:27:39Z	name	52665	0x9858b0	{"addr": "0x1409858b0", "name": "TrainingMenu__OnExitClicked"}

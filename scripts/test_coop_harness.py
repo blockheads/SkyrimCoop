@@ -2046,6 +2046,18 @@ class Scenes(unittest.TestCase):
         self.assertEqual(ReproActions.scene_spot(ctx), [300.0, 0.0, 0.0])
         ctx.player_command.assert_not_called()
 
+    def test_a_story_saves_home_has_its_stage_on_the_hill_not_at_the_hosts_height(self):
+        from coop_harness.actions.repro import ReproActions
+        ctx = self.spot_ctx({"hit": True, "point": [300, 0, 181]})
+        ctx.my_position.return_value, ctx.stage_spot.return_value = [100.0, 0.0, 100.0], [300.0, 0.0, 100.0]
+        ctx.load_home.return_value = {"cell_name": None}
+        self.assertEqual(ReproActions.scene_spot(ctx), [300.0, 0.0, 181])
+        bare = self.spot_ctx({"hit": False})
+        bare.my_position.return_value, bare.stage_spot.return_value = [100.0, 0.0, 100.0], [300.0, 0.0, 100.0]
+        bare.load_home.return_value = {"cell_name": None}
+        with self.assertRaisesRegex(TestFailure, "no floor"):
+            ReproActions.scene_spot(bare)
+
     def test_observe_shows_only_what_changed_after_the_first_look(self):
         from coop_harness.actions.repro import ReproActions
         ctx = Mock(spec=["handles", "read_handle", "refresh_handles"])

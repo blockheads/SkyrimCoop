@@ -11,13 +11,34 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
+#include <Functions/References.h>
 #include <Values/Holdings.h>
+#include <map>
+#include <mutex>
 
 namespace Coop::Native
 {
 namespace
 {
 AliasSelector s_select{};
+
+// A press can come from a worker. No engine call under this lock.
+std::mutex s_boundLock;
+std::map<SubjectId, uint32_t> s_bound; // alias -> reference handle
+
+bool HasAlias(const ExtraDataList& aList, const BGSBaseAlias& aAlias)
+{
+    const BSReadLockGuard listLock(aList.lock);
+    const auto* array =
+        static_cast<const ExtraAliasInstanceArray*>(aList.GetByTypeUnlocked(ExtraDataType::AliasInstanceArray));
+    if (!array)
+        return false;
+    const BSReadLockGuard aliasesLock(array->lock);
+    for (const void* entry : array->aliases)
+        if (entry && static_cast<const AliasInstance*>(entry)->alias == &aAlias)
+            return true;
+    return false;
+}
 } // namespace
 
 void SetAliasSelector(AliasSelector aSelect)
@@ -52,6 +73,38 @@ std::optional<SubjectId> ReadAlias(const ExtraDataList& aList)
     if (!s_select)
         return {};
     return s_select(facts);
+}
+
+void BindItem(TESObjectREFR& aItem, BGSBaseAlias& aAlias)
+{
+    if (aItem.formType != FormType::Reference || aItem.IsDeleted() || !ItemBase(aItem.baseForm) ||
+        !aAlias.owningQuest)
+        return;
+    // 24011 also fills packages, factions, inventory and names. The item needs only its first step.
+    if (!HasAlias(aItem.extraData, aAlias))
+    {
+        ENGINE_FUNCTION(add, 19652);
+        add(&aItem, aAlias.owningQuest, &aAlias, nullptr);
+    }
+    const auto id = ReadAlias(aItem.extraData);
+    if (!id || *id == SubjectId{})
+        return;
+    const auto handle = aItem.GetHandle().handle.iBits;
+    const std::lock_guard lock(s_boundLock);
+    s_bound[*id] = handle;
+}
+
+TESObjectREFR* BoundItem(SubjectId aAlias)
+{
+    uint32_t handle{};
+    {
+        const std::lock_guard lock(s_boundLock);
+        const auto it = s_bound.find(aAlias);
+        if (it == s_bound.end())
+            return nullptr;
+        handle = it->second;
+    }
+    return TESObjectREFR::GetByHandle(handle);
 }
 
 namespace

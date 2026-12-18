@@ -80,6 +80,7 @@ class HostFollowers
     void Orders(const CompanionScene& aScene, std::span<const Leader> aParty);
     void Follow(const CompanionScene& aScene, std::span<const Leader> aParty, uint64_t aNow);
     void Horses(const CompanionScene& aScene, std::span<const Leader> aParty);
+    void HoldHorses();
     void Travel(const CompanionScene& aScene, uint64_t aNow);
     void Send(std::map<SubjectId, PartyFollower> aNext);
 
@@ -91,6 +92,7 @@ class HostFollowers
     std::map<uint32_t, Pursuit> m_story;
     uint64_t m_checkStory{}; // While a story Follow exists, recheck its handle and package every two seconds.
     std::map<CharacterId, CompanionRef> m_horses;
+    std::map<uint32_t, CompanionRef> m_held; // what the port keeps in memory, by form
     std::vector<std::pair<ActorLife, ActorLife>> m_rides;
     std::map<SubjectId, ActorLife> m_ridden;
     std::map<SubjectId, PartyFollower> m_shown;

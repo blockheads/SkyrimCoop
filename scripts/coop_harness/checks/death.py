@@ -103,7 +103,8 @@ def retained(row, before):
     return problems + expected(row.get("carried"), before["carried"], "swords carried")
 
 
-def camera(view, actor_layer, mode=None):
+def camera(view, actor_layer, mode=None, scene=()):
+    """scene: the actors being watched. Their own bodies are the view, not something in front of it."""
     problems = [] if mode is None else expected(view.get("state"), mode, "camera state")
     followed = require(view.get("following"), "camera target", int)
     if not followed:
@@ -114,7 +115,8 @@ def camera(view, actor_layer, mode=None):
     if sight is None:
         if math.dist(point(view.get("position")), point(view.get("followed_head"))) > 20:
             raise Missing("no sight ray outside the followed head")
-    elif require(sight.get("hit"), "sight hit", bool) and require(sight.get("layer"), "sight layer", int) != actor_layer:
+    elif (require(sight.get("hit"), "sight hit", bool) and require(sight.get("layer"), "sight layer", int) != actor_layer
+          and sight.get("ref") not in {followed, *scene}):
         problems.append(f"view of {followed:X} obstructed by {sight}")
     return problems
 
@@ -161,11 +163,11 @@ def held(row):
     return problems + ([] if number(row.get("elapsed"), "elapsed") >= 6 else ["under six seconds"])
 
 
-def watching(row, actor_layer, mode):
+def watching(row, actor_layer, mode, scene=()):
     """The spectated player and the actor the camera follows are the same living player."""
     problems = expected(row.get("spectating"), require(row.get("player"), "watched player", int), "spectated player")
     view = require(row.get("camera"), "camera", dict)
-    return problems + camera(view, actor_layer, mode) + expected(
+    return problems + camera(view, actor_layer, mode, scene) + expected(
         view.get("following"), require(row.get("copy"), "watched copy", int), "followed actor")
 
 

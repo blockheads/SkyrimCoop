@@ -91,6 +91,7 @@ struct DialogueScreen
     bool open{}, otherMenu{}, ready{};
     std::optional<uint32_t> highlight;
     CursorPosition cursor;
+    bool training{}; // The training menu, which closes itself with the dialogue menu under it (52663).
 };
 
 struct DialogueDisplay

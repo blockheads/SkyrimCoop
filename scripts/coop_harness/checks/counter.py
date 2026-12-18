@@ -38,7 +38,11 @@ def readable_heading(yaw):
 
 
 def graph_retired(rows, owner):
-    return [f"copy of {owner['actor']} still playing"] if any(row["actor"] == owner["actor"] for row in rows) else []
+    """The harness keeps the last row of a graph that stopped. Only one still on its stream plays."""
+    mine = [row for row in rows if row["actor"] == owner["actor"]]
+    if any(type(row.get("on_stream")) is not bool for row in mine):
+        raise Missing(f"copy of {owner['actor']}: unreadable on_stream")
+    return [f"copy of {owner['actor']} still playing"] if any(row["on_stream"] for row in mine) else []
 
 
 def watched_through(row, moment):

@@ -67,6 +67,11 @@ QuestRole NameRole(QuestRole aRole, ActorLife aActor, ObjectId aObject)
     return {aRole.slot, RoleKind::Unshared};
 }
 
+bool NewlyFilled(const QuestRole& aRole, const RoleAddress& aHere, const RoleAddress* apShown)
+{
+    return aRole.kind == RoleKind::Reference && aHere.handle && (!apShown || *apShown != aHere);
+}
+
 bool ValidQuest(const QuestRecord& aRecord)
 {
     if (!aRecord.form || aRecord.form >= 0xff000000 || (aRecord.flags & ~kStoryFlags) ||

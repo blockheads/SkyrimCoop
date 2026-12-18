@@ -12,6 +12,7 @@
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Inventory/Aliases.h>
 #include <adapters/Quests/Journal.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
@@ -195,6 +196,16 @@ void Journal::Release(uint32_t aQuest, uint32_t aHandle)
         demote(manager, ref, quest, false);
         ref->handleRefObject.DecRefHandle();
     }
+}
+
+void Journal::Bind(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle)
+{
+    const ScopedSet presenting(s_replaying, true);
+    auto* quest = Quest(aQuest);
+    auto* alias = quest ? quest->GetRefAlias(aSlot) : nullptr;
+    const HeldObject held({TESObjectREFR::FormIdByHandle(aHandle), aHandle});
+    if (auto* ref = held.Get(); ref && alias)
+        BindItem(*ref, *alias);
 }
 
 std::vector<JournalNotice> Journal::History()

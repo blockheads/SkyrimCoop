@@ -24,6 +24,7 @@ class Journal final : public QuestPort
     void Open(uint32_t aQuest, JournalStart aStart) override;
     std::optional<LocatedRole> Locate(uint32_t aQuest, const RoleTarget& aRole) override;
     void Release(uint32_t aQuest, uint32_t aHandle) override;
+    void Bind(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle) override;
     std::vector<JournalNotice> History() override;
     void Append(const JournalNotice& aEntry) override;
     void Notice(const JournalNotice& aEntry) override;

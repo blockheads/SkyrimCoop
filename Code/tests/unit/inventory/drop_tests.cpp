@@ -135,6 +135,8 @@ TEST_CASE("A save-created item has one image name that no drop, placed item or a
     CHECK_FALSE(ImageSubject(SubjectId{0x0001a2b3}));
     CHECK_FALSE(ImageSubject(NpcSubject(spoon)));
     CHECK_FALSE(ImageSubject(DropId(ActionId{spoon})));
+    CHECK(SessionDrop(DropId(ActionId{spoon})));
+    CHECK_FALSE(SessionDrop(name));
     CHECK_FALSE(ImageSubject(DropId(ActionId{(1ULL << 55) - 1})));
     CHECK(name != DropId(ActionId{spoon}));
 }

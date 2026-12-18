@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <core/Lookup.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
@@ -13,11 +14,30 @@ namespace Coop::Tests
 {
 constexpr BodyId bucket{SubjectId{0x1263}}, saucer{SubjectId{0x1264}}, fallen{guard.actor, guard.life};
 
+// One solver step at this angular velocity (radians a second, world space).
+inline BodyRotation Turned(const BodyRotation& q, const BodyVector& aSpeed, float aSeconds)
+{
+    const float rate = std::hypot(aSpeed.x, aSpeed.y, aSpeed.z), half = rate * aSeconds / 2;
+    if (rate == 0)
+        return q;
+    const float s = std::sin(half) / rate, w = std::cos(half);
+    const BodyVector v{aSpeed.x * s, aSpeed.y * s, aSpeed.z * s};
+    return {w * q.x + v.x * q.w + v.y * q.z - v.z * q.y, w * q.y + v.y * q.w + v.z * q.x - v.x * q.z,
+            w * q.z + v.z * q.w + v.x * q.y - v.y * q.x, w * q.w - v.x * q.x - v.y * q.y - v.z * q.z};
+}
+
 struct FakeBodies final : BodyPort
 {
     BodyScene scene;
     // Graph events and physics presentation see the same native actor knock state.
     std::map<SubjectId, uint8_t>* knock{};
+    // With these, a dead actor's ragdoll starts by itself, ragdollDelay body frames after its death.
+    const std::map<SubjectId, NativeActor>* dying{};
+    int ragdollDelay{};
+    std::map<BodyId, int> dyingFrames;
+    // The furthest a body was drawn off its bone. A written position reaches the skeleton a frame later, a body the
+    // solver moved reaches it at once (three traces of ragdoll-lies-as-host).
+    float stray{};
     std::map<SubjectId, uint32_t> exteriors;
     [[nodiscard]] uint32_t Exterior(SubjectId aCell) const override
     {
@@ -111,6 +131,9 @@ struct FakeBodies final : BodyPort
         result.settings.swap(scene.settings);
         for (auto& [id, read] : scene.reads)
         {
+            if (const auto* actor = dying ? Find(*dying, id.subject) : nullptr;
+                actor && actor->state.dead && read.sample.phase != BodyPhase::Dead && dyingFrames[id]++ >= ragdollDelay)
+                Add(id, read.sample.root.x, BodyPhase::Dead).awake = true;
             if (knock && id.life != LifeId{} && read.sample.phase != BodyPhase::Dead)
             {
                 const auto state = (*knock)[id.subject];
@@ -203,6 +226,13 @@ struct FakeBodies final : BodyPort
             }
             if (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
             {
+                if (read.sample.phase == BodyPhase::Dead && read.sample.parts.size() == command.parts.size())
+                    for (size_t i = 0; i < command.parts.size(); ++i)
+                    {
+                        const auto& from = read.sample.parts[i].position;
+                        const auto& to = command.parts[i].position;
+                        stray = std::max(stray, std::hypot(to.x - from.x, to.y - from.y, to.z - from.z));
+                    }
                 read.sample.parts = command.parts;
                 read.sample.root = command.root;
                 read.awake = true;
@@ -221,7 +251,9 @@ struct FakeBodies final : BodyPort
                     p.position.x += goal.linear.x * seconds;
                     p.position.y += goal.linear.y * seconds;
                     p.position.z += goal.linear.z * seconds;
-                    p.rotation = goal.rotation;
+                    // A ragdoll's limb turns at the written speed. Loose objects still take the goal's turn at once.
+                    p.rotation = command.id.life == LifeId{} ? goal.rotation
+                                                             : Turned(p.rotation, goal.angular, seconds);
                 }
                 read.awake = true;
             }

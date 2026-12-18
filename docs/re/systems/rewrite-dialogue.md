@@ -90,6 +90,15 @@ These are local code paths. Other input contexts, scripts, co-op restrictions an
   The process check also protects `37541` after deletion. Copy upkeep already runs `37752`, the sound callback
   and the high-process lip graph. No late voice replay or independent scene casting is added.
 
+### A trainer's menu needs the dialogue menu under it
+
+The training menu's constructor (52659) registers it for menu open and close events. Its handler (52663) queues
+the menu's own hide when the Dialogue Menu closes. The shop's menu has no such handler. Suspending a conversation
+hides the dialogue menu, so a lesson closed itself about a second after it opened, before the player could buy
+(dialogue-picker-gets-speech-experience). `DecideMenu` now answers `Hold` while the training menu is open over this
+conversation's menu: nothing is hidden or drawn. The list that came meanwhile is drawn when the lesson closes.
+A forced greeting and the conversation's end still close both. Accept reaches `Train` (52667) through 52662.
+
 ## Handoff to scripts, conditions and payments
 
 These are integration points from the existing [VM notes](papyrus-guest-scripts.md), [line and menu notes](dialogue.md)

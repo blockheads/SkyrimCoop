@@ -254,6 +254,13 @@ class Furniture(unittest.TestCase):
             with self.subTest(gap=gap), self.assertRaises(Missing):
                 furniture.in_step(gap, 5)
 
+    def test_only_the_mills_own_moving_parts_are_left_out_of_the_comparison(self):
+        ctx = offline()
+        ctx.SCENE_KNOWN_WORLD = {("99790 (FLOR 38B0C)", "collision")}
+        with work.riverwood_sawmill(ctx):
+            self.assertEqual(ctx.SCENE_KNOWN_WORLD, {("99790 (FLOR 38B0C)", "collision"),
+                                                     ("71DFC (FURN 71C47)", "collision")})
+
     def test_an_idle_mill_proves_nothing_and_the_guest_must_reach_the_hosts_new_state(self):
         def mill(*states):
             ctx = offline()

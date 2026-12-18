@@ -70,6 +70,13 @@ TEST_CASE("Quest roles never confuse a personal form number with a shared creati
     const QuestRole here{3, RoleKind::Reference, {form}};
     const ActorLife actor{SubjectId{5}, LifeId{3}};
     CHECK(NameRole(here, {}, {form}).kind == RoleKind::Unshared);
+    const RoleAddress at{8}, moved{9};
+    CHECK(NewlyFilled(here, at, nullptr));
+    CHECK(NewlyFilled(here, at, &moved));
+    CHECK_FALSE(NewlyFilled(here, at, &at));
+    CHECK_FALSE(NewlyFilled(here, {}, &moved));
+    CHECK_FALSE(NewlyFilled({3, RoleKind::Actor}, at, nullptr));
+    CHECK_FALSE(NewlyFilled({3, RoleKind::Location}, at, nullptr));
     CHECK(NameRole(here, {}, {form, ActionId{5}}).target.birth == ActionId{5});
     CHECK(NameRole(here, actor, {}).actor == actor);
     CHECK(NameRole(here, actor, {}).target == ObjectId{});

@@ -5,7 +5,7 @@ from time import monotonic
 from .actors import discard_spawn
 from .combat import npc_health, player_copy, wait_down
 from .magic import frame, reading, status
-from .population import ORGNAR
+from .population import DELPHINE, ORGNAR
 from .world import menu_hours, open_rest, pick_hours
 from ..checks import crime, fights
 from ..checks.combat import expected, frames
@@ -191,7 +191,7 @@ def guest_walks_off_to_beirand(ctx):
 
 @contextmanager
 def orgnar_between_players(ctx):
-    """The innkeeper fights both players in his inn. Neither can die yet."""
+    """Orgnar fights both players in his inn. Neither can die yet."""
     orgnar = Foe(ctx, ORGNAR, ORGNAR)
     try:
         ctx.scene(at=f"coc {INN}")
@@ -204,14 +204,15 @@ def orgnar_between_players(ctx):
         yield orgnar
     finally:
         with cleanup(ctx):
-            ctx.console_on("host", f"{ORGNAR:X}.stopcombat")
+            innkeepers_stop_fighting(ctx)
         for who in INSTANCE:
             with cleanup(ctx):
                 ctx.god_mode(who, False)
         with cleanup(ctx):
             expect_host_returns(ctx)
-        with cleanup(ctx):
-            ctx.freeze("", ORGNAR, False)
+        for npc in (ORGNAR, DELPHINE):
+            with cleanup(ctx):
+                ctx.freeze("", npc, False)
         with cleanup(ctx):
             ctx.unstage()
         with cleanup(ctx):
@@ -247,6 +248,14 @@ def expect_guest_fights_on(foe):
 
     until(ctx, "the NPC fights the guest while the host stays down", read,
           lambda row: fights.left_to_fight(row, guest), 15)
+
+
+def innkeepers_stop_fighting(ctx):
+    """Delphine joins Orgnar's fight once she detects him, in Skyrim alone too (39765). Both fights end, hers or not."""
+    for npc in (ORGNAR, DELPHINE):  # both frozen first: the one left would draw the other back in
+        ctx.freeze("", npc)
+    for npc in (ORGNAR, DELPHINE):
+        ctx.console_on("host", f"{npc:X}.stopcombat")
 
 
 def expect_host_returns(ctx):

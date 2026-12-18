@@ -150,6 +150,7 @@ DialogueScreen Conversations::Screen()
     screen.otherMenu = Windows(false);
     const auto* ui = UI::Get();
     screen.open = ui && ui->GetMenuOpen(kMenu);
+    screen.training = ui && ui->GetMenuOpen("Training Menu");
     auto* movie = screen.open ? Movie() : nullptr;
     if (!movie)
         return screen;

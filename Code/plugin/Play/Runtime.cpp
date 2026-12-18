@@ -190,7 +190,12 @@ void ConnectPairs()
         .link = [](auto... args) { s_live->pairs.Link(args...); },
         .unlink = [](auto... args) { s_live->pairs.Unlink(args...); },
         .dispatch = [](auto... args) { s_live->pairs.Dispatch(args...); },
-        .kill = [](auto... args) { s_live->pairs.Kill(args...); },
+        .kill =
+            [](Actor* apVictim, auto... args) {
+                s_live->pairs.Kill(apVictim, args...);
+                if (CanAct())
+                    s_live->actors.RecordDeath(apVictim);
+            },
     });
 }
 

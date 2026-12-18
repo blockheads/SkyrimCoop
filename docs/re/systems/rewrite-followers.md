@@ -65,7 +65,10 @@ its own Follow packages. Replacing a world skips writes into the outgoing world.
 `ActorCondition::mountOwner` is host NPC state. A missing owner field leaves local ownership alone,
 zero clears it and a stable faction or NPC form sets it on a mount copy through 20198. This does
 not replay the sale. Private temporary owners remain unsupported. A guest's last ride comes from
-the accepted driver change, never a passenger or just a press. Unowned mounts follow Skyrim's
+the accepted driver change, never a passenger or just a press. 40725 promotes the player's own last
+horse (15330 at `0x14075deac`) and demotes the one before it. A guest's ride runs on a copy here, which
+never reaches 40725, so a created horse unloaded with its cell when the host left. The host holds each
+remembered horse the same way, with the horse as its own owner, and lets go when the record drops it. Unowned mounts follow Skyrim's
 `IsAnOwner` answer. The host save records form, base and character. Skyrim owns actual horse
 persistence and the stable alias.
 
