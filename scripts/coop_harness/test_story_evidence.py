@@ -457,6 +457,26 @@ class Smithing(unittest.TestCase):
         run(ctx, "guest-craft-raises-story")
         return ctx
 
+    def test_the_crosshair_reaches_the_station_a_few_frames_after_the_turn(self):
+        # guest-craft-raises-story (12-17 02:44, 14:01, 12-18 09:59): each side was judged by one camera read taken
+        # straight after the turn, and no side ever passed.
+        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx.camera.side_effect = [dict(crosshair=0, state=0)] * 2 + [dict(crosshair=forge.FORGE, state=0)]
+        ctx.player_command.side_effect = lambda who, request: {}
+        ctx.game.return_value.read_status.side_effect = lambda **_: dict(session=dict(world_ready=True),
+                                                                           menus=["Crafting Menu"])
+        with patch("coop_harness.actions.story.wait_menu"), patch.object(StoryActions, "crafting_entries", create=True):
+            try:
+                StoryActions.open_crafting_station(ctx, "guest", forge.FORGE, "forge")
+            except (Inconclusive, Failure) as error:
+                self.assertNotIn("no side of the forge", str(error))
+        self.assertEqual(ctx.place_before.call_count, 1)
+        ctx.camera.side_effect = lambda instance: dict(crosshair=0x14, state=0)
+        ctx.place_before.reset_mock()
+        with self.assertRaisesRegex(Inconclusive, r"no side of the forge.*0: \{'crosshair': '14', 'camera': 0\}"):
+            StoryActions.open_crafting_station(ctx, "guest", forge.FORGE, "forge")
+        self.assertEqual(ctx.place_before.call_count, 4)
+
     def test_one_crafting_list_and_one_press_per_observed_change(self):
         ctx = Mock(wait_for=wait, failure=Failure)
         ctx.crafting_entries.side_effect = [3.0, 0, 0, 1, 2]

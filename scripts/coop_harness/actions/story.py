@@ -21,7 +21,7 @@ from ..common import (
 )
 from ..checks import Missing, inventory, magic, quests, story
 from ..checks.story import expected
-from ..errors import Inconclusive
+from ..errors import Inconclusive, TestFailure
 from ..evidence import check, require_reading, until
 from .inventory import bags, count_now, open_menus, purses, wait_menu
 from .magic import reading
@@ -157,13 +157,20 @@ class StoryActions:
     def open_crafting_station(ctx, instance, station, what):
         """Find a side with the station targeted, then enter its menu and recipe list with E."""
         tag = f"[{instance or 'host'}]"
+        seen = {}
         for bearing in (0, 90, 180, 270):
             ctx.place_before(instance, station, 90, bearing)
             ctx.face(instance, station)
-            if ctx.camera(instance).get("crosshair") == station:
+            # The engine picks the crosshair's reference in a later frame than the turn.
+            camera = lambda: ctx.camera(instance)
+            try:
+                ctx.wait_for(f"{tag} the crosshair on the {what}", lambda: camera().get("crosshair") == station, 2)
                 break
+            except TestFailure:
+                row = camera()
+                seen[bearing] = dict(crosshair=f"{row.get('crosshair') or 0:X}", camera=row.get("state"))
         else:
-            raise Inconclusive(f"{tag} no side of the {what} puts the crosshair on it")
+            raise Inconclusive(f"{tag} no side of the {what} puts the crosshair on it (each side's reading: {seen})")
         ctx.tap_key(instance, ACTIVATE_KEY)
         wait_menu(ctx, instance, "Crafting Menu", True, 10, description=f"{tag} the {what}'s menu opens")
 
