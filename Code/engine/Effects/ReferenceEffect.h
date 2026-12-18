@@ -2,6 +2,7 @@
 
 struct TESForm;
 struct NiAVObject;
+struct TESObjectCELL;
 
 // The temp effects ProcessLists keeps for magic: an effect shader or an art object played on a reference
 // (1.6.1170, layouts from CommonLibSSE-NG). They are NiObjects: use Cast<> to tell them apart.
@@ -9,7 +10,8 @@ struct BSTempEffect
 {
     uint8_t pad0[0x10];
     float lifetime;
-    uint8_t pad14[0x20 - 0x14];
+    uint8_t pad14[0x18 - 0x14];
+    TESObjectCELL* pCell; // 18 - its target's cell when made: that cell's unload clears it (41388, 41462)
     float age;
     uint8_t pad24[0x30 - 0x24];
 };
@@ -81,6 +83,7 @@ struct ShaderReferenceEffect : ReferenceEffect
 };
 
 static_assert(offsetof(BSTempEffect, lifetime) == 0x10);
+static_assert(offsetof(BSTempEffect, pCell) == 0x18);
 static_assert(offsetof(BSTempEffect, age) == 0x20);
 static_assert(offsetof(ReferenceEffect, ownController) == 0x41);
 static_assert(offsetof(ReferenceEffect, hAimTarget) == 0x3c);

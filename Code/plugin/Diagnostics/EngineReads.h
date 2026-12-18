@@ -14,6 +14,8 @@ struct Visual
     uint32_t target{}, aim{}, form{};
     bool shader{}, finished{}, camera{}, attached{}, loaded{}, inScene{}, hidden{};
     std::array<float, 3> position{};
+    uint32_t cell{};
+    float age{}, lifetime{};
 };
 
 // Target and aim are handles. Resolve them only after releasing the effects lock.

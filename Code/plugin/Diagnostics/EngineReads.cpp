@@ -6,6 +6,7 @@
 #include <Effects/ReferenceEffect.h>
 #include <ExtraData/ExtraDataList.h>
 #include <ExtraData/ExtraPackageData.h>
+#include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESRace.h>
@@ -41,6 +42,9 @@ std::vector<Visual> Visuals(bool aPlayingOnly)
         row.target = effect->hTarget;
         row.aim = effect->hAimTarget;
         row.finished = effect->bFinished;
+        row.cell = effect->pCell ? effect->pCell->formID : 0;
+        row.age = effect->age;
+        row.lifetime = effect->lifetime;
         row.camera = !aPlayingOnly && effect->pController && effect->pController->EffectAttachesToCamera();
         if (const auto* shader = Cast<ShaderReferenceEffect>(effects[i]))
         {

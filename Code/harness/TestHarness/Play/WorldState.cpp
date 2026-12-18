@@ -2,6 +2,7 @@
 #include <Animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <Components/TESContainer.h>
+#include <ExtraData/ExtraCharge.h>
 #include <ExtraData/ExtraOwnership.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESObjectCELL.h>
@@ -207,6 +208,9 @@ struct Snapshot
         }
         if (aRef.extraData.GetByType(ExtraDataType::RefrPath))
             row["on_path"] = true;
+        // An enchanted item's charge: none reads as -1, which lets its enchant shader play (11706, 19730).
+        if (const auto* charge = static_cast<const ExtraCharge*>(aRef.extraData.GetByType(ExtraDataType::Charge)))
+            row["charge"] = charge->fCharge;
         Scripts(aRef, row);
         if (details)
         {
