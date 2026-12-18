@@ -173,6 +173,10 @@ Fixed:
   per-frame actor job is outside any port, so the fake cannot run it yet).
 - Open, 2C: `elder-scroll-vision-reaches-party`: MQ206's script calls `Game.ClearTempEffects` (41398) on the host only, so the
   guest keeps an enchant glow the host lost. Fix chosen: the host relays a script's clear.
+- Open, launches, a third kind: a null read at SkyrimSE+10124B1 (77397+0x31) in renderer init 77226, 3.6 s after start, reached
+  through our `InitRenderer` hook's trampoline call: the host at 00:45:08 and a guest at 20:51:52. Not read yet.
+- Machine: 20:55 to 21:02 swap was full (a helper's `find -L` through a prefix's `dosdevices/z:` held 10 GB). Runs in that
+  window are void.
 - Launches, explained: the guest's crash is a race in Wine's xaudio2 (`docs/re/crashes/2026-12-17-xaudio2-callback-race.md`,
   the user decides what to do); the host's death is Wine's process creation failing with nothing logged, so the games now
   launch with Wine's err channel on (`6addf831d`).
