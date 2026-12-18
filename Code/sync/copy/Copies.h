@@ -59,6 +59,8 @@ class Copies
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     using SeatId = std::function<ObjectId(uint32_t)>;
     void Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId& aId);
+    // This game has told the host that its own actor died. The record may not say so yet.
+    [[nodiscard]] bool ToldDeath(GameLoop, ActorLife aBody) const;
     void Furniture(GameLoop, const std::function<ObjectAddress(ObjectId)>& aResolve);
     [[nodiscard]] std::span<const ActorSource> Sources(GameLoop) const
     {
@@ -92,6 +94,7 @@ class Copies
 
   private:
     void Discover(const Looks& aLooks, const SeatId& aId);
+    void ReportDeaths();
     void ReadValues();
     void ShowValues(std::span<const ActorLife> aPaired);
     void SyncFactions(std::span<const ActorLife> aPaired);

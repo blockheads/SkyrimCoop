@@ -14,6 +14,8 @@ struct CopyPort
     [[nodiscard]] virtual std::optional<ActorReport> ReadPlayer() const = 0;
     // An unavailable process list is distinct from a loaded but empty cell.
     [[nodiscard]] virtual std::optional<std::vector<NpcObservation>> ReadNpcs() = 0;
+    // Local actors Actor::KillImpl (37896) killed since the last call.
+    [[nodiscard]] virtual std::set<uint32_t> Deaths() = 0;
     virtual void BeginGuest() = 0;
     [[nodiscard]] virtual ValueChanges ChangedValues() = 0;
     [[nodiscard]] virtual std::optional<Attributes> ReadValues(const ActorSource&, const AttributeMask&,

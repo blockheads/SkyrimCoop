@@ -10,7 +10,11 @@
 
 namespace Coop
 {
-using BodyRoot = std::function<const MotionState*(SubjectId)>;
+struct BodyRoot
+{
+    std::function<const MotionState*(SubjectId)> motion;
+    std::function<bool(ActorLife)> toldDeath; // this game's own kill, ahead of the actor's record
+};
 class HostBodies;
 struct BodyPoint;
 

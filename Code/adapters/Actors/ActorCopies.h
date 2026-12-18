@@ -140,6 +140,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool));
     void FinishReanimate(Actor* apActor, void (*apReal)(Actor*));
+    // After Actor::KillImpl (37896), which refuses an essential, dead or deferred victim.
+    void RecordDeath(const Actor* apActor);
+    [[nodiscard]] std::set<uint32_t> Deaths() override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Trim(const PlaybackActor& aActor, std::span<const CopyDrop> aDrops) override;
@@ -342,6 +345,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::mutex m_modelLock;
     void RecordRevival(Actor* apActor);
     std::map<uint32_t, const Actor*> m_revived;
+    std::set<uint32_t> m_deaths;
     std::vector<ActorLife> m_knocked;
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;

@@ -1186,6 +1186,21 @@ knocked-down ragdoll, slept within `SamePose` (it is not compared by node pose).
 - The powered track goes 1 to 0 and the rigid body track 0 to 1 in that frame, so 58311's blend does not run.
 - Inferred: the pose is drawn with the worldFromModel that `hkbGetUpModifier`'s first modify (59766) just rewrote.
 
+### A killed actor's fall is claimed with the kill (read in IDA and measured on 1.7.104, 2026-12-18)
+
+`Actor::KillImpl` (37896) does the whole death in one call: it sends `ActorKill::Event` (38338), starts the ragdoll
+(37186, or the death action) and sets the life state. It returns early for a deferred kill, a dead actor or an essential
+one. So the owner first knows of a death when that call returns, and the ragdoll flies from then on.
+
+The owner's claim on the body needs the host to know the actor is dead. That used to wait for the actor's record, read
+every 100 ms. In `ragdoll-lies-as-host` (3 of 3 failed) the copy's first goal was the owner's body 54 and 129 ms into its
+fall in the two runs where it matched one exactly. The copy, still standing, was 62 to 85 units behind, so it was placed.
+A place moves the bodies, and the skeleton was drawn on them one frame later: 73 to 87 units between body and bone.
+
+Now `ActorCopies::RecordDeath` notes the actor after 37896, `Copies::ReportDeaths` reports it between frames, and
+`Bodies` claims the fall in the same pass. The reliable channel keeps the two in order. The 100 ms read stays for a death
+that did not come through 37896.
+
 ## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
 
 `BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the

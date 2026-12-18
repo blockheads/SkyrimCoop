@@ -1,5 +1,6 @@
 #include <Messages/BodyMessages.h>
 #include <cmath>
+#include <core/rules/NpcSubject.h>
 #include <fake/BodyGames.h>
 
 using namespace Coop;
@@ -526,4 +527,66 @@ TEST_CASE_METHOD(BodyGames, "A dead guest supplies its own head and pelvis to bo
     Frame(70);
     CHECK(home.native.writes.empty());
     CHECK(observer.native.writes.empty());
+}
+
+namespace
+{
+// The host kills a resident that flies 50 units a frame, as ragdoll-lies-as-host's bandit does.
+struct KilledInFlight : BodyGames
+{
+    static constexpr uint32_t kForm = 0x13486;
+    static constexpr float kStep = 50;
+    BodyId id{NpcSubject(kForm)};
+    float x{};
+
+    KilledInFlight()
+    {
+        away.native.dying = &away.actors.actors;
+        home.actors.population = std::vector<NpcObservation>{{kForm, 31, Dressed({})}};
+        Frame(12);
+        id.life = host.Actors().Status()->actors.at(id.subject).record.actor.body.life;
+        REQUIRE(away.actors.actors.contains(id.subject));
+        away.native.Add(id, 0, BodyPhase::Standing);
+    }
+    void Kill()
+    {
+        home.actors.Kill(kForm);
+        home.native.Add(id, 0, BodyPhase::Dead).awake = true;
+        Speed(kStep);
+    }
+    void Speed(float aStep)
+    {
+        for (auto& part : home.native.At(id).sample.parts)
+            part.linear.x = aStep / 0.033f;
+    }
+    void Fly() // One frame of the fall.
+    {
+        Frame();
+        home.native.Move(id, x += kStep);
+    }
+    void Land()
+    {
+        Speed(0);
+        Frame(50);
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(KilledInFlight, "A killed NPC's fall is claimed on its first frame, whenever its record is next read",
+                 "[physics][ragdoll-start][req:features/physics:R1][req:features/physics:E10]")
+{
+    Frame(GENERATE(0, 1, 2, 3)); // Records are read every 100 ms, four of these frames.
+    const auto killed = now;
+    Kill();
+    for (int i = 0; i < 8 && !away.game.Physics().Current(id); ++i)
+        Fly();
+    const auto first = away.Track(id).latest;
+    CHECK(first.tick == killed);
+    CHECK(first.parts.front().position.x == 0);
+    for (int i = 0; i < 8; ++i)
+        Fly();
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    CHECK(away.native.stray == 0);
+    Land();
+    CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
 }

@@ -89,6 +89,14 @@ bool SameLife(const Resident& aPrevious, const NpcObservation& aSeen)
 }
 } // namespace
 
+ActorReport Killed(ActorReport aReport)
+{
+    aReport.state.dead = true;
+    aReport.state.raised = false;
+    aReport.state.health.current = 0;
+    return aReport;
+}
+
 Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Resident>& aPrevious,
                          std::span<const NpcObservation> aSeen)
 {

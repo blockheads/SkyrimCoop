@@ -201,6 +201,28 @@ TEST_CASE("Only unannounced NPCs on a guest lose AI and 3D", "[copies][guest-own
     CHECK(DecideActorMode(false, false, true) == ActorMode::Copy);
 }
 
+TEST_CASE("A kill's own report keeps the life, and the next read of the corpse repeats nothing", "[copies][discovery]")
+{
+    const CopyView view;
+    std::vector<NpcObservation> seen{{40, 2, ActorReport{}}};
+    seen.front().actor->state.health = {50, 0, 50};
+    seen.front().actor->state.raised = true;
+    auto before = ComparePopulation(view, {}, seen);
+    auto& resident = before.present.at(SubjectId{40});
+    const auto body = resident.report.body;
+    resident.report = Killed(resident.report);
+    CHECK(resident.report.body == body);
+    CHECK(resident.report.state.dead);
+    CHECK_FALSE(resident.report.state.raised);
+    CHECK(resident.report.state.health.current == 0);
+
+    seen.front().actor = resident.report;
+    const auto corpse = ComparePopulation(view, before.present, seen);
+    CHECK(corpse.changed.empty());
+    CHECK(corpse.retired.empty());
+    CHECK(corpse.present.at(SubjectId{40}).source.body == body);
+}
+
 TEST_CASE("The host never emits the player or a duplicate from the process list", "[copies][discovery]")
 {
     CopyView view;

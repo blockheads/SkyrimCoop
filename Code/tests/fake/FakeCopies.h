@@ -101,6 +101,20 @@ struct FakeCopies final : CopyPort
                 npc.revived = false;
         return result;
     }
+    std::set<uint32_t> deaths;
+    [[nodiscard]] std::set<uint32_t> Deaths() override
+    {
+        return std::exchange(deaths, {});
+    }
+    void Kill(uint32_t aForm) // 37896: the actor is dead when the call returns.
+    {
+        const auto npc = std::ranges::find(*population, aForm, &NpcObservation::form);
+        auto& state = npc->actor->state;
+        state.dead = true;
+        state.raised = false;
+        state.health.current = 0;
+        deaths.insert(aForm);
+    }
     void BeginGuest() override;
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
