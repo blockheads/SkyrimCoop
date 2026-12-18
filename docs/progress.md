@@ -7,6 +7,43 @@ Branch `agent/green-suite`. Two agents each ran all 158 scenarios at `97c452d5b`
 151 of 158 ended the same way in both, 25 of them passing. Ended differently: `enchanted-npc-pools-match-owner`, `guest-hidden-theft-host-seen`, `quest-dresses-every-player`, `native-mounted-join`, `sneak-client-player`, `guest-drop-reaches-host`, `death-stage-runs-once`.
 Logs: `build/coop-test/full/run1.log` in each worktree.
 
+**Measured 2026-12-18, 09:10 to 11:18, on `b4fa77041`, both pairs: 77 of 158 passed** (61 failed, 16 inconclusive,
+`kill-moves-every` cut by a batch limit after 25 minutes, 3 need a second Steam account). The run before, on `ff24d317a`
+(12-17), had 59. Passed then and not now: `dialogue-guest-leaves-mid-line`, `guest-guard-arrest-fine` (the silent link),
+`sword-box-asks-client` (a Wine launch death), `native-pairs` (timing under swap), `death-stage-runs-once` (only "revealed 3
+late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
+`build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
+
+The user's bar since 12-18 09:20: first ask whether a player would notice the failure or whether the check tests Skyrim's
+own chance. If not, change the test (own commit, "(changed expectation)", evidence) and move on; about an hour a scenario
+before it is parked. One live pass confirms a test fix; a mod fix with timing in it still gets three.
+
+What the run's failures were, after both agents read all of them:
+
+- Tests that were wrong or too strict (about 30, fixed, a live pass owed each): see the 12-18 entries under "Changed
+  expectations" below.
+- The machine (swap at 12 to 17 GB): `quest-dresses-every-player`, `npc-copies`, `save-load-gate`, `native-pairs`,
+  `two-players-race-for-horse`, one launch death.
+- Mod bugs found and fixed, live confirmation owed:
+  - A silent host (a load screen or a hang over about 5 s) lost every guest: ENet's default. Now 30 s on ENet and on
+    Steam's `TimeoutConnected` (`0c1e1c0c4`; loss falls between 30 and 60 s). **For the user: after a host's crash a guest
+    now waits that long for its own game.** The Steam half is not reachable by an offline test.
+  - A guest could not take a lying quest item whose alias was filled after it joined (`d127db230`).
+  - A guest's last horse unloaded with its place on a party travel (`cc534d333`).
+  - Nobody could buy training: the hidden Dialogue Menu closed the Training Menu (`e2c13aab3`).
+  - A killed NPC's copy jumped 60 to 85 units into its fall: the host sent the ragdoll only after its next 100 ms read
+    (`caa1c8ed2`, `49df08315`), and the 0.2 s blend into a late flight was lost in the rewrite (`ae89208a5`).
+  - A shrine's blessing did not survive a party load for a guest (`fb6ec0a08`; the recast cures disease once more).
+  - An item dropped or placed while both play was shared only until it landed (`a0652b593`, on suite-one's branch).
+- Mod bugs found, fix in work:
+  - **Nobody can wait or sleep in a session.** SleepWaitMenu's ProcessMessage (0x140974E56) passes a key on only on the
+    main thread; the rewrite made the menu live (time R2), so the UI's job thread drops every key. `dc4d621a2` kept the
+    menu pausing. suite-one; three scenarios.
+  - A host that quits properly reads as "Lost connection" on the guest (session R5). suite-one.
+  - While a guest hovers as a Vampire Lord its copy on the host stands. Cause unknown. suite-one.
+- Not read to the end yet: wide-2's list (`build/coop-test/tasks/wide-2.md`) and the last eleven of the run (Batch 4 in
+  `build/coop-test/tasks/wide-1.md`).
+
 Shared causes read in the code so far. None has a failing fast test or a fix yet:
 
 - **A copy keeps what its owner took off** ("its copy carries ..."). `Outfit.cpp`'s `PutOn` adds a missing item to the
@@ -526,6 +563,26 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-18, under the user's bar (each needs its one live pass; the commit holds the evidence):
+  - (`059bfb7c2`) the end comparison: a loose body no game moved this session is compared for being there and within 4
+    units, any turn, no node pose. A body somebody moved keeps the strict check.
+  - (`4ebe5540c`) `host-dies-guest-still-fought`: both innkeepers' fights end before the host may return (Skyrim's own
+    ally join brings Delphine in, 3 of 3 in Skyrim alone).
+  - (`9c6d74702`) `spectator-watches-kill-move`: the kill move's own two bodies do not count as hiding it.
+  - (`7ff490283`) `native-mounts`: a rider's step is judged together with a stalled frame before it.
+  - (`4f16564cd`) `kill-moves-cross`: passes crossed or with one pair; the rule is checked on either.
+  - (`b05af8bfe`) `copy-ends-voice-line`: what the copy says, not its package.
+  - (`e8e562180`, `e31cabec0`) a living NPC's contents are read on the host, where a guest's menu takes them from
+    (the sweet rolls, `native-barter`).
+  - (`ae9ffa175`, `72621db90`) `death-host-npc`, `reanimated-npc-stands-on-copies`: a revived or raised NPC is a new
+    life with a new copy; the scenario follows it by session id.
+  - (`82c9c9240`) `journey-town-visit`: the guest's list is compared with the lines the party shares.
+  - (`849c91903`) `copy-worker-drives-furniture`: the running mill's saw and log are out of the one-moment comparison.
+  - (`f710ff702`) `npc-counter-copy-falls-back-in`: a copy counts as playing only while it is on its stream.
+  - (`3e3aea3de`) `ragdoll-lies-as-host-hillside`: the NPC is staged on the ground when the party's home is a hillside.
+  - Agreed, not committed yet: the ragdoll check judges what is drawn (plus a new limit on the drawn skeleton's jump);
+    in a story save an NPC may be gone from the guest when the host has it more than three cells away (Alduin);
+    `party-quick-travel` freezes the host only while the guest arrives (a guest's door waits for the host's answer).
 - (`1156895aa`) `journey-first-session`: the host's copy is compared by what the host reads from it (face bytes, level, pools, 18
   skills, spells by HasSpell), not by its base's bytes. The old check tested the old design, which loaded the whole saved base.
 - (`1ce94e7bb`) `journey-first-session`: the kept record is asked for its race and its own spells. The race's two spells are the
