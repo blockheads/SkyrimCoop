@@ -202,6 +202,14 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- guest-respawns' sinking guest, read (suite-one, 03:59): the scenario puts the host at (-685, -481), inside Kettle01 (ref 60209,
+  base 12FE6, at (-674.6, -469.9)); the terrain scan takes the floor under the kettle as free (a ray that starts inside a
+  shape does not hit it). The host sinks there with nobody dead (-3.6, -5.5); the guest's return copies the spot. The copy is
+  never touched. Agreed: test a clear spot first; if the guest stays on the floor, fix the spot picker (changed expectation).
+- Corpses, the last degree (suite-two, 03:58): the guest's island wakes again after an exact place (another corpse's place in
+  the island), its joints move it, it sleeps up to 2.35 degrees off, and `Settled` only acts past 2.9 degrees. 6 of 32
+  corpse-rounds at 0.5 degrees or more. Agreed: a settled jointed group asleep off its rest is placed again, bounded, with a
+  two-groups-in-one-island case.
 - Merged `825ba0619` (`AnswerRate`: every request of Skyrim's for a clock rate is noted, the others' limit applies only while
   playing) and `04cf658b3` **(changed expectation, stricter)**: save-load-gate after each load and native-death after the wipe's
   load expect both clocks at 1. Live: native-death 3 of 3; save-load-gate PASS, FAIL (Alvor's prop), PASS, PASS; 17 loads read
