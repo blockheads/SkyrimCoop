@@ -103,23 +103,23 @@ TEST_CASE("Recent harm wins at any distance, except a close contest keeps its ta
 {
     Enemy enemy{wolf};
     std::array players{Candidate{first, 10, true, false, 1}, Candidate{next, 3000, true, false, 1}};
-    CHECK(ChooseTarget(enemy, next, players, 0) == first);
+    CHECK(ChooseTarget(enemy, next, next, players, 0) == first);
     Hurt(enemy, next, 20, 0);
-    CHECK(ChooseTarget(enemy, first, players, 0) == next);
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == next);
     Hurt(enemy, first, 22, 0);
-    CHECK(ChooseTarget(enemy, next, players, 0) == next);
+    CHECK(ChooseTarget(enemy, next, next, players, 0) == next);
     Hurt(enemy, first, 10, 100);
-    CHECK(ChooseTarget(enemy, next, players, 100) == first);
+    CHECK(ChooseTarget(enemy, next, next, players, 100) == first);
     Hurt(enemy, next, 12, 10000);
-    CHECK(ChooseTarget(enemy, first, players, 10000) == next);
+    CHECK(ChooseTarget(enemy, first, next, players, 10000) == next);
     players[1].invisible = true;
-    CHECK(ChooseTarget(enemy, next, players, 10000) == first);
+    CHECK(ChooseTarget(enemy, next, next, players, 10000) == first);
     players[1].invisible = false;
     players[1].sneaking = true;
     players[1].detection = 0;
     players[1].visible = true;
-    CHECK(ChooseTarget(enemy, next, players, 10000) == first);
-    CHECK(ChooseTarget(enemy, next, {}, 10000) == ActorLife{});
+    CHECK(ChooseTarget(enemy, next, next, players, 10000) == first);
+    CHECK(ChooseTarget(enemy, next, next, {}, 10000) == ActorLife{});
 }
 
 TEST_CASE("Only real damage refreshes a player's share of the fight",
@@ -147,22 +147,50 @@ TEST_CASE("A lost attacker can draw the enemy back only while visible and still 
     std::array players{Candidate{first, 250, true, false, 1}, Candidate{next, 30, true, true, 0}};
     auto& lost = players[1];
     lost.visible = true;
-    CHECK(ChooseTarget(enemy, first, players, 0) == first);
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == first);
     Hurt(enemy, next, 30, 0);
-    CHECK(ChooseTarget(enemy, first, players, 0) == next);
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == next);
     lost.visible = false;
-    CHECK(ChooseTarget(enemy, first, players, 0) == first);
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == first);
     lost.visible = true;
     lost.sneaking = true;
-    CHECK(ChooseTarget(enemy, first, players, 0) == first);
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == first);
     lost.sneaking = false;
     for (const auto distance : {-1.f, std::numeric_limits<float>::quiet_NaN()})
     {
         lost.distance = distance;
-        CHECK(ChooseTarget(enemy, next, players, 0) == first);
+        CHECK(ChooseTarget(enemy, next, next, players, 0) == first);
     }
     lost.distance = 30;
-    CHECK(ChooseTarget(enemy, first, players, 30000) == first);
+    CHECK(ChooseTarget(enemy, first, next, players, 30000) == first);
+}
+
+TEST_CASE("With no player it can pick, an enemy keeps Skyrim's pick, unless that player is hidden",
+          "[party-aggro][lost-in-sight][req:features/combat:R1][req:party/which-player:R4]")
+{
+    const Enemy enemy{wolf};
+    // Orgnar's values for the guest's copy in the inn, the host just dead: lost, in plain sight, no harm done.
+    std::array players{Candidate{next, 129, false, true, 1, 98.7f, false, false, true}};
+    auto& seen = players.front();
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == next);
+    CHECK(ChooseTarget(enemy, {}, next, players, 0) == next);
+    seen.visible = false;
+    CHECK(ChooseTarget(enemy, first, next, players, 0) == next);
+    SECTION("Skyrim picked a player who is no candidate, such as the dead one")
+    {
+        CHECK(ChooseTarget(enemy, first, first, players, 0) == ActorLife{});
+    }
+    SECTION("The pick is invisible")
+    {
+        seen.invisible = true;
+        CHECK(ChooseTarget(enemy, first, next, players, 0) == ActorLife{});
+    }
+    SECTION("The pick sneaks undetected")
+    {
+        seen.sneaking = true;
+        seen.detection = 0;
+        CHECK(ChooseTarget(enemy, first, next, players, 0) == ActorLife{});
+    }
 }
 
 TEST_CASE("A copy joins the owner's group, repairs a warp and drops a superseded controller", "[compass]")

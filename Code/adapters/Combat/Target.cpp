@@ -71,7 +71,8 @@ void Fighting::Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResu
         }
         candidates.push_back(read);
     }
-    const auto result = CombatCallbacks::Select(it->second, held, candidates, m_now.load(std::memory_order_relaxed));
+    const auto result = CombatCallbacks::Select(it->second, held, original->life, candidates,
+                                                m_now.load(std::memory_order_relaxed));
     if (result == original->life || Read() != view)
         return;
     const auto selected = view->Resolve(result);

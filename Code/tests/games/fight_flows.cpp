@@ -296,7 +296,7 @@ TEST_CASE_METHOD(FightGames, "A far guest can pull a guard off the host by doing
     const auto select = [&](ActorLife aCurrent) {
         const auto& enemy = home.native.enemies.at(guard.actor);
         REQUIRE(enemy.hostile);
-        return CombatCallbacks::Select(enemy, aCurrent, candidates, home.native.tick);
+        return CombatCallbacks::Select(enemy, aCurrent, first, candidates, home.native.tick);
     };
     CHECK(select(first) == second);
     candidates[1].invisible = true;
@@ -585,6 +585,24 @@ TEST_CASE_METHOD(FightGames, "The active host target follows greater damage in e
     Frames();
     CHECK(home.native.Select(guard, options) == winner);
     CHECK(guest.native.enemies.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "An NPC that loses both players goes on with the guest in its sight when the host dies",
+                 "[combat][party-aggro][lost-in-sight][req:features/combat:R1][req:party/the-partys:R7]")
+{
+    home.native.local[guard.actor] = {guard, 1, 17, first, {first, second}};
+    Frames();
+    // Measured in the inn: both lost, in plain sight, stealth points near 98.
+    const std::array both{Candidate{first, 100, false, true, 1, 98.4f, false, false, true},
+                          Candidate{second, 129, false, true, 1, 98.7f, false, false, true}};
+    REQUIRE(home.native.Select(guard, both) == first);
+    home.actors.player = Dressed(first);
+    home.life.Die();
+    Frames();
+    CHECK(home.native.Select(guard, std::span{both}.last(1)) == second);
+    Frames();
+    CHECK(guest.native.copies.at(guard.actor).target == second);
+    CHECK(guest.game.InCombat(ben));
 }
 
 TEST_CASE_METHOD(FightGames, "A guard sent after the guest can turn on the nearer host and lose it on death",
