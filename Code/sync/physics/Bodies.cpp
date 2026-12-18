@@ -276,7 +276,8 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         body.anchor = sample;
     const BodyFrameFacts frame{aActors.here, aActors.host == aActors.here, !loose && Owner(aActors, aMotion, sample),
                                aNow, body.play ? body.play->model : 0,
-                               loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{}};
+                               loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
+                               body.play ? body.play->repairs : uint8_t{}};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
     if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
         body.play->started = aNow;
@@ -314,6 +315,10 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     case BodyTask::Record:
         aCommand.group = BodyGroup::Moving;
         return Record(body, sample, aActors.local);
+    case BodyTask::Repair:
+        if (body.play)
+            ++body.play->repairs;
+        return Present(body, aRead, aCommand, aNow);
     case BodyTask::Present:
         return Present(body, aRead, aCommand, aNow);
     case BodyTask::Hold:

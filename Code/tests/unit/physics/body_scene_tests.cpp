@@ -1,3 +1,4 @@
+#include <cmath>
 #include <catch2/catch.hpp>
 #include <physics/rules/Observe.h>
 #include <physics/rules/Watch.h>
@@ -216,4 +217,32 @@ TEST_CASE_METHOD(BodyView, "Only unfinished axis moves wait, and earlier echoes 
     CHECK(AfterGrant(complete.next, 1100, track, false, frame.here).stage == BodyStage::AwaitingPlacement);
     track.latest.tick = 1100;
     CHECK(AfterGrant(complete.next, 1100, track, false, frame.here).stage == BodyStage::Watching);
+}
+
+TEST_CASE_METHOD(BodyView, "A settled jointed group a wake left asleep off its rest is placed again a bounded number of times",
+                 "[physics][rest]")
+{
+    // MQ206's corpse containers: a place of one woke its island-mate, which slept 2.35 degrees off its rest.
+    read.sample.parts.push_back({{3, 0, 10}});
+    track.latest = read.sample;
+    const BodyWatch settled{BodyStage::Settled};
+    const auto off = [](float aAngle) { return BodyRotation{std::sin(aAngle / 2), 0, 0, std::cos(aAngle / 2)}; };
+
+    CHECK(Plan(settled).task == BodyTask::Wait);
+    read.sample.parts.back().rotation = off(0.04f); // inside moved's 0.05 rad, outside the rest's 0.01 rad
+    read.awake = true;
+    CHECK(Plan(settled).task == BodyTask::Wait); // still waking: never fight the island
+    read.awake = false;
+    const auto repair = Plan(settled);
+    CHECK(repair.task == BodyTask::Repair);
+    CHECK(repair.next.stage == BodyStage::Placed);
+    frame.repairs = kRestRepairs;
+    CHECK(Plan(settled).task == BodyTask::Wait); // the bound: left as it lies
+
+    // One body has no joints to settle it off: its small drift is left to the moved test.
+    frame.repairs = 0;
+    read.sample.parts.pop_back();
+    track.latest.parts.pop_back();
+    read.sample.parts.front().rotation = off(0.04f);
+    CHECK(Plan(settled).task == BodyTask::Wait);
 }

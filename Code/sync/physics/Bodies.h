@@ -36,6 +36,7 @@ class Bodies
         uint64_t model{};
         uint64_t started{};
         uint64_t touched{};
+        uint8_t repairs{};
         bool knocked{};
     };
     struct LocalBody
