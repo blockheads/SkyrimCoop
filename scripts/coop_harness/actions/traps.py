@@ -210,9 +210,10 @@ def horse_health(ctx, game, actor):
 
 
 class TrapActions:
-    def floor_under(ctx, instance, at, above=120.0, below=300.0):
+    def floor_under(ctx, instance, at, above=120.0, below=300.0, met=None):
         """The floor under `at` [x, y, z] in that game, as the character controller meets it (a ray down, layer 30):
-        its point, or a failure naming what the ray found (nothing, a wall, a ceiling)."""
+        its point, or a failure naming what the ray found (nothing, a wall, a ceiling). `met` (a dict) gets the ray
+        that gave it: its reference and layer."""
         x, y, z = at
         start = z + above
         for _ in range(6):  # a surface well above `at` (a beam's top) is passed under: the floor nearest `at`
@@ -231,9 +232,14 @@ class TrapActions:
                 raise Inconclusive(f"floor under {at}: {error}") from error
             if ray.get("layer") == 12 or steep:  # trigger or tripwire
                 start = floor[2] - 0.5
+            elif ray.get("simulated") and floor[2] > z + 2:  # a loose item over the feet (a kettle kicked up): not ground
+                start = floor[2] - 0.5
             elif floor[2] >= z + 60:
                 start = floor[2] - 8
             else:
+                if met is not None:
+                    met.clear()
+                    met.update(ray)
                 return floor
         raise Inconclusive(f"[{instance or 'host'}] no usable floor under {at}: {ray}")
 

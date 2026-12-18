@@ -133,7 +133,7 @@ def wall(row):
 def floor(row, ground):
     problems = []
     if number(row.get("deepest"), "minimum clearance") < -20:
-        problems.append(f"stood {-row['deepest']:.2f} units under floor at {row['at']}")
+        problems.append(f"stood {-row['deepest']:.2f} units under floor at {row['at']} (the ray met {row.get('floor')})")
     problems += expected(row.get("state"), ground, "final footing")
     if number(row.get("end_gap"), "final clearance") > 20:
         problems.append(f"finished {row['end_gap']:.2f} above floor, limit 20")

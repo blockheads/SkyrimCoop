@@ -16,8 +16,8 @@ Json Ray(const GameRaycast::RayHit& aHit)
 {
     if (!aHit.Hit)
         return {{"hit", false}, {"distance", aHit.Distance}};
-    return {{"hit", true}, {"distance", aHit.Distance}, {"point", aHit.Point}, {"normal", aHit.Normal},
-            {"ref", aHit.Reference}, {"layer", aHit.Layer}};
+    return {{"hit", true},           {"distance", aHit.Distance}, {"point", aHit.Point}, {"normal", aHit.Normal},
+            {"ref", aHit.Reference}, {"layer", aHit.Layer},       {"simulated", aHit.Simulated}};
 }
 
 Json Surroundings(Point aSpot, float aRadius)

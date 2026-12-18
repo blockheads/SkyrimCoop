@@ -67,11 +67,12 @@ def expect_guest_stays_on_floor(ctx):
         here = ctx.my_position("guest")
         if here is None:
             raise Inconclusive("no guest position while measuring its footing")
-        floor = ctx.floor_under("guest", here, above=60.0, below=3000.0)
+        met = {}
+        floor = ctx.floor_under("guest", here, above=60.0, below=3000.0, met=met)
         gap = play.measured(here[2] - floor[2], "floor gap")
         if lowest is None or gap < lowest[0]:
-            lowest = gap, here
-        return dict(elapsed=monotonic() - start, deepest=lowest[0], at=lowest[1], end_gap=gap,
+            lowest = gap, here, {key: met.get(key) for key in ("ref", "layer")}
+        return dict(elapsed=monotonic() - start, deepest=lowest[0], at=lowest[1], floor=lowest[2], end_gap=gap,
                     state=ctx.local_player("guest").get("character_state"))
 
     last = until(ctx, "three seconds on its feet", footing, lambda row: elapsed(row["elapsed"], 3), 5)

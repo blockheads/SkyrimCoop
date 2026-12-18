@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, Mock, call, patch
 
 from .actions import combat as play
 from .actions.story import StoryActions
+from .actions.traps import TrapActions
 from .checks import Missing, combat, death
 from .common import FIREBOLT, FLAMES
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
@@ -789,6 +790,15 @@ class InnWall(unittest.TestCase):
                                     (wall, dict(hit=True, point=[100, 0, -400]), True)):
             with self.subTest(near=near, beyond=beyond), patch.object(play, "layer_ray", side_effect=[near, beyond]):
                 self.assertEqual(bool(inn_wall.outer_wall(context(), 0, 0, 0)), found)
+
+    def test_the_floor_is_not_a_loose_kettle_over_the_feet_but_is_one_under_them(self):
+        kettle, floor = dict(hit=True, point=[0, 0, 33], normal=[0, 0, 1], layer=4, simulated=True), \
+            dict(hit=True, point=[0, 0, 0], normal=[0, 0, 1], layer=1, simulated=False)
+        for hits, feet, found in (([kettle, floor], 0, 0), ([dict(kettle, point=[0, 0, 20]), floor], 21, 20)):
+            ctx = context()
+            ctx.game.return_value.rpc.side_effect = [{"ok": True, "ray": hit} for hit in hits]
+            with self.subTest(feet=feet):
+                self.assertEqual(TrapActions.floor_under(ctx, "guest", [0, 0, feet])[2], found)
 
     def test_sinking_for_one_moment_fails_after_three_seconds(self):
         for gaps, error in (([0, -300, 0], "deepest|below"), ([0, 0, 0], None)):
