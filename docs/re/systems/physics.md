@@ -1129,6 +1129,25 @@ each Havok step
   With the graph listed in those frames by 63587's own block: 0 of 3,507.
 - prePhysics passes its second float unchanged to 58291 and 58292 (read). That it is the step's time is inferred.
 
+### One loose body ends exactly on its rest (measured on 1.7.104, 2026-12-18)
+
+A rest for one loose body (clutter, MQ206's bloody skull MSTT 3E6A1) was placed for its collide step and then
+steered for as long as it was off the pose (`SamePose`: 0.5 units, 0.01 rad). A contact that held it about 1 degree
+turned kept it steered at about 33 writes a second for good (elder-scroll, 14 s until the end comparison), and the
+Bannered Mare's guest kept eight such host rests steered every frame, with 23 neighbours in their islands awake.
+A body slept inside `SamePose` (0.36 degrees) could still fail the comparison's node pose (0.01 a matrix element).
+
+dc4d621a2's `RestPlacer` glided for 500 ms, placed once, then held the reference exactly at the rest (keyframed,
+freed asleep) until it read asleep there or 2 s passed. `FollowGroup` now does the same for one loose body
+(`SingleBody`): placed (its collide step), steered within `kSettleMs`, then one `PlaceAsleep` at the exact rest
+when it is within `SamePose` or the window ends. From that place only its sleep is tried, for `kSettleMs` counted
+from it (an island that refuses the sleep), never a second place. A new rest, a new model or a real move from
+`Settled` (the `moved` path, which a guest's own push turns into a request to the host) starts it again.
+
+`SamePose` and the comparison can still disagree on: a single body a contact moves after its one place while its
+island refuses the sleep for 2 s; a jointed group left as it lies after its window and its three repairs; a living
+knocked-down ragdoll, slept within `SamePose` (it is not compared by node pose).
+
 ### A ragdoll is driven in every Havok step
 
 - Read: with the output's rigid body track on (4, driver `+0xC8`), 58291 calls

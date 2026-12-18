@@ -36,6 +36,12 @@ struct FakeBodies final : BodyPort
     std::map<BodyId, int> islands;
     int mateDrifts{};
     float mateSettle{0.04f};
+    // A contact holds one loose body this far (radians) off a pose it was placed or steered to while awake (MQ206's
+    // bloody skull: 1 degree, and steering never removed it).
+    std::map<BodyId, float> contactTurn;
+    // One island of clutter (the Bannered Mare's tables): a member steered this frame keeps every member awake; with
+    // none steered the island sleeps, except a body placed this frame (its collide step).
+    std::map<BodyId, int> piles;
     float seconds{0.033f};
     bool followNode{true};
     bool neighborMoving{};
@@ -118,8 +124,14 @@ struct FakeBodies final : BodyPort
     void Present(std::span<const BodyCommand> aCommands) override
     {
         groups.clear();
+        std::set<int> steered;
+        std::set<BodyId> placed;
         for (const auto& command : aCommands)
         {
+            if (const auto pile = piles.find(command.id); pile != piles.end() && command.write == BodyWrite::Steer)
+                steered.insert(pile->second);
+            if (command.write == BodyWrite::Place)
+                placed.insert(command.id);
             if (command.group != BodyGroup::Original)
                 groups[command.id] = command.group;
             auto& read = At(command.id);
@@ -188,7 +200,16 @@ struct FakeBodies final : BodyPort
                 (command.write == BodyWrite::Place || command.write == BodyWrite::Steer ||
                  command.write == BodyWrite::PlaceAsleep))
                 read.sample.parts.back().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
+            if (const auto it = contactTurn.find(command.id);
+                it != contactTurn.end() && read.awake &&
+                (command.write == BodyWrite::Place || command.write == BodyWrite::Steer))
+                read.sample.parts.front().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
         }
+        for (const auto& [id, pile] : piles)
+            if (steered.contains(pile))
+                At(id).awake = true;
+            else if (!placed.contains(id))
+                At(id).awake = false;
     }
     [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override
     {

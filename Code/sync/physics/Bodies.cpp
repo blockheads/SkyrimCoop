@@ -280,7 +280,10 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                body.play ? body.play->repairs : uint8_t{}};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
     if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
+    {
         body.play->started = aNow;
+        body.play->final = false;
+    }
     body.watch = plan.next;
     switch (plan.task)
     {
@@ -339,6 +342,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     {
         play.started = aNow;
         play.model = aRead.model;
+        play.final = false;
         aBody.watch = {};
         // Standing replaces the first bone's identity with the scene node.
         // A late viewer may start a get-up once, even across this change.
@@ -366,7 +370,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     const auto elapsed = aNow - std::min(aNow, play.started);
     const auto stage = aBody.watch.stage;
     const bool placed = stage == BodyStage::Placed || stage == BodyStage::Confirmed;
-    aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed);
+    aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed, play.final);
     if (!track.resting)
         aCommand.group = BodyGroup::Played;
     else
@@ -374,6 +378,12 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
+        // One loose body's single exact place: from it, only its sleep is tried, for kSettleMs.
+        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
+        {
+            play.final = true;
+            play.started = aNow;
+        }
     }
     if (aCommand.write == BodyWrite::Steer)
     {

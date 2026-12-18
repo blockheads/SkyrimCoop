@@ -54,6 +54,9 @@ grid cell under its position (37313), so a sky key could never match. `PlaceKey`
 by the grid under it: that grid's cell from the cell map (`FindCellAt` 13641, under `g_worldCellMapLock`
 564236 for read, never a load), else the generated key of `GridOf`. This is dc4d621a2's `TravelService::CellAt`.
 Every reference or actor place is named through `PlaceKey`; only walks over attached cells use `CellKey`.
+A host whose map has no cell at that grid yet (a flyer over a grid the host never loaded) sends
+`GeneratedCell(world, x, y)`. A guest that has the plugin cell there names it by its form, so the copy gets no
+destination until the host's name changes: the same limit as any generated key today.
 
 The host reads its high and middle-high process lists. Players, riders, fighting or drawn actors,
 airborne and noncolliding actors, and walkers within 2048 units horizontally of any reported

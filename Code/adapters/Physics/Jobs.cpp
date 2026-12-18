@@ -74,7 +74,7 @@ void Simulation::FollowNode(const bhkNiCollisionObject* apObject, bool aBegin) c
     // The reference is written from the node. Only the fall rescue inside 19826 leaves it elsewhere.
     ENGINE_FUNCTION(referenceFor3D, 19750);
     const auto* object = referenceFor3D(node);
-    if (!object)
+    if (!object || object->formType != FormType::Reference)
         return;
     const auto& at = object->position;
     const float apart = std::hypot(at.x - t_node.x, at.y - t_node.y, at.z - t_node.z);

@@ -37,6 +37,7 @@ class Bodies
         uint64_t started{};
         uint64_t touched{};
         uint8_t repairs{};
+        bool final{}; // one loose body put exactly on this rest (FollowGroup)
         bool knocked{};
     };
     struct LocalBody

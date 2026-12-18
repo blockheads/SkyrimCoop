@@ -319,3 +319,79 @@ TEST_CASE_METHOD(BodyGames, "A loose item the save made, knocked by the guest's 
     CHECK_FALSE(away.native.At(spoon).awake);
     CHECK(home.native.At(spoon).sample.parts.front().position.x == 0);
 }
+
+TEST_CASE_METHOD(BodyGames, "One loose body a contact holds off its rest ends there asleep instead of being steered",
+                 "[physics][rest][req:features/physics:R1]")
+{
+    // MQ206's bloody skull: after its collide step a contact held it 1 degree turned, and the guest steered it for good.
+    const auto turned = [](const BodyRead& aRead) { return std::abs(aRead.sample.parts.front().rotation.x) > 1e-4f; };
+    away.native.contactTurn[saucer] = 0.0175f;
+    home.native.Add(saucer, 120).changed = true;
+    Frame(4);
+    REQUIRE(away.native.Count(BodyWrite::Place) == 1);
+    CHECK(turned(away.native.At(saucer)));
+    // Steered within the window, then put on the rest asleep once.
+    Frame(80);
+    CHECK(away.native.Count(BodyWrite::PlaceAsleep) == 1);
+    CHECK_FALSE(away.native.At(saucer).awake);
+    CHECK_FALSE(turned(away.native.At(saucer)));
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == 120);
+    away.native.writes.clear();
+    Frame(60);
+    CHECK(away.native.writes.empty());
+
+    SECTION("A newer rest starts the window again")
+    {
+        // A script puts it elsewhere on the host: a new rest.
+        auto& moved = home.native.At(saucer);
+        moved.sample.root.x = moved.sample.parts.front().position.x = 250;
+        moved.changed = moved.placed = true;
+        Frame(90);
+        REQUIRE(away.Track(saucer).latest.parts.front().position.x == 250);
+        CHECK(away.native.Count(BodyWrite::PlaceAsleep) == 1);
+        CHECK(away.native.At(saucer).sample.parts.front().position.x == 250);
+        CHECK_FALSE(away.native.At(saucer).awake);
+        CHECK(home.native.At(saucer).sample.parts.front().position.x == 250);
+    }
+    SECTION("The guest's own push after that still asks the host")
+    {
+        away.native.At(saucer).touched = true;
+        away.native.Move(saucer, 135);
+        Frame(12);
+        CHECK(away.Track(saucer).writer == ben);
+        CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(135).margin(0.01));
+        CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(135).margin(0.01));
+        CHECK(away.native.Count(BodyWrite::PlaceAsleep) == 0);
+    }
+}
+
+TEST_CASE_METHOD(BodyGames, "Bodies steered at their rests no longer keep their island awake on the guest",
+                 "[physics][rest][req:features/physics:R1]")
+{
+    // The Bannered Mare: eight host rests a contact held off on the guest were steered every frame, and the 23
+    // neighbours sharing their islands stayed awake with them, on the guest only.
+    std::vector<BodyId> held, neighbours;
+    for (uint32_t i = 0; i < 31; ++i)
+    {
+        const BodyId id{SubjectId{0xC9000 + i}};
+        (i < 8 ? held : neighbours).push_back(id);
+        away.native.Add(id, static_cast<float>(i) * 10);
+        away.native.piles[id] = static_cast<int>(i % 8);
+        home.native.Add(id, static_cast<float>(i) * 10 + (i < 8 ? 3.f : 0.f)).changed = true;
+    }
+    for (const auto id : held)
+        away.native.contactTurn[id] = 0.0175f;
+    Frame(30);
+    CHECK(std::ranges::any_of(neighbours, [&](BodyId aId) { return away.native.At(aId).awake; }));
+    Frame(70);
+    away.native.writes.clear();
+    Frame(30);
+    CHECK(away.native.Count(BodyWrite::Steer) == 0);
+    for (const auto id : held)
+    {
+        CHECK_FALSE(away.native.At(id).awake);
+        CHECK(away.native.At(id).sample.parts.front().rotation.x == 0);
+    }
+    for (const auto id : neighbours)
+        CHECK_FALSE(away.native.At(id).awake);
+}

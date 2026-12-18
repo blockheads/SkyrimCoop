@@ -171,12 +171,51 @@ TEST_CASE("A jointed group is placed whole and asleep, again only within the set
         part.position.x += 100;
     CHECK(FollowGroup(seen, moving, true, false, false, 0) == BodyWrite::Place);
 
-    // One body has no joints to hold it off: placed for its collide step, then steered until it is on the rest.
+    // One body has no joints to hold it off: placed for its collide step, then steered within the settle window.
     BodyRead single{plate, 1, true};
     single.sample.parts.front().position.x += 0.7f;
     CHECK(FollowGroup(single, plate, false, true, false, 400) == BodyWrite::Place);
     CHECK(FollowGroup(single, plate, false, true, true, 520) == BodyWrite::Steer);
-    CHECK(FollowGroup(single, plate, false, true, true, kSettleMs + 500) == BodyWrite::Steer);
+}
+
+TEST_CASE("One loose body ends once, exactly on its rest and asleep", "[physics][rest]")
+{
+    // MQ206's bloody skull (MSTT 3E6A1) steered for 14 s at its rest, 1 degree turned; the inn's clutter for good.
+    const auto turn = [](float aAngle) { return BodyRotation{std::sin(aAngle / 2), 0, 0, std::cos(aAngle / 2)}; };
+    BodyRead seen{plate, 1, true};
+    seen.sample.parts.front().position.x += 0.7f;
+    // Off the rest: steered within the window, then put on it asleep in one step.
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::Steer);
+    CHECK(FollowGroup(seen, plate, false, true, true, kSettleMs) == BodyWrite::PlaceAsleep);
+    // Near it (inside SamePose, 0.36 degrees turned), awake or asleep: put exactly on it at once.
+    seen.sample = plate;
+    seen.sample.parts.front().rotation = turn(0.0063f);
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::PlaceAsleep);
+    seen.awake = false;
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::PlaceAsleep);
+    // The same before any place: a rest that finds it asleep near, not exactly on it.
+    CHECK(FollowGroup(seen, plate, false, true, false, 400) == BodyWrite::PlaceAsleep);
+    // Exactly on it and asleep: nothing to write.
+    seen.sample = plate;
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::None);
+    CHECK(FollowGroup(seen, plate, false, true, false, 400) == BodyWrite::None);
+    // Exactly on it and awake (after its collide step): slept there within the window, as before.
+    seen.awake = true;
+    CHECK(FollowGroup(seen, plate, false, true, true, 520) == BodyWrite::Sleep);
+    CHECK(FollowGroup(seen, plate, false, true, true, kSettleMs) == BodyWrite::None);
+    // After its one place (the window counted from it), never placed again: an island that refuses its sleep or a
+    // contact that turns it 1 degree gets only the sleep tried, then nothing.
+    seen.sample.parts.front().rotation = turn(0.0175f);
+    CHECK(FollowGroup(seen, plate, false, true, true, 520, true) == BodyWrite::Sleep);
+    CHECK(FollowGroup(seen, plate, false, true, true, kSettleMs, true) == BodyWrite::None);
+    seen.awake = false;
+    CHECK(FollowGroup(seen, plate, false, true, true, 520, true) == BodyWrite::None);
+    // A jointed group and a living ragdoll keep their own rules.
+    CHECK_FALSE(SingleBody(corpse));
+    auto down = plate;
+    down.phase = BodyPhase::Down;
+    CHECK_FALSE(SingleBody(down));
+    CHECK(SingleBody(plate));
 }
 
 TEST_CASE("A living ragdoll is not a jointed group: a knocked-down actor's rest is not placed asleep",

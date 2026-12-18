@@ -153,13 +153,18 @@ KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
     return {};
 }
 
+bool SingleBody(const BodySample& aSample)
+{
+    return aSample.phase == BodyPhase::Loose && aSample.parts.size() == 1;
+}
+
 bool JointedGroup(const BodySample& aSample)
 {
     return aSample.phase == BodyPhase::Dead || (aSample.phase == BodyPhase::Loose && aSample.parts.size() > 1);
 }
 
 BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst, bool aRest, bool aPlaced,
-                      uint64_t aElapsed)
+                      uint64_t aElapsed, bool aFinal)
 {
     const auto& seen = aSeen.sample;
     if (seen.parts.empty() || seen.root.cell != aGoal.root.cell || seen.parts.size() != aGoal.parts.size() ||
@@ -173,6 +178,18 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     // and sleep in one step: its joints move it off the pose otherwise.
     // Within 2 s of the rest it is placed again; then it settles as it lies.
     const bool jointed = JointedGroup(seen);
+    // One loose body: steered within the window, then put exactly on its rest asleep, once (dc4d621a2's RestPlacer
+    // held it there for 2 s). Exactly on it and asleep, nothing more.
+    if (SingleBody(seen))
+    {
+        // On it (or after that one place, aElapsed counted from it): only its sleep, tried within the window.
+        if (aFinal || SamePose(seen, aGoal, kExactDistance, kExactAngle))
+            return aSeen.awake && (!(aPlaced || aFinal) || aElapsed < kSettleMs) ? BodyWrite::Sleep : BodyWrite::None;
+        if (aPlaced)
+            return SamePose(seen, aGoal) || aElapsed >= kSettleMs ? BodyWrite::PlaceAsleep : BodyWrite::Steer;
+        if (SamePose(seen, aGoal))
+            return BodyWrite::PlaceAsleep;
+    }
     if (aPlaced)
     {
         if (!SamePose(seen, aGoal))
