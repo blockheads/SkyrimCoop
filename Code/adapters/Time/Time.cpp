@@ -43,9 +43,7 @@ void Time::Enable(bool aGuest)
 {
     if (!m_enabled)
     {
-        POINTER_SKYRIMSE(float, requested, 388441);
-        if (const auto* rate = requested.Get())
-            m_wanted = *rate;
+        m_wanted = Own(BSTimer::RequestedRate());
         m_guest = aGuest;
         m_enabled = true;
     }
@@ -72,6 +70,8 @@ void Time::Release(bool aReplaced)
     }
     m_withoutMenu = false;
     LimitRate(1.f);
+    if (!aReplaced)
+        m_warned = false; // once per session, not per world
     Menus(false);
     PlayerModel(false);
     Detach();
@@ -133,8 +133,18 @@ void Time::SetClock(const TimeModel& aTime)
     time->GameDaysPassed->f = time->rawDaysPassed + aTime.Time / 24.f;
 }
 
+float Time::Own(float aRequested)
+{
+    const float own = m_calls.own(aRequested);
+    if (own != aRequested && !m_warned.exchange(true))
+        spdlog::warn("Skyrim's clock rate reads {}, which is no rate to share. Counted as {} (sgtm, or a wrong address).",
+                     aRequested, own);
+    return own;
+}
+
 float Time::Requested(float aRate)
 {
+    static_cast<void>(Own(aRate));
     m_wanted = aRate;
     return m_calls.limit(aRate, m_limit);
 }

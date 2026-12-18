@@ -45,6 +45,11 @@ float SlowestOther(const ClockParty& aPlayers, PlayerId aPlayer)
     return rate;
 }
 
+float OwnRate(float aRequested)
+{
+    return ValidRate(aRequested) ? aRequested : 1.f;
+}
+
 float ClockRate(float aLocal, float aOthers)
 {
     return aOthers < 1.f ? std::min(aLocal, aOthers) : aLocal;

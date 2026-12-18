@@ -8,6 +8,8 @@
 struct BSTimer
 {
     static BSTimer* Get() noexcept;
+    // The rate the engine last asked for (QGlobalTimeMultiplierTarget). The current one ramps toward it (68246).
+    [[nodiscard]] static float RequestedRate() noexcept;
 
     uint8_t unk0[0x18];
     float Delta;         // 18: the last frame in game time (RealTimeDelta times the multiplier)

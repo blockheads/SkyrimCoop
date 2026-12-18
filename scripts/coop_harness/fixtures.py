@@ -33,6 +33,12 @@ class Fixtures:
                             f"the host gives it {sky['want']:X}")
         if not ctx.same_calendar() or not is_close(host.get("time", {}).get("hour"), guest.get("time", {}).get("hour"), 0.05):
             problems.append(ctx.calendars("calendar differs"))
+        # Whatever slows one game's clock slows every game's as much (requirements, time R3).
+        rates = [ctx.clock_speed(name) for name in ("", "client")]
+        if None in rates:
+            problems.append(f"clock rate unread: host {rates[0]}, guest {rates[1]}")
+        elif not is_close(*rates, 0.01):
+            problems.append(f"clock rate differs: host {rates[0]:.2f}, guest {rates[1]:.2f}")
         return problems
 
     def reset_world(ctx, home):

@@ -1,6 +1,7 @@
 #pragma once
 #include <catch2/catch.hpp>
 #include <time/TimePort.h>
+#include <time/rules/Clock.h>
 #include <vector>
 
 namespace Coop::Tests
@@ -12,6 +13,8 @@ struct FakeTime final : TimePort
     std::vector<float> followedHours;
     std::vector<uint32_t> fades;
     float limit{1};
+    float requested{1}; // what Skyrim last asked for before the session (388443)
+    float rate{1};      // what its clock runs at
     uint32_t held{}, remaining{}, elapsed{};
     bool enabled{}, open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
     int starts{}, stops{}, interrupted{}, advances{}, releases{};
@@ -19,6 +22,8 @@ struct FakeTime final : TimePort
 
     void Enable(bool aGuest) override
     {
+        if (!enabled)
+            local.rate = OwnRate(requested);
         enabled = true;
         guest = aGuest;
     }
@@ -31,6 +36,12 @@ struct FakeTime final : TimePort
             local.sky.overrideWeather = 0;
         held = 0;
         limit = 1;
+    }
+    // Skyrim asks for a rate (68245): a kill cam, Slow Time, the player's death.
+    void Ask(float aRate)
+    {
+        requested = local.rate = aRate;
+        rate = ClockRate(aRate, limit);
     }
     LocalTime ReadTime() override
     {
@@ -64,7 +75,10 @@ struct FakeTime final : TimePort
     }
     void LimitRate(float aRate) override
     {
+        if (limit == aRate)
+            return;
         limit = aRate;
+        rate = ClockRate(local.rate, limit);
     }
     uint32_t RegionWeather(uint32_t aRegion, uint32_t aShown) override
     {

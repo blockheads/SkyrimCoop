@@ -33,10 +33,17 @@ Read in the unpacked 1.7.104 executable on 2026-12-12. See the
   midnightsPassed, the day event and rawDaysPassed advance once in this call
   (0x140645E67–0x140645EA0). Split long trip advances. Guests install the
   authoritative whole day plus hour / 24 for GameDaysPassed.
-- 68245 stores the requested global rate at 0x140CE3974 (388441 per the existing
-  annotation). While paused, +0x3A, it only updates the current value if forced.
+- 68245 stores the requested global rate at 0x140CE3974 (388443, CommonLibSSE-NG
+  `QGlobalTimeMultiplierTarget`), and 68246 ramps the current one (388442) toward
+  it each frame outside menus. While paused, +0x3A, it only updates the current value if forced.
   Otherwise it rescales the frame delta at +0x18. The player's separate rate
   is outside this call.
+- 388441 is a static object's vtable pointer. Until 2026-12-18 the adapter read it
+  as the requested rate when a session began: 0x41A21BB0, 20.2635 as a float. The
+  first time another player's slowed clock ended (here the guest's death, 0.8 from
+  `VATS::SetMagicTimeSlowdown` for 2.6 s), the game was given that as its own rate
+  and ran 20 times too fast until its engine next set one. Physics steps grow with
+  the rate (77850 multiplies its longest step by 388442).
 
 ### A movie is unavailable
 

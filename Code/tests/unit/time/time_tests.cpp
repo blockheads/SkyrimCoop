@@ -166,6 +166,19 @@ TEST_CASE("Clock anchors bound prediction, midnight, travel and rate inputs", "[
     CHECK(StaticWeatherForm(0xfe001033));
 }
 
+TEST_CASE("A game's own clock rate comes back when the others' slowdown ends", "[time][req:features/time:R3]")
+{
+    CHECK(ClockRate(OwnRate(1), .8f) == .8f);
+    CHECK(ClockRate(OwnRate(1), 1) == 1);
+    CHECK(ClockRate(OwnRate(.5f), .8f) == .5f);
+    CHECK(ClockRate(OwnRate(.5f), 1) == .5f);
+    for (const float bad : {20.263519f, 0.f, -1.f, std::numeric_limits<float>::quiet_NaN()})
+    {
+        CHECK(ClockRate(OwnRate(bad), .8f) == .8f);
+        CHECK(ClockRate(OwnRate(bad), 1) == 1);
+    }
+}
+
 TEST_CASE("Personal menus run only in party play and looting a corpse stays possible", "[menus][req:features/time:R2]")
 {
     for (const auto* name : {"Journal Menu", "Lockpicking Menu", "Book Menu", "Crafting Menu", "Console",

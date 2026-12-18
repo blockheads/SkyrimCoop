@@ -14,8 +14,8 @@ namespace Coop::Runtime
 {
 namespace
 {
-Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeather, &Hooks::BeginRest, &ClockRate,
-                     &SessionFlags, &Hooks::LiveMenusInstalled});
+Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeather, &Hooks::BeginRest, &OwnRate,
+                     &ClockRate, &SessionFlags, &Hooks::LiveMenusInstalled});
 
 std::shared_ptr<GameInput> TimeInput()
 {

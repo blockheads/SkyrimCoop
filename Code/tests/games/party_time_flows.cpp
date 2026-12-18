@@ -291,6 +291,23 @@ TEST_CASE_METHOD(ClockGames, "A returning guest takes the newer date and the rem
     CHECK(away.limit == 1);
 }
 
+TEST_CASE_METHOD(ClockGames, "Every clock is back at its own rate when another player's slowdown ends",
+                 "[time][world][shared][req:features/time:R3]")
+{
+    // The second is what the adapter once read from a wrong address. No game may run at it.
+    last.requested = GENERATE(1.f, 20.263519f);
+    JoinThird();
+    auto& slowed = GENERATE(false, true) ? home : away;
+    slowed.Ask(.8f);
+    Settle();
+    for (const auto* clock : {&home, &away, &last})
+        CHECK(clock->rate == .8f);
+    slowed.Ask(1);
+    Settle();
+    for (const auto* clock : {&home, &away, &last})
+        CHECK(clock->rate == 1);
+}
+
 TEST_CASE_METHOD(ClockGames, "Starting slow motion leaves the elapsed hour intact",
                  "[time][world][shared][req:features/time:R3]")
 {

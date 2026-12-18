@@ -25,6 +25,7 @@ struct TimeCalls
     void (*rate)(BSTimer*, float, bool);
     void (*weather)(Sky*, TESWeather*, bool, bool);
     void (*start)(const FxDelegateArgs&);
+    float (*own)(float);
     float (*limit)(float, float);
     uint32_t (*flags)(std::string_view, uint32_t, bool, bool);
     bool (*menus)();
@@ -74,6 +75,7 @@ class Time final : public TimePort
     void PlayerModel(bool aHide);
 
   private:
+    [[nodiscard]] float Own(float aRequested);
     void Menus(bool aPlaying);
     void ManualPause(UI& aUi);
     void RestoreMenus(UI& aUi);
@@ -93,6 +95,7 @@ class Time final : public TimePort
     std::atomic<bool> m_guest;
     std::atomic<float> m_wanted{1.f};
     std::atomic<float> m_limit{1.f};
+    std::atomic<bool> m_warned;
     std::atomic<uint32_t> m_set;
     std::atomic<uint32_t> m_held;
     std::atomic<Wait> m_wait;

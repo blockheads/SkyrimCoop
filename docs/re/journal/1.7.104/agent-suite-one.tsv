@@ -130,3 +130,14 @@ time	op	id	rva	item
 2026-12-18T07:13:33Z	comment	63583	0xbccea0	{"addr": "0x140bccea0", "comment": "63583: the graph's event drain, called by 63587 (and 63567) right after the behaviour update 58329. Queue = context +0x18, else hkbCharacter +0x80. Up to 5 passes: each event goes back into the behaviour (58344) and, with an output array (a3), out as {event name, payload} for 63588 to dispatch; what is left after 5 passes is cleared. With graph +0x243 set (LoadState) the queue is only cleared. So an owner's queue is empty after its update, but NOT before the next one: an event sent in between (63591) enters states at once, and their enter events (59365) wait here until that next update."}
 2026-12-18T07:13:33Z	comment	63358	0xbc0680	{"addr": "0x140bc0680", "comment": "63358 order in one manager update: channels polled, 63590, then for every graph 63587 (58329, then the drain 63583), then 63588 dispatches the drained events (AnimObjLoad/AnimObjDraw reach 42888/42889 from here), then generate 63589. So a prop raised by a state entered between updates exists only after the next 58329's manager update."}
 2026-12-18T07:13:34Z	name	63583	0xbccea0	{"addr": "0x140bccea0", "name": "coop_BShkbAnimationGraph_DrainEvents"}
+2026-12-18T08:29:51Z	read	68245	0xce3970	{"name": "BSTimer::SetGlobalTimeMultiplier"}
+2026-12-18T08:29:52Z	read	68246	0xce39d0	{"name": "UpdateGlobalTimeMultiplier"}
+2026-12-18T08:29:52Z	read		0x104ab90	{"name": "coop_RealUpdatePhysicsTimes"}
+2026-12-18T08:30:04Z	read		0x659d45	{"name": "UpdateTimeManager"}
+2026-12-18T08:34:46Z	comment	388441	0x20ccac0	{"addr": "0x1420ccac0", "comment": "AddressLib ID 388441: a static object's vtable pointer, not a clock rate. Its low dword 0x41a21bb0 read as a float is 20.2635 (our Time adapter read it as the requested rate until 2026-12-18). The requested rate is 388443."}
+2026-12-18T08:34:46Z	comment	388443	0x20ccacc	{"addr": "0x1420ccacc", "comment": "AddressLib ID 388443: the requested global time multiplier. Written by 68245 at 0x140CE3974; 68246 ramps the current one (388442) toward it each frame outside menu mode."}
+2026-12-18T08:49:46Z	read		0x80823b	{"name": "VATS::SetMagicTimeSlowdown"}
+2026-12-18T08:49:48Z	read		0x809182	{"name": "VATS_LoadMagicTimeSlowdown"}
+2026-12-18T08:49:54Z	read		0x6277a3	{"name": "BGSSaveLoadManager__PrepareForLoad"}
+2026-12-18T08:50:51Z	read		0x8f3c47	{"name": "BleedoutCameraState::OnEnterState"}
+2026-12-18T08:50:52Z	read		0x8f3d17	{"name": "BleedoutCameraState::OnExitState"}

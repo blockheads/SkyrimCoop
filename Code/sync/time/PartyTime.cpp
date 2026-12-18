@@ -48,7 +48,7 @@ void PartyTime::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 
 void PartyTime::Observe(const LocalTime& aLocal)
 {
-    const float rate = ValidRate(aLocal.rate) ? aLocal.rate : 1.f;
+    const float rate = OwnRate(aLocal.rate);
     if (m_reported != rate || m_combat != aLocal.combat)
     {
         m_reported = rate;
