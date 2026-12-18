@@ -266,3 +266,40 @@ TEST_CASE_METHOD(BodyGames, "A late swing cannot take a prop that became keyfram
     CHECK_FALSE(host.Physics().Current(saucer));
     CHECK(home.native.At(saucer).sample.parts.front().position.x == 80);
 }
+
+TEST_CASE_METHOD(BodyGames, "A body the host's game moves streams as a flight, and a script's move is still a placement",
+                 "[physics][placed][req:features/physics:R1]")
+{
+    // Skyrim marks a moving body's reference moved each frame (19826 follows its node); the fake does the same.
+    REQUIRE(home.native.followNode);
+    const auto fall = [&](float aFrom) {
+        for (int i = 1; i <= 8; ++i)
+        {
+            home.native.Move(bucket, aFrom + 10.f * static_cast<float>(i));
+            Frame();
+        }
+    };
+    SECTION("The host's own motion is a flight the guest steers, then one rest")
+    {
+        fall(0);
+        CHECK_FALSE(home.Track().resting);
+        CHECK(away.native.Count(BodyWrite::Steer) > 0);
+        CHECK(away.native.Count(BodyWrite::Place) == 0);
+        home.native.At().awake = false;
+        Frame(60);
+        CHECK(away.native.Count(BodyWrite::Place) <= 1);
+        CHECK(away.native.At().sample.parts.front().position.x == Approx(80).margin(2));
+    }
+    SECTION("A script's SetPosition during that motion still places it, and the guest shows the place")
+    {
+        fall(0);
+        REQUIRE_FALSE(home.Track().resting);
+        home.native.Move(bucket, 800);
+        home.native.At().placed = true; // outside 19826: followed stays false
+        Frame(5);
+        CHECK(home.Track().resting);
+        CHECK(home.Track().latest.parts.front().position.x == 800);
+        Frame(30);
+        CHECK(away.native.At().sample.parts.front().position.x == 800);
+    }
+}

@@ -2,6 +2,7 @@
 #include <BSCore/LockOrder.h>
 #include <Functions/Forms.h>
 #include <Functions/Papyrus.h>
+#include <Functions/References.h>
 #include <Functions/SaveLoad.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -10,6 +11,7 @@
 #include <Intercepts/Observers.h>
 #endif
 #include <RuntimeVersion.h>
+#include <ScopedSet.h>
 #include <VersionDb.h>
 #include <intrin.h>
 #include <spdlog/spdlog.h>
@@ -95,7 +97,7 @@ struct Moved : Detour<56626>
     {
         Real(apRef, aTarget, apCell, apWorld, aPoint, aAngle);
         if (s_refs.moved)
-            s_refs.moved(apRef, {});
+            s_refs.moved(apRef, {}, false);
     }
 };
 
@@ -105,9 +107,11 @@ template <uint32_t Id> struct Axis : Detour<Id>
     {
         Detour<Id>::Real(apRef, aAxis, aValue);
         if (s_refs.moved)
-            s_refs.moved(apRef, aAxis);
+            s_refs.moved(apRef, aAxis, false);
     }
 };
+
+thread_local bool t_followingNode{};
 
 struct SetAngle : Detour<19786>
 {
@@ -116,7 +120,25 @@ struct SetAngle : Detour<19786>
     {
         Real(apRef, aAngle);
         if (s_refs.moved)
-            s_refs.moved(apRef, {});
+            s_refs.moved(apRef, {}, t_followingNode);
+    }
+};
+
+// Every frame a body with the notify flag moves its node (78382): the engine copies the node to its reference.
+struct FollowNode : Detour<19826>
+{
+    static constexpr bool kRecorded = false;
+    static void Hook(bhkNiCollisionObject* apObject, uint32_t aChanged)
+    {
+        const auto follow = s_refs.followNode;
+        if (follow)
+            follow(apObject, true);
+        {
+            const ScopedSet scope(t_followingNode, true);
+            Real(apObject, aChanged);
+        }
+        if (follow)
+            follow(apObject, false);
     }
 };
 
@@ -150,6 +172,7 @@ Initializer s_referenceHooks([] {
     Install<Axis<22053>>();
     Install<Axis<22054>>();
     Install<SetAngle>();
+    Install<FollowNode>();
     s_explosionReturn = Engine::CallReturn(43830, SkyrimRuntime::ExplosionPlacementReturn, 13723);
     if (s_explosionReturn)
         Install<Created>();

@@ -8,6 +8,8 @@ struct TESObjectCELL;
 struct TESTrapHitEvent;
 struct TrapData;
 
+struct bhkNiCollisionObject;
+
 namespace Hooks
 {
 struct ObjectCallbacks
@@ -45,7 +47,9 @@ struct ReferenceCallbacks
     bool (*removeAlias)(ExtraDataList*, void*);
     void (*changed)(const TESForm*, uint32_t, bool);
     void (*removed)(uint32_t, uint32_t);
-    void (*moved)(TESObjectREFR*, char);
+    // aFollowingNode: the engine copying a moved body's node to its reference (19826), not a placement.
+    void (*moved)(TESObjectREFR*, char, bool aFollowingNode);
+    void (*followNode)(const bhkNiCollisionObject*, bool aBegin);
     void (*created)(uint32_t, bool aExplosion);
 };
 
