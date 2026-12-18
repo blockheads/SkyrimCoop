@@ -607,6 +607,7 @@ LOOPING_BANNER_BASES = frozenset({0xB6336, 0xB6337})
 AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft"})}
 TEST_ITEMS = {IRON_SWORD}
 HOME_TOLERANCE = 40.0
+LOADED_REACH = 3 * 4096.0  # no cell this far off on an axis is loaded around a player (five cells across)
 PLAYER_VALUES = ("health", "magicka", "stamina")
 POSITION_TOLERANCE = 50.0
 ANGLE_TOLERANCE = 0.35

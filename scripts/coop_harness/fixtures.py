@@ -12,6 +12,7 @@ from .common import (
     HOME_CELL,
     HOME_FILE,
     HOME_TOLERANCE,
+    LOADED_REACH,
     PASSIVE_MENUS,
     PACK,
     PLAYER_VALUES,
@@ -155,6 +156,13 @@ class Fixtures:
         allow_placed = bool(home["world"].get("live") or PACK)
         return sorted(actor for actor in set(actors) - set(home.get(field, []))
                       if not allow_placed or actor >= CREATED_ID)
+
+    def left_the_area(ctx, subject, position):
+        """The host has this NPC of a story save beyond the cells loaded around `position`, so no game there shows it
+        (LateOutsideHelgen's Alduin flies past and was 28,000 units off, 2026-12-18)."""
+        rows = (ctx.local_player("") or {}).get("local_actors") or {}
+        there = next((row.get("position") for row in rows.values() if row.get("session_id") == subject), None)
+        return bool(there and position) and max(abs(a - b) for a, b in zip(there[:2], position[:2])) > LOADED_REACH
 
     def foreign_in_hands(ctx, state, home):
         """Something in the hands that the baseline does not wear (a test's sword or spell)."""
@@ -391,8 +399,14 @@ class Fixtures:
             subjects = ctx.copy_subjects(actors)
             if copies := ctx.baseline_npc_additions(subjects, home, "copies"):
                 problems.append(f"{game}: still shows NPC copies {[f'{n:08X}' for n in copies]}")
-            if gone := sorted(set(home.get("copies", [])) - subjects):
+            gone = sorted(set(home.get("copies", [])) - subjects)
+            if world.get("live") and name:
+                gone = [n for n in gone if not ctx.left_the_area(n, position)]
+            if gone:
                 problems.append(f"{game}: no longer shows NPC copies {[f'{n:08X}' for n in gone]}")
+                rows = (ctx.local_player("") or {}).get("local_actors") or {}
+                has = {row.get("session_id"): row.get("position") for row in rows.values()}
+                log(f"  the host has them at {[has.get(n, 'not loaded') for n in gone]}, the {game} stands at {position}")
             shown = ctx.shown_copy_subjects(actors)
             if twice := sorted({n for n in shown if shown.count(n) > 1}):
                 problems.append(f"{game}: shows more than one copy of NPC {[f'{n:08X}' for n in twice]}")
