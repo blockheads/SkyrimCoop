@@ -181,6 +181,8 @@ class CarryEvidence(unittest.TestCase):
                     tankard.expect_still_with_guest()
             specs = ctx.act_both.call_args.args[0]
             self.assertEqual((specs[""]["buttons"], specs[""]["keep"]), (["activate"], [{"holding": 0}]))
+            self.assertEqual(specs[""]["keep_after"], carry.SKYRIM_GRABS + carry.GIVE_BACK)
+            self.assertNotIn("keep_after", specs["client"])  # the guest's hand never loses it
             self.assertEqual(specs["client"]["keep"], [{"holding": carry.TANKARD}])
 
     def test_keyboard_story_keeps_the_walk_refused_hold_and_fresh_tap_in_order(self):

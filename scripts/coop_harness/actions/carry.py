@@ -13,6 +13,8 @@ TANKARD = 0x00060185
 INN = 0x000133C6
 HOLD, TAP = 1.0, 0.12
 TRY_SECONDS = 3
+SKYRIM_GRABS = 0.22  # fZKeyDelay: the press became a hold at 0.21, 0.21 and 0.22 s (2026-12-17 and 18)
+GIVE_BACK = 0.1  # the limit for the mod to take it from the host's hand again
 RELEASE_SECONDS = 0.6  # a refused hold's release could still pick it up
 
 
@@ -82,13 +84,14 @@ class Tankard:
               lambda rows: carry.pose(rows, self.guest) + carry.travel(self.held["host"], rows["host"]), 10)
 
     def host_holds_activate_on_it(self):
-        """Every frame of the try is checked for a hand that takes or loses it."""
+        """Skyrim's own handler grabs it first, and the mod must take it from that hand within GIVE_BACK. Every later frame
+        is checked for the host's hand, and every frame from the start for the guest's."""
         aim(self.ctx, "host")
         self.attempt = self.ctx.act_both({
             "client": {"name": "keeps holding the tankard", "until": [{"for": TRY_SECONDS}],
                        "keep": [{"holding": TANKARD}], "seconds": TRY_SECONDS + 1, "allow_menus": True},
             "": {"name": "tries to grab it", "ready": ["takes_input"], "buttons": ["activate"],
-                 "until": [{"for": TRY_SECONDS}], "keep": [{"holding": 0}], "seconds": TRY_SECONDS + 1}}, expect=None)
+                 "until": [{"for": TRY_SECONDS}], "keep": [{"holding": 0}], "keep_after": SKYRIM_GRABS + GIVE_BACK, "seconds": TRY_SECONDS + 1}}, expect=None)
         self.let_go = time.monotonic()
 
     def expect_still_with_guest(self):
