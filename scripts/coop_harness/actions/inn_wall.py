@@ -21,7 +21,7 @@ def host_stands_by_outer_wall(ctx):
     scan = ctx.terrain_scan("host", radius=900.0, cell=20.0)
     floors, _ = terrain.walk(scan)
     here = ctx.my_position("host")
-    nearest = sorted(floors.items(), key=lambda spot: math.dist(terrain.centre(scan, *spot[0]), here[:2]))
+    nearest = sorted(terrain.open_floors(scan).items(), key=lambda spot: math.dist(terrain.centre(scan, *spot[0]), here[:2]))
     for (row, col), z in [spot for spot in nearest if roomy(floors, *spot)][:400]:
         x, y = terrain.centre(scan, row, col)
         if not outer_wall(ctx, x, y, z):
