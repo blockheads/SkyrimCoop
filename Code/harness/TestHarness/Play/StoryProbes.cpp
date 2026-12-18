@@ -390,7 +390,7 @@ std::optional<Json> StoryProbes(std::string_view aCommand, const Json& aRequest)
     if (aCommand == "story_trace")
         return StoryTrace(aRequest);
     if (aCommand == "change_log_reset")
-        return ChangeCounts::Reset();
+        return ChangeCounts::Reset(aRequest);
     if (aCommand == "change_log")
     {
         if (aRequest.contains("stop") && !aRequest.at("stop").is_boolean())

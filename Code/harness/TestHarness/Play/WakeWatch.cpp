@@ -4,6 +4,7 @@
 #include <ScopedSet.h>
 #include <TESObjectREFR.h>
 #include <TestHarness/Play/BodyReads.h>
+#include <TestHarness/Play/StackFrames.h>
 #include <Intercepts/TraceDetours.h>
 #include <TestHarness/Play/WakeWatch.h>
 #include <array>
@@ -64,26 +65,6 @@ struct Watch
 std::atomic<std::shared_ptr<Watch>> s_watch;
 thread_local const hkpRigidBody* s_activating{};
 
-// Resolve modules between frames, never under the Havok write lock.
-std::string Frame(void* apAddress)
-{
-    const auto address = reinterpret_cast<uintptr_t>(apAddress);
-    HMODULE module{};
-    char path[MAX_PATH]{};
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           static_cast<LPCSTR>(apAddress), &module))
-    {
-        const auto length = GetModuleFileNameA(module, path, MAX_PATH);
-        if (length && length < MAX_PATH)
-        {
-            const std::string_view name(path, length);
-            return std::format("{}+0x{:X}", name.substr(name.find_last_of("\\/") + 1),
-                               address - reinterpret_cast<uintptr_t>(module));
-        }
-    }
-    return std::format("0x{:X}", address);
-}
-
 Json Write(const Event& aEvent)
 {
     Json result{{"t", aEvent.time}, {"ref", aEvent.form}, {"what", aEvent.what}};
@@ -92,7 +73,7 @@ Json Write(const Event& aEvent)
         result["thread"] = aEvent.thread;
         auto stack = Json::array();
         for (int i = 0; i < aEvent.depth; ++i)
-            stack.push_back(Frame(aEvent.frames[static_cast<size_t>(i)]));
+            stack.push_back(StackFrame(aEvent.frames[static_cast<size_t>(i)]));
         result["stack"] = std::move(stack);
     }
     if (aEvent.motion >= 0)
