@@ -202,6 +202,10 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The nine on `460cd210d` (suite-one, 06:42): fus-ro-dah-guest-hits-host 3 of 3: green. shout-disintegrates-lying-host PASS,
+  PASS, FAIL (knock 6 on the guest's copy of the host again); spectator-watches-kill-move PASS, FAIL, FAIL (layer 8 of the
+  wolf's copy at +1.95 and +2.03 s). So the jointed rule was not all of it, or these are older flakes: suite-one measures
+  both, 5 runs each on HEAD and on b8d2fe2e3's Code. names-in-every-case passed once more on pair 2 (06:36).
 - Merged `763bdee24` (`PlacedBody` admits `ImageSubject`; a drop's name stays refused; GameTests "A loose item the save made,
   knocked by the guest's own physics, returns to the host's rest", red before) and `5ce9555e9` (a launch death's record names
   the crash logs it kept, boot.json carries them, and the scenario's start counts them as known; a crash after the relaunch
