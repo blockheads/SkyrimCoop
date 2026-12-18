@@ -674,6 +674,10 @@ def compare_actors(worlds, trails=None):
                 # A player's own game reads its body as it stands; its copy is culled like any actor.
                 if field.startswith("pose.") and not (drawn(copy) and (owned["player"] or drawn(owned))):
                     continue
+                # A player's copy holds no noise off the host: 37711's hook refuses it, and the one read (37774, head
+                # tracking's player on player) is hidden (docs/re/systems/stealth.md, A player's noise).
+                if field == "state.noise" and owned["player"] and other != "host":
+                    continue
                 reason = compare_field(field, mine.get(field), theirs.get(field), owned)
                 if reason and field == "placement.position" and on_trail(theirs.get(field), (trails or {}).get((game, sid))):
                     reason = None

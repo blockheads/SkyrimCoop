@@ -115,3 +115,7 @@ time	op	id	rva	item
 2026-12-18T01:42:22Z	name	40694	0x75c610	{"addr": "0x14075C610", "name": "PlayerCharacter__SaidRecently"}
 2026-12-18T01:42:22Z	name	25544	0x3ef3c0	{"addr": "0x1403EF3C0", "name": "TESTopic__LineFor"}
 2026-12-18T02:12:45Z	read	37711	0x69fe50	{"name": "Actor__SetActionValue"}
+2026-12-18T03:33:30Z	read		0x7455b0	{"name": "PlayerCharacter::Update"}
+2026-12-18T03:33:36Z	read	41369	0x7833d0	{"name": "ProcessLists::UpdateHighActor"}
+2026-12-18T03:53:06Z	comment		0x6a3694	{"addr": "0x1406A3694", "comment": "the target's action noise (Actor +0x11C, written by SetActionValue 37711): the only game-logic reader of it (all [reg+11Ch] sites read 2026-12-17; the rest are its writers, save/load/revert and other structs)"}
+2026-12-18T03:53:06Z	comment	39179	0x6ea9c0	{"addr": "0x1406EA9C0", "comment": "reads AIProcess +0x11C (callers pass actor->currentProcess), not Actor::iActionValue"}

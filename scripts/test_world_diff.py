@@ -249,6 +249,21 @@ class CurrentActorLinks(unittest.TestCase):
     def test_matches_owners_by_subject_instead_of_native_reference_number(self):
         self.assertEqual(self.problems(), "")
 
+    def test_a_player_copy_s_noise_is_compared_on_the_host_only(self):
+        # compass-enemies-on-guest 2026-12-17: the host's player 50, the guest's copy of it 0, as designed (37711's
+        # hook refuses noise on a player's copy; on a guest the only read of it, 37774, is hidden).
+        self.worlds["host"]["20"]["state"] = {"noise": 50}
+        self.worlds["client"]["4278193590"] = self.worlds["client"].pop("4278192190") | {"state": {"noise": 0}}
+        self.assertEqual(self.problems(), "")
+        self.worlds["client"]["20"]["state"] = {"noise": 50}  # the guest's: the host's NPCs detect its copy
+        self.worlds["host"]["4278192186"]["state"] = {"noise": 0}
+        self.assertIn("state.noise", self.problems())
+        self.worlds["client"]["20"]["state"] = {"noise": 0}
+        npc = {"player": False, "identity": {"name": "Wolf"}, "mod": {"session_id": (1 << 63) + 9, "life": 1}}
+        self.worlds["host"]["4278192196"] = npc | {"role": "own", "state": {"noise": 0}}
+        self.worlds["client"]["4278193596"] = npc | {"role": "copy", "state": {"noise": 50}}
+        self.assertIn("Wolf", self.problems())
+
     def test_empty_or_partial_world_is_no_comparison(self):
         actor = self.worlds["host"]["20"]
         actor["placement"] = dict(position=[0, 0, 0], rotation=[0, 0, 0])
