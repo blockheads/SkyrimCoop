@@ -372,6 +372,69 @@ class SharedWorld(unittest.TestCase):
         ctx.shared_world_differences.side_effect = [{}]
         self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
 
+    def readings(self, ctx, rows):
+        """Each reading: (differences, {ref: (host awake, guest awake)})."""
+        def read(idle_samples=None, awake=None):
+            differences, state = rows.pop(0)
+            if awake is not None:
+                awake.update(state)
+            return differences
+        ctx.shared_world_differences.side_effect = read
+
+    def test_a_falling_body_is_compared_once_it_sleeps_in_both_games(self):
+        ctx = context()
+        fall = {"corpse": dict(collision="turned", pose="bent")}
+        self.readings(ctx, [(fall, {"corpse": (True, True)}), (fall, {"corpse": (True, True)}),
+                            (fall, {"corpse": (True, True)}), ({}, {})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 5, 9]):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
+        # Asleep in both and still apart: compared as any other difference, over its own window.
+        rest = {"corpse": dict(collision="turned")}
+        self.readings(ctx, [(fall, {"corpse": (True, False)}), (rest, {"corpse": (False, False)}),
+                            (rest, {"corpse": (False, False)}), (rest, {"corpse": (False, False)})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 4, 6]):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx), {"corpse": dict(collision="turned")})
+
+    def test_only_the_moving_references_body_rows_wait(self):
+        ctx = context()
+        first = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed")}
+        later = {"corpse": dict(collision="turned", flags="1 vs 2"), "door": dict(lock="closed"), "cart": dict(flags="new")}
+        self.readings(ctx, [(first, {"corpse": (True, True)}), (later, {"corpse": (True, True)}),
+                            (later, {"corpse": (True, True)})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 16]):
+            result = actions.PhysicsActions.check_world(ctx, settle=15)
+        self.assertEqual(result["door"], dict(lock="closed"))
+        self.assertEqual(result["corpse"]["flags"], "1 vs 2")
+        self.assertNotIn("cart", result)  # appeared after the first reading, as before
+        # A world where nothing is awake takes the plain window: two readings, as before.
+        self.readings(ctx, [({"door": dict(lock="closed")}, {}), ({"door": dict(lock="closed")}, {})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx), {"door": dict(lock="closed")})
+
+    def test_a_body_still_awake_at_the_deadline_fails_naming_the_awake_game(self):
+        ctx = context()
+        fall = {"corpse": dict(collision="turned"), "pot": dict(collision="apart")}
+        state = {"corpse": (True, True), "pot": (True, False)}
+        state = dict(state, bucket=(True, True))
+        fall = dict(fall, bucket=dict(pose="tipped"))
+        self.readings(ctx, [(fall, state), (fall, state), (fall, dict(state, corpse=(False, True)))])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx, settle=15)
+        self.assertRegex(result["corpse"]["collision"], r"^still moving after 15 s \(awake on the guest\): turned$")
+        self.assertRegex(result["pot"]["collision"],
+                         r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
+        self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
+
+    def test_world_differences_reports_which_game_has_the_reference_awake(self):
+        def ref(awake, x):
+            return dict(id=0x1019A9, base=0xEBE06, cell=1, type=28, flags=0, position=[0, 0, 0],
+                        collision=[dict(node="Bone01", in_world=True, motion=3, awake=awake, position=[x, 0, 0],
+                                        rotation=[0, 0, 0, 1])])
+        awake = {}
+        differences = actions.world_differences({0x1019A9: ref(True, 0)}, {0x1019A9: ref(False, 40)}, awake=awake)
+        self.assertEqual(list(awake.values()), [(True, False)])
+        self.assertEqual(list(awake), list(differences))
+
     def test_an_empty_world_is_not_agreement_but_an_absent_requested_object_is_readable(self):
         ctx = context()
         ctx.game.return_value.rpc.return_value = dict(ok=True, references=[])

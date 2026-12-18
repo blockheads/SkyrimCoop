@@ -190,6 +190,43 @@ def persistent(current, known, previous=None):
     return result
 
 
+# A body's place and its nodes' pose say where it lies only once it sleeps in both games.
+SETTLING_FIELDS = ("collision", "pose")
+
+
+def settling(current, known, awake, streaks, now, was_held=(), first=False):
+    """One world reading folded into the end comparison: (streaks, held). streaks: {(ref, field): (since, text)} of
+    differences in every reading since `since`; only the first reading starts one, or a reference held in the reading
+    before (was_held) that has come to rest. held: {ref: {field: text}}, a body or node pose of a reference awake in
+    either game (awake: {ref: (host, guest)}), which waits for the next reading."""
+    held, result = {}, {}
+    for ref, fields in current.items():
+        for field, text in fields.items():
+            if (ref, field) in known:
+                continue
+            if field in SETTLING_FIELDS and any(awake.get(ref, (False, False))):
+                held.setdefault(ref, {})[field] = text
+            elif (ref, field) in streaks or first or ref in was_held:
+                result[(ref, field)] = (streaks.get((ref, field), (now,))[0], text)
+    return result, held
+
+
+def still_moving(held, seen, seconds):
+    """A held difference at the deadline, with the game its reference was awake in: on one game only for the whole
+    wait, or as last read."""
+    games = {(True, False): "on the host", (False, True): "on the guest", (True, True): "in both games"}
+    result = {}
+    for ref, fields in held.items():
+        states = seen.get(ref) or []
+        if states and all(state == states[0] for state in states) and states[0] in ((True, False), (False, True)):
+            other = "on the guest" if states[0] == (True, False) else "on the host"
+            who = f"awake {games[states[0]]} only, asleep {other}, all the wait"
+        else:
+            who = f"awake {games.get(states[-1], 'in neither game') if states else 'in neither game'}"
+        result[ref] = {field: f"still moving after {seconds:.0f} s ({who}): {text}" for field, text in fields.items()}
+    return result
+
+
 def reference(row):
     """WorldState always writes these fields. A model without named nodes can omit pose."""
     if not isinstance(row, dict):

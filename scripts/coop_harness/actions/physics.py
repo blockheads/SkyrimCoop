@@ -23,6 +23,7 @@ from ..common import (
     OBJECT_EVENTS,
     SCENERY_SCRIPTS,
     TRACES,
+    WORLD_SETTLE,
     WORLD_WINDOW,
 )
 from ..checks import Missing, bodies, collisions
@@ -415,7 +416,7 @@ class PhysicsActions:
             return host, guest, host_again, guest_again
 
 
-    def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES):
+    def shared_world_differences(ctx, idle_samples=IDLE_SAMPLES, awake=None):
         """world_differences over the cells both games have loaded (the exterior grids around two players differ)."""
         worlds = ctx.sample_worlds(idle_samples)
         cells = {r["cell"] for r in worlds[0].values()} & {r["cell"] for r in worlds[1].values()}
@@ -429,27 +430,47 @@ class PhysicsActions:
             return refs
 
         host, guest = cut(worlds[0]), cut(worlds[1])
-        return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]])
+        return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake)
 
 
-    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW):
-        """Compare shared cells. Ignore known fields and keep only differences lasting the full window."""
-        quick, readings, persistent = None, [], None
+    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE):
+        """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
+        pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
+        in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving."""
+        quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
         try:
-            quick = ctx.shared_world_differences(idle_samples=0)
-            if not bodies.persistent(quick, known):
-                persistent = {}
-                return persistent
-            deadline = time.monotonic() + window
-            while True:
-                current = ctx.shared_world_differences()
+            awake = {}
+            quick = ctx.shared_world_differences(idle_samples=0, awake=awake)
+            start = time.monotonic()
+            streaks, held = bodies.settling(quick, known, awake, {}, start, first=True)
+            while streaks or held:
+                for ref in held:
+                    seen[ref].append(awake.get(ref, (False, False)))
+                awake = {}
+                current = ctx.shared_world_differences(awake=awake)
                 readings.append(current)
-                persistent = bodies.persistent(current, known, persistent)
-                if not persistent or time.monotonic() > deadline:
+                now = time.monotonic()
+                streaks, held = bodies.settling(current, known, awake, streaks, now, was_held=held)
+                lasting = {key: text for key, (since, text) in streaks.items() if now > since + window}
+                if held and now <= start + settle:
+                    continue
+                if held or len(lasting) == len(streaks):
+                    for ref in held:
+                        seen[ref].append(awake.get(ref, (False, False)))
+                    persistent = collections.defaultdict(dict)
+                    for (ref, field), (_, text) in streaks.items():
+                        persistent[ref][field] = text
+                    for ref, fields in bodies.still_moving(held, seen, settle).items():
+                        persistent[ref].update(fields)
+                    persistent = dict(persistent)
                     return persistent
+            persistent = {}
+            return persistent
         finally:
-            sample(ctx, "lasting shared world differences", dict(quick=quick, readings=readings, known=sorted(known),
-                                                                  persistent=persistent), describe_world_differences(persistent or {}))
+            sample(ctx, "lasting shared world differences",
+                   dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
+                        held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
+                   describe_world_differences(persistent or {}))
 
 
     def pick_reference(ctx, refs, type_name, nth=0, where=lambda r: True):

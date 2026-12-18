@@ -243,10 +243,16 @@ def resting_place(ref):
     return body["position"] if body.get("node", "").startswith("Weapon  (") else ref["position"]
 
 
-def world_differences(host, guest, host_again=(), guest_again=()):
+def moving(ref):
+    """A dynamic body of the reference is awake in this reading: still falling, rolling or swinging."""
+    return any(b.get("awake") and b.get("motion") in DYNAMIC_MOTIONS for b in (ref or {}).get("collision") or ())
+
+
+def world_differences(host, guest, host_again=(), guest_again=(), awake=None):
     """Where the guest's world differs from the host's: {reference: {field: 'host vs guest'}}. A reference one game
     lacks differs in "present"; created references pair up by base and position (their ids differ per game).
-    host_again, guest_again: each game sampled again, so what animates on its own is skipped."""
+    host_again, guest_again: each game sampled again, so what animates on its own is skipped. awake: filled with
+    {reference: (awake on the host, awake on the guest)} for each reference that differs."""
     # Scenery is left out: a placed one if either game reads it so, a created one by its own fields (created ids are
     # each game's own).
     left_out = {i for world in (host, guest) for i, r in world.items() if i < CREATED_ID and scenery(r)}
@@ -260,6 +266,8 @@ def world_differences(host, guest, host_again=(), guest_again=()):
             elif fields := reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
                                                  [again[ref_id] for again in guest_again if ref_id in again]):
                 differences[reference_label(ref)] = fields
+                if awake is not None:
+                    awake[reference_label(ref)] = (moving(ref), moving(guest[ref_id]))
     for ref_id, ref in guest.items():
         if ref_id < CREATED_ID and ref_id not in host:
             differences[reference_label(ref)] = {"present": "client only"}
@@ -278,6 +286,8 @@ def world_differences(host, guest, host_again=(), guest_again=()):
         unpaired.remove(twin)
         if fields := reference_differences(held_node_view(ref, twin), held_node_view(twin, ref)):
             differences[reference_label(ref, "host")] = fields
+            if awake is not None:
+                awake[reference_label(ref, "host")] = (moving(ref), moving(twin))
     for ref in unpaired:
         differences[reference_label(ref, "client")] = {"present": "client only"}
     return differences

@@ -553,6 +553,7 @@ LOOSE_ITEM_TYPES = {"SCRL", "ARMO", "BOOK", "INGR", "LIGH", "MISC", "APPA", "WEA
 LOOSE_PLACE_FIELDS = ("position", "rotation", "position_3d", "pose")  # and its bodies' places, not their count
 IDLE_SAMPLES, IDLE_INTERVAL = 3, 0.3
 WORLD_WINDOW = 3.0
+WORLD_SETTLE = 15.0  # how long the end comparison waits for a falling body to sleep in both games
 WORLD_CHANGES = [
     ("disable", ("STAT", 0), [], "{r}.disable", ["{r}.enable"]),
     ("enable", ("STAT", 1), ["{r}.disable"], "{r}.enable", []),
