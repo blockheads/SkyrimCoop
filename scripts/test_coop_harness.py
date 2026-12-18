@@ -413,6 +413,20 @@ class Harness(unittest.TestCase):
         self.assertTrue(result.failures)
         output.assert_any_call("copies refused replayed animations: client FF001234 IdleStopInstant x1")
 
+    def test_a_scene_skyrim_keeps_moving_lists_what_it_did_not_compare_in_the_result(self):
+        session = self.runner_fixture()
+        session.registry.add("vision", ["quests", "host-moving-bodies"], lambda session: None)
+        def compare(known_world, own_checks=False, host_moving=False):
+            session.not_compared = ["1019F2", "1019DD"] if host_moving else []
+        session.comparison_checks = Mock(side_effect=compare)
+        result = session.run_flow("vision", {})
+        self.assertFalse(result.failures)
+        self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], True)
+        self.assertIn("2 not compared, still moving on the host: 1019F2, 1019DD", result.notes)
+        result = session.run_flow("first", {})
+        self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], False)
+        self.assertEqual(result.notes, [])
+
     @unittest.skipIf(WINDOWS, "game users and ACLs")
     def test_the_games_user_can_write_my_games_this_user_creates(self):
         # A fresh worktree's My Games was this user's only: SKSE (run as coop2) could not log, CrashLogger failed to load.

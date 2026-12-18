@@ -211,6 +211,11 @@ def settling(current, known, awake, streaks, now, was_held=(), first=False):
     return result, held
 
 
+def host_moving(held, seen):
+    """Held references still awake on the host, the game that simulates loose bodies, at the last reading."""
+    return sorted(ref for ref in held if (seen.get(ref) or [(False, False)])[-1][0])
+
+
 def still_moving(held, seen, seconds):
     """A held difference at the deadline, with the game its reference was awake in: on one game only for the whole
     wait, or as last read."""
