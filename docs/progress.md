@@ -202,6 +202,17 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- The five-and-five (suite-one, 07:05; plugin checked by hash per run): spectator HEAD 4 PASS + 1 launch death, b8d2fe2e3's Code
+  4 PASS 1 FAIL; shout-disintegrates HEAD 4 PASS 1 FAIL, old 4 PASS 1 FAIL, with the same record on both: BOTH ARE OLDER THAN
+  TONIGHT'S COMMITS. So the jointed rule (wrong by its unit cases, fixed in `1c104b1c9`) was not their cause, and
+  fus-ro-dah-guest-hits-host's knock-6 failures are the same older fault: its 3 of 3 does not settle it; not counted.
+  - shout: the copy's body falls with its owner's; its knock state reads 0, then 5 (kQueued) at 0.09 s and stays (6 when the
+    owner gets up); passing runs read 1 or 2 first. One writer of 5 known: BeginGetUp (40150), which the knock update (39896)
+    calls for a lying actor whose ragdoll is still (37689). Candidates: our KnockExplosion's force 0 leaves the copy's bodies
+    at rest before the Hold is in place; or ReplayKnock(Down, goal Standing) answers Rise on a stale owner frame. Unread.
+  - spectator: the camera's path decides it (two kinds: 205 units from the head at 2.0 s and the pair over at 1.8 s, never a
+    hit; or 174 to 186 and the pair over at 2.1 to 2.2 s, the ray meets the wolf's body in 3 of 4). Probably which kill move
+    is picked. To do: the clip's name per run, the same move in the vanilla harness.
 - The plant, what a load does (suite-two, IDA): a save keeps each body's pose only for a reference with a havok change (writer
   19534/19537, load 523922 > 19535/19538, within 4096 units of the reference). Likeliest for C9FE7: the image has no such
   change, so each game settles the chain itself (not confirmed: no ESS change-form reader; why 2.2 units apart is open).
