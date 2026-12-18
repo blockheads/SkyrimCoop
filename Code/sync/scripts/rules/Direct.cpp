@@ -11,10 +11,12 @@ bool DirectTest::Shared(uint16_t aFunction)
     return aFunction == 403 || aFunction == 375 || aFunction == 376 || aFunction == 459;
 }
 
-bool DirectTest::PlayerStandsIn(uint16_t aFunction, bool aLocalCharacter)
+PlayerSwap DirectTest::PlayerStandsIn(uint16_t aFunction, bool aLocalCharacter, bool aSubject, bool aTarget)
 {
     // 29924 fills an empty reference parameter with the params' target, the judged character.
-    return Shared(aFunction) && !aLocalCharacter;
+    if (!Shared(aFunction) || aLocalCharacter)
+        return {};
+    return {aSubject, aTarget};
 }
 
 Judgement DirectTest::Redirect() const

@@ -254,11 +254,13 @@ TEST_CASE("A shared read judged for another player's character reads Skyrim's pl
     // Lydia's recruit line (INFO B0EE9): GetRelationshipRank with no reference reads the judged character.
     for (const uint16_t function : {375, 376, 403, 459})
     {
-        CHECK(DirectTest::PlayerStandsIn(function, false));
-        CHECK_FALSE(DirectTest::PlayerStandsIn(function, true));
+        CHECK(DirectTest::PlayerStandsIn(function, false, false, true) == PlayerSwap{false, true});
+        CHECK(DirectTest::PlayerStandsIn(function, false, true, false) == PlayerSwap{true, false});
+        CHECK(DirectTest::PlayerStandsIn(function, false, false, false) == PlayerSwap{});
+        CHECK(DirectTest::PlayerStandsIn(function, true, true, true) == PlayerSwap{});
     }
-    CHECK_FALSE(DirectTest::PlayerStandsIn(71, false));
-    CHECK_FALSE(DirectTest::PlayerStandsIn(72, false));
+    CHECK(DirectTest::PlayerStandsIn(71, false, false, true) == PlayerSwap{});
+    CHECK(DirectTest::PlayerStandsIn(72, false, false, true) == PlayerSwap{});
 }
 
 TEST_CASE("Sight survives a delayed renewal until the camera reports loss or stops watching", "[questions][sight]")

@@ -130,6 +130,32 @@ TEST_CASE_METHOD(ConversationGames, "Every row is visible and only the eligible 
     CHECK(guest.menu.picks.empty());
 }
 
+TEST_CASE_METHOD(ConversationGames, "A friend of the party offers every player her line, and a guild line stays personal",
+                 "[dialogue][conditions][req:party/who-the-player-is:R4][req:features/dialogue:R4]")
+{
+    constexpr uint32_t kLydia = 0xA2C8E, kGuild = 0x48362;
+    auto& judge = home.menu.conditions;
+    judge.speaker = guard;
+    judge.local = first;
+    judge.party = {{ana, first}, {ben, second}};
+    judge.bases = {{guard.actor, kLydia}, {first.actor, FakeConditions::kPlayerBase}, {second.actor, 0xFF000801}};
+    judge.ranks[{kLydia, FakeConditions::kPlayerBase}] = 3;
+    judge.factions[second.actor] = {kGuild};
+    judge.offers = {{{30, 31, 32, "Follow me."}, {{403, false, 0, 1}}}, // Lydia's recruit line (INFO B0EE9).
+                    {{33, 34, 32, "About the guild."}, {{71, true, kGuild, 1}}}};
+    guest.Ask();
+    home.Ask();
+    Frame();
+    REQUIRE(home.menu.drawn.size() == 2);
+    CHECK(home.menu.drawn[0].eligible == std::vector{ana, ben});
+    CHECK(home.menu.drawn[1].eligible == std::vector{ben});
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().player == ben);
+    CHECK(home.menu.picks.front().info == 31);
+}
+
 TEST_CASE_METHOD(ConversationGames,
                  "A topic's random lines with one text are one option, said with each picker's own line",
                  "[dialogue][req:features/dialogue:R3][req:features/dialogue:E7]")

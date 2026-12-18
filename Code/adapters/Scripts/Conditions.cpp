@@ -36,13 +36,16 @@ std::optional<bool> SharedRead(const TESConditionItem& aItem, const ConditionChe
     const auto* line = ActiveLine();
     TESObjectREFR* character = line ? line->character : nullptr;
     TESObjectREFR* player = PlayerCharacter::Get();
-    if (!character || !player || !DirectTest::PlayerStandsIn(aItem.function, character == player) ||
-        (aParams.actionRef != character && aParams.targetRef != character))
+    if (!character || !player)
+        return {};
+    const auto swap = DirectTest::PlayerStandsIn(aItem.function, character == player, aParams.actionRef == character,
+                                                 aParams.targetRef == character);
+    if (swap == PlayerSwap{})
         return {};
     auto params = aParams;
-    if (params.actionRef == character)
+    if (swap.subject)
         params.actionRef = player;
-    if (params.targetRef == character)
+    if (swap.target)
         params.targetRef = player;
     const ScopedSet checking(s_checking, true);
     return apReal(&aItem, params);

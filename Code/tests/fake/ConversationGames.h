@@ -11,11 +11,71 @@
 #include <fake/FakeTracking.h>
 #include <fake/FixtureGame.h>
 #include <functional>
+#include <scripts/DirectTypes.h>
 
 namespace Coop::Tests
 {
+// The conditions on one line, as 29924 reads them. The line's subject is the speaker and its target is the judged
+// character, which also fills an empty reference parameter. A guest's copy has a temporary base of its own.
+struct FakeConditions
+{
+    static constexpr uint32_t kPlayerBase = 7;
+    struct Item
+    {
+        uint16_t function{};
+        bool onTarget{};
+        uint32_t argument{};
+        float atLeast{};
+    };
+    struct Offer
+    {
+        DialogueLine line;
+        std::vector<Item> items;
+    };
+    std::vector<Offer> offers;
+    std::vector<std::pair<PlayerId, ActorLife>> party;
+    ActorLife speaker{}, local{}; // local is Skyrim's player on the host's game.
+    std::map<SubjectId, uint32_t> bases;
+    std::map<std::pair<uint32_t, uint32_t>, float> ranks; // Two bases: GetRelationshipRank 21679.
+    std::map<SubjectId, std::set<uint32_t>> factions;
+
+    [[nodiscard]] bool True(const Item& aItem, ActorLife aCharacter) const
+    {
+        auto subject = speaker, target = aCharacter;
+        const auto swap =
+            DirectTest::PlayerStandsIn(aItem.function, aCharacter == local, subject == aCharacter, target == aCharacter);
+        if (swap.subject)
+            subject = local;
+        if (swap.target)
+            target = local;
+        const auto& on = aItem.onTarget ? target : subject;
+        float value = 0;
+        if (aItem.function == 403)
+        {
+            const auto rank = ranks.find({bases.at(on.actor), bases.at(target.actor)});
+            value = rank == ranks.end() ? 0.f : rank->second;
+        }
+        else if (aItem.function == 71) // GetInFaction
+        {
+            const auto held = factions.find(on.actor);
+            value = held != factions.end() && held->second.contains(aItem.argument) ? 1.f : 0.f;
+        }
+        return DirectTest::Passes(value, 3, aItem.atLeast);
+    }
+    [[nodiscard]] std::vector<LineForPlayer> Judge() const
+    {
+        std::vector<LineForPlayer> lines;
+        for (const auto& offer : offers)
+            for (const auto& [player, body] : party)
+                if (std::ranges::all_of(offer.items, [&](const Item& aItem) { return True(aItem, body); }))
+                    lines.push_back({player, offer.line});
+        return lines;
+    }
+};
+
 struct FakeConversation final : DialoguePort
 {
+    FakeConditions conditions;
     DialogueReading reading{
         .canSkip = true,
         .greeting = 40,
@@ -92,7 +152,12 @@ struct FakeConversation final : DialoguePort
     }
     DialogueReading Read(ActorLife) override
     {
-        return fighting || lost ? DialogueReading{} : reading;
+        if (fighting || lost)
+            return {};
+        auto seen = reading;
+        if (!conditions.offers.empty())
+            seen.lines = conditions.Judge();
+        return seen;
     }
     bool Say(const LineCause& aCause) override
     {

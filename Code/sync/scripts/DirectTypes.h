@@ -10,6 +10,13 @@ struct Judgement
     std::optional<float> value;
 };
 
+// Which of a condition's two references Skyrim's player replaces.
+struct PlayerSwap
+{
+    bool subject{}, target{};
+    bool operator==(const PlayerSwap&) const = default;
+};
+
 struct DirectTest
 {
     uint16_t function{};
@@ -18,7 +25,8 @@ struct DirectTest
     WatchedItem watch;
     [[nodiscard]] static bool Shared(uint16_t aFunction);
     // Skyrim's player stands in for another player's character as a shared read's subject or target.
-    [[nodiscard]] static bool PlayerStandsIn(uint16_t aFunction, bool aLocalCharacter);
+    [[nodiscard]] static PlayerSwap PlayerStandsIn(uint16_t aFunction, bool aLocalCharacter, bool aSubject,
+                                                   bool aTarget);
     [[nodiscard]] Judgement Redirect() const;
     [[nodiscard]] Judgement Judge(const ScriptView& aView, const ScriptCause& aCause) const;
     [[nodiscard]] static std::optional<float> Counter(const ScriptView& aView, const ScriptCause& aCause,
