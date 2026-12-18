@@ -460,6 +460,9 @@ Json Command(const Json& aRequest)
         return std::move(*reply);
     if (auto menu = MenuCommand(command, aRequest))
         return std::move(*menu);
+    // The save folder needs no world: a guest at the main menu loads a save of its own from it.
+    if (command == "save_folder")
+        return {{"ok", true}, {"path", BGSSaveLoadManager::SaveFilePath("SkyrimCoop").parent_path().string()}};
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
     if (auto reply = WakeWatch(command, aRequest))
@@ -490,8 +493,6 @@ Json Command(const Json& aRequest)
         return TakeDialogueTrace();
     if (command == "force_greet")
         return {{"ok", true}, {"started", ForceGreet(aRequest.value("actor", 0u))}};
-    if (command == "save_folder")
-        return {{"ok", true}, {"path", BGSSaveLoadManager::SaveFilePath("SkyrimCoop").parent_path().string()}};
     if (command == "save_records")
         return SaveRecords();
     if (command == "unequip_all")
