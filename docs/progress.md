@@ -177,6 +177,12 @@ Fixed:
   (decision: reload the save through the party path).
 - Fixed, 2C: a late save's cleanup reloads the save the duo booted from, through the party path, when a player left its unnamed
   start cell; the baseline and world checks after it are unchanged.
+- Vanilla behaviour seen: an in-game `load` of the late save `LateAfterElderKnowledge` raises Skyrim's Survival Mode prompt
+  ("Enable Survival Mode?", two buttons) on both games, which then take no input. `coop-baseline`, saved after the boot,
+  does not, so the cleanup reload uses it.
+- A guest's NPC copies are compared with the baseline by their shared subject, both ways (a copy the baseline lacks, a
+  baseline copy no longer shown, two copies of one NPC). A load renumbers a created NPC's copy (Lydia FF000A78, then
+  FF001132), never its subject (80000000FF000CC1), read live.
 - Missing coverage: `elder-scroll-vision-reaches-party` stops inside the vision. Nothing plays the way back (MQ206 Fragment_25,
   which moves the player out and calls `Game.ClearTempEffects` again), so that second relayed clear has no duo run.
 - A red harness test (`test_dialogue_pick_completion...`) sat on this branch from `fbd72628a` until `1b97fc5a4` (about 80 min).
