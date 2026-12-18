@@ -18,6 +18,11 @@ def cell(value, label="cell"):
     return value
 
 
+def leaving(row, before):
+    """A door's load has begun: its loading screen is up, or the next cell is already there."""
+    return [] if "Loading Menu" in row["menus"] or row["cell"] not in (None, before) else ["still in the first cell"]
+
+
 def changed(current, before):
     return [f"still in cell {before}"] if cell(current) == cell(before, "starting cell") else []
 
