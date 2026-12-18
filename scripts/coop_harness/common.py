@@ -552,6 +552,10 @@ CHANGES_FORM_FLAGS = 0x1
 CHANGES_OWN = 0x10000000 | 0x2000000 | 0x80000000
 CHANGES_MOVED, CHANGES_HAVOK_MOVED = 0x2, 0x4
 CHANGES_ITEM_EXTRA = 0x400
+# kLockExtra: a lock's record, kept beside the lock itself (its level and state, compared as "lock").
+CHANGES_LOCK = 0x1000
+# A door opening (2) or closing (4) (BGSOpenCloseForm's open states): it moves, as an awake body does.
+DOOR_MOVING = (2, 4)
 # Contents' records: counts (0x20) and the leveled roll (0x8000000, 16128: the host rolls, a guest is given its items).
 CHANGES_CONTENTS = 0x20 | 0x8000000
 # Where a loose physics object nobody carried lies: each game's own (piece-f-plan.md, F2).

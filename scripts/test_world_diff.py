@@ -31,6 +31,17 @@ class ContainerComparison(unittest.TestCase):
     def test_inventory_flags_without_a_contents_snapshot_are_still_reported(self):
         self.assertIn("changes", reference_differences({"changes": 0x40}, {"changes": 0x60}))
 
+    def test_a_lock_record_on_one_game_while_the_locks_agree_is_not_a_difference(self):
+        # guest-trips-platform-guard (12-18 11:02): five doors with kLockExtra on the host only, their locks equal.
+        lock = {"locked": False, "level": 0}
+        self.assertEqual(reference_differences({"lock": lock, "changes": 0x1000}, {"lock": dict(lock), "changes": None}), {})
+        self.assertEqual(reference_differences({"changes": 0x1000}, {"lock": lock}), {})
+
+    def test_a_lock_record_beside_another_lock_is_still_reported(self):
+        differences = reference_differences({"lock": {"locked": True, "level": 50}, "changes": 0x1000},
+                                            {"lock": {"locked": False, "level": 50}})
+        self.assertEqual(set(differences), {"lock", "changes"})
+
     def test_the_hosts_leveled_roll_with_the_same_items_is_not_a_difference(self):
         # End comparisons in towns: 0x8000000 (16128) on the host's containers only, the guest given its items.
         self.assertEqual(reference_differences({"items": {15: 3}, "changes": 0x8000020},

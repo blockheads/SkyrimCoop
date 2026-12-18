@@ -191,7 +191,8 @@ def persistent(current, known, previous=None):
 
 
 # A body's place and its nodes' pose say where it lies only once it sleeps in both games.
-SETTLING_FIELDS = ("collision", "pose")
+# A moving reference's rows that wait for it to rest: its bodies, its nodes, and a door's open state and record.
+SETTLING_FIELDS = ("collision", "pose", "open_state", "changes")
 
 
 def settling(current, known, awake, streaks, now, was_held=(), first=False):

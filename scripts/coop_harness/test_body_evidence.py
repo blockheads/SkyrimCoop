@@ -463,6 +463,31 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(ctx.loosened, ["C9FE7 (FLOR 38B0C)"])
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 (FLOR 38B0C)"])
 
+    def test_a_door_opening_is_compared_once_it_rests_on_both_games(self):
+        # faendal-letter, copies_follow_owners_graphs_in_town: an NPC's door read mid-swing (open state 2 vs 3).
+        def door(state, changes=None):
+            return dict(id=0x13423, base=0x29CB0, cell=1, type=29, flags=0, position=[0, 0, 0], open_state=state,
+                        changes=changes)
+        awake = {}
+        differences = actions.world_differences({0x13423: door(2, 0x800000)}, {0x13423: door(3)}, awake=awake)
+        self.assertEqual(list(awake.values()), [(True, False)])
+        self.assertEqual(set(next(iter(differences.values()))), {"open_state", "changes"})
+        ctx = context()
+        swing = {"door": dict(open_state="2 vs 3", changes="0x800000 vs -")}
+        self.readings(ctx, [(swing, {"door": (True, False)}), (swing, {"door": (True, False)}), ({}, {})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 5]):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
+        # At rest and still apart (the guest's stays closed): a difference, reported.
+        rest = {"door": dict(open_state="1 vs 3")}
+        self.readings(ctx, [(swing, {"door": (True, False)}), (rest, {}), (rest, {}), (rest, {})])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 2, 4, 6]):
+            self.assertEqual(actions.PhysicsActions.check_world(ctx), {"door": dict(open_state="1 vs 3")})
+        # Still opening at the deadline: fails by name.
+        self.readings(ctx, [(swing, {"door": (True, False)})] * 3)
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx, settle=15)
+        self.assertRegex(result["door"]["open_state"], r"^still moving after 15 s \(awake on the host only")
+
     def test_world_differences_reports_which_game_has_the_reference_awake(self):
         def ref(awake, x):
             return dict(id=0x1019A9, base=0xEBE06, cell=1, type=28, flags=0, position=[0, 0, 0],
