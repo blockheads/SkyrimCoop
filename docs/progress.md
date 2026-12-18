@@ -202,6 +202,19 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `74ec14b5d` (gated `g_bodyWriteObserver` in `Simulation::Apply`; body_trace's `writes`; layout budget 53 to 55) and
+  `2a3c1e20e`: one loose body is steered within kSettleMs, then put exactly on its rest asleep ONCE (`Playback::final`), then only
+  its sleep is tried (dc4d621a2's RestPlacer had the same 2 s). Unit and GameTests red first (a contact holding a body 1 degree
+  off; eight steered bodies keeping 23 neighbours awake; the guest's own push after the None still asks the host). One old unit
+  expectation changed (a single body past the window: Steer, now PlaceAsleep). Script tests and 1,433 module tests run here.
+  **elder-scroll-vision-reaches-party 3 of 3 on it (08:02 to 08:03): on the green list.** The inn: awake on the guest only 0,
+  13 (food woken on a few tables, asleep again 20 s later), 0 at 30, 50, 70 s; 31 stayed awake for good before.
+- The arrival exchange, design agreed (decision-arrival-exchange.md): the guest sends its asleep loose bodies a cell as values
+  (id, position floats, smallest-three rotation: 18 B a part, 6.8 KB once for the inn), the host answers `NotifyBodyTrack` rests
+  for those beyond 0.25 units / 0.005 rad (30 of 247 in the inn). A hash straddles (71 to 86 false differences against 13 real).
+  One new request `RequestBodyList`. Added by me: the trigger is 'both games hold the cell' (the host arriving second).
+- host-dies-guest-still-fought with both fights ended (suite-one, uncommitted then): PASS 5, FAIL 2 on Delphine or the NPC having
+  no target yet, FAIL 2 on a new '[ours]' lock-order pair (0x11d394e > 0x818c83 against 0x8185a5 > 0x11d4493). To be reported.
 - THE KNOCK'S CAUSE, seen (suite-one, 16 probed shout runs, 4 failed): the copy's knock update (39896) runs its lying branch on
   an animation worker 3 and 28 ms after our Knock, finds the ragdoll still and no hold, and queues BeginGetUp (state 5). Our hold
   is a set rebuilt each body frame, only from a frame that has read the copy as lying. dc4d621a2 skipped 39896 for every living
