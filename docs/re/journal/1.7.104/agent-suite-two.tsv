@@ -231,3 +231,6 @@ time	op	id	rva	item
 2026-12-18T11:51:40Z	comment		0x1e5890	{"addr": "0x1401e5890", "comment": "gFormMap (400507) holds BSTHashMap<FormID, TESForm*>*: capacity +0xC, sentinel +0x18, entries +0x28, 24-byte entries {key, value, next}; next==0 is a free slot. Read under gFormMapLock (400517) for read. SkyrimCoop walks it the same way for save-created item references (FormTable)."}
 2026-12-18T12:35:56Z	read	55307	0xa1c640	{"name": "sub_140A1C640"}
 2026-12-18T12:36:00Z	name	55307	0xa1c640	{"addr": "0x140a1c640", "name": "NativeFunction1_ReferenceAlias__Call"}
+2026-12-18T12:50:56Z	comment		0x311683	{"addr": "0x140311683", "comment": "skyCell at worldspace +0xF8 (CommonLibSSE-NG TESWorldSpace::skyCell). Made on first ask: a runtime cell (FF id) whose exterior grid is never set, so it reads as (0,0). Flying dragons live here on the host (elder-scroll vision, FF000A15)."}
+2026-12-18T12:50:56Z	comment		0x3116a6	{"addr": "0x1403116a6", "comment": "A child worldspace with parent-use flag 0x40 (+0xA2) shares its parent's (+0x158) sky cell."}
+2026-12-18T12:50:29Z	read	20543	0x311640	{"name": "TESWorldSpace::GetSkyCell"}

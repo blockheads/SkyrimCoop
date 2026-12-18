@@ -628,6 +628,44 @@ TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps th
     CHECK(copies.Waiting().ownerAway == 0);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A dragon flying in its worldspace's sky cell shows on time and follows its landing",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    // Skyrim moves a high flyer into the worldspace's sky cell (20543), a generated cell whose grid is never set.
+    constexpr uint32_t tamriel = 0x3c;
+    const auto sky = NameCell({0xff000a15, tamriel, true, 0, 0, true});
+    // The grid those unset coordinates would name is far from the guest.
+    away.unloaded.insert(GeneratedCell(tamriel, 0, 0));
+    const bool attached = GENERATE(true, false);
+    if (attached)
+        away.skies.insert(tamriel);
+    const Location flying{sky, 60417, -49773, 36413};
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, flying}});
+    Frames(4);
+    const auto& copies = guest.Actors();
+    if (!attached)
+    {
+        // A worldspace the guest is not in gives no destination, as for any unloaded place.
+        now += 1000;
+        Frames(2);
+        CHECK(copies.Waiting().timeouts == 1);
+        CHECK((!away.positions.contains(guard.actor) || away.positions.at(guard.actor).cell != sky));
+        return;
+    }
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(copies.Waiting().timeouts == 0);
+    REQUIRE(away.positions.contains(guard.actor));
+    CHECK(away.positions.at(guard.actor) == flying);
+
+    // It lands in a grid cell: the copy follows it out of the sky cell.
+    const auto action = host.Movement().Current(guard.actor)->latest.action;
+    const Location landed{SubjectId{0x9747}, 59518, -49938, 35424};
+    host.Movement().Change({MotionChange::Teleport, {guard, action, 980, landed}});
+    Frames(10);
+    CHECK(away.positions.at(guard.actor) == landed);
+    CHECK(copies.Waiting().timeouts == 0);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A town-sized hitch lands once instead of sprinting across the missing street",
                  "[copies][copy-clock][req:general/close-enough:R4][req:features/movement:R1]")
 {

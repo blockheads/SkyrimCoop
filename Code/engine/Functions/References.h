@@ -119,6 +119,7 @@ ENGINE_SIGNATURE(20223, Lock*(const TESObjectREFR*)); // TESObjectREFR::GetLock
 ENGINE_SIGNATURE(20460, TESObjectCELL*(TESWorldSpace*, int32_t aXCoordinate, int32_t aYCoordinate)); // TESWorldSpace::sub_20460
 ENGINE_SIGNATURE(20496, void(TESWorldSpace*, NiPoint3*, bool)); // TESWorldSpace::AdjustWorldMapPosition
 ENGINE_SIGNATURE(20528, TESObjectCELL*(TESWorldSpace*)); // TESWorldSpace::GetPersistentCell
+ENGINE_SIGNATURE(20543, TESObjectCELL*(TESWorldSpace*)); // TESWorldSpace::GetSkyCell
 ENGINE_SIGNATURE(21493, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetFactionRank
 ENGINE_SIGNATURE(21529, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetIsCurrentPackage
 ENGINE_SIGNATURE(21576, bool(TESObjectREFR*, void*, void*, double*)); // GameFunc::native::IsInCombat

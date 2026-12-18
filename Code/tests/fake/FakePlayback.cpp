@@ -55,7 +55,7 @@ bool FakePlayback::PlaceFallen(const FallenActor& aActor, const Location& aPlace
 
 void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
 {
-    if (!unloaded.contains(aPlace.cell) && Live(aKey))
+    if (Holds(aPlace.cell) && Live(aKey))
     {
         if (aArrival)
             landings[aKey.body.actor] = aPlace;
