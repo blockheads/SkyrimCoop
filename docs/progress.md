@@ -303,6 +303,11 @@ Changed expectations, for the PR:
 - (`ff1ca2421`) `dialogue-question-answered-by-who-can`: a click that is said must settle on the said line's plain text (the
   host's answer, written over the row by `Conversations::Answer`), not stay on the row with the player's name. A refused click
   still ends on the row. It passed before only when read within 30 ms of the click.
+- (`04cf658b3`, stricter) `save-load-gate` after each load and `native-death` after the wipe's load: both clocks at 1. Before,
+  no scenario read the clock after a load, and every saved PASS of save-load-gate ended at 0.8.
+- (`756eb027f`) harness unit test `scheduled_input_tests.cpp`: the case that pinned "a result is gone once read" now reads it
+  twice, since a reply lost on the way must not lose the result (kept for the last 256 tickets).
+- (`19f1f83a8`) unit test for a customised face: a hair colour's form type is CLFM 133 (the earlier number was wrong).
 - (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
 - (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
   joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the
