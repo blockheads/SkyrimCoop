@@ -199,6 +199,13 @@ Fixed:
   AnimObjLoad/Draw (`7dce03624`, `CanTakePoint`). Seen live on a cheering NPC; the hunter's pickaxe itself did not recur.
 - 02:08: 3 in a row each: `dialogue-question-answered-by-who-can` (clean), `save-load-gate` and `riders-hit-through-each-other`
   (with swap bursts; passes under swap count).
+- XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
+  crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
+  keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Open, a hang: a guest's `coc Riverwood` never ran (01:47, guest-joins-elsewhere) after a LockOrder report: an inversion between
+  `ExtraAliasInstanceArray` locks, AI package selection through our CheckForNewPackage hook (41302 -> 39108 -> hook -> 39213 ->
+  12721 -> 11737) against 12727 on another thread. suite-one saw three such reports at a guest's start at 20:30 and a guest
+  that stopped answering. Given to suite-two.
 - Resumed 2026-12-18 01:11. `compass-enemies-on-guest` 3 in a row (01:29 to 01:30) and one earlier: green.
   `save-load-gate` FAIL, PASS, FAIL: both failures the harness reading the guest's record mid-load (`0496a88f0` fixes the wait).
   suite-two stayed paused after the resume: `agent send` refuses its window while the user is in it.
