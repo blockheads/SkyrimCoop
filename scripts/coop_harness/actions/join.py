@@ -1001,12 +1001,12 @@ class JoinActions:
 
     def press_until(ctx, what, code, done, presses=12):
         """Navigate a list or slider. Wait for a real change before sending another key."""
-        current = done.watch()
+        # A category's list fills a frame or more after the category opens: wait for its first reading.
+        current = until(ctx, f"[guest] {what}: the menu shows a value", done.watch,
+                        lambda now: [] if now is not None else ["no value yet"], 5)
         for _ in range(presses):
             if done.test(current):
                 return
-            if current is None:
-                raise Inconclusive(f"[guest] missing initial value for {what}")
             ctx.tap_key("client", code)
             current = until(ctx, f"[guest] {what}: the menu takes the press", done.watch,
                             lambda now: [] if now != current else [f"still at {current!r}"], 5)

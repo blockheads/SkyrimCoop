@@ -582,6 +582,23 @@ class ChangedLooks(unittest.TestCase):
         self.ctx.rejoin_client.assert_called_once()
 
 
+class RaceMenuPresses(unittest.TestCase):
+    def test_a_list_that_fills_after_its_category_opens_is_waited_for(self):
+        # guest-changes-looks-in-session (12-17 14:33, 12-18 09:53): the head category's list read None once, right
+        # after the category opened, and the step gave up with "missing initial value for War Paint".
+        from .objects import Watch
+        ctx = offline()
+        ctx.press_until = lambda *args: JoinActions.press_until(ctx, *args)
+        texts = iter([None, None, "Face Tint", "Face Tint", "War Paint"])
+        ctx.race_panel.side_effect = lambda field: next(texts)
+        JoinActions.race_option(ctx, "War Paint")
+        ctx.tap_key.assert_called_once()
+        ctx.race_panel.side_effect = lambda field: None
+        with self.assertRaisesRegex(TestFailure, "War Paint is highlighted: the menu shows a value"):
+            JoinActions.press_until(ctx, "War Paint is highlighted", 0,
+                                    Watch(ctx, lambda: ctx.race_panel("_SubList2.selectedEntry.text"), lambda t: t == "War Paint"))
+
+
 class HostMotion(unittest.TestCase):
     def test_failed_join_still_stops_and_archives_the_trace(self):
         ctx = offline()
