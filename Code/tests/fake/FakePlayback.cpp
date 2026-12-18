@@ -3,6 +3,7 @@
 #include <copy/rules/Noise.h>
 #include <copy/rules/Population.h>
 #include <fake/FakePlayback.h>
+#include <ranges>
 #include <utility>
 
 namespace Coop::Tests
@@ -59,6 +60,9 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
         if (aArrival)
             landings[aKey.body.actor] = aPlace;
         moves.push_back(TravelStep::Place);
+        // MoveTo (56626) ends the interaction (38697, 39798), which releases the process's instant set.
+        if (const auto it = positions.find(aKey.body.actor); it != positions.end() && it->second.cell != aPlace.cell)
+            clipFiles[{aKey.body.actor, ClipHolder::Process}].erase(4);
         positions[aKey.body.actor] = aPlace;
         if (aArrival && onLanding)
             onLanding(aKey);
@@ -187,6 +191,14 @@ GraphEvent FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, cons
         Swing(aActor.body.actor);
     operations.push_back(GraphOperation::Event);
     events.emplace_back(aEvent, aVariables);
+    if (const auto idle = idles.find(aEvent); idle != idles.end())
+    {
+        const auto has = [&](ClipHolder aHolder) {
+            return std::ranges::contains(clipFiles[{aActor.body.actor, aHolder}] | std::views::values, idle->second);
+        };
+        if (!has(ClipHolder::Process) && !has(ClipHolder::Copy))
+            skippedIdles.push_back(idle->second);
+    }
     if (onInput)
         onInput(aActor.body, {GraphOperation::Event, 0, 0, aEvent, aVariables});
     if (const auto link = copies.linked.find(aActor.body.actor); link != copies.linked.end())
@@ -262,11 +274,12 @@ std::optional<uint64_t> FakePlayback::PollClips(uint64_t aRequest)
     return reader->set;
 }
 
-bool FakePlayback::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t)
+bool FakePlayback::BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder, uint64_t)
 {
     if (!Live(aActor))
         return false;
     bound.push_back(aClip.event);
+    clipFiles[{aActor.body.actor, aHolder}][aClip.slot] = aClip.event;
     return true;
 }
 

@@ -20,6 +20,13 @@ enum class GraphEvent : uint8_t
 [[nodiscard]] bool NeedsBodyChange(GraphEvent aEvent, uint8_t aKnock);
 [[nodiscard]] int32_t NodeChoice(const std::vector<NodePick>& aPicks, uint16_t aNode, int32_t aFallback);
 
+// Who keeps a copy's bound clip files.
+enum class ClipHolder : uint8_t
+{
+    Process, // The actor's AIProcess (40055). The engine can release them.
+    Copy     // Our own set, until the next one of its slot or the copy's end.
+};
+
 struct NativeGraph
 {
     ActorKey key;
