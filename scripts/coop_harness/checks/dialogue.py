@@ -538,16 +538,16 @@ def unavailable_character(error):
 
 def copy_lines(row):
     """The copy says no line its owner did not: every Speak call on it since the mark (host: {file: n}, guest:
-    {(file, replayed): n}) is a replay of its owner's, as often, and it runs no package (copies run no AI)."""
+    {"replayed": {file: n}, "own": {file: n}}) is a replay of its owner's, as often, and it runs no package (copies run
+    no AI)."""
     host, guest = field(row, "host", dict), field(row, "guest", dict)
     if not host:
         return ["the host voiced nothing on the NPC"]
     package = field(row, "running_package")
     problems = [f"the copy runs package {package:X}"] if package else []
-    problems += [f"the copy started {name} itself (its own AI)" for (name, replayed) in sorted(guest) if not replayed]
-    said = collections.Counter()
-    for (name, _), count in guest.items():
-        said[name] += count
+    replayed, own = guest.get("replayed") or {}, guest.get("own") or {}
+    problems += [f"the copy started {name} itself (its own AI)" for name in sorted(own)]
+    said = collections.Counter(replayed) + collections.Counter(own)
     return problems + [f"{name}: the copy {said[name]}, its owner {host.get(name, 0)}"
                        for name in sorted(host.keys() | said.keys()) if said[name] != host.get(name, 0)]
 

@@ -1,4 +1,5 @@
 """Replay dialogue manager replies, movie transitions, input and per-player effects."""
+import collections
 import json
 import math
 import unittest
@@ -482,15 +483,28 @@ class PlayerEffects(unittest.TestCase):
     def test_a_copy_says_only_its_owners_lines(self):
         # copy-ends-voice-line: a copy runs no AI (its package reads -1 by design), so what is checked is what it says.
         host = {"lydia_greet.fuz": 1}
-        self.assertFalse(rules.copy_lines(dict(host=host, guest={("lydia_greet.fuz", True): 1}, running_package=0)))
-        own = rules.copy_lines(dict(host=host, guest={("lydia_greet.fuz", True): 1, ("lydia_idle.fuz", False): 1},
+        self.assertFalse(rules.copy_lines(dict(host=host, guest=dict(replayed={"lydia_greet.fuz": 1}), running_package=0)))
+        own = rules.copy_lines(dict(host=host, guest=dict(replayed={"lydia_greet.fuz": 1}, own={"lydia_idle.fuz": 1}),
                                     running_package=0))
         self.assertEqual(own, ["the copy started lydia_idle.fuz itself (its own AI)", "lydia_idle.fuz: the copy 1, its owner 0"])
-        self.assertEqual(rules.copy_lines(dict(host=host, guest={("lydia_greet.fuz", True): 2}, running_package=0)),
+        self.assertEqual(rules.copy_lines(dict(host=host, guest=dict(replayed={"lydia_greet.fuz": 2}), running_package=0)),
                          ["lydia_greet.fuz: the copy 2, its owner 1"])
         self.assertEqual(rules.copy_lines(dict(host=host, guest={}, running_package=0x1A4B2)),
                          ["the copy runs package 1A4B2", "lydia_greet.fuz: the copy 0, its owner 1"])
         self.assertEqual(rules.copy_lines(dict(host={}, guest={}, running_package=0)), ["the host voiced nothing on the NPC"])
+
+    def test_the_copys_lines_go_into_the_evidence_log(self):
+        # Pair-2 11:24: the row keyed by (file, replayed) tuples could not be recorded ("keys must be str").
+        ctx = Mock()
+        ctx.voice_starts.return_value = {"lydia_greet.fuz": 1}
+        ctx.voice_calls.return_value = collections.Counter({("lydia_greet.fuz", True): 1, ("lydia_idle.fuz", False): 1})
+        ctx.actor_on.return_value = dict(ai=dict(running_package=0))
+        seen = []
+        with patch.object(talks, "check", side_effect=lambda ctx, label, row, rule: seen.append((json.dumps(row), rule(row)))):
+            talks.Speaker(ctx, 0x13BBF, 0xFF000DBC).expect_copy_says_only_owner_lines()
+        (recorded, problems), = seen
+        self.assertEqual(json.loads(recorded)["guest"], dict(replayed={"lydia_greet.fuz": 1}, own={"lydia_idle.fuz": 1}))
+        self.assertEqual(problems, ["the copy started lydia_idle.fuz itself (its own AI)", "lydia_idle.fuz: the copy 1, its owner 0"])
 
     def test_stress_compares_multiplicity_and_stage_on_both_games(self):
         self.assertFalse(rules.voice_starts(dict(host={"a": 2}, guest={"a": 2})))
