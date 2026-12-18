@@ -10,7 +10,8 @@ namespace TestHarness::Scripts
 {
 namespace
 {
-constexpr size_t kKept = 512;
+// A trap round in the Warehouse cell raised 1071 events on the host (contacts and hits): keep several rounds.
+constexpr size_t kKept = 4096;
 
 std::mutex s_lock;
 std::deque<Json> s_events;
