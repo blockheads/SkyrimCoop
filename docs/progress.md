@@ -219,6 +219,8 @@ Changed expectations, for the PR:
   race record's and are checked by HasSpell on both arrivals.
 - (`fbd72628a`) `dialogue-witness`: a random topic's spoken INFO is the picker's own roll (any line 25544 can give that
   player), not the INFO listed in the menu row. Exact for a one-line topic.
+- (`3fe729149`) End comparison: a pool's regen delay is compared only while its owner lives. 38785 runs no regen update for the
+  dead, so the delay freezes at the value it had and nothing reads it. `damaged` and the rate stay compared for the dead.
 - (`45f92a230`) End comparison: `state.noise` of a player's copy is compared on the host only. On a guest the 0 is designed
   (`AcceptNoise` refuses it) and the one reader, CalculateDetection 37774, has its answer discarded there (`HideDetection`). The
   host's copy of a guest and every NPC copy stay compared.
