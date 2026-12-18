@@ -15,7 +15,7 @@ namespace Coop::Runtime
 namespace
 {
 Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeather, &Hooks::BeginRest, &OwnRate,
-                     &ClockRate, &SessionFlags, &Hooks::LiveMenusInstalled});
+                     &ClockRate, &AnswerRate, &SessionFlags, &Hooks::LiveMenusInstalled});
 
 std::shared_ptr<GameInput> TimeInput()
 {
@@ -85,7 +85,7 @@ void ConnectTime()
 {
     Hooks::SetTimeCallbacks({
         .skip = [](TimeData& aTime, float aSeconds) { return Playing() && s_time.Skip(aTime, aSeconds); },
-        .rate = [](float aRate) { return Playing() ? s_time.Requested(aRate) : aRate; },
+        .rate = [](float aRate) { return s_time.Requested(aRate, Playing()); },
         .weather =
             [](TESWeather* apWeather, bool aOverride) {
                 if (Playing())

@@ -142,11 +142,13 @@ float Time::Own(float aRequested)
     return own;
 }
 
-float Time::Requested(float aRate)
+float Time::Requested(float aRate, bool aPlaying)
 {
-    static_cast<void>(Own(aRate));
-    m_wanted = aRate;
-    return m_calls.limit(aRate, m_limit);
+    if (aPlaying)
+        static_cast<void>(Own(aRate));
+    const auto answer = m_calls.answer(aRate, aPlaying, m_limit);
+    m_wanted = answer.noted;
+    return answer.applied;
 }
 
 void Time::LimitRate(float aOtherPlayers)

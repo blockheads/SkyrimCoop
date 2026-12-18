@@ -13,8 +13,9 @@ struct FakeTime final : TimePort
     std::vector<float> followedHours;
     std::vector<uint32_t> fades;
     float limit{1};
-    float requested{1}; // what Skyrim last asked for before the session (388443)
-    float rate{1};      // what its clock runs at
+    float requested{1};             // Skyrim's requested rate (388443): its own request or our last write
+    float rate{1};                  // what its clock runs at
+    std::optional<float> loadAsks; // what Skyrim asks for in a load, after input closed and before the release
     uint32_t held{}, remaining{}, elapsed{};
     bool enabled{}, open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
     int starts{}, stops{}, interrupted{}, advances{}, releases{};
@@ -27,21 +28,28 @@ struct FakeTime final : TimePort
         enabled = true;
         guest = aGuest;
     }
-    void Release(bool) override
+    void Release(bool aReplaced) override
     {
         ++releases;
+        if (aReplaced && loadAsks)
+            Ask(*loadAsks, false);
         enabled = guest = false;
         EndRest();
         if (local.sky.overrideWeather == held)
             local.sky.overrideWeather = 0;
         held = 0;
-        limit = 1;
+        LimitRate(1);
     }
     // Skyrim asks for a rate (68245): a kill cam, Slow Time, the player's death.
-    void Ask(float aRate)
+    void Ask(float aRate, bool aPlaying = true)
     {
-        requested = local.rate = aRate;
-        rate = ClockRate(aRate, limit);
+        const auto answer = AnswerRate(aRate, aPlaying, limit);
+        local.rate = answer.noted;
+        Run(answer.applied);
+    }
+    void Run(float aRate)
+    {
+        requested = rate = aRate;
     }
     LocalTime ReadTime() override
     {
@@ -78,7 +86,7 @@ struct FakeTime final : TimePort
         if (limit == aRate)
             return;
         limit = aRate;
-        rate = ClockRate(local.rate, limit);
+        Run(ClockRate(local.rate, limit));
     }
     uint32_t RegionWeather(uint32_t aRegion, uint32_t aShown) override
     {

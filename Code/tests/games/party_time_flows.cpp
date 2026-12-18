@@ -308,6 +308,38 @@ TEST_CASE_METHOD(ClockGames, "Every clock is back at its own rate when another p
         CHECK(clock->rate == 1);
 }
 
+TEST_CASE_METHOD(ClockGames, "A load after the party's deaths leaves no game in slow motion",
+                 "[time][world][load][shared][req:features/time:R3]")
+{
+    REQUIRE(writer.Write(host.SavePoint()));
+    Settle();
+    REQUIRE(ReadRecords(writer.saved));
+    for (auto* clock : {&home, &away})
+        clock->Ask(.8f); // 50714, the death camera
+    Settle();
+    REQUIRE(home.limit == .8f);
+    REQUIRE(away.limit == .8f);
+    for (auto* clock : {&home, &away})
+        clock->loadAsks = 1.f; // 44300, as the load reverts Skyrim's globals
+
+    writer.Resume(host, rewindWorld, writer.saved);
+    while (!home.releases || !home.enabled)
+        Settle(1);
+    // The guest loads later: its old world is still slow when the host's new one starts.
+    REQUIRE(away.releases == 0);
+    CHECK(away.rate == .8f);
+    Settle(32);
+    REQUIRE(guest.World() == rewindWorld);
+    REQUIRE(away.releases == 1);
+    for (const auto* clock : {&home, &away})
+    {
+        CHECK(clock->local.rate == 1);
+        CHECK(clock->limit == 1);
+        CHECK(clock->rate == 1);
+        CHECK(clock->requested == 1);
+    }
+}
+
 TEST_CASE_METHOD(ClockGames, "Starting slow motion leaves the elapsed hour intact",
                  "[time][world][shared][req:features/time:R3]")
 {

@@ -27,6 +27,7 @@ struct TimeCalls
     void (*start)(const FxDelegateArgs&);
     float (*own)(float);
     float (*limit)(float, float);
+    RateAnswer (*answer)(float, bool, float);
     uint32_t (*flags)(std::string_view, uint32_t, bool, bool);
     bool (*menus)();
 };
@@ -63,7 +64,7 @@ class Time final : public TimePort
     void Detach();
     void FinishMenus();
     [[nodiscard]] bool Skip(const TimeData& aTime, float aSeconds) const;
-    [[nodiscard]] float Requested(float aRate);
+    [[nodiscard]] float Requested(float aRate, bool aPlaying);
     void Weather(const TESWeather* apWeather, bool aOverride);
     void Updating(Sky& aSky);
 

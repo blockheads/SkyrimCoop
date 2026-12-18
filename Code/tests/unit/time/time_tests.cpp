@@ -179,6 +179,24 @@ TEST_CASE("A game's own clock rate comes back when the others' slowdown ends", "
     }
 }
 
+TEST_CASE("Every rate Skyrim asks for is noted, and the others' slowdown holds only while playing",
+          "[time][req:features/time:R3]")
+{
+    const auto answers = [](float aRequested, bool aPlaying, float aOthers, float aApplied) {
+        const auto answer = AnswerRate(aRequested, aPlaying, aOthers);
+        CHECK(answer.noted == aRequested);
+        CHECK(answer.applied == aApplied);
+    };
+    answers(1, true, 1, 1);
+    answers(1, true, .8f, .8f);
+    answers(.5f, true, .8f, .5f);
+    answers(.8f, true, 1, .8f);
+    // A load, with the old world's limit still set.
+    answers(1, false, .8f, 1);
+    answers(.8f, false, 1, .8f);
+    answers(.8f, false, .5f, .8f);
+}
+
 TEST_CASE("Personal menus run only in party play and looting a corpse stays possible", "[menus][req:features/time:R2]")
 {
     for (const auto* name : {"Journal Menu", "Lockpicking Menu", "Book Menu", "Crafting Menu", "Console",

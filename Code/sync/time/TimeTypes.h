@@ -66,6 +66,13 @@ struct ClockAnchor
     float rate{1.f};
 };
 
+// One request from Skyrim for a clock rate (68245).
+struct RateAnswer
+{
+    float noted{1.f};   // this game's own rate, what its clock returns to
+    float applied{1.f}; // what its clock runs at
+};
+
 struct RestCounter
 {
     uint32_t remaining{};

@@ -44,6 +44,10 @@ Read in the unpacked 1.7.104 executable on 2026-12-12. See the
   `VATS::SetMagicTimeSlowdown` for 2.6 s), the game was given that as its own rate
   and ran 20 times too fast until its engine next set one. Physics steps grow with
   the rate (77850 multiplies its longest step by 388442).
+- A load asks for a rate while no session is playing. Measured 2026-12-18 (save-load-gate): the
+  death camera (50714) asks 0.8 through 44300. The party's load closes our input, then 44300 asks 1,
+  and a second later we release the old world, which writes this game's noted rate back. The 1 was
+  not noted, so both games stayed at 0.8 through every later load. `AnswerRate` now notes every request.
 
 ### A movie is unavailable
 
