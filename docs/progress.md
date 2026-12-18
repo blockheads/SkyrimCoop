@@ -202,6 +202,16 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `1ac9301c6` **(changed expectation)** with the two reverts (`f0639c453`, `ebeb49372`): `check_world(host_moving=True)`
+  for the tag `host-moving-bodies` (elder-scroll only) lists a reference still awake on the host at the 15 s deadline in the
+  result's notes ("N not compared, still moving on the host: ...") instead of failing; awake on the guest only and
+  asleep-and-apart still fail. I ran the script tests and the 1,424 module tests after the merge.
+- Reviewed, waiting for suite-two's check.sh before merging: `cb7656453` names the loaded image's created item references alike
+  on every game (`ImageId` 0xFF80...|form, `FormTable` 400507/400517 typed, `NameImageReferences` at a world replacement and at
+  OpenHost; a drop's binding replaces an image name). GameTests: either game picks such an item up and it leaves the other's
+  floor; a name only the guest holds is refused. Before it, a guest's pickup of a save-created loose item named nothing.
+- guest-drags-dead-host: 3 of 3 in the repeats (06:05 to 06:09): green. fus-ro-dah-guest-hits-host: PASS, FAIL (06:11: the host
+  shows knock 6, expected 1 to 4).
 - The vision's end, decided (06:10): the vision is a scripted fight (MQ206 stage 35 at 29 s, 40 at 41 s, 42 at 55 s) in which
   Skyrim itself keeps waking the corpses; suite-two's two waits (`a4280334b`, `2050ef7af`, NOT merged, to be reverted) cannot
   hold and moved the comparison into the fight's actors. Decision: the scenario ends where it did; check_world gets an
@@ -400,6 +410,9 @@ Changed expectations, for the PR:
 - (`bf1c71f5e`) the end comparison, every scenario: a body's place and its nodes' pose are compared once the reference sleeps
   in both games (it was compared mid-fall, which matched only while every frame of a fall was sent as a rest); still awake
   after 15 s fails as 'still moving'.
+- (`1ac9301c6`) `elder-scroll-vision-reaches-party` only (tag `host-moving-bodies`): the vision is a scripted fight in which
+  Skyrim alone keeps the corpses waking for 37 to 38 s and beyond (four boots measured; MQ206 stages 35/40/42 at 29/41/55 s).
+  A reference still awake on the host at the comparison's 15 s deadline is listed as not compared, in the result's notes.
 - (`39f7be179`) widens `3fe729149`: the delay is compared only while the owner's regen runs (alive and processed).
 - (`c6cc24257`) `party-aggro-host-first`: a bystander the NPC has not detected is not in Skyrim's combat (detection -7; a player
   joins a group only through 39765 -> 39747 -> 44704 or an attack). The round now checks R7 at the party's gates (the
