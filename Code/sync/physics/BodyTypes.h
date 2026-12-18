@@ -14,7 +14,9 @@ struct BodyRead
     bool held{};
     bool changed{};
     bool nodeBehind{};
-    bool placed{};
+    bool placed{};   // a move mark on the reference this frame (ReferencePlaced decides whether it was a placement)
+    bool followed{}; // every mark came from the reference following its own node (19826)
+    float followApart{}; // how far the reference ended from its node after following it
     std::vector<BodyId> contacts;
     char axis{}; // A single coordinate setter. A whole transform has no axis.
 };

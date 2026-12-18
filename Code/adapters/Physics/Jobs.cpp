@@ -1,8 +1,13 @@
 #include <Actor.h>
+#include <NetImmerse/NiAVObject.h>
+#include <TESObjectREFR.h>
+#include <Functions/Graphics.h>
+#include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
 #include <PlayerCharacter.h>
 #include <adapters/Physics/Simulation.h>
 #include <algorithm>
+#include <cmath>
 
 namespace Coop::Native
 {
@@ -36,7 +41,7 @@ Simulation::Batch Simulation::Events::Take()
     return std::exchange(batch, {});
 }
 
-void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis) const
+void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis, bool aFollowingNode) const
 {
     const bool placed = (aFlags & TESObjectREFR::CHANGE_REFR_MOVE) != 0;
     if ((!placed && !(aFlags & TESObjectREFR::CHANGE_REFR_HAVOK_MOVE)) || !apForm ||
@@ -47,7 +52,39 @@ void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis) cons
         std::lock_guard guard(jobs->events->lock);
         auto& event = jobs->events->batch.changed[apForm->formID];
         if (placed)
-            event = {true, aAxis};
+        {
+            event.followed = (event.placed ? event.followed : true) && aFollowingNode;
+            event.placed = true;
+            event.axis = aAxis;
+        }
+    }
+}
+
+void Simulation::FollowNode(const bhkNiCollisionObject* apObject, bool aBegin) const
+{
+    thread_local NiPoint3 t_node{};
+    auto* node = apObject ? apObject->sceneObject : nullptr;
+    if (!node)
+        return;
+    if (aBegin)
+    {
+        t_node = node->world.translate;
+        return;
+    }
+    // The reference is written from the node. Only the fall rescue inside 19826 leaves it elsewhere.
+    ENGINE_FUNCTION(referenceFor3D, 19750);
+    const auto* object = referenceFor3D(node);
+    if (!object)
+        return;
+    const auto& at = object->position;
+    const float apart = std::hypot(at.x - t_node.x, at.y - t_node.y, at.z - t_node.z);
+    if (apart <= 0.f)
+        return;
+    if (const auto jobs = Active())
+    {
+        std::lock_guard guard(jobs->events->lock);
+        auto& event = jobs->events->batch.changed[object->formID];
+        event.followApart = std::max(event.followApart, apart);
     }
 }
 

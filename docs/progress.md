@@ -202,6 +202,23 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `0ba870c7e`: hook `FollowNode : Detour<19826>` (TESObjectREFR__UpdateFromCollisionNode, our name) scopes the engine's
+  copy of a moved body's node to its reference; `ReferencePlaced` (pure) = a move mark outside that scope, or a follow that left
+  the reference more than 1 unit from its node (the fall rescue). Ported from dc4d621a2's `PlacedByGame::Mark` / `kPlacedApart`.
+  Single clutter was affected too (spoons: 16 and 5 follow marks in one fall). Cost: 2.5 calls a frame in the vision, 3.3 us.
+  With the fake marking every follow as Skyrim does, 12 flows fail without the rule. Live: each corpse gets 1 or 2 rests and
+  1 or 2 flights (was 3 to 90 rest tracks), guest places 0 for all eight (was up to 484), end within 0.31 degrees.
+  elder-scroll: PASS 1, FAIL 2 (1019A9 and 1019DE over 1.15 degrees, unexplained; plus the created-item names and one late
+  reveal). Guest crash 04:57:29 in a probe round: the known null read at 60025+0x17 (GoatBehavior.hkb, behaviour-expressions.md).
+- A red harness test sat on agent/green-suite from `acc3c5bb4` (02:55) to 04:40: `scripts/test_late_baseline.py`, 2 failures and
+  4 errors (its fake games had no clock rate for `world_sync_problems`). Found by suite-two's gate, fixed by me. The rule for
+  helpers is now: every `scripts/test_*.py` as check.sh runs them (708) plus the module tests (1,419).
+- Merged `36d65cc76` (harness: `change_log_reset` keeps callers' stacks for chosen forms). With it: every CHANGE_REFR_MOVE on
+  the host's corpses comes from the engine's node update (78382 -> `TESObjectREFR__UpdateFromCollisionNode` 0x1402F4360 ->
+  SetPosition/SetAngle): the reference follows its root body, it is no placement. Agreed: a hook scope and a `followedNode`
+  fact, after sizing it on single clutter and reading dc4d621a2's observer.
+- host-dies-guest-still-fought, lead (suite-one): `ChooseTarget` answers nobody when the guest's copy is the only candidate and is
+  lost or undetected, and the adapter writes a null handle over Skyrim's pick; the old hook returned Skyrim's pick.
 - Merged `cde8050ef` **(changed expectation)**: a spot for a player is taken only where no loose item stands within the capsule's
   reach (`terrain.open_floors`; the scan now says which surface a loose body has; headroom counts the column's next surface).
   guest-respawns-beside-host-at-wall on the clear spot (-705, -521): 6 of 6 PASS, the guest's deepest point 0.35 each time (3

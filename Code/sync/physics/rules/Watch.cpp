@@ -63,7 +63,7 @@ BodyPlan AxisMove(BodyStage aStage, const BodyRead& aRead)
             return {BodyTask::KeepAxis, {axis}};
         return {BodyTask::SendAxis, {axis}, BodyChange::Place};
     }
-    return {aRead.placed ? BodyTask::Edit : BodyTask::SendAxis, {BodyStage::AwaitingPlacement}, BodyChange::Place};
+    return {ReferencePlaced(aRead) ? BodyTask::Edit : BodyTask::SendAxis, {BodyStage::AwaitingPlacement}, BodyChange::Place};
 }
 } // namespace
 
@@ -77,7 +77,7 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
     if (placing && (PendingAxis(aWatch.stage) || aRead.axis))
         return AxisMove(aWatch.stage, aRead);
     if ((aWatch.stage == AwaitingReply || aWatch.stage == ClaimingThrow || aWatch.stage == AwaitingPlacement) &&
-        !(placing && aRead.placed))
+        !(placing && ReferencePlaced(aRead)))
         return {BodyTask::Wait, aWatch};
     if (aWatch.stage == Refused && aRead.held)
         return {BodyTask::Release, aWatch};
@@ -91,7 +91,7 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
     const bool moved = resting ? !SamePose(aAnchor, sample, 1.f, 0.05f)
                                : InMotion(sample) || !SamePose(aAnchor, sample);
     const bool released = aWatch.stage == ReleasedHere;
-    const bool spread = loose && moved && !aRead.held && !aRead.touched && !aRead.placed && !released &&
+    const bool spread = loose && moved && !aRead.held && !aRead.touched && !ReferencePlaced(aRead) && !released &&
                         (!apTrack || resting);
     if (spread && aFrame.contact.action == ActionId{})
     {

@@ -246,3 +246,32 @@ TEST_CASE_METHOD(BodyView, "A settled jointed group a wake left asleep off its r
     read.sample.parts.front().rotation = off(0.04f);
     CHECK(Plan(settled).task == BodyTask::Wait);
 }
+
+TEST_CASE("A reference following its own node is not placed; a real mark or the fall rescue is",
+          "[physics][placed][req:features/physics:R1]")
+{
+    // 19826: every frame a body moves itself, the engine copies its node to the reference (SetAngle marks it moved).
+    const BodyId id{SubjectId{82}};
+    BodyRead read{{id, ActionId{2}, 7, BodyPhase::Loose, {SubjectId{10}}, {{{3, 0, 0}}}}, 1, true};
+    CHECK_FALSE(ReferencePlaced(read));
+    read.placed = true;
+    CHECK(ReferencePlaced(read)); // a script's or the console's move
+    read.followed = true;
+    CHECK_FALSE(ReferencePlaced(read)); // the body's own motion
+    read.followApart = kFollowApart;
+    CHECK_FALSE(ReferencePlaced(read));
+    read.followApart = 50.f; // the engine moved a reference that fell below its cell's land back up
+    CHECK(ReferencePlaced(read));
+    read.placed = read.followed = false;
+    CHECK(ReferencePlaced(read));
+
+    // On the host, a resting body that moves itself wakes into a flight instead of a new rest.
+    read.followApart = 0;
+    read.placed = read.followed = read.changed = true;
+    read.sample.parts.front().position.x += 2;
+    const BodyTrack track{{id, ActionId{2}, 7, BodyPhase::Loose, {SubjectId{10}}, {{{3, 0, 0}}}}, PlayerId{1}, true};
+    const BodyObservation facts{PlayerId{1}, true, false, false, true};
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Wake);
+    read.followed = false;
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Place);
+}

@@ -37,6 +37,7 @@ struct FakeBodies final : BodyPort
     int mateDrifts{};
     float mateSettle{0.04f};
     float seconds{0.033f};
+    bool followNode{true};
     bool neighborMoving{};
     bool blocked{};
     bool graphPaused{};
@@ -96,6 +97,9 @@ struct FakeBodies final : BodyPort
             }
             if (id.life != LifeId{} && read.held)
                 result.grabbedActor = id;
+            // Skyrim (19826): a body moving itself has its reference follow its node, which marks the reference moved.
+            if (read.changed && read.awake && !read.placed && read.sample.phase == BodyPhase::Loose && followNode)
+                read.placed = read.followed = true;
             const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
                                 std::ranges::binary_search(aSleeping, id);
             if (!asleep && !unloaded.contains(id) && !keyframed.contains(id) &&
@@ -105,7 +109,8 @@ struct FakeBodies final : BodyPort
                 ++reads[id];
                 result.reads.emplace(id, read);
             }
-            read.touched = read.changed = read.placed = false;
+            read.touched = read.changed = read.placed = read.followed = false;
+            read.followApart = 0;
             read.axis = {};
         }
         return result;

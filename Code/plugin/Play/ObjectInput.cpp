@@ -26,6 +26,7 @@
 #include <adapters/World/LoadedAliases.h>
 #include <adapters/World/WorldRefs.h>
 #include <animation/ClipHolds.h>
+#include <core/Profile.h>
 #include <game/GameInput.h>
 #include <world/WorldInput.h>
 #include <world/rules/Activation.h>
@@ -387,10 +388,15 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
             },
         .removed = &Removed,
         .moved =
-            [](TESObjectREFR* apRef, char aAxis) {
+            [](TESObjectREFR* apRef, char aAxis, bool aFollowingNode) {
                 // The loaded-state bit suppresses AddChange after the first move.
-                bodies.Change(apRef, TESObjectREFR::CHANGE_REFR_MOVE, aAxis);
+                bodies.Change(apRef, TESObjectREFR::CHANGE_REFR_MOVE, aAxis, aFollowingNode);
                 Moved(apRef);
+            },
+        .followNode =
+            [](const bhkNiCollisionObject* apObject, bool aBegin) {
+                PROFILE_ZONE("FollowNode");
+                bodies.FollowNode(apObject, aBegin);
             },
         .created = &Created,
     });

@@ -265,6 +265,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         {
             read.changed = true;
             read.placed = event->second.placed;
+            read.followed = event->second.followed;
+            read.followApart = event->second.followApart;
             read.axis = event->second.axis;
         }
         read.touched = std::ranges::any_of(model.parts, [&](const auto* apPart) {
