@@ -434,7 +434,7 @@ Json Command(const Json& aRequest)
     }
     if (command == "console_result")
     {
-        const auto output = ConsoleOutput::Take(aRequest.value("ticket", uint64_t{}));
+        const auto output = ConsoleOutput::Result(aRequest.value("ticket", uint64_t{}));
         return {{"ok", true}, {"ran", output.has_value()}, {"output", output ? Json(*output) : Json::array()}};
     }
     if (command == "join_world")

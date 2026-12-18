@@ -98,6 +98,11 @@ void CommandServer::Poll()
             client.Inbound.append(buffer, static_cast<size_t>(received));
         if (received == 0 || (received < 0 && WSAGetLastError() != WSAEWOULDBLOCK))
         {
+            // A caller that timed out: what it asked and what it never got.
+            if (!client.Inbound.empty() || !client.Outbound.empty() || !client.Replies.Empty())
+                spdlog::debug("Harness client closed: request unhandled '{}', {} reply bytes unsent{}",
+                              client.Inbound.substr(0, client.Inbound.find('\n')).substr(0, 120), client.Outbound.size(),
+                              client.Replies.Empty() ? "" : ", replies still being built");
             CloseSocket(client.Socket);
             client.Socket = ~uintptr_t(0);
             continue;

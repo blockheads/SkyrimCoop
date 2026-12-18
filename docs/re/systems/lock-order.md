@@ -267,3 +267,38 @@ character creation room—runs `bhkWorld::Step` on the same thread while `t_main
 deadlock with itself and is distinguished from another thread whose `t_mainLoopDepth == 0`).
 
 
+
+### History or a wait: the frame's three steps (2026-12-18)
+
+Read in IDA 1.7.104. `Main::Update` (36564) runs a frame in three steps. Most reports pair a main-thread order with
+a job's, and these steps decide whether the two can meet:
+
+1. **Before the jobs:**
+   - our main loop hook's tasks, at 36564's entry: `BetweenFrames`, the harness's boot `coc`, `MainLoopTasks`;
+   - then the frame's events, at 0x14065890a (`ProcessEvents_Internal`), where a save load runs (442580 > 35600).
+2. **Jobs released:** `JobListManager::StartFrameJobs` (35408, called at 0x140658b0f) sets job mode 1 and wakes
+   the job threads, and only when the game is unpaused. From here, AI updates, `Job_Post_process`, the cell
+   animations and `bhkWorld::Step` run on job threads. The main thread meanwhile runs, among other things,
+   `Console::RunQueuedCommands` at 0x140659311.
+3. **Jobs joined:** `JobListManager::WaitFrameJobs` (35409, called at 0x14065932f) waits on the jobs' event with no
+   timeout before the frame ends.
+
+A main-thread side from step 1 against a job side cannot overlap. Such a report is history, not a wait. The
+checker's overlap counts confirm it ("N asks, 0 contended, 0 live"), and a real overlap is reported "live".
+
+Only a main-thread side from step 2 can meet a job. Of those, the console is the one the harness drives, which is
+why a cell change from the console runs paused (`EngineCalls::RunConsoleCommand`).
+
+Example: `guest-joins-elsewhere`, 2026-12-18, the guest. Seven reports came from one actor's list lock against its
+alias array lock:
+- the AI side: 12721 (array, read) > 29619 > 11737 / 12329 (list, read), under the low-process AI update and under
+  `Job_Post_process` > 56101 > 56626 > `Actor::WarpTo` 37313;
+- the main side, all from step 1: the save load's `ExtraDataList::LoadGame` > 12727, and the boot `coc`'s alias
+  fill 25083 > 24011 > 12046 > 12718.
+
+Every pattern counted 3 to 62 asks, with 0 contended and 0 live.
+
+The `[ours]` tag on one of them came from `MoveJob` (56101) passing `&Real` to `Dispatch::Move`. `MoveJob` now
+follows `CheckItem`: its callback returns `std::nullopt` on a pass-through, and `Hook` calls `Real` itself. It is
+listed in `IgnoreFrames` and in `LockOrderPassThroughTests`. The player's own scripted move still calls `Real`
+from the callback, so a report reached that way stays `[ours]`.

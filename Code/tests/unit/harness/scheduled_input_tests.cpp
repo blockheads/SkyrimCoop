@@ -4,7 +4,7 @@
 using TestHarness::Controls::Scheduled;
 using Json = nlohmann::json;
 
-TEST_CASE("Timed input lands on the first due frame in submission order with one result per ticket", "[harness]")
+TEST_CASE("Timed input lands on the first due frame in submission order with its own result per ticket", "[harness]")
 {
     Scheduled queue;
     std::vector<std::string> sent;
@@ -30,7 +30,8 @@ TEST_CASE("Timed input lands on the first due frame in submission order with one
     CHECK(result.at("late_ms") == 0.25);
     CHECK(result.at("result").at("down") == false);
     CHECK(queue.Take(first).at("result").at("down") == true);
-    CHECK(queue.Take(first).at("ok") == false);
+    CHECK(queue.Take(first).at("result").at("down") == true);
+    CHECK(queue.Take(first + 100).at("ok") == false);
     CHECK(queue.Clock(31.0).at("frame") == 3);
 }
 
@@ -63,4 +64,16 @@ TEST_CASE("A scheduled input preserves the device refusal and a later ticket can
     queue.Poll(10, false, [](const auto&, const auto&) { return Json{{"ok", false}, {"error", "no device"}}; });
     CHECK(queue.Take(later).at("done") == false);
     CHECK(queue.Take(now).at("result").at("error") == "no device");
+}
+
+TEST_CASE("A scheduled input's result survives a reply the caller never received", "[harness]")
+{
+    // A poll answered into a closed connection (its client timed out during a long frame) must not lose the result.
+    Scheduled queue;
+    const auto id = queue.Queue("key", {{"down", true}, {"at", 5}}, true).at("queued").get<uint64_t>();
+    queue.Poll(5, true, [](const auto&, const Json& request) { return Json{{"ok", true}, {"down", request.at("down")}}; });
+    const auto lost = queue.Take(id);
+    CHECK(lost.at("done") == true);
+    const auto again = queue.Take(id);
+    CHECK(again == lost);
 }

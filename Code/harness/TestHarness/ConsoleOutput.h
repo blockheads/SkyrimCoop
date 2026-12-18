@@ -14,6 +14,6 @@ void Connect();
 // Expects that line in the queue (queue it after); its ticket. A target runs it on that reference, as the console's
 // selected one (the console takes no ID.command for an id starting with a digit).
 uint64_t Expect(const std::string& acLine, uint32_t aTargetFormId = 0);
-// What the console printed for the ticket's line once it ran; none while it waits.
-std::optional<std::vector<std::string>> Take(uint64_t aTicket);
+// What the console printed for the ticket's line once it ran; none while it waits. Kept: a reply can be lost.
+std::optional<std::vector<std::string>> Result(uint64_t aTicket);
 } // namespace TestHarness::ConsoleOutput

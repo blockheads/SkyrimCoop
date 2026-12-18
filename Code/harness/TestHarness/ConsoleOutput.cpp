@@ -1,4 +1,5 @@
 #include "TestHarness/ConsoleOutput.h"
+#include "TestHarness/ConsoleTickets.h"
 
 #include <Forms/Script.h>
 #include <Interface/ConsoleLog.h>
@@ -9,29 +10,17 @@
 #include <Intercepts/TestConsole.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
-#include <deque>
-#include <map>
 #include <ranges>
 
 namespace TestHarness::ConsoleOutput
 {
 namespace
 {
-struct Ticket
-{
-    uint64_t Id;
-    std::string Line;
-    uint32_t Target;
-    std::vector<std::string> Output;
-};
-
 // Game thread only: lines are queued, run and read there.
-std::deque<Ticket> s_waiting;
-std::map<uint64_t, std::vector<std::string>> s_ran;
-uint64_t s_next = 1;
+ConsoleTickets s_tickets;
 Hooks::ConsoleLine s_compile{};
 thread_local unsigned t_queueDepth{};
-thread_local Ticket* t_pCurrent = nullptr;
+thread_local ConsoleTickets::Ticket* t_pCurrent = nullptr;
 
 void Printed(ConsoleLog* apThis)
 {
@@ -61,16 +50,13 @@ void RunLine(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apT
             apReal(apThis, apCompiler, aCompilerName, apSelected);
     };
     const char* pText = apThis->text ? apThis->text : "";
-    const auto cTicket = t_queueDepth ? std::ranges::find_if(s_waiting, [pText](const Ticket& acTicket) {
-        return _stricmp(acTicket.Line.c_str(), pText) == 0;
-    }) : s_waiting.end();
-    if (cTicket == s_waiting.end())
+    auto claimed = t_queueDepth ? s_tickets.Claim(pText) : std::nullopt;
+    if (!claimed)
     {
         run(apTarget);
         return;
     }
-    Ticket ticket = std::move(*cTicket);
-    s_waiting.erase(cTicket);
+    auto& ticket = *claimed;
     void* pTarget = apTarget;
     if (ticket.Target)
         pTarget = Cast<TESObjectREFR>(TESForm::GetById(ticket.Target));
@@ -78,15 +64,14 @@ void RunLine(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apT
         ticket.Output.push_back(std::format("Reference {:X} not found (harness target): not run.", ticket.Target));
     else
     {
-        const ScopedSet<Ticket*> cCurrent(t_pCurrent, &ticket);
+        const ScopedSet<ConsoleTickets::Ticket*> cCurrent(t_pCurrent, &ticket);
         run(pTarget);
     }
     if (!ticket.Output.empty())
         spdlog::info("Console '{}' printed: {}", ticket.Line,
                      ticket.Output | std::views::join_with(std::string_view(" | ")) | std::ranges::to<std::string>());
-    s_ran[ticket.Id] = std::move(ticket.Output);
-    while (s_ran.size() > 256)
-        s_ran.erase(s_ran.begin());
+    spdlog::debug("Console ticket {} ran", ticket.Id);
+    s_tickets.Ran(std::move(ticket));
 }
 
 // After Runtime::ConnectHooks, before hook commit. Selected targets must still
@@ -102,17 +87,14 @@ void Connect()
 
 uint64_t Expect(const std::string& acLine, uint32_t aTargetFormId)
 {
-    s_waiting.push_back({s_next, acLine, aTargetFormId, {}});
-    return s_next++;
+    return s_tickets.Expect(acLine, aTargetFormId);
 }
 
-std::optional<std::vector<std::string>> Take(uint64_t aTicket)
+std::optional<std::vector<std::string>> Result(uint64_t aTicket)
 {
-    const auto cRan = s_ran.find(aTicket);
-    if (cRan == s_ran.end())
-        return std::nullopt;
-    auto output = std::move(cRan->second);
-    s_ran.erase(cRan);
+    auto output = s_tickets.Result(aTicket);
+    if (output)
+        spdlog::debug("Console ticket {} answered as ran", aTicket);
     return output;
 }
 } // namespace TestHarness::ConsoleOutput
