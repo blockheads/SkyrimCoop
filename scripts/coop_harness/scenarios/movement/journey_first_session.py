@@ -28,6 +28,7 @@ def arrives_with_a_new_character(friend):
     friend.expect_on_hosts_spot()
     friend.expect_created_looks()
     friend.expect_same_character()
+    friend.expect_shared_face_untouched()
     friend.expect_starting_kit()
 
 

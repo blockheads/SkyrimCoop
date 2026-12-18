@@ -371,6 +371,17 @@ class FirstSession(unittest.TestCase):
         with self.assertRaises(Missing):
             join.copy_body_problems(dict(row, copy=row["copy"] | {"skill 6": None}))
 
+    def test_a_copys_face_written_into_the_shared_block_fails(self):
+        # A copy's sliders written through the block every face-less base shares (24b2d5abc): the fox read them.
+        clean = dict(shared=True, unset=True)
+        self.assertEqual(join.shared_face_problems(dict(host=clean, guest=clean)), [])
+        self.assertEqual(join.shared_face_problems(dict(host=clean, guest=dict(clean, unset=False))),
+                         ["guest unset was False, expected True"])
+        self.assertEqual(join.shared_face_problems(dict(host=dict(clean, shared=False), guest=clean)),
+                         ["host shared was False, expected True"])
+        with self.assertRaises(Missing):
+            join.shared_face_problems(dict(host=clean, guest=None))
+
     def test_kept_record_reports_every_lost_fact_and_rejects_an_unreadable_bag(self):
         row = dict(key="abc", name="Ana", items={"0:64B3D": 1}, spells=["0:12FCD"])
         self.assertFalse(travel.kept(row, "abc", name="Ana", items={SWEETROLL: 1}, spells=[0x12FCD]))

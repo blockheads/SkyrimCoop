@@ -20,6 +20,7 @@ KHAJIIT_SPELLS = (0x12FCD, 0x12FCC, 0xAA01D, 0xAA01E)
 BASE_SPELLS = KHAJIIT_SPELLS[:2]  # Flames and Healing, on the character's base; the other two are the race's
 SPOT = 30  # two players on one spot, as they stand when they arrive together
 SKILLS = range(6, 24)  # OneHanded to Enchanting
+FACELESS_NPC = 0x829B3  # a fox: no face of its own, so it shares the engine's one block (369711)
 POOLS = ("health", "magicka", "stamina", "max_health", "max_magicka", "max_stamina")
 
 
@@ -128,6 +129,13 @@ class NewFriend:
         facts.update({name: values.get(name) for name in POOLS})
         facts.update({f"skill {index}": ctx.actor_value(game, form, index) for index in SKILLS})
         return facts | {f"spell {spell:X}": ctx.has_spell(game, form, spell) for spell in KHAJIIT_SPELLS}
+
+    def expect_shared_face_untouched(self):
+        """Building the players' copies wrote no face into the block every face-less NPC base shares."""
+        ctx = self.ctx
+        check(ctx, "a face-less NPC base keeps the shared unset face on both games",
+              {who: ctx.player_command(who, {"cmd": "form", "form": FACELESS_NPC}).get("face_morphs") for who in ("host", "guest")},
+              join.shared_face_problems)
 
     def expect_starting_kit(self):
         """One set of prisoner's clothes, worn on both screens, and the race's spells."""
