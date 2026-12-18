@@ -132,3 +132,7 @@ time	op	id	rva	item
 2026-12-18T00:58:13Z	comment	369711	0x209c9d0	{"addr": "0x14209C9D0", "comment": "Shared TESNPC::FaceMorphs (0x5C: 19 sliders FLT_MAX, 4 presets) every base points at until it has its own; never write through it. InitializeData 24659 resets +0x258 to it, SaveGame 24777 saves no morphs for it."}
 2026-12-18T00:58:13Z	comment		0x3bbec5	{"addr": "0x1403bbec5", "comment": "faceMorphs (+0x258) back to the shared default TESNPC_DefaultFaceMorphs, its own block (0x5C) freed"}
 2026-12-18T00:58:13Z	comment		0x3c7975	{"addr": "0x1403c7975", "comment": "Morphs are saved only when faceMorphs is set and not the shared default"}
+2026-12-18T01:49:59Z	read	67952	0xcd7090	{"name": "BSXAudio2Audio::Func1_67952"}
+2026-12-18T01:50:03Z	comment		0xcd72c4	{"addr": "0x140cd72c4", "comment": "IXAudio2::CreateMasteringVoice: on Wine's builtin xaudio2_7 this starts its engine thread (FAudio mixer)"}
+2026-12-18T01:50:03Z	comment		0xcd7439	{"addr": "0x140cd7439", "comment": "IXAudio2::RegisterForCallbacks(off_1420CC7D0), after the engine runs: Wine raises ncbs before storing realloc's array, unlocked against XA2ECB_OnProcessingPassStart (guest null read, docs/re/systems/audio.md)"}
+2026-12-18T01:50:10Z	name	67952	0xcd7090	{"addr": "0x140cd7090", "name": "BSXAudio2Audio::Init"}

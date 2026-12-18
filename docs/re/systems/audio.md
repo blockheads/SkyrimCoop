@@ -8,6 +8,7 @@ Engine audio pipeline, listener/emitter math, and XAudio2 hazard points. Read in
    - Loads `XAudio2_7.dll`, creates `IXAudio2` (`+0x50`) and `IXAudio2MasteringVoice` (`+0x58`, sample rate clamped to `20000..48000` Hz) using `IXAudio2::GetDeviceDetails` (`+0x20`, `0x42C` bytes), calls `X3DAudioInitialize(63, ..., +0x60)`, and allocates `BSXAudio2AudioListener` (`+0x10`, `67990`).
    - Sets global `g_x3dAudioListener` (`410150`) to `listener + 0x40` (`X3DAUDIO_LISTENER`) and `BSXAudio2GameSound::audioImplementation` (`410149`) to `this`.
    - Creates the reverb XAPO submix voice `g_reverbSubmixVoice` (`410140`) and registers `IXAudio2EngineCallback` (`off_1420CC7D0`).
+     It registers the callback after `CreateMasteringVoice` has started the mixer. Under Wine's builtin XAudio2_7 that opens a race ([guest crash at launch](../crashes/2026-12-17-xaudio2-callback-race.md)).
    - Shutdown (`BSXAudio2Audio::Shutdown`, `67953`): calls `IXAudio2::StopEngine`, destroys monitor/mastering voices, unregisters callbacks, releases `IXAudio2`, and frees `XAudio2_7.dll`.
 
 2. **Audio thread loop (`BSAudioManagerThread::Run`, `67746`)**:
