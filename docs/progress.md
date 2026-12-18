@@ -202,6 +202,14 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Spoons, read (suite-two, 03:34): bisected to the native XAudio (`f345798fe`), which only shifts timing. Underneath, two real
+  gaps: (b) during a session the guest's physics moved an untouched loose spoon 7 units, asleep, with no track, and nothing
+  brought it back (the guest writes nothing for an untouched body, the host has nothing to send); (a) the first party load
+  placed it at a pose from the co-op records (15,611 party bytes against 12,340 at later loads) that was not the host's save
+  pose; loads 2 and 3 put it right. Order agreed: corpses, then (a) decoded and fixed, then (b) read.
+- The nine after the clock fix, complete: 6 PASS once (guest-crime-flags, spectator-watches-kill-move, names-in-every-case,
+  guest-drags-dead-host, fus-ro-dah-guest-hits-host, shout-disintegrates-lying-host), FAIL host-dies-guest-still-fought
+  (Orgnar's target 0 after the host dies) and ragdoll-lies-as-host (a bone 95 units off), host-cannot-loot-guest to rerun.
 - After the clock fix, single runs (03:12 to 03:16): guest-crime-flags PASS, spectator-watches-kill-move PASS,
   names-in-every-case PASS; host-cannot-loot-guest FAIL (the host's activation of the guest's body never arrives).
 - Corpses: `9635e80ae` (suite-two, not merged) lets the guest's island sleep (awake 223 of 2,229 frames, was 1,441 of 1,516) but
