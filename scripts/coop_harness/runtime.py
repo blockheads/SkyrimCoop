@@ -1129,7 +1129,7 @@ class Runtime:
             shutil.copy(crash, kept / crash.name)
             ctx.KNOWN_CRASHES[death.game].add(crash)
         record = dict(time=time.strftime("%H:%M:%S", time.localtime(death.time)), game=name,
-                      signature=death.signature, logs=str(kept))
+                      signature=death.signature, logs=str(kept), crashes=sorted(crash.name for crash in crashes))
         ctx.launch_deaths.append(record)
         ctx.observe("launch_death", **record)
         log(f"[{name}] LAUNCH DEATH, relaunching once: {death.signature} (logs kept in {kept})")

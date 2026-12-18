@@ -2,14 +2,17 @@
 #include <cmath>
 #include <core/rules/Location.h>
 #include <core/rules/Body.h>
+#include <core/rules/ImageSubject.h>
 
 namespace Coop
 {
 bool PlacedBody(SubjectId aObject)
 {
-    // Inventory also identifies a quest-created reference by its stable quest and alias.
+    // Inventory also identifies a quest-created reference by its stable quest and alias, and a save-created item by
+    // the loaded image (ImageId). A session drop's name is not a body here.
     const auto quest = static_cast<uint64_t>(aObject) >> 32;
-    return aObject != SubjectId{} && (quest ? quest < 0xFF000000 : aObject < SubjectId{0xFF000000});
+    return aObject != SubjectId{} &&
+           (ImageSubject(aObject) || (quest ? quest < 0xFF000000 : aObject < SubjectId{0xFF000000}));
 }
 
 bool ValidSetting(const BodySetting& aSetting)

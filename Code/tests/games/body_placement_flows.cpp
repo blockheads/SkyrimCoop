@@ -1,4 +1,5 @@
 #include <Messages/BodyMessages.h>
+#include <core/rules/ImageSubject.h>
 #include <fake/BodyGames.h>
 #include <cmath>
 
@@ -302,4 +303,19 @@ TEST_CASE_METHOD(BodyGames, "A body the host's game moves streams as a flight, a
         Frame(30);
         CHECK(away.native.At().sample.parts.front().position.x == 800);
     }
+}
+
+TEST_CASE_METHOD(BodyGames, "A loose item the save made, knocked by the guest's own physics, returns to the host's rest",
+                 "[physics][image][kept-rest][req:features/physics:R1]")
+{
+    // The Dwemer spoon FF000F87: no party drop row, named from the loaded image on both games.
+    constexpr BodyId spoon{ImageId(0xff000f87)};
+    home.native.Add(spoon);
+    away.native.Add(spoon);
+    Frame(3);
+    away.native.Move(spoon, 7);
+    Frame(8);
+    CHECK(away.native.At(spoon).sample.parts.front().position.x == Approx(0).margin(0.5));
+    CHECK_FALSE(away.native.At(spoon).awake);
+    CHECK(home.native.At(spoon).sample.parts.front().position.x == 0);
 }

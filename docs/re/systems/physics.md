@@ -1209,4 +1209,7 @@ The graph lock alone gives no world write protection. No additional plugin lock 
   A party drop's own binding replaces the image's name for the same reference, never the reverse.
 - A game that joined later loaded a newer image. Names the host's image never had are refused by the host
   (`HostAuthorityTests "[image]"`).
+- Physics takes these names as placed bodies (`PlacedBody` admits `ImageSubject`): a spoon the guest's own physics
+  knocks asks the host and returns to the host's rest (`GameTests "[physics][image]"`). A session drop's name is
+  still not a body here.
 
