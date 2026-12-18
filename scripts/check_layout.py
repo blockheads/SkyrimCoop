@@ -39,6 +39,7 @@ TEST_HELPERS = {
     "harness/TestHarness/ReplyQueue.h",
     "harness/TestHarness/Play/ActionSteer.h",
     "harness/TestHarness/Play/BodyControl.h",
+    "harness/TestHarness/Play/ChangeStacks.h",
     "harness/TestHarness/Play/GraphSamples.h",
     "harness/TestHarness/Play/ScriptChecks.h",
     "harness/TestHarness/Play/Scheduled.h",
