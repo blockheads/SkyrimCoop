@@ -202,6 +202,14 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- Merged `0ba870c7e`: hook `FollowNode : Detour<19826>` (TESObjectREFR__UpdateFromCollisionNode, our name) scopes the engine's
+  copy of a moved body's node to its reference; `ReferencePlaced` (pure) = a move mark outside that scope, or a follow that left
+  the reference more than 1 unit from its node (the fall rescue). Ported from dc4d621a2's `PlacedByGame::Mark` / `kPlacedApart`.
+  Single clutter was affected too (spoons: 16 and 5 follow marks in one fall). Cost: 2.5 calls a frame in the vision, 3.3 us.
+  With the fake marking every follow as Skyrim does, 12 flows fail without the rule. Live: each corpse gets 1 or 2 rests and
+  1 or 2 flights (was 3 to 90 rest tracks), guest places 0 for all eight (was up to 484), end within 0.31 degrees.
+  elder-scroll: PASS 1, FAIL 2 (1019A9 and 1019DE over 1.15 degrees, unexplained; plus the created-item names and one late
+  reveal). Guest crash 04:57:29 in a probe round: the known null read at 60025+0x17 (GoatBehavior.hkb, behaviour-expressions.md).
 - A red harness test sat on agent/green-suite from `acc3c5bb4` (02:55) to 04:40: `scripts/test_late_baseline.py`, 2 failures and
   4 errors (its fake games had no clock rate for `world_sync_problems`). Found by suite-two's gate, fixed by me. The rule for
   helpers is now: every `scripts/test_*.py` as check.sh runs them (708) plus the module tests (1,419).
