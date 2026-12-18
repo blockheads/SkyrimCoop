@@ -55,6 +55,11 @@ bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const Ac
            (!aHit.contact || (aHit.contact->flags <= 15 && aHit.contact->weapon < 0xff000000));
 }
 
+bool ShowsHealth(bool aAsked, float aBefore, float aNow)
+{
+    return !aAsked || aNow < aBefore;
+}
+
 HitReaction React(FriendlyHits& aHits, uint64_t aNow, std::optional<int32_t> aAllowed)
 {
     if (!aAllowed)

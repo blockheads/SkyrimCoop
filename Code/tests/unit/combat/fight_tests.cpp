@@ -232,3 +232,12 @@ TEST_CASE("A party opponent keeps looking through a target loss and forgets dama
     CHECK(KeepInjury(200, 3200, true));
     CHECK_FALSE(KeepInjury(200, 30200, true));
 }
+
+TEST_CASE("A striker's HUD asks for the health bar at once for a blow and at each loss after it",
+          "[combat][req:features/combat:R2]")
+{
+    CHECK(ShowsHealth(false, 180, 180));
+    CHECK_FALSE(ShowsHealth(true, 180, 180));
+    CHECK(ShowsHealth(true, 180, 179.5f));
+    CHECK_FALSE(ShowsHealth(true, 150, 180));
+}

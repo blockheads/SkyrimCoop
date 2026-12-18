@@ -5,6 +5,7 @@
 #include <core/Session.h>
 #include <magic/MagicPort.h>
 #include <set>
+#include <utility>
 
 namespace Coop
 {
@@ -17,6 +18,11 @@ class Magic
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     void BeforeRetirement(GameLoop);
     [[nodiscard]] std::vector<SpellLanding> BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
+    // Whom this player's own spells reached in other games since the last call.
+    [[nodiscard]] std::vector<ActorLife> Reached(GameLoop)
+    {
+        return std::exchange(m_reached, {});
+    }
     void Shutdown(GameLoop, bool aReplaced);
     [[nodiscard]] LandingCounts Counts() const
     {
@@ -73,6 +79,7 @@ class Magic
     std::vector<HandCast> m_stop;
     std::vector<Shown> m_remove;
     std::vector<Delivery> m_pending;
+    std::vector<ActorLife> m_reached;
     LandingCounts m_counts;
     SubjectId m_cursor{};
     uint64_t m_scan{}, m_heals{};

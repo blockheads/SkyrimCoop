@@ -51,7 +51,11 @@ void Magic::Report(const CopyView& aView, uint64_t aNow)
         else if (const auto* shot = std::get_if<SpellFlight>(&event))
             m_session.Send(MessageFrom<RequestSpellFlight>(*shot));
         else if (const auto* landing = std::get_if<SpellLanding>(&event))
+        {
             m_session.Send(MessageFrom<RequestSpellLanding>(*landing));
+            if (landing->caster == aView.local)
+                m_reached.push_back(landing->target);
+        }
         else if (const auto* use = std::get_if<HealUse>(&event))
         {
             auto report = *use;
