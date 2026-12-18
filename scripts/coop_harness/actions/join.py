@@ -48,7 +48,7 @@ from . import native_save
 from .session import host_alone, party_visit
 from ..checks import Missing, join, visits
 from ..checks.session import differences, field
-from ..errors import Inconclusive, cleanup
+from ..errors import Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..game import between_visits, playing_as
 from ..comparisons import distance
@@ -764,7 +764,13 @@ class JoinActions:
             for who, instance in (("host", ""), ("guest", "client")):
                 game = ctx.game_state(instance)
                 pair[who] = dict(online=game.get("online"), hour=game.get("time", {}).get("hour"))
-            pair["guest"]["level"] = ctx.player_record("client").get("level")
+            try:
+                pair["guest"]["level"] = ctx.player_record("client").get("level")
+            except TestFailure as error:
+                # BaselineFixture refuses the record while the world changes: this guest is not back yet.
+                if not str(error).endswith("refused: world loading"):
+                    raise
+                raise Missing("the guest is still loading its world") from error
             return pair
 
         until(ctx, "the whole party loads and rejoins in the saved world", clocks,

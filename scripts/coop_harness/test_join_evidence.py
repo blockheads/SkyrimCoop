@@ -127,6 +127,27 @@ class LocalVisits(unittest.TestCase):
             JoinActions.party_restored(ctx, 9)
         ctx.spawn_beside_host.assert_called_once()
 
+    def test_a_guest_still_loading_is_not_back_yet(self):
+        ready = dict(online=True, time=dict(hour=12.25))
+
+        def restored(*levels):
+            ctx = offline()
+            ctx.game_state.return_value = ready
+            ctx.player_record.side_effect = levels
+            ctx.both_see_each_other.return_value = {"host": {21: [1, 0, 0]}, "client": {22: [0, 0, 0]}}
+            ctx.game_frame.side_effect = [10, 20, 191, 201]
+            JoinActions.party_restored(ctx, 9)
+
+        refused = "[client] {'cmd': 'player_record'} refused: "
+        loading = TestFailure(refused + "world loading")
+        restored(loading, dict(level=9), dict(level=9))
+        with self.assertRaisesRegex(TestFailure, "level was 10"):
+            restored(loading, dict(level=10), dict(level=10))
+        with self.assertRaisesRegex(Inconclusive, "loading its world"):
+            restored(loading, loading, loading)
+        with self.assertRaisesRegex(TestFailure, "player unavailable"):
+            restored(TestFailure(refused + "player unavailable"), dict(level=9), dict(level=9))
+
     def familiar(self):
         ctx = offline()
         ctx.has_spell.return_value = False
