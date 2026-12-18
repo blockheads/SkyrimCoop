@@ -202,6 +202,13 @@ Fixed:
 - XAudio: the test prefixes run Microsoft's xaudio2_7.dll (`f345798fe`; the user's decision). 40 launches on pair 2 with no
   crash log and no launch death; start-up time unchanged (median 14.1 s native, 14.8 s builtin). `COOP_BUILTIN_XAUDIO=1`
   keeps the builtin. Players remain exposed to the Wine race; nothing was reported upstream (the user's to send).
+- elder-scroll x3 on everything (suite-two, 06:41 to 06:43): PASS 1, FAIL 2, both failures the late reveal alone (dragons 43788
+  and 70E9B shown after 1 s, 'waiting for position'). No asleep-and-apart corpse, none awake on the guest only, no created-item
+  difference. Not compared (still moving on the host): 1019A9, 1019DE (run 1), plus 1019F2 (run 3), none in run 2. The image
+  pass named 31 references in both games (427 to 554 created references seen, 1.2 to 3.4 ms).
+- `0ba870c7e` cannot reach an actor's ragdoll (suite-two, read): every use of `ReferencePlaced` is behind `phase == Loose`.
+- host-cannot-loot-guest's new steps, first live runs: the control opens ContainerMenu and the step that closes it times out (3
+  runs). One launch death at 06:44 (host, before our DLL) ended a spectator run INCONCLUSIVE.
 - Merged `40a32a749` (lock-order label: `Force<25052>`, our pass-through hook on TESQuest::ForceRefIntoAlias).
 - elder-scroll on everything (06:41, pair 2): FAIL on 'client revealed 1 late' alone. The late reveals are next for suite-two.
 - Hanging plant C9FE7, read (suite-two): the chain sleeps on both games and the host's rest is placed exactly on arrival; the 2.2
