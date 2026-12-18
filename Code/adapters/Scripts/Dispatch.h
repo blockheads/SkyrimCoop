@@ -9,6 +9,7 @@
 #include <Functions/Screen.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/ScriptPort.h>
+#include <optional>
 
 namespace Coop::Native
 {
@@ -78,8 +79,9 @@ class Dispatch final : public ScriptPort, public RewardPort
     BSScript::CallResult Method(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
                                 BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<105466>* apReal);
     bool Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::SignatureOf<53954>* apReal);
-    BSScript::Variable* Move(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
-                             Engine::SignatureOf<56101>* apReal);
+    // None: not a move of ours, the hook runs the engine's itself (kept out of the lock checker's view).
+    std::optional<BSScript::Variable*> Move(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
+                                            Engine::SignatureOf<56101>* apReal);
     BSScript::Variable* CastSpell(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
                                   Engine::SignatureOf<55744>* apReal);
     BSScript::Variable* Add(AddItemFunctor* apJob, BSScript::Variable* apResult, Engine::SignatureOf<56095>* apReal);

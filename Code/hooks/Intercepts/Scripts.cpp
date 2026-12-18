@@ -122,7 +122,8 @@ struct MoveJob : Detour<56101>
     static BSScript::Variable* Hook(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult)
     {
         if (const auto* calls = s_calls.load())
-            return calls->move(apJob, apResult, &Real);
+            if (const auto result = calls->move(apJob, apResult, &Real))
+                return *result;
         return Real(apJob, apResult);
     }
 };
@@ -187,6 +188,7 @@ Initializer s_install([] {
     // The engine dispatches trigger events under its world lock and runs conditions across subsystems.
     LockOrder::IgnoreFrames(EntryOf<SendEvent>());
     LockOrder::IgnoreFrames(EntryOf<CheckItem>());
+    LockOrder::IgnoreFrames(EntryOf<MoveJob>());
 });
 } // namespace
 

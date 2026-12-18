@@ -4294,11 +4294,11 @@ class LockOrderPassThroughTests(unittest.TestCase):
     def test_ignored_hooks_never_pass_real_pointer(self):
         # Passing &Real/Real to a callback emits out-of-line Detour::Real and leaves both
         # Detour::Real and the callback frame above the ignored Hook, defeating IgnoreFrames.
-        # Only CheckItem is allowed to pass &Real, and only because its std::optional<bool>
-        # callback returns std::nullopt on pass-through so Hook calls Real directly; &Real is
-        # only invoked when our callback rewrites the condition (where our callback frame
-        # intentionally marks the stack as [ours]).
-        allowed = {"Code/hooks/Intercepts/Scripts.cpp:CheckItem"}
+        # Only CheckItem and MoveJob may pass &Real, and only because their std::optional
+        # callbacks return std::nullopt on pass-through so Hook calls Real directly; &Real is
+        # only invoked when our callback rewrites the condition or runs the player's own move
+        # (where our callback frame intentionally marks the stack as [ours]).
+        allowed = {"Code/hooks/Intercepts/Scripts.cpp:CheckItem", "Code/hooks/Intercepts/Scripts.cpp:MoveJob"}
         root = Path(__file__).resolve().parent.parent
         broken = []
         checked_allowed = set()
@@ -4317,7 +4317,7 @@ class LockOrderPassThroughTests(unittest.TestCase):
                 if re.search(r"[,(]\s*&?(?:Detour<[^>]+>::|Command::)?Real\b", body):
                     key = f"{path.relative_to(root)}:{name}"
                     if key in allowed:
-                        self.assertRegex(body, r"if\s*\(\s*const\s+auto\s+\w+\s*=\s*calls->condition\([^)]*&Real\)\s*\)\s*return\s+\*\w+;\s*return\s+Real\(")
+                        self.assertRegex(body, r"if\s*\(\s*const\s+auto\s+\w+\s*=\s*calls->(?:condition|move)\([^)]*&Real\)\s*\)\s*return\s+\*\w+;\s*return\s+Real\(")
                         checked_allowed.add(key)
                     else:
                         broken.append(key)

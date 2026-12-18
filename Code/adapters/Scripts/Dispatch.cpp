@@ -536,14 +536,14 @@ bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::Si
     return queued;
 }
 
-BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
-                                   Engine::SignatureOf<56101>* apReal)
+std::optional<BSScript::Variable*> Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
+                                                  Engine::SignatureOf<56101>* apReal)
 {
     const auto input = m_input();
     const auto calls = input ? input->scripts.load() : nullptr;
     const auto tag = calls && apJob ? calls->Run(Key(apJob), apJob->stackId) : std::nullopt;
     if (!tag || !tag->playerMove)
-        return apReal(apJob, apResult);
+        return std::nullopt;
 
     const auto view = calls->View();
     const auto part = SceneSource{tag->cause}.Part(*view, kPlayer, true);
