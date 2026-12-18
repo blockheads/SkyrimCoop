@@ -136,3 +136,16 @@ time	op	id	rva	item
 2026-12-18T01:50:03Z	comment		0xcd72c4	{"addr": "0x140cd72c4", "comment": "IXAudio2::CreateMasteringVoice: on Wine's builtin xaudio2_7 this starts its engine thread (FAudio mixer)"}
 2026-12-18T01:50:03Z	comment		0xcd7439	{"addr": "0x140cd7439", "comment": "IXAudio2::RegisterForCallbacks(off_1420CC7D0), after the engine runs: Wine raises ncbs before storing realloc's array, unlocked against XA2ECB_OnProcessingPassStart (guest null read, docs/re/systems/audio.md)"}
 2026-12-18T01:50:10Z	name	67952	0xcd7090	{"addr": "0x140cd7090", "name": "BSXAudio2Audio::Init"}
+2026-12-18T01:42:29Z	read	105588	0x14e89d0	{"name": "BSLeafAnimNode::OnVisible"}
+2026-12-18T01:42:55Z	name	27095	0x43f640	{"addr": "0x14043f640", "name": "BSTreeManager::UpdateTreeAnimations"}
+2026-12-18T01:42:56Z	comment		0x43f8de	{"addr": "0x14043f8de", "comment": "BSLeafAnimNode::runningTime (+0x164) += this frame's time: each game's own clock"}
+2026-12-18T01:42:56Z	comment		0x43f904	{"addr": "0x14043f904", "comment": "Branch bones posed from runningTime and BSTreeManager wind magnitude (+0x78): local wind sway, not saved or shared"}
+2026-12-18T01:42:56Z	comment		0x43f88c	{"addr": "0x14043f88c", "comment": "Stops for this frame once the QueryPerformanceCounter budget is spent: which trees advance depends on the game's frame time"}
+2026-12-18T02:03:31Z	read		0x43f8f0	{"name": "BSTreeManager::UpdateTreeAnimations"}
+2026-12-18T02:03:36Z	read		0x43f904	{"name": "BSTreeManager::UpdateTreeAnimations"}
+2026-12-18T02:03:41Z	read	27110	0x440330	{"name": "BSTreeNode::ComputeTreeLODBlend"}
+2026-12-18T02:03:47Z	comment		0x440a02	{"addr": "0x140440a02", "comment": "Writes the branch bone's local rotation (NiAVObject+0x48) from the wind direction (dword_1431E7728/2C, copied from BSTreeManager+0x70) and the swing data: each game's own sway"}
+2026-12-18T02:03:47Z	comment		0x44037d	{"addr": "0x14044037d", "comment": "Bones posed this frame: a window from +0x174, sized by the tree's LOD (+0x144): a few bones a frame, round robin"}
+2026-12-18T02:03:54Z	read		0xf4fe20	{"name": "NiControllerManager::Update"}
+2026-12-18T02:03:59Z	read	72460	0xf573e0	{"name": "NiControllerSequence::Update"}
+2026-12-18T02:04:03Z	comment		0xf57444	{"addr": "0x140f57444", "comment": "First update: the loop's phase starts at this game's own clock, so a looping idle (MSTT banner SpecialIdle) has a different phase in each game"}

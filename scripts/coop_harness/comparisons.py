@@ -36,7 +36,7 @@ from .common import (
     ROTATE_TOLERANCE,
     SCENERY_SCRIPTS,
     VALUE_TOLERANCE,
-    WIND_BANNER_BASES,
+    LOOPING_BANNER_BASES,
     WORLD_FIELDS,
     WORLD_TOLERANCES,
 )
@@ -154,8 +154,11 @@ def reference_differences(host, guest, host_again=(), guest_again=()):
             # flag and where it hangs its bodies' places, compared as any.
             if plant:
                 continue
-            # Winterhold wind banners (MSTT B6336) sway on each game's wind/model clock.
-            if FORM_TYPE_NAMES.get(host.get("type")) == "MSTT" and host.get("base") in WIND_BANNER_BASES:
+            # A cairn banner's bones loop on each game's clock; a tree's branch bones sway in each game's wind, posed
+            # only on camera (docs/re/systems/scenery-animation.md). Their placement, flags and bodies are compared.
+            if FORM_TYPE_NAMES.get(host.get("type")) == "MSTT" and host.get("base") in LOOPING_BANNER_BASES:
+                continue
+            if FORM_TYPE_NAMES.get(host.get("type")) == "TREE":
                 continue
             # An explosion's debris (its add-on nodes) flies on each game's own effect clock; where it went off is
             # compared as any.

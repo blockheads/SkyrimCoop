@@ -580,9 +580,10 @@ BOOT_FILE = "boot.json"  # the duo's boot arguments, to boot it again when a sce
 BOOT_OPTIONS = ("cell", "save", "level", "npc", "seconds", "boot_timeout", "world_timeout", "plugins")
 BASELINE_SAVE = "coop-baseline"  # the host's save of the settled baseline (runner.restore_baseline)
 HISTORY_FILE = "flow-history.jsonl"  # append-only per-flow verdicts and durations (admission, flake rate, LPT)
-# Winterhold wind banners (MSTT B6336) and Riverwood's sawmill log (FURN 71C47): taken as animated on each game's
-# clock (inferred from the duo's runs, not read in IDA; the mill's graph: docs/re/systems/furniture-graphs.md).
-WIND_BANNER_BASES = frozenset({0xB6336})
+# Cairn banners (MSTT B6336, B6337: RockCairnBanner02, 01): their bones move only by the model's looping
+# SpecialIdle, on each game's clock and frozen away from its player (docs/re/systems/scenery-animation.md).
+# Riverwood's sawmill log (FURN 71C47) is animated on each game's clock (docs/re/systems/furniture-graphs.md).
+LOOPING_BANNER_BASES = frozenset({0xB6336, 0xB6337})
 AMBIENT_LOOP_BODIES = {0x71C47: frozenset({"MillLogLeft"})}
 TEST_ITEMS = {IRON_SWORD}
 HOME_TOLERANCE = 40.0
