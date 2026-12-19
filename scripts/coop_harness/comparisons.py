@@ -732,9 +732,12 @@ def compare_actors(worlds, trails=None):
                 # A player's own game reads its body as it stands; its copy is culled like any actor.
                 if field.startswith("pose.") and not (drawn(copy) and (owned["player"] or drawn(owned))):
                     continue
-                # A player's copy holds no noise off the host: 37711's hook refuses it, and the one read (37774, head
-                # tracking's player on player) is hidden (docs/re/systems/stealth.md, A player's noise).
-                if field == "state.noise" and owned["player"] and other != "host":
+                # Noise on a guest's copy is that game's own timer: a player's copy holds none (37711's hook), and an
+                # NPC copy counts its replayed noise down on its own clock (CountDownNoise). Its one reader, 37774, runs
+                # there only for the guest's head tracking; what the NPC looks at, its hostility and the eye are
+                # compared or judged on the host (docs/re/systems/stealth.md, A player's noise). A guest player's copy
+                # on the host is strict: the host's NPCs detect it.
+                if field == "state.noise" and other != "host":
                     continue
                 # A pool's regen delay (+0x1C/+0x20/+0x24) counts down only in 38461, which 38785 runs only for a living
                 # actor the engine updates (kProcessMe): it freezes otherwise (docs/re/systems/actor-values.md).

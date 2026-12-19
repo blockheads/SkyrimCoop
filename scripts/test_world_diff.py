@@ -346,10 +346,17 @@ class CurrentActorLinks(unittest.TestCase):
         self.worlds["host"]["4278192186"]["state"] = {"noise": 0}
         self.assertIn("state.noise", self.problems())
         self.worlds["client"]["20"]["state"] = {"noise": 0}
-        npc = {"player": False, "identity": {"name": "Wolf"}, "mod": {"session_id": (1 << 63) + 9, "life": 1}}
-        self.worlds["host"]["4278192196"] = npc | {"role": "own", "state": {"noise": 0}}
-        self.worlds["client"]["4278193596"] = npc | {"role": "copy", "state": {"noise": 50}}
-        self.assertIn("Wolf", self.problems())
+
+    def test_an_npc_copy_s_noise_is_its_own_timer_but_its_gaze_and_hostility_still_compare(self):
+        # guest-theft-charged 20261219-165442/-165723: Delphine 50 on the host, 10 on the guest's copy.
+        npc = {"player": False, "identity": {"name": "Delphine"}, "mod": {"session_id": (1 << 63) + 9, "life": 1}}
+        ai = {"head_track": [20], "combat": 0, "combat_target": 0, "in_combat": False}
+        self.worlds["host"]["4278192196"] = npc | {"role": "own", "state": {"noise": 50}, "ai_state": ai}
+        self.worlds["client"]["4278193596"] = npc | {"role": "copy", "state": {"noise": 10}, "ai_state": dict(ai)}
+        self.assertEqual(self.problems(), "")
+        for field, value in (("head_track", [4278192186]), ("in_combat", True)):
+            self.worlds["client"]["4278193596"]["ai_state"] = dict(ai, **{field: value})
+            self.assertIn(f"ai_state.{field}", self.problems())
 
     def test_a_regen_delay_is_compared_while_its_owner_s_regen_runs(self):
         # save-load-gate 2026-12-17: a wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.

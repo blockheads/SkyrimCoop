@@ -132,6 +132,13 @@ In the rewrite (read 2026-12-17) the noise travels one way, to the host, where d
   the game owns: the guest's own player, judging another player's copy), and 42704's hook installs "unseen" for a
   player judging a player (`HideDetection`). The guest's eye and sneak input are the host's (41408, 46877 hooks).
   So the duo compares a player copy's `state.noise` on the host only.
+- An NPC copy's noise is also its own game's timer (`CountDownNoise`), so the duo compares noise only where the copy is on
+  the host (a guest player's). Caveat (2026-12-19): on a guest, a detection with its own player as detector and an
+  NPC copy as target is not hidden (`HideDetection` hides only player-on-player and copy-on-local-target), so 37774
+  reads that copy's noise there. Only the guest's own head tracking uses that detection. What the NPC looks at
+  (`ai_state.head_track`), whether it fights (`ai_state.in_combat`), crime and the eye (41408 and 46877) are the
+  host's and are compared or judged there. Measured: guest-theft-charged, Delphine 50 on the host and 10 on the guest's
+  copy in three runs.
 
 ## The eye is the host's (read and built 2026-11-21, one-simulator.md piece 8)
 
