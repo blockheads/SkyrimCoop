@@ -14,8 +14,10 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**PAUSED by the user, 2026-12-18 12:01.** Both agents wait for a message, both duos are free, no game or build runs.
-To resume: tell each agent to go on (their "Next" lines are at the end of `build/to-green-suite.md` in their worktrees).
+**Resumed 2026-12-19 16:00** at the user's word, with both helpers replaced by Codex (`gpt-6.3-astra`, reasoning `max`) in the same
+worktrees. Each Opus agent wrote `build/handoff.md` first (copies: `build/coop-test/notes/handoff2-*.md`, and suite-two's
+uncommitted theft fix as `handoff2-suite-two.patch`). Their tasks: `build/coop-test/tasks/suite-one-astra.md`, `suite-two-astra.md`.
+State at the pause of 2026-12-18 12:01:
 
 - `agent/green-suite` is `01d1747d4` plus this note: everything reviewed from both agents is merged; UnitTests 850,
   HostAuthorityTests 88, TPTests 16, GameTests 1378 and the harness suites pass on it. Not pushed since `97c452d5b`; the
