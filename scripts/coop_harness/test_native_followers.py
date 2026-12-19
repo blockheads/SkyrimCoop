@@ -137,14 +137,31 @@ class CompanionActions(unittest.TestCase):
             ("host", 50): dict(placement=dict(position=owner)), ("guest", 60): dict(placement=dict(position=copy))}[who, form]
 
     def test_walking_after_the_guest_needs_her_own_steps_and_her_copy_beside_them(self):
+        self.ctx.my_position.return_value = [400, 0, 0]
         self.lydia.start = [0, 0, 0]
         self.places([200, 0, 0], [150, 0, 0])
         self.lydia.expect_walks_after_guest()
-        for owner, copy, detail in (([150, 0, 0], [150, 0, 0], "moved 150.00"), ([200, 0, 0], [90, 0, 0], "copy 110.00")):
+        for owner, copy, detail in (([100, 0, 0], [100, 0, 0], "moved 100.00"), ([200, 0, 0], [90, 0, 0], "copy 110.00")):
             self.places(owner, copy)
             with self.subTest(detail), self.assertRaisesRegex(TestFailure, detail):
                 self.lydia.expect_walks_after_guest()
         self.places(None, [200, 0, 0])
+        with self.assertRaises(Inconclusive):
+            self.lydia.expect_walks_after_guest()
+
+    def test_lydia_catches_up_on_a_short_walk_past_her(self):
+        self.ctx.my_position.return_value = [-2068, 1893, 0]
+        self.lydia.start = [-1728, 1731, 0]
+        end = [-1876, 1727, 0]
+        self.places(end, end)
+        self.lydia.expect_walks_after_guest()
+        for start, at, detail in ((200, 250, "closer"), (500, 301, "300")):
+            self.ctx.my_position.return_value = [0, 0, 0]
+            self.lydia.start = [start, 0, 0]
+            self.places([0, at, 0], [0, at, 0])
+            with self.subTest(detail), self.assertRaisesRegex(TestFailure, detail):
+                self.lydia.expect_walks_after_guest()
+        self.ctx.my_position.return_value = None
         with self.assertRaises(Inconclusive):
             self.lydia.expect_walks_after_guest()
 
