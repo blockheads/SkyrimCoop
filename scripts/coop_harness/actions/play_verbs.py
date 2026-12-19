@@ -855,11 +855,8 @@ class PlayerVerbs:
             ctx.sneak(instance, True)
             ctx.reach(instance, target)
             ctx.activate_ref(instance, ref, target)
-            ctx.wait_for(f"{who} {target}'s pockets show their list",
-                         lambda: ctx.menu_var(instance, "ContainerMenu", ITEM_LISTS + ".currentState") == 2, 5)
             # A guest's copy shows the host's pockets only after its menu opened (Holders: the host fills the list).
-            ctx.wait_for(f"{who} {target}'s pockets list {item}",
-                         lambda: ctx.list_has(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item), 5)
+            ctx.await_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item, ITEM_LISTS + ".currentState", 5)
             ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
             ctx.tap_key(instance, ACTIVATE_KEY)
             if caught:  # AttemptPickpocket (40654) fails: the menu closes on the alarm
