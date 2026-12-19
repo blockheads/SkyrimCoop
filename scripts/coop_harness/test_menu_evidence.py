@@ -441,6 +441,39 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             counter.expect_conversation_continues()
 
+    def test_a_purchase_records_why_without_changing_its_verdict(self):
+        self.host.read_status.return_value = dict(menus=["HUD Menu"])
+        self.guest.read_status.return_value = dict(menus=["BarterMenu"])
+        for paid, fails in ((93, False), (100, True)):
+            with self.subTest(paid=paid), patch.object(menus, "record_purchase", side_effect=self.record) as record:
+                self.recorded = []
+                self.ctx.tap_key.reset_mock()
+                self.ctx.hud_messages.return_value = ["old"]
+                self.ctx.menu_var.side_effect = [1.0, 2.0, 7.0] + [0.0] * 4
+                self.ctx.item_count.side_effect = [100] + [paid] * 4
+                if fails:
+                    with self.assertRaisesRegex(Failure, "the purse still holds 100"):
+                        menus.buy_first(self.ctx, "guest")
+                else:
+                    menus.buy_first(self.ctx, "guest")
+                record.assert_called_once_with(self.ctx, "guest", ["old"])
+                # Both presses are over before anything is recorded.
+                self.assertEqual(self.recorded, [[call("guest", MENU_RIGHT_KEY), call("guest", ACTIVATE_KEY)]])
+
+    def record(self, *_):
+        self.recorded.append(list(self.ctx.tap_key.call_args_list))
+
+    def test_an_unreadable_explanation_is_kept_as_such(self):
+        self.ctx.menu_flags.side_effect = Failure("busy")
+        self.ctx.menu_var.side_effect = ["Torch", 1.0, True]
+        self.ctx.hud_messages.side_effect = Inconclusive("no HUD message list")
+        with patch.object(menus, "sample") as kept:
+            menus.record_purchase(self.ctx, "guest", [])
+        row = kept.call_args.args[2]
+        self.assertEqual(row["entry"], dict(text="Torch", count=1.0, enabled=True))
+        self.assertEqual((row["menu_till"], row["messages"]), ("no reading: busy", "no reading: no HUD message list"))
+
+    @patch.object(menus, "record_purchase", new=Mock())
     def test_guest_purchase_press_and_quantity_confirmation_remain_separate(self):
         self.host.read_status.return_value = dict(menus=["HUD Menu"])
         self.guest.read_status.return_value = dict(menus=["BarterMenu"])
@@ -454,6 +487,7 @@ class ShopAndChest(unittest.TestCase):
             keys = [MENU_RIGHT_KEY, ACTIVATE_KEY] + ([ENTER_KEY] if prompt else [])
             self.assertEqual(self.ctx.tap_key.call_args_list, [call("guest", key) for key in keys])
 
+    @patch.object(menus, "record_purchase", new=Mock())
     def test_wrong_player_or_vanished_shop_fails_before_a_second_purchase(self):
         self.assertEqual(len(rules.purchase(dict(trader=[1, 2], other=[1, 3]), dict(trader=[1, 2], other=[1, 2]))), 2)
         self.host.read_status.return_value = dict(menus=[])
@@ -464,6 +498,7 @@ class ShopAndChest(unittest.TestCase):
         self.assertEqual(self.host.read_status.call_count, 1)
         self.assertEqual(self.guest.read_status.call_count, 1)
 
+    @patch.object(menus, "record_purchase", new=Mock())
     def test_missing_quantity_observation_cannot_dispatch_buy_again(self):
         self.host.read_status.return_value = dict(menus=["BarterMenu"])
         self.guest.read_status.return_value = dict(menus=[])

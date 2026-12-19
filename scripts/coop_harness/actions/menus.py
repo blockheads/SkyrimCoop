@@ -6,7 +6,7 @@ from .physics import place_before
 from ..checks import Missing, dialogue, menus as rules
 from ..checks.actors import positioned
 from ..checks.inventory import equals, menu_state, ready
-from ..errors import Inconclusive, cleanup
+from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..common import (
     ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, ITEM_LISTS, MENU_RIGHT_KEY,
@@ -19,6 +19,7 @@ CARD = "_root.Menu_mc.ItemCard_mc."
 CATEGORY = "_root.Menu_mc.InventoryLists_mc.currentState"
 BOOK = 0x1ACD1
 BELETHOR = "00013BA1"
+VENDOR = 0x1A672  # Belethor himself
 
 
 def assert_live(ctx, game, menu):
@@ -280,10 +281,33 @@ def shop_open(ctx, game):
     return row
 
 
+def readable(value):
+    """Evidence only: an unreadable value is recorded as such and changes no verdict."""
+    try:
+        return value()
+    except GameCrash:
+        raise
+    except (Missing, Inconclusive, TestFailure) as error:
+        return f"no reading: {error}"
+
+
+def record_purchase(ctx, game, shown):
+    """What could explain a press that bought nothing, read after the outcome."""
+    entry = ITEM_LISTS + ".ItemsList.selectedEntry."
+    flags = readable(lambda: ctx.menu_flags(game, BARTER))
+    sample(ctx, "the purchase's selection, till and messages", dict(
+        entry={field: readable(lambda: ctx.menu_var(game, BARTER, entry + field)) for field in ("text", "count", "enabled")},
+        menu_till=flags.get("merchant_gold") if isinstance(flags, dict) else flags,
+        till=readable(lambda: ctx.game("host").rpc(
+            {"cmd": "item_count", "object": VENDOR, "item": GOLD, "vendor": True})),
+        messages_before=shown, messages=readable(lambda: ctx.hud_messages(game))))
+
+
 def buy_first(ctx, game):
     def movie(path):
         return dict(shop_open(ctx, game), value=ctx.menu_var(game, BARTER, path))
 
+    shown = readable(lambda: ctx.hud_messages(game))
     until(ctx, "the merchant's categories take input", lambda: movie(CATEGORY),
           lambda r: dialogue.expect("list state", r["value"], 1), 10)
     ctx.tap_key(game, MENU_RIGHT_KEY)
@@ -295,10 +319,17 @@ def buy_first(ctx, game):
     before = ctx.item_count(who, 0x14, GOLD)
     ctx.tap_key(game, ACTIVATE_KEY)
     # One press: a stack asks how many, a single item is paid at once. Neither, the press is never repeated.
-    row = until(ctx, "the purchase asks how many or is paid",
-                lambda: dict(prompt=ctx.menu_var(game, BARTER, QUANTITY_PROMPT),
-                             gold=ctx.item_count(who, 0x14, GOLD), before=before, price=price),
-                rules.purchase_step, 5)
+    try:
+        row = until(ctx, "the purchase asks how many or is paid",
+                    lambda: dict(prompt=ctx.menu_var(game, BARTER, QUANTITY_PROMPT),
+                                 gold=ctx.item_count(who, 0x14, GOLD), before=before, price=price),
+                    rules.purchase_step, 5)
+    except GameCrash:
+        raise
+    except (Inconclusive, TestFailure):
+        record_purchase(ctx, game, shown)
+        raise
+    record_purchase(ctx, game, shown)
     if row["gold"] >= before:
         ctx.tap_key(game, ENTER_KEY)
 
