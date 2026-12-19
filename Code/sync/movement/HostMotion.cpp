@@ -13,15 +13,23 @@ void HostMotion::Install(MotionState aState)
     m_out.Broadcast(MessageFrom<NotifyMotionState>(aState));
 }
 
+bool HostMotion::Indoors(const ActorSample& aNext) const
+{
+    const auto* track = Find(m_tracks, aNext.body.actor);
+    return track && m_pPort && m_pPort->Indoors(track->latest.place.cell, aNext.place.cell);
+}
+
 void HostMotion::OnEdit(PlayerId aSender, const ActorRole* apActor, const MotionEdit& aEdit)
 {
     if (m_bodies.contains(aEdit.sample.body.actor))
     {
-        if (auto state = RestBody(Find(m_tracks, aEdit.sample.body.actor), aSender, m_host, aEdit))
+        if (auto state = RestBody(Find(m_tracks, aEdit.sample.body.actor), aSender, m_host, aEdit,
+                                  Indoors(aEdit.sample)))
             Install(*state);
         return;
     }
-    if (auto change = DecideMotion(apActor, Find(m_tracks, aEdit.sample.body.actor), aSender, aEdit))
+    if (auto change = DecideMotion(apActor, Find(m_tracks, aEdit.sample.body.actor), aSender, aEdit,
+                                   Indoors(aEdit.sample)))
         Install(*change);
 }
 
@@ -30,7 +38,7 @@ bool HostMotion::OnSample(PlayerId aSender, const ActorRole* apActor, const Acto
     auto* track = Find(m_tracks, aSample.body.actor);
     const auto* fallen = Find(m_bodies, aSample.body.actor);
     if ((!CanMove(apActor, aSample.body) && (!fallen || *fallen != aSample.body)) ||
-        !AcceptSample(track, aSender, aSample))
+        !AcceptSample(track, aSender, aSample, Indoors(aSample)))
         return false;
     track->latest = aSample;
     m_out.RelayPose(MessageFrom<NotifyActorSample>(aSample));
@@ -50,7 +58,7 @@ void HostMotion::StopDriving(ActorLife aDriver, const std::optional<ActorSample>
 {
     if (aLast)
         if (auto* track = Find(m_tracks, aLast->body.actor);
-            track && track->driver == aDriver && AcceptSample(track, track->writer, *aLast))
+            track && track->driver == aDriver && AcceptSample(track, track->writer, *aLast, Indoors(*aLast)))
             track->latest = *aLast;
     DriverGone(aDriver);
 }

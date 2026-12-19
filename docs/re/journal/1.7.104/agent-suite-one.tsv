@@ -225,3 +225,22 @@ time	op	id	rva	item
 2026-12-18T17:16:08Z	comment	35288	0x5f06c0	{"addr": "0x1405f06c0", "comment": "35288 MenuTopicManager::GetSpeaker: the reference behind the speaker handle (+0x68), null without one. SetDialogueWithPlayer (37200) refuses a FORCED greeting while it answers (unless the actor runs a package of type 21), also when shutMenu (+0xB3) already asked the conversation to end: the handle goes only with EndDialogue (35294) or Clear (35274). An unforced start has no such test."}
 2026-12-18T17:16:09Z	name	35288	0x5f06c0	{"addr": "0x1405f06c0", "name": "MenuTopicManager::GetSpeaker"}
 2026-12-18T17:16:09Z	name	35282	0x5ef4c0	{"addr": "0x1405ef4c0", "name": "MenuTopicManager::StartDialogue"}
+2026-12-19T22:25:15Z	read	13721	0x1bbc80	{"name": "TESDataHandler::UnloadCell_13721"}
+2026-12-19T22:36:42Z	read		0x6ef7f0	{"name": "sub_1406EF680"}
+2026-12-19T22:36:47Z	read	63050	0xbb0c80	{"name": "BSSynchronizedClipGenerator::Update"}
+2026-12-19T22:36:47Z	read	37355	0x67c210	{"name": "PlayerCharacter::sub_37355"}
+2026-12-19T22:36:48Z	read	37356	0x67c380	{"name": "Actor::ApplyMovement"}
+2026-12-19T22:36:50Z	comment	39227	0x6ef680	{"addr": "0x1406ef680", "comment": "Inventory/reference search callback (collects references holding a form). Not on the paired movement path: actor-movement.md's 1406EF7F0 is a 1.6.1170 address."}
+2026-12-19T22:48:56Z	read	39589	0x7023c0	{"name": "sub_1407023C0"}
+2026-12-19T22:48:58Z	read	63051	0xbb0e80	{"name": "BSSynchronizedClipGenerator::sub_63051"}
+2026-12-19T22:48:59Z	read	63059	0xbb15e0	{"name": "BSSynchronizedClipGenerator::sub_63059"}
+2026-12-19T22:48:59Z	read	63048	0xbb0910	{"name": "BSSynchronizedClipGenerator::Activate"}
+2026-12-19T22:49:48Z	read	32791	0x54e0d0	{"name": "sub_14054E0D0"}
+2026-12-19T22:50:35Z	read	40626	0x757ef0	{"name": "sub_140757EF0"}
+2026-12-19T22:50:48Z	name	39589	0x7023c0	{"addr": "0x1407023C0", "name": "AIProcess::GetAnimationDelta"}
+2026-12-19T22:50:48Z	name	32791	0x54e0d0	{"addr": "0x14054E0D0", "name": "BGSSynchronizedAnimationInstance::SetAllAtMark"}
+2026-12-19T22:50:48Z	name	32787	0x54d7a0	{"addr": "0x14054D7A0", "name": "BGSSynchronizedAnimationInstance::PrintDebug"}
+2026-12-19T22:50:50Z	comment	39589	0x7023c0	{"addr": "0x1407023C0", "comment": "middle process +0x418: this frame's root translation from the graph. Written by SetAnimationDelta (1407023E0); ApplyMovement 37356 moves a bIsSynced actor by it."}
+2026-12-19T22:50:50Z	comment	32796	0x54e9c0	{"addr": "0x14054E9C0", "comment": "Runs when every participant has joined (+0x90 == +0x1C): writes each non-lead clip's mark (+0xB0..+0xD0) from the lead's start transform and both clips' root transforms. The lead's mark stays its own start."}
+2026-12-19T22:50:50Z	comment	40626	0x757ef0	{"addr": "0x140757EF0", "comment": "Virtual. Turns the animation delta (+0x418) into a target's reach offset, scaled for a seated or lying target. Not called from ApplyMovement."}
+2026-12-19T22:50:59Z	read		0x6b1d4a	{"name": "BSTEventSink_BSTransformDeltaEvent_::Handle"}

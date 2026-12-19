@@ -88,11 +88,11 @@ std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, co
 
 std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTrack,
                                          const std::optional<MovementReport>& aLast, const Location& aPlace,
-                                         uint64_t aNow)
+                                         uint64_t aNow, bool aIndoors)
 {
     const auto& first = aTrack.latest;
     if (aTrack.writer != aHere || aTrack.resting || aTrack.driver != ActorLife{} || !aPlace.lying ||
-        !ValidLocation(aPlace) || !Adjoins(first.place, aPlace) || aNow <= first.tick)
+        !ValidLocation(aPlace) || !Adjoins(first.place, aPlace, aIndoors) || aNow <= first.tick)
         return {};
     const ActorSample sample{first.body, first.action, aNow, aPlace};
     // The blow can precede the ragdoll. Start the quiet interval at its first real observation.
@@ -141,12 +141,12 @@ ActorSample InheritPose(const MotionState& aPrevious, PlayerId aWriter)
 } // namespace
 
 std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender, PlayerId aHost,
-                                    const MotionEdit& aEdit)
+                                    const MotionEdit& aEdit, bool aIndoors)
 {
     const auto& sample = aEdit.sample;
     if (!apTrack || aEdit.change != MotionChange::Rest || apTrack->writer != aSender || apTrack->resting ||
         sample.body != apTrack->latest.body || sample.action != apTrack->latest.action ||
-        sample.tick < apTrack->latest.tick || !Adjoins(apTrack->latest.place, sample.place) ||
+        sample.tick < apTrack->latest.tick || !Adjoins(apTrack->latest.place, sample.place, aIndoors) ||
         !ValidLocation(sample.place))
         return {};
     auto rest = sample;
@@ -161,17 +161,17 @@ bool AcceptMotion(const MotionState* apTrack, const MotionState& aState)
     return !apTrack || apTrack->latest.action < aState.latest.action;
 }
 
-bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint)
+bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint, bool aIndoors)
 {
     if (!apTrack || apTrack->resting || apTrack->writer != aSender)
         return false;
     const auto& last = apTrack->latest;
     return last.body == aPoint.body && last.action == aPoint.action && last.tick < aPoint.tick &&
-           Adjoins(last.place, aPoint.place) && ValidLocation(aPoint.place);
+           Adjoins(last.place, aPoint.place, aIndoors) && ValidLocation(aPoint.place);
 }
 
 std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionState* apTrack, PlayerId aSender,
-                                        const MotionEdit& aEdit)
+                                        const MotionEdit& aEdit, bool aIndoors)
 {
     const auto& sample = aEdit.sample;
     if (!CanMove(apActor, sample.body) || !ValidLocation(sample.place) ||
@@ -192,7 +192,7 @@ std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionSt
     case MotionChange::Teleport:
         return MotionState{sample, writer, false, driver};
     case MotionChange::Rest:
-        if (!apTrack || apTrack->resting || !Adjoins(apTrack->latest.place, sample.place))
+        if (!apTrack || apTrack->resting || !Adjoins(apTrack->latest.place, sample.place, aIndoors))
             return {};
         // Standing still ends the sample stream. Only ending the ride releases the driver.
         return MotionState{sample, writer, true, driver};
@@ -230,10 +230,12 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
            (aNew.resting && !aNew.latest.tick && aNew.latest.place.lying);
 }
 
-bool Adjoins(const Location& aFrom, const Location& aTo)
+bool Adjoins(const Location& aFrom, const Location& aTo, bool aIndoors)
 {
     if (aFrom.cell == aTo.cell)
         return true;
+    if (aIndoors)
+        return false;
     const auto from = GridOf(aFrom.x, aFrom.y);
     const auto to = GridOf(aTo.x, aTo.y);
     return from && to && from != to && std::abs(from->x - to->x) <= 1 && std::abs(from->y - to->y) <= 1;

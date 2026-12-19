@@ -66,6 +66,11 @@ bool Motion::Elsewhere(const ActorKey& aKey) const
            !m_pPort->Holds(track->state.latest.place.cell);
 }
 
+bool Motion::Indoors(const Location& aFrom, const Location& aTo) const
+{
+    return m_pPort && m_pPort->Indoors(aFrom.cell, aTo.cell);
+}
+
 void Motion::Change(const MotionEdit& aEdit)
 {
     m_session.Send(MessageFrom<RequestMotionEdit>(aEdit));
@@ -74,7 +79,9 @@ void Motion::Change(const MotionEdit& aEdit)
 void Motion::Report(const MovementReport& aReport, std::optional<int32_t> aLight)
 {
     const auto& sample = aReport.sample;
-    if (!aReport.edit && !AcceptSample(Current(sample.body.actor), m_session.Local(), sample))
+    const auto* state = Current(sample.body.actor);
+    if (!aReport.edit &&
+        !AcceptSample(state, m_session.Local(), sample, state && Indoors(state->latest.place, sample.place)))
         return;
     m_history[sample.body.actor] = {aReport, sample.place, false};
     if (aReport.edit)
@@ -123,7 +130,8 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
             if (source.body == aActors.local)
                 m_seat.reset();
             if (track && track->state.latest.body == source.body)
-                if (auto report = RecordFall(aActors.here, track->state, m_history[id].sent, *place, aNow))
+                if (auto report = RecordFall(aActors.here, track->state, m_history[id].sent, *place, aNow,
+                                             Indoors(track->state.latest.place, *place)))
                     Report(*report);
         }
         else
@@ -170,7 +178,8 @@ void Motion::RecordCopyFalls(const CopyView& aActors, uint64_t aNow)
             continue;
         const auto seen = m_pPort->ObserveController(aActors.world, body);
         if (seen && seen->key == *row->binding)
-            if (auto report = RecordFall(aActors.here, track.state, m_history[id].sent, seen->place, aNow))
+            if (auto report = RecordFall(aActors.here, track.state, m_history[id].sent, seen->place, aNow,
+                                         Indoors(track.state.latest.place, seen->place)))
                 Report(*report);
     }
 }
@@ -254,7 +263,8 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     if (const auto* sample = MessageAs<NotifyActorSample>(aNotice))
     {
         auto* track = Find(m_tracks, sample->body.actor);
-        if (!track || !AcceptSample(&track->state, track->state.writer, *sample))
+        if (!track || !AcceptSample(&track->state, track->state.writer, *sample,
+                                    Indoors(track->state.latest.place, sample->place)))
             return;
         const bool inherited = !track->state.latest.tick;
         track->state.latest = *sample;

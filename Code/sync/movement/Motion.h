@@ -28,6 +28,7 @@ class Motion
     [[nodiscard]] bool Positioned(const ActorKey& aKey) const;
     // The owner's latest report comes from a cell this game has not loaded.
     [[nodiscard]] bool Elsewhere(const ActorKey& aKey) const;
+    [[nodiscard]] bool Indoors(const Location& aFrom, const Location& aTo) const;
     [[nodiscard]] uint64_t Playback() const
     {
         return m_clock.Tick();
