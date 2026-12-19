@@ -14,6 +14,13 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
+**2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
+(`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
+conversation, told by `build/coop-test/tasks/back-on-opus.md` to check what the Codex helpers left in their trees in ten
+minutes of work (suite-one: four committed test fixes, last `2a0aef6dc`; suite-two: the uncommitted theft fix with its
+fake, flow and staging). `045cda2dd` keeps the launching shell's secrets out of sudo's command line: every launch had
+written the user's API key into the journal and auth.log (told to the user; rotating the key and the logs are theirs).
+
 **Resumed 2026-12-19 16:00** at the user's word, with both helpers replaced by Codex (`gpt-6.3-astra`, reasoning `max`) in the same
 worktrees. Each Opus agent wrote `build/handoff.md` first (copies: `build/coop-test/notes/handoff2-*.md`, and suite-two's
 uncommitted theft fix as `handoff2-suite-two.patch`). Their tasks: `build/coop-test/tasks/suite-one-astra.md`, `suite-two-astra.md`.
