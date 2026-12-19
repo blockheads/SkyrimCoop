@@ -200,6 +200,21 @@ host (inferred, not read: the warning count stayed 1, so the owner's own check m
 detection readout. With warnings skipped for a guest (measured, same bar, warnings 0, Orgnar seeing the guest at level 17):
 the first theft added 5 in both games and the warning count stayed 0 (`guest-theft-at-bar-bounty`).
 
+## Placed items can inherit the cell's owner (2026-12-19)
+
+On 1.7.104, CommonLibSSE and CommonLibSSE-NG identify 20194 as `TESForm* TESObjectREFR::GetOwner() const`.
+At 0x140300440 it takes the reference in RCX and returns the owner in RAX. It reads ExtraOwnership first.
+Actors stop there. Other references can inherit a linked door's owner. For eligible bases (excluding furniture,
+doors and activators) it then tries the encounter zone and finally the cell at +0x60 (0x140300527).
+`PlayerCharacter::PickUpObject` (40533) calls 20194 at 0x14074C700 before testing the taking player's
+permission with `IsAnOwner(player, true, false)` at 0x14074C71D.
+
+The Sleeping Giant's 33288 and Vilemyr Inn's 9E63D, 9E63A, 9E5C2 and 9E572 lack XOWN. Their cells 133C6
+and 13A5C belong to the inns' factions. Our `GetOwner` reads only the reference's own ExtraOwnership, which
+world edits need. Using that read for theft skipped the guest's request flag and the host's alarm. Both
+now use `ResolvedOwner` (20194). GameTests `[cell-owner]` exercises the two reads on Vilemyr gold with and
+without faction permission. The picked stack itself still has no explicit owner at the request.
+
 ## A created item's theft names its owner (2026-11-07)
 
 Read in IDA. The player's pickup is `PlayerCharacter::PickUpObject` (40533), not `Actor::PickUpObject` (37521). With

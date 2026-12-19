@@ -26,6 +26,7 @@ from .common import (
     DYNAMIC_MOTIONS,
     FLOAT_TOLERANCE,
     FORM_DELETED,
+    FORM_DISABLED,
     FORM_NOT_SYNCED,
     CHANGES_ITEM_EXTRA,
     FORM_TYPE_NAMES,
@@ -154,6 +155,10 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
     is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes' pose (unless
     strict); loosened gets True appended when that let a difference pass."""
     differences = {}
+    # Deleted in both games (a placed item taken into an inventory): the owner a theft stamps (40533) and the disabled
+    # bit, both set on the taker's game only, are not seen. Everything else (3D, collision, the rest) is still compared.
+    if (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED:
+        host, guest = ({**ref, "owner": None, "flags": ref["flags"] & ~FORM_DISABLED} for ref in (host, guest))
     loose = loose_object(host) and loose_object(guest)
     settled = not strict and unmoved(host) and unmoved(guest)
     for field in WORLD_FIELDS:

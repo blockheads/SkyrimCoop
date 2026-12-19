@@ -29,6 +29,7 @@ LAYERS = ("sync", "hooks", "adapters", "engine", "plugin", "harness", "encoding"
 TEST_ROOTS = ("tests", "sync", "encoding", "network", "common", "")
 FILE_HEADERS = {"fstream", "cstdio", "stdio.h", "filesystem", "experimental/filesystem"}
 TEST_HELPERS = {
+    "adapters/Inventory/PlacedOwnership.h",
     "adapters/Saves/PrivateFiles.h",
     "engine/AddressLibrary.h",
     "engine/Animation/GraphModel.h",

@@ -2,9 +2,8 @@
 from contextlib import contextmanager
 
 from .crime import setup, targets
-from .expectations import GAMES
 from .inventory import count_now
-from .theft import PartyCrime, original_crime, restore, watch
+from .theft import CONTAINER_MENU, PartyCrime, original_crime, restore, watch
 from ..checks import crime as rules
 from ..checks.inventory import counts, equals
 from ..common import GOLD
@@ -65,18 +64,39 @@ class OrgnarsRoom(InnTheft):
         check(ctx, "the guest's door is closed", ctx.door_state("", ROOM_DOOR),
               lambda state: equals(state, DOOR_CLOSED, "door state"), setup=True)
         ctx.wait_seen("orgnar", "host_player", 5)
-        check(ctx, "Orgnar does not see the guest", ctx.witness("orgnar", "guest_player"), rules.unnoticed, setup=True)
+        until(ctx, "Orgnar does not see the guest", lambda: ctx.witness("orgnar", "guest_player"),
+              rules.unnoticed, 5, setup=True)
 
     def guest_empties_chest(self):
         ctx = self.ctx
-        until(ctx, "the guest sees the gold in the chest", lambda: self._gold("client", "guest"),
-              lambda n: rules.at_least(n, COINS, "chest gold"), 5, setup=True)
         check(ctx, "the party has not stolen today", self._stole_today(),
               lambda stole: equals(stole, False, "stole today"), setup=True)
-        ctx.take("client", "chest")
-        until(ctx, "the gold has left the chest in both games",
-              lambda: {who: self._gold(game, who) for who, game in GAMES},
-              lambda row: counts(row, {"host": 0, "guest": 0}), 5)
+        bag = count_now(ctx, "client", 0x14, GOLD)
+        with self._open_chest():
+            until(ctx, "the guest sees the gold in the chest", lambda: self._gold("client", "guest"),
+                  lambda n: rules.at_least(n, COINS, "chest gold"), 5, setup=True)
+            # Orgnar's passive reading of both players, just before Take All: the host seen, the guest not.
+            check(ctx, "Orgnar sees the host and not the guest as the guest takes",
+                  dict(host=ctx.witness("orgnar", "host_player"), guest=ctx.witness("orgnar", "guest_player")),
+                  rules.only_host_seen, setup=True)
+            ctx.take_from_open_container("client")
+        until(ctx, "the host's chest is empty and the guest carries the gold",
+              lambda: dict(host=self._gold("", "host"), bag=count_now(ctx, "client", 0x14, GOLD) - bag),
+              lambda row: counts(row, {"host": 0, "bag": COINS}), 5)
+        # A guest's closed chest shows its old list until it opens again (Chest.expect_count).
+        with self._open_chest():
+            until(ctx, "the guest's chest is empty when it opens again", lambda: dict(guest=self._gold("client", "guest")),
+                  lambda row: counts(row, {"guest": 0}), 5)
+
+    @contextmanager
+    def _open_chest(self):
+        ctx = self.ctx
+        try:
+            ctx.use("client", "chest")
+            yield
+        finally:
+            with cleanup(ctx):
+                ctx.menu("client", CONTAINER_MENU, show=False)
 
     def _gold(self, game, who):
         return self.ctx.container_items(game, self.ctx.resolve("chest", who)).get(GOLD, 0)

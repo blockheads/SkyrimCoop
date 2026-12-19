@@ -5,6 +5,39 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE_METHOD(CrimeGames, "The inn owns a placed item without its own owner when a guest takes it",
+                 "[crime][loose][cell-owner][req:features/crime:R1]")
+{
+    constexpr SubjectId coin{0x9e63d};
+    constexpr ItemId innFaction{0x8440a};
+    const auto member = GENERATE(false, true);
+    const auto faction = member ? innFaction : ItemId{};
+    const Quantity gold{StackKey{kGold}, 1};
+    for (auto* side : {&home, &guest})
+    {
+        side->items.objects[coin] = true;
+        side->items.stacks[coin] = gold;
+        side->items.placed[coin] = {.cell = innFaction};
+    }
+    guest.items.faction = faction;
+    home.law.detection[second.actor] = 50;
+    REQUIRE(guest.game.Items().PickUp(coin));
+    Frame();
+    CHECK(guest.items.pickups == std::vector{gold});
+    CHECK(guest.law.thefts.empty());
+    if (member)
+    {
+        CHECK(home.law.thefts.empty());
+        return;
+    }
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().player == second);
+    CHECK(home.law.targets == std::vector<TheftTarget>{{static_cast<uint32_t>(coin), innFaction}});
+    home.law.Respond();
+    Frame();
+    CHECK(guest.law.lines == std::vector<BountyLine>{{holdFaction, 19}});
+}
+
 TEST_CASE_METHOD(CrimeGames, "The keeper saw the guest at pickup even if that player left before the alarm",
                  "[world][crime][loose][witness][req:features/crime:R1][req:party/the-partys:R6]")
 {

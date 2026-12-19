@@ -31,6 +31,19 @@ class ContainerComparison(unittest.TestCase):
     def test_inventory_flags_without_a_contents_snapshot_are_still_reported(self):
         self.assertIn("changes", reference_differences({"changes": 0x40}, {"changes": 0x60}))
 
+    def test_a_reference_deleted_on_both_games_may_differ_only_in_the_stamped_owner_and_disabled_bit(self):
+        # guest-theft-warned 20261219-162930: the bottle 33288 taken; the guest's game disabled it and stamped its owner.
+        host = {"type": 46, "flags": 0x29, "owner": None, "has_3d": False, "collision": None}
+        guest = {"type": 46, "flags": 0x829, "owner": 0x35D44, "has_3d": False, "collision": None}
+        self.assertEqual(reference_differences(host, guest), {})
+        # Deleted on one game only, a model still shown, or any other bit: still differences.
+        self.assertIn("flags", reference_differences(host, dict(guest, flags=0x809)))
+        self.assertEqual(set(reference_differences(host, dict(guest, has_3d=True))), {"has_3d"})
+        body = {"motion": "dynamic", "position": [0, 0, 0], "rotate": [1, 0, 0, 0, 1, 0, 0, 0, 1]}
+        self.assertEqual(reference_differences(host, dict(guest, collision=[body])), {"collision": "0 bodies vs 1"})
+        self.assertEqual(set(reference_differences(host, dict(guest, flags=0x839))), {"flags"})
+        self.assertEqual(set(reference_differences(host, dict(guest, scale=2.0))), {"scale"})
+
     def test_a_lock_record_on_one_game_while_the_locks_agree_is_not_a_difference(self):
         # guest-trips-platform-guard (12-18 11:02): five doors with kLockExtra on the host only, their locks equal.
         lock = {"locked": False, "level": 0}
