@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from .crime import setup, targets
 from .expectations import GAMES
 from .inventory import count_now
-from .theft import PartyCrime, original_crime, restore, watch
+from .theft import CONTAINER_MENU, PartyCrime, original_crime, restore, watch
 from ..checks import crime as rules
 from ..checks.inventory import counts, equals
 from ..common import GOLD
@@ -65,15 +65,25 @@ class OrgnarsRoom(InnTheft):
         check(ctx, "the guest's door is closed", ctx.door_state("", ROOM_DOOR),
               lambda state: equals(state, DOOR_CLOSED, "door state"), setup=True)
         ctx.wait_seen("orgnar", "host_player", 5)
-        check(ctx, "Orgnar does not see the guest", ctx.witness("orgnar", "guest_player"), rules.unnoticed, setup=True)
+        until(ctx, "Orgnar does not see the guest", lambda: ctx.witness("orgnar", "guest_player"),
+              rules.unnoticed, 5, setup=True)
 
     def guest_empties_chest(self):
         ctx = self.ctx
-        until(ctx, "the guest sees the gold in the chest", lambda: self._gold("client", "guest"),
-              lambda n: rules.at_least(n, COINS, "chest gold"), 5, setup=True)
         check(ctx, "the party has not stolen today", self._stole_today(),
               lambda stole: equals(stole, False, "stole today"), setup=True)
-        ctx.take("client", "chest")
+        # Read together, just before the take: Orgnar still sees the host while the guest stays hidden.
+        check(ctx, "Orgnar sees the host and not the guest before the take",
+              dict(host=ctx.wait_seen("orgnar", "host_player", 5), guest=ctx.witness("orgnar", "guest_player")),
+              rules.only_host_seen, setup=True)
+        try:
+            ctx.use("client", "chest")
+            until(ctx, "the guest sees the gold in the chest", lambda: self._gold("client", "guest"),
+                  lambda n: rules.at_least(n, COINS, "chest gold"), 5, setup=True)
+            ctx.take_from_open_container("client")
+        finally:
+            with cleanup(ctx):
+                ctx.menu("client", CONTAINER_MENU, show=False)
         until(ctx, "the gold has left the chest in both games",
               lambda: {who: self._gold(game, who) for who, game in GAMES},
               lambda row: counts(row, {"host": 0, "guest": 0}), 5)

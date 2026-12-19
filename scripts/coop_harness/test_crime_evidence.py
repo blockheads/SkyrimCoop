@@ -757,14 +757,45 @@ class InnThefts(Story):
             with self.assertRaises(Missing):
                 crime.calm(row)
 
+    def seen_at_take(self, host=1, guest=-10):
+        self.ctx.wait_seen.return_value = dict(known=True, level=host)
+        self.ctx.witness.return_value = dict(known=True, level=guest)
+
     def test_the_theft_is_taken_once_and_must_be_judged(self):
         room = inn_theft.OrgnarsRoom(self.ctx)
+        self.seen_at_take()
         self.ctx.crime_command.side_effect = [dict(stole_today=False)] * 3
-        self.ctx.container_items.side_effect = [{story.GOLD: 100}, {}, {story.GOLD: 100}, {}, {}]
+        self.ctx.container_items.side_effect = lambda game, ref: (
+            {story.GOLD: 100} if self.ctx.use.called and not self.ctx.take_from_open_container.called else {})
         room.guest_empties_chest()
-        self.ctx.take.assert_called_once_with("client", "chest")
+        self.ctx.use.assert_called_once_with("client", "chest")
+        self.ctx.take_from_open_container.assert_called_once_with("client")
         with self.assertRaisesRegex(TestFailure, "stole today False"):
             room.expect_theft_judged()
+
+    def test_the_closed_door_can_hide_the_guest_after_the_witness_last_looked(self):
+        self.ctx.door_state.return_value = inn_theft.DOOR_CLOSED
+        self.ctx.witness.side_effect = [dict(known=True, level=2, age=0.485), dict(known=True, level=-5)]
+        inn_theft.OrgnarsRoom(self.ctx).expect_only_host_seen()
+        self.assertEqual(self.ctx.witness.call_count, 2)
+
+    def test_the_take_waits_for_the_host_seen_and_the_guest_hidden_at_once(self):
+        self.ctx.crime_command.return_value = dict(stole_today=False)
+        for host, guest, wrong in ((0, -10, "host: detection 0"), (1, 3, "guest: detection 3")):
+            self.ctx.reset_mock()
+            self.seen_at_take(host, guest)
+            with self.assertRaisesRegex(Inconclusive, wrong):
+                inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
+            self.ctx.use.assert_not_called()
+
+    def test_a_chest_without_the_staged_gold_is_closed_without_taking(self):
+        self.seen_at_take()
+        self.ctx.crime_command.return_value = dict(stole_today=False)
+        self.ctx.container_items.return_value = {}
+        with self.assertRaisesRegex(Inconclusive, "chest gold"):
+            inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
+        self.ctx.take_from_open_container.assert_not_called()
+        self.ctx.menu.assert_called_once_with("client", "ContainerMenu", show=False)
 
     def test_a_guest_in_sight_is_bad_staging(self):
         room = inn_theft.OrgnarsRoom(self.ctx)

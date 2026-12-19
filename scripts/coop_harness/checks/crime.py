@@ -123,6 +123,12 @@ def unnoticed(row):
     return detected(row, False)
 
 
+def only_host_seen(row):
+    """One witness's reading of both players at one moment: the host seen, the guest not."""
+    return ([f"host: {p}" for p in detected(field(row, "host", dict), True)] +
+            [f"guest: {p}" for p in unnoticed(field(row, "guest", dict))])
+
+
 def chest_ready(row, shown):
     if problems := menu_state(row.get("menus"), "ContainerMenu", True):
         return problems
