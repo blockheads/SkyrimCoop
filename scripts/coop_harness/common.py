@@ -518,6 +518,8 @@ SANDBOX_256, SANDBOX_1024 = 0x956B8, 0xBFB6B
 POTENTIAL_MARRIAGE = 0x19809
 SMALL_CHEST, SWEETROLL, TAKE_ALL_KEY = 0xC2CE8, 0x64B3D, 0x13
 ITEM_LISTS = "_root.Menu_mc.InventoryLists_mc"
+# ItemCard.as keeps this clip and shows it by its alpha: 100 while it asks how many, else 0.
+QUANTITY_PROMPT = "_root.Menu_mc.ItemCard_mc.QuantitySlider_mc._alpha"
 LISTS_SHOWN = (1, 2)
 HEIRLOOM = {"item": IRON_SWORD, "count": 1, "health": 1.4, "enchantment": FIRE_DAMAGE_ENCHANTMENT,
             "enchant_charge": 1000, "charge": 800.0, "name": "Old Friend"}

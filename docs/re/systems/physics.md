@@ -409,7 +409,7 @@ sessions alike. That the idle animation's phase moves it is inferred. A wheel he
 (measured) without moving: gravity's step undone by the spring (inferred).
 
 `ActivateHandler::ProcessButton` (42420, `0x1407b2660`; read 2026-11-13): a press marks an activation pending
-(`+0x18`); held past `fZKeyDelay:Controls` once, `StartGrabObject`; on release, a grab going (mode 1) lets go, else
+(`+0x18`); held past `fZKeyDelay:Controls` (0.2 s by default) once, `StartGrabObject`; on release, a grab going (mode 1) lets go, else
 the pending activation runs (`ActivatePickRef`): a refused grab turns a held E into a pickup, and an owned item's
 pickup is a theft (`StealAlarm` 37422, `crime.md`). A grab holds the object where
 the crosshair was (carried looking down at the floor, it hangs just off it); turning the player at once

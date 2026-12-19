@@ -288,7 +288,7 @@ class Shop(unittest.TestCase):
             return names[int(path.split(".")[-2])]
 
         ctx.menu_var.side_effect = menu
-        ctx.game.return_value.rpc.return_value = dict(ok=True, value=None)
+        ctx.game.return_value.rpc.return_value = dict(ok=True, value=0.0)
         with patch.object(trader, "wait_for_panel"):
             self.assertEqual(trader.trade("Ana"), 8)
         keys = [DOWN_KEY] * 3 + [MENU_RIGHT_KEY, ACTIVATE_KEY]

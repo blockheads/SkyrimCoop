@@ -1,21 +1,23 @@
 """Menu observation and user-input checks with scripted RPC replies, without a running game."""
 import unittest
-from unittest.mock import Mock, call, patch
+from pathlib import Path
+from unittest.mock import MagicMock, Mock, call, patch
 
+from .actions import play_verbs
 from .actions.play_verbs import PlayerVerbs
 from .actions.session import SessionActions
-from .common import FLAMES, IRON_SWORD, TAB_KEY, TYPED_KEYS
-from .errors import TestFailure as Failure
+from .common import ACTIVATE_KEY, ENTER_KEY, FLAMES, IRON_SWORD, QUANTITY_PROMPT, TAB_KEY, TYPED_KEYS
+from .errors import Inconclusive, TestFailure as Failure
 from .actions import menus
 from .actions import personal_state
 from .scenarios.world.host_map_keeps_world_running import player_reads_both_maps
 
 
-def wait(label, observe, timeout, **kwargs):
+def wait(label, observe, timeout, *, explain=None, **kwargs):
     for _ in range(3):
         if result := observe():
             return result
-    raise Failure(f"Timed out after {timeout}s: {label}")
+    raise Failure(f"Timed out after {timeout}s: {label} {explain() if explain else ''}")
 
 
 class MenuProbes(unittest.TestCase):
@@ -23,6 +25,30 @@ class MenuProbes(unittest.TestCase):
         self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
         self.ctx.menu_flags.side_effect = lambda game, name: PlayerVerbs.menu_flags(self.ctx, game, name)
         self.rpc = self.ctx.game.return_value.rpc
+
+    def loot(self, alpha):
+        """One take from an open chest of five, with the quantity slider reading `alpha`."""
+        ctx, left = self.ctx, iter([5, 0, 0])
+        ctx.verb_trace = MagicMock()
+        ctx.verb_trace.return_value.__enter__.return_value = Mock(entries=[], dir=Path("."))
+        ctx.resolve.return_value = 71
+        ctx.menus.return_value = set()
+        ctx.container_items.side_effect = lambda *_: {15: next(left)}
+        ctx.player_command.return_value = dict(name="Gold")
+        ctx.menu_var.side_effect = lambda game, menu, path: alpha if path == QUANTITY_PROMPT else 2
+        ctx.tap_key.reset_mock()
+        with patch.object(play_verbs, "trace_summary", return_value={}):
+            PlayerVerbs.loot(ctx, "client", "chest", "Gold")
+
+    def test_a_take_confirms_only_a_prompt_it_could_read(self):
+        for alpha, keys in ((0.0, [ACTIVATE_KEY]), (100.0, [ACTIVATE_KEY, ENTER_KEY])):
+            with self.subTest(alpha=alpha):
+                self.loot(alpha)
+                self.assertEqual(self.ctx.tap_key.call_args_list, [call("client", key) for key in keys])
+        for alpha in (None, "undefined", True):
+            with self.subTest(alpha=alpha), self.assertRaisesRegex(Inconclusive, "quantity prompt after 2s"):
+                self.loot(alpha)
+            self.assertEqual(self.ctx.tap_key.call_args_list, [call("client", ACTIVATE_KEY)])
 
     def test_busy_snapshot_defers_but_a_closed_menu_and_a_refusal_are_distinct(self):
         closed = dict(ok=True, flags=None, pauses=0, first_person_hidden=False)

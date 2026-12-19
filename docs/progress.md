@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 16:40, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **99 of 158 passing**, 42 failed and 13 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 99 include 22 later passes. Only a full run and
+**2026-12-19 17:24, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **103 of 158 passing**, 41 failed and 10 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 103 include 26 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -25,8 +25,24 @@ The three Steam invite scenarios need a second account. The 99 include 22 later 
 - Four checks progressed but still need a pass. Lydia followed but the dog did not. The story baseline passed
   but the Golden Claw chest menu was unreadable. Quick travel reunited the party but eight NPCs appeared late.
   The first ride passed but the bank round showed an extra effect (`000B94EC`) on the copy.
-- Pair 2's theft changes caused a bounty in both guard rounds. Late NPC poses failed both. The bar theft still
-  differs on the bottle and NPCs, and the hidden theft left 100 gold in the guest's view of the chest.
+- Merged the check on movement between known rooms in `75313b06f` and the theft fix in `43b0df664`. Together
+  they passed UnitTests 852, HostAuthorityTests 89, TPTests 16, GameTests 1381 and both Python suites (732, 1465).
+  A placed item without its own owner can belong to the cell. Both guard rounds gave a bounty, then failed on late
+  NPC poses. Returning the bottle still lost it once. The other two warnings failed on the deleted bottle's record.
+- `guest-hidden-theft-host-seen` passed (`165046`). The guest gained exactly 100 gold. The closed chest showed
+  the old count until opened again. Both games then showed zero. `ragdoll-lies-as-host` failed all three runs.
+- `journey-town-visit` passed (`170644`, suite-one at `51f4d0c90` plus the kill move change under test).
+  The guest paid 15 and each paid 9 toward the fine. The same price went through once in `170539`, but the
+  second trade failed. In `171134` the guest saw a stale stock refusal. After the press the menu and real till
+  both held 775. Pair 1's trace (`171953`) showed two pelts sold, then the book Beggar Prince refused despite
+  matching revision and till. Skyrim lists loose goods in the shop. The host checks only the merchant and chest.
+  Pair 1 is fixing this. Next, quest items and late NPC poses. All six quick reruns failed, including a bought
+  horse left behind on the guest and CR03's missing created alias 4. The forced alias 5 did load on both games.
+- `copy-ends-voice-line` and `guest_keeps_own_state_on_reload` passed. Pair 2's batch of 21 loaded `a272d718f`
+  at 17:05:55. Later edits in that checkout changed the recorded revision during the batch. Exclude the batch
+  from clean proof. The conversation passed but the fine and jail rounds failed on 17 and 1 late copies.
+  `f2af118e0` merges the pickpocket check (same five seconds) and revision tracking. Both Python suites passed
+  (736, 1471). Later attempts now report the revision loaded and lose eligibility if the checkout changed.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
@@ -610,6 +626,22 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `154720b0e` and `2ec3f556b`.
+  - (`a6ceb6e26`) Compare combat states exactly. The old tolerance of one let a fighting NPC match one
+    searching for an enemy. The difference must still last through the comparison window.
+  - (`45eb016cc`, `11ae58b2b`, `b9783760f`) Read the quantity slider's alpha. An unreadable slider without
+    proof of payment gives no verdict. A readable closed slider with no payment still fails. Other staging changes
+    use a short Activate tap to avoid grabbing (`f72daf999`) and require steady footing before a swing (`9be341e92`).
+- 2026-12-19, merged in `19e164c4b` (Python suites 735, 1465).
+  - (`be98b1905`, `a272d718f`) A deleted item on both games can differ in its item extra data record bit
+    (0x400). Mask only while comparing the record bits. A one-sided pose still fails.
+  - (`95c3d38d9`) An NPC copy on a guest counts down noise locally. Compare the guest player's noise on the
+    host, NPC gaze and hostility as before. The guest player's own head tracking can read this local noise.
+- 2026-12-19, merged in `43b0df664`.
+  - (`bb83335c9`, narrowed in `079d11787`) Only when both games mark the taken item deleted, allow its stamped
+    owner and disabled bit to differ. Keep the model, collision, contents and other flags in the comparison.
+  - (`672eb1d21`, `3d502052a`) Check that the witness is passive at the take. Read the guest's chest after
+    reopening it and require the exact bag gain as well as an empty chest on both games.
 - 2026-12-19, merged in `65576f4a7` with the remaining live checks above.
   - (`48667aac6`) Lydia must travel over 100 units, get closer to the guest and finish within 300 units. The old
     150-unit check missed a 148-unit follow and allowed walking away. The copy must still match.

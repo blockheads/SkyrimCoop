@@ -715,6 +715,20 @@ class PlayerKills(unittest.TestCase):
         ctx.attack.assert_not_called()
         ctx.remove_host_npc.assert_called_once_with(11)
 
+    def test_a_placed_attacker_swings_only_from_footing_that_holds(self):
+        def rows(*heights, footing=0, jumping=False):
+            return [dict(time=n * 0.25, footing=footing, jumping=jumping, at=[-759, 2108, z]) for n, z in enumerate(heights)]
+
+        # 20261217-132542: on the ground on top of something, then 88 units down to the floor.
+        self.assertTrue(combat.footing_problems(rows(7135, 7135), 0))
+        fall = rows(7135, 7135) + [dict(time=0.5, footing=2, jumping=False, at=[-758, 2109, 7109])]
+        self.assertEqual(combat.footing_problems(fall, 0), ["not standing"])
+        self.assertEqual(combat.footing_problems(rows(7135, 7135, 7047, 7047, 7047), 0), ["still moving"])
+        self.assertFalse(combat.footing_problems(fall + [dict(row, time=row["time"] + 0.75) for row in rows(*[7047] * 5)], 0))
+        self.assertEqual(combat.footing_problems(rows(*[7047] * 5, jumping=True), 0), ["not standing"])
+        with self.assertRaises(Missing):
+            combat.footing_problems(rows(7047, footing=None), 0)
+
     def test_killer_is_the_attackers_copy(self):
         self.assertFalse(combat.killed_by_copy(dict(killer=33, copy=33)))
         self.assertTrue(combat.killed_by_copy(dict(killer=0x14, copy=33)))
