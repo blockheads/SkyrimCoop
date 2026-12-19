@@ -249,7 +249,7 @@ class Runner:
 
     def check_copy_waits(ctx, samples=None):
         """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload. A copy shown
-        late only for want of its owner's place, within 5 s of a load, is noted in ctx.copy_notes instead."""
+        late waiting for a place after a load or a deliberately stopped host is noted in ctx.copy_notes."""
         if samples is None:
             samples = {game.name: game.read_status() for game in ctx.games}
         failures, gaps = [], []
@@ -270,7 +270,14 @@ class Runner:
             if type(count) is not int or count < 0:
                 gaps.append(f"{name} missing final copy counters")
             elif count:
-                excused, late = population.late_reveals(count, _reveals(ctx, instance), _loads(ctx, samples))
+                stop = getattr(ctx, "host_stop", None) if ctx.game(instance) is ctx.guest else None
+                excused, stopped, late = population.late_reveals(
+                    count, _reveals(ctx, instance), _loads(ctx, samples), host_stop=stop)
+                for when, copy, reason in stopped:
+                    note = (f"guest showed the stopped host's copy {copy} waiting for {reason} at {when} "
+                            f"({when - stop[1]:+d} ms from resume, stop {stop[0]} to {stop[1]})")
+                    log(note)
+                    ctx.copy_notes.append(note)
                 if excused:
                     note = (f"{name} showed {len(excused)} copies after a load before their place came: "
                             + ", ".join(copy for _, copy, _ in excused))

@@ -309,13 +309,20 @@ def census(row):
 LOAD_WINDOW_MS = 5000  # a copy whose owner's first place has not come yet, this soon after a load, is the load's
 
 
-def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS):
-    """The copies a game showed after its one-second deadline (copy_waits' timeouts): (excused, late). reveals: that
-    game's [(time_ms, copy, reason)] from its log, oldest first, the last `count` of them the counted ones; loads: both
-    games' load times (ms). Only 'position' within window_ms after a load is excused; any other reason, a reveal
-    outside the window, or one the log no longer has stays late."""
+STOPPED_REPORT_MS = 500  # party-quick-travel, 2026-12-18: the host's pose followed its restart by 290 ms.
+
+
+def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS, *, host_stop=None):
+    """Separate late copies at a load or a deliberate host stop from failures. Only the last count belong to this run."""
     counted = reveals[-count:] if count else []
-    excused = [r for r in counted if r[2] == "position" and any(0 <= r[0] - load <= window_ms for load in loads)]
-    late = [f"{copy} after {reason}" for _, copy, reason in counted if (_, copy, reason) not in excused]
+    after_load, stopped, late = [], [], []
+    for when, copy, reason in counted:
+        if (host_stop and copy == host_stop[2] and reason in ("pose", "position")
+                and host_stop[0] <= when <= host_stop[1] + STOPPED_REPORT_MS):
+            stopped.append((when, copy, reason))
+        elif reason == "position" and any(0 <= when - load <= window_ms for load in loads):
+            after_load.append((when, copy, reason))
+        else:
+            late.append(f"{copy} after {reason}")
     late += ["one no longer in the log"] * (count - len(counted))
-    return excused, late
+    return after_load, stopped, late
