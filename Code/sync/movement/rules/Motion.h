@@ -15,23 +15,26 @@ namespace Coop
                                                            uint64_t aInterval = 16, std::optional<bool> aJump = {});
 [[nodiscard]] std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTrack,
                                                        const std::optional<MovementReport>& aLast,
-                                                       const Location& aPlace, uint64_t aNow);
+                                                       const Location& aPlace, uint64_t aNow, bool aIndoors);
 [[nodiscard]] std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionState& aSaved,
                                                        PlayerId aHost);
 [[nodiscard]] std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender, PlayerId aHost,
-                                                  const MotionEdit& aEdit);
+                                                  const MotionEdit& aEdit, bool aIndoors);
 [[nodiscard]] std::optional<MotionState> DecideMotion(const ActorRole* apActor, const MotionState* apTrack,
-                                                      PlayerId aSender, const MotionEdit& aEdit);
+                                                      PlayerId aSender, const MotionEdit& aEdit,
+                                                      bool aIndoors);
 [[nodiscard]] std::optional<MotionState> DecideHandoff(const ActorRole& aHorse, const ActorRole& aDriver,
                                                        const MotionState& aTrack);
 [[nodiscard]] bool AcceptMotion(const MotionState* apTrack, const MotionState& aState);
-[[nodiscard]] bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint);
+[[nodiscard]] bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint,
+                                bool aIndoors);
 [[nodiscard]] bool CanMove(const ActorRole* apActor, ActorLife aBody);
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);
 [[nodiscard]] bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
 // The same cell, or two whose positions are neighbours on the outdoor grid. Within one action that is a walk.
-[[nodiscard]] bool Adjoins(const Location& aFrom, const Location& aTo);
+// aIndoors: either cell is known to be an interior (MovementPort::Indoors), which only a door leaves.
+[[nodiscard]] bool Adjoins(const Location& aFrom, const Location& aTo, bool aIndoors = false);
 // aBorder: the two cells are outdoor neighbours here (MovementPort::Borders).
 [[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder = false);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);

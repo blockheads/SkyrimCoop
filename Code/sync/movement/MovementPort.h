@@ -16,6 +16,8 @@ struct MovementPort : PlacementPort
     [[nodiscard]] virtual bool Holds(SubjectId aCell) const = 0;
     // Two attached outdoor neighbours of one worldspace: Skyrim carries a walking body from one to the other (37352).
     [[nodiscard]] virtual bool Borders(SubjectId aFrom, SubjectId aTo) const = 0;
+    // Either cell is known here to be an interior, loaded or not. A cell this game does not know is none.
+    [[nodiscard]] virtual bool Indoors(SubjectId aFrom, SubjectId aTo) const = 0;
     // Replace the full set in subject order. A missing controller stops following its previous goal.
     virtual void SetDriveTargets(std::span<const DriveTarget> aTargets) = 0;
 };

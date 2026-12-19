@@ -347,6 +347,16 @@ bool ActorCopies::Borders(SubjectId aFrom, SubjectId aTo) const
            std::abs(x - u) <= 1 && std::abs(y - v) <= 1;
 }
 
+bool ActorCopies::Indoors(SubjectId aFrom, SubjectId aTo) const
+{
+    // An unload keeps the cell's form (13721), so this also answers for a guest's cells far from here.
+    const auto inside = [](SubjectId aCell) {
+        const auto* cell = CopyDestination(aCell);
+        return cell && cell->IsInterior();
+    };
+    return aFrom != aTo && (inside(aFrom) || inside(aTo));
+}
+
 void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
 {
     bool changed{};
