@@ -879,7 +879,7 @@ class PlayerVerbs:
         """The player opens `target` (a container or a corpse; Activate, real input; another open ContainerMenu closed
         first) and takes `item` (its name in the list; E). The menu stays open; done when an item of that name leaves
         `target` here."""
-        from ..common import ACTIVATE_KEY, ITEM_LISTS, TAB_KEY
+        from ..common import ACTIVATE_KEY, ITEM_LISTS, QUANTITY_PROMPT, TAB_KEY
         ref = ctx.resolve(target, instance)
         who = f"[{instance or 'host'}]"
         if "ContainerMenu" in ctx.menus(instance):
@@ -896,7 +896,7 @@ class PlayerVerbs:
                      lambda: ctx.menu_var(instance, "ContainerMenu", ITEM_LISTS + ".currentState") == 2, 5)
         ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
         ctx.tap_key(instance, ACTIVATE_KEY)
-        if ctx.menu_var(instance, "ContainerMenu", "_root.Menu_mc.ItemCard_mc.QuantityMenu_mc._visible"):
+        if ctx.menu_var(instance, "ContainerMenu", QUANTITY_PROMPT):
             ctx.tap_key(instance, 0x1C)  # the quantity slider: all of them
         left = lambda: sum(ctx.container_items(instance, ref).get(form, 0) for form in named)
         ctx.wait_for(f"{who} the take of {item} leaves {target}", lambda: left() < sum(held[form] for form in named), 10)

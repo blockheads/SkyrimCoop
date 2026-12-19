@@ -209,13 +209,11 @@ def goodbye(row):
     return compare_each(("host", "guest"), lambda who: difference(f"{who} talking", field(row, who, bool), False))
 
 
-def quantity(value):
-    """The quantity clip's _visible: an absent clip reads null, which is no prompt."""
-    if value is None:
-        return []
-    if type(value) not in (bool, int, float) or value not in (0, 1):
-        raise Missing(f"unreadable quantity prompt {value!r}")
-    return []
+def asks_how_many(alpha):
+    """The quantity slider's alpha: it is always in the card, so no number means no reading."""
+    if type(alpha) not in (int, float) or not 0 <= alpha <= 100:
+        raise Missing(f"unreadable quantity prompt {alpha!r}")
+    return alpha > 0
 
 
 def purchase_step(row):
@@ -223,7 +221,6 @@ def purchase_step(row):
     gold, before = number(row.get("gold"), "purse"), number(row.get("before"), "purse before")
     if gold < before:
         return []
-    quantity(row.get("prompt"))
-    if row["prompt"]:
+    if asks_how_many(row.get("prompt")):
         return []
     return [f"no quantity prompt and the purse still holds {gold:g} (price {row.get('price')})"]

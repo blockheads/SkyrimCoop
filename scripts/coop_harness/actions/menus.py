@@ -10,7 +10,7 @@ from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from ..common import (
     ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, ITEM_LISTS, MENU_RIGHT_KEY,
-    SPEECH_SKILL, TAB_KEY,
+    QUANTITY_PROMPT, SPEECH_SKILL, TAB_KEY,
 )
 
 BARTER, JOURNAL = "BarterMenu", "Journal Menu"
@@ -296,10 +296,10 @@ def buy_first(ctx, game):
     ctx.tap_key(game, ACTIVATE_KEY)
     # One press: a stack asks how many, a single item is paid at once. Neither, the press is never repeated.
     row = until(ctx, "the purchase asks how many or is paid",
-                lambda: dict(prompt=ctx.menu_var(game, BARTER, CARD + "QuantityMenu_mc._visible"),
+                lambda: dict(prompt=ctx.menu_var(game, BARTER, QUANTITY_PROMPT),
                              gold=ctx.item_count(who, 0x14, GOLD), before=before, price=price),
                 rules.purchase_step, 5)
-    if row["prompt"]:
+    if row["gold"] >= before:
         ctx.tap_key(game, ENTER_KEY)
 
 
