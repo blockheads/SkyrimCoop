@@ -276,6 +276,12 @@ advance.
 - **A press within 750 ms of a line's end is dropped** (read: 35285 shows the list and sends voice ready, 52858; the
   SWF's `OnVoiceReady` restarts its 750 ms `bAllowProgress` timer; single player too). Seen as a guest's E 560 ms after
   Andurs's greeting ended saying nothing (`dialogue-hover-while-guest-picks`, 1 of 3 before it waited for the line).
+- **The list changes as the host's line ends** (read: Advance 35285 builds it again, 35287; each build can draw another
+  INFO for a topic with random lines). A guest's menu already takes a pick when its own voice stops, a few frames
+  earlier. Belethor's trade topic went from INFO 806A4 to 7F6BC under a press (20261219-173712): the list number rose
+  and the host rightly refused the pick (R5). The scenarios press once `currentTopicInfo` is 0 on the host and the
+  guest shows the host's list number. In the recorded runs the list rose after 73 of about 180 readings with a line
+  open, and after 7 of about 515 without one.
 - **A speaker the harness froze never finishes a line** (measured): `FreezeActor` clears `kProcessMe`, the engine
   stops updating the actor, and a pick during its greeting stays unsaid (`current_info` the greeting, no advance
   requested, minutes); unfrozen, the same pick is said and the next list comes. That the voice timer is what stops

@@ -107,6 +107,33 @@ class GuestPick(unittest.TestCase):
             lydia.guest_picks(RECRUIT)
         ctx.tap_key.assert_not_called()
 
+    def test_a_guests_pick_waits_for_the_list_the_hosts_line_ends_with(self):
+        # Belethor, 20261219-173712: the guest pressed on list 1 (INFO 806A4) as the host's line ended in list 2 (7F6BC).
+        def rows(number, info, saying, *, shown=None):
+            def state(listed):
+                return dict(speaker=0x1A672, menu=True, speaker_talking=False, current_info=saying, swf=dict(state=1, allow_progress=1),
+                            options=[dict(topic=0x7F6BB, info=info, text="Sell?")], shared=dict(id=347, step=1, list=listed))
+            return dict(host=state(number), guest=state(shown or number))
+
+        early, crossing, final = rows(1, 0x806A4, 0x28494), rows(2, 0x806A4, 0, shown=1), rows(2, 0x7F6BC, 0)
+        moments = iter((early, crossing))
+        ctx = Mock(failure=Failure, cleanup_errors=[], FAILING=False)
+        ctx.wait_for.side_effect = lambda what, poll, seconds, explain=None: next(filter(None, (poll() for _ in range(5))))
+        ctx.check_desync.return_value = []
+        now = [early]
+
+        def dialogue(who):
+            if who in ("", "host"):
+                now[0] = next(moments, final)
+            return now[0]["host" if who in ("", "host") else "guest"]
+        ctx.dialogue.side_effect = dialogue
+        talk.DialogueActions.pick_with_keys(ctx, "guest", 0x7F6BB)
+        ctx.pick_line_with_keys.assert_called_once()
+        self.assertEqual(ctx.pick_line_with_keys.call_args.kwargs["state"]["shared"]["list"], 2)
+        self.assertIn("host's line", " ".join(rules.final_list(early)))
+        self.assertIn("list", " ".join(rules.final_list(crossing)))
+        self.assertFalse(rules.final_list(final))
+
     def test_the_ready_list_needs_one_press_and_both_voices(self):
         ctx, lydia = self.lydia(self.host, self.guest, self.answer)
         lydia.guest_picks(RECRUIT)

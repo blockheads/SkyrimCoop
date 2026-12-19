@@ -81,6 +81,16 @@ def pick_ready(state):
     return movie(state) + difference("speaker talking", field(state, "speaker_talking", bool), False)
 
 
+def final_list(rows):
+    """The host's line is over, so Advance (35285) has built its last list, and the guest's menu takes a pick from it."""
+    host, guest = rows["host"], rows["guest"]
+    problems = difference("host's line", field(host, "current_info"), 0)
+    problems += difference("host's speaker talking", field(host, "speaker_talking", bool), False)
+    for key in ("id", "step", "list"):
+        problems += difference(f"guest's {key}", field(field(guest, "shared", dict), key), field(field(host, "shared", dict), key))
+    return problems + pick_ready(guest)
+
+
 def cursor(state):
     return field(field(state, "swf", dict), "cursor_index")
 
