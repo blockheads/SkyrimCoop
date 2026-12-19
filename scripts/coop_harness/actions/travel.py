@@ -7,7 +7,7 @@ from ..checks import Missing, dialogue, travel
 from ..checks.inventory import equals
 from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, ON_GROUND, OUTDOOR_CELL, SURFACE_PACKAGE
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
-from ..errors import Inconclusive, cleanup
+from ..errors import Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from .dialogue import input_state
 from .magic import reading, status
@@ -21,8 +21,20 @@ def starting_cell(ctx, game):
 
 
 def arrival(ctx, game, before, description, seconds=60, *, setup=False):
-    until(ctx, f"[{game or 'host'}] {description}", lambda: ctx.player_cell(game),
-          lambda current: travel.changed(current, before), seconds, setup=setup)
+    try:
+        until(ctx, f"[{game or 'host'}] {description}", lambda: ctx.player_cell(game),
+              lambda current: travel.changed(current, before), seconds, setup=setup)
+    except (TestFailure, Inconclusive) as error:
+        # A refused trip says why on the HUD (CanFastTravel 40444: enemies near, encumbered, damage, midair...).
+        error.args = (f"{error.args[0] if error.args else ''}; last HUD messages: {recent_hud(ctx, game)}", *error.args[1:])
+        raise
+
+
+def recent_hud(ctx, game, count=3):
+    try:
+        return ctx.hud_messages(game)[-count:]
+    except (Inconclusive, OSError, TimeoutError) as error:
+        return f"unreadable ({error})"
 
 
 def _arrivals(ctx, game):

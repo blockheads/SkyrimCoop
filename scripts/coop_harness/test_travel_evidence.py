@@ -39,6 +39,19 @@ class Arrivals(unittest.TestCase):
         ctx.game.return_value.read_status.side_effect = [frame(10, [3]), frame(10, [4])]
         actions.TravelActions.players_together(ctx, "at the inn")
 
+    def test_a_trip_that_never_arrives_names_the_hud_refusal(self):
+        # journey-dungeon-trip 20261219-171123: the host's fasttravel ran and it stayed in the river cell for 60 s.
+        ctx = offline()
+        ctx.player_cell.return_value = 38579
+        ctx.hud_messages.return_value = ["old", "You cannot fast travel when enemies are nearby."]
+        with self.assertRaisesRegex(TestFailure, "still in cell.*last HUD messages: \\['old', 'You cannot fast travel"):
+            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+        ctx.hud_messages.side_effect = Inconclusive("no HUD message list")
+        with self.assertRaisesRegex(TestFailure, "last HUD messages: unreadable"):
+            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+        ctx.player_cell.return_value = 207591
+        actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+
     def test_both_door_distances_camera_wrap_and_strict_view_limits(self):
         at = dict(position=[0, 300, 400], target=[0, 0, 0])
         self.assertFalse(travel.at_door(dict(host=at, guest=at), 500))
