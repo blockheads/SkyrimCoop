@@ -485,6 +485,29 @@ class DialogueActions:
         return read_quest(ctx, instance, quest_id)["current_stage"]
 
 
+    def await_entry(ctx, instance, menu, listing, wanted, state, seconds):
+        """Waits, in one deadline, until the menu's list is shown (`state`, its currentState) and lists `wanted`. An
+        unreadable list or entry is inconclusive; a list readable to the end that still lacks it fails."""
+        def read():
+            shown = ctx.menu_var(instance, menu, state)
+            if shown is None:
+                raise Missing(f"{menu} has no list state")
+            if shown != 2:
+                return dict(state=shown)
+            count = menus.list_length(ctx.menu_var(instance, menu, listing + ".entryList.length"))
+            names = [ctx.menu_var(instance, menu, f"{listing}.entryList.{i}.text") for i in range(count)]
+            for name in names:
+                menus.entry_matches(name, wanted)  # Missing for an unreadable entry
+            return dict(state=shown, names=names)
+
+        def problems(row):
+            if row["state"] != 2:
+                return [f"the list is not shown (state {row['state']})"]
+            return [] if any(menus.entry_matches(name, wanted) for name in row["names"]) else [
+                f"{wanted} is absent ({row['names']})"]
+
+        return until(ctx, f"[{instance or 'host'}] {menu} lists {wanted}", read, problems, seconds)
+
     def select_entry(ctx, instance, menu, listing, wanted):
         """Walk a menu's actual highlight; fail if a named entry is absent."""
         value = lambda suffix: ctx.menu_var(instance, menu, listing + suffix)

@@ -40,6 +40,11 @@ class Session(Runtime, Commands, Actions, Reporting, Fixtures, Runner, Observati
         self.observe = lambda event, **data: None
         self.cleanup_errors = []
 
+    def started(self):
+        """This session, with the harness revision it loaded recorded (Reporting.loaded_harness)."""
+        self.loaded_harness()
+        return self
+
     def game(self, value=None):
         if isinstance(value, Game):
             if value not in self.games:

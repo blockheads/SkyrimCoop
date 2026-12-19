@@ -533,6 +533,30 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "absent"):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
 
+    def test_the_pockets_wait_once_for_the_shown_list_to_name_the_item(self):
+        # guest-pickpockets-lucan 20261219-170815: the copy's pockets listed before the host's sweet roll arrived.
+        def polling(label, poll, seconds, *, explain=None):
+            for _ in range(4):
+                if result := poll():
+                    return result
+            raise Failure(f"{label} ({explain() if explain else seconds})")
+
+        self.ctx.wait_for = polling
+        wait = lambda: DialogueActions.await_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll", "state", 5)
+        old, arrived = [2.0, 2.0, "Gold", "Iron Dagger"], [2.0, 3.0, "Gold", "Iron Dagger", "$Sweet Roll (2)"]
+        self.ctx.menu_var.side_effect = [1.0, *old, *arrived]  # opening, the copy's old list, then the host's
+        self.assertIn("$Sweet Roll (2)", wait()["names"])
+        self.ctx.menu_var.side_effect = old * 4  # readable to the end, never the roll: a failure
+        with self.assertRaisesRegex(Failure, r"sweet roll is absent \(\['Gold', 'Iron Dagger'\]\)"):
+            wait()
+        self.ctx.menu_var.side_effect = [2.0, 1.0, None] * 4  # an entry never readable: no verdict
+        with self.assertRaises(Inconclusive):
+            wait()
+        self.ctx.menu_var.side_effect = [None] * 4  # no list state
+        with self.assertRaises(Inconclusive):
+            wait()
+        self.ctx.tap_key.assert_not_called()
+
     def test_live_chest_distinguishes_empty_missing_text_and_closed_menu(self):
         self.host.read_status.return_value = dict(menus=["ContainerMenu"])
         self.ctx.menu_var.side_effect = [1.0, "Sweet Roll (2)", 0, None, 1, None]

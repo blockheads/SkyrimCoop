@@ -45,7 +45,7 @@ take, fight; look, observe, why to see what happened; expect the correct behavio
 - expect stays checks a field holds all through `seconds` (nobody dies), not only that it gets there."""
 server = FastMCP("skyrim-coop", instructions=INSTRUCTIONS)
 # What outlives a reload: the session (its handles, recording and duo hold), the duo's boot, jobs, the trace, log offsets.
-state = {"session": Session(), "duo": {"process": None, "log": None}, "jobs": {}, "trace": None, "logs": {},
+state = {"session": Session().started(), "duo": {"process": None, "log": None}, "jobs": {}, "trace": None, "logs": {},
          "lock": anyio.Lock()}  # one harness call at a time, reloads included
 # Kept on reload: the live lock and the failure type every verb raises.
 KEEP = ("coop_harness.errors", "coop_harness.duo_lock")
@@ -81,6 +81,7 @@ def reload_harness():
         each.__class__ = game.Game
     session.registry = harness.session.Registry()
     harness.session.register_flows(session.registry)
+    session.loaded_harness(fresh=True)  # the code it runs from now on
     before = list(tools)
     for name in before:
         server.remove_tool(name)

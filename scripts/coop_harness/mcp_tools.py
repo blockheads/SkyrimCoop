@@ -227,7 +227,7 @@ def _reimport(environment, what):
             os.environ[key] = value
     try:
         server.reload_harness()
-        shared["session"] = sys.modules["coop_harness"].Session()
+        shared["session"] = sys.modules["coop_harness"].Session().started()
         for name in list(server.tools):
             server.server.remove_tool(name)
         server.load_tools()
