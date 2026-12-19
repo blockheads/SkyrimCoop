@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 17:08, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **101 of 158 passing**, 41 failed and 12 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 101 include 24 later passes. Only a full run and
+**2026-12-19 17:14, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **102 of 158 passing**, 42 failed and 10 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 102 include 25 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -33,7 +33,11 @@ The three Steam invite scenarios need a second account. The 101 include 24 later
   the old count until opened again. Both games then showed zero. `ragdoll-lies-as-host` failed all three runs.
 - `journey-town-visit` passed (`170644`, suite-one at `51f4d0c90` plus the kill move change under test).
   The guest paid 15 and each paid 9 toward the fine. The same price went through once in `170539`, but the
-  second trade failed. Neither purchase needed a slider on the successful press. Pair 2 is rerunning 21 scenarios.
+  second trade failed. In `171134` the guest saw a stale stock refusal. After the press the menu and real till
+  both held 775. Pair 1 is investigating which check refused the sale. The claw failed to aim at Arvel in `170942`.
+- `copy-ends-voice-line` passed. Pair 2's batch of 21 loaded `a272d718f` at 17:05:55. Later edits in this
+  checkout changed the revision in the history while the same process ran. Exclude this batch from clean proof.
+  `2ec3f556b` combines both branches through `ca81c7e3a` and `b9783760f`. Both Python suites passed (736, 1469).
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
@@ -617,6 +621,12 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `154720b0e` and `2ec3f556b`.
+  - (`a6ceb6e26`) Compare combat states exactly. The old tolerance of one let a fighting NPC match one
+    searching for an enemy. The difference must still last through the comparison window.
+  - (`45eb016cc`, `11ae58b2b`, `b9783760f`) Read the quantity slider's alpha. An unreadable slider without
+    proof of payment gives no verdict. A readable closed slider with no payment still fails. Other staging changes
+    use a short Activate tap to avoid grabbing (`f72daf999`) and require steady footing before a swing (`9be341e92`).
 - 2026-12-19, merged in `19e164c4b` (Python suites 735, 1465).
   - (`be98b1905`, `a272d718f`) A deleted item on both games can differ in its item extra data record bit
     (0x400). Mask only while comparing the record bits. A one-sided pose still fails.
