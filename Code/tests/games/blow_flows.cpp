@@ -487,6 +487,60 @@ TEST_CASE_METHOD(PairGames, "Movement reads the starter's falling copy and gives
     CHECK(observer.playback.positions.at(guard.actor) == body);
 }
 
+TEST_CASE_METHOD(PairGames, "The attacker's copies slide to the mark with their owner while the pair plays",
+                 "[combat][kill-move][req:features/kill-moves:R3][req:general/close-enough:R3]")
+{
+    // 20261218-092107: the host's copy stood 35 units off until PairEnd, then moved there in one frame.
+    const auto active = Begin(guest, Swing());
+    auto& own = guest.playback.positions.at(second.actor);
+    const auto before = own.x;
+    for (int i = 0; i < 5; ++i)
+    {
+        own.x += 7;
+        guest.playback.player = own;
+        Frame();
+    }
+    Frame(6);
+    REQUIRE(guest.Active().instance == active.instance);
+    CHECK(own.x == before + 35);
+    CHECK(home.playback.positions.at(second.actor).x == own.x);
+    CHECK(observer.playback.positions.at(second.actor).x == own.x);
+}
+
+TEST_CASE_METHOD(PairGames, "Only the watching games slide an attacker's copy, and a player victim keeps its mark",
+                 "[combat][kill-move][friendly-fire][req:features/kill-moves:R3][req:features/kill-moves:E4]")
+{
+    host.Movement().Change({MotionChange::Start, {first, {}, now, {hall, 60}}});
+    Frame(6);
+    const auto active = Begin(guest, Swing(second, first));
+    const auto seen = guest.playback.positions.at(first.actor);
+    const auto watched = observer.playback.positions.at(first.actor);
+    auto late = host.Movement().Current(first.actor)->latest;
+    late.place.x = 600;
+    late.tick = now;
+    host.Movement().Change({MotionChange::Rest, late});
+    auto& own = guest.playback.positions.at(second.actor);
+    own.x += 35;
+    guest.playback.player = own;
+    const auto placed = own;
+    for (int i = 0; i < 8; ++i)
+    {
+        Frame();
+        // The game that began the pair drives neither half.
+        CHECK_FALSE(guest.playback.targets.contains(first.actor));
+        CHECK_FALSE(guest.playback.targets.contains(second.actor));
+        CHECK_FALSE(home.playback.targets.contains(first.actor));
+        CHECK_FALSE(observer.playback.targets.contains(first.actor));
+    }
+    REQUIRE(guest.Active().instance == active.instance);
+    CHECK(own == placed);
+    CHECK(guest.playback.positions.at(first.actor) == seen);
+    CHECK(observer.playback.positions.at(first.actor) == watched);
+    CHECK(home.playback.sliding == std::set{second.actor});
+    CHECK(observer.playback.sliding == std::set{second.actor});
+    CHECK(home.playback.positions.at(second.actor).x == placed.x);
+}
+
 TEST_CASE_METHOD(PairGames, "One placement on entry and one at rest leave a falling player and copy to Havok",
                  "[kill-move][physics][req:features/kill-moves:R3]")
 {

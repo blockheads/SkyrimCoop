@@ -75,7 +75,7 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
     const auto* pickup = std::get_if<CollectStack>(&aStep);
     if (pickup && seen.held != aObject)
     {
-        const auto result = Collect(aObject, pickup->stack, seen);
+        const auto result = Collect(aObject, *pickup, seen);
         if (result != FollowUp::Done)
             return result;
         // The grant retired the reference even if the original refused it. Only cleanup may run again.

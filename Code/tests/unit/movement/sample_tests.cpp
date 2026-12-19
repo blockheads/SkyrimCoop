@@ -346,3 +346,11 @@ TEST_CASE("Only an unconsumed fall or rest can place a dead actor", "[kill-move]
     const Controller seen{key, {SubjectId{43}}};
     CHECK(DecideStep(key.world, writer, fall, &row, seen, fall.latest.place, true) == TravelStep::Hold);
 }
+
+TEST_CASE("A walking goal from before a pair never moves its body, only an attacker's slide does",
+          "[movement][kill-move][req:features/kill-moves:E4]")
+{
+    CHECK(KeepsToClip(true, false));
+    CHECK_FALSE(KeepsToClip(true, true));
+    CHECK_FALSE(KeepsToClip(false, false));
+}

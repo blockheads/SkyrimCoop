@@ -207,3 +207,17 @@ TEST_CASE("Stack reports change only the affected counts and replay to the exact
     CHECK(StackChanges(applied, after).empty());
     CHECK(StackChanges({{sword, 1}}, {{worn, 1}}) == std::vector<Amount>{{sword, -1}, {worn, 1}});
 }
+
+TEST_CASE("A sale is never a theft, and a notice that claims both is ignored", "[items][pickup][loose]")
+{
+    const PlayerId buyer{2};
+    Taken sale{};
+    sale.object = SubjectId{0xC83E7};
+    sale.winner = buyer;
+    sale.stack = {StackKey{ItemId{0x1ACC7}}, 1};
+    sale.bought = true;
+    CHECK(DecideReceipt(buyer, nullptr, sale) == Receipt::Collect);
+    CHECK(DecideReceipt(PlayerId{1}, nullptr, sale) == Receipt::Remove);
+    sale.theft = true;
+    CHECK(DecideReceipt(buyer, nullptr, sale) == Receipt::Ignore);
+}

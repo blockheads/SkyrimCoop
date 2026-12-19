@@ -14,7 +14,7 @@ Job_Actor_movement → Actor::UpdateMovement (37350)
     37355
     Actor::ApplyMovement (37356)                 ← copies skip all of it today
       how far: one of
-        graph bIsSynced     → the paired animation's offset (process 1406EF7F0/900)
+        graph bIsSynced     → the paired animation's offset (`Actor::ApplyMovement`, 39590)
         else                → movementController (+0x150) vfunc 7: direction, speed, turn
                               (bSpeedSynced: speed from the graph's Speed × scale)
                               translation = dir × speed × dt, rotation = turn × dt

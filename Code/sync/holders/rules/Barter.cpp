@@ -96,7 +96,7 @@ bool ValidShop(const ShopStock& aStock)
 }
 
 std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPrice, const HolderMove& aSelection,
-                                      const Bag& aBag)
+                                      const Bag& aBag, const Quantity* apLoose)
 {
     auto [item, count] = aSelection.stack;
     if (!ValidShop(aStock) || aPrice.revision != aStock.revision || count <= 0 || aPrice.unit < 0 ||
@@ -122,6 +122,9 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
         return Reason::Overflow;
     const auto total = count * aPrice.unit;
     Sale sale;
+    // A loose item is bought whole, and never sold or bound.
+    if (apLoose && (*apLoose != aSelection.stack || aSelection.action != HolderActions::Take || item.HasBinding()))
+        return Reason::StaleOffer;
     if (item.HasBinding())
     {
         const auto held = [&](const Bag& aRows) {
@@ -147,7 +150,7 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
     }
     if (aSelection.action == HolderActions::Take)
     {
-        if (!sale.binding && !Withdraw(sale, aStock, item, count))
+        if (!sale.binding && !apLoose && !Withdraw(sale, aStock, item, count))
             return Reason::StaleOffer;
         if (CountItem(aBag, kGold, ItemScope::Spendable) < total)
             return Reason::Insufficient;
@@ -157,7 +160,7 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
         for (const auto& debit : sale.player)
             if (!Deposit(sale, aStock, debit.item, -debit.delta))
                 return Reason::Overflow;
-        if (!sale.binding)
+        if (!sale.binding && !apLoose)
             sale.player.push_back({item, count});
         return sale;
     }

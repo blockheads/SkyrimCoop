@@ -192,12 +192,14 @@ std::optional<Bag> FakeInventory::ReadStacks(ItemId aBase)
     return result;
 }
 
-bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved)
+bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought)
 {
     ++pickupAttempts;
     if (const auto callback = std::exchange(beforePickup, {}))
         callback();
-    const auto seen = Observe(aObject);
+    auto seen = Observe(aObject);
+    if (aBought && seen.stack) // 0x1401c29d9: the buyer owns it before the pickup
+        seen.stack->item.owner = {};
     if (seen.held == aObject || seen.inWorld != true || seen.stack != aStack || CountStack(aStack.item) != aObserved)
         return false;
     if (refusePickup)

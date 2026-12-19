@@ -61,6 +61,11 @@
     {"NotifySpellLanding", "3c010101019120a340b360000088400000a8400000c8400000e8400000044199010634070e0c1008000000544191befcffffffffffff01819efcffffffffffff01000082410200008a41cdbdfbffffffffffff01bd9dfbffffffffffff010000a241ef850b00"},
     {"NotifyStoryReward", "4401912001a340cd9fffffffffffffff0100008840027335060400"},
     {"NotifyStrike", "28010101010000a03f00001040b3608b0103aa00"},
+    {"NotifyTaken",
+     "0d0103020202fe070404000000a03fa340b360bbfffeffffffffffff0102733501010000c8409540000000544191befcffffffffffff01"
+     "819efcffffffffffff01000082410200008a41cdbdfbffffffffffff01bd9dfbffffffffffff010000a2410b04000000b241f99cfaffff"
+     "ffffffff01e7fcf9ffffffffffff010000ca41020000d241b59cf9ffffffffffff01a3fcf8ffffffffffff010000ea4181bcf8ffffffff"
+     "ffff0101"},
     {"NotifyTimeScale", "020000a03f"},
     {"NotifyTimeSettings", "000000a03f00001040b360c58001d5a001e7c001"},
     {"NotifyTrapBlow", "3691200101010000104000005040000088400000a8400000c8400000e840000004410000144100002441bbe102"},
@@ -92,6 +97,11 @@
     {"RequestGraphEnd", "1d01019120"},
     {"RequestHandCast", "2b0101912023050400"},
     {"RequestHealUse", "38010101019120a340b36000008840d5a001"},
+    {"RequestHolder",
+     "2101010101019120050cf81f10100000008840d5a001e7c001899ffeffffffffffff01027338010100001441aa400000008241dfddfbff"
+     "ffffffffff01cdbdfbffffffffffff0100009a41020000a2419bddfaffffffffffff0189bdfaffffffffffff010000ba410904000000ca"
+     "41c5bcf9ffffffffffff01b59cf9ffffffffffff010000e241020000ea4181bcf8ffffffffffff01f19bf8ffffffffffff0100000142cf"
+     "dbf7ffffffffffff01037a77efffffffffffff035a37efffffffffffff0302ca091300"},
     {"RequestMapChange", "36010123415c0c18000000a8400000c8400000e840"},
     {"RequestNpcMove", "3f010101019120000010400000504000008840030200"},
     {"RequestNpcRefresh", "400101"},
@@ -161,7 +171,6 @@
     {"NotifyRideRefused", "200101010101912001"},
     {"NotifySeatOffer", "1f010101010101019120"},
     {"RequestBoardingResult", "180101010101019120"},
-    {"RequestHolder", "2101010101019120050cf81f10100000008840d5a001e7c001899ffeffffffffffff01027338010100001441aa400000008241dfddfbffffffffffff01cdbdfbffffffffffff0100009a41020000a2419bddfaffffffffffff0189bdfaffffffffffff010000ba410904000000ca41c5bcf9ffffffffffff01b59cf9ffffffffffff010000e241020000ea4181bcf8ffffffffffff01f19bf8ffffffffffff0100000142cfdbf7ffffffffffff01037a77efffffffffffff035a37efffffffffffff03ca091300"},
     {"RequestHorseReport", "160101030202000000a03f0000104000005040000088400000a840ca0c1500"},
     {"RequestRide", "1701010101019120"},
     {"RequestRideEnd", "190101010101030202224102000000104000005040000088400000a8400000c84005"},
@@ -188,11 +197,6 @@
      "0f01ff030202000000a03fa340b360bbfffeffffffffffff0102733501010000c8409540000000544191befcffffffffffff01819efcfffff"
      "fffffff01000082410200008a41cdbdfbffffffffffff01bd9dfbffffffffffff010000a2410b04000000b241f99cfaffffffffffff01e7fc"
      "f9ffffffffffff010000ca41020000d241b59cf9ffffffffffff01a3fcf8ffffffffffff010000ea4181bcf8ffffffffffff01"},
-    {"NotifyTaken",
-     "0d0103020202fe070404000000a03fa340b360bbfffeffffffffffff0102733501010000c8409540000000544191befcff"
-                    "ffffffffff01819efcffffffffffff01000082410200008a41cdbdfbffffffffffff01bd9dfbffffffffffff010000a241"
-                    "0b04000000b241f99cfaffffffffffff01e7fcf9ffffffffffff010000ca41020000d241b59cf9ffffffffffff01a3fcf8"
-                    "ffffffffffff010000ea4181bcf8ffffffffffff0101"},
     {"RequestAmount",
      "0d0101912001ff0302020000001040b360c58001abdffeffffffffffff0102733601010000e840aa400000006441819efcffffffffffff01e"
      "ffdfbffffffffffff0100008a410200009241bd9dfbffffffffffff01abfdfaffffffffffff010000aa410904000000ba41e7fcf9ffffffff"

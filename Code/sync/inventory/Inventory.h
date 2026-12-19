@@ -71,7 +71,7 @@ class Inventory
     void OnObject(const LooseItem& aItem);
     FollowUp MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
     void OnTaken(const Taken& aTaken);
-    FollowUp Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen);
+    FollowUp Collect(SubjectId aObject, const CollectStack& aPickup, LocalObject aSeen);
     void ReadBack(ItemId aBase);
     void PresentObjects();
     FollowUp Present(SubjectId aObject, ObjectStep& aStep);

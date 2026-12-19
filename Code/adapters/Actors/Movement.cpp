@@ -371,7 +371,7 @@ void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
             if (auto* actor = ref.Get())
             {
                 entry.placed = true;
-                goal = StepGoal{target->place, {}};
+                goal = StepGoal{target->place, {}, target->slides};
                 if (target->hasDriver)
                     goal->ride = current && current->ride ? current->ride : std::make_shared<RideStep>();
                 if (actor->rotation.z != target->place.yaw || actor->rotation.x != target->place.pitch)
@@ -430,7 +430,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
     if (const auto* entry = jobs->MovementBody(apActor))
     {
         const auto& body = *entry;
-        if (aPaired(body.key))
+        if (KeepsToClip(aPaired(body.key), body.goal && body.goal->slides))
             return false;
         if (!body.goal || aDelta <= 0)
             return true;

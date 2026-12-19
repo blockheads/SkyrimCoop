@@ -81,7 +81,7 @@ std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKno
 Receipt DecideReceipt(PlayerId aHere, const LooseItem* apKnown, const Taken& aTaken)
 {
     if ((apKnown && !apKnown->present) || aTaken.object == SubjectId{} || aTaken.winner == PlayerId{} ||
-        aTaken.stack.count <= 0 || !aTaken.stack.item.WellFormed())
+        aTaken.stack.count <= 0 || !aTaken.stack.item.WellFormed() || (aTaken.bought && aTaken.theft))
         return Receipt::Ignore;
     if (aTaken.stack.item.HasBinding())
         return Receipt::Shared;

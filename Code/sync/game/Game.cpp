@@ -500,7 +500,8 @@ void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
         return host ? host->objects.CreatedAddress(id) : objects.ReplicaOf(id).value_or(ObjectAddress{});
     });
     const auto& view = copies.View(loop);
-    motion.Present(loop, view, copies.Sources(loop), mounts.Attached(loop), paired, mounts.Driving());
+    motion.Present(loop, view, copies.Sources(loop), mounts.Attached(loop), paired, kills.Sliding(loop),
+                   mounts.Driving());
     if (showing)
         copies.Reveal(
             loop, aNow, played, [this](const ActorKey& aKey) { return motion.Positioned(aKey); },

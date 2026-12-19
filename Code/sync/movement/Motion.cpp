@@ -310,7 +310,7 @@ void Motion::Advance(GameLoop, uint64_t aNow)
 
 void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
                      std::span<const ActorLife> aAttached, std::span<const ActorLife> aPaired,
-                     std::optional<ActorLife> aDriving)
+                     std::span<const ActorLife> aSliding, std::optional<ActorLife> aDriving)
 {
     if (!m_pPort)
         return;
@@ -319,8 +319,13 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
     for (auto& [id, track] : m_tracks)
     {
         const auto& latest = track.state.latest;
+        const auto* row = Find(aActors.actors, id);
+        const bool dead = row && row->record.actor.body == latest.body && row->record.actor.state.dead;
+        const bool paired = !latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end();
+        const bool slides = std::ranges::find(aSliding, latest.body) != aSliding.end() &&
+                            FollowsInPair(track.state, aActors.here, dead);
         track.attached = aDriving == latest.body || std::ranges::find(aAttached, latest.body) != aAttached.end() ||
-                         (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end());
+                         (paired && !slides);
         // Keep the native approach. A grant inherits the host's pre-mount position.
         if (aDriving == latest.body)
         {
@@ -328,11 +333,10 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                 track.jump = false;
             continue;
         }
-        // A playing pair owns both marks until the blow hands placement to the fall.
+        // A playing pair holds its marks until the blow hands placement to the fall.
         if (m_ragdolls.contains(id) || track.attached)
             continue;
-        const auto* row = Find(aActors.actors, id);
-        if (row && row->record.actor.body == latest.body && row->record.actor.state.dead)
+        if (dead)
         {
             if (PlaceFall(track.state, aActors.here, track.jump))
                 if (const auto actor = Fallen(*m_pPort, aActors, *row, aSources))
@@ -360,7 +364,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
         case TravelStep::Drive:
-            targets.push_back({seen->key, target, track.state.driver != ActorLife{}});
+            targets.push_back({seen->key, target, track.state.driver != ActorLife{}, slides});
             break;
         }
         if (track.jump && step == TravelStep::Place)

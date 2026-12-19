@@ -618,8 +618,8 @@ A kill move is one action on the attacker (`pa_KillMove…`) that the engine als
   not traced; every variant tried started then). Ruled out by measurement: the copy's forced
   `bIsSynced` (a graph output; dropping it from the sync changed nothing), its position, z and rotation
   sync (skipping each during the kill move changed nothing), the character controller (on the ground
-  throughout). Now a copy's half counts as at its mark (`HookUpdateSynchronizedClip` in
-  `Animation.cpp`): its owner's game placed it. The host's pair starts ~115 ms after the action (the
+  throughout). Now a copy's half counts as at its mark (`ActorAnimation::Scene`), and
+  movement slides the attacker's copy there (kill-moves.md). The host's pair starts ~115 ms after the action (the
   client's own ~150 ms).
 - **The kill credit went to the host's player.** The client's blows inside the kill move (`HitFrame`) are
   forwarded hits. The kill move holds its victim in a deferred kill (not scripted), so the hit only marks a

@@ -96,7 +96,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return objects.Contact(loop, aSender, actor, *touch);
     }
     if (const auto* tap = MessageAs<RequestTake>(aRequest))
-        return OnTake(aSender, *tap, aLocal);
+        return static_cast<void>(OnTake(aSender, *tap, aLocal));
     if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
     {
         if (visits.Playing(aSender))

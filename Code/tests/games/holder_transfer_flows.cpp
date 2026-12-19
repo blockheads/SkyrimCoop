@@ -1650,6 +1650,205 @@ TEST_CASE("A barter hover survives removal from the merchant and its chest",
     CHECK(p.one.menus.speech.empty());
 }
 
+namespace
+{
+// Two books of one kind lie in the shop. The keeper's faction owns them, and 13773 lists both without that owner.
+constexpr SubjectId book{0xC83E7}, otherBook{0xC83E8};
+const StackKey prince{ItemId{0x1ACC7}};
+
+struct ShopFloor : Players
+{
+    ShopFloor() : Players({{coins, 20}})
+    {
+        auto owned = prince;
+        owned.owner = ItemId{0x9CAF5};
+        for (auto* player : {&host, &one, &two})
+            for (const auto id : {book, otherBook})
+            {
+                player->items.objects[id] = true;
+                player->items.stacks[id] = {owned, 1};
+            }
+        host.menus.goods = {book, otherBook};
+        OpenShops(*this, {{sword, 1}});
+        for (auto* player : {&host, &two})
+        {
+            Coins(*player) = 20;
+            player->game.Items().StackChanged(kGold);
+        }
+        Settle();
+        REQUIRE(host.game.HostItems()->CountStack(cy, coins) == 20);
+        REQUIRE(host.game.HostItems()->CountStack(ana, coins) == 20);
+    }
+    int32_t& Coins(Player& aPlayer)
+    {
+        return aPlayer.items.bag[coins];
+    }
+    void Buy(Player& aPlayer, SubjectId aGoods = book, int32_t aTill = 10)
+    {
+        const auto handle = aPlayer.menus.objects.at(shopkeeper.form).handle;
+        aPlayer.game.Holders().Use({{shopkeeper.form, handle, true},
+                                    HolderMove{HolderActions::Take, {prince, 1}},
+                                    false,
+                                    BarterPrice{{}, 15, aTill, aGoods},
+                                    16.f});
+    }
+    int Lying(SubjectId aGoods)
+    {
+        return int(host.items.objects.at(aGoods)) + one.items.objects.at(aGoods) + two.items.objects.at(aGoods);
+    }
+};
+const std::string stale = "The merchant's stock changed. Choose again.";
+} // namespace
+
+TEST_CASE_METHOD(ShopFloor, "A book on the shop's shelf is sold once, paid to the till and is nobody's theft",
+                 "[barter][loose][req:general/once:R1][req:party/each-players-own:R4]")
+{
+    Buy(one);
+    Settle();
+    CHECK(one.items.bag == Bag{{coins, 5}, {prince, 1}});
+    CHECK(host.game.HostItems()->CountStack(ben, prince) == 1);
+    CHECK(host.game.HostItems()->CountStack(ben, coins) == 5);
+    CHECK(Lying(book) == 0);
+    CHECK(Lying(otherBook) == 3);
+    CHECK(host.Contents() == Bag{{coins, 22}, {sword, 1}});
+    CHECK(one.menus.speech == std::vector<float>{16});
+    CHECK(one.menus.notices.empty());
+
+    // The same press again names a reference that is gone.
+    Buy(one, book, 25);
+    Settle();
+    CHECK(one.items.bag == Bag{{coins, 5}, {prince, 1}});
+    CHECK(host.Contents() == Bag{{coins, 22}, {sword, 1}});
+    CHECK(Lying(otherBook) == 3);
+}
+
+TEST_CASE_METHOD(ShopFloor, "Two guests press Buy on one book and only the first pays and gets it",
+                 "[barter][loose][req:general/own-game-first:R4]")
+{
+    Buy(one);
+    Buy(two);
+    Settle();
+    CHECK(one.items.bag.contains(prince) != two.items.bag.contains(prince));
+    CHECK(Coins(one) + Coins(two) == 25);
+    CHECK(Lying(book) == 0);
+    CHECK(Lying(otherBook) == 3);
+    CHECK(host.Contents().at(coins) == 22);
+    CHECK(one.menus.notices.size() + two.menus.notices.size() == 1);
+}
+
+TEST_CASE_METHOD(ShopFloor, "The host buys a book off the shelf with its own gold, credited once",
+                 "[barter][loose][req:party/each-players-own:R4]")
+{
+    Buy(host);
+    Settle();
+    CHECK(host.items.bag == Bag{{coins, 5}, {prince, 1}});
+    CHECK(host.game.HostItems()->CountStack(ana, prince) == 1);
+    CHECK(host.game.HostItems()->CountStack(ana, coins) == 5);
+    CHECK(Lying(book) == 0);
+    CHECK(Lying(otherBook) == 3);
+    CHECK(host.Contents().at(coins) == 22);
+}
+
+TEST_CASE_METHOD(ShopFloor, "A buyer whose own game lost the paid book still receives it once",
+                 "[barter][loose][req:general/once:R1]")
+{
+    one.items.objects.at(book) = false;
+    Buy(one);
+    Settle();
+    CHECK(one.items.bag == Bag{{coins, 5}, {prince, 1}});
+    CHECK(host.game.HostItems()->CountStack(ben, prince) == 1);
+    CHECK(host.game.HostItems()->CountStack(ben, coins) == 5);
+    CHECK(Lying(book) == 0);
+    CHECK(Lying(otherBook) == 3);
+}
+
+TEST_CASE_METHOD(ShopFloor, "A book that vanishes while the till is paid gives the gold back",
+                 "[barter][loose][req:general/own-game-first:R2]")
+{
+    const auto stock = host.Contents();
+    int payments{};
+    host.menus.beforeWrite = [&] {
+        ++payments;
+        host.items.objects.at(book) = false;
+    };
+    Buy(one);
+    Settle();
+    CHECK(payments == 2); // paid in, then taken back out
+    CHECK(host.Contents() == stock);
+    CHECK(one.items.bag == Bag{{coins, 20}});
+    CHECK(host.game.HostItems()->CountStack(ben, coins) == 20);
+    CHECK(host.game.HostItems()->CountStack(ben, prince) == 0);
+    CHECK(Lying(otherBook) == 3);
+    CHECK(one.menus.notices.size() == 1);
+    CHECK(one.menus.speech.empty());
+}
+
+TEST_CASE_METHOD(ShopFloor, "A book that stops being for sale while the till is paid stays on the shelf",
+                 "[barter][loose][req:general/own-game-first:R2]")
+{
+    const auto stock = host.Contents();
+    for (auto* player : {&host, &one, &two})
+        player->items.leveled.insert(book);
+    SECTION("the keeper's faction no longer sells it")
+    {
+        host.menus.beforeWrite = [&] { host.menus.goods.erase(book); };
+    }
+    SECTION("the host takes it in its hand")
+    {
+        host.menus.beforeWrite = [&] { host.items.held = book; };
+    }
+    SECTION("its roll changes")
+    {
+        host.menus.beforeWrite = [&] { host.items.stacks.at(book).item.base = ItemId{0x1AFD9}; };
+    }
+    Buy(one);
+    Settle();
+    CHECK(Lying(book) == 3);
+    CHECK(Lying(otherBook) == 3);
+    CHECK(host.Contents() == stock);
+    CHECK(one.items.bag == Bag{{coins, 20}});
+    CHECK(host.game.HostItems()->CountStack(ben, coins) == 20);
+    CHECK(one.menus.notices.size() == 1);
+    CHECK(one.menus.speech.empty());
+    // The refused sale is the whole answer. A pickup's refusal could send the buyer back for it as a thief.
+    CHECK_FALSE(one.game.Items().Status()->refusal);
+    CHECK(one.items.pickupAttempts == 0);
+}
+
+TEST_CASE_METHOD(ShopFloor, "A refused purchase from the shelf leaves the book, the gold and the till alone",
+                 "[barter][loose][req:general/own-game-first:R2]")
+{
+    auto till = 10;
+    SECTION("the quoted till is old")
+    {
+        till = 9;
+    }
+    SECTION("the keeper's faction does not sell it")
+    {
+        host.menus.goods.erase(book);
+    }
+    SECTION("the host's book is gone")
+    {
+        host.items.objects.at(book) = false;
+    }
+    SECTION("the till cannot take the gold")
+    {
+        host.menus.refuse = true;
+    }
+    const auto stock = host.Contents();
+    const auto lying = Lying(book);
+    Buy(one, book, till);
+    Settle();
+    CHECK(one.items.bag == Bag{{coins, 20}});
+    CHECK(host.game.HostItems()->CountStack(ben, coins) == 20);
+    CHECK(host.game.HostItems()->CountStack(ben, prince) == 0);
+    CHECK(host.Contents() == stock);
+    CHECK(Lying(book) == lying);
+    CHECK(Lying(otherBook) == 3);
+    CHECK(one.menus.notices.size() == 1);
+    CHECK(one.menus.speech.empty());
+}
+
 TEST_CASE("The merchant buys the exact named stack and pays only the seller from both holders",
           "[barter][item-menu][req:party/each-players-own:R4][req:features/items:R2]")
 {

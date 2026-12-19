@@ -83,7 +83,10 @@ class HostInventory
     void RestoreDrops(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
-    [[nodiscard]] std::optional<TakeResult> OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal);
+    [[nodiscard]] std::optional<TakeResult> OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal,
+                                                   bool aBought = false);
+    // What a shop could hand over now, without its owner. Nothing that is held, bound or already being taken.
+    [[nodiscard]] std::optional<Quantity> ForSale(GameLoop, SubjectId aObject, Inventory& aLocal) const;
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
                    bool aDragging = false, uint64_t aNow = 0);
     void ExpireHands(uint64_t aNow);

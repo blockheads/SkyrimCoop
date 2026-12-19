@@ -47,6 +47,8 @@ struct FakeHolders final : HolderPort
             restock();
         return Read(aMerchant);
     }
+    std::set<SubjectId> goods; // loose items the merchant's faction owns where it sells
+    bool Sells(const HolderTarget&, SubjectId aGoods) override { return goods.contains(aGoods); }
     std::vector<HolderAction> transfers;
     std::vector<std::string> notices;
     bool gift{}, refuseGift{}, delayGift{}, postedGift{}, delayHide{};

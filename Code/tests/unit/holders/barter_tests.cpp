@@ -41,6 +41,36 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderActions::Take, {knife, 2}}, purse)) == Reason::StaleOffer);
 }
 
+TEST_CASE("A loose shop item passes every check of an ordinary sale and is never withdrawn from stock",
+          "[barter][loose][req:general/own-game-first:R4]")
+{
+    const ShopStock stock{{SubjectId{10}, LifeId{2}}, ActionId{3}, {{gold, 4}}, 77, {{gold, 6}}};
+    const BarterPrice quote{stock.revision, 7, 10, SubjectId{5}};
+    const HolderMove buy{HolderActions::Take, {knife, 1}};
+    const Quantity lying{knife, 1};
+    const Bag purse{{gold, 9}};
+    const auto order = PlanBarter(stock, quote, buy, purse, &lying);
+    REQUIRE(std::holds_alternative<Sale>(order));
+    const auto& sale = std::get<Sale>(order);
+    // The pickup credits the item. The sale only moves the gold.
+    CHECK(sale.player == std::vector<Amount>{{gold, -7}});
+    REQUIRE(sale.writes.size() == 1);
+    CHECK(sale.writes[0].edit.item == gold);
+    CHECK(sale.writes[0].edit.delta == 7);
+
+    const auto refused = [&](const BarterPrice& aQuote, const HolderMove& aMove, const Bag& aPurse,
+                             const Quantity& aLying) {
+        const auto plan = PlanBarter(stock, aQuote, aMove, aPurse, &aLying);
+        return std::holds_alternative<Reason>(plan) ? std::optional{std::get<Reason>(plan)} : std::nullopt;
+    };
+    CHECK(refused({ActionId{1}, 7, 10, SubjectId{5}}, buy, purse, lying) == Reason::StaleOffer);
+    CHECK(refused({stock.revision, 7, 11, SubjectId{5}}, buy, purse, lying) == Reason::StaleOffer);
+    CHECK(refused(quote, buy, {{gold, 6}}, lying) == Reason::Insufficient);
+    CHECK(refused(quote, buy, purse, {knife, 2}) == Reason::StaleOffer);
+    CHECK(refused(quote, buy, purse, {gold, 1}) == Reason::StaleOffer);
+    CHECK(refused(quote, {HolderActions::Store, {knife, 1}}, {{knife, 1}}, lying) == Reason::StaleOffer);
+}
+
 TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
           "[barter][req:party/each-players-own:R4]")
 {
