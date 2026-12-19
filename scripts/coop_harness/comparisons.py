@@ -156,12 +156,11 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
     strict); loosened gets True appended when that let a difference pass."""
     differences = {}
     # Deleted in both games (a placed item taken into an inventory): the owner a theft stamps (40533), its record
-    # (kItemExtraData 0x400) and the disabled bit, set on the taker's game only, are not seen. Everything else (3D,
-    # collision, contents, other bits) is still compared.
-    if (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED:
-        host, guest = ({**ref, "owner": None, "flags": ref["flags"] & ~FORM_DISABLED,
-                        **({"changes": ref["changes"] & ~CHANGES_ITEM_EXTRA} if ref.get("changes") else {})}
-                       for ref in (host, guest))
+    # (kItemExtraData 0x400, masked in the changes field below only) and the disabled bit, set on the taker's game
+    # only, are not seen. Everything else (3D, collision, contents, pose, other bits) is still compared.
+    both_deleted = bool((host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED)
+    if both_deleted:
+        host, guest = ({**ref, "owner": None, "flags": ref["flags"] & ~FORM_DISABLED} for ref in (host, guest))
     loose = loose_object(host) and loose_object(guest)
     settled = not strict and unmoved(host) and unmoved(guest)
     for field in WORLD_FIELDS:
@@ -227,6 +226,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             # A form-flags record for a flag each game keeps itself (a look-at target): equal flags otherwise.
             if ((host.get("flags") or 0) ^ (guest.get("flags") or 0)) & ~FORM_NOT_SYNCED == 0:
                 a, b = (a or 0) & ~CHANGES_FORM_FLAGS or None, (b or 0) & ~CHANGES_FORM_FLAGS or None
+            if both_deleted:
+                a, b = (a or 0) & ~CHANGES_ITEM_EXTRA or None, (b or 0) & ~CHANGES_ITEM_EXTRA or None
             # Moved by a call or by physics: either way its position is what a save keeps.
             a, b = ((v | CHANGES_MOVED) & ~CHANGES_HAVOK_MOVED if v and v & CHANGES_HAVOK_MOVED else v for v in (a, b))
         if field in WORLD_TOLERANCES and a is not None and b is not None:

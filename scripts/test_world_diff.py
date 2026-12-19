@@ -54,6 +54,13 @@ class ContainerComparison(unittest.TestCase):
         self.assertIn("items", reference_differences(host, dict(guest, items={"64B36": 1})))
         self.assertIn("changes", reference_differences(dict(host, flags=0x9), guest))
 
+    def test_the_masked_record_bit_still_lets_a_one_sided_pose_be_compared(self):
+        # Review of be98b1905: masking 0x400 before the fields made 'changes' falsy, which skipped the pose.
+        node = {"Bottle": {"position": [0, 0, 0], "rotate": [1, 0, 0, 0, 1, 0, 0, 0, 1]}}
+        host = {"type": 46, "flags": 0x29, "changes": 0, "pose": {}}
+        guest = {"type": 46, "flags": 0x29, "changes": 0x400, "pose": node}
+        self.assertEqual(set(reference_differences(host, guest)), {"pose"})
+
     def test_a_lock_record_on_one_game_while_the_locks_agree_is_not_a_difference(self):
         # guest-trips-platform-guard (12-18 11:02): five doors with kLockExtra on the host only, their locks equal.
         lock = {"locked": False, "level": 0}
