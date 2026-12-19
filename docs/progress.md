@@ -14,17 +14,22 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **98 of 158 passing**, 42 failed and 14 inconclusive. `kill-moves-every` has no complete result.
-The three Steam invite scenarios need a second account. The 98 include 21 later passes. Only a full run and
+**2026-12-19 16:40, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **99 of 158 passing**, 42 failed and 13 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 99 include 22 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
-- Pair 1 stopped during `native-followers` with no result. `party-buys-house-guest` failed at setup. The host
-  stocked a sweet roll while the guest still saw an empty closed chest. Three copies also appeared late.
-- In the `115621-riders` recording the horse and passenger crossed the border in a 22.8-unit step. Earlier recordings
-  show jumps of 63 to 70 units near the crossing. The new ride failed 1.9 seconds earlier on a 45.7-unit step
-  after several slow frames. The interior check on the host is still under review.
-- Pair 2 is checking whether taking an item owned by the inn through its cell triggers a warning or bounty.
+- Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
+  `party-buys-house-guest` passed. The host stocked an enabled chest, took the rolls into its bag and incurred no
+  bounty. The guest's closed chest only refreshes on opening. Both games still have to show an empty chest at the end.
+- Four checks progressed but still need a pass. Lydia followed but the dog did not. The story baseline passed
+  but the Golden Claw chest menu was unreadable. Quick travel reunited the party but eight NPCs appeared late.
+  The first ride passed but the bank round showed an extra effect (`000B94EC`) on the copy.
+- Pair 2's theft changes caused a bounty in both guard rounds. Late NPC poses failed both. The bar theft still
+  differs on the bottle and NPCs, and the hidden theft left 100 gold in the guest's view of the chest.
+- Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
+  and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
+  missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
 
 **2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
 (`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
@@ -605,6 +610,15 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `65576f4a7` with the remaining live checks above.
+  - (`48667aac6`) Lydia must travel over 100 units, get closer to the guest and finish within 300 units. The old
+    150-unit check missed a 148-unit follow and allowed walking away. The copy must still match.
+  - (`7fdbdd0a6`, `71d829100`) Omit a placed NPC already out of reach when recording a story save. Keep NPCs
+    created in play and ones with unknown positions. New spawns still fail cleanup.
+  - (`2a0aef6dc`) Log late pose or position only for the stopped host's own copy during the deliberate freeze and
+    the next 500 ms. Other copies keep their deadline.
+  - (`4f3f0dbfd`) A ride step immediately after a slow frame can count with a cluster of slow frames if the path
+    stays within 700 units per second. The three earlier recordings still fail on both riders' border jumps.
 - 2026-12-18, under the user's bar (each needs its one live pass; the commit holds the evidence):
   - (`059bfb7c2`) the end comparison: a loose body no game moved this session is compared for being there and within 4
     units, any turn, no node pose. A body somebody moved keeps the strict check.
