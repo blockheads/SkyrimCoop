@@ -488,6 +488,14 @@ class Harness(unittest.TestCase):
                         with patch.object(session, "ensure_client_netns"), patch.object(session, "user_bus", return_value="bus"):
                             command = session.as_instance_user(["proton"], env, _game=game)
                         self.assertIn("WINEDEBUG=err+all,fixme-all,+process,SkyrimSE.exe:-process", command)
+                        # sudo logs its command line: a secret of the launching shell never rides in it.
+                        secrets = {"DASHSCOPE_API_KEY": "sk-1", "CLAUDE_CODE_MESSAGING_TOKEN": "t", "GH_TOKEN": "g",
+                                   "ANTHROPIC_BASE_URL": "u", "DB_PASSWORD": "p", "aws_secret_access_key": "a"}
+                        with patch.object(session, "ensure_client_netns"), patch.object(session, "user_bus", return_value="bus"):
+                            command = session.as_instance_user(["proton"], {**env, **secrets, "STEAM_COMPAT_DATA_PATH": "/p"},
+                                                               _game=game)
+                        self.assertFalse([part for part in command if part.split("=")[0] in secrets], command)
+                        self.assertIn("STEAM_COMPAT_DATA_PATH=/p", command)
         with patch.dict("os.environ", {"WINEDEBUG": "+loaddll"}), patch.object(session, "shown", return_value=True):
             self.assertEqual(session.game_env(_game=session.host)["WINEDEBUG"], "+loaddll")
 
