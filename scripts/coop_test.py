@@ -5,6 +5,7 @@ from coop_harness import Session
 
 def main():
     session = Session()
+    session.loaded_harness()
     try:
         session.cli()
     finally:

@@ -78,6 +78,14 @@ def deployed_hashes(install):
 
 
 class Reporting:
+    def loaded_harness(ctx):
+        """The checkout's commit and dirtiness when this process loaded the harness: its code is imported once, so a
+        commit made while a batch runs is not what the batch's later runs use. Taken at first call (the entry points
+        call it right after making the session)."""
+        if getattr(ctx, "_loaded_harness", None) is None:
+            ctx._loaded_harness = (ctx.git_head(ref="--verify"), ctx.checkout_dirty())
+        return ctx._loaded_harness
+
     def checkout_dirty(ctx):
         try:
             result = subprocess.run(["git", "--no-optional-locks", "-C", str(ROOT), "status", "--porcelain"],

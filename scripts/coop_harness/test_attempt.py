@@ -265,11 +265,24 @@ class Batch(unittest.TestCase):
         self.assertEqual(first["harness_commit"], "different-checkout")
         self.assertFalse(first["gate_eligible"])
         self.ctx.git_head.return_value = self.boot["revision"]
+        self.ctx._loaded_harness = None  # a new process
         self.run_case(shuffle=True)
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
         self.ctx.checkout_dirty.return_value = True
+        self.ctx._loaded_harness = None
         self.run_case(shuffle=True)
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
+
+    def test_a_run_reports_the_harness_its_process_loaded_not_a_later_commit(self):
+        # Section B batch 12-19: loaded a272d718f clean at 17:05:55; a commit at 17:09 tagged its later runs.
+        self.ctx.checkout_dirty = Mock(return_value=False)
+        self.ctx.git_head.return_value = "loaded-commit"
+        self.ctx.loaded_harness()
+        self.ctx.git_head.return_value = "committed-during-the-batch"
+        self.ctx.checkout_dirty.return_value = True
+        self.run_case(shuffle=True)
+        first, = self.history()
+        self.assertEqual((first["harness_commit"], first.get("harness_dirty")), ("loaded-commit", False))
 
     def test_swapping_the_same_dll_preserves_its_identity(self):
         self.ctx.record_reload(deployed_hashes(self.root), {"": 2, "client": 2})

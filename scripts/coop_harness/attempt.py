@@ -176,8 +176,7 @@ class Attempt:
         ctx = self.ctx
         log(f"=== {self.name}: {self.flow.doc}\nEvidence: {self.folder}")
         previous, previous_capture = ctx.observe, ctx.STATUS_AT_FAILURE
-        self.result.harness_commit = ctx.git_head(ref="--verify")
-        self.result.harness_dirty = ctx.checkout_dirty()
+        self.result.harness_commit, self.result.harness_dirty = ctx.loaded_harness()
         timeline = (self.folder / "steps.jsonl").open("w", buffering=1, encoding="utf-8")
         ctx.run_dir = self.folder
         ctx.control_start = controls.mark(ctx)
