@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 17:14, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **102 of 158 passing**, 42 failed and 10 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 102 include 25 later passes. Only a full run and
+**2026-12-19 17:24, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **103 of 158 passing**, 41 failed and 10 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 103 include 26 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -34,10 +34,15 @@ The three Steam invite scenarios need a second account. The 102 include 25 later
 - `journey-town-visit` passed (`170644`, suite-one at `51f4d0c90` plus the kill move change under test).
   The guest paid 15 and each paid 9 toward the fine. The same price went through once in `170539`, but the
   second trade failed. In `171134` the guest saw a stale stock refusal. After the press the menu and real till
-  both held 775. Pair 1 is investigating which check refused the sale. The claw failed to aim at Arvel in `170942`.
-- `copy-ends-voice-line` passed. Pair 2's batch of 21 loaded `a272d718f` at 17:05:55. Later edits in this
-  checkout changed the revision in the history while the same process ran. Exclude this batch from clean proof.
-  `2ec3f556b` combines both branches through `ca81c7e3a` and `b9783760f`. Both Python suites passed (736, 1469).
+  both held 775. Pair 1's trace (`171953`) showed two pelts sold, then the book Beggar Prince refused despite
+  matching revision and till. Skyrim lists loose goods in the shop. The host checks only the merchant and chest.
+  Pair 1 is fixing this. Next, quest items and late NPC poses. All six quick reruns failed, including a bought
+  horse left behind on the guest and CR03's missing created alias 4. The forced alias 5 did load on both games.
+- `copy-ends-voice-line` and `guest_keeps_own_state_on_reload` passed. Pair 2's batch of 21 loaded `a272d718f`
+  at 17:05:55. Later edits in that checkout changed the recorded revision during the batch. Exclude the batch
+  from clean proof. The conversation passed but the fine and jail rounds failed on 17 and 1 late copies.
+  `f2af118e0` merges the pickpocket check (same five seconds) and revision tracking. Both Python suites passed
+  (736, 1471). Later attempts now report the revision loaded and lose eligibility if the checkout changed.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
