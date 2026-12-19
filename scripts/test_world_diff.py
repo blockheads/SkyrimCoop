@@ -368,9 +368,9 @@ class CurrentActorLinks(unittest.TestCase):
     def test_a_combat_state_is_compared_exactly(self):
         # Scan of 12-16..19 end states: native-mounts' Bandit Chief searching (2) on the host, fighting (1) on its copy.
         npc = {"player": False, "identity": {"name": "Bandit Chief"}, "mod": {"session_id": (1 << 63) + 9, "life": 1}}
-        for owner, copy, reported in ((2, 1, True), (0, 1, True), (1, 1, False)):
+        for owner, shown, reported in ((2, 1, True), (0, 1, True), (1, 1, False)):
             self.worlds["host"]["4278192196"] = npc | {"role": "own", "ai_state": {"combat": owner}}
-            self.worlds["client"]["4278193596"] = npc | {"role": "copy", "ai_state": {"combat": copy}}
+            self.worlds["client"]["4278193596"] = npc | {"role": "copy", "ai_state": {"combat": shown}}
             self.assertEqual("ai_state.combat" in self.problems(), reported)
 
     def test_a_regen_delay_is_compared_while_its_owner_s_regen_runs(self):
