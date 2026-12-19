@@ -4,8 +4,7 @@ from coop_harness import Session
 
 
 def main():
-    session = Session()
-    session.loaded_harness()
+    session = Session().started()
     try:
         session.cli()
     finally:

@@ -727,9 +727,12 @@ spec = importlib.util.spec_from_file_location("coop_mcp", sys.argv[1])
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
 session = server.state["session"]
+assert session._loaded_harness is not None, "the first session records the harness it loaded"
+session._loaded_harness = ("before-reload", False)
 session.REPRO_HANDLES = {"lydia": {"host": 1}}
 before = type(session)
 added, removed = server.reload_harness()
+assert session._loaded_harness != ("before-reload", False), "a reload records the code it loaded"
 assert type(session) is not before and type(session).__name__ == "Session", "moved onto the new class"
 assert session.handles() == {"lydia": {"host": 1}}, "state kept"
 assert (added, removed) == ([], []) and "verb" in server.tools

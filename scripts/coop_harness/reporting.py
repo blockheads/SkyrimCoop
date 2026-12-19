@@ -78,13 +78,22 @@ def deployed_hashes(install):
 
 
 class Reporting:
-    def loaded_harness(ctx):
+    def loaded_harness(ctx, fresh=False):
         """The checkout's commit and dirtiness when this process loaded the harness: its code is imported once, so a
-        commit made while a batch runs is not what the batch's later runs use. Taken at first call (the entry points
-        call it right after making the session)."""
-        if getattr(ctx, "_loaded_harness", None) is None:
+        commit made while a batch runs is not what the batch's later runs use. The entry points take it right after
+        making the session, and the MCP's reload again (fresh)."""
+        if fresh or getattr(ctx, "_loaded_harness", None) is None:
             ctx._loaded_harness = (ctx.git_head(ref="--verify"), ctx.checkout_dirty())
         return ctx._loaded_harness
+
+    def harness_state(ctx):
+        """(the loaded commit, dirty): dirty unless the checkout was clean at load and still is at that commit, since a
+        later commit or edit (a module imported late included) may be in what runs. None when git cannot tell."""
+        commit, dirty = ctx.loaded_harness()
+        now, now_dirty = ctx.git_head(ref="--verify"), ctx.checkout_dirty()
+        if dirty or now_dirty or (now and now != commit):
+            return commit, True
+        return commit, False if (dirty is False and now_dirty is False and now == commit) else None
 
     def checkout_dirty(ctx):
         try:

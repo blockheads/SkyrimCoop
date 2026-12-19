@@ -273,16 +273,22 @@ class Batch(unittest.TestCase):
         self.run_case(shuffle=True)
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
 
-    def test_a_run_reports_the_harness_its_process_loaded_not_a_later_commit(self):
+    def test_a_run_reports_the_harness_its_process_loaded_and_a_checkout_changed_since_is_not_eligible(self):
         # Section B batch 12-19: loaded a272d718f clean at 17:05:55; a commit at 17:09 tagged its later runs.
+        self.path.write_text(json.dumps(self.boot | dict(dirty=False)))
         self.ctx.checkout_dirty = Mock(return_value=False)
-        self.ctx.git_head.return_value = "loaded-commit"
-        self.ctx.loaded_harness()
-        self.ctx.git_head.return_value = "committed-during-the-batch"
-        self.ctx.checkout_dirty.return_value = True
-        self.run_case(shuffle=True)
-        first, = self.history()
-        self.assertEqual((first["harness_commit"], first.get("harness_dirty")), ("loaded-commit", False))
+        loaded = self.boot["revision"]
+        for later_head, later_dirty, eligible in ((loaded, False, True),             # a clean boot, nothing since
+                                                  ("committed-after-load", False, False),
+                                                  (loaded, True, False)):            # an edit after load
+            self.ctx._loaded_harness = None
+            self.ctx.git_head.return_value, self.ctx.checkout_dirty.return_value = loaded, False
+            self.ctx.loaded_harness()
+            self.ctx.git_head.return_value, self.ctx.checkout_dirty.return_value = later_head, later_dirty
+            self.run_case(shuffle=True)
+            row = self.history()[-1]
+            self.assertEqual(row["harness_commit"], loaded)
+            self.assertEqual((row["harness_dirty"], row["gate_eligible"]), (not eligible, eligible))
 
     def test_swapping_the_same_dll_preserves_its_identity(self):
         self.ctx.record_reload(deployed_hashes(self.root), {"": 2, "client": 2})
