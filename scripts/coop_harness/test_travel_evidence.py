@@ -10,7 +10,7 @@ from .checks import Missing, join, travel
 from .actions.chest import Chest, ChestMenu
 from .actions.theft import Arrest
 from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
-from .errors import Inconclusive, TestFailure
+from .errors import GameCrash, Inconclusive, TestFailure
 from .scenarios.combat import journey_dungeon_trip
 from .scenarios.dialogue import journey_town_visit
 from .scenarios.movement import journey_first_session
@@ -51,6 +51,36 @@ class Arrivals(unittest.TestCase):
             actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
         ctx.player_cell.return_value = 207591
         actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+
+    def test_a_refused_hud_read_keeps_the_trip_s_own_failure_and_a_crash_asks_nothing(self):
+        # Review of c99d5ad0d: hud_messages raising TestFailure (player_command without an answer) replaced both.
+        ctx = offline()
+        ctx.player_cell.return_value = 38579
+        ctx.hud_messages.side_effect = TestFailure("hud_messages refused")
+        with self.assertRaises(Inconclusive) as setup:  # a setup timeout stays inconclusive
+            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1, setup=True)
+        self.assertRegex(str(setup.exception), "arrived somewhere new.*HUD messages: unreadable \\(hud_messages refused")
+        with self.assertRaises(TestFailure) as failed:
+            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+        self.assertNotRegex(str(failed.exception), "^hud_messages refused")
+        self.assertIn("still in cell", str(failed.exception))
+        timed_out = TestFailure("Timed out after 1s: [host] arrived somewhere new")
+        timed_out.checkpoint, timed_out.phase = "[host] arrived somewhere new", "action"
+
+        def times_out(*args, **kwargs):
+            raise timed_out
+        polls, ctx.wait_for = ctx.wait_for, times_out
+        with self.assertRaises(TestFailure) as kept:
+            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+        ctx.wait_for = polls
+        self.assertIs(kept.exception, timed_out)
+        self.assertEqual((kept.exception.checkpoint, kept.exception.phase), ("[host] arrived somewhere new", "action"))
+        ctx.hud_messages.reset_mock()
+        ctx.player_cell.side_effect = GameCrash("game exited")
+        with self.assertRaises(GameCrash) as crashed:
+            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
+        self.assertEqual(str(crashed.exception), "game exited")
+        ctx.hud_messages.assert_not_called()
 
     def test_both_door_distances_camera_wrap_and_strict_view_limits(self):
         at = dict(position=[0, 300, 400], target=[0, 0, 0])
