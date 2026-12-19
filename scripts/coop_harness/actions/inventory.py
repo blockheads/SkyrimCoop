@@ -2,6 +2,7 @@
 from .physics import place_before
 from ..checks import chest, inventory
 from ..checks.inventory import equals, menu_state, ready
+from ..checks.menus import asks_how_many
 from ..errors import Inconclusive
 from ..evidence import require_reading, sample, until
 from ..common import (
@@ -11,6 +12,7 @@ from ..common import (
     IRON_SWORD,
     ITEM_LISTS,
     LISTS_SHOWN,
+    QUANTITY_PROMPT,
     TAKE_ALL_KEY,
 )
 
@@ -42,6 +44,17 @@ def chest_list(ctx, game, seconds=5):
     until(ctx, f"[{game or 'host'}] the chest's menu shows its lists",
           lambda: ctx.menu_var(game, "ContainerMenu", ITEM_LISTS + ".currentState"),
           lambda state: chest.lists(state, LISTS_SHOWN), seconds)
+
+
+def quantity_asked(ctx, game, menu, seconds=2):
+    """Whether the item card asks how many, read a frame after the press. No number is no answer, never a no."""
+    def readable(alpha):
+        asks_how_many(alpha)
+        return []
+
+    ctx.held_a_frame(game)
+    return asks_how_many(until(ctx, f"[{game or 'host'}] quantity prompt",
+                               lambda: ctx.menu_var(game, menu, QUANTITY_PROMPT), readable, seconds))
 
 
 def wait_count(ctx, description, game, holder, item, expected, seconds, *, setup=False):

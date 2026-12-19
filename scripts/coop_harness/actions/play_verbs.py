@@ -24,6 +24,7 @@ PATH_START = 200.0  # units of a refused walk's path run by input before pathing
 OFF_NAVMESH = 40.0  # units from the start's navmesh point past which a walk first steps onto it
 NAVMESH_REACH = 30.0  # units, a waypoint of that step (a running player overshoots closer ones)
 UNREACHED = {"no_path", "stalled", "timeout", "moved_off", "out_of_reach", "blocked"}  # a fight's failures to get there
+TAP_SECONDS = 0.05  # Activate held past fZKeyDelay grabs instead (42420), and a slow frame adds to the hold
 TALK_REACH = 150.0  # units, 3D, within the activation pick (fActivatePickLength 180 from the eyes)
 TALK_TRIES = 3  # presses at an NPC walking on, as a player follows it
 SET_OFF_SECONDS = 5.0  # KeepOffsetFromActor takes a package evaluation to set off: 2 s and more on a busy machine
@@ -569,7 +570,7 @@ class PlayerVerbs:
             raise verb_failure(ctx, "out_of_reach", f"[{instance or 'host'}] the crosshair is on nothing, not {target}: "
                                f"{math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2]):.0f} units off")
         ctx.act(instance, {"name": "presses Activate", "ready": ["takes_input"], "buttons": ["activate"],
-                           "until": [{"for": 0.15}], "seconds": 1, "allow_menus": True})
+                           "until": [{"for": TAP_SECONDS}], "seconds": 1, "allow_menus": True})
 
     def talk_to(ctx, instance, target):
         """The player faces `target` and presses Activate, as a player starts a conversation; returns its options."""
@@ -605,7 +606,7 @@ class PlayerVerbs:
         ref = ctx.resolve(target, "guest" if instance else "host")
         ctx.activate_ref(instance, ref, target)
         ctx.act(instance, {"name": "presses Activate again", "ready": ["takes_input"], "buttons": ["activate"],
-                           "until": [{"for": 0.15}], "seconds": 1, "allow_menus": True})
+                           "until": [{"for": TAP_SECONDS}], "seconds": 1, "allow_menus": True})
         ctx.wait_for(f"[{instance or 'host'}] the conversation with {target} opens", lambda: ctx.talking_to(instance, ref), 10)
         return ctx.wait_for(f"[{instance or 'host'}] the menu lists options", lambda: ctx.dialogue(instance).get("options"), 10)
 
@@ -878,6 +879,7 @@ class PlayerVerbs:
         """The player opens `target` (a container or a corpse; Activate, real input; another open ContainerMenu closed
         first) and takes `item` (its name in the list; E). The menu stays open; done when an item of that name leaves
         `target` here."""
+        from .inventory import quantity_asked
         from ..common import ACTIVATE_KEY, ITEM_LISTS, TAB_KEY
         ref = ctx.resolve(target, instance)
         who = f"[{instance or 'host'}]"
@@ -895,7 +897,7 @@ class PlayerVerbs:
                      lambda: ctx.menu_var(instance, "ContainerMenu", ITEM_LISTS + ".currentState") == 2, 5)
         ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
         ctx.tap_key(instance, ACTIVATE_KEY)
-        if ctx.menu_var(instance, "ContainerMenu", "_root.Menu_mc.ItemCard_mc.QuantityMenu_mc._visible"):
+        if quantity_asked(ctx, instance, "ContainerMenu"):
             ctx.tap_key(instance, 0x1C)  # the quantity slider: all of them
         left = lambda: sum(ctx.container_items(instance, ref).get(form, 0) for form in named)
         ctx.wait_for(f"{who} the take of {item} leaves {target}", lambda: left() < sum(held[form] for form in named), 10)

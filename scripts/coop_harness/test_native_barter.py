@@ -100,7 +100,7 @@ class Games:
         self.purses = {"host": Purse(0, 640), "guest": Purse(0, 640)}
         self.till, self.rolls, self.blade = 755, barter.ROLLS, True
         self.prices = {"host": 4, "guest": 6}
-        self.prompt, self.refuse, self.stuck, self.stale_list = None, set(), False, False
+        self.prompt, self.refuse, self.stuck, self.stale_list = 0.0, set(), False, False
         self.panels = {"host": 1, "guest": 1}
 
     def ctx(self):
@@ -291,17 +291,19 @@ class BarterActions(unittest.TestCase):
 
     def test_accepts_one_quantity_prompt(self):
         self.open()
-        for prompt, keys in ((None, [ACTIVATE_KEY]), (False, [ACTIVATE_KEY]), (True, [ACTIVATE_KEY, ENTER_KEY])):
+        for prompt, keys in ((0.0, [ACTIVATE_KEY]), (100.0, [ACTIVATE_KEY, ENTER_KEY])):
             with self.subTest(prompt=prompt):
                 self.games.prompt = prompt
                 self.games.keys.clear()
                 self.shop.guest.buy_one(SWEETROLL)
                 self.assertEqual(self.games.keys, [("guest", key) for key in keys])
-        self.games.refuse = {"menu_var"}
-        self.games.keys.clear()
-        with self.assertRaises(Inconclusive):
-            self.shop.guest.buy_one(SWEETROLL)
-        self.assertEqual(self.games.keys, [("guest", ACTIVATE_KEY)])
+        # A wrong path reads null. It hid an open prompt until 2026-12-19, so it is no reading, like a refused one.
+        for prompt, refuse in ((None, set()), (0.0, {"menu_var"})):
+            self.games.prompt, self.games.refuse = prompt, refuse
+            self.games.keys.clear()
+            with self.assertRaises(Inconclusive):
+                self.shop.guest.buy_one(SWEETROLL)
+            self.assertEqual(self.games.keys, [("guest", ACTIVATE_KEY)])
 
     def test_a_crash_stays_a_crash_and_the_other_menu_still_closes(self):
         def crash(customer, item):
