@@ -179,7 +179,14 @@ again. A sale does not invoke the native unequip helper while the menu borrows t
 * 37383 (67ED10) caches the faction at actor+168h using time at +170h. Recalculation checks hours,
   conditions and vendor area. 13770 (1C22F0) reads that field directly at 1C23FD. It merges actor stock
   and the faction's merchant container (+D0h) into TESDataHandler+DB8h. 13773 (1C2BE0) also considers
-  nearby owned references in a buy/sell area. Only actor and chest stock are replicated here.
+  nearby owned references in a buy/sell area. Only actor and chest stock are replicated as contents.
+  **Loose goods:** 13773 lists loose items the vendor's faction owns in that area, each with its own
+  reference as ExtraOriginalReference. 13771 (1C2590) buys one at 1C29CD: the buyer's base becomes the owner, then
+  the buyer's PickUpObject (+660h), never RemoveItem. 11930 drops that owner from the item inside 40533.
+  Refused as stale on the duo 2026-12-19: 1ACC7 at Belethor's, reference C83E7, with the quoted revision and till both current.
+  Now the press names the reference (`BarterPrice::goods`). The host checks the sale as before, then that 13770's area
+  and owner rules list it. The area is 10000 units around the merchant for a cell location (29805), the faction's
+  radius (+ACh) around a reference (29802). It pays the till, then grants a normal pickup marked `bought`.
 * Before reading the chest, 13770 calls 24495 (3B4780) at 1C241C. With a chest, reset occurs if the
   faction's last day (+D8h) is -1 or unsigned(today - last) reaches the interval at 209C650. It writes
   today **before** calling the chest's +450h reset. Two guest opens on that day share the roll with

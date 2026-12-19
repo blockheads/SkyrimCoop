@@ -35,6 +35,7 @@ struct RefrInteraction;
 struct TES;
 struct TESBoundObject;
 struct TESContainer;
+struct PackageLocation;
 struct TESForm;
 struct TESObjectCELL;
 struct TESObjectREFR;
@@ -47,6 +48,7 @@ ENGINE_SIGNATURE(11617, void(ExtraDataList*, uint16_t aCount)); // ExtraDataList
 ENGINE_SIGNATURE(11619, void(ExtraDataList*, float aCharge)); // ExtraDataList::SetCharge
 ENGINE_SIGNATURE(11620, void(ExtraDataList*, SOUL_LEVEL aSoulLevel)); // ExtraDataList::SetSoul
 ENGINE_SIGNATURE(11664, void(ExtraDataList*, int8_t)); // ExtraDataList::SetHotkey
+ENGINE_SIGNATURE(11682, uint32_t*(const ExtraDataList*, uint32_t* apResult)); // ExtraDataList::GetOriginalReferenceHandle
 ENGINE_SIGNATURE(11806, void(ExtraDataList*, uint32_t));
 ENGINE_SIGNATURE(11810, TESForm*(const ExtraDataList*)); // ExtraDataList::GetLeveledNPC
 ENGINE_SIGNATURE(11822, void(ExtraDataList*, AlchemyItem* apItem, uint32_t aCount));
@@ -150,3 +152,5 @@ ENGINE_SIGNATURE(11726, GameList<void>*(ExtraDataList*)); // ExtraDataList::GetP
 ENGINE_SIGNATURE(11942, void*(ExtraDataList*));
 ENGINE_SIGNATURE(16045, uint32_t(TESObjectREFR*, ExtraContainerChanges::Entry*, int32_t, bool)); // TESObjectREFR::GetStealValue
 ENGINE_SIGNATURE(18905, TESForm*(TESObjectCELL*)); // TESObjectCELL::GetLocation
+ENGINE_SIGNATURE(29802, TESObjectREFR*(const PackageLocation*)); // its reference (type 0), else null. Ours: no community name.
+ENGINE_SIGNATURE(29805, TESObjectCELL*(const PackageLocation*)); // its cell (type 1), else null. Ours: no community name.

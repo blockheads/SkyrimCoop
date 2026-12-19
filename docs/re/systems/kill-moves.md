@@ -347,7 +347,11 @@ death action
 ```
 
 - Both directions work the same; an NPC victim's owner is always the host.
-- A copy's half counts as at its mark (`HookUpdateSynchronizedClip`): its owner's game placed it.
+- A copy's half counts as at its mark (`ActorAnimation::Scene`), so its clip starts at once and nothing native slides it
+  there. In a game that did not start the pair, movement takes the living attacker's copy to the mark with its owner's
+  samples (`KillMoves::Sliding`). Until 2026-12-19 it stood still and made the whole move in one frame at `PairEnd`: 35
+  units for 1HMDecap, 42 for 2HMDecap, 25 for KillMoveI. A victim, a player's too, keeps its mark, and the game that
+  started the pair drives neither half. A goal published before the pair cannot move a paired body (`KeepsToClip`).
 - The victim's own half comes back to the attacker's game as an action. That copy is already in the pair: skipped.
 - A pair whose partner is a copy makes no instance here: each copy takes its half from its owner's graph stream, and
   `ActorStateService` sets `InKillMove` on both from `Busy(kKillMove)`. Only a pair whose partner is this game's own

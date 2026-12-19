@@ -397,7 +397,7 @@ class Game
             return aPlayer.alive && combat.Fighting(aPlayer.body);
         }
         void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
-        void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
+        bool OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal, bool aBought = false);
     };
     struct Live
     {

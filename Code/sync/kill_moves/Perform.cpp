@@ -151,6 +151,7 @@ void KillMoves::ApplyDeaths()
 void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
 {
     m_paired.clear();
+    m_sliding.clear();
     if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
         return RefreshInput(aLoop);
     if (!m_input->Read())
@@ -178,6 +179,8 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
         {
             m_paired.push_back(run.pair.attack.attacker);
             m_paired.push_back(run.pair.attack.victim);
+            if (run.pair.starter != m_session.Local())
+                m_sliding.push_back(run.pair.attack.attacker);
         }
     }
     std::erase_if(m_runs, [](const auto& aRow) {

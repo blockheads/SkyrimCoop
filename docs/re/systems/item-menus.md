@@ -39,6 +39,10 @@ InventoryMenu 51848: ItemList at +0x48; kInventoryUpdate only for the player reb
                      16106 over the player's changes): aliases
 ```
 
+Buying from that list (13771) takes a loose item by its original reference, and co-op sends that reference with the
+price. **Not covered:** a container on the shop floor that the vendor's faction owns. 13773 merges its contents into the
+list, but the host's stock is the merchant and the faction's chest alone, so buying from such a container is refused.
+
 An update naming an item (the form non-null) does not rebuild: case 8 adds the item to the menu's changed set (+0x60,
 ContainerMenu and InventoryMenu; +0x80 barter). ContainerMenu reads the set only at its next full update: 51144 then
 runs the partial `ContainerMenu__UpdateChangedForms` (51146: per item `ItemList__RemoveForm` 0x140903920, then that

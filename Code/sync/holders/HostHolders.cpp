@@ -90,7 +90,8 @@ bool HostHolders::ServeChestDuringGift(const GiftOffer& aOffer)
 
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                 std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow,
-                                const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer)
+                                const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer,
+                                const ShopFloor& aFloor)
 {
     auto& [sender, pending, credited] = m_pending.front();
     if (const auto* debit = std::get_if<ScriptDebit>(&pending))
@@ -115,7 +116,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return {.selection = GiftProgress{aOffer->ticket, 0, true}};
     }
     if (request.barter)
-        return Barter(aPlayer, aBag, apRole, aSources);
+        return Barter(aPlayer, aBag, apRole, aSources, aFloor);
     if (!request.move && request.actor == aPlayer.body)
     {
         Close(sender);

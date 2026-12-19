@@ -26,6 +26,8 @@ struct HolderPort
     virtual void UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& aMismatch) = 0;
     // Run the faction's restock on the host before inspecting the vendor chest.
     virtual std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) = 0;
+    // 13773: the merchant's faction owns this loose item, and it lies where that merchant sells.
+    [[nodiscard]] virtual bool Sells(const HolderTarget& aMerchant, SubjectId aGoods) = 0;
     // No result while a reader is active. A missing or replaced target has handle zero.
     virtual std::optional<HolderRead> Read(const HolderTarget& aTarget) = 0;
     // May roll an untouched chest. Only for a menu open, chest creation or a real transfer.

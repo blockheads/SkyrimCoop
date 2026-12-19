@@ -29,5 +29,6 @@ inline constexpr uint32_t kProviderAttempts = 120;
 [[nodiscard]] Bag ShopItems(const HolderRead& aRead);
 [[nodiscard]] bool ValidShop(const ShopStock& aStock);
 [[nodiscard]] std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPrice,
-                                                    const HolderMove& aSelection, const Bag& aBag);
+                                                    const HolderMove& aSelection, const Bag& aBag,
+                                                    const Quantity* apLoose = nullptr);
 } // namespace Coop

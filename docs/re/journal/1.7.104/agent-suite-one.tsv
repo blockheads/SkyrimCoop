@@ -244,3 +244,26 @@ time	op	id	rva	item
 2026-12-19T22:50:50Z	comment	32796	0x54e9c0	{"addr": "0x14054E9C0", "comment": "Runs when every participant has joined (+0x90 == +0x1C): writes each non-lead clip's mark (+0xB0..+0xD0) from the lead's start transform and both clips' root transforms. The lead's mark stays its own start."}
 2026-12-19T22:50:50Z	comment	40626	0x757ef0	{"addr": "0x140757EF0", "comment": "Virtual. Turns the animation delta (+0x418) into a target's reach offset, scaled for a seated or lying target. Not called from ApplyMovement."}
 2026-12-19T22:50:59Z	read		0x6b1d4a	{"name": "BSTEventSink_BSTransformDeltaEvent_::Handle"}
+2026-12-19T22:59:02Z	read	42420	0x7b2660	{"name": "ActivateHandler::ProcessButton"}
+2026-12-19T23:00:54Z	comment		0x7b26c4	{"addr": "0x1407b26c4", "comment": "Held for fZKeyDelay:Controls (0x1420B8640, default 0.2 s) or longer: StartGrabObject once. If that grabs, +1Ah is set and the release does not call ActivatePickRef."}
+2026-12-19T23:21:22Z	read	13770	0x1c22f0	{"name": "TESDataHandler__BuildMerchantInventory"}
+2026-12-19T23:21:22Z	read	13771	0x1c2590	{"name": "sub_1401C2590"}
+2026-12-19T23:21:23Z	read	13773	0x1c2be0	{"name": "MerchantInventory__AddOwnedAreaRef"}
+2026-12-19T23:22:06Z	comment		0x1c2757	{"addr": "0x1401C2757", "comment": "13771 purchase, branch on the listed stack's ExtraOriginalReference: GetContainer != 0 -> that holder's RemoveItem to the player (0x1401c2814). GetContainer == 0 -> a LOOSE item in the vendor's sales area (listed by 13773): 0x1401c29cd."}
+2026-12-19T23:22:06Z	comment		0x1c29cd	{"addr": "0x1401C29CD", "comment": "Purchase of a loose shop item: SetOwnerForm(ref, the player's base), clear its original-reference extra, then the player's PickUpObject (vtable +0x660) with the count. No RemoveItem. coop: PlanBarter knew only the merchant and his chest, so these were refused as StaleOffer (run 20261219-171953, book 1ACC7 = REFR C83E7)."}
+2026-12-19T23:22:06Z	comment		0x1c2cbe	{"addr": "0x1401C2CBE", "comment": "13773 lists a ref only when its owner is the merchant's vendor faction and it is not the faction's own chest. Loose types get a fresh entry with the ref's handle as original reference (0x1401c2d5e); a container (0x1C) is merged."}
+2026-12-19T23:28:40Z	read	20197	0x300730	{"name": "TESObjectREFR::sub_20197"}
+2026-12-19T23:28:40Z	read	11930	0x16e800	{"name": "sub_14016E800"}
+2026-12-19T23:28:41Z	read	11682	0x1642a0	{"name": "ExtraDataList::GetOriginalReferenceHandle"}
+2026-12-19T23:29:02Z	read	29802	0x4a3550	{"name": "PackageLocation::sub_29802"}
+2026-12-19T23:29:02Z	read	29805	0x4a35f0	{"name": "PackageLocation::sub_29805"}
+2026-12-19T23:29:03Z	read	19069	0x2c2e60	{"name": "TESObjectCELL::sub_19069"}
+2026-12-19T23:30:07Z	comment	29802	0x4a3550	{"addr": "0x1404A3550", "comment": "29802: PackageLocation type 0 (near reference): its reference, else null. 13770 searches the vendor faction's radius (+0xAC) around it."}
+2026-12-19T23:30:07Z	comment	29805	0x4a35f0	{"addr": "0x1404A35F0", "comment": "29805: PackageLocation type 1 (in cell): its cell, else null. 13770 then searches 10000 units around the merchant itself."}
+2026-12-19T23:30:07Z	comment	11930	0x16e800	{"addr": "0x14016E800", "comment": "11930: removes ExtraOwnership (0x21). 13773 calls it on a listed copy, 40533 on a picked up item that was not stolen."}
+2026-12-19T23:30:07Z	comment		0x74c848	{"addr": "0x14074C848", "comment": "Not a theft: the item's ownership is dropped, so a bought item (owner set to the buyer by 13771) enters the bag without one."}
+2026-12-19T23:37:16Z	read	23897	0x399c40	{"name": "TextReplace_QuestInstance"}
+2026-12-19T23:37:17Z	read	23894	0x399ad0	{"name": "TESQuestInstanceData::StoreAliasText"}
+2026-12-19T23:37:22Z	read	23884	0x399800	{"name": "sub_140399800"}
+2026-12-19T23:37:27Z	comment	23884	0x399800	{"addr": "0x140399800", "comment": "The form a stores-text alias records for <Alias=...>: the form id of its reference's base (a leveled NPC's resolved base), or of its location. A plugin id, so the same in every game. Called by StoreAliasText 23894."}
+2026-12-19T23:37:28Z	name	23884	0x399800	{"addr": "0x140399800", "name": "QuestAlias__TextFormId"}

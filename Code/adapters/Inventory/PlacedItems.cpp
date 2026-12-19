@@ -352,15 +352,23 @@ std::optional<int32_t> PlacedItems::CountStack(const StackKey& aItem)
     return found == bag->end() ? 0 : found->second;
 }
 
-bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved)
+bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought)
 {
     if (ReadingItems() || CountStack(aStack.item) != aObserved || Held() == aObject)
         return false;
     auto* player = PlayerCharacter::Get();
     auto* object = ResolvePlacedItem(aObject);
     // 40533 adds even a deleted item. Do the last check at the call and retain no pointers past it.
-    if (!player || !object || !Present(*object) || Stack(*object->baseForm, object->GetExtraDataList()) != aStack)
+    if (!player || !object || !Present(*object))
         return false;
+    auto stack = Stack(*object->baseForm, object->GetExtraDataList());
+    if (aBought && stack)
+        stack->item.owner = {};
+    if (stack != aStack)
+        return false;
+    // As 13771 does. 40533 then finds no theft and drops the owner from the item.
+    if (aBought)
+        object->SetOwner(player->baseForm);
     m_original(*player, *object, aStack.count);
     return true;
 }

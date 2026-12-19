@@ -30,6 +30,8 @@ namespace Coop
                                 bool aIndoors);
 [[nodiscard]] bool CanMove(const ActorRole* apActor, ActorLife aBody);
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);
+// An attacker's copy cannot slide to its mark itself (63050): it goes where its living owner does.
+[[nodiscard]] bool FollowsInPair(const MotionState& aTrack, PlayerId aHere, bool aDead);
 [[nodiscard]] bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
 // The same cell, or two whose positions are neighbours on the outdoor grid. Within one action that is a walk.

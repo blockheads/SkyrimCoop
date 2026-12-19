@@ -76,9 +76,10 @@ struct BarterPrice
     ActionId revision{};
     int32_t unit{};
     int32_t till{};
+    SubjectId goods{}; // a loose item on the shop floor, none for the merchant's own stock
     template <class T> void Fields(T& a) noexcept
     {
-        a(revision, unit, till);
+        a(revision, unit, till, goods);
     }
     bool operator==(const BarterPrice&) const = default;
 };

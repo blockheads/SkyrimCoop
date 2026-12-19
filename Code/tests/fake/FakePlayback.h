@@ -61,6 +61,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, ActorKey> local;
     std::map<SubjectId, Location> positions;
     std::map<SubjectId, Location> targets;
+    std::set<SubjectId> sliding;
     std::map<SubjectId, float> floor;
     std::map<SubjectId, ActorKey> earlyClimbs;
     std::vector<TravelStep> moves;

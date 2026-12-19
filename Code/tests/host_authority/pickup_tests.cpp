@@ -130,6 +130,20 @@ TEST_CASE_METHOD(Party, "The host must resolve a live reference before an unregi
     CHECK_FALSE(home.objects.at(plate));
 }
 
+TEST_CASE_METHOD(Party, "A guest who takes shop goods by hand keeps the owner's mark, since only the host grants a sale",
+                 "[Items][loose]")
+{
+    auto owned = plainMug;
+    owned.owner = ItemId{0x9CAF5};
+    home.objects[plate] = away.objects[plate] = true;
+    home.stacks[plate] = away.stacks[plate] = {owned, 1};
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    CHECK(away.pickups == std::vector{Quantity{owned, 1}});
+    CHECK(authority.CountStack(ben, owned) == 1);
+    CHECK(authority.CountStack(ben, plainMug) == 0);
+}
+
 TEST_CASE_METHOD(Party, "The host takes an image name only for a reference its own image named",
                  "[Items][image][req:features/items:R2]")
 {
