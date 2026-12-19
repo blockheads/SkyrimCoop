@@ -154,6 +154,10 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
     is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes' pose (unless
     strict); loosened gets True appended when that let a difference pass."""
     differences = {}
+    # Deleted in both games (a placed item taken into an inventory): gone for every player. What else its record keeps,
+    # such as the owner a theft stamps and the disabled bit on the taker's game, is not seen.
+    if (host.get("flags") or 0) & (guest.get("flags") or 0) & FORM_DELETED:
+        return differences
     loose = loose_object(host) and loose_object(guest)
     settled = not strict and unmoved(host) and unmoved(guest)
     for field in WORLD_FIELDS:

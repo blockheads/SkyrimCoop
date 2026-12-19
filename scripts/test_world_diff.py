@@ -31,6 +31,13 @@ class ContainerComparison(unittest.TestCase):
     def test_inventory_flags_without_a_contents_snapshot_are_still_reported(self):
         self.assertIn("changes", reference_differences({"changes": 0x40}, {"changes": 0x60}))
 
+    def test_a_reference_deleted_on_both_games_is_gone_whatever_else_its_record_keeps(self):
+        # guest-theft-warned 20261219-162930: the bottle 33288 taken; the guest's game disabled it and stamped its owner.
+        host = {"type": 46, "flags": 0x29, "owner": None}
+        guest = {"type": 46, "flags": 0x829, "owner": 0x35D44}
+        self.assertEqual(reference_differences(host, guest), {})
+        self.assertIn("flags", reference_differences(host, dict(guest, flags=0x809)))
+
     def test_a_lock_record_on_one_game_while_the_locks_agree_is_not_a_difference(self):
         # guest-trips-platform-guard (12-18 11:02): five doors with kLockExtra on the host only, their locks equal.
         lock = {"locked": False, "level": 0}
