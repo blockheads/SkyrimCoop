@@ -758,20 +758,41 @@ class InnThefts(Story):
                 crime.calm(row)
 
     def seen_at_take(self, host=1, guest=-10):
-        self.ctx.wait_seen.return_value = dict(known=True, level=host)
-        self.ctx.witness.return_value = dict(known=True, level=guest)
+        levels = {"host_player": host, "guest_player": guest}
+        self.ctx.witness.side_effect = lambda npc, of: dict(known=True, level=levels[of])
+
+    def chest(self, reopened=0, bag_gain=100):
+        """The host's chest empties at the take; the guest's shows 100 until it opens a second time."""
+        ctx = self.ctx
+        ctx.crime_command.return_value = dict(stole_today=False)
+        taken = lambda: ctx.take_from_open_container.called
+
+        def gold(game, ref):
+            if game == "client":
+                return {story.GOLD: 100 if ctx.use.call_count < 2 else reopened} if ctx.use.called else {}
+            return {} if taken() else {story.GOLD: 100}
+
+        ctx.container_items.side_effect = gold
+        ctx.item_count.side_effect = lambda game, holder, item: 5 + (bag_gain if taken() else 0)
 
     def test_the_theft_is_taken_once_and_must_be_judged(self):
         room = inn_theft.OrgnarsRoom(self.ctx)
         self.seen_at_take()
-        self.ctx.crime_command.side_effect = [dict(stole_today=False)] * 3
-        self.ctx.container_items.side_effect = lambda game, ref: (
-            {story.GOLD: 100} if self.ctx.use.called and not self.ctx.take_from_open_container.called else {})
+        self.chest()
         room.guest_empties_chest()
-        self.ctx.use.assert_called_once_with("client", "chest")
+        self.assertEqual(self.ctx.use.call_args_list, [call("client", "chest")] * 2)
         self.ctx.take_from_open_container.assert_called_once_with("client")
+        self.assertEqual(self.ctx.menu.call_count, 2)
         with self.assertRaisesRegex(TestFailure, "stole today False"):
             room.expect_theft_judged()
+
+    def test_a_closed_chest_is_read_again_open_and_the_bag_must_gain_the_gold(self):
+        for reopened, gain, wrong in ((100, 100, "guest 100, expected 0"), (0, 0, "bag 0, expected 100")):
+            self.ctx.reset_mock()
+            self.seen_at_take()
+            self.chest(reopened, gain)
+            with self.assertRaisesRegex(TestFailure, wrong):
+                inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
 
     def test_the_closed_door_can_hide_the_guest_after_the_witness_last_looked(self):
         self.ctx.door_state.return_value = inn_theft.DOOR_CLOSED
@@ -780,17 +801,20 @@ class InnThefts(Story):
         self.assertEqual(self.ctx.witness.call_count, 2)
 
     def test_the_take_waits_for_the_host_seen_and_the_guest_hidden_at_once(self):
-        self.ctx.crime_command.return_value = dict(stole_today=False)
         for host, guest, wrong in ((0, -10, "host: detection 0"), (1, 3, "guest: detection 3")):
             self.ctx.reset_mock()
             self.seen_at_take(host, guest)
+            self.chest()
             with self.assertRaisesRegex(Inconclusive, wrong):
                 inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
-            self.ctx.use.assert_not_called()
+            # Read with the chest open and its gold seen, just before Take All; the menu is closed again.
+            self.ctx.take_from_open_container.assert_not_called()
+            self.ctx.menu.assert_called_once_with("client", "ContainerMenu", show=False)
 
     def test_a_chest_without_the_staged_gold_is_closed_without_taking(self):
         self.seen_at_take()
-        self.ctx.crime_command.return_value = dict(stole_today=False)
+        self.chest()
+        self.ctx.container_items.side_effect = None
         self.ctx.container_items.return_value = {}
         with self.assertRaisesRegex(Inconclusive, "chest gold"):
             inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
