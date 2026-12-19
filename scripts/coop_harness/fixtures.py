@@ -106,7 +106,10 @@ class Fixtures:
                     # The voice slot (a shout or power), which unequip_all (38899) leaves alone: reset_player clears it.
                     "voice": ctx.player_record(name)["magic"]["shout"]}
             if name and world.get("live"):
-                home["copies"] = ctx.story_copies_in_reach(home["copies"], home["position"])
+                # A far NPC made in play stays recorded: unlike a placed one, it would count as new when seen later.
+                placed = [n for n in home["copies"] if n < CREATED_ID]
+                home["copies"] = (ctx.story_copies_in_reach(placed, home["position"])
+                                  + [n for n in home["copies"] if n >= CREATED_ID])
             atomic_write(ctx.game(name).control / HOME_FILE, json.dumps(home) + "\n")
         log("Recorded both players' baseline (home.json)")
 

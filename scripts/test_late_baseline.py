@@ -80,6 +80,19 @@ class LateBaseline(unittest.TestCase):
         self.home = guest
         self.assertIn("client: no longer shows NPC copies ['0001A67F']", self.guest_shows({0x1A680: 0x1A680}))
 
+    def test_a_far_npc_made_before_the_recording_is_not_new_later(self):
+        functions = self.fixture()
+        made, other = 0xFF000801, 0xFF000802
+        functions['copy_subjects'].return_value = {0x1A67F, made}
+        actors = {'far': dict(session_id=made, position=[10, 31713, 30])}
+        with patch.object(self.session, 'local_player', return_value=dict(local_actors=actors)):
+            self.session.save_home(cell_name=None)
+        self.home = json.loads(functions['atomic_write'].call_args_list[1].args[1])
+        self.assertEqual(self.home['copies'], [0x1A67F, made])
+        self.assertNotIn('still shows', str(self.guest_shows({0x1A67F: 0x1A67F, made: made})))
+        self.assertIn(f"still shows NPC copies ['{other:08X}']",
+                      str(self.guest_shows({0x1A67F: 0x1A67F, made: made, other: other})))
+
     def test_qasmoke_still_uses_clear_noon_without_story_actors(self):
         functions = self.fixture()
         self.session.save_home()
