@@ -14,6 +14,18 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
+**2026-12-19, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **98 of 158 passing**, 42 failed and 14 inconclusive. `kill-moves-every` has no complete result.
+The three Steam invite scenarios need a second account. The 98 include 21 later passes. Only a full run and
+`scripts/check.sh` on one clean revision can confirm the suite.
+
+- Pair 1 stopped during `native-followers` with no result. `party-buys-house-guest` failed at setup. The host
+  stocked a sweet roll while the guest still saw an empty closed chest. Three copies also appeared late.
+- In the `115621-riders` recording the horse and passenger crossed the border in a 22.8-unit step. Earlier recordings
+  show jumps of 63 to 70 units near the crossing. The new ride failed 1.9 seconds earlier on a 45.7-unit step
+  after several slow frames. The interior check on the host is still under review.
+- Pair 2 is checking whether taking an item owned by the inn through its cell triggers a warning or bounty.
+
 **2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
 (`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
 conversation, told by `build/coop-test/tasks/back-on-opus.md` to check what the Codex helpers left in their trees in ten
@@ -610,9 +622,17 @@ Changed expectations, for the PR:
   - (`849c91903`) `copy-worker-drives-furniture`: the running mill's saw and log are out of the one-moment comparison.
   - (`f710ff702`) `npc-counter-copy-falls-back-in`: a copy counts as playing only while it is on its stream.
   - (`3e3aea3de`) `ragdoll-lies-as-host-hillside`: the NPC is staged on the ground when the party's home is a hillside.
-  - Agreed, not committed yet: the ragdoll check judges what is drawn (plus a new limit on the drawn skeleton's jump);
-    in a story save an NPC may be gone from the guest when the host has it more than three cells away (Alduin);
-    `party-quick-travel` freezes the host only while the guest arrives (a guest's door waits for the host's answer).
+  - (`021b1a9a5`) `ragdoll-lies-as-host` checks the visible skeleton's steps and flicker. A hidden body can drift
+    briefly. A bone off its body for more than 0.15 seconds still fails.
+  - (`41756a0a1`) In a story save an NPC may leave the guest's view while the host sees it over three cells away.
+  - (`837d9f443`) `party-quick-travel` stops the host after the first door has opened. The guest needs the host's
+    answer to open it. The party must still reunite and stay together in the inn.
+  - (`03a0d2581`) Compare doors once they stop moving. A door still moving at the deadline fails.
+    Ignore the lock change bit only when the locks themselves agree.
+  - (`3c38575ba`) Record late reveals waiting only for position within five seconds of either game's load.
+    Other reasons and missing evidence still fail.
+  - (`f363865ce`) `keyboard-carry` allows 0.1 seconds for the host's refused grab to clear. The guest must keep
+    the tankard throughout and the host's hand must stay empty after release.
 - (`1156895aa`) `journey-first-session`: the host's copy is compared by what the host reads from it (face bytes, level, pools, 18
   skills, spells by HasSpell), not by its base's bytes. The old check tested the old design, which loaded the whole saved base.
 - (`1ce94e7bb`) `journey-first-session`: the kept record is asked for its race and its own spells. The race's two spells are the
