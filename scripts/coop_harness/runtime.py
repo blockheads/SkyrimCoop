@@ -62,6 +62,11 @@ from .common import (
 )
 
 
+# Variables a game never needs and whose values are secrets (an API key in the shell that started the run).
+SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|COOKIE|^(ANTHROPIC|CLAUDE|CODEX|OPENAI|GEMINI|GH|GITHUB|AWS)_",
+                         re.IGNORECASE)
+
+
 def late_save_sources():
     """The fetched late saves (scripts/fetch_late_saves.py): this checkout's, then the main checkout's."""
     common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -174,8 +179,9 @@ class Runtime:
             return command
         personal = {"HOME", "USER", "LOGNAME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY", "MAIL"}
         # HOST_HOME and its kin name this user's home, where Steam's container would find this user's Steam.
+        # sudo logs its command line (journal, auth.log) and every local user can read it: no secret may ride in it.
         assignments = [f"{key}={value}" for key, value in env.items()
-                       if key not in personal and not key.startswith("HOST_")]
+                       if key not in personal and not key.startswith("HOST_") and not SECRET_NAME.search(key)]
         # Its own session bus (user_bus): without one, a game's D-Bus client starts one that outlives the game.
         assignments.append(f"DBUS_SESSION_BUS_ADDRESS=unix:path={ctx.user_bus(user)}")
         ctx.ensure_client_netns()
