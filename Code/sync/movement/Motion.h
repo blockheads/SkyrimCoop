@@ -42,7 +42,7 @@ class Motion
     void Advance(GameLoop, uint64_t aNow);
     void Present(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
                  std::span<const ActorLife> aAttached, std::span<const ActorLife> aPaired,
-                 std::optional<ActorLife> aDriving);
+                 std::span<const ActorLife> aSliding, std::optional<ActorLife> aDriving);
 
   private:
     void RecordCopyFalls(const CopyView& aActors, uint64_t aNow);

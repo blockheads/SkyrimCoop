@@ -244,3 +244,5 @@ time	op	id	rva	item
 2026-12-19T22:50:50Z	comment	32796	0x54e9c0	{"addr": "0x14054E9C0", "comment": "Runs when every participant has joined (+0x90 == +0x1C): writes each non-lead clip's mark (+0xB0..+0xD0) from the lead's start transform and both clips' root transforms. The lead's mark stays its own start."}
 2026-12-19T22:50:50Z	comment	40626	0x757ef0	{"addr": "0x140757EF0", "comment": "Virtual. Turns the animation delta (+0x418) into a target's reach offset, scaled for a seated or lying target. Not called from ApplyMovement."}
 2026-12-19T22:50:59Z	read		0x6b1d4a	{"name": "BSTEventSink_BSTransformDeltaEvent_::Handle"}
+2026-12-19T22:59:02Z	read	42420	0x7b2660	{"name": "ActivateHandler::ProcessButton"}
+2026-12-19T23:00:54Z	comment		0x7b26c4	{"addr": "0x1407b26c4", "comment": "Held for fZKeyDelay:Controls (0x1420B8640, default 0.2 s) or longer: StartGrabObject once. If that grabs, +1Ah is set and the release does not call ActivatePickRef."}

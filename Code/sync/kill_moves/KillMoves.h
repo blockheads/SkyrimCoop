@@ -32,6 +32,11 @@ class KillMoves
     void Capture(GameLoop, uint64_t aNow, std::span<const ActorSource> aSources, const CopyView& aActors);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, const PlaybackClock& aClock);
+    // Attackers whose own game started the pair: only there does the clip slide them to their mark.
+    [[nodiscard]] std::span<const ActorLife> Sliding(GameLoop) const
+    {
+        return m_sliding;
+    }
     [[nodiscard]] std::span<const ActorLife> Paired(GameLoop) const
     {
         return m_paired;
@@ -103,6 +108,7 @@ class KillMoves
     std::map<SubjectId, SwingWindow> m_swings;
     std::map<ActionId, Run> m_runs;
     std::vector<ActorLife> m_paired;
+    std::vector<ActorLife> m_sliding;
     std::map<TaskId, QueuedKill> m_jobs;
     struct PendingDeath
     {

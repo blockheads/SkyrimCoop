@@ -216,6 +216,16 @@ std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeavin
     return MotionState{InheritPose(aTrack, aHost), aHost, true};
 }
 
+bool FollowsInPair(const MotionState& aTrack, PlayerId aHere, bool aDead)
+{
+    return aTrack.writer != aHere && !aDead;
+}
+
+bool KeepsToClip(bool aPaired, bool aSlides)
+{
+    return aPaired && !aSlides;
+}
+
 bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending)
 {
     // Only a reliable change can arm one placement. A sample updates the last known
