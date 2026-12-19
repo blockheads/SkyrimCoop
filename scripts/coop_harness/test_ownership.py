@@ -138,6 +138,28 @@ class Use(unittest.TestCase):
             dict(references=rows) if request["cmd"] == "world_state" else dict(name=names[request["form"]]))
         self.assertEqual(buying.furniture(ctx), dict(beds=[4], chests=[2, 6]))
 
+    def test_taking_all_credits_the_hosts_bag_and_leaves_both_chests_empty(self):
+        # 20261219-162429: a guest's closed chest shows nothing of the host's change until it opens.
+        def visit(*, stocked=1, gained=1, guest=None):
+            ctx, taken = scenario(), []
+            ctx.tap_key.side_effect = lambda *args: taken.append(args)
+            ctx.item_count.side_effect = lambda game, holder, item: (
+                4 + gained * bool(taken) if holder == 0x14 else stocked * bool(ctx.console_on.called))
+            ctx.container_items.side_effect = lambda game, ref: (guest or {}) if game else {}
+            with patch.object(buying, "furniture", return_value=dict(beds=[1], chests=[2])), \
+                    patch.object(buying, "reachable_chest", return_value=2), patch.object(buying, "wait_menu"), \
+                    patch.object(buying.dialogue, "input_state"), patch.object(buying, "input_problems", return_value=[]):
+                buying.House(ctx).host_empties_container()
+            return ctx
+
+        self.assertNotIn("client", [call.args[0] for call in visit().item_count.call_args_list])
+        with self.assertRaises(Inconclusive):
+            visit(stocked=0)
+        for label, wrong in dict(not_credited=dict(gained=0), guest_keeps_it=dict(guest={0x64B3D: 1})).items():
+            with self.subTest(label), self.assertRaises(TestFailure) as failed:
+                visit(**wrong)
+            self.assertEqual(failed.exception.verdict, "FAIL")
+
     def test_only_a_blocked_placement_allows_selecting_another_chest(self):
         ctx = scenario()
         ctx.place_before.side_effect = [TestFailure("no clear spot"), None]

@@ -230,13 +230,16 @@ class House(Purchase):
         ref = reachable_chest(ctx, "", self.room["chests"])
         rolls = ctx.container_items("", ref).get(SWEETROLL, 0) + 1
         ctx.console_on("host", f"{ref:X}.additem {SWEETROLL:X} 1")
-        until(ctx, "both games show the added sweet roll in the container",
-              lambda: {who: ctx.item_count(game, ref, SWEETROLL) for who, game in INSTANCE.items()},
-              lambda row: inventory.counts(row, dict(host=rolls, guest=rolls)), 10, setup=True)
+        # A guest's closed chest refreshes when it next opens, so only the host can show the stock.
+        until(ctx, "[host] the container holds the added sweet roll", lambda: ctx.item_count("", ref, SWEETROLL),
+              lambda count: equals(count, rolls, "sweet rolls"), 10, setup=True)
+        carried = ctx.item_count("", 0x14, SWEETROLL)
         ctx.activate_on("", ref)
         wait_menu(ctx, "", "ContainerMenu", True, 10, description="[host] the container menu opens")
         ctx.tap_key("", TAKE_ALL_KEY)
         until(ctx, "[host] takes all and the menu closes", lambda: dialogue.input_state(ctx, ""), input_problems, 10)
+        until(ctx, "[host] carries the container's sweet rolls", lambda: ctx.item_count("", 0x14, SWEETROLL),
+              lambda count: equals(count, carried + rolls, "sweet rolls"), 10)
         until(ctx, "both games show the container empty",
               lambda: {who: ctx.container_items(game, ref) for who, game in INSTANCE.items()},
               lambda row: chest.item_differences(row["host"], {}, "host", "empty") + chest.agreement(row), 10)
