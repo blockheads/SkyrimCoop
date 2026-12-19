@@ -404,6 +404,10 @@ def compare_field(field, owner, copy, owner_snapshot):
     if field.startswith(("mod.", "ai.", "graph")) or field in ("role", "identity.template_base", "identity.temporary_base"):
         return None  # bookkeeping (Local vs Remote) and AI (owner only) differ by design; the live
                      # graph changes every frame (compared over time by `coop_test.py graph`)
+    if field == "ai_state.combat":
+        # A discrete state (0 none, 1 combat, 2 searching) that Papyrus, conditions and the compass read (38556,
+        # 41240; combat-targets.md): exact, not a value within VALUE_TOLERANCE.
+        return None if owner == copy else f"{owner} vs {copy}"
     if field == "ai_state.combat_target":
         return None  # each game's own form id for the target (a player is 14 on its own game): copy-in-owners-combat
     if field == "ai_state.head_track":
