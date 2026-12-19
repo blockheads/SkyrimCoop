@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 17:05, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **100 of 158 passing**, 41 failed and 13 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 100 include 23 later passes. Only a full run and
+**2026-12-19 17:08, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **101 of 158 passing**, 41 failed and 12 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 101 include 24 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -31,6 +31,9 @@ The three Steam invite scenarios need a second account. The 100 include 23 later
   NPC poses. Returning the bottle still lost it once. The other two warnings failed on the deleted bottle's record.
 - `guest-hidden-theft-host-seen` passed (`165046`). The guest gained exactly 100 gold. The closed chest showed
   the old count until opened again. Both games then showed zero. `ragdoll-lies-as-host` failed all three runs.
+- `journey-town-visit` passed (`170644`, suite-one at `51f4d0c90` plus the kill move change under test).
+  The guest paid 15 and each paid 9 toward the fine. The same price went through once in `170539`, but the
+  second trade failed. Neither purchase needed a slider on the successful press. Pair 2 is rerunning 21 scenarios.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
@@ -614,6 +617,11 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `19e164c4b` (Python suites 735, 1465).
+  - (`be98b1905`, `a272d718f`) A deleted item on both games can differ in its item extra data record bit
+    (0x400). Mask only while comparing the record bits. A one-sided pose still fails.
+  - (`95c3d38d9`) An NPC copy on a guest counts down noise locally. Compare the guest player's noise on the
+    host, NPC gaze and hostility as before. The guest player's own head tracking can read this local noise.
 - 2026-12-19, merged in `43b0df664`.
   - (`bb83335c9`, narrowed in `079d11787`) Only when both games mark the taken item deleted, allow its stamped
     owner and disabled bit to differ. Keep the model, collision, contents and other flags in the comparison.
