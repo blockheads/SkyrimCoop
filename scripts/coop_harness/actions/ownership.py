@@ -4,7 +4,7 @@ A player buys each the way a player does, from the seller's list. The other play
 from contextlib import contextmanager
 
 from . import dialogue, expectations
-from .inventory import bags, wait_menu
+from .inventory import bags, count_now, wait_menu
 from .mounts import body, world
 from .physics import place_before
 from .world import menu_hours
@@ -233,7 +233,7 @@ class House(Purchase):
         # A guest's closed chest refreshes when it next opens, so only the host can show the stock.
         until(ctx, "[host] the container holds the added sweet roll", lambda: ctx.item_count("", ref, SWEETROLL),
               lambda count: equals(count, rolls, "sweet rolls"), 10, setup=True)
-        carried = ctx.item_count("", 0x14, SWEETROLL)
+        carried = count_now(ctx, "", 0x14, SWEETROLL)
         ctx.activate_on("", ref)
         wait_menu(ctx, "", "ContainerMenu", True, 10, description="[host] the container menu opens")
         ctx.tap_key("", TAKE_ALL_KEY)
