@@ -4,6 +4,7 @@ import math
 from . import Missing, findings, actors
 from .bodies import ragdoll_apart
 from .inventory import equals as expected, number
+from .session import field
 from .pairs import KILL_MOVE_APART, KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP
 
 
@@ -215,6 +216,19 @@ def separation(entries, blows, attacker, other, align, settle):
     if not compared:
         raise Missing("no aligned pair positions after the slide")
     return worst
+
+
+def footing_problems(rows, ground, seconds=1.0, drift=2.0):
+    """The player has stood on the ground in one place for the last `seconds`."""
+    last = rows[-1]
+    for row in reversed(rows):
+        if field(row, "footing", int) != ground or field(row, "jumping", bool):
+            return ["not standing"]
+        if math.dist(row["at"], last["at"]) > drift:
+            return ["still moving"]
+        if last["time"] - row["time"] >= seconds:
+            return []
+    return [f"not steady for {seconds}s yet"]
 
 
 def pair_states(entries, game, who):

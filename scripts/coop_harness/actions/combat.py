@@ -1177,6 +1177,21 @@ def observe_window(ctx, label, read, problems, seconds):
     return last, differences
 
 
+def firm_footing(ctx, game):
+    """A placed player can stand above the floor for a moment, then slide off. Skyrim cuts a pair begun in that fall."""
+    stood = []
+
+    def read():
+        row = status(ctx, game)
+        stood.append(dict(time=time.monotonic(), footing=(row.get("player") or {}).get("character_state"),
+                          jumping=graph_flag(ctx, game, "bInJumpState"),
+                          at=position((row.get("world") or {}).get("20") or {})))
+        return stood
+
+    until(ctx, f"[{game or 'host'}] the attacker's footing holds", read,
+          lambda rows: combat.footing_problems(rows, ON_GROUND), 8, setup=True)
+
+
 def stage_pair(ctx, report, attacker, other, victims, bearing, behind):
     npc, copy = victims[""], victims["client"]
     health = measured((ctx.host_world(npc).get("values") or {}).get("health"), "victim health")
@@ -1185,6 +1200,7 @@ def stage_pair(ctx, report, attacker, other, victims, bearing, behind):
     side = bearing if bearing is not None else front + (180 if behind else 0)
     ctx.place_before(attacker, victims[attacker], MELEE_GAP, side)
     ctx.place_before(other, victims[other], 300, side + 90)
+    firm_footing(ctx, attacker)
     world = status(ctx, attacker).get("world") or {}
     report["height"] = round(position(world.get("20", {}))[2] - position(world.get(str(victims[attacker]), {}))[2], 1)
     # The survey also records a plain swing when the engine does not predict a pair.
