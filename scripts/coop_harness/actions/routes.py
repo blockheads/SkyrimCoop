@@ -139,8 +139,16 @@ class PartyTrip:
 
     # One player alone, while the other game cannot answer
 
+    @contextmanager
     def host_stalled(self):
-        return self.ctx.game_stalled("host")
+        """Record the host's copy on the guest and the stop in the plugin log's wall-clock milliseconds."""
+        with self.ctx.game_stalled("host"):
+            start = time.time_ns() // 1_000_000
+            yield
+            copy = self.ctx.player_copy("guest")
+            end = time.time_ns() // 1_000_000
+            if copy:
+                self.ctx.host_stop = (start, end, f"{copy:08X}")
 
     def guest_takes_the_door_out(self):
         """The host lets the door open, so it has to answer until the guest's load begins."""

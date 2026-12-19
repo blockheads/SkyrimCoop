@@ -2,6 +2,7 @@
 import math
 
 from . import Missing, dialogue
+from .combat import moved
 from .inventory import menu_state, number, point
 from .population import one, rendered
 from .session import differences, field
@@ -79,6 +80,17 @@ def trade(row):
         problems.append("host player has no subject")
     for who in ("host", "guest"):
         problems += differences(row.get(who), dict(leader=leader), f"[{who}] ")
+    return problems
+
+
+def catches_up(row):
+    start, now, guest = (point(row.get(key), key) for key in ("start", "now", "guest"))
+    problems = moved(now, start, 100)
+    gap = math.dist(now, guest)
+    if gap >= math.dist(start, guest):
+        problems.append("no closer to the guest than before the walk")
+    if gap > 300:
+        problems.append(f"{gap:.2f} units from the guest, expected at most 300")
     return problems
 
 

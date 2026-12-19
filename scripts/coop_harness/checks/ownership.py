@@ -130,7 +130,7 @@ def furnishings(row):
     if not row.get("beds"):
         problems.append("no enabled bed")
     if not row.get("chests"):
-        problems.append("no container with items")
+        problems.append("no enabled container")
     return problems
 
 

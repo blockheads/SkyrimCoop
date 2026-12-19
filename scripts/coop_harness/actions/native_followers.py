@@ -75,8 +75,9 @@ class Companion:
         walk_away(self.ctx)
 
     def expect_walks_after_guest(self):
-        until(self.ctx, "the companion walks after the guest", lambda: self.position("host"),
-              lambda at: moved(at, self.start, 150), 15)
+        until(self.ctx, "the companion walks after the guest",
+              lambda: dict(start=self.start, now=self.position("host"), guest=self.ctx.my_position("guest")),
+              followers.catches_up, 15)
         until(self.ctx, "the guest sees it where it walked",
               lambda: dict(copy=self.position("guest"), owner=self.position("host")),
               lambda row: together(row, 100, strict=True), 10)

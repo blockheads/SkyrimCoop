@@ -4,7 +4,7 @@ A player buys each the way a player does, from the seller's list. The other play
 from contextlib import contextmanager
 
 from . import dialogue, expectations
-from .inventory import bags, wait_menu
+from .inventory import bags, count_now, wait_menu
 from .mounts import body, world
 from .physics import place_before
 from .world import menu_hours
@@ -14,7 +14,7 @@ from ..checks.inventory import equals
 from ..checks.world import slider
 from ..common import (
     BANNERED_MARE, ESCAPE_KEY, HOME_CELL, HULDA, INSTANCE, PLAYER_BASE, PLAYER_FACTION, PLAYER_HORSE_FACTION,
-    RENT_ROOM_NO_GOLD_INFO, RENT_ROOM_TOPIC, TAKE_ALL_KEY,
+    RENT_ROOM_NO_GOLD_INFO, RENT_ROOM_TOPIC, SWEETROLL, TAKE_ALL_KEY,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
@@ -228,10 +228,18 @@ class House(Purchase):
         ctx = self.ctx
         self.room = check(ctx, "[host] Breezehome furnishings", furniture(ctx), ownership.furnishings, setup=True)
         ref = reachable_chest(ctx, "", self.room["chests"])
+        rolls = ctx.container_items("", ref).get(SWEETROLL, 0) + 1
+        ctx.console_on("host", f"{ref:X}.additem {SWEETROLL:X} 1")
+        # A guest's closed chest refreshes when it next opens, so only the host can show the stock.
+        until(ctx, "[host] the container holds the added sweet roll", lambda: ctx.item_count("", ref, SWEETROLL),
+              lambda count: equals(count, rolls, "sweet rolls"), 10, setup=True)
+        carried = count_now(ctx, "", 0x14, SWEETROLL)
         ctx.activate_on("", ref)
         wait_menu(ctx, "", "ContainerMenu", True, 10, description="[host] the container menu opens")
         ctx.tap_key("", TAKE_ALL_KEY)
         until(ctx, "[host] takes all and the menu closes", lambda: dialogue.input_state(ctx, ""), input_problems, 10)
+        until(ctx, "[host] carries the container's sweet rolls", lambda: ctx.item_count("", 0x14, SWEETROLL),
+              lambda count: equals(count, carried + rolls, "sweet rolls"), 10)
         until(ctx, "both games show the container empty",
               lambda: {who: ctx.container_items(game, ref) for who, game in INSTANCE.items()},
               lambda row: chest.item_differences(row["host"], {}, "host", "empty") + chest.agreement(row), 10)
@@ -372,7 +380,7 @@ def prepare_steward(ctx, started):
 
 
 def furniture(ctx):
-    """Breezehome's enabled beds and filled containers on the host."""
+    """Breezehome's enabled beds and containers on the host, including empty ones."""
     beds, chests, names = [], [], {}
     for ref, fields in world_refs(ctx).items():
         if fields.get("cell") != BREEZEHOME_CELL:
@@ -381,7 +389,7 @@ def furniture(ctx):
             if fields["flags"] & 0x800:  # Decorating upgrades wait disabled, their chests filled.
                 continue
             base = fields["base"]
-        if fields.get("items"):
+        if fields.get("items") is not None:  # every container's row has them, an empty one's too
             chests.append(ref)
         if base not in names:
             names[base] = ctx.player_command("", {"cmd": "form", "form": base}).get("name")

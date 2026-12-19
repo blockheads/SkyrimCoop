@@ -605,6 +605,31 @@ class RiderTraces(unittest.TestCase):
         self.assertIn("jumped 71.0", ridden(46, 5, 71).failures[0])
         self.assertIn("jumped 49.0", ridden(17, 29, 49).failures[0])
 
+    def test_slow_frames_in_a_row_count_together_until_the_game_recovers(self):
+        def steps(*frames):
+            """(ms, units along z) a frame, after one even frame."""
+            t, z, track = 0, 0.0, [(0, [0, 0, 0.0])]
+            for ms, units in ((16, 8), *frames):
+                t, z = t + ms * 1000, z + units
+                track.append((t, [0, 0, z]))
+            report = rides.RideReport()
+            rides.check_steps(report, "horse", track, 0, 40.0, 0.0, 0.0)
+            return report
+
+        # native-mounts W2, 20261218-115621: four frames fall behind, the fifth shows the rest, 507 units/s in all.
+        hitch = ((60, 12.9), (54, 16.4), (18, 17), (49, 14))
+        report = steps(*hitch, (28, 45.7))
+        self.assertFalse(report.failures)
+        self.assertIn("after a stalled frame", report.notes[0])
+        for label, frames in dict(
+                border=((24, 11), (18, 10), (19, 11), (17, 9), (31, 70)),
+                one_slow_frame=((16, 8), (49, 14), (28, 45.7)),
+                too_far=(*hitch, (28, 95)),
+                recovered=(*hitch, (28, 30), (16, 45.7)),
+                there_and_back=((60, 60), (54, -60), (18, 17), (49, 14), (28, 45.7))).items():
+            with self.subTest(label):
+                self.assertTrue(steps(*frames).failures)
+
     def test_clip_gap_and_taken_entry_event_survive_missing_samples_on_the_other_game(self):
         self.events["host"] += [dict(kind="input", actor=20, t=11, event="HorseEnter", taken=False),
                                 dict(kind="clips", actor=20, t=10, clips=[], detail={}),

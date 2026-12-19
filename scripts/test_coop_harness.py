@@ -1321,6 +1321,39 @@ class PlacedPickup(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "revealed 1 late.*one no longer in the log"):
             self.ctx.check_copy_waits()
 
+    def test_only_the_stopped_hosts_copy_gets_a_half_second_for_its_pose_or_place(self):
+        from coop_harness.actions.routes import PartyTrip
+
+        ctx = self.ctx
+        ctx.game_stalled = Mock(return_value=contextlib.nullcontext())
+        ctx.player_copy = Mock(return_value=0xFF000BAB)
+        with patch("coop_harness.actions.routes.time.time_ns", side_effect=[10_000_000_000, 12_000_000_000]):
+            with PartyTrip(ctx).host_stalled():
+                pass
+        ctx.game_stalled.assert_called_once_with("host")
+        ctx.player_copy.assert_called_once_with("guest")
+        normal = dict(unverified_callers=0, copy_waits=dict(timeouts=0))
+        late = dict(normal, copy_waits=dict(timeouts=1))
+        for when, form, reason, screen, allowed in (
+                (11_000, "FF000BAB", "pose", "client", True),
+                (12_400, "FF000BAB", "position", "client", True),
+                (12_600, "FF000BAB", "pose", "client", False),
+                (9_999, "FF000BAB", "pose", "client", False),
+                (11_000, "FF000D00", "pose", "client", False),
+                (11_000, "FF000BAB", "pose", "", False),
+                (11_000, "FF000BAB", "model", "client", False)):
+            with self.subTest(when=when, form=form, reason=reason, screen=screen):
+                samples = {"": normal, "client": normal, screen: late}
+                line = dict(time_ms=when, text=f"Showing copy {form} after 1 s waiting for {reason}")
+                for game in ctx.games:
+                    game.rpc = Mock(return_value=dict(ok=True, lines=[line] if game.name == screen else []))
+                if allowed:
+                    ctx.check_copy_waits(samples)
+                    self.assertIn(f"{when - 12_000:+d} ms", ctx.copy_notes[0])
+                else:
+                    with self.assertRaisesRegex(TestFailure, form):
+                        ctx.check_copy_waits(samples)
+
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games
         host_id, guest_id = "a" * 32, "b" * 32
