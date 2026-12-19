@@ -1,6 +1,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
 #include <fake/ActorGames.h>
+#include <fake/FakePlayback.h>
 #include <fake/RideGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -63,6 +64,32 @@ TEST_CASE("The host sends animation only to observers, and asks the owner to men
     CHECK(repair[0].destination == cy);
     CHECK(repair[1].destination == ben);
     CHECK(session.Drain().size() == 1);
+}
+
+TEST_CASE("The host passes on no step into another room that did not come as a teleport",
+          "[copy-step][cells][req:features/movement:R1]")
+{
+    // Two interiors whose positions fall in neighbouring grid squares, then the same two cells outdoors.
+    constexpr SubjectId room{0x165a8}, other{0x1605e};
+    const bool inside = GENERATE(true, false);
+    FakeCopies copies;
+    FakePlayback port{copies};
+    if (inside)
+        port.interiors = {room, other};
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    REQUIRE(session.Admit(cy));
+    HostMotion motion(session, &port);
+    const ActorRole player{second, ben, true};
+    motion.OnEdit(ben, &player, {MotionChange::Start, {second, {}, 10, {room, 4090, 100}}});
+    const auto start = session.Outgoing();
+    REQUIRE_FALSE(start.empty());
+
+    const ActorSample step{second, motion.Snapshot().front().latest.action, 40, {other, 4100, 100}};
+    CHECK(motion.OnSample(ben, &player, step) == !inside);
+    CHECK(session.Outgoing().empty() == inside);
+    CHECK(motion.Position(second)->cell == (inside ? room : other));
 }
 
 TEST_CASE("Only the owner ends the current recording and late viewers never request it", "[animation][copies]")

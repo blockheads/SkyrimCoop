@@ -1,5 +1,6 @@
 #include <Messages/PlaybackMessages.h>
 #include <fake/ActorGames.h>
+#include <fake/PlaybackGames.h>
 #include <fake/RideGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -38,6 +39,38 @@ TEST_CASE_METHOD(ActorGames, "The host keeps the latest valid serial sample acro
     const auto* current = host.Movement().Current(second.actor);
     REQUIRE(current);
     CHECK(current->latest.tick == 30);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "The host refuses a guest's step into another room until it comes as a teleport",
+                 "[copy-step][cells][req:features/movement:R1]")
+{
+    // Two interiors whose positions fall in neighbouring grid squares.
+    constexpr SubjectId room{0x165a8}, other{0x1605e};
+    const bool known = GENERATE(true, false);
+    if (known)
+        home.interiors = {room, other};
+    awayActors.player = Dressed(second);
+    away.player = {room, 4090, 100};
+    Frames(6);
+    const auto* track = host.Movement().Current(second.actor);
+    REQUIRE(track);
+    REQUIRE(track->latest.place.cell == room);
+    auto sample = track->latest;
+    sample.tick = now + 1000;
+    sample.place = {other, 4100, 100};
+    const auto send = [&](const RequestActorSample& aMessage) {
+        Session forged(world, ben, ana);
+        forged.SendPose(aMessage);
+        for (auto& packet : forged.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        host.UpdateAt(++now);
+        host.UpdateAt(++now);
+    };
+    send(MessageFrom<RequestActorSample>({sample, {}}));
+    track = host.Movement().Current(second.actor);
+    REQUIRE(track);
+    // The host's own game is what tells two rooms from an outdoor border.
+    CHECK(track->latest.place.cell == (known ? room : other));
 }
 
 TEST_CASE_METHOD(RideGames, "A stop does not end a ride, even when the host drives",

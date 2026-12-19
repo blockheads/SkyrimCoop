@@ -106,6 +106,30 @@ TEST_CASE("A step over an outdoor border is a step, a door or a city gate is an 
           TravelStep::Place);
 }
 
+TEST_CASE("A change of cell without a teleport is refused when either side is indoors", "[movement][cells]")
+{
+    const PlayerId guest{2}, host{1};
+    const ActorLife body{SubjectId{1}, LifeId{1}};
+    // An interior's positions fall in the outdoor grid too, so two of them can look like neighbours.
+    const Location room{SubjectId{0x165a8}, 4090, 100}, other{SubjectId{0x1605e}, 4100, 100};
+    const Location street{GeneratedCell(0x1a26f, 1, 0), 4100, 100};
+    const MotionState track{{body, ActionId{3}, 100, room}, guest};
+    const ActorRole role{body, guest, true};
+    for (const auto& next : {other, street})
+    {
+        const ActorSample sample{body, ActionId{3}, 120, next};
+        CHECK_FALSE(Adjoins(room, next, true));
+        CHECK_FALSE(AcceptSample(&track, guest, sample, true));
+        CHECK_FALSE(RestBody(&track, guest, host, {MotionChange::Rest, sample}, true));
+        CHECK_FALSE(DecideMotion(&role, &track, guest, {MotionChange::Rest, sample}, true));
+        CHECK(DecideMotion(&role, &track, guest, {MotionChange::Teleport, sample}, true));
+        auto lying = next;
+        lying.lying = true;
+        CHECK_FALSE(RecordFall(guest, track, {}, lying, 120, true));
+    }
+    CHECK(AcceptSample(&track, guest, {body, ActionId{3}, 120, {room.cell, 4100, 100}}, false));
+}
+
 TEST_CASE("Movement samples retain spacing across clock origins", "[copy-clock]")
 {
     const auto idle = ObserveStamp({}, {31000}, {1000});
@@ -227,11 +251,11 @@ TEST_CASE("A pose changing hands starts the next writer's sequence afresh", "[mo
     CHECK_FALSE(DecideHandoff(npc, player, *handed));
     auto first = handed->latest;
     first.tick = 200;
-    CHECK(AcceptSample(&*handed, guest, first));
-    CHECK_FALSE(AcceptSample(&*handed, host, ride.latest));
+    CHECK(AcceptSample(&*handed, guest, first, false));
+    CHECK_FALSE(AcceptSample(&*handed, host, ride.latest, false));
     const auto rest = EndDrive({ride.latest, guest, false, rider}, rider, host);
     REQUIRE(rest);
-    CHECK(DecideMotion(&npc, &*rest, host, {MotionChange::Start, first}));
+    CHECK(DecideMotion(&npc, &*rest, host, {MotionChange::Start, first}, false));
     const auto loaded = RestoreMotion(npc, ride, host);
     REQUIRE(loaded);
     CHECK(loaded->latest.tick == 0);
@@ -257,29 +281,29 @@ TEST_CASE("A fall follows the starter's ragdoll until a quiet interval or a drag
     const ActorLife body{SubjectId{1}, LifeId{3}};
     Location place{SubjectId{12}, 20};
     MotionState track{{body, ActionId{12}, 300, place}, owner};
-    CHECK_FALSE(RecordFall(owner, track, {}, place, 700));
+    CHECK_FALSE(RecordFall(owner, track, {}, place, 700, false));
     place.lying = true;
-    const auto first = RecordFall(owner, track, {}, place, 710);
+    const auto first = RecordFall(owner, track, {}, place, 710, false);
     REQUIRE(first);
     CHECK_FALSE(first->edit);
     place.x += 80;
-    const auto moved = RecordFall(owner, track, first, place, 730);
+    const auto moved = RecordFall(owner, track, first, place, 730, false);
     REQUIRE(moved);
     CHECK_FALSE(moved->edit);
-    CHECK_FALSE(RecordFall(owner, track, moved, place, 830));
-    CHECK_FALSE(RecordFall(owner, track, moved, place, 1729));
+    CHECK_FALSE(RecordFall(owner, track, moved, place, 830, false));
+    CHECK_FALSE(RecordFall(owner, track, moved, place, 1729, false));
     place.x += 2;
-    const auto bounced = RecordFall(owner, track, moved, place, 1730);
+    const auto bounced = RecordFall(owner, track, moved, place, 1730, false);
     REQUIRE(bounced);
     CHECK_FALSE(bounced->edit);
-    CHECK_FALSE(RecordFall(owner, track, bounced, place, 2729));
-    CHECK_FALSE(RecordFall(PlayerId{2}, track, bounced, place, 2730));
-    const auto rest = RecordFall(owner, track, bounced, place, 2730);
+    CHECK_FALSE(RecordFall(owner, track, bounced, place, 2729, false));
+    CHECK_FALSE(RecordFall(PlayerId{2}, track, bounced, place, 2730, false));
+    const auto rest = RecordFall(owner, track, bounced, place, 2730, false);
     REQUIRE(rest);
     CHECK(rest->edit == MotionChange::Rest);
-    CHECK_FALSE(RecordFall(owner, track, rest, place, 3900));
+    CHECK_FALSE(RecordFall(owner, track, rest, place, 3900, false));
     track.driver = {SubjectId{2}, LifeId{4}};
-    CHECK_FALSE(RecordFall(owner, track, bounced, place, 3900));
+    CHECK_FALSE(RecordFall(owner, track, bounced, place, 3900, false));
 }
 
 TEST_CASE("A dead player landing places the resting body even when the host already owns its motion",

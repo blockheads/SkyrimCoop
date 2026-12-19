@@ -318,7 +318,7 @@ class Game
     struct Host
     {
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
-            : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
+            : session(aSession), inventory(aSession), actors(aSession), motion(aSession, aPorts.movement), graphs(aSession),
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders),
               time(aSession), combat(aSession), magic(aSession), stealth(aSession),

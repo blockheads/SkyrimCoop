@@ -278,6 +278,26 @@ TEST_CASE_METHOD(PlaybackGames, "A guest walking over an outdoor cell border nev
     CHECK(shown > 4250.f);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "The host follows a guest over a border of cells it has not loaded",
+                 "[copies][cells][req:features/movement:R1]")
+{
+    const auto spot = [](float aX) { return Location{GeneratedCell(0x3c, aX < 4096.f ? 0 : 1, 0), aX, 100}; };
+    home.unloaded = {spot(0).cell, spot(5000).cell};
+    awayActors.player = Dressed(second);
+    away.player = spot(4000);
+    Frames(6);
+    for (int i = 0; i < 30; ++i)
+    {
+        now += 20;
+        away.player = spot(4000.f + 8.f * static_cast<float>(i));
+        Frame();
+    }
+    const auto* track = host.Movement().Current(second.actor);
+    REQUIRE(track);
+    CHECK(track->latest.place.cell == spot(5000).cell);
+    CHECK(track->latest.place.x > 4200.f);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at player cadence",
                  "[copies][copy-clock][npc-copies][req:general/close-enough:R5]")
 {
