@@ -105,6 +105,8 @@ class Fixtures:
                     "items": ctx.carried_items(name),
                     # The voice slot (a shout or power), which unequip_all (38899) leaves alone: reset_player clears it.
                     "voice": ctx.player_record(name)["magic"]["shout"]}
+            if name and world.get("live"):
+                home["copies"] = ctx.story_copies_in_reach(home["copies"], home["position"])
             atomic_write(ctx.game(name).control / HOME_FILE, json.dumps(home) + "\n")
         log("Recorded both players' baseline (home.json)")
 
@@ -157,12 +159,17 @@ class Fixtures:
         return sorted(actor for actor in set(actors) - set(home.get(field, []))
                       if not allow_placed or actor >= CREATED_ID)
 
-    def left_the_area(ctx, subject, position):
-        """The host has this NPC of a story save beyond the cells loaded around `position`, so no game there shows it
-        (LateOutsideHelgen's Alduin flies past and was 28,000 units off, 2026-12-18)."""
+    def story_copies_in_reach(ctx, subjects, position):
+        """Alduin can fly out of reach and unload between recording and checking. Keep every unknown place."""
+        if not subjects or not position:
+            return subjects
         rows = (ctx.local_player("") or {}).get("local_actors") or {}
-        there = next((row.get("position") for row in rows.values() if row.get("session_id") == subject), None)
-        return bool(there and position) and max(abs(a - b) for a, b in zip(there[:2], position[:2])) > LOADED_REACH
+        places = {row.get("session_id"): row.get("position") for row in rows.values()}
+
+        def left_the_area(there):
+            return there and max(abs(a - b) for a, b in zip(there[:2], position[:2])) > LOADED_REACH
+
+        return [n for n in subjects if not left_the_area(places.get(n))]
 
     def foreign_in_hands(ctx, state, home):
         """Something in the hands that the baseline does not wear (a test's sword or spell)."""
@@ -401,7 +408,7 @@ class Fixtures:
                 problems.append(f"{game}: still shows NPC copies {[f'{n:08X}' for n in copies]}")
             gone = sorted(set(home.get("copies", [])) - subjects)
             if world.get("live") and name:
-                gone = [n for n in gone if not ctx.left_the_area(n, position)]
+                gone = ctx.story_copies_in_reach(gone, position)
             if gone:
                 problems.append(f"{game}: no longer shows NPC copies {[f'{n:08X}' for n in gone]}")
                 rows = (ctx.local_player("") or {}).get("local_actors") or {}

@@ -58,13 +58,27 @@ class LateBaseline(unittest.TestCase):
 
     def test_saved_world_keeps_its_quest_weather_time_and_npcs(self):
         functions = self.fixture()
-        self.session.save_home(cell_name=None)
+        with patch.object(self.session, 'local_player', return_value={}):
+            self.session.save_home(cell_name=None)
         for call in functions['atomic_write'].call_args_list:
             home = json.loads(call.args[1])
             self.assertEqual(home['world']['weather'], 0x10A244)
             self.assertEqual(home['world']['time']['hour'], 19.5)
             self.assertEqual(home.get('npcs'), [0x1A67F])
             self.assertEqual(home.get('copies'), [0x1A67F])
+
+    def test_only_a_story_copy_known_to_be_far_at_recording_can_vanish_with_its_owner(self):
+        functions = self.fixture()
+        functions['copy_subjects'].return_value = {0x1A67F, 0x32DB7, 0x1A680}
+        actors = {'near': dict(session_id=0x1A67F, position=[20, 20, 30]),
+                  'far': dict(session_id=0x32DB7, position=[10, 31713, 30])}
+        with patch.object(self.session, 'local_player', return_value=dict(local_actors=actors)):
+            self.session.save_home(cell_name=None)
+        host, guest = (json.loads(call.args[1]) for call in functions['atomic_write'].call_args_list)
+        self.assertIn(0x32DB7, host['copies'])
+        self.assertEqual(guest['copies'], [0x1A67F, 0x1A680])
+        self.home = guest
+        self.assertIn("client: no longer shows NPC copies ['0001A67F']", self.guest_shows({0x1A680: 0x1A680}))
 
     def test_qasmoke_still_uses_clear_noon_without_story_actors(self):
         functions = self.fixture()
