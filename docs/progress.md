@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 16:40, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **99 of 158 passing**, 42 failed and 13 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 99 include 22 later passes. Only a full run and
+**2026-12-19 17:05, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **100 of 158 passing**, 41 failed and 13 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 100 include 23 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -25,8 +25,12 @@ The three Steam invite scenarios need a second account. The 99 include 22 later 
 - Four checks progressed but still need a pass. Lydia followed but the dog did not. The story baseline passed
   but the Golden Claw chest menu was unreadable. Quick travel reunited the party but eight NPCs appeared late.
   The first ride passed but the bank round showed an extra effect (`000B94EC`) on the copy.
-- Pair 2's theft changes caused a bounty in both guard rounds. Late NPC poses failed both. The bar theft still
-  differs on the bottle and NPCs, and the hidden theft left 100 gold in the guest's view of the chest.
+- Merged the check on movement between known rooms in `75313b06f` and the theft fix in `43b0df664`. Together
+  they passed UnitTests 852, HostAuthorityTests 89, TPTests 16, GameTests 1381 and both Python suites (732, 1465).
+  A placed item without its own owner can belong to the cell. Both guard rounds gave a bounty, then failed on late
+  NPC poses. Returning the bottle still lost it once. The other two warnings failed on the deleted bottle's record.
+- `guest-hidden-theft-host-seen` passed (`165046`). The guest gained exactly 100 gold. The closed chest showed
+  the old count until opened again. Both games then showed zero. `ragdoll-lies-as-host` failed all three runs.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
@@ -610,6 +614,11 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `43b0df664`.
+  - (`bb83335c9`, narrowed in `079d11787`) Only when both games mark the taken item deleted, allow its stamped
+    owner and disabled bit to differ. Keep the model, collision, contents and other flags in the comparison.
+  - (`672eb1d21`, `3d502052a`) Check that the witness is passive at the take. Read the guest's chest after
+    reopening it and require the exact bag gain as well as an empty chest on both games.
 - 2026-12-19, merged in `65576f4a7` with the remaining live checks above.
   - (`48667aac6`) Lydia must travel over 100 units, get closer to the guest and finish within 300 units. The old
     150-unit check missed a 148-unit follow and allowed walking away. The copy must still match.
