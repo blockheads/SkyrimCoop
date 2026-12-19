@@ -361,9 +361,17 @@ class CurrentActorLinks(unittest.TestCase):
         self.worlds["host"]["4278192196"] = npc | {"role": "own", "state": {"noise": 50}, "ai_state": ai}
         self.worlds["client"]["4278193596"] = npc | {"role": "copy", "state": {"noise": 10}, "ai_state": dict(ai)}
         self.assertEqual(self.problems(), "")
-        for field, value in (("head_track", [4278192186]), ("in_combat", True)):
+        for field, value in (("head_track", [4278192186]), ("in_combat", True), ("combat", 1)):
             self.worlds["client"]["4278193596"]["ai_state"] = dict(ai, **{field: value})
             self.assertIn(f"ai_state.{field}", self.problems())
+
+    def test_a_combat_state_is_compared_exactly(self):
+        # Scan of 12-16..19 end states: native-mounts' Bandit Chief searching (2) on the host, fighting (1) on its copy.
+        npc = {"player": False, "identity": {"name": "Bandit Chief"}, "mod": {"session_id": (1 << 63) + 9, "life": 1}}
+        for owner, shown, reported in ((2, 1, True), (0, 1, True), (1, 1, False)):
+            self.worlds["host"]["4278192196"] = npc | {"role": "own", "ai_state": {"combat": owner}}
+            self.worlds["client"]["4278193596"] = npc | {"role": "copy", "ai_state": {"combat": shown}}
+            self.assertEqual("ai_state.combat" in self.problems(), reported)
 
     def test_a_regen_delay_is_compared_while_its_owner_s_regen_runs(self):
         # save-load-gate 2026-12-17: a wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.
