@@ -378,15 +378,25 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
 
 
 STALL = 0.06  # seconds: a frame this long shows the place it began with, and the next frame shows the rest
+SLOW = 0.045  # two of these within STALLED_FRAMES fall behind like one stall (60, 54, 18 and 49 ms, 2026-12-18)
+STALLED_FRAMES = 4
 GALLOP = 700.0  # units a second, for a stalled frame and the next together (measured: 479 and 595, the driver's 600)
 
 
 def after_stall(track, index):
-    """This step only catches up with a game that stalled in the frame before: together they are an ordinary gallop."""
-    if index < 2:
+    """This step only catches up with a game still stalled in the frame before: the whole way since the stall began, or
+    since the first of several slow frames, is an ordinary gallop. An even frame in between ends the excuse."""
+    def seconds(frame):
+        return (track[frame][0] - track[frame - 1][0]) / 1e6
+
+    if index < 2 or seconds(index - 1) <= SLOW:
         return False
-    (first, start), (stalled, _), (now, end) = track[index - 2:index + 1]
-    return (stalled - first) / 1e6 > STALL and math.dist(start, end) <= GALLOP * (now - first) / 1e6
+    slow = [frame for frame in range(max(1, index - STALLED_FRAMES), index) if seconds(frame) > SLOW]
+    if len(slow) < 2 and seconds(index - 1) <= STALL:
+        return False
+    began = slow[0]
+    way = sum(math.dist(track[frame - 1][1], track[frame][1]) for frame in range(began, index + 1))
+    return way <= GALLOP * (track[index][0] - track[began - 1][0]) / 1e6
 
 
 def check_steps(report, label, track, began, most, snap, pop):
