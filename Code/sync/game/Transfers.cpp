@@ -5,15 +5,16 @@
 
 namespace Coop
 {
-void Game::Host::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
+bool Game::Host::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal, bool aBought)
 {
-    const auto result = inventory.OnTake(loop, aSender, aTap, aLocal);
+    const auto result = inventory.OnTake(loop, aSender, aTap, aLocal, aBought);
     if (!result)
-        return;
+        return false;
     const auto& taken = result->taken;
     if (result->keyName)
         tools.PartyItem(loop, taken.stack.item, *result->keyName, taken.winner);
     crime.TakenBy(loop, taken, aTap.actor);
+    return true;
 }
 
 void Game::Trained(const Lesson& aLesson)
@@ -56,8 +57,13 @@ void Game::TransferItems()
                                     ? &host.inventory.Contents(role->owner)
                                     : nullptr;
             const auto offer = order->GiftRequest() ? live.scripts.GiftFor(loop, player) : std::nullopt;
+            const ShopFloor floor{
+                [&](SubjectId aId) { return host.inventory.ForSale(loop, aId, live.inventory); },
+                [&](SubjectId aId, const Quantity& aStack) {
+                    return host.OnTake(player, {aId, host.inventory.Player(player).body, aStack}, live.inventory, true);
+                }};
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
-                                                   role, sources, other, m_now, created, offer);
+                                                   role, sources, other, m_now, created, offer, floor);
             RecordTransfer(host, player, credited, result);
             if (const auto leaving = std::exchange(m_leaveAfterTransfer, {}))
                 for (const auto id : *leaving)

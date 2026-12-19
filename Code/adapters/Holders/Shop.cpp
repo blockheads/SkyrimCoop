@@ -1,4 +1,5 @@
 #include <Forms/TESFaction.h>
+#include <Forms/TESObjectCELL.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
@@ -13,6 +14,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
 #include <cmath>
@@ -53,7 +55,49 @@ bool Restock(TESObjectREFR* apRef, uint32_t aForm)
     // ReadShop prepares the actual chest after restock. Making empty changes here can skip its roll.
     return true;
 }
+
+bool Near(const TESObjectREFR& aObject, const TESObjectREFR& aCenter, float aRadius)
+{
+    const auto* cell = aCenter.parentCell;
+    if (!cell || !aObject.parentCell ||
+        (cell->IsInterior() ? aObject.parentCell != cell
+                            : aObject.parentCell->IsInterior() || aObject.GetWorldSpace() != aCenter.GetWorldSpace()))
+        return false;
+    const auto x = aObject.position.x - aCenter.position.x;
+    const auto y = aObject.position.y - aCenter.position.y;
+    const auto z = aObject.position.z - aCenter.position.z;
+    return x * x + y * y + z * z <= aRadius * aRadius;
+}
+
+// 13771 buys a listed item from its original reference. One without a container lies loose in the shop.
+SubjectId LooseGoods(const ExtraDataList* apList)
+{
+    if (!apList)
+        return {};
+    ENGINE_FUNCTION(original, 11682);
+    uint32_t handle{};
+    original(apList, &handle);
+    const auto form = handle ? TESObjectREFR::FormIdByHandle(handle) : 0;
+    const auto* object = form ? Cast<TESObjectREFR>(TESForm::GetById(form)) : nullptr;
+    return object && !object->GetContainer() ? PlacedId(object).value_or(SubjectId{}) : SubjectId{};
+}
 } // namespace
+
+// 13770 and 13773, for one item and without rebuilding the shared merchant list.
+bool Containers::Sells(const HolderTarget& aMerchant, SubjectId aGoods)
+{
+    const auto* merchant = Cast<Actor>(TESForm::GetById(aMerchant.form));
+    const auto* faction = merchant ? merchant->currentVendorFaction : nullptr;
+    const auto* object = ResolvePlacedItem(aGoods);
+    if (aMerchant.copy || !faction || !faction->vendorLocation || !object || object->GetOwner() != faction)
+        return false;
+    ENGINE_FUNCTION(inCell, 29805);
+    ENGINE_FUNCTION(nearReference, 29802);
+    if (inCell(faction->vendorLocation))
+        return Near(*object, *merchant, 10000.f);
+    const auto* center = nearReference(faction->vendorLocation);
+    return center && Near(*object, *center, static_cast<float>(faction->vendorRadius));
+}
 
 std::optional<HolderRead> Containers::OpenShop(const HolderTarget& aMerchant)
 {
@@ -104,6 +148,8 @@ HolderInput SelectBarter(const FxDelegateArgs& aArgs)
     press.move =
         HolderMove{aArgs.args[2].value.boolean ? HolderActions::Take : HolderActions::Store, std::move(*stack)};
     press.barter = BarterPrice{{}, *price, menu->merchantGold};
+    if (press.move->action == HolderActions::Take && entry->dataList)
+        press.barter->goods = LooseGoods(entry->dataList->entry.data);
     press.speech = speech;
     return press;
 }

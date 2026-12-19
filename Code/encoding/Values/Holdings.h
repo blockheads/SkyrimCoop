@@ -176,9 +176,10 @@ struct Taken
     PlayerId winner{};
     Quantity stack;
     bool theft{};
+    bool bought{}; // the seller's ownership ends before the winner's pickup
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, released, winner, stack, theft);
+        a(object, released, winner, stack, theft, bought);
     }
     bool operator==(const Taken&) const = default;
 };

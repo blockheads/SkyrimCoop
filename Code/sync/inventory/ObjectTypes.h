@@ -19,6 +19,7 @@ struct RemoveReference
 struct CollectStack
 {
     Quantity stack;
+    bool bought{};
 };
 using ObjectStep =
     std::variant<std::monostate, AwaitReference, RollCorrection, ReleaseHand, RemoveReference, CollectStack>;

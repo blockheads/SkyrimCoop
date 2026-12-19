@@ -5,6 +5,7 @@
 #include <core/Session.h>
 #include <cstddef>
 #include <deque>
+#include <functional>
 #include <holders/HolderPort.h>
 #include <holders/rules/Transfer.h>
 #include <party/PaymentTypes.h>
@@ -68,6 +69,13 @@ struct HolderResult
     std::string refusal;
 };
 
+// Loose items for sale lie in the world. Its pickup hands one to a single player.
+struct ShopFloor
+{
+    std::function<std::optional<Quantity>(SubjectId)> offered;
+    std::function<bool(SubjectId, const Quantity&)> take;
+};
+
 class HostHolders
 {
   public:
@@ -89,7 +97,8 @@ class HostHolders
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                      std::span<const ActorSource> aSources, const Bag* apOther, uint64_t aNow,
-                                     const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer);
+                                     const CreatedContainers& aCreated, const std::optional<GiftOffer>& aOffer,
+                                     const ShopFloor& aFloor);
     [[nodiscard]] bool PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                                   std::span<const ActorSource> aSources);
     // Credit one stack, returning the observed increase, or no result while a reader holds the list.
@@ -131,7 +140,7 @@ class HostHolders
     [[nodiscard]] HolderResult MoveBinding(PlayerId aSender, const HolderTarget& aTarget, const HolderMove& aMove,
                                            ItemId aOwner, const std::optional<GiftOffer>& aOffer);
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
-                                      std::span<const ActorSource> aSources);
+                                      std::span<const ActorSource> aSources, const ShopFloor& aFloor);
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);
     void PublishShop(PlayerId aPlayer, Storefront& aShop, ShopStock aStock);
     void StockChanged(const Storefront& aShop);

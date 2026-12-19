@@ -62,7 +62,7 @@ void HostHolders::RefreshShops(const std::set<uint32_t>& aChanged)
 }
 
 HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
-                                 std::span<const ActorSource> aSources)
+                                 std::span<const ActorSource> aSources, const ShopFloor& aFloor)
 {
     const auto& order = m_pending.front();
     const auto sender = order.sender;
@@ -109,7 +109,16 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
     }
     if (!request.barter)
         return finish(Reason::Ineligible);
-    auto plan = PlanBarter(*stock, *request.barter, *request.move, aBag);
+    const auto goods = request.barter->goods;
+    std::optional<Quantity> loose;
+    if (goods != SubjectId{} && m_pPort->Sells(shop->merchant, goods))
+        loose = aFloor.offered(goods);
+    if (goods != SubjectId{} && !loose)
+    {
+        PublishShop(sender, *shop, std::move(*stock));
+        return finish(Reason::StaleOffer);
+    }
+    auto plan = PlanBarter(*stock, *request.barter, *request.move, aBag, loose ? &*loose : nullptr);
     if (const auto* reason = std::get_if<Reason>(&plan))
     {
         PublishShop(sender, *shop, std::move(*stock));
@@ -146,6 +155,10 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
         Remember(holder, std::move(before));
     }
     HolderResult result;
+    // Paying can run scripts. Sell only what is still for sale, else m_returns takes the gold back out.
+    if (loose && (!m_pPort->Sells(shop->merchant, goods) || aFloor.offered(goods) != loose ||
+                  !aFloor.take(goods, *loose)))
+        return finish(Reason::TransferFailed);
     if (sale.binding)
     {
         // A quest event cannot be undone. Move this list last and never synthesize a replacement.

@@ -52,7 +52,7 @@ AliasObservation Inventory::PickUpAlias(const AliasWork& aWork)
         if (!current.inWorld)
             return {move, AliasAccess::Unloaded};
         if (current.held == id || DecidePickup(stack, current, 0) != PickupStep::Collect ||
-            !m_port.PickUp(id, stack, 0))
+            !m_port.PickUp(id, stack, 0, false))
             return {move, AliasAccess::Cancelled};
     }
 

@@ -22,10 +22,27 @@ bool HostInventory::PendingPickup(SubjectId aObject) const
     return false;
 }
 
-std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal)
+std::optional<Quantity> HostInventory::ForSale(GameLoop, SubjectId aObject, Inventory& aLocal) const
+{
+    const auto* known = Find(m_objects, aObject);
+    if (PendingPickup(aObject) || (known && (!known->present || known->grip)) ||
+        aLocal.m_port.Observe(aObject).held == aObject)
+        return {};
+    const auto item = Inspect(aObject, known, aLocal);
+    if (!item || item->grip || item->item.HasBinding())
+        return {};
+    auto stack = item->item;
+    stack.owner = {};
+    return Quantity{stack, item->count};
+}
+
+std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal,
+                                                bool aBought)
 {
     const auto refuse = [&](const Unavailable& aReply) -> std::optional<TakeResult> {
-        m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(aReply));
+        // A refused sale is answered by the shop. The buyer never asked for an ordinary pickup to retry.
+        if (!aBought)
+            m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(aReply));
         return {};
     };
     const auto* known = Find(m_objects, aTap.object);
@@ -40,11 +57,15 @@ std::optional<TakeResult> HostInventory::OnTake(GameLoop, PlayerId aSender, cons
     auto item = Inspect(aTap.object, known, aLocal);
     if (!item)
         return refuse({aTap.object, Reason::Gone});
+    if (aBought)
+        item->item.owner = {};
     auto result = DecideTake(aSender, player, &*item, aTap, CountStack(aSender, item->item));
     if (const auto* refusal = std::get_if<Unavailable>(&result))
         return refuse(*refusal);
 
     auto& taken = std::get<Taken>(result);
+    taken.bought = aBought;
+    taken.theft = taken.theft && !aBought;
     // Bindings take precedence over keys. Resolve their names only after the native move commits.
     auto form = item->item.HasBinding() ? ItemInfo{} : aLocal.m_port.DescribeItem(item->item.base, ItemNames::Keys);
     const auto grant = ClassifyGrant({item->item, form.key});

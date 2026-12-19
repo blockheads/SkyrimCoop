@@ -73,13 +73,17 @@ void Inventory::OnTaken(const Taken& aTaken)
         m_objects.erase(aTaken.object);
         return;
     }
-    m_objects[aTaken.object] = {receipt == Receipt::Collect ? ObjectStep{CollectStack{aTaken.stack}}
+    m_objects[aTaken.object] = {receipt == Receipt::Collect ? ObjectStep{CollectStack{aTaken.stack, aTaken.bought}}
                                                             : ObjectStep{RemoveReference{}}};
 }
 
-FollowUp Inventory::Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen)
+FollowUp Inventory::Collect(SubjectId aObject, const CollectStack& aPickup, LocalObject aSeen)
 {
-    const auto base = aStack.item.base;
+    const auto& stack = aPickup.stack;
+    // The floor still shows the seller's item. Everything but its owner must match.
+    if (aPickup.bought && aSeen.stack)
+        aSeen.stack->item.owner = stack.item.owner;
+    const auto base = stack.item.base;
     // Keep the next pickup of this base out of a pending native read.
     if (m_readbacks.contains(base))
         return FollowUp::Next;
@@ -87,13 +91,17 @@ FollowUp Inventory::Collect(SubjectId aObject, const Quantity& aStack, const Loc
     auto before = m_port.ReadStacks(base);
     if (!before)
         return FollowUp::Wait;
-    const auto held = (*before)[aStack.item];
-    switch (DecidePickup(aStack, aSeen, held))
+    const auto held = (*before)[stack.item];
+    switch (DecidePickup(stack, aSeen, held))
     {
     case PickupStep::Wait:
         return FollowUp::Wait;
     case PickupStep::Reject:
-        Applied({aStack.item, -aStack.count});
+        // A sale is paid for. Without its floor item, the buyer's bag is topped up to the host's count instead.
+        if (aPickup.bought)
+            m_adjustments[stack.item] = {};
+        else
+            Applied({stack.item, -stack.count});
         return FollowUp::Done;
     case PickupStep::Collect:
         break;
@@ -101,9 +109,9 @@ FollowUp Inventory::Collect(SubjectId aObject, const Quantity& aStack, const Loc
 
     auto& expected = m_readbacks[base];
     expected = std::move(*before);
-    const bool called = m_port.PickUp(aObject, aStack, held);
+    const bool called = m_port.PickUp(aObject, stack, held, aPickup.bought);
     if (called)
-        expected[aStack.item] += aStack.count;
+        expected[stack.item] += stack.count;
     ReadBack(base);
     // Only a refusal before the original call is safe to retry.
     return called ? FollowUp::Done : FollowUp::Next;
