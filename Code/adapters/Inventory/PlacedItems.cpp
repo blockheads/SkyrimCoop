@@ -12,6 +12,7 @@
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Inventory/PlacedOwnership.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Equipment.h>
 #include <adapters/World/Loaded.h>
@@ -236,8 +237,7 @@ bool PlacedItems::WouldSteal(SubjectId aObject) const
 {
     const auto* object = ResolvePlacedItem(aObject);
     const auto* player = PlayerCharacter::Get();
-    // 40533 at the ownership check: the player taking the reference supplies both faction and personal permission.
-    return object && player && Present(*object) && object->GetOwner() && !object->IsAnOwner(player, true, false);
+    return object && player && Present(*object) && PickupTheft(*object, player);
 }
 
 LocalObject PlacedItems::Observe(SubjectId aObject)

@@ -1,5 +1,8 @@
 #pragma once
+#include <adapters/Inventory/PlacedOwnership.h>
+#include <fake/FakePlacedItem.h>
 #include <functional>
+#include <map>
 #include <inventory/InventoryPort.h>
 #include <set>
 #include <string>
@@ -58,8 +61,13 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
         return {key, name != names.end() ? name->second : std::string{}};
     }
     std::set<SubjectId> forbidden;
+    // Placed items with owners, and the player's faction: the production rule (PlacedOwnership.h) decides.
+    std::map<SubjectId, FakePlacedItem> placed;
+    ItemId faction{};
     [[nodiscard]] bool WouldSteal(SubjectId aObject) const override
     {
+        if (const auto found = placed.find(aObject); found != placed.end())
+            return Native::PickupTheft(found->second, &faction);
         return forbidden.contains(aObject);
     }
     std::function<void(ItemId)> dressed;

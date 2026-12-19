@@ -306,6 +306,11 @@ TESForm* TESObjectREFR::GetItemsOwner() const noexcept
         TESForm* pLeveled = s_getLeveledNpc(&extraData);
         return pLeveled ? pLeveled : baseForm;
     }
+    return ResolvedOwner();
+}
+
+TESForm* TESObjectREFR::ResolvedOwner() const noexcept
+{
     ENGINE_FUNCTION(s_getOwner, 20194);
     return s_getOwner(this);
 }

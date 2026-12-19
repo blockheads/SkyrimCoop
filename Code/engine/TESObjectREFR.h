@@ -214,7 +214,11 @@ struct TESObjectREFR : TESForm
     void SetScale(float aScale) noexcept;
     // As Papyrus' SetActorOwner/SetFactionOwner (20198): an NPC, a faction or none, a load door's other side too.
     void SetOwner(TESForm* apOwner) noexcept;
+    // Its own ExtraOwnership only. Who a taker steals from is ResolvedOwner.
     TESForm* GetOwner() const noexcept;
+    // TESObjectREFR::GetOwner 20194: its ownership, else a linked door's, the encounter zone's, the cell's (an unowned
+    // item in an inn is the inn's, as PickUpObject 40533 passes it to StealAlarm 37422).
+    TESForm* ResolvedOwner() const noexcept;
     // Whose its items are, as a theft from it stamps them (16059): an actor's original leveled form (ExtraLeveledCreature,
     // 11810: a permanent form, not the temporary NPC) or its base, else
     // TESObjectREFR::GetOwner 20194 (its ownership, a linked door's, the encounter zone's, the cell's).

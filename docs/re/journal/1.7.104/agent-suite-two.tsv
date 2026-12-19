@@ -241,3 +241,16 @@ time	op	id	rva	item
 2026-12-18T13:12:14Z	comment	13641	0x1b4b50	{"addr": "0x1401b4b50", "comment": "13641, our name. (world, x, y): the cell at that grid in the worldspace's cellMap (+0x58, key (x<<16)|y, CRC32), under the global cell-map read lock 0x1431DF4D0; never loads. Null for a cell not yet initialized (form flags bit 3) unless the thread's +0x5D8 flag is set. LoadCell 20460 asks it first."}
 2026-12-18T13:22:19Z	comment		0x2f1f74	{"addr": "0x1402f1f74", "comment": "Sky cell rule: an actor (form type 0x3E) whose ActorState1 fly state (+0xC8 bits 18-20, mask 0x1C0000) is set and not perching (5) goes into the worldspace's sky cell (20543); one already in a sky cell (cell flag 0x2000) stays; else the grid cell under its position."}
 2026-12-18T13:22:36Z	comment	564236	0x31df4d0	{"addr": "0x1431df4d0", "comment": "564236, our name g_worldCellMapLock: BSReadWriteLock over every worldspace's cellMap (+0x58). Read by FindCellAt 13641, ExteriorCellLoader::QueueCellLoad, TESObjectREFR 19844, navmesh; written when a cell is added (20507-20509)."}
+2026-12-17T22:14:09Z	read		0x6dcd90	{"name": "<no function>"}
+2026-12-18T00:54:39Z	read	38782	0x6d7710	{"name": "Actor::HasSpell"}
+2026-12-18T00:58:07Z	read		0x3bbecc	{"name": "TESNPC::InitializeData"}
+2026-12-18T00:58:11Z	data			{"old": "unk_14209C9D0", "new": "TESNPC_DefaultFaceMorphs"}
+2026-12-18T10:21:33Z	read	19810	0x2f3a60	{"name": "TESObjectREFR::sub_19810"}
+2026-12-18T10:33:29Z	read	78382	0x106b160	{"name": "bhkCollisionObject::sub_78382"}
+2026-12-18T10:34:14Z	data			{"old": "qword_143337738", "new": "g_collisionNodeMoved"}
+2026-12-18T13:12:03Z	read		0x30d2f0	{"name": "TESWorldSpace::sub_20460"}
+2026-12-18T17:35:27Z	read	20194	0x300440	{"name": "TESObjectREFR::GetOwner"}
+2026-12-19T22:02:30Z	read	40533	0x74c560	{"name": "PlayerCharacter::PickUpObject"}
+2026-12-19T22:02:49Z	comment		0x74c700	{"addr": "0x14074c700", "comment": "40533: RCX = item reference. 20194 returns its effective TESForm* owner in RAX, saved in RBX. With no owner or permission from 20210(item, player, true, false), skip the theft. Use the same resolved owner for the guest's request and the host's alarm."}
+2026-12-19T22:02:49Z	comment		0x300527	{"addr": "0x140300527", "comment": "20194: for an eligible non-actor reference with no own, linked door or zone owner, the cell at +0x60 supplies the TESForm* owner. Includes the Sleeping Giant cheese 33288 and Vilemyr gold 9E63D without XOWN."}
+2026-12-19T22:05:17Z	type	20194	0x300440	{"kind": "function", "addr": "0x140300440", "signature": "struct TESForm *__fastcall TESObjectREFR__GetOwner(const struct TESObjectREFR *ref)"}
