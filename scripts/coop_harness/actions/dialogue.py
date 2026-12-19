@@ -485,6 +485,15 @@ class DialogueActions:
         return read_quest(ctx, instance, quest_id)["current_stage"]
 
 
+    def list_has(ctx, instance, menu, listing, wanted):
+        """Whether a menu's list shows an entry named `wanted` now."""
+        value = lambda suffix: ctx.menu_var(instance, menu, listing + suffix)
+        try:
+            return any(menus.entry_matches(value(f".entryList.{i}.text"), wanted)
+                       for i in range(menus.list_length(value(".entryList.length"))))
+        except Missing:
+            return False
+
     def select_entry(ctx, instance, menu, listing, wanted):
         """Walk a menu's actual highlight; fail if a named entry is absent."""
         value = lambda suffix: ctx.menu_var(instance, menu, listing + suffix)

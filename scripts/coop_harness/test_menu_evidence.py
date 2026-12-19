@@ -499,6 +499,15 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "absent"):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
 
+    def test_a_list_has_an_entry_only_once_it_is_shown(self):
+        # guest-pickpockets-lucan 20261219-170815: the copy's pockets listed before the host's sweet roll arrived.
+        self.ctx.menu_var.side_effect = [2.0, "Gold", "Iron Dagger"]
+        self.assertFalse(DialogueActions.list_has(self.ctx, "client", "ContainerMenu", "items", "sweet roll"))
+        self.ctx.menu_var.side_effect = [2.0, "Gold", "$Sweet Roll (2)"]
+        self.assertTrue(DialogueActions.list_has(self.ctx, "client", "ContainerMenu", "items", "sweet roll"))
+        self.ctx.menu_var.side_effect = [None]
+        self.assertFalse(DialogueActions.list_has(self.ctx, "client", "ContainerMenu", "items", "sweet roll"))
+
     def test_live_chest_distinguishes_empty_missing_text_and_closed_menu(self):
         self.host.read_status.return_value = dict(menus=["ContainerMenu"])
         self.ctx.menu_var.side_effect = [1.0, "Sweet Roll (2)", 0, None, 1, None]
