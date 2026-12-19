@@ -44,6 +44,16 @@ class ContainerComparison(unittest.TestCase):
         self.assertEqual(set(reference_differences(host, dict(guest, flags=0x839))), {"flags"})
         self.assertEqual(set(reference_differences(host, dict(guest, scale=2.0))), {"scale"})
 
+    def test_a_reference_deleted_on_both_games_may_differ_in_the_stamped_owners_record_only(self):
+        # guest-theft-warned 20261219-165442 and -165723: the bottle 33288, changes 0x2 vs 0x402 (kItemExtraData on the guest).
+        host = {"type": 46, "flags": 0x29, "changes": 0x2, "items": {}}
+        guest = {"type": 46, "flags": 0x29, "changes": 0x402, "items": {}}
+        self.assertEqual(reference_differences(host, guest), {})
+        # Other record bits, contents, and a reference deleted on one game only still differ.
+        self.assertIn("changes", reference_differences(host, dict(guest, changes=0x412)))
+        self.assertIn("items", reference_differences(host, dict(guest, items={"64B36": 1})))
+        self.assertIn("changes", reference_differences(dict(host, flags=0x9), guest))
+
     def test_a_lock_record_on_one_game_while_the_locks_agree_is_not_a_difference(self):
         # guest-trips-platform-guard (12-18 11:02): five doors with kLockExtra on the host only, their locks equal.
         lock = {"locked": False, "level": 0}
