@@ -532,8 +532,12 @@ class DialogueActions:
     def pick_with_keys(ctx, instance, topic, info=None):
         """That game's player moves the highlight to the topic (W, S) and picks it (E), once the menu takes a pick. With
         info: that line of the topic (a topic with a line per player lists each, shared-dialogue.md)."""
-        state = ready(ctx, instance)
-        host = state if instance in ("", "host") else ctx.dialogue("")
+        if instance in ("", "host"):
+            host = ready(ctx, instance)
+        else:
+            # The host's engine rebuilds the list as its line ends, and a pick on the list before that is refused (R5).
+            host = until(ctx, f"[{instance}] the dialogue menu takes a pick from the host's final list",
+                         lambda: dict(host=ctx.dialogue(""), guest=ctx.dialogue(instance)), rules.final_list, 10)["host"]
         speaker = host.get("speaker")
         if not ctx.FAILING and speaker:
             problems = [p for p in ctx.check_desync(samples=TURN_SAMPLES) if f"[host {speaker:08X}," in p]

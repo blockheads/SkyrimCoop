@@ -267,3 +267,5 @@ time	op	id	rva	item
 2026-12-19T23:37:22Z	read	23884	0x399800	{"name": "sub_140399800"}
 2026-12-19T23:37:27Z	comment	23884	0x399800	{"addr": "0x140399800", "comment": "The form a stores-text alias records for <Alias=...>: the form id of its reference's base (a leveled NPC's resolved base), or of its location. A plugin id, so the same in every game. Called by StoreAliasText 23894."}
 2026-12-19T23:37:28Z	name	23884	0x399800	{"addr": "0x140399800", "name": "QuestAlias__TextFormId"}
+2026-12-19T23:54:06Z	read	35285	0x5efe90	{"name": "MenuTopicManager::sub_35285"}
+2026-12-19T23:54:36Z	read	35289	0x5f0730	{"name": "MenuTopicManager::sub_35289"}
