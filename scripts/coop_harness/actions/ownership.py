@@ -14,7 +14,7 @@ from ..checks.inventory import equals
 from ..checks.world import slider
 from ..common import (
     BANNERED_MARE, ESCAPE_KEY, HOME_CELL, HULDA, INSTANCE, PLAYER_BASE, PLAYER_FACTION, PLAYER_HORSE_FACTION,
-    RENT_ROOM_NO_GOLD_INFO, RENT_ROOM_TOPIC, TAKE_ALL_KEY,
+    RENT_ROOM_NO_GOLD_INFO, RENT_ROOM_TOPIC, SWEETROLL, TAKE_ALL_KEY,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
@@ -228,6 +228,11 @@ class House(Purchase):
         ctx = self.ctx
         self.room = check(ctx, "[host] Breezehome furnishings", furniture(ctx), ownership.furnishings, setup=True)
         ref = reachable_chest(ctx, "", self.room["chests"])
+        rolls = ctx.container_items("", ref).get(SWEETROLL, 0) + 1
+        ctx.console_on("host", f"{ref:X}.additem {SWEETROLL:X} 1")
+        until(ctx, "both games show the added sweet roll in the container",
+              lambda: {who: ctx.item_count(game, ref, SWEETROLL) for who, game in INSTANCE.items()},
+              lambda row: inventory.counts(row, dict(host=rolls, guest=rolls)), 10, setup=True)
         ctx.activate_on("", ref)
         wait_menu(ctx, "", "ContainerMenu", True, 10, description="[host] the container menu opens")
         ctx.tap_key("", TAKE_ALL_KEY)
@@ -372,7 +377,7 @@ def prepare_steward(ctx, started):
 
 
 def furniture(ctx):
-    """Breezehome's enabled beds and filled containers on the host."""
+    """Breezehome's enabled beds and containers on the host, including empty ones."""
     beds, chests, names = [], [], {}
     for ref, fields in world_refs(ctx).items():
         if fields.get("cell") != BREEZEHOME_CELL:
@@ -381,7 +386,7 @@ def furniture(ctx):
             if fields["flags"] & 0x800:  # Decorating upgrades wait disabled, their chests filled.
                 continue
             base = fields["base"]
-        if fields.get("items"):
+        if fields.get("items") is not None:  # every container's row has them, an empty one's too
             chests.append(ref)
         if base not in names:
             names[base] = ctx.player_command("", {"cmd": "form", "form": base}).get("name")
