@@ -72,7 +72,8 @@ class SharedWorld:
             def compare(row):
                 return {f"menu {when}": "; ".join(problems)} if (problems := rules.stacks_shown(row, name)) else {}
 
-            return change_result(ctx, f"[guest] {ref:X}'s open list {when}", read, compare)
+            # One request an entry, the guest's own inventory too: a whole read takes seconds (20261219-193827).
+            return change_result(ctx, f"[guest] {ref:X}'s open list {when}", read, compare, seconds=15)
 
         try:
             ctx.activate_on("client", ref)

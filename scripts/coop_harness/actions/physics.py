@@ -12,6 +12,7 @@ from ..common import (
     BONE_ON_BODY,
     CREATED_ID,
     DOOR_CLOSING,
+    DOOR_OPEN,
     DOOR_OPENING,
     DYNAMIC_MOTIONS,
     FORM_DELETED,
@@ -250,6 +251,8 @@ def host_change(name, before, now):
              "open": "open_state", "add items": "items", "own": "owner"}.get(name, name)
     if name in ("disable", "enable"):
         changed = bool((before["flags"] ^ now["flags"]) & FORM_DISABLED)
+    elif name == "open":
+        changed = now.get("open_state") == DOOR_OPEN  # not while it still swings
     else:
         changed = field in reference_differences(before, now)
     return {} if changed else {"test": f"host {field} unchanged at {now.get(field)}"}

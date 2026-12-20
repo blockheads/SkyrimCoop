@@ -578,7 +578,7 @@ class SharedWorld(unittest.TestCase):
             ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             world = world_changes.SharedWorld(ctx)
             with patch.object(world_changes, "chest_list"), patch.object(world_changes, "item_list", read_list), \
-                    patch.object(world_changes, "change_result", lambda _, label, read, compare: compare(read())):
+                    patch.object(world_changes, "change_result", lambda _, label, read, compare, **__: compare(read())):
                 world.expect_reaches_guest("add items")
             ctx.activate_on.assert_called_once_with("client", 10)
             ctx.tap_key.assert_called_once_with("client", world_changes.TAB_KEY)
@@ -612,12 +612,15 @@ class SharedWorld(unittest.TestCase):
             with self.assertRaises(Missing):
                 rules.stacks_shown(bad, "Gold")
 
-    def test_the_open_change_takes_a_door_without_lock_data(self):
-        # 20261219-191951: the lock step's door 200CAAC was opened too, and the console's SetOpenState re-set its lock.
-        door = dict(type=29, has_3d=True, flags=0)
-        refs = {0x200CAAC: dict(door, lock=dict(locked=False, level=0)), 0x200CAAD: door}
-        open_pick = dict((name, pick) for name, pick, *_ in WORLD_CHANGES)["open"]
-        self.assertEqual(actions.PhysicsActions.pick_reference(context(), refs, *open_pick), 0x200CAAD)
+    def test_a_door_is_opened_as_a_player_would_and_counts_once_it_stands_open(self):
+        # 20261219-191951: the console's SetOpenState re-set 200CAAC's lock (lock_changed on the host only).
+        # 20261219-193827: 402A1C2, picked instead for having no lock data, still swung, and "changed" accepted it.
+        _, _, change, undo = dict((name, rest) for name, *rest in WORLD_CHANGES)["open"]
+        self.assertEqual((change, undo), ("{r}.activate player", ["{r}.activate player"]))
+        closed = dict(open_state=3)
+        self.assertEqual(actions.host_change("open", closed, dict(open_state=1)), {})
+        for swinging in (2, 4, None):
+            self.assertIn("test", actions.host_change("open", closed, dict(open_state=swinging)))
 
     def test_a_lasting_difference_after_restoration_fails_even_when_every_change_arrived(self):
         ctx = context()
