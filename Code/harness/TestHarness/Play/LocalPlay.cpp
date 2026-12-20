@@ -12,6 +12,7 @@
 #include <PluginOwner.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/Exchanges.h>
+#include <TestHarness/Play/SettingsWatch.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Session.h>
@@ -161,6 +162,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     session->ObservePackets([](const PacketView& aPacket) {
         Runtime::ObserveTraffic(aPacket);
         TestHarness::ObserveExchange(aPacket);
+        TestHarness::ObserveSettings(aPacket);
         if (!aPacket.incoming)
             CountPacket(aPacket.request, aPacket.bytes);
     });

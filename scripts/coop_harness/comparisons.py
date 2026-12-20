@@ -22,6 +22,7 @@ from .common import (
     CHANGES_MOVED,
     CHANGES_OWN,
     CREATED_ID,
+    REFR_BIT_8,
     CRITTER_MARKERS,
     DYNAMIC_MOTIONS,
     FLOAT_TOLERANCE,
@@ -178,6 +179,13 @@ def unmoved(ref):
     return dynamic and ref.get("moved") is False
 
 
+def same_place(host, guest):
+    """Both games read the reference at one position and turn (WORLD_TOLERANCES)."""
+    return all(host.get(field) is not None and guest.get(field) is not None and
+               near(host[field], guest[field], WORLD_TOLERANCES[field], angle=field == "rotation")
+               for field in ("position", "rotation"))
+
+
 def reference_differences(host, guest, host_again=(), guest_again=(), loosened=None, strict=False, chests_open=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'}. host_again,
     guest_again: the reference sampled again in each game, to skip what animates on its own. A body neither game moved
@@ -258,6 +266,10 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             a, b = (v or UNLOCKED for v in (a, b))
         if field == "flags" and a is not None and b is not None:
             a, b = a & ~FORM_NOT_SYNCED, b & ~FORM_NOT_SYNCED
+            # An activator reference's 0x100 has no reader: a reference's GetMustUpdate asks its base (0x1402fa0a0), and
+            # the record meanings of bit 8 are a door's, a static's and a light's.
+            if FORM_TYPE_NAMES.get(host.get("type")) == "ACTI":
+                a, b = a & ~REFR_BIT_8, b & ~REFR_BIT_8
         if field == "items" and closed:
             shown = [any(count > 0 for count in (value or {}).values()) for value in (a, b)]
             if shown[0] != shown[1]:
@@ -275,6 +287,9 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             # A lock's record on one game only, while the locks agree: nothing a player sees.
             if (host.get("lock") or UNLOCKED) == (guest.get("lock") or UNLOCKED):
                 a, b = (a or 0) & ~CHANGES_LOCK or None, (b or 0) & ~CHANGES_LOCK or None
+            # A move record (MoveTo's, 56626) where both games hold the reference in one place: the places are compared.
+            if same_place(host, guest):
+                a, b = (a or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED) or None, (b or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED) or None
             # A form-flags record for a flag each game keeps itself (a look-at target): equal flags otherwise.
             if ((host.get("flags") or 0) ^ (guest.get("flags") or 0)) & ~FORM_NOT_SYNCED == 0:
                 a, b = (a or 0) & ~CHANGES_FORM_FLAGS or None, (b or 0) & ~CHANGES_FORM_FLAGS or None

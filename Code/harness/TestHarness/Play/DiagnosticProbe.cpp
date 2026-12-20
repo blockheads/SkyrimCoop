@@ -8,6 +8,7 @@
 #include <SaveLoad.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/Exchanges.h>
+#include <TestHarness/Play/SettingsWatch.h>
 #include <adapters/Diagnostics/Outcomes.h>
 #include <algorithm>
 #include <array>
@@ -435,6 +436,8 @@ std::optional<Json> DiagnosticProbe(std::string_view aCommand, const Json& aRequ
         return Flush(aRequest);
     if ((aCommand == "counters" || aCommand == "memory_sites") && !s_updates.total.load())
         return Failure("between-frame session probe is not installed");
+    if (aCommand == "body_settings")
+        return BodySettings(aRequest);
     if (aCommand == "exchanges")
         return Exchanges(s_lookup ? s_lookup() : nullptr, aRequest.value("op", ""));
     if (aCommand == "counters")

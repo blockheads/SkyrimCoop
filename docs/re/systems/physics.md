@@ -41,6 +41,30 @@ Havok units are the game's times 0.0142875 (`cHavokToGame`); angular velocity is
 | 61359, 61360 | `hkpWorld::add/removeIslandActivationListener` | | the array at `hkpWorld+0x1F8`; not used yet |
 | 61366, 61367 | `hkpWorld::add/removeWorldPostSimulationListener` | | `+0x208`; not used yet |
 
+## A loose item a world script keyframes and places
+
+A world script can keyframe a loose item and move its reference: `WeaponRackMidACTIVATOR` keyframes the weapon
+(SetMotionType 4) and puts it on the rack (MoveToNode). No dynamic part is left to read, so no track carries it, and
+the reference is not a world row (`WorldRefs::Physical` excludes item bases). The host's `NotifyBodySetting` for motion 4
+carries the reference's place (`HostBodies::Settings`, the pure `PlaceToSend`): read once a second, sent only when it
+changed, never for a body a player's track already carries. The script's MoveToNode queues a MoveToFunctor (56202,
+run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a new 3D, still keyframed, right after
+the SetMotionType. So the host keeps a motion 4 setting across a new 3D that is still keyframed (`KeepsKeyframe`);
+any other new 3D ends it as before. Each game puts its keyframed item there (`PlaceHere`,
+`Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new setting, the
+item leaving the world (taken) or a new 3D that is not keyframed ends it. Found in two-players-race-for-horse 20261220-113051: the
+host's sword and bow hung on the rack, the guest's lay 110 units below.
+
+A keyframe moves no part: `NiAVObject::SetMotionType` (77866) visits each collision object (77883) and only sets its
+body's motion (`NiAVObject__SetMotionType_BodyVisitor`, bhkWorldObject vfunc +0x170). A part that fell while dynamic
+wrote its node where it fell, and keyframed it stays there, following that node. So the setting also carries each
+collision part's node place within its parent (`PartPlace`, in collision order), and a game whose parts are elsewhere
+puts each node at the host's and resets the bodies to them (`BSFadeNode::UpdateCollisionObject` 78383); parts of
+another model (a different count) are left alone. Found in two-players-race-for-horse 20261220-140939 (and 12-17
+135830, 12-19 174420): beehive F50EE's bottom (`HiveBottom_c01`) loaded dynamic and fell on both games; the host's
+script keyframed the hive and its bottom came back to the hive (216), but the guest's stayed on the ground (-134),
+keyframed and asleep, with no other setting sent. What put the host's bottom back is not yet read.
+
 ## A keyframed body and its node
 
 A body and its node sync one way, by motion type (`bhkNiCollisionObject::UpdateWorldData` 78378, run by
