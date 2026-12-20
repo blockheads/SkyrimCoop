@@ -110,10 +110,10 @@ class DungeonTrip(PartyTrip):
         ctx.console_on("host", f"{SMALL_CHEST:X}.additem {SWEETROLL:X} {sweet_rolls}")
         ctx.console_on("host", f"{SMALL_CHEST:X}.additem f {gold}")
         total = before.get(GOLD, 0) + gold
-        # The host's counts ride along, to tell a host that never got them from a guest that was not told.
-        until(ctx, "the guest's chest shows the sweet rolls and gold",
-              lambda: dict(self._chest("guest"), host=self._chest("host")),
-              lambda row: inventory.counts(row, dict(rolls=sweet_rolls, gold=total)), 5)
+        # A chest's contents reach a guest while it views them (HostHolders::Refresh): its closed chest stays as it
+        # was (20261220-053851, 054025, 054353). Its take-all and bag gains judge what the guest sees.
+        until(ctx, "the host's chest holds the sweet rolls and gold", lambda: self._chest("host"),
+              lambda row: inventory.counts(row, dict(rolls=sweet_rolls, gold=total)), 5, setup=True)
         return total
 
     def _chest(self, who):
