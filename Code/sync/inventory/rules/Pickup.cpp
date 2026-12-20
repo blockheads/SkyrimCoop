@@ -69,7 +69,14 @@ std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKno
         return {};
     if (apKnown && apKnown->drop)
     {
-        if (aSeen->item != apKnown->item || aSeen->count != apKnown->count)
+        // A quest can bind an item already lying here. The host's own reference shows it.
+        auto item = aSeen->item;
+        if (!apKnown->item.HasBinding())
+        {
+            item.alias = {};
+            item.quest = false;
+        }
+        if (item != apKnown->item || aSeen->count != apKnown->count)
             return {};
         aSeen->drop = apKnown->drop;
     }

@@ -51,6 +51,10 @@ Sent as a bare FF form it became `Unshared`, and the guest was never told to bin
 no binding ever ran in Skyrim: the guest's item kept change flags 7, without 19652's 0x80000000. `BindItem` now takes only
 a `HeldItem`, so a reference held as a world object does not compile.
 
+The host records a created item when it is placed, before a quest can bind it. `ResolvePlaced` compares the lying item with
+that record, so a bound one was refused as `Gone` (alias-item-guest-drops, 2026-12-19 19:37). It now accepts a binding the
+record lacks, read from the host's own reference. A recorded binding that changes or disappears is still refused.
+
 ## Where the displayed target comes from
 
 * 25066 returns a reference handle through its second argument. 25067 returns a location.
