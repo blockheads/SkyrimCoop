@@ -607,6 +607,8 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(world_changes.list_texts(ctx, "client", "ContainerMenu"), ["Gold (7)", "Iron Dagger"])
         ctx.game.return_value.rpc.assert_called_once_with(
             dict(cmd="menu_texts", menu="ContainerMenu", path=world_changes.ITEM_NAMES))
+        # The pickpocket verb's ContainerMenu list (menu_entries), which answers live.
+        self.assertEqual(world_changes.ITEM_NAMES, "_root.Menu_mc.InventoryLists_mc.ItemsList.entryList")
         for reply in (dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
             ctx.game.return_value.rpc.return_value = reply
             with self.assertRaises(Missing):
@@ -623,11 +625,19 @@ class SharedWorld(unittest.TestCase):
         opened, restored = actions.CHANGE_EVENTS["open"]
         self.assertEqual(events(["activate", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "open", "activate", "close"], ["open", "close"], restored), {})
+        # 20261220-042804: the host's own opening re-sets the door's lock, unchanged, straight after its activation.
+        self.assertEqual(events(["activate", "lock_changed", "open"], ["open"], opened), {})
+        self.assertEqual(events(["activate", "lock_changed", "open", "activate", "lock_changed", "close"],
+                                ["open", "close"], restored), {})
         for host, guest, why in (([], [], "guest [], expected ['open']; host activated 0"),
                                  (["activate", "open"], [], "['open'] vs []"),
                                  (["activate", "open"], ["activate", "open"], "vs ['activate', 'open']"),
                                  (["activate", "activate", "open"], ["open"], "host activated 2 times, expected 1"),
-                                 (["activate", "open", "lock_changed"], ["open", "lock_changed"], "expected ['open']")):
+                                 (["activate", "open", "lock_changed"], ["open", "lock_changed"], "expected ['open']"),
+                                 # Only the one straight after the host's activation: any other is still seen.
+                                 (["activate", "open", "lock_changed"], ["open"], "['open', 'lock_changed'] vs ['open']"),
+                                 (["lock_changed", "activate", "open"], ["open"], "['lock_changed', 'open'] vs"),
+                                 (["activate", "lock_changed", "open"], ["lock_changed", "open"], "expected ['open']")):
             self.assertIn(why, events(host, guest, opened).get("events", ""))
         # Every other change still compares the whole lists.
         self.assertEqual(events(["lock_changed"], [], None), {"events": "['lock_changed'] vs []"})
