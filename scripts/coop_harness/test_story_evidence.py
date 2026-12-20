@@ -329,7 +329,7 @@ class SharedStories(unittest.TestCase):
         ctx.player_command.side_effect = command
         ctx.dialogue.side_effect = lines
         ctx.activate_on.side_effect = lambda who, form: state.update(talking=who)
-        ctx.player_script_call.side_effect = lambda *_, **__: state.update(vows=True)
+        ctx.script_answer.side_effect = lambda *_, **__: state.update(vows=True)
         patches = (patch.object(wedding.population, "fresh"),
                    patch.object(wedding.native_quests, "guest_speaker", return_value=wedding.YSOLDA),
                    patch.object(wedding.native_followers, "pick_line", side_effect=lambda _, *a: picked(*a)),
@@ -345,10 +345,12 @@ class SharedStories(unittest.TestCase):
                 each.stop()
         return ctx
 
-    def test_a_guest_marries_for_the_party_and_both_spouses_get_their_lines(self):
+    def test_the_ceremony_marries_the_party_and_both_spouses_get_their_lines(self):
         ctx = self.married()
-        ctx.player_script_call.assert_called_once_with(
-            "guest", "Quest", "SetCurrentStageID", [wedding.MARRIED], on=wedding.WEDDING)
+        # The host's story ends the ceremony. The guest's own part is the line it picks about where to live.
+        ctx.script_answer.assert_called_once_with(
+            "host", "Quest", "SetCurrentStageID", [wedding.MARRIED], on=wedding.WEDDING)
+        ctx.player_script_call.assert_not_called()
         ctx.script_call.assert_called_once_with(
             "host", "Keyword", "SendStoryEvent", [None, {"form": wedding.YSOLDA}, None, 0, 0], on=wedding.WEDDING_STORY)
         self.assertEqual([c.args for c in ctx.activate_on.call_args_list],

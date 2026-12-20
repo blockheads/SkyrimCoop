@@ -48,9 +48,10 @@ class Wedding:
         return {who: self.ctx.player_command(who, {"cmd": "relationship_rank", "actor": form, "other": 0x14}).get("result")
                 for who, form in self.ysolda.items()}
 
-    def guest_says_i_do(self):
-        """The answer's own script marries them."""
-        self.ctx.player_script_call("guest", "Quest", "SetCurrentStageID", [MARRIED], on=WEDDING)
+    def ceremony_ends(self):
+        """The ceremony's own script marries them, in the host's story. A guest's game cannot set a shared stage
+        (native-quests: a guest's world script is ignored), so the guest earns its part with a picked line below."""
+        native_quests.world_script_sets_stage(self.ctx, "host", WEDDING, MARRIED)
 
     def expect_party_married(self):
         until(self.ctx, "Ysolda is both players' lover", self.ranks,
