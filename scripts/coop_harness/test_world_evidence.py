@@ -788,44 +788,49 @@ class KillMoves(unittest.TestCase):
             dict(victim="bandit", base="2", weapon="sword", behind=True, perks=[], events=["stab", "throw"]),
             dict(victim="bandit", base="2", weapon="dual swords", behind=False, perks=[], events=["cross"])]
 
-    def play(self, swings, clocks=(1, 0.2), guest_clocks=(1, 0.2), **selection):
-        """`swings` are the reports or errors each player's swings get, in order."""
-        ctx = quiet()
+    def play(self, swings, clocks=(1, 0.2), guest_clocks=(1, 0.2), down=(), dead=(), swing=kill_moves_every.run, **selection):
+        """`swings` are the reports or errors the attacker's swings get, in order. One player swings in each launch."""
+        ctx = self.ctx = quiet()
         ctx.kill_move_on.side_effect = [dict(action=swing, problems=[]) if isinstance(swing, str) else swing
-                                        for swing in list(swings) * 2]
+                                        for swing in swings]
+        downs, deads = iter(down), iter(dead)
+        ctx.death_state.side_effect = lambda game: dict(down=next(downs, False))
+        ctx.player_snapshot.side_effect = lambda game: dict(state=dict(dead=next(deads, False)))
         trace = MagicMock()
         trace.entries = [dict(game=game, kind="game", state=dict(time=time)) for game, times in
                          (("", clocks), ("client", guest_clocks)) for time in times]
         trace.__exit__.return_value = False
         with patch.dict(os.environ, selection, clear=True), patch.object(kill_moves, "AnimTrace", return_value=trace), \
                 patch.object(kill_moves, "KILL_MOVE_TABLE", self.ROWS):
-            kill_moves_every.run(ctx)
+            swing(ctx)
         return ctx
 
-    def test_a_selected_attacker_and_victim_only_swing_the_requested_rows(self):
-        ctx = self.play(["slash"], KILL_MOVES_ATTACKERS="host", KILL_MOVES_VICTIMS="wolf")
+    def test_a_selected_victim_only_swings_the_requested_rows(self):
+        ctx = self.play(["slash"], swing=kill_moves_every.host_swings, KILL_MOVES_VICTIMS="wolf")
         ctx.kill_move_on.assert_called_once_with(attacker="", base="1", behind=False,
                                                 weapon=kill_moves.KILL_MOVE_WEAPONS["sword"], perks=[])
         with self.assertRaisesRegex(Inconclusive, "unknown kill move victims"):
             self.play([], KILL_MOVES_VICTIMS="wolf,missing")
-        with self.assertRaisesRegex(Inconclusive, "unknown kill move attackers"):
-            self.play([], KILL_MOVES_ATTACKERS="other")
 
     def test_each_player_swings_until_every_move_played(self):
-        ctx = self.play(["stab", "stab", "throw", "slash"])
-        self.assertEqual([c.kwargs["attacker"] for c in ctx.kill_move_on.call_args_list], ["client"] * 4 + [""] * 4)
-        self.assertEqual(ctx.kill_move_on.call_args_list[0].kwargs["base"], "2")
-        self.assertEqual(ctx.cleanup_errors, [])
-        ctx.unstage.assert_called_once_with()
+        for swing, attacker in ((kill_moves_every.run, "client"), (kill_moves_every.host_swings, "")):
+            ctx = self.play(["stab", "stab", "throw", "slash"], swing=swing)
+            self.assertEqual([c.kwargs["attacker"] for c in ctx.kill_move_on.call_args_list], [attacker] * 4)
+            self.assertEqual(ctx.kill_move_on.call_args_list[0].kwargs["base"], "2")
+            self.assertEqual(ctx.cleanup_errors, [])
+            ctx.unstage.assert_called_once_with()
 
-    def test_one_verdict_names_every_wrong_move_of_both_players(self):
+    def test_the_hosts_swings_are_a_required_launch_of_the_same_scenario(self):
+        host, = kill_moves_every.ROUNDS
+        self.assertEqual((host.run, host.fixture), (kill_moves_every.host_swings, kill_moves_every.FIXTURE))
+
+    def test_one_verdict_names_every_wrong_move(self):
         bad = dict(action="throw", problems=["stood 0.90s after the blow"])
         with self.assertRaises(Failure) as caught:
             self.play(["stab", bad, Failure("the wolf never stood still")])
         self.assertNotIsInstance(caught.exception, Inconclusive)
-        for text in ("[guest] bandit, sword from behind, throw: stood 0.90s", "[host] bandit, sword from behind, throw",
-                     "[guest] wolf, sword, no kill move: the wolf never stood still",
-                     "[host] wolf, sword: no kill move"):
+        for text in ("[guest] bandit, sword from behind, throw: stood 0.90s",
+                     "[guest] wolf, sword, no kill move: the wolf never stood still", "[guest] wolf, sword: no kill move"):
             self.assertIn(text, str(caught.exception))
 
     def test_a_move_never_picked_is_a_failure_and_a_lost_row_is_a_gap(self):
@@ -849,3 +854,58 @@ class KillMoves(unittest.TestCase):
     def test_a_crash_ends_the_table(self):
         with self.assertRaises(GameCrash):
             self.play([GameCrash("host crashed")])
+
+    def test_both_players_are_healed_before_each_swing_and_nothing_else(self):
+        ctx = self.play(["stab", "throw", "slash"])
+        self.assertEqual(ctx.console_on.call_args_list,
+                         [call(game, "player.restoreav health 10000") for game in ("", "client")] * 3)
+        ctx.god_mode.assert_not_called()
+
+    def test_a_dead_player_fails_and_ends_the_table_with_the_rest_named(self):
+        on_host, on_guest = (False, False, True, False), (False, False, False, True)
+        # The screen comes after the death, so the body's own state counts as well.
+        for who, seen in (("guest", dict(down=on_guest)), ("host", dict(down=on_host)),
+                          ("guest", dict(dead=on_guest)), ("host", dict(dead=on_host))):
+            with self.subTest(who=who, seen=seen), self.assertRaises(Failure) as caught:
+                self.play(["stab", "throw", "slash"], **seen)
+            self.assertNotIsInstance(caught.exception, Inconclusive)
+            self.ctx.kill_move_on.assert_called_once()
+            self.assertEqual(self.ctx.console_on.call_count, 2)  # nobody is healed after a death
+            for text in (f"the {who} died", "[guest] bandit, sword from behind: cut short before ['throw']",
+                         "[guest] wolf, sword: cut short before ['slash']"):
+                self.assertIn(text, str(caught.exception))
+
+    def test_a_player_dead_after_the_last_swing_still_fails(self):
+        with self.assertRaisesRegex(Failure, "the guest died"):
+            self.play(["stab", "throw", "slash"], dead=[False] * 7 + [True])
+
+    def test_two_swings_that_cannot_be_staged_end_the_table_and_keep_earlier_failures(self):
+        lost = Inconclusive("could not stage 1")
+        bad = dict(action="stab", problems=["stood 0.90s after the blow"])
+        with self.assertRaises(Failure) as caught:
+            self.play([bad, lost, lost, "slash"])
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+        self.assertEqual(self.ctx.kill_move_on.call_count, 3)
+        for text in ("stood 0.90s", "could not stage 1", "two swings in a row could not be staged",
+                     "[guest] wolf, sword: cut short before ['slash']"):
+            self.assertIn(text, str(caught.exception))
+
+    def test_a_pair_that_could_not_be_measured_does_not_count_as_staging(self):
+        unmeasured = Inconclusive("no pose")
+        unmeasured.action = "stab"
+        with self.assertRaises(Inconclusive) as caught:
+            self.play([unmeasured, unmeasured])
+        self.assertEqual(self.ctx.kill_move_on.call_count, 2)
+        self.assertNotIn("in a row", str(caught.exception))
+
+    def test_an_unreadable_death_ends_the_table_and_keeps_an_earlier_failure(self):
+        bad = dict(action="stab", problems=["stood 0.90s after the blow"])
+        for seen in (dict(dead=(False, False, False, None)), dict(down=(False, False, None, False))):
+            with self.subTest(seen=seen):
+                with self.assertRaisesRegex(Failure, "stood 0.90s") as caught:
+                    self.play([bad, "throw", "slash"], **seen)
+                self.assertNotIsInstance(caught.exception, Inconclusive)
+                self.assertIn("unreadable death", str(caught.exception))
+                with self.assertRaisesRegex(Inconclusive, "unreadable death"):
+                    self.play(["stab", "throw", "slash"], **seen)
+                self.assertEqual(self.ctx.console_on.call_count, 2)

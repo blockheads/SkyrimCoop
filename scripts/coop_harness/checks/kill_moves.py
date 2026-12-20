@@ -38,6 +38,15 @@ def every_move_played(table):
     return compare_each(table["rows"], row_problems)
 
 
+def nobody_died(table):
+    """The table was swung to its end by living players."""
+    if not table.get("halted"):
+        return []
+    if table["died"]:
+        return [table["halted"]]
+    raise Missing(table["halted"])
+
+
 def shown_alike(table):
     """Both games showed the pair, its blow, the death, the resting body and the attacker walking on alike."""
     def swing_problems(swing):
