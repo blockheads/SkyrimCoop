@@ -46,6 +46,7 @@ struct Stats
     uint32_t TableResets; // times the edge table filled up and started over
     bool StretchesOverlapped; // frame stretches expected apart ran at once: nothing is kept apart
     uint32_t Unmeasured;      // IgnoreFrames calls not listed: their frames read as ours
+    uint32_t PassThrough;     // pass-through hook ranges measured and listed (of kMaxPassThrough)
     bool DisabledByRequest;   // SKYRIMCOOP_LOCKORDER=0
     uint64_t TrackedDepth;    // Sum of sampled thread depths, including pending acquisitions.
 };

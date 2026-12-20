@@ -211,3 +211,20 @@ TEST_CASE("A status read before delayed lock hooks commit cannot disable the aud
     CHECK(tracking.Installed(verify));
     CHECK(checks == 3); // Only a successful check stops the scans.
 }
+
+TEST_CASE("A task dispatch hook that only forwards leaves the engine's order the engine's", "[locks]")
+{
+    using namespace LockOrderAttribution;
+    // copies_follow_owners_graphs_in_town 20261219-173018, the host: Set3D on a post-process task against the Havok step.
+    constexpr Range module{0x1000, 0x3000};
+    constexpr std::array passThrough{Range{0x2000, 0x2100}}; // Dispatch::Hook on 36991
+    // Checker -> bhkWorldObject::SetProperty -> Set3D -> HandleTask -> Dispatch::Hook -> task queue -> Job_Post_process.
+    constexpr std::array<uintptr_t, 7> forwarded{0x1100, 0x1200, 0x5000, 0x5100, 0x5200, 0x2080, 0x6000};
+    CHECK(IntroducedByUs(forwarded, module, {}));
+    CHECK_FALSE(IntroducedByUs(forwarded, module, passThrough));
+    CHECK(OurFrame(forwarded, module, passThrough) == -1);
+    // A kill: Hook calls our dispatch callback, which calls Detour::Real (0x1900) from its own frame (0x1800).
+    constexpr std::array<uintptr_t, 8> kill{0x1100, 0x1200, 0x5000, 0x5200, 0x1900, 0x1800, 0x2080, 0x6000};
+    CHECK(IntroducedByUs(kill, module, passThrough));
+    CHECK(OurFrame(kill, module, passThrough) == 4);
+}

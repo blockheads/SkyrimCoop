@@ -421,7 +421,8 @@ Json LockOrderStatus()
             {"reports", s_reports}, {"overlaps", s_overlaps}, {"report_count", stats.Reports},
             {"tracked_depth", stats.TrackedDepth},
             {"too_deep", stats.TooDeep}, {"table_full", stats.TableFull}, {"table_resets", stats.TableResets},
-            {"stretches_overlapped", stats.StretchesOverlapped}, {"unmeasured_hooks", stats.Unmeasured}};
+            {"stretches_overlapped", stats.StretchesOverlapped}, {"unmeasured_hooks", stats.Unmeasured},
+            {"pass_through_hooks", stats.PassThrough}};
 }
 
 std::optional<Json> DiagnosticProbe(std::string_view aCommand, const Json& aRequest)

@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <CallSites.h>
 #include <Havok/bhkCollision.h>
 #include <Hooks/Initializer.h>
@@ -288,6 +289,8 @@ Initializer s_pairs([] {
     Install<Dispatch>();
     Install<KillImpl<40733>>();
     Install<KillImpl<37896>>();
+    // A task other than a kill passes straight to 36991; a kill runs our callback, whose frames stay ours.
+    LockOrder::IgnoreFrames(EntryOf<Dispatch>());
 });
 } // namespace
 
