@@ -128,6 +128,16 @@ class FallAsDrawn(unittest.TestCase):
         self.assertRegex(falling([0] * 30, [0] * 5 + [128] * 25), "off its body for 0")
 
 
+class FrozenGame(unittest.TestCase):
+    def test_the_summary_names_each_games_longest_frame(self):
+        result = trace([50] * 5, [50] * 5)
+        for frame in result.samples["client"][3:]:
+            frame["t"] += 586_000
+        owner, copy, _ = result.report().splitlines()
+        self.assertIn("the longest 16 ms", owner)
+        self.assertIn("the longest 602 ms", copy)
+
+
 class GetUpSnaps(unittest.TestCase):
     def test_a_snap_its_owner_never_has_is_the_copys(self):
         self.assertEqual(len(snapping((), (30,)).copy_snaps("", 1, "client", 2)), 1)

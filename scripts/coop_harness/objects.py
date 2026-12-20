@@ -573,7 +573,9 @@ class RagdollTrace:
             for b in f["bodies"]:
                 if b and b.get("bone") and b.get("motion") in DYNAMIC_MOTIONS:
                     stray = max(stray, math.dist(b["bone"], b["position"]))
-        return {"seconds": frames[-1]["t"] / 1e6 - t0, "frames": len(frames), "rest": rest, "stray": stray, "series": per}
+        longest = max(b["t"] - a["t"] for a, b in zip(frames, frames[1:])) / 1000
+        return {"seconds": frames[-1]["t"] / 1e6 - t0, "frames": len(frames), "longest": longest, "rest": rest, "stray": stray,
+                "series": per}
 
     def describe(self, game, actor, label):
         ctx = self.session
@@ -588,7 +590,7 @@ class RagdollTrace:
         shake = (f"{name} turned back {w['worst']} times within a second ({w['at']:.1f} s in, moves of {w['size']:.1f} units), "
                  f"{w['turns']} in all" if w["worst"] else "nothing turned back on itself")
         return (f"[{game or 'host'}] {label}: {rest}; {shake}; {flick} flickers; a bone up to {m['stray']:.0f} units off its "
-                f"body ({m['frames']} frames over {m['seconds']:.1f} s)")
+                f"body ({m['frames']} frames over {m['seconds']:.1f} s, the longest {m['longest']:.0f} ms)")
 
     SPIN = 25.0          # degrees between the copy's facing (pelvis to head, seen from above) and its owner's
     LEVEL = 20.0         # units of pelvis to head seen from above below which a body stands too upright to face
