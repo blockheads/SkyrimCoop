@@ -246,7 +246,8 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
         if (actor->parentCell)
         {
             const auto& goal = entry.body.goal;
-            return Controller{entry.key, Position(*actor), goal && goal->ride && goal->ride->earlyClimb.load()};
+            return Controller{entry.key, Position(*actor), goal && goal->ride && goal->ride->earlyClimb.load(),
+                              actor->actorState.GetKnockState() != 0};
         }
         // 19468 can leave a persistent reference between exterior cells.
         if (entry.kind == CopyKind::Placed && actor->IsPersistent())
