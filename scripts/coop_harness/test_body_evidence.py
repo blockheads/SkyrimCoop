@@ -71,6 +71,31 @@ class LooseBodies(unittest.TestCase):
         ctx.release.assert_called_once_with("client", "back")
         ctx.tap.assert_not_called()
 
+    def test_a_thrown_body_is_simulated_again_after_the_thrower_s_body_lies_still(self):
+        # native-physics-throw 20261220-121318: the guest's ladle fell 68 units and slept 2.04 s after the let-go; the
+        # host had its rest 0.98 s later, 3.03 s after the let-go, and until then steered it in the played group.
+        held = part(motion=3, group=21, awake=True)
+        steered = part(motion=3, group=bodies.PLAYED_GROUP, awake=True)
+        still, simulated = part(motion=3, group=21), part(motion=3, group=8)
+        for after, error in (([held], "lies still .*body awake"), ([still, steered], "simulated again .*steered"),
+                             ([still, simulated], None)):
+            with self.subTest(after=after):
+                ctx = context()
+                ctx.clear_way.return_value = 180
+                ctx.my_position.return_value = [0, -121, 0]
+                ctx.local_player.return_value = dict(grabbed=0)
+                ctx.body_of.side_effect = [steered, held, *after]
+                if error:
+                    with self.assertRaisesRegex(TestFailure, error):
+                        actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
+                else:
+                    actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
+                self.assertEqual(ctx.body_of.call_args_list[2:], [call("client", 10), call("", 10)][:len(after)])
+                # The player stops walking once its hand is open: the fall and the rest are waited for standing.
+                calls = ctx.method_calls
+                reads = [n for n, made in enumerate(calls) if made == call.body_of("client", 10)]
+                self.assertLess(calls.index(call.release("client", "back")), reads[1])
+
     def test_a_held_copy_is_keyframed_or_steered_by_the_holder_s_game(self):
         # native-physics-throw 20261220-064459: the host showed the guest's ladle 0.5 units from the hand, asleep,
         # motion 3 in the played group: steered there, as the rewrite holds another game's body.
