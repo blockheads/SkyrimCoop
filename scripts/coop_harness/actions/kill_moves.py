@@ -14,39 +14,36 @@ TRIES = 2  # Swings per kill move. A row's swing picks one of its kill moves at 
 
 
 @contextmanager
-def every_kill_move(ctx):
+def every_kill_move(ctx, attacker):
     """The game's own table of kill moves by victim, weapon and side. Each victim is one hit from death."""
     try:
-        yield KillMoves(ctx)
+        yield KillMoves(ctx, attacker)
     finally:
         with cleanup(ctx):
             ctx.unstage()
 
 
 class KillMoves:
-    def __init__(self, ctx):
-        self.ctx = ctx
-        self.attackers = [name.strip() for name in os.getenv("KILL_MOVES_ATTACKERS", "guest,host").split(",")]
+    def __init__(self, ctx, attacker):
+        self.ctx, self.attacker = ctx, attacker
         victims = {name.strip() for name in os.getenv("KILL_MOVES_VICTIMS", "").split(",") if name.strip()}
         # The swing verb equips one hand. As in kill_move_table, exclude dual swords.
         rows = [row for row in KILL_MOVE_TABLE if row["weapon"] in KILL_MOVE_WEAPONS]
-        if unknown := set(self.attackers) - INSTANCE.keys():
-            raise Inconclusive(f"unknown kill move attackers: {sorted(unknown)}")
         if unknown := victims - {row["victim"] for row in rows}:
             raise Inconclusive(f"unknown kill move victims: {sorted(unknown)}")
         self.rows = [row for row in rows if not victims or row["victim"] in victims]
-        sample(ctx, "kill move selection", dict(attackers=self.attackers, victims=sorted(victims), rows=len(self.rows)))
+        sample(ctx, "kill move selection", dict(attacker=attacker, victims=sorted(victims), rows=len(self.rows)))
         self.table = dict(rows=[], swings=[], halted=None)
         self.unstaged = 0  # swings in a row that could not be staged
 
-    def play_all(self, attacker):
+    def play_all(self):
         """Swing at each row's victim until all its kill moves have played. The longest rows also cover others."""
-        played = set()
+        attacker, played = self.attacker, set()
         for row in sorted(self.rows, key=lambda row: -len(row["events"])):
             events = set(row["events"])
             swings, swing = 0, {}
             paired = bool(events & played)
-            while not events <= played and swings < TRIES * len(events) and self._players_ready(attacker):
+            while not events <= played and swings < TRIES * len(events) and self._players_ready():
                 swings += 1
                 swing = self._swing(attacker, row)
                 if swing["action"]:
@@ -57,22 +54,25 @@ class KillMoves:
             self.table["rows"].append(dict(attacker=attacker, row=describe(row), events=row["events"],
                                            swings=swings, paired=paired,
                                            gap=bool(swing.get("gap") or self.table["halted"] and not events <= played)))
-        self._players_ready(attacker, heal=False)
+        self._players_ready(heal=False)
 
-    def _players_ready(self, attacker, heal=True):
+    def _players_ready(self, heal=True):
         """Both players are healed before a swing. A dead one is a failure and ends the table: nothing revives it."""
         if self.table["halted"]:
             return False
-        down = {who: self.ctx.death_state(game).get("down") for who, game in INSTANCE.items()}
-        dead = [who for who, state in down.items() if state]
+        # The screen comes a moment after the death, the body's own state with it.
+        states = {who: dict(down=self.ctx.death_state(game).get("down"),
+                            dead=(self.ctx.player_snapshot(game).get("state") or {}).get("dead"))
+                  for who, game in INSTANCE.items()}
+        dead = [who for who, state in states.items() if True in state.values()]
         if dead:
             self.table["halted"] = " and ".join(f"the {who} died" for who in dead)
-        elif any(type(state) is not bool for state in down.values()):
-            self.table["halted"] = f"unreadable death state {down}"
+        elif any(type(value) is not bool for state in states.values() for value in state.values()):
+            self.table["halted"] = f"unreadable death state {states}"
         elif self.unstaged == 2:
             self.table["halted"] = "two swings in a row could not be staged"
         if self.table["halted"]:
-            sample(self.ctx, f"[{attacker}] the table ends", dict(down=down, halted=self.table["halted"]))
+            sample(self.ctx, f"[{self.attacker}] the table ends", dict(states=states, halted=self.table["halted"]))
             self.table["died"] = bool(dead)
             return False
         if heal:
