@@ -113,6 +113,37 @@ TEST_CASE_METHOD(RideGames, "A ridden horse climbs a rock once even when the cop
     CHECK(cyGame.playback.positions.at(bay.actor) == driver);
 }
 
+TEST_CASE_METHOD(RideGames, "A ridden horse's copy that misses a rock's edge is put back on its driver's path",
+                 "[mounts][bank][climb][req:general/close-enough:R2][req:features/movement:E2]")
+{
+    home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
+    now += 200;
+    Frame(4);
+    Drive(home);
+    JoinSeat(benGame);
+    const auto& sources = home.playback.sources;
+    const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
+    REQUIRE(horse != sources.end());
+    auto& driver = home.playback.locations[horse->handle];
+    auto& passenger = benGame.playback;
+    driver = {hall, 12, 0, -125};
+    Frame(8);
+    REQUIRE(passenger.positions.at(bay.actor) == driver);
+
+    // native-mounts-bank, 2026-12-20: the driver rode over the rock, the copy's capsule found the ground beside it.
+    passenger.floor[bay.actor] = -159;
+    for (int i = 0; i < 4; ++i)
+    {
+        now += 15;
+        Frame();
+        CHECK(passenger.positions.at(bay.actor) == driver);
+    }
+    // When the driver comes down there too, so does the copy.
+    driver.z = -159;
+    Frame(40);
+    CHECK(passenger.positions.at(bay.actor).z == -159);
+}
+
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
                  "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {

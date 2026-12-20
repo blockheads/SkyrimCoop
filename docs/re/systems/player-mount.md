@@ -396,7 +396,14 @@ units above the target within 64 units horizontally. An error that large
 already calls for placement. The [movement adapter](../../../Code/adapters/Actors/Movement.cpp)
 reports the climb on the current drive target and the main loop moves the
 capsule on its next visit. Retiring that goal retires the flag. The rule leaves
-drops, unmounted actors and steps of 4 through 64 units alone.
+unmounted actors and climbs of 4 through 64 units alone.
+
+A drop counts too when the copy is almost under its path: more than 16 units
+below it and within 16 sideways. On 2026-12-20 the host rode over the edge of
+the Riverwood rock at -125. The guest's copy came down 5 units to the side, at
+-159, and took 0.2 s to climb back. In 925 recorded frames of riding on the
+ground only that landing is in this range. A copy behind its driver on a slope
+is further back than 16 units.
 
 In W1 of `20261214-055606-review` the host climbed once at +2.956 s
 and the guest root followed at +3.011 s. The guest root dipped from

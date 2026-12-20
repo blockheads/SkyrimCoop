@@ -45,6 +45,24 @@ TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playb
     CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, true).earlyClimb);
 }
 
+TEST_CASE("A ridden horse that misses the ledge its driver rode over is put back on the path",
+          "[mounts][bank][copy-step][req:general/close-enough:R2]")
+{
+    // native-mounts-bank, 2026-12-20: 34 units under the rock's edge, 5 units to its side.
+    Location goal{SubjectId{8}, 18299, 0, -125};
+    const auto sunk = StepHeight(18304, 0, -159, goal, true);
+    CHECK(sunk.height == goal.z);
+    CHECK(sunk.earlyClimb);
+    CHECK_FALSE(StepHeight(18304, 0, -159, goal, false).earlyClimb);
+    CHECK_FALSE(StepHeight(18304, 0, goal.z - 16, goal, true).earlyClimb);
+    // Further down, the main loop places it anyway.
+    CHECK_FALSE(StepHeight(18304, 0, goal.z - 65, goal, true).earlyClimb);
+    // On a slope it can be behind its path, and lower.
+    CHECK_FALSE(StepHeight(18320, 0, -159, goal, true).earlyClimb);
+    goal.grounded = false;
+    CHECK_FALSE(StepHeight(18304, 0, -159, goal, true).earlyClimb);
+}
+
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",
           "[physics][copy-step][req:features/movement:R2]")
 {

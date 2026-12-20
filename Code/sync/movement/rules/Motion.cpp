@@ -29,6 +29,12 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     // already requires placement. Keep it out of the picture until the main loop moves the capsule.
     if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
         return {aGoal.z, true};
+    // It can also miss the edge of a rock its driver rode over, and sink beside it.
+    constexpr float kMissedLedge = 16.f;
+    const auto under = aGoal.z - aZ;
+    if (aHasDriver && aGoal.grounded && distance2 < kMissedLedge * kMissedLedge && under > kMissedLedge &&
+        under <= kPlaceDistance)
+        return {aGoal.z, true};
     // Within half a unit horizontally the two controller types can still disagree about the floor.
     return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
 }
