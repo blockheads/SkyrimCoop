@@ -1,9 +1,9 @@
 """Menus that players open while the party plays on."""
 from contextlib import contextmanager
 
-from .inventory import open_menus, wait_menu
+from .inventory import open_menus, placed_refs, wait_menu
 from .physics import place_before
-from ..checks import Missing, dialogue, menus as rules
+from ..checks import Missing, dialogue, menus as rules, tools
 from ..checks.actors import positioned
 from ..checks.inventory import equals, menu_state, ready
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
@@ -169,25 +169,29 @@ def restrained_npc(ctx, base):
 @contextmanager
 def reading(ctx, player):
     """The player opens a book lying in the world."""
-    before = set(ctx.world_state("host"))
-    made = []
+    before = {who: set(placed_refs(ctx, who, BOOK, enabled=False)) for who in ("host", "guest")}
+    made = {}
 
     def added():
-        return [ref for ref, row in ctx.world_state("host").items() if ref not in before and row.get("base") == BOOK]
+        for who, old in before.items():
+            made[who] = placed_refs(ctx, who, BOOK, old)
+        return made
 
     try:
         ctx.console_on("host", f"player.placeatme {BOOK:X} 1")
-        made = until(ctx, "the host's book is placed", added, lambda refs: [] if refs else ["no new book"], 5,
-                     setup=True)
-        place_before(ctx, player, made[0], 100)
-        ctx.activate_on(player, made[0])
+        until(ctx, "both games show one new book", added, tools.one_each, 5)
+        ref, = made[player]
+        place_before(ctx, player, ref, 100)
+        ctx.activate_on(player, ref)
         with opened(ctx, player, "Book Menu") as menu:
             yield menu
     finally:
-        for ref in made:
-            with cleanup(ctx):
-                ctx.console_on("host", f"{ref:X}.disable")
-                ctx.console_on("host", f"{ref:X}.markfordelete")
+        # Console deletion of a created item is local to the game that issued it.
+        for who, refs in made.items():
+            for ref in refs:
+                with cleanup(ctx):
+                    ctx.console_on(who, f"{ref:X}.disable")
+                    ctx.console_on(who, f"{ref:X}.markfordelete")
 
 
 @contextmanager
