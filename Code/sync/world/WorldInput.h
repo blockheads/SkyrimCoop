@@ -36,6 +36,8 @@ class WorldInput
     void Animate(uint32_t aForm, std::string aEvent);
     void Touch(const TrapTouch& aTouch);
     void Blow(const TrapBlow& aHit);
+    // A world script placed an explosion (13723's EXPL branch), which no reference names.
+    void Blast(const ScriptBlast& aBlast);
     [[nodiscard]] std::vector<ObjectEvent> Drain()
     {
         return m_events.Drain();

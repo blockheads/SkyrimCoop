@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/Holdings.h>
 #include <Values/Identity.h>
 #include <array>
 #include <compare>
@@ -214,6 +215,18 @@ struct TrapTouch
         a(trap, target, kind, velocity, position, material, motion, initial);
     }
     bool operator==(const TrapTouch&) const = default;
+};
+
+// A world script's explosion (PlaceAtMe 56203 -> 13723's EXPL branch): no reference, so only its base and place travel.
+struct ScriptBlast
+{
+    uint32_t base{};
+    DropSite site;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(base, site);
+    }
+    bool operator==(const ScriptBlast&) const = default;
 };
 
 struct TrapBlow

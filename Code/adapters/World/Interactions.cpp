@@ -96,6 +96,20 @@ TrapBlow WorldRefs::Blow(const TrapData& aData, ActorLife aVictim)
     return hit;
 }
 
+std::optional<ScriptBlast> WorldRefs::Blast(const TESForm* apBase, const NiPoint3* apPoint,
+                                            const TESObjectCELL* apCell, const TESWorldSpace* apWorld)
+{
+    if (!apBase || !apPoint)
+        return std::nullopt;
+    ScriptBlast blast{apBase->formID};
+    if (apCell && apCell->IsInterior())
+        blast.site.cell = apCell->formID;
+    else if (apWorld)
+        blast.site.world = apWorld->formID;
+    blast.site.position = {apPoint->x, apPoint->y, apPoint->z};
+    return blast;
+}
+
 void WorldRefs::Hit(ObjectAddress aTrap, const TrapBlow& aBlow)
 {
     const HeldObject trap(aTrap);

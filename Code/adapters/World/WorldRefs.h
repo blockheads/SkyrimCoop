@@ -75,6 +75,9 @@ class WorldRefs final : public WorldPort
     static void Finish(TESObjectREFR& aRef, NiControllerSequence& aTo, float aOffset);
     [[nodiscard]] static TrapTouch Contact(const TESTrapHitEvent& aEvent, bool aVectors);
     [[nodiscard]] static TrapBlow Blow(const TrapData& aData, ActorLife aVictim);
+    // 13723 places an explosion in an interior cell given, else at the position in the worldspace.
+    [[nodiscard]] static std::optional<ScriptBlast> Blast(const TESForm* apBase, const NiPoint3* apPoint,
+                                                          const TESObjectCELL* apCell, const TESWorldSpace* apWorld);
 
     inline static thread_local bool applying{};
     inline static thread_local bool relaying{};

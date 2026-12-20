@@ -770,6 +770,30 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
     CHECK(away.hits.size() == 1);
 }
 
+TEST_CASE_METHOD(ObjectGames, "A world script's explosion stands on every guest's game, where it hurts that game's player",
+                 "[world][traps][req:general/own-game-first:R3][req:features/world:E9]")
+{
+    // PlaceAtMe(explosion) on the host: 13723 makes it and returns no reference, so only the hook's report names it.
+    constexpr uint32_t gas = 0xa036f;
+    const ScriptBlast blast{gas, DropSite{0x13487, 0, {90, 55, 20}}};
+    host.Objects().Inputs()->Blast(blast);
+    Frame();
+    CHECK(away.spawned == std::vector{gas});
+    CHECK(home.spawned.empty()); // the host's engine placed its own
+    Join();                      // a one-off: a later arrival never gets an old blast
+    CHECK(late.spawned.empty());
+    host.Objects().Inputs()->Blast(blast);
+    Frame();
+    CHECK(away.spawned == std::vector{gas, gas});
+    CHECK(late.spawned == std::vector{gas});
+    guest.Objects().Inputs()->Blast(blast); // a guest's own placement stays its own
+    host.Objects().Inputs()->Blast(ScriptBlast{gas, DropSite{0x13487, 0x3c, {}}});
+    Frame(4);
+    CHECK(away.spawned.size() == 2);
+    CHECK(late.spawned.size() == 1);
+    CHECK(home.spawned.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount",
                  "[world][traps][mounts][req:features/mounts:R3][req:features/world:E9]")
 {

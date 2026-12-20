@@ -15,4 +15,6 @@ enum class TrapStep : uint8_t
 [[nodiscard]] bool HasTrapVectors(TrapTouch::Kind aKind);
 [[nodiscard]] bool AcceptTouch(PlayerId aSender, const ActorFacts& aActor, const TrapTouch& aTouch);
 [[nodiscard]] bool AcceptBlow(const TrapBlow& aHit);
+// A script's explosion names a loaded base and one place: an interior cell or an exterior worldspace.
+[[nodiscard]] bool AcceptBlast(const ScriptBlast& aBlast);
 } // namespace Coop

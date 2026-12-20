@@ -45,6 +45,7 @@ enum class FormType : uint8_t
     Quest = 77,
     QuestItem = Quest,
     EffectShader = 85,
+    Explosion = 87, // EXPL
     ImageAdapter = 90, // IMAD
     FormList = 91,     // FLST
     Message = 105,     // CommonLibSSE-NG FormType::Message (MESG, 0x69)

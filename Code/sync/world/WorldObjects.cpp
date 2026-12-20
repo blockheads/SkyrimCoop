@@ -187,6 +187,8 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
         m_grants.push_back(*grant);
     if (const auto* hit = MessageAs<NotifyTrapBlow>(aNotice); hit && AcceptBlow(*hit))
         m_hits.push_back(*hit);
+    if (const auto* blast = MessageAs<NotifyScriptBlast>(aNotice); blast && AcceptBlast(*blast))
+        m_blasts.push_back(*blast);
 }
 
 void WorldObjects::Pick(const HarvestGrant& aGrant, ActorLife aPlayer)
@@ -241,5 +243,9 @@ void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow,
             if (const auto trap = Here(hit.trap))
                 m_port->Hit(trap->address, hit);
     m_hits.clear();
+    // Each game's own 13723 places it only where that game has the cell loaded.
+    for (const auto& blast : m_blasts)
+        m_port->Spawn(blast.base, blast.site);
+    m_blasts.clear();
 }
 } // namespace Coop

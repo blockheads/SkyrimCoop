@@ -258,6 +258,8 @@ void HostObjects::Flush(WorldPort& aPort)
             if (owner && owner->first == hit->target && owner->second != m_here && AcceptBlow(*hit))
                 m_out.SendTo(owner->second, MessageFrom<NotifyTrapBlow>(*hit));
         }
+        else if (const auto* blast = std::get_if<ScriptBlast>(&event); blast && AcceptBlast(*blast))
+            m_out.Broadcast(MessageFrom<NotifyScriptBlast>(*blast), m_here);
     }
     flush();
     m_events.clear();

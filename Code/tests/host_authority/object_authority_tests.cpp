@@ -86,6 +86,19 @@ TEST_CASE("A stale or foreign contact cannot set off the host's trap", "[traps][
     CHECK_FALSE(AcceptTouch(player.owner, player, touch));
 }
 
+TEST_CASE("A script's explosion names a loaded base and exactly one place", "[traps][world]")
+{
+    const ScriptBlast inside{0xa036f, DropSite{0x13487, 0, {90, 55, 20}}};
+    const ScriptBlast outside{0xa036f, DropSite{0, 0x3c, {-4000, 2000, 30}}};
+    CHECK(AcceptBlast(inside));
+    CHECK(AcceptBlast(outside));
+    CHECK_FALSE(AcceptBlast(ScriptBlast{0, inside.site}));
+    CHECK_FALSE(AcceptBlast(ScriptBlast{0xff000812, inside.site})); // created forms differ per game
+    CHECK_FALSE(AcceptBlast(ScriptBlast{inside.base, DropSite{0x13487, 0x3c, {}}}));
+    CHECK_FALSE(AcceptBlast(ScriptBlast{inside.base, DropSite{}}));
+    CHECK_FALSE(AcceptBlast(ScriptBlast{inside.base, DropSite{0x13487, 0, {std::nanf(""), 0, 0}}}));
+}
+
 TEST_CASE("A console placement requires the sender's life through the native frame",
           "[world][console][req:features/tools:R6][req:features/session:R4]")
 {

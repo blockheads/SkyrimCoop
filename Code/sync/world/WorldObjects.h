@@ -75,6 +75,7 @@ class WorldObjects
     std::set<uint32_t> m_lids;
     std::vector<HarvestGrant> m_grants;
     std::vector<TrapBlow> m_hits;
+    std::vector<ScriptBlast> m_blasts;
     bool m_initial{true};
     ActionId m_completed{};
     uint64_t m_until{};

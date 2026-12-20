@@ -152,8 +152,11 @@ struct Created : Detour<13723>
     {
         auto& result =
             Real(apData, aHandle, apBase, apPoint, apAngle, apCell, apWorld, apActor, a9, a10, aPersist, a12);
+        const bool child = _ReturnAddress() == s_explosionReturn;
         if (s_refs.created)
-            s_refs.created(result, _ReturnAddress() == s_explosionReturn);
+            s_refs.created(result, child);
+        if (s_refs.blast && !child && apBase && apBase->formType == FormType::Explosion)
+            s_refs.blast(apBase, apPoint, apCell, apWorld);
         return result;
     }
 };

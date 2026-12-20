@@ -12,6 +12,7 @@ using Coop::NpcMove;
 using Coop::ObjectClip;
 using Coop::ObjectReport;
 using Coop::ObjectUse;
+using Coop::ScriptBlast;
 using Coop::TrapBlow;
 using Coop::TrapTouch;
 using Coop::WorldCommand;
@@ -28,3 +29,4 @@ struct NotifyObjectClip final : MessageOf<Payloads::ObjectClip, kNotifyObjectCli
 struct NotifyHarvest final : MessageOf<Payloads::HarvestGrant, kNotifyHarvest> {};
 struct NotifyTrapBlow final : MessageOf<Payloads::TrapBlow, kNotifyTrapBlow> {};
 struct NotifyWorldVisual final : MessageOf<Payloads::WorldVisual, kNotifyWorldVisual> {};
+struct NotifyScriptBlast final : MessageOf<Payloads::ScriptBlast, kNotifyScriptBlast> {};

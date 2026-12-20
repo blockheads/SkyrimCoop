@@ -54,6 +54,7 @@
     {"NotifyScreenAnswer", "49019120"},
     {"NotifyScreenChange", "47010101478166c1020200000088400000a8400000c840010000e840027338"},
     {"NotifyScreenQuestion", "48010102733102027332027333"},
+    {"NotifyScriptBlast", "599120a340b360000088400000a8400000c8400000e8400000044100001441"},
     {"NotifyScriptMenu", "390101010101"},
     {"NotifyScriptPlaced", "52010191200101a3400101"},
     {"NotifyServedTime", "42efdfffffffffffffff01"},
