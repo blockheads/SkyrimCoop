@@ -307,7 +307,7 @@ def throw_while_walking(ctx, game, target, me, at):
     with pressing(ctx, game, way):
         until(ctx, f"[{game or 'host'}] carries it off ({way})", lambda: ctx.my_position(game),
               lambda pos: [] if math.dist(point(pos, "player")[:2], me[:2]) > 120 else [f"still within 120 of {me}"], 6)
-        until(ctx, f"[{other or 'host'}] {target:X} follows the hold, keyframed",
+        until(ctx, f"[{other or 'host'}] {target:X} follows the hold, held off here",
               lambda: dict(shown=ctx.body_of(other, target), held=ctx.body_of(game, target)),
               lambda row: bodies.follows_hold(row, DYNAMIC_MOTIONS), 5)
         ctx.tap(game, "activate")
