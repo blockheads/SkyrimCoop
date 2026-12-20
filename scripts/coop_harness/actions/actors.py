@@ -388,9 +388,10 @@ class ActorsActions:
                      timeout)
 
     def copy_goes_while_turn_loads(ctx, base="000A2C8E"):
-        """The host's NPC turns to walk (its movement idle's clips, kind 47: NPC_TurnToWalk...) and goes the moment the
-        guest's copy queued that load: spawned facing away from the host's player, force-greeted, then removed once the
-        copy is gone in the guest's game. hold_clip_loads on the guest first. Returns the guest's copy."""
+        """The host's NPC turns to walk and goes the moment the guest's copy queued that turn's clips through our held
+        reader (an action set, kind 3, or a movement idle's, 47): spawned facing away from the host's player,
+        force-greeted, then removed once the copy is gone in the guest's game. hold_clip_loads on the guest first.
+        Returns the guest's copy."""
         npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
         # Its owner on the graph stream: what the copy replays, the turn's load included.
         ctx.wait_for(f"[host] {npc:X} recorded on its graph stream", lambda: any(
@@ -439,7 +440,8 @@ class ActorsActions:
             raise
         finally:
             sample(ctx, f"guest copy {copy:X} after deletion", last_place)
-        check(ctx, f"[guest] turn reader lifetime for {copy:X}", dict(before=readers, after=turns()),
+        check(ctx, f"[guest] turn reader lifetime for {copy:X}",
+              dict(before=readers, after=ctx.queued_clip_loads("client"), copy=copy),
               actors.retained_readers)
         return copy
 
