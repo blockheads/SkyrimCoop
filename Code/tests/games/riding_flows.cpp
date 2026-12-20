@@ -283,6 +283,32 @@ TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a b
     }
 }
 
+TEST_CASE_METHOD(RideGames, "The host's unloaded horse comes to where its guest rode it",
+                 "[mounts][travel][hand-back][req:features/mounts:R4][req:general/same-on-every-game:R4]")
+{
+    Drive(benGame);
+    const auto loaded = home.playback.local.at(bay.actor);
+    // The host left its stable too. Without a model the horse has no graph and no registration.
+    const ActorKey bare{world, bay, loaded.form};
+    home.playback.local.at(bay.actor) = bare;
+    auto sample = benGame.game.Movement().Current(bay.actor)->latest;
+    sample.tick = 940;
+    sample.place = {SubjectId{942}, 71, 12};
+    benGame.game.Movement().Change({MotionChange::Teleport, sample});
+    Frame(4);
+    sample = benGame.game.Movement().Current(bay.actor)->latest;
+    REQUIRE(sample.place.cell == SubjectId{942});
+    sample.tick = 1000;
+    benGame.Dismount(sample);
+    Frame(5);
+    REQUIRE(host.Movement().Current(bay.actor)->writer == ana);
+    CHECK(home.playback.positions.at(bay.actor) == sample.place);
+    home.playback.local.at(bay.actor) = loaded;
+    Frame(3);
+    // Until the horse stands there the host reports none of its movement.
+    CHECK(host.Movement().Positioned(loaded));
+}
+
 TEST_CASE_METHOD(RideGames, "A fresh get-on in the detach frame still releases the previous horse",
                  "[mounts][ride-end][riders][req:features/mounts:E2]")
 {

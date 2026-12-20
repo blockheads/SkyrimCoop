@@ -250,7 +250,7 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
         }
         // 19468 can leave a persistent reference between exterior cells.
         if (entry.kind == CopyKind::Placed && actor->IsPersistent())
-            return Controller{entry.key, {}};
+            return Controller{entry.key, {{}, actor->position.x, actor->position.y, actor->position.z}};
     }
     return {};
 }

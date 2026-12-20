@@ -308,13 +308,21 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                       const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump, bool aBorder)
 {
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
-        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.form ||
+        apRow->record.actor.body != aSeen->key.body || !aSeen->key.form ||
         (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
         aTarget.lying || apRow->record.actor.state.dead)
         return TravelStep::Hold;
     if (aTrack.writer == aHere && !aJump)
         return TravelStep::Hold;
     const auto& at = aSeen->place;
+    if (!aSeen->key.registration)
+    {
+        // This game's own horse unloaded while a guest rode it away. It has a place to go and no graph.
+        const bool there = (at.cell == SubjectId{} || at.cell == aTarget.cell) &&
+                           std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) < 0.5f;
+        return apRow->record.owner == aHere && !aSeen->key.model && aJump && !there ? TravelStep::Place
+                                                                                  : TravelStep::Hold;
+    }
     // Moving back to an attached cell is what lets Skyrim build the next model.
     if (at.cell != aTarget.cell && (!aSeen->key.model || !aBorder))
         return TravelStep::Place;
