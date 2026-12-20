@@ -14,7 +14,7 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 19:05, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+**2026-12-19 19:30, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
 three branches gives **109 of 158 passing**, 36 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
 The three Steam invite scenarios need a second account. The 109 include 32 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
@@ -88,6 +88,24 @@ The three Steam invite scenarios need a second account. The 109 include 32 later
   missed its mark on the other screen and a bear survived a killing blow. All 98 host rows in each Dec 16 run
   lacked a new NPC. Both players were dead in the final snapshots. The partial bear probe (`182152`) aligned all
   16 kill moves in 19 swings. It was inconclusive because no camera slowed a clock. Partial probes count for no pass.
+- Merged the two kill move launches in `7b484eba8`. All 158 names remain, with 169 required launches.
+  Python 737 and 1489 passed. The full table still needs a run of its own.
+- Merged Lucan's menu refresh and the measurement just before the take in `cb26915ac`. Native suites
+  860, 90, 16, 1397 and Python 737, 1490 passed. First three runs showed the roll and timed out comparing
+  with the copy's old contents. After `9b00479fc` the guest got one roll, the host agreed and the caught
+  attempt cost 25 with no second roll in all three. `191347` and `191438` passed. `191600` failed because the
+  host player appeared late on the guest at join, waiting for the build. This is separate from the outdoor NPCs.
+- Pair 1's shop passed three times at `56ed383b0`. CR03 named the pelt for the guest in all three runs,
+  but the host lacked its name once and never started the count twice. Console staging skipped the job's
+  acceptance script. The replacement console command `cqf` failed twice and pair 1 stopped the third attempt.
+  The count and save load remain unproven. Both loose quest item checks stopped at the missing assignment.
+  The guest's journal uses a lookup that rejects inventory items. Pair 1 is fixing it.
+- Travel probe `191700` showed 12 outdoor copies late in the frame that found the guest back inside the inn.
+  Check the last frame before the deadline and both sides of the door. No exception for a long frame alone.
+- Pair 2's corpse loot menu passed. A reanimated draugr got a new body while the test still looked at
+  the dead one. Wilhelm lacked the forced outfit needed for the crash check. The world test saw a redundant
+  lock event and a closed chest lacking seven gold. A placed potion differed between games. The horse race
+  ended with 35 differences. The first physics round passed and its required throw round failed.
 
 **2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
 (`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
@@ -668,6 +686,10 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `7b484eba8`.
+  - (`054fbc556`, `0a35c0b59`) The kill move sweep heals living players before each swing and uses a
+    fresh launch for each attacker. A death still fails. Both launches must cover all 98 rows and each
+    must now show a slowed camera on both games. Previously one camera across both attackers sufficed.
 - 2026-12-19, merged in `76a9e4b36`.
   - (`1cae9e605`) For CR03 only, allow the host's created SamplePelt (slot 4) to be absent on the guest if
     both journals name the same job and counts. Compare again after taking a pelt and after loading. The shared
