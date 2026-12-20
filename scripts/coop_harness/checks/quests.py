@@ -138,11 +138,18 @@ def displayed(rows, prior_fragments):
     return problems
 
 
-def guest_script_stage(rows):
-    """The host ran the stage that a guest's script set. The guest took the result without running it."""
+def guest_world_script_ignored(rows):
+    """A guest's world script cannot set a shared quest's stage: both journals stay reset and no fragment runs."""
     host, guest = rows["host"], rows["guest"]
-    return (at_stage(host, 15, "host") + at_stage(guest, 15, "guest") + journal_problems(rows)
-            + fragments(dict(host=host.get("fragments"), guest=guest.get("fragments"))))
+    return (reset(rows) + done(guest, 15, "guest", False) + quiet(guest)
+            + expected(integer(host.get("fragments"), "host fragments"), 0, "host fragments"))
+
+
+def host_script_stage(rows):
+    """The host's world script set stage 15: both journals keep it, the host ran its fragment once, the guest none."""
+    host, guest = rows["host"], rows["guest"]
+    return (at_stage(host, 15, "host") + at_stage(guest, 15, "guest") + journal_problems(rows) + quiet(guest)
+            + expected(integer(host.get("fragments"), "host fragments"), 1, "host fragments"))
 
 
 def completed(rows, *, joined=False):

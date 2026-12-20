@@ -5,6 +5,7 @@ from .combat import comes_to_rest, heading, npc_health, strike_wolf
 from .inventory import wait_count
 from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host_menu_closed, faded_in, restore_carried, restore_items
 from .magic import reading
+from .native_quests import journals, world_script_sets_stage
 from .physics import place_before
 from .routes import PartyTrip
 from .travel import forward, starting_cell
@@ -135,8 +136,15 @@ class DungeonTrip(PartyTrip):
         self.ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute reset")
         self.ctx.reset_quest_fragments()
 
-    def guest_script_sets_stage(self, stage):
-        self.ctx.script_call("guest", "Quest", "SetCurrentStageID", [stage], on=LUTE_QUEST)
+    def guest_world_script_sets_stage(self, stage):
+        world_script_sets_stage(self.ctx, "guest", LUTE_QUEST, stage)
+
+    def expect_guest_world_script_ignored(self):
+        until(self.ctx, "a guest's world script leaves both journals reset", lambda: journals(self.ctx, LUTE_QUEST),
+              quests.guest_world_script_ignored, 5)
+
+    def host_world_script_sets_stage(self, stage):
+        world_script_sets_stage(self.ctx, "host", LUTE_QUEST, stage)
 
     def host_sets_stage(self, stage):
         self.ctx.console_on("host", f"setstage BardsCollegeLute {stage}")
