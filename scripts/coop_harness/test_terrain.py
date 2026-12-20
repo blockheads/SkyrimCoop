@@ -4,8 +4,11 @@ import unittest
 from .checks.terrain import bank_motion
 
 
-def track(form, heights):
-    return [dict(t=20_000 * i, position=[0, 0, z], position_3d=[0, 0, z], flags_3d=0, id=form,
+LATE = 180_000  # microseconds a copy shows its driver late: 160 to 220 ms in sixteen recorded rides
+
+
+def track(form, heights, late=0):
+    return [dict(t=20_000 * i + late, position=[0, 0, z], position_3d=[0, 0, z], flags_3d=0, id=form,
                  world=1, actor_life=7, subject=42, registration=18 if form == 202 else None)
             for i, z in enumerate(heights)]
 
@@ -19,7 +22,7 @@ class BankMotion(unittest.TestCase):
     def test_only_the_extra_climbs_fail_even_when_the_horse_finishes_in_place(self):
         # W1 in 20261214-015843. The owner climbs once. The copy jumps, drops, then climbs again.
         host = track(101, [0, 0, 0, 134.5] + [134.5] * 25)
-        guest = track(202, [0, 106.7, 0.7, 0.7, 112.2, 134.5] + [134.5] * 23)
+        guest = track(202, [0, 106.7, 0.7, 0.7, 112.2, 134.5] + [134.5] * 23, LATE)
         report = bank(host, guest)
         self.assertFalse(report.missing)
         self.assertEqual(len(report.failures), 2)
@@ -31,8 +34,12 @@ class BankMotion(unittest.TestCase):
 
     def test_a_single_climb_can_span_two_frames_without_a_reversal(self):
         host = track(101, [0, 0, 135] + [135] * 20)
-        guest = track(202, [0, 70, 135] + [135] * 20)
-        self.assertFalse(bank(host, guest).failures)
+        self.assertFalse(bank(host, track(202, [0, 70, 135] + [135] * 20, LATE)).failures)
+
+    def test_a_copy_cannot_climb_before_its_driver(self):
+        host = track(101, [0] * 15 + [135] * 20)
+        self.assertFalse(bank(host, track(202, [0] * 15 + [135] * 20, LATE)).failures)
+        self.assertIn("extra horse height step +135.0", " ".join(bank(host, track(202, [0] * 12 + [135] * 23)).failures))
 
     def test_a_slow_float_after_the_rock_cannot_hide_behind_a_perfect_stop(self):
         host = track(101, [0] * 70)
@@ -41,7 +48,7 @@ class BankMotion(unittest.TestCase):
 
     def test_a_bobbing_driver_can_match_the_copy_but_cannot_excuse_drift(self):
         guest = track(202, [-256, -235] * 14)
-        host = track(101, [-236, -255] * 14)
+        host = track(101, [-236, -255] * 14, LATE)
         report = bank(host, guest, "guest")
         self.assertFalse(report.failures)
         self.assertFalse(report.missing)
