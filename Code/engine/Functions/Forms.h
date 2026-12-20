@@ -25,6 +25,7 @@ struct TESConditionItem;
 struct TESContainer;
 struct TESFaction;
 struct TESForm;
+struct TESGlobal;
 struct TESNPC;
 struct TESObjectREFR;
 struct TESPackage;
@@ -65,6 +66,8 @@ ENGINE_SIGNATURE(25003, bool(TESQuest*, bool*, bool)); // TESQuest::EnsureQuestS
 ENGINE_SIGNATURE(25004, bool(TESQuest*, uint16_t)); // TESQuest::SetStage
 ENGINE_SIGNATURE(25014, void(TESQuest*)); // TESQuest::Reset
 ENGINE_SIGNATURE(25015, void(TESQuest*)); // begin scenes on quest start
+ENGINE_SIGNATURE(25037, bool(TESQuest*, TESGlobal*)); // TESQuest::UpdateCurrentInstanceGlobal
+ENGINE_SIGNATURE(25098, void(TESQuest*)); // a new start's text instance
 ENGINE_SIGNATURE(25042, BGSBaseAlias*(TESQuest*, uint32_t)); // TESQuest::GetRefAlias
 ENGINE_SIGNATURE(25048, bool(TESQuest*, void*, void*, bool*)); // TESQuest::FillAliases
 ENGINE_SIGNATURE(25049, void(TESQuest*)); // clear all aliases on stop

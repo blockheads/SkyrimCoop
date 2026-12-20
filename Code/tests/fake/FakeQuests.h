@@ -4,7 +4,9 @@
 #include <functional>
 #include <map>
 #include <quests/QuestPort.h>
+#include <quests/rules/Journal.h>
 #include <set>
+#include <tuple>
 
 namespace Coop::Tests
 {
@@ -81,6 +83,19 @@ struct FakeQuests final : QuestPort
         auto& flags = records.at(aForm).flags;
         flags = static_cast<uint16_t>((flags & ~kQuestStarted) | aStart.flags);
     }
+    // Each start keeps its own words (25098). A journal line reads the start it was written in, the HUD the current one.
+    std::map<uint32_t, std::map<uint32_t, QuestText>> starts;
+    std::vector<QuestText> said;
+    // The player's list (40510): {quest, objective, start} and the state it was listed in.
+    std::map<std::tuple<uint32_t, uint16_t, uint32_t>, uint8_t> listed;
+    bool Word(uint32_t aForm, const QuestText& aText) override
+    {
+        auto& text = records.at(aForm).text;
+        const bool started = text.instance != aText.instance;
+        starts[aForm][aText.instance] = aText;
+        text = aText;
+        return started;
+    }
     std::optional<LocatedRole> Locate(uint32_t, const RoleTarget& aRole) override
     {
         const auto& target = aRole.role.target;
@@ -115,9 +130,25 @@ struct FakeQuests final : QuestPort
     {
         log.push_back(aEntry);
     }
+    // 23933: the HUD shows it, the objective takes the state and 40510 lists it under the current start.
+    std::vector<ObjectiveState> hud;
+    void SetState(uint32_t aQuest, uint16_t aIndex, uint8_t aState)
+    {
+        hud.push_back({aIndex, aState});
+        auto& record = records.at(aQuest);
+        std::erase_if(record.objectives, [&](const ObjectiveState& aRow) { return aRow.index == aIndex; });
+        if (aState)
+            record.objectives.push_back({aIndex, aState});
+        listed[{aQuest, aIndex, record.text.instance}] = aState;
+    }
     void Notice(const JournalNotice& aEntry) override
     {
         notices.push_back(aEntry);
+        if (aEntry.objective)
+        {
+            said.push_back(records.at(aEntry.quest).text);
+            SetState(aEntry.quest, aEntry.index, aEntry.value);
+        }
         if (!aEntry.objective)
         {
             log.push_back(aEntry);
@@ -125,10 +156,19 @@ struct FakeQuests final : QuestPort
                 records.at(aEntry.quest).flags |= kQuestComplete | kQuestFailed;
         }
     }
-    void Restore(const QuestRecord& aRecord, FinishNotice aNotice, bool) override
+    void Restore(const QuestRecord& aRecord, FinishNotice aNotice, bool aSnapshot, bool aNewStart) override
     {
         ++restores;
         auto& current = records.at(aRecord.form);
+        for (const auto& objective : aRecord.objectives)
+        {
+            const auto here = ObjectiveIn(current, objective.index);
+            const auto step = StepObjective(aRecord, objective.index, here, aSnapshot, aNewStart);
+            if (step.announce)
+                SetState(aRecord.form, objective.index, step.state);
+            else if (step.list || step.state != here)
+                listed[{aRecord.form, objective.index, current.text.instance}] = step.state;
+        }
         current.done = aRecord.done;
         current.flags = aRecord.flags;
         current.objectives = aRecord.objectives;

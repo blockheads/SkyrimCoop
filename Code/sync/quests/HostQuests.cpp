@@ -162,6 +162,7 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             else if (NamesDrop(role.target))
                 m_dynamic.insert(form);
         }
+        next->text = ShareText(std::move(next->text));
         if (!ValidQuest(*next))
             continue;
         Track(form, references);

@@ -67,6 +67,26 @@ def journal_problems(rows, *, synced=False):
     return compare_each(("flags", "stage", "done", "objectives", *extra), compare)
 
 
+def same_words(said, *holding):
+    """Both journals name the same things and counts. Skyrim writes [...] for a word it cannot find."""
+    host, guest = values(said, "host"), values(said, "guest")
+    if not host or not all(isinstance(line, str) and line for line in [*host, *guest]):
+        raise Missing(f"unreadable objectives {said}")
+    if any("[...]" in line for line in host):
+        raise Missing(f"the host's own objective is not worded: {host}")
+    missing = [f"the host's objective lacks {text!r}: {host}" for text in holding if not any(text in line for line in host)]
+    return missing + ([] if host == guest else [f"objectives host {host}, guest {guest}"])
+
+
+def job_problems(rows, said, item):
+    """A role filled with a created item stays with the host, as long as the guest's journal names it the same."""
+    worded = same_words(said)
+    mine, theirs = ((rows[who].get("aliases") or {}).get(item) for who in ("host", "guest"))
+    if not worded and isinstance(mine, tuple) and theirs == 0:
+        rows = {who: dict(row, aliases={k: v for k, v in row["aliases"].items() if k != item}) for who, row in rows.items()}
+    return worded + journal_problems(rows, synced=True)
+
+
 def quiet(guest, *, no_stages=False):
     problems = expected(integer(guest.get("fragments"), "guest fragments"), 0, "guest fragments")
     if no_stages:

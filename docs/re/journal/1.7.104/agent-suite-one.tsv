@@ -270,3 +270,43 @@ time	op	id	rva	item
 2026-12-19T23:54:06Z	read	35285	0x5efe90	{"name": "MenuTopicManager::sub_35285"}
 2026-12-19T23:54:36Z	read	35289	0x5f0730	{"name": "MenuTopicManager::sub_35289"}
 2026-12-20T00:14:47Z	read	40533	0x74c560	{"name": "PlayerCharacter::PickUpObject"}
+2026-12-20T00:38:55Z	read	25074	0x3d8b10	{"name": "TESQuest::GetInstanceData"}
+2026-12-20T00:40:02Z	read		0x3d3069	{"name": "TESQuest::UpdateCurrentInstanceGlobal"}
+2026-12-20T00:40:02Z	read		0x3d51ee	{"name": "TESQuest::ForceRefIntoAlias"}
+2026-12-20T00:40:02Z	read		0x3d55d9	{"name": "TESQuest::ForceLocationIntoAlias"}
+2026-12-20T00:40:03Z	read	23882	0x399680	{"name": "sub_140399680"}
+2026-12-20T00:40:04Z	read	23893	0x399a90	{"name": "sub_140399A90"}
+2026-12-20T00:40:04Z	read		0x9a2a64	{"name": "Journal_QuestsTab::sub_53177"}
+2026-12-20T00:40:08Z	read	23881	0x399350	{"name": "sub_140399350"}
+2026-12-20T00:40:09Z	read	23883	0x399740	{"name": "sub_140399740"}
+2026-12-20T00:40:30Z	read		0x3db1a1	{"name": "TESQuest::sub_25098"}
+2026-12-20T00:40:31Z	read	25073	0x3d8ac0	{"name": "TESQuest::sub_25073"}
+2026-12-20T00:40:31Z	read	23877	0x398e00	{"name": "sub_140398E00"}
+2026-12-20T00:40:32Z	read	25111	0x3db930	{"name": "TESQuest::ClearAliasNameCaches"}
+2026-12-20T00:40:33Z	read	40510	0x74a8a0	{"name": "sub_14074A8A0"}
+2026-12-20T00:40:52Z	name	23877	0x398e00	{"addr": "0x140398e00", "name": "TESQuestInstanceData::ctor"}
+2026-12-20T00:40:52Z	name	23881	0x399350	{"addr": "0x140399350", "name": "TESQuestInstanceData::Create"}
+2026-12-20T00:40:52Z	name	23882	0x399680	{"addr": "0x140399680", "name": "TESQuestInstanceData::AddAliasText"}
+2026-12-20T00:40:52Z	name	23883	0x399740	{"addr": "0x140399740", "name": "TESQuestInstanceData::AddGlobal"}
+2026-12-20T00:40:52Z	name	23893	0x399a90	{"addr": "0x140399a90", "name": "TESQuestInstanceData::UpdateGlobal"}
+2026-12-20T00:40:52Z	name		0x3db1a1	{"addr": "0x1403db1a1", "name": "TESQuest::AddInstanceData"}
+2026-12-20T00:40:54Z	comment	23877	0x398e00	{"addr": "0x140398e00", "comment": "23877 (memory 0x40, instance id): an empty quest text instance. +0 id, +8 array {alias id, name form id}, +0x20 array {TESGlobal*, float value}, +0x38 u16 journal stage, +0x3A u8."}
+2026-12-20T00:40:54Z	comment	23881	0x399350	{"addr": "0x140399350", "comment": "23881 (quest, id): a new text instance with every stores-text alias (flag 0x100) that has a fill, and every text global (quest +0x220) with its value now. Null when the quest has neither and no journal text."}
+2026-12-20T00:40:54Z	comment	23882	0x399680	{"addr": "0x140399680", "comment": "23882: adds {alias id, QuestAlias__TextFormId}; nothing when the alias has no fill."}
+2026-12-20T00:40:54Z	comment	23883	0x399740	{"addr": "0x140399740", "comment": "23883: adds {global, its value now} to the instance."}
+2026-12-20T00:40:54Z	comment	23893	0x399a90	{"addr": "0x140399a90", "comment": "23893: the global's stored value := its value now. The journal shows this stored value, never the live global."}
+2026-12-20T00:40:54Z	comment		0x3db1a1	{"addr": "0x1403db1a1", "comment": "25098, from the native alias fill 25083: ++currentInstanceID and a new text instance pushed to +0x38, change 0x8000000. A guest refuses 25083 for a shared quest, so it has no instance and every <Alias>/<Global> token of the journal and the HUD shows [...] (CR03, live 2026-12-19)."}
+2026-12-20T00:40:54Z	comment	13771	0x1c2590	{"addr": "0x1401c2590", "comment": "13771: buys from the barter stock. A loose shop item is picked up with PickUpObject 40533 while the menu is open."}
+2026-12-20T00:50:17Z	read	23681	0x391b90	{"name": "sub_140391B90"}
+2026-12-20T00:50:18Z	read	23682	0x391bb0	{"name": "sub_140391BB0"}
+2026-12-20T00:50:18Z	read	23683	0x391bd0	{"name": "sub_140391BD0"}
+2026-12-20T00:50:26Z	read	23933	0x39b500	{"name": "BGSQuestObjective::SetState"}
+2026-12-20T00:50:26Z	read	25014	0x3d1230	{"name": "TESQuest::Reset"}
+2026-12-20T00:50:49Z	name	40510	0x74a8a0	{"addr": "0x14074a8a0", "name": "PlayerCharacter::ListObjective"}
+2026-12-20T00:50:49Z	name	23681	0x391b90	{"addr": "0x140391b90", "name": "BGSInstancedQuestObjective::ctor"}
+2026-12-20T00:50:49Z	name	23682	0x391bb0	{"addr": "0x140391bb0", "name": "BGSInstancedQuestObjective::Same"}
+2026-12-20T00:50:49Z	name	23683	0x391bd0	{"addr": "0x140391bd0", "name": "BGSInstancedQuestObjective::RefreshState"}
+2026-12-20T00:50:52Z	comment	40510	0x74a8a0	{"addr": "0x14074a8a0", "comment": "(player, objective, instance id): the player's list at +0x590 of {objective, instance id, state}. An entry with the same objective AND instance only takes the objective's state now (23683); otherwise a new one is pushed. A repeated job so needs its own entry, or the list keeps showing the earlier start's text."}
+2026-12-20T00:50:52Z	comment	23681	0x391b90	{"addr": "0x140391b90", "comment": "Player's objective entry: +0 objective, +8 instance id, +0xC the objective's state (+0x1F) at this time."}
+2026-12-20T00:50:52Z	comment	23682	0x391bb0	{"addr": "0x140391bb0", "comment": "Entries are equal by objective and instance id; the state is not compared."}
+2026-12-20T00:50:52Z	comment	25014	0x3d1230	{"addr": "0x1403d1230", "comment": "Writes every objective's state 0 directly (+0x1F), without SetState or 40510: the player's entries of the earlier start stay as they were."}
