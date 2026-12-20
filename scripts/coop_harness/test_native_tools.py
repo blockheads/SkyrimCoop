@@ -56,6 +56,33 @@ class NativeTools(unittest.TestCase):
         self.assertEqual([call.args for call in ctx.key.call_args_list],
                          [("guest", UP_KEY, True), ("guest", UP_KEY, False)])
 
+    def test_w_goes_down_only_once_the_joins_fade_is_over(self):
+        # 20261220-050446 (pair 2): W went down under the join's Fader Menu, which stayed 1.86 s, and never walked.
+        ctx = offline()
+        clear = dict(player_id=2, session=dict(world_ready=True), player=dict(has_3d=True), kill_camera=False)
+        menus = iter([["HUD Menu", "Fader Menu"]] * 2 + [["HUD Menu"]])
+        seen = []
+
+        def status(live=False):
+            seen.append(next(menus))
+            return dict(clear, menus=seen[-1])
+
+        ctx.game.return_value.read_status.side_effect = status
+        ctx.player_rests.return_value = (0, 0, 0)
+        ctx.my_position.return_value = (6, 0, 0)
+        ctx.key.side_effect = lambda *args: self.assertEqual(seen[-1], ["HUD Menu"])
+        ctx.open_chat.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            native_tools.release_in_chat(ctx, "guest")
+        self.assertEqual(len(seen), 3)
+        self.assertEqual(ctx.key.call_count, 2)
+
+        ctx = offline()
+        ctx.game.return_value.read_status.return_value = dict(clear, menus=["HUD Menu", "Fader Menu"])
+        with patch.object(keys, "until", side_effect=Inconclusive("fade never ended")), self.assertRaises(Inconclusive):
+            native_tools.release_in_chat(ctx, "guest")
+        ctx.key.assert_not_called()
+
     def test_the_chest_line_names_the_placed_chest(self):
         # 20261220-050559 (pair 2): a base id under the same name made the line "10D9FF.disable", refused as no reference.
         ctx = offline()
