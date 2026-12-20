@@ -4422,8 +4422,15 @@ class LockOrderPassThroughTests(unittest.TestCase):
         # Only CheckItem and MoveJob may pass &Real, and only because their std::optional
         # callbacks return std::nullopt on pass-through so Hook calls Real directly; &Real is
         # only invoked when our callback rewrites the condition or runs the player's own move
-        # (where our callback frame intentionally marks the stack as [ours]).
-        allowed = {"Code/hooks/Intercepts/Scripts.cpp:CheckItem", "Code/hooks/Intercepts/Scripts.cpp:MoveJob"}
+        # (where our callback frame intentionally marks the stack as [ours]). Dispatch (36991) may pass &Real only for
+        # a kill, and must call Real(apTask) itself on every other task: in the c55864885 plugin that call is the
+        # trampoline inlined into Hook (Pairs.cpp:209, no Detour::Real frame); &Real reaches our callback for kills only.
+        allowed = {"Code/hooks/Intercepts/Scripts.cpp:CheckItem", "Code/hooks/Intercepts/Scripts.cpp:MoveJob",
+                   "Code/hooks/Intercepts/Pairs.cpp:Dispatch"}
+        shapes = {"Code/hooks/Intercepts/Pairs.cpp:Dispatch":
+                  r"^\s*static constexpr bool kRecorded = false;\s*static void Hook\(const BSPackedTask\* apTask\)\s*\{\s*"
+                  r"if \(s_callbacks\.dispatch && apTask->type == BSPackedTask::kKill\)\s*"
+                  r"return s_callbacks\.dispatch\(apTask, &Real\);\s*Real\(apTask\);\s*\}\s*$"}
         root = Path(__file__).resolve().parent.parent
         broken = []
         checked_allowed = set()
@@ -4441,7 +4448,10 @@ class LockOrderPassThroughTests(unittest.TestCase):
                     continue
                 if re.search(r"[,(]\s*&?(?:Detour<[^>]+>::|Command::)?Real\b", body):
                     key = f"{path.relative_to(root)}:{name}"
-                    if key in allowed:
+                    if key in shapes:
+                        self.assertRegex(body, shapes[key], f"{key} passes Real beyond the proven kill-only shape")
+                        checked_allowed.add(key)
+                    elif key in allowed:
                         self.assertRegex(body, r"if\s*\(\s*const\s+auto\s+\w+\s*=\s*calls->(?:condition|move)\([^)]*&Real\)\s*\)\s*return\s+\*\w+;\s*return\s+Real\(")
                         checked_allowed.add(key)
                     else:
