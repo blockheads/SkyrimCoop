@@ -161,6 +161,36 @@ node at 0x14023e21b), inside the gate that keeps the UI out; the fill that follo
 UnitTests `[GameListUnlink]`; duo `guest-barter-follows-merchant-stock`. Not read: whether a 1.6.1170 stock is at the
 same offset (CommonLibSSE-NG gives 0xDB8 for both).
 
+## A whole rebuild after named updates (2026-12-19, IDA 1.7.104, read and measured)
+
+A guest's open pockets kept the copy's own roll after the host's had filled the copy (guest-pickpockets-lucan). Probe
+lines on the guest, in one UI pass after the open:
+
+- ten notes of the copy's fill against the open ContainerMenu;
+- `RebuildNoted`: count 0, 51031 queued;
+- then case 8 got three form-named updates for the copy's handle (count 0, 1, 2 before each) and only after them our
+  null-form update for the player, with a count of 3.
+
+Case 8 (51126, `0x14091034a`; barter 50945 at `0x14090073c`) acts only for the player's or the menu's target's handle.
+A form appends it to the menu's named set (+0x60, a `BSTArray` of form pointers whose size is `ChangedFormCount`, +0x70;
+barter +0x80/+0x90). No form calls `RebuildItemList` (51144; barter 50958). That refills both inventories only when the
+count is 0, and otherwise re-reads the named forms alone (`UpdateChangedForms`). Each write to the copy queues its own
+form-named update (52849 → "Top Menu" → down the menu stack), so the zero `RebuildNoted` writes when it queues is gone
+by the time its update is answered. The shown rows stayed stale.
+
+`ItemMenuWatch` therefore remembers per menu (the same `IMenu`) that it queued a whole rebuild (`PendingRebuilds`,
+`Code/common/ItemMenuRebuild.h`). The first update that menu answers by rebuilding whole (no form, the player's or its
+target's handle) zeroes the count first (`Arriving`, from the container and barter message hooks). A hide or a new show
+of that kind drops it. Form-named and unrelated updates, and every later one, reach the menu as the engine has them.
+
+- An earlier eligible null update can serve it. The writes it follows were finished before `RebuildNoted` queued ours
+  (the gate), and every update is answered after that, so any whole refill then reads the current inventories. Ours
+  then arrives as the engine's own would.
+- Zeroing a non-empty named set: the elements are form pointers the menu does not own, and the buffer stays the
+  array's (capacity kept). 51144 frees it after the whole refill (`0x140912bcb`), and later inserts reuse it.
+  `RebuildNoted` already did the same zeroing.
+- InventoryMenu's null branch (51848 → `RefreshItemList`) is unread, so it keeps the old behaviour.
+
 ## IDs
 
 | ID | Name | What |

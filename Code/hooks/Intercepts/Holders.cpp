@@ -215,6 +215,7 @@ void ReportMenu(Kind aKind, bool aShowing)
 
 void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
 {
+    ItemMenuWatch::Arriving(aKind, apMenu, aMessage);
     if (aMessage.eType == UIMessage::kShow)
     {
         ItemMenuWatch::Shown(aKind, apMenu);
