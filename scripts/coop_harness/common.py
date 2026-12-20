@@ -567,7 +567,7 @@ LOOSE_PLACE_FIELDS = ("position", "rotation", "position_3d", "pose")  # and its 
 IDLE_SAMPLES, IDLE_INTERVAL = 3, 0.3
 WORLD_WINDOW = 3.0
 WORLD_SETTLE = 15.0  # how long the end comparison waits for a falling body to sleep in both games
-SMALL_CHEST = 0x10D9FF  # base of QASmoke's chest 10DA00
+VIEWED_CHEST_BASE = 0x10D9FF  # base of QASmoke's chest 10DA00, about 90 kinds of item
 WORLD_CHANGES = [
     ("disable", ("STAT", 0), [], "{r}.disable", ["{r}.enable"]),
     ("enable", ("STAT", 1), ["{r}.disable"], "{r}.enable", []),
@@ -582,7 +582,7 @@ WORLD_CHANGES = [
     ("open", ("DOOR", 0), [], "{r}.activate player", ["{r}.activate player"]),
     # A chest the guest views: QASmoke's 10DA00, about 90 kinds of item. Its other chests hold up to 2138, a list
     # longer than the harness reads (menu_texts: 1024; C2CE4 listed 2158, 20261220-0455).
-    ("add items", ("CONT", 0, lambda r: r.get("base") == SMALL_CHEST), [], f"{{r}}.additem {GOLD:X} 7",
+    ("add items", ("CONT", 0, lambda r: r.get("base") == VIEWED_CHEST_BASE), [], f"{{r}}.additem {GOLD:X} 7",
      [f"{{r}}.removeitem {GOLD:X} 7"]),
     # No console line clears an owner: left owned (the client follows), each run takes the next unowned container.
     ("own", ("CONT", 1, lambda r: not r.get("owner")), [], "{r}.setownership", []),
