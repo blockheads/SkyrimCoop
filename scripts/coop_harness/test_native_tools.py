@@ -5,7 +5,7 @@ from unittest.mock import call, patch
 from .checks import Missing, tools
 from .common import FORM_DISABLED, UP_KEY, WORD_FUS
 from .errors import Inconclusive, TestFailure
-from .actions import native_tools
+from .actions import interface as keys, native_tools
 from .scenarios.movement import native_tools as scenario
 from .test_native_evidence import actor
 from .test_join_evidence import offline
@@ -46,6 +46,8 @@ class NativeTools(unittest.TestCase):
 
     def test_release_even_when_opening_chat_fails(self):
         ctx = offline()
+        ctx.game.return_value.read_status.return_value = dict(
+            player_id=2, session=dict(world_ready=True), player=dict(has_3d=True), kill_camera=False, menus=["HUD Menu"])
         ctx.player_rests.return_value = (0, 0, 0)
         ctx.my_position.return_value = (6, 0, 0)
         ctx.open_chat.side_effect = TimeoutError
@@ -53,6 +55,13 @@ class NativeTools(unittest.TestCase):
             native_tools.release_in_chat(ctx, "guest")
         self.assertEqual([call.args for call in ctx.key.call_args_list],
                          [("guest", UP_KEY, True), ("guest", UP_KEY, False)])
+
+    def test_the_chest_line_names_the_placed_chest(self):
+        # 20261220-050559 (pair 2): a base id under the same name made the line "10D9FF.disable", refused as no reference.
+        ctx = offline()
+        with patch.object(native_tools, "until"):
+            native_tools.guest_console_disables_chest(ctx)
+        ctx.console_on.assert_called_once_with("guest", "C2CE8.disable")
 
     def test_a_player_who_resumes_walking_after_escape_fails_the_chat_check(self):
         ctx = offline()
