@@ -22,6 +22,7 @@ from .actions.party_panel import PartyList
 from .scenarios.session import party_panel
 from .runtime import Runtime
 from .session import Session
+from .utilities import machine_reading
 
 
 def observe(label, predicate, timeout, **kwargs):
@@ -55,6 +56,37 @@ class FlowVerdicts(unittest.TestCase):
             self.assertEqual(result.verdict, "FAIL")
             self.assertIn("copy drifted", result.text)
             self.assertIn("bad sample", result.text)
+
+    def test_restoring_by_load_can_leave_the_reboot_to_the_caller(self):
+        ctx = Mock(restart_duo=Mock(return_value={"booted": {}}), settle_baseline=Mock(return_value=[]))
+        ctx.save_file.return_value.exists.return_value = True
+        ctx.retry.side_effect = TestFailure("no load")
+        with patch.object(runner, "log"):
+            self.assertEqual(runner.Runner.restore_baseline(ctx, set(), reboot=False),
+                             (None, "loading the baseline save failed: no load"))
+            ctx.restart_duo.assert_not_called()
+            self.assertEqual(runner.Runner.restore_baseline(ctx, set()), ({"booted": {}}, "duo booted again"))
+            ctx.retry.side_effect = None
+            ctx.check_world.return_value = {"Door": {"open": "1 vs 0"}}
+            self.assertEqual(runner.Runner.restore_baseline(ctx, set(), reboot=False)[0], None)
+            self.assertEqual(runner.Runner.restore_baseline(ctx, {("Door", "open")}, reboot=False),
+                             ({"Door": {"open": "1 vs 0"}}, "baseline save loaded"))
+
+    def test_the_shared_pair_is_in_history(self):
+        ctx = Session()
+        self.addCleanup(ctx.close)
+        ctx.fold_local_history = Mock()
+        ctx.git_head = Mock(return_value="topic")
+        ctx.registry = Registry()
+        ctx.registry.add("ride", [], Mock(), doc="ride")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            ctx.history_path = Mock(return_value=path)
+            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}))
+            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}, pair={"use": 3, "next": {}}))
+            plain, shared = map(json.loads, path.read_text().splitlines())
+        self.assertNotIn("pair_use", plain)
+        self.assertEqual((shared["pair_use"], shared["pair"]), (3, {"use": 3, "next": {}}))
 
     def test_missing_evidence_is_not_a_pass_in_history(self):
         ctx = Session()
@@ -643,7 +675,9 @@ class HarnessControls(unittest.TestCase):
             return []
 
         ctx.settle_baseline = cleanup
-        with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)):
+        machine = dict(mem_available_kb=12, swap_used_kb=34)
+        with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)), \
+                patch.object(runner, "machine_reading", return_value=machine):
             ctx.history_path = Mock(return_value=Path(temp) / "history.jsonl")
             ctx.host.control = Path(temp)
             ctx.lock_order_reports.return_value = {}
@@ -653,8 +687,32 @@ class HarnessControls(unittest.TestCase):
             history = json.loads(ctx.history_path().read_text())
         self.assertFalse(history["passed"])
         self.assertEqual(history["verdict"], "FAIL")
+        # The machine's memory is kept beside the failure and is no part of the verdict's record.
+        self.assertEqual(failure["machine"], machine)
+        self.assertNotIn("machine", history)
         self.assertEqual([row["cmd"] for row in failure["controls"]["staging"]], ["place"])
         self.assertCountEqual([row["cmd"] for row in history["controls"]["staging"]], ["place", "console"])
+
+    def test_machine_reading_keeps_memory_pressure_available_memory_and_swap_in_use(self):
+        with tempfile.TemporaryDirectory() as temp:
+            proc = Path(temp)
+            self.assertEqual(machine_reading(proc), {})
+            (proc / "pressure").mkdir()
+            (proc / "pressure" / "memory").write_text("some avg10=41.50 avg60=12.25 avg300=3.00 total=1020089252\n"
+                                                      "full avg10=38.00 avg60=10.00 avg300=2.50 total=927438726\n")
+            (proc / "meminfo").write_text("MemTotal:       32693300 kB\nMemFree:          500000 kB\n"
+                                          "MemAvailable:    9056508 kB\nSwapTotal:      20970996 kB\n"
+                                          "SwapFree:          41648 kB\n")
+            reading = machine_reading(proc)
+            self.assertEqual(reading["memory_pressure"]["some"], dict(avg10=41.5, avg60=12.25, avg300=3.0, total_us=1020089252))
+            self.assertEqual(reading["memory_pressure"]["full"]["avg10"], 38.0)
+            self.assertEqual({name: value for name, value in reading.items() if name != "memory_pressure"},
+                             dict(mem_total_kb=32693300, mem_available_kb=9056508, swap_total_kb=20970996,
+                                  swap_used_kb=20929348))
+            # A file that does not read as expected leaves its fields out and never raises.
+            (proc / "pressure" / "memory").write_text("some avg10=oops\n")
+            (proc / "meminfo").write_text("MemTotal: 1 kB\n")
+            self.assertEqual(machine_reading(proc), {})
 
     def test_export_marks_setup_inside_a_composite_without_carrying_it_into_the_next_call(self):
         ctx = self.ctx

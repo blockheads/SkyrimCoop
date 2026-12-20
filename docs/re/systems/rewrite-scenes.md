@@ -287,6 +287,19 @@ never dismisses a menu.
   As with other control releases, a departing player needs its controller and
   process still present for 40586. A missing controller cannot be operated on.
 
+Which scenes walk the player (read from the game's data with `scripts/re/dialogue_census.py`'s reader on
+2026-12-20, Skyrim.esm, Update and the three DLCs; not an IDA read). Only two scenes have a package action on a
+player alias: `MQ101Scene4` (the cart ride) and `RelationshipMarriageWeddingSceneView` (74791), whose alias 14
+runs `MarriageWeddingPlayerTraveltoAltarPackage` (FF7F0) from phase 2 to phase 9. No scene of The Way of the Voice
+(MQ105) has the player among its actors, and its stage 270 fragment only calls `Game.DisablePlayerControls`, so
+`setstage MQ105 270` casts nobody (the old staging of `greybeards-scene-casts-party`, which never passed).
+The wedding quest (7404E) starts the scene from its stage 10 fragment. The scene sets stage 20 when its phase 1
+completes, on a `GetDistance` condition of 1000 units (`SetPlayerAIDriven`, controls taken), and stage 30 at the
+vows (`SetPlayerAIDriven(false)`).
+Measured in the temple (`20261220-111212`, a probe): the host's player read scene 74791 at once, both players ran
+FF7F0 from 14 s (host to (-1469, 216), guest to (-1425, 209), from (-1334, 258)), and both read no package from
+63 s, with the scene still on the host's player for the priest's forced greeting.
+
 The harness population reply counts changes to a known life's package on the
 reporting side (`package_changes`). The subset where all other actor fields match
 is `package_only`. Take deltas around a market walk. Initial sightings and life

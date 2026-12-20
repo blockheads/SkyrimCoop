@@ -2,6 +2,7 @@
 import os
 import shutil
 import time
+from pathlib import Path
 from .common import START
 
 
@@ -13,6 +14,31 @@ def atomic_write(path, text):
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(text)
     os.replace(temporary, path)
+
+
+def machine_reading(proc=Path("/proc")):
+    """The machine's memory as a failure is kept: the kernel's memory pressure (the share of the last 10, 60 and 300 s
+    that some or all tasks stood waiting for memory), what is still available and the swap in use. Evidence beside a
+    game that stopped answering, never part of a verdict. A file this system lacks leaves its fields out."""
+    reading = {}
+    try:
+        pressure = {}
+        for line in (proc / "pressure" / "memory").read_text().splitlines():
+            kind, *fields = line.split()
+            row = dict(field.split("=", 1) for field in fields)
+            pressure[kind] = {"avg10": float(row["avg10"]), "avg60": float(row["avg60"]), "avg300": float(row["avg300"]),
+                              "total_us": int(row["total"])}
+        reading["memory_pressure"] = pressure
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        rows = dict(line.split(":", 1) for line in (proc / "meminfo").read_text().splitlines() if ":" in line)
+        kilobytes = {name: int(rows[name].split()[0]) for name in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree")}
+        reading.update(mem_total_kb=kilobytes["MemTotal"], mem_available_kb=kilobytes["MemAvailable"],
+                       swap_total_kb=kilobytes["SwapTotal"], swap_used_kb=kilobytes["SwapTotal"] - kilobytes["SwapFree"])
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    return reading
 
 
 def set_ini(path, values):

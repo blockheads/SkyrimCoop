@@ -1206,10 +1206,13 @@ class Commands:
             for sig in (signal.SIGTERM, signal.SIGHUP):
                 signal.signal(sig, lambda number, _: sys.exit(128 + number))
         wait = float(os.environ.get("COOP_DUO_WAIT", 7200))
+        before = {game.name: set(ctx.crash_logs(game.name)) for game in ctx.games}
         try:
             role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait, batch=command in BATCH_COMMANDS)
         except DuoBusy as error:
             raise ctx.failure(f"{error} (waits {wait:.0f} s at most, COOP_DUO_WAIT)") from None
+        for name, logs in before.items():  # another run of this checkout crashed while this one queued
+            ctx.KNOWN_CRASHES[name].update(set(ctx.crash_logs(name)) - logs)
         log(f"{lock.label}: {'held' if role == 'holder' else 'joined this checkout’s hold'} ({lock.name})")
 
     def command_stop(ctx, args, _game):

@@ -21,6 +21,61 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 13:05 on 12-20: **138 of 158 by latest result.** 16 open, `kill-moves-every` unrun, 3 need a second Steam
+account. Head `0b5a8ae12`. At `657f9ff3f`: UnitTests 874, HostAuthorityTests 90, GameTests 1424 pass, plugin built.
+
+- Mod fault fixed, live runs queued: a passenger that gets off by its own key and does not fall stayed crouched in the
+  riding pose on both games (`657f9ff3f`, `native-mounted-join`, also failed on 12-17). [Why](re/systems/mounts.md).
+- `dialogue-guest-leaves-mid-line`: after a second quick quit and rejoin the host counted the guest as travelling for over
+  10 s, so NPCs offered that player no lines. The join's recall was not closed. Why is unknown; a live probe is queued.
+- `two-players-race-for-horse`: the rack fix (`46c210e32`, not merged) holds the sword in 3 of 3 runs and the hammer in 2
+  of 3, but the beehive F50EE lay on the ground on the guest in all 4 runs with it (2 of 7 before 12-20). Being read.
+- `death-host-npc`: 12 of 12 revived fights alone with the plugin went on, against 5 of 6 in a session. It points at the
+  mod and does not prove it.
+- The arrest by guard 2123C (3 stuck of 48): a guard greets only while he sees the host, so a guest's theft with the host
+  hidden may open no arrest. A fix is written in suite-one's tree, waiting for its probe.
+- `native-mounts` fails on the horse's height at W1 again (12:48) and on a 77 unit step at M5.
+- The file watcher limit is still 128.
+
+Changed expectations since the list at 12:05: `280d619a4`, `4530398c7`, `cacc0fbcf`, `0d745b6ca`, `0b5a8ae12`.
+
+State at 12:05 on 12-20: **137 of 158 by latest result.** 17 open, `kill-moves-every` unrun, 3 need a second Steam
+account. Head `b5235181b`. No C++ has changed since `b850e4edd`, whose native gate passed. Python 753 and 1525 passed at
+11:53 on the merge `73ee7e987`.
+
+- **The file watcher limit.** `fs.inotify.max_user_instances` is 128 and the desktop uses nearly all of it. When it runs
+  out, 22 tests in `test_save_folders` and `test_suite` fail with "Too many open files" and a launch can end inconclusive.
+  The user was asked to raise it (`sudo sysctl fs.inotify.max_user_instances=512`). `scripts/check.sh` needs it.
+- Merged `73ee7e987` (`fba7b0fee`, `4d8537b4c`, `bd0230c95`, `2f850ecf1`) and the fixer's `ffe1801cc`, `6ced325df`,
+  `63e30202a`. Passing now: `greybeards-scene-casts-party`, `guest-holds-into-npc`, `guest-loots-hosts-roll`,
+  `guest-picks-character-at-join`, `guest-theft-warned`.
+- `dialogue-witness` pressed the guest's key on a list the host's greeting was about to replace. Dialogue R5 asks for that
+  refusal, so the test waits for the last list (`b5235181b`). Its live run at 12:00 was closed by another run's `stop`
+  from the same tree: `build/coop-test/notes/run-live.sh` guards against that.
+- `death-host-npc`: a revived bandit stood armed in reach for 15 s in one fight of six. The plugin-free comparison is queued.
+- `two-players-race-for-horse`: a world script keyframes the rack's weapons and moves them up on the host only, so a guest
+  sees them under the rack. A mod fault, the fix is being built.
+- `native-mounts` failed at 11:51 and 11:58 on the horse's height at W1 (19 to 44 units), not yet explained.
+
+Changed expectations since the list below was last extended: `fba7b0fee`, `4d8537b4c`, `bd0230c95`, `6ced325df`,
+`ffe1801cc`, `b5235181b`. Reviewed and waiting in suite-one's branch: `280d619a4`, `4530398c7`.
+
+State at 11:20 on 12-20: **136 of 158 by latest result.** 18 open, `kill-moves-every` unrun, 3 need a second Steam
+account. Head `b850e4edd`: UnitTests 873, HostAuthorityTests 90, TPTests 16, GameTests 1422, Python 753 and 1521, plugin built.
+
+- **One duo only since 10:55, by the user's word: memory was full.** Pair 1 is the only pair.
+- IDA is open again since about 10:50. Findings made from 04:30 to then are being added to the database.
+- A frozen tree, `lead-sweep` at `ba3813be4`, reruns the 111 scenarios whose last pass was before 12-20, three at a time
+  in pair 1's queue (`build/coop-test/notes/sweep.sh`). Open from it: `guest-container-theft-and-fine` (the guest stopped
+  answering in the clean-up with the chest menu open, cause unknown, rerun queued) and `names-in-every-case` (the plant
+  C9FE7 2.4 units apart and not read as unmoved, rerun queued).
+- Fixed: a loose leveled item shows the host's pick before anyone taps it, also after a guest's own cell reset
+  (`744defed9`, a second new message: `net_check.sh` is still owed once before the push).
+- Not merged: `80581c042`, where a thrown actor's copy gets up where its owner does. Two of three live runs failed on
+  Lydia's get-up (104647 a 38 degree spin, 105826 up 0.4 s early and 52.6 units off).
+- A harness bug ended two launches on KeyError 'year' (`3240badcd`). A unit test wrote 253 made-up passes (branch
+  `abcd`) into the shared run history. It no longer does. The rows are still there and count for nothing.
+
 State at 10:00 on 12-20: **137 of 158 by latest result**, across revisions. 16 open, `kill-moves-every` unrun, 3
 need a second Steam account. Head `f3c128968` holds everything reviewed from both helpers (Python 748 and 1518 pass,
 170 launches; the native gate on it is running). `362558321` before it passed UnitTests 863, HostAuthorityTests 90,
@@ -764,6 +819,13 @@ Fixed:
   50 parts per million: nothing left of the buffer after about two hours outdoors, so copies would stutter. Not seen in a game.
 
 Changed expectations, for the PR:
+
+- 2026-12-20, merged up to `b850e4edd`.
+  - (`02c23e011`, `43b08aac9`) The activator each game makes at a loaded cell's corner pairs by cell and place, since its
+    base id is each game's own. Every other created base still pairs by base.
+  - (`a6f95e7f1`) The inn owns the bottle on its bar, so Orgnar or Delphine may take it back.
+  - (`03b1f3fd6`, `96e7f12b3`) Test fixes: a rejoined guest is checked by the seat it holds now, and a revived NPC's copy
+    is found by session.
 
 - 2026-12-20, merged up to `f3c128968`.
   - (`885757fba`, `3e6fa9f8e`) A copy's second counts running time, one frame 100 ms at most: after a load a single frame

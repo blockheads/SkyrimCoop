@@ -173,8 +173,10 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(),
 
 def unmoved(ref):
     """A simulated reference no game moved this session: world_state reads 'moved' False (our physics never wrote to
-    it nor holds its track in this game). A row without the reading counts as moved."""
-    return simulated(ref) and ref.get("moved") is False
+    it nor holds its track in this game). A row without the reading counts as moved. Any dynamic body makes it
+    simulated: a hanging chain's first body is its fixed root (the plant C9FE7's b_Neck)."""
+    dynamic = any(body.get("motion") in DYNAMIC_MOTIONS for body in ref.get("collision") or [])
+    return dynamic and ref.get("moved") is False
 
 
 def same_place(host, guest):
@@ -475,13 +477,15 @@ def flatten(tree, prefix=""):
 
 
 def head_track_differs(owner, copy):
-    """ai_state.head_track on two games. "unread" (ai.head_track_shut says why) compares with anything. Only the targets both
-    read count: each game decides alone whether slot 0 alternates beside slot 2 (its own player, its own voice timer)."""
+    """ai_state.head_track on two games. "unread" (ai.head_track_shut says why) compares with anything. Two
+    targets are slot 2 and the slot 0 it alternates with, and each game decides alone whether it does (its own player, its
+    own voice timer): one target then agrees with either."""
     if "unread" in (owner, copy):
         return False
     owner, copy = owner or [], copy or []
-    shared = min(len(owner), len(copy))
-    return owner[:shared] != copy[:shared] if shared else owner != copy
+    if 1 in (len(owner), len(copy)):
+        return not set(owner) & set(copy)
+    return owner != copy
 
 
 def head_track_one_sided(worlds):

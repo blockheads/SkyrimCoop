@@ -84,7 +84,7 @@ int Join(Net::Link& aLink, uint16_t aPort)
             for (const auto& option : kReasons)
                 if (answer.reason == option.reason)
                     reason = option.name;
-            std::printf("refused %s\n", reason.data());
+            std::printf("refused %.*s\n", static_cast<int>(reason.size()), reason.data());
         }
         return 0;
     }

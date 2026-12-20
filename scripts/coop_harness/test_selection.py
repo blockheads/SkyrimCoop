@@ -46,8 +46,8 @@ class ScenarioSelection(unittest.TestCase):
         self.assertIn("scenario placed-pickup --object 000F83CC --taker guest", output)
 
     def test_story_save_and_ordinary_scene_have_different_starts(self):
-        output = self.scenario(["greybeards-scene-casts-party", "guest-horse-in-trap"])
-        self.assertIn("--save LateAfterDragonRising", output)
+        output = self.scenario(["elder-scroll-vision-reaches-party", "guest-horse-in-trap"])
+        self.assertIn("--save LateAfterElderKnowledge", output)
         self.assertIn("duo --keep-running\n    scripts/coop_test.py scenario guest-horse-in-trap", output)
 
     def test_recorded_scenes_can_require_a_save_too(self):

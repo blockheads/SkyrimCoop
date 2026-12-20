@@ -99,6 +99,20 @@ class FallAsDrawn(unittest.TestCase):
         owner = [min(i * 20, path[-1]) for i in range(len(path))]
         self.assertIsNone(falling(path, path, owner_bones=owner))
 
+    def test_one_foot_springing_to_its_owners_pose_is_not_the_body_jumping(self):
+        # ragdoll-lies-as-host-hillside, 2026-12-20: a foot 35 units from its owner's at the death, the rest within 11.
+        result = trace([0] * 20, [0] * 20, [0] * 20)
+        def jumps(moved, far=35):
+            frames = [dict(result.samples["client"][0], t=1_000_000 + i * 16_000, flags_3d=0, head=[0, 0, 30], pelvis=[0, 0, 0],
+                           bodies=[{"bone": [far if i > 9 and bone < moved else 0, 0, 0], "position": [0, 0, 0], "motion": 2,
+                                    "awake": True} for bone in range(18)]) for i in range(20)]
+            return result.drawn_jump(frames, 25)
+        self.assertEqual(jumps(1), 0)
+        self.assertEqual(jumps(3), 35)
+        # One limb flung across the room is plain to see.
+        self.assertEqual(jumps(1, 50), 0)
+        self.assertEqual(jumps(1, 51), 51)
+
     def test_the_first_frame_of_a_jump_that_goes_on_still_fails(self):
         # Lydia's copy put back where her fall began, 2026-12-20: 75 units, then 57, from lying still.
         path = [0] * 5 + [75, 132, 60] + [0] * 12
@@ -112,6 +126,16 @@ class FallAsDrawn(unittest.TestCase):
 
     def test_a_skeleton_left_behind_its_ragdoll_still_fails(self):
         self.assertRegex(falling([0] * 30, [0] * 5 + [128] * 25), "off its body for 0")
+
+
+class FrozenGame(unittest.TestCase):
+    def test_the_summary_names_each_games_longest_frame(self):
+        result = trace([50] * 5, [50] * 5)
+        for frame in result.samples["client"][3:]:
+            frame["t"] += 586_000
+        owner, copy, _ = result.report().splitlines()
+        self.assertIn("the longest 16 ms", owner)
+        self.assertIn("the longest 602 ms", copy)
 
 
 class GetUpSnaps(unittest.TestCase):

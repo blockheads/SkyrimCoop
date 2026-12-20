@@ -5,6 +5,7 @@
 #include <fake/FakePlayback.h>
 #include <ranges>
 #include <utility>
+#include <cmath>
 
 namespace Coop::Tests
 {
@@ -30,7 +31,8 @@ std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBo
     {
         const auto it = earlyClimbs.find(aBody.actor);
         return Controller{*key, positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{},
-                          it != earlyClimbs.end() && it->second == *key};
+                          it != earlyClimbs.end() && it->second == *key,
+                          knock.contains(aBody.actor) && knock.at(aBody.actor) != 0};
     }
     return {};
 }
@@ -60,6 +62,9 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
         if (aArrival)
             landings[aKey.body.actor] = aPlace;
         moves.push_back(TravelStep::Place);
+        if (const auto down = knock.find(aKey.body.actor); down != knock.end() && down->second)
+            if (const auto at = positions.find(aKey.body.actor); at != positions.end())
+                carried[aKey.body.actor] += std::abs(at->second.z - aPlace.z);
         // MoveTo (56626) ends the interaction (38697, 39798), which releases the process's instant set.
         if (const auto it = positions.find(aKey.body.actor); it != positions.end() && it->second.cell != aPlace.cell)
             clipFiles[{aKey.body.actor, ClipHolder::Process}].erase(4);

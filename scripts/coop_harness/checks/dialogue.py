@@ -221,7 +221,7 @@ def guest_choice(rows, npc, copy, visitor, topic):
     host, guest = rows["host"], rows["guest"]
     turn = field(guest, "shared", dict)
     problems = talking(host, npc, menu=False) + difference("host manager open", field(host, "open", bool), True)
-    problems += talking(guest, copy) + pick_ready(guest)
+    problems += talking(guest, copy) + final_list(rows)
     if not field(turn, "id"):
         problems.append("no shared conversation")
     problems += difference("guest turn", turn, field(host, "shared", dict))

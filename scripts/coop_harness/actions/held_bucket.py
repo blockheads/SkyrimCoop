@@ -5,7 +5,7 @@ import math
 from .physics import GAMES, place_before, player_position, ref_row
 from ..checks import Missing, bodies
 from ..comparisons import first_body, near
-from ..common import LYDIA
+from ..common import FORM_DELETED, LYDIA
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
@@ -18,12 +18,12 @@ PRESS_SECONDS = 30
 @contextmanager
 def shared_bucket(ctx):
     """A new bucket at rest clear of the host's feet: its form on each game."""
-    before = set(ctx.world_state(""))
+    before = {game: set(ctx.world_state(game)) for game in GAMES}
     ctx.console_on("", f"player.placeatme {BUCKET:08X} 1")
 
     def new_bucket():
         return next((dict(id=i, position=r["position"]) for i, r in ctx.world_state("").items()
-                     if i not in before and r["base"] == BUCKET and first_body(r)), None)
+                     if i not in before[""] and r["base"] == BUCKET and first_body(r)), None)
 
     ref = until(ctx, "[host] bucket is in the world", new_bucket, bodies.located, 5, setup=True)["id"]
     try:
@@ -37,9 +37,13 @@ def shared_bucket(ctx):
             with cleanup(ctx):
                 if ctx.local_player(game).get("grabbed"):
                     ctx.tap(game, "activate")
-        for line in ("disable", "markfordelete"):
+        # The console deletes a created item in the game that typed the line alone (bugs.md): each game deletes its own.
+        for game in GAMES:
             with cleanup(ctx):
-                ctx.console_on("", f"{ref:X}.{line}")
+                for made, row in ctx.world_state(game).items():
+                    if made not in before[game] and row["base"] == BUCKET and not row["flags"] & FORM_DELETED:
+                        for line in ("disable", "markfordelete"):
+                            ctx.console_on(game, f"{made:X}.{line}")
 
 
 def guest_bucket(ctx, ref):

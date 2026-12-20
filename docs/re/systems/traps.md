@@ -48,6 +48,30 @@ Plates, tripwires and levers (`TrapTriggerBase`) activate the trap; `OnTriggerEn
 - `Projectile::Launch` with an object as shooter: `CombatService` sends only an actor's. Hazards and explosions the host
   makes are not references `HostEngine::ReadCreate` sends.
 
+## The warehouse's gas is a script's explosion, and only the host has it (2026-12-20)
+
+Read in the game data, in IDA 1.7.104 and in run `20261220-064610` (`warehouse_traps_hurt_both`, suite-two's second
+pair). Journal `docs/re/journal/1.7.104/agent-green-suite.tsv`.
+
+- The plate `FDA6B` (`TrapStonePressurePlate02`) is the activate parent of `FDA6C`, a `TrapPoisonGas` activator
+  (`9F290`). Its script's properties are six explosions (`TrapPoisonGasExplosion01` `A036F`, `02` to `06` `10A263` to
+  `10A267`, picked by `TrapLevel` 35 against the thresholds), `gasMagicEffect01` (`9F28F`) and `gasKeyword` (`9F28E`,
+  `MagicTrapGas`): the gas is an explosion placed on whoever stands in it and lacks the effect, not a hazard. The
+  table above lists gas under hazards; that row is the fire plate's.
+- `PlaceAtMe` (56203) calls `CreateReferenceAtLocation` (13723) with the explosion as base. 13723's branch for an
+  `EXPL` base (form type 0x57, call at `0x1401BC44F`) needs the cell loaded, builds {base, cell, position, identity
+  matrix, scale 1} and spawns the explosion by 43829; the caller's rotation is not used. On success the handle it
+  returns is the invalid handle.
+- 43829 picks the explosion's class by a base flag, gives it a caster from its cause (none here: the
+  `NonActorMagicCaster` of "Explosions" below), runs its vfunc 0x510 (43830, which places its child object) and adds it
+  to the explosion manager.
+- Our `Created` detour on 13723 drops a zero or invalid handle, so a script's explosion is reported to nobody, and
+  `WorldRefs::Facts` knows references and placed hazards only. The explosion runs in the host's game alone.
+- Measured in that run: the guest stood on the plate for 5 s; the host's game raised eight hit events on the guest's
+  copy `FF00081D` (cause 0), the guest's game none, and the guest's health stayed 300 of 300. The host's blast on a
+  copy is ignored by design (`MagicCallbacks::Landing`, world on another player), and the guest's game, which
+  should judge it (own game first R3), has no blast. The fire plate in the same run burned each player on its own game.
+
 ## Seen in the 2026-11-22 playtest's host log
 
 - The spike wall `54B15` (`180For`/`180Back`) and the scythes `236E3`, `236EA` (`Single`/`Reset`, every 2.4 s) were

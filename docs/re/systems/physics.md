@@ -428,6 +428,27 @@ The hold each frame (read on 1.7.104, 2026-12-06): `PlayerCharacter::UpdateGrab_
 (`hkpMouseSpringAction` 62469) at the eye (`PlayerCharacter::GetEyeVector` 40505: the first-person camera node) plus
 the look direction times the grab distance (`+0x8E0`), shortened by a ray's hits on other references. The grab lets go
 (40557) when the spring's pivot on the body is over 96 units from its target, or the player stands on the held body.
+A third let-go (read on 1.7.104, 2026-12-20, `0x140753b89`): under the world's write lock it walks the held body's
+constraints, and for each whose data is a contact (type 11) takes the other body's mass; the largest, divided by the
+held body's own mass, is the touching mass ratio. The grab also lets go when the stretch is over
+`fZKeyMaxContactDistance` and that ratio is over `fZKeyMaxContactMassRatio` (`getgs` in the duo: 10 and 4; neither is
+in the game's data). A fixed or keyframed toucher has mass 0 and never drops it. Measured on the host's own player
+(`20261220-110548`): a bucket swung 79.5 degrees at 30 degrees/s into a restrained Lydia stopped 19.4 units from her
+axis and stayed in the hand to the end, about 35 units behind the hand's target, so her controller's capsule does
+not count as a heavy toucher there.
+
+The first let-go, in full (`0x140754090`, returning to `0x140754095`): the held reference's handle no longer
+resolves; or the first grab spring is null; or the spring's action has no body, or the body no wrapper; or the
+player's controller has the held body as its support body (78287, set only by the proxy's
+`processConstraintsCallback` 79130) with exactly one supporting constraint. **Open, a guest against an NPC's copy:**
+that site opened a guest's hand while it held the bucket against Lydia's copy, 1.2 s and 2.5 s into the swing
+(`20261220-044108`, `20261220-114915`) and 5.7 s and 7.4 s after the swing ended, with the bucket resting
+against her (`20261220-114254`, twice), and not at all in the 2.7 s of one swing (`20261220-112518`). The caller is from the activation stack
+(`activate_watch`): `SkyrimSE+0x754213 < +0x754095 < PlayerCharacter::Update`, so it is neither the mod's release
+(40553) nor the stretch or mass rule. The host's own player kept its bucket against the owner for the 16 s
+measured (`20261220-114915`). Which of the four conditions fires is not measured: nothing reads the spring's body
+or the controller's support body yet. The guest's game was moving the copy all the while (`Actor::SetPosition` and
+`Actor::Move` from the mod, through `bhkCharRigidBodyController`), which woke the bucket's island each time.
 Measured over 40 vanilla rounds: the wheel hung at z 6996 to 6998 or at 7002 to 7003, with the head 0.5 units apart, in
 sessions alike. That the idle animation's phase moves it is inferred. A wheel held still reads 6 to 10 units/s down
 (measured) without moving: gravity's step undone by the spring (inferred).
@@ -1246,6 +1267,23 @@ The interpolated root names its cell by its position. A far cell or a room is st
 Tests: GameTests "A body thrown over an outdoor cell border lies where its owner's does" (`ragdoll_motion_flows.cpp`);
 UnitTests "A moving body may step into the next outdoor cell, never into a far one or a room".
 
+## A thrown actor gets up where it lay (2026-12-20)
+
+A fall has its own stream, so the actor's walk track stays where the fall began. The owner's next walk message follows
+its get-up by a few frames. In those frames the copy was placed back at the start of the fall, 172 and 400 units away in
+two recorded knockdowns of Lydia, and the skeleton jumped 75 and 412 units. The stand notice carries the root where the
+owner stands, and the copy's walk track now starts there.
+
+While the owner rises, its reference falls to the floor through its character controller and its bones stay on the
+ragdoll. The copy's reference stays at the height where its rise began: 3 to 6 units up on a flat floor, 65 when she lay
+off a ledge. Placing it (`SetPosition`) before it stood carried the bodies and bones as far down for up to three frames,
+in all 23 recorded get-ups. A copy within 16 units of its owner's spot is now placed when its knock state clears. One frame
+later was too late: its pose stood on the raised reference, 64 units up, for that frame. One whose owner is elsewhere is
+placed at once.
+
+Tests: GameTests "A thrown actor's copy gets up where its owner does, never back where the fall began" and "A copy still
+getting up is not placed until it stands, so its body never sinks".
+
 ## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
 
 `BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the
@@ -1300,6 +1338,15 @@ Seen with the hanging plant C9FE7 (FLOR 38B0C, trace `20261218-063508-plant`): a
 b_Lower. After the guest loaded the host's image, the chain was asleep at the guest's own pose, 2.2 units from the
 host's. Two later loads of the same image kept each game's own pose (b_Lower x: host -611.89, guest -614.07 then
 -614.10). The guest has no track for it, so nothing asks.
+
+Read again on 2026-12-20 (`20261220-121356-names-in-every-case-suite`, the scenario with the plant read at every
+checkpoint). `world_state` lists three bodies: b_Neck (motion 5, fixed), b_Upper (2) and b_Lower (3). On the
+party's first arrival the host's game held a rest for it (writer the host, action 609) and the guest's bodies lay
+on the host's pose (b_Lower x -611.89 against -611.88). The host's game dropped that rest within a second and the
+guest kept it until it left the session. After each of the guest's three later arrivals (a rejoin, the party's
+load, a restarted game) the guest had no track, no write of ours and `moved` false, and its b_Lower lay 1.88, 2.36
+and 1.85 units from the host's (x -613.71, -614.12, -613.67). So the distance changes from load to load, on both
+sides of 2 units.
 
 Open:
 - Whether the host's image has a havok change for C9FE7. It most likely does not, since a saved pose would have

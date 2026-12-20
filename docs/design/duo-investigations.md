@@ -223,7 +223,9 @@ Open the path printed as `Evidence`. Start with `result.json` and its [verdict](
 The control totals separate keyboard and mouse requests from RPC inputs and staging.
 The final socket readings are in `final.json`. The copied status files can lag those
 readings. On failure, check `at-failure.json` for the first problem before later checks
-or cleanup. The folder also holds the launch record when available, game logs, crash
+or cleanup. Its `machine` block is the computer's memory at that moment (`/proc/pressure/memory`,
+available memory, swap in use): read it beside a game that stopped answering. No verdict
+uses it. The folder also holds the launch record when available, game logs, crash
 reports, available traces and optional [recordings](#record-a-whole-ride). The original
 launch folder is named in `boot.json`. A manual launch without that file cannot establish
 which revision ran or which crashes predated startup.

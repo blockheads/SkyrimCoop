@@ -310,3 +310,34 @@ time	op	id	rva	item
 2026-12-20T00:50:52Z	comment	23681	0x391b90	{"addr": "0x140391b90", "comment": "Player's objective entry: +0 objective, +8 instance id, +0xC the objective's state (+0x1F) at this time."}
 2026-12-20T00:50:52Z	comment	23682	0x391bb0	{"addr": "0x140391bb0", "comment": "Entries are equal by objective and instance id; the state is not compared."}
 2026-12-20T00:50:52Z	comment	25014	0x3d1230	{"addr": "0x1403d1230", "comment": "Writes every objective's state 0 directly (+0x1F), without SetState or 40510: the player's entries of the earlier start stay as they were."}
+2026-12-20T18:15:31Z	read	37998	0x6b21b0	{"name": "BSTEventSink_bhkCharacterMoveFinishEvent_::Handle"}
+2026-12-20T18:15:32Z	read	43691	0x7dd840	{"name": "Actor::WriteBackControllerPosition"}
+2026-12-20T18:15:32Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-20T18:15:32Z	read	79185	0x1099c20	{"name": "bhkCharRigidBodyController::postSimulationCallback"}
+2026-12-20T18:16:00Z	read	37190	0x6722b0	{"name": "Actor::Func104_37190"}
+2026-12-20T18:16:00Z	read	40247	0x739380	{"name": "sub_140739380"}
+2026-12-20T18:16:37Z	read	32741	0x54abe0	{"name": "BGSFootIkRaycastInterfaceDB::sub_32741"}
+2026-12-20T18:16:37Z	read	32742	0x54ac90	{"name": "BGSFootIkRaycastInterfaceDB::Func1_32742"}
+2026-12-20T18:16:38Z	read	63581	0xbcc7e0	{"name": "BShkbAnimationGraph::sub_63581"}
+2026-12-20T18:16:47Z	read	32740	0x54aba0	{"name": "BGSFootIkRaycastInterfaceDB::sub_32740"}
+2026-12-20T18:17:11Z	read	41375	0x783d20	{"name": "sub_140783D20"}
+2026-12-20T18:17:12Z	read		0x789480	{"name": "UpdateRagdollPostPhysics"}
+2026-12-20T18:17:17Z	comment	43690	0x7dd0f0	{"addr": "0x1407dd0f0", "comment": "43690 applyFootIKErrorFeedback(actor): writes the reference with TESObjectREFR::SetPosition (19790). Needs the actor in the foot IK raycast table (32741), a controller, 3D and a graph manager. It asks the graph (BSAnimationGraphManager::sub_43692) for the foot IK offset. The offset is used only when the controller's character state is 0 (on ground) and flag 0x20000 is clear, else the controller's own position is written. One branch caps the distance from the controller at 32 units (1024 squared)."}
+2026-12-20T18:17:17Z	comment		0x7dd1de	{"addr": "0x1407dd1de", "comment": "v3: character state 0, on ground. In the air (state 2) the foot IK offset is skipped."}
+2026-12-20T18:17:17Z	comment		0x7dd43b	{"addr": "0x1407dd43b", "comment": "Over 32 units from the controller: pulled back to 32 along the same direction."}
+2026-12-20T18:17:17Z	comment	32741	0x54abe0	{"addr": "0x14054abe0", "comment": "32741(db, actor, out): true when the actor has a live entry in the foot IK raycast table. *out = the entry's byte +0x30, which 32740 clears for every live entry."}
+2026-12-20T18:17:17Z	comment	37190	0x6722b0	{"addr": "0x1406722b0", "comment": "37190, Actor vtable slot 0x68, called at the end of the move-finish sink 37998. It does not write the reference's position or its 3D: it passes points at the actor's height and two body nodes to sub_1406023B0, by indexes from the process."}
+2026-12-20T18:37:41Z	read	39631	0x703ca0	{"name": "AIProcess__ProcessPendingCrime"}
+2026-12-20T18:37:41Z	read	40076	0x72d690	{"name": "AIProcess__ConfrontAlarmTarget"}
+2026-12-20T18:37:41Z	read	37554	0x68fb70	{"name": "Actor__StartAlarm"}
+2026-12-20T18:37:41Z	read	39557	0x701320	{"name": "AIProcess__SetPendingCrime"}
+2026-12-20T18:38:06Z	read	37762	0x6a2460	{"name": "Character::sub_37762"}
+2026-12-20T18:38:06Z	read	37764	0x6a2520	{"name": "Actor::RequestDetectionLevel"}
+2026-12-20T18:38:26Z	read	37741	0x6a1630	{"name": "Actor::PauseCurrentDialogue"}
+2026-12-20T18:39:05Z	comment	37762	0x6a2460	{"addr": "0x1406a2460", "comment": "37762(witness, target, priority): the detected byte (+0x15) of the fresh detection state, false when there is none or it is stale. 37764 reads the same state's level (+0x10). 40076 asks this one before the arrest greeting."}
+2026-12-20T18:39:05Z	comment		0x72da3a	{"addr": "0x14072da3a", "comment": "The arrest greeting waits here while the witness does not detect the player (37762, priority 3). The package goes on and 40076 asks again on its next run."}
+2026-12-20T18:39:05Z	comment		0x72d78a	{"addr": "0x14072d78a", "comment": "Over 500 units from the target (250000 squared): no greeting."}
+2026-12-20T18:39:05Z	comment		0x72da6f	{"addr": "0x14072da6f", "comment": "Alarm package +0xF0: greeting begun. While set, or while the witness talks to the player, it only copies the dialogue menu's open flag (MenuTopicManager +0xB1), so a greeting that never opened a menu clears it and is tried again."}
+2026-12-20T18:39:05Z	comment		0x72db0c	{"addr": "0x14072db0c", "comment": "The forced greeting (slot 0x41, 37200) must return true and the witness must then be talking to the player (37199), else nothing is marked and the next run tries again."}
+2026-12-20T20:17:07Z	comment	37762	0x6a2460	{"addr": "0x1406a2460", "comment": "37762(witness, target, priority): the Seen byte (+0x15) of the fresh detection state, false when there is none or it is stale. Not the level: 37764 reads +0x10. Measured 2026-12-20: Seen true with level -8 and -9 at every arrest greeting, the host invisible."}
+2026-12-20T20:17:07Z	comment		0x72da3a	{"addr": "0x14072da3a", "comment": "The arrest greeting waits here while the witness's fresh state of the player has Seen (+0x15) clear (37762, priority 3). The package goes on and 40076 asks again on its next run. A negative level alone does not stop it."}

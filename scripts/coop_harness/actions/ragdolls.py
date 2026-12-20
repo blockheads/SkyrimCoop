@@ -65,8 +65,13 @@ def other_player(ctx, killer):
     try:
         play.wound_player(ctx, owner)
         play.copy_near_death(ctx, survivor, copy, 3.5, 5)
+        bearing = None
+        if killer == "guest":
+            # Thrown west, the host hits the hall's wall and can slide into the pit. East is open floor.
+            place_before(ctx, owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
+            bearing = 270
         # A blast could also kill the wolf.
-        with victim.faced_by(killer, FIREBOLT, SPELL_GAP):
+        with victim.faced_by(killer, FIREBOLT, SPELL_GAP, bearing):
             yield victim
     finally:
         discard_spawn(ctx, foe)

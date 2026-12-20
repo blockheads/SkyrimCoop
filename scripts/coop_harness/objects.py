@@ -468,6 +468,8 @@ class RagdollTrace:
     MAX_STRAY = 25.0     # units between a simulated ragdoll body and the bone it moves (the skeleton left behind)
     STRAY_FOR = 0.15     # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
     MAX_STEP = 25.0      # units the drawn skeleton may move in one frame whatever its owner's does
+    LIMB = 3             # bones that jump in one frame before the body, not a foot or a hand, has jumped
+    MAX_LIMB = 50.0      # units one bone alone may jump in a frame: further, a person sees the limb stretch
     FRAME = 0.05         # seconds: a longer frame's step is taken as so much of it
 
     def __init__(self, ctx, name, actors):
@@ -571,7 +573,9 @@ class RagdollTrace:
             for b in f["bodies"]:
                 if b and b.get("bone") and b.get("motion") in DYNAMIC_MOTIONS:
                     stray = max(stray, math.dist(b["bone"], b["position"]))
-        return {"seconds": frames[-1]["t"] / 1e6 - t0, "frames": len(frames), "rest": rest, "stray": stray, "series": per}
+        longest = max(b["t"] - a["t"] for a, b in zip(frames, frames[1:])) / 1000
+        return {"seconds": frames[-1]["t"] / 1e6 - t0, "frames": len(frames), "longest": longest, "rest": rest, "stray": stray,
+                "series": per}
 
     def describe(self, game, actor, label):
         ctx = self.session
@@ -586,7 +590,7 @@ class RagdollTrace:
         shake = (f"{name} turned back {w['worst']} times within a second ({w['at']:.1f} s in, moves of {w['size']:.1f} units), "
                  f"{w['turns']} in all" if w["worst"] else "nothing turned back on itself")
         return (f"[{game or 'host'}] {label}: {rest}; {shake}; {flick} flickers; a bone up to {m['stray']:.0f} units off its "
-                f"body ({m['frames']} frames over {m['seconds']:.1f} s)")
+                f"body ({m['frames']} frames over {m['seconds']:.1f} s, the longest {m['longest']:.0f} ms)")
 
     SPIN = 25.0          # degrees between the copy's facing (pelvis to head, seen from above) and its owner's
     LEVEL = 20.0         # units of pelvis to head seen from above below which a body stands too upright to face
@@ -763,9 +767,13 @@ class RagdollTrace:
 
     def drawn_jump(self, frames, limit):
         """The largest step over the limit that a person sees as a jump: more than twice the same bone's step in the
-        frame before or after it. A copy catching up with its owner speeds up and slows down over several frames."""
-        return max((step for path in self.drawn_steps(frames) for before, step, after in zip([0.0, *path], path, [*path[1:], 0.0])
-                    if step > limit and step > 2 * min(before, after)), default=0.0)
+        frame before or after it. A copy catching up with its owner speeds up and slows down over several frames.
+        The pelvis, the head or LIMB bones at once make the body jump. One foot can spring
+        to its owner's pose, up to MAX_LIMB."""
+        jumps = [[step if step > limit and step > 2 * min(before, after) else 0.0
+                  for before, step, after in zip([0.0, *path], path, [*path[1:], 0.0])] for path in self.drawn_steps(frames)]
+        return max((max(now) for now in zip(*jumps) if any(now[:2]) or max(now) > self.MAX_LIMB
+                    or sum(step > 0 for step in now[2:]) >= self.LIMB), default=0.0)
 
     def drawn_steps(self, frames, undrawn=False):
         """Each bone's, the pelvis's and the head's move in every frame, 0 where it was not drawn."""

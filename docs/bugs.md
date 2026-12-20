@@ -28,7 +28,6 @@ every other section needs the duo.
 - [A strafing copy steps twice its owner's after a loss](#a-strafing-copy-steps-twice-its-owners-after-a-loss): small, no duo
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
-- [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
 - [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
@@ -46,6 +45,8 @@ every other section needs the duo.
 
 - [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
+- [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
+- [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 
 **Party scripts**
 
@@ -55,6 +56,7 @@ every other section needs the duo.
 
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 - [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
+- [A guest that came back stays travelling for the host](#a-guest-that-came-back-stays-travelling-for-the-host): small
 
 **Plugin compatibility**
 
@@ -62,6 +64,7 @@ every other section needs the duo.
 
 **Crime and aggro**
 
+- [A guard's arrest greeting sometimes never comes](#a-guards-arrest-greeting-sometimes-never-comes): small
 - [A guest's take leaves the host's item reference enabled](#a-guests-take-leaves-the-hosts-item-reference-enabled) (and the Ivarstead arrests): medium
 
 **Combat**
@@ -315,22 +318,6 @@ Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
 - Still open: the `[0, bow]` writer is unread (39811 sets one hand per call: outfit reset, MoveToHigh, disarm;
   `re/systems/actor-state.md`), and a weapon's 3D missing in play is not observed: the 3D readout is the next step.
 
-### The Greybeards scene never casts the host's player
-
-`greybeards-scene-casts-party` runs from its story save now (`duo --save LateAfterDragonRising`, from
-`scripts/fetch_late_saves.py`; the save booted in 37 s on 2026-11-16) and fails at its first step: after `setstage
-MQ105 270` on the host, "[host] a scene casts its player" timed out after 60 s, 1 of 1. The players stood at
-(-389, 2731, 105) and (-282, 2731, 105), first person, no menu. Not read: whether the stage ran its fragment, and whether
-the scene's actors (the Greybeards) are loaded where the party stands.
-
-Agent task: read MQ105's stage 270 fragment and its scene's start conditions, then rerun with the party where the
-scene plays.
-
-Size: small. Needs: the duo with the late save.
-- 2026-11-22, dev `aa723513` (`duo --save LateAfterDragonRising`): 1 of 1 again, the same step.
-- **Unclear (triage 2026-11-28):** whether a player at High Hrothgar would see it or the scenario stages the party
-  where the scene's actors are not loaded is not told apart; reading the stage 270 fragment settles which.
-
 ### A rabbit's copy with its weapon drawn
 
 Agent task: find what draws a Riverwood rabbit's copy (weapon state 3) while its owner reads 1, and how the copy
@@ -523,6 +510,66 @@ Size: medium. Needs: the duo, then GameTests.
   `guest_pile_release_falls` 1 of 1 (16 turns, vanilla's up to 11.2), `guest-carries-into-pile-like-vanilla` 1 of 2
   (14.9 s, vanilla's 1.9 to 10.5), `guest-tavern-like-vanilla` 1 of 1 (a wine bottle never rests on the lane in 20 s).
   The pushes, `host-tavern` and `host-carries-into-pile` passed.
+- **2026-12-20, `137c14033`, run `20261220-134609-guest-push-mixed-like-vanilla`** (all seven moves, each walker, 3
+  rounds): 9 of 14 rows outside the ranges, most by amounts nobody sees (a jump of 5.1 for 4.8, 9 turns for 8). The
+  judgement changed that day (`collision_metrics.py`): how fast and how long take a quarter of the bound, a jump
+  counts from 15 units, turns from the most any vanilla trial shows. Judged again with it, 12 of the 14 rows are as
+  vanilla. What is left is the copy's playback, not the walker's own game:
+  - **A copy of a kicked object is slower at its start.** The cheese wheel's highest speed over five frames was
+    402 to 414 on the walker's game (vanilla's rounds: 379 to 444) and 269 to 290 on the other game when the guest
+    kicked it, 273 to 338 when the host did; the copy also moves about a second longer. Both games rest it at one
+    place. The copy follows samples sent at most every 45 ms and eases onto each (`SendBody`, `SteerGroup`,
+    `sync/physics/rules/Playback.cpp`), which flattens the kick's first frame (1240 units/s on the walker's game).
+    Not traced further. The guest's row fails by 2 % (277.5 for 284.0).
+  - **The first frames of a grab reach the other game as one step.** Round 2 of the guest's drop onto a pile
+    (`build/coop-test/traces/20261220-135131-collision-drop_on_pile`): the guest's grab lifted the bucket 5.2, 9.7
+    and 8.5 units in its first three frames; the host's copy stood still for 85 ms and then moved 23.5 units in one
+    frame, to where the guest's third frame had it, and followed frame for frame after that. Round 1 showed every
+    frame 52 ms behind (no jump), round 3 the first two as one (5.6). The lift is 30 units in 70 ms on the guest's
+    game, so on the host it is a quicker lift, not an object out of place. Not read: why the first samples of a
+    hold are played together (the hold's request and its first samples are separate messages).
+  - The guest's pile after its own drop moved for 7.1 and 7.5 s (vanilla's rounds up to 5.2, the limit 6.5): the
+    2026-11-22 item above, still there.
+
+### A guest's hand opens on an object held against an NPC
+
+A guest carries a bucket at chest height and swings or rests it against Lydia (a restrained follower's copy). Its
+hand opens by itself and the bucket falls: 1.2 s into the swing (`20261220-044108`, `guest-holds-into-npc`: "[guest]
+keeps the bucket through the swing: failed frame 67 (1.18 s): holding broke"), 2.5 s into it (`20261220-114915`),
+and 5.7 s and 7.4 s after the swing ended with the bucket resting against her (`20261220-114254`, both rounds). In
+one swing of 2.7 s it stayed (`20261220-112518`). The host's own player kept its bucket against the owner for the
+16 s measured (`20261220-114915`).
+
+The let-go is Skyrim's own, in `PlayerCharacter::UpdateGrab` (40556) at `0x140754090`, read from the activation
+stack (`SkyrimSE+0x754213 < +0x754095`): not the mod's release (40553), not the 96 unit stretch and not the
+contact-mass rule. That site has four conditions (`docs/re/systems/physics.md`, "The first let-go"): the held
+reference is gone, the grab spring is null, the spring's body or its wrapper is gone, or the player's controller
+stands on the held body alone. Which one fires is not measured.
+
+Agent task: add the spring's body and wrapper and the player's controller's support body and count (+0x2B0, +0x2A8)
+to the harness's `body_trace` rows, hold a bucket against a copy on the guest until the hand opens, and read which
+condition changed in that frame. Then the fake learns it and `GameTests` gets the case
+(`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
+
+Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
+
+### The console's delete of a placed item stays in one game
+
+The host types `player.placeatme 747FB 1`, both games show the bucket; then `<ref>.disable` and
+`<ref>.markfordelete` in the host's console remove the host's and leave the guest's lying (`20261220-112518`:
+"created MISC 747FB at (-449, 2256, 6994) (FF000DBD on client): present client only", every round, also for a bucket
+nobody grabbed). A guest could then try to take an item the host no longer has.
+
+Read, not traced live: a console-placed item is an inventory drop (`HostInventory::Spawn`), whose record leaves only
+through a pickup (`Consume`); the shared console edits accept file forms only (`rules/Console.cpp`, `ValidEdit`), so
+the line runs in the typing game alone. A developer tool ([tools](requirements/features/tools.md) R6), so the
+simplest behaviour that works is enough. The scenarios' clean-ups delete on each game for that reason.
+
+Agent task: a `GameTests` flow beside "The host's console gives a new loose stack one shared identity"
+(`world_object_flows.cpp`) that disables the host's stack and expects the guest's twin gone, then let `Disable` on a
+created drop consume the host's record so that every game removes its twin.
+
+Size: small. Needs: GameTests only.
 
 ## Party scripts
 
@@ -592,6 +639,54 @@ player, still seated or half on, the load reads freed.
 
 Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
 
+### A guest that came back stays travelling for the host
+
+A guest quits to its main menu and joins again, twice within a minute. After the second join both games show it
+standing on the host's place, yet for the 10 s read the host still counted it as travelling, so its conversations and
+scripts left that player out (`20261220-122157`, `dialogue-guest-leaves-mid-line`: "judged_line for FF000855: the
+selected character is unavailable: travelling"). Seen once. In that join the guest's game hitched: its cell's graph
+states loaded twice 1.09 s apart, against 0.03 to 0.25 s in other runs.
+
+The flag is `HostTravel::InTransit`, here the join's own `joining` with the recall that ends it. Ruled out:
+
+- The guest was not elsewhere: the host's copy of it stood at (-720.48, 2033.21) and its own player at (-720.57,
+  2032.99), in the host's cell.
+- Coming back twice alone: `GameTests` "A guest that comes back twice in a row is with the party as soon as it stands
+  by the host" passes 0, 0.5 and 40 units from the host. Stalled guest frames, an unreadable place, packets held each
+  way, a slow native move, a queued move of the game's own and a walking host each cleared it within 3 frames of the
+  stall's end.
+- Twenty joins back to back on the duo with the host in a conversation (`20261220-132015`, a probe): each left
+  travelling at most 0.05 s after the join returned.
+
+Not confirmed: that the guest's arrival report was lost or dropped (`HostTravel::Arrive` drops a report for another
+trip without a word) and the recall was ordered again only at the leash's 15 s deadline, after the test stopped reading.
+
+The guest's half is logged now (`PlayerTravel`, debug): `Travel follow to space ... cell ...: <answer>` and `Travel
+align ...`, one line when the answer changes. A normal join shows `follow ...: issued` and 0.08 s later `align ...:
+issued`, about 2 s into it. The host's half, the order and the report it accepts, is not logged.
+
+Shown again, 2026-12-20, in `native-mounted-join` (each run joins a session whose host sits on a horse): the guest
+logged `follow ...: issued` and then no `align` line of any answer, so its move never counted as landed. Exactly 15 s
+later, the leash's deadline, came a second `follow` and its `align ...: issued` 0.1 s after (13:30:02 in
+`20261220-132953`, 14:32:07 in `20261220-143157`, 14:43:38 in `20261220-144331`; in `20261220-143607` a lone `follow`
+and the run ended before the deadline). In `20261220-144331` the lone follow came 0.15 s after the load returned and
+BEFORE "First character sheet packet"; in the runs that aligned at once it came after that line. Runs that aligned at
+once: 12:58:24, 13:14:58, 14:14:41, 14:41:09.
+
+What a player sees: the second follow moves the guest 15 s into play. In `20261220-132953` and `20261220-144331` it
+fell into the driver's exit (M4), and from that moment the host's copy on the guest's game was thrown 40 to 100 units
+every 0.1 s for 12 s (129 and 136 steps over the film's limit) while its reference stayed on the host's place. In
+`20261220-143157` the same second follow passed without that. Not read: what throws the copy, and whether the
+passenger's landing code (`27f68fa5d`, and `3a406b498` before it, which the first two of these runs had) makes the
+lone follow more likely: 4 of 5 joins with it (the 14:41:09 one aligned at once), 0 of 3 without.
+
+Agent task: when a run shows it again, read the guest's lines for that join. No line: the order never reached
+`Travel::Follow`. `not ready`, `unavailable` or `elsewhere` repeating: the native move or the placement. `align ...:
+issued` with the host still travelling: the report was lost on the way or dropped by the host. Then the case in
+`arrival_flows.cpp` beside the guard, red first.
+
+Size: small. Needs: a run that shows it (the sweep), then GameTests.
+
 ## Plugin compatibility
 
 ### Quest start and stop events
@@ -612,6 +707,20 @@ Size: medium. Needs: duo with mods.
     `quest_fragments`; journal/reward tests keep their vanilla stage and completion assertions.
 
 ## Crime and aggro
+
+### A guard's arrest greeting sometimes never comes
+
+`dialogue-mouse-picks-fine` and `-jail` (Ivarstead, guard 2123C): 3 of 48 arrests on 2026-12-20 timed out at "dialogue
+with 0002123C opens" (043450, 063611, 065022). The guard ran his alarm package (type 21), stood about 260 units from the
+host and faced it, for 20 s, without a word. 37 greeted at once, 8 after 0.5 to 4.8 s.
+
+Read in IDA: the greeting (`AIProcess__ConfrontAlarmTarget` 40076) waits while 37762 answers false. 37762 reads the
+fresh detection state's `Seen` byte (+0x15), not its level ([crime](re/systems/crime.md)). Measured with a probe on 5
+greetings: `Seen` true with levels -8 and -9 at every one, the host invisible, so an unseen host is not shown to be the
+cause. A patch that lets any player of the party count was written and parked (`GreetsParty`; it decided nothing).
+Next: when it fails again, read the guard's state of the host (seen, level, request time) and 40076's other gates.
+
+Size: small.
 
 ### A guest's take leaves the host's item reference enabled
 
