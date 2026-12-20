@@ -173,9 +173,13 @@ The journal records 37896 at +0xA78 building an ActorKill event with the killer 
 381142 to 37154. Its vtable 207225 leads to the statistics callback 37011. That callback requires
 the local player as killer and reads the victim's keywords to select the miscellaneous statistic.
 
-The starter retains the original killer before clearing local native credit. After host confirmation
-of a local player killing an NPC, [`Pairs::Award`](../../../Code/adapters/Pairs/Tasks.cpp) calls just
-that statistics sink. The same dead victim has to resolve. A missing registration delays the native
+The starter retains the original killer before clearing local native credit, unless the starter's game owns the
+victim (`StarterCredit`): an NPC of its own (the host's player on a host NPC) dies by its native kill with its killer,
+so +0x108, OnDeath's akKiller, the story kill event, the statistics callback and murder follow as in Skyrim
+(journey-dungeon-trip 20261220-043016 read no killer before; not journaled: IDA closed). Only a copy victim's
+starter clears it. After host confirmation of a local player killing an NPC it does not own,
+[`Pairs::Award`](../../../Code/adapters/Pairs/Tasks.cpp) calls just that statistics sink (`AcceptBlow` sets no
+reward when the sender owns the victim). The same dead victim has to resolve. A missing registration delays the native
 call until the victim returns or its life retires. Retirement discards an undelivered update.
 This does not replay the death, story dispatch, perks or loot. There is no such award for a player
 victim. Verify the actual stat, other side effects and player crime separately in Skyrim.

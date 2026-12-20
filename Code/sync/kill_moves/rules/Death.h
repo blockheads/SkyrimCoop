@@ -23,6 +23,9 @@ enum class DeathStep : uint8_t
                                                  const ActorFacts& aVictim, const Blow& aBlow);
 [[nodiscard]] std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
                                                     bool aVictimPlayer);
+// The starter game's credit for its queued kill: its own NPC victim keeps the killer.
+[[nodiscard]] std::optional<ActorLife> StarterCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
+                                                     bool aVictimPlayer, bool aVictimCopy);
 [[nodiscard]] std::optional<ActorLife> PlaybackCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
                                                       bool aVictimPlayer);
 } // namespace Coop
