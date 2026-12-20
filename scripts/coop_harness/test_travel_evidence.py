@@ -192,7 +192,6 @@ class Stories(unittest.TestCase):
             if scenario is party_fast_travels:
                 self.assertEqual(trip.fast_travel_to_riverwood.call_args_list, [call("host"), call("guest")])
                 # The river's predators fight a player on arrival, and the map refuses the party's trip for that.
-                trip.go_to_river.assert_not_called()
                 self.assertEqual(trip.go_to.call_args_list, [call("Chillfurrow Farm", "cow Tamriel 6 -3")] * 2)
                 self.assertEqual(steps(trip)[:4], ["go_to", "fast_travel_to_riverwood", "expect_shown_on_arrival",
                                                    "expect_hours_pass"])
@@ -236,6 +235,7 @@ class Stories(unittest.TestCase):
         trip.fill_chest.return_value = 62
         trip.bags.return_value = bags = create_autospec(journeys.Bags, instance=True)
         self.play(journey_dungeon_trip, dungeon_trip=trip)
+        self.assertEqual(trip.go_to.call_args_list[0], call("Chillfurrow Farm", "cow Tamriel 6 -3"))
         self.assertEqual(bags.expect_gained.call_args_list, [
             call(SWEETROLL, guest=2, host=0), call(SWEETROLL, guest=2, host=0), call(GOLD, guest=62, host=0)])
         self.assertEqual(wolf.expect_kill_credited.call_count, 2)

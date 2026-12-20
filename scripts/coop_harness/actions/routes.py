@@ -11,7 +11,7 @@ from ..checks.exchanges import door_events, guest_door
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..checks.travel import PLAYERS
-from ..common import HOME_CELL, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE, RIVER_CELL
+from ..common import HOME_CELL, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE
 from ..errors import cleanup
 from ..evidence import check, until
 from .magic import status
@@ -45,9 +45,6 @@ class PartyTrip:
 
     def go_to(self, cell, command=None):
         self.ctx.both_go(cell, command)
-
-    def go_to_river(self):
-        self.go_to("river", RIVER_CELL)
 
     def look_apart(self):
         self.ctx.look_apart()
