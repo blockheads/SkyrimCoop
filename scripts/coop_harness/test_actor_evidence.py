@@ -639,6 +639,9 @@ class NpcStories(unittest.TestCase):
         self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
                          ["copy_do_nothing", "promote_reference", "demote_reference"])
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
+        # A copy runs no package: the harness starts one of the NPC's own and stores it (20261220-050924).
+        self.assertIn(call(dict(cmd="store_package_in_extra", actor=42, own=True)),
+                      ctx.game.return_value.rpc.call_args_list)
         with self.assertRaisesRegex(TestFailure, "without ExtraPackage"):
             package.run(self.package_story(after=dict(extra_package=False)))
 

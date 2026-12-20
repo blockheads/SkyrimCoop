@@ -1087,6 +1087,18 @@ Measured: the scenario's copy crashed the guest at the playtest's address before
 packages"), which made the removal redundant. The removal predates that mask (2026-10-28). A held copy is kept as one more owner since 2026-12-05, so an alias's let-go no longer saves it at all while
 held (copy-lifecycle.md, "A held copy and a quest alias"); the pair stays whole for the save when it is let go.
 
+**Since the rewrite (2026-12-20).** A copy runs no package of its own (do-nothing, or none), so 39186 had nothing with
+data to store and the scenario could not stage its state. The harness now starts one of the NPC's own packages first
+(`TESActorBase` AI list, through `ActorPackage::InitFromPackage` 38959), the package it still ran when it loaded from
+the host's image, and then calls 39186 as an interrupt does. 39186 returns at once without a running package or when
+that package's flags have bit 0x800 (`0x140497360`), and moves the running data (`AIProcess` +0x28) into
+`ExtraPackageData` only when there is data. *Read from the unpacked executable's disassembly. Not journaled: IDA
+closed.* The rewrite places no hold of its own on a copy, so the alias is the only one: its let-go with the cell
+unloaded saves and collects the reference (15331, features/actors E6). Measured in
+20261220-061604-copy-unloads-with-stored-package: package 10F7A5 from the copy's own list was stored with its data,
+the pair was whole when the guest's game saved the reference, both were gone once its cell had unloaded, and after the
+let-go the guest's game went on without the reference.
+
 ### When a created package is refused (2026-12-11, Steam 1.7.104, read)
 
 - `Actor::InitiateDoNothingPackage` (37402) makes its package only when the actor has a process at level 0 or 1
