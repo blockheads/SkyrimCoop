@@ -4,6 +4,7 @@ Only the host runs a stage's script, even for a stage that a guest's own script 
 """
 from ...actions.pickup import connect
 from ...actions.native_quests import fresh_quests
+from ...registry import Round
 
 
 # hand-written: compare both journals across admission and the host's live quest updates
@@ -51,7 +52,17 @@ def run(ctx):
 
         companions.host_stops()
         companions.expect_stopped()
+
+
+def job_starts_in_session(ctx):
+    """The host starts the job after the guest joined: the guest takes its random targets live. A fresh process: Skyrim
+    (vanilla too) leaves CR03 in StageWait when it is started again after a stop (docs/re/systems/quest-change-form.md)."""
+    with fresh_quests(ctx) as (_, _, companions):
+        connect(ctx)
         companions.host_starts()
         companions.expect_host_targets()
         companions.host_stops()
         companions.expect_stopped()
+
+
+ROUNDS = (Round("native-quests-job-in-session", job_starts_in_session, FIXTURE, CELL),)

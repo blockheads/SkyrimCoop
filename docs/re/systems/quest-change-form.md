@@ -73,3 +73,10 @@ host's own objective read `Collect [...]s (0/7)`. In play the job is accepted in
 `OnUpdate` writes the bag's count of the chosen pelt into `CR03PeltsGotten` and calls `UpdateCurrentInstanceGlobal`.
 Stage 10 alone starts no count. The console here has no `cqf`. The scenario calls `Accepted` through the harness's
 `papyrus_call` and waits for the VM to finish it.
+
+A second start of CR03 in the same process hangs, and vanilla does the same (2026-12-20, QASmoke, no plugin): after
+`startquest CR03` and `stopquest CR03`, another `startquest CR03` leaves `GetQuestRunning 0` and `GetStage 0`. With the
+plugin, the quest stays in StageWait (flags 0x81), and `script_stacks` shows `QF_CR03_00025230.Fragment_8` ->
+`CR03QuestScript.Setup` -> `Quest.SetStage`, which never returns. The engine path is not journaled (IDA closed). So
+native-quests starts the job once per process: its first launch joins while the job runs, and its second launch
+starts it after the join. Other Companions jobs (CR01, CR02, CR04 to CR09) do not start in QASmoke.
