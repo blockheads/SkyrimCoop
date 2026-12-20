@@ -15,6 +15,8 @@
 #include <adapters/Maps/Map.h>
 #include <adapters/Saves/Exit.h>
 #include <game/Game.h>
+#include <cmath>
+#include <format>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -165,6 +167,24 @@ Json ReadValue(const std::string& aMenu, const std::string& aPath)
     return result;
 }
 
+// A list's entry texts in one request (path.length, then each path.N.text): reading them one request an
+// entry outlasts a check's deadline. Null when the length is unreadable.
+Json ReadTexts(const std::string& aMenu, const std::string& aPath)
+{
+    constexpr double cMost = 1024;
+    const auto count = ReadValue(aMenu, aPath + ".length");
+    if (!count.is_number())
+        return nullptr;
+    const double length = count.get<double>();
+    // NaN fails every comparison and would pass the range test: finite and whole before narrowing.
+    if (!std::isfinite(length) || length < 0 || length > cMost || std::floor(length) != length)
+        return nullptr;
+    Json texts = Json::array();
+    for (int i = 0; i < static_cast<int>(length); ++i)
+        texts.push_back(ReadValue(aMenu, std::format("{}.{}.text", aPath, i)));
+    return texts;
+}
+
 // On demand only. Compare the movie against the installed characters and the actual native waypoint.
 Json MapStatus(uint32_t aReference)
 {
@@ -243,6 +263,8 @@ std::optional<Json> MenuCommand(std::string_view aName, const Json& aRequest)
         return Sent(Coop::Runtime::Ready() && Coop::Runtime::Ports().maps->SetPin({}));
     if (aName == "menu_var")
         return Json{{"ok", true}, {"value", ReadValue(aRequest.value("menu", ""), aRequest.value("path", ""))}};
+    if (aName == "menu_texts")
+        return Json{{"ok", true}, {"value", ReadTexts(aRequest.value("menu", ""), aRequest.value("path", ""))}};
     if (aName == "main_menu")
         return Sent(Coop::Native::RequestMainMenu());
     return std::nullopt;

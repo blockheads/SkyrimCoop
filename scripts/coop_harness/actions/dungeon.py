@@ -5,6 +5,7 @@ from .combat import comes_to_rest, heading, npc_health, strike_wolf
 from .inventory import wait_count
 from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host_menu_closed, faded_in, restore_carried, restore_items
 from .magic import reading
+from .native_quests import journals, world_script_sets_stage
 from .physics import place_before
 from .routes import PartyTrip
 from .travel import forward, starting_cell
@@ -135,8 +136,24 @@ class DungeonTrip(PartyTrip):
         self.ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute reset")
         self.ctx.reset_quest_fragments()
 
-    def guest_script_sets_stage(self, stage):
-        self.ctx.script_call("guest", "Quest", "SetCurrentStageID", [stage], on=LUTE_QUEST)
+    def guest_world_script_sets_stage(self, stage):
+        world_script_sets_stage(self.ctx, "guest", LUTE_QUEST, stage)
+
+    def fragment_runs(self):
+        """Each journal with its fragment runs since reset_lute_quest (quest_fragments: the counter armed there)."""
+        rows = journals(self.ctx, LUTE_QUEST)
+        return {who: dict(row, fragments=self.ctx.quest_fragments(who, LUTE_QUEST)) for who, row in rows.items()}
+
+    def expect_guest_world_script_ignored(self):
+        until(self.ctx, "a guest's world script leaves both journals reset", self.fragment_runs,
+              quests.guest_world_script_ignored, 5)
+
+    def expect_host_ran_its_script_stage(self):
+        until(self.ctx, "the host's world script sets stage 15 once in both journals", self.fragment_runs,
+              quests.host_script_stage, 5)
+
+    def host_world_script_sets_stage(self, stage):
+        world_script_sets_stage(self.ctx, "host", LUTE_QUEST, stage)
 
     def host_sets_stage(self, stage):
         self.ctx.console_on("host", f"setstage BardsCollegeLute {stage}")

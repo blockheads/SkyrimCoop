@@ -74,8 +74,12 @@ def guest_empties_the_chest(trip):
 
 def quest_advances_for_both(trip):
     trip.reset_lute_quest()
-    trip.guest_script_sets_stage(15)
+    # A guest's world script is not a personal stage request (Dispatch::PapyrusCall::Suppress): the host's runs it.
+    trip.guest_world_script_sets_stage(15)
+    trip.expect_guest_world_script_ignored()
+    trip.host_world_script_sets_stage(15)
     trip.expect_stage_done(15)
+    trip.expect_host_ran_its_script_stage()
     trip.host_sets_stage(20)
     trip.expect_stage_done(20)
     trip.expect_objective_and_one_stage_script()

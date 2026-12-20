@@ -83,7 +83,7 @@ namespace TestHarness
             "quest_status", "pair_status", "population", "gait", "pickup_status", "carry_status", "holder_status",
             "steam_status", "session_ui", "session_face", "current_character", "flush_log", "counters", "exchanges", "memory_sites",
             "stack_walk_check", "clock", "scheduled", "input_state", "ui_element", "clipboard", "last_swing",
-            "act_state", "activate_text", "swing_cast", "map_status", "menu_var", "menu_flags", "activate_watch",
+            "act_state", "activate_text", "swing_cast", "map_status", "menu_var", "menu_texts", "menu_flags", "activate_watch",
             "quest_fragments_reset", "quest_fragments", "story_trace", "change_log_reset", "change_log", "form", "quest",
             "actor", "actor_place", "commanded", "factions", "actor_pools", "npc_templates", "combat_targets", "sight",
             "is_current_package", "faction_rank", "relationship_rank", "name_data", "spell_effect", "reference_effects", "camera",

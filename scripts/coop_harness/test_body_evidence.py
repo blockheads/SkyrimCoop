@@ -571,15 +571,14 @@ class SharedWorld(unittest.TestCase):
 
             def read_list(*_):
                 now["when"] = next(stage)
-                return dict(entries=lists[now["when"]])
+                return lists[now["when"]]
 
             ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
             ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list"), patch.object(world_changes, "item_list", read_list), \
-                    patch.object(world_changes, "change_result", lambda _, label, read, compare: compare(read())):
-                world.expect_reaches_guest("add items")
+            with patch.object(world_changes, "chest_list"), patch.object(world_changes, "list_texts", read_list):
+                world.expect_reaches_guest("add items")  # one read a stage: a stale list is never read again
             ctx.activate_on.assert_called_once_with("client", 10)
             ctx.tap_key.assert_called_once_with("client", world_changes.TAB_KEY)
             self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
@@ -602,6 +601,37 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(ctx.tap_key.call_count, presses)
             ctx.world_change_reaches_guest.assert_not_called()
 
+    def test_the_list_is_read_in_one_request_and_an_unreadable_one_has_no_verdict(self):
+        ctx = context()
+        ctx.game.return_value.rpc.return_value = dict(ok=True, value=["Gold (7)", "Iron Dagger"])
+        self.assertEqual(world_changes.list_texts(ctx, "client", "ContainerMenu"), ["Gold (7)", "Iron Dagger"])
+        ctx.game.return_value.rpc.assert_called_once_with(
+            dict(cmd="menu_texts", menu="ContainerMenu", path=world_changes.ITEM_NAMES))
+        for reply in (dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
+            ctx.game.return_value.rpc.return_value = reply
+            with self.assertRaises(Missing):
+                world_changes.list_texts(ctx, "client", "ContainerMenu")
+
+    def test_an_opened_door_must_show_open_then_close_on_both_games(self):
+        # 20261219-193827: a door still swinging read [] vs [], which passed.
+        def events(host, guest, expected):
+            ctx = context()
+            ctx.object_events.side_effect = lambda game, since, ref: host if game == "" else guest
+            with patch.object(actions, "change_result", lambda _, label, read, compare, **__: compare(read())):
+                return actions.change_events(ctx, {"": 0, "client": 0}, 7, "open", expected)
+
+        opened, restored = actions.CHANGE_EVENTS["open"]
+        self.assertEqual(events(["activate", "open"], ["open"], opened), {})
+        self.assertEqual(events(["activate", "open", "activate", "close"], ["open", "close"], restored), {})
+        for host, guest, why in (([], [], "guest [], expected ['open']; host activated 0"),
+                                 (["activate", "open"], [], "['open'] vs []"),
+                                 (["activate", "open"], ["activate", "open"], "vs ['activate', 'open']"),
+                                 (["activate", "activate", "open"], ["open"], "host activated 2 times, expected 1"),
+                                 (["activate", "open", "lock_changed"], ["open", "lock_changed"], "expected ['open']")):
+            self.assertIn(why, events(host, guest, opened).get("events", ""))
+        # Every other change still compares the whole lists.
+        self.assertEqual(events(["lock_changed"], [], None), {"events": "['lock_changed'] vs []"})
+
     def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
         from .checks import menus as rules
         row = dict(entries=["$Gold (7)", "Gold (14)", "Iron Dagger"], held=dict(player=14, container=7))
@@ -612,12 +642,15 @@ class SharedWorld(unittest.TestCase):
             with self.assertRaises(Missing):
                 rules.stacks_shown(bad, "Gold")
 
-    def test_the_open_change_takes_a_door_without_lock_data(self):
-        # 20261219-191951: the lock step's door 200CAAC was opened too, and the console's SetOpenState re-set its lock.
-        door = dict(type=29, has_3d=True, flags=0)
-        refs = {0x200CAAC: dict(door, lock=dict(locked=False, level=0)), 0x200CAAD: door}
-        open_pick = dict((name, pick) for name, pick, *_ in WORLD_CHANGES)["open"]
-        self.assertEqual(actions.PhysicsActions.pick_reference(context(), refs, *open_pick), 0x200CAAD)
+    def test_a_door_is_opened_as_a_player_would_and_counts_once_it_stands_open(self):
+        # 20261219-191951: the console's SetOpenState re-set 200CAAC's lock (lock_changed on the host only).
+        # 20261219-193827: 402A1C2, picked instead for having no lock data, still swung, and "changed" accepted it.
+        _, _, change, undo = dict((name, rest) for name, *rest in WORLD_CHANGES)["open"]
+        self.assertEqual((change, undo), ("{r}.activate player", ["{r}.activate player"]))
+        closed = dict(open_state=3)
+        self.assertEqual(actions.host_change("open", closed, dict(open_state=1)), {})
+        for swinging in (2, 4, None):
+            self.assertIn("test", actions.host_change("open", closed, dict(open_state=swinging)))
 
     def test_a_lasting_difference_after_restoration_fails_even_when_every_change_arrived(self):
         ctx = context()

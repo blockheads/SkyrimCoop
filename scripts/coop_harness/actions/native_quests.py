@@ -59,9 +59,13 @@ class SharedQuest:
         self.count_afresh()
         self.ctx.console_on("guest", f"setstage {self.name} {stage}")
 
-    def guest_script_sets_stage(self, stage):
+    def guest_world_script_sets_stage(self, stage):
         self.count_afresh()
-        self.ctx.script_call("guest", "Quest", "SetCurrentStageID", [stage], on=self.form)
+        world_script_sets_stage(self.ctx, "guest", self.form, stage)
+
+    def host_world_script_sets_stage(self, stage):
+        self.count_afresh()
+        world_script_sets_stage(self.ctx, "host", self.form, stage)
 
     def expect(self, label, problems, *, setup=False):
         return until(self.ctx, f"{self.name}: {label}", lambda: journals(self.ctx, self.form), problems, 15,
@@ -104,14 +108,52 @@ class SharedQuest:
     def expect_reset(self):
         self.expect("no stage or completion is left in either journal", quests.reset)
 
-    def expect_host_ran_guest_script_stage(self):
-        self.expect("the host runs the stage a guest's script set and both journals keep it", quests.guest_script_stage)
+    def expect_guest_world_script_ignored(self):
+        self.expect("a guest's world script leaves both journals reset", quests.guest_world_script_ignored)
+
+    def expect_host_ran_its_script_stage(self):
+        self.expect("the host's world script sets the stage once and both journals keep it", quests.host_script_stage)
 
     def expect_host_targets(self):
         self.expect("the guest takes the host's random targets", quests.radiant)
 
     def expect_stopped(self):
         self.expect("stopped in both journals", quests.stopped)
+
+
+def world_script_sets_stage(ctx, who, quest, stage):
+    """A quest's own script (no caller, no player's action) sets the stage on that game; done when its VM call returns.
+    On the guest it is not the supported personal request (Dispatch::PapyrusCall::Suppress), so nothing is sent; a
+    sweet roll then makes a round trip to the host's record, after anything the guest sent before it."""
+    ctx.script_answer(who, "Quest", "SetCurrentStageID", [stage], on=quest)
+    if who != "guest":
+        return
+    def counted(label, count):
+        if type(count) is not int:  # None: the guest is unavailable to the host's record
+            raise Missing(f"{label} unreadable ({count!r})")
+        return count
+
+    def readable(label):
+        return lambda count: counted(label, count) is None or []
+
+    record = guest_record(ctx, SWEETROLL)
+    check(ctx, "the host's record of the guest's sweet rolls", record, readable("host record"), setup=True)
+    own = ctx.item_count("guest", 0x14, SWEETROLL)
+    check(ctx, "the guest's sweet rolls", own, readable("guest count"), setup=True)
+    added = False
+    ctx.console_on("guest", f"player.additem {SWEETROLL:X} 1")
+    try:
+        until(ctx, "the guest holds its added sweet roll", lambda: ctx.item_count("guest", 0x14, SWEETROLL),
+              lambda count: [] if counted("guest count", count) == own + 1 else [f"guest {count}, expected {own + 1}"],
+              5, setup=True)
+        added = True
+        until(ctx, "the host records the guest's later sweet roll", lambda: guest_record(ctx, SWEETROLL),
+              lambda count: [] if counted("host record", count) == record + 1 else [f"host record {count}, expected {record + 1}"],
+              10, setup=True)
+    finally:
+        if added:  # only the roll this step added: never one the guest had before
+            with cleanup(ctx):
+                ctx.console_on("guest", f"player.removeitem {SWEETROLL:X} 1")
 
 
 def read(ctx, quest=LUTE_QUEST, **options):

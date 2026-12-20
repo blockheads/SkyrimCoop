@@ -41,8 +41,11 @@ def run(ctx):
         lute.host_resets()
         lute.expect_reset()
 
-        lute.guest_script_sets_stage(15)
-        lute.expect_host_ran_guest_script_stage()
+        # A guest's world script (no caller, no player's action) is not a personal stage request: the host's runs it.
+        lute.guest_world_script_sets_stage(15)
+        lute.expect_guest_world_script_ignored()
+        lute.host_world_script_sets_stage(15)
+        lute.expect_host_ran_its_script_stage()
         lute.host_resets()
         lute.expect_reset()
 

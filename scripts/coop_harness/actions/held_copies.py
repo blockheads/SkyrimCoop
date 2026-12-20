@@ -2,11 +2,11 @@
 from contextlib import contextmanager
 
 from ..checks import actors, compare_each
-from ..evidence import check
+from ..evidence import check, until
 
 VILEMYR_INN = "IvarsteadVilemyrInn"
 WILHELM, HIS_OUTFIT = 0x19E08, 0x1BE1A
-WORN_BY_FORCE, LEVELED_BASE = 61, 142  # ExtraCannotWear, ExtraLeveledItemBase
+WORN, WORN_BY_FORCE, OUTFIT_ITEM = 22, 61, 142  # ExtraWorn, ExtraCannotWear, ExtraOutfitItem (0x8E)
 GAMES = dict(host="", guest="client")
 
 
@@ -27,8 +27,22 @@ def party_visits_vilemyr_inn(ctx):
 def expect_wilhelm_wears_one_of_two(ctx):
     """His copy wears an outfit piece that it cannot take off beside an equal one that it carries.
 
-    Unwearing the first empties its list into the twin's, the case that freed it twice (16059, 19694)."""
-    ctx.expect_stack_extra("client", WILHELM, HIS_OUTFIT, WORN_BY_FORCE, beside=[LEVELED_BASE])
+    Unwearing the first empties its list into the twin's, the case that freed it twice (16059, 19694): three extras on
+    the worn list, so 16059 expects it to survive. Our copy's equip no longer forces the wear (20261219-191659:
+    [[142, 22], [142]]); a script's EquipItem with abPreventRemoval does (16066's forceEquip), here the console's."""
+    def stacks():
+        reply = ctx.game("client").rpc({"cmd": "stack_extras", "object": WILHELM, "item": HIS_OUTFIT}, timeout=10) or {}
+        if reply.get("ok") is not True or not isinstance(reply.get("stacks"), list):
+            return None
+        return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
+
+    worn, twin = [OUTFIT_ITEM, WORN, WORN_BY_FORCE], [OUTFIT_ITEM]
+    until(ctx, f"[guest] {WILHELM:X} wears his {HIS_OUTFIT:X} beside its twin", stacks,
+          lambda held: actors.stacks_exactly(held, [OUTFIT_ITEM, WORN], twin) if not any(
+              isinstance(types, list) and WORN_BY_FORCE in types for types in held or []) else [], 15, setup=True)
+    ctx.console_on("client", f"{WILHELM:X}.equipitem {HIS_OUTFIT:X} 1")
+    until(ctx, f"[guest] {WILHELM:X}'s {HIS_OUTFIT:X} is worn by force beside its twin", stacks,
+          lambda held: actors.stacks_exactly(held, worn, twin), 15, setup=True)
 
 
 def party_leaves_him_behind(ctx):

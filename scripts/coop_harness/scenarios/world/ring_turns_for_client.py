@@ -32,4 +32,5 @@ def guest_rejoins_after_the_host_turned_it(ring):
     ring.expect_next_symbol()
     ring.guest_rejoins()
     ring.expect_same_pose(seconds=15)
-    ring.expect_guest_script_idle()
+    # The rejoin loads the host's image, the ring script's state with it: not a run of the guest's own.
+    ring.expect_guest_script_as_hosts()

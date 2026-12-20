@@ -112,6 +112,15 @@ def stack_extra(stacks, extra, beside=None):
     return problems
 
 
+def stacks_exactly(stacks, *wanted):
+    """Each wanted set of extra types is one stack's, exactly (worn [142, 22, 61] beside its twin [142])."""
+    if not isinstance(stacks, list) or any(not isinstance(types, list) or any(type(t) is not int for t in types)
+                                          for types in stacks):
+        raise Missing("stack_extras did not return a list of types for every stack")
+    held = sorted(sorted(types) for types in stacks)
+    return [f"no stack has exactly {sorted(w)} (stacks {held})" for w in wanted if sorted(w) not in held]
+
+
 def heap_history(heap):
     if not field(heap, "recording", bool):
         raise Missing("heap history is off: call count_double_frees first")

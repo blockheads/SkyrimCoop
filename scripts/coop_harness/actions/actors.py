@@ -326,7 +326,7 @@ class ActorsActions:
 
     def expect_stack_extra(ctx, instance, holder, item, extra, beside=None, timeout=15):
         """Some stack of `item` on `holder` in that game holds extra data of type `extra` (harness stack_extras; 22
-        worn, 61 cannot wear, 142 leveled item base), within `timeout`; with `beside`, another stack holds exactly
+        worn, 61 cannot wear, 142 outfit item), within `timeout`; with `beside`, another stack holds exactly
         those types (its twin once un-worn). Its stacks' types."""
         def held():
             reply = ctx.game(instance).rpc({"cmd": "stack_extras", "object": holder, "item": item}, timeout=10) or {}

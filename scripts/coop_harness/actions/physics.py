@@ -12,6 +12,7 @@ from ..common import (
     BONE_ON_BODY,
     CREATED_ID,
     DOOR_CLOSING,
+    DOOR_OPEN,
     DOOR_OPENING,
     DYNAMIC_MOTIONS,
     FORM_DELETED,
@@ -219,12 +220,26 @@ def describe_fields(fields):
     return "; ".join(f"{field} {text}" for field, text in fields.items())
 
 
-def change_events(ctx, since, ref, name):
+# What a change must show on both games after it and after the undo, and how many times the host's player activated
+# it there: that activation is the host's own input, which the guest's door never runs.
+CHANGE_EVENTS = {"open": ((("open",), 1), (("open", "close"), 2))}
+
+
+def change_events(ctx, since, ref, name, expected=None):
     def read():
         return dict(host=ctx.object_events("", since[""], ref), guest=ctx.object_events("client", since["client"], ref))
 
     def compare(row):
-        return {} if row["host"] == row["guest"] else {"events": f"{row['host']} vs {row['guest']}"}
+        host, guest = row["host"], row["guest"]
+        if expected is None:
+            return {} if host == guest else {"events": f"{host} vs {guest}"}
+        (kinds, activations), shared = expected, [kind for kind in host if kind != "activate"]
+        problems = [] if shared == guest else [f"{shared} vs {guest}"]
+        if guest != list(kinds):
+            problems.append(f"guest {guest}, expected {list(kinds)}")
+        if host.count("activate") != activations:
+            problems.append(f"host activated {host.count('activate')} times, expected {activations}")
+        return {"events": "; ".join(problems)} if problems else {}
 
     return change_result(ctx, f"[both] {ref:X} {name} events match", read, compare)
 
@@ -250,6 +265,8 @@ def host_change(name, before, now):
              "open": "open_state", "add items": "items", "own": "owner"}.get(name, name)
     if name in ("disable", "enable"):
         changed = bool((before["flags"] ^ now["flags"]) & FORM_DISABLED)
+    elif name == "open":
+        changed = now.get("open_state") == DOOR_OPEN  # not while it still swings
     else:
         changed = field in reference_differences(before, now)
     return {} if changed else {"test": f"host {field} unchanged at {now.get(field)}"}
@@ -580,7 +597,7 @@ class PhysicsActions:
                     differences.update(left)
                 else:
                     differences.update(ctx.guest_matches(ref))
-                    differences.update(change_events(ctx, since, ref, name))
+                    differences.update(change_events(ctx, since, ref, name, CHANGE_EVENTS.get(name, (None, None))[0]))
                     if during:
                         differences.update(during())
             except Inconclusive as error:
@@ -591,7 +608,7 @@ class PhysicsActions:
                         undo_change(ctx, ref, before, undo, values, differences)
                 # Keep the undo's events in this window so they cannot enter the next change.
                 with cleanup(ctx):
-                    left = change_events(ctx, since, ref, "after restoration")
+                    left = change_events(ctx, since, ref, "after restoration", CHANGE_EVENTS.get(name, (None, None))[1])
                     if left:
                         differences["restore events"] = left["events"]
             return differences

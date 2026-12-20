@@ -281,10 +281,18 @@ class Loot(unittest.TestCase):
 
 
 class HeldCopy(unittest.TestCase):
-    def play(self, host, guest_heap):
+    def play(self, host, guest_heap, forced=([142, 22, 61], [142])):
         ctx = offline()
         heaps = {"": host, "client": guest_heap}
-        ctx.game.side_effect = lambda game: Mock(rpc=lambda request: heaps[game])
+
+        def rpc(game, request, timeout=None):
+            if request["cmd"] != "stack_extras":
+                return heaps[game]
+            # 20261219-191659: the copy's outfit worn [142, 22] beside its twin [142]; the console's locked equip forces it.
+            stacks = forced if ctx.console_on.called else ([142, 22], [142])
+            return dict(ok=True, stacks=[dict(types=list(types)) for types in stacks])
+
+        ctx.game.side_effect = lambda game: Mock(rpc=lambda request, timeout=None: rpc(game, request, timeout))
         try:
             held_copy.run(ctx)
         finally:
@@ -295,8 +303,15 @@ class HeldCopy(unittest.TestCase):
         clean = dict(ok=True, recording=True, double_frees=0)
         ctx = self.play(clean, clean)
         steps = [c[0] for c in ctx.method_calls if c[0] not in ("game",)]
-        self.assertEqual(steps, ["count_double_frees", "both_go", "expect_stack_extra", "both_go", "host_loads_party", "unstage"])
-        self.assertEqual(ctx.expect_stack_extra.call_args, call("client", 105992, 114202, 61, beside=[142]))
+        self.assertEqual(steps, ["count_double_frees", "both_go", "console_on", "both_go", "host_loads_party", "unstage"])
+        self.assertEqual(ctx.console_on.call_args, call("client", "19E08.equipitem 1BE1A 1"))
+
+    def test_the_forced_wear_needs_all_three_extras_beside_the_twin(self):
+        # 20261219-191659 read [[142, 22], [142]]: 16059 counts two and frees no list twice, so that cannot pass.
+        clean = dict(ok=True, recording=True, double_frees=0)
+        for stacks in (([142, 22], [142]), ([142, 22, 61],), ([142, 22, 61], [142, 22])):
+            with self.assertRaisesRegex(Inconclusive, "worn by force beside its twin"):
+                self.play(clean, clean, forced=stacks)
 
     def test_a_double_free_on_either_game_outranks_the_others_missing_history(self):
         clean, twice = (dict(ok=True, recording=True, double_frees=n) for n in (0, 1))
