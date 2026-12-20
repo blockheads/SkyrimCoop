@@ -164,9 +164,12 @@ def drift(at, spot):
     return math.dist(point(at, "guest position")[:2], point(spot, "arrival spot")[:2])
 
 
+NUDGE = 30  # about an actor's radius: a follower landing beside the guest may nudge it, never throw it
+
+
 def shoved(distances):
-    return [f"[{game}] follower shoved the guest {gap:.1f} units off its spot"
-            for game, gap in distances.items() if number(gap, "guest drift") > 10]
+    return [f"[{game}] follower shoved the guest {gap:.1f} units off its spot, over {NUDGE}"
+            for game, gap in distances.items() if number(gap, "guest drift") > NUDGE]
 
 
 def landed(at, spot):

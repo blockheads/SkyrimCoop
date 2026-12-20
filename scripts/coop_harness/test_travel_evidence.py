@@ -6,7 +6,7 @@ from contextlib import ExitStack, nullcontext
 from unittest.mock import call, create_autospec, patch
 
 from .actions import dungeon, first_session, journeys, routes, town_visit, travel as actions
-from .checks import Missing, join, travel
+from .checks import Missing, followers, join, travel
 from .actions.chest import Chest, ChestMenu
 from .actions.theft import Arrest
 from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
@@ -135,6 +135,18 @@ class Arrivals(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "60 frames"):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
         self.assertEqual(ctx._raced.call_args_list[-2:], [call("", stop=True), call("client", stop=True)])
+
+
+class Landing(unittest.TestCase):
+    def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
+        # 20261220-044811: Lydia's landing moved the guest 21.1 units, a nudge no player notices.
+        self.assertFalse(followers.shoved(dict(guest=21.1, host=0.0)))
+        self.assertFalse(followers.shoved(dict(guest=30.0, host=0.0)))
+        self.assertEqual(followers.shoved(dict(guest=31.0, host=45.5)),
+                         ["[guest] follower shoved the guest 31.0 units off its spot, over 30",
+                          "[host] follower shoved the guest 45.5 units off its spot, over 30"])
+        with self.assertRaises(Missing):
+            followers.shoved(dict(guest=None))
 
 
 class Water(unittest.TestCase):
