@@ -749,6 +749,11 @@ def compare_actors(worlds, trails=None):
                 if field.startswith("values.") and field.endswith("_regen.delay") and (
                         mine.get("state.dead") or owned["mod"].get("process_me") is False):
                     continue
+                # An ordinary NPC copy's stamina delay is its own game's: only 38461 counts it down, for 38459, which no
+                # copy runs, and 42350 flashes it for the player's controlling actor (a player or a mount: compared).
+                if field == "values.stamina_regen.delay" and ordinary_npc(owned) and ordinary_npc(copy) and \
+                        is_reading(mine.get(field)) and is_reading(theirs.get(field)):
+                    continue
                 reason = compare_field(field, mine.get(field), theirs.get(field), owned)
                 if reason and field == "placement.position" and on_trail(theirs.get(field), (trails or {}).get((game, sid))):
                     reason = None
@@ -762,6 +767,15 @@ def compare_actors(worlds, trails=None):
                 who = describe_actor(copy, form_id, game)
                 problems.append((f"{who} orphan", f"{who}: copy in {game} with no owner in the other game"))
     return problems
+
+
+def ordinary_npc(row):
+    """Neither a player nor a mount, as the row itself says (a missing answer is neither)."""
+    return row.get("player") is False and (row.get("identity") or {}).get("mount") is False
+
+
+def is_reading(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def is_close( a, b, tolerance=1.0):

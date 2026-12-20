@@ -388,6 +388,29 @@ class CurrentActorLinks(unittest.TestCase):
         self.worlds["host"]["4278193624"]["state"] = self.worlds["client"]["4278193626"]["state"] = {"dead": True}
         self.assertIn("stamina_regen.damaged", self.problems())
 
+    def test_an_ordinary_npc_copy_s_stamina_delay_is_its_own_but_a_player_s_or_a_mount_s_is_compared(self):
+        # guest-theft-charged 20261219-182058: Orgnar alive and updated in both games, owner 2.30, copy 0.0. Only
+        # 38461 counts it down for 38459, which a copy never runs, and 42350 flashes it for the player's controlling actor.
+        regen = lambda delay: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 1.05},
+                               "health_regen": {"delay": delay}}
+        for player, mount, host, guest, reported in (
+                (False, False, 2.3, 0.0, False), (True, False, 2.3, 0.0, True), (False, True, 2.3, 0.0, True),
+                (False, None, 2.3, 0.0, True), (False, False, None, 0.0, True), (False, False, 2.3, "x", True),
+                (False, False, float("nan"), 0.0, True), (False, False, True, 0.0, True)):
+            identity = {"name": "Orgnar"} | ({} if mount is None else {"mount": mount})
+            row = {"player": player, "identity": identity,
+                   "mod": {"session_id": (1 << 63) + 11, "life": 2, "process_me": True}, "state": {"dead": False}}
+            with self.subTest(player=player, mount=mount, host=host, guest=guest):
+                self.worlds["host"]["4278193630"] = row | {"role": "own", "values": regen(host)}
+                self.worlds["client"]["4278193632"] = row | {"role": "copy", "values": regen(guest)}
+                problems = self.problems()
+                self.assertEqual("stamina_regen.delay" in problems, reported)
+                self.assertIn("health_regen.delay", problems)  # only the measured field
+        self.worlds["client"]["4278193632"]["values"] = regen(0.0) | {"stamina_regen": {"delay": 0.0, "damaged": False, "rate": 1.05}}
+        self.worlds["host"]["4278193630"]["values"] = regen(2.3)
+        self.worlds["host"]["4278193630"]["identity"] = self.worlds["client"]["4278193632"]["identity"] = {"name": "Orgnar", "mount": False}
+        self.assertIn("stamina_regen.damaged", self.problems())
+
     def test_empty_or_partial_world_is_no_comparison(self):
         actor = self.worlds["host"]["20"]
         actor["placement"] = dict(position=[0, 0, 0], rotation=[0, 0, 0])

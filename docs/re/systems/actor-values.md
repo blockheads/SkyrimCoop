@@ -56,6 +56,21 @@ living wolf, owner 2.64, copy 0). So the duo compares a delay only while the own
 from `Actor::MoveToHigh` and `PlayerCharacter::Resurrect`; what an NPC's `Actor::Resurrect` (37321) does with a frozen
 delay is unread.
 
+### Who reads a delay (1.7.104, read in IDA 2026-12-19)
+
+`ActorProcess::GetActorValueRegenDelay` (0x140700140) has three callers:
+
+- `Actor::TickActorValueRegenDelay` (38461) counts the delay down and gates 38459, which a copy never runs (Copies, below).
+- `Actor::SendActorValueUpdate` (38470) compares it only to keep the longer delay on a loss.
+- 42350 (PlayerControls, when an action is refused) reads stamina's delay for the player's controlling actor (the player,
+  or the mount it rides) to flash the stamina meter.
+
+So an ordinary NPC copy's stamina delay changes no outcome, and no player sees it. guest-theft-charged 20261219-182058
+showed the difference: Orgnar, alive and updated in both games, had 2.30 as owner and 0.0 as a copy. Since then the duo
+skips `values.stamina_regen.delay` for a copy whose owner and copy rows both say neither player nor mount. It still
+requires a number in both games. A player's row and a mount's row stay strict, because a mount's copy can be a rider's
+controlling actor. Health and magicka delays, `damaged`, the rate and the dead or frozen rule are unchanged.
+
 ## A relayed effect's conditions (1.7.104, read in IDA 2026-11-23)
 
 A magic effect's own conditions (`EffectSetting` +0x190) are checked once, when an effect is added:
