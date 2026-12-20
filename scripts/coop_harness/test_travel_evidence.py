@@ -6,7 +6,7 @@ from contextlib import ExitStack, nullcontext
 from unittest.mock import call, create_autospec, patch
 
 from .actions import dungeon, first_session, journeys, routes, town_visit, travel as actions
-from .checks import Missing, join, travel
+from .checks import Missing, followers, join, travel
 from .actions.chest import Chest, ChestMenu
 from .actions.theft import Arrest
 from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
@@ -137,6 +137,18 @@ class Arrivals(unittest.TestCase):
         self.assertEqual(ctx._raced.call_args_list[-2:], [call("", stop=True), call("client", stop=True)])
 
 
+class Landing(unittest.TestCase):
+    def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
+        # Lydia's landing moved the guest 21.1 (20261220-044811) and 30.4 units (055114): out of her capsule.
+        self.assertFalse(followers.shoved(dict(guest=21.1, host=0.0)))
+        self.assertFalse(followers.shoved(dict(guest=50.0, host=30.4)))
+        self.assertEqual(followers.shoved(dict(guest=51.0, host=80.5)),
+                         ["[guest] follower shoved the guest 51.0 units off its spot, over 50",
+                          "[host] follower shoved the guest 80.5 units off its spot, over 50"])
+        with self.assertRaises(Missing):
+            followers.shoved(dict(guest=None))
+
+
 class Water(unittest.TestCase):
     def test_a_single_gasp_uses_max_duration_then_waits_for_both_queues_and_replays_health_and_package(self):
         ctx = offline()
@@ -192,7 +204,6 @@ class Stories(unittest.TestCase):
             if scenario is party_fast_travels:
                 self.assertEqual(trip.fast_travel_to_riverwood.call_args_list, [call("host"), call("guest")])
                 # The river's predators fight a player on arrival, and the map refuses the party's trip for that.
-                trip.go_to_river.assert_not_called()
                 self.assertEqual(trip.go_to.call_args_list, [call("Chillfurrow Farm", "cow Tamriel 6 -3")] * 2)
                 self.assertEqual(steps(trip)[:4], ["go_to", "fast_travel_to_riverwood", "expect_shown_on_arrival",
                                                    "expect_hours_pass"])
@@ -236,6 +247,7 @@ class Stories(unittest.TestCase):
         trip.fill_chest.return_value = 62
         trip.bags.return_value = bags = create_autospec(journeys.Bags, instance=True)
         self.play(journey_dungeon_trip, dungeon_trip=trip)
+        self.assertEqual(trip.go_to.call_args_list[0], call("Chillfurrow Farm", "cow Tamriel 6 -3"))
         self.assertEqual(bags.expect_gained.call_args_list, [
             call(SWEETROLL, guest=2, host=0), call(SWEETROLL, guest=2, host=0), call(GOLD, guest=62, host=0)])
         self.assertEqual(wolf.expect_kill_credited.call_count, 2)

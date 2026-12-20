@@ -91,16 +91,22 @@ std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& 
     return {};
 }
 
-bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView)
+bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView,
+                  const std::optional<HolderTarget>& aTook)
 {
     if (aId.birth != ActionId{})
         return aId.life == LifeId{} && aId.object >= SubjectId{0xff000000} && aId.object <= SubjectId{UINT32_MAX};
     if (aId.life == LifeId{})
-        return aOpen && aOpen->id == aId;
+        return (aOpen && aOpen->id == aId) || (aTook && aTook->id == aId);
     // A body may still be waiting for its model. Its life must already be known.
     const auto row = aView.actors.find(aId.object);
     return row != aView.actors.end() && !row->second.record.player &&
            row->second.record.actor.body == ActorLife{aId.object, aId.life};
+}
+
+bool SendsContents(bool aViewer, bool aTaker, bool aChanged, bool aAsked)
+{
+    return aTaker || (aViewer && (aChanged || aAsked));
 }
 
 bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen)

@@ -176,12 +176,13 @@ def unmoved(ref):
     return simulated(ref) and ref.get("moved") is False
 
 
-def reference_differences(host, guest, host_again=(), guest_again=(), loosened=None, strict=False):
+def reference_differences(host, guest, host_again=(), guest_again=(), loosened=None, strict=False, chests_open=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'}. host_again,
     guest_again: the reference sampled again in each game, to skip what animates on its own. A body neither game moved
     is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes' pose (unless
     strict). A body asleep on both games within REST_APART may turn up to REST_TURN apart (unless strict). loosened
-    gets True appended when either let a difference pass."""
+    gets True appended when either let a difference pass. chests_open: a guest has a chest's menu open, so every chest's
+    items are compared (closed ones otherwise only as empty or not)."""
     differences = {}
     # Deleted in both games (a placed item taken into an inventory): the owner a theft stamps (40533), its record
     # (kItemExtraData 0x400, masked in the changes field below only) and the disabled bit, set on the taker's game
@@ -190,6 +191,9 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
     if both_deleted:
         host, guest = ({**ref, "owner": None, "flags": ref["flags"] & ~FORM_DISABLED} for ref in (host, guest))
     loose = loose_object(host) and loose_object(guest)
+    # A closed ordinary chest shows a guest its contents only through its menu, which reads the host's list; its
+    # prompt says "Empty" by its own copy (barrel 13092, 20261220): only empty or not is compared.
+    closed = not strict and not chests_open and closed_container(host) and closed_container(guest)
     settled = not strict and unmoved(host) and unmoved(guest)
     at_rest = not strict and rested(host, guest)
     for field in WORLD_FIELDS:
@@ -252,9 +256,16 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             a, b = (v or UNLOCKED for v in (a, b))
         if field == "flags" and a is not None and b is not None:
             a, b = a & ~FORM_NOT_SYNCED, b & ~FORM_NOT_SYNCED
+        if field == "items" and closed:
+            shown = [any(count > 0 for count in (value or {}).values()) for value in (a, b)]
+            if shown[0] != shown[1]:
+                differences[field] = " vs ".join("not empty" if full else "empty" for full in shown)
+            elif (a or {}) != (b or {}) and loosened is not None:
+                loosened.append(True)
+            continue
         if field == "changes":
             # INVENTORY records deltas from each game's rolled base; the actual contents are compared above.
-            if "items" in host and "items" in guest and host["items"] == guest["items"]:
+            if closed or ("items" in host and "items" in guest and host["items"] == guest["items"]):
                 a, b = (a or 0) & ~CHANGES_CONTENTS, (b or 0) & ~CHANGES_CONTENTS
             if loose:
                 a, b = (a or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED), (b or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED)
@@ -286,6 +297,11 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
     if settled and loosened is not None and reference_differences(host, guest, host_again, guest_again, strict=True).keys() - differences.keys():
         loosened.append(True)
     return differences
+
+
+def closed_container(ref):
+    """An ordinary placed container: not a body, not one a script created."""
+    return FORM_TYPE_NAMES.get(ref.get("type")) == "CONT" and (ref.get("id") or 0) < CREATED_ID
 
 
 def reference_label(ref, game=None):
@@ -326,7 +342,7 @@ def moving(ref):
     return any(b.get("awake") and b.get("motion") in DYNAMIC_MOTIONS for b in (ref or {}).get("collision") or ())
 
 
-def world_differences(host, guest, host_again=(), guest_again=(), awake=None, loosened=None):
+def world_differences(host, guest, host_again=(), guest_again=(), awake=None, loosened=None, chests_open=False):
     """Where the guest's world differs from the host's: {reference: {field: 'host vs guest'}}. A reference one game
     lacks differs in "present"; created references pair up by base and position (their ids differ per game).
     host_again, guest_again: each game sampled again, so what animates on its own is skipped. awake: filled with
@@ -345,7 +361,8 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None, lo
             else:
                 passed = []
                 fields = reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
-                                               [again[ref_id] for again in guest_again if ref_id in again], loosened=passed)
+                                               [again[ref_id] for again in guest_again if ref_id in again], loosened=passed,
+                                               chests_open=chests_open)
                 if passed and loosened is not None:
                     loosened.append(reference_label(ref))
                 if fields:

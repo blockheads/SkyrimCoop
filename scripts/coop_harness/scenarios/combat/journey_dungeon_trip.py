@@ -26,7 +26,8 @@ def run(ctx):
 
 
 def party_travels_to_the_inn(trip):
-    trip.go_to_river()
+    # Not the river: its wolves fight the host on arrival and Skyrim refuses the trip (20261220-052054, 052443).
+    trip.go_to("Chillfurrow Farm", "cow Tamriel 6 -3")
     trip.fast_travel_to_riverwood("host")
     trip.expect_hours_pass("host")
 

@@ -34,7 +34,7 @@ class Holders
     };
     void Send(const CopyView& aView, std::span<const ActorSource> aSources, const CreatedContainers& aCreated);
     void Present(const CopyView& aView, const CreatedContainers& aCreated);
-    void Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed);
+    void Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed, bool aSameReference = false);
     void CheckList(Replica& aRow, const HolderTarget& aTarget, const HolderRead& aSeen);
     [[nodiscard]] ItemId PresentBinding(const CopyView& aView, const CreatedContainers& aCreated);
     std::set<ObjectId> m_births;
@@ -61,6 +61,7 @@ class Holders
     void RefuseList(Reason aReason);
     void CloseMenu();
     std::optional<HolderTarget> m_open;
+    std::optional<HolderTarget> m_took; // The chest this game last pressed on: its result may arrive after it closed.
     std::shared_ptr<HolderList> m_list;
     uint64_t m_pendingList{};
     unsigned m_unmatched{};

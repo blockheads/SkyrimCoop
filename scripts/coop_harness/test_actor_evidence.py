@@ -352,11 +352,11 @@ class FollowerEvidence(unittest.TestCase):
     def test_arrival_drift_is_horizontal_and_fatal_before_the_follower_settles(self):
         ctx = offline()
         peak = dict(host=0, guest=0)
-        story.record_drift(ctx, [0, 0, 0], dict(host=[6, 8, 90], guest=[0, 0, 100]), peak)
+        story.record_drift(ctx, [0, 0, 0], dict(host=[30, 40, 90], guest=[0, 0, 100]), peak)  # a 50-unit nudge
         with self.assertRaisesRegex(TestFailure, "host.*guest"):
-            story.record_drift(ctx, [0, 0, 0], dict(host=[11, 0, 0], guest=[0, 12, 0]), peak)
+            story.record_drift(ctx, [0, 0, 0], dict(host=[51, 0, 0], guest=[0, 52, 0]), peak)
         with self.assertRaisesRegex(TestFailure, "guest"):
-            story.record_drift(ctx, [0, 0, 0], dict(host=None, guest=[12, 0, 0]), dict(host=0, guest=0))
+            story.record_drift(ctx, [0, 0, 0], dict(host=None, guest=[52, 0, 0]), dict(host=0, guest=0))
         self.assertTrue(followers.landed([40, 0, 0], [0, 0, 0]))
         self.assertFalse(followers.landed([39, 0, 80], [0, 0, 0]))
 
