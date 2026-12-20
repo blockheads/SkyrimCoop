@@ -568,9 +568,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Drops.cpp:91](../../Code/adapters/Inventory/Drops.cpp#L91) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Drops.cpp:90](../../Code/adapters/Inventory/Drops.cpp#L90) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Aliases.cpp:80](../../Code/adapters/Inventory/Aliases.cpp#L80) |  |
-| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Drops.cpp:40](../../Code/adapters/Inventory/Drops.cpp#L40) |  |
+| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Drops.cpp:39](../../Code/adapters/Inventory/Drops.cpp#L39) |  |
 | 19652 | `0x2e6810` | `TESObjectREFR__AddAliasInstance` | IDA meh | call | `add` | [Aliases.cpp:106](../../Code/adapters/Inventory/Aliases.cpp#L106) |  |
 | 23607 | `0x38fa30` | `GetLeftHandSlot` | SKSE meh | call | `left` | [Unequip.cpp:45](../../Code/adapters/Inventory/Unequip.cpp#L45) |  |
 | 23608 | `0x38fa40` | `GetRightHandSlot` | SKSE meh | call | `right` | [Unequip.cpp:46](../../Code/adapters/Inventory/Unequip.cpp#L46) |  |

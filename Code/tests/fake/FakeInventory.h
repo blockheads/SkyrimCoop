@@ -1,5 +1,6 @@
 #pragma once
 #include <adapters/Inventory/PlacedOwnership.h>
+#include <inventory/DropTypes.h>
 #include <fake/FakePlacedItem.h>
 #include <functional>
 #include <map>
@@ -17,6 +18,15 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     }
     std::map<NativeDrop, GroundStack> loose;
     std::map<SubjectId, NativeDrop> twins;
+    DropNames dropNames;
+    // A quest's alias can keep its item's reference through a pickup. The next drop lays that one down again.
+    bool aliasKeeps{};
+    std::map<SubjectId, NativeDrop> kept;
+    void ForgetDrops() // A load
+    {
+        twins.clear();
+        dropNames = {};
+    }
     bool attached{true}, cannotMake{};
     bool sameDropSpace{true};
     int created{}, releasedDrops{}, boundDrops{}, reclaimedDrops{};
