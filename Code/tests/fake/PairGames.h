@@ -111,13 +111,15 @@ struct PairGame
     Job Queue(const PairEnded& aPair, Origin aOrigin = Origin::ClipKill)
     {
         const auto& keys = aPair.instance.actors;
+        const auto& record = game.Actors().Status()->actors.at(keys.victim.body.actor).record;
         const QueuedKill task{TaskId{++nextTask},
                               aPair.pair,
                               aPair.instance,
                               keys.attacker.body,
                               keys.victim.body,
                               aOrigin,
-                              game.Actors().Status()->actors.at(keys.victim.body.actor).record.player};
+                              record.player,
+                              record.owner != player};
         native.queued[keys.victim.body.actor] = {keys.victim, native.processes[keys.victim.body.actor]};
         const auto permission = Input()->Queued(task);
         return {task, permission.credit, permission.allowed};

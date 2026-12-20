@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions import cutscenes, dragon_souls, forge, native_quests, quest_references, valdr, wedding
+from .actions import story as story_actions
 from .actions.story import StoryActions
 from .checks import Missing, crafting, quests, rewards, story
 from .checks.inventory import after_payment, balances
@@ -57,6 +58,8 @@ class Journals(unittest.TestCase):
         self.assertFalse(quests.stopped(dict(host=reset, guest=reset)))
         self.assertTrue(quests.stopped(dict(host=journal(flags=0x80), guest=journal(flags=0x80))))
         self.assertFalse(quests.radiant(dict(host=journal(), guest=journal())))
+        # 20261220-042909: the host's start still at 0x81, its created pelt not yet in its alias.
+        self.assertTrue(quests.radiant(dict(host=journal(flags=0x81), guest=journal())))
         for roles in ([], [[0, False, 0x14]], [[3, True, 7]]):
             self.assertTrue(quests.radiant(dict(host=journal(roles=roles), guest=journal(roles=roles))))
 
@@ -297,7 +300,7 @@ class SharedStories(unittest.TestCase):
         """Ysolda's two quests, what she is to each player and what she lets each one say."""
         ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
-        her = {"host": wedding.YSOLDA, "guest": 91}
+        her = {"host": wedding.YSOLDA, "guest": wedding.YSOLDA}  # a placed NPC has one id in both games
         state = dict(talking=None, vows=False, home=False)
 
         def command(who, request):
@@ -307,7 +310,9 @@ class SharedStories(unittest.TestCase):
             if request.get("stop") or request.get("arm"):
                 return {}
             stage = 0 if request["quest"] == wedding.WEDDING or not state["home"] else wedding.HOME_CHOSEN
-            return journal(stage, native_roles=[[wedding.SPOUSE, False, her[who]]])
+            # 20261220-050058: the guest's quest runs with its own alias empty, and shows the host's role.
+            role = [[wedding.SPOUSE, False, her[who]]]
+            return journal(stage, roles=role, native_roles=role if who == "host" else [])
 
         def lines(who):
             if state["talking"] != who:
@@ -318,7 +323,7 @@ class SharedStories(unittest.TestCase):
                         options=[dict(topic=topic, info=7, text="") for topic in offered])
 
         def picked(who, speaker, topic):
-            self.assertEqual((who, speaker, topic), ("guest", 91, wedding.LIVE_AT_HERS))
+            self.assertEqual((who, speaker, topic), ("guest", wedding.YSOLDA, wedding.LIVE_AT_HERS))
             state.update(home=True, talking=None)
 
         ctx.player_command.side_effect = command
@@ -326,7 +331,7 @@ class SharedStories(unittest.TestCase):
         ctx.activate_on.side_effect = lambda who, form: state.update(talking=who)
         ctx.player_script_call.side_effect = lambda *_, **__: state.update(vows=True)
         patches = (patch.object(wedding.population, "fresh"),
-                   patch.object(wedding.native_quests, "guest_speaker", return_value=91),
+                   patch.object(wedding.native_quests, "guest_speaker", return_value=wedding.YSOLDA),
                    patch.object(wedding.native_followers, "pick_line", side_effect=lambda _, *a: picked(*a)),
                    patch.object(wedding.native_followers, "close", side_effect=lambda _: state.update(talking=None)),
                    patch.object(wedding.followers, "offers", side_effect=offered_to))
@@ -347,7 +352,7 @@ class SharedStories(unittest.TestCase):
         ctx.script_call.assert_called_once_with(
             "host", "Keyword", "SendStoryEvent", [None, {"form": wedding.YSOLDA}, None, 0, 0], on=wedding.WEDDING_STORY)
         self.assertEqual([c.args for c in ctx.activate_on.call_args_list],
-                         [("guest", 91), ("host", wedding.YSOLDA), ("guest", 91)])
+                         [("guest", wedding.YSOLDA), ("host", wedding.YSOLDA), ("guest", wedding.YSOLDA)])
         self.assertFalse(ctx.cleanup_errors)
 
     def test_a_host_only_marriage_fails_by_rank_or_by_the_guests_lines(self):
@@ -359,14 +364,22 @@ class SharedStories(unittest.TestCase):
                 self.married(**changes)
 
     def test_a_marriage_to_someone_else_on_the_guest_is_seen_in_the_role(self):
-        refs = dict(host=5, guest=91)
-        rows = dict(host=journal(0, native_roles=[[0, False, 5]]), guest=journal(0, native_roles=[[0, False, 91]]))
+        refs = dict(host=5, guest=5)
+        role = [[0, False, 5]]
+        rows = dict(host=journal(0, roles=role, native_roles=role), guest=journal(0, roles=role, native_roles=[]))
         self.assertFalse(quests.about(rows, 0, refs))
-        rows["guest"]["native_roles"] = [[0, False, 92]]
-        self.assertEqual(len(quests.about(rows, 0, refs)), 1)
-        rows["guest"]["native_roles"] = None
+        rows["guest"]["roles"] = [[0, False, 92]]
+        self.assertIn("[0, False, 5] in guest shown roles [[0, False, 92]] False, expected True",
+                      quests.about(rows, 0, refs))
+        rows["guest"]["roles"] = None
         with self.assertRaises(Missing):
             quests.about(rows, 0, refs)
+
+    def test_the_host_has_to_fill_the_role_itself(self):
+        role = [[0, False, 5]]
+        rows = dict(host=journal(0, roles=role, native_roles=[]), guest=journal(0, roles=role, native_roles=[]))
+        self.assertEqual(quests.about(rows, 0, dict(host=5, guest=5)),
+                         ["[0, False, 5] in host native roles [] False, expected True"])
 
 
 def offered_to(state, speaker, topic, info):
@@ -517,25 +530,63 @@ class Smithing(unittest.TestCase):
         run(ctx, "guest-craft-raises-story")
         return ctx
 
-    def test_the_crosshair_reaches_the_station_a_few_frames_after_the_turn(self):
-        # guest-craft-raises-story (12-17 02:44, 14:01, 12-18 09:59): each side was judged by one camera read taken
-        # straight after the turn, and no side ever passed.
+    def station(self, crosshairs, spots=None):
+        """A forge on the floor at height 10. `crosshairs` answers each camera read, `spots` each side's placement."""
         ctx = Mock(wait_for=wait, failure=Failure)
-        ctx.camera.side_effect = [dict(crosshair=0, state=0)] * 2 + [dict(crosshair=forge.FORGE, state=0)]
+        ctx.world_state.return_value = {forge.FORGE: dict(position=[0, 0, 10])}
+        ctx.place_before.side_effect = spots or (lambda *args: dict(position=[0, 90, 10]))
+        ctx.camera.side_effect = crosshairs
+        ctx.camera_report.side_effect = lambda instance: f"looking at {ctx.camera.call_count}"
         ctx.player_command.side_effect = lambda who, request: {}
         ctx.game.return_value.read_status.side_effect = lambda **_: dict(session=dict(world_ready=True),
                                                                            menus=["Crafting Menu"])
-        with patch("coop_harness.actions.story.wait_menu"), patch.object(StoryActions, "crafting_entries", create=True):
-            try:
-                StoryActions.open_crafting_station(ctx, "guest", forge.FORGE, "forge")
-            except (Inconclusive, Failure) as error:
-                self.assertNotIn("no side of the forge", str(error))
-        self.assertEqual(ctx.place_before.call_count, 1)
-        ctx.camera.side_effect = lambda instance: dict(crosshair=0x14, state=0)
-        ctx.place_before.reset_mock()
-        with self.assertRaisesRegex(Inconclusive, r"no side of the forge.*0: \{'crosshair': '14', 'camera': 0\}"):
+        return ctx
+
+    def open_station(self, ctx):
+        with patch("coop_harness.actions.story.wait_menu"), patch("coop_harness.actions.story.until"):
             StoryActions.open_crafting_station(ctx, "guest", forge.FORGE, "forge")
+
+    def test_the_crosshair_reaches_the_station_a_few_frames_after_the_turn(self):
+        # guest-craft-raises-story (12-17 02:44, 14:01, 12-18 09:59): each side was judged by one camera read taken
+        # straight after the turn, and no side ever passed.
+        ctx = self.station([dict(crosshair=0, state=0)] * 2 + [dict(crosshair=forge.FORGE, state=0)])
+        self.open_station(ctx)
+        self.assertEqual(ctx.place_before.call_count, 1)
+        ctx.turn_to.assert_not_called()
+
+    def test_a_station_whose_foot_is_bare_floor_is_found_by_looking_up_its_body(self):
+        # 20261220-051025 (pair 2): the forge's origin is the floor before it, 153 units from the eye at 90 units, and
+        # the look there met the floor. North and east of it the spot was 57 and 59 units up, on the forge.
+        spots = iter([[0, 90, 66.6], [90, 0, 69.2], [0, -90, 10]])
+        ctx = self.station(lambda instance: dict(crosshair=forge.FORGE if ctx.turn_to.call_count == 2 else 0, state=0),
+                           lambda *args: dict(position=next(spots)))
+        self.open_station(ctx)
+        self.assertEqual([c.args[3] for c in ctx.place_before.call_args_list], [0, 90, 180])
+        ctx.face.assert_called_once_with("guest", forge.FORGE)
+        self.assertEqual([c.kwargs["pitch"] for c in ctx.turn_to.call_args_list], list(story_actions.STATION_PITCHES))
+        ctx.tap_key.assert_called()
+
+    def test_a_station_no_view_reaches_names_every_view(self):
+        spots = iter([[0, 90, 66.6], [90, 0, 10], [0, -90, 10], [-90, 0, 10]])
+        ctx = self.station(lambda instance: dict(crosshair=0x14, state=0), lambda *args: dict(position=next(spots)))
+        with self.assertRaisesRegex(Inconclusive, r"no view of the forge.*: 0: stands 57 units above the station's foot; "
+                                                  r"90 at its foot: looking at 3; .*; 270 looking 30 down: looking at 27"):
+            self.open_station(ctx)
         self.assertEqual(ctx.place_before.call_count, 4)
+        self.assertEqual(ctx.turn_to.call_count, 6)
+        ctx.tap_key.assert_not_called()
+        ctx = self.station(lambda instance: dict(crosshair=0, state=0))
+        ctx.world_state.return_value = {}
+        with self.assertRaisesRegex(Inconclusive, "cannot read where the forge stands"):
+            self.open_station(ctx)
+        ctx.place_before.assert_not_called()
+
+    def test_a_spot_on_top_of_the_station_is_not_beside_it(self):
+        self.assertFalse(crafting.beside([0, 90, 10.4], [0, 0, 10]))
+        self.assertEqual(crafting.beside([0, 90, 66.6], [0, 0, 10]), ["stands 57 units above the station's foot"])
+        for spot in ((), [0, 90, None]):
+            with self.assertRaises(Missing):
+                crafting.beside(spot, [0, 0, 10])
 
     def test_one_crafting_list_and_one_press_per_observed_change(self):
         ctx = Mock(wait_for=wait, failure=Failure)

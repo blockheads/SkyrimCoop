@@ -4,6 +4,7 @@ from .inventory import menu_state, number
 from .story import expected, integer, present, values
 
 RUNNING, COMPLETED, FAILED = 1, 2, 0x40
+STAGE_WAIT = 0x80  # TESQuest kStageWait (CommonLib): its start is still filling aliases and running its first stage
 
 
 def done(quest, stage, who, wanted=True):
@@ -169,7 +170,9 @@ def stopped(rows):
 
 
 def radiant(rows, *, joined=False):
-    problems = flags(rows["host"], RUNNING, True) + journal_problems(rows) + quiet(rows["guest"], no_stages=joined)
+    # Its start done on the host: a stop before it left both games at 0x80 (native-quests 20261220-042909).
+    problems = (flags(rows["host"], RUNNING, True) + flags(rows["host"], STAGE_WAIT, False) + journal_problems(rows)
+                + quiet(rows["guest"], no_stages=joined))
     if not any(not location and ref != 0x14 for _, location, ref in rows["host"]["roles"]):
         problems.append("host has no non-player reference role")
     return problems
@@ -300,11 +303,13 @@ def started_once(runs):
 
 
 def about(rows, alias, refs):
-    """The quest runs on both games with its role filled by the same person."""
+    """The quest runs on both games with its role naming the same person. Only the host fills the alias. A guest's
+    own stays empty and its game shows the host's (rewrite-quests.md, An alias fill runs gameplay)."""
     problems = []
     for who, ref in refs.items():
         problems += flags(rows[who], RUNNING, True, who)
-        problems += present(role_list(rows[who], "native_roles"), [alias, False, ref], f"{who} native roles")
+        field, label = ("native_roles", "native") if who == "host" else ("roles", "shown")
+        problems += present(role_list(rows[who], field), [alias, False, ref], f"{who} {label} roles")
     return problems + journal_problems(rows)
 
 

@@ -73,7 +73,7 @@ void Pairs::QueueKill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFla
         {
             const auto origin = aCaller == QueueKillCaller::KillActor ? Origin::ClipKill : Origin::EndKill;
             job.queued = {{},     pair.pair, pair.instance, signal.killer.body, signal.victim.body,
-                          origin, victim->binding.player};
+                          origin, victim->binding.player, victim->binding.copy};
             job.input = victim->input;
             job.handle = victim->binding.handle;
             job.identity = apVictim;

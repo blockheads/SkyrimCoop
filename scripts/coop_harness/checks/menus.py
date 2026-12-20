@@ -226,17 +226,16 @@ def purchase_step(row):
     return [f"no quantity prompt and the purse still holds {gold:g} (price {row.get('price')})"]
 
 
-def stack_count(text):
-    """An entry's count: "Gold (7)" is 7, a single item shows none."""
-    _, _, rest = text.partition(" (")
-    count = rest.rstrip(")")
-    if rest and not count.isdigit():
-        raise Missing(f"unreadable stack count in {text!r}")
-    return int(count) if rest else 1
+def stack_count(count):
+    """An entry's count field (entryList.N.count, a number): its text is the bare name (20261220-045743)."""
+    if not isinstance(count, (int, float)) or isinstance(count, bool) or count < 1 or int(count) != count:
+        raise Missing(f"unreadable stack count {count!r}")
+    return int(count)
 
 
 def stacks_shown(row, item):
-    """An open container's list shows one stack of `item` for each holder that has some, at that holder's count."""
-    shown = sorted(stack_count(text) for text in field(row, "entries", list) if entry_matches(text, item))
+    """An open container's list shows one stack of `item` for each holder that has some, at that holder's count:
+    `counts`, the count fields of the entries named `item`."""
+    shown = sorted(stack_count(count) for count in field(row, "counts", list))
     held = sorted(n for n in (integer(count, f"{who} {item}") for who, count in field(row, "held", dict).items()) if n)
     return difference(f"{item} stacks listed", shown, held)

@@ -206,6 +206,7 @@ struct QueuedKill
     ActorLife victim;
     Origin origin{};
     bool victimPlayer{};
+    bool victimCopy{}; // Another game owns the victim: its own game's death is the real one.
 };
 
 // KillActor on a victim's clip: the killer Skyrim named and the pair each body is in as it arrives.

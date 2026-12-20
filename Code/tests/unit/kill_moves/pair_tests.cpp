@@ -105,6 +105,12 @@ TEST_CASE("Death needs a transition on the original native job, even when local 
     CHECK_FALSE(NativeCredit(lead, partner, partner, false));
     CHECK_FALSE(NativeCredit(lead, partner, {}, true));
     CHECK(NativeCredit(lead, partner, {}, false) == lead);
+    // The starter's own victim (journey-dungeon-trip 20261220-043016): its native kill is the real one, with its killer.
+    CHECK(StarterCredit(lead, partner, lead, false, false) == lead);
+    // A copy's death is its owner's, a player's its own game's: the starter keeps null local credit.
+    CHECK_FALSE(StarterCredit(lead, partner, lead, false, true));
+    CHECK_FALSE(StarterCredit(lead, partner, lead, true, false));
+    CHECK(StarterCredit(lead, partner, {}, false, true) == lead);
     SECTION("A contact or unrelated deferred kill")
     {
         job.origin = GENERATE(Origin::Contact, Origin::PairEnd, Origin::Script);
@@ -169,6 +175,12 @@ TEST_CASE("A fall needs a valid location and credit depends on both participants
     const auto player = AcceptBlow(owner, pair, killer, target, blow);
     REQUIRE(player);
     CHECK_FALSE(player->reward);
+    // The starter's own NPC: its native kill already counts the statistic (37011), so no award repeats it.
+    target.player = false;
+    target.owner = owner;
+    const auto own = AcceptBlow(owner, pair, killer, target, blow);
+    REQUIRE(own);
+    CHECK_FALSE(own->reward);
     blow.fall.place.cell = {};
     CHECK_FALSE(AcceptBlow(owner, pair, killer, target, blow));
 }

@@ -658,6 +658,19 @@ class NpcStories(unittest.TestCase):
         ctx.player_command.assert_not_called()
         self.assertEqual(ctx.both_go.call_args_list, [call(stored_package.OUTDOOR_CELL), call(stored_package.HOME_CELL)])
 
+    def test_a_refused_package_names_each_copys_reason(self):
+        ctx = self.package_story()
+        ctx.game.return_value.read_status.return_value = dict(world={
+            str(form): dict(role="copy", mod=dict(runtime=dict(persistent=False))) for form in (0x42, 0x43, 0x44)})
+        ctx.game.return_value.rpc.side_effect = [dict(ok=False, error="no running package"), dict(ok=False),
+                                                 dict(ok=False, error="no running package")]
+        ctx.actor_on.side_effect = lambda who, form: dict(mod=dict(package_type={0x42: 255, 0x43: 26}.get(form)))
+        with self.assertRaisesRegex(Inconclusive, r"no running package for 42 \(package type 255\), 44 \(package type "
+                                                  r"None\); no reason given for 43 \(package type 26\)"):
+            package.run(ctx)
+        ctx.player_command.assert_not_called()
+        self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
+
     def test_the_counter_films_compare_clips_coverage_and_the_second_crossing(self):
         def clips(game, at, *names):
             return dict(game=game, who="Lucan", kind="clips", time=at, clips=list(names),

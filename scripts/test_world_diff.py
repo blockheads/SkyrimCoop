@@ -208,6 +208,42 @@ class Scenery(unittest.TestCase):
                 self.assertIn("collision", next(iter(differences.values())))
                 self.assertEqual(loosened, [])
 
+    # world-changes-reach-guest 20261220-045743 and 050021: a created ladle at rest in one place on both games, its
+    # node turned 6.0 and 6.8 degrees apart.
+    @staticmethod
+    def ladle(ref_id, degrees=0.0, x=-314.0, awake=False):
+        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        rotate = [c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0]
+        half = math.radians(degrees) / 2
+        return {"id": ref_id, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "changes": 0x2,
+                "position": [x, 2073.0, 6980.0], "rotation": [0.0, 0.0, 0.0], "moved": True,
+                "pose": {"WoodenLadle01": {"position": [x, 2073.0, 6980.0], "rotate": rotate}},
+                "collision": [{"node": "WoodenLadle01", "in_world": True, "motion": 2, "awake": awake,
+                               "position": [x, 2073.0, 6980.0], "rotation": [0.0, 0.0, math.sin(half), math.cos(half)]}]}
+
+    def test_a_body_asleep_on_both_games_may_turn_up_to_ten_degrees_and_is_counted(self):
+        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=7.0)
+        loosened = []
+        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
+        self.assertEqual(len(loosened), 1)
+
+    def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
+        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=12.0)
+        fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}).values()))
+        self.assertIn("(12.0°)", fields["pose"])
+        self.assertIn("(asleep vs asleep)", fields["pose"])
+        self.assertIn("(asleep vs asleep)", fields["collision"])
+
+    def test_a_body_awake_on_one_game_or_further_apart_keeps_todays_limits(self):
+        # 3 units apart a created twin does not even pair (resting places within 2): one game's only.
+        for guest, expected in ((self.ladle(0xFF000DBC, degrees=7.0, awake=True), ("pose", "(asleep vs awake)")),
+                                (self.ladle(0xFF000DBC, degrees=7.0, x=-311.0), ("present", "host only"))):
+            with self.subTest(expected=expected):
+                host, loosened = self.ladle(0xFF00083F), []
+                fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened).values()))
+                self.assertIn(expected[1], fields[expected[0]])
+                self.assertEqual(loosened, [])
+
     def test_a_row_without_the_moved_reading_is_compared_strictly(self):
         host = {key: value for key, value in self.HANGING.items() if key != "moved"}
         self.assertIn("collision", reference_differences(host, self.hanging(236.2)))

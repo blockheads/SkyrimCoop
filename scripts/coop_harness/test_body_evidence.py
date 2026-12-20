@@ -565,13 +565,19 @@ class SharedWorld(unittest.TestCase):
             ctx = context()
             ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
             ctx.item_count.return_value = 14
-            stage = iter(["before", "after the change", "put back"])
-            counts = {"before": 0, "after the change": 7, "put back": 0}
+            stage = iter(["ready", "before", "after the change", "put back"])
+            counts = {"ready": 0, "before": 0, "after the change": 7, "put back": 0}
             now = {}
 
             def read_list(*_):
                 now["when"] = next(stage)
-                return lists[now["when"]]
+                return [text for text, _ in lists[now["when"]]]
+
+            def count_field(_, menu, path):
+                # entryList.N.count: the menu's own number; the entry text is the bare name (20261220-045743).
+                return lists[now["when"]][int(path.split(".")[-2])][1]
+
+            ctx.menu_var.side_effect = count_field
 
             ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
@@ -584,10 +590,62 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
             return world.problems
 
-        shown = {"before": ["Gold (14)", "Iron Dagger"], "after the change": ["Gold (14)", "Gold (7)"], "put back": ["Gold (14)"]}
+        shown = {"ready": [("Gold", 14.0)], "before": [("Gold", 14.0), ("Iron Dagger", 1.0)],
+                 "after the change": [("Gold", 14.0), ("Gold", 7.0)], "put back": [("Gold", 14.0)]}
         self.assertEqual(run(shown), [])
-        self.assertEqual(run(dict(shown, **{"after the change": ["Gold (14)"]})),
+        self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0)]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
+        # 20261220-045743: both stacks listed, but at another count than their holders'.
+        self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0), ("Gold", 1.0)]})),
+                         ["add items: menu after the change Gold stacks listed [1, 14], expected [7, 14]"])
+
+    def test_coins_go_into_the_small_chest_not_the_lowest_id(self):
+        # 20261220-0455: C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
+        from .common import VIEWED_CHEST_BASE, WORLD_CHANGES
+        from .actions.physics import PhysicsActions as Physics
+        spec = next(change for change in WORLD_CHANGES if change[0] == "add items")[1]
+        row = lambda base: dict(type=28, has_3d=True, flags=0, base=base)
+        refs = {0xC2CE4: row(0xC2CDF), 0x10DA00: row(VIEWED_CHEST_BASE)}
+        self.assertEqual(Physics.pick_reference(context(), refs, *spec), 0x10DA00)
+        with self.assertRaises(Inconclusive):
+            Physics.pick_reference(context(), {0xC2CE4: row(0xC2CDF)}, *spec)
+        # 58ac7ad12 named this base SMALL_CHEST, which replaced the theft chest's reference (20261220-051800).
+        from . import common
+        self.assertEqual(common.SMALL_CHEST, 0xC2CE8)
+
+    def test_the_list_is_read_once_its_entries_can_be_read(self):
+        # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
+        def run(replies):
+            ctx = context()
+            ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
+            ctx.item_count.return_value = 14
+            ctx.container_items.return_value = {0xF: 0}
+            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
+            ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
+            ctx.game.return_value.rpc.side_effect = replies
+            ctx.menu_var.return_value = 14.0
+            polls = []
+
+            def wait_for(label, read, seconds, *, explain=None):
+                for _ in range(3):
+                    polls.append(label)
+                    if read():
+                        return
+                raise TestFailure(f"Timed out after {seconds}s: {label} {explain() if explain else ''}")
+
+            ctx.wait_for = wait_for
+            world = world_changes.SharedWorld(ctx)
+            with patch.object(world_changes, "chest_list"):
+                world.expect_reaches_guest("add items")
+            return world, polls
+
+        unbuilt, listed = dict(ok=True, value=None), dict(ok=True, value=["Gold (14)"])
+        world, polls = run([unbuilt, listed] + [listed] * 3)
+        self.assertEqual(polls.count("[guest] the chest's entries can be read"), 2)
+        self.assertEqual(world.gaps, [])
+        world, _ = run([unbuilt] * 3)
+        self.assertEqual(len(world.gaps), 1)
+        self.assertIn("entries can be read", world.gaps[0])
 
     def test_the_dresser_s_menu_is_closed_only_when_open_whatever_stopped_the_reading(self):
         for menus, presses in (([{"ContainerMenu"}, set()], 1), ([set()], 0)):
@@ -607,6 +665,8 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(world_changes.list_texts(ctx, "client", "ContainerMenu"), ["Gold (7)", "Iron Dagger"])
         ctx.game.return_value.rpc.assert_called_once_with(
             dict(cmd="menu_texts", menu="ContainerMenu", path=world_changes.ITEM_NAMES))
+        # The pickpocket verb's ContainerMenu list (menu_entries), which answers live.
+        self.assertEqual(world_changes.ITEM_NAMES, "_root.Menu_mc.InventoryLists_mc.ItemsList.entryList")
         for reply in (dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
             ctx.game.return_value.rpc.return_value = reply
             with self.assertRaises(Missing):
@@ -623,22 +683,33 @@ class SharedWorld(unittest.TestCase):
         opened, restored = actions.CHANGE_EVENTS["open"]
         self.assertEqual(events(["activate", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "open", "activate", "close"], ["open", "close"], restored), {})
+        # 20261220-042804: the host's own opening re-sets the door's lock, unchanged, straight after its activation.
+        self.assertEqual(events(["activate", "lock_changed", "open"], ["open"], opened), {})
+        self.assertEqual(events(["activate", "lock_changed", "open", "activate", "lock_changed", "close"],
+                                ["open", "close"], restored), {})
         for host, guest, why in (([], [], "guest [], expected ['open']; host activated 0"),
                                  (["activate", "open"], [], "['open'] vs []"),
                                  (["activate", "open"], ["activate", "open"], "vs ['activate', 'open']"),
                                  (["activate", "activate", "open"], ["open"], "host activated 2 times, expected 1"),
-                                 (["activate", "open", "lock_changed"], ["open", "lock_changed"], "expected ['open']")):
+                                 (["activate", "open", "lock_changed"], ["open", "lock_changed"], "expected ['open']"),
+                                 # Only the one straight after the host's activation: any other is still seen.
+                                 (["activate", "open", "lock_changed"], ["open"], "['open', 'lock_changed'] vs ['open']"),
+                                 (["lock_changed", "activate", "open"], ["open"], "['lock_changed', 'open'] vs"),
+                                 (["activate", "lock_changed", "open"], ["lock_changed", "open"], "expected ['open']")):
             self.assertIn(why, events(host, guest, opened).get("events", ""))
         # Every other change still compares the whole lists.
         self.assertEqual(events(["lock_changed"], [], None), {"events": "['lock_changed'] vs []"})
 
     def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
         from .checks import menus as rules
-        row = dict(entries=["$Gold (7)", "Gold (14)", "Iron Dagger"], held=dict(player=14, container=7))
+        # The menu's counts are numbers (menu_var), the entry text the bare name (20261220-045743).
+        row = dict(counts=[7.0, 14.0], held=dict(player=14, container=7))
         self.assertEqual(rules.stacks_shown(row, "Gold"), [])
         self.assertTrue(rules.stacks_shown(dict(row, held=dict(player=14, container=0)), "Gold"))
-        self.assertEqual(rules.stacks_shown(dict(entries=["Gold"], held=dict(player=1, container=0)), "Gold"), [])
-        for bad in (dict(row, entries=["Gold (x)"]), dict(row, held=dict(player=None)), dict(row, entries=None)):
+        self.assertTrue(rules.stacks_shown(dict(row, counts=[1.0, 1.0]), "Gold"))
+        self.assertEqual(rules.stacks_shown(dict(counts=[1.0], held=dict(player=1, container=0)), "Gold"), [])
+        for bad in (dict(row, counts=[None, 14.0]), dict(row, counts=[7.5, 14.0]), dict(row, counts=[True]),
+                    dict(row, held=dict(player=None)), dict(row, counts=None)):
             with self.assertRaises(Missing):
                 rules.stacks_shown(bad, "Gold")
 

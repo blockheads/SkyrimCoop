@@ -1003,8 +1003,15 @@ class JoinActions:
     def press_until(ctx, what, code, done, presses=12):
         """Navigate a list or slider. Wait for a real change before sending another key."""
         # A category's list fills a frame or more after the category opens: wait for its first reading.
-        current = until(ctx, f"[guest] {what}: the menu shows a value", done.watch,
-                        lambda now: [] if now is not None else ["no value yet"], 5)
+        try:
+            current = until(ctx, f"[guest] {what}: the menu shows a value", done.watch,
+                            lambda now: [] if now is not None else ["no value yet"], 5)
+        except TestFailure as error:
+            if type(error) not in (TestFailure, Inconclusive):
+                raise
+            listed = ctx.race_panel("_SubList2.entryList.length")
+            raise type(error)(f"{error} ({listed} sliders listed, filter {ctx.race_panel('_SubList2.itemFilter')}; "
+                              f"{ctx.race_menu_state()})") from error
         for _ in range(presses):
             if done.test(current):
                 return

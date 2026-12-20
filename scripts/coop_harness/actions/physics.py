@@ -225,6 +225,17 @@ def describe_fields(fields):
 CHANGE_EVENTS = {"open": ((("open",), 1), (("open", "close"), 2))}
 
 
+def own_activation_left_out(events):
+    """The host's events less its own activations, each with the lock_changed straight after it: opening a door
+    with lock data re-sets the lock, unchanged (form-state.md; 20261220-042804: activate, lock_changed, open)."""
+    shared, after = [], False
+    for kind in events:
+        if kind != "activate" and not (after and kind == "lock_changed"):
+            shared.append(kind)
+        after = kind == "activate"
+    return shared
+
+
 def change_events(ctx, since, ref, name, expected=None):
     def read():
         return dict(host=ctx.object_events("", since[""], ref), guest=ctx.object_events("client", since["client"], ref))
@@ -233,7 +244,7 @@ def change_events(ctx, since, ref, name, expected=None):
         host, guest = row["host"], row["guest"]
         if expected is None:
             return {} if host == guest else {"events": f"{host} vs {guest}"}
-        (kinds, activations), shared = expected, [kind for kind in host if kind != "activate"]
+        (kinds, activations), shared = expected, own_activation_left_out(host)
         problems = [] if shared == guest else [f"{shared} vs {guest}"]
         if guest != list(kinds):
             problems.append(f"guest {guest}, expected {list(kinds)}")

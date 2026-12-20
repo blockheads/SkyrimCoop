@@ -68,7 +68,7 @@ KillPermission PairCallbacks::Queued(const QueuedKill& aTask)
     const auto view = Read();
     if (!view || !Post(aTask))
         return {};
-    return {true, NativeCredit(aTask.killer, aTask.victim, view->local, aTask.victimPlayer)};
+    return {true, StarterCredit(aTask.killer, aTask.victim, view->local, aTask.victimPlayer, aTask.victimCopy)};
 }
 
 bool PairCallbacks::Permitted(const QueuedKill& aTask) const

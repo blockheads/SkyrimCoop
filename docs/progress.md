@@ -717,6 +717,20 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-20, merged in `6ea3a5ba6`, `8c5ae7ecc` and `05de4e0f0` (pair 2, harness only).
+  - (`05de4e0f0`) A loose body asleep on both games within 2 units may be turned up to 10 degrees. The
+    created ladle rested 6.0 and 6.8 degrees apart in `045743` and `050021`. Awake on either game, or
+    further apart, keeps the old limits.
+  - (`67c2e79a3`, `4775daa8e`) The open door: the guest must show exactly `open`, then `open`, `close`.
+    The host's own activation and the unchanged lock it re-sets straight after are left out. Before,
+    a door still swinging passed with no events on either game.
+  - (`50815bae6`, `5e30338aa`) A guest's world script (no caller) cannot set a shared quest's stage.
+    Both journals must stay reset with no fragment. The host's script sets it once for both.
+  - (`c33060260`, `0cc718ceb`) After a rejoin both ring scripts hold the host's last turn. The rejoin
+    loads the host's image with the script's state. The three turns in the session keep the strict check.
+  - (`f40250a00`) `spike_wall_hurts_both`: the host waits at the entry. A puzzle pillar plays its start
+    pose on each game 15 to 20 s after that game's player comes near, so one player beside it differed.
+
 - 2026-12-19, merged in `b430ea1ff`.
   - (`c2bc374d1`) Note a late pose for an outdoor NPC only when the first overdue check finds its model
     still hidden and the player inside. In `193851` all 17 previous checks were 427–606 ms after the

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from . import expectations, pickup, population
 from .dialogue import frame, input_state
-from .interface import _held, wait_chat
+from .interface import _held, _wait_input, wait_chat
 from .inventory import placed_refs
 from .magic import reading
 from ..checks import combat, dialogue, interface, story, tools
@@ -29,6 +29,8 @@ def connect_in_qasmoke(ctx):
 
 def release_in_chat(ctx, who):
     """Walk into a draft and let go of W there, then give the line up. Nothing typed may move the player."""
+    # The join's fade swallows the one press the harness sends. A keyboard repeats it, so a player walks on.
+    _wait_input(ctx, who, "the join's fade is over", setup=True)
     start = ctx.player_rests(who)
     with _held(ctx, who, UP_KEY):
         until(ctx, f"[{who}] walking before Enter", lambda: ctx.my_position(who),
