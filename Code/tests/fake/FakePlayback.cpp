@@ -257,7 +257,7 @@ uint64_t FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
     if (!Live(aActor) || refuse)
         return 0;
     queued.push_back(aClip.event);
-    const Job job{std::make_shared<Reader>()};
+    const Job job{std::make_shared<Reader>(), aClip.event};
     readers.emplace(token, job.reader);
     if (synchronous)
         job.Complete(42);
@@ -266,6 +266,24 @@ uint64_t FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
     if (const auto run = std::exchange(onQueue, {}))
         run();
     return token;
+}
+
+void FakePlayback::UpdateFiles()
+{
+    if (loading)
+    {
+        inMemory.insert(loading->event);
+        loading->Complete(42);
+        loading.reset();
+    }
+    std::erase_if(jobs, [&](const Job& aJob) {
+        if (!inMemory.contains(aJob.event))
+            return false;
+        aJob.Complete(42);
+        return true;
+    });
+    if (!jobs.empty())
+        loading = TakeJob();
 }
 
 std::optional<uint64_t> FakePlayback::PollClips(uint64_t aRequest)

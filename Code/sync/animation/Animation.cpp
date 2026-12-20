@@ -247,6 +247,9 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, boo
             return;
         if (step == ReplayStep::Refresh)
             return Interrupt(*stream);
+        // The engine reads one file set per update (63980), so an unused one delays every other copy.
+        if (point && AwaitsFreshPoint(behind, !stream->loads.empty(), *point))
+            return;
         if (!Ready(*stream, key))
             return;
         if (!point && front && front->input.kind == GraphOperation::Load)

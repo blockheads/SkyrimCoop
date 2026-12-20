@@ -2259,10 +2259,10 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 52004 | `0x951050` | `MagicFavorites::SetFavorite` | CL | call | `favorite` | [MenuProbe.cpp:149](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L149) |  |
 | 52011 | `0x9513d0` | `MagicFavorites::PruneUnknown` | IDA | call | `prune` | [MenuProbe.cpp:150](../../Code/harness/TestHarness/Play/MenuProbe.cpp#L150) |  |
 | 63564 | `0xbcae00` | `coop_BShkbAnimationGraph_HasRagdoll` | IDA meh | call | `listed` | [BodyParts.cpp:114](../../Code/harness/TestHarness/Play/BodyParts.cpp#L114) |  |
-| 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `s_mapUserEvents` | [Menus.cpp:39](../../Code/harness/TestHarness/Play/Menus.cpp#L39) |  |
+| 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `s_mapUserEvents` | [Menus.cpp:41](../../Code/harness/TestHarness/Play/Menus.cpp#L41) |  |
 | 68542 | `0xcef3b0` | `ControlMap::MapUserEvents` | IDA | call | `map` | [PlayerInput.cpp:176](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L176) |  |
-| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:42](../../Code/harness/TestHarness/Play/Menus.cpp#L42) |  |
-| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:87](../../Code/harness/TestHarness/Play/Menus.cpp#L87) |  |
+| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:44](../../Code/harness/TestHarness/Play/Menus.cpp#L44) |  |
+| 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `s_sendEvent` | [Menus.cpp:89](../../Code/harness/TestHarness/Play/Menus.cpp#L89) |  |
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | call | `send` | [PlayerInput.cpp:184](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L184) |  |
 | 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [BodyNavmesh.cpp:37](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L37) |  |
 | 90350 | `0x11b6ab0` | `?` | IDA PL | call | `release` | [PathProbe.cpp:473](../../Code/harness/TestHarness/Play/PathProbe.cpp#L473) |  |
@@ -2273,11 +2273,11 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 90962 | `0x11d7300` | `BSPathingSolution::dtor` | IDA | call | `destroy` | [PathProbe.cpp:405](../../Code/harness/TestHarness/Play/PathProbe.cpp#L405) |  |
 | 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [ScriptCalls.cpp:127](../../Code/harness/TestHarness/Play/ScriptCalls.cpp#L127) |  |
 | 104297 | `0x1491b00` | `ArrayData::Set` | SKSE | call | `assign` | [ScriptFixture.cpp:149](../../Code/harness/TestHarness/Play/ScriptFixture.cpp#L149) |  |
-| 208708 | `0x1935110` | `?` | CL | data | `buttonEventVtable` | [Menus.cpp:52](../../Code/harness/TestHarness/Play/Menus.cpp#L52) |  |
+| 208708 | `0x1935110` | `?` | CL | data | `buttonEventVtable` | [Menus.cpp:54](../../Code/harness/TestHarness/Play/Menus.cpp#L54) |  |
 | 208708 | `0x1935110` | `?` | CL | data | `table` | [PlayerInput.cpp:153](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L153) |  |
 | 215382 | `0x19768f0` | `?` | CL | data | `enemyHealthVtable` | [ActorObservations.cpp:31](../../Code/harness/TestHarness/Play/ActorObservations.cpp#L31) |  |
-| 236703 | `0x1a23bc0` | `?` | CL | data | `mouseMoveEventVtable` | [Menus.cpp:118](../../Code/harness/TestHarness/Play/Menus.cpp#L118) |  |
-| 236705 | `0x1a23be0` | `?` | CL | data | `charEventVtable` | [Menus.cpp:80](../../Code/harness/TestHarness/Play/Menus.cpp#L80) |  |
+| 236703 | `0x1a23bc0` | `?` | CL | data | `mouseMoveEventVtable` | [Menus.cpp:120](../../Code/harness/TestHarness/Play/Menus.cpp#L120) |  |
+| 236705 | `0x1a23be0` | `?` | CL | data | `charEventVtable` | [Menus.cpp:82](../../Code/harness/TestHarness/Play/Menus.cpp#L82) |  |
 | 239339 | `0x1a85198` | `?` | CL | data | `blendTable` | [BodyParts.cpp:94](../../Code/harness/TestHarness/Play/BodyParts.cpp#L94) |  |
 | 370082 | `0x209e2e8` | `gGameSetting_fHitCasterSizeSmall` | meh | data | `radius` | [SwingWatch.cpp:46](../../Code/harness/TestHarness/Play/SwingWatch.cpp#L46) |  |
 | 370394 | `0x209ee20` | `gGameSetting_fDetectionViewCone` | meh | data | `viewCone` | [ActorProbes.cpp:234](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L234) |  |
@@ -2291,11 +2291,11 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 401950 | `0x31ec8d8` | `?` | - | data | `builder` | [PathProbe.cpp:466](../../Code/harness/TestHarness/Play/PathProbe.cpp#L466) | **undocumented** |
 | 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:37](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L37) | **undocumented** |
 | 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:38](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L38) | **undocumented** |
-| 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `s_inputDeviceManager` | [Menus.cpp:70](../../Code/harness/TestHarness/Play/Menus.cpp#L70) |  |
+| 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `s_inputDeviceManager` | [Menus.cpp:72](../../Code/harness/TestHarness/Play/Menus.cpp#L72) |  |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `source` | [PlayerInput.cpp:150](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L150) |  |
 | 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [CrimeReads.cpp:203](../../Code/harness/TestHarness/Play/CrimeReads.cpp#L203) |  |
 | 405246 | `0x3254a78` | `CombatManager::singleton` | CL | data | `manager` | [Senses.cpp:66](../../Code/harness/TestHarness/Play/Senses.cpp#L66) |  |
-| 406118 | `0x32566a8` | `Compass::MarkerFrames` | IDA | data | `frames` | [Menus.cpp:183](../../Code/harness/TestHarness/Play/Menus.cpp#L183) |  |
+| 406118 | `0x32566a8` | `Compass::MarkerFrames` | IDA | data | `frames` | [Menus.cpp:203](../../Code/harness/TestHarness/Play/Menus.cpp#L203) |  |
 | 412229 | `0x3350950` | `?` | - | data | `pathFollowing` | [ActorProbes.cpp:108](../../Code/harness/TestHarness/Play/ActorProbes.cpp#L108) | **undocumented** |
 
 ## hooks

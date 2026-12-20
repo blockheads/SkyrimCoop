@@ -188,3 +188,16 @@ TEST_CASE("Only a hidden arrival backlog beyond one second and one job asks for 
     CHECK(NeedsArrivalPoint(queue, 2250));
     CHECK_FALSE(NeedsArrivalPoint(queue, 1999));
 }
+
+TEST_CASE("Only a passing action's files wait for a fresh point", "[replay][arrival-pose]")
+{
+    GraphPoint point;
+    CHECK_FALSE(AwaitsFreshPoint(true, false, point));
+    point.clips = {{4, "Lean"}};
+    CHECK_FALSE(AwaitsFreshPoint(true, false, point));
+    point.clips = {{4, "Lean"}, {3, "TurnLeft"}};
+    CHECK(AwaitsFreshPoint(true, false, point));
+    // A read already under way is used. A copy that is shown or keeps up never waits.
+    CHECK_FALSE(AwaitsFreshPoint(true, true, point));
+    CHECK_FALSE(AwaitsFreshPoint(false, false, point));
+}

@@ -852,6 +852,63 @@ TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for
     CHECK(awayActors.visible.contains(guard.actor));
 }
 
+TEST_CASE_METHOD(PlaybackGames, "An arriving copy waiting for a fresh pose queues only files that pose can use",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    // A turn has passed by the time the fresh pose comes. A guard leaning on a wall still leans.
+    const bool passing = GENERATE(true, false);
+    const bool answered = GENERATE(true, false);
+    CAPTURE(passing, answered);
+    const uint8_t slot = passing ? 3 : 4;
+    auto old = Loop();
+    old.clips = {{slot, passing ? "TurnLeft" : "Lean"}};
+    GraphRun backlog{old.next};
+    auto current = old;
+    for (uint64_t i = 1; i <= 100; ++i)
+    {
+        current.tick = old.tick + i * 30;
+        backlog.inputs.push_back(StepAt(current.tick));
+        ++current.next.operation;
+        ++current.next.update;
+    }
+    current.state = "MarketIdle";
+    current.clips = {{slot, passing ? "TurnRight" : "Lean"}};
+    if (answered)
+        home.captured = current;
+    home.Emit(source, old);
+    home.Emit(source, backlog);
+    Frames(2);
+    Start();
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    // The lasting idle takes its place in the line before any answer.
+    if (!answered)
+        CHECK(away.queued == (passing ? std::vector<std::string>{} : std::vector<std::string>{"Lean"}));
+    const auto play = [&](int aFrames) {
+        for (int i = 0; i < aFrames; ++i)
+        {
+            now += 16;
+            away.UpdateFiles();
+            Frame();
+        }
+    };
+    play(20);
+    if (answered)
+    {
+        CHECK(away.queued == std::vector<std::string>{passing ? "TurnRight" : "Lean"});
+        REQUIRE_FALSE(away.restores.empty());
+        CHECK(away.restores.back().state == current.state);
+        CHECK(awayActors.visible.contains(guard.actor));
+        CHECK(guest.Actors().Waiting().timeouts == 0);
+        return;
+    }
+    // With no answer the copy is still shown after its second, and then plays the pose it has.
+    play(60);
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(away.queued == std::vector<std::string>{passing ? "TurnLeft" : "Lean"});
+    REQUIRE_FALSE(away.restores.empty());
+    CHECK(away.restores.back().state == old.state);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",
                  "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R4]")
 {

@@ -180,6 +180,13 @@ bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest)
     return false;
 }
 
+bool AwaitsFreshPoint(bool aBehind, bool aLoading, const GraphPoint& aPoint)
+{
+    return aBehind && !aLoading && std::ranges::any_of(aPoint.clips, [](const ClipSet& aClip) {
+        return HolderOf(aClip) == ClipHolder::Process;
+    });
+}
+
 size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
 {
     size_t count{};

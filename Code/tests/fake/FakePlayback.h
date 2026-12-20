@@ -122,6 +122,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     struct Job
     {
         std::shared_ptr<Reader> reader;
+        std::string event;
         void Complete(uint64_t aSet) const
         {
             reader->set = aSet;
@@ -130,6 +131,11 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     };
     std::map<uint64_t, std::shared_ptr<Reader>> readers;
     std::deque<Job> jobs;
+    // The animation file manager's update (63980): it takes back the finished load, completes every waiting one whose
+    // files are in memory, and starts at most one more.
+    std::optional<Job> loading;
+    std::set<std::string> inMemory;
+    void UpdateFiles();
     std::vector<std::string> queued;
     std::vector<std::string> bound;
     std::vector<uint64_t> released;
