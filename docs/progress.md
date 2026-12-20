@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 17:57, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **108 of 158 passing**, 37 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 108 include 31 later passes. Only a full run and
+**2026-12-19 18:12, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **109 of 158 passing**, 36 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 109 include 32 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -36,8 +36,8 @@ The three Steam invite scenarios need a second account. The 108 include 31 later
   second trade failed. In `171134` the guest saw a stale stock refusal. After the press the menu and real till
   both held 775. Pair 1's trace (`171953`) showed two pelts sold, then the book Beggar Prince refused despite
   matching revision and till. Skyrim lists loose goods in the shop. The host checked only the merchant and chest.
-  All six quick reruns failed, including a bought
-  horse left behind on the guest and CR03's missing created alias 4. The forced alias 5 did load on both games.
+  All six quick reruns failed, including a bought horse left behind on the guest and CR03's missing created
+  alias 4. The forced alias 5 did load on both games.
 - Pair 2's batch of 21 passed 6, failed 11 and left 4 inconclusive. Passes were `copy-ends-voice-line`,
   `guest_keeps_own_state_on_reload`, `guest-trips-platform-guard`, `death-stage-runs-once`, `save-load-gate` and
   `sword-box-asks-client`. It loaded `a272d718f` at 17:05:55. Later edits changed the recorded revision. Exclude it
@@ -50,10 +50,18 @@ The three Steam invite scenarios need a second account. The 108 include 31 later
   late. The shop runs passed, failed, passed before the last two checks at handover. In `173712` the list
   changed the trade response while the press was in flight. Still need live proof on the final shop code.
   Merged the travel failure details in `95b4d7e21` (Python 736, 1473). The town lock report (`173018`) had
-  the mod's hook forwarding an engine task unchanged. Pair 2 is correcting the attribution.
+  the mod's hook forwarding an engine task unchanged.
+- Merged the guest's check for the final dialogue list (`e19c9db57`) and lock attribution (`d1ceec7f7`).
+  Native suites 856, 90, 16, 1390 and Python 736, 1474 passed. Both games measured 29 hooks and missed none.
+  Lucan's menu still lacked the rolls. The charged theft passed but Orgnar never got the bottle back in the
+  warning round. The dungeon trip arrived but recorded no killer. Pair 2 is investigating the two inventory bugs.
+- Pair 1 at `a4ac00a6c` passed `native-pairs` three times (`180424`, `180503`, `180549`) and
+  `friendly-fire-guest-lands-once` three times (`180645`, `180841`, `181054`).
+  The following game now lets the wolf die at the blow. The kill flag clears about a second later.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
-  missed its mark on the other screen and a bear survived a killing blow. Random moves never selected are separate.
+  missed its mark on the other screen and a bear survived a killing blow. All 98 host rows in each Dec 16 run
+  lacked a new NPC. Separate that setup failure from random moves never selected.
 
 **2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
 (`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
@@ -634,6 +642,10 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `d1ceec7f7`.
+  - (`c55864885`, `15b9dad74`) The lock checker distinguishes a task dispatched unchanged from a kill.
+    The test permits passing the engine function only to the kill callback. Non-kill tasks must call the
+    engine directly. The checker still reports the engine's lock order and flags the mod's own callbacks.
 - 2026-12-19, merged in `154720b0e` and `2ec3f556b`.
   - (`a6ceb6e26`) Compare combat states exactly. The old tolerance of one let a fighting NPC match one
     searching for an enemy. The difference must still last through the comparison window.
