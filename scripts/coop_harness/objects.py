@@ -468,6 +468,7 @@ class RagdollTrace:
     MAX_STRAY = 25.0     # units between a simulated ragdoll body and the bone it moves (the skeleton left behind)
     STRAY_FOR = 0.15     # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
     MAX_STEP = 25.0      # units the drawn skeleton may move in one frame whatever its owner's does
+    LIMB = 3             # bones that jump in one frame before the body, not a foot or a hand, has jumped
     FRAME = 0.05         # seconds: a longer frame's step is taken as so much of it
 
     def __init__(self, ctx, name, actors):
@@ -763,9 +764,11 @@ class RagdollTrace:
 
     def drawn_jump(self, frames, limit):
         """The largest step over the limit that a person sees as a jump: more than twice the same bone's step in the
-        frame before or after it. A copy catching up with its owner speeds up and slows down over several frames."""
-        return max((step for path in self.drawn_steps(frames) for before, step, after in zip([0.0, *path], path, [*path[1:], 0.0])
-                    if step > limit and step > 2 * min(before, after)), default=0.0)
+        frame before or after it. A copy catching up with its owner speeds up and slows down over several frames.
+        The pelvis, the head or LIMB bones at once make the body jump. One foot can spring to its owner's pose."""
+        jumps = [[step if step > limit and step > 2 * min(before, after) else 0.0
+                  for before, step, after in zip([0.0, *path], path, [*path[1:], 0.0])] for path in self.drawn_steps(frames)]
+        return max((max(now) for now in zip(*jumps) if any(now[:2]) or sum(step > 0 for step in now[2:]) >= self.LIMB), default=0.0)
 
     def drawn_steps(self, frames, undrawn=False):
         """Each bone's, the pelvis's and the head's move in every frame, 0 where it was not drawn."""
