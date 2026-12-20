@@ -14,7 +14,7 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 18:49, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+**2026-12-19 19:05, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
 three branches gives **109 of 158 passing**, 36 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
 The three Steam invite scenarios need a second account. The 109 include 32 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
@@ -73,8 +73,16 @@ The three Steam invite scenarios need a second account. The 109 include 32 later
   1394, Python 737 and 1480 passed. Pair 1's `446c617b9` book probe passed three times. Each time the guest
   gained one book and paid 15 before closing the shop, with the same totals after closing and no bounty.
 - Pair 2 saw both sweet rolls on Lucan's copy after the menu opened. His list still showed the old contents.
-  Pair 1 read CR03 objective 10 in both journals. The host saw `Collect Bear Pelts (0/5)`, the guest
-  `Collect [...]s ([...]/[...])`. Both are player-visible failures.
+  Three item updates arrived before the queued whole refresh, so Skyrim refreshed only those three items.
+- Pair 1 read CR03 objective 10 in both journals. The host saw `Collect Bear Pelts (0/5)` and the guest
+  saw `Collect [...]s ([...]/[...])`.
+- Merged quest text and protocol 61 in `76a9e4b36`. Native suites 859, 90, 16, 1396 and Python 737, 1482
+  passed. The host sends name forms and counts for the current job. A repeated job gets its own entry, including
+  on a late join. History lacks a start id, so a missed older job could still get the current name. Live proof
+  pending. The old protocol read the shop and quest messages differently. Co-save version unchanged.
+- Quick travel probe `185210` failed with nine late copies, all 3 ms before the guest was measured back in
+  the inn. The longest frame there was 820 ms. We need the time each model first appeared and which cells were
+  visible. Keep the one-second deadline.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. All 98 host rows in each Dec 16 run
@@ -660,6 +668,10 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `76a9e4b36`.
+  - (`1cae9e605`) For CR03 only, allow the host's created SamplePelt (slot 4) to be absent on the guest if
+    both journals name the same job and counts. Compare again after taking a pelt and after loading. The shared
+    spawn point (slot 5) must still load, be forgotten by the host, and load again on both games.
 - 2026-12-19, merged in `91f114fc5`.
   - (`4ec294bf3`, `c5434dbaa`) When a killing blow arrives within the initial 0.4 s slide on either game,
     compare positions during the slide and at each game's blow. Both bodies must have readings in the last
