@@ -14,6 +14,9 @@ INN = "coc RiverwoodSleepingGiantInn"
 ROOM_CHEST, ROOM_DOOR, DOOR_CLOSED = 0x539DD, 0xE3A7A, 3
 ORGNAR = "13479"
 BOTTLE, BOTTLE_ITEM = 0x33288, 0x64B36
+# Orgnar's vendor faction ServicesRiverwoodSleepingGiantInn's merchant chest (VENC). A steal warning confiscates into it
+# once his vendor faction is computed, else into Orgnar himself (AIProcess__ProcStealWarning 39673, crime.md).
+INN_MERCHANT_CHEST = 0x78C0F
 BAR_SCENE = "BCF05"  # Orgnar and Delphine's. It replaces the package a steal warning runs.
 COINS = 100
 
@@ -138,13 +141,21 @@ class OrgnarsBar(InnTheft):
         self.warnings, self.before = warnings, self._bottles()
 
     def _bottles(self):
-        """Each bottle's owner, read where its bag is kept."""
+        """Each bottle's holder, read where its bag is kept: the guest's, Orgnar's and the inn's merchant chest."""
         return {"guest": count_now(self.ctx, "client", 0x14, BOTTLE_ITEM),
-                "orgnar": count_now(self.ctx, "", self.witness, BOTTLE_ITEM)}
+                "orgnar": count_now(self.ctx, "", self.witness, BOTTLE_ITEM),
+                "chest": count_now(self.ctx, "", INN_MERCHANT_CHEST, BOTTLE_ITEM)}
 
     def _expect_bottles(self, description, seconds, *, guest, orgnar):
-        wanted = {"guest": self.before["guest"] + guest, "orgnar": self.before["orgnar"] + orgnar}
-        until(self.ctx, description, self._bottles, lambda row: counts(row, wanted), seconds)
+        """`orgnar`: the bottles Orgnar's side gained, in Orgnar or in his vendor faction's chest, as Skyrim picks."""
+        wanted = {"guest": self.before["guest"] + guest, "orgnar": self.before["orgnar"] + self.before["chest"] + orgnar}
+
+        def problems(row):
+            held = {"guest": row["guest"], "orgnar": None if None in (row["orgnar"], row["chest"])
+                    else row["orgnar"] + row["chest"]}
+            return counts(held, wanted)
+
+        until(self.ctx, description, self._bottles, problems, seconds)
 
     def guest_takes_bottle(self):
         self.ctx.hold_key("client", "e", 0.05)  # A longer press grabs it.
