@@ -14,7 +14,18 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 19:53, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+**Paused by the user on 2026-12-19 at 19:58.** Both helpers confirmed the pause. Both pairs are free.
+No Skyrim game, team build or lead check is running. Wait for the user to resume in this window.
+
+- Lead at `ba66a84db`. The host now accepts a newly bound quest item it recorded as a plain drop.
+  UnitTests 861, HostAuthorityTests 90, TPTests 16, GameTests 1399 and Python 738 and 1496 passed.
+  Both live pickup scenarios are still due. Joining between binding and pickup remains untested.
+- I stopped my checks and undid the uncommitted merge of `0cc718ceb`. Pair 2 has all its changes
+  and the lead's pickup fix at `e2feff3b9`, plugin built. On resume, run the lead's merge checks on
+  that tree and record the changed door, quest and ring checks. Pair 1 is at `4ad005ad6`. Its pose
+  probe is a draft only. Refresh both plugins against the merged code before games.
+
+Taking each scenario's latest result from that run and subsequent checks on the
 three branches gives **112 of 158 passing**, 36 failed and 6 inconclusive. `kill-moves-every` was cut short on Dec 18.
 The three Steam invite scenarios need a second account. The 112 include 35 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
