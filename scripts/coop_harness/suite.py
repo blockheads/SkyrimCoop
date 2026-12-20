@@ -1,7 +1,7 @@
 """Select complete scenarios, run their required launches and keep a single history verdict."""
 import argparse
 from collections import Counter
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import json
 import random
 import time
@@ -9,11 +9,14 @@ import traceback
 import unittest
 
 from .common import BOOT_TIMEOUT, CLIENT_USER, HOME_CELL, WORLD_TIMEOUT
-from .errors import Inconclusive, TestFailure
+from .comparisons import world_pairs
+from .duo_lock import waited_minutes
+from .errors import GameCrash, Inconclusive, TestFailure
 from .loaded import loaded_result
+from .pair_reuse import FLOWS_PER_PAIR, Decision, decide, describe, game_readings, rebase
 from .reporting import FlowResult
-from .save_folders import launch_saves
-from .utilities import atomic_write
+from .save_folders import EMPTY, launch_saves
+from .utilities import atomic_write, log, machine_reading
 
 
 def add_commands(commands):
@@ -128,6 +131,183 @@ def play(ctx, flow, args):
     return result
 
 
+def shareable(flow):
+    """A scenario that may follow another on the same running pair: one connected launch at the baseline."""
+    return flow.fixture == "baseline" and not flow.rounds and "two-accounts" not in flow.tags and flow.name not in EMPTY
+
+
+def boot_key(flow):
+    return {key: value for key, value in vars(launch_args(flow, None)).items() if key != "run_dir"}
+
+
+def batches(order):
+    """The run order cut into runs of consecutive shareable scenarios with the same boot arguments; others alone."""
+    runs = []
+    for flow in order:
+        if runs and shareable(flow) and shareable(runs[-1][0]) and boot_key(flow) == boot_key(runs[-1][0]):
+            runs[-1].append(flow)
+        else:
+            runs.append([flow])
+    return runs
+
+
+class SharedPair:
+    """One booted pair that consecutive scenarios share: its hold, its save folders, its baseline world, how many
+    flows it played and each game's reading after the first settle."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.saves = ExitStack()
+        self.booted = False
+        self.since = None
+        self.uses = 0
+        self.known = set()
+        self.reference = {}
+        self.settled = {}
+
+    def open(self, flow, args):
+        """Holds the duo, boots, settles and saves the baseline: None, or the failure as (phase, error)."""
+        ctx = self.ctx
+        ctx.hold_duo_for(args)
+        self.since = time.time()
+        phase = "setup"
+        try:
+            if (lock := ctx.duo_lock()) and lock.role != "holder":
+                raise Inconclusive("another command in this checkout owns the duo")
+            if ctx.duo_games_running():
+                raise Inconclusive("a pair is already running in this checkout")
+            self.saves.enter_context(launch_saves(ctx, flow.name))
+            phase, self.booted = "launch", True
+            ctx.command_duo(args)
+            phase = "baseline"
+            self.known = ctx.prepare_baseline(argparse.Namespace(no_restart=True), [flow.name])
+            games, machine = game_readings(ctx), machine_reading()
+            self.reference = rebase({}, games)
+            self.settled = dict(games=games, machine=machine)
+            log(f"pair settled: {describe(games, machine)}")
+            return None
+        except Exception as error:
+            traceback.print_exc()
+            return phase, error
+
+    def close(self, result):
+        """Stops the games, puts the save folders back and frees the duo; problems go to `result`."""
+        ctx = self.ctx
+        try:
+            if self.booted:
+                try:
+                    ctx.stop_duo()
+                    if ctx.duo_games_running():
+                        raise RuntimeError("Skyrim did not exit")
+                except Exception as error:
+                    result.failures.append(("shutdown", error))
+                    traceback.print_exc()
+            try:
+                self.saves.close()
+            except Exception as error:
+                result.failures.append(("cleanup", error))
+                traceback.print_exc()
+        finally:
+            ctx.duo_finish()
+
+    def waited(self):
+        """Minutes held with someone in the queue, None when nobody waits."""
+        try:
+            lock = self.ctx.duo_lock()
+            return waited_minutes(self.since, lock.status()["queue"]) if lock else None
+        except Exception as error:
+            log(f"the duo's queue could not be read: {error}")
+            return None
+
+    def next(self, flow, result):
+        """After a flow: back to the baseline if it left it, then whether the next flow may play here."""
+        ctx = self.ctx
+        if result.restored is None:
+            return Decision(False, "the attempt stopped before restoration")
+        if any(isinstance(error, GameCrash) for _, error in result.failures):
+            return Decision(False, "a game crashed")
+        if not result.restored:
+            started = time.monotonic()
+            try:
+                world, how = ctx.restore_baseline(self.known, reboot=False)
+            except Exception as error:
+                world, how = None, f"restoring the baseline failed: {error}"
+            if world is None:
+                return Decision(False, f"{flow.name} left the games off the baseline and {how}")
+            self.known = world_pairs(world)
+            result.pair["restored"] = dict(how=how, seconds=round(time.monotonic() - started, 1))
+            log(f"{flow.name} left the games off the baseline: {how}")
+        games, machine = game_readings(ctx), machine_reading()
+        self.reference = rebase(self.reference, games)
+        result.pair["after"] = dict(games=games, machine=machine)
+        log(f"pair after {flow.name}: {describe(games, machine)}")
+        return decide(uses=self.uses, reference=self.reference, games=games, machine=machine,
+                      waited_minutes=self.waited())
+
+
+def play_shared(ctx, flow, folder, pair, last):
+    """One flow on `pair`, booting one first if it is None. Returns the result and the pair still running, if any."""
+    started = time.monotonic()
+    deaths = len(ctx.launch_deaths)
+    result = FlowResult(flow.name, 0, [], None, {}, directory=folder)
+    fresh, decision = pair is None, None
+    try:
+        if fresh:
+            pair = SharedPair(ctx)
+            if failure := pair.open(flow, launch_args(flow, folder)):
+                result.failures.append(failure)
+                result.pair = dict(use=1)
+                decision = Decision(False, "the pair did not boot to the baseline")
+        if decision is None:
+            pair.uses += 1
+            try:
+                result = ctx.run_flow(flow.name, pair.known, first=fresh)
+            except Exception as error:
+                result.failures.append(("action", error))
+                traceback.print_exc()
+            result.pair = dict(use=pair.uses, **({"settled": pair.settled} if fresh else {}))
+            try:
+                decision = Decision(False, "the last of these scenarios") if last else pair.next(flow, result)
+            except Exception as error:
+                decision = Decision(False, f"reading the pair failed: {error}")
+                traceback.print_exc()
+            result.pair["next"] = decision.row()
+            log(f"pair use {pair.uses}: {decision.row()['action']} ({decision.reason})")
+    except BaseException:
+        pair.close(result)
+        raise
+    if not decision.go:
+        pair.close(result)
+        pair = None
+    result.seconds = time.monotonic() - started
+    result.launch_deaths = ctx.launch_deaths[deaths:]
+    return result, pair
+
+
+def run_shared(ctx, flows, seed):
+    """Consecutive shareable scenarios on one pair while pair_reuse.decide allows; one history row each."""
+    results, pair = [], None
+    for index, flow in enumerate(flows):
+        print(f"Starting {flow.name} ({flow.fixture}{', on the running pair' if pair else ''})", flush=True)
+        try:
+            folder = ctx.new_run_dir(flow.name + "-suite")
+            boot = folder / flow.name
+            boot.mkdir()
+            log_file = (boot / "run.log").open("w", buffering=1)
+        except BaseException:
+            if pair is not None:  # play_shared closes the pair itself once it has it
+                pair.close(FlowResult(flow.name, 0, [], None, {}))
+            raise
+        with log_file, redirect_stdout(log_file), redirect_stderr(log_file):
+            result, pair = play_shared(ctx, flow, boot, pair, last=index + 1 == len(flows))
+        ctx.record_flow_history(result, shuffled=seed is not None, seed=seed)
+        report(result)
+        results.append(result)
+        if result.shutdown_failed:
+            break
+    return results
+
+
 def combine(name, results, folder):
     """A partial pass, a dirty launch or a revision change cannot earn gate credit."""
     total = FlowResult(name, sum(r.seconds for r in results), [], None, {}, directory=folder)
@@ -155,6 +335,8 @@ def report(result):
         for phase, error in result.failures:
             print(f"    {phase}  {error}")
         print(f"    Evidence  {result.directory}")
+    if after := result.pair.get("next"):
+        print(f"    pair use {result.pair['use']}, then {after['action']}: {after['reason']}")
 
 
 def run_one(ctx, flow, seed):
@@ -176,6 +358,7 @@ def run_one(ctx, flow, seed):
         if result.shutdown_failed:
             break
     total = combine(flow.name, results, folder) if flow.rounds else results[0]
+    total.pair = dict(use=1)  # each of its launches on a fresh pair
     ctx.record_flow_history(total, shuffled=seed is not None, seed=seed)
     report(total)
     return total
@@ -201,17 +384,21 @@ def execute(ctx, args):
         random.Random(seed).shuffle(order)
         print(f"Shuffle seed {seed}")
     if args.dry_run:
-        for flow in order:
-            print(flow.name)
-            for launch in ctx.registry.required_launches(flow):
-                print(f"    {launch.launch()}  →  scenario {launch.name} {launch.example_args}".rstrip())
+        for batch in batches(order):
+            if len(batch) > 1:
+                print(f"one pair, up to {FLOWS_PER_PAIR} flows each: {' '.join(flow.name for flow in batch)}")
+            for flow in batch:
+                print(flow.name)
+                for launch in ctx.registry.required_launches(flow):
+                    print(f"    {launch.launch()}  →  scenario {launch.name} {launch.example_args}".rstrip())
         return
     counts = Counter()
-    for flow in order:
-        result = run_one(ctx, flow, seed)
-        counts[result.status] += 1
-        counts["launch deaths"] += len(result.launch_deaths)
-        if result.shutdown_failed:
+    for batch in batches(order):
+        results = run_shared(ctx, batch, seed) if shareable(batch[0]) else [run_one(ctx, batch[0], seed)]
+        for result in results:
+            counts[result.status] += 1
+            counts["launch deaths"] += len(result.launch_deaths)
+        if results[-1].shutdown_failed:
             break
     print(f"\n{counts['PASS']} passed, {counts['FAIL']} failed, {counts['INCONCLUSIVE']} inconclusive"
           + (f", {counts['ERROR']} harness errors" if counts['ERROR'] else "")

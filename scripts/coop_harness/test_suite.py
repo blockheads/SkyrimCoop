@@ -188,9 +188,184 @@ class Suite(unittest.TestCase):
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
 
+    def share(self, *names, **flow):
+        """Baseline scenarios that can share a pair, the games' readings and the machine's."""
+        for name in names:
+            self.ctx.registry.add(name, ["items"], Mock(), **flow)
+        self.ctx.run_flow.side_effect = lambda name, known, **_: self.result(name)
+        self.ctx.game_process = Mock(side_effect=lambda name: {"": 11, "client": 22}[name])
+        self.memory = [2 << 30]
+        self.ctx.process_memory = Mock(side_effect=lambda pid: {"rss_bytes": self.memory[0], "swap_bytes": 0,
+                                                                 "virtual_bytes": 20 << 30})
+        self.ctx.duo_lock.return_value.status.return_value = {"queue": []}
+        self.ctx.prepare_baseline.return_value = set()
+        self.ctx.restore_baseline = Mock(return_value=({}, "baseline save loaded"))
+        self.machine = {"mem_available_kb": 9 << 20, "memory_pressure": {"some": {"avg10": 0.0}}}
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch("coop_harness.suite.machine_reading", side_effect=lambda: self.machine))
+
+    def test_consecutive_baseline_scenarios_share_one_boot(self):
+        self.share("a", "b", "c")
+        events = []
+        for method in ("hold_duo_for", "command_duo", "stop_duo", "duo_finish", "run_flow"):
+            getattr(self.ctx, method).side_effect = (
+                lambda name, known, name_=method, **_: events.append(name_) or self.result(name)) \
+                if method == "run_flow" else (lambda *_, name_=method: events.append(name_))
+        self.execute("run", "a", "b", "c", "--shuffle", "--seed", "1")
+        self.assertEqual(events, ["hold_duo_for", "command_duo", "run_flow", "run_flow", "run_flow", "stop_duo",
+                                  "duo_finish"])
+        self.assertEqual([c.kwargs["first"] for c in self.ctx.run_flow.call_args_list], [True, False, False])
+        rows = self.history()
+        self.assertEqual([row["pair_use"] for row in rows], [1, 2, 3])
+        self.assertTrue(all(row["passed"] and row["gate_eligible"] and row["shuffled"] for row in rows))
+        self.assertEqual(rows[0]["pair"]["settled"]["games"]["host"]["rss_bytes"], 2 << 30)
+        self.assertEqual(rows[1]["pair"]["after"]["machine"], self.machine)
+        self.assertEqual([row["pair"]["next"]["action"] for row in rows],
+                         ["next flow on this pair"] * 2 + ["stop the pair"])
+        self.assertIn("pair use 2, then next flow on this pair", self.output.getvalue())
+
+    def test_other_fixtures_and_boot_arguments_start_fresh_pairs(self):
+        self.share("a", "b")
+        self.share("inn", cell="SleepingGiantInn01")
+        self.execute("run", "a", "take", "b", "inn")
+        self.assertEqual(self.ctx.command_duo.call_count, 5)  # a, take's two launches, b, inn
+        self.assertEqual([row.get("pair_use") for row in self.history()], [1, 1, 1, 1])
+
+    def test_growth_beyond_the_limit_boots_a_fresh_pair(self):
+        from .pair_reuse import GROWTH_BYTES
+        self.share("a", "b", "c")
+        self.ctx.run_flow.side_effect = lambda name, known, **_: (
+            self.memory.__setitem__(0, self.memory[0] + GROWTH_BYTES + 1) or self.result(name))
+        self.execute("run", "a", "b", "c")
+        self.assertEqual(self.ctx.command_duo.call_count, 3)
+        rows = self.history()
+        self.assertEqual([row["pair_use"] for row in rows], [1, 1, 1])
+        self.assertIn("client grew 1.00 GiB", rows[0]["pair"]["next"]["reason"])
+        self.assertEqual(self.ctx.stop_duo.call_count, 3)
+        self.assertEqual(self.ctx.duo_finish.call_count, 3)
+
+    def test_the_flow_cap_and_low_memory_end_a_pair(self):
+        from .pair_reuse import FLOWS_PER_PAIR
+        self.share("a")
+        self.execute("run", "a", "--repeat", str(FLOWS_PER_PAIR + 1))
+        self.assertEqual([row["pair_use"] for row in self.history()], [*range(1, FLOWS_PER_PAIR + 1), 1])
+        self.machine = {"mem_available_kb": 1 << 20}
+        self.execute("run", "a", "--repeat", "2")
+        self.assertEqual([row["pair_use"] for row in self.history()[-2:]], [1, 1])
+        self.assertIn("available", self.history()[-2]["pair"]["next"]["reason"])
+
+    def test_a_dirty_flow_is_restored_by_load_or_ends_the_pair(self):
+        self.share("a", "b", "c")
+        dirty = self.result("a")
+        dirty.restored = False
+        self.ctx.run_flow.side_effect = lambda name, known, **_: dirty if name == "a" else self.result(name)
+        self.ctx.restore_baseline.side_effect = [({"x": {"y": "1 vs 2"}}, "baseline save loaded")]
+        self.execute("run", "a", "b", "c")
+        self.ctx.restore_baseline.assert_called_once_with(set(), reboot=False)
+        self.assertEqual(self.ctx.run_flow.call_args_list[1].args[1], {("x", "y")})
+        rows = self.history()
+        self.assertEqual([row["pair_use"] for row in rows], [1, 2, 3])
+        self.assertFalse(rows[0]["restored"])  # its own cleanup failed: no credit, as before
+        self.assertEqual(rows[0]["pair"]["restored"]["how"], "baseline save loaded")
+        self.ctx.restore_baseline.side_effect = [(None, "loading the baseline save failed: timeout")]
+        self.execute("run", "a", "b")
+        self.assertEqual([row["pair_use"] for row in self.history()[-2:]], [1, 1])
+        self.assertIn("timeout", self.history()[-2]["pair"]["next"]["reason"])
+
+    def test_a_crash_or_an_unreadable_game_ends_the_pair(self):
+        self.share("a", "b")
+        self.ctx.run_flow.side_effect = lambda name, known, **_: self.result(name, ("action", GameCrash("gone")))
+        with self.assertRaises(SystemExit):
+            self.execute("run", "a", "b")
+        self.assertEqual(self.ctx.command_duo.call_count, 2)
+        self.ctx.run_flow.side_effect = lambda name, known, **_: self.result(name)
+        self.ctx.game_process.side_effect = TestFailure("no running SkyrimSE.exe")
+        self.execute("run", "a", "b")
+        self.assertEqual(self.ctx.command_duo.call_count, 4)
+        self.assertIn("unreadable", self.history()[-2]["pair"]["next"]["reason"])
+
+    def test_a_waiting_checkout_gets_the_duo_at_the_cap(self):
+        self.share("a", "b")
+        with patch("coop_harness.suite.waited_minutes", return_value=15.0) as waited:
+            self.execute("run", "a", "b")
+        self.assertEqual(waited.call_args.args[1], [])  # the queue as duo_lock.status reads it
+        self.assertEqual(self.ctx.hold_duo_for.call_count, 2)
+        self.assertIn("others waiting", self.history()[0]["pair"]["next"]["reason"])
+
+    def test_a_boot_failure_or_an_interrupt_still_stops_the_pair(self):
+        self.share("a", "b")
+        self.ctx.prepare_baseline.side_effect = [Inconclusive("off the baseline"), set()]
+        with self.assertRaises(SystemExit):
+            self.execute("run", "a", "b")
+        first, second = self.history()
+        self.assertEqual((first["status"], first["pair_use"]), ("INCONCLUSIVE", 1))
+        self.assertTrue(second["passed"])
+        self.assertEqual(self.ctx.stop_duo.call_count, 2)
+        self.ctx.prepare_baseline.side_effect = None
+        self.ctx.run_flow.side_effect = lambda name, known, **_: self.result(name) if name == "a" else \
+            (_ for _ in ()).throw(KeyboardInterrupt())
+        with self.assertRaises(KeyboardInterrupt):
+            self.execute("run", "a", "b")
+        self.assertEqual(self.ctx.stop_duo.call_count, 3)
+        self.assertEqual(self.ctx.duo_finish.call_count, 3)
+
     def test_an_existing_pair_is_never_taken_over(self):
         self.ctx.duo_games_running.return_value = True
         with self.assertRaises(Inconclusive):
             self.execute("run", "take")
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
+
+
+class PairGuards(unittest.TestCase):
+    """pair_reuse.decide: whether the next scenario may play on the running pair."""
+
+    def setUp(self):
+        from . import pair_reuse
+        self.guards = pair_reuse
+        self.gib = pair_reuse.GIB
+        self.reference = {"host": self.game(1, 2.2), "client": self.game(2, 2.3)}
+        self.machine = {"mem_available_kb": 9 << 20, "memory_pressure": {"some": {"avg10": 0.5}}}
+
+    def game(self, pid, gib, swap=0.0):
+        return {"pid": pid, "rss_bytes": int(gib * self.gib), "swap_bytes": int(swap * self.gib), "virtual_bytes": 0}
+
+    def decide(self, uses=1, games=None, machine=None, waited=None):
+        games = games or dict(self.reference)
+        return self.guards.decide(uses=uses, reference=self.guards.rebase(self.reference, games), games=games,
+                                  machine=self.machine if machine is None else machine, waited_minutes=waited)
+
+    def test_a_quiet_pair_goes_on_until_the_flow_cap(self):
+        decision = self.decide(uses=3)
+        self.assertTrue(decision.go)
+        self.assertEqual(decision.reason, "flow 4 of at most 10; client +0.00 GiB, host +0.00 GiB")
+        self.assertFalse(self.decide(uses=self.guards.FLOWS_PER_PAIR).go)
+        self.assertTrue(self.decide(machine={}).go)  # a system without the files: the other guards still hold
+
+    def test_growth_counts_swap_and_a_restarted_game_starts_over(self):
+        limit = self.guards.GROWTH_BYTES / self.gib
+        within = {"host": self.game(1, 2.2 + limit / 2, swap=limit / 4), "client": self.reference["client"]}
+        self.assertTrue(self.decide(games=within).go)
+        over = {**within, "host": self.game(1, 2.2 + limit / 2, swap=limit)}
+        decision = self.decide(games=over)
+        self.assertFalse(decision.go)
+        self.assertIn("host grew 1.50 GiB", decision.reason)
+        restarted = {**over, "host": self.game(9, 2.2 + 2 * limit)}  # a new process: its own reading counts
+        self.assertTrue(self.decide(games=restarted).go)
+
+    def test_the_machine_and_the_queue_end_the_pair(self):
+        low = {**self.machine, "mem_available_kb": (1 << 20) + 5}
+        self.assertIn("1.0 GiB available", self.decide(machine=low).reason)
+        pressed = {**self.machine, "memory_pressure": {"some": {"avg10": 12.5}}}
+        self.assertIn("pressure some avg10 12.5%", self.decide(machine=pressed).reason)
+        self.assertTrue(self.decide(waited=14.9).go)
+        self.assertIn("others waiting", self.decide(waited=15.0).reason)
+        unreadable = {"host": {"unavailable": "no running SkyrimSE.exe"}, "client": self.reference["client"]}
+        self.assertIn("host's memory unreadable: no running", self.decide(games=unreadable).reason)
+
+    def test_waiting_counts_from_the_later_of_the_hold_and_the_waiter(self):
+        from .duo_lock import waited_minutes
+        self.assertIsNone(waited_minutes(100, []))
+        self.assertEqual(waited_minutes(100, [{"since": 400}, {"since": 50}], now=1000), 10)
+        self.assertEqual(waited_minutes(700, [{"since": 400}], now=1000), 5)

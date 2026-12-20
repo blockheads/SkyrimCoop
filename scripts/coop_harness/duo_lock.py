@@ -161,19 +161,27 @@ def capped_hold(holder):
         join.get("batch") and alive(join.get("token")) for join in holder.get("joined", []))
 
 
+def waited_minutes(since, queue, now=None):
+    """Minutes a hold since `since` has been held with someone waiting (from the later of the two), None if nobody waits."""
+    if not queue:
+        return None
+    return ((now or time.time()) - max(since, queue[0]["since"])) / 60
+
+
 def over_cap(holder, queue, now=None):
     """Whether an interactive hold (capped_hold) has been held CAP_MINUTES with someone waiting: the head of the
-    queue may then take it. A batch command's hold (scenario, profile) ends by itself and is never capped."""
+    queue may then take it. A batch command's hold (scenario, profile) ends by itself and is never capped; `run`
+    ends its shared pair at the same cap by itself (pair_reuse.decide)."""
     if not holder or not queue or not capped_hold(holder):
         return False
-    return (now or time.time()) - max(holder["since"], queue[0]["since"]) >= CAP_MINUTES * 60
+    return waited_minutes(holder["since"], queue, now) >= CAP_MINUTES
 
 
 def cap_left(holder, queue, now=None):
     """Minutes until over_cap, None when the hold is not capped now."""
     if not holder or not queue or not capped_hold(holder):
         return None
-    return max(0.0, CAP_MINUTES - ((now or time.time()) - max(holder["since"], queue[0]["since"])) / 60)
+    return max(0.0, CAP_MINUTES - waited_minutes(holder["since"], queue, now))
 
 
 def home_of(root, fallback):
