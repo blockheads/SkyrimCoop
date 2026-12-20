@@ -17,6 +17,7 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Physics/Simulation.h>
@@ -284,6 +285,10 @@ void Changed(const TESForm* apForm, uint32_t aFlags)
     if (fields)
         if (const auto input = Input(); input && (input->Hosting() || !WorldRefs::applying))
             input->Changed(apForm->formID, fields);
+    // PickLeveledBase 20232 marks the base change: the host's pick goes to every game, a guest's own re-applies it.
+    if ((aFlags & TESObjectREFR::CHANGE_REFR_BASEOBJECT) && Native::PlacedItems::LeveledPlacement(apForm))
+        if (const auto queue = ActionInput())
+            queue->picks.Post(SubjectId{apForm->formID});
 }
 
 void Removed(uint32_t aForm, uint32_t aFlags)

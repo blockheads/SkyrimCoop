@@ -17,6 +17,8 @@ enum class RollStep : uint8_t
     Match,
     Take
 };
+// The host's pick reaches a loaded leveled item this game shows with its own pick: never taken, never a held item.
+[[nodiscard]] RollStep DecideHostPick(SubjectId aObject, ItemId aBase, const LocalObject& aLocal);
 [[nodiscard]] RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal,
                                   ActorLife aActor);
 [[nodiscard]] std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKnown,

@@ -21,8 +21,13 @@ struct CollectStack
     Quantity stack;
     bool bought{};
 };
+// The host's pick for a placed leveled item, waiting for this game's reference (NotifyPlacedRoll).
+struct HostPick
+{
+    ItemId base{};
+};
 using ObjectStep =
-    std::variant<std::monostate, AwaitReference, RollCorrection, ReleaseHand, RemoveReference, CollectStack>;
+    std::variant<std::monostate, AwaitReference, RollCorrection, ReleaseHand, RemoveReference, CollectStack, HostPick>;
 struct ObjectWork
 {
     ObjectStep step;

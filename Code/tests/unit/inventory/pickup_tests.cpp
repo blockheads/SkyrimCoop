@@ -219,3 +219,30 @@ TEST_CASE("A correction cannot displace the cleanup for a refused hand", "[physi
     CHECK_FALSE(cleanup->claim);
     CHECK_FALSE(AfterRefusal(nullptr, &*cleanup, hand, correction));
 }
+
+TEST_CASE("The host's pick writes only a loaded, free, leveled item that shows another pick", "[physics]")
+{
+    // guest-loots-hosts-roll 20261220-064127: 64FEC host PotionStaminaLesser, guest PotionHealthLesser.
+    const SubjectId id{2};
+    const ItemId host{5};
+    CHECK(DecideHostPick(id, host, {}) == RollStep::Wait); // the cell is not loaded here yet
+    LocalObject seen{{}, true, Quantity{StackKey{ItemId{4}}, 1}, true};
+    CHECK(DecideHostPick(id, host, seen) == RollStep::Match);
+    CHECK(DecideHostPick(id, ItemId{}, seen) == RollStep::Reject);
+    CHECK(DecideHostPick(SubjectId{}, host, seen) == RollStep::Reject);
+    auto same = seen;
+    same.stack->item.base = host; // already the host's: the same roll twice writes nothing
+    CHECK(DecideHostPick(id, host, same) == RollStep::Reject);
+    auto held = seen;
+    held.held = id;
+    CHECK(DecideHostPick(id, host, held) == RollStep::Reject);
+    auto gone = seen;
+    gone.inWorld = false; // taken
+    CHECK(DecideHostPick(id, host, gone) == RollStep::Reject);
+    auto plain = seen;
+    plain.leveled = false; // a placed item without XLIB has one base on every game
+    CHECK(DecideHostPick(id, host, plain) == RollStep::Reject);
+    auto missing = seen;
+    missing.stack.reset();
+    CHECK(DecideHostPick(id, host, missing) == RollStep::Reject);
+}

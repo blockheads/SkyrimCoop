@@ -184,6 +184,18 @@ struct Taken
     bool operator==(const Taken&) const = default;
 };
 
+// The host's pick for a placed leveled item (XLIB): every game shows the same base before anyone taps it.
+struct PlacedRoll
+{
+    SubjectId object{};
+    ItemId base{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(object, base);
+    }
+    bool operator==(const PlacedRoll&) const = default;
+};
+
 struct RollCorrection
 {
     ActorLife actor;

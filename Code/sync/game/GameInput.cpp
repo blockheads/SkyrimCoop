@@ -125,6 +125,8 @@ void GameInput::Deliver(Game& aGame, bool aReady)
             aGame.Objects().Appeared(static_cast<uint32_t>(object));
         }
     }
+    for (const auto object : picks.Drain())
+        aGame.Items().PlacedPicked(object);
     for (const auto form : holderChanges.Drain())
         aGame.Holders().Changed(form);
     for (const auto form : holderRolls.Drain())

@@ -48,6 +48,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::map<SubjectId, bool> objects;
     std::map<SubjectId, Quantity> stacks;
     std::set<SubjectId> leveled;
+    int rolled{}; // MatchRoll writes
     std::optional<SubjectId> held;
     Bag bag;
     int releases{}, removals{}, writes{};

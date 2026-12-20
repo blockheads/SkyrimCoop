@@ -162,7 +162,8 @@
     X(NotifyPlayerStat)                \
     X(NotifyGiftMenu)                  \
     X(NotifyHolderOpened)              \
-    X(NotifyHolderRoll)
+    X(NotifyHolderRoll)                \
+    X(NotifyPlacedRoll)
 
 #define COOP_OPCODE(aName) k##aName,
 

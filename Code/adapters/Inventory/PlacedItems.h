@@ -21,6 +21,8 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     explicit PlacedItems(Original aOriginal) : m_original(aOriginal)
     {
     }
+    // A placed reference whose base comes from its leveled list (XLIB, PickLeveledBase 20232).
+    [[nodiscard]] static bool LeveledPlacement(const TESForm* apForm);
     DropPort* Drops() override
     {
         return this;

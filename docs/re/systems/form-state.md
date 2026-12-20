@@ -250,6 +250,12 @@ Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its b
   Rechecked on Steam 1.7.104 in IDA on 2026-12-11. At `0x140301770` the lookup (`0x140166f90`) reads
   extra type 144 and its pointer at +16. The pick calls virtual 0x84 at `0x140301804` and marks 0x80 at
   `0x140301815`. A different book on a plain reference gives no such evidence of a leveled roll.
+  **It picks again when called again** (IDA 2026-12-20, journaled): no test of `0x80` or the current base. Its two
+  callers are the first file load of the cell in the process (`19111`, cell flag `0x10`, then `19084` with no detach
+  time), before any reference attaches, and a due cell reset (functor `19286`) on the game that loads the cell.
+  `19084` returns at once during a save load (`BGSSaveLoadGame` +0x340 bit 2), so a joiner keeps the image's picks.
+  The `0x80` mark goes through vfunc +0x50, `TESForm::AddChange` 14607. Coop: the host's pick travels as
+  `NotifyPlacedRoll`, and a guest's own later pick (a reset the host's world has not had) re-applies the host's last.
 
 
 ## Animation, activating children, created references (2026-10-21)
