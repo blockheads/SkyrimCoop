@@ -65,6 +65,14 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     else if (const auto* moved = MessageAs<NotifyAliasMoved>(aNotice))
         m_view.lastMove = *moved;
+    else if (const auto* roll = MessageAs<NotifyPlacedRoll>(aNotice))
+    {
+        // A tracked item (moved, dropped, held) has the host's record instead. A pending tap keeps its own step.
+        if (roll->object == SubjectId{} || roll->base == ItemId{} || m_view.objects.contains(roll->object))
+            return;
+        m_hostPicks[roll->object] = roll->base;
+        ArmHostPick(roll->object);
+    }
     else if (const auto* loose = MessageAs<NotifyLooseItem>(aNotice))
         OnObject(*loose);
     else if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
@@ -135,7 +143,16 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
     {
         m_mirrors.clear(); // The host already moved the real list before publishing the receipt.
         apHost->BetweenFrames(*this);
+        // A tracked loose item already has its record. Its native pick travels with that record.
+        for (const auto object : m_picks)
+            if (const auto seen = m_port.InspectLoose(object); seen && !apHost->Object(object))
+                apHost->PublishRoll({object, seen->item.base});
     }
+    else
+        // A due cell reset (19286) picks again on this game alone: the host's last pick stands.
+        for (const auto object : m_picks)
+            ArmHostPick(object);
+    m_picks.clear();
     PresentDrops(apHost);
     if (!apHost && m_session.AcceptingInput())
         MirrorAliases();

@@ -299,6 +299,15 @@ std::optional<LooseItem> PlacedItems::InspectLoose(SubjectId aObject)
     return LooseItem{.object = aObject, .item = seen.stack->item, .present = true, .count = seen.stack->count};
 }
 
+bool PlacedItems::LeveledPlacement(const TESForm* apForm)
+{
+    auto* ref = apForm && apForm->formType == FormType::Reference
+                    ? static_cast<TESObjectREFR*>(const_cast<TESForm*>(apForm)) // NOLINT(cppcoreguidelines-pro-type-const-cast): a read; 11810-style getters are not const
+                    : nullptr;
+    const auto* list = ref ? ref->GetExtraDataList() : nullptr;
+    return list && list->Contains(ExtraDataType::LeveledItemBase);
+}
+
 void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
 {
     if (aBase == ItemId{} || aBase >= ItemId{0xff000000} || Held() == aObject)

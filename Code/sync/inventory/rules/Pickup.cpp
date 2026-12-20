@@ -42,6 +42,18 @@ std::variant<Taken, Unavailable> DecideTake(PlayerId aSender, const Taker* apPla
     return Taken{apItem->object, apItem->grip, aSender, std::move(stack), aTap.theft};
 }
 
+RollStep DecideHostPick(SubjectId aObject, ItemId aBase, const LocalObject& aLocal)
+{
+    if (aObject == SubjectId{} || aBase == ItemId{} || !StackKey{aBase}.WellFormed())
+        return RollStep::Reject;
+    if (!aLocal.inWorld)
+        return RollStep::Wait;
+    if (!*aLocal.inWorld || aLocal.held == aObject || !aLocal.stack || !aLocal.leveled ||
+        aLocal.stack->item.HasBinding() || aLocal.stack->item.base == aBase)
+        return RollStep::Reject;
+    return RollStep::Match;
+}
+
 RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal, ActorLife aActor)
 {
     if (aRoll.actor != aActor || aRoll.previous == aRoll.expected.item.base || !aRoll.expected.item.WellFormed())

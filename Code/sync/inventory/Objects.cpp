@@ -2,6 +2,7 @@
 #include <core/Lookup.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Objects.h>
+#include <inventory/rules/Pickup.h>
 
 namespace Coop
 {
@@ -66,6 +67,14 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
 {
     if (const auto* roll = std::get_if<RollCorrection>(&aStep))
         return MatchRoll(aObject, *roll);
+    if (const auto* pick = std::get_if<HostPick>(&aStep))
+    {
+        const auto seen = m_port.Observe(aObject);
+        const auto step = DecideHostPick(aObject, pick->base, seen);
+        if (step == RollStep::Match && seen.stack)
+            m_port.MatchRoll(aObject, seen.stack->item.base, pick->base);
+        return step == RollStep::Wait ? FollowUp::Wait : FollowUp::Done;
+    }
 
     auto* grips = m_port.Grips();
     if ((std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<RemoveReference>(aStep)) && grips &&

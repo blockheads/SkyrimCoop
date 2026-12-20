@@ -139,6 +139,8 @@ class HostInventory
     [[nodiscard]] std::vector<Taken> Complete(bool aReadersFinished, const std::set<ItemId>& aChanged,
                                               std::span<const SubjectId> aAppeared);
     void BetweenFrames(Inventory& aLocal);
+    // The host's own pick of a placed leveled item, for every game (NotifyPlacedRoll).
+    void PublishRoll(const PlacedRoll& aRoll);
     void WriteSnapshot(PlayerId aRecipient);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
     void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging, uint64_t aNow);

@@ -159,7 +159,10 @@ void FakeInventory::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
     const auto seen = Observe(aObject);
     if (seen.leveled && seen.held != aObject && seen.inWorld == true && seen.stack &&
         seen.stack->item.base == aPrevious)
+    {
         stacks.at(aObject).item.base = aBase;
+        ++rolled;
+    }
 }
 
 void FakeInventory::ReleaseGrip(NativeGrip aGrip)

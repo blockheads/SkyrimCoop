@@ -41,6 +41,7 @@ FollowUp Inventory::MatchRoll(SubjectId aObject, const RollCorrection& aRoll)
 
 void Inventory::OnTaken(const Taken& aTaken)
 {
+    m_hostPicks.erase(aTaken.object); // a taken item leaves the world: no later pick of it to answer
     const auto* current = Find(m_view.objects, aTaken.object);
     const auto receipt = DecideReceipt(m_view.player, current, aTaken);
     switch (receipt)

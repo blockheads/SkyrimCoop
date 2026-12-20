@@ -431,3 +431,188 @@ TEST_CASE_METHOD(Party, "A refused hand takes priority over a leveled correction
     CHECK(away.pickups.empty());
     CHECK(authority.CountStack(ben, plainMug) == 0);
 }
+
+namespace
+{
+// guest-loots-hosts-roll 20261220-064127: each game rolled a placed leveled potion itself (PickLeveledBase 20232).
+constexpr ItemId guestPick{71}, hostPick{72};
+
+struct LeveledParty : Party
+{
+    LeveledParty()
+    {
+        home.stacks[plate] = {StackKey{hostPick}, 1};
+        away.stacks[plate] = {StackKey{guestPick}, 1};
+        home.leveled.insert(plate);
+        away.leveled.insert(plate);
+        home.objects[plate] = away.objects[plate] = true;
+    }
+    [[nodiscard]] ItemId Shown() const
+    {
+        return away.stacks.at(plate).item.base;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(LeveledParty, "The host's pick of a placed leveled item replaces the guest's own before any tap",
+                 "[physics][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    host.Items().PlacedPicked(plate);
+    Settle();
+    CHECK(Shown() == hostPick);
+    CHECK(home.stacks.at(plate).item.base == hostPick);
+    CHECK(away.pickups.empty());
+    CHECK(home.pickups.empty());
+    CHECK(authority.CountStack(ben, StackKey{hostPick}) == 0);
+
+    CHECK(away.rolled == 1);
+    CHECK(home.rolled == 0); // the host applying its own notice repeats nothing
+
+    SECTION("The same roll twice writes nothing more")
+    {
+        host.Items().PlacedPicked(plate);
+        Settle();
+        CHECK(Shown() == hostPick);
+        CHECK(away.rolled == 1);
+    }
+}
+
+TEST_CASE_METHOD(LeveledParty, "A guest's own later pick of the item gives way to the host's again",
+                 "[physics][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    // A due cell reset (19286) picks again on the game that loads the cell; the host's world resets only with the host.
+    host.Items().PlacedPicked(plate);
+    Settle();
+    REQUIRE(Shown() == hostPick);
+    away.stacks.at(plate).item.base = ItemId{73};
+    guest.Items().PlacedPicked(plate);
+    Settle();
+    CHECK(Shown() == hostPick);
+    CHECK(away.rolled == 2);
+    CHECK(away.pickups.empty());
+
+    SECTION("Once the host takes the item its kept pick is dropped")
+    {
+        REQUIRE(host.Items().PickUp(plate));
+        Settle();
+        REQUIRE(home.pickups.size() == 1);
+        away.stacks[plate] = {StackKey{ItemId{73}}, 1};
+        away.objects[plate] = true;
+        guest.Items().PlacedPicked(plate);
+        Settle();
+        CHECK(away.rolled == 2);
+    }
+
+    SECTION("A guest's pick with no host pick known stays its own")
+    {
+        constexpr SubjectId cupboard{0xD888888877774444};
+        away.stacks[cupboard] = {StackKey{guestPick}, 1};
+        away.leveled.insert(cupboard);
+        away.objects[cupboard] = true;
+        guest.Items().PlacedPicked(cupboard);
+        Settle();
+        CHECK(away.stacks.at(cupboard).item.base == guestPick);
+        CHECK(away.rolled == 2);
+    }
+}
+
+TEST_CASE_METHOD(LeveledParty, "A host's pick waits for the guest to load the item's cell",
+                 "[physics][req:features/items:E1][req:general/arriving-later:R1]")
+{
+    away.objects.erase(plate);
+    host.Items().PlacedPicked(plate);
+    Settle();
+    CHECK(Shown() == guestPick);
+    away.objects[plate] = true;
+    guest.Items().Appeared(world, plate);
+    Settle();
+    CHECK(Shown() == hostPick);
+}
+
+TEST_CASE_METHOD(LeveledParty, "A guest who joins after the host's pick has it from the host's image",
+                 "[physics][req:features/items:E1][req:general/arriving-later:R1]")
+{
+    // The pick marks CHANGE_REFR_BASEOBJECT, which the save carries: the joiner loads the host's base, no message.
+    away.stacks.at(plate).item.base = hostPick;
+    Settle();
+    CHECK(Shown() == hostPick);
+    CHECK(away.pickups.empty());
+}
+
+TEST_CASE_METHOD(LeveledParty, "A host's pick changes nothing once the item is taken, held or tracked",
+                 "[physics][req:features/items:E1]")
+{
+    SECTION("Gone from the guest's world")
+    {
+        away.objects[plate] = false;
+    }
+    SECTION("In the guest's hand")
+    {
+        away.held = plate;
+    }
+    SECTION("Already a loose item the host tracks (moved or dropped)")
+    {
+        authority.Place({plate, StackKey{guestPick}, true});
+        Settle();
+    }
+    host.Items().PlacedPicked(plate);
+    Settle();
+    CHECK(Shown() == guestPick);
+    CHECK(away.pickups.empty());
+    CHECK(authority.CountStack(ben, StackKey{guestPick}) == 0);
+}
+
+TEST_CASE_METHOD(LeveledParty, "A guest's own pick is never published", "[physics][req:features/items:E1]")
+{
+    guest.Items().PlacedPicked(plate);
+    Settle();
+    CHECK(home.stacks.at(plate).item.base == hostPick);
+    CHECK(Shown() == guestPick);
+}
+
+TEST_CASE("A pick still waiting for its cell ends with the guest's session", "[physics][req:features/items:E1]")
+{
+    FakeInventory home, away;
+    FakeHolders homeHolders{home}, awayHolders{away};
+    FixtureGame host{world, ana, ana, first, {.inventory = home, .holders = &homeHolders}};
+    REQUIRE(host.Join(ana, {first}));
+    home.stacks[plate] = {StackKey{hostPick}, 1};
+    away.stacks[plate] = {StackKey{guestPick}, 1};
+    home.leveled.insert(plate);
+    away.leveled.insert(plate);
+    home.objects[plate] = true;
+    auto play = [&](Game& aGuest, PlayerId aPlayer, int aFrames) {
+        for (int frame = 0; frame < aFrames; ++frame)
+        {
+            for (auto& packet : aGuest.Outgoing())
+                host.Bind(aPlayer).Receive(std::move(packet.bytes));
+            host.UpdateAt(0);
+            for (auto& packet : host.Outgoing())
+                if (packet.destination == aPlayer)
+                    aGuest.Bind(ana).Receive(std::move(packet.bytes));
+            aGuest.UpdateAt(0);
+            host.BetweenFrames();
+            aGuest.BetweenFrames();
+        }
+    };
+    {
+        auto guest = std::make_unique<Game>(world, ben, ana, second, GamePorts{.inventory = away, .holders = &awayHolders});
+        REQUIRE(host.Join(ben, {second}));
+        play(*guest, ben, 3);
+        host.Items().PlacedPicked(plate); // the guest has not loaded the cell
+        play(*guest, ben, 3);
+        CHECK(away.stacks.at(plate).item.base == guestPick);
+        host.Leave(ben);
+    }
+    // The next session's world is the host's image (its pick included); nothing old is written over it.
+    away.objects[plate] = true;
+    away.stacks.at(plate).item.base = ItemId{74};
+    // A new game on the same native world: the friend's next session (a new player id here).
+    constexpr ActorLife third{SubjectId{0x300000002}, LifeId{0xFF233444}};
+    auto again = std::make_unique<Game>(world, cy, ana, third, GamePorts{.inventory = away, .holders = &awayHolders});
+    REQUIRE(host.Join(cy, {third}));
+    again->Items().Appeared(world, plate);
+    play(*again, cy, 5);
+    CHECK(away.stacks.at(plate).item.base == ItemId{74});
+    CHECK(away.rolled == 0);
+}

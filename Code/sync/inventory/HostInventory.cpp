@@ -105,6 +105,11 @@ void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
         m_roster.Edit().at(aPlayer).player = aTaker;
 }
 
+void HostInventory::PublishRoll(const PlacedRoll& aRoll)
+{
+    m_out.Publish(MessageFrom<NotifyPlacedRoll>(aRoll));
+}
+
 void HostInventory::Place(LooseItem aItem)
 {
     if (!CanPlace(aItem))
