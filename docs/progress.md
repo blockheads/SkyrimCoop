@@ -21,7 +21,7 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
-State at 10:15 on 12-20: **137 of 158 by latest result**, across revisions. 16 open, `kill-moves-every` unrun, 3
+State at 10:00 on 12-20: **137 of 158 by latest result**, across revisions. 16 open, `kill-moves-every` unrun, 3
 need a second Steam account. Head `f3c128968` holds everything reviewed from both helpers (Python 748 and 1518 pass,
 170 launches; the native gate on it is running). `362558321` before it passed UnitTests 863, HostAuthorityTests 90,
 TPTests 16 and GameTests 1401. The lead's window stood idle from 06:26 to 09:55, and pair 2 waited for an answer from 07:02.
