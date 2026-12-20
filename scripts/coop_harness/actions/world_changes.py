@@ -2,9 +2,9 @@
 from contextlib import contextmanager
 
 from .inventory import chest_list
-from .menus import item_list
-from .physics import change_result, compare_worlds, describe_fields
-from ..checks import menus as rules
+from .menus import ITEM_NAMES
+from .physics import compare_worlds, describe_fields
+from ..checks import Missing, menus as rules
 from ..common import GOLD, TAB_KEY, WORLD_CHANGES
 from ..errors import Inconclusive, cleanup
 from ..evidence import until, sample
@@ -20,6 +20,15 @@ def shared_world(ctx):
     world = SharedWorld(ctx)
     yield world
     world.report()
+
+
+def list_texts(ctx, game, menu):
+    """An open menu's entry texts in one request (harness menu_texts): one request an entry, the player's own
+    inventory too, outlasted the check's 3 s (20261219-193827)."""
+    reply = ctx.game(game).rpc({"cmd": "menu_texts", "menu": menu, "path": ITEM_NAMES}) or {}
+    if reply.get("ok") is not True or not isinstance(reply.get("value"), list):
+        raise Missing(f"[{game or 'host'}] {menu} entries unreadable ({reply.get('error', reply.get('value'))!r})")
+    return reply["value"]
 
 
 class SharedWorld:
@@ -64,16 +73,17 @@ class SharedWorld:
         ctx = self.ctx
 
         def shown(when):
-            def read():
-                return dict(entries=item_list(ctx, "client", "ContainerMenu")["entries"],
-                            held=dict(player=ctx.item_count("client", 0x14, item),
-                                      container=ctx.container_items("client", ref).get(item, 0)))
-
-            def compare(row):
-                return {f"menu {when}": "; ".join(problems)} if (problems := rules.stacks_shown(row, name)) else {}
-
-            # One request an entry, the guest's own inventory too: a whole read takes seconds (20261219-193827).
-            return change_result(ctx, f"[guest] {ref:X}'s open list {when}", read, compare, seconds=15)
+            # One reading, taken once the guest holds the agreed contents: no retry of a stale list.
+            label = f"[guest] {ref:X}'s open list {when}"
+            try:
+                row = dict(entries=list_texts(ctx, "client", "ContainerMenu"),
+                           held=dict(player=ctx.item_count("client", 0x14, item),
+                                     container=ctx.container_items("client", ref).get(item, 0)))
+                problems = rules.stacks_shown(row, name)
+            except Missing as error:
+                raise Inconclusive(f"{label}: {error}") from error
+            sample(ctx, label, row, problems)
+            return {f"menu {when}": "; ".join(problems)} if problems else {}
 
         try:
             ctx.activate_on("client", ref)
