@@ -120,6 +120,29 @@ class BucketChecks(unittest.TestCase):
         bucket.assert_not_called()
         ctx.unstage.assert_called_once()
 
+    def test_each_game_deletes_its_own_bucket_afterwards(self):
+        # 20261220-112518: the host's console line left the guest's twin FF000DBD lying where it fell.
+        bucket, deleted = held_bucket.BUCKET, held_bucket.FORM_DELETED
+        row = dict(base=bucket, flags=0, position=[0, 0, 0], collision=[part()])
+        worlds = {"": {1: dict(base=7, flags=0)}, "client": {2: dict(base=bucket, flags=deleted)}}
+        ctx = context()
+        ctx.world_state.side_effect = lambda game, refs=None: dict(worlds[game])
+        ctx.local_player.return_value = {"grabbed": 0}
+        ctx.load_home.return_value, ctx.stage_spot.return_value = dict(position=[0, 0, 0]), [10, 0, 0]
+        ctx.body_of.return_value = part()
+
+        def console(game, line):
+            if "placeatme" in line:
+                worlds[""][0xFF000010], worlds["client"][0xFF000020] = dict(row), dict(row)
+
+        ctx.console_on.side_effect = console
+        with self.assertRaisesRegex(TestFailure, "the swing went wrong"), held_bucket.shared_bucket(ctx) as forms:
+            self.assertEqual(forms, {"": 0xFF000010, "client": 0xFF000020})
+            raise TestFailure("the swing went wrong")
+        self.assertEqual(ctx.console_on.call_args_list[1:], [
+            call("", "FF000010.disable"), call("", "FF000010.markfordelete"),
+            call("client", "FF000020.disable"), call("client", "FF000020.markfordelete")])
+
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
         hold = dict(status="done", frame=2, series=[[10, 30, 60, 90], [20, 30, 60, 90]])

@@ -293,8 +293,9 @@ player alias: `MQ101Scene4` (the cart ride) and `RelationshipMarriageWeddingScen
 runs `MarriageWeddingPlayerTraveltoAltarPackage` (FF7F0) from phase 2 to phase 9. No scene of The Way of the Voice
 (MQ105) has the player among its actors, and its stage 270 fragment only calls `Game.DisablePlayerControls`, so
 `setstage MQ105 270` casts nobody (the old staging of `greybeards-scene-casts-party`, which never passed).
-The wedding quest (7404E) starts the scene from its stage 10 fragment; the scene sets stage 20 when the player is
-when its phase 1 completes (a `GetDistance` condition of 1000 units; `SetPlayerAIDriven`, controls taken) and stage 30 at the vows (`SetPlayerAIDriven(false)`).
+The wedding quest (7404E) starts the scene from its stage 10 fragment. The scene sets stage 20 when its phase 1
+completes, on a `GetDistance` condition of 1000 units (`SetPlayerAIDriven`, controls taken), and stage 30 at the
+vows (`SetPlayerAIDriven(false)`).
 Measured in the temple (`20261220-111212`, a probe): the host's player read scene 74791 at once, both players ran
 FF7F0 from 14 s (host to (-1469, 216), guest to (-1425, 209), from (-1334, 258)), and both read no package from
 63 s, with the scene still on the host's player for the priest's forced greeting.

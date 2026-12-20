@@ -28,3 +28,19 @@ time	op	id	rva	item
 2026-12-17T22:05:36Z	read	63587	0xbcedb0	{"name": "BShkbAnimationGraph::sub_63587"}
 2026-12-17T22:05:36Z	read	59586	0xb051b0	{"name": "hkbPoseMatchingGenerator::setInternalState_59586"}
 2026-12-18T02:49:49Z	read		0x67a046	{"name": "Character::UpdateAI"}
+2026-12-20T16:56:11Z	read		0x6823b5	{"name": "Actor::StealAlarm"}
+2026-12-20T16:59:17Z	read	3565	0x61af0	{"name": "sub_140061AF0"}
+2026-12-20T16:59:17Z	read	3566	0x61b70	{"name": "sub_140061B70"}
+2026-12-20T16:59:38Z	comment		0x753b89	{"addr": "0x140753b89", "comment": "third let-go (read 2026-12-20): v49 = the largest mass (hkpMotion getMass, body+0x150) among bodies touching the held one (its constraints whose data type is 11, contact), v64 = that / the held body's mass. Keeps the grab while the stretch v48 <= fZKeyMaxContactDistance (0x1420AA0E8) or v64 <= fZKeyMaxContactMassRatio (0x1420AA0D0); else DestroyMouseSprings at 0x140753b8e. A fixed or keyframed toucher has mass 0 and never drops it; an NPC's dynamic controller body does (physics.md, the hold each frame)"}
+2026-12-20T16:59:51Z	read	123041	0x165fd50	{"name": "sub_14165FD50"}
+2026-12-20T16:59:58Z	comment	3565	0x61af0	{"addr": "0x140061AF0", "comment": "not on the path: static initializer that registers gGameSetting_fZKeyMaxContactDistance (read 2026-12-20 only to name the setting UpdateGrab_40556 compares the stretch with)"}
+2026-12-20T16:59:58Z	comment	3566	0x61b70	{"addr": "0x140061B70", "comment": "not on the path: static initializer that registers gGameSetting_fZKeyMaxContactMassRatio (read 2026-12-20 only to name the setting UpdateGrab_40556 compares the touching mass ratio with)"}
+2026-12-20T16:59:58Z	comment	123041	0x165fd50	{"addr": "0x14165FD50", "comment": "not on the path: atexit thunk destroying gGameSetting_fZKeyMaxContactDistance"}
+2026-12-20T17:44:37Z	read	78287	0x1066160	{"name": "bhkCharacterController::sub_78287"}
+2026-12-20T17:50:54Z	read		0x106612d	{"name": "bhkCharacterController::sub_78286"}
+2026-12-20T17:51:05Z	read	79130	0x10976a0	{"name": "bhkCharProxyController::processConstraintsCallback"}
+2026-12-20T17:51:53Z	comment		0x754090	{"addr": "0x140754090", "comment": "let-go 1 of 3 (returns to 754095): held ref handle +0x8D8 no longer resolves; or the first grab spring is null; or its hkpMouseSpringAction's entity (+0x30) is null or has no bhk wrapper (userData +0x18); or the player's controller has the held body as supportBody (78287) with exactly one supporting constraint (+0x2A8 == 1). Measured 2026-12-20 on a guest holding a bucket against an NPC's copy: this site opened the hand at 1.2 s, 2.5 s, 8 s and 10 s; the host's own player kept it 16 s against the owner"}
+2026-12-20T17:51:53Z	comment	78287	0x1066160	{"addr": "0x141066160", "comment": "78287: the controller's supportBody (+0x2B0, hkpRigidBody) -> its bhk wrapper (userData +0x18), or null"}
+2026-12-20T17:51:53Z	comment	78286	0x1066110	{"addr": "0x141066110", "comment": "78286: set the controller's supportBody (+0x2B0), ref-counted. Only bhkCharProxyController::processConstraintsCallback calls it"}
+2026-12-20T17:51:53Z	comment		0x109777a	{"addr": "0x14109777a", "comment": "controller +0x2A8 = number of supporting surface constraints this step, reset here; +0x2B0 supportBody cleared first when flag 0x10000 (controller +0x218) is set"}
+2026-12-20T17:51:53Z	comment		0x1097e3c	{"addr": "0x141097e3c", "comment": "a supporting constraint: flag 0x200, count +0x2A8 up, and with flag 0x10000 its body becomes supportBody (78286)"}
