@@ -225,7 +225,10 @@ class Hits(unittest.TestCase):
         # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too (2026-12-20).
         for row, error in ((dict(mod=dict(runtime=dict(life_state=1)), ragdoll=dict(awake=True)), "life state"),
                            (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=True)), "ragdoll awake"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=False)), None)):
+                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=3)), "ragdoll awake"),
+                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=False)), None),
+                           # death-host-npc 20261220-112619: the reading counts awake bodies, 0 once it sleeps.
+                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=0)), None)):
             ctx = context()
             ctx.actor_snapshot.return_value = row
             with self.subTest(row=row):
