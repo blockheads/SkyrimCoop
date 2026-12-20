@@ -2,6 +2,7 @@
 #include <inventory/rules/Hand.h>
 #include <inventory/rules/Objects.h>
 #include <inventory/rules/Pickup.h>
+#include <party/rules/Ownership.h>
 using namespace Coop;
 
 TEST_CASE("A tap releases even a different player's grip", "[req:features/physics:R2]")
@@ -109,6 +110,45 @@ TEST_CASE("A hand remembers the last press even when it is empty", "[physics][re
     CHECK_FALSE(ResolvePlaced(cup.object, &gone, cup));
     CHECK_FALSE(ResolvePlaced(cup.object, &cup, gone));
     CHECK_FALSE(ResolvePlaced(SubjectId{3}, &cup, cup));
+}
+
+TEST_CASE("A drop's record follows only the binding a quest gave its lying item", "[items][party-items][req:features/items:E4]")
+{
+    const SubjectId id = DropId(ActionId{7});
+    const LooseItem plain{.object = id, .item = StackKey{ItemId{5}}, .present = true, .count = 1, .drop = DropOrigin{}};
+    auto seen = plain;
+    seen.drop.reset();
+    seen.item.alias = AliasId(0x39645, 11);
+    seen.item.quest = true;
+    const auto bound = ResolvePlaced(id, &plain, seen);
+    REQUIRE(bound);
+    CHECK(bound->item == seen.item);
+    CHECK(bound->drop.has_value());
+
+    auto other = seen;
+    other.count = 2;
+    CHECK_FALSE(ResolvePlaced(id, &plain, other));
+    other = seen;
+    other.item.owner = ItemId{17};
+    CHECK_FALSE(ResolvePlaced(id, &plain, other));
+    other = seen;
+    other.item.base = ItemId{6};
+    CHECK_FALSE(ResolvePlaced(id, &plain, other));
+    other = seen;
+    other.present = false;
+    CHECK_FALSE(ResolvePlaced(id, &plain, other));
+    auto retired = plain;
+    retired.present = false;
+    CHECK_FALSE(ResolvePlaced(id, &retired, seen));
+
+    // A binding already on record is neither exchanged nor lost.
+    auto known = seen;
+    known.drop = DropOrigin{};
+    other = seen;
+    other.item.alias = AliasId(0x39645, 12);
+    CHECK_FALSE(ResolvePlaced(id, &known, other));
+    other.item = plain.item;
+    CHECK_FALSE(ResolvePlaced(id, &known, other));
 }
 
 TEST_CASE("Only the original life may finish correcting a leveled reference", "[items][req:features/items:E1]")
