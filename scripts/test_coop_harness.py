@@ -1354,6 +1354,51 @@ class PlacedPickup(unittest.TestCase):
                     with self.assertRaisesRegex(TestFailure, form):
                         ctx.check_copy_waits(samples)
 
+    def test_an_outdoor_npc_whose_second_ran_out_behind_an_interior_door_is_noted_not_failed(self):
+        # party-quick-travel (12-19 19:17): twelve outdoor copies revealed on the first frame inside the inn.
+        ctx = self.ctx
+        normal = dict(unverified_callers=0, copy_waits=dict(timeouts=0))
+        told = "1305 ms after its model, 420 ms when last checked, hidden NPC, outside 9712, the player inside 133C6"
+
+        def check(tails, reason="pose", count=None):
+            lines = [dict(time_ms=11_000, text=f"Showing copy FF000D0{i} after 1 s waiting for {reason}{tail}")
+                     for i, tail in enumerate(tails)]
+            samples = {"": normal, "client": dict(normal, copy_waits=dict(timeouts=count or len(tails)))}
+            for game in ctx.games:
+                game.rpc = Mock(return_value=dict(ok=True, lines=lines if game.name == "client" else []))
+            ctx.check_copy_waits(samples)
+
+        check([f" ({told})"] * 2)
+        self.assertEqual(ctx.copy_notes, ["client's player had gone inside before 2 outdoor NPCs could be shown "
+                                          "unposed: FF000D00, FF000D01"])
+        for name, old, new in (
+                ("both outdoors", "player inside 133C6", "player outside 9712"),
+                ("both indoors", "outside 9712", "inside 133C6"),
+                ("going out", "outside 9712, the player inside 133C6", "inside 133C6, the player outside 9712"),
+                ("no cell for the copy", "outside 9712", "nowhere"),
+                ("no cell for the player", "inside 133C6", "nowhere"),
+                ("a zero cell for the copy", "outside 9712", "outside 0"),
+                ("a zero cell for the player", "inside 133C6", "inside 0"),
+                ("no previous check told", ", 420 ms when last checked", ""),
+                ("a player's copy", "hidden NPC", "hidden player"),
+                ("seen before", "hidden NPC", "visible NPC"),
+                ("an earlier overdue check", "420 ms when", "1000 ms when"),
+                ("no check since its model", "420 ms when", "0 ms when"),
+                ("not overdue", "1305 ms after", "999 ms after")):
+            with self.subTest(name), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D00 after pose"):
+                self.assertIn(old, told)
+                check([f" ({told.replace(old, new)})"])
+        for reason in ("position", "state", "build"):
+            with self.subTest(reason), self.assertRaisesRegex(TestFailure, f"FF000D00 after {reason}"):
+                check([f" ({told})"], reason)
+        with self.subTest("no details"), self.assertRaisesRegex(TestFailure, "FF000D00 after pose"):
+            check([""])
+        # A reveal the log lost leaves the whole count unexplained.
+        with self.subTest("lost"), self.assertRaisesRegex(TestFailure, "revealed 2 late.*FF000D00.*no longer in the log"):
+            check([f" ({told})"], count=2)
+        with self.subTest("one real"), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D01 after pose$"):
+            check([f" ({told})", f" ({told.replace('player inside', 'player outside')})"])
+
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games
         host_id, guest_id = "a" * 32, "b" * 32

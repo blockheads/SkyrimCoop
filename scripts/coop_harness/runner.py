@@ -271,7 +271,7 @@ class Runner:
                 gaps.append(f"{name} missing final copy counters")
             elif count:
                 stop = getattr(ctx, "host_stop", None) if ctx.game(instance) is ctx.guest else None
-                excused, stopped, late = population.late_reveals(
+                excused, stopped, indoors, late = population.late_reveals(
                     count, _reveals(ctx, instance), _loads(ctx, samples), host_stop=stop)
                 for when, copy, reason in stopped:
                     note = (f"guest showed the stopped host's copy {copy} waiting for {reason} at {when} "
@@ -281,6 +281,11 @@ class Runner:
                 if excused:
                     note = (f"{name} showed {len(excused)} copies after a load before their place came: "
                             + ", ".join(copy for _, copy, _ in excused))
+                    log(note)
+                    ctx.copy_notes.append(note)
+                if indoors:
+                    note = (f"{name}'s player had gone inside before {len(indoors)} outdoor NPCs could be shown unposed: "
+                            + ", ".join(copy for _, copy, _ in indoors))
                     log(note)
                     ctx.copy_notes.append(note)
                 if late:
@@ -652,7 +657,7 @@ class Runner:
             raise SystemExit(1)
 
 
-REVEALED = re.compile(r"Showing copy ([0-9A-F]+) after 1 s waiting for (\w+)")
+REVEALED = re.compile(r"Showing copy ([0-9A-F]+) after 1 s waiting for (\w+)(?: (\(.*\)))?$")
 LOADED = re.compile(r"Named \d+ of the image's \d+ created references")
 
 
@@ -663,8 +668,8 @@ def _trail(ctx, instance):
 
 
 def _reveals(ctx, instance):
-    """That game's late reveals in its plugin log: [(time_ms, copy, reason)], oldest first (ActorCopies::Reveal)."""
-    return [(line.get("time_ms", 0), match[1], match[2]) for line in _trail(ctx, instance)
+    """That game's late reveals in its plugin log: [(time_ms, copy, reason, details)], oldest first (ActorCopies::Reveal)."""
+    return [(line.get("time_ms", 0), match[1], match[2], match[3] or "") for line in _trail(ctx, instance)
             if (match := REVEALED.search(str(line.get("text", ""))))]
 
 

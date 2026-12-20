@@ -424,6 +424,7 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             ++m_ownerAway;
         m_ownerAwayLongest = std::max(m_ownerAwayLongest, clock.awayMs);
         const auto elapsed = aNow - std::min(aNow, clock.since);
+        const auto last = std::exchange(clock.checked, aNow);
         std::optional<uint64_t> point;
         std::optional<uint64_t> through;
         if (auto* pose = Find(m_poses, id); pose && pose->stream.body == key.body && !row->record.actor.state.dead)
@@ -447,7 +448,8 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             dressed = seen && seen->key == key && DressedForDisplay(next, seen->state, target.state);
         }
         const auto reason = WaitingFor(built, landed, posed, dressed);
-        if (HoldFirstFrame(reason, elapsed) || !m_pPort->Reveal(PlaybackActor(key), reason, clock.awayMs))
+        if (HoldFirstFrame(reason, elapsed) ||
+            !m_pPort->Reveal(PlaybackActor(key), {reason, elapsed, last - std::min(last, clock.since), clock.awayMs}))
         {
             m_oldest = std::max(m_oldest, elapsed);
             return false;

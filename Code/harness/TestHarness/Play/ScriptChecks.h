@@ -32,6 +32,9 @@ namespace TestHarness::Scripts
         return aFunction == "Apply" || aFunction == "Remove";
     if (aClass == "DialogueFollowerScript")
         return aFunction == "DismissFollower" || aFunction == "DismissAnimal";
+    // A player takes the Companions' job: its stage and the count of its pelts begin here.
+    if (aClass == "CR03QuestScript")
+        return aFunction == "Accepted";
     // The story event a courtship ends in (marriage-is-the-partys' wedding fixture).
     if (aClass == "Keyword")
         return aFunction == "SendStoryEvent";

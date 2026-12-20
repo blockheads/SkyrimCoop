@@ -47,6 +47,10 @@ An item created while the party plays (a console placement, a drop) has a differ
 game. The role names it by its drop's action (`DropAction`, the part of `DropId` both games know).
 Sent as a bare FF form it became `Unshared`, and the guest was never told to bind it.
 
+`HeldObject::Get` hands out world objects and leaves items to the inventory. `Journal::Bind` used it until 2026-12-19, so
+no binding ever ran in Skyrim: the guest's item kept change flags 7, without 19652's 0x80000000. `BindItem` now takes only
+a `HeldItem`, so a reference held as a world object does not compile.
+
 ## Where the displayed target comes from
 
 * 25066 returns a reference handle through its second argument. 25067 returns a location.

@@ -48,6 +48,9 @@ TEST_CASE("The VM fixture accepts only scenario calls and specific setup variabl
     CHECK(Supported("Scene", "IsPlaying"));
     CHECK(Supported("Keyword", "SendStoryEvent"));
     CHECK_FALSE(Supported("Keyword", "HasKeyword"));
+    CHECK(Supported("CR03QuestScript", "Accepted"));
+    CHECK_FALSE(Supported("CR03QuestScript", "Setup"));
+    CHECK_FALSE(Supported("CompanionsRadiantQuest", "Accepted"));
     CHECK_FALSE(Supported("Game", "MoveTo"));
     CHECK_FALSE(Supported("Quest", "Reset"));
     CHECK_FALSE(Supported("Other", "PathToReference"));

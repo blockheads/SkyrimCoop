@@ -62,3 +62,14 @@ UpdateCurrentInstanceGlobal (25037) -> the global's stored value := its value no
   `Reset` (25014) writes every state 0 without it. A job repeated into the same state therefore needs a new entry.
   A live guest gets it from the host's notice through `SetState` (23933). A guest that catches up has no notice, so
   `StepObjective` lists the shown objectives again, without a message, when `Word` changed the current start.
+
+### How CR03 fills and counts (its compiled scripts, read 2026-12-19)
+
+`CR03QuestScript.Setup` (stage 0) writes the two counts, then picks the animal, places the pelt with `PlaceAtMe` and
+fills `SamplePelt` with `ForceRefTo` last. A console `setstage CR03 10` right after `startquest` overtook it once: the
+host's own objective read `Collect [...]s (0/7)`. In play the job is accepted in dialogue, after `Setup`.
+
+`Accepted` calls `RegisterForUpdate(UpdateInterval)`, 10 in the plugin, and its parent's `Accepted` sets stage 10.
+`OnUpdate` writes the bag's count of the chosen pelt into `CR03PeltsGotten` and calls `UpdateCurrentInstanceGlobal`.
+Stage 10 alone starts no count. The console here has no `cqf`. The scenario calls `Accepted` through the harness's
+`papyrus_call` and waits for the VM to finish it.

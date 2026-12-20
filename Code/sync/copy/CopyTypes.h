@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string_view>
 
 namespace Coop
 {
@@ -228,6 +229,16 @@ struct FirstFrameClock
     uint64_t since{};
     std::optional<uint64_t> away;
     uint64_t awayMs{};
+    uint64_t checked{}; // the last time Reveal looked at it
+};
+
+// A copy on its way to the screen: what it still lacks, its model's age now and when last looked at.
+struct FirstFrameWait
+{
+    std::string_view reason;
+    uint64_t age{};
+    uint64_t lastAge{};
+    uint64_t ownerAway{}; // how long it waited for its owner to arrive from another place
 };
 
 struct CopyView
