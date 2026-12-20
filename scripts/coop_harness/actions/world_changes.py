@@ -79,7 +79,11 @@ class SharedWorld:
             # One reading, taken once the guest holds the agreed contents: no retry of a stale list.
             label = f"[guest] {ref:X}'s open list {when}"
             try:
-                row = dict(entries=list_texts(ctx, "client", "ContainerMenu"),
+                entries = list_texts(ctx, "client", "ContainerMenu")
+                # The text is the bare name: each stack's count is its own field, read for these entries only.
+                named = [i for i, text in enumerate(entries) if rules.entry_matches(text, name)]
+                row = dict(named=named,
+                           counts=[ctx.menu_var("client", "ContainerMenu", f"{ITEM_NAMES}.{i}.count") for i in named],
                            held=dict(player=ctx.item_count("client", 0x14, item),
                                      container=ctx.container_items("client", ref).get(item, 0)))
                 problems = rules.stacks_shown(row, name)

@@ -571,7 +571,13 @@ class SharedWorld(unittest.TestCase):
 
             def read_list(*_):
                 now["when"] = next(stage)
-                return lists[now["when"]]
+                return [text for text, _ in lists[now["when"]]]
+
+            def count_field(_, menu, path):
+                # entryList.N.count: the menu's own number; the entry text is the bare name (20261220-045743).
+                return lists[now["when"]][int(path.split(".")[-2])][1]
+
+            ctx.menu_var.side_effect = count_field
 
             ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
@@ -584,11 +590,14 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
             return world.problems
 
-        shown = {"ready": ["Gold (14)"], "before": ["Gold (14)", "Iron Dagger"], "after the change": ["Gold (14)", "Gold (7)"],
-                 "put back": ["Gold (14)"]}
+        shown = {"ready": [("Gold", 14.0)], "before": [("Gold", 14.0), ("Iron Dagger", 1.0)],
+                 "after the change": [("Gold", 14.0), ("Gold", 7.0)], "put back": [("Gold", 14.0)]}
         self.assertEqual(run(shown), [])
-        self.assertEqual(run(dict(shown, **{"after the change": ["Gold (14)"]})),
+        self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0)]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
+        # 20261220-045743: both stacks listed, but at another count than their holders'.
+        self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0), ("Gold", 1.0)]})),
+                         ["add items: menu after the change Gold stacks listed [1, 14], expected [7, 14]"])
 
     def test_coins_go_into_the_small_chest_not_the_lowest_id(self):
         # 20261220-0455: C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
@@ -611,6 +620,7 @@ class SharedWorld(unittest.TestCase):
             ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
             ctx.game.return_value.rpc.side_effect = replies
+            ctx.menu_var.return_value = 14.0
             polls = []
 
             def wait_for(label, read, seconds, *, explain=None):
@@ -689,11 +699,14 @@ class SharedWorld(unittest.TestCase):
 
     def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
         from .checks import menus as rules
-        row = dict(entries=["$Gold (7)", "Gold (14)", "Iron Dagger"], held=dict(player=14, container=7))
+        # The menu's counts are numbers (menu_var), the entry text the bare name (20261220-045743).
+        row = dict(counts=[7.0, 14.0], held=dict(player=14, container=7))
         self.assertEqual(rules.stacks_shown(row, "Gold"), [])
         self.assertTrue(rules.stacks_shown(dict(row, held=dict(player=14, container=0)), "Gold"))
-        self.assertEqual(rules.stacks_shown(dict(entries=["Gold"], held=dict(player=1, container=0)), "Gold"), [])
-        for bad in (dict(row, entries=["Gold (x)"]), dict(row, held=dict(player=None)), dict(row, entries=None)):
+        self.assertTrue(rules.stacks_shown(dict(row, counts=[1.0, 1.0]), "Gold"))
+        self.assertEqual(rules.stacks_shown(dict(counts=[1.0], held=dict(player=1, container=0)), "Gold"), [])
+        for bad in (dict(row, counts=[None, 14.0]), dict(row, counts=[7.5, 14.0]), dict(row, counts=[True]),
+                    dict(row, held=dict(player=None)), dict(row, counts=None)):
             with self.assertRaises(Missing):
                 rules.stacks_shown(bad, "Gold")
 
