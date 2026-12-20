@@ -202,8 +202,8 @@ class Hits(unittest.TestCase):
             ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
             ctx.actor_snapshot.side_effect = lambda who, actor: dict(state=dict(dead=dead[-1]))
             # The revived NPC's new life has a new copy on the guest (34); the dead body's (33) is gone.
-            ctx.copy_of.side_effect = lambda who, session: 34
-            ctx.actors_on.side_effect = lambda who, **options: {("34" if dead[-1] is False else "33"): dict(dead=dead[-1], equipped=worn)}
+            ctx.actors_on.side_effect = lambda who, **options: {("34" if dead[-1] is False else "33"): dict(
+                dead=dead[-1], equipped=worn, session_id=2, has_3d=True)}
             with self.subTest(worn=worn), patch.object(fights, "AnimTrace") as traced:
                 if error:
                     with self.assertRaisesRegex(Failure, error):
@@ -215,8 +215,30 @@ class Hits(unittest.TestCase):
                     self.assertEqual([c.args[0] for c in trace.wait.call_args_list], ["", "client"])
                     self.assertEqual([c.args[0] for c in trace.wait_state.call_args_list], ["", "client"])
             self.assertEqual(dead, [True, False])
-            ctx.copy_of.assert_called_once_with("client", 2)
+            ctx.copy_of.assert_not_called()
             ctx.remove_host_npc.assert_called_once_with(11)
+
+    def test_a_revived_npc_s_copy_is_found_by_session_through_the_change(self):
+        # death-host-npc 20261220-100304: the guest still showed the dead body's copy (DBC) when the host's NPC revived,
+        # then retired it for a new one; a copy read once waited for DBC, already gone.
+        ctx = context(polls=3)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=False))
+        npc = fights.Opponent(ctx, 11, 33, "fighter")
+        npc.session = 2
+        readings = iter([{"33": dict(dead=True, session_id=2, has_3d=True)},
+                         {"33": dict(dead=True, session_id=2, has_3d=True), "34": dict(dead=False, session_id=2, has_3d=False)},
+                         {"34": dict(dead=False, session_id=2, has_3d=True)}])
+        ctx.actors_on.side_effect = lambda who, **options: next(readings)
+        npc.expect_alive()
+        self.assertEqual(npc.copy, 34)
+        for rows, error in (({"34": dict(dead=True, session_id=2, has_3d=True)}, "copy dead"),
+                            ({"34": dict(dead=False, session_id=2, has_3d=True),
+                              "35": dict(dead=False, session_id=2, has_3d=True)}, "multiple copies"),
+                            ({"34": dict(dead=False, session_id=2, has_3d=False)}, "has no model"),
+                            ({}, "no copy with this session id")):
+            ctx.actors_on.side_effect = lambda who, rows=rows, **options: rows
+            with self.subTest(error=error), self.assertRaisesRegex(Failure, error):
+                npc.expect_alive()
 
     def test_each_player_is_thrown_gets_up_and_walks(self):
         ctx = context()

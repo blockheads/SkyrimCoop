@@ -387,6 +387,26 @@ class InnVisits(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "playback.*chicken.*hands.*process"):
             arrival.healthy(ctx, 7, no_chicken=True)
 
+    def test_the_copy_checked_is_the_seat_the_guest_holds_now(self):
+        # guest-picks-character-at-join 20261220-100257: the new character rejoined as player 5, not 2.
+        def actor(seat):
+            return dict(subject=(1 << 32) | seat, mode="copy", ready=True, base=10, registration=1,
+                        model=True, dead=False, root=[0, 0, 0], graph_tick=1, looks=True, hands=True,
+                        state=True, outfit=True, process=True)
+
+        for shown, status, error in ((5, dict(player_id=5), None), (2, dict(player_id=5), "copy of seat 5"),
+                                     (5, {}, "player_id"), (1, dict(player_id=1), "not a guest's")):
+            ctx = offline()
+            ctx.game.return_value.rpc.return_value = status
+            ctx.player_command.side_effect = lambda who, request, shown=shown: dict(
+                actors=[actor(shown if who == "host" else 1)])
+            with self.subTest(shown=shown, status=status):
+                if error is None:
+                    arrival.healthy(ctx)
+                else:
+                    with self.assertRaisesRegex((TestFailure, Inconclusive), error):
+                        arrival.healthy(ctx)
+
     def test_a_guest_in_another_world_is_not_visiting_this_host(self):
         ctx = offline()
         ctx.start_session.return_value = dict(request="host", port=75, world=43)
