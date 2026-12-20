@@ -9,6 +9,7 @@ from ..evidence import check, until
 from .menus import objectives
 
 COLLECT, CR03_PELTS = 10, 0x9B156  # its objective, CR03PeltsGotten
+POLL_SECONDS = 10  # CR03QuestScript counts the bag's pelts at this interval (UpdateInterval), from Accepted on
 
 
 @contextmanager
@@ -17,7 +18,10 @@ def companions_job(ctx):
     ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
     try:
         ctx.console_on("host", "startquest CR03")
-        ctx.console_on("host", "setstage CR03 10")
+        # Its Setup places the pelt last. A player accepts the job in dialogue, after that (quest-change-form.md).
+        until(ctx, "the host's job has its sample pelt", lambda: ctx.quest_snapshot("host", CR03_QUEST)["bases"],
+              lambda bases: [] if bases.get(CR03_PELT_ALIAS) else ["the sample pelt's role is empty"], 10, setup=True)
+        ctx.console_on("host", "cqf CR03 Accepted")
         job = UnvisitedTarget(ctx)
         job.expect_same_job("CR03 runs with the host's roles and words")
         yield job
@@ -73,7 +77,7 @@ class UnvisitedTarget:
             raise Inconclusive("the job names no pelt")
         self.ctx.console_on("host", f"player.additem {pelt:X} 1")
         until(self.ctx, "the host's job counts the pelt", lambda: self.ctx.global_value("host", CR03_PELTS),
-              lambda count: expected(count, 1, "pelts"), 10, setup=True)
+              lambda count: expected(count, 1, "pelts"), POLL_SECONDS + 5, setup=True)
         self.expect_same_job("CR03 counts one pelt", "(1/")
 
     def host_loads_the_party(self):
