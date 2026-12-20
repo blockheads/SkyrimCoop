@@ -6,6 +6,7 @@ from .physics import event_cursors, events_since
 from .traps import horse_health
 from ..checks import rides, traps
 from ..common import INSTANCE
+from ..errors import Inconclusive
 from ..evidence import check, observing, until
 
 BEAR_TRAP = "7144D"  # fires on OnTriggerEnter
@@ -19,6 +20,8 @@ def host_lays_bear_trap_ahead(horse):
     with observing("the horse's path"):
         feet = rides.position(horse.seen_by("guest"), "horse")
     bearing = clear_bearing(ctx, "client", feet, LEVEL_HEADING, AHEAD + PAST)
+    if bearing != LEVEL_HEADING:  # a ridden horse curves back to the camera's view, past a trap anywhere else
+        raise Inconclusive(f"the level way {LEVEL_HEADING} is blocked, only {bearing} is clear")
     horse.turn("guest", bearing)
     north, east = math.cos(math.radians(bearing)), math.sin(math.radians(bearing))
     spot = [feet[0] + AHEAD * east, feet[1] + AHEAD * north, feet[2]]

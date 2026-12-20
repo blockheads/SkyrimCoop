@@ -206,9 +206,13 @@ class RideEvidence(unittest.TestCase):
         ctx = self.ctx
         ctx.act, ctx.press, ctx.release = Mock(), Mock(), Mock(side_effect=TestFailure("release failed"))
         ctx.guest.rpc.side_effect = [dict(ok=True, ray=dict(hit=False)) for _ in range(6)]
+        ctx.floor_under = Mock(side_effect=lambda game, at: [at[0], at[1], 58])  # 50 units up the slope
         with self.assertRaisesRegex(TestFailure, "rode 0.0 units"):
             ctx.ride_out("client", "horse")
-        self.assertEqual([request.args[0]["from"][2] for request in ctx.guest.rpc.call_args_list], [38, 108] * 3)
+        rays = [request.args[0] for request in ctx.guest.rpc.call_args_list]
+        self.assertEqual([round(ray["to"][2], 3) for ray in rays], [88, 158] * 3)
+        for ray, height in zip(rays, [38, 108] * 3, strict=True):
+            self.assertTrue(height < ray["from"][2] < height + 25)
         ctx.press.assert_called_once_with("client", "forward")
         ctx.release.assert_called_once_with("client", "forward")
         self.assertEqual([str(error) for error in ctx.cleanup_errors], ["release failed"])
