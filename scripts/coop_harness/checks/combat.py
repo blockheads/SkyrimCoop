@@ -175,17 +175,27 @@ def wolf_hit(row, before, *, spell=False):
 def separation(entries, blows, attacker, other, align, settle):
     """How differently the other game shows the pair than the attacker's: through each game's own clip (from its
     attacker's kill move start, past the slide to the mark, to its victim's KillActor), the largest difference in the attacker-to-victim gap,
-    in the victim's height above the attacker and in the victim's turn from the attacker's (units, degrees)."""
+    in the victim's height above the attacker and in the victim's turn from the attacker's (units, degrees).
+    A blow inside the slide leaves nothing after it, so that pair is compared from its start and at each game's blow."""
+    def start(game):
+        row = next((e for e in entries if e["game"] == game and e["who"] == "attacker" and e["kind"] == "state"
+                    and e["state"].get("kill_move") is True), None)
+        return row and number(row.get("time"), "kill move start")
+
+    def clip(game):
+        return number(blows[game].get("time"), "blow") - start(game) if blows[game] and start(game) is not None else None
+
+    short = any(length is not None and length <= settle for length in map(clip, (attacker, other)))
+
     def samples(game):
-        start = next((e for e in entries if e["game"] == game and e["who"] == "attacker" and e["kind"] == "state"
-                      and e["state"].get("kill_move") is True), None)
-        if start is None:
+        t0 = start(game)
+        if t0 is None:
             return []
-        t0 = number(start.get("time"), "kill move start")
         blow = blows[game]
         end = min(number(blow.get("time"), "blow") if blow else t0 + align, t0 + align)
         poses = {who: [e for e in entries if e["game"] == game and e["who"] == who and e["kind"] == "pos"
-                       and number(e.get("time"), "pose time") >= t0] for who in ("attacker", "victim")}
+                       and number(e.get("time"), "pose time") >= t0 and not (short and e["time"] > end)]
+                 for who in ("attacker", "victim")}
         out = []
         for mine in poses["attacker"]:
             if mine["time"] > end:
@@ -199,22 +209,36 @@ def separation(entries, blows, attacker, other, align, settle):
             out.append((mine["time"] - t0, math.dist(a[:2], b[:2]), b[2] - a[2], turn))
         return out
 
+    if short and None in (clip(attacker), clip(other)):
+        raise Missing("no start or blow in both games of a pair that ends inside the slide")
     own, seen = samples(attacker), samples(other)
     worst = {"gap": 0.0, "height": 0.0, "turn": 0.0, "at": {}}  # at: when each was worst
     compared = 0
-    for t, gap, height, turn in seen:
-        if t < settle:
-            continue
-        near = min(own, key=lambda s: abs(s[0] - t), default=None)
-        if near is None or abs(near[0] - t) > 0.05:
-            continue
-        compared += 1
-        for key, value in (("gap", abs(gap - near[1])), ("height", abs(height - near[2])), ("turn", abs((turn - near[3] + 180) % 360 - 180))):
+
+    def compare(shown, mine):
+        t, gap, height, turn = shown
+        for key, value in (("gap", abs(gap - mine[1])), ("height", abs(height - mine[2])), ("turn", abs((turn - mine[3] + 180) % 360 - 180))):
             if value > worst[key]:
                 worst[key] = round(value, 1)
                 worst["at"][key] = round(t, 2)
+
+    for row in seen:
+        if row[0] < settle and not short:
+            continue
+        near = min(own, key=lambda s: abs(s[0] - row[0]), default=None)
+        if near is None or abs(near[0] - row[0]) > 0.05:
+            continue
+        compared += 1
+        compare(row, near)
     if not compared:
-        raise Missing("no aligned pair positions after the slide")
+        raise Missing("no aligned pair positions before the blow" if short else "no aligned pair positions after the slide")
+    if short:
+        for game, rows in ((attacker, own), (other, seen)):
+            if clip(game) - rows[-1][0] > 0.05:
+                raise Missing(f"[{game or 'host'}] no pair position at its blow")
+        compare(seen[-1], own[-1])
+        worst["at_blow"] = {"gap": [round(own[-1][1], 1), round(seen[-1][1], 1)],
+                            "height": [round(own[-1][2], 1), round(seen[-1][2], 1)], "compared": compared}
     return worst
 
 

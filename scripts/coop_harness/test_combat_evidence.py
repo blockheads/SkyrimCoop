@@ -363,6 +363,59 @@ class KillMoves(unittest.TestCase):
         with self.assertRaises(Missing):
             combat.separation(entries[:-1], blows, "", "client", 2, 0.4)
 
+    def short_pair(self, host=0.38, guest=0.48):
+        """A pair whose blow falls inside the slide, with both bodies seen every 20 ms past the blow."""
+        entries, blows = [], {"": dict(time=1 + host), "client": dict(time=2 + guest)}
+        for g, t in (("", 1), ("client", 2)):
+            entries.append(dict(game=g, kind="state", who="attacker", state={"kill_move": True}, time=t))
+            for i in range(30):
+                for actor, x in (("attacker", 0), ("victim", 90)):
+                    entries.append(dict(game=g, kind="pos", who=actor, time=t + i * 0.02, pos=[x, 0, 0], yaw=0))
+        return entries, blows
+
+    def apart(self, entries, blows, attacker=""):
+        return combat.separation(entries, blows, attacker, "client" if not attacker else "", 2, 0.4)
+
+    def pose(self, entries, game, at):
+        return next(e for e in entries if e["kind"] == "pos" and e["game"] == game and e["who"] == "victim"
+                    and abs(e["time"] - (1 if not game else 2) - at) < 0.001)
+
+    def test_a_blow_inside_the_slide_compares_every_frame_to_the_blow(self):
+        for lengths in ((0.38, 0.48), (0.48, 0.38), (0.35, 0.36)):
+            for attacker in ("", "client"):
+                entries, blows = self.short_pair(*lengths)
+                self.assertFalse(combat.alignment(self.apart(entries, blows, attacker)))
+                self.pose(entries, "client", 0.2)["pos"] = [130, 0, 0]
+                self.assertEqual(len(combat.alignment(self.apart(entries, blows, attacker))), 1)
+
+    def test_a_short_pair_compares_the_position_at_each_blow(self):
+        for attacker in ("", "client"):
+            entries, blows = self.short_pair()
+            self.pose(entries, "client", 0.48)["pos"] = [90, 0, 40]  # past the host's clip: only its own blow sees it
+            self.assertEqual(len(combat.alignment(self.apart(entries, blows, attacker))), 1)
+            entries, blows = self.short_pair()
+            self.pose(entries, "client", 0.5)["pos"] = [300, 0, 0]  # after the death
+            self.assertFalse(combat.alignment(self.apart(entries, blows, attacker)))
+
+    def test_a_short_pair_without_both_bodies_at_a_blow_is_missing_evidence(self):
+        def without(test):
+            entries, blows = self.short_pair()
+            return [e for e in entries if e["kind"] != "pos" or not test(e)], blows
+
+        late = lambda game, who, t: lambda e: e["game"] == game and e["who"] == who and e["time"] > t
+        for test in (late("client", "victim", 2.3), late("client", "attacker", 2.3), late("", "victim", 1.2),
+                     lambda e: e["game"] == "client", lambda e: e["game"] == "" and e["who"] == "attacker"):
+            with self.assertRaises(Missing):
+                self.apart(*without(test))
+        entries, blows = self.short_pair()
+        with self.assertRaises(Missing):
+            self.apart(entries, dict(blows, client=None))
+
+    def test_a_blow_after_the_slide_keeps_the_slide_out(self):
+        entries, blows = self.short_pair(0.5, 0.5)
+        self.pose(entries, "client", 0.2)["pos"] = [130, 0, 0]
+        self.assertFalse(combat.alignment(self.apart(entries, blows)))
+
     def test_ragdoll_coordinate_limits_and_opposite_quaternions(self):
         body = dict(position=[0, 0, 0], rotation=[0, 0, 0, 1], in_world=True, motion=1, awake=False)
         other = dict(body, position=[1, 1, 1], rotation=[0, 0, 0, -1])
