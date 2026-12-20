@@ -544,6 +544,7 @@ class ScriptedObjects(unittest.TestCase):
     def ring(self, *, guest_follows=True, guest_script="", rejoin_pose=True, frozen=False):
         """The host's script turns the ring. A guest in the session shows it, and gets its pose on joining."""
         state = dict(host=1, guest=1, joined=True)
+        script = dict(guest=guest_script)
         ctx = quiet()
 
         def turn(*_):
@@ -553,6 +554,8 @@ class ScriptedObjects(unittest.TestCase):
 
         def rejoin():
             state.update(joined=True, guest=state["host"] if rejoin_pose else state["guest"])
+            if script["guest"] == "":  # the host's image brings its ring script's state (20261217-142600)
+                script["guest"] = f"Position0{state['host']}"
 
         def reference(who, ids):
             at = 1 if frozen else state[who]
@@ -564,7 +567,7 @@ class ScriptedObjects(unittest.TestCase):
         ctx.rejoin_client.side_effect = rejoin
         ctx.world_state.side_effect = reference
         ctx.game.side_effect = lambda who: Mock(rpc=Mock(return_value=dict(
-            ok=True, state=f"Position0{state['host']}" if who == "host" else guest_script)))
+            ok=True, state=f"Position0{state['host']}" if who == "host" else script["guest"])))
         return ctx, state
 
     def test_three_turns_and_a_turn_missed_while_away_show_alike_and_are_turned_back(self):
@@ -589,6 +592,15 @@ class ScriptedObjects(unittest.TestCase):
             self.assertEqual(state["host"], 1)
         ctx, _ = self.ring(guest_script=None)
         with self.assertRaises(Inconclusive):
+            ring_turns_for_client.run(ctx)
+
+    def test_after_a_rejoin_the_guest_s_ring_script_holds_the_host_s_state(self):
+        # 20261217-142600: "position03" after the rejoin was the host's image, not a run of the guest's script.
+        ctx, state = self.ring()
+        ring_turns_for_client.run(ctx)
+        ctx, state = self.ring()
+        ctx.rejoin_client.side_effect = lambda: state.update(joined=True, guest=state["host"])  # its script kept ""
+        with self.assertRaisesRegex(Failure, "holds the host's state"):
             ring_turns_for_client.run(ctx)
 
     def test_failed_host_turn_does_not_leave_the_guest_offline(self):

@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from .physics import place_before
 from .inventory import count_now, guest_record
-from ..checks import ownership as objects, world
+from ..checks import Missing, ownership as objects, world
 from ..checks.actors import guest_copy
 from ..checks.inventory import counts, equals
 from ..checks.session import field
@@ -267,6 +267,18 @@ class Ring:
     def expect_guest_script_idle(self):
         check(self.ctx, "[guest] the ring's own script stayed idle", self._state("guest"),
               lambda state: equals(state, "", "guest ring position"))
+
+    def expect_guest_script_as_hosts(self):
+        """After a rejoin the guest's ring script holds the state the host's save image carried (20261217-142600:
+        position03 from the host's turn while it was away); one of its own runs would leave it apart."""
+        def same(states):
+            for who, state in states.items():
+                if not isinstance(state, str):
+                    raise Missing(f"{who} ring script state unreadable ({state!r})")
+            return equals(states["guest"].casefold(), states["host"].casefold(), "guest ring script state")
+
+        check(self.ctx, "[guest] the ring's script holds the host's state after the rejoin",
+              {who: self._state(who) for who in PLAYERS}, same)
 
     def turn_back(self):
         self.position = self._settled_position()
