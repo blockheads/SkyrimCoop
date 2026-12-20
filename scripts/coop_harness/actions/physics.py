@@ -458,8 +458,10 @@ class PhysicsActions:
             return refs
 
         host, guest = cut(worlds[0]), cut(worlds[1])
+        # A chest the guest has open is compared item for item (it cannot say which, so all are).
+        chests_open = "ContainerMenu" in ((ctx.game("client").read_status() or {}).get("menus") or [])
         return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake,
-                                 loosened=loosened)
+                                 loosened=loosened, chests_open=chests_open)
 
 
     def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False):

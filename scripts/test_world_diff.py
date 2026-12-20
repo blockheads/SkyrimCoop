@@ -83,6 +83,41 @@ class ContainerComparison(unittest.TestCase):
         self.assertIn("changes", differences)
 
 
+class ClosedContainers(unittest.TestCase):
+    """An ordinary chest no guest has open: only empty or not (the prompt's "Empty") is compared."""
+
+    @staticmethod
+    def chest(items, changes=0x20, ref_id=0x13092, kind=28):
+        return {"id": ref_id, "type": kind, "base": 0x845, "items": items, "changes": changes}
+
+    def test_the_hosts_stock_in_a_closed_chest_passes_while_both_show_loot_and_is_counted(self):
+        # journey-dungeon-trip 20261220-060158: the host's cleanup refilled C2CE8; both copies still hold 434370.
+        loosened = []
+        host, guest = self.chest({0x6A0C2: 1, 0x2E4E2: 1}, 0x8000020), self.chest({0x6A0C2: 1})
+        self.assertEqual(reference_differences(host, guest, loosened=loosened), {})
+        self.assertEqual(loosened, [True])
+
+    def test_loot_on_one_game_and_an_empty_copy_on_the_other_is_still_a_difference(self):
+        # two-players-race-for-horse 20261219-192204: barrel 13092, 4 of 64B3F on the host; the guest's prompt said Empty.
+        host, guest = self.chest({0x64B3F: 4}, 0x8000000), self.chest({}, None)
+        self.assertEqual(reference_differences(host, guest), {"items": "not empty vs empty"})
+        self.assertEqual(reference_differences(guest, host), {"items": "empty vs not empty"})
+        self.assertEqual(reference_differences(self.chest({0x64B3F: 0}), guest), {})
+
+    def test_bodies_created_chests_and_strict_readings_still_compare_items(self):
+        host, guest = self.chest({15: 3}), self.chest({15: 2})
+        for change in (dict(type=62), dict(id=0xFF000123)):
+            with self.subTest(change=change):
+                self.assertIn("items", reference_differences(dict(host, **change), dict(guest, **change)))
+        self.assertIn("items", reference_differences(host, guest, strict=True))
+        # While a guest has a chest open, every chest is compared item for item.
+        self.assertIn("items", reference_differences(host, guest, chests_open=True))
+        self.assertIn("items", world_differences({0x13092: host}, {0x13092: guest}, chests_open=True)["13092 (CONT 845)"])
+        self.assertEqual(world_differences({0x13092: host}, {0x13092: guest}), {})
+        # Other record bits are still compared on a closed chest.
+        self.assertIn("changes", reference_differences(self.chest({15: 3}, 0x40), self.chest({15: 3}, 0x80)))
+
+
 class LooseClutter(unittest.TestCase):
     """Where a placed physics object lies is each game's own (piece-f-plan.md, F2): bugs.md's ladles."""
     LADLE = {"id": 0x32AFE, "base": 0x319E5, "type": 32, "cell": 0x32AE7, "flags": 0, "position": [2623.0, 1985.0, 7043.0],
