@@ -212,6 +212,11 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
         CHECK(SessionFlags(name, kPauseFlags, true) == kPauseFlags);
     CHECK(SessionFlags("Sleep/Wait Menu", kPauseFlags, true, true) == kPauseFlags);
     CHECK(SessionFlags("RaceSex Menu", kPauseFlags, true, true) == 0);
+    // 20261220-051121: a live race menu listed no slider. Skyrim fills them only outside the frame's jobs.
+    CHECK(FillSliders(true, true, false));
+    CHECK_FALSE(FillSliders(false, true, false)); // a pausing menu gets them from Skyrim
+    CHECK_FALSE(FillSliders(true, false, false)); // once
+    CHECK_FALSE(FillSliders(true, true, true));   // Skyrim holds them back itself
     CHECK_FALSE(CloseWindow({{1, false, true}, 10}, {1, false, true, 200}));
     CHECK(CloseWindow({{1}, 10}, {1, false, true, 200}));
     CHECK(CloseWindow({{1}, 10}, {1, true}));

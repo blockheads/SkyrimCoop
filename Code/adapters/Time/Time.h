@@ -30,6 +30,7 @@ struct TimeCalls
     RateAnswer (*answer)(float, bool, float);
     uint32_t (*flags)(std::string_view, uint32_t, bool, bool);
     bool (*menus)();
+    bool (*sliders)(bool, bool, bool);
 };
 
 class Time final : public TimePort
@@ -74,6 +75,10 @@ class Time final : public TimePort
     static void Key(SleepWaitMenu& aMenu, UIMessage& aMessage);
     void Opening(UI& aUi, IMenu& aMenu);
     [[nodiscard]] bool MapOpen() const;
+    [[nodiscard]] bool FillingSliders() const
+    {
+        return m_fillingSliders;
+    }
     void PlayerModel(bool aHide);
 
   private:
@@ -111,6 +116,7 @@ class Time final : public TimePort
         uint32_t flags{};
     };
     bool m_restorePending{};
+    std::atomic<bool> m_fillingSliders;
     std::map<std::string, ChangedMenu, std::less<>> m_changed;
 };
 } // namespace Coop::Native

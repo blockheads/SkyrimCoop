@@ -15,6 +15,7 @@ struct LiveMenuCallbacks
     void (*model)(bool);
     void (*localMap)(MapMenu&);
     bool (*consume)(MapMenu&, const UIMessage&);
+    bool (*sliders)();
 };
 [[nodiscard]] bool LiveMenusInstalled();
 void SetLiveMenuCallbacks(LiveMenuCallbacks aCallbacks);
