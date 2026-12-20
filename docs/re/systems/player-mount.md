@@ -396,7 +396,7 @@ units above the target within 64 units horizontally. An error that large
 already calls for placement. The [movement adapter](../../../Code/adapters/Actors/Movement.cpp)
 reports the climb on the current drive target and the main loop moves the
 capsule on its next visit. Retiring that goal retires the flag. The rule leaves
-unmounted actors and climbs of 4 through 64 units alone.
+unmounted actors alone, and a driven horse's sway of up to 16 units.
 
 A drop counts too when the copy is almost under its path: more than 16 units
 below it and within 16 sideways. On 2026-12-20 the host rode over the edge of
@@ -404,6 +404,12 @@ the Riverwood rock at -125. The guest's copy came down 5 units to the side, at
 -159, and took 0.2 s to climb back. In 925 recorded frames of riding on the
 ground only that landing is in this range. A copy behind its driver on a slope
 is further back than 16 units.
+
+The copy can stay up there too. In `20261220-111538` and `20261220-091938` the host sat still on the horse at -162. The
+guest's copy stood at the same X and Y, 25 and 31 units higher, until the check gave up 15 s later. A copy
+16 to 64 units above its path is now placed on it once it has arrived, within half a unit sideways. 16 is above the 14.65
+units of sway measured on this bank. Within 16 sideways was wrong: in `20261220-120725` the moving copy was pulled down,
+climbed again in the next frame, and shook 10 to 25 units a frame. Riding over a rock it is left to its own controller.
 
 In W1 of `20261214-055606-review` the host climbed once at +2.956 s
 and the guest root followed at +3.011 s. The guest root dipped from

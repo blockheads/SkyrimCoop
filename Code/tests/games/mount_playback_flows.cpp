@@ -144,6 +144,37 @@ TEST_CASE_METHOD(RideGames, "A ridden horse's copy that misses a rock's edge is 
     CHECK(passenger.positions.at(bay.actor).z == -159);
 }
 
+TEST_CASE_METHOD(RideGames, "A ridden horse's copy does not stay up on a rock above its standing driver",
+                 "[mounts][bank][climb][req:general/close-enough:R2][req:features/movement:E2]")
+{
+    home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
+    now += 200;
+    Frame(4);
+    Drive(home);
+    JoinSeat(benGame);
+    const auto& sources = home.playback.sources;
+    const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
+    REQUIRE(horse != sources.end());
+    auto& driver = home.playback.locations[horse->handle];
+    auto& passenger = benGame.playback;
+    driver = {hall, 12, 0, -162};
+    Frame(8);
+    REQUIRE(passenger.positions.at(bay.actor) == driver);
+
+    // native-mounts-bank, 2026-12-20: 25 units up on the rock for the 15 s the host sat there.
+    passenger.floor[bay.actor] = -137;
+    for (int i = 0; i < 40; ++i)
+    {
+        now += 15;
+        Frame();
+        CHECK(passenger.positions.at(bay.actor) == driver);
+    }
+    // Its ordinary sway on a bank is left to its own controller.
+    passenger.floor[bay.actor] = -147.35f;
+    Frame(4);
+    CHECK(passenger.positions.at(bay.actor).z == -147.35f);
+}
+
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
                  "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {

@@ -23,7 +23,7 @@ TEST_CASE("The Riverwood horse's vertical sway exceeds a controller floor correc
     const Location goal{SubjectId{8}, 0, 0, -256.17f};
     CHECK(StepHeight(-0.06f, 0.07f, -241.52f, goal).height == -241.52f);
     CHECK(StepHeight(0.5f, 0, -241.52f, goal).height == -241.52f);
-    CHECK(StepHeight(0, 0, goal.z + 64, goal, true).height == goal.z + 64);
+    CHECK(StepHeight(0, 0, goal.z + 16, goal, true).height == goal.z + 16);
 }
 
 TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playback",
@@ -35,7 +35,8 @@ TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playb
     CHECK(early.earlyClimb);
     CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, false).earlyClimb);
     CHECK(StepHeight(18090, 0, -36.5f, goal, false).height == -36.5f);
-    CHECK_FALSE(StepHeight(18090, 0, goal.z + 64, goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(18090, 0, goal.z + 16, goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(18110, 0, goal.z + 64, goal, true).earlyClimb);
     CHECK_FALSE(StepHeight(18090, 0, goal.z - 115, goal, true).earlyClimb);
     CHECK_FALSE(StepHeight(18170, 0, -36.5f, goal, true).earlyClimb);
     const auto floor = StepHeight(18086, 0, goal.z + 1, goal, true);
@@ -55,6 +56,13 @@ TEST_CASE("A ridden horse that misses the ledge its driver rode over is put back
     CHECK(sunk.earlyClimb);
     CHECK_FALSE(StepHeight(18304, 0, -159, goal, false).earlyClimb);
     CHECK_FALSE(StepHeight(18304, 0, goal.z - 16, goal, true).earlyClimb);
+    // 25 units up on the rock above its driver, for as long as they stood there.
+    const auto perched = StepHeight(18299, 0, goal.z + 25, goal, true);
+    CHECK(perched.height == goal.z);
+    CHECK(perched.earlyClimb);
+    CHECK_FALSE(StepHeight(18299, 0, goal.z + 25, goal, false).earlyClimb);
+    // Riding, its own controller climbs back each frame: pulled down every other frame, it shook 10 to 25 units.
+    CHECK_FALSE(StepHeight(18301, 0, goal.z + 25, goal, true).earlyClimb);
     // Further down, the main loop places it anyway.
     CHECK_FALSE(StepHeight(18304, 0, goal.z - 65, goal, true).earlyClimb);
     // On a slope it can be behind its path, and lower.
