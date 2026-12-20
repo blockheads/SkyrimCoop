@@ -664,6 +664,21 @@ The guest's half is logged now (`PlayerTravel`, debug): `Travel follow to space 
 align ...`, one line when the answer changes. A normal join shows `follow ...: issued` and 0.08 s later `align ...:
 issued`, about 2 s into it. The host's half, the order and the report it accepts, is not logged.
 
+Shown again, 2026-12-20, in `native-mounted-join` (each run joins a session whose host sits on a horse): the guest
+logged `follow ...: issued` and then no `align` line of any answer, so its move never counted as landed. Exactly 15 s
+later, the leash's deadline, came a second `follow` and its `align ...: issued` 0.1 s after (13:30:02 in
+`20261220-132953`, 14:32:07 in `20261220-143157`, 14:43:38 in `20261220-144331`; in `20261220-143607` a lone `follow`
+and the run ended before the deadline). In `20261220-144331` the lone follow came 0.15 s after the load returned and
+BEFORE "First character sheet packet"; in the runs that aligned at once it came after that line. Runs that aligned at
+once: 12:58:24, 13:14:58, 14:14:41, 14:41:09.
+
+What a player sees: the second follow moves the guest 15 s into play. In `20261220-132953` and `20261220-144331` it
+fell into the driver's exit (M4), and from that moment the host's copy on the guest's game was thrown 40 to 100 units
+every 0.1 s for 12 s (129 and 136 steps over the film's limit) while its reference stayed on the host's place. In
+`20261220-143157` the same second follow passed without that. Not read: what throws the copy, and whether the
+passenger's landing code (`27f68fa5d`, and `3a406b498` before it, which the first two of these runs had) makes the
+lone follow more likely: 4 of 5 joins with it (the 14:41:09 one aligned at once), 0 of 3 without.
+
 Agent task: when a run shows it again, read the guest's lines for that join. No line: the order never reached
 `Travel::Follow`. `not ready`, `unavailable` or `elsewhere` repeating: the native move or the placement. `align ...:
 issued` with the host still travelling: the report was lost on the way or dropped by the host. Then the case in
