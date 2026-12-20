@@ -1,6 +1,7 @@
 #include <Animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <Effects/ReferenceEffect.h>
+#include <Forms/BGSReferenceEffect.h>
 #include <Functions/References.h>
 #include <RTTI.h>
 #include <TES.h>
@@ -11,6 +12,7 @@
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
 #include <cstring>
+#include <map>
 
 namespace Coop::Native
 {
@@ -121,13 +123,27 @@ VisualCue WorldRefs::StopVisual(TESObjectREFR* apTarget, TESForm* apForm)
 std::vector<VisualCue> WorldRefs::Playing() const
 {
     std::vector<VisualCue> playing;
+    // A running effect's controller can go at any time. Its art names the visual effect that plays it.
+    std::map<uint32_t, const BGSReferenceEffect*> camera;
+    if (const auto* data = ModManager::Get())
+        for (uint32_t i = 0; data->visualEffects.data && i < data->visualEffects.length; ++i)
+            if (const auto* effect = data->visualEffects.data[i];
+                effect && effect->artObject && (effect->flags & BGSReferenceEffect::kAttachToCamera))
+                camera.emplace(effect->artObject->formID, effect);
     if (auto* lists = ProcessLists::Get())
     {
         const BSScopedLock<BSRecursiveLock> lock(lists->magicEffectsLock);
         const auto& effects = lists->magicEffects;
         for (uint32_t i = 0; effects.data && i < effects.length; ++i)
-            if (const auto cue = ReadVisual(effects.data[i], false))
+            if (auto cue = ReadVisual(effects.data[i], false))
+            {
+                if (const auto it = camera.find(cue->form); it != camera.end())
+                {
+                    cue->camera = true;
+                    cue->rotate = (it->second->flags & BGSReferenceEffect::kInheritRotation) != 0;
+                }
                 playing.push_back(*cue);
+            }
     }
     return playing;
 }

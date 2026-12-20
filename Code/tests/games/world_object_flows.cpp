@@ -1427,6 +1427,43 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     CHECK(away.inspections == 5);
 }
 
+TEST_CASE_METHOD(RideGames, "An effect on a player's camera shows on that player's game alone",
+                 "[world][visual][arrival][req:general/same-on-every-game:R2][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t fluff = 0xb94ec, shader = 0x1bee0;
+    home.objects.anchors[20] = {0x14, true};
+    home.objects.anchors[43] = {0xff001124, true, second};
+    const VisualCue camera{.target = 20, .form = fluff, .lifetime = -1.f, .camera = true};
+    const VisualCue glow{.target = 20, .form = shader, .lifetime = -1.f};
+    const auto input = host.Objects().Inputs();
+    input->Visual(camera);
+    input->Visual(glow);
+    Frame(8);
+    const auto shown = [](const RiderGame& aGame, uint32_t aForm) {
+        return std::ranges::count(aGame.objects.draws, aForm, &WorldVisual::form);
+    };
+    // The host's glow is on its copies. The fluff drifts in front of the host's own eyes.
+    CHECK(shown(benGame, shader) == 1);
+    CHECK(shown(benGame, fluff) == 0);
+    CHECK(shown(cyGame, fluff) == 0);
+    input->Visual({.target = 43, .form = fluff, .lifetime = -1.f, .camera = true});
+    Frame(8);
+    REQUIRE(shown(benGame, fluff) == 1);
+    CHECK(benGame.objects.draws.back().camera);
+    CHECK(benGame.objects.targets.back().player);
+    CHECK(shown(cyGame, fluff) == 0);
+
+    home.objects.playing = {camera, glow};
+    guests.push_back(&late);
+    REQUIRE(host.Enter(dan, {CharacterId{883}, fourth}));
+    Frame(3);
+    host.Files({home.files.key, home.files.saved});
+    Frame(28);
+    REQUIRE(late.game.Entry().phase == EntryPhase::Ready);
+    CHECK(shown(late, shader) == 1);
+    CHECK(shown(late, fluff) == 0);
+}
+
 TEST_CASE_METHOD(RideGames, "A newer guest file cannot prune the edit still owed to an older loading guest",
                  "[world][objects][arrival][req:general/arriving-later:R5]")
 {
