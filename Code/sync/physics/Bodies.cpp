@@ -431,7 +431,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             if (!model || (model != setting.model && m_pPort->SetMotion(setting.value)))
                 setting.model = model;
             if (model && setting.model == model && PlaceHere(setting.value, m_pPort->KeyframedPlace(id)))
-                m_pPort->PlaceKeyframed(id, *setting.value.place);
+                m_pPort->PlaceKeyframed(id, {*setting.value.place, setting.value.parts});
         }
     }
     for (const auto& [id, body] : m_bodies)

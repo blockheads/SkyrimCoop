@@ -285,3 +285,20 @@ time	op	id	rva	item
 2026-12-20T18:22:42Z	read	56101	0xa41d60	{"name": "SkyrimScript::MoveToFunctor::Func1_56101"}
 2026-12-20T18:23:12Z	read	56626	0xa5d370	{"name": "TESObjectREFR::MoveTo_Impl"}
 2026-12-20T18:26:03Z	comment		0xa46c87	{"addr": "0x140a46c87", "comment": "MoveToNode queues the same MoveToFunctor as MoveTo (run by 56101 -> MoveTo_Impl 56626): a non-actor reference gets a new 3D (disable/enable). A rack's keyframed weapon stays keyframed on it (physics.md)."}
+2026-12-20T18:57:48Z	comment		0xa569ae	{"addr": "0x140a569ae", "comment": "Enable(abFadeIn = false): sets form flag 0x8000000 (CommonLib kDisableFade, 1<<27): the enable or disable happens without a fade. Seen host-only on the Riverwood rack activators (ACTI 8AF59), whose script runs only on the host."}
+2026-12-20T18:57:48Z	comment		0x2f2ccd	{"addr": "0x1402f2ccd", "comment": "kDisableFade (0x8000000) set when sub_140165800 says so, before the enable (19800)."}
+2026-12-20T18:57:48Z	comment		0x2f319e	{"addr": "0x1402f319e", "comment": "kDisableFade (0x8000000) set when sub_140165800 says so, before the disable's enable call."}
+2026-12-20T19:18:45Z	read	22053	0x3508d0	{"name": "TESObjectREFR::SetPositionOnAxis"}
+2026-12-20T19:18:52Z	read	78383	0x106b550	{"name": "BSFadeNode::UpdateCollisionObject"}
+2026-12-20T19:18:54Z	read	78392	0x106b870	{"name": "sub_14106B870"}
+2026-12-20T19:19:01Z	comment	78392	0x106b870	{"addr": "0x14106b870", "comment": "78392: walks the node's subtree and sets collision flag 0x40 (reset) on each collision object (a1[8] vfunc +0x90); mode 2 returns at once, mode 1 stops the walk. Called by UpdateCollisionObject 78383 after SetPositionOnAxis 22053 / MoveTo_Impl: the body is put at its node on the next update; no motion type change."}
+2026-12-20T19:19:01Z	comment		0x6de5b0	{"addr": "0x1406de5b0", "comment": "not on the path: read while tracing the bandit's revive (no finding)."}
+2026-12-20T19:19:01Z	comment	39185	0x6eab10	{"addr": "0x1406eab10", "comment": "39185: not on the path: read while tracing the bandit's revive (no finding)."}
+2026-12-20T19:19:02Z	name	78392	0x106b870	{"addr": "0x14106b870", "name": "NiAVObject__SetCollisionResetRecursive"}
+2026-12-20T20:14:39Z	read	77866	0x104cb90	{"name": "NiAVObject::SetMotionType"}
+2026-12-20T20:14:46Z	read	77883	0x104d720	{"name": "NiAVObject::sub_77883"}
+2026-12-20T20:14:58Z	read	77889	0x104da80	{"name": "sub_14104DA80"}
+2026-12-20T20:15:42Z	name	77889	0x104da80	{"addr": "0x14104da80", "name": "NiAVObject__SetMotionType_BodyVisitor"}
+2026-12-20T20:15:42Z	name	77883	0x104d720	{"addr": "0x14104d720", "name": "NiAVObject__VisitCollisionBodies"}
+2026-12-20T20:15:44Z	comment	77889	0x104da80	{"addr": "0x14104da80", "comment": "SetMotionType's per-body op: bhkWorldObject vfunc +0x170 (type, 0, activate). No node or transform write: a keyframed body then follows its node wherever a dynamic fall left it (hive bottom, race 20261220-140939)."}
+2026-12-20T20:15:44Z	comment	77883	0x104d720	{"addr": "0x14104d720", "comment": "Visits each collision object under a node (recursing if visitor+8), calling the callback on its bhkWorldObject (collision+0x40 vfunc +0x90)."}

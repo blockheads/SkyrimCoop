@@ -16,11 +16,27 @@ bool PlacedBody(SubjectId aObject)
             (quest ? quest < 0xFF000000 : aObject < SubjectId{0xFF000000}));
 }
 
+namespace
+{
+bool Finite(BodyVector aVector);
+bool UnitTurn(const BodyRotation& aTurn)
+{
+    const float norm = std::sqrt(aTurn.x * aTurn.x + aTurn.y * aTurn.y + aTurn.z * aTurn.z + aTurn.w * aTurn.w);
+    return std::isfinite(norm) && std::abs(norm - 1) < 0.001f;
+}
+} // namespace
+
 bool ValidSetting(const BodySetting& aSetting)
 {
     const auto type = aSetting.motion;
-    if (aSetting.place && (type != 4 || !std::ranges::all_of(aSetting.place->position, [](float a) { return std::isfinite(a); }) ||
-                           !std::ranges::all_of(aSetting.place->rotation, [](float a) { return std::isfinite(a); })))
+    const auto finite = [](float a) { return std::isfinite(a); };
+    if (aSetting.place && (type != 4 || !std::ranges::all_of(aSetting.place->position, finite) ||
+                           !std::ranges::all_of(aSetting.place->rotation, finite)))
+        return false;
+    if (!aSetting.parts.empty() && (!aSetting.place || aSetting.parts.size() > 255 ||
+                                    !std::ranges::all_of(aSetting.parts, [](const PartPlace& aPart) {
+                                        return Finite(aPart.position) && UnitTurn(aPart.rotation);
+                                    })))
         return false;
     return PlacedBody(aSetting.object) && ((type >= 1 && type <= 4) || type == 6);
 }

@@ -21,6 +21,14 @@ struct BodyRead
     char axis{}; // A single coordinate setter. A whole transform has no axis.
 };
 
+// A keyframed loose item's place and its parts' node places, as one game reads them.
+struct KeyframedPose
+{
+    ObjectPose place;
+    std::vector<PartPlace> parts;
+    bool operator==(const KeyframedPose&) const = default;
+};
+
 struct ModelSetting
 {
     BodySetting value;

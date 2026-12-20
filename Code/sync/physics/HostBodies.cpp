@@ -427,9 +427,10 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
         m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
     }
     for (auto& [id, setting] : m_settings)
-        if (const auto place = PlaceToSend(setting.value, m_tracks.contains(BodyId{id}), m_pPort->KeyframedPlace(id)))
+        if (const auto pose = PlaceToSend(setting.value, m_tracks.contains(BodyId{id}), m_pPort->KeyframedPlace(id)))
         {
-            setting.value.place = place;
+            setting.value.place = pose->place;
+            setting.value.parts = pose->parts;
             m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
         }
 }

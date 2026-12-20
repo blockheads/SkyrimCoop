@@ -109,15 +109,28 @@ struct BodyTrack
     bool operator==(const BodyTrack&) const = default;
 };
 
+// A keyframed item's part: its node's place within its parent. A clutter body writes it while dynamic (set local, 0x8).
+struct PartPlace
+{
+    BodyVector position;
+    BodyRotation rotation;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(position, rotation);
+    }
+    bool operator==(const PartPlace&) const = default;
+};
+
 struct BodySetting
 {
     SubjectId object{};
     uint32_t motion{}; // Zero expires a prior notification without changing native motion.
     bool activate{};
     std::optional<ObjectPose> place; // keyframed (4) only: where the host's script holds the loose item
+    std::vector<PartPlace> parts;    // with place: each collision part's node, in the model's collision order
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, motion, activate, place);
+        a(object, motion, activate, place, Wire::List(parts, 255));
     }
     bool operator==(const BodySetting&) const = default;
 };

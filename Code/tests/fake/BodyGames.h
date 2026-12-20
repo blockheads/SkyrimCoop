@@ -311,19 +311,28 @@ struct FakeBodies final : BodyPort
         const BodyId id{aId};
         return !unloaded.contains(id) && scene.reads.contains(id) ? scene.reads.at(id).model : 0;
     }
-    // A keyframed body has no dynamic part to read; its reference's place is root and parts here.
-    [[nodiscard]] std::optional<ObjectPose> KeyframedPlace(SubjectId aObject) const override
+    // A keyframed body has no dynamic part to read; its reference's place is root and parts here, its part nodes in
+    // partNodes (SetMotionType 77866 leaves a node where a dynamic fall wrote it).
+    [[nodiscard]] std::optional<KeyframedPose> KeyframedPlace(SubjectId aObject) const override
     {
         const BodyId id{aObject};
         if (unloaded.contains(id) || !keyframed.contains(id) || !scene.reads.contains(id))
             return {};
         const auto& root = scene.reads.at(id).sample.root;
-        return ObjectPose{static_cast<uint32_t>(static_cast<uint64_t>(root.cell)), {root.x, root.y, root.z}, {root.pitch, 0, root.yaw}};
+        const auto nodes = partNodes.find(id);
+        return KeyframedPose{ObjectPose{static_cast<uint32_t>(static_cast<uint64_t>(root.cell)), {root.x, root.y, root.z},
+                                        {root.pitch, 0, root.yaw}},
+                             nodes == partNodes.end() ? std::vector<PartPlace>{} : nodes->second};
     }
-    bool PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace) override
+    std::map<BodyId, std::vector<PartPlace>> partNodes;
+    bool PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose) override
     {
         if (!KeyframedPlace(aObject))
             return false;
+        if (auto nodes = partNodes.find(BodyId{aObject});
+            nodes != partNodes.end() && !aPose.parts.empty() && nodes->second.size() == aPose.parts.size())
+            nodes->second = aPose.parts;
+        const auto& aPlace = aPose.place;
         auto& seen = At(BodyId{aObject});
         seen.sample.root.x = aPlace.position[0];
         seen.sample.root.y = aPlace.position[1];

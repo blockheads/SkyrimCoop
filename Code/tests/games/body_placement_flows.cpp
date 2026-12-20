@@ -510,6 +510,44 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
     CHECK_FALSE(host.Physics().Current(saucer));
 }
 
+TEST_CASE_METHOD(BodyGames, "A script's keyframe holds every part where the host holds it, wherever a part fell first",
+                 "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    // A beehive (F50EE): its bottom part fell on the guest before the host's keyframe reached it (race 20261220-140939).
+    const PartPlace top{{0, 0, 261}, {}}, hung{{0, 0, 216}, {}}, fallen{{11, 350, -134}, {0, 0.7071068f, 0, 0.7071068f}};
+    home.native.partNodes[saucer] = {top, hung};
+    away.native.partNodes[saucer] = {top, fallen};
+    const auto keyframe = [&] {
+        home.native.keyframed.insert(saucer);
+        home.native.scene.settings.push_back({{saucer.subject, 4, true}, home.native.At(saucer).model});
+    };
+    // Fallen on the guest only, or on both with the host's part back on the hive after the first send.
+    if (const bool bothFell = GENERATE(false, true); !bothFell)
+        keyframe();
+    else
+    {
+        home.native.partNodes[saucer] = {top, fallen};
+        keyframe();
+        Frame(40);
+        REQUIRE(away.native.partNodes[saucer].back() == fallen);
+        home.native.partNodes[saucer] = {top, hung};
+    }
+    Frame(40);
+    CHECK(away.native.keyframed.contains(saucer));
+    CHECK(away.native.partNodes[saucer] == std::vector{top, hung});
+    // The host's item and parts stay as they are: the guest sends nothing.
+    CHECK(home.native.partNodes[saucer] == std::vector{top, hung});
+    CHECK(home.native.Count(BodyWrite::Steer) == 0);
+    CHECK(home.native.Count(BodyWrite::Place) == 0);
+    SECTION("Another model's parts are left alone")
+    {
+        away.native.partNodes[saucer] = {fallen};
+        home.native.partNodes[saucer] = {top, {{0, 0, 200}, {}}};
+        Frame(40);
+        CHECK(away.native.partNodes[saucer] == std::vector{fallen});
+    }
+}
+
 TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees it or a player takes it",
                  "[physics][placed][traps][req:features/physics:R1][req:features/physics:E9]")
 {

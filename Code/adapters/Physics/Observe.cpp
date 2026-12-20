@@ -2,6 +2,7 @@
 #include <BSCore/BSSpinLock.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
+#include <Functions/Graphics.h>
 #include <Havok/Ragdoll.h>
 #include <Misc/MiddleProcess.h>
 #include <NetImmerse/NiNode.h>
@@ -178,21 +179,47 @@ TESObjectREFR* KeyframedItem(SubjectId aObject)
                             : nullptr;
     return rigid && rigid->motionType == hkpRigidBody::kKeyframed ? object : nullptr;
 }
+
+// Each collision part's node (the one its body moves), in collision order; empty if one has none.
+std::vector<NiAVObject*> PartNodes(TESObjectREFR& aObject)
+{
+    std::vector<NiAVObject*> nodes;
+    auto* root = aObject.GetNiNode();
+    for (const auto* collision : root ? CollisionObjectsOf(*root) : std::vector<bhkNiCollisionObject*>{})
+    {
+        if (!collision || !collision->sceneObject)
+            return {};
+        nodes.push_back(collision->sceneObject);
+    }
+    return nodes;
+}
 } // namespace
 
-std::optional<ObjectPose> Simulation::KeyframedPlace(SubjectId aObject) const
+std::optional<KeyframedPose> Simulation::KeyframedPlace(SubjectId aObject) const
 {
     auto* object = m_canAct() ? KeyframedItem(aObject) : nullptr;
     if (!object)
         return {};
     const auto& p = object->position;
     const auto& r = object->rotation;
-    return ObjectPose{object->GetParentCellEx()->formID, {p.x, p.y, p.z}, {r.x, r.y, r.z}};
+    KeyframedPose pose{ObjectPose{object->GetParentCellEx()->formID, {p.x, p.y, p.z}, {r.x, r.y, r.z}}, {}};
+    for (const auto* node : PartNodes(*object))
+    {
+        const auto& local = node->local;
+        glm::mat3 rotation;
+        for (int row = 0; row < 3; ++row)
+            for (int col = 0; col < 3; ++col)
+                rotation[col][row] = local.rotate[row][col];
+        const auto q = glm::normalize(glm::quat_cast(rotation));
+        pose.parts.push_back({{local.translate.x, local.translate.y, local.translate.z}, {q.x, q.y, q.z, q.w}});
+    }
+    return pose;
 }
 
-bool Simulation::PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace)
+bool Simulation::PlaceKeyframed(SubjectId aObject, const KeyframedPose& aPose)
 {
     // Within its own cell only: MoveTo disables and enables the reference.
+    const auto& aPlace = aPose.place;
     auto* object = m_canAct() ? KeyframedItem(aObject) : nullptr;
     if (!object || object->GetParentCellEx()->formID != aPlace.cell)
         return false;
@@ -205,8 +232,31 @@ bool Simulation::PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace)
         if (object->rotation[index] != aPlace.rotation[axis])
             object->SetAngleOnAxis(axes[axis], glm::degrees(aPlace.rotation[axis]));
     }
+    // A part that fell before the keyframe keeps the node it wrote (SetMotionType 77866 leaves nodes alone): put each
+    // at the host's, then reset the bodies to their nodes (BSFadeNode::UpdateCollisionObject 78383).
+    const auto parts = PartNodes(*object);
+    const bool posed = !aPose.parts.empty() && parts.size() == aPose.parts.size();
+    for (std::size_t i = 0; posed && i < parts.size(); ++i)
+    {
+        const auto& part = aPose.parts[i];
+        auto& local = parts[i]->local;
+        local.translate.x = part.position.x;
+        local.translate.y = part.position.y;
+        local.translate.z = part.position.z;
+        const auto rotation = glm::mat3_cast(glm::quat(part.rotation.w, part.rotation.x, part.rotation.y, part.rotation.z));
+        for (int row = 0; row < 3; ++row)
+            for (int col = 0; col < 3; ++col)
+                local.rotate[row][col] = rotation[col][row];
+    }
     if (auto* node = object->GetNiNode())
+    {
         node->Update(NiUpdateData::kDirty);
+        if (posed)
+        {
+            ENGINE_FUNCTION(collision, 78383);
+            collision(node, true);
+        }
+    }
     return true;
 }
 

@@ -37,21 +37,29 @@ TEST_CASE("A guest applies only the script motion types accepted by 56232", "[ph
     CHECK_FALSE(ValidSetting({plate.id.subject, 4, false, wild}));
 }
 
+namespace
+{
+std::optional<KeyframedPose> K(const ObjectPose& aPlace, std::vector<PartPlace> aParts = {})
+{
+    return KeyframedPose{aPlace, std::move(aParts)};
+}
+} // namespace
+
 TEST_CASE("The host sends a keyframed item's place once for each move a script makes", "[physics][placed]")
 {
     const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};
     auto moved = rack;
     moved.position[2] = 140;
     const BodySetting held{plate.id.subject, 4, false};
-    CHECK(PlaceToSend(held, false, rack) == rack);
-    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, rack}, false, rack));
+    CHECK(PlaceToSend(held, false, K(rack)) == K(rack));
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, rack}, false, K(rack)));
     auto jitter = rack;
     jitter.position[0] += 0.2f;
-    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, rack}, false, jitter));
-    CHECK(PlaceToSend({plate.id.subject, 4, false, rack}, false, moved) == moved);
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, rack}, false, K(jitter)));
+    CHECK(PlaceToSend({plate.id.subject, 4, false, rack}, false, K(moved)) == K(moved));
     // A player's track already carries it; a dynamic item or an unread place sends nothing.
-    CHECK_FALSE(PlaceToSend(held, true, rack));
-    CHECK_FALSE(PlaceToSend({plate.id.subject, 1, false}, false, rack));
+    CHECK_FALSE(PlaceToSend(held, true, K(rack)));
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 1, false}, false, K(rack)));
     CHECK_FALSE(PlaceToSend(held, false, std::nullopt));
     auto elsewhere = rack;
     elsewhere.cell = 0x1B;
@@ -64,8 +72,8 @@ TEST_CASE("The host sends a keyframed item's place once for each move a script m
     zero.rotation[2] = -0.1f;
     full.rotation[2] = cTurn - 0.1f;
     CHECK(SamePlace(zero, full));
-    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, zero}, false, full));
-    CHECK_FALSE(PlaceHere({plate.id.subject, 4, false, zero}, full));
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, zero}, false, K(full)));
+    CHECK_FALSE(PlaceHere({plate.id.subject, 4, false, zero}, K(full)));
     full.rotation[2] = cTurn - 0.2f;
     CHECK_FALSE(SamePlace(zero, full));
 }
@@ -84,10 +92,43 @@ TEST_CASE("A game puts its keyframed item at the host's place only when it is el
     auto floor = rack;
     floor.position[2] = -80;
     const BodySetting placed{plate.id.subject, 4, false, rack};
-    CHECK(PlaceHere(placed, floor));
-    CHECK_FALSE(PlaceHere(placed, rack));
+    CHECK(PlaceHere(placed, K(floor)));
+    CHECK_FALSE(PlaceHere(placed, K(rack)));
     CHECK_FALSE(PlaceHere(placed, std::nullopt));
-    CHECK_FALSE(PlaceHere({plate.id.subject, 4, false}, floor));
+    CHECK_FALSE(PlaceHere({plate.id.subject, 4, false}, K(floor)));
+}
+
+TEST_CASE("A keyframed item's parts go where the host's are, compared only within one model", "[physics][placed]")
+{
+    // A beehive's bottom fell on the guest before the keyframe (race 20261220-140939).
+    const ObjectPose hive{0x1A, {10, 20, 30}, {0, 0, 1}};
+    const PartPlace top{{0, 0, 261}, {}}, hung{{0, 0, 216}, {}}, fallen{{11, 350, -134}, {0, 0.7071068f, 0, 0.7071068f}};
+    BodySetting held{plate.id.subject, 4, true, hive, {top, hung}};
+    CHECK(PlaceHere(held, K(hive, {top, fallen})));
+    CHECK_FALSE(PlaceHere(held, K(hive, {top, hung})));
+    // Another model's parts are not compared; the reference's place still is.
+    CHECK_FALSE(PlaceHere(held, K(hive, {fallen})));
+    // The host sends again when only a part moved, not for a part within half a unit and half a degree.
+    CHECK(PlaceToSend(held, false, K(hive, {top, fallen})) == K(hive, {top, fallen}));
+    auto near = hung;
+    near.position.z += 0.3f;
+    CHECK_FALSE(PlaceToSend(held, false, K(hive, {top, near})));
+    auto turned = hung;
+    turned.rotation = {0, 0, 0.01f, 0.99995f};
+    CHECK(PlaceToSend(held, false, K(hive, {top, turned})));
+    // A quaternion and its negation are one turn.
+    auto negated = hung;
+    negated.rotation = {0, 0, 0, -1};
+    CHECK_FALSE(PlaceHere(held, K(hive, {top, negated})));
+    // Parts need a place, and each part a finite place and a unit turn.
+    CHECK(ValidSetting(held));
+    CHECK_FALSE(ValidSetting({plate.id.subject, 4, true, std::nullopt, {top}}));
+    auto wild = held;
+    wild.parts.back().position.z = std::numeric_limits<float>::quiet_NaN();
+    CHECK_FALSE(ValidSetting(wild));
+    wild = held;
+    wild.parts.back().rotation = {0, 0, 0, 2};
+    CHECK_FALSE(ValidSetting(wild));
 }
 
 TEST_CASE("A moving body may step into the next outdoor cell, never into a far one or a room", "[physics][border]")
