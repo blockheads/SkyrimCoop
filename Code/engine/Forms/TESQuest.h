@@ -9,6 +9,7 @@
 
 struct BGSLocation;
 struct QuestStageItem;
+struct TESGlobal;
 
 struct BGSScene : TESForm
 {
@@ -104,8 +105,29 @@ struct TESQuest : BGSStoryManagerTreeForm
         kChangeStages = 1u << 31,
     };
 
+    // The words of one start (BGSQuestInstanceText, made by 25098): <Alias=...> and <Global=...> read it by its id.
+    struct Instance
+    {
+        struct Name
+        {
+            uint32_t alias, form;
+        };
+        struct Count
+        {
+            TESGlobal* global;
+            float value;
+            uint32_t pad0C;
+        };
+        uint32_t id;
+        uint32_t pad04;
+        GameArray<Name> names;   // 0x08
+        GameArray<Count> counts; // 0x20
+        uint16_t journalStage;   // 0x38
+        uint8_t journalItem;     // 0x3A
+    };
+
     TESFullName fullName;
-    GameArray<void*> instanceData;
+    GameArray<Instance*> instanceData;
     uint32_t currentInstanceID;
     GameArray<BGSBaseAlias*> aliases; // 0x0058
     char pad70[0xD8 - 0x70];
@@ -143,6 +165,9 @@ struct TESQuest : BGSStoryManagerTreeForm
     BGSLocation* GetAliasedLocation(uint32_t aAliasId) noexcept;
 
     Stage* GetStage(uint16_t aIndex) noexcept;
+    [[nodiscard]] Instance* GetInstance(uint32_t aId) const noexcept; // As 25074.
+    // A new start's words, filled from this game's aliases and globals (25098). The id goes up by one.
+    void AddInstance() noexcept;
 
     // Sets or clears Completed (24991): the change, the QuestStatus event, the HUD's message.
     void SetCompleted(bool aCompleted);
@@ -183,6 +208,10 @@ static_assert(sizeof(ObjectiveEvent) == 0x10 && offsetof(ObjectiveEvent, newStat
 
 static_assert(sizeof(TESQuest) == 0x268);
 static_assert(offsetof(TESQuest, fullName) == 0x28);
+static_assert(offsetof(TESQuest, instanceData) == 0x38);
+static_assert(offsetof(TESQuest::Instance, names) == 0x8 && offsetof(TESQuest::Instance, counts) == 0x20);
+static_assert(offsetof(TESQuest::Instance, journalStage) == 0x38 && sizeof(TESQuest::Instance) == 0x40);
+static_assert(sizeof(TESQuest::Instance::Name) == 0x8 && sizeof(TESQuest::Instance::Count) == 0x10);
 static_assert(offsetof(TESQuest, currentInstanceID) == 0x50);
 static_assert(offsetof(TESQuest, aliases) == 0x58);
 static_assert(offsetof(TESQuest, flags) == 0xDC);

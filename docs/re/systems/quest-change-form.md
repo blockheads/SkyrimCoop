@@ -34,3 +34,31 @@ CommonLibSSE-NG's `TESQuest` offsets.
   RefIDs are the save's 3-byte references (36047/36048).
 - Quest flag 0x80 (`StageWait`) is set while a quest waits for its start-up stage: a save taken while
   start-game quests are still starting shows it.
+
+## The words of a start (read 2026-12-19, 1.7.104)
+
+```
+the native alias fill (25083) -> AddInstanceData (25098)
+  ++currentInstanceID, a new instance (23881) pushed to TESQuest +0x38, change 0x8000000
+    every alias that stores text (flag 0x100): {alias id, name form} (23882, 23880)
+    every text global (TESQuest +0x220): {global, its value now}
+ForceRefIntoAlias 25052 / ForceLocationIntoAlias 25054 -> StoreAliasText (23894) on the current instance
+UpdateCurrentInstanceGlobal (25037) -> the global's stored value := its value now (23893). No change bit.
+```
+
+- The journal (53177, `ShowQuestObjectives`), the HUD and alias names replace `<Alias=...>` and `<Global=...>` from the
+  instance whose id the entry holds (23897, 25074). No instance, or no entry in it, gives `[...]`. A global's live value
+  is never read.
+- The name form is the reference's base (a leveled NPC's resolved one) or the location. It is a plugin form unless the
+  base was made in this game, so each game says it in its own language.
+- A guest refuses the native fill (25048) for a shared quest and shows the host's roles by substitution, so it had no
+  instance for any quest started while the party plays. Measured on CR03 at stage 10 in each player's own journal: host
+  `Collect Bear Pelts (0/5)`, guest `Collect [...]s ([...]/[...])`.
+- The host's record carries the current instance (`QuestText`). `Journal::Word` makes the start with 25098 under the
+  host's id and then writes the host's names and counts over it, before a notice or an objective shows. An older start's
+  instance is never touched, so an old journal entry keeps its words.
+- The player's objective list (`PlayerCharacter` +0x590, 40510) holds {objective, instance id, state}. 40510 looks for
+  the same objective and instance (23682): found, it only takes the state now (23683), otherwise it adds an entry.
+  `Reset` (25014) writes every state 0 without it. A job repeated into the same state therefore needs a new entry.
+  A live guest gets it from the host's notice through `SetState` (23933). A guest that catches up has no notice, so
+  `StepObjective` lists the shown objectives again, without a message, when `Word` changed the current start.

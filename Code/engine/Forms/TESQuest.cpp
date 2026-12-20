@@ -46,6 +46,20 @@ BGSBaseAlias* TESQuest::GetAlias(uint32_t aAliasId) noexcept
     return nullptr;
 }
 
+TESQuest::Instance* TESQuest::GetInstance(uint32_t aId) const noexcept
+{
+    for (auto* instance : instanceData)
+        if (instance && instance->id == aId)
+            return instance;
+    return nullptr;
+}
+
+void TESQuest::AddInstance() noexcept
+{
+    ENGINE_FUNCTION(add, 25098);
+    add(this);
+}
+
 BGSLocation* TESQuest::GetAliasedLocation(uint32_t aAliasId) noexcept
 {
     ENGINE_FUNCTION(getAliasedLocation, 25067);

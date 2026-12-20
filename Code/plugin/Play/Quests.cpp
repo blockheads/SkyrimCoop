@@ -139,7 +139,7 @@ void QuestChange(const TESForm* apForm, uint32_t aFlags)
 
 QuestPort& QuestJournal(Native::ActorCopies& aActors)
 {
-    static Native::Journal journal(aActors, &PackStory, &ObjectiveIn);
+    static Native::Journal journal(aActors, &PackStory, &StepObjective);
     return journal;
 }
 

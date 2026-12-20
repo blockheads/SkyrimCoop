@@ -120,6 +120,19 @@ template <uint32_t Id, class T> struct Force : Detour<Id>
     }
 };
 
+// A number in the quest's text (<Global=...>) takes its global's value now.
+struct UpdateCount : Detour<25037>
+{
+    static bool Hook(TESQuest* apQuest, TESGlobal* apGlobal)
+    {
+        if (Refused(apQuest))
+            return false;
+        const bool updated = Real(apQuest, apGlobal);
+        Changed(apQuest);
+        return updated;
+    }
+};
+
 struct SetStage : Detour<25004>
 {
     static bool Hook(TESQuest* apQuest, uint16_t aStage)
@@ -277,6 +290,7 @@ Initializer s_quests([] {
     Install<Force<25054, BGSLocation>>();
     Install<EnsureStarted>();
     Install<SetStage>();
+    Install<UpdateCount>();
     Install<FillAliases>();
     Install<Stage>();
     Install<Build>();

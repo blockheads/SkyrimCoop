@@ -30,6 +30,15 @@ enum class FinishNotice : uint8_t
     Fail
 };
 
+// Bring one objective to its state: shown as a change, and listed in the player's journal for this start.
+struct ObjectiveStep
+{
+    uint8_t state{};
+    bool announce{};
+    bool list{};
+    bool operator==(const ObjectiveStep&) const = default;
+};
+
 // Values of BGSStoryEventMember::type.
 enum class StoryField : uint8_t
 {

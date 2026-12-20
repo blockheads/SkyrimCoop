@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <tuple>
 #include <quests/rules/Journal.h>
@@ -21,8 +22,8 @@ JournalCopy CatchUp(const QuestRecord& aQuest, uint64_t aChanged, uint64_t aSave
         return JournalCopy::None;
     if (aChanged > aSaved)
         return JournalCopy::WithLog;
-    // Force/Clear and Reset need not set a save change bit. Created targets also need local identities.
-    if (!aQuest.roles.empty() || (aChanged > kJournalBaseline && empty))
+    // Force/Clear, Reset and a new count need not set a save change bit. Created targets also need local identities.
+    if (!aQuest.roles.empty() || !aQuest.text.counts.empty() || (aChanged > kJournalBaseline && empty))
         return JournalCopy::State;
     return JournalCopy::None;
 }
@@ -53,6 +54,19 @@ uint8_t ObjectiveIn(const QuestRecord& aRecord, uint16_t aIndex)
     return it == aRecord.objectives.end() ? 0 : it->state;
 }
 
+ObjectiveStep StepObjective(const QuestRecord& aRecord, uint16_t aIndex, uint8_t aHere, bool aSnapshot, bool aNewStart)
+{
+    const auto state = ObjectiveIn(aRecord, aIndex);
+    return {state, state != aHere && !aSnapshot, state && aNewStart};
+}
+
+QuestText ShareText(QuestText aText)
+{
+    std::erase_if(aText.names, [](const QuestName& aName) { return !aName.form || aName.form >= 0xff000000; });
+    std::erase_if(aText.counts, [](const QuestCount& aCount) { return !aCount.global || aCount.global >= 0xff000000; });
+    return aText;
+}
+
 QuestRole NameRole(QuestRole aRole, ActorLife aActor, ObjectId aObject)
 {
     if (aRole.target.form < 0xff000000)
@@ -72,8 +86,29 @@ bool NewlyFilled(const QuestRole& aRole, const RoleAddress& aHere, const RoleAdd
     return aRole.kind == RoleKind::Reference && aHere.handle && (!apShown || *apShown != aHere);
 }
 
+namespace
+{
+bool ValidText(const QuestText& aText)
+{
+    if (aText.names.size() > 4096 || aText.counts.size() > 4096 ||
+        (!aText.instance && (!aText.names.empty() || !aText.counts.empty())))
+        return false;
+    std::set<uint32_t> slots, globals;
+    for (const auto& name : aText.names)
+        if (!name.form || name.form >= 0xff000000 || !slots.insert(name.slot).second)
+            return false;
+    for (const auto& count : aText.counts)
+        if (!count.global || count.global >= 0xff000000 || !std::isfinite(count.value) ||
+            !globals.insert(count.global).second)
+            return false;
+    return true;
+}
+} // namespace
+
 bool ValidQuest(const QuestRecord& aRecord)
 {
+    if (!ValidText(aRecord.text))
+        return false;
     if (!aRecord.form || aRecord.form >= 0xff000000 || (aRecord.flags & ~kStoryFlags) ||
         aRecord.done.size() > 4096 || aRecord.objectives.size() > 4096 || aRecord.roles.size() > 4096 ||
         !std::ranges::is_sorted(aRecord.done) ||
