@@ -327,3 +327,15 @@ time	op	id	rva	item
 2026-12-20T18:17:17Z	comment		0x7dd43b	{"addr": "0x1407dd43b", "comment": "Over 32 units from the controller: pulled back to 32 along the same direction."}
 2026-12-20T18:17:17Z	comment	32741	0x54abe0	{"addr": "0x14054abe0", "comment": "32741(db, actor, out): true when the actor has a live entry in the foot IK raycast table. *out = the entry's byte +0x30, which 32740 clears for every live entry."}
 2026-12-20T18:17:17Z	comment	37190	0x6722b0	{"addr": "0x1406722b0", "comment": "37190, Actor vtable slot 0x68, called at the end of the move-finish sink 37998. It does not write the reference's position or its 3D: it passes points at the actor's height and two body nodes to sub_1406023B0, by indexes from the process."}
+2026-12-20T18:37:41Z	read	39631	0x703ca0	{"name": "AIProcess__ProcessPendingCrime"}
+2026-12-20T18:37:41Z	read	40076	0x72d690	{"name": "AIProcess__ConfrontAlarmTarget"}
+2026-12-20T18:37:41Z	read	37554	0x68fb70	{"name": "Actor__StartAlarm"}
+2026-12-20T18:37:41Z	read	39557	0x701320	{"name": "AIProcess__SetPendingCrime"}
+2026-12-20T18:38:06Z	read	37762	0x6a2460	{"name": "Character::sub_37762"}
+2026-12-20T18:38:06Z	read	37764	0x6a2520	{"name": "Actor::RequestDetectionLevel"}
+2026-12-20T18:38:26Z	read	37741	0x6a1630	{"name": "Actor::PauseCurrentDialogue"}
+2026-12-20T18:39:05Z	comment	37762	0x6a2460	{"addr": "0x1406a2460", "comment": "37762(witness, target, priority): the detected byte (+0x15) of the fresh detection state, false when there is none or it is stale. 37764 reads the same state's level (+0x10). 40076 asks this one before the arrest greeting."}
+2026-12-20T18:39:05Z	comment		0x72da3a	{"addr": "0x14072da3a", "comment": "The arrest greeting waits here while the witness does not detect the player (37762, priority 3). The package goes on and 40076 asks again on its next run."}
+2026-12-20T18:39:05Z	comment		0x72d78a	{"addr": "0x14072d78a", "comment": "Over 500 units from the target (250000 squared): no greeting."}
+2026-12-20T18:39:05Z	comment		0x72da6f	{"addr": "0x14072da6f", "comment": "Alarm package +0xF0: greeting begun. While set, or while the witness talks to the player, it only copies the dialogue menu's open flag (MenuTopicManager +0xB1), so a greeting that never opened a menu clears it and is tried again."}
+2026-12-20T18:39:05Z	comment		0x72db0c	{"addr": "0x14072db0c", "comment": "The forced greeting (slot 0x41, 37200) must return true and the witness must then be talking to the player (37199), else nothing is marked and the next run tries again."}
