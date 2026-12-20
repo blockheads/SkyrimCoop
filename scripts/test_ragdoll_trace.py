@@ -102,13 +102,16 @@ class FallAsDrawn(unittest.TestCase):
     def test_one_foot_springing_to_its_owners_pose_is_not_the_body_jumping(self):
         # ragdoll-lies-as-host-hillside, 2026-12-20: a foot 35 units from its owner's at the death, the rest within 11.
         result = trace([0] * 20, [0] * 20, [0] * 20)
-        def jumps(moved):
+        def jumps(moved, far=35):
             frames = [dict(result.samples["client"][0], t=1_000_000 + i * 16_000, flags_3d=0, head=[0, 0, 30], pelvis=[0, 0, 0],
-                           bodies=[{"bone": [35 if i > 9 and bone < moved else 0, 0, 0], "position": [0, 0, 0], "motion": 2,
+                           bodies=[{"bone": [far if i > 9 and bone < moved else 0, 0, 0], "position": [0, 0, 0], "motion": 2,
                                     "awake": True} for bone in range(18)]) for i in range(20)]
             return result.drawn_jump(frames, 25)
         self.assertEqual(jumps(1), 0)
         self.assertEqual(jumps(3), 35)
+        # One limb flung across the room is plain to see.
+        self.assertEqual(jumps(1, 50), 0)
+        self.assertEqual(jumps(1, 51), 51)
 
     def test_the_first_frame_of_a_jump_that_goes_on_still_fails(self):
         # Lydia's copy put back where her fall began, 2026-12-20: 75 units, then 57, from lying still.
