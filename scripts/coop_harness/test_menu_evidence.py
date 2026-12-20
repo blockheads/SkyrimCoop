@@ -37,6 +37,39 @@ class LiveMenu(unittest.TestCase):
         self.live = dict(flags=0, pauses=0)
         self.ctx.menu_flags.return_value = self.live
 
+    def stage_book(self, guest_books):
+        book = dict(base=menus.BOOK, flags=0)
+        worlds = {"host": {7: book}, "guest": {8: book}}
+        self.ctx.world_state.side_effect = lambda game: dict(worlds[game])
+
+        def console(game, line):
+            if "placeatme" in line:
+                worlds["host"][0xFF00083B] = book
+                worlds["guest"].update(dict.fromkeys(guest_books, book))
+                worlds["guest"][0xFF000DDD] = dict(base=42, flags=0)
+
+        self.ctx.console_on.side_effect = console
+
+    def test_each_game_removes_only_its_new_book_even_if_reading_fails(self):
+        # 20261220-152829 left the guest's FF000DC5 on the floor after the host deleted FF00083B.
+        self.stage_book([0xFF000DC5])
+        with patch.object(menus, "opened", return_value=nullcontext()), self.assertRaisesRegex(Failure, "clock stopped"):
+            with menus.reading(self.ctx, "host"):
+                raise Failure("clock stopped")
+        self.ctx.activate_on.assert_called_once_with("host", 0xFF00083B)
+        self.assertEqual(self.ctx.console_on.call_args_list[1:], [
+            call("host", "FF00083B.disable"), call("host", "FF00083B.markfordelete"),
+            call("guest", "FF000DC5.disable"), call("guest", "FF000DC5.markfordelete")])
+        self.assertFalse(self.ctx.cleanup_errors)
+
+    def test_a_missing_or_duplicate_book_on_the_guest_fails_before_reading(self):
+        for refs in ([], [0xFF000DC5, 0xFF000DC6]):
+            with self.subTest(refs=refs), patch.object(menus, "opened", return_value=nullcontext()):
+                self.stage_book(refs)
+                with self.assertRaisesRegex(Failure, r"\[guest\].*expected one"), menus.reading(self.ctx, "host"):
+                    self.fail("the guest has no unique copy of the book")
+        self.ctx.activate_on.assert_not_called()
+
     def test_host_reads_stamina_and_time_in_one_status_per_poll(self):
         self.host.read_status.side_effect = [status(0, 23), status(5.1, 23), status(6, 0, 1)]
         menus.assert_live(self.ctx, "", "Journal Menu")
