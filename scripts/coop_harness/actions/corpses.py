@@ -94,8 +94,8 @@ class Zombie(Corpse):
         for who, body in (("host", self.npc), ("guest", self.copy)):
             self.ctx.turn_to(INSTANCE[who], face=body)
         self.ctx.reanimate(self.npc)
-        # A raised body is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation).
-        self.copy = self.ctx.copy_of("client", self.session)
+        # A raised body is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation);
+        # the reads that follow find it by session (bodies).
 
     def host_walks_off(self):
         # North, off the line between the players' home spots: its ash pile stays where it ends.
@@ -110,8 +110,17 @@ class Zombie(Corpse):
 
     def bodies(self):
         rows = {}
-        for who, form in (("host", self.npc), ("guest", self.copy)):
-            actor = (status(self.ctx, INSTANCE[who]).get("world") or {}).get(str(form)) or {}
+        for who in ("host", "guest"):
+            state, form = status(self.ctx, INSTANCE[who]), self.npc
+            if who == "guest":
+                # The copy its session has now: a raise retires the dead body's copy for a new one.
+                current = [int(f) for f, row in (state.get("actors") or {}).items()
+                           if isinstance(row, dict) and row.get("session_id") == self.session]
+                if len(current) != 1:
+                    rows[who] = dict(copies=len(current))
+                    continue
+                form = self.copy = current[0]
+            actor = (state.get("world") or {}).get(str(form)) or {}
             rows[who] = dict(dead=(actor.get("state") or {}).get("dead"),
                              life=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),
                              position=(actor.get("placement") or {}).get("position"))

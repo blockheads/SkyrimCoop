@@ -10,6 +10,8 @@ REANIMATED = 4  # SetReanimated 37490. IsDead 37483 counts it as alive.
 def raised(rows):
     def up(who):
         row = rows[who]
+        if "copies" in row:
+            return [f"{who} shows {row['copies']} copies of the zombie, expected 1"]
         return (equals(row.get("dead"), False, f"{who} dead")
                 + equals(integer(row.get("life"), f"{who} life state"), REANIMATED, f"{who} life state"))
 
