@@ -10,10 +10,19 @@ REANIMATED = 4  # SetReanimated 37490. IsDead 37483 counts it as alive.
 def raised(rows):
     def up(who):
         row = rows[who]
+        if "problem" in row:
+            return [f"{who} {row['problem']}"]
         return (equals(row.get("dead"), False, f"{who} dead")
                 + equals(integer(row.get("life"), f"{who} life state"), REANIMATED, f"{who} life state"))
 
     return compare_each(("host", "guest"), up)
+
+
+def together(rows, limit):
+    """The zombie's body on each game within `limit` of the other's, once each game shows one."""
+    if problems := [f"{who} {row['problem']}" for who, row in rows.items() if "problem" in row]:
+        return problems
+    return near({who: row.get("position") for who, row in rows.items()}, limit)
 
 
 def near(row, limit):

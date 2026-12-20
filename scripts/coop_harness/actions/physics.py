@@ -539,8 +539,9 @@ class PhysicsActions:
                 or (e["kind"] == "container_changed" and ref in (e.get("from"), e.get("to")))]
 
 
-    def world_change_reaches_guest(ctx, name, pick, stage, change, undo, refs):
-        """One host change, its ordered events, and restoration on both games."""
+    def world_change_reaches_guest(ctx, name, pick, stage, change, undo, refs, during=None):
+        """One host change, its ordered events, and restoration on both games. `during` reads more of the change
+        before it is put back."""
         ref = ctx.pick_reference(refs, *pick)
         values = {"r": f"{ref:X}", **ctx.change_values(refs[ref])}
         differences = {}
@@ -580,6 +581,8 @@ class PhysicsActions:
                 else:
                     differences.update(ctx.guest_matches(ref))
                     differences.update(change_events(ctx, since, ref, name))
+                    if during:
+                        differences.update(during())
             except Inconclusive as error:
                 differences["gap"] = str(error)
             finally:
