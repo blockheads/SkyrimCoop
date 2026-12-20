@@ -6,7 +6,7 @@ from ..evidence import check, until
 
 VILEMYR_INN = "IvarsteadVilemyrInn"
 WILHELM, HIS_OUTFIT = 0x19E08, 0x1BE1A
-WORN, WORN_BY_FORCE, LEVELED_BASE = 22, 61, 142  # ExtraWorn, ExtraCannotWear, ExtraLeveledItemBase
+WORN, WORN_BY_FORCE, OUTFIT_ITEM = 22, 61, 142  # ExtraWorn, ExtraCannotWear, ExtraOutfitItem (0x8E)
 GAMES = dict(host="", guest="client")
 
 
@@ -36,9 +36,9 @@ def expect_wilhelm_wears_one_of_two(ctx):
             return None
         return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
 
-    worn, twin = [LEVELED_BASE, WORN, WORN_BY_FORCE], [LEVELED_BASE]
+    worn, twin = [OUTFIT_ITEM, WORN, WORN_BY_FORCE], [OUTFIT_ITEM]
     until(ctx, f"[guest] {WILHELM:X} wears his {HIS_OUTFIT:X} beside its twin", stacks,
-          lambda held: actors.stacks_exactly(held, [LEVELED_BASE, WORN], twin) if not any(
+          lambda held: actors.stacks_exactly(held, [OUTFIT_ITEM, WORN], twin) if not any(
               isinstance(types, list) and WORN_BY_FORCE in types for types in held or []) else [], 15, setup=True)
     ctx.console_on("client", f"{WILHELM:X}.equipitem {HIS_OUTFIT:X} 1")
     until(ctx, f"[guest] {WILHELM:X}'s {HIS_OUTFIT:X} is worn by force beside its twin", stacks,
