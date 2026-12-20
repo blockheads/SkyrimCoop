@@ -39,6 +39,18 @@ struct FakeBodies final : BodyPort
     // solver moved reaches it at once (three traces of ragdoll-lies-as-host).
     float stray{};
     std::map<SubjectId, uint32_t> exteriors;
+    // Outdoors in this worldspace: a lying actor's reference follows its first body, and its cell changes in the same
+    // frame (ragdoll-lies-as-host-hillside, 2026-12-20).
+    uint32_t outdoors{};
+    void FollowCell(BodyRead& aRead) const
+    {
+        auto& root = aRead.sample.root;
+        if (!outdoors || aRead.sample.id.life == LifeId{})
+            return;
+        if (!aRead.sample.parts.empty())
+            root.x = aRead.sample.parts.front().position.x;
+        root.cell = GeneratedCell(outdoors, static_cast<int32_t>(std::floor(root.x / 4096.f)), 0);
+    }
     [[nodiscard]] uint32_t Exterior(SubjectId aCell) const override
     {
         const auto it = exteriors.find(aCell);
@@ -100,6 +112,7 @@ struct FakeBodies final : BodyPort
             read.sample.root.lying = true;
             read.sample.parts.push_back({{aX, 0, 10}});
         }
+        FollowCell(read);
         return read;
     }
     BodyRead& At(BodyId aId = bucket)
@@ -113,6 +126,7 @@ struct FakeBodies final : BodyPort
         seen.sample.root.x = aX;
         for (auto& part : seen.sample.parts)
             part.position.x = aX;
+        FollowCell(seen);
     }
     [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override
     {
@@ -257,6 +271,8 @@ struct FakeBodies final : BodyPort
                 }
                 read.awake = true;
             }
+            if (command.write != BodyWrite::None)
+                FollowCell(read);
             if (command.followNode || command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
                 nodes[command.id] = read.sample.parts.front();
             if (const auto island = islands.find(command.id);

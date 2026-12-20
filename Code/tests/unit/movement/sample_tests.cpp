@@ -1,5 +1,6 @@
 #include <animation/rules/Replay.h>
 #include <catch2/catch.hpp>
+#include <core/rules/Location.h>
 #include <core/rules/Playback.h>
 #include <movement/rules/Motion.h>
 using namespace Coop;

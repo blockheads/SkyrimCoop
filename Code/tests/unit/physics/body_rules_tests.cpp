@@ -27,6 +27,36 @@ TEST_CASE("A guest applies only the script motion types accepted by 56232", "[ph
     CHECK_FALSE(ValidSetting({SubjectId{0xFF000001}, 4, true}));
 }
 
+TEST_CASE("A moving body may step into the next outdoor cell, never into a far one or a room", "[physics][border]")
+{
+    const auto at = [](SubjectId aCell, float aX) {
+        auto sample = corpse;
+        sample.root = {aCell, aX, 100};
+        for (auto& part : sample.parts)
+            part.position.x = aX;
+        return sample;
+    };
+    const BodyTrack track{at(GeneratedCell(0x3c, 0, 0), 4090), guest};
+    BodyFacts facts{host, guest, true, false, false, guest, true};
+    const auto taken = [&](BodySample aNext) {
+        aNext.tick = track.latest.tick + 16;
+        const bool sample = AcceptBodySample(&track, guest, aNext);
+        CHECK(DecideBody(facts, &track, {BodyChange::Rest, hand, aNext}).has_value() == sample);
+        return sample;
+    };
+    CHECK(taken(at(GeneratedCell(0x3c, 1, 0), 4100)));
+    CHECK_FALSE(taken(at(GeneratedCell(0x3c, 2, 0), 8200)));
+    CHECK_FALSE(taken(at(cell, 4080)));
+
+    auto next = at(GeneratedCell(0x3c, 1, 0), 4100);
+    next.tick = track.latest.tick + 100;
+    CHECK(BodyAt(track.latest, next, track.latest.tick + 20).root.cell == track.latest.root.cell);
+    const auto over = BodyAt(track.latest, next, track.latest.tick + 80);
+    CHECK(over.root.cell == next.root.cell);
+    CHECK(over.root.x == Approx(4098));
+    CHECK(SamePose(at(GeneratedCell(0x3c, 0, 0), 4095.9f), at(GeneratedCell(0x3c, 1, 0), 4096.1f)));
+}
+
 TEST_CASE("Trimming the pose keeps the ordering of a push across a rest and a new join", "[physics][placed]")
 {
     BodyFacts facts{host, guest, true, false, false, {}, false, 1};
