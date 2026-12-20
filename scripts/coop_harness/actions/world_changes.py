@@ -1,12 +1,17 @@
 """Every kind of change the host can make to a reference in the cell, compared on both games and put back."""
 from contextlib import contextmanager
 
-from .physics import compare_worlds, describe_fields
-from ..common import WORLD_CHANGES
-from ..errors import Inconclusive
-from ..evidence import sample
+from .inventory import chest_list
+from .menus import item_list
+from .physics import change_result, compare_worlds, describe_fields
+from ..checks import menus as rules
+from ..common import GOLD, TAB_KEY, WORLD_CHANGES
+from ..errors import Inconclusive, cleanup
+from ..evidence import until, sample
 
 CHANGES = {name: row for name, *row in WORLD_CHANGES}
+# A container's contents reach a guest who has it open (HostHolders::Refresh): the guest watches the coins come and go.
+VIEWED = {"add items": (GOLD, "Gold")}
 
 
 @contextmanager
@@ -33,7 +38,16 @@ class SharedWorld:
     def expect_reaches_guest(self, change):
         """The changed field, its events in order, and again once the host has put it back."""
         try:
-            fields = self.ctx.world_change_reaches_guest(change, *CHANGES[change], self.refs)
+            # As the cell is now: a door an earlier change locked has lock data since.
+            refs = self.ctx.world_state("")
+            if change not in VIEWED:
+                fields = self.ctx.world_change_reaches_guest(change, *CHANGES[change], refs)
+            else:
+                with self.guest_views(self.ctx.pick_reference(refs, *CHANGES[change][0]), *VIEWED[change]) as shown:
+                    fields = shown("before")
+                    fields.update(self.ctx.world_change_reaches_guest(change, *CHANGES[change], refs,
+                                                                      during=lambda: shown("after the change")))
+                    fields.update(shown("put back"))
         except Inconclusive as error:
             self.gaps.append(f"{change}: {error}")
             return
@@ -42,6 +56,35 @@ class SharedWorld:
             found = self.gaps if field in ("stage", "test", "gap") else self.problems
             found.append(f"{change}: {field} {text}")
         sample(self.ctx, f"world change: {change}", dict(fields=fields), [describe_fields(fields)] if fields else [])
+
+    @contextmanager
+    def guest_views(self, ref, item, name):
+        """The guest has `ref` open; each reading compares the list's stacks of `item` (`name` there) with the guest's own and its
+        copy's counts."""
+        ctx = self.ctx
+
+        def shown(when):
+            def read():
+                return dict(entries=item_list(ctx, "client", "ContainerMenu")["entries"],
+                            held=dict(player=ctx.item_count("client", 0x14, item),
+                                      container=ctx.container_items("client", ref).get(item, 0)))
+
+            def compare(row):
+                return {f"menu {when}": "; ".join(problems)} if (problems := rules.stacks_shown(row, name)) else {}
+
+            return change_result(ctx, f"[guest] {ref:X}'s open list {when}", read, compare)
+
+        try:
+            ctx.activate_on("client", ref)
+            chest_list(ctx, "client")
+            yield shown
+        finally:
+            with cleanup(ctx):
+                # Only an open ContainerMenu: Tab with none open would open the journal.
+                if "ContainerMenu" in ctx.menus("client"):
+                    ctx.tap_key("client", TAB_KEY)
+                    until(ctx, "[guest] the container's menu closes",
+                          lambda: "ContainerMenu" not in ctx.menus("client"), lambda shut: [] if shut else ["still open"], 5)
 
     def expect_new_object_reaches_guest(self):
         try:
