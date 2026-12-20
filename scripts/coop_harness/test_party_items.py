@@ -10,7 +10,7 @@ from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
 from .checks import Missing, inventory, items, rewards
 from .checks.barter import Purse, Stock
-from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE
+from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE
 from .errors import Inconclusive, TestFailure as Failure
 from .scenarios.dialogue import quest_gold_turn_in_guest
 from .scenarios.items import golden_claw_party_tag, guest_items_reach_quest_count, quest_dresses_every_player
@@ -236,7 +236,9 @@ class Shop(unittest.TestCase):
 
         games.trades = []
         ctx.player_command.side_effect = lambda who, request: (
-            dict(name="Ana") if request["cmd"] == "form" else games.command(who, request))
+            # Skyrim names the player on its base. The reference has no name of its own.
+            dict(name="Ana" if request["form"] == PLAYER_BASE else "")
+            if request["cmd"] == "form" else games.command(who, request))
         games.marked.add(IRON_SWORD)
         sword = party.QuestItem(ctx, IRON_SWORD, None, 0)
         with (patch.object(party.SwordTrader, "open_menu"), patch.object(party.SwordTrader, "close_menu"),

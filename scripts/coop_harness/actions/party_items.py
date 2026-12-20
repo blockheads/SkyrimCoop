@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from .barter import CATEGORIES, ITEMS, MENU, Customer
 from .inventory import bags, count_now, placed_refs, remove_surplus
 from ..checks import Missing, difference, inventory, items as rules, menus
-from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, UP_KEY
+from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, UP_KEY
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
@@ -208,7 +208,7 @@ class SwordTrader(Customer):
         self.wait_for_panel(CATEGORIES)
 
     def sell_sword(self):
-        return self.trade(self.ctx.player_command(self.game, {"cmd": "form", "form": 0x14}).get("name"))
+        return self.trade(self.ctx.player_command(self.game, {"cmd": "form", "form": PLAYER_BASE}).get("name"))
 
     def buy_sword(self):
         self.stock = self.merchant_stock(IRON_SWORD).count
