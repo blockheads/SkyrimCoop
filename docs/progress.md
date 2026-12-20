@@ -21,6 +21,27 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 16:38. The user asked to shut down the duo.** Pair 1 is free. Both games exited in
+each checkout, the queue is empty and both helpers paused. Leave Skyrim off until the user resumes.
+The sweep ended during `sword-box-asks-client` after 104 of 109 results. The interrupted case and
+the four remaining cases still need fresh runs. The frozen checkout is gone and its branch and logs remain.
+
+Latest results across revisions give **140 of 158 passing**, 13 failing, 1 inconclusive,
+`kill-moves-every` outstanding and 3 requiring another Steam account. The older sweep on `ba3813be4`
+caught late poses during `guest-guard-arrest-fine` and `native-barter`, a late barter menu response
+and no answer from the host during `quest-dresses-every-player`. Recheck all three away from builds.
+
+- `afb0451b7` passed Python (768 and 1554), unit (879), authority (90), transport (16) and in-process
+  game tests (1429). The first clip-loading round passed twice. The second round still finds Hod standing
+  on one game and sitting or using his hook on the other. One recording showed a two-second mismatch.
+- `7b2b08ca3` checks the Vampire Lord's first hover, landing and second hover. The host kept the human
+  transformation graph after changing race. `3be20a4c4` requests the model rebuild that Skyrim skipped.
+  The regression failed for both races before the change. UnitTests (880), GameTests (1429) and the
+  adapter build passed. Rebuild the full plugin before three live runs. The full offline gate remains pending.
+- Suite one confirmed that a follow after joining can run before the travel gate is installed. The tests
+  in `FakeTravel.h` and `steam_visit_flows.cpp` are in progress. The M4 rider throw also happened after
+  a normal alignment. Suite two saved the warehouse gas work at `07b1b7f57`, unmerged and unverified live.
+
 **2026-12-20 at 16:18.** 143 of 158 pass by latest result across revisions. Ten fail, one is inconclusive,
 three need a second Steam account and `kill-moves-every` still needs its own run. Pair 1 only.
 
@@ -851,6 +872,10 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- `7b2b08ca3` Dawnguard finishes the transformation hovering. Land with Sneak and rise with Sneak again.
+  Both hovers must raise the foot relative to the same standing pose on both games.
+- `88ca0464f` A turn may use an action set (3) or a movement idle (47). Require the same copy's held
+  reader, lock and callback across deletion. A process load does not count. Both kinds must drain.
 - 2026-12-20, reviewed through `916a4acee`.
   - (`916a4acee`, `6ced325df`) Each game removes its own staged book and bucket. Console deletion of a created item
     is local. A missing or duplicate new book fails before reading.
