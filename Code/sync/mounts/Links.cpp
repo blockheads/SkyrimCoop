@@ -114,9 +114,9 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
                 m_pPort->LeaveSaddle(link);
             if (!seen.link || m_pPort->Observe(link.world, link.rider, link.horse).link != link)
             {
-                record.phase = LinkPhase::OnFoot;
-                if (link.rider == m_local && seen.nodes)
+                if (StartsLanding(record, m_local) && seen.nodes)
                     m_landing = PassengerLanding{seen.nodes->rider, m_now};
+                record.phase = LinkPhase::OnFoot;
             }
         }
         if (plan.step == LinkStep::Stop && record.phase != LinkPhase::Ending && ready)
@@ -127,9 +127,9 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
         const bool forget = (plan.step == LinkStep::Forget && (!endPair || ready)) ||
                             (record.phase == LinkPhase::Ending &&
                              m_pPort->Observe(link.world, link.rider, link.horse).link != link);
-        // A copy can leave during the exit clip, on a forced stop, or in Skyrim before this frame.
-        if (!onFoot && (record.phase == LinkPhase::OnFoot || forget) && link.rider != m_local)
-            m_pPort->LandCopy(link);
+        // A rider can leave during the exit clip, on a forced stop, or in Skyrim before this frame.
+        if (!onFoot && (record.phase == LinkPhase::OnFoot || forget) && DropsThroughHorse(record, m_local))
+            m_pPort->LandRider(link);
         if (forget)
         {
             it = m_links.erase(it);

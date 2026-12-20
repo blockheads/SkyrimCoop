@@ -21,6 +21,24 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 13:05 on 12-20: **138 of 158 by latest result.** 16 open, `kill-moves-every` unrun, 3 need a second Steam
+account. Head `0b5a8ae12`. At `657f9ff3f`: UnitTests 874, HostAuthorityTests 90, GameTests 1424 pass, plugin built.
+
+- Mod fault fixed, live runs queued: a passenger that gets off by its own key and does not fall stayed crouched in the
+  riding pose on both games (`657f9ff3f`, `native-mounted-join`, also failed on 12-17). [Why](re/systems/mounts.md).
+- `dialogue-guest-leaves-mid-line`: after a second quick quit and rejoin the host counted the guest as travelling for over
+  10 s, so NPCs offered that player no lines. The join's recall was not closed. Why is unknown; a live probe is queued.
+- `two-players-race-for-horse`: the rack fix (`46c210e32`, not merged) holds the sword in 3 of 3 runs and the hammer in 2
+  of 3, but the beehive F50EE lay on the ground on the guest in all 4 runs with it (2 of 7 before 12-20). Being read.
+- `death-host-npc`: 12 of 12 revived fights alone with the plugin went on, against 5 of 6 in a session. It points at the
+  mod and does not prove it.
+- The arrest by guard 2123C (3 stuck of 48): a guard greets only while he sees the host, so a guest's theft with the host
+  hidden may open no arrest. A fix is written in suite-one's tree, waiting for its probe.
+- `native-mounts` fails on the horse's height at W1 again (12:48) and on a 77 unit step at M5.
+- The file watcher limit is still 128.
+
+Changed expectations since the list at 12:05: `280d619a4`, `4530398c7`, `cacc0fbcf`, `0d745b6ca`, `0b5a8ae12`.
+
 State at 12:05 on 12-20: **137 of 158 by latest result.** 17 open, `kill-moves-every` unrun, 3 need a second Steam
 account. Head `b5235181b`. No C++ has changed since `b850e4edd`, whose native gate passed. Python 753 and 1525 passed at
 11:53 on the merge `73ee7e987`.

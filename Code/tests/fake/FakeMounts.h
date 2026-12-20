@@ -52,7 +52,7 @@ struct FakeMounts final : MountPort
     [[nodiscard]] SeatView ObserveLanding(const ActorKey& aRider) const override;
     void ResetPassengerPose(const ActorKey& aRider) override;
     void StopRiding(const Interaction& aLink) override;
-    void LandCopy(const Interaction& aLink) override;
+    void LandRider(const Interaction& aLink) override;
     [[nodiscard]] bool PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace);
     void SetSteering(const Interaction& aLink, bool aEnabled) override;
     void PutOnMount(const MountNodes& aNodes, const Boarding& aOffer) override;

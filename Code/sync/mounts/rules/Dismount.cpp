@@ -38,6 +38,17 @@ std::optional<ActionId> DetachedRide(const Horse* apHorse, const Interaction& aL
     return {};
 }
 
+bool StartsLanding(const RideLink& aRecord, ActorLife aLocal)
+{
+    // A driver's own link has no action: its exit clip ends the riding pose.
+    return aRecord.phase == LinkPhase::Linked && aRecord.link.rider == aLocal && aRecord.link.action != ActionId{};
+}
+
+bool DropsThroughHorse(const RideLink& aRecord, ActorLife aLocal)
+{
+    return aRecord.link.rider != aLocal || aRecord.link.action != ActionId{};
+}
+
 LandingStep DecideLanding(const PassengerLanding& aLanding, const SeatView& aSeen, uint64_t aNow)
 {
     if (aNow < aLanding.detachedAt || !aSeen.seatedPose || aSeen.mounted || aSeen.sitState != 0 ||

@@ -23,7 +23,7 @@ using PlayerCapsules = std::map<uint64_t, PlayerCapsule>;
 
 struct RiderContact
 {
-    uint64_t registration{};
+    uint64_t registration{}; // Zero is this game's player, as above.
     ActorLife horse;
     PlayerCapsule mount;
 };

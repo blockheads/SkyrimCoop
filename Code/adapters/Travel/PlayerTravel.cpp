@@ -10,14 +10,53 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Travel/PlayerTravel.h>
+#include <array>
 #include <atomic>
 #include <spdlog/spdlog.h>
+#include <string_view>
 
 namespace Coop::Native
 {
 namespace
 {
 std::atomic<uint64_t> s_absolute{}, s_marker{}, s_mover{}, s_recalls{};
+
+// A follower asks again every 100 ms, so each answer is logged when it changes. Frame thread only.
+enum class MoveAnswer : uint8_t
+{
+    None,
+    NotReady,
+    Unavailable,
+    Replaced,
+    Elsewhere,
+    Issued
+};
+constexpr std::array<std::string_view, 6> kMoveAnswers{"none",     "not ready", "unavailable",
+                                                       "replaced", "elsewhere", "issued"};
+struct MoveNote
+{
+    MoveAnswer answer{};
+    uint32_t space{};
+    SubjectId cell{};
+    bool operator==(const MoveNote&) const = default;
+};
+MoveNote s_followed, s_aligned;
+
+void Note(MoveNote& aLast, std::string_view aStep, MoveAnswer aAnswer, const Destination& aTarget)
+{
+    const MoveNote note{aAnswer, aTarget.space, aTarget.place.cell};
+    if (note == aLast && aAnswer != MoveAnswer::Issued)
+        return;
+    aLast = note;
+    spdlog::debug("Travel {} to space {:08X} cell {:08X}: {}", aStep, aTarget.space,
+                  static_cast<uint64_t>(aTarget.place.cell), kMoveAnswers[static_cast<size_t>(aAnswer)]);
+}
+
+MoveAttempt Followed(MoveAnswer aAnswer, const Destination& aTarget, MoveAttempt aAttempt = {})
+{
+    Note(s_followed, "follow", aAnswer, aTarget);
+    return aAttempt;
+}
 
 Destination Target(const TESWorldSpace* apSpace, const TESObjectCELL* apCell, const NiPoint3& aAt,
                    const NiPoint3& aAngle)
@@ -186,27 +225,27 @@ MoveAttempt PlayerTravel::Follow(const Destination& aTarget, TravelCell aCell)
 {
     auto* player = PlayerCharacter::Get();
     if (!player || player->queuedTarget.Valid || !player->parentCell || !player->parentCell->IsFullyLoaded())
-        return {};
+        return Followed(MoveAnswer::NotReady, aTarget);
     auto* cell = Resolve(aTarget, aCell);
     if (player != PlayerCharacter::Get() || player->queuedTarget.Valid)
-        return {};
+        return Followed(MoveAnswer::NotReady, aTarget);
     if (!cell)
-        return {.unavailable = true};
+        return Followed(MoveAnswer::Unavailable, aTarget, {.unavailable = true});
     const auto& at = aTarget.place;
     const auto* space = cell->worldspace;
     player->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
     if (player != PlayerCharacter::Get())
-        return {};
+        return Followed(MoveAnswer::NotReady, aTarget);
     // 56626 copies the player's old rotation. Replace it only on this exact queued MoveTo.
     auto& move = player->queuedTarget;
     if (!move.Valid)
-        return {.unavailable = true};
+        return Followed(MoveAnswer::Unavailable, aTarget, {.unavailable = true});
     if (move.Arrival || move.Position.x != at.x || move.Position.y != at.y || move.Position.z != at.z ||
         (aTarget.space ? move.World != space : move.Interior != cell))
-        return {};
+        return Followed(MoveAnswer::Replaced, aTarget);
     move.Angle.z = at.yaw;
     move.Angle.x = at.pitch;
-    return {QueuedTravel(*player)};
+    return Followed(MoveAnswer::Issued, aTarget, {QueuedTravel(*player)});
 }
 
 bool PlayerTravel::Riding() const
@@ -219,10 +258,19 @@ bool PlayerTravel::Align(const Destination& aTarget)
 {
     const auto here = Here();
     if (!here || here->space != aTarget.space || (!here->space && here->place.cell != aTarget.place.cell))
+    {
+        Note(s_aligned, "align", MoveAnswer::Elsewhere, aTarget);
         return false;
+    }
     auto point = aTarget.place;
     point.cell = here->place.cell;
-    return m_actors.PlacePlayer(point) == PlacementPort::Result::Issued;
+    const auto placed = m_actors.PlacePlayer(point);
+    Note(s_aligned, "align",
+         placed == PlacementPort::Result::Issued        ? MoveAnswer::Issued
+         : placed == PlacementPort::Result::Unavailable ? MoveAnswer::Unavailable
+                                                        : MoveAnswer::NotReady,
+         aTarget);
+    return placed == PlacementPort::Result::Issued;
 }
 
 void PlayerTravel::Departing(const TravelSignal& aSignal)

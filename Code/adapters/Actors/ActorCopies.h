@@ -192,7 +192,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
-    void RiderLanded(const ActorKey& aRider, ActorLife aHorse);
+    void RiderLanded(const ActorKey& aRider, ActorLife aHorse, bool aLocal);
     [[nodiscard]] static TESObjectCELL* ArrivalCell(const Location& aSpot, uint32_t aSpace);
     void FollowerArriving(uint32_t aHandle, const Location& aPlace);
     void TrackFollower(ActorLife aBody, bool aMember);
@@ -304,7 +304,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Remove(const Spawn& aSpawn);
     void Publish();
     [[nodiscard]] bool SharesSpot(const Entry& aEntry) const;
-    void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr, RiderContact aLanding = {});
+    void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr,
+                         const std::optional<RiderContact>& aLanding = {});
     void Adopt(WorldId aWorld, ActorLife aBody);
     void ServiceModels(std::vector<RegistrationChange>& aChanges);
     void UpdateModel(Actor& aActor);

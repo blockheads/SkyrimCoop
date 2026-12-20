@@ -56,6 +56,7 @@ every other section needs the duo.
 
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 - [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
+- [A guest that came back stays travelling for the host](#a-guest-that-came-back-stays-travelling-for-the-host): small
 
 **Plugin compatibility**
 
@@ -616,6 +617,39 @@ Agent task: read 42774 and its caller in IDA (an animation graph's load from a s
 player, still seated or half on, the load reads freed.
 
 Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
+
+### A guest that came back stays travelling for the host
+
+A guest quits to its main menu and joins again, twice within a minute. After the second join both games show it
+standing on the host's place, yet for the 10 s read the host still counted it as travelling, so its conversations and
+scripts left that player out (`20261220-122157`, `dialogue-guest-leaves-mid-line`: "judged_line for FF000855: the
+selected character is unavailable: travelling"). Seen once. In that join the guest's game hitched: its cell's graph
+states loaded twice 1.09 s apart, against 0.03 to 0.25 s in other runs.
+
+The flag is `HostTravel::InTransit`, here the join's own `joining` with the recall that ends it. Ruled out:
+
+- The guest was not elsewhere: the host's copy of it stood at (-720.48, 2033.21) and its own player at (-720.57,
+  2032.99), in the host's cell.
+- Coming back twice alone: `GameTests` "A guest that comes back twice in a row is with the party as soon as it stands
+  by the host" passes 0, 0.5 and 40 units from the host. Stalled guest frames, an unreadable place, packets held each
+  way, a slow native move, a queued move of the game's own and a walking host each cleared it within 3 frames of the
+  stall's end.
+- Twenty joins back to back on the duo with the host in a conversation (`20261220-132015`, a probe): each left
+  travelling at most 0.05 s after the join returned.
+
+Not confirmed: that the guest's arrival report was lost or dropped (`HostTravel::Arrive` drops a report for another
+trip without a word) and the recall was ordered again only at the leash's 15 s deadline, after the test stopped reading.
+
+The guest's half is logged now (`PlayerTravel`, debug): `Travel follow to space ... cell ...: <answer>` and `Travel
+align ...`, one line when the answer changes. A normal join shows `follow ...: issued` and 0.08 s later `align ...:
+issued`, about 2 s into it. The host's half, the order and the report it accepts, is not logged.
+
+Agent task: when a run shows it again, read the guest's lines for that join. No line: the order never reached
+`Travel::Follow`. `not ready`, `unavailable` or `elsewhere` repeating: the native move or the placement. `align ...:
+issued` with the host still travelling: the report was lost on the way or dropped by the host. Then the case in
+`arrival_flows.cpp` beside the guard, red first.
+
+Size: small. Needs: a run that shows it (the sweep), then GameTests.
 
 ## Plugin compatibility
 
