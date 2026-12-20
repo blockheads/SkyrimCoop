@@ -16,8 +16,10 @@ def run(ctx):
         npc.takes_sword()
         npc.is_killed()
         npc.expect_dead()
+        npc.lies_still()
         npc.is_resurrected()
         npc.expect_alive()
+        npc.stands_up()
 
         npc.rearms_with_sword_only()
         npc.expect_copy_holds_sword()

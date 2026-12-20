@@ -178,6 +178,20 @@ class Opponent:
     def is_resurrected(self):
         self.ctx.console_on("host", f"{self.npc:X}.resurrect")
 
+    def lies_still(self):
+        """Its death has played out, as a player sees the body fall and lie (life state 2, the ragdoll asleep)."""
+        def read():
+            actor = self.ctx.actor_snapshot("", self.npc)
+            return dict(life_state=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),
+                        awake=(actor.get("ragdoll") or {}).get("awake"))
+        until(self.ctx, f"[host] the {self.name} has finished dying and lies still", read,
+              lambda row: combat.expected(row["life_state"], 2, "life state") + combat.expected(row["awake"], False, "ragdoll awake"),
+              20)
+
+    def stands_up(self):
+        """Back on its feet after the revive, as a player sees it get up."""
+        play.knock_state(self.ctx, "", self.npc, f"the {self.name} stands up alive", 15, lying=False, alive=True)
+
     def expect_dead(self, dead=True):
         until(self.ctx, f"[host] the {self.name} is {'dead' if dead else 'alive'}",
               lambda: dead_flag(self.ctx, "host", self.npc),

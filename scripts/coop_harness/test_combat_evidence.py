@@ -200,7 +200,10 @@ class Hits(unittest.TestCase):
             ctx, dead = context(), []
             ctx.spawn_host_npc.return_value = 11, 2, 33
             ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
-            ctx.actor_snapshot.side_effect = lambda who, actor: dict(state=dict(dead=dead[-1]))
+            # A dead body lies still (life state 2, ragdoll asleep); the revived NPC stands (knock 0).
+            ctx.actor_snapshot.side_effect = lambda who, actor: dict(
+                state=dict(dead=dead[-1], knock=0), mod=dict(runtime=dict(life_state=2 if dead[-1] else 0)),
+                ragdoll=dict(awake=False))
             # The revived NPC's new life has a new copy on the guest (34); the dead body's (33) is gone.
             ctx.actors_on.side_effect = lambda who, **options: {("34" if dead[-1] is False else "33"): dict(
                 dead=dead[-1], equipped=worn, session_id=2, has_3d=True)}
@@ -217,6 +220,21 @@ class Hits(unittest.TestCase):
             self.assertEqual(dead, [True, False])
             ctx.copy_of.assert_not_called()
             ctx.remove_host_npc.assert_called_once_with(11)
+
+    def test_the_resurrect_waits_for_the_death_to_play_out(self):
+        # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too (2026-12-20).
+        for row, error in ((dict(mod=dict(runtime=dict(life_state=1)), ragdoll=dict(awake=True)), "life state"),
+                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=True)), "ragdoll awake"),
+                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=False)), None)):
+            ctx = context()
+            ctx.actor_snapshot.return_value = row
+            with self.subTest(row=row):
+                bandit = fights.Opponent(ctx, 11, 33, "fighter")
+                if error:
+                    with self.assertRaisesRegex(Failure, error):
+                        bandit.lies_still()
+                else:
+                    bandit.lies_still()
 
     def test_a_revived_npc_s_copy_is_found_by_session_through_the_change(self):
         # death-host-npc 20261220-100304: the guest still showed the dead body's copy (DBC) when the host's NPC revived,
