@@ -59,10 +59,17 @@ def prepare_guest(ctx, host, guest):
                  lambda row: visits.changed_character(row, host, level, guest["gold"] + count), 8, setup=True)
 
 
-def healthy(ctx, seat=2, *, no_chicken=False):
+def healthy(ctx, seat=None, *, no_chicken=False):
+    """`seat` is the guest's player id; by default its status says (a rejoin takes a new one)."""
+    def guest_seat():
+        number = field(ctx.game("guest").rpc({"cmd": "status"}) or {}, "player_id", int)
+        if number < 2:
+            raise Missing(f"guest player id {number}, not a guest's")
+        return number
+
     def read():
         pair = {}
-        for who, other in (("host", seat), ("guest", 1)):
+        for who, other in (("host", seat or guest_seat()), ("guest", 1)):
             actors = field(ctx.player_command(who, {"cmd": "population"}), "actors", list)
             copies = [a for a in actors if field(a, "subject", int) == (1 << 32) | other]
             pair[who] = dict(seat=other, copies=copies)
