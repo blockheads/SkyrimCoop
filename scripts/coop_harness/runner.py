@@ -34,7 +34,7 @@ from .comparisons import (
     describe_world_differences,
     world_pairs,
 )
-from .utilities import atomic_write, log
+from .utilities import atomic_write, log, machine_reading
 
 
 def report_text(name, result):
@@ -337,6 +337,7 @@ class Runner:
                                     "checkpoint": getattr(error, "checkpoint", None) or ctx.CURRENT_STEP["description"],
                                     "error": str(error),
                                     "controls": controls.evidence(ctx, ctx.control_start),
+                                    "machine": machine_reading(),
                                     "status": error.status}, indent=2) + "\n")
         log(f"Failure evidence: {path}")
         return path
