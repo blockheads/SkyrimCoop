@@ -4,7 +4,9 @@
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <TES.h>
+#include <TestHarness/Play/ClipLine.h>
 #include <TestHarness/Play/ClipProbe.h>
+#include <TestHarness/Play/LocalPlay.h>
 #include <adapters/Actors/Reference.h>
 #include <atomic>
 #include <chrono>
@@ -25,6 +27,7 @@ struct Load
     bool live;
     const BSRecursiveLock* lock;
     const void* callback;
+    uint32_t priority;
 };
 
 // 63997 takes the caller locks before the manager lock. Copy just the fields here.
@@ -32,14 +35,15 @@ struct Load
 std::vector<Load> Snapshot(AnimationFileManager& aManager)
 {
     std::vector<Load> loads;
-    const auto add = [&](const AnimationFileLoad* apLoad, const char* apStage) {
+    const auto add = [&](const AnimationFileLoad* apLoad, const char* apStage, uint32_t aPriority = 0) {
         if (apLoad)
-            loads.push_back({apLoad, apStage, apLoad->kind, apLoad->live, apLoad->lock, apLoad->callback});
+            loads.push_back(
+                {apLoad, apStage, apLoad->kind, apLoad->live, apLoad->lock, apLoad->callback, aPriority});
     };
     const BSScopedLock guard(aManager.lock);
     if (aManager.pending.data)
         for (const auto& row : aManager.pending)
-            add(row.load, "pending");
+            add(row.load, "pending", row.priority);
     add(aManager.loading, "loading");
     if (aManager.finished.data)
         for (const auto* load : aManager.finished)
@@ -67,6 +71,13 @@ std::chrono::steady_clock::time_point s_release; // Commands and PollClipProbe b
 uint64_t s_next{};
 Locks s_readers;
 std::map<const AnimationFileLoad*, Witness> s_seen;
+ClipLine s_line;
+
+uint64_t WallClock()
+{
+    using namespace std::chrono;
+    return static_cast<uint64_t>(duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count());
+}
 
 void AddProcess(Locks& aOwners, const Actor* apActor, uint32_t aHandle)
 {
@@ -161,9 +172,21 @@ Json Describe(const Load& aLoad)
 void WatchClipReader(const BSRecursiveLock& aLock, const void* apCallback, uint32_t aCopy)
 {
     if (apCallback)
+    {
         s_readers[&aLock] = {aCopy, 0, ++s_next, apCallback};
+        s_line.Asked(&aLock, aCopy, WallClock());
+    }
     else
         s_readers.erase(&aLock);
+}
+
+void WatchClipLine(AnimationFileManager& aManager)
+{
+    std::vector<LineLoad> line;
+    for (const auto& load : Snapshot(aManager))
+        if (load.live && std::string_view(load.stage) != "finished")
+            line.push_back({load.lock, load.priority, std::string_view(load.stage) == "loading"});
+    s_line.Updated(line, WallClock());
 }
 
 bool ClipJobHeld() noexcept
@@ -173,6 +196,9 @@ bool ClipJobHeld() noexcept
 
 void PollClipProbe()
 {
+    if (const auto now = WallClock(); s_line.AwaitsPlay(now))
+        for (const auto& pose : Coop::LocalPlay::Played())
+            s_line.Played(pose.actor.form, pose.tick, pose.due, pose.level, now);
     if (!ClipJobHeld())
         return;
     // Scenario cleanup normally releases the job. The runner may have exited without a reply.
@@ -198,10 +224,20 @@ void StopClipProbe()
     ReleaseClipJob();
     s_seen.clear();
     s_readers.clear();
+    s_line.Clear();
 }
 
 std::optional<Json> ClipProbe(std::string_view aCommand, const Json& aRequest)
 {
+    if (aCommand == "clip_waits")
+    {
+        Json result{{"ok", true}, {"waits", Json::array()}};
+        for (const auto& wait : s_line.Since(aRequest.value("since", uint64_t{})))
+            result["waits"].push_back({{"copy", wait.copy}, {"asked", wait.asked}, {"finished", wait.finished},
+                                       {"ready", wait.ready}, {"ahead", wait.ahead}, {"served", wait.served},
+                                       {"updates", wait.updates}, {"passed_over", wait.passedOver}});
+        return result;
+    }
     if (aCommand != "clip_loads")
         return {};
     if (aRequest.contains("hold") && !aRequest["hold"].is_boolean())
