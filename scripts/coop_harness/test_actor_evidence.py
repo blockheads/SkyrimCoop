@@ -76,6 +76,14 @@ class ActorEvidence(unittest.TestCase):
         self.assertIs(alive(), False)
         read.assert_called_with(live=True)
 
+    def test_stacks_must_hold_each_wanted_set_exactly(self):
+        self.assertEqual(actors.stacks_exactly([[22, 142, 61], [142]], [142, 22, 61], [142]), [])
+        self.assertEqual(actors.stacks_exactly([[142, 22], [142]], [142, 22, 61], [142]),
+                         ["no stack has exactly [22, 61, 142] (stacks [[22, 142], [142]])"])
+        for malformed in (None, [None], [["22"]]):
+            with self.assertRaises(Missing):
+                actors.stacks_exactly(malformed, [142])
+
     def test_stack_extras_need_a_separate_exact_twin_and_an_answer(self):
         ctx = offline()
         rpc = ctx.game.return_value.rpc
