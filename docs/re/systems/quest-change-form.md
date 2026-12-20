@@ -71,4 +71,5 @@ host's own objective read `Collect [...]s (0/7)`. In play the job is accepted in
 
 `Accepted` calls `RegisterForUpdate(UpdateInterval)`, 10 in the plugin, and its parent's `Accepted` sets stage 10.
 `OnUpdate` writes the bag's count of the chosen pelt into `CR03PeltsGotten` and calls `UpdateCurrentInstanceGlobal`.
-Stage 10 alone starts no count.
+Stage 10 alone starts no count. The console here has no `cqf`. The scenario calls `Accepted` through the harness's
+`papyrus_call` and waits for the VM to finish it.

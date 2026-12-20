@@ -21,7 +21,7 @@ def companions_job(ctx):
         # Its Setup places the pelt last. A player accepts the job in dialogue, after that (quest-change-form.md).
         until(ctx, "the host's job has its sample pelt", lambda: ctx.quest_snapshot("host", CR03_QUEST)["bases"],
               lambda bases: [] if bases.get(CR03_PELT_ALIAS) else ["the sample pelt's role is empty"], 10, setup=True)
-        ctx.console_on("host", "cqf CR03 Accepted")
+        ctx.script_answer("host", "CR03QuestScript", "Accepted", on=CR03_QUEST)
         job = UnvisitedTarget(ctx)
         job.expect_same_job("CR03 runs with the host's roles and words")
         yield job

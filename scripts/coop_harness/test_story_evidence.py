@@ -8,6 +8,7 @@ from .actions.story import StoryActions
 from .checks import Missing, crafting, quests, rewards, story
 from .checks.inventory import after_payment, balances
 from .common import (
+    CR03_QUEST,
     ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST,
     SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
 )
@@ -249,16 +250,20 @@ class SharedStories(unittest.TestCase):
     def test_the_job_is_accepted_only_once_the_host_has_its_pelt_and_counts_by_itself(self):
         ctx = self.target()
         run(ctx, "stale-alias-reference-loads")
-        said = [c.args for c in ctx.console_on.call_args_list]
-        self.assertIn(("host", "cqf CR03 Accepted"), said)
-        self.assertNotIn(("host", "setstage CR03 10"), said)
+        ctx.script_answer.assert_called_once_with("host", "CR03QuestScript", "Accepted", on=CR03_QUEST)
+        self.assertNotIn(("host", "setstage CR03 10"), [c.args for c in ctx.console_on.call_args_list])
 
         ctx = self.target()
         empty = dict(ctx.quest_snapshot.return_value, bases={})
         ctx.quest_snapshot.return_value = empty
         with self.assertRaisesRegex(Inconclusive, "sample pelt"):
             run(ctx, "stale-alias-reference-loads")
-        self.assertNotIn(("host", "cqf CR03 Accepted"), [c.args for c in ctx.console_on.call_args_list])
+        ctx.script_answer.assert_not_called()
+
+        ctx = self.target()
+        ctx.script_answer.side_effect = Inconclusive("CR03QuestScript.Accepted returns: not finished")
+        with self.assertRaisesRegex(Inconclusive, "Accepted returns"):
+            run(ctx, "stale-alias-reference-loads")
 
         ctx = self.target()
         ctx.global_value.return_value = 0
