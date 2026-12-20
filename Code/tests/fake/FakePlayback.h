@@ -111,6 +111,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::function<void()> onDrain;
     bool synchronous{};
     bool refuse{};
+    std::set<std::string> noFiles; // 43621 returns no request for an event without files, and never calls back.
     unsigned attempts{};
     int drains{};
     struct Reader
@@ -210,7 +211,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
                                        const GraphVariables& aVariables) override;
     [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
     [[nodiscard]] bool Generate(const ActorKey& aActor, uint64_t aTick) override;
-    [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
+    [[nodiscard]] std::optional<uint64_t> QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
     [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder,
                                  uint64_t aSet) override;

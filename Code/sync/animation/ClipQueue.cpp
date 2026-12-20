@@ -57,9 +57,11 @@ void ClipQueue::BetweenFrames(AnimationPort& aPort)
             continue;
         }
         slot.current = std::exchange(slot.next, {});
-        slot.token = aPort.QueueClips(slot.current.key, slot.current.clip);
+        const auto request = aPort.QueueClips(slot.current.key, slot.current.clip);
+        slot.token = request.value_or(0);
+        // An event without files has nothing to wait for, as in Skyrim's own action (39625).
         if (!slot.token)
-            waiting->result = ClipResult::Failed;
+            waiting->result = request ? ClipResult::Bound : ClipResult::Failed;
         ++it;
     }
 }

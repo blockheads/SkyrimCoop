@@ -97,6 +97,31 @@ TEST_CASE_METHOD(PlaybackGames, "A clip can complete synchronously and reenter t
     CHECK(away.bound == std::vector<std::string>{"Chop"});
 }
 
+TEST_CASE_METHOD(PlaybackGames, "An action without animation files does not hold a copy's pose",
+                 "[animation][clip-lifetime][arrival-pose][req:features/animation:E6]")
+{
+    // A counter keeper's last action is IdleBarCounterWipe, for which Skyrim reads nothing.
+    away.noFiles = {"Wipe"};
+    auto point = Idle(1, "Enter");
+    point.clips.push_back({3, "Wipe"});
+    Point(point);
+    REQUIRE(away.jobs.size() == 1);
+    CHECK(away.restores.empty());
+    away.TakeJob().Complete(5);
+    Frames(3);
+    CHECK(away.bound == std::vector<std::string>{"Enter"});
+    CHECK(away.restores == std::vector{point});
+    // The owner starts it again later in its stream.
+    unsigned sent{};
+    away.onInput = [&](ActorLife, const GraphInput& acInput) { sent += acInput.event == 8; };
+    GraphInput load{GraphOperation::Load};
+    load.clip = {3, "Wipe"};
+    home.Emit(source, {point.next, {load, Event(8), StepAt(930)}});
+    Frames(4);
+    CHECK(sent == 1);
+    CHECK(away.restores.size() == 1);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A stale file result cannot bind to a rebuilt graph at the same form",
                  "[animation][clip-lifetime][req:features/animation:E6][lifetime]")
 {

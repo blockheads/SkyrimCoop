@@ -251,12 +251,14 @@ FakePlayback::Job FakePlayback::TakeJob()
     return job;
 }
 
-uint64_t FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
+std::optional<uint64_t> FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
 {
     const uint64_t token = ++attempts;
     if (!Live(aActor) || refuse)
-        return 0;
+        return {};
     queued.push_back(aClip.event);
+    if (noFiles.contains(aClip.event))
+        return 0;
     const Job job{std::make_shared<Reader>(), aClip.event};
     readers.emplace(token, job.reader);
     if (synchronous)
