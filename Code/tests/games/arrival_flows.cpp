@@ -542,3 +542,52 @@ TEST_CASE("New and returning guests land at the host with its player, placed com
         CHECK(visitor.copies.actors.empty());
     }
 }
+
+TEST_CASE("A guest that comes back twice in a row is with the party as soon as it stands by the host",
+          "[join][travel][session][req:features/travel:R3]")
+{
+    // The host's file puts the guest where the host stood, so the join's recall can find it already there
+    // (dialogue-guest-leaves-mid-line 20261220-122157: still travelling 11 s after the second return, cause open).
+    const float off = GENERATE(0.f, 0.5f, 40.f);
+    CAPTURE(off);
+    TravelingGame home{ana, first, inn, true};
+    auto& host = home.game;
+    REQUIRE(host.Join(ana, {first}, {}, hostId));
+    host.Actors().Report(Dressed(first));
+    uint64_t now{1200};
+    for (int i = 0; i < 4; ++i)
+    {
+        home.Frame(now);
+        now += 16;
+    }
+    home.files.onSave = [&] { host.Files({home.files.key, home.files.saved}); };
+    for (const auto& [id, body] : {std::pair{ben, second}, std::pair{cy, third}})
+    {
+        auto start = inn;
+        start.place.x += off;
+        TravelingGame visitor{id, body, start, true};
+        Character choice{guestId, body};
+        choice.lastWorld = static_cast<StoryId>(world);
+        REQUIRE(host.Enter(id, choice));
+        for (int i = 0; i < 40; ++i)
+        {
+            for (auto& packet : visitor.game.Outgoing())
+                host.Bind(id).Receive(std::move(packet.bytes));
+            now += 16;
+            home.Frame(now);
+            for (auto& packet : host.Outgoing())
+                visitor.game.Bind(ana).Receive(std::move(packet.bytes));
+            visitor.Frame(now);
+            home.copies.Render();
+            visitor.copies.Render();
+        }
+        REQUIRE(visitor.game.Entry().phase == EntryPhase::Ready);
+        CHECK(visitor.native.Here() == inn);
+        const auto& party = host.ScriptInput()->View()->party;
+        const auto member = std::ranges::find(party, id, &ScriptMember::player);
+        REQUIRE(member != party.end());
+        CHECK_FALSE(member->travelling);
+        host.Leave(id);
+        REQUIRE(visitor.game.ReleaseWorld());
+    }
+}
