@@ -581,7 +581,7 @@ TEST_CASE("A pick still waiting for its cell ends with the guest's session", "[p
     home.leveled.insert(plate);
     away.leveled.insert(plate);
     home.objects[plate] = true;
-    auto play = [&](Game& aGuest, PlayerId aPlayer, int aFrames) {
+    const auto play = [&](Game& aGuest, PlayerId aPlayer, int aFrames) {
         for (int frame = 0; frame < aFrames; ++frame)
         {
             for (auto& packet : aGuest.Outgoing())

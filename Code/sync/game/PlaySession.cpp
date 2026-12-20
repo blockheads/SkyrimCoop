@@ -252,7 +252,7 @@ void PlaySession::BetweenFrames(bool aCreating)
     }
     auto* game = m_network.Playing();
     auto input = game ? m_network.Callbacks() : nullptr;
-    if (input)
+    if (game && input)
     {
         input->PublishLife(*game);
         input->playing = m_network.InParty() && !Leaving() && frame.ready && !frame.changingWorld &&

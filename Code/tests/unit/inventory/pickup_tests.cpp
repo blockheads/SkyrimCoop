@@ -226,7 +226,7 @@ TEST_CASE("The host's pick writes only a loaded, free, leveled item that shows a
     const SubjectId id{2};
     const ItemId host{5};
     CHECK(DecideHostPick(id, host, {}) == RollStep::Wait); // the cell is not loaded here yet
-    LocalObject seen{{}, true, Quantity{StackKey{ItemId{4}}, 1}, true};
+    const LocalObject seen{{}, true, Quantity{StackKey{ItemId{4}}, 1}, true};
     CHECK(DecideHostPick(id, host, seen) == RollStep::Match);
     CHECK(DecideHostPick(id, ItemId{}, seen) == RollStep::Reject);
     CHECK(DecideHostPick(SubjectId{}, host, seen) == RollStep::Reject);
