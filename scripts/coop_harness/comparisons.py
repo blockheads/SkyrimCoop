@@ -343,11 +343,16 @@ def moving(ref):
 
 
 def same_created(a, b):
-    """Two games' created references for the same thing. A base itself created (one each game makes, such as the
-    activator at each loaded cell's corner) has each game's own id, so those pair by type and cell instead."""
-    if a["base"] >= CREATED_ID and b["base"] >= CREATED_ID:
-        return a["type"] == b["type"] and a.get("cell") == b.get("cell")
+    """Two games' created references for the same thing. The activator each game makes at every loaded cell's corner
+    has a base each game creates, with its own id, so two such ACTIs pair by cell instead. Any other created base
+    (an enchanted sword, a brewed potion) still pairs by base: a world row carries no name to tell two apart."""
+    if own_created_activator(a) and own_created_activator(b):
+        return a.get("cell") == b.get("cell")
     return a["base"] == b["base"]
+
+
+def own_created_activator(ref):
+    return ref["base"] >= CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) == "ACTI"
 
 
 class CreatedKey(int):
@@ -409,7 +414,7 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None, lo
             differences[reference_label(ref, "host")] = {"present": "host only"}
             continue
         unpaired.remove(twin)
-        if twin["base"] >= CREATED_ID and ref["base"] >= CREATED_ID:
+        if own_created_activator(twin) and own_created_activator(ref):
             twin = dict(twin, base=ref["base"])  # each game's own created base (same_created)
         passed = []
         fields = reference_differences(held_node_view(ref, twin), held_node_view(twin, ref), loosened=passed)

@@ -734,11 +734,6 @@ class NarrowAmbientFilters(unittest.TestCase):
         turned = {**plate, "pose": {"CoverPlate01": {"position": [0.0, 0.0, 0.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
         self.assertIn("pose", next(iter(world_differences({plate["id"]: plate}, {turned["id"]: turned}).values())))
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CellCornerActivators(unittest.TestCase):
     """Each game makes one activator at every loaded cell's corner, all on one base it creates itself: the two games'
     ids differ (Riverwood 2026-12-20: host base FF000834, guest FF00095F)."""
@@ -773,9 +768,20 @@ class CellCornerActivators(unittest.TestCase):
         host, guest = self.corner(0xFF000900, 0x1234, 38739, 0, 0), self.corner(0xFF000A00, 0x1235, 38739, 0, 0)
         self.assertEqual(len(world_differences(host, guest)), 2)
 
+    def test_two_player_made_weapons_at_one_place_still_differ(self):
+        weapon = lambda ref_id, base: {ref_id: dict(id=ref_id, base=base, type=41, cell=38739, flags=0,
+                                                  position=[0.0, 0.0, 0.0], rotation=[0.0, 0.0, 0.0], scale=1.0,
+                                                  has_3d=True, hidden=False)}
+        self.assertEqual(FORM_TYPE_NAMES[41], "WEAP")
+        self.assertEqual(len(world_differences(weapon(0xFF000900, 0xFF000901), weapon(0xFF000A00, 0xFF000A01))), 2)
+
     def test_an_id_read_twice_keeps_both_rows(self):
         a = dict(id=0xFF0008DD, base=0xFF0008DD, type=24)
         b = dict(id=0xFF0008DD, base=0xFF000834, type=24)
         refs = {a["id"]: a, CreatedKey(b): b}
         self.assertEqual(len(refs), 2)
         self.assertTrue(all(key >= 0xFF000000 for key in refs))
+
+
+if __name__ == "__main__":
+    unittest.main()
