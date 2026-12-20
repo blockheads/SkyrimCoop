@@ -411,6 +411,19 @@ class KillMoves(unittest.TestCase):
         with self.assertRaises(Missing):
             self.apart(entries, dict(blows, client=None))
 
+    def test_each_body_needs_its_own_pose_at_the_blow(self):
+        for stale in ("victim", "attacker"):
+            for game in ("", "client"):
+                entries, blows = [], {"": dict(time=1.39), "client": dict(time=2.39)}
+                for g, t in (("", 1), ("client", 2)):
+                    entries.append(dict(game=g, kind="state", who="attacker", state={"kill_move": True}, time=t))
+                    for who, x in (("attacker", 0), ("victim", 90)):
+                        for at in (0.10, 0.31 if (g, who) == (game, stale) else 0.35):
+                            entries.append(dict(game=g, kind="pos", who=who, time=t + at, pos=[x, 0, 0], yaw=0))
+                for attacker in ("", "client"):
+                    with self.assertRaisesRegex(Missing, f"{stale} pose at its blow"):
+                        self.apart(entries, blows, attacker)
+
     def test_a_blow_after_the_slide_keeps_the_slide_out(self):
         entries, blows = self.short_pair(0.5, 0.5)
         self.pose(entries, "client", 0.2)["pos"] = [130, 0, 0]

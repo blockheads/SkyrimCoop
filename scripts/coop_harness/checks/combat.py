@@ -187,15 +187,32 @@ def separation(entries, blows, attacker, other, align, settle):
 
     short = any(length is not None and length <= settle for length in map(clip, (attacker, other)))
 
+    def pair(t, mine, theirs):
+        a, b = point(mine.get("pos")), point(theirs.get("pos"))
+        angle = number(theirs.get("yaw"), "victim yaw") - number(mine.get("yaw"), "attacker yaw")
+        return t, math.dist(a[:2], b[:2]), b[2] - a[2], (math.degrees(angle) + 180) % 360 - 180
+
+    def moving(game, end):
+        return {who: [e for e in entries if e["game"] == game and e["who"] == who and e["kind"] == "pos"
+                      and start(game) <= number(e.get("time"), "pose time") and not (short and e["time"] > end)]
+                for who in ("attacker", "victim")}
+
+    def at_blow(game):
+        """Each body's own last pose before that game's blow, never an older one."""
+        blow = blows[game]["time"]
+        last = {who: max(rows, key=lambda e: e["time"], default=None) for who, rows in moving(game, blow).items()}
+        for who, row in last.items():
+            if row is None or blow - row["time"] > 0.05:
+                raise Missing(f"[{game or 'host'}] no {who} pose at its blow")
+        return pair(blow - start(game), last["attacker"], last["victim"])
+
     def samples(game):
         t0 = start(game)
         if t0 is None:
             return []
         blow = blows[game]
         end = min(number(blow.get("time"), "blow") if blow else t0 + align, t0 + align)
-        poses = {who: [e for e in entries if e["game"] == game and e["who"] == who and e["kind"] == "pos"
-                       and number(e.get("time"), "pose time") >= t0 and not (short and e["time"] > end)]
-                 for who in ("attacker", "victim")}
+        poses = moving(game, end)
         out = []
         for mine in poses["attacker"]:
             if mine["time"] > end:
@@ -203,10 +220,7 @@ def separation(entries, blows, attacker, other, align, settle):
             theirs = min(poses["victim"], key=lambda e: abs(e["time"] - mine["time"]), default=None)
             if theirs is None or abs(theirs["time"] - mine["time"]) > 0.05:
                 continue
-            a, b = point(mine.get("pos")), point(theirs.get("pos"))
-            angle = number(theirs.get("yaw"), "victim yaw") - number(mine.get("yaw"), "attacker yaw")
-            turn = (math.degrees(angle) + 180) % 360 - 180
-            out.append((mine["time"] - t0, math.dist(a[:2], b[:2]), b[2] - a[2], turn))
+            out.append(pair(mine["time"] - t0, mine, theirs))
         return out
 
     if short and None in (clip(attacker), clip(other)):
@@ -233,12 +247,10 @@ def separation(entries, blows, attacker, other, align, settle):
     if not compared:
         raise Missing("no aligned pair positions before the blow" if short else "no aligned pair positions after the slide")
     if short:
-        for game, rows in ((attacker, own), (other, seen)):
-            if clip(game) - rows[-1][0] > 0.05:
-                raise Missing(f"[{game or 'host'}] no pair position at its blow")
-        compare(seen[-1], own[-1])
-        worst["at_blow"] = {"gap": [round(own[-1][1], 1), round(seen[-1][1], 1)],
-                            "height": [round(own[-1][2], 1), round(seen[-1][2], 1)], "compared": compared}
+        mine, shown = at_blow(attacker), at_blow(other)
+        compare(shown, mine)
+        worst["at_blow"] = {"gap": [round(mine[1], 1), round(shown[1], 1)],
+                            "height": [round(mine[2], 1), round(shown[2], 1)], "compared": compared}
     return worst
 
 
