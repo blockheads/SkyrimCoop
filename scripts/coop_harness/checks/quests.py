@@ -4,6 +4,7 @@ from .inventory import menu_state, number
 from .story import expected, integer, present, values
 
 RUNNING, COMPLETED, FAILED = 1, 2, 0x40
+STAGE_WAIT = 0x80  # TESQuest kStageWait (CommonLib): its start is still filling aliases and running its first stage
 
 
 def done(quest, stage, who, wanted=True):
@@ -169,7 +170,9 @@ def stopped(rows):
 
 
 def radiant(rows, *, joined=False):
-    problems = flags(rows["host"], RUNNING, True) + journal_problems(rows) + quiet(rows["guest"], no_stages=joined)
+    # Its start done on the host: a stop before it left both games at 0x80 (native-quests 20261220-042909).
+    problems = (flags(rows["host"], RUNNING, True) + flags(rows["host"], STAGE_WAIT, False) + journal_problems(rows)
+                + quiet(rows["guest"], no_stages=joined))
     if not any(not location and ref != 0x14 for _, location, ref in rows["host"]["roles"]):
         problems.append("host has no non-player reference role")
     return problems
