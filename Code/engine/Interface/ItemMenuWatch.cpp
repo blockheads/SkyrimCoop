@@ -24,6 +24,8 @@ std::array<std::atomic<IMenu*>, ItemMenuChanges::kMenus> s_open{};
 std::array<std::atomic<uint32_t>, ItemMenuChanges::kMenus> s_holder{};
 std::atomic<uint32_t> s_player{};
 ItemMenuChanges s_changes;
+// ContainerMenu and BarterMenu refill whole only from a named count of 0 (51144, 50958); InventoryMenu is not read.
+PendingRebuilds s_pending;
 ItemMenuGate s_gate;
 thread_local int t_changeDepth = 0;
 thread_local int t_uiDepth = 0;
@@ -136,6 +138,8 @@ void RebuildNoted() noexcept
             continue;
         // No items named: the rebuild reads the whole list, not only those (51144 -> 51146, 50958 -> 50960).
         *pChanged = 0;
+        if (cKind != Kind::Inventory)
+            s_pending.Queue(i, pMenu);
         // The player as owner: every item menu's kInventoryUpdate takes it (403520; 51126, 50945, 51848).
         ENGINE_FUNCTION(s_update, 51031);
         s_update.Get()(pList, pPlayer);
@@ -145,13 +149,34 @@ void RebuildNoted() noexcept
 
 void Shown(Kind aKind, IMenu* apMenu) noexcept
 {
+    s_pending.Drop(static_cast<size_t>(aKind));
     s_holder[static_cast<size_t>(aKind)].store(ListedHolder(aKind), std::memory_order_release);
     s_open[static_cast<size_t>(aKind)].store(apMenu, std::memory_order_release);
 }
 
 void Hidden(Kind aKind) noexcept
 {
+    s_pending.Drop(static_cast<size_t>(aKind));
     s_open[static_cast<size_t>(aKind)].store(nullptr, std::memory_order_release);
+}
+
+void Arriving(Kind aKind, IMenu* apMenu, const UIMessage& acMessage) noexcept
+{
+    if (aKind == Kind::Inventory || acMessage.eType != UIMessage::kInventoryUpdate || !apMenu)
+        return;
+    const auto* pPlayer = PlayerCharacter::Get();
+    const auto* pData = static_cast<const InventoryUpdateData*>(acMessage.data);
+    const ItemMenuUpdate cUpdate{.Inventory = pData != nullptr,
+                                 .Handle = pData ? pData->inventoryRef : 0,
+                                 .Named = pData && pData->updateObj};
+    const uint32_t cTarget =
+        aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle() : BarterMenu::GetTargetRefHandle();
+    if (!pPlayer || !s_pending.Arrive(static_cast<size_t>(aKind), apMenu, cUpdate, pPlayer->GetHandle().handle.iBits, cTarget))
+        return;
+    // Named forms queued before ours (each write's own 52849) would make this a partial refill. The count is the size of
+    // a BSTArray of form pointers the menu does not own: the buffer stays the menu's, freed by 51144 or reused.
+    if (const auto [pList, pChanged] = ListOf(aKind, apMenu); pChanged)
+        *pChanged = 0;
 }
 
 Change::Change(const TESObjectREFR* apHolder) noexcept

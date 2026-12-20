@@ -849,7 +849,7 @@ class PlayerVerbs:
         ref = ctx.resolve(target, instance)
         who = f"[{instance or 'host'}]"
         chance = 0 if caught else 100
-        held = ctx.container_items(instance, ref)
+        held = {}
         try:
             for setting in ("fPickPocketMinChance", "fPickPocketMaxChance"):
                 ctx.console_on(instance, f"setgs {setting} {chance}")
@@ -859,6 +859,8 @@ class PlayerVerbs:
             # A guest's copy shows the host's pockets only after its menu opened (Holders: the host fills the list).
             ctx.await_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item, ITEM_LISTS + ".currentState", 5)
             ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
+            # The pockets as the open menu shows them: a guest's copy held its own roll until the host's filled it.
+            held = ctx.container_items(instance, ref)
             ctx.tap_key(instance, ACTIVATE_KEY)
             if caught:  # AttemptPickpocket (40654) fails: the menu closes on the alarm
                 ctx.wait_for(f"{who} the caught try closes the menu", lambda: "ContainerMenu" not in ctx.menus(instance), 5)

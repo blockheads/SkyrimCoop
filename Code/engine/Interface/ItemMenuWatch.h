@@ -4,6 +4,7 @@
 #include <cstdint>
 
 struct IMenu;
+struct UIMessage;
 struct TESObjectREFR;
 
 // The open item menus list their holders' stacks by those stacks' own lists (docs/re/systems/item-menus.md). A change
@@ -20,6 +21,9 @@ enum class Kind : uint8_t
 // The menu's kShow (it lists from now on) or kHide / kForceHide (before the engine frees its list), on the UI's thread.
 void Shown(Kind aKind, IMenu* apMenu) noexcept;
 void Hidden(Kind aKind) noexcept;
+// Before the menu answers a message (51126, 50945): the first update that rebuilds it whole after our queued rebuild
+// starts from no named forms, so the refill is the whole one.
+void Arriving(Kind aKind, IMenu* apMenu, const UIMessage& acMessage) noexcept;
 
 // Around a change to apHolder's stacks, ours or the engine's (RemoveItem 16059, unequip 38934, outfit reset 418622,
 // ResetInventory 37322), on any thread: when an open item menu lists it, the change waits for the UI's call in

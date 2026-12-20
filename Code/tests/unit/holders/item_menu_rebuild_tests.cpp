@@ -60,3 +60,49 @@ TEST_CASE("A noted change rebuilds its menu once at the UI's message pass, and n
     CHECK_FALSE(changes.Take(2, false)); // closed before the UI's pass: nothing to rebuild
     CHECK_FALSE(changes.Take(2, true));  // and not later, on its next opening
 }
+
+TEST_CASE("A queued whole rebuild starts from no named forms when its menu answers it", "[inventory][item-menu]")
+{
+    // guest pickpocket probe 2026-12-19: three named updates (the copy's writes) came before the whole one.
+    constexpr uint32_t cPlayer = 0x100000, cTarget = 0x101E54, cOther = 0x2A0F0;
+    constexpr size_t cContainer = 0;
+    int menu{}, replacement{};
+    const ItemMenuUpdate cNamed{.Inventory = true, .Handle = cTarget, .Named = true};
+    const ItemMenuUpdate cWhole{.Inventory = true, .Handle = cPlayer};
+    PendingRebuilds pending;
+
+    SECTION("named updates first, then the whole one once")
+    {
+        pending.Queue(cContainer, &menu);
+        for (int i = 0; i < 3; ++i)
+            CHECK_FALSE(pending.Arrive(cContainer, &menu, cNamed, cPlayer, cTarget));
+        CHECK(pending.Arrive(cContainer, &menu, cWhole, cPlayer, cTarget));
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, cWhole, cPlayer, cTarget)); // later updates as the engine has them
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, cNamed, cPlayer, cTarget));
+    }
+    SECTION("the target's own whole update serves it too")
+    {
+        pending.Queue(cContainer, &menu);
+        CHECK(pending.Arrive(cContainer, &menu, {.Inventory = true, .Handle = cTarget}, cPlayer, cTarget));
+    }
+    SECTION("an unrelated or empty update leaves it queued")
+    {
+        pending.Queue(cContainer, &menu);
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, {.Inventory = true, .Handle = cOther}, cPlayer, cTarget));
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, {.Inventory = false, .Handle = cPlayer}, cPlayer, cTarget));
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, {.Inventory = true}, cPlayer, cTarget));
+        CHECK(pending.Arrive(cContainer, &menu, cWhole, cPlayer, cTarget));
+    }
+    SECTION("another menu of the kind, or one hidden since, answers nothing of it")
+    {
+        pending.Queue(cContainer, &menu);
+        CHECK_FALSE(pending.Arrive(cContainer, &replacement, cWhole, cPlayer, cTarget));
+        CHECK_FALSE(pending.Arrive(1, &menu, cWhole, cPlayer, cTarget));
+        pending.Drop(cContainer);
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, cWhole, cPlayer, cTarget));
+    }
+    SECTION("nothing queued, nothing zeroed")
+    {
+        CHECK_FALSE(pending.Arrive(cContainer, &menu, cWhole, cPlayer, cTarget));
+    }
+}
