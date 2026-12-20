@@ -92,12 +92,16 @@ Measured 2026-11-17, with no session too: a dismount within ~0.1 s of the rider'
 graph left in its riding pose: its body reads crouched (pelvis at its feet). A scenario's rider gets off only once the
 horse's half is over too (`seated_on_mount`).
 
-A passenger's own Activate always ends this way: its quick seat has no exit clip. `JumpFall` then ends the riding pose
-as it drops off the saddle. With no fall (the controller reads ground all the way down) the pose stays, on its own game
-and so on every copy: `native-mounted-join` 20261217-013715 and 20261220-123817, 15 s at pelvis 0 above its root. The
-game starts a `PassengerLanding` at the detach (`Mounts::OnDetach`, the pure `StartsLanding`) and sends
-`IdleForceDefaultState` a second later if the pose is still there (`DecideLanding`). Before 2026-12-20 only a passenger
-the driver's exit put off got this.
+A passenger's own Activate always ends this way: its quick seat has no exit clip. Its capsule then stands over the
+horse's. From an ordinary seat, 23 units ahead of the horse's centre, it slid off within 0.7 to 1.4 s (30 films). In
+`native-mounted-join` the seat is 4 to 5 units from the centre, and in 5 of 6 films before 2026-12-20 it rested on the
+horse's back and came down over 4 to 8 s at about 15 units a second. With no fall there is no `JumpFall`, so the riding
+pose stayed on every game (20261217-013715, 20261220-123817). Two parts now:
+
+- The passenger's own capsule passes through this one horse from the detach until it is clear, as its copy's already did
+  (`DropsThroughHorse`, `RiderLanded`, 78553). It drops at once, and `JumpFall` ends the pose. A driver keeps its clip.
+- If the pose is still there a second later (a ledge), `IdleForceDefaultState` resets it. A passenger's own key starts
+  that watch too (`StartsLanding` at the detach). Alone it stood the passenger up on the horse's back (20261220-131450).
 
 ## A copy rider's ride ends with its owner's
 

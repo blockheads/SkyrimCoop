@@ -435,7 +435,8 @@ Treat landing and separation as two events. Ground contact ends the slide so the
 copy can stand and collide normally. If the footprints still overlap, exclude only
 this copy's capsule and this horse's capsule at 78553 until either moves clear.
 Identify the rider by registration and the horse by life. Read their current groups
-each frame. This leaves the passenger's own controller under Skyrim's control.
+each frame. Since 2026-12-20 the passenger's own capsule gets the same exemption on its own game
+([why](mounts.md#a-dismount-too-soon-after-getting-on)).
 
 ## Standing up on the saddle (1.7.104, 2026-12-14)
 

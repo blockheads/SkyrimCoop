@@ -257,10 +257,10 @@ void FakeMounts::StopRiding(const Interaction& aLink)
     }
 }
 
-void FakeMounts::LandCopy(const Interaction& aLink)
+void FakeMounts::LandRider(const Interaction& aLink)
 {
     const auto rider = Key(aLink.rider);
-    if (rider && rider->world == aLink.world && !playback.local.contains(aLink.rider.actor))
+    if (rider && rider->world == aLink.world)
         m_overlaps.landings[rider->registration] = aLink.horse;
 }
 
@@ -271,7 +271,9 @@ bool FakeMounts::PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace
     const auto rider = Key(aRider);
     REQUIRE(rider);
     const auto id = rider->registration;
-    const auto& point = playback.positions.at(aRider.actor);
+    // A passenger's own capsule rests on its horse the same way (native-mounted-join 20261220-123817: 7 s on its back).
+    const auto& point =
+        playback.local.contains(aRider.actor) ? playback.player.value() : playback.positions.at(aRider.actor);
     const PlayerCapsule copy{point, 18, 22}, horse{aPlace, 39, 44};
     std::vector<RiderContact> contacts;
     if (const auto landing = m_overlaps.landings.find(id); landing != m_overlaps.landings.end() &&

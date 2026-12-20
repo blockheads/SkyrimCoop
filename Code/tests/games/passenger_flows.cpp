@@ -479,6 +479,13 @@ TEST_CASE_METHOD(RideGames, "A passenger that gets off by its own key stands up 
     Frame(10);
     REQUIRE_FALSE(benGame.native.links.contains(second.actor));
     CHECK(benGame.native.defaultPoses.empty());
+    // Its own capsule would rest on the horse's back. It drops through this horse until it is clear.
+    CHECK_FALSE(benGame.native.PushesHorse(second, bay, {hall, 12}));
+    SECTION("It stepped clear, and the horse is solid again")
+    {
+        CHECK_FALSE(benGame.native.PushesHorse(second, bay, {hall, 90}));
+        CHECK(benGame.native.PushesHorse(second, bay, {hall, 12}));
+    }
     SECTION("The ground took it without a fall")
     {
         now += 1200;

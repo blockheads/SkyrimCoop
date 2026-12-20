@@ -64,12 +64,14 @@ void ActorCopies::PlayerArrived(const Location& aPlace)
     RefreshOverlaps(kLocalArrival, &aPlace);
 }
 
-void ActorCopies::RiderLanded(const ActorKey& aRider, ActorLife aHorse)
+void ActorCopies::RiderLanded(const ActorKey& aRider, ActorLife aHorse, bool aLocal)
 {
+    if (aLocal)
+        return RefreshOverlaps(0, nullptr, RiderContact{0, aHorse});
     // A new graph since mounting is fine. A new registration or life is not the same rider.
     const auto rider = ResolvePlayer(aRider);
     if (rider.Get())
-        RefreshOverlaps(0, nullptr, {aRider.registration, aHorse});
+        RefreshOverlaps(0, nullptr, RiderContact{aRider.registration, aHorse});
 }
 
 void ActorCopies::FollowerArriving(uint32_t aHandle, const Location& aPlace)
@@ -104,20 +106,32 @@ void ActorCopies::ClearOverlaps()
     m_overlaps.store(nullptr);
 }
 
-void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget, RiderContact aLanding)
+void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget,
+                                  const std::optional<RiderContact>& aLanding)
 {
     const auto previous = m_overlaps.load();
-    if (!m_chooseOverlaps || (!previous && !aArriving && !aLanding.registration))
+    if (!m_chooseOverlaps || (!previous && !aArriving && !aLanding))
         return;
     const PlayerOverlaps empty;
     const auto& current = previous ? *previous : empty;
     std::vector<RiderContact> contacts;
     PlayerCapsules players;
+    const auto landing = [&](uint64_t aRegistration, const Actor& aRider) {
+        const bool starts = aLanding && aLanding->registration == aRegistration;
+        const auto last = current.landings.find(aRegistration);
+        if (!starts && last == current.landings.end())
+            return;
+        const auto horse = starts ? aLanding->horse : last->second;
+        const auto mount = ResolveBody(horse);
+        if (const auto* body = mount.Get(); body && body->parentCell && !aRider.GetRiddenMount())
+            contacts.push_back({aRegistration, horse, Capsule(*body)});
+    };
     if (const auto* player = PlayerCharacter::Get(); player && player->parentCell)
     {
         auto& local = players.emplace(0, Capsule(*player)).first->second;
         if (aArriving == kLocalArrival && apTarget)
             local.place = *apTarget;
+        landing(0, *player);
     }
     for (const auto& [id, entry] : m_entries)
     {
@@ -131,15 +145,7 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget, 
             if (entry.key.registration == aArriving && apTarget)
                 capsule.place = *apTarget;
             players.emplace(entry.key.registration, capsule);
-
-            const auto registration = entry.key.registration;
-            const auto last = current.landings.find(registration);
-            if (registration != aLanding.registration && last == current.landings.end())
-                continue;
-            const auto horse = registration == aLanding.registration ? aLanding.horse : last->second;
-            const auto mount = ResolveBody(horse);
-            if (const auto* body = mount.Get(); body && body->parentCell && !actor->GetRiddenMount())
-                contacts.push_back({registration, horse, Capsule(*body)});
+            landing(entry.key.registration, *actor);
         }
     }
     for (const auto& [form, handle] : m_originalFollowers)
