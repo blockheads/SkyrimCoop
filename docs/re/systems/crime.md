@@ -191,9 +191,10 @@ faction's merchant container (`Actor +0x168` in 1.7.104, CommonLibSSE-NG's `vend
 the faction's VENC). Without a vendor faction it confiscates into the actor itself (0x140718598). The vendor faction is
 computed on a timer (`calculateVendorFactionTimer`), so it can still be null. Orgnar's is
 `ServicesRiverwoodSleepingGiantInn`, VENC 0x78C0F, the inn's merchant chest. `Justice::Seize` sends whichever
-recipient Skyrim chose, and the host deposits there. `guest-theft-warned` 20261219-180643 and -18xx ended with guest 0
-and Orgnar 0: the bottle went to the chest. That is vanilla behaviour, and the scenario now counts Orgnar and his chest
-together.
+recipient Skyrim chose, and the host deposits there. Of the five `guest-theft-warned` runs on 2026-12-19, two
+(165148, 180643) timed out at the give-back with guest 0 and Orgnar 0. The other three reached Orgnar.
+Those two runs did not read the chest: that the bottle went there is inferred from this reading, not measured.
+The scenario now reads Orgnar and the chest before and after, and expects the guest -1 and their total +1.
 
 In a scene the warning never runs (measured, not read): with Orgnar in his bar scene (`BCF05`, with Delphine) the type
 34 package was replaced before its first step, for the host's own theft as for the guest's, and the theft was reported
