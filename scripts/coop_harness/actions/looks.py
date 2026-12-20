@@ -9,6 +9,14 @@ from ..errors import cleanup
 from ..evidence import check, until
 
 NEW_NAME = "Restyled"
+# A copy's base is a fresh NPC given its owner's looks (Appearance: name, sex, race, weight, face, tints). Its base
+# data, AI data and skills are that NPC's own: the owner's game runs the character, and a copy runs no AI.
+OWN_STATS = ("0x2", "0x10", "0x200")
+
+
+def looks_of(base):
+    """The base sections a player can see on the copy."""
+    return {flag: sides for flag, sides in base.items() if flag not in OWN_STATS}
 
 
 @contextmanager
@@ -60,7 +68,7 @@ class GuestLooks:
             if copy:
                 row.update(guest=ctx.player_snapshot("client").get("identity"),
                            host=ctx.actor_snapshot("", copy).get("identity"),
-                           base=base_view(ctx, copy), face=face_view(ctx, copy))
+                           base=looks_of(base_view(ctx, copy)), face=face_view(ctx, copy))
             return row
 
         until(ctx, f"[host] shows the guest's looks after {stage}", read, join.looks_problems, 30)

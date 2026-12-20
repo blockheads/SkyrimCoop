@@ -25,4 +25,6 @@ enum class RestAnswer : uint8_t
 // What a party game does with a message for its Sleep/Wait menu.
 [[nodiscard]] RestAnswer AnswerRest(RestMessage aMessage, bool aCounting, bool aHeld);
 [[nodiscard]] bool CloseWindow(const MenuWatch& aWatch, const MenuTarget& aTarget);
+// Skyrim fills the race menu's sliders from an update outside the frame's jobs. A live menu needs one between frames.
+[[nodiscard]] bool FillSliders(bool aLive, bool aPending, bool aHeld);
 } // namespace Coop

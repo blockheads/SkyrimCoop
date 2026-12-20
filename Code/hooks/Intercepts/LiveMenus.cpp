@@ -45,6 +45,24 @@ template <uint32_t Id> void ModeCall(ptrdiff_t aOffset)
         SwapCall(site + aOffset, s_mode<Id>, &MenuMode<Id>);
 }
 
+// 52345 fills the race menu's sliders only outside job mode 1. Our own update between frames may.
+Mode s_sliderMode{};
+bool SliderMode(uint32_t aMode)
+{
+    if (s_callbacks.sliders && s_callbacks.sliders())
+        return false;
+    return s_sliderMode(aMode);
+}
+
+void InstallSliders()
+{
+    const VersionDbPtr<uint8_t> race(52345);
+    const VersionDbPtr<uint8_t> mode(35406);
+    auto* site = race.Get();
+    if (site && DirectCall::Target(site + SkyrimRuntime::RaceModeCall) == reinterpret_cast<uintptr_t>(mode.Get()))
+        SwapCall(site + SkyrimRuntime::RaceModeCall, s_sliderMode, &SliderMode);
+}
+
 uintptr_t PlayerModel(PlayerCharacter* apPlayer)
 {
     return apPlayer->GetNiNode() || (s_callbacks.mapOpen && s_callbacks.mapOpen());
@@ -130,6 +148,7 @@ Initializer s_menus([] {
     ModeCall<51049>(SkyrimRuntime::BookModeCall);
     ModeCall<51538>(SkyrimRuntime::FavoritesModeCall);
     ModeCall<52518>(SkyrimRuntime::StatsModeCall);
+    InstallSliders();
 
     InstallPlayerModel();
     InstallMap(image);

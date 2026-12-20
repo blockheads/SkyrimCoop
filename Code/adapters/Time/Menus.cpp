@@ -2,6 +2,7 @@
 #include <Functions/References.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/Menus/LockpickingMenu.h>
+#include <Interface/Menus/RaceSexMenu.h>
 #include <Interface/UI.h>
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
@@ -148,6 +149,17 @@ void Time::Menus(bool aPlaying)
     if (ui->GetMenuOpen("StatsMenu"))
         if (auto* stats = ui->FindMenuByName("StatsMenu"); stats && !stats->PausesGame())
             Update(*stats, "StatsMenu");
+    if (ui->GetMenuOpen("RaceSex Menu"))
+    {
+        auto* race = static_cast<RaceSexMenu*>(ui->FindMenuByName("RaceSex Menu"));
+        if (race && m_calls.sliders(!race->PausesGame(), race->slidersPending, race->slidersHeld))
+        {
+            // The frame's jobs are not running here, which is all 52345's test of the job mode asks for.
+            m_fillingSliders = true;
+            Update(*race, "RaceSex Menu");
+            m_fillingSliders = false;
+        }
+    }
 }
 
 bool Time::MapOpen() const

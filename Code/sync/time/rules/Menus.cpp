@@ -41,4 +41,9 @@ bool CloseWindow(const MenuWatch& aWatch, const MenuTarget& aTarget)
     // Distant scripted openings stay usable until the player or target moves farther away.
     return aTarget.distance > 400 && (aWatch.opened.distance <= 400 || aTarget.distance > aWatch.closest + 100);
 }
+
+bool FillSliders(bool aLive, bool aPending, bool aHeld)
+{
+    return aLive && aPending && !aHeld;
+}
 } // namespace Coop
