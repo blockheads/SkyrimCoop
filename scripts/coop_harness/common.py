@@ -577,7 +577,8 @@ WORLD_CHANGES = [
     ("scale", ("STAT", 2), [], "{r}.setscale 2", ["{r}.setscale {scale}"]),
     # At its own level: the console's Lock reads level 0 as none given, so no level could be put back.
     ("lock", ("DOOR", 0, lambda r: not r.get("lock", {}).get("locked")), [], "{r}.lock {level}", ["{r}.unlock"]),
-    ("open", ("DOOR", 0), [], "{r}.setopenstate 1", ["{r}.setopenstate 0"]),
+    # A door with no lock data: the console's SetOpenState re-sets a lock it has (form-state.md, lock_changed).
+    ("open", ("DOOR", 0, lambda r: "lock" not in r), [], "{r}.setopenstate 1", ["{r}.setopenstate 0"]),
     ("add items", ("CONT", 0), [], f"{{r}}.additem {GOLD:X} 7", [f"{{r}}.removeitem {GOLD:X} 7"]),
     # No console line clears an owner: left owned (the client follows), each run takes the next unowned container.
     ("own", ("CONT", 1, lambda r: not r.get("owner")), [], "{r}.setownership", []),

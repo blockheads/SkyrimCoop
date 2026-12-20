@@ -224,3 +224,19 @@ def purchase_step(row):
     if asks_how_many(row.get("prompt")):
         return []
     return [f"no quantity prompt and the purse still holds {gold:g} (price {row.get('price')})"]
+
+
+def stack_count(text):
+    """An entry's count: "Gold (7)" is 7, a single item shows none."""
+    _, _, rest = text.partition(" (")
+    count = rest.rstrip(")")
+    if rest and not count.isdigit():
+        raise Missing(f"unreadable stack count in {text!r}")
+    return int(count) if rest else 1
+
+
+def stacks_shown(row, item):
+    """An open container's list shows one stack of `item` for each holder that has some, at that holder's count."""
+    shown = sorted(stack_count(text) for text in field(row, "entries", list) if entry_matches(text, item))
+    held = sorted(n for n in (integer(count, f"{who} {item}") for who, count in field(row, "held", dict).items()) if n)
+    return difference(f"{item} stacks listed", shown, held)

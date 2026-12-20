@@ -546,7 +546,8 @@ class SharedWorld(unittest.TestCase):
             ctx.world_change_reaches_guest.return_value = fields
             ctx.pick_reference.return_value = 1
             ctx.created_reaches_guest.return_value = {}
-            with patch.object(world_changes, "compare_worlds", return_value=[]) as compared:
+            with patch.object(world_changes, "compare_worlds", return_value=[]) as compared, \
+                    patch.object(world_changes.SharedWorld, "guest_views", lambda *_: contextlib.nullcontext(lambda _: {})):
                 if verdict:
                     with self.assertRaises(verdict) as failure:
                         world_changes_reach_guest.run(ctx)
@@ -557,11 +558,61 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(ctx.world_change_reaches_guest.call_count, len(WORLD_CHANGES))
             ctx.created_reaches_guest.assert_called_once()
 
+    def test_the_guest_watches_the_coins_come_and_go_in_the_open_list(self):
+        # world-changes-reach-guest 20261219-191951: contents reach a guest only while it views the container
+        # (HostHolders::Refresh), so the host's 7 coins never reached the closed dresser C2CE4 on the guest.
+        def run(lists):
+            ctx = context()
+            ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
+            ctx.item_count.return_value = 14
+            stage = iter(["before", "after the change", "put back"])
+            counts = {"before": 0, "after the change": 7, "put back": 0}
+            now = {}
+
+            def read_list(*_):
+                now["when"] = next(stage)
+                return dict(entries=lists[now["when"]])
+
+            ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
+            ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
+            ctx.menus.return_value = set()
+            world = world_changes.SharedWorld(ctx)
+            with patch.object(world_changes, "chest_list"), patch.object(world_changes, "item_list", read_list), \
+                    patch.object(world_changes, "change_result", lambda _, label, read, compare: compare(read())):
+                world.expect_reaches_guest("add items")
+            ctx.activate_on.assert_called_once_with("client", 10)
+            ctx.tap_key.assert_called_once_with("client", world_changes.TAB_KEY)
+            self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
+            return world.problems
+
+        shown = {"before": ["Gold (14)", "Iron Dagger"], "after the change": ["Gold (14)", "Gold (7)"], "put back": ["Gold (14)"]}
+        self.assertEqual(run(shown), [])
+        self.assertEqual(run(dict(shown, **{"after the change": ["Gold (14)"]})),
+                         ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
+
+    def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
+        from .checks import menus as rules
+        row = dict(entries=["$Gold (7)", "Gold (14)", "Iron Dagger"], held=dict(player=14, container=7))
+        self.assertEqual(rules.stacks_shown(row, "Gold"), [])
+        self.assertTrue(rules.stacks_shown(dict(row, held=dict(player=14, container=0)), "Gold"))
+        self.assertEqual(rules.stacks_shown(dict(entries=["Gold"], held=dict(player=1, container=0)), "Gold"), [])
+        for bad in (dict(row, entries=["Gold (x)"]), dict(row, held=dict(player=None)), dict(row, entries=None)):
+            with self.assertRaises(Missing):
+                rules.stacks_shown(bad, "Gold")
+
+    def test_the_open_change_takes_a_door_without_lock_data(self):
+        # 20261219-191951: the lock step's door 200CAAC was opened too, and the console's SetOpenState re-set its lock.
+        door = dict(type=29, has_3d=True, flags=0)
+        refs = {0x200CAAC: dict(door, lock=dict(locked=False, level=0)), 0x200CAAD: door}
+        open_pick = dict((name, pick) for name, pick, *_ in WORLD_CHANGES)["open"]
+        self.assertEqual(actions.PhysicsActions.pick_reference(context(), refs, *open_pick), 0x200CAAD)
+
     def test_a_lasting_difference_after_restoration_fails_even_when_every_change_arrived(self):
         ctx = context()
         ctx.world_change_reaches_guest.return_value = ctx.created_reaches_guest.return_value = {}
         ctx.world_state.return_value, ctx.pick_reference.return_value = {1: dict(base=2)}, 1
         with (patch.object(world_changes, "compare_worlds", side_effect=[[], ["1 lock"]]),
+              patch.object(world_changes.SharedWorld, "guest_views", lambda *_: contextlib.nullcontext(lambda _: {})),
               self.assertRaisesRegex(TestFailure, "after putting everything back: 1 lock")):
             world_changes_reach_guest.run(ctx)
 
