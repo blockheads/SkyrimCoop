@@ -15,6 +15,8 @@ struct RewardRetry
 [[nodiscard]] bool CanRequestSheet(uint64_t aNow, std::optional<uint64_t> aLast);
 [[nodiscard]] bool AwaitReward(uint64_t aStarted, uint64_t aNow);
 [[nodiscard]] bool ValidAward(const StoryReward& aReward);
+// A Papyrus rank (4 lover to -4 archnemesis) as BGSRelationship's level (0 lover to 8), the way 24074 maps it.
+[[nodiscard]] int32_t RelationshipLevel(int32_t aRank);
 [[nodiscard]] bool IsRevocation(const StoryReward& aReward);
 [[nodiscard]] bool RevocationPending(const StoryReward& aReward, const CharacterSheet& aSheet);
 [[nodiscard]] bool ValidGift(const Gift& aGift);

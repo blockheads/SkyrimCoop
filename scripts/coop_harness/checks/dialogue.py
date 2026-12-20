@@ -580,6 +580,16 @@ def held(place, before=None):
     return problems
 
 
+def let_go(place):
+    """Skyrim collects a reference nothing holds once its cell is unloaded (features/actors E6): it saves the
+    reference on the way, which is where a lone ExtraPackageData crashed. One still there keeps the pair."""
+    if not place or place.get("deleted") is True:
+        return []
+    if field(place, "extra_package_data", bool) and not field(place, "extra_package", bool):
+        return ["ExtraPackageData without ExtraPackage"]
+    return []
+
+
 def input_problems(row):
     problems = []
     for k, value in (("world_ready", True), ("has_3d", True), ("kill_camera", False)):

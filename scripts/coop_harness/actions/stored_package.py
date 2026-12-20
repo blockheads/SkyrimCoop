@@ -38,13 +38,17 @@ def store_package(ctx):
 
     npcs = until(ctx, "a nonpersistent NPC copy", candidates,
                  lambda refs: [] if refs else ["no eligible actor"], 30, setup=True)
-    # Each candidate gets one request. Only some packages store data (flag 0x800).
+    # Each candidate gets one request. A copy runs no package of its own, so the harness starts one of the NPC's own
+    # that Skyrim gives data ("own"), the one it ran when it loaded from the host's image, and stores that.
     refused = {}
     for npc in npcs:
-        result = ctx.game("client").rpc({"cmd": "store_package_in_extra", "actor": npc})
+        result = ctx.game("client").rpc({"cmd": "store_package_in_extra", "actor": npc, "own": True})
         if not result:
             raise Inconclusive(f"no response while storing the package for {npc:X}")
         if result.get("ok"):
+            # The reply names the package and where it came from: its running one, or one from its own list.
+            check(ctx, f"guest copy {npc:X} stores a package with its data", result,
+                  lambda row: rules.expect("stored", row.get("ok"), True), setup=True)
             return npc
         running = ctx.actor_on("client", npc).get("mod", {}).get("package_type")
         refused.setdefault(result.get("error") or "no reason given", []).append(f"{npc:X} (package type {running})")
@@ -88,6 +92,7 @@ class HeldCopy:
         self.unloaded = until(self.ctx, f"guest holds {self.form:X} with its cell unloaded",
                               lambda: self.ctx.actor_place("client", self.form), rules.held, 10)
 
-    def expect_session_still_holds_it(self):
-        check(self.ctx, f"the session still holds {self.form:X} after the alias lets go",
-              self.ctx.actor_place("client", self.form), lambda row: rules.held(row, self.unloaded))
+    def expect_guest_game_goes_on(self):
+        """The alias was its only hold, so Skyrim saves and collects it. The guest's game answers afterwards."""
+        check(self.ctx, f"the guest's game goes on after the alias lets go of {self.form:X}",
+              self.ctx.actor_place("client", self.form), rules.let_go)

@@ -352,11 +352,11 @@ class FollowerEvidence(unittest.TestCase):
     def test_arrival_drift_is_horizontal_and_fatal_before_the_follower_settles(self):
         ctx = offline()
         peak = dict(host=0, guest=0)
-        story.record_drift(ctx, [0, 0, 0], dict(host=[6, 8, 90], guest=[0, 0, 100]), peak)
+        story.record_drift(ctx, [0, 0, 0], dict(host=[30, 40, 90], guest=[0, 0, 100]), peak)  # a 50-unit nudge
         with self.assertRaisesRegex(TestFailure, "host.*guest"):
-            story.record_drift(ctx, [0, 0, 0], dict(host=[11, 0, 0], guest=[0, 12, 0]), peak)
+            story.record_drift(ctx, [0, 0, 0], dict(host=[51, 0, 0], guest=[0, 52, 0]), peak)
         with self.assertRaisesRegex(TestFailure, "guest"):
-            story.record_drift(ctx, [0, 0, 0], dict(host=None, guest=[12, 0, 0]), dict(host=0, guest=0))
+            story.record_drift(ctx, [0, 0, 0], dict(host=None, guest=[52, 0, 0]), dict(host=0, guest=0))
         self.assertTrue(followers.landed([40, 0, 0], [0, 0, 0]))
         self.assertFalse(followers.landed([39, 0, 80], [0, 0, 0]))
 
@@ -630,17 +630,22 @@ class NpcStories(unittest.TestCase):
         ctx.game.return_value.read_status.return_value = dict(world={"42": copy})
         ctx.game.return_value.rpc.return_value = dict(ok=True)
         ctx.actor_on.return_value = dict(mod=dict(runtime=dict(runtime, **places.get("runtime", {}))))
-        ctx.actor_place.side_effect = [held, dict(held, **places.get("after", {}))]
+        ctx.actor_place.side_effect = [held, {} if places.get("collected") else dict(held, **places.get("after", {}))]
         return ctx
 
-    def test_the_copy_outlives_the_alias_and_its_cell(self):
+    def test_the_alias_lets_go_of_a_copy_skyrim_keeps_or_collects(self):
         ctx = self.package_story()
         package.run(ctx)
         self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
                          ["copy_do_nothing", "promote_reference", "demote_reference"])
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
+        # A copy runs no package: the harness starts one of the NPC's own and stores it (20261220-050924).
+        self.assertIn(call(dict(cmd="store_package_in_extra", actor=42, own=True)),
+                      ctx.game.return_value.rpc.call_args_list)
         with self.assertRaisesRegex(TestFailure, "without ExtraPackage"):
             package.run(self.package_story(after=dict(extra_package=False)))
+        # 20261220-055250: the alias was the copy's only hold, and Skyrim collected it with its cell unloaded.
+        package.run(self.package_story(collected=True))
 
     def test_a_lost_package_still_lets_the_alias_go_and_takes_the_party_home(self):
         ctx = self.package_story(runtime=dict(extra_package_data=False))

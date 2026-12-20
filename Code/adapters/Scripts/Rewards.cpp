@@ -174,7 +174,7 @@ void Dispatch::Warn(RewardProblem aProblem, uint64_t aThrough, const StoryReward
                  static_cast<unsigned>(aReward.kind), aReward.form, aReward.name, reason);
 }
 
-bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::atomic_bool> aDone)
+bool QueueReward(const StoryReward& aReward, bool aQuiet, RankLevel aLevel, std::shared_ptr<std::atomic_bool> aDone)
 {
     const auto call = std::ranges::find(kRewardNatives, aReward.kind, &RewardNative::kind);
     const auto* game = GameVM::Get();
@@ -187,9 +187,9 @@ bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::a
     {
         if (!form || form->formType != FormType::Npc || form->IsDeleted() || !player->baseForm)
             return false;
-        // 24075 takes the two bases, so an unloaded spouse needs no actor or copy.
+        // 24075 takes the two bases and the level, so an unloaded spouse needs no actor or copy.
         ENGINE_FUNCTION(setRank, 24075);
-        setRank(player->baseForm, form, aReward.count);
+        setRank(player->baseForm, form, aLevel(aReward.count));
         aDone->store(true);
         return true;
     }

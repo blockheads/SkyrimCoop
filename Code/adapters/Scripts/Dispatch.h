@@ -24,7 +24,9 @@ class Dispatch final : public ScriptPort, public RewardPort
   public:
     using Input = std::shared_ptr<ScriptGate> (*)();
     using Read = std::optional<CharacterSheet> (*)();
-    Dispatch(ActorCopies& aActors, Input aInput, Read aRead) : m_actors(aActors), m_input(aInput), m_read(aRead)
+    using Level = int32_t (*)(int32_t); // a Papyrus relationship rank as BGSRelationship's level
+    Dispatch(ActorCopies& aActors, Input aInput, Read aRead, Level aLevel)
+        : m_actors(aActors), m_input(aInput), m_read(aRead), m_level(aLevel)
     {
     }
     void Initialize();
@@ -116,6 +118,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     ActorCopies& m_actors;
     Input m_input;
     Read m_read;
+    Level m_level;
     uint64_t m_rewardWarnings{};
     uintptr_t m_image{}, m_imageEnd{};
 };

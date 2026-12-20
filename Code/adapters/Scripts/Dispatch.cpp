@@ -177,7 +177,7 @@ bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<st
     cause.quiet = aQuiet;
     const Invocation native{calls.get(), cause};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    return QueueReward(aReward, aQuiet, std::move(aCompleted));
+    return QueueReward(aReward, aQuiet, m_level, std::move(aCompleted));
 }
 
 bool Dispatch::RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult)

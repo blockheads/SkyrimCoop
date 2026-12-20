@@ -22,7 +22,12 @@ namespace Coop
 [[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
 [[nodiscard]] std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
                                                             std::span<const ActorSource> aSources);
-[[nodiscard]] bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView);
+// A chest's shared contents apply while it is open here, or after its menu closed to the chest this game pressed on.
+[[nodiscard]] bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView,
+                                const std::optional<HolderTarget>& aTook = {});
+// The host sends a chest's new contents to a viewer when they changed or it asks, and to the player whose own
+// press changed them even once its menu has closed.
+[[nodiscard]] bool SendsContents(bool aViewer, bool aTaker, bool aChanged, bool aAsked);
 enum class GiftReady : uint8_t
 {
     Missing,

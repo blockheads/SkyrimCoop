@@ -164,9 +164,12 @@ def drift(at, spot):
     return math.dist(point(at, "guest position")[:2], point(spot, "arrival spot")[:2])
 
 
+NUDGE = 50  # two actor radii: moved out of an overlapping landing, never thrown
+
+
 def shoved(distances):
-    return [f"[{game}] follower shoved the guest {gap:.1f} units off its spot"
-            for game, gap in distances.items() if number(gap, "guest drift") > 10]
+    return [f"[{game}] follower shoved the guest {gap:.1f} units off its spot, over {NUDGE}"
+            for game, gap in distances.items() if number(gap, "guest drift") > NUDGE]
 
 
 def landed(at, spot):

@@ -9,6 +9,7 @@
 #include <holders/HolderPort.h>
 #include <holders/rules/Transfer.h>
 #include <party/PaymentTypes.h>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -153,6 +154,7 @@ class HostHolders
         bool refresh{};
         bool changed{};
         std::map<PlayerId, OpenHolder> viewers;
+        std::set<PlayerId> takers; // Players whose own press changed it since the last refresh.
         bool initialRoll{};
         bool afterRest{};
     };

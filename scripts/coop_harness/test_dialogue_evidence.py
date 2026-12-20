@@ -619,6 +619,11 @@ class PlayerEffects(unittest.TestCase):
         self.assertEqual(len(rules.held(dict(row, cell=4, persistent=False, extra_package=False), row)), 3)
         with self.assertRaises(Missing):
             rules.held(dict(row, cell_attached=None))
+        # Let go by its alias, Skyrim keeps it or collects it. A lone ExtraPackageData is what crashed its save.
+        self.assertFalse(rules.let_go({}))
+        self.assertFalse(rules.let_go(dict(deleted=True)))
+        self.assertFalse(rules.let_go(dict(row, persistent=False)))
+        self.assertEqual(rules.let_go(dict(row, extra_package=False)), ["ExtraPackageData without ExtraPackage"])
 
     def test_a_missing_clip_track_blocks_a_pass_but_does_not_erase_a_skipped_file(self):
         ctx = Mock(wait_for=wait, failure=Failure)

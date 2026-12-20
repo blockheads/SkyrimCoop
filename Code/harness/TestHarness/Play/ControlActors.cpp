@@ -119,17 +119,49 @@ Json IdleCopy(Actor& aActor)
     return {{"ok", true}};
 }
 
-Json StorePackage(Actor& aActor)
+// One of the NPC's own packages that Skyrim gives data, started as its owner's game starts it (38959). A copy runs
+// none after it is taken over. This is the package it still ran when it loaded from the host's image.
+TESPackage* RunOwnPackage(Actor& aActor)
+{
+    constexpr uint32_t neverStored = 0x800; // 39186 returns at once for it
+    auto* base = Cast<TESNPC>(aActor.baseForm);
+    auto* process = aActor.currentProcess;
+    if (!base || !process)
+        return nullptr;
+    for (auto* package : base->aiForm.AIPackList)
+    {
+        if (!package || package->IsDeleted() || (package->packFlags & neverStored))
+            continue;
+        aActor.PutOwnerPackage(package);
+        if (process->currentPackage.package == package && process->currentPackage.data)
+            return package;
+    }
+    return nullptr;
+}
+
+Json StorePackage(Actor& aActor, bool aOwn)
 {
     auto* process = aActor.currentProcess;
-    if (!process || !process->currentPackage.package)
+    if (!process)
+        return Failure("no AI process");
+    const char* source = "running";
+    if (aOwn && (!process->currentPackage.package || !process->currentPackage.data))
+    {
+        if (!RunOwnPackage(aActor))
+            return Failure("none of its own packages took data");
+        source = "own list";
+    }
+    const auto* package = process->currentPackage.package;
+    if (!package)
         return Failure("no running package");
+    const auto id = package->formID;
+    // As an interrupting package does: dialogue, an alarm, a flee.
     ENGINE_FUNCTION(store, 39186);
     store(process, &aActor);
     const auto* data = static_cast<const ExtraPackageData*>(aActor.extraData.GetByType(ExtraDataType::PackageData));
     if (!data || !data->data || !aActor.extraData.Contains(ExtraDataType::Package))
         return Failure("no package with data stored");
-    return {{"ok", true}};
+    return {{"ok", true}, {"package", id}, {"source", source}};
 }
 
 Json ActivateText(Actor& aActor)
@@ -173,6 +205,6 @@ std::optional<Json> StageActor(std::string_view aCommand, const Json& aRequest)
         return PutPackage(*actor, aRequest.value("package", 0u));
     if (aCommand == "copy_do_nothing")
         return IdleCopy(*actor);
-    return StorePackage(*actor);
+    return StorePackage(*actor, aRequest.value("own", false));
 }
 } // namespace TestHarness::Controls

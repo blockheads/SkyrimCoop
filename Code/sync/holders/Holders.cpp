@@ -37,6 +37,8 @@ void Holders::RequestList(ActorLife aViewer, const std::optional<HolderTarget>& 
     const bool closing = m_open.has_value();
     if (m_open && m_open->id.life == LifeId{})
         m_replicas.erase(m_open->id);
+    if (m_took && aTarget && aTarget->id != m_took->id)
+        m_took.reset();
     CloseMenu();
     if (closing || aTarget)
     {
@@ -66,6 +68,7 @@ void Holders::InterruptMenus(GameLoop, ActorLife aViewer)
 {
     m_inputs.clear();
     m_speech.clear(); // Accepted replies have already moved their practice to m_earned.
+    m_took.reset();
     // A request to open can still be in flight. The ordinary ordered close retires it too.
     RequestList(aViewer, {}, {}, false);
 }
@@ -134,7 +137,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     }
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {
-        if (!ShowContents(contents->holder, m_open, aView))
+        if (!ShowContents(contents->holder, m_open, aView, m_took))
             return;
         auto& row = m_replicas[contents->holder];
         // A reopen after a local reset can reuse the same revision.
@@ -179,6 +182,8 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
             else
             {
                 HolderRequest press{aView.local, target->id, ++m_press, input.move, input.barter};
+                if (!press.barter && target->id.life == LifeId{} && target->id.birth == ActionId{})
+                    m_took = *target;
                 if (press.barter)
                 {
                     press.barter->revision = m_revision;
@@ -212,7 +217,10 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
     {
         if (!Visible(id, aView))
             continue;
-        auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
+        // The chest pressed on after its menu closed: only the same reference takes its result.
+        const bool took = id.life == LifeId{} && id.birth == ActionId{} && !m_chest && m_took && m_took->id == id &&
+                          !(m_open && m_open->id == id);
+        auto target = id.life == LifeId{} ? (m_chest ? m_chest : (took ? m_took : m_open)) : LocalTarget(id, aView);
         if (id.birth != ActionId{})
             target = aCreated.Resolve(id);
         if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
@@ -230,7 +238,7 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             continue;
         }
         row.binding = target->copy;
-        Reconcile(row, *target, listed);
+        Reconcile(row, *target, listed, took);
     }
     // Keep an open menu current. A bystander's copy needs only the pending native edit.
     std::erase_if(m_replicas, [&](const auto& aRow) {
@@ -240,11 +248,13 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
     });
 }
 
-void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
+void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed, bool aSameReference)
 {
     auto seen = aTarget.id.birth == ActionId{} ? m_pPort->Read(aTarget) : m_pPort->PrepareHolder(aTarget);
     aRow.dirty = !seen;
     if (!seen)
+        return;
+    if (aSameReference && seen->handle != aTarget.handle)
         return;
     aTarget.handle = seen->handle;
     if (!aTarget.handle || (aListed && !SameMenu(aTarget, m_open)))
