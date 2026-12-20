@@ -28,7 +28,6 @@ every other section needs the duo.
 - [A strafing copy steps twice its owner's after a loss](#a-strafing-copy-steps-twice-its-owners-after-a-loss): small, no duo
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
-- [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
 - [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
@@ -313,22 +312,6 @@ Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
   would show its hands and worn marks.
 - Still open: the `[0, bow]` writer is unread (39811 sets one hand per call: outfit reset, MoveToHigh, disarm;
   `re/systems/actor-state.md`), and a weapon's 3D missing in play is not observed: the 3D readout is the next step.
-
-### The Greybeards scene never casts the host's player
-
-`greybeards-scene-casts-party` runs from its story save now (`duo --save LateAfterDragonRising`, from
-`scripts/fetch_late_saves.py`; the save booted in 37 s on 2026-11-16) and fails at its first step: after `setstage
-MQ105 270` on the host, "[host] a scene casts its player" timed out after 60 s, 1 of 1. The players stood at
-(-389, 2731, 105) and (-282, 2731, 105), first person, no menu. Not read: whether the stage ran its fragment, and whether
-the scene's actors (the Greybeards) are loaded where the party stands.
-
-Agent task: read MQ105's stage 270 fragment and its scene's start conditions, then rerun with the party where the
-scene plays.
-
-Size: small. Needs: the duo with the late save.
-- 2026-11-22, dev `aa723513` (`duo --save LateAfterDragonRising`): 1 of 1 again, the same step.
-- **Unclear (triage 2026-11-28):** whether a player at High Hrothgar would see it or the scenario stages the party
-  where the scene's actors are not loaded is not told apart; reading the stage 270 fragment settles which.
 
 ### A rabbit's copy with its weapon drawn
 
