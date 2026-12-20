@@ -563,16 +563,27 @@ class Bodies(unittest.TestCase):
         up = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=corpses.REANIMATED)), placement={})
         lying = dict(state=dict(dead=True), mod=dict(runtime=dict(life_state=2)), placement={})
         host = dict(world={"17": up})
-        guests = [dict(actors={str(old): dict(session_id=session), str(new): dict(session_id=session)},
-                       world={str(old): lying, str(new): up}),
-                  dict(actors={str(new): dict(session_id=session), "20": dict(session_id=1)}, world={str(new): up}),
+        loaded = dict(session_id=session, has_3d=True)
+        guests = [dict(actors={str(old): loaded, str(new): loaded}, world={str(old): lying, str(new): up}),
+                  dict(actors={str(new): dict(session_id=session)}, world={str(new): up}),
+                  dict(actors={str(new): dict(loaded, has_3d=False)}, world={str(new): up}),
+                  dict(actors={str(new): loaded, "20": dict(session_id=1, has_3d=True)}, world={str(new): up}),
                   dict(actors={}, world={})]
         zombie = dead.Zombie(context(), 17, session, old)
-        for guest, problems, copy in ((guests[0], ["guest shows 2 copies of the zombie, expected 1"], old),
-                                      (guests[1], [], new), (guests[2], ["guest shows 0 copies of the zombie, expected 1"], new)):
+        for guest, problems, copy in (
+                (guests[0], ["guest shows 2 copies of the zombie, expected 1"], old),
+                (guests[1], ["guest copy FF000DBD of the zombie not loaded (has_3d None)"], old),
+                (guests[2], ["guest copy FF000DBD of the zombie not loaded (has_3d False)"], old),
+                (guests[3], [], new), (guests[4], ["guest shows 0 copies of the zombie, expected 1"], new)):
             with patch.object(dead, "status", side_effect=lambda _, game: guest if game else host):
-                self.assertEqual(corpses.raised(zombie.bodies()), problems)
+                rows = zombie.bodies()
+            self.assertEqual(corpses.raised(rows), problems)
             self.assertEqual(zombie.copy, copy)
+            # The stand check reads the same rows: a lost or extra copy is named, never a KeyError.
+            placed = {who: dict(row, position=[0, 0, 0]) if "problem" not in row else row for who, row in rows.items()}
+            self.assertEqual(corpses.together(placed, 60), problems)
+        self.assertEqual(corpses.together(dict(host=dict(position=[0, 0, 0]), guest=dict(position=[61, 0, 0])), 60),
+                         ["guest 61.0 from host, expected at most 60"])
 
     def test_a_raised_body_is_alive_on_both_games(self):
         up = dict(dead=False, life=corpses.REANIMATED)
@@ -596,7 +607,7 @@ class Bodies(unittest.TestCase):
         world = {form: body for form in ("20", "11", "44")}
         # 12 is the dead body's copy, which the guest retires (pair-2 09:24: FF000DBD stayed dead, FF000DBE rose).
         world["12"] = dict(body, state=dict(dead=True), mod=dict(runtime=dict(life_state=2)))
-        ctx.game.return_value.read_status.return_value = dict(world=world, actors={"44": dict(session_id=2)})
+        ctx.game.return_value.read_status.return_value = dict(world=world, actors={"44": dict(session_id=2, has_3d=True)})
         with patch.object(dead, "player_copy", return_value=91):
             reanimated_npc_stands_on_copies.run(ctx)
         ctx.reanimate.assert_called_once_with(11)

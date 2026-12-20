@@ -114,12 +114,16 @@ class Zombie(Corpse):
             state, form = status(self.ctx, INSTANCE[who]), self.npc
             if who == "guest":
                 # The copy its session has now: a raise retires the dead body's copy for a new one.
-                current = [int(f) for f, row in (state.get("actors") or {}).items()
-                           if isinstance(row, dict) and row.get("session_id") == self.session]
+                current = {int(f): row.get("has_3d") for f, row in (state.get("actors") or {}).items()
+                           if isinstance(row, dict) and row.get("session_id") == self.session}
                 if len(current) != 1:
-                    rows[who] = dict(copies=len(current))
+                    rows[who] = dict(problem=f"shows {len(current)} copies of the zombie, expected 1")
                     continue
-                form = self.copy = current[0]
+                (form, shown), = current.items()
+                if shown is not True:  # an absent flag is not a loaded copy
+                    rows[who] = dict(problem=f"copy {form:X} of the zombie not loaded (has_3d {shown!r})")
+                    continue
+                self.copy = form
             actor = (state.get("world") or {}).get(str(form)) or {}
             rows[who] = dict(dead=(actor.get("state") or {}).get("dead"),
                              life=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),
@@ -139,9 +143,7 @@ class Zombie(Corpse):
         until(self.ctx, "the zombie catches up with the host", read, lambda row: corpses.near(row, 400), 15)
 
     def expect_stands_in_one_place(self):
-        until(self.ctx, "both games show the zombie in one place",
-              lambda: {who: row["position"] for who, row in self.bodies().items()},
-              lambda row: corpses.near(row, 60), 5)
+        until(self.ctx, "both games show the zombie in one place", self.bodies, lambda rows: corpses.together(rows, 60), 5)
 
 
 @contextmanager
