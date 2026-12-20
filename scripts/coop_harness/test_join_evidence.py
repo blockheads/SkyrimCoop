@@ -595,8 +595,11 @@ class RaceMenuPresses(unittest.TestCase):
         ctx.race_panel.side_effect = lambda field: next(texts)
         JoinActions.race_option(ctx, "War Paint")
         ctx.tap_key.assert_called_once()
-        ctx.race_panel.side_effect = lambda field: None
-        with self.assertRaisesRegex(TestFailure, "War Paint is highlighted: the menu shows a value"):
+        # 20261220-045704: the head category's list stayed without a highlight for 5 s. Say what the list holds.
+        ctx.race_panel.side_effect = lambda field: 0 if field.endswith("length") else None
+        ctx.race_menu_state.return_value = "category 2.0 (Head)"
+        with self.assertRaisesRegex(TestFailure, r"War Paint is highlighted: the menu shows a value.*"
+                                                 r"\(0 sliders listed, filter None; category 2.0 \(Head\)\)"):
             JoinActions.press_until(ctx, "War Paint is highlighted", 0,
                                     Watch(ctx, lambda: ctx.race_panel("_SubList2.selectedEntry.text"), lambda t: t == "War Paint"))
 
