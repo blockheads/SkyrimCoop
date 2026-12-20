@@ -75,21 +75,41 @@ std::optional<SubjectId> ReadAlias(const ExtraDataList& aList)
     return s_select(facts);
 }
 
-void BindItem(TESObjectREFR& aItem, BGSBaseAlias& aAlias)
+HeldItem::HeldItem(uint32_t aHandle)
 {
-    if (aItem.formType != FormType::Reference || aItem.IsDeleted() || !ItemBase(aItem.baseForm) ||
-        !aAlias.owningQuest)
+    ENGINE_FUNCTION(resolve, 17201);
+    if (aHandle)
+        resolve(aHandle, m_ref);
+}
+
+HeldItem::~HeldItem()
+{
+    if (m_ref)
+        m_ref->handleRefObject.DecRefHandle();
+}
+
+TESObjectREFR* HeldItem::Get() const&
+{
+    return m_ref && m_ref->formType == FormType::Reference && !m_ref->IsDeleted() && ItemBase(m_ref->baseForm)
+               ? m_ref
+               : nullptr;
+}
+
+void BindItem(const HeldItem& aItem, BGSBaseAlias& aAlias)
+{
+    auto* item = aItem.Get();
+    if (!item || !aAlias.owningQuest)
         return;
     // 24011 also fills packages, factions, inventory and names. The item needs only its first step.
-    if (!HasAlias(aItem.extraData, aAlias))
+    if (!HasAlias(item->extraData, aAlias))
     {
         ENGINE_FUNCTION(add, 19652);
-        add(&aItem, aAlias.owningQuest, &aAlias, nullptr);
+        add(item, aAlias.owningQuest, &aAlias, nullptr);
     }
-    const auto id = ReadAlias(aItem.extraData);
+    const auto id = ReadAlias(item->extraData);
     if (!id || *id == SubjectId{})
         return;
-    const auto handle = aItem.GetHandle().handle.iBits;
+    const auto handle = item->GetHandle().handle.iBits;
     const std::lock_guard lock(s_boundLock);
     s_bound[*id] = handle;
 }
