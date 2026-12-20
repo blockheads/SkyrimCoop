@@ -58,6 +58,7 @@ struct PlaybackGames
             guest.Bind(ana).Receive(std::move(packet.bytes));
         }
         guest.UpdateAt(now);
+        awayActors.UpdateActors();
         host.BetweenFrames();
         guest.BetweenFrames();
     }

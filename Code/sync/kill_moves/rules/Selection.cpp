@@ -27,6 +27,12 @@ bool CanPair(const PairEligibility& aActor)
     return !aActor.dead && (aActor.player || (aActor.processMe && !aActor.playerSummon));
 }
 
+bool RefusesOwnAction(bool aCopy, uint32_t aAction)
+{
+    constexpr uint32_t kActionSneak = 0x13007;
+    return aCopy && aAction == kActionSneak;
+}
+
 bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor)
 {
     return aActor && !aActor->copy && !aActor->player && aActor->key.world == aWorld && aActor->key.body == aBody &&

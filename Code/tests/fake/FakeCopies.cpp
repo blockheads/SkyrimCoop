@@ -3,6 +3,7 @@
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <fake/FakeCopies.h>
+#include <kill_moves/PairCallbacks.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -603,6 +604,13 @@ bool FakeCopies::SetFactions(const PlaybackActor& aActor, std::span<const Factio
             rows.insert(where, change);
     }
     return true;
+}
+
+void FakeCopies::UpdateActors()
+{
+    for (auto& [id, actor] : actors)
+        if (actor.process && actor.state.sneaking && !PairCallbacks::Refuses(created.contains(id), 0x13007))
+            actor.state.sneaking = false;
 }
 
 void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,

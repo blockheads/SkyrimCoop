@@ -603,6 +603,26 @@ TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the s
     CHECK(guest.Actors().Waiting().timeouts == 1);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A copy of a sneaking NPC keeps its stance and shows on time",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    // FE00B880 kneels, which Skyrim counts as sneaking (dialogue-mouse-picks-fine).
+    auto report = Dressed(guard);
+    report.state.sneaking = true;
+    host.Actors().Report(report);
+    Frames(3);
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+    PlayFor(500);
+    CHECK(awayActors.actors.at(guard.actor).state.sneaking);
+    // It stands up when its owner does.
+    report.state.sneaking = false;
+    host.Actors().Report(report);
+    Frames(5);
+    CHECK_FALSE(awayActors.actors.at(guard.actor).state.sneaking);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an attackable copy invisible",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {

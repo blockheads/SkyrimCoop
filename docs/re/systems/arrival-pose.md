@@ -77,3 +77,14 @@ longest frame of all took 3703 ms, ours 56 ms. Our hooks inside Skyrim's frame a
 frame itself did not come back in the probe run.
 
 A copy's second therefore counts the game's running time, with one frame counted for 100 ms at most (`RunFirstFrame`).
+
+## A copy stood itself up (2026-12-20)
+
+`FE00B880` kneels, which Skyrim counts as sneaking. In `dialogue-mouse-picks-fine` its copy was often shown past its
+second, waiting for "state": the owner sneaked and the copy did not. With a probe on `ActorState::RemoveMovementFlags`
+(38984), run `071308`: our write set the flag, and 7 to 11 ms later `Actor::Update` (37348, return `+0x67ADBF`) performed
+the sneak action on the copy, whose handler cleared it (`0x6E26D2`). Both writes went that way.
+
+37348 asks whether the actor has its own reason to sneak ([the upkeep table](actor-ai-and-copies.md)). A copy has none,
+so the action must be refused, as it was before the rewrite. `Pairs::Action` (38949) now does (`RefusesOwnAction`).
+Read in the executable, not journaled yet.
