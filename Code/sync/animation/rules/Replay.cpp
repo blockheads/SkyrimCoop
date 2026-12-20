@@ -212,6 +212,27 @@ size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
     return count;
 }
 
+uint64_t DueThrough(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame, uint64_t aPlayed)
+{
+    for (const auto& [input, due] : aInputs)
+    {
+        if (due && !aFrame.Due({*due}))
+            break;
+        if (input.kind == GraphOperation::Update)
+            aPlayed = input.tick;
+    }
+    return aPlayed;
+}
+
+bool LevelWithPlayback(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
+{
+    const auto count = DueInputs(aInputs, aFrame);
+    if (count == aInputs.size())
+        return true;
+    const auto& next = aInputs[count].due;
+    return !next || !aFrame.Due({*next});
+}
+
 ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
                         const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint, const TimedInput* apInput,
                         PlaybackFrame aFrame)

@@ -918,9 +918,11 @@ struct DistantHost : PlaybackGames
     const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
     GraphPoint pose;
     bool streaming{};
+    bool reading{true};
     uint64_t frames{}, reports{};
     DistantHost()
     {
+        Start();
         host.Movement().Change({MotionChange::Start, {first, {}, now, {hall}}});
         Frames(2);
         for (int i = 0; i < 40; ++i)
@@ -940,8 +942,12 @@ struct DistantHost : PlaybackGames
             ++pose.next.operation;
             ++pose.next.update;
         }
-        away.UpdateFiles();
+        if (reading)
+            away.UpdateFiles();
         Frame();
+        // One graph job a frame, as Skyrim's workers run them.
+        if (const auto job = away.scheduled.lock(); away.deferGraph && job)
+            (void)job->Execute(awayActors.actors.at(citizen.actor).key, away);
     }
     void Send(GraphPoint aPose)
     {
@@ -963,7 +969,8 @@ struct DistantHost : PlaybackGames
     }
     [[nodiscard]] uint64_t Playback() const
     {
-        return away.skeletons.at(citizen.actor).playback;
+        const auto it = away.skeletons.find(citizen.actor);
+        return it == away.skeletons.end() ? 0 : it->second.playback;
     }
 };
 } // namespace
@@ -1002,6 +1009,55 @@ TEST_CASE_METHOD(DistantHost, "An arriving copy reads its pose's files while the
         Play();
     CHECK(away.queued.size() == 2);
     CHECK(away.restores.size() == 2);
+}
+
+TEST_CASE_METHOD(DistantHost, "An arriving copy level with playback is shown without waiting a second delay",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    Arrive(Loop(1, now));
+    while (away.restores.empty() && now < pose.tick + 1000)
+        Play();
+    REQUIRE(away.restores.size() == 1);
+    for (int i = 0; i < 4; ++i)
+        Play();
+    CHECK(awayActors.visible.contains(citizen.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+}
+
+TEST_CASE_METHOD(DistantHost, "An arriving copy behind playback stays hidden until it has caught up",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6][req:general/close-enough:R4]")
+{
+    away.deferGraph = true;
+    reading = false;
+    auto praying = Loop(1, now);
+    praying.clips = {{3, "Pray"}};
+    Arrive(praying);
+    // Its files come 240 ms after the pose was due, so fifteen updates wait with it.
+    while (Playback() < praying.tick + 240)
+        Play();
+    REQUIRE(away.restores.empty());
+    reading = true;
+    const auto behind = [&] {
+        const auto played = guest.Graphs().Played();
+        const auto it = std::ranges::find(played, citizen.actor,
+                                          [](const GraphTime& aTime) { return aTime.actor.body.actor; });
+        return it == played.end() ? UINT64_MAX : Playback() - std::min(Playback(), it->tick);
+    };
+    size_t hiddenJobs{};
+    for (int i = 0; i < 60 && !awayActors.visible.contains(citizen.actor); ++i)
+    {
+        Play();
+        hiddenJobs += !away.restores.empty() && !awayActors.visible.contains(citizen.actor);
+    }
+    REQUIRE(awayActors.visible.contains(citizen.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(hiddenJobs >= 3);
+    // What is left fits in the next job, as for any visible copy.
+    CHECK(behind() <= 64);
+    Play();
+    Play();
+    CHECK(behind() <= 32);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",

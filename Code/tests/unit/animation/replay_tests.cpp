@@ -44,8 +44,16 @@ TEST_CASE("A busy copy presents at most four updates and their poses per graph j
     }
     const PlaybackFrame frame{{10}, {{0}, {0}}};
     CHECK(DueInputs(queue, frame) == 8);
+    CHECK_FALSE(LevelWithPlayback(queue, frame));
+    CHECK(LevelWithPlayback(queue, {{4}, {{0}, {0}}}));
+    CHECK(LevelWithPlayback({}, frame));
+    for (auto& entry : queue)
+        entry.input.tick = *entry.due;
+    CHECK(DueThrough(queue, {{3}, {{0}, {0}}}, 0) == 3);
+    CHECK(DueThrough({}, frame, 7) == 7);
     queue[4].input.kind = GraphOperation::Load;
     CHECK(DueInputs(queue, frame) == 4);
+    CHECK_FALSE(LevelWithPlayback(queue, {{4}, {{0}, {0}}})); // Files to read first.
     queue[2].due.reset();
     CHECK(DueInputs(queue, frame) == 2);
 }

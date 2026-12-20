@@ -431,10 +431,12 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
         {
             // Wait through the updates received during installation. Freeze that cutoff
             // on the first completed job so a continuously walking actor can catch it.
+            const auto* played = PlayedBy(key, aPlayed);
             through = PlayedThrough(key, aPlayed);
-            if (through)
-                pose->installed = true;
-            point = pose->tick;
+            if (played && !std::exchange(pose->installed, true))
+                pose->due = played->due;
+            // Playback runs behind what is received. A copy level with it plays as every visible one does.
+            point = ShowFrom(pose->tick, pose->due.value_or(pose->tick), played && played->level);
         }
         const bool built = row->ready && !m_pending.contains(id);
         const bool posed = ReadyToShow(key, landed, point, through);

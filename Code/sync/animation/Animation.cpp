@@ -193,7 +193,7 @@ std::vector<GraphTime> Animation::Played() const
     std::vector<GraphTime> times;
     for (const auto& [id, stream] : m_streams)
         if (stream.installed && stream.position.state == GraphPhase::Playing)
-            times.push_back({*stream.installed, stream.played});
+            times.push_back({*stream.installed, stream.played, stream.due, stream.level});
     return times;
 }
 
@@ -239,6 +239,8 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, boo
                 stream->retryAfter = 0;
             stream->job.reset();
         }
+        stream->due = DueThrough(stream->inputs, frame, stream->played);
+        stream->level = LevelWithPlayback(stream->inputs, frame);
         const auto graph = m_pPort->ObserveGraph(key.world, key.body);
         const auto* point = stream->point ? &*stream->point : nullptr;
         const auto* front = stream->inputs.empty() ? nullptr : &stream->inputs.front();

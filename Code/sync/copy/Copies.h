@@ -133,6 +133,7 @@ class Copies
     {
         GraphStreamId stream;
         uint64_t tick{};
+        std::optional<uint64_t> due; // What playback had reached at the first completed job.
         bool installed{};
     };
     std::map<SubjectId, Pose> m_poses;

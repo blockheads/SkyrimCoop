@@ -203,14 +203,23 @@ bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const Actor
                             aSeen.blocking == aTarget.blocking && aSeen.down == aTarget.down);
 }
 
-std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
+const GraphTime* PlayedBy(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
 {
     // Animation publishes one completed job per subject in subject order.
     const auto pose = std::ranges::lower_bound(aPlayed, aKey.body.actor, {},
                                                [](const GraphTime& aTime) { return aTime.actor.body.actor; });
-    if (pose == aPlayed.end() || pose->actor != aKey)
-        return {};
-    return pose->tick;
+    return pose == aPlayed.end() || pose->actor != aKey ? nullptr : &*pose;
+}
+
+std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
+{
+    const auto* pose = PlayedBy(aKey, aPlayed);
+    return pose ? std::optional(pose->tick) : std::nullopt;
+}
+
+uint64_t ShowFrom(uint64_t aReceived, uint64_t aDue, bool aLevel)
+{
+    return aLevel ? std::min(aReceived, aDue) : aReceived;
 }
 
 std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDressed)
