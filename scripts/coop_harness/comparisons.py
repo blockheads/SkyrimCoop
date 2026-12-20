@@ -176,6 +176,13 @@ def unmoved(ref):
     return simulated(ref) and ref.get("moved") is False
 
 
+def same_place(host, guest):
+    """Both games read the reference at one position and turn (WORLD_TOLERANCES)."""
+    return all(host.get(field) is not None and guest.get(field) is not None and
+               near(host[field], guest[field], WORLD_TOLERANCES[field], angle=field == "rotation")
+               for field in ("position", "rotation"))
+
+
 def reference_differences(host, guest, host_again=(), guest_again=(), loosened=None, strict=False, chests_open=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'}. host_again,
     guest_again: the reference sampled again in each game, to skip what animates on its own. A body neither game moved
@@ -273,6 +280,9 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             # A lock's record on one game only, while the locks agree: nothing a player sees.
             if (host.get("lock") or UNLOCKED) == (guest.get("lock") or UNLOCKED):
                 a, b = (a or 0) & ~CHANGES_LOCK or None, (b or 0) & ~CHANGES_LOCK or None
+            # A move record (MoveTo's, 56626) where both games hold the reference in one place: the places are compared.
+            if same_place(host, guest):
+                a, b = (a or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED) or None, (b or 0) & ~(CHANGES_MOVED | CHANGES_HAVOK_MOVED) or None
             # A form-flags record for a flag each game keeps itself (a look-at target): equal flags otherwise.
             if ((host.get("flags") or 0) ^ (guest.get("flags") or 0)) & ~FORM_NOT_SYNCED == 0:
                 a, b = (a or 0) & ~CHANGES_FORM_FLAGS or None, (b or 0) & ~CHANGES_FORM_FLAGS or None

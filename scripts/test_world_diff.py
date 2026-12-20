@@ -67,6 +67,27 @@ class ContainerComparison(unittest.TestCase):
         self.assertEqual(reference_differences({"lock": lock, "changes": 0x1000}, {"lock": dict(lock), "changes": None}), {})
         self.assertEqual(reference_differences({"changes": 0x1000}, {"lock": lock}), {})
 
+    def test_a_fade_free_enable_on_the_host_only_is_not_a_difference(self):
+        # two-players-race-for-horse 20261220-123923: rack activators ACD7F, ACD81, B6F6A (ACTI 8AF59) carry kDisableFade
+        # (0x8000000) on the host only, which their script enabled without a fade.
+        self.assertEqual(reference_differences({"flags": 0x8400809}, {"flags": 0x400809}), {})
+        self.assertEqual(reference_differences({"flags": 0x8400009, "changes": 0x1}, {"flags": 0x400009}), {})
+        # The disabled bit or any other still differs.
+        self.assertEqual(set(reference_differences({"flags": 0x8400809}, {"flags": 0x400009})), {"flags"})
+
+    def test_a_move_record_where_both_games_hold_the_reference_in_one_place_is_not_a_difference(self):
+        # two-players-race-for-horse 20261220-123923: 35516, 6201819, 620181A with changes 0x2 on the host only, no place apart.
+        place = {"position": [20990.0, -45200.0, 30.0], "rotation": [0.0, 0.0, 1.5]}
+        self.assertEqual(reference_differences({**place, "changes": 0x2}, {**place, "changes": None}), {})
+        turned = dict(place, rotation=[0.0, 0.0, 1.5 + 2 * math.pi])
+        self.assertEqual(reference_differences({**place, "changes": 0x2}, {**turned, "changes": None}), {})
+        # Apart, or a place unread on one game: the record and the place still differ.
+        apart = dict(place, position=[20990.0, -45200.0, -80.0])
+        self.assertEqual(set(reference_differences({**place, "changes": 0x2}, {**apart, "changes": None})), {"position", "changes"})
+        self.assertEqual(set(reference_differences({**place, "changes": 0x2}, {"changes": None})) & {"changes"}, {"changes"})
+        # Other record bits still differ.
+        self.assertEqual(set(reference_differences({**place, "changes": 0x2 | 0x40}, {**place, "changes": None})), {"changes"})
+
     def test_a_lock_record_beside_another_lock_is_still_reported(self):
         differences = reference_differences({"lock": {"locked": True, "level": 50}, "changes": 0x1000},
                                             {"lock": {"locked": False, "level": 50}})

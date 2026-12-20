@@ -549,7 +549,10 @@ FORM_PERSISTENT = 0x400
 FORM_ALTERED = 0x2
 FORM_HEADING_TARGET = 0x40000
 FORM_DROPPED_UNLOADED = 0x100000  # a player's drop with no 3D yet (40454, 19550): Load3D's own, set on the dropper's game only
-FORM_NOT_SYNCED = FORM_ALTERED | FORM_HEADING_TARGET | FORM_PERSISTENT | FORM_DROPPED_UNLOADED
+# kDisableFade (CommonLib): Enable or Disable without a fade (Papyrus EnableImpl, 19800), set where the script ran: only
+# whether a later enable or disable fades, which the disabled bit and its effect show (form-state.md).
+FORM_DISABLE_FADE = 0x8000000
+FORM_NOT_SYNCED = FORM_ALTERED | FORM_HEADING_TARGET | FORM_PERSISTENT | FORM_DROPPED_UNLOADED | FORM_DISABLE_FADE
 CHANGES_FORM_FLAGS = 0x1
 CHANGES_OWN = 0x10000000 | 0x2000000 | 0x80000000
 CHANGES_MOVED, CHANGES_HAVOK_MOVED = 0x2, 0x4
