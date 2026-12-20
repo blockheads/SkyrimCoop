@@ -159,7 +159,9 @@ class CombatActions:
         except (Missing, Inconclusive) as error:
             if report["problems"]:
                 raise ctx.failure(" | ".join(report["problems"] + [str(error)])) from error
-            raise Inconclusive(f"kill move {report['action']}: {error}") from error
+            lost = Inconclusive(f"kill move {report['action']}: {error}")
+            lost.action = report["action"]  # None: the swing was never staged
+            raise lost from error
         finally:
             if fighting:
                 with cleanup(ctx):
