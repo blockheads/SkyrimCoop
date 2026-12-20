@@ -1091,7 +1091,8 @@ each scenario: its flow and cleanup, then (unless it was the last)
   left off the baseline -> load coop-baseline (restore_baseline, reboot=False)
                            not back -> stop the pair: the next scenario boots fresh
   read both games and the machine -> pair_reuse.decide -> next on this pair, or stop it
-stop the games, put the save folders back, free the duo
+the run's last scenario: the guards allow the pair and nobody waits -> keep it (below)
+otherwise: stop the games, put the save folders back, free the duo
 ```
 
 `loaded`, `scene`, `saved-story`, rounds and two-account scenarios keep a fresh pair each, as before. A stopped pair
@@ -1109,10 +1110,33 @@ tested in `test_suite.PairGuards`). Before each further scenario the pair stops 
   `COOP_DUO_CAP_MINUTES` as an interactive hold's cap; a batch hold is never taken, so `run` yields by itself);
 - a game crashed, a game's memory could not be read, or the attempt stopped before its cleanup.
 
+**Kept between runs.** A run whose last scenarios shared a pair the guards still allow, with nobody waiting, leaves
+it running for this checkout's next run: `SharedPair.keep` writes `kept-pair.json` beside the host's `boot.json`
+(its id, boot arguments, the hashes of what a boot deploys, the boot's start, flows played, the first settle's
+readings, the baseline world), marks its hold `kept` and parks it with a keeper (`duo.py keep`). That keeper checks
+every 2 s and stops the games and frees the duo as soon as anyone queues, or after 5 unused minutes
+(`duo_lock.keeper_stop`, `COOP_DUO_KEPT_IDLE_MINUTES`); `over_cap` also lets the head of the queue take a kept hold at
+once, so nobody's turn waits on an idle kept pair. `duo.py status` shows it as `[keeper] [kept pair, idle Nm]`.
+
+```
+the next run of this checkout joins the keeper's hold -> take_kept: the hold is the run's, the keeper ends
+adopt only if (pair_reuse.adoption_problem): the same boot arguments, the plugin, loader, UI files and bundled
+  start plugin byte-identical to the boot's (`source_hashes`), the running games the kept boot's,
+  at the baseline (prepare_baseline, else a load of coop-baseline), and decide still allows it
+then the guards count on over the pair's life: flows, growth from the first settle, the queue's 15 minutes
+otherwise: stop the kept pair, boot fresh
+```
+
+A `loaded`, `scene`, `saved-story`, rounds or two-account launch of this checkout stops a kept pair first, and so
+does the MCP's `duo_start` (it boots its own); `duo_stop` on a session that joined the kept hold stops it and frees
+the duo, as `coop_test.py stop` does. A SIGTERM or SIGHUP to a run stops the pair it was using; a kept pair is the
+keeper's until one of the above.
+
 A guard is never a failure. Each decision is in the scenario's `run.log` and the console, and every history row from
 `run` has `pair_use` (1: a fresh boot) and `pair`: the readings after the first settle (`settled`), after the
 scenario (`after`: each game's pid, resident, swapped and virtual bytes, and the machine), a restore by load
-(`restored`) and what came next (`next`). A scenario's `seconds` is its share of the wall clock: the boot on a first
+(`restored`), what came next (`next`), the pair's `id` across runs and `adopted` on a run's first scenario on a
+kept pair. A scenario's `seconds` is its share of the wall clock: the boot on a first
 use, its flow, a restore and the stop on a last. Gate credit is unchanged: a scenario after another starts from a
 baseline its predecessor's cleanup or the load verified, and a scenario whose own cleanup failed keeps
 `restored: false`.

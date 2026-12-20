@@ -1,7 +1,10 @@
 """Whether `run` may play the next scenario on the pair it already has (docs/design/testing.md, One pair for
 consecutive scenarios). The decision is pure: readings in, (go, reason) out."""
 from dataclasses import dataclass
+import hashlib
+import json
 
+from .common import BUNDLED_START, DLL, LOADER, ROOT, UI_SOURCE
 from .duo_lock import CAP_MINUTES
 from .errors import TestFailure
 
@@ -23,8 +26,11 @@ class Decision:
     go: bool
     reason: str
 
+    kept: bool = False  # the run ends here and leaves the pair for this checkout's next run
+
     def row(self):
-        return {"action": "next flow on this pair" if self.go else "stop the pair", "reason": self.reason}
+        action = "keep the pair for the next run" if self.kept else "next flow on this pair" if self.go else "stop the pair"
+        return {"action": action, "reason": self.reason}
 
 
 def footprint(game):
@@ -40,10 +46,11 @@ def rebase(reference, games):
     return updated
 
 
-def decide(*, uses, reference, games, machine, waited_minutes):
-    """uses: flows played on this pair; reference: each game's reading after the first settle (rebase first);
-    games: their readings now; machine: utilities.machine_reading(); waited_minutes: how long the pair was held
-    with someone in the queue (duo_lock.waited_minutes), None when nobody waits."""
+def decide(*, uses, reference, games, machine, waited_minutes, ending=False):
+    """uses: flows played on this pair over its life; reference: each game's reading after the first settle
+    (rebase first); games: their readings now; machine: utilities.machine_reading(); waited_minutes: how long the
+    pair was held with someone in the queue (duo_lock.waited_minutes), None when nobody waits. ending: the run
+    ends here, and a pair the guards allow is kept only while nobody waits."""
     if uses >= FLOWS_PER_PAIR:
         return Decision(False, f"{uses} flows on this pair (cap {FLOWS_PER_PAIR})")
     if waited_minutes is not None and waited_minutes >= CAP_MINUTES:
@@ -64,7 +71,37 @@ def decide(*, uses, reference, games, machine, waited_minutes):
         return Decision(False, f"memory pressure some avg10 {pressure:.1f}% (limit {MAX_PRESSURE_SOME_AVG10:g}%)")
     growth = ", ".join(f"{name} {(footprint(now) - footprint(reference[name])) / GIB:+.2f} GiB"
                        for name, now in sorted(games.items()))
+    if ending:
+        if waited_minutes is not None:
+            return Decision(False, "the run ends and someone is waiting: not kept")
+        return Decision(True, f"{uses} of at most {FLOWS_PER_PAIR} flows played; {growth}", kept=True)
     return Decision(True, f"flow {uses + 1} of at most {FLOWS_PER_PAIR}; {growth}")
+
+
+def source_hashes():
+    """What a boot deploys from this checkout: the plugin, the loader, the UI files and the bundled start plugin."""
+    files = [DLL, LOADER, ROOT / "assets" / BUNDLED_START]
+    files += sorted(path for path in UI_SOURCE.rglob("*") if path.is_file()) if UI_SOURCE.is_dir() else []
+    return {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path):
+            hashlib.sha256(path.read_bytes()).hexdigest() for path in files if path.is_file()}
+
+
+def adoption_problem(record, key, sources, boot):
+    """Why a run may not adopt the kept pair `record` (KEPT_FILE) for a flow booting with `key`, or None.
+    sources: source_hashes() now; boot: the running games' boot.json."""
+    if not record:
+        return "no record of a kept pair"
+    if record.get("key") != json.loads(json.dumps(key)):
+        return "the next scenarios boot with other arguments"
+    if changed := sorted(name for name in record.get("sources", {}).keys() | sources.keys()
+                         if record["sources"].get(name) != sources.get(name)):
+        return "rebuilt or changed since the pair booted: " + ", ".join(changed)
+    if not boot or record.get("boot_started") != boot.get("started"):
+        return "the running games are not the kept pair"
+    return None
+
+
+KEPT_FILE = "kept-pair.json"  # beside the host's boot.json: what the next run needs to adopt the pair
 
 
 def game_readings(ctx):

@@ -3343,6 +3343,82 @@ class DuoLockTests(unittest.TestCase):
         self.assertTrue(self.lock("/wt/k", "k").release_checkout("Stopped"))
         self.assertEqual(self.line(other), "role holder")
 
+    def kept_pair(self):
+        """A `run` of /wt/k that kept its pair: its hold marked kept and parked with a keeper whose stops are recorded."""
+        keeper_script = self.home / "kept.py"
+        keeper_script.write_text(
+            "import sys\nsys.path.insert(0, sys.argv[1])\nfrom coop_harness.duo_lock import DuoLock\n"
+            "def stop(command, worktree):\n    open(sys.argv[3], 'a').write('stopped\\n')\n    return True\n"
+            "lock = DuoLock(sys.argv[2], '/wt/k', 'k', stop=stop)\n"
+            "def ready():\n    print('ready', flush=True)\n"
+            "lock.keep(sys.argv[4], lambda: True, check_seconds=0.05, ready=ready)\n")
+        lock = self.lock("/wt/k", "k")
+        lock.acquire("run a b", batch=True)
+        lock.mark_kept()
+        self.assertTrue(lock.park([sys.executable, str(keeper_script), str(Path(__file__).resolve().parent),
+                                   str(self.home), str(self.stops)]))
+        holder = self.lock().status()["holder"]
+        self.assertTrue(holder["kept"] and holder["keeper"] and holder["alive"])
+        self.addCleanup(self.end_keeper, holder["pid"])
+        return holder
+
+    @staticmethod
+    def end_keeper(pid):
+        import signal
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
+        with contextlib.suppress(ChildProcessError):
+            os.waitpid(pid, 0)
+
+    def test_a_kept_pair_is_freed_as_soon_as_anyone_queues(self):
+        from coop_harness.duo_lock import DuoLock
+        holder = self.kept_pair()
+        self.assertIn("[kept pair, idle 0m]", DuoLock.describe(holder))
+        other = self.contender("other")
+        self.assertEqual(self.line(other), "role holder")
+        self.assertEqual(self.stops.read_text(), "stopped\n")
+        self.assertIn("Kept pair freed for other, who queued; keeper stopped its games",
+                      (self.home / "DUO.md").read_text())
+
+    def test_the_next_run_of_its_checkout_takes_a_kept_pair_over(self):
+        holder = self.kept_pair()
+        run = self.lock("/wt/k", "k")
+        self.assertEqual(run.acquire("run c d", batch=True), "joined")
+        self.assertTrue(run.take_kept())
+        self.assertEqual(run.role, "holder")
+        self.until(lambda: not Path(holder["token"]).exists() or not __import__("coop_harness.duo_lock").duo_lock
+                   .alive(holder["token"]), "the keeper ended")
+        now = self.lock().status()["holder"]
+        self.assertEqual((now["id"], now["what"], now.get("kept")), (run.id, "run c d", None))
+        self.assertFalse(self.stops.exists())  # the games were left for the run
+        mcp = self.lock("/wt/k", "k")
+        self.assertEqual(mcp.acquire("repro session", wait=False), "joined")
+        self.assertFalse(mcp.take_kept())  # a hold that is not a kept pair's stays its own
+
+    def test_a_kept_pair_being_stopped_cannot_be_taken(self):
+        self.kept_pair()
+        with self.lock()._state() as state:
+            state["holder"]["stopping"] = True
+        run = self.lock("/wt/k", "k")
+        self.assertEqual(run.acquire("run c", batch=True), "joined")
+        self.assertFalse(run.take_kept())
+        self.assertEqual(run.role, "joined")
+
+    def test_when_a_keeper_stops_its_games(self):
+        from coop_harness.duo_lock import IDLE_MINUTES, KEPT_IDLE_MINUTES, keeper_stop
+        now = 10_000.0
+        kept = {"kept": True, "since": now - 3600, "last_used": now - 60}
+        plain = {"since": now - 3600, "last_used": now - 60}
+        waiter = [{"name": "other"}]
+        self.assertIsNone(keeper_stop(kept, [], False, now))
+        self.assertEqual(keeper_stop(kept, waiter, False, now), "Kept pair freed for other, who queued")
+        self.assertIsNone(keeper_stop(kept, waiter, True, now))  # a run of its checkout is using it
+        self.assertIsNone(keeper_stop(plain, waiter, False, now))  # a keeper's own cap does that (over_cap)
+        idle = {**kept, "last_used": now - KEPT_IDLE_MINUTES * 60 - 1}
+        self.assertEqual(keeper_stop(idle, [], False, now), f"Idle {KEPT_IDLE_MINUTES:.0f} min")
+        self.assertIsNone(keeper_stop({**plain, "last_used": idle["last_used"]}, [], False, now))
+        self.assertTrue(keeper_stop({**plain, "last_used": now - IDLE_MINUTES * 60 - 1}, [], False, now))
+
     def capped_pair(self, capped=True, held_minutes=20, waited_minutes=20):
         """An MCP-like hold on /wt/a and /wt/b first in line, with their ages set back; b's stops recorded."""
         from coop_harness.duo_lock import DuoBusy
@@ -3402,6 +3478,25 @@ class DuoLockTests(unittest.TestCase):
         self.assertEqual(waiter.acquire("repro session", wait=False), "holder")
         self.assertEqual(stops, ["/wt/a"])
         self.assertEqual(keeper.wait(5), -signal.SIGTERM)
+
+    def test_an_mcp_session_stops_a_pair_its_checkouts_run_kept(self):
+        """duo_start in a checkout whose last run kept its pair: the session boots its own; duo_stop frees it."""
+        from coop_harness.actions.repro import ReproActions
+        for start in (True, False):
+            with self.subTest(start=start):
+                self.kept_pair()
+                ctx = MagicMock()
+                ctx.duo_lock.return_value = session = self.lock("/wt/k", "k")
+                ctx.our_skyrims.return_value = []
+                if start:
+                    self.assertEqual(ReproActions.duo_claim(ctx, "k", "repro session", capped=True), "holder")
+                    self.assertTrue(self.lock().status()["holder"]["capped"])
+                else:
+                    self.assertEqual(session.acquire("repro session", wait=False), "joined")
+                    self.assertEqual(ReproActions.duo_free(ctx, "k", "done"), "freed (the pair a run kept)")
+                    self.assertIsNone(self.lock().status()["holder"])
+                ctx.stop_kept_pair.assert_called_once()
+                session.release()
 
     def test_duo_stop_after_the_cap_leaves_the_new_holders_games_alone(self):
         from coop_harness.actions.repro import ReproActions

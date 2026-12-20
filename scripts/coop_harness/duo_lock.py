@@ -28,6 +28,9 @@ IDLE_MINUTES = float(os.environ.get("COOP_DUO_IDLE_MINUTES", 30))
 CAP_MINUTES = float(os.environ.get("COOP_DUO_CAP_MINUTES", 15))  # an interactive hold, once someone waits this long
 QUEUE_STALE_MINUTES = float(os.environ.get("COOP_DUO_QUEUE_STALE_MINUTES", 5))  # a queue place unpolled this long lapses
 POLL_SECONDS = float(os.environ.get("COOP_DUO_POLL_SECONDS", 30))  # a blocked waiter renews its place this often
+# A pair `run` keeps for this checkout's next run: stopped after this long unused, or as soon as anyone queues.
+KEPT_IDLE_MINUTES = float(os.environ.get("COOP_DUO_KEPT_IDLE_MINUTES", 5))
+KEPT_CHECK_SECONDS = 2  # how soon its keeper sees a waiter
 TAKEOVER_ENV = "COOP_DUO_TAKEOVER"  # set for the stop a takeover runs: it may stop a stale holder's games
 
 RULES = """1. Claiming and freeing are automatic (`scripts/coop_harness/duo_lock.py`): `coop_test.py duo`, `scenario`,
@@ -174,6 +177,8 @@ def over_cap(holder, queue, now=None):
     ends its shared pair at the same cap by itself (pair_reuse.decide)."""
     if not holder or not queue or not capped_hold(holder):
         return False
+    if holder.get("kept"):  # an idle kept pair never makes anyone wait
+        return True
     return waited_minutes(holder["since"], queue, now) >= CAP_MINUTES
 
 
@@ -182,6 +187,21 @@ def cap_left(holder, queue, now=None):
     if not holder or not queue or not capped_hold(holder):
         return None
     return max(0.0, CAP_MINUTES - waited_minutes(holder["since"], queue, now))
+
+
+def keeper_stop(holder, waiting, joined, now=None, idle_minutes=IDLE_MINUTES):
+    """Why a keeper with no command joined stops its games and frees the duo now, or None. A kept pair (`run`'s, marked
+    `kept`) goes as soon as anyone waits and after KEPT_IDLE_MINUTES unused; any other after idle_minutes."""
+    if joined:
+        return None
+    idle = (now or time.time()) - holder.get("last_used", holder["since"])
+    if holder.get("kept"):
+        if waiting:
+            return f"Kept pair freed for {waiting[0]['name']}, who queued"
+        idle_minutes = KEPT_IDLE_MINUTES
+    if idle > idle_minutes * 60:
+        return f"Idle {idle / 60:.0f} min"
+    return None
 
 
 def home_of(root, fallback):
@@ -246,6 +266,7 @@ class DuoLock:
         self.stop_command = stop_command or []
         self.stop, self.out = stop, out
         self.token, self.role, self.id = None, None, None
+        self.kept = False
 
     # --- State ---
 
@@ -298,6 +319,7 @@ class DuoLock:
         return (f"{entry['name']} (worktree {entry['worktree']}), pid {entry['pid']}, since {stamp(entry['since'])}"
                 f" ({age(entry['since'])}), {entry['what']}" + (" [keeper]" if entry.get("keeper") else "")
                 + (" [capped]" if entry.get("capped") else "")
+                + (f" [kept pair, idle {age(entry.get('last_used', entry['since']))}]" if entry.get("kept") else "")
                 + (f" +{joined} joined" if joined else ""))
 
     @staticmethod
@@ -465,6 +487,34 @@ class DuoLock:
             if state["holder"] and state["holder"]["worktree"] == self.worktree:
                 state["holder"]["last_used"] = time.time()
 
+    def mark_kept(self):
+        """Marks this process's hold as a kept pair before it parks it (keeper_stop, over_cap)."""
+        with self._state() as state:
+            if (holder := state["holder"]) and holder["id"] == self.id:
+                holder["kept"] = True
+
+    def take_kept(self, capped=False):
+        """A command of this checkout that joined a kept pair's keeper takes the hold over (capped: an interactive
+        one's, as acquire); the keeper ends without stopping the games. False when there is no such hold or its keeper
+        is already stopping it."""
+        if self.role != "joined":
+            return False
+        with self._state() as state:
+            holder = state["holder"]
+            if not holder or not holder.get("kept") or holder.get("stopping") or holder["worktree"] != self.worktree:
+                return False
+            mine = next((join for join in holder.get("joined", []) if join["id"] == self.id), None)
+            if mine is None:
+                return False
+            self._log(state, holder, f"Kept pair taken over by {self.name}")
+            state["holder"] = {**self._entry(mine["what"], capped), "last_used": time.time(),
+                               "joined": [join for join in holder["joined"] if join["id"] != self.id]}
+        self.role = "holder"
+        if holder.get("keeper") and alive(holder["token"]):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(holder["pid"], signal.SIGTERM)
+        return True
+
     def leave(self):
         """Gives up this process's queue place or join (not a hold: release)."""
         if self.role in ("queued", "joined"):
@@ -533,8 +583,17 @@ class DuoLock:
                 token.close()
                 return False
             holder.update(pid=os.getpid(), token=str(token.path), keeper=True, last_used=time.time())
+            self.kept = bool(holder.get("kept"))
         self.token, self.id, self.role = token, hold_id, "holder"
         return True
+
+    def _claim_stop(self):
+        """The keeper marks its hold as stopping, so a joined command can no longer take it over (take_kept)."""
+        with self._state() as state:
+            if not (holder := state["holder"]) or holder["id"] != self.id:
+                return False
+            holder["stopping"] = True
+            return True
 
     def keep(self, hold_id, games_running, check_seconds=30, idle_minutes=IDLE_MINUTES, ready=None):
         """The keeper: holds the duo while its games run, until stopped (SIGTERM), the games end, or idle."""
@@ -546,20 +605,22 @@ class DuoLock:
         if ready:
             ready()
         quiet = 0
+        if self.kept:
+            check_seconds = min(check_seconds, KEPT_CHECK_SECONDS)
         while not ended.wait(check_seconds):
             with self._state(write=False) as state:
                 holder = state["holder"]
                 if not holder or holder["id"] != self.id:
                     break
                 joined = any(alive(join["token"]) for join in holder.get("joined", []))
-                idle = time.time() - holder.get("last_used", holder["since"])
+                waiting = [entry for entry in state["queue"] if alive(entry["token"])]
             if joined:
                 quiet = 0
             elif games_running():
                 quiet = 0
-                if idle > idle_minutes * 60:
+                if (reason := keeper_stop(holder, waiting, joined, idle_minutes=idle_minutes)) and self._claim_stop():
                     stopped = self.stop(holder.get("stop"), holder["worktree"])
-                    self.release(f"Idle {idle / 60:.0f} min; keeper {'stopped its games' if stopped else 'could not stop its games'}")
+                    self.release(f"{reason}; keeper {'stopped its games' if stopped else 'could not stop its games'}")
                     return True
             else:
                 quiet += 1

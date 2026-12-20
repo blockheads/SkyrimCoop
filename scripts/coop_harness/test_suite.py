@@ -5,6 +5,7 @@ from io import StringIO
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -54,7 +55,8 @@ class Suite(unittest.TestCase):
         for method in ("command_duo", "prepare_baseline", "run_flow", "stop_duo", "hold_duo_for", "duo_finish",
                        "fold_local_history"):
             setattr(ctx, method, Mock())
-        ctx.duo_lock = Mock(return_value=Mock(role="holder"))
+        ctx.duo_lock = Mock(return_value=Mock(role="holder", **{"take_kept.return_value": False,
+                                                                "park.return_value": False}))
         ctx.duo_games_running = Mock(return_value=False)
         for side, game in (("host", ctx.host), ("client", ctx.guest)):
             game.prefix = self.root / side
@@ -309,6 +311,113 @@ class Suite(unittest.TestCase):
             self.execute("run", "a", "b")
         self.assertEqual(self.ctx.stop_duo.call_count, 3)
         self.assertEqual(self.ctx.duo_finish.call_count, 3)
+
+    def test_queue_time_is_not_the_first_scenarios(self):
+        self.share("a", "b")
+        self.ctx.hold_duo_for.side_effect = lambda *_: time.sleep(0.3)  # waiting in the duo's queue
+        self.execute("run", "a", "b")
+        self.assertLess(self.history()[0]["seconds"], 0.3)
+
+    def keeping(self):
+        """A lock whose keeper takes a parked pair, the running games' boot record and fixed sources."""
+        lock = self.ctx.duo_lock.return_value
+        lock.park.return_value = True
+        self.ctx.host.control.mkdir(parents=True, exist_ok=True)
+        (self.ctx.host.control / "boot.json").write_text(json.dumps({"started": 123.0}))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.sources = {"build/SkyrimCoop.dll": "1"}
+        stack.enter_context(patch("coop_harness.suite.source_hashes", side_effect=lambda: dict(self.sources)))
+        return lock
+
+    def kept(self):
+        return json.loads((self.ctx.host.control / "kept-pair.json").read_text())
+
+    def next_run(self, lock):
+        """The checkout's next run joins the keeper's hold and takes it over."""
+        lock.role = "joined"
+        lock.take_kept.side_effect = lambda **_: setattr(lock, "role", "holder") or True
+        self.ctx.command_duo.reset_mock()
+        self.ctx.stop_duo.reset_mock()
+        self.ctx.run_flow.reset_mock()
+
+    def test_a_run_keeps_its_pair_and_the_next_run_adopts_it(self):
+        self.share("a", "b", "c", "d")
+        lock = self.keeping()
+        self.execute("run", "a", "b")
+        self.ctx.stop_duo.assert_not_called()
+        self.ctx.duo_finish.assert_not_called()
+        lock.mark_kept.assert_called_once()
+        self.assertEqual(self.history()[-1]["pair"]["next"]["action"], "keep the pair for the next run")
+        record = self.kept()
+        self.assertEqual((record["uses"], record["boot_started"], record["sources"]), (2, 123.0, self.sources))
+        self.next_run(lock)
+        self.memory[0] += 1 << 28
+        self.execute("run", "c", "d")
+        self.ctx.command_duo.assert_not_called()
+        self.ctx.stop_duo.assert_not_called()
+        self.assertEqual([c.kwargs["first"] for c in self.ctx.run_flow.call_args_list], [False, False])
+        rows = self.history()
+        self.assertEqual([row["pair_use"] for row in rows], [1, 2, 3, 4])
+        self.assertEqual(len({row["pair"]["id"] for row in rows}), 1)
+        self.assertTrue(rows[2]["pair"]["adopted"])
+        self.assertIn("host +0.25 GiB", rows[3]["pair"]["next"]["reason"])  # growth from the first settle
+        self.assertEqual(self.kept()["uses"], 4)
+
+    def test_a_changed_build_other_arguments_or_a_full_pair_boot_fresh(self):
+        from .pair_reuse import FLOWS_PER_PAIR
+        self.share("a", "b")
+        self.share("inn", cell="SleepingGiantInn01")
+        lock = self.keeping()
+        for change, names in [(lambda: self.sources.update({"build/SkyrimCoop.dll": "2"}), ["a"]),
+                              (lambda: None, ["inn"]),
+                              (lambda: self.ctx.host.control.joinpath("kept-pair.json").write_text(
+                                  json.dumps({**self.kept(), "uses": FLOWS_PER_PAIR})), ["a"])]:
+            with self.subTest(names=names):
+                lock.role = "holder"
+                self.execute("run", "a")
+                self.next_run(lock)
+                change()
+                self.execute("run", *names)
+                self.ctx.stop_duo.assert_called_once()  # the kept pair, before booting
+                self.ctx.command_duo.assert_called_once()
+                self.assertEqual(self.history()[-1]["pair_use"], 1)
+
+    def test_a_kept_pair_off_the_baseline_is_loaded_back_or_not_adopted(self):
+        self.share("a", "b")
+        lock = self.keeping()
+        self.execute("run", "a")
+        self.next_run(lock)
+        self.ctx.prepare_baseline.side_effect = Inconclusive("off the baseline")
+        self.ctx.restore_baseline.return_value = ({}, "baseline save loaded")
+        self.execute("run", "b")
+        self.ctx.command_duo.assert_not_called()
+        self.assertEqual(self.history()[-1]["pair_use"], 2)
+        lock.role = "holder"
+        self.ctx.prepare_baseline.side_effect = None
+        self.execute("run", "a")
+        self.next_run(lock)
+        self.ctx.prepare_baseline.side_effect = [Inconclusive("off the baseline"), set()]
+        self.ctx.restore_baseline.return_value = (None, "loading the baseline save failed: timeout")
+        self.execute("run", "b")
+        self.ctx.stop_duo.assert_called_once()
+        self.ctx.command_duo.assert_called_once()
+
+    def test_no_pair_is_kept_while_someone_waits_and_other_fixtures_stop_a_kept_one(self):
+        self.share("a")
+        lock = self.keeping()
+        lock.status.return_value = {"queue": [{"since": time.time()}]}
+        self.execute("run", "a")
+        lock.park.assert_not_called()
+        self.assertIn("someone is waiting", self.history()[-1]["pair"]["next"]["reason"])
+        self.ctx.stop_duo.assert_called_once()
+        lock.status.return_value = {"queue": []}
+        self.execute("run", "a")
+        self.next_run(lock)
+        self.execute("run", "take")  # main and a loaded round: fresh pairs, the kept one stopped first
+        self.assertEqual(self.ctx.stop_duo.call_count, 3)
+        self.assertEqual(self.ctx.command_duo.call_count, 2)
+        self.assertFalse((self.ctx.host.control / "kept-pair.json").exists())
 
     def test_an_existing_pair_is_never_taken_over(self):
         self.ctx.duo_games_running.return_value = True
