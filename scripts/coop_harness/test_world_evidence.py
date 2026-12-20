@@ -598,10 +598,20 @@ class ScriptedObjects(unittest.TestCase):
         # 20261217-142600: "position03" after the rejoin was the host's image, not a run of the guest's script.
         ctx, state = self.ring()
         ring_turns_for_client.run(ctx)
-        ctx, state = self.ring()
-        ctx.rejoin_client.side_effect = lambda: state.update(joined=True, guest=state["host"])  # its script kept ""
-        with self.assertRaisesRegex(Failure, "holds the host's state"):
-            ring_turns_for_client.run(ctx)
+        # Equal but wrong: both scripts still "" or both at an earlier turn, while the host turned to position03.
+        for both in ("", "position01"):
+            ctx, state = self.ring()
+            normal, rejoined = ctx.game.side_effect, []
+
+            def rejoin():
+                state.update(joined=True, guest=state["host"])
+                rejoined.append(True)
+
+            ctx.rejoin_client.side_effect = rejoin
+            ctx.game.side_effect = lambda who: (Mock(rpc=Mock(return_value=dict(ok=True, state=both))) if rejoined
+                                                else normal(who))
+            with self.subTest(both=both), self.assertRaisesRegex(Failure, "holds the host's last turn"):
+                ring_turns_for_client.run(ctx)
 
     def test_failed_host_turn_does_not_leave_the_guest_offline(self):
         ctx, state = self.ring()
