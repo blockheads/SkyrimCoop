@@ -10,6 +10,14 @@ def whole(value, label):
     return int(value)
 
 
+def beside(spot, foot, step=30):
+    """A spot on the station's own floor. One a step higher is on top of the station."""
+    if len(spot) != 3 or len(foot) != 3:
+        raise Missing(f"no spot beside the station ({spot!r}, {foot!r})")
+    rise = number(spot[2], "spot height") - number(foot[2], "station height")
+    return [] if abs(rise) <= step else [f"stands {rise:.0f} units above the station's foot"]
+
+
 def recipe(entries, name):
     """The index of the recipe in the station's one list of all categories."""
     for index, entry in enumerate(entries):
