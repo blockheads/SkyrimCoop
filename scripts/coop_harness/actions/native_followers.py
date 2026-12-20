@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from . import pickup, population
-from .inventory import open_menus, wait_menu
+from .inventory import chest_list, open_menus, wait_menu
 from .physics import place_before
 from ..checks import Missing, actors as bodies, followers, population as actors
 from ..checks.combat import moved, together
@@ -97,6 +97,7 @@ class Companion:
         try:
             until(ctx, "the guest opens this follower's pack", lambda: self.read()["guest"],
                   lambda row: differences(row, dict(ready=True, trade=self.forms["guest"])), 12)
+            chest_list(ctx, "guest")  # before its lists show, the menu ignores Tab
             yield
         finally:
             with cleanup(ctx):
