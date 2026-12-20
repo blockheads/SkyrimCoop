@@ -175,6 +175,16 @@ the horse's copy on another game
   instance is gone at every measured `Detach` (6 of 6 rides).
 - `bIsSynced` is no signal for "the pair ended": it outlasts the clip on the owner too.
 
+## A horse a guest rides through a trip (measured 2026-12-20)
+
+A ridden horse travels with its rider on the rider's game only. The host's own horse stays where it stood and unloads:
+no model, so no graph and registration 0 (`Riding::Publish`). When the guest gets off there, the host is the writer again
+with the guest's last place still to apply. `DecideStep` refused every key with no registration, and `Capture` reports
+nothing while a placement is pending, so the horse stayed in two places for good (`party-buys-horse-host`, the bought
+horse left standing in QASmoke on the guest). Now the host moves its own unloaded horse there. A persistent reference off
+the loaded grid has a position and no cell: one already at the place is left alone. GameTests "The host's unloaded horse
+comes to where its guest rode it".
+
 ## A low-process mount gets its rider off
 
 `AIProcess::UpdateLowMountRider` (39174): a mount with no middle-high data that carries a rider of process level 0 or 1

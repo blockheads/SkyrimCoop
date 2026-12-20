@@ -466,8 +466,6 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
 
     auto* player = PlayerCharacter::Get();
     auto* cell = player->parentCell;
-    if (aKind == CopyKind::Player)
-        actor->SetNotShowOnStealthMeter(true);
     actor->SetLevelMod(4);
     actor->MarkChanged(0x40000000);
     actor->SetParentCell(cell);
@@ -477,6 +475,9 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     uint32_t handle{};
     spawn(ModManager::Get(), handle, npc, &position, &rotation, cell->cellFlags[0] & 1 ? cell : nullptr,
           player->GetWorldSpace(), actor, 0, 0, 0, 1);
+    // 13723 sets this flag from the base NPC, so it comes after the spawn.
+    if (aKind == CopyKind::Player)
+        actor->SetNotShowOnStealthMeter(true);
     const Reference spawned(handle, actor, actor->formID);
     if (!actor->IsTemporary() || !spawned.Get())
     {

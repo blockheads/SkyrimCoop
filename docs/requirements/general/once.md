@@ -36,7 +36,7 @@ quests it would start, loot it would roll) is not an event at all.
 Checked by: R1 for a blow `GameTests "[friendly-fire]"` (a sword, an explosion and a reflection, each landing once),
 `"[friendly-fire][melee-stagger]"`, `"[traps]"`, `"[traps][mounts]"`, `HostAuthorityTests "[Values]"`,
 `"[Combat]"`, on the duo `friendly-fire-guest-lands-once`, `friendly-fire-host-lands-once`,
-`melee-bash-staggers-hosts-victim`, `guest-horse-in-trap` (fails today, an open bug), `warehouse_traps_hurt_both`;
+`melee-bash-staggers-hosts-victim`, `guest-horse-in-trap`, `warehouse_traps_hurt_both`;
 for a death and a script's work `GameTests "[objects]"`, `"[followers][actors]"`, `"[story]"`, `UnitTests
 "[arrivals]"`, on the duo `death-stage-runs-once`, `quest-stage-reaches-guest`, `guest-spawns-no-critters`,
 `sword-box-asks-client`, `guest-location-change-starts-story`; for an item `GameTests "[container-transfer]"`,

@@ -18,6 +18,12 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
             return {};
         return NameVisual(anchor, handle, aLocal, aSources, id);
     };
+    const auto sees = [&](const WorldVisual& visual, PlayerId player) {
+        const bool onPlayer = m_players.contains(visual.target.body.actor);
+        return std::ranges::any_of(m_players, [&](const auto& row) {
+            return row.second.second == player && SeesVisual(visual, onPlayer, row.second.first);
+        });
+    };
     const auto key = [](const VisualCue& cue) { return std::pair{cue.target, cue.form}; };
     // A load can restore standalone shaders. Later scans are for arrivals only. Never announce a
     // magic adapter's playback as a world script, or replay an old flash to someone arriving.
@@ -45,7 +51,8 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
             const auto visual = DescribeVisual(cue, target(cue.target), target(cue.facing), true);
             if (visual)
                 for (const auto& [player, save] : m_joining)
-                    m_out.SendTo(player, MessageFrom<NotifyWorldVisual>(*visual));
+                    if (sees(*visual, player))
+                        m_out.SendTo(player, MessageFrom<NotifyWorldVisual>(*visual));
         }
         m_playing.swap(active);
     }
@@ -66,11 +73,12 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
         else if (!visual->flash)
             m_playing[key(cue)] = cue;
         const auto message = MessageFrom<NotifyWorldVisual>(*visual);
-        if (!visual->flash || m_joining.empty())
+        if (!visual->camera && (!visual->flash || m_joining.empty()))
             m_out.Broadcast(message, m_here);
         else
             for (const auto& [_, player] : m_players)
-                if (player.second != m_here && !m_joining.contains(player.second))
+                if (player.second != m_here && !(visual->flash && m_joining.contains(player.second)) &&
+                    sees(*visual, player.second))
                     m_out.SendTo(player.second, message);
     }
     m_visuals.clear();

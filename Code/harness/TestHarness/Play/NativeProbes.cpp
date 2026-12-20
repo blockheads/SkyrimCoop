@@ -30,6 +30,11 @@ void Island(const void* apIsland)
 
 uint64_t Update(AnimationFileManager* apManager, Engine::SignatureOf<63980>* apReal)
 {
-    return TestHarness::ClipJobHeld() ? 0 : apReal(apManager);
+    if (TestHarness::ClipJobHeld())
+        return 0;
+    const auto result = apReal(apManager);
+    if (apManager)
+        TestHarness::WatchClipLine(*apManager);
+    return result;
 }
 } // namespace Hooks::Trace

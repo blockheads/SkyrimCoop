@@ -17,6 +17,7 @@ struct TESGlobal;
 struct TESQuest;
 struct EnchantmentItem;
 struct IngredientItem;
+struct BGSReferenceEffect;
 struct TESObjectBOOK;
 
 struct GridCellArray
@@ -175,7 +176,7 @@ struct ModManager
 
     Mod* GetByName(const char* acpName) const noexcept;
 
-    // TESDataHandler::formArrays: GLOB 0x09, ENCH 0x15, BOOK 0x1B, INGR 0x1E, QUST 0x4D (CommonLibSSE-NG).
+    // TESDataHandler::formArrays: GLOB 0x09, ENCH 0x15, BOOK 0x1B, INGR 0x1E, RFCT 0x39, QUST 0x4D (CommonLibSSE-NG).
     uint8_t pad0[0xE8];
     GameArray<TESGlobal*> globals;
     uint8_t pad100[0x208 - 0x100];
@@ -184,7 +185,9 @@ struct ModManager
     GameArray<TESObjectBOOK*> books;
     uint8_t pad2B0[0x2E0 - 0x2B0];
     GameArray<IngredientItem*> ingredients;
-    uint8_t pad2F8[0x748 - 0x2F8];
+    uint8_t pad2F8[0x568 - 0x2F8];
+    GameArray<BGSReferenceEffect*> visualEffects;
+    uint8_t pad580[0x748 - 0x580];
     GameArray<TESQuest*> quests;
     uint8_t pad760[0xD60 - 0x760];
     GameList<Mod> mods;
@@ -198,6 +201,7 @@ static_assert(offsetof(ModManager, globals) == 0xE8);
 static_assert(offsetof(ModManager, enchantments) == 0x208);
 static_assert(offsetof(ModManager, books) == 0x298);
 static_assert(offsetof(ModManager, ingredients) == 0x2E0);
+static_assert(offsetof(ModManager, visualEffects) == 0x568);
 static_assert(offsetof(ModManager, quests) == 0x748);
 static_assert(offsetof(ModManager, mods) == 0xD60);
 static_assert(offsetof(ModManager, merchantInventory) == 0xDB8);

@@ -215,6 +215,7 @@ TEST_CASE_METHOD(TravelGames, "A guest presses one spawned dog once and takes no
 {
     auto& dog = home.followers.Add(kCreated, {}, kDog);
     dog.teammate = false;
+    dog.talks = true; // 37469 is true for a dog's race, though it has no greeting.
     auto report = Dressed({});
     report.looks.base = kDog;
     home.copies.population = std::vector<NpcObservation>{{kCreated, dog.ref.handle, report}};

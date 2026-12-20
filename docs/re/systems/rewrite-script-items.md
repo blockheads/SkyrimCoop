@@ -14,6 +14,12 @@ The existing [script dispatch](rewrite-scripts.md) covers RemoveItem 56218, its 
   `0x140a416ba–0x140a416cf` is an empty script variable. Construct it once in Skyrim's return
   buffer when the ledger handles the job. Skyrim resumes the waiting stack.
 
+* The ordinary path is 56489 (`0x140a56220`). For a leveled item list (type 0x35) it rolls
+  `TESLeveledList::CalculateCurrentFormList` 14751 at the receiver's `GetCalcLevel(false)` 20205, then adds every result
+  with 16127. Lucan's gold is such a list (C0405, MS13 `Fragment_17`, 2026-12-20). The host rolls it when the job runs
+  and orders each result. A story's reward uses the host's player's level (The party's R2). A form list (0x5b) adds
+  every item in it and is still refused for a guest. Read in the executable, not journaled.
+
 ## Scope
 
 Resolve the script variables before PlayerRef substitution. At the job's run, resolve the handles

@@ -169,6 +169,12 @@ class CompanionActions(unittest.TestCase):
         row = dict(ready=True, trade=60)
         menus = [{"ContainerMenu"}, {"ContainerMenu"}]
         self.ctx.menus.side_effect = lambda *_, **__: menus.pop(0) if menus else set()
+        resumed = dict(speaker=self.lydia.forms["guest"], menu=True, speaker_talking=False,
+                       swf=dict(state=1, allow_progress=1))
+        self.ctx.dialogue.side_effect = [dict(resumed, menu=False), resumed]
+        lists = [0, 2]
+        self.ctx.menu_var.side_effect = lambda *_: lists.pop(0)
+        self.ctx.tap_key.side_effect = lambda *_: self.assertEqual(lists, [], "Tab before the lists show")
         self.ctx.game.return_value.read_status.side_effect = [dict(menus=["ContainerMenu"]), dict(menus=[])]
         with patch.object(self.lydia, "tell") as tell, patch.object(self.lydia, "read", return_value=dict(
                 host=dict(player=90, leader=90), guest=dict(row, leader=90))):

@@ -123,4 +123,4 @@ ENGINE_SIGNATURE(37316, void(Actor*, Actor*, float, bool, bool)); // QueueKill
 ENGINE_SIGNATURE(37319, void(Actor*, bool)); // Actor::SetKillQueued
 ENGINE_SIGNATURE(40733, void(Actor*, Actor*, float, bool, bool)); // PlayerCharacter::KillImpl
 ENGINE_SIGNATURE(42828, bool(void*, Actor*, const BSFixedString*)); // HitFrameHandler
-ENGINE_SIGNATURE(68175, void(SynchronizedClips*)); // BSScrapArrayAllocator release
+ENGINE_SIGNATURE(68175, void(void* apArray)); // BSScrapArrayAllocator release

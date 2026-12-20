@@ -87,7 +87,13 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     pose.tick = 101;
     CHECK(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
     --pose.actor.model;
+    CHECK_FALSE(PlayedBy(key, {&pose, 1}));
     CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+
+    // Received through 500, due through 100 at its first job.
+    CHECK(ShowFrom(500, 100, true) == 100);
+    CHECK(ShowFrom(500, 100, false) == 500);
+    CHECK(ShowFrom(90, 100, true) == 90);
 
     ActorCondition target;
     target.sneaking = true;

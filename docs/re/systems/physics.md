@@ -1209,6 +1209,19 @@ A copy whose ragdoll still starts late takes up the flight over 0.2 s (`TakeUp`,
 `SteerGroup` already limited how fast a distance is closed, but turned a limb onto its goal within 50 ms. 64 units or more
 behind, it is still placed, as dc4d621a2 did.
 
+### A thrown body crosses an outdoor cell border (measured on the duo, 2026-12-20)
+
+`ragdoll-lies-as-host-hillside`, 3 of 3: a killed bandit slid down the slope over y -69632, the border of two outdoor
+cells. Its reference follows its first body, and its cell changed in the frame the body crossed. The body rules wanted
+the cell of the last sample, so the host refused every sample after the border and the rest itself. After 2 s without
+one it closed the flight on the last pose before the border: the corpse lay 126 to 190 units apart on the two games.
+
+A step between two neighbouring outdoor cells now counts as motion (`Adjoins`, the rule a walking actor already had).
+The interpolated root names its cell by its position. A far cell or a room is still refused.
+
+Tests: GameTests "A body thrown over an outdoor cell border lies where its owner's does" (`ragdoll_motion_flows.cpp`);
+UnitTests "A moving body may step into the next outdoor cell, never into a far one or a room".
+
 ## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
 
 `BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the

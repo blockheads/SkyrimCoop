@@ -1,5 +1,6 @@
 #include <animation/rules/Replay.h>
 #include <catch2/catch.hpp>
+#include <core/rules/Location.h>
 #include <core/rules/Playback.h>
 #include <movement/rules/Motion.h>
 using namespace Coop;
@@ -218,6 +219,31 @@ TEST_CASE("A registered copy without 3D can change cells but cannot step", "[cop
     CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Place);
     ++seen.key.registration;
     CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Hold);
+}
+
+TEST_CASE("This game's own actor without 3D is placed once, with no registration", "[copy-step][mounts]")
+{
+    const ActorLife horse{SubjectId{0x68d74}, LifeId{1}};
+    const ActorKey bare{WorldId{1}, horse, 0x68d74};
+    const PlayerId here{1};
+    const Location goal{SubjectId{3}, 5, 30, 80};
+    const MotionState rest{{horse, {}, 0, goal}, here, true};
+    Representation row{{here, false, ActorReport{horse}}};
+    Controller seen{bare, {SubjectId{4}, 900, 1, 2}};
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Place);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, false) == TravelStep::Hold);
+    // Outdoors off the loaded grid a persistent reference has a position and no cell.
+    seen.place = {{}, goal.x, goal.y, goal.z};
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Hold);
+    seen.place.x += 40;
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Place);
+    // A model with no registration is still being set up, and another game's actor needs its copy.
+    seen.key.model = 7;
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Hold);
+    seen.key = bare;
+    row.record.owner = PlayerId{2};
+    row.binding = bare;
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Hold);
 }
 
 TEST_CASE("An older movement snapshot cannot reopen a closed action", "[movement][travel]")

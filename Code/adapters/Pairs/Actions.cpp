@@ -52,8 +52,12 @@ uint8_t Pairs::Action(ActorMediator* apMediator, TESActionData* apData, Engine::
     {
         Actor* actor = *apData->actor;
         if (const auto row = Identify(actor))
+        {
+            if (apData->action && PairCallbacks::Refuses(row->binding.copy, apData->action->formID))
+                return 0;
             selection = {apData, row->binding.key, row->input, actor->GetGraphRandom(),
                          apData->unkInput | (apData->someFlag ? 4U : 0U)};
+        }
     }
     const ScopedSet scope(s_selection, &selection);
     const auto result = apReal(apMediator, apData);

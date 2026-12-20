@@ -271,8 +271,11 @@ class Runner:
                 gaps.append(f"{name} missing final copy counters")
             elif count:
                 stop = getattr(ctx, "host_stop", None) if ctx.game(instance) is ctx.guest else None
-                excused, stopped, indoors, late = population.late_reveals(
-                    count, _reveals(ctx, instance), _loads(ctx, samples), host_stop=stop)
+                reveals, waits = _reveals(ctx, instance), _clip_waits(ctx, instance)
+                excused, stopped, indoors, in_line, late = population.late_reveals(
+                    count, reveals, _loads(ctx, samples), host_stop=stop, waits=waits)
+                for line in population.describe_waits(reveals[-count:], waits):
+                    log(f"{name} {line}")
                 for when, copy, reason in stopped:
                     note = (f"guest showed the stopped host's copy {copy} waiting for {reason} at {when} "
                             f"({when - stop[1]:+d} ms from resume, stop {stop[0]} to {stop[1]})")
@@ -286,6 +289,11 @@ class Runner:
                 if indoors:
                     note = (f"{name}'s player had gone inside before {len(indoors)} outdoor NPCs could be shown unposed: "
                             + ", ".join(copy for _, copy, _ in indoors))
+                    log(note)
+                    ctx.copy_notes.append(note)
+                if in_line:
+                    note = (f"{name} had {len(in_line)} late copies ready within a second of their own time, after waiting in "
+                            "Skyrim's file line: " + ", ".join(f"{copy} {waited} ms" for _, copy, waited in in_line))
                     log(note)
                     ctx.copy_notes.append(note)
                 if late:
@@ -671,6 +679,13 @@ def _reveals(ctx, instance):
     """That game's late reveals in its plugin log: [(time_ms, copy, reason, details)], oldest first (ActorCopies::Reveal)."""
     return [(line.get("time_ms", 0), match[1], match[2], match[3] or "") for line in _trail(ctx, instance)
             if (match := REVEALED.search(str(line.get("text", ""))))]
+
+
+def _clip_waits(ctx, instance):
+    """Each copy's wait for its clip files, as that game's harness saw Skyrim's file line (ClipLine.h)."""
+    reply = ctx.game(instance).rpc({"cmd": "clip_waits"}) or {}
+    waits = reply.get("waits") if reply.get("ok") else None
+    return waits if isinstance(waits, list) else []
 
 
 def _loads(ctx, samples):

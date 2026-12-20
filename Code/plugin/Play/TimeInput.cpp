@@ -15,7 +15,7 @@ namespace Coop::Runtime
 namespace
 {
 Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeather, &Hooks::BeginRest, &OwnRate,
-                     &ClockRate, &AnswerRate, &SessionFlags, &Hooks::LiveMenusInstalled});
+                     &ClockRate, &AnswerRate, &SessionFlags, &Hooks::LiveMenusInstalled, &FillSliders});
 
 std::shared_ptr<GameInput> TimeInput()
 {
@@ -139,6 +139,7 @@ void ConnectTime()
                 return Playing() && !aMenu.PausesGame() && aMessage.eType == UIMessage::kUpdate &&
                        aMessage.menu != "MapMenu";
             },
+        .sliders = [] { return s_time.FillingSliders(); },
     });
 }
 } // namespace Coop::Runtime

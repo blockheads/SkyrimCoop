@@ -108,13 +108,13 @@ ActorAnimation::ActorAnimation(ActorCopies& aCopies, EngineGraphCalls aEngine)
 // The plugin owner skips process teardown. Explicit unload drains both file collections first.
 ActorAnimation::~ActorAnimation() = default;
 
-uint64_t ActorAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
+std::optional<uint64_t> ActorAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
 {
     const auto ref = m_copies.Resolve(aActor);
     auto* actor = ref.Get();
     const auto* process = actor ? actor->currentProcess : nullptr;
     if (!process || !process->highProcess || !process->middleProcess || !process->middleProcess->animationSets)
-        return 0;
+        return {};
 
     ENGINE_FUNCTION(queue, 43621);
     const auto token = ++m_files->next;
@@ -134,6 +134,7 @@ uint64_t ActorAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip
     event.Release();
     if (request || reader->Result().done.load())
         return token;
+    // 63968 makes no request for an empty file list and never calls back.
     m_files->pending.erase(token);
     return 0;
 }

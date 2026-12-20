@@ -96,6 +96,7 @@ inline constexpr ptrdiff_t MenuStackCall = 0x682; // 82082
 inline constexpr uintptr_t MenuStackTarget = 0x116BA60;
 inline constexpr ptrdiff_t FavoritesModeCall = 0xE; // 51538 calls 35406
 inline constexpr ptrdiff_t StatsModeCall = 0x3F; // 52518 calls 35406
+inline constexpr ptrdiff_t RaceModeCall = 0x6A0; // 52345 calls 35406 before LoadSliders
 inline constexpr ptrdiff_t PlayerModelCall = 0x7A; // 36581 calls virtual Get3D
 inline constexpr ptrdiff_t LocalMapFreezeCall = 0xC2; // 53112
 inline constexpr uintptr_t LocalMapFreezeTarget = 0xCE3AB0;

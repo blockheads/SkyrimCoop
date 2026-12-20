@@ -28,14 +28,16 @@ TEST_CASE("Only a current player's fresh press reaches a live host NPC", "[follo
     CHECK_FALSE(allowed());
 }
 
-TEST_CASE("A press without dialogue can reach any scripted recruit", "[followers][actors]")
+TEST_CASE("A press reaches the host's scripts whether or not the NPC talks", "[followers][actors]")
 {
     Companion npc{{0xff002222, 0x111, 42}};
     CHECK_FALSE(RequestActivation(npc));
     npc.active = true;
     CHECK(RequestActivation(npc));
+    CHECK_FALSE(KeepsLocalPress(npc));
     npc.talks = true;
-    CHECK_FALSE(RequestActivation(npc));
+    CHECK(RequestActivation(npc));
+    CHECK(KeepsLocalPress(npc));
     npc.talks = false;
     npc.teammate = true;
     CHECK(RequestActivation(npc));

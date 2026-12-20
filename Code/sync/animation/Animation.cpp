@@ -193,7 +193,7 @@ std::vector<GraphTime> Animation::Played() const
     std::vector<GraphTime> times;
     for (const auto& [id, stream] : m_streams)
         if (stream.installed && stream.position.state == GraphPhase::Playing)
-            times.push_back({*stream.installed, stream.played});
+            times.push_back({*stream.installed, stream.played, stream.due, stream.level});
     return times;
 }
 
@@ -239,16 +239,23 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, boo
                 stream->retryAfter = 0;
             stream->job.reset();
         }
+        stream->due = DueThrough(stream->inputs, frame, stream->played);
+        stream->level = LevelWithPlayback(stream->inputs, frame);
         const auto graph = m_pPort->ObserveGraph(key.world, key.body);
         const auto* point = stream->point ? &*stream->point : nullptr;
         const auto* front = stream->inputs.empty() ? nullptr : &stream->inputs.front();
         const auto step = DecideReplay(key, graph, stream->installed, point, front, frame);
-        if (step == ReplayStep::Wait)
+        // A visible copy still plays the action whose files a new point's would replace.
+        if (step == ReplayStep::Wait || (step == ReplayStep::Prepare && !aHidden))
             return;
         if (step == ReplayStep::Refresh)
             return Interrupt(*stream);
-        if (!Ready(*stream, key))
+        // The engine reads one file set per update (63980), so an unused one delays every other copy.
+        if (point && AwaitsFreshPoint(behind, !stream->loads.empty(), *point))
             return;
+        if (!Ready(*stream, key) || step == ReplayStep::Prepare)
+            return;
+        stream->loads.clear();
         if (!point && front && front->input.kind == GraphOperation::Load)
             stream->inputs.pop_front();
         else
@@ -278,7 +285,6 @@ bool Animation::Ready(Stream& aStream, const ActorKey& aKey)
             return false;
         }
     }
-    aStream.loads.clear();
     return true;
 }
 

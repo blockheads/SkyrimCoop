@@ -197,6 +197,39 @@ replacement graph.
 Tests: GameTests "A newer point on the same graph can use its pending clip reader" and "A matching clip name
 cannot transfer a reader across replacement graphs" (`clip_lifetime_flows.cpp`).
 
+## One new load per update (2026-12-20)
+
+Read in the 1.7.104 executable, not journaled yet (IDA was closed). `63980` holds the manager's lock (`+0x0C`) and:
+
+1. moves the load under way (`+0x80`) to the finished list if its files are ready (RVA `0xBE9B10`),
+2. moves every pending load whose files are ready to the finished list (`0xBEA760`),
+3. if nothing is under way, pops one pending load (`0xBEBA00`) and opens its files (`0xBE9E90`),
+4. runs the finished callbacks (`63997`).
+
+So a crowd's different clip sets take at least one update each, and those sharing files finish together. An action
+(`39625`) and a movement idle (`41694`) queue at priority 1 or 2, an instant interaction (`39291`) at 5.
+
+`dialogue-mouse-picks-fine`, run `043319`: 24 arriving copies each needed one set. They finished one to three per
+frame with frames 45 ms apart. Nine were shown after their second, up to 911 ms of it spent waiting for files.
+
+**What we do:** a hidden copy that has asked for a fresh point does not queue the old point's action clips
+(`AwaitsFreshPoint`). A turn or a walk is over by then, so its files only lengthen the line. An interaction's idle is
+still queued at once, because the fresh point usually needs the same files and takes over that reader.
+
+## An event without files gets no request (2026-12-20)
+
+Read in the 1.7.104 executable, not journaled yet. `43621` passes the event's file list to `63968`, which returns null at
+once when the list is empty (its size at `+0x18`, RVA `0xBE746F`). The callback never runs. For such an action `39625`
+drops its callback and performs at once (`0x70357D`).
+
+The owner's stream records the load before that answer, so its sync point can name an event without files. A copy took
+the missing request for a refused one, dropped the point and asked for another, which named the same event.
+`dialogue-mouse-picks-fine`, run `065819` with a probe: `19E02`'s action was `IdleBarCounterWipe`. All four points were
+dropped, and it got its pose 5.4 s after it was shown, when its action changed.
+
+**The fix:** `QueueClips` answers zero for "no files", and the ticket counts as bound. Refused stays empty.
+Test: GameTests "An action without animation files does not hold a copy's pose" (`clip_lifetime_flows.cpp`).
+
 ## A walk to furniture that crosses a cell lost the idle's files (2026-12-18)
 
 **Read** (IDA, 1.7.104). An NPC that walks to furniture loads the enter idle's files when it sets off, not when it

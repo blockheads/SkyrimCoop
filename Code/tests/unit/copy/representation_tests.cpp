@@ -619,6 +619,24 @@ TEST_CASE("A player copy drops items its owner took off while NPC copies keep th
     CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
 }
 
+TEST_CASE("A copy's second counts running time, with one long frame capped",
+          "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    FirstFrameClock clock{1000};
+    clock = RunFirstFrame(clock, 1000);
+    CHECK(clock.running == 0);
+    clock = RunFirstFrame(clock, 2133);
+    CHECK(clock.running == 100);
+    CHECK(clock.checked == 2133);
+    clock = RunFirstFrame(clock, 2149);
+    CHECK(clock.running == 116);
+    CHECK(HoldFirstFrame("build", 999));
+    CHECK_FALSE(HoldFirstFrame("build", 1000));
+    RestartFirstFrame(clock, 2200);
+    clock = RunFirstFrame(clock, 2216);
+    CHECK(clock.running == 16);
+}
+
 TEST_CASE("Only a player whose own game loads elsewhere holds the first-frame clock",
           "[copies][spawn-loading][req:general/arriving-later:R6]")
 {

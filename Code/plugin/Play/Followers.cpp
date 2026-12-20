@@ -53,14 +53,15 @@ std::optional<bool> PressFollower(TESObjectREFR* apTarget)
         return false;
     auto* actor = static_cast<Actor*>(apTarget);
     const auto* local = PlayerCharacter::Get();
+    const auto companion = Native::Companions::Interaction(*actor);
     if (!local || actor == local || local->actorState.IsSneaking() || s_dialogue->OtherPlayer(actor) ||
-        !RequestActivation(Native::Companions::Interaction(*actor)))
+        !RequestActivation(companion))
         return {};
     const auto [player, target] = s_dialogue->Interaction(actor);
-    if (target == ActorLife{})
-        return false;
-    input->followerPresses.Post({player, target});
-    return true;
+    const bool known = target != ActorLife{};
+    if (known)
+        input->followerPresses.Post({player, target});
+    return KeepsLocalPress(companion) ? std::nullopt : std::optional{known};
 }
 
 void ConnectFollowers(Native::Companions& aParty, Native::Conversations& aDialogue,

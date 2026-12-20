@@ -569,6 +569,60 @@ TEST_CASE_METHOD(PlaybackGames, "After missing the opening strides a held copy r
     CHECK(previous == Approx(104));
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the second a copy has to get ready",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    Point(Loop());
+    Start();
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    // Skyrim's own work after a load can fill one frame of over a second (dialogue-mouse-picks-fine, 060231).
+    now += 1133;
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    const bool stuck = GENERATE(false, true);
+    if (!stuck)
+    {
+        const auto job = away.scheduled.lock();
+        REQUIRE(job);
+        REQUIRE(job->Execute(awayActors.actors.at(guard.actor).key, away) == GraphResult::Applied);
+        Frame();
+        CHECK(awayActors.visible.contains(guard.actor));
+        CHECK(guest.Actors().Waiting().timeouts == 0);
+        return;
+    }
+    // A copy that never gets its pose is still shown after a second of play. A new model has its own second.
+    PlayFor(800);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    awayActors.changes.push_back({old, awayActors.actors.at(guard.actor).key});
+    PlayFor(900);
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    PlayFor(200);
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 1);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A copy of a sneaking NPC keeps its stance and shows on time",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    // FE00B880 kneels, which Skyrim counts as sneaking (dialogue-mouse-picks-fine).
+    auto report = Dressed(guard);
+    report.state.sneaking = true;
+    host.Actors().Report(report);
+    Frames(3);
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+    PlayFor(500);
+    CHECK(awayActors.actors.at(guard.actor).state.sneaking);
+    // It stands up when its owner does.
+    report.state.sneaking = false;
+    host.Actors().Report(report);
+    Frames(5);
+    CHECK_FALSE(awayActors.actors.at(guard.actor).state.sneaking);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an attackable copy invisible",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
@@ -592,13 +646,11 @@ TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an
     }
     const auto& copies = guest.Actors();
     REQUIRE(copies.Waiting().count == 1);
-    now += 999;
-    Frame();
+    PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().oldestMs == 999);
     CHECK(copies.Waiting().timeouts == 0);
-    ++now;
-    Frame();
+    PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().count == 0);
     CHECK(copies.Waiting().oldestMs == 0);
@@ -648,11 +700,9 @@ TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays h
         return;
     }
     // Any other wait counts from that first report here.
-    now += 999;
-    Frame();
+    PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(first.actor));
-    ++now;
-    Frame();
+    PlayFor(1);
     CHECK(awayActors.visible.contains(first.actor));
     CHECK(copies.Waiting().timeouts == 1);
     REQUIRE(awayActors.warnings.size() == 1);
@@ -668,14 +718,14 @@ TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was l
     host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
     Frames(2);
     REQUIRE(guest.Actors().Waiting().count == 1);
-    now += 400;
-    Frame();
-    CHECK(awayActors.lateAges.empty());
-    // No frame runs while this game loads another place.
+    PlayFor(400);
+    // No frame runs while this game loads another place. That counts for 100 ms of its second.
     now += 1000;
     Frame();
+    CHECK(awayActors.lateAges.empty());
+    PlayFor(500);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{400, 1400}});
+    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{1896, 1900}});
 }
 
 TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps the one-second deadline",
@@ -687,11 +737,9 @@ TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps th
     Frames(2);
     const auto& copies = guest.Actors();
     REQUIRE(copies.Waiting().count == 1);
-    now += 999;
-    Frame();
+    PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
-    ++now;
-    Frame();
+    PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().timeouts == 1);
     CHECK(copies.Waiting().ownerAway == 0);
@@ -850,6 +898,214 @@ TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for
     CHECK(away.queued == std::vector<std::string>{"Pray"});
     CHECK(away.restores.back().state == current.state);
     CHECK(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An arriving copy waiting for a fresh pose queues only files that pose can use",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    // A turn has passed by the time the fresh pose comes. A guard leaning on a wall still leans.
+    const bool passing = GENERATE(true, false);
+    const bool answered = GENERATE(true, false);
+    CAPTURE(passing, answered);
+    const uint8_t slot = passing ? 3 : 4;
+    auto old = Loop();
+    old.clips = {{slot, passing ? "TurnLeft" : "Lean"}};
+    GraphRun backlog{old.next};
+    auto current = old;
+    for (uint64_t i = 1; i <= 100; ++i)
+    {
+        current.tick = old.tick + i * 30;
+        backlog.inputs.push_back(StepAt(current.tick));
+        ++current.next.operation;
+        ++current.next.update;
+    }
+    current.state = "MarketIdle";
+    current.clips = {{slot, passing ? "TurnRight" : "Lean"}};
+    if (answered)
+        home.captured = current;
+    home.Emit(source, old);
+    home.Emit(source, backlog);
+    Frames(2);
+    Start();
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    // The lasting idle takes its place in the line before any answer.
+    if (!answered)
+        CHECK(away.queued == (passing ? std::vector<std::string>{} : std::vector<std::string>{"Lean"}));
+    const auto play = [&](int aFrames) {
+        for (int i = 0; i < aFrames; ++i)
+        {
+            now += 16;
+            away.UpdateFiles();
+            Frame();
+        }
+    };
+    play(20);
+    if (answered)
+    {
+        CHECK(away.queued == std::vector<std::string>{passing ? "TurnRight" : "Lean"});
+        REQUIRE_FALSE(away.restores.empty());
+        CHECK(away.restores.back().state == current.state);
+        CHECK(awayActors.visible.contains(guard.actor));
+        CHECK(guest.Actors().Waiting().timeouts == 0);
+        return;
+    }
+    // With no answer the copy is still shown after its second, and then plays the pose it has.
+    play(60);
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(away.queued == std::vector<std::string>{passing ? "TurnLeft" : "Lean"});
+    REQUIRE_FALSE(away.restores.empty());
+    CHECK(away.restores.back().state == old.state);
+}
+
+namespace
+{
+// The host player's reports arrive 340 ms old, which holds this guest's playback 400 ms back.
+struct DistantHost : PlaybackGames
+{
+    const ActorLife citizen{SubjectId{99}, LifeId{1}};
+    const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
+    GraphPoint pose;
+    bool streaming{};
+    bool reading{true};
+    uint64_t frames{}, reports{};
+    DistantHost()
+    {
+        Start();
+        host.Movement().Change({MotionChange::Start, {first, {}, now, {hall}}});
+        Frames(2);
+        for (int i = 0; i < 40; ++i)
+            Play();
+    }
+    void Play()
+    {
+        now += 16;
+        if (frames++ % 4 == 0)
+        {
+            const auto walk = host.Movement().Current(first.actor)->latest.action;
+            host.Movement().Report({{first, walk, now - 340, {hall, static_cast<float>(++reports % 10)}}, {}});
+        }
+        if (streaming)
+        {
+            home.Emit(citizenSource, GraphRun{pose.next, {StepAt(now)}});
+            ++pose.next.operation;
+            ++pose.next.update;
+        }
+        if (reading)
+            away.UpdateFiles();
+        Frame();
+        // One graph job a frame, as Skyrim's workers run them.
+        if (const auto job = away.scheduled.lock(); away.deferGraph && job)
+            (void)job->Execute(awayActors.actors.at(citizen.actor).key, away);
+    }
+    void Send(GraphPoint aPose)
+    {
+        pose = std::move(aPose);
+        pose.next.stream.body = citizen;
+        home.Emit(citizenSource, pose);
+        streaming = true;
+    }
+    void Arrive(GraphPoint aPose)
+    {
+        home.local[citizen.actor] = citizenSource;
+        host.Actors().Report(Dressed(citizen));
+        host.Movement().Change({MotionChange::Start, {citizen, {}, now, {hall, 20}}});
+        Send(std::move(aPose));
+        for (int i = 0; i < 12 && !awayActors.actors.contains(citizen.actor); ++i)
+            Play();
+        REQUIRE(awayActors.actors.contains(citizen.actor));
+        REQUIRE_FALSE(awayActors.visible.contains(citizen.actor));
+    }
+    [[nodiscard]] uint64_t Playback() const
+    {
+        const auto it = away.skeletons.find(citizen.actor);
+        return it == away.skeletons.end() ? 0 : it->second.playback;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(DistantHost, "An arriving copy reads its pose's files while the pose is not due yet",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    auto praying = Loop(1, now);
+    praying.clips = {{3, "Pray"}};
+    Arrive(praying);
+    for (int i = 0; i < 6; ++i)
+        Play();
+    REQUIRE(Playback() < praying.tick);
+    CHECK(away.queued == std::vector<std::string>{"Pray"});
+    CHECK(away.restores.empty());
+    while (away.restores.empty() && now < praying.tick + 1000)
+        Play();
+    // The files are there, and the pose still waits for its own time.
+    REQUIRE(away.restores.size() == 1);
+    CHECK(Playback() >= praying.tick);
+    CHECK(Playback() < praying.tick + 40);
+    CHECK(away.queued.size() == 1);
+    for (int i = 0; i < 60; ++i)
+        Play();
+    REQUIRE(awayActors.visible.contains(citizen.actor));
+
+    // A visible copy still plays the old action, so its files stay until the new pose is due.
+    auto sweeping = Loop(2, now);
+    sweeping.clips = {{3, "Sweep"}};
+    Send(sweeping);
+    for (int i = 0; i < 6; ++i)
+        Play();
+    REQUIRE(Playback() < sweeping.tick);
+    CHECK(away.queued.size() == 1);
+    for (int i = 0; i < 60; ++i)
+        Play();
+    CHECK(away.queued.size() == 2);
+    CHECK(away.restores.size() == 2);
+}
+
+TEST_CASE_METHOD(DistantHost, "An arriving copy level with playback is shown without waiting a second delay",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    Arrive(Loop(1, now));
+    while (away.restores.empty() && now < pose.tick + 1000)
+        Play();
+    REQUIRE(away.restores.size() == 1);
+    for (int i = 0; i < 4; ++i)
+        Play();
+    CHECK(awayActors.visible.contains(citizen.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+}
+
+TEST_CASE_METHOD(DistantHost, "An arriving copy behind playback stays hidden until it has caught up",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6][req:general/close-enough:R4]")
+{
+    away.deferGraph = true;
+    reading = false;
+    auto praying = Loop(1, now);
+    praying.clips = {{3, "Pray"}};
+    Arrive(praying);
+    // Its files come 240 ms after the pose was due, so fifteen updates wait with it.
+    while (Playback() < praying.tick + 240)
+        Play();
+    REQUIRE(away.restores.empty());
+    reading = true;
+    const auto behind = [&] {
+        const auto played = guest.Graphs().Played();
+        const auto it = std::ranges::find(played, citizen.actor,
+                                          [](const GraphTime& aTime) { return aTime.actor.body.actor; });
+        return it == played.end() ? UINT64_MAX : Playback() - std::min(Playback(), it->tick);
+    };
+    size_t hiddenJobs{};
+    for (int i = 0; i < 60 && !awayActors.visible.contains(citizen.actor); ++i)
+    {
+        Play();
+        hiddenJobs += !away.restores.empty() && !awayActors.visible.contains(citizen.actor);
+    }
+    REQUIRE(awayActors.visible.contains(citizen.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+    CHECK(hiddenJobs >= 3);
+    // What is left fits in the next job, as for any visible copy.
+    CHECK(behind() <= 64);
+    Play();
+    Play();
+    CHECK(behind() <= 32);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",

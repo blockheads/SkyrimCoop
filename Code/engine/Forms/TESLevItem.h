@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Forms/TESBoundObject.h"
 #include "Forms/TESLeveledList.h"
 
 struct TESLevItem : TESBoundObject, TESLeveledList

@@ -22,6 +22,12 @@ namespace Coop
                                       const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint,
                                       const TimedInput* apInput, PlaybackFrame aFrame);
 [[nodiscard]] bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest);
+// The tick of the last update that is due, or the one already played.
+[[nodiscard]] uint64_t DueThrough(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame, uint64_t aPlayed);
+// Whether the next graph job holds every input that is due, as it does for a visible copy that keeps up.
+[[nodiscard]] bool LevelWithPlayback(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame);
+// A passing action is over before the fresh point comes. A lasting idle's files serve that point too.
+[[nodiscard]] bool AwaitsFreshPoint(bool aBehind, bool aLoading, const GraphPoint& aPoint);
 // The next graph job stops at a file load or the first operation beyond the presentation clock.
 [[nodiscard]] size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame);
 [[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint);

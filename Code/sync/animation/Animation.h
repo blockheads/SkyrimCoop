@@ -34,6 +34,8 @@ class Animation
         std::deque<TimedInput> inputs;
         std::vector<std::shared_ptr<ClipTicket>> loads;
         uint64_t played{};
+        uint64_t due{};
+        bool level{};
         std::shared_ptr<GraphJob> job;
         std::vector<uint32_t> words;
         uint64_t retryAfter{};

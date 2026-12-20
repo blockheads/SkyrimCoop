@@ -4,6 +4,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <core/rules/Location.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
@@ -369,7 +370,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     while (points.size() >= 2 && points[1].tick <= m_clock.Tick())
         points.pop_front();
     const auto goal = points.size() == 1 ? points.front() : BodyAt(points[0], points[1], m_clock.Tick());
-    if (aRead.sample.root.cell != goal.root.cell || aRead.sample.parts.size() != goal.parts.size())
+    if (!Adjoins(aRead.sample.root, goal.root) || aRead.sample.parts.size() != goal.parts.size())
         return;
     const auto elapsed = aNow - std::min(aNow, play.started);
     const auto stage = aBody.watch.stage;

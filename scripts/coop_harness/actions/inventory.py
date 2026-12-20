@@ -40,9 +40,10 @@ def wait_menu(ctx, game, menu, opened, seconds, *, description=None):
     return until(ctx, description, lambda: open_menus(ctx, game), lambda names: menu_state(names, menu, opened), seconds)
 
 
-def chest_list(ctx, game, seconds=5):
-    until(ctx, f"[{game or 'host'}] the chest's menu shows its lists",
-          lambda: ctx.menu_var(game, "ContainerMenu", ITEM_LISTS + ".currentState"),
+def chest_list(ctx, game, seconds=5, menu="ContainerMenu"):
+    """An item menu drops keys while its lists slide in (docs/re/systems/input.md)."""
+    until(ctx, f"[{game or 'host'}] {'the chest' if menu == 'ContainerMenu' else menu}'s menu shows its lists",
+          lambda: ctx.menu_var(game, menu, ITEM_LISTS + ".currentState"),
           lambda state: chest.lists(state, LISTS_SHOWN), seconds)
 
 

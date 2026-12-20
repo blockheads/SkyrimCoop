@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from .barter import CATEGORIES, ITEMS, MENU, Customer
 from .inventory import bags, count_now, placed_refs, remove_surplus
 from ..checks import Missing, difference, inventory, items as rules, menus
-from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, UP_KEY
+from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, UP_KEY
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
@@ -199,7 +199,6 @@ class Counter:
 
 class SwordTrader(Customer):
     """Sells the party's sword from the player's list, or buys it back from the merchant's."""
-    stock = None
 
     def open_menu(self):
         ctx = self.ctx
@@ -208,10 +207,9 @@ class SwordTrader(Customer):
         self.wait_for_panel(CATEGORIES)
 
     def sell_sword(self):
-        return self.trade(self.ctx.player_command(self.game, {"cmd": "form", "form": 0x14}).get("name"))
+        return self.trade(self.ctx.player_command(self.game, {"cmd": "form", "form": PLAYER_BASE}).get("name"))
 
     def buy_sword(self):
-        self.stock = self.merchant_stock(IRON_SWORD).count
         return self.trade("Belethor")
 
     def trade(self, owner):
@@ -246,10 +244,10 @@ class SwordTrader(Customer):
             raise ctx.failure(f"[{self.game}] barter never reached {category}, last highlight {selected}")
 
     def expect_sword_left_stock(self):
-        # The shop's chest can hold ordinary swords. Belethor himself must give up the party's last one.
-        until(self.ctx, "[host] Belethor gave up the sword", lambda: self.merchant_stock(IRON_SWORD),
-              lambda stock: difference("merchant swords", stock.count, self.stock - 1)
-              + difference("carried swords", stock.carried.count, 0), 5)
+        # Away from his shop he has no vendor faction (37383) and so no chest: he trades what he carries.
+        until(self.ctx, "[host] Belethor gave up the sword",
+              lambda: self.ctx.item_count(self.game, self.merchant, IRON_SWORD),
+              lambda count: difference("carried swords", count, 0), 5)
 
 
 @contextmanager

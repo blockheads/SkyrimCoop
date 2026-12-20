@@ -55,6 +55,7 @@ enum class ReplayStep : uint8_t
 {
     Wait,
     Refresh,
+    Prepare, // The point is for this graph and not due yet.
     Restore,
     Perform
 };

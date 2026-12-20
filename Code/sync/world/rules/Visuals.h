@@ -11,6 +11,8 @@ namespace Coop
                                       std::span<const ActorSource> aSources, ObjectId aObject);
 [[nodiscard]] std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aTarget,
                                                         VisualTarget aFacing, bool aSnapshot);
+// An effect at a player's camera is that player's own view. Every other effect is seen by all.
+[[nodiscard]] bool SeesVisual(const WorldVisual& aVisual, bool aOnPlayer, ActorLife aViewer);
 [[nodiscard]] bool SameVisual(const WorldVisual& aFirst, const WorldVisual& aSecond);
 // A stop with nothing named: every temp effect ends, as Game.ClearTempEffects (41398) did on the host.
 [[nodiscard]] bool ClearsEffects(const WorldVisual& aVisual);

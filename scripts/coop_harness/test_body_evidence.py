@@ -193,6 +193,18 @@ class RagdollChecks(unittest.TestCase):
             with self.assertRaises(Missing):
                 bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 15, 10)
 
+    def test_a_wedged_body_that_never_sleeps_rests_once_it_lies_still(self):
+        # guest-kills-player, 2026-12-20: awake for 30 s, its bones within 2 units, the same on both games.
+        def rests(path):
+            history = []
+            for i, x in enumerate(path):
+                parts = [part(awake=True, position=[x, 0, 0])]
+                still = bodies.lay_still(history, i * 0.5, parts)
+            return not bodies.ragdoll_rest(dict(dead=True, parts=parts, still=still), {2})
+        self.assertTrue(rests([i % 3 for i in range(12)]))
+        self.assertFalse(rests([i % 3 for i in range(8)]))
+        self.assertFalse(rests([i for i in range(12)]))
+
     def test_timeout_uses_the_same_driver_and_bones_without_another_rpc(self):
         ctx = context()
         ctx.resolve.side_effect = [1, 2]

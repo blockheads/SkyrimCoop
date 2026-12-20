@@ -24,6 +24,7 @@ def run(ctx):
                 world.expect_friend_named_on_local_map()
 
         party.travel(INN)
+        party.step_apart()
         for seeker in ("host", "guest"):
             party.expect_on_compass(seeker)
             with party.world_map(seeker) as world:

@@ -27,7 +27,7 @@ from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
-from coop_harness.checks import dialogue
+from coop_harness.checks import dialogue, population
 from coop_harness.actions import arrival, carry, pickup
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
@@ -1398,6 +1398,48 @@ class PlacedPickup(unittest.TestCase):
             check([f" ({told})"], count=2)
         with self.subTest("one real"), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D01 after pose$"):
             check([f" ({told})", f" ({told.replace('player inside', 'player outside')})"])
+
+    def test_a_copy_kept_waiting_by_the_engines_file_line_is_noted_and_our_own_delay_still_fails(self):
+        # dialogue-mouse-picks-fine (12-20 04:33): 24 arriving copies, one load started per 45 ms frame.
+        ctx = self.ctx
+        normal = dict(unverified_callers=0, copy_waits=dict(timeouts=0))
+        samples = {"": normal, "client": dict(normal, copy_waits=dict(timeouts=1))}
+        told = "(1010 ms after its model, 960 ms when last checked, hidden NPC, inside 133C6, the player inside 133C6)"
+        good = dict(copy=0xFF000D00, asked=10_100, finished=11_200, ready=11_250, ahead=14, served=20, updates=24, passed_over=1)
+
+        def check(*waits, reason="pose"):
+            line = dict(time_ms=11_010, text=f"Showing copy FF000D00 after 1 s waiting for {reason} {told}")
+            for game in ctx.games:
+                client = game.name == "client"
+                game.rpc = Mock(side_effect=lambda r, client=client: dict(ok=True, waits=list(waits) if client else [])
+                                if r["cmd"] == "clip_waits" else dict(ok=True, lines=[line] if client else []))
+            ctx.check_copy_waits(samples)
+
+        check(good)
+        self.assertEqual(ctx.copy_notes, ["client had 1 late copies ready within a second of their own time, after waiting in "
+                                          "Skyrim's file line: FF000D00 1100 ms"])
+        self.assertEqual(population.describe_waits([(11_010, "FF000D00", "pose", told)], [good, dict(good, ready=0)]), [
+            "FF000D00 shown at 0 waiting for pose, in place -1010: "
+            "asked -910, finished +190, ready +240, 14 ahead, 20 served first, 24 updates, passed over 1 | "
+            "asked -910, finished +190, not ready, 14 ahead, 20 served first, 24 updates, passed over 1"])
+        for name, waits in (
+                ("never asked", ()),
+                ("another copy's wait", (dict(good, copy=0xFF000D01),)),
+                ("asked after it was shown", (dict(good, asked=11_020),)),
+                ("files never came", (dict(good, finished=0, ready=0),)),
+                ("never ready", (dict(good, ready=0),)),
+                ("ready late after its files", (dict(good, ready=12_150),)),
+                ("asked late", (dict(good, asked=10_960),)),
+                ("asked twice", (dict(good, finished=10_950), dict(good, asked=10_960))),
+                ("skipped in the line", (dict(good, passed_over=3),)),
+                ("stuck behind a load that never ends", (dict(good, served=1),)),
+                ("waited longer than the loads served before it", (dict(good, updates=26),)),
+                ("ready before it was in place", (dict(good, asked=9_000, finished=9_900),))):
+            with self.subTest(name), self.assertRaisesRegex(TestFailure, "revealed 1 late.*FF000D00 after pose$"):
+                check(*waits)
+        for reason in ("position", "state", "build"):
+            with self.subTest(reason), self.assertRaisesRegex(TestFailure, f"FF000D00 after {reason}"):
+                check(good, reason=reason)
 
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games

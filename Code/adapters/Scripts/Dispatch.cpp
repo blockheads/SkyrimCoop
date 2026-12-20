@@ -1,6 +1,8 @@
+#include <Forms/TESLevItem.h>
 #include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
 #include <Functions/Interface.h>
+#include <Functions/Pairs.h>
 #include <Functions/References.h>
 #include <Misc/GameVM.h>
 #include <Misc/ScriptJobs.h>
@@ -177,7 +179,7 @@ bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<st
     cause.quiet = aQuiet;
     const Invocation native{calls.get(), cause};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    return QueueReward(aReward, aQuiet, std::move(aCompleted));
+    return QueueReward(aReward, aQuiet, m_level, std::move(aCompleted));
 }
 
 bool Dispatch::RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult)
@@ -633,6 +635,40 @@ ScriptItemRun ReadItemJob(const RemoveItemFunctor& aJob)
             TESObjectREFR::FormIdByHandle(aJob.destination)};
 }
 
+// As 56489 does before its add. A story's reward is rolled at the host's player's level.
+void CompleteItems(ScriptCallbacks& aCalls, const DelayedScript& aDelayed, const AddItemFunctor& aJob)
+{
+    auto run = ReadItemJob(aJob);
+    auto* list = TESForm::GetById(aJob.item);
+    if (!list || list->formType != FormType::LeveledItem)
+        return aCalls.CompleteItem(aDelayed, run);
+    const bool story = aDelayed.items && aDelayed.items->operation == ScriptOp::Gift;
+    const auto* receiver = story ? nullptr : Cast<TESObjectREFR>(TESForm::GetById(run.destination));
+    if (!receiver)
+        receiver = PlayerCharacter::Get();
+    ENGINE_FUNCTION(level, 20205);
+    ENGINE_FUNCTION(calculate, 14751);
+    ENGINE_FUNCTION(release, 68175);
+    TESLeveledList::Roll roll;
+    calculate(static_cast<TESLevItem*>(list), level(receiver, false), static_cast<int16_t>(aJob.count), &roll, 0, true);
+    for (uint32_t i = 0; i < roll.size; ++i)
+    {
+        const auto& given = roll.data[i];
+        if (!given.form || given.count <= 0)
+            continue;
+        run.rolled = ItemId{given.form->formID};
+        run.count = static_cast<uint32_t>(given.count);
+        aCalls.CompleteItem(aDelayed, run);
+    }
+    if (roll.data)
+        release(&roll);
+}
+
+void CompleteItems(ScriptCallbacks& aCalls, const DelayedScript& aDelayed, const RemoveItemFunctor& aJob)
+{
+    aCalls.CompleteItem(aDelayed, ReadItemJob(aJob));
+}
+
 template <class Job>
 BSScript::Variable* RunItem(const std::shared_ptr<ScriptGate>& aInput, Job* apJob, BSScript::Variable* apResult,
                             BSScript::Variable* (*apReal)(Job*, BSScript::Variable*))
@@ -648,7 +684,7 @@ BSScript::Variable* RunItem(const std::shared_ptr<ScriptGate>& aInput, Job* apJo
     const Invocation moving{calls.get(), delayed->cause};
     const ScopedSet<const Invocation*> scope(s_active, &moving);
     if (delayed->items)
-        calls->CompleteItem(*delayed, ReadItemJob(*apJob));
+        CompleteItems(*calls, *delayed, *apJob);
     else if (delayed->debit)
         calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count, delayed->watch);
     else

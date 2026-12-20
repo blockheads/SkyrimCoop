@@ -111,6 +111,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::function<void()> onDrain;
     bool synchronous{};
     bool refuse{};
+    std::set<std::string> noFiles; // 43621 returns no request for an event without files, and never calls back.
     unsigned attempts{};
     int drains{};
     struct Reader
@@ -122,6 +123,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     struct Job
     {
         std::shared_ptr<Reader> reader;
+        std::string event;
         void Complete(uint64_t aSet) const
         {
             reader->set = aSet;
@@ -130,6 +132,11 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     };
     std::map<uint64_t, std::shared_ptr<Reader>> readers;
     std::deque<Job> jobs;
+    // The animation file manager's update (63980): it takes back the finished load, completes every waiting one whose
+    // files are in memory, and starts at most one more.
+    std::optional<Job> loading;
+    std::set<std::string> inMemory;
+    void UpdateFiles();
     std::vector<std::string> queued;
     std::vector<std::string> bound;
     std::vector<uint64_t> released;
@@ -204,7 +211,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
                                        const GraphVariables& aVariables) override;
     [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
     [[nodiscard]] bool Generate(const ActorKey& aActor, uint64_t aTick) override;
-    [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
+    [[nodiscard]] std::optional<uint64_t> QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
     [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder,
                                  uint64_t aSet) override;

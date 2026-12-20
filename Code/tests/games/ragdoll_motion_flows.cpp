@@ -591,6 +591,41 @@ TEST_CASE_METHOD(KilledInFlight, "A killed NPC's fall is claimed on its first fr
     CHECK(away.native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
 }
 
+TEST_CASE_METHOD(KilledInFlight, "A body thrown over an outdoor cell border lies where its owner's does",
+                 "[physics][corpse-rest][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    constexpr float border = 4096;
+    x = border - 4 * kStep;
+    home.native.outdoors = away.native.outdoors = 0x3c;
+    away.native.Add(id, x, BodyPhase::Standing);
+    home.actors.Kill(kForm);
+    home.native.Add(id, x, BodyPhase::Dead).awake = true;
+    Speed(kStep);
+    float shown = x, furthest{};
+    for (int i = 0; i < 16; ++i)
+    {
+        Fly();
+        const auto& copy = away.native.At(id).sample;
+        if (copy.phase != BodyPhase::Dead)
+            continue;
+        furthest = std::max(furthest, copy.parts.front().position.x - shown);
+        shown = copy.parts.front().position.x;
+    }
+    REQUIRE(x > border + 10 * kStep);
+    CHECK(shown > border);
+    CHECK(furthest < 2 * kStep); // It flies over the border and is not placed beyond it.
+    Speed(0);
+    Frame(80);
+    for (auto* game : {&home, &away})
+    {
+        const auto track = game->Track(id);
+        CHECK(track.resting);
+        CHECK(track.latest.root.cell == GeneratedCell(0x3c, 1, 0));
+        CHECK(game->native.At(id).sample.parts.front().position.x == Approx(x).margin(0.5));
+    }
+    CHECK_FALSE(away.native.At(id).awake);
+}
+
 TEST_CASE_METHOD(KilledInFlight, "The report of a kill already has what the corpse dropped and gained",
                  "[copies][ragdoll-start][req:general/same-on-every-game:R1]")
 {

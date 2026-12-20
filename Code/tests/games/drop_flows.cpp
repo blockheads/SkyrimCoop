@@ -41,11 +41,14 @@ StackKey Flask()
 void Drop(Game& aGame, FakeInventory& aBag, const Quantity& aStack, DropSite aSite = inn)
 {
     aBag.bag.at(aStack.item) -= aStack.count;
-    aBag.loose[original] = {aStack, aSite};
+    const auto kept = aBag.kept.find(aStack.item.alias);
+    const auto ref = aStack.item.HasBinding() && kept != aBag.kept.end() ? kept->second : original;
+    aBag.loose[ref] = {aStack, aSite};
     GameInput input;
     input.playing = true;
-    input.drops.Post(original);
-    input.drops.Post(original); // 19689 nested in 40454
+    for (int call = 0; call < 2; ++call) // 19689 nested in 40454
+        if (aBag.dropNames.Capture(ref))
+            input.drops.Post(ref);
     input.changed.Post(aStack.item.base);
     input.Deliver(aGame, true);
 }
@@ -157,7 +160,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's drop survives an ordinary save before the
     // The guest loads the host's ESS. Its original reference belongs to the previous world.
     const bool attachDuringLoad = GENERATE(true, false);
     homeBag.attached = attachDuringLoad;
-    awayBag.twins.clear();
+    awayBag.ForgetDrops();
     awayBag.loose.clear();
     Resume(rewindWorld, saved);
     Frame(24);
@@ -262,7 +265,7 @@ TEST_CASE_METHOD(SaveGames, "An unplaced drop keeps the guest's last offset with
     CHECK(archive.Publish(host) == released);
     CHECK(host.ScriptInput()->View()->balances == balances);
 
-    awayBag.twins.clear();
+    awayBag.ForgetDrops();
     awayBag.loose.clear();
     Resume(rewindWorld, saved);
     Frame(24);
@@ -275,7 +278,7 @@ TEST_CASE_METHOD(SaveGames, "An unplaced drop keeps the guest's last offset with
     REQUIRE(awayBag.pickups == std::vector{stack});
     const auto taken = OrdinarySave(*this, archive);
     homeBag.attached = true;
-    awayBag.twins.clear();
+    awayBag.ForgetDrops();
     Resume(nextWorld, taken);
     Frame(24);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
@@ -309,8 +312,8 @@ TEST_CASE_METHOD(SaveGames, "An ordinary load reuses the same dropped stack on b
 
     // Each load assigns a fresh handle to the same FF form in the host file.
     const NativeDrop here{ref.form, 3344}, there{ref.form, 5566};
-    homeBag.twins.clear();
-    awayBag.twins.clear();
+    homeBag.ForgetDrops();
+    awayBag.ForgetDrops();
     homeBag.loose = {{here, {stack, inn}}};
     awayBag.loose.clear();
     Resume(rewindWorld, saved);
@@ -679,6 +682,45 @@ TEST_CASE_METHOD(ChestGames, "Arvel's journal goes to the floor and back with th
     CHECK(away.bag.at(journal) == 1);
     CHECK(authority.CountStack(ana, journal) == 1);
     CHECK(authority.CountStack(ben, journal) == 1);
+}
+
+TEST_CASE_METHOD(ChestGames, "A quest item found again and dropped again lies on both games each time",
+                 "[party-items][drops][req:features/items:E4][req:party/the-partys:R4][req:general/same-on-every-game:R1]")
+{
+    StackKey bucket{ItemId{0x747fb}};
+    bucket.alias = SubjectId{0x123400000005};
+    const Quantity one{bucket, 1};
+    home.aliasKeeps = true; // The host's quest holds the reference (the bucket, 2026-12-20).
+    PutList(bucket);
+    OpenChest();
+    guest.Holders().Use({there, HolderMove{HolderActions::Take, one}});
+    Settle();
+    guest.Holders().Use({});
+    host.Holders().Use({});
+    Settle();
+    const bool hostFirst = GENERATE(false, true), hostNext = GENERATE(false, true);
+    for (const bool atHost : {hostFirst, hostNext, !hostNext})
+    {
+        CAPTURE(hostFirst, hostNext, atHost);
+        REQUIRE(authority.CountStack(ana, bucket) == 1);
+        REQUIRE(authority.CountStack(ben, bucket) == 1);
+        Drop(atHost ? host : guest, atHost ? home : away, one);
+        Settle();
+        Settle();
+        CHECK(authority.CountStack(ana, bucket) == 0);
+        CHECK(authority.CountStack(ben, bucket) == 0);
+        REQUIRE(home.loose.size() == 1);
+        REQUIRE(away.loose.size() == 1);
+        const auto id = std::ranges::find_if(home.twins, [&](const auto& aRow) { return home.objects.at(aRow.first); });
+        REQUIRE(id != home.twins.end());
+        REQUIRE(away.objects.at(id->first));
+        REQUIRE((atHost ? host : guest).Items().PickUp(id->first));
+        Settle();
+        Settle();
+        CHECK(home.loose.empty());
+        CHECK(away.loose.empty());
+    }
+    CHECK(home.reclaimedDrops + away.reclaimedDrops == 0);
 }
 
 TEST_CASE("The party can pass Old Friend through a real drop in either direction",

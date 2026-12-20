@@ -701,6 +701,7 @@ TEST_CASE("A guest stealing a host drop names the loaded keeper with the item's 
     auto& guest = games.guest;
     home.items.bag.erase(dagger.item);
     home.items.loose[original] = {dagger, site};
+    REQUIRE(home.items.dropNames.Capture(original));
     games.host.Items().Dropped(original);
     games.Frame();
     REQUIRE(guest.items.twins.size() == 1);

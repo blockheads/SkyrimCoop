@@ -324,10 +324,47 @@ def behind_a_door(reason, told):
     return bool(reason == "pose" and ages and 0 < int(ages[2]) < DEADLINE_MS <= int(ages[1]))
 
 
-def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS, *, host_stop=None):
-    """Separate late copies at a load or a deliberate host stop from failures. Only the last count belong to this run."""
+LINE_SLACK = 2  # updates around the ask and the finish in which Skyrim's file line may serve nobody
+OWN_READ = 5  # updates a copy with nothing ahead took to get its own files, at most (dialogue-mouse-picks-jail, 051329)
+
+
+def in_the_file_line(when, copy, reason, told, waits):
+    """How long this late pose waited for its turn in Skyrim's one-load-per-update file line (63980), else None.
+    Only its last wait counts, so asking late or twice, or getting ready late after its files, still uses up the second."""
+    age = re.match(r"\((\d+) ms after its model", told)
+    if reason != "pose" or not age:
+        return None
+    placed = when - int(age[1])
+    mine = [w for w in waits if w["copy"] == int(copy, 16) and w["asked"] <= when
+            and (not w["finished"] or w["finished"] > placed)]
+    if not mine or any(not w["finished"] or not w["ready"] for w in mine):
+        return None
+    last = max(mine, key=lambda w: w["finished"])
+    waited = last["finished"] - max(last["asked"], placed)
+    own = last["ready"] - placed - waited
+    moved = last["passed_over"] <= LINE_SLACK and last["updates"] <= last["served"] + OWN_READ
+    return waited if moved and own <= DEADLINE_MS else None
+
+
+def describe_waits(reveals, waits):
+    """Each late copy's file waits in ms from being shown, for the run's log."""
+    lines = []
+    for when, copy, reason, told in reveals:
+        age = re.match(r"\((\d+) ms after its model", told)
+        mine = [w for w in waits if w["copy"] == int(copy, 16) and w["asked"] > when - 10_000]
+        rows = [", ".join([f"{key} {w[key] - when:+d}" if w[key] else f"not {key}" for key in ("asked", "finished", "ready")]
+                          + [f"{w['ahead']} ahead", f"{w['served']} served first", f"{w['updates']} updates", f"passed over {w['passed_over']}"])
+                for w in mine]
+        lines.append(f"{copy} shown at 0 waiting for {reason}, in place -{age[1] if age else '?'}: "
+                     + (" | ".join(rows) or "no file wait"))
+    return lines
+
+
+def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS, *, host_stop=None, waits=()):
+    """Separate late copies at a load, a deliberate host stop or in the file line from failures. Only the last count
+    belong to this run."""
     counted = reveals[-count:] if count else []
-    after_load, stopped, indoors, late = [], [], [], []
+    after_load, stopped, indoors, in_line, late = [], [], [], [], []
     for when, copy, reason, told in counted:
         if (host_stop and copy == host_stop[2] and reason in ("pose", "position")
                 and host_stop[0] <= when <= host_stop[1] + STOPPED_REPORT_MS):
@@ -336,7 +373,9 @@ def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS, *, host_stop=N
             after_load.append((when, copy, reason))
         elif len(counted) == count and behind_a_door(reason, told):
             indoors.append((when, copy, reason))
+        elif (waited := in_the_file_line(when, copy, reason, told, waits)) is not None:
+            in_line.append((when, copy, waited))
         else:
             late.append(f"{copy} after {reason}")
     late += ["one no longer in the log"] * (count - len(counted))
-    return after_load, stopped, indoors, late
+    return after_load, stopped, indoors, in_line, late

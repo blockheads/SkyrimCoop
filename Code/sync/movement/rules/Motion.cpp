@@ -240,17 +240,6 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
            (aNew.resting && !aNew.latest.tick && aNew.latest.place.lying);
 }
 
-bool Adjoins(const Location& aFrom, const Location& aTo, bool aIndoors)
-{
-    if (aFrom.cell == aTo.cell)
-        return true;
-    if (aIndoors)
-        return false;
-    const auto from = GridOf(aFrom.x, aFrom.y);
-    const auto to = GridOf(aTo.x, aTo.y);
-    return from && to && from != to && std::abs(from->x - to->x) <= 1 && std::abs(from->y - to->y) <= 1;
-}
-
 bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder)
 {
     return (aFrom.cell != aTo.cell && !aBorder) ||
@@ -308,13 +297,21 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                       const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump, bool aBorder)
 {
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
-        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.form ||
+        apRow->record.actor.body != aSeen->key.body || !aSeen->key.form ||
         (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
         aTarget.lying || apRow->record.actor.state.dead)
         return TravelStep::Hold;
     if (aTrack.writer == aHere && !aJump)
         return TravelStep::Hold;
     const auto& at = aSeen->place;
+    if (!aSeen->key.registration)
+    {
+        // This game's own horse unloaded while a guest rode it away. It has a place to go and no graph.
+        const bool there = (at.cell == SubjectId{} || at.cell == aTarget.cell) &&
+                           std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) < 0.5f;
+        return apRow->record.owner == aHere && !aSeen->key.model && aJump && !there ? TravelStep::Place
+                                                                                  : TravelStep::Hold;
+    }
     // Moving back to an attached cell is what lets Skyrim build the next model.
     if (at.cell != aTarget.cell && (!aSeen->key.model || !aBorder))
         return TravelStep::Place;

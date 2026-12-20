@@ -180,6 +180,13 @@ bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest)
     return false;
 }
 
+bool AwaitsFreshPoint(bool aBehind, bool aLoading, const GraphPoint& aPoint)
+{
+    return aBehind && !aLoading && std::ranges::any_of(aPoint.clips, [](const ClipSet& aClip) {
+        return HolderOf(aClip) == ClipHolder::Process;
+    });
+}
+
 size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
 {
     size_t count{};
@@ -205,6 +212,27 @@ size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
     return count;
 }
 
+uint64_t DueThrough(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame, uint64_t aPlayed)
+{
+    for (const auto& [input, due] : aInputs)
+    {
+        if (due && !aFrame.Due({*due}))
+            break;
+        if (input.kind == GraphOperation::Update)
+            aPlayed = input.tick;
+    }
+    return aPlayed;
+}
+
+bool LevelWithPlayback(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
+{
+    const auto count = DueInputs(aInputs, aFrame);
+    if (count == aInputs.size())
+        return true;
+    const auto& next = aInputs[count].due;
+    return !next || !aFrame.Due({*next});
+}
+
 ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& aNative,
                         const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint, const TimedInput* apInput,
                         PlaybackFrame aFrame)
@@ -215,9 +243,9 @@ ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& 
         return ReplayStep::Refresh;
     if (apPoint)
     {
-        if (apPoint->project != aNative->project || !aFrame.Due({apPoint->tick}))
+        if (apPoint->project != aNative->project)
             return ReplayStep::Wait;
-        return ReplayStep::Restore;
+        return aFrame.Due({apPoint->tick}) ? ReplayStep::Restore : ReplayStep::Prepare;
     }
     if (!aInstalled || !apInput || !apInput->due || !aFrame.Due({*apInput->due}))
         return ReplayStep::Wait;

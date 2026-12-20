@@ -212,6 +212,28 @@ TEST_CASE_METHOD(Party, "A story gift for two gets one chat line even when one b
     CheckChat(*this, {});
 }
 
+TEST_CASE_METHOD(Party, "Lucan's leveled gold reaches both bags once when the guest hands the claw in",
+                 "[party-items][script-items][rewards][req:party/the-partys:R5][req:general/once:R1]")
+{
+    const ItemId list{0xc0405}; // MS13's reward, Fragment_17
+    const auto vm = host.ScriptInput();
+    const ScriptInvocation story{vm->View(), {world}};
+    NativeCall give{{"ObjectReference", "AddItem"}, 0x14, static_cast<uint32_t>(list)};
+    give.origin = RewardSource{.self = 0x14, .questFragment = true};
+    const auto plan = story.Plan(give);
+    REQUIRE(plan.items);
+    const auto before = std::pair{home.bag[StackKey{kGold}], away.bag[StackKey{kGold}]};
+    vm->Queue(31, DelayedScript{72, plan.cause, false, {}, false, plan.items});
+    const auto job = vm->Run(31, 72);
+    REQUIRE(job);
+    vm->CompleteItem(*job, {list, 750, {}, 0x14, kGold});
+    Settle();
+    CHECK(home.bag[StackKey{kGold}] == before.first + 750);
+    CHECK(away.bag[StackKey{kGold}] == before.second + 750);
+    CHECK_FALSE(home.bag.contains(StackKey{list}));
+    CHECK_FALSE(away.bag.contains(StackKey{list}));
+}
+
 TEST_CASE_METHOD(SaveGames, "A late guest gets the key and gift without replaying their chat on entry or load",
                  "[party-items][chat][join][load][req:features/tools:R2][req:party/the-partys:R2]"
                  "[req:general/arriving-later:R3][req:general/arriving-later:R4]")

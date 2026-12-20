@@ -340,7 +340,17 @@ def knocked(value, down):
     return [] if bool(state) == down else [f"knock {state}, expected {'down' if down else 'up'}"]
 
 
+def lay_still(history, now, parts, seconds=5, units=3):
+    """Whether no body moved further than `units` in the last `seconds`. Havok can keep a wedged ragdoll awake for good."""
+    history.append((now, [position(part, f"body {i}") for i, part in enumerate(parts)]))
+    while len(history) > 1 and history[1][0] <= now - seconds:
+        history.pop(0)
+    return (history[0][0] <= now - seconds and len({len(p) for _, p in history}) == 1
+            and all(math.dist(a, b) <= units for _, earlier in history for a, b in zip(earlier, history[-1][1])))
+
+
 def ragdoll_rest(row, dynamic):
+    """Asleep, or awake and still where it lies."""
     parts = row.get("parts")
     if not parts:
         raise Missing("no ragdoll bodies")
@@ -349,7 +359,8 @@ def ragdoll_rest(row, dynamic):
         position(part, f"body {i}")
         rotation(part.get("rotation"))
         motions.append(integer(part.get("motion"), f"motion {i}"))
-        awake += equals(part.get("awake"), False, f"body {i} awake")
+        if not row.get("still"):
+            awake += equals(part.get("awake"), False, f"body {i} awake")
     if not any(m in dynamic for m in motions):
         awake.append(f"no simulated body in {motions}")
     if type(row.get("dead")) is not bool:

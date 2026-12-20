@@ -103,6 +103,11 @@ bool ClearDue(std::optional<ActionId> aAfter, std::span<const ActionId> aUnlande
     return !aAfter || std::ranges::find(aUnlanded, *aAfter) == aUnlanded.end();
 }
 
+bool SeesVisual(const WorldVisual& aVisual, bool aOnPlayer, ActorLife aViewer)
+{
+    return !aVisual.camera || !aOnPlayer || aVisual.target.body == aViewer;
+}
+
 bool SameVisual(const WorldVisual& aFirst, const WorldVisual& aSecond)
 {
     return aFirst.target == aSecond.target && aFirst.form == aSecond.form;

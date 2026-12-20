@@ -18,4 +18,4 @@ def run(ctx):
         trap = host_lays_bear_trap_ahead(horse)
         trap.guest_rides_over()
         trap.expect_horse_hit_once()
-        trap.expect_host_shows_hit()
+        trap.expect_guest_shows_hit()

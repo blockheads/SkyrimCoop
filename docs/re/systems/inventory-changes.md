@@ -402,6 +402,11 @@ sent create, delete, create). A later pickup goes into the taker's copy (`TakeAl
 A drop's place (read): with no reference to bring back, `InventoryChanges__PlaceDropped` 16062 `0x140230E10` makes one at
 the position given, always in the dropper's parent cell and worldspace.
 
+A quest item can come back as the same reference (measured 2026-12-20, `alias-item-guest-drops` 074100). On the host the
+bucket was `FF00082D`, handle `10FF29`, on the floor, picked up, and again after `DropAlias`. The guest's had a new
+handle each time, and its form number again. So a drop out of a bag ends the name its reference had before
+(`sync/inventory/DropTypes.h`). Before that, the host refused its own second drop and the item lay in its world alone.
+
 A script's removal: papyrus RemoveItem 56218 queues `RemoveItemFunctor`, run at `0x140A418E0` (vtable slot 1; 56095
 is the AddItem functor's). A base item goes through 56647, which clamps an actor's count with
 `GetItemCountImpl` `0x140A56FA0`: the party's count must hook only the Papyrus entry 56173, never that body.

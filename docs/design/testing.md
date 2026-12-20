@@ -191,6 +191,12 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
   now. It does not tell where the player was at the previous check. The note needs a previous check above zero and
   under one second, a hidden NPC outside, the player inside, and a line for every counted reveal. Anything else,
   a missing or zero age or cell included, fails as before. No length of load or frame is allowed for.
+  A late pose is also noted when the copy waited for its turn in Skyrim's file line, which starts at most one load per
+  update ([engine note](../re/systems/animation-file-loads.md)). `clip_waits` gives each copy's ask and finish, and
+  when it was ready: it had played all that was due and one graph job held the rest. The copy's last wait is taken off,
+  and the rest must fit in one second from being in place to ready. A copy that never asked, was never ready, asked late
+  or twice beyond that second, or was passed over by the line for more than two updates still fails. So does one that
+  waited more updates than the line served other loads before its own, plus five for its own.
 - A [loaded fixture](../../scripts/coop_harness/loaded.py) takes a fresh socket reading
   on each game after the action, even when the action failed. It checks the counters and
   the lock reports from startup onward. An intentional quit checks both games before

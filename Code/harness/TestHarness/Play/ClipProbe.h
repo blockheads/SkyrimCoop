@@ -5,6 +5,7 @@
 #include <optional>
 #include <string_view>
 
+struct AnimationFileManager;
 struct BSRecursiveLock;
 
 namespace TestHarness
@@ -19,4 +20,6 @@ void StopClipProbe();
 // Private reader registration on the frame thread. Pass a null callback on release.
 // The addresses are comparison tokens only. Neither the lock nor the callback is retained.
 void WatchClipReader(const BSRecursiveLock& aLock, const void* apCallback, uint32_t aCopy);
+// After each real 63980, on its job thread.
+void WatchClipLine(AnimationFileManager& aManager);
 } // namespace TestHarness

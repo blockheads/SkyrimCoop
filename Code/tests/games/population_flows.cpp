@@ -1213,7 +1213,7 @@ TEST_CASE_METHOD(Sky, "A dragon in its worldspace's sky cell is named by the cel
         Fly(60417, -49773, 36413, CellName{kPeakForm, kTamriel, Grid{14, -13}});
         Scan();
         CHECK((!away.positions.contains(kDragon) || away.positions.at(kDragon).cell != kPeak));
-        now += 1000;
+        PlayFor(1000);
         Scan();
         CHECK(copies.Waiting().timeouts == 1);
     }

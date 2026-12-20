@@ -60,12 +60,13 @@ def snapping(owner_at, copy_at, owner_jump=20, copy_jump=20):
     return result
 
 
-def falling(bones, bodies, owner_bones=None, motion=2):
+def falling(bones, bodies, owner_bones=None, motion=2, owner_hidden=False):
     """A copy's fall beside its owner's: where each drawn bone and its body are, frame by frame."""
     result = trace(bones, bodies, owner_bones or [0] * len(bones))
     for game, own in (("", owner_bones or [0] * len(bones)), ("client", bodies)):
         result.samples[game] = [dict(result.samples["client"][0], id=1 if game == "" else 2, t=1_000_000 + i * 16_000,
-                                     head=[bone, 0, 30], pelvis=[bone, 0, 0], flags_3d=0,
+                                     head=[bone, 0, 30], pelvis=[bone, 0, 0],
+                                     flags_3d=(1 << 20) if game == "" and owner_hidden else 0,
                                      bodies=[{"bone": [bone, 0, 0], "position": [body, 0, 0], "motion": motion, "awake": True}])
                                 for i, (bone, body) in enumerate(zip(own if game == "" else bones, own))]
     return result.beyond_owner("", 1, "client", 2)
@@ -89,6 +90,25 @@ class FallAsDrawn(unittest.TestCase):
     def test_a_throw_as_fast_as_its_owners_is_no_jump(self):
         path = [0] * 5 + [40 * i for i in range(15)]
         self.assertIsNone(falling(path, path, owner_bones=path))
+
+    def test_a_copy_that_speeds_up_to_catch_up_is_no_jump(self):
+        # guest-kills-bandit, 2026-12-20: the copy waited 0.12 s for its owner's body, then flew after it.
+        path = [0] * 5
+        for step in (5, 14, 18, 27, 34, 39, 29, 20, 13, 10, 7, 0, 0, 0, 0):
+            path.append(path[-1] + step)
+        owner = [min(i * 20, path[-1]) for i in range(len(path))]
+        self.assertIsNone(falling(path, path, owner_bones=owner))
+
+    def test_the_first_frame_of_a_jump_that_goes_on_still_fails(self):
+        # Lydia's copy put back where her fall began, 2026-12-20: 75 units, then 57, from lying still.
+        path = [0] * 5 + [75, 132, 60] + [0] * 12
+        self.assertRegex(falling(path, path), "jumped 75 units|jumped 132 units")
+
+    def test_an_owner_nobody_saw_is_measured_by_its_bodies(self):
+        # guest-kills-bandit, 2026-12-20: behind the host's camera, the owner's thrown body counted as standing still.
+        path = [0] * 5 + [40 * i for i in range(15)]
+        self.assertIsNone(falling(path, path, owner_bones=path, owner_hidden=True))
+        self.assertRegex(falling([0] * 6 + [95] * 14, [0] * 5 + [95] * 15, owner_hidden=True), "jumped 95 units")
 
     def test_a_skeleton_left_behind_its_ragdoll_still_fails(self):
         self.assertRegex(falling([0] * 30, [0] * 5 + [128] * 25), "off its body for 0")
