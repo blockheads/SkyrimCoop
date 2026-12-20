@@ -67,3 +67,13 @@ Early clip loading before `frame.Due` was tested and proved unnecessary once the
 clock pinning ([playback-clock.md](playback-clock.md)) and orphaned identical clip-reader
 reuse ([animation-file-loads.md](animation-file-loads.md)) were in place: `guest-guard-arrest-fine`
 passed 3/3 without early clip loading.
+
+## One long frame after a load (2026-12-20)
+
+`dialogue-mouse-picks-fine`, run `060231`: the host player's copy was checked as it was placed and next 1133 ms later,
+past its second, before anything could build it. A probe run (`061349`) logged every frame over 100 ms on both games. The
+frames that ended in the guest's five loads took 926 to 1684 ms, of which our once-per-frame work took 6 to 10 ms. The
+longest frame of all took 3703 ms, ours 56 ms. Our hooks inside Skyrim's frame are not in that figure, and the 1133 ms
+frame itself did not come back in the probe run.
+
+A copy's second therefore counts the game's running time, with one frame counted for 100 ms at most (`RunFirstFrame`).

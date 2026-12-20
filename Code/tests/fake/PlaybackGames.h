@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <fake/ActorGames.h>
 #include <fake/FakePlayback.h>
 #include <fake/FixtureGame.h>
@@ -64,6 +65,17 @@ struct PlaybackGames
     {
         for (int i = 0; i < aFrames; ++i)
             Frame();
+    }
+    // Time passes in frames, which is how a copy's one second counts it.
+    void PlayFor(uint64_t aMs)
+    {
+        while (aMs)
+        {
+            const auto step = std::min<uint64_t>(aMs, 16);
+            now += step;
+            aMs -= step;
+            Frame();
+        }
     }
     ActorSample Start()
     {

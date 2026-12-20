@@ -569,6 +569,40 @@ TEST_CASE_METHOD(PlaybackGames, "After missing the opening strides a held copy r
     CHECK(previous == Approx(104));
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the second a copy has to get ready",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    Point(Loop());
+    Start();
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    // Skyrim's own work after a load can fill one frame of over a second (dialogue-mouse-picks-fine, 060231).
+    now += 1133;
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    const bool stuck = GENERATE(false, true);
+    if (!stuck)
+    {
+        const auto job = away.scheduled.lock();
+        REQUIRE(job);
+        REQUIRE(job->Execute(awayActors.actors.at(guard.actor).key, away) == GraphResult::Applied);
+        Frame();
+        CHECK(awayActors.visible.contains(guard.actor));
+        CHECK(guest.Actors().Waiting().timeouts == 0);
+        return;
+    }
+    // A copy that never gets its pose is still shown after a second of play. A new model has its own second.
+    PlayFor(800);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    awayActors.changes.push_back({old, awayActors.actors.at(guard.actor).key});
+    PlayFor(900);
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    PlayFor(200);
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 1);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an attackable copy invisible",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
@@ -592,13 +626,11 @@ TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an
     }
     const auto& copies = guest.Actors();
     REQUIRE(copies.Waiting().count == 1);
-    now += 999;
-    Frame();
+    PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().oldestMs == 999);
     CHECK(copies.Waiting().timeouts == 0);
-    ++now;
-    Frame();
+    PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().count == 0);
     CHECK(copies.Waiting().oldestMs == 0);
@@ -648,11 +680,9 @@ TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays h
         return;
     }
     // Any other wait counts from that first report here.
-    now += 999;
-    Frame();
+    PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(first.actor));
-    ++now;
-    Frame();
+    PlayFor(1);
     CHECK(awayActors.visible.contains(first.actor));
     CHECK(copies.Waiting().timeouts == 1);
     REQUIRE(awayActors.warnings.size() == 1);
@@ -668,14 +698,14 @@ TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was l
     host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
     Frames(2);
     REQUIRE(guest.Actors().Waiting().count == 1);
-    now += 400;
-    Frame();
-    CHECK(awayActors.lateAges.empty());
-    // No frame runs while this game loads another place.
+    PlayFor(400);
+    // No frame runs while this game loads another place. That counts for 100 ms of its second.
     now += 1000;
     Frame();
+    CHECK(awayActors.lateAges.empty());
+    PlayFor(500);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{400, 1400}});
+    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{1896, 1900}});
 }
 
 TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps the one-second deadline",
@@ -687,11 +717,9 @@ TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps th
     Frames(2);
     const auto& copies = guest.Actors();
     REQUIRE(copies.Waiting().count == 1);
-    now += 999;
-    Frame();
+    PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
-    ++now;
-    Frame();
+    PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().timeouts == 1);
     CHECK(copies.Waiting().ownerAway == 0);

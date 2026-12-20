@@ -235,10 +235,25 @@ std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDresse
     return {};
 }
 
-bool HoldFirstFrame(std::string_view aReason, uint64_t aElapsed)
+void RestartFirstFrame(FirstFrameClock& aClock, uint64_t aNow)
+{
+    aClock.since = aNow;
+    aClock.running = 0;
+}
+
+FirstFrameClock RunFirstFrame(FirstFrameClock aClock, uint64_t aNow)
+{
+    constexpr uint64_t kLongestFrame = 100;
+    const auto last = std::max(aClock.since, aClock.checked);
+    aClock.running += std::min(aNow - std::min(aNow, last), kLongestFrame);
+    aClock.checked = aNow;
+    return aClock;
+}
+
+bool HoldFirstFrame(std::string_view aReason, uint64_t aRunning)
 {
     // A visible, imperfectly dressed enemy is safer than an invisible attacker.
-    return !aReason.empty() && aElapsed < 1000;
+    return !aReason.empty() && aRunning < 1000;
 }
 
 FirstFrameClock StartFirstFrame(FirstFrameClock aClock, uint64_t aNow, bool aPlayer, bool aLanded,
@@ -250,7 +265,7 @@ FirstFrameClock StartFirstFrame(FirstFrameClock aClock, uint64_t aNow, bool aPla
         aClock.away.reset();
         return aClock;
     }
-    aClock.since = aNow;
+    RestartFirstFrame(aClock, aNow);
     if (!aClock.away)
         aClock.away = aNow - std::min(aNow, aClock.awayMs);
     aClock.awayMs = aNow - std::min(aNow, *aClock.away);
