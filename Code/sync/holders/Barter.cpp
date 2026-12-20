@@ -16,7 +16,7 @@ void Holders::CloseShop()
 
 bool Holders::Visible(HolderId aId, const CopyView& aView) const
 {
-    return (m_chest && m_chest->id == aId) || ShowContents(aId, m_open, aView);
+    return (m_chest && m_chest->id == aId) || ShowContents(aId, m_open, aView, m_took);
 }
 
 void Holders::ShopNotice(const NotifyMessage& aNotice, const CopyView& aView)

@@ -559,6 +559,36 @@ TEST_CASE("A player opens, stores one named sword and closes before the next fra
     CHECK(p.one.Contents() == p.host.Contents());
 }
 
+TEST_CASE("A guest's take-all that closes its menu still empties its own chest, once",
+          "[container-transfer][item-menu][req:features/items:R1][req:general/once:R1]")
+{
+    // journey-dungeon-trip 20261220-054700: the guest's closed chest kept the 2 rolls and 50 gold it had just taken.
+    Players p;
+    p.host.Contents() = {{sword, 1}, {goldStack, 50}};
+    p.one.Open();
+    p.Settle();
+    REQUIRE(p.one.Contents() == p.host.Contents());
+    const auto twoBefore = p.two.Contents();
+    GameInput input;
+    input.playing = true;
+    input.holders.Post({chest, HolderMove{HolderActions::Take, {sword, 1}}});
+    input.holders.Post({chest, HolderMove{HolderActions::Take, {goldStack, 50}}});
+    input.holders.Post({});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    CHECK(p.host.Contents().empty());
+    CHECK(p.one.Contents().empty());
+    CHECK(p.one.items.bag == Bag{{sword, 1}, {goldStack, 50}});
+    CHECK(p.host.game.HostItems()->CountStack(ben, sword) == 1);
+    CHECK(p.host.game.HostItems()->CountStack(ben, goldStack) == 50);
+    CHECK(p.host.items.bag.empty());
+    // A player who never opened it still sees the host's list when it does.
+    CHECK(p.two.Contents() == twoBefore);
+    p.two.Open();
+    p.Settle();
+    CHECK(p.two.Contents().empty());
+}
+
 TEST_CASE("A store rereads the remaining poison doses before sending the selection",
           "[potions][container-transfer][req:features/items:R2]")
 {

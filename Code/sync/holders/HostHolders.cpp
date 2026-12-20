@@ -44,6 +44,9 @@ HostHolders::Watched& HostHolders::Remember(HolderTarget aTarget, HolderRead aRe
     }
     if (auto* menu = Find(row.viewers, aReply))
         menu->resend = true;
+    // Take All can close the menu before this result goes out: its player still gets it.
+    if (aReply != PlayerId{} && aReply != m_host)
+        row.takers.insert(aReply);
     return row;
 }
 
@@ -319,7 +322,8 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
         const auto current = it++;
         auto& row = current->second;
         const bool publish = row.initialRoll || row.afterRest;
-        if ((publish || !row.viewers.empty()) && (row.refresh || aChanged.contains(row.target.form)))
+        if ((publish || !row.viewers.empty() || !row.takers.empty()) &&
+            (row.refresh || aChanged.contains(row.target.form)))
         {
             auto seen = row.initialRoll ? m_pPort->PrepareHolder(row.target) : m_pPort->Read(row.target);
             row.refresh = !seen;
@@ -338,15 +342,21 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
             m_out.Publish(MessageFrom<NotifyHolderContents>(row.contents));
         else if (showBody)
             m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
+        const bool told = showBody || publish;
         for (auto& [player, menu] : row.viewers)
         {
-            if (player != m_host && !showBody && !publish && (row.changed || menu.opening || menu.resend))
+            const bool asked = menu.opening || menu.resend;
+            if (player != m_host && !told && SendsContents(true, row.takers.contains(player), row.changed, asked))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
             if (player != m_host && menu.opening)
                 m_out.SendTo(player, MessageFrom<NotifyHolderOpened>({menu.opening, row.contents.revision}));
             menu.opening = 0;
             menu.resend = false;
         }
+        for (const auto player : row.takers)
+            if (!told && !row.viewers.contains(player) && SendsContents(false, true, row.changed, false))
+                m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
+        row.takers.clear();
         row.changed = false;
         row.initialRoll = row.afterRest = false;
         if (row.viewers.empty())
