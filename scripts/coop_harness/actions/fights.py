@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from . import combat as play
-from .actors import copy_reading, wait_copy
+from .actors import copy_reading, wait_copy, wait_session_copy
 from .native_tools import guest_chat_marker
 from .physics import GAMES, dead_flag
 from ..checks import combat, magic
@@ -182,12 +182,15 @@ class Opponent:
         until(self.ctx, f"[host] the {self.name} is {'dead' if dead else 'alive'}",
               lambda: dead_flag(self.ctx, "host", self.npc),
               lambda value: combat.expected(value, dead, "dead"), 10)
+        description = f"[guest] its copy is {'dead' if dead else 'alive'}"
+        problems = lambda value: combat.expected(value, dead, "copy dead")  # noqa: E731
         if not dead and self.session is not None:
-            # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation).
-            self.copy = self.ctx.copy_of("client", self.session)
+            # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation);
+            # its session finds the current one through the change.
+            self.copy = wait_session_copy(self.ctx, description, self.session, "dead", problems, 15)
             self.shown = (("host", self.npc), ("guest", self.copy))
-        wait_copy(self.ctx, f"[guest] its copy is {'dead' if dead else 'alive'}", self.copy, "dead",
-                  lambda value: combat.expected(value, dead, "copy dead"), 5 if dead else 15)
+            return
+        wait_copy(self.ctx, description, self.copy, "dead", problems, 5 if dead else 15)
 
     def expect_alive(self):
         self.expect_dead(False)

@@ -30,6 +30,30 @@ def copy_reading(ctx, game, form, key, **details):
     return dict(form=form, present=True, copy=actor[key], **details)
 
 
+def session_copy_reading(ctx, game, session, key):
+    """The one loaded copy of a session on this game, read afresh each time: a new life (a revive, a raise) retires the
+    old copy for a new form (ComparePopulation)."""
+    copies = ctx.actors_on(game, live=True)
+    if any(not isinstance(row, dict) or type(row.get("session_id")) is not int for row in copies.values()):
+        raise Inconclusive(f"[{game or 'host'}] missing copy session id")
+    matches = {form: row.get("has_3d") for form, row in copies.items() if row["session_id"] == session}
+    problems = actors.loaded_copy(matches)
+    if problems:
+        return dict(form=session, present=True, copy=None, problems=problems)
+    (form, _), = matches.items()
+    actor = copies[form]
+    if actor.get(key) is None:
+        raise Inconclusive(f"[{game or 'host'}] copy {int(form):X} has no {key} reading")
+    return dict(form=int(form), present=True, copy=actor[key], problems=[])
+
+
+def wait_session_copy(ctx, description, session, key, problems, seconds):
+    """Waits for one loaded copy of the session whose `key` passes; returns that copy's form."""
+    row = until(ctx, description, lambda: session_copy_reading(ctx, "client", session, key),
+                lambda row: row["problems"] or actors.absent(row) or problems(row["copy"]), seconds)
+    return row["form"]
+
+
 def wait_copy(ctx, description, form, key, problems, seconds, *, setup=False):
     def judge(row):
         return actors.absent(row) or problems(row["copy"])
