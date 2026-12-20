@@ -52,7 +52,7 @@ run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a 
 the SetMotionType. So the host keeps a motion 4 setting across a new 3D that is still keyframed (`KeepsKeyframe`);
 any other new 3D ends it as before. Each game puts its keyframed item there (`PlaceHere`,
 `Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new setting, the
-item leaving the world (taken) or a new model ends it. Found in two-players-race-for-horse 20261220-113051: the
+item leaving the world (taken) or a new 3D that is not keyframed ends it. Found in two-players-race-for-horse 20261220-113051: the
 host's sword and bow hung on the rack, the guest's lay 110 units below.
 
 ## A keyframed body and its node
