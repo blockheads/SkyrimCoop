@@ -68,6 +68,8 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<ActorKey> falls;
     bool waitingForRagdoll{};
     std::map<SubjectId, Location> landings;
+    // SetPosition on a ragdolled actor moves its bodies and bones as far (ragdoll-lies-as-host, 23 get-ups).
+    std::map<SubjectId, float> carried;
     std::function<void(const ActorKey&)> onLanding;
     uint32_t project{73};
     std::optional<GraphPoint> captured;

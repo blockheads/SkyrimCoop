@@ -318,7 +318,12 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
     if (!aSeen->key.model)
         return TravelStep::Hold;
     if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
-        return TravelStep::Place;
+    {
+        // It gets up where its owner stands. Placing it now would carry the rising body down to the floor.
+        constexpr float kSameSpot = 16.f;
+        const bool rising = aSeen->ragdolled && std::hypot(at.x - aTarget.x, at.y - aTarget.y) < kSameSpot;
+        return rising ? TravelStep::Hold : TravelStep::Place;
+    }
     if (!aTarget.collides || !aTarget.grounded)
         return at == aTarget ? TravelStep::Hold : TravelStep::Place;
     // Even at rest the capsule has to step to push a held object.

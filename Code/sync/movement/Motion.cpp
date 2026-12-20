@@ -226,8 +226,19 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         const auto id = group->latest.id.subject;
         if (group->latest.phase == BodyPhase::Standing)
         {
-            m_ragdolls.erase(id);
             m_history.erase(id);
+            auto* track = Find(m_tracks, id);
+            if (m_ragdolls.erase(id) && track && track->state.writer != m_session.Local() &&
+                track->state.latest.body == ActorLife{id, group->latest.id.life})
+            {
+                // It stands where it lay. The walk before the fall ended somewhere else.
+                auto& latest = track->state.latest;
+                latest.place = group->latest.root;
+                latest.place.lying = false;
+                auto point = latest;
+                point.tick = m_clock.Tick();
+                *track = {track->state, {point}, true};
+            }
         }
         else
             m_ragdolls.insert(id);

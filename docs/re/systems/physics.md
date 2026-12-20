@@ -1222,6 +1222,23 @@ The interpolated root names its cell by its position. A far cell or a room is st
 Tests: GameTests "A body thrown over an outdoor cell border lies where its owner's does" (`ragdoll_motion_flows.cpp`);
 UnitTests "A moving body may step into the next outdoor cell, never into a far one or a room".
 
+## A thrown actor gets up where it lay (2026-12-20)
+
+A fall has its own stream, so the actor's walk track stays where the fall began. The owner's next walk message follows
+its get-up by a few frames. In those frames the copy was placed back at the start of the fall, 172 and 400 units away in
+two recorded knockdowns of Lydia, and the skeleton jumped 75 and 412 units. The stand notice carries the root where the
+owner stands, and the copy's walk track now starts there.
+
+While the owner rises, its reference falls to the floor through its character controller and its bones stay on the
+ragdoll. The copy's reference stays at the height where its rise began: 3 to 6 units up on a flat floor, 65 when she lay
+off a ledge. Placing it (`SetPosition`) before it stood carried the bodies and bones as far down for up to three frames,
+in all 23 recorded get-ups. A copy within 16 units of its owner's spot is now placed when its knock state clears. One frame
+later was too late: its pose stood on the raised reference, 64 units up, for that frame. One whose owner is elsewhere is
+placed at once.
+
+Tests: GameTests "A thrown actor's copy gets up where its owner does, never back where the fall began" and "A copy still
+getting up is not placed until it stands, so its body never sinks".
+
 ## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
 
 `BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the

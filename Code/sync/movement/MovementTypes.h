@@ -50,6 +50,7 @@ struct Controller
     ActorKey key;
     Location place;
     bool earlyClimb{};
+    bool ragdolled{}; // Knocked down or still getting up. Placing its reference carries the ragdoll along.
 };
 
 struct DriveTarget

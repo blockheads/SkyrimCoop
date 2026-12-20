@@ -554,6 +554,91 @@ TEST_CASE_METHOD(BodyGames, "Loading the hanging rocks restores native motion wi
     CHECK(away.native.applied.empty());
 }
 
+TEST_CASE("A thrown actor's copy gets up where its owner does, never back where the fall began",
+          "[physics][rising][copy-ragdoll][req:features/physics:E8]")
+{
+    BodyGames games(true);
+    auto& owner = games.away;
+    auto& viewer = games.home;
+    const BodyId body{second.actor, second.life};
+    owner.game.Actors().Report(Dressed(second));
+    games.Frame(6);
+    owner.game.Movement().Change({MotionChange::Start, {second, {}, games.now, {hall, 100}}});
+    games.Frame(12);
+    REQUIRE(viewer.playback.positions.at(second.actor).x == 100);
+    owner.native.Add(body, 100, BodyPhase::Down).awake = true;
+    viewer.native.Add(body, 100, BodyPhase::Standing);
+    games.Frame(6);
+    REQUIRE(viewer.native.At(body).sample.phase == BodyPhase::Down);
+    // Thrown 400 units. Its walk track stays where the fall began.
+    owner.native.Move(body, 500);
+    games.Frame(6);
+    owner.native.At(body).sample.root.x = 500;
+    owner.native.At(body).sample.phase = BodyPhase::Rising;
+    games.Frame(12);
+    REQUIRE(viewer.native.At(body).sample.phase == BodyPhase::Rising);
+    viewer.playback.positions.at(second.actor).x = 500; // A ragdolled actor's reference follows its first body.
+    owner.native.Add(body, 500, BodyPhase::Standing);
+    for (int i = 0; i < 12; ++i)
+    {
+        games.Frame();
+        CAPTURE(i);
+        CHECK(viewer.playback.positions.at(second.actor).x == 500);
+    }
+    // The owner's next walk continues from there.
+    auto walk = owner.game.Movement().Current(second.actor)->latest;
+    walk.tick = games.now;
+    walk.place = {hall, 510};
+    owner.game.Movement().Change({MotionChange::Teleport, walk});
+    games.Frame(12);
+    CHECK(viewer.playback.positions.at(second.actor).x == 510);
+}
+
+TEST_CASE("A copy still getting up is not placed until it stands, so its body never sinks",
+          "[physics][rising][copy-ragdoll][req:features/physics:E8]")
+{
+    BodyGames games(true);
+    auto& owner = games.away;
+    auto& viewer = games.home;
+    const BodyId body{second.actor, second.life};
+    owner.game.Actors().Report(Dressed(second));
+    games.Frame(6);
+    owner.game.Movement().Change({MotionChange::Start, {second, {}, games.now, {hall, 100}}});
+    games.Frame(12);
+    owner.native.Add(body, 100, BodyPhase::Down).awake = true;
+    viewer.native.Add(body, 100, BodyPhase::Standing);
+    games.Frame(6);
+    owner.native.At(body).sample.phase = BodyPhase::Rising;
+    games.Frame(12);
+    REQUIRE(viewer.native.At(body).sample.phase == BodyPhase::Rising);
+    // The owner's reference falls to the floor as it rises. The copy's stays at its ragdoll's height.
+    auto& place = viewer.playback.positions.at(second.actor);
+    place.z = 65;
+    viewer.playback.knock[second.actor] = 6;
+    owner.native.Add(body, 100, BodyPhase::Standing);
+    games.Frame(6);
+    auto walk = owner.game.Movement().Current(second.actor)->latest;
+    walk.tick = games.now;
+    walk.place = {hall, 101};
+    owner.game.Movement().Change({MotionChange::Teleport, walk});
+    games.Frame(6);
+    CHECK(viewer.playback.carried[second.actor] == 0);
+    CHECK(place.z == 65);
+    // Its pose stands on its reference from then on (5 of 6 recorded get-ups): a frame later it would stand in the air.
+    viewer.playback.knock[second.actor] = 0;
+    games.Frame();
+    CHECK(place.z == 0);
+    CHECK(place.x == 101);
+    // A copy whose owner stands elsewhere goes there at once.
+    viewer.playback.knock[second.actor] = 6;
+    walk = owner.game.Movement().Current(second.actor)->latest;
+    walk.tick = games.now;
+    walk.place = {hall, 400};
+    owner.game.Movement().Change({MotionChange::Teleport, walk});
+    games.Frame(12);
+    CHECK(place.x == 400);
+}
+
 TEST_CASE("A guest walks before the copy finishes getting up without replacing its simulated bones",
           "[physics][rising][copy-ragdoll][req:features/physics:E8]")
 {
