@@ -45,6 +45,8 @@ every other section needs the duo.
 
 - [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
+- [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
+- [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 
 **Party scripts**
 
@@ -506,6 +508,46 @@ Size: medium. Needs: the duo, then GameTests.
   `guest_pile_release_falls` 1 of 1 (16 turns, vanilla's up to 11.2), `guest-carries-into-pile-like-vanilla` 1 of 2
   (14.9 s, vanilla's 1.9 to 10.5), `guest-tavern-like-vanilla` 1 of 1 (a wine bottle never rests on the lane in 20 s).
   The pushes, `host-tavern` and `host-carries-into-pile` passed.
+
+### A guest's hand opens on an object held against an NPC
+
+A guest carries a bucket at chest height and swings or rests it against Lydia (a restrained follower's copy). Its
+hand opens by itself and the bucket falls: 1.2 s into the swing (`20261220-044108`, `guest-holds-into-npc`: "[guest]
+keeps the bucket through the swing: failed frame 67 (1.18 s): holding broke"), 2.5 s into it (`20261220-114915`),
+and 5.7 s and 7.4 s after the swing ended with the bucket resting against her (`20261220-114254`, both rounds). In
+one swing of 2.7 s it stayed (`20261220-112518`). The host's own player kept its bucket against the owner for the
+16 s measured (`20261220-114915`).
+
+The let-go is Skyrim's own, in `PlayerCharacter::UpdateGrab` (40556) at `0x140754090`, read from the activation
+stack (`SkyrimSE+0x754213 < +0x754095`): not the mod's release (40553), not the 96 unit stretch and not the
+contact-mass rule. That site has four conditions (`docs/re/systems/physics.md`, "The first let-go"): the held
+reference is gone, the grab spring is null, the spring's body or its wrapper is gone, or the player's controller
+stands on the held body alone. Which one fires is not measured.
+
+Agent task: add the spring's body and wrapper and the player's controller's support body and count (+0x2B0, +0x2A8)
+to the harness's `body_trace` rows, hold a bucket against a copy on the guest until the hand opens, and read which
+condition changed in that frame. Then the fake learns it and `GameTests` gets the case
+(`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
+
+Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
+
+### The console's delete of a placed item stays in one game
+
+The host types `player.placeatme 747FB 1`, both games show the bucket; then `<ref>.disable` and
+`<ref>.markfordelete` in the host's console remove the host's and leave the guest's lying (`20261220-112518`:
+"created MISC 747FB at (-449, 2256, 6994) (FF000DBD on client): present client only", every round, also for a bucket
+nobody grabbed). A guest could then try to take an item the host no longer has.
+
+Read, not traced live: a console-placed item is an inventory drop (`HostInventory::Spawn`), whose record leaves only
+through a pickup (`Consume`); the shared console edits accept file forms only (`rules/Console.cpp`, `ValidEdit`), so
+the line runs in the typing game alone. A developer tool ([tools](requirements/features/tools.md) R6), so the
+simplest behaviour that works is enough. The scenarios' clean-ups delete on each game for that reason.
+
+Agent task: a `GameTests` flow beside "The host's console gives a new loose stack one shared identity"
+(`world_object_flows.cpp`) that disables the host's stack and expects the guest's twin gone, then let `Disable` on a
+created drop consume the host's record so that every game removes its twin.
+
+Size: small. Needs: GameTests only.
 
 ## Party scripts
 
