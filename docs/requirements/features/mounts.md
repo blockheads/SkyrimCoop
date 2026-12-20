@@ -59,7 +59,7 @@ Checked by: who rides what `GameTests "[mounts]"` (the host rides, and both gues
 `GameTests "[mounts]"`, `"[copies][guest-own-npc][mounts]"`, `HostAuthorityTests "[Characters]"`, on the duo
 `guest-rides-host-horse`, `guest-rides-across-border`, and for a trap the horse steps in
 `GameTests "[traps][mounts]"`, `HostAuthorityTests "[traps]"`, `UnitTests "[TrapRules]"`, on the duo
-`guest-horse-in-trap` (fails today, an open bug); one driver `GameTests "[mounts][one-rider]"`, `"[mounts][holds]"`,
+`guest-horse-in-trap`; one driver `GameTests "[mounts][one-rider]"`, `"[mounts][holds]"`,
 `HostAuthorityTests "[Characters][mounts]"`, on the duo `two-players-race-for-horse`; arriving later
 `GameTests "[mounts][late-ride]"`, `"[mounts][passengers][late-ride]"`, `HostAuthorityTests "[Characters][mounts]"`,
 `"[Characters][passengers]"`; together and smooth `GameTests "[animation][replay-start][pair-stream]"`,
@@ -90,7 +90,7 @@ passenger when the party travels, a rider's own fast travel, or each player's la
 today only a horse being ridden travels); a passenger with a weapon or a spell (today it can neither draw, swing,
 shoot nor cast); a ride joined into on the duo; a horse taken that no player owns, or a horse a guest buys; a
 summoned horse in Skyrim.
-Open in `docs/bugs.md`: a guest's horse in a trap not on the host's game (`guest-horse-in-trap`); a rider or a horse
+Open in `docs/bugs.md`: a rider or a horse
 jumping 50 to 67 units in a frame at a get-on, about 1 run in 5 of `party-shares-a-horse`; a rider taken off its
 horse on a watching game between Skyrim's tries of a get-on; a trap's hit on a horse whose rider just got off
 landing on no game (read, not measured); a guest's crash at the next load after a failed get-on;

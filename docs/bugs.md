@@ -32,7 +32,6 @@ every other section needs the duo.
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
 - [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
-- [A guest's horse in a trap has no copy on the host](#a-guests-horse-in-a-trap-has-no-copy-on-the-host): small
 - [An arrow sticks in a player's copy's inventory](#an-arrow-sticks-in-a-players-copys-inventory): small
 
 **Ragdolls and death poses**
@@ -351,21 +350,6 @@ Size: small. Needs: the duo (`copy-leaves-furniture-steady`, `jitter`), then Gam
 
 - **`copy-leaves-furniture-steady`: "copies shook, frames turned back"** (2026-12-06): Frodnar 22-36 frames, Embry
   13-52, in 3 of 3 runs, dev's build included (dec1a0d2d).
-
-### A guest's horse in a trap has no copy on the host
-
-Agent task: find where the guest's horse's copy goes on the host in `guest-horse-in-trap`, and why the guest's player
-copy reads not riding.
-
-Size: small. Needs: the duo (`guest-horse-in-trap`).
-
-- **The guest rides on its game, not on the host's** (2026-12-06, 2 of 2 runs, dev's build included): at the end
-  comparison the guest's player (sid 2) has `placement.riding` true on its game and false on its copy, and the guest's
-  horse (`FF000E..`, a reference the guest made) has no copy on the host.
-- 2026-12-10 (`agent/keep-corpse-killmoves`, the same at `34c52e190`, `371233f93` and `70b8c4075`): 3 of 3 in a
-  session of its own. After another scenario in the session (`kill-move-kills-guest`, 1 of 1 at the first and the last
-  of those commits) it fails earlier: "the trap hurts the horse" times out, health whole, the trap's contacts on the
-  host's game only.
 
 ## Ragdolls and death poses
 

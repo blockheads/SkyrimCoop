@@ -105,6 +105,10 @@ not that it is a player). GameTests "A trap that touches a guest's ridden horse"
   276.6, the host's copy showed it.
 - A mounted rider sits on layer 33 in its mount's group (`MountInteraction::SeatRider` 40358, read: `player-mount.md`).
 
+- Since the rewrite the host keeps the horse while a guest drives it. The driver's game sends its contacts (`Contact`,
+  `Play/ObjectInput.cpp`), the host's script and 37509 hit the horse once there, and the guest's copy shows it. Measured
+  2026-12-20: one hit event without a cause on the host, 289 to 269.5 on the host and 269.4 on the guest.
+
 ## Who simulates a trap's bodies (audited 2026-11-24)
 
 A guest's hit by a touching trap is judged on the guest's game: its own copy of the trap's body touches its own player,
