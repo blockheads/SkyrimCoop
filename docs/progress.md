@@ -32,7 +32,7 @@ account. Head `0b5a8ae12`. At `657f9ff3f`: UnitTests 874, HostAuthorityTests 90,
   of 3, but the beehive F50EE lay on the ground on the guest in all 4 runs with it (2 of 7 before 12-20). Being read.
 - `death-host-npc`: 12 of 12 revived fights alone with the plugin went on, against 5 of 6 in a session. It points at the
   mod and does not prove it.
-- `npc-copies` and the arrest by 2123C: a guard greets only while he sees the host, so a guest's theft with the host
+- The arrest by guard 2123C (3 stuck of 48): a guard greets only while he sees the host, so a guest's theft with the host
   hidden may open no arrest. A fix is written in suite-one's tree, waiting for its probe.
 - `native-mounts` fails on the horse's height at W1 again (12:48) and on a 77 unit step at M5.
 - The file watcher limit is still 128.
