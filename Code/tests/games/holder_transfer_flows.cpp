@@ -589,6 +589,45 @@ TEST_CASE("A guest's take-all that closes its menu still empties its own chest, 
     CHECK(p.two.Contents().empty());
 }
 
+TEST_CASE("The host's roll of a placed chest reaches every closed copy; a late joiner keeps the image's",
+          "[container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    // two-players-race-for-horse 20261219-192204: barrel 13092 rolled on the host after the join; the guest never
+    // rolls a placed container (AllowLoot), so its copy stayed empty and its prompt said Empty.
+    Players p({}, false);
+    p.host.Contents() = {{sword, 1}, {goldStack, 12}};
+    p.host.game.Holders().Rolled(chest.form);
+    p.Settle();
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.one.menus.writes > 0);
+    CHECK(p.host.items.bag.empty());
+    CHECK(p.one.items.bag.empty());
+
+    // A joiner after the roll loads the host's image, which already holds it (the save carries the changes).
+    p.two.Contents() = p.host.Contents();
+    REQUIRE(p.host.game.Join(cy, {thirdBody}));
+    p.Settle();
+    CHECK(p.two.Contents() == p.host.Contents());
+
+    // A guest's game never publishes: its own roll call changes nothing anywhere else.
+    p.one.Contents()[goldStack] = 99;
+    p.one.game.Holders().Rolled(chest.form);
+    p.Settle();
+    CHECK(p.host.Contents()[goldStack] == 12);
+    CHECK(p.two.Contents()[goldStack] == 12);
+    p.one.Contents()[goldStack] = 12;
+
+    // Any other change to a closed chest is not sent: a guest sees it when it opens the chest.
+    const auto shown = p.one.Contents();
+    p.host.Contents()[sword] = 3;
+    p.host.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.one.Contents() == shown);
+    p.one.Open();
+    p.Settle();
+    CHECK(p.one.Contents() == p.host.Contents());
+}
+
 TEST_CASE("A store rereads the remaining poison doses before sending the selection",
           "[potions][container-transfer][req:features/items:R2]")
 {

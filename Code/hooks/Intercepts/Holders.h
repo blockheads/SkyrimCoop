@@ -26,6 +26,7 @@ struct LootCall
 {
     bool skip{};
     uint32_t form{};
+    bool publish{}; // The host's roll of a placed container, for every game.
     std::shared_ptr<const void> scope; // Reader identity only. No engine reference survives the call.
 };
 
@@ -45,7 +46,7 @@ struct HolderCallbacks
     LootCall (*initialize)(const TESObjectREFR*){};
     bool (*leveled)(const TESObjectREFR*){};
     LootCall (*death)(const Actor*){};
-    void (*rolled)(uint32_t aForm, const std::shared_ptr<const void>& aScope){};
+    void (*rolled)(uint32_t aForm, bool aPublish, const std::shared_ptr<const void>& aScope){};
     bool (*transfer)(uint32_t aHandle){};
 };
 

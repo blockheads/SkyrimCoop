@@ -15,6 +15,7 @@ using Coop::ShopView;
 } // namespace Payloads
 struct RequestHolder final : MessageOf<Payloads::HolderRequest, kRequestHolder> {};
 struct NotifyHolderContents final : MessageOf<Payloads::HolderContents, kNotifyHolderContents> {};
+struct NotifyHolderRoll final : MessageOf<Payloads::HolderContents, kNotifyHolderRoll> {};
 struct NotifyHolderOpened final : MessageOf<Payloads::HolderOpened, kNotifyHolderOpened> {};
 struct NotifyShop final : MessageOf<Payloads::ShopView, kNotifyShop> {};
 struct NotifyBarter final : MessageOf<Payloads::BarterResult, kNotifyBarter> {};

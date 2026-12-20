@@ -230,9 +230,9 @@ class Games:
         actor, after, change = self.broken.get(request["quest"], (None, None, None))
         return row | change if who == actor and after in self.actions else row
 
-    def play(self):
+    def play(self, launch=None):
         with patch.object(native_quests.population, "fresh"), patch.object(scenario, "connect", self.join):
-            scenario.run(self.ctx)
+            (launch or scenario.run)(self.ctx)
 
 
 class QuestScenario(unittest.TestCase):
@@ -253,9 +253,25 @@ class QuestScenario(unittest.TestCase):
             ("host", f"stopquest {job}"), ("host", f"startquest {job}"), "join",
             self.ATTEMPT, self.SHOWN, self.FINISHED, ("host", f"resetquest {lute}"),
             self.SCRIPT, *self.ROUND_TRIP, self.HOST_SCRIPT, ("host", f"resetquest {lute}"),
-            ("host", f"stopquest {job}"), ("host", f"startquest {job}"), ("host", f"stopquest {job}"),
-            ("host", "stop"), ("guest", "stop")])
+            ("host", f"stopquest {job}"), ("host", "stop"), ("guest", "stop")])
         self.assertEqual(games.ctx.cleanup_errors, [])
+
+    def test_the_second_launch_starts_the_job_once_after_the_join(self):
+        # Skyrim leaves CR03 in StageWait when it starts again in the same process, vanilla too: one start a launch.
+        self.assertEqual([launch.name for launch in scenario.ROUNDS], ["native-quests-job-in-session"])
+        games = Games()
+        games.play(scenario.job_starts_in_session)
+        self.assertEqual(games.actions, ["join", ("host", "startquest CR03"), ("host", "stopquest CR03"),
+                                         ("host", "stop"), ("guest", "stop")])
+        for after, change, label in (
+                (("host", "startquest CR03"), dict(roles=[]), "the guest takes the host's random targets"),
+                (("host", "startquest CR03"), dict(roles=[[3, False, 5]]), "the guest takes the host's random targets"),
+                (("host", "stopquest CR03"), dict(flags=1), "stopped in both journals")):
+            games = Games()
+            games.broken[CR03_QUEST] = ("guest", after, change)
+            with self.subTest(after=after, change=change), self.assertRaisesRegex(Failure, label):
+                games.play(scenario.job_starts_in_session)
+            self.assertEqual(games.actions[-2:], [("host", "stop"), ("guest", "stop")])
 
     def broken(self, quest, after, change, label, who="guest"):
         games = Games()

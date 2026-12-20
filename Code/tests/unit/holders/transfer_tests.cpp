@@ -589,3 +589,18 @@ TEST_CASE("A closed chest takes the result of this game's own press, and the hos
     CHECK(SendsContents(false, true, false, false));
     CHECK_FALSE(SendsContents(false, false, true, true));
 }
+
+TEST_CASE("Only the host's own roll of a placed container is published to every game",
+          "[container-transfer][req:features/items:E1]")
+{
+    // two-players-race-for-horse 20261219-192204: barrel 13092 rolled on the host only.
+    CHECK(PublishRoll(LootWorld::Home, LootOwner::Container, LootStep::Initialize));
+    // A guest never rolls one (AllowLoot); joining is still the solo world.
+    CHECK_FALSE(PublishRoll(LootWorld::Guest, LootOwner::Container, LootStep::Initialize));
+    CHECK_FALSE(PublishRoll(LootWorld::Joining, LootOwner::Container, LootStep::Initialize));
+    // An NPC's inventory, the leveled step inside a roll and death items travel their own ways.
+    for (const auto owner : {LootOwner::Npc, LootOwner::Player, LootOwner::Copy})
+        CHECK_FALSE(PublishRoll(LootWorld::Home, owner, LootStep::Initialize));
+    CHECK_FALSE(PublishRoll(LootWorld::Home, LootOwner::Container, LootStep::Leveled));
+    CHECK_FALSE(PublishRoll(LootWorld::Home, LootOwner::Container, LootStep::Death));
+}

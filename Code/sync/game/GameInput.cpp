@@ -127,6 +127,8 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     }
     for (const auto form : holderChanges.Drain())
         aGame.Holders().Changed(form);
+    for (const auto form : holderRolls.Drain())
+        aGame.Holders().Rolled(form);
     if (readersFinished.exchange(false))
         aGame.Items().ReadersFinished();
     for (const auto& lesson : tuition.Drain())

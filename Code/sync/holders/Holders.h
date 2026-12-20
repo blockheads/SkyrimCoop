@@ -3,6 +3,7 @@
 #include <core/GameLoop.h>
 #include <deque>
 #include <holders/HolderPort.h>
+#include <set>
 #include <span>
 
 struct NotifyMessage;
@@ -21,6 +22,8 @@ class Holders
     void EndGift(GameLoop, bool aReplaced);
     void Use(HolderInput aInput);
     void Changed(uint32_t aForm);
+    // The host's game rolled a placed container's leveled entries (InitLeveledItems 16129).
+    void Rolled(uint32_t aForm);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] ItemId BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                                        HostHolders* apHost, const CreatedContainers& aCreated, uint64_t aNow);
@@ -62,6 +65,8 @@ class Holders
     void CloseMenu();
     std::optional<HolderTarget> m_open;
     std::optional<HolderTarget> m_took; // The chest this game last pressed on: its result may arrive after it closed.
+    std::set<uint32_t> m_rolls;         // Host: placed containers its game rolled since the last frame.
+    std::set<HolderId> m_rolled;        // Guest: the host's published rolls not yet written to this game's copy.
     std::shared_ptr<HolderList> m_list;
     uint64_t m_pendingList{};
     unsigned m_unmatched{};

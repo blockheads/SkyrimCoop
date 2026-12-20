@@ -106,6 +106,8 @@ class HostHolders
     [[nodiscard]] std::optional<int32_t> Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount);
     void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
     void Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest = false);
+    // The host rolled a placed container: its contents go to every game once (a guest never rolls one).
+    void Rolled(GameLoop, uint32_t aForm);
     void InterruptMenus(GameLoop);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);
@@ -156,6 +158,7 @@ class HostHolders
         std::map<PlayerId, OpenHolder> viewers;
         std::set<PlayerId> takers; // Players whose own press changed it since the last refresh.
         bool initialRoll{};
+        bool placedRoll{}; // initialRoll of a placed container: NotifyHolderRoll, which a closed copy takes.
         bool afterRest{};
     };
     void Close(PlayerId aPlayer);
