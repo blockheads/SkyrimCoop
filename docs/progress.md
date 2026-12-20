@@ -14,8 +14,14 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**Paused by the user on 2026-12-19 at 19:58.** Both helpers confirmed the pause. Both pairs are free.
-No Skyrim game, team build or lead check is running. Wait for the user to resume in this window.
+**Resumed 2026-12-20 04:25** at the user's word ("get the suite green"). The lead is a Claude agent again
+(Fable 5.2), the helpers are the same two Opus sessions. `6ea3a5ba6` merges pair 2's eight harness commits
+(`71b5e86f0` to `0cc718ceb`: Wilhelm's forced wear, the door opened as a player would, one batched list read,
+a guest's world script cannot set a shared stage, the ring's state after a rejoin). Layout, scenarios and
+both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
+new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
+
+**Paused by the user on 2026-12-19 at 19:58.** Both helpers confirmed the pause. Both pairs were free.
 
 - Lead at `ba66a84db`. The host now accepts a newly bound quest item it recorded as a plain drop.
   UnitTests 861, HostAuthorityTests 90, TPTests 16, GameTests 1399 and Python 738 and 1496 passed.
