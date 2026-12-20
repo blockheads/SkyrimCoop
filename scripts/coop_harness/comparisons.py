@@ -172,8 +172,10 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(),
 
 def unmoved(ref):
     """A simulated reference no game moved this session: world_state reads 'moved' False (our physics never wrote to
-    it nor holds its track in this game). A row without the reading counts as moved."""
-    return simulated(ref) and ref.get("moved") is False
+    it nor holds its track in this game). A row without the reading counts as moved. Any dynamic body makes it
+    simulated: a hanging chain's first body is its fixed root (the plant C9FE7's b_Neck)."""
+    dynamic = any(body.get("motion") in DYNAMIC_MOTIONS for body in ref.get("collision") or [])
+    return dynamic and ref.get("moved") is False
 
 
 def reference_differences(host, guest, host_again=(), guest_again=(), loosened=None, strict=False, chests_open=False):

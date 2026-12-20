@@ -313,8 +313,12 @@ def throw_while_walking(ctx, game, target, me, at):
         ctx.tap(game, "activate")
         until(ctx, f"[{game or 'host'}] lets go of {target:X}", lambda: ctx.local_player(game).get("grabbed"),
               lambda held: equals(held, 0, "grabbed"), 3)
-        until(ctx, f"[{other or 'host'}] {target:X} is simulated again", lambda: ctx.body_of(other, target),
-              lambda body: bodies.simulated(body, DYNAMIC_MOTIONS), 3)
+    # The thrower's game steers the others' bodies through the flight; its rest, sent one second after the body last
+    # moved (ReadyPiles), ends that. So the fall comes first, as long as it takes, and then the rest.
+    until(ctx, f"[{game or 'host'}] {target:X} lies still after the throw", lambda: ctx.body_of(game, target),
+          bodies.asleep, 15)
+    until(ctx, f"[{other or 'host'}] {target:X} is simulated again", lambda: ctx.body_of(other, target),
+          lambda body: bodies.simulated(body, DYNAMIC_MOTIONS), 3)
 
 
 def push_forward(ctx, game, target, start):

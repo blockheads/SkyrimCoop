@@ -196,24 +196,34 @@ class Scenery(unittest.TestCase):
 
     # names-in-every-case, 2026-12-18 06:03: the Bannered Mare's hanging plant C9FE7, asleep on both games and moved by
     # neither, its b_Lower 2.2 units apart (each game settles the chain itself after a load: physics.md, "The plant").
+    # 20261220-104058 failed on it again 2.4 apart: the rule read only its first body, the fixed root.
     HANGING = {"id": 0xC9FE7, "base": 0x38B0C, "type": 39, "cell": 0x1605E, "flags": 0, "position": [-612.0, -353.0, 270.0],
                "rotation": [0.0, 0.0, 0.0], "moved": False,
                "pose": {"b_Lower": {"position": [-612.0, -353.0, 234.0], "rotate": [1.0] + [0.0] * 8}},
-               "collision": [{"node": "b_Upper", "in_world": True, "motion": 1, "awake": False,
+               # Its bodies as world_state lists them (20261220-121356): the fixed root first, then the two links.
+               "collision": [{"node": "b_Neck", "in_world": True, "motion": 5, "awake": False,
+                              "position": [-614.0, -353.0, 267.0], "rotation": [0.0, 0.0, 0.0, 1.0]},
+                             {"node": "b_Upper", "in_world": True, "motion": 2, "awake": False,
                               "position": [-612.0, -353.0, 250.0], "rotation": [0.0, 0.0, 0.0, 1.0]},
-                             {"node": "b_Lower", "in_world": True, "motion": 1, "awake": False,
+                             {"node": "b_Lower", "in_world": True, "motion": 3, "awake": False,
                               "position": [-612.0, -353.0, 234.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]}
 
     def hanging(self, z, turn=0.0, moved=False, pose_z=None):
-        lower = {**self.HANGING["collision"][1], "position": [-612.0, -353.0, z], "rotation": [turn, 0.0, 0.0, (1 - turn * turn) ** 0.5]}
+        lower = {**self.HANGING["collision"][2], "position": [-612.0, -353.0, z], "rotation": [turn, 0.0, 0.0, (1 - turn * turn) ** 0.5]}
         pose = {"b_Lower": {"position": [-612.0, -353.0, pose_z if pose_z is not None else z], "rotate": [0.5] + [0.0] * 8}}
-        return {**self.HANGING, "moved": moved, "collision": [self.HANGING["collision"][0], lower], "pose": pose}
+        return {**self.HANGING, "moved": moved, "collision": [*self.HANGING["collision"][:2], lower], "pose": pose}
 
     def test_an_unmoved_body_within_four_units_any_turn_agrees_and_is_counted(self):
         host, guest = {**self.HANGING, "changes": 0x400}, {**self.hanging(236.2, turn=0.6), "changes": 0x400}
         loosened = []
         self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
         self.assertEqual(loosened, ["C9FE7 (FLOR 38B0C)"])
+
+    def test_a_reference_with_only_fixed_bodies_is_never_compared_loosely(self):
+        fixed = [{**body, "motion": 5} for body in self.HANGING["collision"]]
+        host = {**self.HANGING, "collision": fixed}
+        guest = {**host, "collision": [*fixed[:2], {**fixed[2], "position": [-612.0, -353.0, 236.2]}]}
+        self.assertIn("collision", reference_differences(host, guest))
 
     def test_an_unmoved_body_that_agrees_strictly_is_not_counted(self):
         loosened = []
@@ -230,7 +240,7 @@ class Scenery(unittest.TestCase):
         self.assertIn("position", reference_differences(self.HANGING, elsewhere))
 
     def test_an_unmoved_body_out_of_the_world_on_one_game_is_still_a_difference(self):
-        gone = {**self.HANGING, "collision": [self.HANGING["collision"][0], {**self.HANGING["collision"][1], "in_world": False}]}
+        gone = {**self.HANGING, "collision": [*self.HANGING["collision"][:2], {**self.HANGING["collision"][2], "in_world": False}]}
         self.assertIn("collision", reference_differences(self.HANGING, gone))
 
     def test_a_moved_body_two_units_apart_still_fails(self):
