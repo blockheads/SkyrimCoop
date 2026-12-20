@@ -243,15 +243,17 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, boo
         const auto* point = stream->point ? &*stream->point : nullptr;
         const auto* front = stream->inputs.empty() ? nullptr : &stream->inputs.front();
         const auto step = DecideReplay(key, graph, stream->installed, point, front, frame);
-        if (step == ReplayStep::Wait)
+        // A visible copy still plays the action whose files a new point's would replace.
+        if (step == ReplayStep::Wait || (step == ReplayStep::Prepare && !aHidden))
             return;
         if (step == ReplayStep::Refresh)
             return Interrupt(*stream);
         // The engine reads one file set per update (63980), so an unused one delays every other copy.
         if (point && AwaitsFreshPoint(behind, !stream->loads.empty(), *point))
             return;
-        if (!Ready(*stream, key))
+        if (!Ready(*stream, key) || step == ReplayStep::Prepare)
             return;
+        stream->loads.clear();
         if (!point && front && front->input.kind == GraphOperation::Load)
             stream->inputs.pop_front();
         else
@@ -281,7 +283,6 @@ bool Animation::Ready(Stream& aStream, const ActorKey& aKey)
             return false;
         }
     }
-    aStream.loads.clear();
     return true;
 }
 

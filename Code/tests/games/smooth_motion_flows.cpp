@@ -909,6 +909,101 @@ TEST_CASE_METHOD(PlaybackGames, "An arriving copy waiting for a fresh pose queue
     CHECK(away.restores.back().state == old.state);
 }
 
+namespace
+{
+// The host player's reports arrive 340 ms old, which holds this guest's playback 400 ms back.
+struct DistantHost : PlaybackGames
+{
+    const ActorLife citizen{SubjectId{99}, LifeId{1}};
+    const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
+    GraphPoint pose;
+    bool streaming{};
+    uint64_t frames{}, reports{};
+    DistantHost()
+    {
+        host.Movement().Change({MotionChange::Start, {first, {}, now, {hall}}});
+        Frames(2);
+        for (int i = 0; i < 40; ++i)
+            Play();
+    }
+    void Play()
+    {
+        now += 16;
+        if (frames++ % 4 == 0)
+        {
+            const auto walk = host.Movement().Current(first.actor)->latest.action;
+            host.Movement().Report({{first, walk, now - 340, {hall, static_cast<float>(++reports % 10)}}, {}});
+        }
+        if (streaming)
+        {
+            home.Emit(citizenSource, GraphRun{pose.next, {StepAt(now)}});
+            ++pose.next.operation;
+            ++pose.next.update;
+        }
+        away.UpdateFiles();
+        Frame();
+    }
+    void Send(GraphPoint aPose)
+    {
+        pose = std::move(aPose);
+        pose.next.stream.body = citizen;
+        home.Emit(citizenSource, pose);
+        streaming = true;
+    }
+    void Arrive(GraphPoint aPose)
+    {
+        home.local[citizen.actor] = citizenSource;
+        host.Actors().Report(Dressed(citizen));
+        host.Movement().Change({MotionChange::Start, {citizen, {}, now, {hall, 20}}});
+        Send(std::move(aPose));
+        for (int i = 0; i < 12 && !awayActors.actors.contains(citizen.actor); ++i)
+            Play();
+        REQUIRE(awayActors.actors.contains(citizen.actor));
+        REQUIRE_FALSE(awayActors.visible.contains(citizen.actor));
+    }
+    [[nodiscard]] uint64_t Playback() const
+    {
+        return away.skeletons.at(citizen.actor).playback;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(DistantHost, "An arriving copy reads its pose's files while the pose is not due yet",
+                 "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
+{
+    auto praying = Loop(1, now);
+    praying.clips = {{3, "Pray"}};
+    Arrive(praying);
+    for (int i = 0; i < 6; ++i)
+        Play();
+    REQUIRE(Playback() < praying.tick);
+    CHECK(away.queued == std::vector<std::string>{"Pray"});
+    CHECK(away.restores.empty());
+    while (away.restores.empty() && now < praying.tick + 1000)
+        Play();
+    // The files are there, and the pose still waits for its own time.
+    REQUIRE(away.restores.size() == 1);
+    CHECK(Playback() >= praying.tick);
+    CHECK(Playback() < praying.tick + 40);
+    CHECK(away.queued.size() == 1);
+    for (int i = 0; i < 60; ++i)
+        Play();
+    REQUIRE(awayActors.visible.contains(citizen.actor));
+
+    // A visible copy still plays the old action, so its files stay until the new pose is due.
+    auto sweeping = Loop(2, now);
+    sweeping.clips = {{3, "Sweep"}};
+    Send(sweeping);
+    for (int i = 0; i < 6; ++i)
+        Play();
+    REQUIRE(Playback() < sweeping.tick);
+    CHECK(away.queued.size() == 1);
+    for (int i = 0; i < 60; ++i)
+        Play();
+    CHECK(away.queued.size() == 2);
+    CHECK(away.restores.size() == 2);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",
                  "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R4]")
 {

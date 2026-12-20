@@ -222,9 +222,9 @@ ReplayStep DecideReplay(const ActorKey& aKey, const std::optional<NativeGraph>& 
         return ReplayStep::Refresh;
     if (apPoint)
     {
-        if (apPoint->project != aNative->project || !aFrame.Due({apPoint->tick}))
+        if (apPoint->project != aNative->project)
             return ReplayStep::Wait;
-        return ReplayStep::Restore;
+        return aFrame.Due({apPoint->tick}) ? ReplayStep::Restore : ReplayStep::Prepare;
     }
     if (!aInstalled || !apInput || !apInput->due || !aFrame.Due({*apInput->due}))
         return ReplayStep::Wait;

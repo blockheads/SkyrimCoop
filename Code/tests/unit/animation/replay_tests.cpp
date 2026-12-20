@@ -189,6 +189,22 @@ TEST_CASE("Only a hidden arrival backlog beyond one second and one job asks for 
     CHECK_FALSE(NeedsArrivalPoint(queue, 1999));
 }
 
+TEST_CASE("A sync point ahead of playback is prepared and restored only once due", "[replay][arrival-pose]")
+{
+    const ActorKey key{WorldId{2}, {SubjectId{7}, LifeId{1}}, 13, 14, 15, 16};
+    NativeGraph graph;
+    graph.key = key;
+    graph.project = 73;
+    GraphPoint point;
+    point.project = 73;
+    point.tick = 100;
+    const auto at = [](uint64_t aTick) { return PlaybackFrame{{aTick}, {{0}, {0}}}; };
+    CHECK(DecideReplay(key, graph, {}, &point, nullptr, at(99)) == ReplayStep::Prepare);
+    CHECK(DecideReplay(key, graph, {}, &point, nullptr, at(5000)) == ReplayStep::Restore);
+    point.project = 74;
+    CHECK(DecideReplay(key, graph, {}, &point, nullptr, at(99)) == ReplayStep::Wait);
+}
+
 TEST_CASE("Only a passing action's files wait for a fresh point", "[replay][arrival-pose]")
 {
     GraphPoint point;
