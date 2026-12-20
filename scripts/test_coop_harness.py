@@ -4569,6 +4569,8 @@ class HeadTrackComparisonTests(unittest.TestCase):
     def test_alternation_is_each_games_own(self):
         # Slot 2 alone on the game whose player is spoken to, slots 2 and 0 on the other.
         self.assertIsNone(self.differs(["session 1"], ["session 1", "session 2"]))
+        # Ralof in Helgen's scene, 2026-12-20: the owner looked at its slot 0 under slot 2, and its copy showed that.
+        self.assertIsNone(self.differs(["session 1", "session 2"], ["session 2"]))
         self.assertEqual(self.differs(["session 3"], ["session 1", "session 2"]), "differs")
         self.assertEqual(self.differs(["session 1", "session 3"], ["session 1", "session 2"]), "differs")
 
