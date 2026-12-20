@@ -7,6 +7,7 @@
 #include <fake/FakeQuests.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeScripts.h>
+#include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
 #include <fake/TransportGames.h>
 #include <game/GameInput.h>
@@ -582,6 +583,72 @@ TEST_CASE_METHOD(JournalGames, "A quest item bound while both play reaches every
         CHECK(bag->CountStack(claw) == 1);
         CHECK(bag->CountStack(plain) == 0);
         CHECK_FALSE(bag->objects.at(lying));
+    }
+}
+
+TEST_CASE("An item the console placed, then bound to a quest, leaves both floors when either player takes it",
+          "[world][quests][party-items][loose][req:features/items:E4][req:party/the-partys:R4]")
+{
+    // The host publishes the placement as a plain drop. The quest binds its own item afterwards.
+    const bool guestTakes = GENERATE(true, false);
+    CAPTURE(guestTakes);
+    constexpr uint32_t base = 0x39647, slot = 11;
+    FakeInventory a, b;
+    FakeWorld here, there;
+    FakeCopies hosts, guests;
+    FakeQuests home, away;
+    FixtureGame host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .objects = &here, .quests = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .objects = &there, .quests = &away}};
+    uint64_t now{1000};
+    const auto frames = [&](int aCount) {
+        for (int i = 0; i < aCount; ++i)
+        {
+            now += 50;
+            for (auto& packet : guest.Outgoing())
+                host.Bind(ben).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            guest.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+        }
+    };
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    guests.player = Dressed(second);
+    for (auto* port : {&home, &away})
+        port->records[lute] = {lute};
+    here.sites[first.actor] = DropSite{0x13487, 0, {90, 55, 20}};
+    here.items.insert(base);
+    frames(8);
+    const auto place = ConsoleEdit("PlaceAtMe", "player.placeatme 39647 1", 0x14);
+    REQUIRE(place);
+    REQUIRE(host.Objects().Inputs()->Console(*place, false));
+    frames(12);
+    REQUIRE(a.twins.size() == 1);
+    const auto id = a.twins.begin()->first;
+    REQUIRE(SessionDrop(id));
+    REQUIRE(b.twins.contains(id));
+
+    const StackKey plain{ItemId{base}};
+    auto claw = plain;
+    claw.alias = AliasId(lute, slot);
+    claw.quest = true;
+    away.drops[DropAction(id)] = b.twins.at(id).form;
+    away.onBind = [&](uint32_t, uint32_t, uint32_t) { b.stacks.at(id).item = claw; };
+    a.stacks.at(id).item = claw;
+    home.records[lute] = {lute, kQuestRunning, 10, {10}, {}, {{slot, RoleKind::Reference, ObjectId{0, DropAction(id)}}}};
+    host.JournalInput()->Changed(lute);
+    frames(8);
+    REQUIRE(b.stacks.at(id).item == claw);
+    REQUIRE((guestTakes ? guest : host).Items().PickUp(id));
+    frames(8);
+    for (auto* bag : {&a, &b})
+    {
+        CHECK(bag->CountStack(claw) == 1);
+        CHECK(bag->CountStack(plain) == 0);
+        CHECK_FALSE(bag->objects.at(id));
     }
 }
 
