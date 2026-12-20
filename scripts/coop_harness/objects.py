@@ -752,14 +752,20 @@ class RagdollTrace:
         (knockdown-front-and-back, 2026-11-11: a copy pushed out of the guest's view, its head node still for 3 s)."""
         return not frame.get("flags_3d", 0) & (1 << 20)
 
-    def drawn_step(self, frames):
+    def owner_step(self, frames):
+        """Its owner's: of its simulated bodies when that game never drew it, whose skeleton then says nothing."""
+        return self.drawn_step(frames, undrawn=not any(self.drawn(f) for f in frames))
+
+    def drawn_step(self, frames, undrawn=False):
         """The furthest any bone, the pelvis or the head moved in one frame: a person sees it jump."""
         def seen(frame):
+            if undrawn:
+                return [(b or {}).get("position") for b in frame["bodies"]]
             return [frame.get("pelvis"), frame.get("head"), *((b or {}).get("bone") for b in frame["bodies"])]
 
         worst = 0.0
         for f, g in zip(frames, frames[1:]):
-            if self.drawn(f) and self.drawn(g):
+            if undrawn or (self.drawn(f) and self.drawn(g)):
                 share = min(1.0, self.FRAME / max((g["t"] - f["t"]) / 1e6, 1e-6))
                 worst = max([worst, *(math.dist(a, b) * share for a, b in zip(seen(f), seen(g)) if a and b)])
         return worst
@@ -790,7 +796,7 @@ class RagdollTrace:
         shake = lambda m: max((v["worst"] for v in m["series"].values()), default=0) if m else 0
         stray = lambda m: m["stray"] if m else 0.0
         seconds, _ = self.left_behind(self.frames(copy_game, copy))
-        step, owners = self.drawn_step(self.frames(copy_game, copy)), self.drawn_step(self.frames(owner_game, owner))
+        step, owners = self.drawn_step(self.frames(copy_game, copy)), self.owner_step(self.frames(owner_game, owner))
         found = []
         # A still owner's copy may not flicker at all; a flickering owner's by half as much again.
         if flickers(cop) > flickers(own) + (max(2, flickers(own) // 2) if flickers(own) else 0):
