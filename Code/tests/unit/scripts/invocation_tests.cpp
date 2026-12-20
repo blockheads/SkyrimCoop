@@ -782,6 +782,24 @@ TEST_CASE("A queued gift checks its evaluated item and stays with its player thr
     CHECK(vm.Drain().empty());
 }
 
+TEST_CASE("A leveled reward handed to a guest gives everyone what the list rolled, never the list",
+          "[script-items][rewards][req:party/the-partys:R2][req:party/the-partys:R5]")
+{
+    const auto view = Party();
+    const ItemId list{0x10e0e5};
+    NativeCall give{{"ObjectReference", "AddItem"}, 0x14, static_cast<uint32_t>(list)};
+    give.origin = RewardSource{.self = copy, .questFragment = true};
+    const auto plan = PlanNative(view, {world, {{}, {}, guest, second}}, give);
+    REQUIRE(plan.items);
+    const DelayedScript job{42, plan.cause, false, {}, false, plan.items};
+    const auto gold = CompletedItem(view, job, {list, 750, {}, copy, kGold});
+    REQUIRE(gold);
+    CHECK(gold->operation == ScriptOp::Gift);
+    CHECK(gold->item == kGold);
+    CHECK(gold->count == 750);
+    CHECK_FALSE(CompletedItem(view, job, {kGold, 750, {}, copy, kGold}));
+}
+
 TEST_CASE("A delayed move verifies the two actual handles and the original NPC life",
           "[script-items][req:general/once:R4]")
 {
