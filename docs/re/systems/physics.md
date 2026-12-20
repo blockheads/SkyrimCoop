@@ -47,7 +47,10 @@ A world script can keyframe a loose item and move its reference: `WeaponRackMidA
 (SetMotionType 4) and puts it on the rack (MoveToNode). No dynamic part is left to read, so no track carries it, and
 the reference is not a world row (`WorldRefs::Physical` excludes item bases). The host's `NotifyBodySetting` for motion 4
 carries the reference's place (`HostBodies::Settings`, the pure `PlaceToSend`): read once a second, sent only when it
-changed, never for a body a player's track already carries. Each game puts its keyframed item there (`PlaceHere`,
+changed, never for a body a player's track already carries. The script's MoveToNode queues a MoveToFunctor (56202,
+run by 56101) whose `MoveTo_Impl` (56626) disables and enables the reference: a new 3D, still keyframed, right after
+the SetMotionType. So the host keeps a motion 4 setting across a new 3D that is still keyframed (`KeepsKeyframe`);
+any other new 3D ends it as before. Each game puts its keyframed item there (`PlaceHere`,
 `Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new setting, the
 item leaving the world (taken) or a new model ends it. Found in two-players-race-for-horse 20261220-113051: the
 host's sword and bow hung on the rack, the guest's lay 110 units below.

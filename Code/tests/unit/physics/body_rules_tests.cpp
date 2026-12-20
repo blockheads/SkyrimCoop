@@ -70,6 +70,14 @@ TEST_CASE("The host sends a keyframed item's place once for each move a script m
     CHECK_FALSE(SamePlace(zero, full));
 }
 
+TEST_CASE("A script's keyframe holds across a move's new 3D only while that 3D is keyframed", "[physics][placed]")
+{
+    CHECK(KeepsKeyframe(4, true));
+    CHECK_FALSE(KeepsKeyframe(4, false));
+    CHECK_FALSE(KeepsKeyframe(1, true));
+    CHECK_FALSE(KeepsKeyframe(0, true));
+}
+
 TEST_CASE("A game puts its keyframed item at the host's place only when it is elsewhere", "[physics][placed]")
 {
     const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};

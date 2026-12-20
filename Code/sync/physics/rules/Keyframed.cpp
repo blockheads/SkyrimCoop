@@ -27,6 +27,11 @@ std::optional<ObjectPose> PlaceToSend(const BodySetting& aSent, bool aTracked, c
     return aHere;
 }
 
+bool KeepsKeyframe(uint32_t aMotion, bool aKeyframedNow)
+{
+    return aMotion == 4 && aKeyframedNow;
+}
+
 bool PlaceHere(const BodySetting& aSetting, const std::optional<ObjectPose>& aHere)
 {
     return aSetting.motion == 4 && aSetting.place && aHere && !SamePlace(*aSetting.place, *aHere);

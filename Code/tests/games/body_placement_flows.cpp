@@ -467,10 +467,12 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
         home.native.keyframed.insert(saucer);
         home.native.scene.settings.push_back({{saucer.subject, 4, false}, prop.model});
     };
-    const auto move = [&] { // MoveToNode: the reference, which the keyframed body follows
+    // MoveToNode runs MoveTo_Impl (56626): it disables and enables the reference, a new 3D still keyframed.
+    const auto move = [&] {
         prop.sample.root.z = 110;
         prop.sample.parts.front().position.z = 110;
         prop.placed = prop.changed = true;
+        ++prop.model;
     };
     SECTION("Keyframed, then moved")
     {
@@ -517,6 +519,7 @@ TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees
     Frame(3);
     prop.sample.root.z = prop.sample.parts.front().position.z = 110;
     prop.placed = prop.changed = true;
+    ++prop.model; // MoveTo_Impl's disable and enable (56626)
     Frame(40);
     REQUIRE(away.native.At(saucer).sample.parts.front().position.z == 110);
     SECTION("The script makes it dynamic again")

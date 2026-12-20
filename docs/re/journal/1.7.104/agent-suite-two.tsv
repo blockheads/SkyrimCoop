@@ -281,3 +281,7 @@ time	op	id	rva	item
 2026-12-20T17:04:14Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
 2026-12-20T17:05:06Z	comment	25003	0x3d0cb0	{"addr": "0x1403d0cb0", "comment": "Reads TESQuest+0xDC flags (word): 0x1 running, 0x80 StageWait (CommonLib kStageWait) while the start-up stage runs. Observed 2026-12-20 (CR03, QASmoke): a second start of CR03 in one process stays at 0x81 (vanilla: GetQuestRunning 0, GetStage 0), Fragment_8 -> CR03QuestScript.Setup -> Quest.SetStage never returns. Where 0x80 is set: not found by a byte search for an immediate write to +0xDC."}
 2026-12-20T17:05:06Z	comment	25004	0x3d0dc0	{"addr": "0x1403d0dc0", "comment": "Returns false unless running (+0xDC bit 0). A fragment's Papyrus SetStage during a quest's own start-up (StageWait 0x80) did not return for CR03's second start in a process (observed, vanilla too)."}
+2026-12-20T18:22:27Z	read	56202	0xa46af0	{"name": "papyrus::ObjectReference::MoveToNode"}
+2026-12-20T18:22:42Z	read	56101	0xa41d60	{"name": "SkyrimScript::MoveToFunctor::Func1_56101"}
+2026-12-20T18:23:12Z	read	56626	0xa5d370	{"name": "TESObjectREFR::MoveTo_Impl"}
+2026-12-20T18:26:03Z	comment		0xa46c87	{"addr": "0x140a46c87", "comment": "MoveToNode queues the same MoveToFunctor as MoveTo (run by 56101 -> MoveTo_Impl 56626): a non-actor reference gets a new 3D (disable/enable). A rack's keyframed weapon stays keyframed on it (physics.md)."}
