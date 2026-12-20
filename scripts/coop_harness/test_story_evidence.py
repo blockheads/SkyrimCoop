@@ -58,6 +58,8 @@ class Journals(unittest.TestCase):
         self.assertFalse(quests.stopped(dict(host=reset, guest=reset)))
         self.assertTrue(quests.stopped(dict(host=journal(flags=0x80), guest=journal(flags=0x80))))
         self.assertFalse(quests.radiant(dict(host=journal(), guest=journal())))
+        # 20261220-042909: the host's start still at 0x81, its created pelt not yet in its alias.
+        self.assertTrue(quests.radiant(dict(host=journal(flags=0x81), guest=journal())))
         for roles in ([], [[0, False, 0x14]], [[3, True, 7]]):
             self.assertTrue(quests.radiant(dict(host=journal(roles=roles), guest=journal(roles=roles))))
 

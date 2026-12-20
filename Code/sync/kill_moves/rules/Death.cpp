@@ -80,7 +80,8 @@ std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const Ac
         return {};
 
     Fatality event{aBlow, aSender};
-    if (aAttacker.player && !aVictim.player)
+    // The sender's own NPC died by its native kill with its player as killer: that already counted the statistic.
+    if (aAttacker.player && !aVictim.player && aVictim.owner != aSender)
         event.reward = aSender;
     return event;
 }
@@ -90,6 +91,15 @@ std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, Acto
     if (aKiller == aLocal || aVictim == aLocal || aVictimPlayer)
         return {};
     return aKiller;
+}
+
+std::optional<ActorLife> StarterCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer,
+                                       bool aVictimCopy)
+{
+    // This game owns the victim: its native kill is the real death, killer included (37896 writes it to +0x108).
+    if (!aVictimCopy && !aVictimPlayer && aKiller != ActorLife{} && aKiller != aVictim)
+        return aKiller;
+    return NativeCredit(aKiller, aVictim, aLocal, aVictimPlayer);
 }
 
 std::optional<ActorLife> PlaybackCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer)

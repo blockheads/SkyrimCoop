@@ -63,6 +63,31 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     CHECK(host.Kills().Totals().queued == 0);
 }
 
+TEST_CASE_METHOD(PairGames, "The host's own kill move on its NPC names the host player as killer, counted once",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
+{
+    // journey-dungeon-trip 20261220-043016: no killer after the host's kill move on its wolf. KillImpl 37896 writes a
+    // null killer over +0x108 (rewrite-pairs.md): no akKiller, no killer in the story event, no murder.
+    const auto active = Begin(home, Swing(first, guard));
+    const auto job = home.Queue(active);
+    REQUIRE(job.allowed);
+    CHECK_FALSE(job.task.victimCopy);
+    CHECK(job.credit == first);
+    home.Input()->Ended(active);
+    home.Execute(job);
+    OtherClipsEnd(home, active.pair);
+    Frame(8);
+    CHECK(Dead(guard));
+    // Its native kill runs the statistics callback (37011 needs the player as killer): no award counts it again.
+    Frame(4);
+    CHECK(home.native.awards.empty());
+    for (auto* game : {&guest, &observer})
+    {
+        REQUIRE(game->native.credits.size() == 1);
+        CHECK(game->native.credits.front() == first);
+    }
+}
+
 TEST_CASE_METHOD(PairGames, "A host ActorKill before or after pair death never issues ordinary kill credit",
                  "[combat][kill-move][req:features/kill-moves:E6][req:general/once:R1]")
 {
@@ -619,9 +644,14 @@ TEST_CASE_METHOD(PairGames, "Weapon pairs drop the guard at the killing task on 
     observer.Execute(replay);
     CHECK_FALSE(observer.native.At(guard).dead);
 
+    // The host's guard dies on the host as its own NPC, with its killer; the guest's copy of it never credits.
+    const bool own = &starter == &home;
     const auto job = starter.Queue(active);
     REQUIRE(starter.Input()->Permitted(job.task));
-    CHECK_FALSE(job.credit);
+    if (own)
+        CHECK(job.credit == starter.body);
+    else
+        CHECK_FALSE(job.credit);
     if (!wolf)
         starter.Input()->Ended(active);
     starter.Execute(job);
@@ -642,8 +672,14 @@ TEST_CASE_METHOD(PairGames, "Weapon pairs drop the guard at the killing task on 
     if (wolf)
         starter.Input()->Ended(active);
     Frame(6);
-    REQUIRE(starter.native.awards.size() == 1);
-    CHECK(starter.native.awards.front().reward == starter.player);
+    // A native kill by the host's player counted the statistic itself: only the guest starter gets the award.
+    if (own)
+        CHECK(starter.native.awards.empty());
+    else
+    {
+        REQUIRE(starter.native.awards.size() == 1);
+        CHECK(starter.native.awards.front().reward == starter.player);
+    }
     for (auto* game : {&home, &guest, &observer})
     {
         CHECK_FALSE(game->Input()->Protected(guard));

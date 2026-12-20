@@ -601,14 +601,17 @@ class SharedWorld(unittest.TestCase):
 
     def test_coins_go_into_the_small_chest_not_the_lowest_id(self):
         # 20261220-0455: C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
-        from .common import QASMOKE_CHEST_BASE, WORLD_CHANGES
+        from .common import VIEWED_CHEST_BASE, WORLD_CHANGES
         from .actions.physics import PhysicsActions as Physics
         spec = next(change for change in WORLD_CHANGES if change[0] == "add items")[1]
         row = lambda base: dict(type=28, has_3d=True, flags=0, base=base)
-        refs = {0xC2CE4: row(0xC2CDF), 0x10DA00: row(QASMOKE_CHEST_BASE)}
+        refs = {0xC2CE4: row(0xC2CDF), 0x10DA00: row(VIEWED_CHEST_BASE)}
         self.assertEqual(Physics.pick_reference(context(), refs, *spec), 0x10DA00)
         with self.assertRaises(Inconclusive):
             Physics.pick_reference(context(), {0xC2CE4: row(0xC2CDF)}, *spec)
+        # 58ac7ad12 named this base SMALL_CHEST, which replaced the theft chest's reference (20261220-051800).
+        from . import common
+        self.assertEqual(common.SMALL_CHEST, 0xC2CE8)
 
     def test_the_list_is_read_once_its_entries_can_be_read(self):
         # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
