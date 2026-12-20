@@ -116,9 +116,20 @@ def moment(row, own, mask, fade):
 def scene_packages(rows, *, released=False):
     host, guest = (integer(rows.get(who), f"{who} running package") for who in ("host", "guest"))
     if released:
-        return [f"guest still runs the host's package {host:X}"] if host and guest == host else []
+        return [f"{who} still runs package {package:X}" for who, package in (("host", host), ("guest", guest)) if package]
     problems = [] if host else ["host has no running package"]
     return problems + expected(guest, host, "guest package")
+
+
+def walked(row, least):
+    """Each player's own character moved while the scene walked it."""
+    problems = []
+    for who in ("host", "guest"):
+        before, now = (point(row[when].get(who)) for when in ("entered", "now"))
+        moved = math.dist(before[:2], now[:2])
+        if moved < least:
+            problems.append(f"{who} moved {moved:.0f} units, expected {least} or more")
+    return problems
 
 
 def changed(value, before):

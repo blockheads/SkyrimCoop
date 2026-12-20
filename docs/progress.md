@@ -21,6 +21,27 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 12:05 on 12-20: **137 of 158 by latest result.** 17 open, `kill-moves-every` unrun, 3 need a second Steam
+account. Head `b5235181b`. No C++ has changed since `b850e4edd`, whose native gate passed. Python 753 and 1525 passed at
+11:53 on the merge `73ee7e987`.
+
+- **The file watcher limit.** `fs.inotify.max_user_instances` is 128 and the desktop uses nearly all of it. When it runs
+  out, 22 tests in `test_save_folders` and `test_suite` fail with "Too many open files" and a launch can end inconclusive.
+  The user was asked to raise it (`sudo sysctl fs.inotify.max_user_instances=512`). `scripts/check.sh` needs it.
+- Merged `73ee7e987` (`fba7b0fee`, `4d8537b4c`, `bd0230c95`, `2f850ecf1`) and the fixer's `ffe1801cc`, `6ced325df`,
+  `63e30202a`. Passing now: `greybeards-scene-casts-party`, `guest-holds-into-npc`, `guest-loots-hosts-roll`,
+  `guest-picks-character-at-join`, `guest-theft-warned`.
+- `dialogue-witness` pressed the guest's key on a list the host's greeting was about to replace. Dialogue R5 asks for that
+  refusal, so the test waits for the last list (`b5235181b`). Its live run at 12:00 was closed by another run's `stop`
+  from the same tree: `build/coop-test/notes/run-live.sh` guards against that.
+- `death-host-npc`: a revived bandit stood armed in reach for 15 s in one fight of six. The plugin-free comparison is queued.
+- `two-players-race-for-horse`: a world script keyframes the rack's weapons and moves them up on the host only, so a guest
+  sees them under the rack. A mod fault, the fix is being built.
+- `native-mounts` failed at 11:51 and 11:58 on the horse's height at W1 (19 to 44 units), not yet explained.
+
+Changed expectations since the list below was last extended: `fba7b0fee`, `4d8537b4c`, `bd0230c95`, `6ced325df`,
+`ffe1801cc`, `b5235181b`. Reviewed and waiting in suite-one's branch: `280d619a4`, `4530398c7`.
+
 State at 11:20 on 12-20: **136 of 158 by latest result.** 18 open, `kill-moves-every` unrun, 3 need a second Steam
 account. Head `b850e4edd`: UnitTests 873, HostAuthorityTests 90, TPTests 16, GameTests 1422, Python 753 and 1521, plugin built.
 

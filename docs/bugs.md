@@ -28,7 +28,6 @@ every other section needs the duo.
 - [A strafing copy steps twice its owner's after a loss](#a-strafing-copy-steps-twice-its-owners-after-a-loss): small, no duo
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
-- [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
 - [A rabbit's copy with its weapon drawn](#a-rabbits-copy-with-its-weapon-drawn): small
 - [Seated copies shake as they get up](#seated-copies-shake-as-they-get-up): small
 - [A rider's copy is unseated between tries of a get-on](#a-riders-copy-is-unseated-between-tries-of-a-get-on): small
@@ -44,7 +43,10 @@ every other section needs the duo.
 
 **Physics**
 
+- [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
+- [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
+- [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 
 **Party scripts**
 
@@ -314,22 +316,6 @@ Size: medium. Needs: IDA, a harness readout, duo, then GameTests.
 - Still open: the `[0, bow]` writer is unread (39811 sets one hand per call: outfit reset, MoveToHigh, disarm;
   `re/systems/actor-state.md`), and a weapon's 3D missing in play is not observed: the 3D readout is the next step.
 
-### The Greybeards scene never casts the host's player
-
-`greybeards-scene-casts-party` runs from its story save now (`duo --save LateAfterDragonRising`, from
-`scripts/fetch_late_saves.py`; the save booted in 37 s on 2026-11-16) and fails at its first step: after `setstage
-MQ105 270` on the host, "[host] a scene casts its player" timed out after 60 s, 1 of 1. The players stood at
-(-389, 2731, 105) and (-282, 2731, 105), first person, no menu. Not read: whether the stage ran its fragment, and whether
-the scene's actors (the Greybeards) are loaded where the party stands.
-
-Agent task: read MQ105's stage 270 fragment and its scene's start conditions, then rerun with the party where the
-scene plays.
-
-Size: small. Needs: the duo with the late save.
-- 2026-11-22, dev `aa723513` (`duo --save LateAfterDragonRising`): 1 of 1 again, the same step.
-- **Unclear (triage 2026-11-28):** whether a player at High Hrothgar would see it or the scenario stages the party
-  where the scene's actors are not loaded is not told apart; reading the stage 270 fragment settles which.
-
 ### A rabbit's copy with its weapon drawn
 
 Agent task: find what draws a Riverwood rabbit's copy (weapon state 3) while its owner reads 1, and how the copy
@@ -433,6 +419,18 @@ Size: small. Needs: no duo first.
 
 ## Physics
 
+### Another player can shove an item someone carries
+
+[Physics](requirements/features/physics.md) (the carry rule above R1: "while a player carries or drags it, nobody
+else can grab it or push it") and [own game first](requirements/general/own-game-first.md) R4. The rewrite shows an
+item another game carries dynamic, in the played group (`BodyGroups::kPlayed`), steered to the carrier's pose every
+frame (`native-physics-throw` 20261220-064459: motion 3, group 0xFFEC). A second grab is refused at the host
+(`HostInventory` `RefuseGrab`), but a played body meets characters (`BodyGroups::Decide`), so the other player walking
+into it can shove it until the next steer brings it back. The old code keyframed it (`dc4d621a2` `BodyService`), and a
+character's push skips a keyframed body (physics E3). No scenario covers the shove. Found 2026-12-20.
+
+Size: small. Needs: GameTests (a played body against a character), then the duo once.
+
 ### Physics against vanilla
 
 What the vanilla baseline still fails on (2026-11-15, `docs/design/physics-sync.md`, "One simulator per pile"). Still
@@ -510,6 +508,46 @@ Size: medium. Needs: the duo, then GameTests.
   `guest_pile_release_falls` 1 of 1 (16 turns, vanilla's up to 11.2), `guest-carries-into-pile-like-vanilla` 1 of 2
   (14.9 s, vanilla's 1.9 to 10.5), `guest-tavern-like-vanilla` 1 of 1 (a wine bottle never rests on the lane in 20 s).
   The pushes, `host-tavern` and `host-carries-into-pile` passed.
+
+### A guest's hand opens on an object held against an NPC
+
+A guest carries a bucket at chest height and swings or rests it against Lydia (a restrained follower's copy). Its
+hand opens by itself and the bucket falls: 1.2 s into the swing (`20261220-044108`, `guest-holds-into-npc`: "[guest]
+keeps the bucket through the swing: failed frame 67 (1.18 s): holding broke"), 2.5 s into it (`20261220-114915`),
+and 5.7 s and 7.4 s after the swing ended with the bucket resting against her (`20261220-114254`, both rounds). In
+one swing of 2.7 s it stayed (`20261220-112518`). The host's own player kept its bucket against the owner for the
+16 s measured (`20261220-114915`).
+
+The let-go is Skyrim's own, in `PlayerCharacter::UpdateGrab` (40556) at `0x140754090`, read from the activation
+stack (`SkyrimSE+0x754213 < +0x754095`): not the mod's release (40553), not the 96 unit stretch and not the
+contact-mass rule. That site has four conditions (`docs/re/systems/physics.md`, "The first let-go"): the held
+reference is gone, the grab spring is null, the spring's body or its wrapper is gone, or the player's controller
+stands on the held body alone. Which one fires is not measured.
+
+Agent task: add the spring's body and wrapper and the player's controller's support body and count (+0x2B0, +0x2A8)
+to the harness's `body_trace` rows, hold a bucket against a copy on the guest until the hand opens, and read which
+condition changed in that frame. Then the fake learns it and `GameTests` gets the case
+(`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
+
+Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
+
+### The console's delete of a placed item stays in one game
+
+The host types `player.placeatme 747FB 1`, both games show the bucket; then `<ref>.disable` and
+`<ref>.markfordelete` in the host's console remove the host's and leave the guest's lying (`20261220-112518`:
+"created MISC 747FB at (-449, 2256, 6994) (FF000DBD on client): present client only", every round, also for a bucket
+nobody grabbed). A guest could then try to take an item the host no longer has.
+
+Read, not traced live: a console-placed item is an inventory drop (`HostInventory::Spawn`), whose record leaves only
+through a pickup (`Consume`); the shared console edits accept file forms only (`rules/Console.cpp`, `ValidEdit`), so
+the line runs in the typing game alone. A developer tool ([tools](requirements/features/tools.md) R6), so the
+simplest behaviour that works is enough. The scenarios' clean-ups delete on each game for that reason.
+
+Agent task: a `GameTests` flow beside "The host's console gives a new loose stack one shared identity"
+(`world_object_flows.cpp`) that disables the host's stack and expects the guest's twin gone, then let `Disable` on a
+created drop consume the host's record so that every game removes its twin.
+
+Size: small. Needs: GameTests only.
 
 ## Party scripts
 

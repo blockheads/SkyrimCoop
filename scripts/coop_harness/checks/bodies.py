@@ -8,6 +8,8 @@ from .chest import item_differences
 from .inventory import equals, integer, number, point
 from .pickup import PLAYERS, available_problems
 
+PLAYED_GROUP = 0xFFEC  # a body another game moves, steered here (BodyGroups::kPlayed, BodyGroupTypes.h)
+
 
 def position(body, label="body"):
     if not isinstance(body, dict):
@@ -52,7 +54,10 @@ def displaced(body, start, units):
 
 def simulated(body, dynamic):
     motion = integer(body.get("motion"), "motion")
-    return [] if motion in dynamic else [f"motion {motion}, expected simulation"]
+    problems = [] if motion in dynamic else [f"motion {motion}, expected simulation"]
+    if integer(body.get("group"), "collision group") == PLAYED_GROUP:
+        problems.append("still steered by the holder's game (group kPlayed)")
+    return problems
 
 
 def asleep(body):
@@ -85,8 +90,10 @@ def on_floor(body, spot, within, *, dropped=False):
 def follows_hold(row, dynamic):
     shown, held = row["shown"], row["held"]
     problems = nearby(position(shown, "copy"), position(held, "held"), 10)
-    if integer(shown.get("motion"), "copy motion") in dynamic:
-        problems.append(f"held copy still simulated (motion {shown['motion']})")
+    # Held in another game: keyframed (the old design) or steered there in the played group (BodyGroups::kPlayed).
+    steered = integer(shown.get("group"), "copy collision group") == PLAYED_GROUP
+    if integer(shown.get("motion"), "copy motion") in dynamic and not steered:
+        problems.append(f"held copy still simulated (motion {shown['motion']}, group {shown['group']})")
     return problems
 
 

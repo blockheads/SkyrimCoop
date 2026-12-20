@@ -64,12 +64,28 @@ class LooseBodies(unittest.TestCase):
         ctx = context()
         ctx.clear_way.return_value = 180
         ctx.my_position.return_value = [0, -121, 0]
-        ctx.body_of.side_effect = [part(20), part()]
+        ctx.body_of.side_effect = [part(20, group=8), part()]
         with self.assertRaisesRegex(TestFailure, "position .*still simulated"):
             actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
         self.assertEqual(ctx.body_of.call_args_list, [call("", 10), call("client", 10)])
         ctx.release.assert_called_once_with("client", "back")
         ctx.tap.assert_not_called()
+
+    def test_a_held_copy_is_keyframed_or_steered_by_the_holder_s_game(self):
+        # native-physics-throw 20261220-064459: the host showed the guest's ladle 0.5 units from the hand, asleep,
+        # motion 3 in the played group: steered there, as the rewrite holds another game's body.
+        held = part(motion=3, group=21, awake=True)
+        for shown, error in ((part(0.5, motion=3, group=bodies.PLAYED_GROUP), None), (part(0.5, motion=4, group=8), None),
+                             (part(0.5, motion=3, group=8), "still simulated"),
+                             (part(20, motion=3, group=bodies.PLAYED_GROUP), "position")):
+            with self.subTest(shown=shown):
+                problems = bodies.follows_hold(dict(shown=shown, held=held), {1, 2, 3, 6})
+                self.assertEqual(bool(problems), bool(error), problems)
+                if error:
+                    self.assertRegex(" ".join(problems), error)
+        self.assertEqual(bodies.simulated(part(motion=3, group=8), {1, 2, 3, 6}), [])
+        self.assertRegex(" ".join(bodies.simulated(part(motion=3, group=bodies.PLAYED_GROUP), {1, 2, 3, 6})), "steered")
+        self.assertRaises(Missing, bodies.simulated, part(motion=3), {1, 2, 3, 6})
 
     def test_an_empty_put_back_reading_cannot_restore_an_object(self):
         ctx = context()
@@ -119,6 +135,29 @@ class BucketChecks(unittest.TestCase):
             native_physics_scenario.throw_and_set_down(ctx)
         bucket.assert_not_called()
         ctx.unstage.assert_called_once()
+
+    def test_each_game_deletes_its_own_bucket_afterwards(self):
+        # 20261220-112518: the host's console line left the guest's twin FF000DBD lying where it fell.
+        bucket, deleted = held_bucket.BUCKET, held_bucket.FORM_DELETED
+        row = dict(base=bucket, flags=0, position=[0, 0, 0], collision=[part()])
+        worlds = {"": {1: dict(base=7, flags=0)}, "client": {2: dict(base=bucket, flags=deleted)}}
+        ctx = context()
+        ctx.world_state.side_effect = lambda game, refs=None: dict(worlds[game])
+        ctx.local_player.return_value = {"grabbed": 0}
+        ctx.load_home.return_value, ctx.stage_spot.return_value = dict(position=[0, 0, 0]), [10, 0, 0]
+        ctx.body_of.return_value = part()
+
+        def console(game, line):
+            if "placeatme" in line:
+                worlds[""][0xFF000010], worlds["client"][0xFF000020] = dict(row), dict(row)
+
+        ctx.console_on.side_effect = console
+        with self.assertRaisesRegex(TestFailure, "the swing went wrong"), held_bucket.shared_bucket(ctx) as forms:
+            self.assertEqual(forms, {"": 0xFF000010, "client": 0xFF000020})
+            raise TestFailure("the swing went wrong")
+        self.assertEqual(ctx.console_on.call_args_list[1:], [
+            call("", "FF000010.disable"), call("", "FF000010.markfordelete"),
+            call("client", "FF000020.disable"), call("client", "FF000020.markfordelete")])
 
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])

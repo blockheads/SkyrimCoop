@@ -911,19 +911,56 @@ class PartyScripts(unittest.TestCase):
         with self.assertRaises(Missing):
             story.questions_clear(dict(host=clear, guest={"open": False}))
 
-    def test_saved_greybeards_scene_requires_both_packages_in_one_poll(self):
+    def ceremony(self, packages, places, scene=0x74791):
+        """The wedding scene as each game's AI state shows it: (host, guest) packages by poll, places before and after."""
         ctx = self.ctx
+        ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
+        polls = iter(packages)
+        row = {}
+
+        def snapshot(who):
+            if who == "host":
+                row.update(zip(("host", "guest"), next(polls)))
+            return {"ai_state": {"scene": scene}, "ai": {"running_package": row[who]}}
+
+        ctx.player_snapshot.side_effect = snapshot
+        ctx.my_position.side_effect = [place for pair in places for place in pair]
+        ctx.player_command.side_effect = lambda who, request: {} if request.get("arm") or request.get("stop") else journal(0)
+        ctx.dialogue.return_value = {"shared": {"id": 0}}
+        with patch.object(wedding.native_followers, "close"), patch.object(wedding.population, "fresh") as fresh, \
+                patch.object(wedding.pickup, "connect") as connect, patch.object(wedding.population, "census"), \
+                patch.object(wedding.native_followers, "pick_line") as vow:
+            self.registry["greybeards-scene-casts-party"].run(ctx)
+        fresh.assert_called_once_with(ctx, wedding.TEMPLE)
+        connect.assert_called_once_with(ctx)
+        vow.assert_called_once_with(ctx, "host", wedding.MARAMAL, wedding.I_DO)
+        return ctx
+
+    def test_the_wedding_scene_walks_both_players_and_lets_both_go(self):
+        # 20261220-111212: cast at stage 10, both on FF7F0 from stage 20 (+14 s), both let go at stage 30 (+63 s).
+        walk = wedding.ALTAR_WALK
+        door, altar = ([-1356, 218, 64], [-1356, 218, 64]), ([-1469, 216, 64], [-1425, 209, 64])
+        ctx = self.ceremony([(0, 0), (walk, 0), (walk, walk), (walk, walk), (0, walk), (0, 0)], [door, altar])
         flow = self.registry["greybeards-scene-casts-party"]
-        self.assertEqual(flow.save, "LateAfterDragonRising")
-        ctx.player_snapshot.side_effect = [
-            {"ai_state": {"scene": 72}},
-            {"ai": {"running_package": 17}}, {"ai": {"running_package": 19}},
-            {"ai": {"running_package": 19}}, {"ai": {"running_package": 19}},
-            {"ai_state": {"scene": 0}},
-            {"ai": {"running_package": 0}}, {"ai": {"running_package": 0}}]
-        flow.run(ctx)
-        self.assertEqual(ctx.player_snapshot.call_count, 8)
-        ctx.console_on.assert_called_once_with("host", "setstage MQ105 270")
+        self.assertEqual((flow.fixture, flow.cell, flow.save), ("loaded", "RiftenTempleofMara", ""))
+        ctx.script_call.assert_called_once_with(
+            "host", "Keyword", "SendStoryEvent", [None, {"form": wedding.YSOLDA}, None, 0, 0], on=wedding.WEDDING_STORY)
+        ctx.script_answer.assert_called_once_with(
+            "host", "Quest", "SetCurrentStageID", [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)
+        ctx.console_on.assert_not_called()
+
+    def test_a_wedding_scene_that_leaves_a_player_out_fails(self):
+        walk = wedding.ALTAR_WALK
+        door, altar = ([-1356, 218, 64], [-1356, 218, 64]), ([-1469, 216, 64], [-1425, 209, 64])
+        with self.assertRaisesRegex(Failure, "scene casts the host's player"):
+            self.ceremony([(0, 0)] * 4, [door, altar], scene=0)
+        with self.assertRaisesRegex(Failure, "guest package 0, expected"):
+            self.ceremony([(0, 0)] + [(walk, 0)] * 4, [door, altar])
+        with self.assertRaisesRegex(Failure, "guest still runs package FF7F0"):
+            self.ceremony([(0, 0), (walk, walk), (walk, walk)] + [(0, walk)] * 4, [door, altar])
+        # The host walked; the guest's character stayed at the door.
+        with self.assertRaisesRegex(Failure, "guest moved 0 units, expected 50 or more"):
+            self.ceremony([(0, 0), (walk, walk), (walk, walk), (0, 0), (0, 0)], [door, (altar[0], door[1])])
         self.assertTrue(story.scene_packages(dict(host=1, guest=1), released=True))
         with self.assertRaises(Missing):
             story.scene_packages(dict(host=0, guest=None), released=True)

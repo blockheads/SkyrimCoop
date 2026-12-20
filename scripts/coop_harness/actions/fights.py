@@ -5,7 +5,7 @@ from . import combat as play
 from .actors import copy_reading, wait_copy, wait_session_copy
 from .native_tools import guest_chat_marker
 from .physics import GAMES, dead_flag
-from ..checks import combat, magic
+from ..checks import Missing, combat, magic
 from ..common import FLAMES, IRON_SWORD, LYDIA, MELEE_GAP, POSITION_TOLERANCE, RIGHT_HAND, SPELL_GAP, WEAPON_DRAWN, WOLF
 from ..errors import cleanup
 from ..evidence import check, until
@@ -13,6 +13,13 @@ from ..objects import AnimTrace, GodMode
 
 ONE_HANDED = 6
 FIGHTER = "00039CF4"  # a humanoid who can hold the sword
+
+
+def still(awake):
+    """A ragdoll's awake reading (a flag or a count of awake bodies): nothing while it sleeps."""
+    if not isinstance(awake, (bool, int)):
+        raise Missing(f"ragdoll awake unreadable ({awake!r})")
+    return [f"ragdoll awake ({awake})"] if awake else []
 
 
 @contextmanager
@@ -177,6 +184,19 @@ class Opponent:
 
     def is_resurrected(self):
         self.ctx.console_on("host", f"{self.npc:X}.resurrect")
+
+    def lies_still(self):
+        """Its death has played out, as a player sees the body fall and lie (life state 2, the ragdoll asleep)."""
+        def read():
+            actor = self.ctx.actor_snapshot("", self.npc)
+            return dict(life_state=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),
+                        awake=(actor.get("ragdoll") or {}).get("awake"))
+        until(self.ctx, f"[host] the {self.name} has finished dying and lies still", read,
+              lambda row: combat.expected(row["life_state"], 2, "life state") + still(row["awake"]), 20)
+
+    def stands_up(self):
+        """Back on its feet after the revive, as a player sees it get up."""
+        play.knock_state(self.ctx, "", self.npc, f"the {self.name} stands up alive", 15, lying=False, alive=True)
 
     def expect_dead(self, dead=True):
         until(self.ctx, f"[host] the {self.name} is {'dead' if dead else 'alive'}",

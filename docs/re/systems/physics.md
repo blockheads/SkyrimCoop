@@ -404,6 +404,27 @@ The hold each frame (read on 1.7.104, 2026-12-06): `PlayerCharacter::UpdateGrab_
 (`hkpMouseSpringAction` 62469) at the eye (`PlayerCharacter::GetEyeVector` 40505: the first-person camera node) plus
 the look direction times the grab distance (`+0x8E0`), shortened by a ray's hits on other references. The grab lets go
 (40557) when the spring's pivot on the body is over 96 units from its target, or the player stands on the held body.
+A third let-go (read on 1.7.104, 2026-12-20, `0x140753b89`): under the world's write lock it walks the held body's
+constraints, and for each whose data is a contact (type 11) takes the other body's mass; the largest, divided by the
+held body's own mass, is the touching mass ratio. The grab also lets go when the stretch is over
+`fZKeyMaxContactDistance` and that ratio is over `fZKeyMaxContactMassRatio` (`getgs` in the duo: 10 and 4; neither is
+in the game's data). A fixed or keyframed toucher has mass 0 and never drops it. Measured on the host's own player
+(`20261220-110548`): a bucket swung 79.5 degrees at 30 degrees/s into a restrained Lydia stopped 19.4 units from her
+axis and stayed in the hand to the end, about 35 units behind the hand's target, so her controller's capsule does
+not count as a heavy toucher there.
+
+The first let-go, in full (`0x140754090`, returning to `0x140754095`): the held reference's handle no longer
+resolves; or the first grab spring is null; or the spring's action has no body, or the body no wrapper; or the
+player's controller has the held body as its support body (78287, set only by the proxy's
+`processConstraintsCallback` 79130) with exactly one supporting constraint. **Open, a guest against an NPC's copy:**
+that site opened a guest's hand while it held the bucket against Lydia's copy, 1.2 s and 2.5 s into the swing
+(`20261220-044108`, `20261220-114915`) and 5.7 s and 7.4 s after the swing ended, with the bucket resting
+against her (`20261220-114254`, twice), and not at all in the 2.7 s of one swing (`20261220-112518`). The caller is from the activation stack
+(`activate_watch`): `SkyrimSE+0x754213 < +0x754095 < PlayerCharacter::Update`, so it is neither the mod's release
+(40553) nor the stretch or mass rule. The host's own player kept its bucket against the owner for the 16 s
+measured (`20261220-114915`). Which of the four conditions fires is not measured: nothing reads the spring's body
+or the controller's support body yet. The guest's game was moving the copy all the while (`Actor::SetPosition` and
+`Actor::Move` from the mod, through `bhkCharRigidBodyController`), which woke the bucket's island each time.
 Measured over 40 vanilla rounds: the wheel hung at z 6996 to 6998 or at 7002 to 7003, with the head 0.5 units apart, in
 sessions alike. That the idle animation's phase moves it is inferred. A wheel held still reads 6 to 10 units/s down
 (measured) without moving: gravity's step undone by the spring (inferred).

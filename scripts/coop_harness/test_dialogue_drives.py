@@ -130,9 +130,9 @@ class Stories(unittest.TestCase):
 
 class GuestChoice(unittest.TestCase):
     def setUp(self):
-        turn = dict(id=8, step=2, participants=[6], target=6)
+        turn = dict(id=8, step=2, list=2, participants=[6], target=6)
         row = dict(topic=native_followers.RECRUIT, info=91, text="Follow me")
-        self.host = dict(shared=turn, menu=False, open=True, speaker=71, options=[row])
+        self.host = dict(shared=turn, menu=False, open=True, speaker=71, speaker_talking=False, current_info=0, options=[row])
         self.guest = dict(shared=turn, menu=True, speaker=72, speaker_talking=False,
                           swf=dict(state=1, allow_progress=1), options=[dict(row, topic=90), row])
         for state in (self.host, self.guest):
@@ -150,6 +150,12 @@ class GuestChoice(unittest.TestCase):
                 self.assertTrue(self.problems(self.host, dict(self.guest, **change)))
         self.assertTrue(self.problems(dict(self.host, menu=True), self.guest))
         self.assertTrue(self.problems(self.host, self.guest, visitor=1))
+
+    def test_the_guest_waits_for_the_list_the_greeting_ends_with(self):
+        # 20261220-115201: pressed on list 1 while the host's greeting E1561 still ran, refused on list 2 (dialogue R5).
+        early = dict(self.host, current_info=0xE1561, speaker_talking=True)
+        self.assertIn("host's line", " ".join(self.problems(early, self.guest)))
+        self.assertTrue(self.problems(dict(self.host, speaker_talking=True), self.guest))
 
     def test_each_game_must_offer_the_same_info_to_the_guest(self):
         choice = self.host["choices"][0]

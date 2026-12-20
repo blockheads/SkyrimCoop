@@ -93,6 +93,19 @@ class Suite(unittest.TestCase):
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
 
+    def test_a_crash_of_another_run_while_this_one_queues_is_not_its_own(self):
+        # 20261220-120114: native-physics waited in the queue and failed on the crash of the run before it.
+        own, other = Path("crash-2026-12-20-12-00-00.log"), Path("crash-2026-12-20-12-05-59.log")
+        logs = {"": [], "client": [own]}  # own: as the scenario before this one shut down
+        self.ctx.crash_logs = lambda name: list(logs[name])
+        lock = self.ctx.duo_lock.return_value
+        lock.acquire.side_effect = lambda *_, **__: logs["client"].append(other) or "holder"
+        with patch("coop_harness.commands.signal.signal"):
+            type(self.ctx).hold_duo_for(self.ctx, argparse.Namespace(command="run"))
+        lock.acquire.assert_called_once()
+        self.assertIn(other, self.ctx.KNOWN_CRASHES["client"])
+        self.assertNotIn(own, self.ctx.KNOWN_CRASHES["client"])
+
     def test_complete_run_credits_one_shuffled_verdict_for_two_fixtures(self):
         events = []
         for method in ("hold_duo_for", "command_duo", "stop_duo", "duo_finish"):
