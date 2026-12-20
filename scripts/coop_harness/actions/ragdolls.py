@@ -30,25 +30,25 @@ def bandit(ctx, killer):
 
 
 @contextmanager
-def frozen_bandit(ctx, killer):
-    """Ahead of the host, wherever the party stands. Its process is off, as the harness freezes staged NPCs."""
+def bandit_on_slope(ctx, killer):
+    """Ahead of the host, wherever the party stands. Restrained like the others, so its animation runs to its death."""
     with observing("a spot for the bandit"):
         spot = ctx.scene_spot()
-    with wounded_npc(ctx, BANDIT, "frozen bandit", killer, frozen_at=spot) as victim:
+    # Both players sent to one spot push each other into the line of fire.
+    bearing = 180 if killer == "host" else 140
+    with wounded_npc(ctx, BANDIT, "bandit on the slope", killer, spot=spot, bearing=bearing) as victim:
         yield victim
 
 
 @contextmanager
-def wounded_npc(ctx, base, what, killer, *, frozen_at=None):
+def wounded_npc(ctx, base, what, killer, *, spot=None, bearing=None):
     """A host NPC one hit from death, with the killer's Fireball aimed at it."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True, goal=frozen_at)
+    npc, _, copy = ctx.spawn_host_npc(base, restrained=True, goal=spot)
     victim = Body(ctx, f"{killer} kills {what}", {"": npc, "client": copy}, owner="")
     try:
-        if frozen_at:
-            ctx.freeze("", npc)
         health = play.measured(ctx.host_npc_health(npc), f"{what} health")
         ctx.console_on("", f"{npc:X}.damageav health {health - 3:.0f}")
-        with victim.faced_by(killer, FIREBALL, BLAST_GAP):
+        with victim.faced_by(killer, FIREBALL, BLAST_GAP, bearing):
             yield victim
     finally:
         with cleanup(ctx):
@@ -102,10 +102,10 @@ class Body:
         return self.owner, self.forms[self.owner], self.other, self.forms[self.other]
 
     @contextmanager
-    def faced_by(self, killer, spell, gap):
+    def faced_by(self, killer, spell, gap, bearing=None):
         ctx, self.killer, self.spell = self.ctx, INSTANCE[killer], spell
         ctx.give_spell(self.killer, spell)
-        place_before(ctx, self.killer, self.forms[self.killer], gap)
+        place_before(ctx, self.killer, self.forms[self.killer], gap, bearing=bearing)
         ctx.draw(self.killer)
         try:
             yield
