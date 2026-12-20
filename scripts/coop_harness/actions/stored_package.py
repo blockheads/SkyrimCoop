@@ -39,13 +39,17 @@ def store_package(ctx):
     npcs = until(ctx, "a nonpersistent NPC copy", candidates,
                  lambda refs: [] if refs else ["no eligible actor"], 30, setup=True)
     # Each candidate gets one request. Only some packages store data (flag 0x800).
+    refused = {}
     for npc in npcs:
         result = ctx.game("client").rpc({"cmd": "store_package_in_extra", "actor": npc})
         if not result:
             raise Inconclusive(f"no response while storing the package for {npc:X}")
         if result.get("ok"):
             return npc
-    raise Inconclusive(f"no package stored with its data for {npcs}")
+        running = ctx.actor_on("client", npc).get("mod", {}).get("package_type")
+        refused.setdefault(result.get("error") or "no reason given", []).append(f"{npc:X} (package type {running})")
+    raise Inconclusive("no package stored with its data: "
+                       + "; ".join(f"{reason} for {', '.join(refs)}" for reason, refs in refused.items()))
 
 
 class HeldCopy:
