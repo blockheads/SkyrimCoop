@@ -76,7 +76,31 @@ def pose_moved(a, b, name):
     return not near(a[name]["position"], b[name]["position"], POSE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
 
 
-def pose_difference(a, b, a_again=(), b_again=()):
+REST_APART, REST_TURN = 2.0, math.radians(10)  # asleep on both games: not seen (a ladle 6-7° apart, 20261220-050021)
+
+
+def matrix_turn(a, b):
+    """The angle between two row-major 3x3 rotations, in radians."""
+    trace = sum(a[3 * i + j] * b[3 * i + j] for i in range(3) for j in range(3))
+    return math.acos(max(-1.0, min(1.0, (trace - 1) / 2)))
+
+
+def awake_states(host, guest):
+    """For a simulated body's difference: whether each game reads it awake."""
+    if not (simulated(host) or simulated(guest)):
+        return ""
+    state = lambda ref: "awake" if moving(ref) else "asleep"
+    return f" ({state(host)} vs {state(guest)})"
+
+
+def rested(host, guest):
+    """A body asleep on both games within REST_APART of each other: its turn may differ by REST_TURN."""
+    a, b = first_body(host), first_body(guest)
+    return (simulated(host) and simulated(guest) and not moving(host) and not moving(guest) and a is not None
+            and b is not None and near(a["position"], b["position"], REST_APART))
+
+
+def pose_difference(a, b, a_again=(), b_again=(), turn=None):
     """The nodes of two poses ({name: {position, rotate}}) that are not where the other game's are. With each pose
     sampled again, a node that moved between one game's samples animates on its own (an idle loop, which the engine
     also stops off-camera) and is skipped."""
@@ -93,8 +117,10 @@ def pose_difference(a, b, a_again=(), b_again=()):
             moved.append(f"{name} {'host only' if name in a else 'client only'}")
         elif not near(a[name]["position"], b[name]["position"], POSE_TOLERANCE):
             moved.append(f"{name} at {show_value('position', a[name]['position'])} vs {show_value('position', b[name]['position'])}")
-        elif not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE):
-            moved.append(f"{name} turned {show_value('rotation', a[name]['rotate'])} vs {show_value('rotation', b[name]['rotate'])}")
+        elif (not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE) if turn is None
+              else matrix_turn(a[name]["rotate"], b[name]["rotate"]) > turn):
+            moved.append(f"{name} turned {show_value('rotation', a[name]['rotate'])} vs {show_value('rotation', b[name]['rotate'])}"
+                         f" ({math.degrees(matrix_turn(a[name]['rotate'], b[name]['rotate'])):.1f}°)")
     return "; ".join(moved[:6]) + (f" (+{len(moved) - 6} more)" if len(moved) > 6 else "")
 
 
@@ -121,7 +147,8 @@ def loose_object(ref):
     return ref.get("id", 0) < CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) in LOOSE_ITEM_TYPES and simulated(ref)
 
 
-def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE):
+def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(), tolerance=BODY_TOLERANCE,
+                         turn=BODY_TURN_TOLERANCE):
     """Two lists of physics bodies ({node, in_world, position, rotation}) that differ, in order; a simulated body's
     turn too (an animated one turns on each game's clock), unless turns is False (a plant's sway). places False (or a
     node in skip_places): only how many bodies and which are in the world. tolerance: how far apart a body may lie."""
@@ -129,7 +156,7 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(),
     if len(a) != len(b):
         return f"{len(a)} bodies vs {len(b)}"
     def turned(x, y):
-        return turns and x["motion"] in DYNAMIC_MOTIONS and y["motion"] in DYNAMIC_MOTIONS and not same_turn(x["rotation"], y["rotation"], BODY_TURN_TOLERANCE)
+        return turns and x["motion"] in DYNAMIC_MOTIONS and y["motion"] in DYNAMIC_MOTIONS and not same_turn(x["rotation"], y["rotation"], turn)
     different = []
     for x, y in zip(a, b):
         if not places or x["node"] in skip_places:
@@ -153,7 +180,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'}. host_again,
     guest_again: the reference sampled again in each game, to skip what animates on its own. A body neither game moved
     is compared for being there and lying within UNMOVED_TOLERANCE, not for its turn or its nodes' pose (unless
-    strict); loosened gets True appended when that let a difference pass."""
+    strict). A body asleep on both games within REST_APART may turn up to REST_TURN apart (unless strict). loosened
+    gets True appended when either let a difference pass."""
     differences = {}
     # Deleted in both games (a placed item taken into an inventory): the owner a theft stamps (40533), its record
     # (kItemExtraData 0x400, masked in the changes field below only) and the disabled bit, set on the taker's game
@@ -163,6 +191,7 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
         host, guest = ({**ref, "owner": None, "flags": ref["flags"] & ~FORM_DISABLED} for ref in (host, guest))
     loose = loose_object(host) and loose_object(guest)
     settled = not strict and unmoved(host) and unmoved(guest)
+    at_rest = not strict and rested(host, guest)
     for field in WORLD_FIELDS:
         a, b = host.get(field), guest.get(field)
         plant = FORM_TYPE_NAMES.get(host.get("type")) == "FLOR"
@@ -193,18 +222,28 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             # off-camera at different phases).
             if not any(r.get(k) for r in (host, guest) for k in ("changes", "graph")):
                 continue
-            if text := pose_difference(a, b, [again.get("pose") or {} for again in host_again or ()],
-                                       [again.get("pose") or {} for again in guest_again or ()]):
-                differences[field] = text
+            again = ([r.get("pose") or {} for r in host_again or ()], [r.get("pose") or {} for r in guest_again or ()])
+            text = pose_difference(a, b, *again)
+            if text and at_rest:
+                # Asleep on both games and within REST_APART: a few degrees of turn is not seen.
+                if not (text := pose_difference(a, b, *again, turn=REST_TURN)) and loosened is not None:
+                    loosened.append(True)
+            if text:
+                differences[field] = text + awake_states(host, guest)
             continue
         if field == "collision":
             # An explosion's debris bodies fly on each game's own physics, as its pose does.
             if FORM_TYPE_NAMES.get(host.get("type")) == "EXPL":
                 continue
-            if text := collision_difference(a, b, turns=not plant and not settled, places=not loose,
-                                            skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset()),
-                                            tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE):
-                differences[field] = text
+            compare = lambda turn: collision_difference(
+                a, b, turns=not plant and not settled, places=not loose,
+                skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset()),
+                tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE, turn=turn)
+            text = compare(BODY_TURN_TOLERANCE)
+            if text and at_rest and not (text := compare(REST_TURN)) and loosened is not None:
+                loosened.append(True)
+            if text:
+                differences[field] = text + awake_states(host, guest)
             continue
         # A physics object's turn is its bodies' (collision, as quaternions): its angles flip near a pitch of 90°.
         if field == "rotation" and simulated(host) and simulated(guest):
