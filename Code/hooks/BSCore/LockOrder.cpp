@@ -785,7 +785,7 @@ Stats GetStats() noexcept
     for (const auto& slot : std::span(s_threads, count))
         depth += slot.Depth.load(std::memory_order_relaxed);
     return {installed, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
-            s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_disabledByRequest, depth};
+            s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_ignoredCount.load(), s_disabledByRequest, depth};
 }
 
 void IgnoreFrames(const void* apFunction) noexcept

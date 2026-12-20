@@ -326,6 +326,29 @@ follows `CheckItem`: its callback returns `std::nullopt` on a pass-through, and 
 listed in `IgnoreFrames` and in `LockOrderPassThroughTests`. The player's own scripted move still calls `Real`
 from the callback, so a report reached that way stays `[ours]`.
 
+### Set3D on a queued task against the Havok step's triggers (2026-12-19)
+
+`copies_follow_owners_graphs_in_town` 20261219-173018, the host. The engine's own order, symbolized with the DLL that ran:
+
+```
+thread 444 (Job_Post_process, step 2):
+  Job_Post_process 0x1406e610f > ProcessTasks 0x14065a3e1 > BSTaskPool::ProcessTaskQueue 0x140667460
+  > Dispatch::Hook on 36991 (Pairs.cpp, Real(apTask) for a task other than a kill)
+  > BSTaskPool_HandleTask 0x14066a77b > TESObjectREFR::Set3D 0x1402eaed9
+  > ExtraDataList::RemoveExtraData: the reference's list, write (0x17fa69)
+  > bhkWorldObject::SetProperty: the Havok world, write (0x1047ff2)
+thread 432 (UpdateExteriorWorldJob, step 2):
+  UpdateExteriorWorldJob 0x1402b79be > HavokStep (ignored) > bhkWorld::Step: the world, write (0x104ad57)
+  > bhkTrapListener step 0x140407b76 > TriggerEntry 0x140406ab8 > TESObjectREFR::HasKeywordHelper
+  > ExtraDataList::GetExtraData: the list, read (0x17e87d) or write (0x170bad)
+```
+
+Counts: the host 1 ask, the guest 1780, all 0 contended and 0 live. The guest reported it untagged. The host's report
+read `[ours]` only through `Dispatch::Hook`, which forwards every task but a kill. It is in `IgnoreFrames` since then,
+following `MoveJob` (e5f063af6). A kill still runs our dispatch callback, which calls `Real` from its own frame, so a
+report reached that way stays `[ours]` (`lock_order_attribution_tests`). The status's `pass_through_hooks` counts
+the measured ranges against `kMaxPassThrough` (32).
+
 ### The form table walk (2026-12-18)
 
 `NameImageReferences` (adapters/Inventory/Drops.cpp) holds `gFormMapLock` (400517) for read while it walks `gFormMap`.
