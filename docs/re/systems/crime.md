@@ -186,6 +186,15 @@ bottle off the guest and put it in the owner's copy, which nothing sends: it was
 Measured on the duo (`guest-theft-warned`): Orgnar walked to the guest's copy, the guest's game gave the bottle back
 to Orgnar (both games: 0 on the guest, 1 on Orgnar), warnings 1, bounty 0, 7 s after the theft.
 
+Where the given-back goes (read in IDA 1.7.104, 2026-12-19). Procedure 40 confiscates into the warning actor's vendor
+faction's merchant container (`Actor +0x168` in 1.7.104, CommonLibSSE-NG's `vendorFaction` at 0x160; `TESFaction +0xD0`,
+the faction's VENC). Without a vendor faction it confiscates into the actor itself (0x140718598). The vendor faction is
+computed on a timer (`calculateVendorFactionTimer`), so it can still be null. Orgnar's is
+`ServicesRiverwoodSleepingGiantInn`, VENC 0x78C0F, the inn's merchant chest. `Justice::Seize` sends whichever
+recipient Skyrim chose, and the host deposits there. `guest-theft-warned` 20261219-180643 and -18xx ended with guest 0
+and Orgnar 0: the bottle went to the chest. That is vanilla behaviour, and the scenario now counts Orgnar and his chest
+together.
+
 In a scene the warning never runs (measured, not read): with Orgnar in his bar scene (`BCF05`, with Delphine) the type
 34 package was replaced before its first step, for the host's own theft as for the guest's, and the theft was reported
 (bounty 5, item kept). Which call replaces it was not read. The scenario stops the scene first (`stop_scene`).
