@@ -59,6 +59,19 @@ struct BSUIMessageData
 static_assert(offsetof(BSUIMessageData, data) == 0x20);
 static_assert(sizeof(BSUIMessageData) == 0x28);
 
+// kInventoryUpdate's data (CommonLibSSE-NG InventoryUpdateData), made by 52849; read by 51126 case 8.
+struct InventoryUpdateData
+{
+    void* vtable;           // 00, IUIMessageData
+    uint8_t unk08[0x8];     // 08
+    uint32_t inventoryRef;  // 10, a reference handle
+    uint32_t pad14;         // 14
+    const void* updateObj;  // 18, TESBoundObject*: null rebuilds the whole list
+};
+static_assert(offsetof(InventoryUpdateData, inventoryRef) == 0x10);
+static_assert(offsetof(InventoryUpdateData, updateObj) == 0x18);
+static_assert(sizeof(InventoryUpdateData) == 0x20);
+
 // The engine's UI message queue (CommonLibSSE-NG UIMessageQueue): menus act on its messages in the UI update.
 struct UIMessageQueue
 {

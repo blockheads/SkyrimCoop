@@ -3,6 +3,7 @@
 #include <fake/FakeInventory.h>
 #include <functional>
 #include <holders/HolderPort.h>
+#include <ItemMenuRebuild.h>
 #include <set>
 #include <inventory/StackTypes.h>
 
@@ -79,6 +80,44 @@ struct FakeHolders final : HolderPort
     void Notify(std::string_view aMessage) override
     {
         notices.emplace_back(aMessage);
+    }
+    // An open ContainerMenu's shown rows. Each write to its target queues a form-named kInventoryUpdate (52849), and the
+    // UI pass queues our whole one behind them (51031; guest pickpocket probe 2026-12-19). 51144 refills whole only from
+    // a named count of 0; otherwise it re-reads the named forms alone, and the shown rows stayed stale.
+    struct ShownList
+    {
+        uint32_t target{};
+        Bag rows;
+        int queuedNamed{};
+    } menuList;
+    PendingRebuilds rebuilds;
+    static constexpr uint32_t kPlayerHandle = 0x100000;
+    void ShowMenu(uint32_t aForm)
+    {
+        rebuilds.Drop(0);
+        menuList = {aForm, Inspect(aForm).items};
+    }
+    void HideMenu()
+    {
+        rebuilds.Drop(0);
+        menuList = {};
+    }
+    // The UI's message pass for that menu: our watch zeroes the count and queues its whole update (RebuildNoted), then the
+    // menu answers the queued updates in order.
+    void UiPass()
+    {
+        if (!menuList.target || !menuList.queuedNamed)
+            return;
+        const uint32_t target = objects.at(menuList.target).handle;
+        rebuilds.Queue(0, &menuList);
+        int named = 0;
+        for (; menuList.queuedNamed; --menuList.queuedNamed)
+            if (!rebuilds.Arrive(0, &menuList, {.Inventory = true, .Handle = target, .Named = true}, kPlayerHandle, target))
+                ++named;
+        if (rebuilds.Arrive(0, &menuList, {.Inventory = true, .Handle = kPlayerHandle}, kPlayerHandle, target))
+            named = 0;
+        if (!named)
+            menuList.rows = Inspect(menuList.target).items;
     }
     bool Hover()
     {
@@ -204,6 +243,8 @@ struct FakeHolders final : HolderPort
         ++writes;
         ++generation;
         pending = true;
+        if (aTarget.form == menuList.target)
+            ++menuList.queuedNamed;
         if (duringWrite)
             duringWrite();
         auto after = Inspect(aTarget.form);

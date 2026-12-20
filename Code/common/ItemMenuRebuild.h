@@ -41,3 +41,42 @@ public:
 private:
     std::array<std::atomic<bool>, kMenus> m_changed{};
 };
+
+// A kInventoryUpdate as an item menu's case 8 reads it (ContainerMenu 51126 at 0x14091034a, BarterMenu 50945 at
+// 0x14090073c): for the player's or the menu's target's handle; a form names one item, none means the whole list.
+struct ItemMenuUpdate
+{
+    bool Inventory{}; // kInventoryUpdate with its data
+    uint32_t Handle{};
+    bool Named{};
+};
+
+// Case 8's own test: an update the menu answers with RebuildItemList (51144, 50958).
+[[nodiscard]] constexpr bool RebuildsWhole(const ItemMenuUpdate& acUpdate, uint32_t aPlayer, uint32_t aTarget) noexcept
+{
+    return acUpdate.Inventory && !acUpdate.Named && acUpdate.Handle &&
+           (acUpdate.Handle == aPlayer || acUpdate.Handle == aTarget);
+}
+
+// The whole rebuild our watch queued (51031) for one open menu, until that menu handles an update that rebuilds it
+// whole. Form-named updates queued earlier by the change's own writes raise the menu's count again, so the rebuild
+// would only re-read those forms: that first whole update must start from a count of 0.
+class PendingRebuilds
+{
+public:
+    void Queue(size_t aMenu, const void* apMenu) noexcept { m_menus[aMenu].store(apMenu, std::memory_order_release); }
+    // Hidden, or replaced by another menu of that kind.
+    void Drop(size_t aMenu) noexcept { m_menus[aMenu].store(nullptr, std::memory_order_release); }
+    // True once, for the first update this same menu answers by rebuilding whole: zero its count before it does.
+    [[nodiscard]] bool Arrive(size_t aMenu, const void* apMenu, const ItemMenuUpdate& acUpdate, uint32_t aPlayer,
+                              uint32_t aTarget) noexcept
+    {
+        if (aMenu >= m_menus.size() || !apMenu || !RebuildsWhole(acUpdate, aPlayer, aTarget))
+            return false;
+        const void* expected = apMenu;
+        return m_menus[aMenu].compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+    }
+
+private:
+    std::array<std::atomic<const void*>, ItemMenuChanges::kMenus> m_menus{};
+};

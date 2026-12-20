@@ -1,5 +1,6 @@
 """Offline counterexamples for native menu flags, clock, list and sale observations."""
 import json
+from pathlib import Path
 import unittest
 from contextlib import nullcontext
 from unittest.mock import Mock, call, patch
@@ -556,6 +557,27 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             wait()
         self.ctx.tap_key.assert_not_called()
+
+    def test_a_take_is_measured_from_the_pockets_the_open_menu_shows(self):
+        # guest-pickpockets-lucan 20261219-1909..1910 x3: the copy held its own roll (fewer) before the menu opened; after
+        # the host's arrived and one was taken the sum was still larger, so the wait never ended. The guest had the roll.
+        from .actions.play_verbs import PlayerVerbs
+        own, filled, taken = {0xF: 5, 0x64B43: 1}, {0xF: 13, 0x64B3D: 2}, {0xF: 13, 0x64B3D: 1}
+
+        def polling(label, poll, seconds, *, explain=None):
+            for _ in range(3):
+                if poll():
+                    return True
+            raise Failure(f"{label} ({seconds})")
+
+        ctx = Mock(wait_for=polling)
+        ctx.verb_trace.return_value = nullcontext(Mock(entries=[], dir=Path("trace")))
+        ctx.menus.return_value = set()
+        ctx.container_items.side_effect = lambda *_: (taken if ctx.tap_key.called else filled if ctx.select_entry.called
+                                                      else own)
+        self.assertEqual(PlayerVerbs.pickpocket(ctx, "client", "lucan", "Sweet Roll")["took"], 1)
+        reads = [c for c in ctx.method_calls if c[0] in ("container_items", "select_entry", "tap_key", "await_entry")]
+        self.assertEqual([c[0] for c in reads][:4], ["await_entry", "select_entry", "container_items", "tap_key"])
 
     def test_live_chest_distinguishes_empty_missing_text_and_closed_menu(self):
         self.host.read_status.return_value = dict(menus=["ContainerMenu"])

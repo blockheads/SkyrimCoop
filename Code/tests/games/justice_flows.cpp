@@ -255,6 +255,39 @@ TEST_CASE_METHOD(CrimeGames, "A successful pickpocket uses the leveled owner's o
     CHECK(home.law.pockets.empty());
 }
 
+TEST_CASE_METHOD(CrimeGames, "A guest's open pockets show the host's roll and the guest takes from it",
+                 "[crime][pickpocket][container-transfer][item-menu][req:features/crime:R1][req:general/same-on-every-game:R2]")
+{
+    // guest-pickpockets-lucan 2026-12-19: the copy was filled, but its open list kept the copy's own roll.
+    constexpr uint32_t form = 0x13487;
+    const StackKey sweetRoll{ItemId{0x64B3D}}, ring{ItemId{0x64B43}}, gold{kGold};
+    home.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
+    home.holders.objects[form] = {91, {}, {{sweetRoll, 2}, {gold, 7}}, true};
+    Frame();
+    const auto copy = guest.actors.actors.at(NpcSubject(form)).key;
+    const HolderMenu pocket{copy.form, 92, true};
+    guest.holders.objects[pocket.form] = {pocket.handle, {}, {{ring, 1}, {gold, 14}}, true};
+    guest.holders.ShowMenu(pocket.form);
+    guest.game.Holders().Use({pocket});
+    Frame();
+    REQUIRE(guest.holders.objects.at(pocket.form).items == home.holders.objects.at(form).items);
+    guest.holders.UiPass();
+    CHECK(guest.holders.menuList.rows == Bag{{sweetRoll, 2}, {gold, 7}});
+
+    guest.game.Holders().Use({pocket, HolderMove{HolderActions::Steal, {sweetRoll, 1}}});
+    Frame();
+    guest.holders.UiPass();
+    CHECK(home.holders.objects.at(form).items == Bag{{sweetRoll, 1}, {gold, 7}});
+    CHECK(guest.holders.menuList.rows == Bag{{sweetRoll, 1}, {gold, 7}});
+    auto carried = 0;
+    for (const auto& [item, count] : guest.items.bag)
+        if (item.base == sweetRoll.base)
+            carried += count;
+    CHECK(carried == 1);
+    CHECK(bags.CountItem(ben, sweetRoll.base) == 1);
+    guest.holders.HideMenu();
+}
+
 TEST_CASE_METHOD(CrimeGames, "A caught pickpocket reports a victim and a lock stops rolling at the first catch",
                  "[crime][pickpocket][req:features/crime:R1][req:features/crime:E6]")
 {
