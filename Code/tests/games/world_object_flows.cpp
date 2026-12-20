@@ -1649,6 +1649,27 @@ TEST_CASE_METHOD(ObjectGames, "The host's console gives a new loose stack one sh
     }
 }
 
+TEST_CASE_METHOD(ObjectGames, "A trap placed by the host's console stands once on both games",
+                 "[dev-commands][console][req:features/tools:R6][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t trap = 0x7144d, made = 0xff013346;
+    home.sites[first.actor] = DropSite{0x13487, 0, {90, 55, 20}};
+    home.solid.insert(trap);
+    home.onSpawn = [&](uint32_t base, const DropSite&) {
+        auto& row = home.Put(made, ObjectKind::Other);
+        row.base = base;
+        host.Objects().Inputs()->Created(row.address); // 13723's hook, as for any native placement
+    };
+    const auto place = ConsoleEdit("PlaceAtMe", "player.placeatme 7144D 1", 0x14);
+    REQUIRE(place);
+    REQUIRE(host.Objects().Inputs()->Console(*place, false));
+    Frame(12);
+    REQUIRE(home.spawned == std::vector{trap});
+    CHECK(a.twins.empty());
+    REQUIRE(away.births.size() == 1);
+    CHECK(away.At(away.births.front()).base == trap);
+}
+
 TEST_CASE_METHOD(ObjectGames, "A guest relays bounded console placements and leaves other lines to Skyrim",
                  "[dev-commands][console][req:features/tools:R6]")
 {

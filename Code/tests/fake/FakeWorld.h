@@ -84,15 +84,16 @@ struct FakeWorld final : WorldPort
             onMove(aActor.handle, pose);
         return true;
     }
+    std::set<uint32_t> solid; // activators and other bases that are neither loose items nor NPCs
     std::vector<uint32_t> spawned;
     std::function<void(uint32_t, const DropSite&)> onSpawn;
     std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool, uint32_t aBase) override
     {
-        if (!sites.contains(aBody.actor) || (!items.contains(aBase) && !npcs.contains(aBase)))
+        if (!sites.contains(aBody.actor) || (!items.contains(aBase) && !npcs.contains(aBase) && !solid.contains(aBase)))
             return {};
-        return SpawnPoint{sites.at(aBody.actor), npcs.contains(aBase)};
+        return SpawnPoint{sites.at(aBody.actor), items.contains(aBase)};
     }
-    void SpawnNpc(uint32_t aBase, const DropSite& aSite) override
+    void Spawn(uint32_t aBase, const DropSite& aSite) override
     {
         spawned.push_back(aBase);
         if (onSpawn)

@@ -92,9 +92,10 @@ The runtime keeps that script only for the duration of the call. At 23329 Skyrim
 resolved the target, and 21963 gives the table name. The harness supplies its selection first.
 These are the limits of the world console path for [tools R6](../../requirements/features/tools.md).
 
-* `player.placeatme` accepts a numeric plugin item or NPC base and an optional count of 1–8.
+* `player.placeatme` accepts a numeric plugin base and an optional count of 1–8: an item, an NPC, or an object
+  `Placeable` allows (an activator such as the bear trap 7144D, a door, a container, furniture).
   The host uses the issuing actor's current position. It creates a loose stack or calls 13723
-  for each NPC. The normal item and population paths publish them. This skips the placement
+  for each NPC or object. The normal item, population and created-object paths publish them. This skips the placement
   offsets of 22511. An unloaded actor or an unsupported base can give no result.
 * `enable` and `disable` on a placed physical reference use its stable form number. Only these
   operations and the numeric placement above have a world console request. No text goes over the wire.

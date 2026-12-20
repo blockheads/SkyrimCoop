@@ -43,14 +43,12 @@ std::vector<GroundStack> HostObjects::Commands(GameLoop, WorldPort& aPort)
             const auto point = aPort.SpawnLocation(command.player, player->second == m_here, command.form);
             if (!point || !point->site.WellFormed())
                 continue;
-            if (point->npc)
-            {
-                // The ordinary census announces each new life after Skyrim finishes constructing it.
-                for (uint8_t i = 0; i < command.count; ++i)
-                    aPort.SpawnNpc(command.form, point->site);
-            }
-            else
+            if (point->loose)
                 drops.push_back({{StackKey{ItemId{command.form}}, command.count}, point->site});
+            else
+                // The census announces each new NPC, and 13723's own hook each new object.
+                for (uint8_t i = 0; i < command.count; ++i)
+                    aPort.Spawn(command.form, point->site);
             continue;
         }
         const ObjectId id{command.form};
