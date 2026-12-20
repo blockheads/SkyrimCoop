@@ -216,6 +216,8 @@ struct Actor : TESObjectREFR
     [[nodiscard]] bool CapsuleCollides() const noexcept;
     // Turns its capsule's collision off or on; false without a capsule.
     bool SetCapsuleCollision(bool aCollides) noexcept;
+    // Its capsule's collisions decided again by the world's filter (bhkWorldObject::UpdateCollisionFilter 77794).
+    void RefilterCapsule() noexcept;
     // The collision layer its own 3D's bodies are on in the physics world, 0 when out of it: its AI puts them there,
     // keyframed on layer 33, as it sits or sleeps (40063).
     [[nodiscard]] uint8_t BodiesLayer() const noexcept;

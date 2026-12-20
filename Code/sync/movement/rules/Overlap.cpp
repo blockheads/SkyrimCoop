@@ -18,13 +18,49 @@ bool Touching(const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
            aFirst.radius + aSecond.radius;
 }
 
-void Share(PlayerOverlaps& aResult, const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
+bool Share(PlayerOverlaps& aResult, const PlayerCapsule& aFirst, const PlayerCapsule& aSecond)
 {
     // A 3D rebuild can temporarily remove either controller or change its group.
-    if (aFirst.group && aSecond.group && aFirst.group != aSecond.group)
-        aResult.groups.insert(std::minmax(aFirst.group, aSecond.group));
+    if (!aFirst.group || !aSecond.group || aFirst.group == aSecond.group)
+        return false;
+    aResult.groups.insert(std::minmax(aFirst.group, aSecond.group));
+    return true;
 }
+
+// Skyrim's collision layers: a character's capsule, and the bodies of an actor seated with its capsule off (40063).
+constexpr uint32_t kCapsuleLayer = 30, kSeatedLayer = 33;
 } // namespace
+
+bool PassesThrough(const PlayerOverlaps& aOverlaps, uint32_t aFirst, uint32_t aSecond)
+{
+    const uint32_t first = aFirst & 0x7f, second = aSecond & 0x7f;
+    const auto firstGroup = static_cast<uint16_t>(aFirst >> 16), secondGroup = static_cast<uint16_t>(aSecond >> 16);
+    if (!firstGroup || !secondGroup || firstGroup == secondGroup)
+        return false;
+    if (first == kCapsuleLayer && second == kCapsuleLayer)
+        return aOverlaps.Contains(firstGroup, secondGroup);
+    if (first == kCapsuleLayer && second == kSeatedLayer)
+        return aOverlaps.seats.contains({firstGroup, secondGroup});
+    if (first == kSeatedLayer && second == kCapsuleLayer)
+        return aOverlaps.seats.contains({secondGroup, firstGroup});
+    return false;
+}
+
+bool LandingChanged(const PlayerOverlaps* apBefore, const PlayerOverlaps* apAfter, uint64_t aRider)
+{
+    const auto landing = [aRider](const PlayerOverlaps* apOverlaps) -> const ActorLife* {
+        if (!apOverlaps)
+            return nullptr;
+        const auto it = apOverlaps->landings.find(aRider);
+        return it == apOverlaps->landings.end() ? nullptr : &it->second;
+    };
+    const auto* before = landing(apBefore);
+    const auto* after = landing(apAfter);
+    if (!before || !after)
+        return before != after;
+    // The same landing with a new group (a 3D rebuild) is a new pair to the filter.
+    return *before != *after || apBefore->groups != apAfter->groups || apBefore->seats != apAfter->seats;
+}
 
 PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsules& aPlayers, uint64_t aArriving,
                               std::span<const RiderContact> aContacts)
@@ -75,7 +111,8 @@ PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsu
         if (rider.radius > 0 && mount.radius > 0 && !Touching(rider, mount))
             continue;
         result.landings.emplace(id, horse);
-        Share(result, rider, mount);
+        if (Share(result, rider, mount))
+            result.seats.emplace(rider.group, mount.group);
     }
     return result;
 }

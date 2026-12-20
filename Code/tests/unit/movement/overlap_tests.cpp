@@ -55,6 +55,49 @@ TEST_CASE("Only the passenger copy and its horse pass through one another while 
     CHECK(DecideOverlaps(pairs, players, 0).groups.empty());
 }
 
+TEST_CASE("A landing passenger passes the riders still seated on its horse, and only them",
+          "[mounts][passengers][arrival-overlap][req:features/mounts:R3]")
+{
+    constexpr ActorLife horse{SubjectId{4}, LifeId{2}};
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}};
+    players.at(0).place.z += 130;
+    const RiderContact landing[]{{0, horse, {kInn, 39, 44}}};
+    const auto pairs = DecideOverlaps({}, players, 0, landing);
+    const auto filter = [](uint32_t aLayer, uint16_t aGroup, uint32_t aFlags = 0) {
+        return aLayer | aFlags | static_cast<uint32_t>(aGroup) << 16;
+    };
+    // The horse's capsule, and the driver's bodies: layer 33 in the horse's group (40063).
+    CHECK(PassesThrough(pairs, filter(30, 11), filter(30, 44)));
+    CHECK(PassesThrough(pairs, filter(30, 11), filter(33, 44)));
+    CHECK(PassesThrough(pairs, filter(33, 44, 0x4000), filter(30, 11, 0x2000)));
+    // The horse's own bones, the ground, another player, and the driver's bodies against anyone else stay solid.
+    CHECK_FALSE(PassesThrough(pairs, filter(30, 11), filter(8, 44)));
+    CHECK_FALSE(PassesThrough(pairs, filter(30, 11), filter(1, 0)));
+    CHECK_FALSE(PassesThrough(pairs, filter(30, 11), filter(30, 22)));
+    CHECK_FALSE(PassesThrough(pairs, filter(30, 22), filter(33, 44)));
+    CHECK_FALSE(PassesThrough(pairs, filter(33, 11), filter(30, 44)));
+    CHECK_FALSE(PassesThrough(pairs, filter(33, 11), filter(33, 44)));
+    CHECK_FALSE(PassesThrough({}, filter(30, 11), filter(33, 44)));
+
+    // The player's capsule is filtered again when its landing starts, changes its pair and ends, and at no other time.
+    CHECK(LandingChanged(nullptr, &pairs, 0));
+    CHECK_FALSE(LandingChanged(nullptr, &pairs, 1));
+    CHECK_FALSE(LandingChanged(&pairs, &pairs, 0));
+    players.at(0).group = 12;
+    const auto rebuilt = DecideOverlaps(pairs, players, 0, landing);
+    CHECK(LandingChanged(&pairs, &rebuilt, 0));
+    players.at(0).place.y -= 80;
+    const auto clear = DecideOverlaps(rebuilt, players, 0, landing);
+    CHECK(clear.seats.empty());
+    CHECK(LandingChanged(&rebuilt, &clear, 0));
+    CHECK_FALSE(LandingChanged(&clear, nullptr, 0));
+    // Two players sharing an arrival spot never pass one another's seated bodies.
+    players.at(0) = kLocal;
+    const auto spot = DecideOverlaps({}, players, 1);
+    CHECK(PassesThrough(spot, filter(30, 11), filter(30, 22)));
+    CHECK_FALSE(PassesThrough(spot, filter(30, 11), filter(33, 22)));
+}
+
 TEST_CASE("Players can stand on their arrival spot until either steps away",
           "[arrival-overlap][req:party/between-players:R5]")
 {

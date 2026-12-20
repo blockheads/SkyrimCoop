@@ -93,19 +93,49 @@ graph left in its riding pose: its body reads crouched (pelvis at its feet). A s
 horse's half is over too (`seated_on_mount`).
 
 A passenger's own Activate always ends this way: its quick seat has no exit clip. Its capsule then stands over the
-horse's. From an ordinary seat, 23 units ahead of the horse's centre, it slid off within 0.7 to 1.4 s (30 films). In
-`native-mounted-join` the seat is 4 to 5 units from the centre, and in 5 of 6 films before 2026-12-20 it rested on the
-horse's back and came down over 4 to 8 s at about 15 units a second. With no fall there is no `JumpFall`, so the riding
-pose stayed on every game (20261217-013715, 20261220-123817). Two parts now:
+horse's and over the rider still seated there. Where the saddle lies 16 to 24 units from the horse's reference (the
+plains slope, most `native-mounts` films) it slides off within 0.7 to 1.4 s. On flat ground the saddle is 2 to 7 units
+from it, and in 5 of 6 `native-mounted-join` films before 2026-12-20 it rested on the horse's back and came down over
+2 to 8 s. With no fall there is no `JumpFall`, so the riding pose stayed on every game (20261217-013715,
+20261220-123817).
 
-- A passenger's own key starts the landing watch too (`StartsLanding` at the detach), as the driver's exit already did:
-  a second later `IdleForceDefaultState` resets a pose that is still there (`DecideLanding`).
-- Open: on the horse's back that reset stands the passenger up in the air (60 units over its seat, 20261220-131450).
+What holds it (probe 20261220-141431, the guest got off behind the seated host; rays from `BodyTerrain`):
 
-Tried and taken back (`3a406b498`): the passenger's own capsule passing through this one horse's, as its copy's does
-(78553). With the pair exempt (`passes_horse` read true) the guest still rested at saddle height for 2 s
-(20261220-132953), so the horse's capsule is not what holds it. Not known: which body is. And in `native-mounts`
-20261220-133410 the host, put off by its driver, rose 14 units over its seat with the pair exempt; without it, none.
+```
+the guest's capsule        layer 30, group 1445 (its own)
+the horse's capsule        layer 30, group 1443
+the horse's 27 bones       layer 8,  group 1443
+the host copy's capsule    layer 30 | 0x8000, group 1444 (off while it sits)
+the host copy's 18 bones   layer 33, group 1443 (the HORSE's), keyframed, 80 to 182 units over the ground
+```
+
+- `AIProcess::EnterFurnitureCollision` (40063) keyframes a sitting actor's own bodies, puts them on layer 33
+  (`L_BIPED_NO_CC`) and adds them to the world. On a mount (the furniture is a form of type 62) their group is the
+  mount's (0x14072B55A). `AIProcess::SetSitSleepState` (39912) puts them back on layer 8 when it leaves. A copy's bodies
+  follow its owner's layer.
+- Skyrim.esm's collision layers (`COLL`): `L_CHARCONTROLLER` (30) lists layer 33, and 33 lists 30. `L_BIPED` (8) does
+  not list 30. So a capsule in another group stands on a seated rider's bones, and never on a walking actor's.
+- The player's capsule is a shape phantom. `addOverlappingCollidable` (61545, 61668) keeps whatever the broadphase
+  hands it and asks no filter itself, and the casts walk that list. A changed answer at 78553 reaches the list only
+  through `hkpWorld::updateCollisionFilterOnPhantom` (61323), which `bhkWorldObject::UpdateCollisionFilter` (77794)
+  calls for anything that is not an entity (77925).
+
+So `3a406b498`, which exempted the passenger's capsule from the horse's capsule only, left the seated rider's layer-33
+bones under it, and nothing filtered the phantom again after the exemption began (20261220-132953: `passes_horse`
+true, rested 2 s). Which of the two held it in that run was not separated.
+
+Now, from the detach until the passenger's footprint is clear of the horse's (`DecideOverlaps`, `seats`):
+
+- its capsule passes the horse's capsule and every layer-33 body in the horse's group (`PassesThrough`),
+- its own game filters its capsule again when that starts, changes and ends (`LandingChanged`, `Actor::RefilterCapsule`
+  through 77794), and
+- the pose reset (`IdleForceDefaultState`, for a riding pose no `JumpFall` replaced) waits until its feet are 90 units
+  under where they left the seat, or have stood still for a second: a ledge beside the horse (`FollowLanding`,
+  `DecideLanding`). Standing up lifts the pelvis about 85 units over where it sat (20261220-141431: 39 over the seat
+  with the feet 46 down; 20261220-131450: 60 over).
+
+With all three (20261220-143157, the guest behind the seated host on flat ground): standing in the graph at +0.18 s,
+129 units down by +0.68 s, 0.2 units over its seat at most, the horse 0.1 units moved.
 
 ## A copy rider's ride ends with its owner's
 

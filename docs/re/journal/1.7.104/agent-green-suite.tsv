@@ -48,3 +48,14 @@ time	op	id	rva	item
 2026-12-20T19:36:05Z	read	43829	0x7e42b0	{"name": "sub_1407E42B0"}
 2026-12-20T19:36:21Z	comment	43829	0x7e42b0	{"addr": "0x1407E42B0", "comment": "ID 43829: spawn an explosion from {base EXPL, cell, cause ref, ref to move, position, matrix, scale}. Factory picked by base flag (+0xDC bit 7), caster from the cause (an actor's, else the ref's vfunc 0x288), then the new explosion's vfunc 0x510 (43830, which places its child object) and the explosion manager's list (0x1407E3610). Called by 13723 for an EXPL base with no cause."}
 2026-12-20T19:36:28Z	comment		0x1bc44f	{"addr": "0x1401BC44F", "comment": "CreateReferenceAtLocation, base EXPL (0x57): needs the cell loaded, then builds {base, cell, position, identity matrix (70225), scale 1} and spawns the explosion by 43829. The caller's rotation is not used. On success the handle out is the invalid handle, so PlaceAtMe(explosion) (56203) hands its caller no reference."}
+2026-12-20T19:52:22Z	read	39912	0x7246a0	{"name": "sub_1407246A0"}
+2026-12-20T20:12:55Z	read	61665	0xb66660	{"name": "hkpCachingShapePhantom::Func11_61665"}
+2026-12-20T20:12:55Z	read	61542	0xb62640	{"name": "hkpSimpleShapePhantom::Func11_61542"}
+2026-12-20T20:12:58Z	read	61545	0xb62910	{"name": "hkpSimpleShapePhantom::Func8_61545"}
+2026-12-20T20:12:58Z	read	61668	0xb66850	{"name": "hkpCachingShapePhantom::Func8_61668"}
+2026-12-20T20:15:53Z	read	77925	0x104fb60	{"name": "bhkWorld::sub_77925"}
+2026-12-20T20:16:06Z	comment	61323	0xb57710	{"addr": "0x140B57710", "comment": "61323 hkpWorld::updateCollisionFilterOnPhantom (its own timer string says so): asks the broadphase for the phantom's AABB overlaps again and runs each through 61474 with the world's filter (+208), adding and removing overlapping collidables. Between two of these a phantom keeps the list it has."}
+2026-12-20T20:16:06Z	comment	77925	0x104fb60	{"addr": "0x14104FB60", "comment": "77925 bhkWorld::UpdateCollisionFilterOnWorldObject: under the world's write lock, an entity (collidable type 1) by 0x140B56FD0, anything else (a phantom: the player's character proxy) by 61323."}
+2026-12-20T20:16:06Z	comment	61545	0xb62910	{"addr": "0x140B62910", "comment": "61545 hkpSimpleShapePhantom::addOverlappingCollidable: adds unless a phantom listener refuses (60956). No collision filter is asked here: the broadphase dispatcher asked it when the pair began, so a filter answer that changes while two AABBs overlap is not seen until 61323."}
+2026-12-20T20:16:06Z	comment	61668	0xb66850	{"addr": "0x140B66850", "comment": "61668 hkpCachingShapePhantom::addOverlappingCollidable: as 61545, and it makes the pair's collision agent. No collision filter asked here."}
+2026-12-20T20:16:06Z	comment		0x72b55a	{"addr": "0x14072B55A", "comment": "The furniture is an actor (form type 62, a mount): the sitter's bodies get the MOUNT's collision group, so a rider's layer 33 bodies never collide with its horse (same group)."}
