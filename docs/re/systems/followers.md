@@ -126,6 +126,10 @@ menu. A guest's activation of a temporary NPC copy previously stopped at ToSessi
 no shared form ID. ActivateRequest/NotifyActivate now carry an explicit NpcId for actor targets. The host
 validates the activator's owner and the host-owned NPC target, and sends the activation to that owner only.
 The picker and the other copies do not replay it. The existing OnActivate argument supplies the script cause.
+In the rewrite the press skipped every NPC that `CanTalkToPlayer` (37469) allows. With no `ExtraCanTalkToPlayer`
+that is the race's flag 0x200000, and the dog has it (measured 2026-12-20: the press read `talks` true), so nobody
+could recruit the dog from a guest. 19796 sends OnActivate before 24715 looks at talk, so the host's scripts now get
+the press on a talking NPC too. On the host 24715 starts no talk for it, as the activator is not its player.
 Evidence: `followers-activation-red.log`, `followers-activation-green.log`, `followers-activation-native.log`.
 
 The door regression after a save reported `3cdf46 > 182241` versus `182e91 > 3d1507`.

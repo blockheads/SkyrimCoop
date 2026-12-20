@@ -65,9 +65,15 @@ CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor, st
 
 bool RequestActivation(const Companion& aActor)
 {
-    // Leave talk, search and riding to their own paths. A script may recruit through OnActivate alone.
-    return aActor.active && !aActor.talks && !aActor.dead && !aActor.disabled && !aActor.commanded && !aActor.mount &&
+    // Leave search and riding to their own paths. A script may recruit through OnActivate alone.
+    return aActor.active && !aActor.dead && !aActor.disabled && !aActor.commanded && !aActor.mount &&
            !aActor.combat && !aActor.ridden;
+}
+
+bool KeepsLocalPress(const Companion& aActor)
+{
+    // The presser's own game starts the talk. The host's scripts get the press as well.
+    return aActor.talks;
 }
 
 bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer, ActorFacts aTarget,
