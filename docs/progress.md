@@ -21,6 +21,30 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 05:30 on 12-20: **120 of 158 by latest result**, 31 failed, 3 inconclusive, `kill-moves-every` unrun.
+
+- Passing since the resume: `ring-turns-for-client`, `golden-claw-party-tag`, `journey-first-session`,
+  `spike_wall_hurts_both`, `world-changes-reach-guest`, `native-tools`, `guest-craft-raises-story`.
+- The quest item pickup (`ba66a84db`) works live. `alias-item-guest-drops` now stops when the guest drops
+  the item again (the host keeps the original on its floor). `quest-gold-turn-in-guest` completes the
+  quest but pays nobody.
+- Late copies after an arrival: measured in `051838`, a copy pays the playback delay twice. Its files are
+  asked for when the fresh pose is due, not when it arrives, and it is shown only once it has played all
+  it received. Pair 1 fixes both, then the check times ready to show. `6498b5a0a` (no files for a passing
+  action of the old pose) is reviewed and held until measured with them. Skyrim starts one new file load
+  per update (63980, not journaled: IDA closed).
+- The host's own kill move recorded no killer (`7e637a972`, merged at `110e055c0`): the starter dropped
+  the killer for its own NPC as it must for a copy. Three live passes of `journey-dungeon-trip` owed.
+- A third fixer (a subagent in the lead's tree) took the five scenarios stuck in their staging. Found:
+  in a session the race menu lists no sliders on either game (`guest-changes-looks-in-session`), and
+  after the wedding only the host is the spouse (`marriage-is-the-partys`). Both in work.
+  `copy-unloads-with-stored-package` needs a harness control to store a package with data.
+- The lead's rerun of twelve stale scenarios (`e441d10be`): still failing and handed out are
+  `guest-vampire-lord`, `npc-copies`, `copy-poses-every-frame-guest` (pair 1), `guest-holds-into-npc`,
+  `party-stacks-on-arrival`, `greybeards-scene-casts-party` (pair 2).
+- The lead's mistake: `58ac7ad12` assigned `SMALL_CHEST` a second time and broke the theft and dungeon
+  scenarios until `87add8bd0`. Not caught in review.
+
 **Paused by the user on 2026-12-19 at 19:58.** Both helpers confirmed the pause. Both pairs were free.
 
 - Lead at `ba66a84db`. The host now accepts a newly bound quest item it recorded as a plain drop.
