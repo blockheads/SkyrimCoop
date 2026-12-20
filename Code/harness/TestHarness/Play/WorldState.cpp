@@ -282,10 +282,26 @@ Json WorldState(const Json& aRequest)
         return Error("no attached cells");
     Json reply{{"ok", true}, {"references", Json::array()}};
     auto& rows = reply["references"];
+    std::set<uint32_t> listed;
     for (auto* cell : cells)
         for (auto* ref : cell->GetReferences())
             if (ref->baseForm && (ids.empty() || ids.contains(ref->formID)))
+            {
                 rows.push_back(snapshot.Read(*ref, cell->formID));
+                listed.insert(ref->formID);
+            }
+    // anywhere: a reference asked for by id that no attached cell lists, read from its own parent cell.
+    if (aRequest.value("anywhere", false))
+        for (const auto id : ids)
+        {
+            auto* ref = listed.contains(id) ? nullptr : Cast<TESObjectREFR>(TESForm::GetById(id));
+            if (!ref || !ref->baseForm)
+                continue;
+            const auto* parent = ref->GetParentCellEx();
+            auto row = snapshot.Read(*ref, parent ? parent->formID : 0);
+            row["attached"] = false;
+            rows.push_back(std::move(row));
+        }
     return reply;
 }
 } // namespace TestHarness::Scenery

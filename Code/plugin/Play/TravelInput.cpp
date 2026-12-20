@@ -5,6 +5,7 @@
 #include <game/GameInput.h>
 #include <memory>
 #include <new>
+#include <spdlog/spdlog.h>
 #include <travel/TravelGate.h>
 #include <utility>
 
@@ -47,6 +48,9 @@ Hooks::TravelStep BeforeTravel(PlayerCharacter* apPlayer, Hooks::TravelScope& aS
     if (const auto queued = Native::QueuedTravel(*apPlayer))
     {
         pass = gate->Before(*queued);
+        spdlog::debug("Travel move to space {:08X} cell {:08X}: step {}, number {}, following {}", queued->target.space,
+                      static_cast<uint64_t>(queued->target.place.cell), static_cast<int>(pass.step), pass.number,
+                      pass.following);
         if (pass.step == TravelGate::Step::Cancel)
             Native::CancelTravel(*apPlayer);
         if (pass.step != TravelGate::Step::Run)
@@ -65,6 +69,8 @@ void AfterTravel(uintptr_t aMoved, Hooks::TravelScope& aScope)
     auto pass = active->pass;
     pass.hours = active->clock.Hours();
     active->~ActiveTravel();
+    if (pass.number)
+        spdlog::debug("Travel move {} returned: moved {}, input open {}", pass.number, aMoved != 0, input->CanAct());
     if (aMoved && input->CanAct())
         gate->Moved(pass);
 }
