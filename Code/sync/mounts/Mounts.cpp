@@ -203,6 +203,10 @@ void Mounts::OnDetach(const Detach& aEnd)
             m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, *action, last}));
         return;
     }
+    // The passenger's own key. Skyrim finishes its dismount at once, with no exit clip (39670).
+    if (StartsLanding(*row, m_local))
+        if (const auto seen = m_pPort->Observe(link.world, link.rider, link.horse); seen.nodes)
+            m_landing = PassengerLanding{seen.nodes->rider, m_now};
     row->phase = LinkPhase::Ending;
     if (m_result && m_result->id == row->action)
         m_result->outcome = SeatOutcome::Refused;

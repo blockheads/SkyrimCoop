@@ -468,6 +468,34 @@ TEST_CASE_METHOD(RideGames, "A passenger put off onto high ground regains collis
     }
 }
 
+TEST_CASE_METHOD(RideGames, "A passenger that gets off by its own key stands up even without a fall",
+                 "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    Drive(home);
+    JoinSeat(benGame);
+    benGame.playback.player.emplace(Location{hall, 10, 0, 120});
+    // Skyrim finishes a passenger's dismount at once, with no exit clip (39670). Only JumpFall ends the riding pose.
+    benGame.Dismount();
+    Frame(10);
+    REQUIRE_FALSE(benGame.native.links.contains(second.actor));
+    CHECK(benGame.native.defaultPoses.empty());
+    SECTION("The ground took it without a fall")
+    {
+        now += 1200;
+        Frame(10);
+        CHECK(benGame.native.defaultPoses == std::vector{second});
+    }
+    SECTION("The fall already stood it up")
+    {
+        benGame.native.standing.insert(second.actor);
+        now += 1200;
+        Frame(10);
+        CHECK(benGame.native.defaultPoses.empty());
+    }
+    CHECK(home.Ride().driver.player == ana);
+    CHECK(home.native.defaultPoses.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "The unseated player can land late, lose the horse or start a new ride",
                  "[mounts][passengers][slide][req:features/mounts:R3]")
 {

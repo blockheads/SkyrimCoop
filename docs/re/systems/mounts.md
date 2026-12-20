@@ -92,6 +92,13 @@ Measured 2026-11-17, with no session too: a dismount within ~0.1 s of the rider'
 graph left in its riding pose: its body reads crouched (pelvis at its feet). A scenario's rider gets off only once the
 horse's half is over too (`seated_on_mount`).
 
+A passenger's own Activate always ends this way: its quick seat has no exit clip. `JumpFall` then ends the riding pose
+as it drops off the saddle. With no fall (the controller reads ground all the way down) the pose stays, on its own game
+and so on every copy: `native-mounted-join` 20261217-013715 and 20261220-123817, 15 s at pelvis 0 above its root. The
+game starts a `PassengerLanding` at the detach (`Mounts::OnDetach`, the pure `StartsLanding`) and sends
+`IdleForceDefaultState` a second later if the pose is still there (`DecideLanding`). Before 2026-12-20 only a passenger
+the driver's exit put off got this.
+
 ## A copy rider's ride ends with its owner's
 
 - Its owner played the exit clip: the copy replays `HorseExit` (sit state 4) and its clip's own exit event unlinks it,

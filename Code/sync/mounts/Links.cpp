@@ -114,9 +114,9 @@ void Mounts::Clean(std::span<const GraphTime> aPlayed)
                 m_pPort->LeaveSaddle(link);
             if (!seen.link || m_pPort->Observe(link.world, link.rider, link.horse).link != link)
             {
-                record.phase = LinkPhase::OnFoot;
-                if (link.rider == m_local && seen.nodes)
+                if (StartsLanding(record, m_local) && seen.nodes)
                     m_landing = PassengerLanding{seen.nodes->rider, m_now};
+                record.phase = LinkPhase::OnFoot;
             }
         }
         if (plan.step == LinkStep::Stop && record.phase != LinkPhase::Ending && ready)

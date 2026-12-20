@@ -445,6 +445,19 @@ TEST_CASE("A seated passenger loses the driver without starting another action o
     }
 }
 
+TEST_CASE("Only this game's passenger leaving its seat starts a landing",
+          "[mounts][passengers][slide][req:features/mounts:R3]")
+{
+    const WorldId world{1};
+    RideLink seat{{world, rider, horse, 13, 4, ride}, ride};
+    CHECK(StartsLanding(seat, rider));
+    CHECK_FALSE(StartsLanding(seat, driver));
+    SECTION("Its own drive ends with the exit clip") { seat.link.action = {}; }
+    SECTION("Already landing") { seat.phase = LinkPhase::OnFoot; }
+    SECTION("Stopped by force, which stands it up") { seat.phase = LinkPhase::Ending; }
+    CHECK_FALSE(StartsLanding(seat, rider));
+}
+
 TEST_CASE("Only a supported passenger still in the old riding pose needs a reset",
           "[mounts][passengers][slide][req:features/mounts:R3]")
 {
