@@ -204,16 +204,19 @@ bool FakeCopies::FinishRetirements()
         [](const ActorKey&) {});
 }
 
-bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout, uint64_t aOwnerAwayMs)
+bool FakeCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait)
 {
     const auto& key = aActor.Key();
     const auto it = actors.find(key.body.actor);
     if (it == actors.end() || it->second.key != key || !key.model)
         return false;
-    if (!aTimeout.empty())
-        warnings.emplace_back(aTimeout);
-    if (aOwnerAwayMs)
-        ownerWaits.push_back(aOwnerAwayMs);
+    if (!aWait.reason.empty())
+    {
+        warnings.emplace_back(aWait.reason);
+        lateAges.push_back({aWait.lastAge, aWait.age});
+    }
+    if (aWait.ownerAway)
+        ownerWaits.push_back(aWait.ownerAway);
     visible[key.body.actor] = key;
     return true;
 }

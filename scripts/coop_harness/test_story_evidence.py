@@ -8,6 +8,7 @@ from .actions.story import StoryActions
 from .checks import Missing, crafting, quests, rewards, story
 from .checks.inventory import after_payment, balances
 from .common import (
+    CR03_QUEST,
     ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST,
     SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
 )
@@ -227,14 +228,15 @@ class SharedStories(unittest.TestCase):
         ctx = self.target()
         run(ctx, "stale-alias-reference-loads")
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
-        self.assertEqual([c.args[0] for c in ctx.quest_snapshot.call_args_list], ["host", "guest"] * 2 + ["host"])
+        self.assertEqual([c.args[0] for c in ctx.quest_snapshot.call_args_list], ["host"] + ["host", "guest"] * 2 + ["host"])
         ctx.console_on.assert_any_call("host", "player.additem 3AD52 1")
         ctx.host_loads_party.assert_called_once_with(quick=False)
         ctx.console_on.assert_called_with("host", "stopquest CR03")
         self.assertFalse(ctx.cleanup_errors)
 
     def test_a_target_the_guest_never_loaded_fails_and_an_unreleased_one_proves_nothing(self):
-        filled = dict(aliases={quest_references.CR03_SPAWN_ALIAS: (EMBERSHARD_REFS[0], "")})
+        filled = dict(aliases={quest_references.CR03_SPAWN_ALIAS: (EMBERSHARD_REFS[0], "")},
+                      bases={quest_references.CR03_PELT_ALIAS: 0x3AD52})
         ctx = self.target(**{"quest_snapshot.side_effect": lambda who, _: filled if who == "host" else dict(aliases={})})
         with self.assertRaisesRegex(Failure, "guest.*in the role"):
             run(ctx, "stale-alias-reference-loads")
@@ -244,6 +246,29 @@ class SharedStories(unittest.TestCase):
         self.assertEqual(ctx.game.return_value.rpc.call_count, 1)
         with self.assertRaisesRegex(Inconclusive, "Embershard"):
             run(self.target(**{"in_memory.return_value": True}), "stale-alias-reference-loads")
+
+    def test_the_job_is_accepted_only_once_the_host_has_its_pelt_and_counts_by_itself(self):
+        ctx = self.target()
+        run(ctx, "stale-alias-reference-loads")
+        ctx.script_answer.assert_called_once_with("host", "CR03QuestScript", "Accepted", on=CR03_QUEST)
+        self.assertNotIn(("host", "setstage CR03 10"), [c.args for c in ctx.console_on.call_args_list])
+
+        ctx = self.target()
+        empty = dict(ctx.quest_snapshot.return_value, bases={})
+        ctx.quest_snapshot.return_value = empty
+        with self.assertRaisesRegex(Inconclusive, "sample pelt"):
+            run(ctx, "stale-alias-reference-loads")
+        ctx.script_answer.assert_not_called()
+
+        ctx = self.target()
+        ctx.script_answer.side_effect = Inconclusive("CR03QuestScript.Accepted returns: not finished")
+        with self.assertRaisesRegex(Inconclusive, "Accepted returns"):
+            run(ctx, "stale-alias-reference-loads")
+
+        ctx = self.target()
+        ctx.global_value.return_value = 0
+        with self.assertRaisesRegex(Inconclusive, "counts the pelt"):
+            run(ctx, "stale-alias-reference-loads")
 
     def test_the_guests_journal_names_the_pelt_and_the_counts(self):
         host = ["Collect Bear Pelts (1/5)"]

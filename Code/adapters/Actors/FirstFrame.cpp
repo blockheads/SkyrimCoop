@@ -1,12 +1,23 @@
 #include <AI/AIProcess.h>
+#include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Functions/Actor.h>
 #include <NetImmerse/NiNode.h>
+#include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 
 namespace Coop::Native
 {
+namespace
+{
+std::string CellOf(const TESObjectREFR* apRef)
+{
+    const auto* cell = apRef ? apRef->parentCell : nullptr;
+    return cell ? std::format("{} {:X}", cell->IsInterior() ? "inside" : "outside", cell->formID) : "nowhere";
+}
+} // namespace
+
 void ActorCopies::Entry::Hold(Actor& aActor)
 {
     // Remember only a bit we set. A pre-hidden root belongs to Skyrim.
@@ -62,7 +73,7 @@ void ActorCopies::Entry::Release()
     }
 }
 
-bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout, uint64_t aOwnerAwayMs)
+bool ActorCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait)
 {
     auto* entry = Find(aActor.Key());
     if (!entry || !entry->model)
@@ -71,12 +82,17 @@ bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout,
     auto* actor = ref.Get();
     if (!actor || actor->GetNiNode() != entry->model)
         return false;
+    const auto* root = actor->GetNiNode();
+    const bool hidden = root && root == entry->hiddenRoot && (root->flags & NiAVObject::kHidden);
     entry->Show(*actor);
-    if (aOwnerAwayMs)
+    if (aWait.ownerAway)
         spdlog::info("Showing copy {:08X}, which waited {} ms for its owner to arrive from another place",
-                     entry->key.form, aOwnerAwayMs);
-    if (!aTimeout.empty())
-        spdlog::warn("Showing copy {:08X} after 1 s waiting for {}", entry->key.form, aTimeout);
+                     entry->key.form, aWait.ownerAway);
+    if (!aWait.reason.empty())
+        spdlog::warn("Showing copy {:08X} after 1 s waiting for {} ({} ms after its model, {} ms when last checked, "
+                     "{} {}, {}, the player {})",
+                     entry->key.form, aWait.reason, aWait.age, aWait.lastAge, hidden ? "hidden" : "visible",
+                     entry->kind == CopyKind::Player ? "player" : "NPC", CellOf(actor), CellOf(PlayerCharacter::Get()));
     return true;
 }
 } // namespace Coop::Native
