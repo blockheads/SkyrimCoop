@@ -328,11 +328,37 @@ TEST_CASE("A starter's death waits for the victim's own clip to leave its kill m
     seen->instance = started;
     seen->killFlag = true;
     CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Wait);
+    seen->struck = true;
+    CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
+    seen->struck = false;
     seen->killFlag = false;
     CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
     seen->killFlag = true;
     seen->instance.reset();
     CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
+}
+
+TEST_CASE("A victim's blow is its own pair's KillActor only", "[kill-move]")
+{
+    ClipBlow signal{actors.victim, actors.attacker, started, started, true};
+    REQUIRE(ReachesBlow(signal));
+    SECTION("The pair has not started playing, or is over")
+    signal.playing = false;
+    SECTION("Nobody is in a pair of ours")
+    signal.victimPair = {}, signal.killerPair = NativeInstance{};
+    SECTION("The killer left the pair")
+    signal.killerPair.reset();
+    SECTION("The killer is already in a later pair with the same victim")
+    signal.killerPair->id = InstanceId{10};
+    SECTION("The killer plays another action")
+    ++signal.killerPair->action;
+    SECTION("Skyrim names somebody else")
+    ++signal.killer.form;
+    SECTION("The signal is the attacker's own")
+    signal.victim = actors.attacker;
+    SECTION("The victim's body was registered again")
+    ++signal.victim.registration;
+    CHECK_FALSE(ReachesBlow(signal));
 }
 
 TEST_CASE("A following game holds its victim half until its clip leaves the kill move, unless retired without a blow",
@@ -344,6 +370,9 @@ TEST_CASE("A following game holds its victim half until its clip leaves the kill
     CHECK(HoldsForClip(started, seen, false, false));
     CHECK(HoldsForClip(started, seen, true, true));
     CHECK_FALSE(HoldsForClip(started, seen, true, false));
+    seen.victim->struck = true;
+    CHECK_FALSE(HoldsForClip(started, seen, false, true));
+    seen.victim->struck = false;
     seen.victim->killFlag = false;
     CHECK_FALSE(HoldsForClip(started, seen, false, true));
     seen.victim->killFlag = true;

@@ -69,6 +69,11 @@ struct FakeKillMoves final : KillMovePort
     {
         actors.at(aVictim.actor).killFlag = false;
     }
+    // A wolf's clip sends KillActor (42838) about a second before its PairEnd and KillMoveEnd.
+    void Strike(ActorLife aVictim)
+    {
+        actors.at(aVictim.actor).struck = true;
+    }
     [[nodiscard]] PairActor& At(ActorLife aBody)
     {
         auto& actor = actors.at(aBody.actor);

@@ -636,14 +636,14 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19789 | `0x2f0e20` | `TESObjectREFR::SetRotationZ` | meh | call | `yaw` | [Pairs.cpp:206](../../Code/adapters/Pairs/Pairs.cpp#L206) |  |
 | 32809 | `0x5504b0` | `BGSSynchronizedAnimationManager::EndPairsOf` | IDA | call | `end` | [Scenes.cpp:165](../../Code/adapters/Pairs/Scenes.cpp#L165) |  |
 | 32818 | `0x5510d0` | `BSAnimationGraphManager::FindSynchronizedClips` | IDA | call | `find` | [Pairs.cpp:244](../../Code/adapters/Pairs/Pairs.cpp#L244) |  |
-| 37011 | `0x66cfa0` | `?` | IDA | call | `record` | [Tasks.cpp:317](../../Code/adapters/Pairs/Tasks.cpp#L317) |  |
-| 37319 | `0x677c70` | `Actor::SetKillQueued` | IDA meh | call | `setQueued` | [Tasks.cpp:149](../../Code/adapters/Pairs/Tasks.cpp#L149) |  |
-| 38338 | `0x6c0bd0` | `ActorKill::GetEventSource` | CL | call | `source` | [Tasks.cpp:316](../../Code/adapters/Pairs/Tasks.cpp#L316) |  |
+| 37011 | `0x66cfa0` | `?` | IDA | call | `record` | [Tasks.cpp:331](../../Code/adapters/Pairs/Tasks.cpp#L331) |  |
+| 37319 | `0x677c70` | `Actor::SetKillQueued` | IDA meh | call | `setQueued` | [Tasks.cpp:163](../../Code/adapters/Pairs/Tasks.cpp#L163) |  |
+| 38338 | `0x6c0bd0` | `ActorKill::GetEventSource` | CL | call | `source` | [Tasks.cpp:330](../../Code/adapters/Pairs/Tasks.cpp#L330) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Scenes.cpp:197](../../Code/adapters/Pairs/Scenes.cpp#L197) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Tasks.cpp:40](../../Code/adapters/Pairs/Tasks.cpp#L40) |  |
 | 38953 | `0x6dff90` | `?` | - | call | `perform` | [Actions.cpp:237](../../Code/adapters/Pairs/Actions.cpp#L237) | **undocumented** |
 | 68175 | `0xce11f0` | `?` | - | call | `release` | [Pairs.cpp:245](../../Code/adapters/Pairs/Pairs.cpp#L245) | **undocumented** |
-| 381142 | `0x20b6560` | `?` | - | data | `stats` | [Tasks.cpp:315](../../Code/adapters/Pairs/Tasks.cpp#L315) | **undocumented** |
+| 381142 | `0x20b6560` | `?` | - | data | `stats` | [Tasks.cpp:329](../../Code/adapters/Pairs/Tasks.cpp#L329) | **undocumented** |
 | 401100 | `0x31df410` | `g_BGSSynchronizedAnimationManager` | IDA PL | data | `manager` | [Scenes.cpp:166](../../Code/adapters/Pairs/Scenes.cpp#L166) |  |
 
 ## adapters/Physics

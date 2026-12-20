@@ -86,6 +86,7 @@ class Pairs final : public KillMovePort
         bool activated{};
         bool ended{};
         bool finishing{};
+        bool struck{};
     };
     struct Recovery
     {
@@ -128,6 +129,7 @@ class Pairs final : public KillMovePort
         bool delivered{};
     };
 
+    void NoteBlow(const ActorKey& aVictim, const NativeInstance& aPair);
     [[nodiscard]] std::optional<Entry> Read(ActorLife aBody) const;
     [[nodiscard]] std::optional<Entry> Read(const ActorKey& aKey) const;
     [[nodiscard]] std::optional<Entry> Identify(const Actor* apActor) const;

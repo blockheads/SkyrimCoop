@@ -232,6 +232,13 @@ the victim's `PairEnd`) and ran the starter's death (`KillImpl` 37896, whose dea
   (`HoldsForClip`), and the starter's death waits for the same (`DecideDeathPlayback`). A pair the starter retires
   without a blow (attacker staggered, dead, gone) stops at once, as before; so does a run whose own pair ended.
   dc4d621a2 never stopped a game's pair on another game's word: each game's clips ended themselves.
+- **The blow is `KillActor`, not the flag (2026-12-19, `native-pairs`).** A wolf's clip sends `KillActor` about 1 s
+  before `KillMoveEnd`. Waiting for the flag, the host's wolf died 1.09 to 1.50 s after the guest's in 3 of 3 runs
+  (0.04 to 0.06 s in the 3 before the hold). Read: `KillActorHandler` 42838 always calls `QueueKill` 37316, also
+  under a copy's scripted hold, and leaves the flag alone. The adapter notes that call on the victim's pair
+  (`PairActor::struck`), and it ends the wait. It counts only while that pair plays and the killer 42838 names is the
+  attacker of the same instance (`ReachesBlow`), and a new pair starts unmarked. A clip without `KillActor` still
+  ends the wait by its flag.
 
 ## Every kill move (2026-11-23, `kill-moves-every`)
 

@@ -7,6 +7,8 @@ namespace Coop
 [[nodiscard]] bool SuppressContact(const NativeInstance& aPlaying, const Contact& aContact);
 [[nodiscard]] bool PermitTask(const PairView& aView, const QueuedKill& aTask);
 [[nodiscard]] bool MatchesTask(const Pair& aPair, const NativeInstance& aStarted, const QueuedKill& aTask);
+// A signal of another pair, or of one that has not started or is over, is not this pair's blow.
+[[nodiscard]] bool ReachesBlow(const ClipBlow& aSignal);
 [[nodiscard]] std::optional<Blow> ResolveBlow(const Pair& aPair, const NativeInstance& aStarted,
                                               const QueuedKill& aTask, const KillDelivery& aDelivery);
 enum class DeathStep : uint8_t

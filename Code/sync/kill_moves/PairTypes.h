@@ -147,6 +147,7 @@ struct PairActor
     bool ragdoll{};
     bool hasClip{};
     bool killFlag{};
+    bool struck{}; // Its clip sent KillActor in this instance.
     bool clipDeath{};
     std::optional<NativeInstance> instance;
     uint64_t swing{};
@@ -205,6 +206,16 @@ struct QueuedKill
     ActorLife victim;
     Origin origin{};
     bool victimPlayer{};
+};
+
+// KillActor on a victim's clip: the killer Skyrim named and the pair each body is in as it arrives.
+struct ClipBlow
+{
+    ActorKey victim;
+    ActorKey killer;
+    NativeInstance victimPair;
+    std::optional<NativeInstance> killerPair;
+    bool playing{};
 };
 
 struct KillPermission
