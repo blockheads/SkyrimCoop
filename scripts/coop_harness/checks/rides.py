@@ -276,10 +276,12 @@ def horse_moved(first, rows, *, horizontal=False):
 
 
 def beside(row, number, gap):
-    """The checked placement can choose another clear bearing at the same distance."""
+    """The checked placement can choose another clear bearing at the same distance. A guest that joined inside the
+    host's horse leaves it sliding up to 17 units as it steps out (native-mounted-join 20261220-125814: 119.5 for 130,
+    20261217: 146.1). The crosshair's own check says whether it stands close enough to ride."""
     player = field(field(row, "riders", dict), number, dict)
     off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
-    problems = [] if abs(off - gap) < 10 else [f"{off:.1f} units from the horse, expected about {gap}"]
+    problems = [] if abs(off - gap) < 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
     return problems + differences(row, dict(first_person=True))
 
 

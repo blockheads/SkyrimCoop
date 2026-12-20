@@ -535,6 +535,12 @@ class StagedRide(unittest.TestCase):
         with self.assertRaises(Missing):
             rides.beside(self.row, "2", 130)
 
+    def test_a_horse_that_slid_as_the_guest_stepped_out_of_it_is_still_beside(self):
+        # native-mounted-join 20261220-125814 and 20261217-0144.
+        for off, near in ((119.5, True), (146.1, True), (109, False), (151, False)):
+            self.row["riders"]["1"]["position"] = [off, 0, 0]
+            self.assertEqual(not rides.beside(self.row, "1", 130), near)
+
     def test_a_rider_presses_with_a_clear_crosshair_from_the_saddle_camera(self):
         self.assertFalse(rides.ready_to_exit(self.row))
         self.assertFalse(rides.ready_to_exit(dict(self.row, target=0)))
