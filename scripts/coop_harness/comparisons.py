@@ -22,6 +22,7 @@ from .common import (
     CHANGES_MOVED,
     CHANGES_OWN,
     CREATED_ID,
+    REFR_BIT_8,
     CRITTER_MARKERS,
     DYNAMIC_MOTIONS,
     FLOAT_TOLERANCE,
@@ -263,6 +264,10 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             a, b = (v or UNLOCKED for v in (a, b))
         if field == "flags" and a is not None and b is not None:
             a, b = a & ~FORM_NOT_SYNCED, b & ~FORM_NOT_SYNCED
+            # An activator reference's 0x100 has no reader: a reference's GetMustUpdate asks its base (0x1402fa0a0), and
+            # the record meanings of bit 8 are a door's, a static's and a light's.
+            if FORM_TYPE_NAMES.get(host.get("type")) == "ACTI":
+                a, b = a & ~REFR_BIT_8, b & ~REFR_BIT_8
         if field == "items" and closed:
             shown = [any(count > 0 for count in (value or {}).values()) for value in (a, b)]
             if shown[0] != shown[1]:

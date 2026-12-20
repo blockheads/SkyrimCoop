@@ -75,6 +75,16 @@ class ContainerComparison(unittest.TestCase):
         # The disabled bit or any other still differs.
         self.assertEqual(set(reference_differences({"flags": 0x8400809}, {"flags": 0x400009})), {"flags"})
 
+    def test_bit_8_on_an_activator_reference_is_not_a_difference(self):
+        # two-players-race-for-horse 20261220-143511 and -144003: created ACTI E2FF9, flags 0x400808 vs 0x400908.
+        acti = next(k for k, v in FORM_TYPE_NAMES.items() if v == "ACTI")
+        self.assertEqual(reference_differences({"type": acti, "flags": 0x400808}, {"type": acti, "flags": 0x400908}), {})
+        # Any other bit on an activator, and bit 8 on a door, static or light, still differ.
+        self.assertEqual(set(reference_differences({"type": acti, "flags": 0x400808}, {"type": acti, "flags": 0x400008})), {"flags"})
+        for name in ("DOOR", "STAT", "LIGH"):
+            kind = next(k for k, v in FORM_TYPE_NAMES.items() if v == name)
+            self.assertEqual(set(reference_differences({"type": kind, "flags": 0x400808}, {"type": kind, "flags": 0x400908})), {"flags"})
+
     def test_a_move_record_where_both_games_hold_the_reference_in_one_place_is_not_a_difference(self):
         # two-players-race-for-horse 20261220-123923: 35516, 6201819, 620181A with changes 0x2 on the host only, no place apart.
         place = {"position": [20990.0, -45200.0, 30.0], "rotation": [0.0, 0.0, 1.5]}
