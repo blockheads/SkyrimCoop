@@ -139,12 +139,12 @@ class Arrivals(unittest.TestCase):
 
 class Landing(unittest.TestCase):
     def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
-        # 20261220-044811: Lydia's landing moved the guest 21.1 units, a nudge no player notices.
+        # Lydia's landing moved the guest 21.1 (20261220-044811) and 30.4 units (055114): out of her capsule.
         self.assertFalse(followers.shoved(dict(guest=21.1, host=0.0)))
-        self.assertFalse(followers.shoved(dict(guest=30.0, host=0.0)))
-        self.assertEqual(followers.shoved(dict(guest=31.0, host=45.5)),
-                         ["[guest] follower shoved the guest 31.0 units off its spot, over 30",
-                          "[host] follower shoved the guest 45.5 units off its spot, over 30"])
+        self.assertFalse(followers.shoved(dict(guest=50.0, host=30.4)))
+        self.assertEqual(followers.shoved(dict(guest=51.0, host=80.5)),
+                         ["[guest] follower shoved the guest 51.0 units off its spot, over 50",
+                          "[host] follower shoved the guest 80.5 units off its spot, over 50"])
         with self.assertRaises(Missing):
             followers.shoved(dict(guest=None))
 

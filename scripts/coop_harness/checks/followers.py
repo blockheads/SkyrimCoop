@@ -164,7 +164,7 @@ def drift(at, spot):
     return math.dist(point(at, "guest position")[:2], point(spot, "arrival spot")[:2])
 
 
-NUDGE = 30  # about an actor's radius: a follower landing beside the guest may nudge it, never throw it
+NUDGE = 50  # two actor radii: moved out of an overlapping landing, never thrown
 
 
 def shoved(distances):
