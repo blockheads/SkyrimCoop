@@ -188,6 +188,13 @@ std::optional<bool> CorrectDraw(const NativeActor& aSeen, const ActorCondition& 
     return aTarget.drawn;
 }
 
+AppearanceUpdate DecideAppearance(bool aRaceChanged, bool aHasModel)
+{
+    if (!aRaceChanged)
+        return AppearanceUpdate::Parts;
+    return aHasModel ? AppearanceUpdate::SwitchRaceAndRebuild : AppearanceUpdate::SwitchRace;
+}
+
 bool CanRender(BuildStep aStep)
 {
     // The body, its equipment and the graph are usable while a value write or trim settles.

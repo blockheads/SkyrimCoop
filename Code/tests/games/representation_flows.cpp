@@ -150,7 +150,9 @@ TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and
     guest.Actors().Report(beast);
     Settle();
     REQUIRE(copy.key.registration == original.registration);
+    REQUIRE(copy.key.graph != original.graph);
     REQUIRE(copy.key.model != original.model);
+    const auto transformed = copy.key;
     // The race can arrive before StartTracking equips the actual body. Do not invent equipment.
     REQUIRE(copy.inventory.empty());
     beast.inventory = {{body, 1, true}};
@@ -158,6 +160,7 @@ TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and
     guest.Actors().Report(beast);
     Settle();
     REQUIRE(copy.inventory == beast.inventory);
+    CHECK(copy.key.graph == transformed.graph);
     CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 1);
     CHECK(copy.hands == beast.hands);
     CHECK(copy.looks.tints.empty());
@@ -182,9 +185,11 @@ TEST_CASE_METHOD(ActorGames, "A guest's Vampire Lord body survives a rebuild and
     Settle();
     CHECK(std::ranges::count(home.calls, BuildStep::Inventory) == 0);
     home.refuse.reset();
+    const auto beforeReturn = copy.key;
     guest.Actors().Report(human);
     Settle();
     CHECK(copy.key.registration == original.registration);
+    CHECK(copy.key.graph != beforeReturn.graph);
     CHECK(copy.looks == human.looks);
     CHECK(copy.inventory == human.inventory);
     CHECK(copy.hands == human.hands);

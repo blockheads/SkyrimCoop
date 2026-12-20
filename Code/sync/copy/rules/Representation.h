@@ -6,6 +6,14 @@
 
 namespace Coop
 {
+enum class AppearanceUpdate
+{
+    Parts,
+    SwitchRace,
+    SwitchRaceAndRebuild
+};
+
+[[nodiscard]] AppearanceUpdate DecideAppearance(bool aRaceChanged, bool aHasModel);
 [[nodiscard]] CopyLifeAction MaintainCopyLife(CopyVitality aSeen);
 [[nodiscard]] FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen);
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
