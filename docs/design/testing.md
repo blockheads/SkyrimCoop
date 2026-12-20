@@ -873,7 +873,9 @@ Unknown names, unknown tags and empty selections fail. An unavailable second acc
 its scenario inconclusive. Use `--repeat` for multiple passes and `--shuffle --seed NUMBER`
 to reproduce a particular order. The [history](../../scripts/coop_harness/runner.py) records
 each complete result and links the observations for each launch. A new gate or journey
-candidate needs five shuffled passes on one clean revision.
+candidate needs five shuffled passes on one clean revision. Consecutive baseline scenarios
+with the same boot arguments share one pair ([one pair for consecutive scenarios](#one-pair-for-consecutive-scenarios));
+the dry run shows which.
 
 Use `scenario` for manual playback on an already running pair. Its default connected batch
 omits late saves, heavy flows and input scenarios outside the gate. Two-account flows
@@ -1065,7 +1067,8 @@ reload (cog swap) -> host + join again -> settle; off the baseline -> the same t
 ```
 
 The summary names each flow that broke the baseline and how it was restored. The same happens when the games are
-off the baseline before the first flow. `--no-restart` stops the batch there instead.
+off the baseline before the first flow. `--no-restart` stops the batch there instead. `run` restores the same way
+between the scenarios that share a pair, except that it never reboots inside a pair (below).
 
 Failures are reported as `setup`, `action`, `comparison` or `cleanup`. The original error stays first if cleanup
 also fails. Named waits emit checkpoints. Evidence is written under `build/coop-test/results/`
@@ -1073,6 +1076,48 @@ before runner restoration, with both games' status captured at a harness failure
 batch even without `--fail-fast`. `--until-fail N` stops at the first failure, requests both games' bug reports and
 skips batch restoration; a flow's own `finally` cleanup still runs. Reports retain at-failure snapshots even if a
 flow cleaned up its actors before returning. `report`, `crash` and the original diagnostic commands remain available.
+
+### One pair for consecutive scenarios
+
+A connected boot costs 77 to 93 s and a typical scenario about 80 s, so a fresh pair for every scenario spent half
+the duo's time booting. `run` (`scripts/coop_harness/suite.py`) now cuts its order into runs of consecutive
+scenarios that can share a pair: a `baseline` fixture, no rounds, no second account, not `party-save` or
+`native-death` (they need empty save folders), and the same boot arguments (`launch_args`: cell, save, plugins,
+NPC, level). Each run boots once, as `scenario` does on a kept pair:
+
+```
+hold the duo, boot, settle, the host saves coop-baseline, read both games and the machine
+each scenario: its flow and cleanup, then (unless it was the last)
+  left off the baseline -> load coop-baseline (restore_baseline, reboot=False)
+                           not back -> stop the pair: the next scenario boots fresh
+  read both games and the machine -> pair_reuse.decide -> next on this pair, or stop it
+stop the games, put the save folders back, free the duo
+```
+
+`loaded`, `scene`, `saved-story`, rounds and two-account scenarios keep a fresh pair each, as before. A stopped pair
+frees the duo, so a waiting checkout goes first, and the next scenario queues for a fresh one.
+
+**The guards** (`scripts/coop_harness/pair_reuse.py`, one place, the reason beside each value; `decide` is pure,
+tested in `test_suite.PairGuards`). Before each further scenario the pair stops when:
+
+- it has played 10 scenarios (`FLOWS_PER_PAIR`): memory no reading sees still ends with the pair;
+- a game's resident plus swapped bytes grew more than 1 GiB over its reading after the first settle
+  (`GROWTH_BYTES`; a game restarted by its scenario counts from its new process);
+- the machine has under 2 GiB available (`MIN_AVAILABLE_BYTES`) or memory pressure `some avg10` is 10% or more
+  (`MAX_PRESSURE_SOME_AVG10`; `utilities.machine_reading`);
+- someone has waited for the duo 15 minutes while it was held (`duo_lock.waited_minutes`, the same
+  `COOP_DUO_CAP_MINUTES` as an interactive hold's cap; a batch hold is never taken, so `run` yields by itself);
+- a game crashed, a game's memory could not be read, or the attempt stopped before its cleanup.
+
+A guard is never a failure. Each decision is in the scenario's `run.log` and the console, and every history row from
+`run` has `pair_use` (1: a fresh boot) and `pair`: the readings after the first settle (`settled`), after the
+scenario (`after`: each game's pid, resident, swapped and virtual bytes, and the machine), a restore by load
+(`restored`) and what came next (`next`). A scenario's `seconds` is its share of the wall clock: the boot on a first
+use, its flow, a restore and the stop on a last. Gate credit is unchanged: a scenario after another starts from a
+baseline its predecessor's cleanup or the load verified, and a scenario whose own cleanup failed keeps
+`restored: false`.
+
+LIVE-READINGS
 
 ### Launch deaths
 
