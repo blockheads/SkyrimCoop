@@ -185,6 +185,12 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
 - The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
   `copy_waits.timeouts` on both games. A nonzero counter fails the run. An absent
   counter makes it inconclusive. Both outcomes exit nonzero.
+  One late pose is noted instead: an outdoor NPC that its first overdue check found with the player already indoors.
+  `Copies::Reveal` looks at every hidden copy on each of its checks and shows it at the first overdue one. The log line
+  tells the copy's age now and at the previous check, whether its model was still hidden, NPC or player, and both cells
+  now. It does not tell where the player was at the previous check. The note needs a previous check above zero and
+  under one second, a hidden NPC outside, the player inside, and a line for every counted reveal. Anything else,
+  a missing or zero age or cell included, fails as before. No length of load or frame is allowed for.
 - A [loaded fixture](../../scripts/coop_harness/loaded.py) takes a fresh socket reading
   on each game after the action, even when the action failed. It checks the counters and
   the lock reports from startup onward. An intentional quit checks both games before

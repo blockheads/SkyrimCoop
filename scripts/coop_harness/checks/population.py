@@ -1,5 +1,6 @@
 """Native population, model, playback and retirement observations."""
 import math
+import re
 
 from . import Missing, compare_each
 from .inventory import point
@@ -312,17 +313,30 @@ LOAD_WINDOW_MS = 5000  # a copy whose owner's first place has not come yet, this
 STOPPED_REPORT_MS = 500  # party-quick-travel, 2026-12-18: the host's pose followed its restart by 290 ms.
 
 
+DEADLINE_MS = 1000  # HoldFirstFrame
+REVEAL_PLACES = re.compile(r"\((\d+) ms after its model, (\d+) ms when last checked, hidden NPC, "
+                           r"outside [1-9A-F][0-9A-F]*, the player inside [1-9A-F][0-9A-F]*\)")
+
+
+def behind_a_door(reason, told):
+    """An outdoor NPC, hidden until its first overdue check, which found the player indoors (testing.md)."""
+    ages = REVEAL_PLACES.fullmatch(told)
+    return bool(reason == "pose" and ages and 0 < int(ages[2]) < DEADLINE_MS <= int(ages[1]))
+
+
 def late_reveals(count, reveals, loads, window_ms=LOAD_WINDOW_MS, *, host_stop=None):
     """Separate late copies at a load or a deliberate host stop from failures. Only the last count belong to this run."""
     counted = reveals[-count:] if count else []
-    after_load, stopped, late = [], [], []
-    for when, copy, reason in counted:
+    after_load, stopped, indoors, late = [], [], [], []
+    for when, copy, reason, told in counted:
         if (host_stop and copy == host_stop[2] and reason in ("pose", "position")
                 and host_stop[0] <= when <= host_stop[1] + STOPPED_REPORT_MS):
             stopped.append((when, copy, reason))
         elif reason == "position" and any(0 <= when - load <= window_ms for load in loads):
             after_load.append((when, copy, reason))
+        elif len(counted) == count and behind_a_door(reason, told):
+            indoors.append((when, copy, reason))
         else:
             late.append(f"{copy} after {reason}")
     late += ["one no longer in the log"] * (count - len(counted))
-    return after_load, stopped, late
+    return after_load, stopped, indoors, late

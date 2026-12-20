@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <utility>
+#include <vector>
 
 namespace Coop::Tests
 {
@@ -188,8 +189,9 @@ struct FakeCopies final : CopyPort
 
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
-    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout, uint64_t aOwnerAwayMs) override;
+    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait) override;
     std::vector<uint64_t> ownerWaits;
+    std::vector<std::pair<uint64_t, uint64_t>> lateAges; // a late copy's age when last checked, and when shown
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;

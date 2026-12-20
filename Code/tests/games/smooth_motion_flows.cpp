@@ -660,6 +660,24 @@ TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays h
     CHECK(awayActors.ownerWaits == std::vector<uint64_t>{5000});
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was last looked at",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    constexpr SubjectId farm{346};
+    away.unloaded.insert(farm);
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
+    Frames(2);
+    REQUIRE(guest.Actors().Waiting().count == 1);
+    now += 400;
+    Frame();
+    CHECK(awayActors.lateAges.empty());
+    // No frame runs while this game loads another place.
+    now += 1000;
+    Frame();
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{400, 1400}});
+}
+
 TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps the one-second deadline",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
