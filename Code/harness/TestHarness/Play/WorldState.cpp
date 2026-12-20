@@ -302,8 +302,7 @@ Json WorldState(const Json& aRequest)
             row["attached"] = false;
             if (parent)
             {
-                Json where{{"interior", parent->IsInterior()}, {"state", parent->cellFlags[4]},
-                           {"references", parent->refData.Count()}};
+                Json where{{"interior", parent->IsInterior()}, {"state", parent->cellFlags[4]}};
                 if (int32_t x{}, y{}; parent->GetGrid(x, y))
                     where["grid"] = {x, y};
                 row["parent"] = std::move(where);
