@@ -214,3 +214,12 @@ TEST_CASE("Field repair requests coalesce within one second and tolerate a clock
     CHECK(CanRequestSheet(2000, 1000));
     CHECK(CanRequestSheet(1, 1000));
 }
+
+TEST_CASE("A story rank reaches Skyrim as the relationship's level", "[rewards][req:party/the-partys:R2]")
+{
+    // 20261220-055326: the ceremony made the host Ysolda's lover and the guest stayed her acquaintance.
+    CHECK(RelationshipLevel(4) == 0);  // lover
+    CHECK(RelationshipLevel(1) == 3);  // friend
+    CHECK(RelationshipLevel(0) == 4);  // acquaintance, for which Skyrim keeps no record
+    CHECK(RelationshipLevel(-4) == 8); // archnemesis
+}

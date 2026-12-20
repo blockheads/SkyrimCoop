@@ -27,6 +27,12 @@ bool AwaitReward(uint64_t aStarted, uint64_t aNow)
     return aNow >= aStarted && aNow - aStarted < 5000;
 }
 
+int32_t RelationshipLevel(int32_t aRank)
+{
+    constexpr int32_t lover = 4;
+    return lover - std::clamp(aRank, -lover, lover);
+}
+
 bool ValidAward(const StoryReward& aReward)
 {
     using enum Award;

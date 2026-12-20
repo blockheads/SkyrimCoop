@@ -74,6 +74,7 @@
 #include <memory>
 #include <movement/rules/Overlap.h>
 #include <optional>
+#include <party/rules/Rewards.h>
 #include <scripts/rules/Body.h>
 #include <spdlog/spdlog.h>
 
@@ -131,7 +132,7 @@ struct Adapters
     Native::PlayerTravel travel{actors};
     Native::Companions followers{actors};
     Native::Containers holders{actors};
-    Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet};
+    Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet, &RelationshipLevel};
     Native::PlayerScreen screen{actors, &ScriptInput, &WithoutDeath};
     Native::Conversations dialogue{
         actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
