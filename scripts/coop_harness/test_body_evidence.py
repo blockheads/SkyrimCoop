@@ -590,6 +590,17 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(run(dict(shown, **{"after the change": ["Gold (14)"]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
 
+    def test_coins_go_into_the_small_chest_not_the_lowest_id(self):
+        # 20261220-0455: C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
+        from .common import SMALL_CHEST, WORLD_CHANGES
+        from .actions.physics import PhysicsActions as Physics
+        spec = next(change for change in WORLD_CHANGES if change[0] == "add items")[1]
+        row = lambda base: dict(type=28, has_3d=True, flags=0, base=base)
+        refs = {0xC2CE4: row(0xC2CDF), 0x10DA00: row(SMALL_CHEST)}
+        self.assertEqual(Physics.pick_reference(context(), refs, *spec), 0x10DA00)
+        with self.assertRaises(Inconclusive):
+            Physics.pick_reference(context(), {0xC2CE4: row(0xC2CDF)}, *spec)
+
     def test_the_list_is_read_once_its_entries_can_be_read(self):
         # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
         def run(replies):
