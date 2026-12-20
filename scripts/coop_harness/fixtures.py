@@ -55,9 +55,12 @@ class Fixtures:
 
     def record_world_home(ctx, preserve_current=False):
         # Saved stories keep their weather and hour; empty test worlds use clear noon. The guest follows normal sync.
+        # A status read just after a load can have no calendar yet (20261220-101122).
+        fields = ("year", "month", "day", "hour", "scale")
+        ctx.wait_for("baseline: the host's calendar can be read", lambda: all(f in ctx.calendar("") for f in fields), 10)
         time_ = ctx.calendar("")
         weather = ctx.game_state("").get("weather") if preserve_current else CLEAR_WEATHER
-        world = {"weather": weather, "time": {key: time_[key] for key in ("year", "month", "day", "hour", "scale")},
+        world = {"weather": weather, "time": {key: time_[key] for key in fields},
                  "raw_days_at_record": time_.get("raw_days")}
         if preserve_current:
             world["live"] = True
