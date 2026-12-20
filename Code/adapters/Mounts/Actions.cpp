@@ -230,11 +230,11 @@ void Riding::ResetPassengerPose(const ActorKey& aRider)
     spdlog::info("Passenger still in riding pose after landing. IdleForceDefaultState accepted={}", played);
 }
 
-void Riding::LandRider(const Interaction& aLink)
+void Riding::LandCopy(const Interaction& aLink)
 {
     const auto frame = m_state->frame.Read();
     if (const auto* rider = frame && frame->world == aLink.world ? frame->Find(aLink.rider) : nullptr)
-        m_copies.RiderLanded(rider->key, aLink.horse, frame->player == aLink.rider);
+        m_copies.RiderLanded(rider->key, aLink.horse);
 }
 
 void Riding::StopRiding(const Interaction& aLink)

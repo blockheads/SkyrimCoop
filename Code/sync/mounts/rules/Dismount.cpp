@@ -44,11 +44,6 @@ bool StartsLanding(const RideLink& aRecord, ActorLife aLocal)
     return aRecord.phase == LinkPhase::Linked && aRecord.link.rider == aLocal && aRecord.link.action != ActionId{};
 }
 
-bool DropsThroughHorse(const RideLink& aRecord, ActorLife aLocal)
-{
-    return aRecord.link.rider != aLocal || aRecord.link.action != ActionId{};
-}
-
 LandingStep DecideLanding(const PassengerLanding& aLanding, const SeatView& aSeen, uint64_t aNow)
 {
     if (aNow < aLanding.detachedAt || !aSeen.seatedPose || aSeen.mounted || aSeen.sitState != 0 ||

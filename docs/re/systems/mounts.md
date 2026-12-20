@@ -98,10 +98,14 @@ horse's. From an ordinary seat, 23 units ahead of the horse's centre, it slid of
 horse's back and came down over 4 to 8 s at about 15 units a second. With no fall there is no `JumpFall`, so the riding
 pose stayed on every game (20261217-013715, 20261220-123817). Two parts now:
 
-- The passenger's own capsule passes through this one horse from the detach until it is clear, as its copy's already did
-  (`DropsThroughHorse`, `RiderLanded`, 78553). It drops at once, and `JumpFall` ends the pose. A driver keeps its clip.
-- If the pose is still there a second later (a ledge), `IdleForceDefaultState` resets it. A passenger's own key starts
-  that watch too (`StartsLanding` at the detach). Alone it stood the passenger up on the horse's back (20261220-131450).
+- A passenger's own key starts the landing watch too (`StartsLanding` at the detach), as the driver's exit already did:
+  a second later `IdleForceDefaultState` resets a pose that is still there (`DecideLanding`).
+- Open: on the horse's back that reset stands the passenger up in the air (60 units over its seat, 20261220-131450).
+
+Tried and taken back (`3a406b498`): the passenger's own capsule passing through this one horse's, as its copy's does
+(78553). With the pair exempt (`passes_horse` read true) the guest still rested at saddle height for 2 s
+(20261220-132953), so the horse's capsule is not what holds it. Not known: which body is. And in `native-mounts`
+20261220-133410 the host, put off by its driver, rose 14 units over its seat with the pair exempt; without it, none.
 
 ## A copy rider's ride ends with its owner's
 

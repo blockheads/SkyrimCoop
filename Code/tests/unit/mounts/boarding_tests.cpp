@@ -452,13 +452,7 @@ TEST_CASE("Only this game's passenger leaving its seat starts a landing",
     RideLink seat{{world, rider, horse, 13, 4, ride}, ride};
     CHECK(StartsLanding(seat, rider));
     CHECK_FALSE(StartsLanding(seat, driver));
-    CHECK(DropsThroughHorse(seat, rider));
-    CHECK(DropsThroughHorse(seat, driver));
-    SECTION("Its own drive ends with the exit clip")
-    {
-        seat.link.action = {};
-        CHECK_FALSE(DropsThroughHorse(seat, rider));
-    }
+    SECTION("Its own drive ends with the exit clip") { seat.link.action = {}; }
     SECTION("Already landing") { seat.phase = LinkPhase::OnFoot; }
     SECTION("Stopped by force, which stands it up") { seat.phase = LinkPhase::Ending; }
     CHECK_FALSE(StartsLanding(seat, rider));
