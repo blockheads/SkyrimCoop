@@ -311,6 +311,29 @@ struct FakeBodies final : BodyPort
         const BodyId id{aId};
         return !unloaded.contains(id) && scene.reads.contains(id) ? scene.reads.at(id).model : 0;
     }
+    // A keyframed body has no dynamic part to read; its reference's place is root and parts here.
+    [[nodiscard]] std::optional<ObjectPose> KeyframedPlace(SubjectId aObject) const override
+    {
+        const BodyId id{aObject};
+        if (unloaded.contains(id) || !keyframed.contains(id) || !scene.reads.contains(id))
+            return {};
+        const auto& root = scene.reads.at(id).sample.root;
+        return ObjectPose{static_cast<uint32_t>(static_cast<uint64_t>(root.cell)), {root.x, root.y, root.z}, {root.pitch, 0, root.yaw}};
+    }
+    bool PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace) override
+    {
+        if (!KeyframedPlace(aObject))
+            return false;
+        auto& seen = At(BodyId{aObject});
+        seen.sample.root.x = aPlace.position[0];
+        seen.sample.root.y = aPlace.position[1];
+        seen.sample.root.z = aPlace.position[2];
+        for (auto& part : seen.sample.parts)
+            part.position = {aPlace.position[0], aPlace.position[1], aPlace.position[2]};
+        ++keyframedPlaces;
+        return true;
+    }
+    int keyframedPlaces{};
     bool SetMotion(const BodySetting& aSetting) override
     {
         if (unloaded.contains({aSetting.object}))

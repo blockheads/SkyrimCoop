@@ -28,6 +28,8 @@ class Simulation final : public BodyPort
     void Present(std::span<const BodyCommand> aCommands) override;
     uint64_t ModelOf(SubjectId aId) const override;
     bool SetMotion(const BodySetting& aSetting) override;
+    std::optional<ObjectPose> KeyframedPlace(SubjectId aObject) const override;
+    bool PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace) override;
     void Clear(bool aReplaced) override;
     void Detach();
     void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}, bool aFollowingNode = false) const;

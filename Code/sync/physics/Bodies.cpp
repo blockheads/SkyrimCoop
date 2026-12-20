@@ -8,6 +8,7 @@
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
+#include <physics/rules/Keyframed.h>
 #include <physics/rules/Observe.h>
 #include <physics/rules/Pile.h>
 #include <physics/rules/Playback.h>
@@ -143,7 +144,11 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         {
             if (setting->motion == 4)
                 Forget({setting->object});
-            m_settings[setting->object] = {*setting};
+            auto& known = m_settings[setting->object];
+            // A new place for the same command moves the item; it does not repeat SetMotionType.
+            const bool same = known.value.object == setting->object && known.value.motion == setting->motion &&
+                              known.value.activate == setting->activate;
+            known = {*setting, same ? known.model : 0};
             m_newSetting = true;
         }
     }
@@ -425,6 +430,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             const auto model = m_pPort->ModelOf(id);
             if (!model || (model != setting.model && m_pPort->SetMotion(setting.value)))
                 setting.model = model;
+            if (model && setting.model == model && PlaceHere(setting.value, m_pPort->KeyframedPlace(id)))
+                m_pPort->PlaceKeyframed(id, *setting.value.place);
         }
     }
     for (const auto& [id, body] : m_bodies)

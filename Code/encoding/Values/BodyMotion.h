@@ -1,8 +1,10 @@
 #pragma once
 #include <Values/ActorMotion.h>
 #include <Values/Holdings.h>
+#include <Values/WorldObject.h>
 #include <Wire/Archive.h>
 #include <compare>
+#include <optional>
 #include <vector>
 
 namespace Coop
@@ -112,9 +114,10 @@ struct BodySetting
     SubjectId object{};
     uint32_t motion{}; // Zero expires a prior notification without changing native motion.
     bool activate{};
+    std::optional<ObjectPose> place; // keyframed (4) only: where the host's script holds the loose item
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, motion, activate);
+        a(object, motion, activate, place);
     }
     bool operator==(const BodySetting&) const = default;
 };

@@ -5,12 +5,14 @@
 #include <Havok/Ragdoll.h>
 #include <Misc/MiddleProcess.h>
 #include <NetImmerse/NiNode.h>
+#include <NetImmerse/NiUpdateData.h>
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Physics/Simulation.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace Coop::Native
@@ -158,6 +160,54 @@ bool Simulation::SetMotion(const BodySetting& aSetting)
     auto* object = m_canAct() ? Loose(aSetting.object) : nullptr;
     auto* node = object && !object->IsDeleted() ? object->GetNiNode() : nullptr;
     return node && node->SetMotionType(aSetting.motion, true, false, aSetting.activate);
+}
+
+namespace
+{
+// A loaded loose item whose first body is keyframed: it follows its node (bhkNiCollisionObject::UpdateWorldData 78378).
+TESObjectREFR* KeyframedItem(SubjectId aObject)
+{
+    auto* object = Loose(aObject);
+    auto* node = object && !object->IsDeleted() ? object->GetNiNode() : nullptr;
+    auto* cell = object ? object->GetParentCellEx() : nullptr;
+    if (!node || !cell)
+        return nullptr;
+    const auto collisions = CollisionObjectsOf(*node);
+    const auto* rigid = !collisions.empty() && collisions.front() && collisions.front()->body
+                            ? collisions.front()->body->referencedObject
+                            : nullptr;
+    return rigid && rigid->motionType == hkpRigidBody::kKeyframed ? object : nullptr;
+}
+} // namespace
+
+std::optional<ObjectPose> Simulation::KeyframedPlace(SubjectId aObject) const
+{
+    auto* object = m_canAct() ? KeyframedItem(aObject) : nullptr;
+    if (!object)
+        return {};
+    const auto& p = object->position;
+    const auto& r = object->rotation;
+    return ObjectPose{object->GetParentCellEx()->formID, {p.x, p.y, p.z}, {r.x, r.y, r.z}};
+}
+
+bool Simulation::PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace)
+{
+    // Within its own cell only: MoveTo disables and enables the reference.
+    auto* object = m_canAct() ? KeyframedItem(aObject) : nullptr;
+    if (!object || object->GetParentCellEx()->formID != aPlace.cell)
+        return false;
+    constexpr std::array axes{'X', 'Y', 'Z'};
+    for (std::size_t axis = 0; axis < axes.size(); ++axis)
+    {
+        const auto index = static_cast<int>(axis);
+        if (object->position[index] != aPlace.position[axis])
+            object->SetPositionOnAxis(axes[axis], aPlace.position[axis]);
+        if (object->rotation[index] != aPlace.rotation[axis])
+            object->SetAngleOnAxis(axes[axis], glm::degrees(aPlace.rotation[axis]));
+    }
+    if (auto* node = object->GetNiNode())
+        node->Update(NiUpdateData::kDirty);
+    return true;
 }
 
 BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> aSources,

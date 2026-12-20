@@ -3,6 +3,7 @@
 #include <core/rules/ImageSubject.h>
 #include <limits>
 #include <physics/rules/Authority.h>
+#include <physics/rules/Keyframed.h>
 #include <physics/BodyGroupTypes.h>
 #include <physics/rules/Playback.h>
 
@@ -25,6 +26,48 @@ TEST_CASE("A guest applies only the script motion types accepted by 56232", "[ph
         CHECK(ValidSetting({plate.id.subject, motion, false}) == allowed);
     }
     CHECK_FALSE(ValidSetting({SubjectId{0xFF000001}, 4, true}));
+    const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};
+    CHECK(ValidSetting({plate.id.subject, 4, false, rack}));
+    CHECK_FALSE(ValidSetting({plate.id.subject, 1, false, rack}));
+    auto wild = rack;
+    wild.position[2] = std::numeric_limits<float>::quiet_NaN();
+    CHECK_FALSE(ValidSetting({plate.id.subject, 4, false, wild}));
+    wild = rack;
+    wild.rotation[0] = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(ValidSetting({plate.id.subject, 4, false, wild}));
+}
+
+TEST_CASE("The host sends a keyframed item's place once for each move a script makes", "[physics][placed]")
+{
+    const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};
+    auto moved = rack;
+    moved.position[2] = 140;
+    const BodySetting held{plate.id.subject, 4, false};
+    CHECK(PlaceToSend(held, false, rack) == rack);
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, rack}, false, rack));
+    auto jitter = rack;
+    jitter.position[0] += 0.2f;
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, rack}, false, jitter));
+    CHECK(PlaceToSend({plate.id.subject, 4, false, rack}, false, moved) == moved);
+    // A player's track already carries it; a dynamic item or an unread place sends nothing.
+    CHECK_FALSE(PlaceToSend(held, true, rack));
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 1, false}, false, rack));
+    CHECK_FALSE(PlaceToSend(held, false, std::nullopt));
+    auto elsewhere = rack;
+    elsewhere.cell = 0x1B;
+    CHECK_FALSE(SamePlace(rack, elsewhere));
+}
+
+TEST_CASE("A game puts its keyframed item at the host's place only when it is elsewhere", "[physics][placed]")
+{
+    const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};
+    auto floor = rack;
+    floor.position[2] = -80;
+    const BodySetting placed{plate.id.subject, 4, false, rack};
+    CHECK(PlaceHere(placed, floor));
+    CHECK_FALSE(PlaceHere(placed, rack));
+    CHECK_FALSE(PlaceHere(placed, std::nullopt));
+    CHECK_FALSE(PlaceHere({plate.id.subject, 4, false}, floor));
 }
 
 TEST_CASE("A moving body may step into the next outdoor cell, never into a far one or a room", "[physics][border]")

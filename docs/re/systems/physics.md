@@ -41,6 +41,17 @@ Havok units are the game's times 0.0142875 (`cHavokToGame`); angular velocity is
 | 61359, 61360 | `hkpWorld::add/removeIslandActivationListener` | | the array at `hkpWorld+0x1F8`; not used yet |
 | 61366, 61367 | `hkpWorld::add/removeWorldPostSimulationListener` | | `+0x208`; not used yet |
 
+## A loose item a world script keyframes and places
+
+A world script can keyframe a loose item and move its reference: `WeaponRackMidACTIVATOR` keyframes the weapon
+(SetMotionType 4) and puts it on the rack (MoveToNode). No dynamic part is left to read, so no track carries it, and
+the reference is not a world row (`WorldRefs::Physical` excludes item bases). The host's `NotifyBodySetting` for motion 4
+carries the reference's place (`HostBodies::Settings`, the pure `PlaceToSend`): read once a second, sent only when it
+changed, never for a body a player's track already carries. Each game puts its keyframed item there (`PlaceHere`,
+`Simulation::PlaceKeyframed`, within its own cell), and the body follows its node (78378 below). A new setting, the
+item leaving the world (taken) or a new model ends it. Found in two-players-race-for-horse 20261220-113051: the
+host's sword and bow hung on the rack, the guest's lay 110 units below.
+
 ## A keyframed body and its node
 
 A body and its node sync one way, by motion type (`bhkNiCollisionObject::UpdateWorldData` 78378, run by

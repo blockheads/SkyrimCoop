@@ -20,6 +20,9 @@ class BodyPort
     virtual void Present(std::span<const BodyCommand> aCommands) = 0;
     [[nodiscard]] virtual uint64_t ModelOf(SubjectId aId) const = 0;
     [[nodiscard]] virtual bool SetMotion(const BodySetting& aSetting) = 0;
+    // A loaded loose item whose body is keyframed: its reference's place, which the body follows (78378).
+    [[nodiscard]] virtual std::optional<ObjectPose> KeyframedPlace(SubjectId aObject) const = 0;
+    virtual bool PlaceKeyframed(SubjectId aObject, const ObjectPose& aPlace) = 0;
     virtual void Clear(bool aReplaced) = 0;
 };
 } // namespace Coop

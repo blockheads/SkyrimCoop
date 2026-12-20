@@ -19,6 +19,9 @@ bool PlacedBody(SubjectId aObject)
 bool ValidSetting(const BodySetting& aSetting)
 {
     const auto type = aSetting.motion;
+    if (aSetting.place && (type != 4 || !std::ranges::all_of(aSetting.place->position, [](float a) { return std::isfinite(a); }) ||
+                           !std::ranges::all_of(aSetting.place->rotation, [](float a) { return std::isfinite(a); })))
+        return false;
     return PlacedBody(aSetting.object) && ((type >= 1 && type <= 4) || type == 6);
 }
 

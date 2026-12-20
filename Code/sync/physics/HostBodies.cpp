@@ -4,6 +4,7 @@
 #include <core/Lookup.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
+#include <physics/rules/Keyframed.h>
 #include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
 
@@ -396,8 +397,12 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
     for (const auto& setting : aSettings)
     {
         const auto id = setting.value.object;
-        if (!ValidSetting(setting.value) || !setting.model || m_pPort->ModelOf(id) != setting.model ||
-            m_settings[id] == setting)
+        if (!ValidSetting(setting.value) || !setting.model || m_pPort->ModelOf(id) != setting.model)
+            continue;
+        // The script's command again: keep the place already sent with it.
+        if (const auto* known = Find(m_settings, id); known && known->model == setting.model &&
+                                                       known->value.motion == setting.value.motion &&
+                                                       known->value.activate == setting.value.activate)
             continue;
         m_settings[id] = setting;
         if (setting.value.motion == 4)
@@ -411,6 +416,12 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
         }
         m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
     }
+    for (auto& [id, setting] : m_settings)
+        if (const auto place = PlaceToSend(setting.value, m_tracks.contains(BodyId{id}), m_pPort->KeyframedPlace(id)))
+        {
+            setting.value.place = place;
+            m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
+        }
 }
 
 std::vector<BodySample> HostBodies::Snapshot() const

@@ -456,3 +456,90 @@ TEST_CASE_METHOD(BodyGames, "Bodies steered at their rests no longer keep their 
     for (const auto id : neighbours)
         CHECK_FALSE(away.native.At(id).awake);
 }
+
+// two-players-race-for-horse 20261220-113051: WeaponRackMidACTIVATOR's script keyframed the forge's sword and moved it
+// onto the rack on the host; the guest kept its keyframed sword where it was placed, 110 units under the rack.
+TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where the host's script put it",
+                 "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
+{
+    auto& prop = home.native.At(saucer);
+    const auto keyframe = [&] {
+        home.native.keyframed.insert(saucer);
+        home.native.scene.settings.push_back({{saucer.subject, 4, false}, prop.model});
+    };
+    const auto move = [&] { // MoveToNode: the reference, which the keyframed body follows
+        prop.sample.root.z = 110;
+        prop.sample.parts.front().position.z = 110;
+        prop.placed = prop.changed = true;
+    };
+    SECTION("Keyframed, then moved")
+    {
+        keyframe();
+        Frame(3);
+        move();
+    }
+    SECTION("Moved, then keyframed")
+    {
+        move();
+        Frame();
+        keyframe();
+    }
+    SECTION("A player arriving after the move")
+    {
+        keyframe();
+        Frame(3);
+        move();
+        Frame(40);
+        JoinObserver();
+        Frame(40);
+        CHECK(observer.native.At(saucer).sample.parts.front().position.z == 110);
+    }
+    // The host checks a keyframed item's place once a second and sends it only when it changed.
+    Frame(40);
+    CHECK(away.native.keyframed.contains(saucer));
+    CHECK(away.native.At(saucer).sample.parts.front().position.z == 110);
+    CHECK(away.native.keyframedPlaces == 1);
+    Frame(80);
+    CHECK(away.native.keyframedPlaces == 1);
+}
+
+TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees it or a player takes it",
+                 "[physics][placed][traps][req:features/physics:R1][req:features/physics:E9]")
+{
+    auto& prop = home.native.At(saucer);
+    home.native.keyframed.insert(saucer);
+    home.native.scene.settings.push_back({{saucer.subject, 4, false}, prop.model});
+    Frame(3);
+    prop.sample.root.z = prop.sample.parts.front().position.z = 110;
+    prop.placed = prop.changed = true;
+    Frame(40);
+    REQUIRE(away.native.At(saucer).sample.parts.front().position.z == 110);
+    SECTION("The script makes it dynamic again")
+    {
+        home.native.keyframed.erase(saucer);
+        home.native.scene.settings.push_back({{saucer.subject, 1, false}, prop.model});
+        Frame(40);
+        CHECK_FALSE(away.native.keyframed.contains(saucer));
+    }
+    SECTION("A player takes it off the rack")
+    {
+        // The reference leaves the world on both games; the taker drops it later, elsewhere.
+        home.native.unloaded.insert(saucer);
+        away.native.unloaded.insert(saucer);
+        Frame(40);
+        home.native.unloaded.erase(saucer);
+        away.native.unloaded.erase(saucer);
+        home.native.keyframed.erase(saucer);
+        ++prop.model;
+        ++away.native.At(saucer).model;
+        away.native.Move(saucer, 300);
+        away.native.At(saucer).sample.root.z = away.native.At(saucer).sample.parts.front().position.z = 5;
+        Frame(40);
+        CHECK(away.native.At(saucer).sample.parts.front().position.z == 5);
+    }
+    // Nothing pulls it back to the rack.
+    away.native.At(saucer).sample.root.z = away.native.At(saucer).sample.parts.front().position.z = 7;
+    Frame(80);
+    CHECK(away.native.keyframedPlaces == 1);
+    CHECK(away.native.At(saucer).sample.parts.front().position.z == 7);
+}
