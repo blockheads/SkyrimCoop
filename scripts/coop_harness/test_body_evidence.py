@@ -64,12 +64,28 @@ class LooseBodies(unittest.TestCase):
         ctx = context()
         ctx.clear_way.return_value = 180
         ctx.my_position.return_value = [0, -121, 0]
-        ctx.body_of.side_effect = [part(20), part()]
+        ctx.body_of.side_effect = [part(20, group=8), part()]
         with self.assertRaisesRegex(TestFailure, "position .*still simulated"):
             actions.throw_while_walking(ctx, "client", 10, [0, 0, 0], [0, 10, 0])
         self.assertEqual(ctx.body_of.call_args_list, [call("", 10), call("client", 10)])
         ctx.release.assert_called_once_with("client", "back")
         ctx.tap.assert_not_called()
+
+    def test_a_held_copy_is_keyframed_or_steered_by_the_holder_s_game(self):
+        # native-physics-throw 20261220-064459: the host showed the guest's ladle 0.5 units from the hand, asleep,
+        # motion 3 in the played group: steered there, as the rewrite holds another game's body.
+        held = part(motion=3, group=21, awake=True)
+        for shown, error in ((part(0.5, motion=3, group=bodies.PLAYED_GROUP), None), (part(0.5, motion=4, group=8), None),
+                             (part(0.5, motion=3, group=8), "still simulated"),
+                             (part(20, motion=3, group=bodies.PLAYED_GROUP), "position")):
+            with self.subTest(shown=shown):
+                problems = bodies.follows_hold(dict(shown=shown, held=held), {1, 2, 3, 6})
+                self.assertEqual(bool(problems), bool(error), problems)
+                if error:
+                    self.assertRegex(" ".join(problems), error)
+        self.assertEqual(bodies.simulated(part(motion=3, group=8), {1, 2, 3, 6}), [])
+        self.assertRegex(" ".join(bodies.simulated(part(motion=3, group=bodies.PLAYED_GROUP), {1, 2, 3, 6})), "steered")
+        self.assertRaises(Missing, bodies.simulated, part(motion=3), {1, 2, 3, 6})
 
     def test_an_empty_put_back_reading_cannot_restore_an_object(self):
         ctx = context()

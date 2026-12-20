@@ -43,6 +43,7 @@ every other section needs the duo.
 
 **Physics**
 
+- [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
 
 **Party scripts**
@@ -415,6 +416,18 @@ owner's ragdoll rest record), with a GameTests flow (a dead NPC, a host load, th
 Size: small. Needs: no duo first.
 
 ## Physics
+
+### Another player can shove an item someone carries
+
+[Physics](requirements/features/physics.md) (the carry rule above R1: "while a player carries or drags it, nobody
+else can grab it or push it") and [own game first](requirements/general/own-game-first.md) R4. The rewrite shows an
+item another game carries dynamic, in the played group (`BodyGroups::kPlayed`), steered to the carrier's pose every
+frame (`native-physics-throw` 20261220-064459: motion 3, group 0xFFEC). A second grab is refused at the host
+(`HostInventory` `RefuseGrab`), but a played body meets characters (`BodyGroups::Decide`), so the other player walking
+into it can shove it until the next steer brings it back. The old code keyframed it (`dc4d621a2` `BodyService`), and a
+character's push skips a keyframed body (physics E3). No scenario covers the shove. Found 2026-12-20.
+
+Size: small. Needs: GameTests (a played body against a character), then the duo once.
 
 ### Physics against vanilla
 
