@@ -738,6 +738,29 @@ TEST_CASE_METHOD(PairGames, "A fallen player's own clip reaches its blow after t
     CHECK_FALSE(observer.Input()->Protected(third));
 }
 
+TEST_CASE_METHOD(PairGames, "A wolf dies at its own clip's blow in every game, not when that clip leaves the kill move",
+                 "[combat][kill-move][req:features/kill-moves:E6]")
+{
+    const auto active = Begin(guest, Swing(second, guard));
+    auto& own = home.native;
+    REQUIRE(own.At(guard).instance);
+    const auto job = guest.Queue(active);
+    guest.Input()->Ended(active);
+    guest.Execute(job);
+    Frame(8);
+    REQUIRE(Dead(guard));
+    CHECK(own.deaths.empty());
+    // The clip still runs after KillActor: its kill flag stays until KillMoveEnd.
+    own.Strike(guard);
+    Frame(4);
+    REQUIRE(own.deaths.size() == 1);
+    CHECK(own.cutByDeath == 0);
+    CHECK(own.At(guard).dead);
+    CHECK_FALSE(own.At(guard).instance);
+    CHECK_FALSE(own.At(second).instance);
+    CHECK_FALSE(own.At(second).killFlag);
+}
+
 TEST_CASE_METHOD(PairGames, "A pair cut short without a blow ends on every game at once",
                  "[combat][kill-move][friendly-fire][req:features/kill-moves:R2]")
 {

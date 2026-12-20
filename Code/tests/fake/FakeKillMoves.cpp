@@ -147,6 +147,7 @@ bool FakeKillMoves::PerformGrantedPair(const PairAction& aAction, const PairSwee
     if (!noPartner)
     {
         partner->instance = started;
+        partner->struck = false;
         partner->killFlag = !missingFlag;
     }
     if (const auto callback = std::exchange(nested, {}))
@@ -203,7 +204,7 @@ bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredi
     // KillImpl 37896's death action ends a victim's pair mid-clip: its KillActor never comes.
     if (actor->killFlag && actor->instance)
     {
-        ++cutByDeath;
+        cutByDeath += !actor->struck;
         actor->killFlag = false;
         const auto current = *actor->instance;
         for (auto& [id, other] : actors)

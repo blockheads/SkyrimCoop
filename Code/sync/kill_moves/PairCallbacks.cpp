@@ -52,6 +52,11 @@ bool PairCallbacks::Suppress(const Contact& aContact) const
     });
 }
 
+bool PairCallbacks::Reaches(const ClipBlow& aSignal) const
+{
+    return Read() && ReachesBlow(aSignal);
+}
+
 bool PairCallbacks::Eligible(const PairEligibility& aActor) const
 {
     const auto view = Read();

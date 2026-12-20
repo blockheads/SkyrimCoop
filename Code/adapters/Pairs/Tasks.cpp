@@ -42,24 +42,38 @@ void Pairs::ReleaseHold(const Entry& aEntry, Actor& aActor)
     }
 }
 
+void Pairs::NoteBlow(const ActorKey& aVictim, const NativeInstance& aPair)
+{
+    std::lock_guard guard(m_lock);
+    const auto it = m_actors.find(aVictim.body.actor);
+    if (it == m_actors.end() || it->second.binding.key != aVictim)
+        return;
+    if (auto& scene = it->second.scene; scene && scene->pair.instance == aPair)
+        scene->struck = true;
+}
+
 void Pairs::QueueKill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate,
                       QueueKillCaller aCaller, Engine::SignatureOf<37316>* apReal)
 {
     Job job;
     const auto victim = Identify(apVictim);
-    if (victim && victim->clipDeath && victim->scene && (!victim->scene->ended || victim->scene->finishing) &&
-        aCaller != QueueKillCaller::Other)
+    const auto killer = aCaller != QueueKillCaller::Other ? Identify(apKiller) : std::nullopt;
+    if (victim && victim->scene && killer && killer->input == victim->input)
     {
-        const auto& pair = victim->scene->pair;
-        const auto& actors = pair.instance.actors;
-        const auto killer = Identify(apKiller);
-        if (killer && killer->input == victim->input && killer->scene &&
-            killer->scene->pair.instance == pair.instance && actors.attacker == killer->binding.key &&
-            actors.victim == victim->binding.key)
+        const auto& scene = *victim->scene;
+        const auto& pair = scene.pair;
+        ClipBlow signal{victim->binding.key, killer->binding.key, pair.instance, {}, scene.activated && !scene.ended};
+        if (killer->scene)
+            signal.killerPair = killer->scene->pair.instance;
+        // 42838 names the pair's other participant on every game, also where the victim may not die by its clip.
+        if (aCaller == QueueKillCaller::KillActor && victim->input->Reaches(signal))
+            NoteBlow(signal.victim, pair.instance);
+        signal.playing = !scene.ended || scene.finishing;
+        if (victim->clipDeath && victim->input->Reaches(signal))
         {
             const auto origin = aCaller == QueueKillCaller::KillActor ? Origin::ClipKill : Origin::EndKill;
-            job.queued = {
-                {}, pair.pair, pair.instance, actors.attacker.body, actors.victim.body, origin, victim->binding.player};
+            job.queued = {{},     pair.pair, pair.instance, signal.killer.body, signal.victim.body,
+                          origin, victim->binding.player};
             job.input = victim->input;
             job.handle = victim->binding.handle;
             job.identity = apVictim;

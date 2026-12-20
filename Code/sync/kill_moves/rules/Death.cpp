@@ -36,6 +36,12 @@ bool MatchesTask(const Pair& aPair, const NativeInstance& aStarted, const Queued
            FromClip(aTask, aPair.attack.attacker, aPair.attack.victim);
 }
 
+bool ReachesBlow(const ClipBlow& aSignal)
+{
+    return aSignal.playing && aSignal.victimPair.id != InstanceId{} && aSignal.killerPair == aSignal.victimPair &&
+           aSignal.victimPair.actors == PairActors{aSignal.killer, aSignal.victim};
+}
+
 std::optional<Blow> ResolveBlow(const Pair& aPair, const NativeInstance& aStarted, const QueuedKill& aTask,
                                 const KillDelivery& aDelivery)
 {
@@ -54,8 +60,8 @@ DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, bool aSubmitted
     if (aSeen->dead)
         return DeathStep::Done;
     // A victim still in its pair's kill move would lose its clip's KillActor: KillImpl 37896 ends the pair.
-    // KillMoveEnd (38614) clears the flag in the blow's update; a pair cut short ends the instance.
-    if (aSubmitted || (aSeen->instance && aSeen->killFlag))
+    // KillMoveEnd (38614) clears the flag, for a wolf a second after its blow; a pair cut short ends the instance.
+    if (aSubmitted || (aSeen->instance && aSeen->killFlag && !aSeen->struck))
         return DeathStep::Wait;
     return DeathStep::Die;
 }

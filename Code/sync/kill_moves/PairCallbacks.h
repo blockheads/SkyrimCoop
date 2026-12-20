@@ -19,6 +19,7 @@ struct PairCallbacks
     [[nodiscard]] bool Protected(ActorLife aVictim) const;
     [[nodiscard]] bool OwnsGraph(const ActorKey& aActor) const;
     [[nodiscard]] bool Suppress(const Contact& aContact) const;
+    [[nodiscard]] bool Reaches(const ClipBlow& aSignal) const;
     [[nodiscard]] bool Eligible(const PairEligibility& aActor) const;
     [[nodiscard]] KillPermission Queued(const QueuedKill& aTask);
     [[nodiscard]] bool Permitted(const QueuedKill& aTask) const;

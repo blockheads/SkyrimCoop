@@ -286,6 +286,8 @@ std::optional<PairActor> Pairs::ObserveActor(ActorLife aBody, const std::string&
     if (!latest)
         return {};
     seen.clipDeath = latest->clipDeath;
+    seen.struck = seen.instance && latest->scene && latest->scene->struck &&
+                  latest->scene->pair.instance == *seen.instance;
     const auto& swing = latest->swing;
     seen.swing = swing.admitted && Read(swing.target) ? swing.id : 0;
     seen.hit = swing.hit;
