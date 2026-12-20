@@ -128,15 +128,32 @@ def world_script_sets_stage(ctx, who, quest, stage):
     ctx.script_answer(who, "Quest", "SetCurrentStageID", [stage], on=quest)
     if who != "guest":
         return
-    before = guest_record(ctx, SWEETROLL)
+    def counted(label, count):
+        if type(count) is not int:  # None: the guest is unavailable to the host's record
+            raise Missing(f"{label} unreadable ({count!r})")
+        return count
+
+    def readable(label):
+        return lambda count: counted(label, count) is None or []
+
+    record = guest_record(ctx, SWEETROLL)
+    check(ctx, "the host's record of the guest's sweet rolls", record, readable("host record"), setup=True)
+    own = ctx.item_count("guest", 0x14, SWEETROLL)
+    check(ctx, "the guest's sweet rolls", own, readable("guest count"), setup=True)
+    added = False
     ctx.console_on("guest", f"player.additem {SWEETROLL:X} 1")
     try:
+        until(ctx, "the guest holds its added sweet roll", lambda: ctx.item_count("guest", 0x14, SWEETROLL),
+              lambda count: [] if counted("guest count", count) == own + 1 else [f"guest {count}, expected {own + 1}"],
+              5, setup=True)
+        added = True
         until(ctx, "the host records the guest's later sweet roll", lambda: guest_record(ctx, SWEETROLL),
-              lambda count: [] if count == (before or 0) + 1 else [f"host record {count}, expected {(before or 0) + 1}"],
+              lambda count: [] if counted("host record", count) == record + 1 else [f"host record {count}, expected {record + 1}"],
               10, setup=True)
     finally:
-        with cleanup(ctx):
-            ctx.console_on("guest", f"player.removeitem {SWEETROLL:X} 1")
+        if added:  # only the roll this step added: never one the guest had before
+            with cleanup(ctx):
+                ctx.console_on("guest", f"player.removeitem {SWEETROLL:X} 1")
 
 
 def read(ctx, quest=LUTE_QUEST, **options):

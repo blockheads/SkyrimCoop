@@ -79,6 +79,7 @@ def quest_advances_for_both(trip):
     trip.expect_guest_world_script_ignored()
     trip.host_world_script_sets_stage(15)
     trip.expect_stage_done(15)
+    trip.expect_host_ran_its_script_stage()
     trip.host_sets_stage(20)
     trip.expect_stage_done(20)
     trip.expect_objective_and_one_stage_script()

@@ -139,9 +139,18 @@ class DungeonTrip(PartyTrip):
     def guest_world_script_sets_stage(self, stage):
         world_script_sets_stage(self.ctx, "guest", LUTE_QUEST, stage)
 
+    def fragment_runs(self):
+        """Each journal with its fragment runs since reset_lute_quest (quest_fragments: the counter armed there)."""
+        rows = journals(self.ctx, LUTE_QUEST)
+        return {who: dict(row, fragments=self.ctx.quest_fragments(who, LUTE_QUEST)) for who, row in rows.items()}
+
     def expect_guest_world_script_ignored(self):
-        until(self.ctx, "a guest's world script leaves both journals reset", lambda: journals(self.ctx, LUTE_QUEST),
+        until(self.ctx, "a guest's world script leaves both journals reset", self.fragment_runs,
               quests.guest_world_script_ignored, 5)
+
+    def expect_host_ran_its_script_stage(self):
+        until(self.ctx, "the host's world script sets stage 15 once in both journals", self.fragment_runs,
+              quests.host_script_stage, 5)
 
     def host_world_script_sets_stage(self, stage):
         world_script_sets_stage(self.ctx, "host", LUTE_QUEST, stage)

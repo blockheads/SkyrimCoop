@@ -142,6 +142,8 @@ def guest_world_script_ignored(rows):
     """A guest's world script cannot set a shared quest's stage: both journals stay reset and no fragment runs."""
     host, guest = rows["host"], rows["guest"]
     return (reset(rows) + done(guest, 15, "guest", False) + quiet(guest)
+            + expected(integer(host.get("stage"), "host stage"), 0, "host stage")
+            + expected(integer(guest.get("stage"), "guest stage"), 0, "guest stage")
             + expected(integer(host.get("fragments"), "host fragments"), 0, "host fragments"))
 
 

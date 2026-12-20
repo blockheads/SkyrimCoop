@@ -148,7 +148,8 @@ class Games:
         self.ctx.script_answer.side_effect = self.script
         self.ctx.player_command.side_effect = self.status
         self.joined, self.rolls, self.actions, self.broken = False, 0, [], {}
-        self.record, self.delivered = 0, True  # the host's record of the guest's sweet rolls
+        self.record, self.own, self.delivered, self.adds = 3, 3, True, True  # the guest's sweet rolls, as both see them
+        self.ctx.item_count.side_effect = lambda who, holder, item: self.own
         self.rows = {who: {form: self.empty() for form in self.FORMS.values()} for who in ("host", "guest")}
 
     @staticmethod
@@ -179,8 +180,12 @@ class Games:
     def console(self, who, line):
         self.actions.append((who, line))
         if who == "guest":
-            if self.delivered and line.startswith("player.additem"):
-                self.record += 1
+            if self.adds and line.startswith("player.additem"):
+                self.own += 1
+                self.record += self.delivered
+            elif line.startswith("player.removeitem"):
+                self.own -= 1
+                self.record -= 1
             return
         command, name, *stage = line.split()
         form = self.FORMS[name]
@@ -209,7 +214,7 @@ class Games:
 
     def status(self, who, request):
         if request.get("cmd") == "guest_item_count":
-            return dict(count=self.record)
+            return dict(count=self.record)  # None: the guest is unavailable
         if request.get("stop"):
             self.actions.append((who, "stop"))
             return {}
@@ -284,6 +289,16 @@ class QuestScenario(unittest.TestCase):
         with self.assertRaisesRegex(Inconclusive, "the host records the guest's later sweet roll"):
             games.play()
         self.assertIn(("guest", "player.removeitem 64B3D 1"), games.actions)
+        self.assertEqual(games.own, 3)  # its own roll taken back, the 3 it had kept
+
+    def test_an_unavailable_record_or_a_roll_never_added_removes_nothing(self):
+        for setup, label in ((dict(record=None), "the host.s record of the guest.s sweet rolls"), (dict(adds=False), "holds its added")):
+            games = Games()
+            games.__dict__.update(setup)
+            with self.subTest(setup=setup), self.assertRaisesRegex(Inconclusive, label):
+                games.play()
+            self.assertNotIn(("guest", "player.removeitem 64B3D 1"), games.actions)
+            self.assertEqual(games.own, 3)
 
     def test_unreadable_journals_are_inconclusive(self):
         for after, change in (("join", dict(objectives=None)), (self.ATTEMPT, dict(stages=None)),
@@ -345,3 +360,24 @@ class ArvelsJournal(unittest.TestCase):
                               ([self.book, dict(self.book, name="")], 2)):
             with self.subTest(stacks=stacks, count=count), self.assertRaisesRegex(Failure, "Arvel's Journal"):
                 self.loot(stacks, count)
+
+
+class WorldScriptStage(unittest.TestCase):
+    def test_a_reset_journal_has_stage_0_on_both_games_and_no_fragment(self):
+        row = Games.empty()
+        rows = dict(host=dict(row), guest=dict(row))
+        self.assertEqual(quests.guest_world_script_ignored(rows), [])
+        for who in ("host", "guest"):
+            changed = dict(rows, **{who: dict(row, stage=15)})  # current stage set, nothing done: still not reset
+            self.assertIn(f"{who} stage 15, expected 0", quests.guest_world_script_ignored(changed))
+
+    def test_the_dungeon_reads_the_fragment_runs_its_reset_armed(self):
+        # quest_status.fragments counts only while quest_status is armed; reset_lute_quest arms quest_fragments.
+        from .actions import dungeon
+        ctx = Mock()
+        ctx.quest_fragments.side_effect = lambda who, quest: dict(host=1, guest=0)[who]
+        row = dict(Games.empty(), fragments=0)
+        with patch.object(dungeon, "journals", return_value=dict(host=row, guest=row)):
+            rows = dungeon.DungeonTrip(ctx).fragment_runs()
+        self.assertEqual((rows["host"]["fragments"], rows["guest"]["fragments"]), (1, 0))
+        self.assertIn("host fragments 1, expected 0", quests.guest_world_script_ignored(rows))
