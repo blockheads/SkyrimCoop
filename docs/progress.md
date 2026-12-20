@@ -21,6 +21,22 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 11:20 on 12-20: **136 of 158 by latest result.** 18 open, `kill-moves-every` unrun, 3 need a second Steam
+account. Head `b850e4edd`: UnitTests 873, HostAuthorityTests 90, TPTests 16, GameTests 1422, Python 753 and 1521, plugin built.
+
+- **One duo only since 10:55, by the user's word: memory was full.** Pair 1 is the only pair.
+- IDA is open again since about 10:50. Findings made from 04:30 to then are being added to the database.
+- A frozen tree, `lead-sweep` at `ba3813be4`, reruns the 111 scenarios whose last pass was before 12-20, three at a time
+  in pair 1's queue (`build/coop-test/notes/sweep.sh`). Open from it: `guest-container-theft-and-fine` (the guest stopped
+  answering in the clean-up with the chest menu open, cause unknown, rerun queued) and `names-in-every-case` (the plant
+  C9FE7 2.4 units apart and not read as unmoved, rerun queued).
+- Fixed: a loose leveled item shows the host's pick before anyone taps it, also after a guest's own cell reset
+  (`744defed9`, a second new message: `net_check.sh` is still owed once before the push).
+- Not merged: `80581c042`, where a thrown actor's copy gets up where its owner does. Two of three live runs failed on
+  Lydia's get-up (104647 a 38 degree spin, 105826 up 0.4 s early and 52.6 units off).
+- A harness bug ended two launches on KeyError 'year' (`3240badcd`). A unit test wrote 253 made-up passes (branch
+  `abcd`) into the shared run history. It no longer does. The rows are still there and count for nothing.
+
 State at 10:00 on 12-20: **137 of 158 by latest result**, across revisions. 16 open, `kill-moves-every` unrun, 3
 need a second Steam account. Head `f3c128968` holds everything reviewed from both helpers (Python 748 and 1518 pass,
 170 launches; the native gate on it is running). `362558321` before it passed UnitTests 863, HostAuthorityTests 90,
@@ -764,6 +780,13 @@ Fixed:
   50 parts per million: nothing left of the buffer after about two hours outdoors, so copies would stutter. Not seen in a game.
 
 Changed expectations, for the PR:
+
+- 2026-12-20, merged up to `b850e4edd`.
+  - (`02c23e011`, `43b08aac9`) The activator each game makes at a loaded cell's corner pairs by cell and place, since its
+    base id is each game's own. Every other created base still pairs by base.
+  - (`a6f95e7f1`) The inn owns the bottle on its bar, so Orgnar or Delphine may take it back.
+  - (`03b1f3fd6`, `96e7f12b3`) Test fixes: a rejoined guest is checked by the seat it holds now, and a revived NPC's copy
+    is found by session.
 
 - 2026-12-20, merged up to `f3c128968`.
   - (`885757fba`, `3e6fa9f8e`) A copy's second counts running time, one frame 100 ms at most: after a load a single frame
