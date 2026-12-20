@@ -565,8 +565,8 @@ class SharedWorld(unittest.TestCase):
             ctx = context()
             ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
             ctx.item_count.return_value = 14
-            stage = iter(["before", "after the change", "put back"])
-            counts = {"before": 0, "after the change": 7, "put back": 0}
+            stage = iter(["ready", "before", "after the change", "put back"])
+            counts = {"ready": 0, "before": 0, "after the change": 7, "put back": 0}
             now = {}
 
             def read_list(*_):
@@ -584,10 +584,44 @@ class SharedWorld(unittest.TestCase):
             self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
             return world.problems
 
-        shown = {"before": ["Gold (14)", "Iron Dagger"], "after the change": ["Gold (14)", "Gold (7)"], "put back": ["Gold (14)"]}
+        shown = {"ready": ["Gold (14)"], "before": ["Gold (14)", "Iron Dagger"], "after the change": ["Gold (14)", "Gold (7)"],
+                 "put back": ["Gold (14)"]}
         self.assertEqual(run(shown), [])
         self.assertEqual(run(dict(shown, **{"after the change": ["Gold (14)"]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
+
+    def test_the_list_is_read_once_its_entries_can_be_read(self):
+        # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
+        def run(replies):
+            ctx = context()
+            ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
+            ctx.item_count.return_value = 14
+            ctx.container_items.return_value = {0xF: 0}
+            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
+            ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
+            ctx.game.return_value.rpc.side_effect = replies
+            polls = []
+
+            def wait_for(label, read, seconds, *, explain=None):
+                for _ in range(3):
+                    polls.append(label)
+                    if read():
+                        return
+                raise TestFailure(f"Timed out after {seconds}s: {label} {explain() if explain else ''}")
+
+            ctx.wait_for = wait_for
+            world = world_changes.SharedWorld(ctx)
+            with patch.object(world_changes, "chest_list"):
+                world.expect_reaches_guest("add items")
+            return world, polls
+
+        unbuilt, listed = dict(ok=True, value=None), dict(ok=True, value=["Gold (14)"])
+        world, polls = run([unbuilt, listed] + [listed] * 3)
+        self.assertEqual(polls.count("[guest] the chest's entries can be read"), 2)
+        self.assertEqual(world.gaps, [])
+        world, _ = run([unbuilt] * 3)
+        self.assertEqual(len(world.gaps), 1)
+        self.assertIn("entries can be read", world.gaps[0])
 
     def test_the_dresser_s_menu_is_closed_only_when_open_whatever_stopped_the_reading(self):
         for menus, presses in (([{"ContainerMenu"}, set()], 1), ([set()], 0)):

@@ -21,7 +21,7 @@ def shared_world(ctx):
     world.report()
 
 
-# The path the pickpocket verb lists ContainerMenu by; ItemsListHolder.List_mc never answered there (20261220-042804).
+# The pickpocket verb's ContainerMenu list path (ItemsListHolder.List_mc answers the same, 20261220-0449).
 ITEM_NAMES = ITEM_LISTS + ".ItemsList.entryList"
 
 
@@ -91,6 +91,10 @@ class SharedWorld:
         try:
             ctx.activate_on("client", ref)
             chest_list(ctx, "client")
+            # The list state reads 2 before its entries can be read (20261220-042804, 044312: no length 0.1 s
+            # later). Wait for a readable list, not for any contents; each comparison is still one reading.
+            until(ctx, "[guest] the chest's entries can be read", lambda: list_texts(ctx, "client", "ContainerMenu"),
+                  lambda entries: [], 5)
             yield shown
         finally:
             with cleanup(ctx):
