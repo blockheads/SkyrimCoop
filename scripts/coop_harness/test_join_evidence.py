@@ -12,7 +12,7 @@ from .actions.repro import ReproActions
 from .checks import Missing, join as checks
 from .common import ARMSMAN, FIREBOLT_SPELL, NEW_CHARACTER_NAME, NORD_VAMPIRE_RACE
 from .errors import Inconclusive, TestFailure
-from .actions import arrival_trace, personal_state as reload
+from .actions import arrival_trace, looks as looks_actions, personal_state as reload
 from .actions.create_guest import CreatedCharacter
 from .actions.steam_visits import SteamFriends
 from .scenarios.combat import guest_summons_familiar
@@ -561,6 +561,19 @@ class ChangedLooks(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "vampire change.*painted.*tints"):
             guest_changes_looks_in_session.run(ctx)
         self.assertEqual(ctx.rejoin_client.call_count, 2)
+
+    def test_a_copys_own_stats_are_not_its_looks_and_a_wrong_face_still_fails(self):
+        # 20261220-053448: the race menu marked the guest's base data, AI data and skills changed. The copy's base is
+        # a fresh NPC with the owner's looks, so those three never match, and the name, face, sex and race did.
+        looks = dict(own="aa", copy="aa")
+        base = {"0x2": dict(own="30", copy="00"), "0x10": dict(own="0c", copy="00"),
+                "0x200": dict(own="14", copy="05"), "0x20": looks, "0x800": looks}
+        with patch.object(looks_actions, "base_view", return_value=base):
+            guest_changes_looks_in_session.run(self.ctx)
+        base["0x800"] = dict(own="aa", copy="bb")
+        with patch.object(looks_actions, "base_view", return_value=base), \
+                self.assertRaisesRegex(TestFailure, r"0x800 \(aa -> bb\)"):
+            guest_changes_looks_in_session.run(self.ctx)
 
     def test_a_replaced_copy_passes_when_it_looks_right(self):
         self.ctx.player_copy.side_effect = [41, 42, 43]
