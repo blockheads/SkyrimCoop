@@ -14,7 +14,7 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 18:12, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+**2026-12-19 18:33, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
 three branches gives **109 of 158 passing**, 36 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
 The three Steam invite scenarios need a second account. The 109 include 32 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
@@ -57,11 +57,20 @@ The three Steam invite scenarios need a second account. The 109 include 32 later
   warning round. The dungeon trip arrived but recorded no killer. Pair 2 is investigating the two inventory bugs.
 - Pair 1 at `a4ac00a6c` passed `native-pairs` three times (`180424`, `180503`, `180549`) and
   `friendly-fire-guest-lands-once` three times (`180645`, `180841`, `181054`).
-  The following game now lets the wolf die at the blow. The kill flag clears about a second later.
+  Both games now let the wolf die at the blow. The kill flag clears about a second later. Merged in
+  `3925d14fd`. UnitTests 857, HostAuthorityTests 90, TPTests 16 and GameTests 1391 passed.
+- `dialogue-guest-barter-return-accepts-choice` passed three times (`181349`, `181518`, `181636`). A focused
+  check then caught a missing delivery while the shop stayed open. The guest paid 15 gold for Beggar Prince.
+  The host saw it leave the shelf. Eight seconds later the guest still saw it there and had none in their bag.
+- Merged the bottle and stamina checks in `f92f24242`. Python 737 and 1475 passed. In `181959` the guest
+  returned the bottle to Orgnar. The merchant chest stayed at zero. The charged round (`182058`) failed only
+  on Orgnar's stamina timer. The new comparison passed his saved readings and caught a wrong rate and invalid
+  delays injected offline. The full scenario still needs a live pass. Lucan's pickpocket list is next on pair 2.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. All 98 host rows in each Dec 16 run
-  lacked a new NPC. Separate that setup failure from random moves never selected.
+  lacked a new NPC. Both players were dead in the final snapshots. The partial bear probe (`182152`) aligned all
+  16 kill moves in 19 swings. It was inconclusive because no camera slowed a clock. Partial probes count for no pass.
 
 **2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
 (`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
@@ -642,6 +651,13 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `f92f24242`.
+  - (`666f9113a`, `04d9e6d95`) Skyrim can return the bottle to Orgnar or the inn's merchant chest.
+    Count both and require a gain of exactly one between them and a loss of one from the guest. Two earlier
+    timeouts did not measure the chest. Its use in those runs remains an inference.
+  - (`4a53696a0`, `9d1ff55ea`) Ordinary NPC copies never regenerate independently. Their stamina delay can
+    differ when both readings are finite numbers. Keep comparing players and mounts, the pools, rate, damage
+    and other delays. The previous rule for dead and frozen actors is unchanged.
 - 2026-12-19, merged in `d1ceec7f7`.
   - (`c55864885`, `15b9dad74`) The lock checker distinguishes a task dispatched unchanged from a kill.
     The test permits passing the engine function only to the kill callback. Non-kill tasks must call the
