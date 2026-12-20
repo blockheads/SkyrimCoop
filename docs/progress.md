@@ -21,6 +21,30 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 10:15 on 12-20: **137 of 158 by latest result**, across revisions. 16 open, `kill-moves-every` unrun, 3
+need a second Steam account. Head `f3c128968` holds everything reviewed from both helpers (Python 748 and 1518 pass,
+170 launches; the native gate on it is running). `362558321` before it passed UnitTests 863, HostAuthorityTests 90,
+TPTests 16 and GameTests 1401. The lead's window stood idle from 06:26 to 09:55, and pair 2 waited for an answer from 07:02.
+
+Mod faults fixed since 05:30, each seen live unless noted:
+
+- Late copies (`6498b5a0a`, `f77348869`, `5e5579e77`, `cce5abcf4`, `ae919addb`): files asked for at once, shown once level
+  with playback, an action without files no longer holds the pose, a kneeling copy no longer stands itself up.
+  `dialogue-hover-while-guest-picks` passed three times on the strict clock; the house, Lucan and quick travel once each.
+- A quest item dropped a second time lay in the host's world alone (`635ba6676`). A leveled quest reward paid nobody
+  when a guest handed in, and only the host when the host did (`c83486317`).
+- The race menu had no sliders in a session (`eefb6941c`). After the wedding only the host was the spouse (`28ab19bd0`).
+- A guest could not recruit the stray dog (`f37596500`). A horse the guest rode away stayed behind (`dbf159f90`, 3 of 3).
+- A chest the guest emptied with Take All stayed full in its own game (`56d35b51d`). A barrel with loot read "Empty"
+  to a guest who had not opened it (`aa50c2825`, a new message at the end of the list: `net_check.sh` owed before a push).
+- A corpse thrown over an outdoor cell border stopped there on the other game (`5f1a0a9aa`). A camera effect was drawn on
+  the host's copy (`ca46bf0ea`). Another player showed on the stealth eye (`0480b53c4`, no offline test). The console
+  now places activators (`22cfc4c36`).
+
+Open faults seen, not fixed: a guard's talk did not open in 20 s in 3 of 48 arrests. Two corpses out of the guest's
+physics world lay 51 and 95 units off. The horse's copy lands 11 to 18 units low off a ledge. Loose leveled items
+show each game's own pick until taken (a fix is agreed).
+
 State at 05:30 on 12-20: **120 of 158 by latest result**, 31 failed, 3 inconclusive, `kill-moves-every` unrun.
 
 - Passing since the resume: `ring-turns-for-client`, `golden-claw-party-tag`, `journey-first-session`,
@@ -740,6 +764,21 @@ Fixed:
   50 parts per million: nothing left of the buffer after about two hours outdoors, so copies would stutter. Not seen in a game.
 
 Changed expectations, for the PR:
+
+- 2026-12-20, merged up to `f3c128968`.
+  - (`885757fba`, `3e6fa9f8e`) A copy's second counts running time, one frame 100 ms at most: after a load a single frame
+    of Skyrim took 926 to 1684 ms. The check leaves out a copy's turn in Skyrim's file line, bounded by the loads really
+    served before it plus five updates. Never asking, asking late or twice, or being passed over still fails.
+  - (`a797baa42`) A closed ordinary container is compared only as empty or not. Bodies, created containers and open chests
+    are compared item by item. (`b6e0f7053`) The dungeon's chest is checked on the host, the guest's view by its take.
+  - (`570155328`) A follower's landing may nudge the guest up to 50 units. 21.1 and 30.4 were measured. A throw still fails.
+  - (`23202fdb7`) The job started in a session has its own launch: vanilla hangs a restart of CR03 in one process.
+  - (`f8396c037`, `690d87952`) The wedding: the guest's role is the one its game shows, and the ceremony's own script ends
+    it. (`cb2bd27c8`) A copy's base, AI and skill data are not its looks. (`4892d1212`) The alias's let-go may collect the copy.
+  - (`4592bf974`) Belethor away from his shop has no chest. (`4ad798014`) The gift to Valdr waits for what Skyrim shows.
+    (`34e6cee8f`) The trap's hit on a guest's horse is read on the host, which runs it.
+  - (`bb3e7f8f6`, `fc4f39444`, `b48635120`) Ragdolls: an undrawn owner is measured by its bodies, a copy may speed up to
+    catch up, and a wedged body that lies still for 5 s rests. The distance between the games keeps its limit.
 
 - 2026-12-20, merged in `6ea3a5ba6`, `8c5ae7ecc` and `05de4e0f0` (pair 2, harness only).
   - (`05de4e0f0`) A loose body asleep on both games within 2 units may be turned up to 10 degrees. The
