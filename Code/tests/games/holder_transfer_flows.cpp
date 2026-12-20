@@ -1761,7 +1761,8 @@ TEST_CASE_METHOD(ShopFloor, "A paid book waits for any other item menu and then 
     CHECK(Lying(book) == 0);
 }
 
-TEST_CASE_METHOD(ShopFloor, "An ordinary pickup still waits for the open shop to close", "[barter][loose]")
+TEST_CASE_METHOD(ShopFloor, "An ordinary pickup still waits for the open shop to close",
+                 "[barter][loose][req:general/once:R1]")
 {
     constexpr SubjectId cup{0x4040};
     const StackKey cheap{ItemId{0x15C7}};
