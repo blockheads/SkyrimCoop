@@ -3,9 +3,12 @@ from contextlib import contextmanager
 
 from ..checks import quests
 from ..checks.story import expected
-from ..common import CR03_QUEST, CR03_SPAWN_ALIAS, EMBERSHARD_MINE, EMBERSHARD_REFS
+from ..common import CR03_PELT_ALIAS, CR03_QUEST, CR03_SPAWN_ALIAS, EMBERSHARD_MINE, EMBERSHARD_REFS
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
+from .menus import objectives
+
+COLLECT, CR03_PELTS = 10, 0x9B156  # its objective, CR03PeltsGotten
 
 
 @contextmanager
@@ -14,8 +17,10 @@ def companions_job(ctx):
     ctx.client_quest_matches(CR03_QUEST, "CR03 is stopped")
     try:
         ctx.console_on("host", "startquest CR03")
-        ctx.client_quest_matches(CR03_QUEST, "CR03 runs with the host's roles")
-        yield UnvisitedTarget(ctx)
+        ctx.console_on("host", "setstage CR03 10")
+        job = UnvisitedTarget(ctx)
+        job.expect_same_job("CR03 runs with the host's roles and words")
+        yield job
     finally:
         with cleanup(ctx):
             ctx.console_on("host", "stopquest CR03")
@@ -49,4 +54,28 @@ class UnvisitedTarget:
             until(self.ctx, f"[{who}] {self.ref:X} is loaded and in the role",
                   lambda: self.ctx.quest_snapshot(who, CR03_QUEST),
                   lambda row: quests.filled(row, CR03_SPAWN_ALIAS, self.ref), 10)
-        self.ctx.client_quest_matches(CR03_QUEST, "CR03's roles are the host's")
+        self.expect_same_job("CR03's roles are the host's")
+
+    def expect_same_job(self, label, *holding):
+        """Roles, stages and what each journal tells its player, the pelt's name and the counts included."""
+        until(self.ctx, "[guest] the objective of CR03 is shown", lambda: self.ctx.synced_quest("client", CR03_QUEST),
+              lambda row: expected(row["objectives"].get(COLLECT), 1, "the collect objective"), 10)
+        said = objectives(self.ctx, CR03_QUEST)
+        check(self.ctx, "both journals say the same", said, lambda row: quests.same_words(row, *holding))
+        until(self.ctx, f"[guest] {label} as on the host",
+              lambda: dict(guest=self.ctx.synced_quest("client", CR03_QUEST), host=self.ctx.synced_quest("", CR03_QUEST)),
+              lambda rows: quests.job_problems(rows, said, CR03_PELT_ALIAS), 5)
+
+    def host_takes_a_pelt(self):
+        """The job counts one of the animal it asks for."""
+        pelt = self.ctx.quest_snapshot("host", CR03_QUEST)["bases"].get(CR03_PELT_ALIAS)
+        if not pelt:
+            raise Inconclusive("the job names no pelt")
+        self.ctx.console_on("host", f"player.additem {pelt:X} 1")
+        until(self.ctx, "the host's job counts the pelt", lambda: self.ctx.global_value("host", CR03_PELTS),
+              lambda count: expected(count, 1, "pelts"), 10, setup=True)
+        self.expect_same_job("CR03 counts one pelt", "(1/")
+
+    def host_loads_the_party(self):
+        self.ctx.host_loads_party(quick=False)
+        self.expect_same_job("CR03 after the load", "(1/")

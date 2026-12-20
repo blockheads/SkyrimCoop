@@ -9,7 +9,7 @@ from ..checks.inventory import equals, menu_state, ready
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..common import (
-    ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, ITEM_LISTS, MENU_RIGHT_KEY,
+    ACTIVATE_KEY, AMREN, COOKING_SPIT, ENTER_KEY, ESCAPE_KEY, GOLD, IN_FURNITURE, ITEM_LISTS, JOURNAL_QUESTS, MENU_RIGHT_KEY,
     QUANTITY_PROMPT, SPEECH_SKILL, TAB_KEY,
 )
 
@@ -85,6 +85,23 @@ class OpenMenu:
 
 
 class Journal(OpenMenu):
+    def objectives(self, quest):
+        """The player highlights a quest. What its objectives say on the page."""
+        def value(path):
+            return self.ctx.menu_var(self.player, self.name, JOURNAL_QUESTS + path)
+
+        def listed():
+            rows = range(rules.list_length(value("TitleList.entryList.length")))
+            return {value(f"TitleList.entryList.{i}.formID"): value(f"TitleList.entryList.{i}.text") for i in rows}
+
+        titles = until(self.ctx, f"[{self.player}] the journal lists quest {quest:X}", listed,
+                       lambda rows: [] if quest in rows else [f"lists {rows}"], 10)
+        self.ctx.select_entry(self.player, self.name, JOURNAL_QUESTS + "TitleList", titles[quest])
+        count = until(self.ctx, f"[{self.player}] its objectives are listed",
+                      lambda: value("ObjectiveList.entryList.length"),
+                      lambda n: [] if rules.list_length(n) else ["no objectives"], 5)
+        return [value(f"ObjectiveList.entryList.{i}.text") for i in range(rules.list_length(count))]
+
     def try_other_difficulty(self):
         """Keep the values in the reply to the change, before the next frame could correct them."""
         self.host_difficulty = self.ctx.difficulty("host")
@@ -116,6 +133,15 @@ def journal(ctx, player):
     ctx.tap_key(player, ESCAPE_KEY)
     with opened(ctx, player, JOURNAL, Journal) as menu:
         yield menu
+
+
+def objectives(ctx, quest):
+    """What each player's own journal says about a quest."""
+    said = {}
+    for who in ("host", "guest"):
+        with journal(ctx, who) as page:
+            said[who] = page.objectives(quest)
+    return said
 
 
 @contextmanager
