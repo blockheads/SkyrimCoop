@@ -14,7 +14,7 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 18:33, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+**2026-12-19 18:49, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
 three branches gives **109 of 158 passing**, 36 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
 The three Steam invite scenarios need a second account. The 109 include 32 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
@@ -65,7 +65,16 @@ The three Steam invite scenarios need a second account. The 109 include 32 later
 - Merged the bottle and stamina checks in `f92f24242`. Python 737 and 1475 passed. In `181959` the guest
   returned the bottle to Orgnar. The merchant chest stayed at zero. The charged round (`182058`) failed only
   on Orgnar's stamina timer. The new comparison passed his saved readings and caught a wrong rate and invalid
-  delays injected offline. The full scenario still needs a live pass. Lucan's pickpocket list is next on pair 2.
+  delays injected offline. The next live run failed both rounds. In `183549` Orgnar issued a warning but left
+  the bottle with the guest. In `183709` the party got the bounty, but the guest still saw Orgnar sitting after
+  he stood up on the host. Parked. Check his warning package and the stand-up failure in `npc-copies` next.
+- `91f114fc5` merged the paid pickup and short kill move checks. The requirements check found a missing tag
+  on the ordinary pickup test, fixed in `ec05b4d35`. UnitTests 858, HostAuthorityTests 90, TPTests 16, GameTests
+  1394, Python 737 and 1480 passed. Pair 1's `446c617b9` book probe passed three times. Each time the guest
+  gained one book and paid 15 before closing the shop, with the same totals after closing and no bounty.
+- Pair 2 saw both sweet rolls on Lucan's copy after the menu opened. His list still showed the old contents.
+  Pair 1 read CR03 objective 10 in both journals. The host saw `Collect Bear Pelts (0/5)`, the guest
+  `Collect [...]s ([...]/[...])`. Both are player-visible failures.
 - Correction to the handoff about `kill-moves-every`. The runs starting Dec 16 at 23:29:56 and 23:35:00 finished
   and failed after about an hour each. Dec 18's `092042` recorded 110 guest swings before the cutoff. The attacker
   missed its mark on the other screen and a bear survived a killing blow. All 98 host rows in each Dec 16 run
@@ -651,6 +660,11 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `91f114fc5`.
+  - (`4ec294bf3`, `c5434dbaa`) When a killing blow arrives within the initial 0.4 s slide on either game,
+    compare positions during the slide and at each game's blow. Both bodies must have readings in the last
+    50 ms before that blow. Gap and height limits are unchanged. I replayed 20 moves from both sides. All five
+    short clips passed and all other results matched the old check.
 - 2026-12-19, merged in `f92f24242`.
   - (`666f9113a`, `04d9e6d95`) Skyrim can return the bottle to Orgnar or the inn's merchant chest.
     Count both and require a gain of exactly one between them and a loss of one from the guest. Two earlier
