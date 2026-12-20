@@ -36,7 +36,8 @@ class KillMoves:
             raise Inconclusive(f"unknown kill move victims: {sorted(unknown)}")
         self.rows = [row for row in rows if not victims or row["victim"] in victims]
         sample(ctx, "kill move selection", dict(attackers=self.attackers, victims=sorted(victims), rows=len(self.rows)))
-        self.table = dict(rows=[], swings=[])
+        self.table = dict(rows=[], swings=[], halted=None)
+        self.unstaged = 0  # swings in a row that could not be staged
 
     def play_all(self, attacker):
         """Swing at each row's victim until all its kill moves have played. The longest rows also cover others."""
@@ -45,7 +46,7 @@ class KillMoves:
             events = set(row["events"])
             swings, swing = 0, {}
             paired = bool(events & played)
-            while not events <= played and swings < TRIES * len(events):
+            while not events <= played and swings < TRIES * len(events) and self._players_ready(attacker):
                 swings += 1
                 swing = self._swing(attacker, row)
                 if swing["action"]:
@@ -54,11 +55,34 @@ class KillMoves:
                 elif swing["problems"] or swing.get("gap") or (swings >= len(events) and not events & played):
                     break
             self.table["rows"].append(dict(attacker=attacker, row=describe(row), events=row["events"],
-                                           swings=swings, paired=paired, gap=bool(swing.get("gap"))))
+                                           swings=swings, paired=paired,
+                                           gap=bool(swing.get("gap") or self.table["halted"] and not events <= played)))
+        self._players_ready(attacker, heal=False)
+
+    def _players_ready(self, attacker, heal=True):
+        """Both players are healed before a swing. A dead one is a failure and ends the table: nothing revives it."""
+        if self.table["halted"]:
+            return False
+        down = {who: self.ctx.death_state(game).get("down") for who, game in INSTANCE.items()}
+        dead = [who for who, state in down.items() if state]
+        if dead:
+            self.table["halted"] = " and ".join(f"the {who} died" for who in dead)
+        elif any(type(state) is not bool for state in down.values()):
+            self.table["halted"] = f"unreadable death state {down}"
+        elif self.unstaged == 2:
+            self.table["halted"] = "two swings in a row could not be staged"
+        if self.table["halted"]:
+            sample(self.ctx, f"[{attacker}] the table ends", dict(down=down, halted=self.table["halted"]))
+            self.table["died"] = bool(dead)
+            return False
+        if heal:
+            for game in INSTANCE.values():
+                self.ctx.console_on(game, "player.restoreav health 10000")
+        return True
 
     def _swing(self, attacker, row):
         """One kill move, with both games' clocks recorded from before the swing until the attacker walks on."""
-        ctx = self.ctx
+        ctx, staged = self.ctx, True
         swing = dict(attacker=attacker, row=describe(row), action=None, problems=[], slowest={})
         clocks = AnimTrace(ctx, "kill-move-clocks", {game: {0x14: "player"} for game in INSTANCE.values()}, video=False)
         try:
@@ -72,6 +96,7 @@ class KillMoves:
             raise
         except Inconclusive as error:
             swing["gap"] = str(error)
+            staged = getattr(error, "action", None) is not None
         except TestFailure as error:
             swing["problems"] = [str(error)]
         if not swing["action"]:
@@ -79,6 +104,7 @@ class KillMoves:
                 ctx.unstage()
         sample(ctx, f"[{attacker}] kill move on {swing['row']}", swing, swing["problems"], gap=swing.get("gap"))
         self.table["swings"].append(swing)
+        self.unstaged = 0 if staged else self.unstaged + 1
         return swing
 
     def expect(self, *rules):

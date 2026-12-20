@@ -788,11 +788,13 @@ class KillMoves(unittest.TestCase):
             dict(victim="bandit", base="2", weapon="sword", behind=True, perks=[], events=["stab", "throw"]),
             dict(victim="bandit", base="2", weapon="dual swords", behind=False, perks=[], events=["cross"])]
 
-    def play(self, swings, clocks=(1, 0.2), guest_clocks=(1, 0.2), **selection):
+    def play(self, swings, clocks=(1, 0.2), guest_clocks=(1, 0.2), down=(), **selection):
         """`swings` are the reports or errors each player's swings get, in order."""
-        ctx = quiet()
+        ctx = self.ctx = quiet()
         ctx.kill_move_on.side_effect = [dict(action=swing, problems=[]) if isinstance(swing, str) else swing
                                         for swing in list(swings) * 2]
+        downs = iter(down)
+        ctx.death_state.side_effect = lambda game: dict(down=next(downs, False))
         trace = MagicMock()
         trace.entries = [dict(game=game, kind="game", state=dict(time=time)) for game, times in
                          (("", clocks), ("client", guest_clocks)) for time in times]
@@ -849,3 +851,44 @@ class KillMoves(unittest.TestCase):
     def test_a_crash_ends_the_table(self):
         with self.assertRaises(GameCrash):
             self.play([GameCrash("host crashed")])
+
+    def test_both_players_are_healed_before_each_swing_and_nothing_else(self):
+        ctx = self.play(["stab", "throw", "slash"])
+        self.assertEqual(ctx.console_on.call_args_list,
+                         [call(game, "player.restoreav health 10000") for game in ("", "client")] * 6)
+        ctx.god_mode.assert_not_called()
+
+    def test_a_dead_player_fails_and_ends_the_table_with_the_rest_named(self):
+        for down, who in (((False, False, False, True), "guest"), ((False, False, True, False), "host")):
+            with self.subTest(who=who), self.assertRaises(Failure) as caught:
+                self.play(["stab", "throw", "slash"], down=down)
+            self.assertNotIsInstance(caught.exception, Inconclusive)
+            self.ctx.kill_move_on.assert_called_once()
+            self.assertEqual(self.ctx.console_on.call_count, 2)  # nobody is healed after a death
+            for text in (f"the {who} died", "[guest] bandit, sword from behind: cut short before ['throw']",
+                         "[guest] wolf, sword: cut short before ['slash']",
+                         "[host] wolf, sword: cut short before ['slash']"):
+                self.assertIn(text, str(caught.exception))
+
+    def test_a_player_dead_after_the_last_swing_still_fails(self):
+        with self.assertRaisesRegex(Failure, "the guest died"):
+            self.play(["stab", "throw", "slash"], down=[False] * 13 + [True], KILL_MOVES_ATTACKERS="guest,host")
+
+    def test_two_swings_that_cannot_be_staged_end_the_table_and_keep_earlier_failures(self):
+        lost = Inconclusive("could not stage 1")
+        bad = dict(action="stab", problems=["stood 0.90s after the blow"])
+        with self.assertRaises(Failure) as caught:
+            self.play([bad, lost, lost, "slash"])
+        self.assertNotIsInstance(caught.exception, Inconclusive)
+        self.assertEqual(self.ctx.kill_move_on.call_count, 3)
+        for text in ("stood 0.90s", "could not stage 1", "two swings in a row could not be staged",
+                     "[host] bandit, sword from behind: cut short before ['stab', 'throw']"):
+            self.assertIn(text, str(caught.exception))
+
+    def test_a_pair_that_could_not_be_measured_does_not_count_as_staging(self):
+        unmeasured = Inconclusive("no pose")
+        unmeasured.action = "stab"
+        with self.assertRaises(Inconclusive) as caught:
+            self.play([unmeasured, unmeasured])
+        self.assertEqual(self.ctx.kill_move_on.call_count, 4)
+        self.assertNotIn("in a row", str(caught.exception))
