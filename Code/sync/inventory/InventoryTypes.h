@@ -124,6 +124,13 @@ enum class Receipt : uint8_t
     Remove,
     Collect
 };
+// The item menu open in this game. Barter is the one shop we watch, alone and with no reader inside it.
+enum class OpenBag : uint8_t
+{
+    None,
+    Barter,
+    Other
+};
 enum class PickupStep : uint8_t
 {
     Wait,

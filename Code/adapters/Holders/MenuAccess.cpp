@@ -161,6 +161,24 @@ bool ReadingMenu()
     return s_readers.load() != 0;
 }
 
+namespace
+{
+bool WatchedShop()
+{
+    const auto* ui = UI::Get();
+    const auto handle = s_watched.load();
+    return handle && ui && ui->numItemMenus == 1 && ui->GetMenuOpen("BarterMenu") &&
+           handle == BarterMenu::GetTargetRefHandle();
+}
+} // namespace
+
+OpenBag OpenItemMenu()
+{
+    if (!ReadingItems())
+        return OpenBag::None;
+    return !ReadingMenu() && WatchedShop() ? OpenBag::Barter : OpenBag::Other;
+}
+
 bool CanEditPlayerBag()
 {
     if (ReadingMenu())
@@ -168,14 +186,13 @@ bool CanEditPlayerBag()
         s_waiting = true;
         return false;
     }
-    if (!ReadingItems())
+    if (!ReadingItems() || WatchedShop())
         return true;
     const auto* ui = UI::Get();
     const auto handle = s_watched.load();
     if (!handle || !ui || ui->numItemMenus != 1)
         return false;
-    return (ui->GetMenuOpen("ContainerMenu") && handle == ContainerMenu::GetTargetRefHandle()) ||
-           (ui->GetMenuOpen("BarterMenu") && handle == BarterMenu::GetTargetRefHandle());
+    return ui->GetMenuOpen("ContainerMenu") && handle == ContainerMenu::GetTargetRefHandle();
 }
 
 bool PlayerBagAvailable()

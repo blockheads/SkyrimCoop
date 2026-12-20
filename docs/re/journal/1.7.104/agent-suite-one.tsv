@@ -269,3 +269,4 @@ time	op	id	rva	item
 2026-12-19T23:37:28Z	name	23884	0x399800	{"addr": "0x140399800", "name": "QuestAlias__TextFormId"}
 2026-12-19T23:54:06Z	read	35285	0x5efe90	{"name": "MenuTopicManager::sub_35285"}
 2026-12-19T23:54:36Z	read	35289	0x5f0730	{"name": "MenuTopicManager::sub_35289"}
+2026-12-20T00:14:47Z	read	40533	0x74c560	{"name": "PlayerCharacter::PickUpObject"}

@@ -79,7 +79,7 @@ def ragdoll_fall(bodies, game, actor, blow):
 
 
 def kill_move_apart(trace, attacker, other):
-    """Compare simultaneous poses by each game's own clip time, after the initial slide."""
+    """Compare simultaneous poses by each game's own clip time, after the slide or, for a short clip, through it."""
     blows = {g: kill_blow(trace, g) for g in (attacker, other)}
     return combat.separation(trace.entries, blows, attacker, other, KILL_MOVE_ALIGN_S, KILL_MOVE_SETTLE_S)
 

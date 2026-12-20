@@ -182,7 +182,8 @@ std::optional<int32_t> FakeInventory::CountStack(const StackKey& aItem)
 
 std::optional<Bag> FakeInventory::ReadStacks(ItemId aBase)
 {
-    if (reader)
+    // A whole bag waits for every item menu, one base only for a menu that is not the watched shop.
+    if (reader || menu == OpenBag::Other || (menu == OpenBag::Barter && aBase == ItemId{}))
         return {};
     Bag result;
     for (const auto& [key, count] : bag)
@@ -197,6 +198,8 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
     ++pickupAttempts;
     if (const auto callback = std::exchange(beforePickup, {}))
         callback();
+    if (menu == OpenBag::Other || (menu == OpenBag::Barter && !aBought))
+        return false;
     auto seen = Observe(aObject);
     if (aBought && seen.stack) // 0x1401c29d9: the buyer owns it before the pickup
         seen.stack->item.owner = {};
