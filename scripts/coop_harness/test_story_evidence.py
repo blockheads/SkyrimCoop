@@ -297,7 +297,7 @@ class SharedStories(unittest.TestCase):
         """Ysolda's two quests, what she is to each player and what she lets each one say."""
         ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
-        her = {"host": wedding.YSOLDA, "guest": 91}
+        her = {"host": wedding.YSOLDA, "guest": wedding.YSOLDA}  # a placed NPC has one id in both games
         state = dict(talking=None, vows=False, home=False)
 
         def command(who, request):
@@ -307,7 +307,9 @@ class SharedStories(unittest.TestCase):
             if request.get("stop") or request.get("arm"):
                 return {}
             stage = 0 if request["quest"] == wedding.WEDDING or not state["home"] else wedding.HOME_CHOSEN
-            return journal(stage, native_roles=[[wedding.SPOUSE, False, her[who]]])
+            # 20261220-050058: the guest's quest runs with its own alias empty, and shows the host's role.
+            role = [[wedding.SPOUSE, False, her[who]]]
+            return journal(stage, roles=role, native_roles=role if who == "host" else [])
 
         def lines(who):
             if state["talking"] != who:
@@ -318,7 +320,7 @@ class SharedStories(unittest.TestCase):
                         options=[dict(topic=topic, info=7, text="") for topic in offered])
 
         def picked(who, speaker, topic):
-            self.assertEqual((who, speaker, topic), ("guest", 91, wedding.LIVE_AT_HERS))
+            self.assertEqual((who, speaker, topic), ("guest", wedding.YSOLDA, wedding.LIVE_AT_HERS))
             state.update(home=True, talking=None)
 
         ctx.player_command.side_effect = command
@@ -326,7 +328,7 @@ class SharedStories(unittest.TestCase):
         ctx.activate_on.side_effect = lambda who, form: state.update(talking=who)
         ctx.player_script_call.side_effect = lambda *_, **__: state.update(vows=True)
         patches = (patch.object(wedding.population, "fresh"),
-                   patch.object(wedding.native_quests, "guest_speaker", return_value=91),
+                   patch.object(wedding.native_quests, "guest_speaker", return_value=wedding.YSOLDA),
                    patch.object(wedding.native_followers, "pick_line", side_effect=lambda _, *a: picked(*a)),
                    patch.object(wedding.native_followers, "close", side_effect=lambda _: state.update(talking=None)),
                    patch.object(wedding.followers, "offers", side_effect=offered_to))
@@ -347,7 +349,7 @@ class SharedStories(unittest.TestCase):
         ctx.script_call.assert_called_once_with(
             "host", "Keyword", "SendStoryEvent", [None, {"form": wedding.YSOLDA}, None, 0, 0], on=wedding.WEDDING_STORY)
         self.assertEqual([c.args for c in ctx.activate_on.call_args_list],
-                         [("guest", 91), ("host", wedding.YSOLDA), ("guest", 91)])
+                         [("guest", wedding.YSOLDA), ("host", wedding.YSOLDA), ("guest", wedding.YSOLDA)])
         self.assertFalse(ctx.cleanup_errors)
 
     def test_a_host_only_marriage_fails_by_rank_or_by_the_guests_lines(self):
@@ -359,14 +361,22 @@ class SharedStories(unittest.TestCase):
                 self.married(**changes)
 
     def test_a_marriage_to_someone_else_on_the_guest_is_seen_in_the_role(self):
-        refs = dict(host=5, guest=91)
-        rows = dict(host=journal(0, native_roles=[[0, False, 5]]), guest=journal(0, native_roles=[[0, False, 91]]))
+        refs = dict(host=5, guest=5)
+        role = [[0, False, 5]]
+        rows = dict(host=journal(0, roles=role, native_roles=role), guest=journal(0, roles=role, native_roles=[]))
         self.assertFalse(quests.about(rows, 0, refs))
-        rows["guest"]["native_roles"] = [[0, False, 92]]
-        self.assertEqual(len(quests.about(rows, 0, refs)), 1)
-        rows["guest"]["native_roles"] = None
+        rows["guest"]["roles"] = [[0, False, 92]]
+        self.assertIn("[0, False, 5] in guest shown roles [[0, False, 92]] False, expected True",
+                      quests.about(rows, 0, refs))
+        rows["guest"]["roles"] = None
         with self.assertRaises(Missing):
             quests.about(rows, 0, refs)
+
+    def test_the_host_has_to_fill_the_role_itself(self):
+        role = [[0, False, 5]]
+        rows = dict(host=journal(0, roles=role, native_roles=[]), guest=journal(0, roles=role, native_roles=[]))
+        self.assertEqual(quests.about(rows, 0, dict(host=5, guest=5)),
+                         ["[0, False, 5] in host native roles [] False, expected True"])
 
 
 def offered_to(state, speaker, topic, info):

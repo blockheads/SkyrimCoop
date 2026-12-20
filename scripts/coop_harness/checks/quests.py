@@ -300,11 +300,13 @@ def started_once(runs):
 
 
 def about(rows, alias, refs):
-    """The quest runs on both games with its role filled by the same person."""
+    """The quest runs on both games with its role naming the same person. Only the host fills the alias. A guest's
+    own stays empty and its game shows the host's (rewrite-quests.md, An alias fill runs gameplay)."""
     problems = []
     for who, ref in refs.items():
         problems += flags(rows[who], RUNNING, True, who)
-        problems += present(role_list(rows[who], "native_roles"), [alias, False, ref], f"{who} native roles")
+        field, label = ("native_roles", "native") if who == "host" else ("roles", "shown")
+        problems += present(role_list(rows[who], field), [alias, False, ref], f"{who} {label} roles")
     return problems + journal_problems(rows)
 
 
