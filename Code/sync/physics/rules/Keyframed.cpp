@@ -9,9 +9,14 @@ bool SamePlace(const ObjectPose& aA, const ObjectPose& aB)
     constexpr float cUnits = 0.5f, cRadians = 0.005f;
     if (aA.cell != aB.cell)
         return false;
+    constexpr float cTurn = 6.28318531f;
     for (size_t i = 0; i < 3; ++i)
-        if (std::abs(aA.position[i] - aB.position[i]) > cUnits || std::abs(aA.rotation[i] - aB.rotation[i]) > cRadians)
+    {
+        // An angle may read 0 on one game and 2 pi on the other (SetAngle, 22054).
+        const float turn = std::remainder(aA.rotation[i] - aB.rotation[i], cTurn);
+        if (std::abs(aA.position[i] - aB.position[i]) > cUnits || std::abs(turn) > cRadians)
             return false;
+    }
     return true;
 }
 

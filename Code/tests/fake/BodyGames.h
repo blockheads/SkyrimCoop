@@ -330,6 +330,8 @@ struct FakeBodies final : BodyPort
         seen.sample.root.z = aPlace.position[2];
         for (auto& part : seen.sample.parts)
             part.position = {aPlace.position[0], aPlace.position[1], aPlace.position[2]};
+        // 22053 and 22054 raise CHANGE_REFR_MOVE: the change funnel sees a placed reference.
+        seen.placed = seen.changed = true;
         ++keyframedPlaces;
         return true;
     }

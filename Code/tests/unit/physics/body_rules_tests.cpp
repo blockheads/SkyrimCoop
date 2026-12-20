@@ -56,6 +56,18 @@ TEST_CASE("The host sends a keyframed item's place once for each move a script m
     auto elsewhere = rack;
     elsewhere.cell = 0x1B;
     CHECK_FALSE(SamePlace(rack, elsewhere));
+    // An angle read a whole turn apart is the same place.
+    constexpr float cTurn = 6.28318531f;
+    ObjectPose zero{0x1A, {10, 20, 30}, {0, 0, 0}}, full = zero;
+    full.rotation[2] = cTurn;
+    CHECK(SamePlace(zero, full));
+    zero.rotation[2] = -0.1f;
+    full.rotation[2] = cTurn - 0.1f;
+    CHECK(SamePlace(zero, full));
+    CHECK_FALSE(PlaceToSend({plate.id.subject, 4, false, zero}, false, full));
+    CHECK_FALSE(PlaceHere({plate.id.subject, 4, false, zero}, full));
+    full.rotation[2] = cTurn - 0.2f;
+    CHECK_FALSE(SamePlace(zero, full));
 }
 
 TEST_CASE("A game puts its keyframed item at the host's place only when it is elsewhere", "[physics][placed]")

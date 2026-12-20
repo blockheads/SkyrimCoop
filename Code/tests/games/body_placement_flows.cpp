@@ -501,6 +501,11 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
     CHECK(away.native.keyframedPlaces == 1);
     Frame(80);
     CHECK(away.native.keyframedPlaces == 1);
+    // The guest's own move of its keyframed copy stays there: no request, and the host's item stays put.
+    CHECK(home.native.At(saucer).sample.parts.front().position.z == 110);
+    CHECK(home.native.Count(BodyWrite::Steer) == 0);
+    CHECK(home.native.Count(BodyWrite::Place) == 0);
+    CHECK_FALSE(host.Physics().Current(saucer));
 }
 
 TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees it or a player takes it",
