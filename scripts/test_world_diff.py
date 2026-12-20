@@ -391,17 +391,19 @@ class CurrentActorLinks(unittest.TestCase):
     def test_an_ordinary_npc_copy_s_stamina_delay_is_its_own_but_a_player_s_or_a_mount_s_is_compared(self):
         # guest-theft-charged 20261219-182058: Orgnar alive and updated in both games, owner 2.30, copy 0.0. Only
         # 38461 counts it down for 38459, which a copy never runs, and 42350 flashes it for the player's controlling actor.
-        regen = lambda delay: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 1.05},
-                               "health_regen": {"delay": delay}}
+        regen = lambda delay, health=0.0: {"stamina_regen": {"delay": delay, "damaged": True, "rate": 1.05},
+                                           "health_regen": {"delay": health}}
         for player, mount, host, guest, reported in (
                 (False, False, 2.3, 0.0, False), (True, False, 2.3, 0.0, True), (False, True, 2.3, 0.0, True),
                 (False, None, 2.3, 0.0, True), (False, False, None, 0.0, True), (False, False, 2.3, "x", True),
-                (False, False, float("nan"), 0.0, True), (False, False, True, 0.0, True)):
+                (False, False, float("nan"), 0.0, True), (False, False, True, 0.0, True),
+                (False, False, 0.0, False, True), (False, False, 0.6, True, True), (False, False, None, None, True),
+                (False, False, "bad", "bad", True), (False, False, float("inf"), float("inf"), True)):
             identity = {"name": "Orgnar"} | ({} if mount is None else {"mount": mount})
             row = {"player": player, "identity": identity,
                    "mod": {"session_id": (1 << 63) + 11, "life": 2, "process_me": True}, "state": {"dead": False}}
             with self.subTest(player=player, mount=mount, host=host, guest=guest):
-                self.worlds["host"]["4278193630"] = row | {"role": "own", "values": regen(host)}
+                self.worlds["host"]["4278193630"] = row | {"role": "own", "values": regen(host, 2.3)}
                 self.worlds["client"]["4278193632"] = row | {"role": "copy", "values": regen(guest)}
                 problems = self.problems()
                 self.assertEqual("stamina_regen.delay" in problems, reported)

@@ -751,8 +751,11 @@ def compare_actors(worlds, trails=None):
                     continue
                 # An ordinary NPC copy's stamina delay is its own game's: only 38461 counts it down, for 38459, which no
                 # copy runs, and 42350 flashes it for the player's controlling actor (a player or a mount: compared).
-                if field == "values.stamina_regen.delay" and ordinary_npc(owned) and ordinary_npc(copy) and \
-                        is_reading(mine.get(field)) and is_reading(theirs.get(field)):
+                if field == "values.stamina_regen.delay" and ordinary_npc(owned) and ordinary_npc(copy):
+                    if not (is_reading(mine.get(field)) and is_reading(theirs.get(field))):
+                        problems.append((f"{who} {field}",
+                                         f"{who} {field}: {game} (owner) {mine.get(field)!r} vs {other} copy "
+                                         f"{theirs.get(field)!r} - not a number"))
                     continue
                 reason = compare_field(field, mine.get(field), theirs.get(field), owned)
                 if reason and field == "placement.position" and on_trail(theirs.get(field), (trails or {}).get((game, sid))):
