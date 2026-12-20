@@ -159,7 +159,7 @@ class SharedPair:
         self.ctx = ctx
         self.saves = ExitStack()
         self.booted = False
-        self.since = None
+        self.since = self.held = None
         self.uses = 0
         self.known = set()
         self.reference = {}
@@ -169,7 +169,7 @@ class SharedPair:
         """Holds the duo, boots, settles and saves the baseline: None, or the failure as (phase, error)."""
         ctx = self.ctx
         ctx.hold_duo_for(args)
-        self.since = time.time()
+        self.since, self.held = time.time(), time.monotonic()
         phase = "setup"
         try:
             if (lock := ctx.duo_lock()) and lock.role != "holder":
@@ -254,7 +254,9 @@ def play_shared(ctx, flow, folder, pair, last):
     try:
         if fresh:
             pair = SharedPair(ctx)
-            if failure := pair.open(flow, launch_args(flow, folder)):
+            failure = pair.open(flow, launch_args(flow, folder))
+            started = pair.held  # as a fresh launch: its time in the queue is not the scenario's
+            if failure:
                 result.failures.append(failure)
                 result.pair = dict(use=1)
                 decision = Decision(False, "the pair did not boot to the baseline")

@@ -1079,8 +1079,8 @@ flow cleaned up its actors before returning. `report`, `crash` and the original 
 
 ### One pair for consecutive scenarios
 
-A connected boot costs 77 to 93 s and a typical scenario about 80 s, so a fresh pair for every scenario spent half
-the duo's time booting. `run` (`scripts/coop_harness/suite.py`) now cuts its order into runs of consecutive
+A fresh pair for every scenario pays a boot to a settled, saved baseline (23 s in QASmoke on 2026-12-20) and a stop
+(about 5 s) each time, which is most of a short scenario's time. `run` (`scripts/coop_harness/suite.py`) now cuts its order into runs of consecutive
 scenarios that can share a pair: a `baseline` fixture, no rounds, no second account, not `party-save` or
 `native-death` (they need empty save folders), and the same boot arguments (`launch_args`: cell, save, plugins,
 NPC, level). Each run boots once, as `scenario` does on a kept pair:
@@ -1117,7 +1117,15 @@ use, its flow, a restore and the stop on a last. Gate credit is unchanged: a sce
 baseline its predecessor's cleanup or the load verified, and a scenario whose own cleanup failed keeps
 `restored: false`.
 
-LIVE-READINGS
+**Tried on the duo** (2026-12-20, `names-in-every-case sneak-client-player player-equipment-guest
+dropped-item-handed-back`, all passed on one pair). The boot to a settled, saved baseline took 23 s in QASmoke,
+the stop about 5 s. The fresh-boot medians in the history for the same four were 111, 34, 42 and 71 s; on the
+shared pair the last three took 3.4, 11.9 and 40.7 s (the last including the stop). Each game settled at
+2.67 and 2.69 GiB; the host grew 0.17 GiB in `names-in-every-case` (a disconnect and rejoin) and 0.19 GiB after
+three. That scenario restarts the guest, whose new process then counted from 2.69 GiB again. The machine had
+8.6 to 9.2 GiB available with 13.7 GiB swap in use and no memory pressure. So 1 GiB is five times the largest
+growth seen in a pair's life (a 20-scenario soak round on one pair grew 0.25 GiB, 2026-10-23), and 2 GiB
+available is well below what one pair leaves.
 
 ### Launch deaths
 
