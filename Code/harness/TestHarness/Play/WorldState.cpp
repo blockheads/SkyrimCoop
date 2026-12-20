@@ -297,9 +297,16 @@ Json WorldState(const Json& aRequest)
             auto* ref = listed.contains(id) ? nullptr : Cast<TESObjectREFR>(TESForm::GetById(id));
             if (!ref || !ref->baseForm)
                 continue;
-            const auto* parent = ref->GetParentCellEx();
+            auto* parent = ref->GetParentCellEx();
             auto row = snapshot.Read(*ref, parent ? parent->formID : 0);
             row["attached"] = false;
+            if (parent)
+            {
+                Json where{{"interior", parent->IsInterior()}, {"state", parent->cellFlags[4]}};
+                if (int32_t x{}, y{}; parent->GetGrid(x, y))
+                    where["grid"] = {x, y};
+                row["parent"] = std::move(where);
+            }
             rows.push_back(std::move(row));
         }
     return reply;

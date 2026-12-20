@@ -139,6 +139,46 @@ class ActorEvidence(unittest.TestCase):
             actors.live_locks([unknown])
         self.assertIn("released lock", actors.live_locks([unknown, dict(known, owner_gone=True)])[0])
 
+    def test_a_turn_reader_is_our_held_reader_of_an_action_or_movement_set(self):
+        copy = 0xFF000DBC
+        process = dict(live=True, kind=3, stage="pending", owner=copy, owner_gone=False, callback_held=None)
+        held = dict(live=True, kind=3, stage="pending", owner=0, copy=copy, reader=2, owner_gone=False,
+                    callback_held=True)
+        self.assertEqual(actors.turn_readers([process], copy), [], "a process-only load is no turn reader")
+        self.assertEqual(actors.turn_readers([process, held], copy), [2])
+        self.assertEqual(actors.turn_readers([dict(held, kind=47, reader=5)], copy), [5])
+        self.assertEqual(actors.turn_readers([dict(held, kind=4)], copy), [], "an instant set is another check's")
+        self.assertEqual(actors.turn_readers([dict(held, callback_held=False)], copy), [])
+        self.assertEqual(actors.turn_readers([dict(held, owner_gone=True)], copy), [])
+        self.assertEqual(actors.turn_readers([dict(held, copy=copy + 1)], copy), [])
+
+    def test_the_same_turn_reader_keeps_its_lock_and_callback_through_deletion(self):
+        copy = 0xFF000DBC
+        held = dict(live=True, kind=3, stage="pending", owner=0, copy=copy, reader=2, owner_gone=False,
+                    callback_held=True)
+        row = dict(before=[2], copy=copy)
+        self.assertEqual(actors.retained_readers(dict(row, after=[held])), [])
+        self.assertEqual(actors.retained_readers(dict(row, after=[dict(held, kind=47)])), [])
+        self.assertIn("lost its queued turn reader 2", actors.retained_readers(dict(row, after=[]))[0])
+        self.assertIn("lost its queued turn reader 2",
+                      actors.retained_readers(dict(row, after=[dict(held, reader=3)]))[0], "another reader")
+        self.assertIn("lost its queued turn reader 2",
+                      actors.retained_readers(dict(row, after=[dict(held, live=False)]))[0], "cancelled")
+        process = dict(live=True, kind=3, stage="pending", owner=copy, owner_gone=True, callback_held=None)
+        self.assertIn("lost its queued turn reader 2", actors.retained_readers(dict(row, after=[process]))[0])
+        for broken in (dict(owner_gone=True), dict(callback_held=False), dict(callback_held=None)):
+            self.assertIn("lost its lock or callback",
+                          actors.retained_readers(dict(row, after=[dict(held, **broken)]))[0], broken)
+
+    def test_a_turn_still_queued_in_either_set_is_not_finished(self):
+        copy = 0xFF000DBC
+        held = dict(live=True, kind=3, stage="pending", copy=copy, reader=2, owner_gone=True, callback_held=False)
+        self.assertEqual(actors.turn_finished([], copy), [])
+        self.assertEqual(len(actors.turn_finished([held], copy)), 1)
+        self.assertEqual(len(actors.turn_finished([dict(held, kind=47)], copy)), 1)
+        self.assertEqual(actors.turn_finished([dict(held, live=False)], copy), [])
+        self.assertEqual(actors.turn_finished([dict(held, kind=4)], copy), [])
+
     def test_onmunds_enchantment_uses_the_matching_poll_for_judgment_and_reporting(self):
         ctx = offline()
         ctx.spawn_host_npc.return_value = (50, 100, 51)
