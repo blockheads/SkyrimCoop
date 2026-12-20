@@ -16,6 +16,9 @@ from .physics import event_cursors, events_since
 TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
 PILLAR_ROOM = (5000, -500, -754)
+# Where coc arrives. Far from the pillars too: a puzzle pillar plays its start pose on a game once that game's player
+# comes near (AA8CC, 20261220-0445), so a player waiting beside it leaves it turned on that game alone.
+BARROW_ENTRY = (-7211, 1082, 573)
 
 
 @dataclass(frozen=True)
@@ -38,7 +41,7 @@ BLADES = Site("swinging blades", at=dict(host=(6336, -7168, -2300), guest=(6336,
 DARTS = Site("pillar darts", at=dict(host=(5000, -1050, -767), guest=(5000, -1050, -767)),
              away=dict(host=PILLAR_ROOM, guest=PILLAR_ROOM), trigger="AA8C3", seconds=4)
 SPIKE_WALL = Site("spike wall", at=dict(host=(8589, -5338, -2045), guest=(8589, -5338, -2045)),
-                  away=dict(host=(8650, -5000, -2035), guest=(8700, -5100, -2035)), health=1000, far=PILLAR_ROOM)
+                  away=dict(host=(8650, -5000, -2035), guest=(8700, -5100, -2035)), health=1000, far=BARROW_ENTRY)
 FLAME_JETS = Site("flame jets", at=dict(host=(-1345, -40, 230), guest=(-1345, -40, 230)),
                   away=dict(host=(-1345, -500, 230), guest=(-1265, -500, 230)),
                   trigger=(-1447, -82, 230), seconds=7)

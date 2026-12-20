@@ -670,7 +670,7 @@ class TrapRounds(unittest.TestCase):
     def test_the_wall_hurts_each_player_four_times_with_the_host_sent_far_first(self):
         ctx, rounds = self.play(spike_wall_hurts_both.run)
         self.assertEqual([row["victim"] for row in rounds], ["guest"] * 4 + ["host"] * 4)
-        self.assertEqual(ctx.put_player.call_args_list[0], call("", traps.PILLAR_ROOM))
+        self.assertEqual(ctx.put_player.call_args_list[0], call("", traps.BARROW_ENTRY))
         self.assertNotIn(call("", traps.SPIKE_WALL.away["host"]), ctx.put_player.call_args_list[:9])
 
     def test_one_spared_round_of_the_wall_fails_at_once(self):
