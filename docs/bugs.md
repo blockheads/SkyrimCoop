@@ -673,12 +673,26 @@ and the run ended before the deadline). In `20261220-144331` the lone follow cam
 BEFORE "First character sheet packet"; in the runs that aligned at once it came after that line. Runs that aligned at
 once: 12:58:24, 13:14:58, 14:14:41, 14:41:09.
 
-What a player sees: the second follow moves the guest 15 s into play. In `20261220-132953` and `20261220-144331` it
-fell into the driver's exit (M4), and from that moment the host's copy on the guest's game was thrown 40 to 100 units
-every 0.1 s for 12 s (129 and 136 steps over the film's limit) while its reference stayed on the host's place. In
-`20261220-143157` the same second follow passed without that. Not read: what throws the copy, and whether the
-passenger's landing code (`27f68fa5d`, and `3a406b498` before it, which the first two of these runs had) makes the
-lone follow more likely: 4 of 5 joins with it (the 14:41:09 one aligned at once), 0 of 3 without.
+What a player sees: the second follow moves the guest 15 s into play.
+
+Corrected 2026-12-20 15:45: the thrown copy is NOT started by that second follow. In `20261220-132953` and
+`20261220-144331` the host's copy on the guest's game was thrown 40 to 100 units every 0.1 s for 12 s in the driver's
+exit (M4; 136 and 129 steps over the film's limit) while its reference stayed on the host's place. The throwing starts
+2.8 s after the driver's key, when the copy's exit ends; the second follow came at +3.7 s and +5.4 s. From that moment
+the copy reads sit state 0, capsule flag 0x8000 clear, and its bones still on layer 33, keyframed (`bodies_layer` in the
+film's `trace.json`); in the runs without the throw the same row reads layer 0. `AIProcess::SetSitSleepState` (39912)
+puts a sitter's bones back only when it is called with state 0 while the sit state is still nonzero (0x140724DA0), and
+playback writes a copy's sit state directly (`GraphPlayback.cpp`, `SetInputs`). Not proven: that the direct write came
+first here, and that the capsule (layer 30, its own group) is then pushed by its own bones (layer 33, the horse's
+group). Both throw runs had the passenger's landing code (`3a406b498`, `27f68fa5d`); 3 other runs with it and 4
+without show no throw. The lone follow shows in 4 of 5 joins with that code and 0 of 3 without; no code path from one
+to the other was found.
+
+In the lone-follow joins the `follow` line comes 5 to 8 ms BEFORE that join's first "Local character read took" line;
+in the joins that align at once it comes after it. `Travel` waits for the gate's completion while `Landing::issued` is
+set, and only `AfterTravel` (`Code/plugin/Play/TravelInput.cpp`) reports it, when the native move moved and
+`GameInput::CanAct()` holds. Not proven which of the two failed. Debug lines for it are in the tree (the travel hook,
+the copy's seat work, the saddle exit).
 
 Agent task: when a run shows it again, read the guest's lines for that join. No line: the order never reached
 `Travel::Follow`. `not ready`, `unavailable` or `elsewhere` repeating: the native move or the placement. `align ...:

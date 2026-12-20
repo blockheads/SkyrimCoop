@@ -13,6 +13,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/WorldRefs.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -75,6 +76,9 @@ bool SetBodies(Actor& aActor, BipedState aTarget)
     ENGINE_FUNCTION(add, 36922);
     ENGINE_FUNCTION(motion, 36925);
     ENGINE_FUNCTION(layer, 36929);
+    spdlog::debug("Copy {:08X} bones to layer {}: now layer {}, in world {}, own group {}, dynamic {}, {} steps",
+                  aActor.formID, aTarget.layer, seen.layer, seen.inWorld, seen.ownGroup, seen.dynamic,
+                  seen.Steps(aTarget).size());
     for (const auto step : seen.Steps(aTarget))
         switch (step)
         {
@@ -155,6 +159,8 @@ bool ActorCopies::Entry::Furniture(FurnitureWork aWork, BipedState aBiped, Objec
     }
     else if (seat || (aWork == FurnitureWork::Stand && !busy))
         done = SetBodies(*actor, aBiped);
+    spdlog::debug("Copy {:08X} seat work {} to layer {}: busy {}, was sitting {}, done {}", actor->formID,
+                  static_cast<int>(aWork), aBiped.layer, busy, sitting, done);
     sitting = aWork != FurnitureWork::Stand || !done;
 
     const HeldObject held(seat ? Address(aFurniture) : ObjectAddress{});

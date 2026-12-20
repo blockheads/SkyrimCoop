@@ -21,6 +21,25 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+State at 15:45 on 12-20: **141 of 158 by latest result.** 12 fail, 1 inconclusive, `kill-moves-every` unrun, 3 need a
+second Steam account. Head `6ea3410e9`. Native suites pass on `bc00fa1b8` (875, 90, 16, 1426); Python 742 and 1549.
+The lead's seat moves to a Codex agent now (the user's word); its handoff is `build/handoff.md`.
+
+- Fixed and merged since 13:05: the horse race (`two-players-race-for-horse`: the rack's weapons and the beehive's
+  fallen part go where the host's script holds them, `46c210e32`, `375025a08`); a thrown copy gets up where its owner
+  does (`e8c8c186b`, 3 of 3); a passenger that gets off lands instead of standing on the driver's bones (`27f68fa5d`,
+  2 of 3: the third failed on the lone travel follow after a join, `docs/bugs.md`).
+- `coop_test.py run` now plays consecutive baseline scenarios on one booted pair, with memory guards (`d8e512678`,
+  `734fea322`, `0349bf4cf`; `docs/design/testing.md`).
+- Open: native-mounted-join (lone follow), native-mounts and its bank ride (W1 horse at touchdown),
+  copies_follow_owners_graphs_in_town (walls under a created cell, the gate stuck opening), warehouse_traps_hurt_both
+  (decided: the blast on the guest's game too), guest-push-mixed-like-vanilla (decided: fix the grab's jump, judge a
+  copy against its owner), death-host-npc (parked), copy_deleted_while_clips_load, copy-poses-every-frame-guest,
+  guest-vampire-lord, npc-copies, and from the sweep host-book-keeps-world-running and join-refused-plugins-differ.
+- The file watcher limit was raised by the user (512).
+
+Changed expectations since 13:05: `599970d8a`, `bcda7d70e`, `a52d33328`, `6a966dde5`, `28ce4a30e`.
+
 State at 13:05 on 12-20: **138 of 158 by latest result.** 16 open, `kill-moves-every` unrun, 3 need a second Steam
 account. Head `0b5a8ae12`. At `657f9ff3f`: UnitTests 874, HostAuthorityTests 90, GameTests 1424 pass, plugin built.
 

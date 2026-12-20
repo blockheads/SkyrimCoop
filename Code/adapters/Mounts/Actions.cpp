@@ -209,6 +209,8 @@ void Riding::LeaveSaddle(const Interaction& aLink)
     if (!pair.Matches(*link))
         return;
     auto* rider = pair.rider.Get();
+    spdlog::debug("Rider {:08X} leaves the saddle: sit state {}, started {}", rider->formID,
+                  rider->actorState.GetSitSleepState(), link->started.load());
     // 40352's immediate finish without its ActionActivate. Mode 2 stands the player on the saddle.
     if (rider == PlayerCharacter::Get())
     {
@@ -245,6 +247,8 @@ void Riding::StopRiding(const Interaction& aLink)
     const RidePair pair(link->rider, link->horse);
     if (!pair.Matches(*link))
         return;
+    spdlog::debug("Rider {:08X} is stopped: sit state {}", pair.rider.Get()->formID,
+                  pair.rider.Get()->actorState.GetSitSleepState());
     if (pair.rider.Get() == PlayerCharacter::Get())
         pair.rider.Get()->StopRidingQuick();
     else
