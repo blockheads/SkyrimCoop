@@ -1,5 +1,6 @@
 #pragma once
 #include <holders/HolderTypes.h>
+#include <inventory/InventoryTypes.h>
 #include <optional>
 
 struct MenuOpenCloseEvent;
@@ -17,6 +18,7 @@ void ForgetHolderMenu();
 void GiftWindowChanged(const MenuOpenCloseEvent* apEvent);
 [[nodiscard]] bool MatchesGiftFilter(uint32_t aFilter, TESForm* apItem);
 [[nodiscard]] bool ReadingMenu();
+[[nodiscard]] OpenBag OpenItemMenu();
 [[nodiscard]] bool CanEditPlayerBag();
 [[nodiscard]] bool PlayerBagAvailable();
 } // namespace Coop::Native

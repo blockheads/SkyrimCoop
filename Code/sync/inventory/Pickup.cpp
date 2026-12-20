@@ -106,6 +106,8 @@ FollowUp Inventory::Collect(SubjectId aObject, const CollectStack& aPickup, Loca
     case PickupStep::Collect:
         break;
     }
+    if (!CanCollect(m_port.OpenMenu(), aPickup.bought))
+        return FollowUp::Next;
 
     auto& expected = m_readbacks[base];
     expected = std::move(*before);

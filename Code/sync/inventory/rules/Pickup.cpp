@@ -88,6 +88,12 @@ Receipt DecideReceipt(PlayerId aHere, const LooseItem* apKnown, const Taken& aTa
     return aTaken.winner == aHere ? Receipt::Collect : Receipt::Remove;
 }
 
+bool CanCollect(OpenBag aMenu, bool aBought)
+{
+    // Skyrim's own sale (13771) picks the item up with its shop still open. Every other pickup waits for the menu.
+    return aMenu == OpenBag::None || (aBought && aMenu == OpenBag::Barter);
+}
+
 PickupStep DecidePickup(const Quantity& aStack, const LocalObject& aSeen, int32_t aHeld)
 {
     // 40533 itself accepts a deleted reference. A different live list cannot satisfy this grant either.

@@ -84,7 +84,8 @@ struct InventoryPort
     // Every stack of this base, including changed ownership and worn flags. An unavailable read is not an empty bag.
     // An empty base requests a whole bag at admission or menu close.
     virtual std::optional<Bag> ReadStacks(ItemId aBase = {}) = 0;
-    // Recheck the live reference, its stack and the bag. True means 40533 was called, even on native refusal.
+    [[nodiscard]] virtual OpenBag OpenMenu() const = 0;
+    // Recheck the menu, the live reference, its stack and the bag. True means 40533 was called, even on native refusal.
     virtual bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought) = 0;
     // Return the signed amount sent to Skyrim, zero when no write ran. A script can use the item inside the call.
     // Refuse an active reader. Re-resolve and check the observed count before writing.

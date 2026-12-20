@@ -43,6 +43,17 @@ Buying from that list (13771) takes a loose item by its original reference, and 
 price. **Not covered:** a container on the shop floor that the vendor's faction owns. 13773 merges its contents into the
 list, but the host's stock is the merchant and the faction's chest alone, so buying from such a container is refused.
 
+**The buyer's own pickup runs with the shop open (read 2026-12-19).** 13771 calls `PickUpObject` 40533 inside the
+menu, so a paid item is in the bag at once. Our pickup waited for every item menu to close: the guest had paid, the
+book was gone on the host and still lay in the guest's shop (Beggar Prince C83E7, live). A bought pickup now also runs
+with the watched barter menu open, alone and outside a UI pass (`CanCollect`, `OpenItemMenu`). A container or gift menu,
+a reader, and every ordinary pickup still wait.
+- No list dangles. For a loose item 13773 builds a new `ExtraDataList`, a copy of the reference's with the reference's
+  handle and no owner, so the stock never points into the world item. At the next fill 16136 destroys that copy, or
+  drops the node unread when the handle no longer resolves. (A container's lists are aliased, next section but one.)
+- The player's rows do alias the bag. `ItemMenuWatch::Change` on the player goes around the call, as for `Adjust`, so
+  the open list is rebuilt whole before a callback reads it.
+
 An update naming an item (the form non-null) does not rebuild: case 8 adds the item to the menu's changed set (+0x60,
 ContainerMenu and InventoryMenu; +0x80 barter). ContainerMenu reads the set only at its next full update: 51144 then
 runs the partial `ContainerMenu__UpdateChangedForms` (51146: per item `ItemList__RemoveForm` 0x140903920, then that

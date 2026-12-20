@@ -56,6 +56,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     void RemoveFromWorld(SubjectId aObject) override;
     std::optional<Bag> ReadStacks(ItemId aBase) override;
     std::optional<int32_t> CountStack(const StackKey& aItem) override;
+    OpenBag OpenMenu() const override;
     bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought) override;
     int32_t Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
 

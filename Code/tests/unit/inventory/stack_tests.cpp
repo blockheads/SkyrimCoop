@@ -8,6 +8,16 @@
 using namespace Coop;
 static_assert(!std::is_convertible_v<ItemId, StackKey>);
 
+TEST_CASE("Only a paid item is picked up while a menu is open, and only in the watched shop", "[inventory][barter]")
+{
+    CHECK(CanCollect(OpenBag::None, false));
+    CHECK(CanCollect(OpenBag::None, true));
+    CHECK(CanCollect(OpenBag::Barter, true));
+    CHECK_FALSE(CanCollect(OpenBag::Barter, false));
+    CHECK_FALSE(CanCollect(OpenBag::Other, true));
+    CHECK_FALSE(CanCollect(OpenBag::Other, false));
+}
+
 TEST_CASE("A stale decorated list on a roll cannot restore the authored count",
           "[loot][ItemChanges][req:features/items:E14]")
 {

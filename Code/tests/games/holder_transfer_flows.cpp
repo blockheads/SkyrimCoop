@@ -1722,6 +1722,67 @@ TEST_CASE_METHOD(ShopFloor, "A book on the shop's shelf is sold once, paid to th
     CHECK(Lying(otherBook) == 3);
 }
 
+TEST_CASE_METHOD(ShopFloor, "A paid book is in the buyer's bag while the shop is still open, and once after it closes",
+                 "[barter][loose][req:general/once:R1]")
+{
+    auto& buyer = GENERATE(0, 1) ? host : one;
+    const auto player = &buyer == &host ? ana : ben;
+    buyer.items.menu = OpenBag::Barter;
+    Buy(buyer);
+    Settle();
+    const Bag paid{{coins, 5}, {prince, 1}};
+    CHECK(buyer.items.bag == paid);
+    CHECK(Lying(book) == 0);
+    CHECK(host.game.HostItems()->CountStack(player, prince) == 1);
+    buyer.items.menu = OpenBag::None;
+    buyer.game.Items().ReadersFinished();
+    Settle();
+    CHECK(buyer.items.bag == paid);
+    CHECK(buyer.items.pickups.size() == 1);
+    CHECK(host.game.HostItems()->CountStack(player, prince) == 1);
+    CHECK(host.Contents() == Bag{{coins, 22}, {sword, 1}});
+    CHECK(Lying(otherBook) == 3);
+}
+
+TEST_CASE_METHOD(ShopFloor, "A paid book waits for any other item menu and then arrives once",
+                 "[barter][loose][req:general/once:R1]")
+{
+    Buy(one);
+    one.items.menu = OpenBag::Other;
+    Settle();
+    CHECK_FALSE(one.items.bag.contains(prince));
+    CHECK(one.items.pickups.empty());
+    CHECK(one.items.objects.at(book));
+    one.items.menu = OpenBag::None;
+    one.game.Items().ReadersFinished();
+    Settle();
+    CHECK(one.items.bag == Bag{{coins, 5}, {prince, 1}});
+    CHECK(one.items.pickups.size() == 1);
+    CHECK(Lying(book) == 0);
+}
+
+TEST_CASE_METHOD(ShopFloor, "An ordinary pickup still waits for the open shop to close", "[barter][loose]")
+{
+    constexpr SubjectId cup{0x4040};
+    const StackKey cheap{ItemId{0x15C7}};
+    for (auto* player : {&host, &one, &two})
+    {
+        player->items.objects[cup] = true;
+        player->items.stacks[cup] = {cheap, 1};
+    }
+    REQUIRE(one.game.Items().PickUp(cup));
+    one.items.menu = OpenBag::Barter;
+    Settle();
+    CHECK_FALSE(one.items.bag.contains(cheap));
+    CHECK(one.items.pickups.empty());
+    one.items.menu = OpenBag::None;
+    one.game.Items().ReadersFinished();
+    Settle();
+    CHECK(one.items.bag.at(cheap) == 1);
+    CHECK(one.items.pickups.size() == 1);
+    CHECK(Lying(cup) == 0);
+}
+
 TEST_CASE_METHOD(ShopFloor, "Two guests press Buy on one book and only the first pays and gets it",
                  "[barter][loose][req:general/own-game-first:R4]")
 {

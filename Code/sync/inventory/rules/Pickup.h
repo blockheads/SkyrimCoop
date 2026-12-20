@@ -22,5 +22,6 @@ enum class RollStep : uint8_t
 [[nodiscard]] std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKnown,
                                                      std::optional<LooseItem> aSeen);
 [[nodiscard]] Receipt DecideReceipt(PlayerId aHere, const LooseItem* apKnown, const Taken& aTaken);
+[[nodiscard]] bool CanCollect(OpenBag aMenu, bool aBought);
 [[nodiscard]] PickupStep DecidePickup(const Quantity& aStack, const LocalObject& aSeen, int32_t aHeld);
 } // namespace Coop
