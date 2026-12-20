@@ -196,6 +196,16 @@ recipient Skyrim chose, and the host deposits there. Of the five `guest-theft-wa
 Those two runs did not read the chest: that the bottle went there is inferred from this reading, not measured.
 The scenario now reads Orgnar and the chest before and after, and expects the guest -1 and their total +1.
 
+Who warns (measured 2026-12-20, runs `20261220-105034` and `20261220-105335` on pair 2). The bar's bottle (ref 33288)
+has no owner of its own, so it is its cell's: `RiverwoodSleepingGiantInnFaction` (35D44), which Orgnar and Delphine
+both belong to. `ProcessLists__FindStolenOwnerActor` (41335) takes the first high-process member, so either can be
+the warning's actor. In both runs it was Delphine: she ran the type 34 package, walked from the far room to the
+guest in 9 s (2 s when she stood near) and the bottle went into Delphine herself (she has no vendor faction),
+while Orgnar sat in package 18 with nothing. The earlier runs of that day failed with guest 0, Orgnar 0, chest 0
+for that reason (`20261220-101057`, `-101910`, `-102455`, `-103420`). The scenario counts the inn's three holders
+(Orgnar, Delphine, the chest) together, and passed with both rounds on pair 1 (`20261220-105735`, Delphine again,
+and `20261220-110146`).
+
 In a scene the warning never runs (measured, not read): with Orgnar in his bar scene (`BCF05`, with Delphine) the type
 34 package was replaced before its first step, for the host's own theft as for the guest's, and the theft was reported
 (bounty 5, item kept). Which call replaces it was not read. The scenario stops the scene first (`stop_scene`).

@@ -1,5 +1,5 @@
-"""The guest takes a bottle off Orgnar's bar in his sight, the host across the room. The first time he walks up to the
-guest and takes it back, with no bounty.
+"""The guest takes a bottle off the inn's bar in Orgnar's sight, the host across the room. The first time one of the
+inn's two people walks up to the guest and takes it back, with no bounty.
 
 Once the party's two warnings are spent, the same theft is charged. Both games get the bounty and its message, and
 Orgnar goes for the guest, not the host.
