@@ -306,19 +306,21 @@ class NativeSeats(unittest.TestCase):
                 with patch.dict(later[who]["riders"][player], {key: [10, 20, 90]}):
                     self.assertTrue(checks.release_problems(later, free))
 
-    def test_only_the_copy_can_overlap_the_horse_on_landing_in_either_direction(self):
+    def test_a_landing_passenger_overlaps_the_horse_on_every_game_until_it_is_clear(self):
         for passenger, number in checks.PLAYERS.items():
-            rows = views()
-            for who, row in rows.items():
-                row["riders"][number].update(combined_radii=57, passes_horse=who != passenger)
-            self.assertFalse(checks.contact_problems(rows, passenger))
-            copy = rows["guest" if passenger == "host" else "host"]["riders"][number]
-            copy["passes_horse"] = False
-            self.assertIn("expected True", " ".join(checks.contact_problems(rows, passenger)))
-            copy["position"] = [10, 80, 0]
-            self.assertFalse(checks.contact_problems(rows, passenger))
-            rows[passenger]["riders"][number]["passes_horse"] = True
-            self.assertIn("expected False", " ".join(checks.contact_problems(rows, passenger)))
+            for solid in ("host", "guest"):
+                rows = views()
+                for row in rows.values():
+                    row["riders"][number].update(combined_radii=57, passes_horse=True)
+                self.assertFalse(checks.contact_problems(rows, passenger))
+                rider = rows[solid]["riders"][number]
+                rider["passes_horse"] = False
+                self.assertIn(f"[{solid}] {passenger} at", " ".join(checks.contact_problems(rows, passenger)))
+                self.assertIn("expected True", " ".join(checks.contact_problems(rows, passenger)))
+                rider["position"] = [10, 80, 0]
+                self.assertFalse(checks.contact_problems(rows, passenger))
+                rider["passes_horse"] = True
+                self.assertIn("expected False", " ".join(checks.contact_problems(rows, passenger)))
 
     def test_walking_clear_reenables_the_pair_and_keeps_the_drivers_horse_at_its_stop(self):
         before, after = views("1"), views("1")
@@ -439,7 +441,7 @@ class Stable:
             off = 0 if player in self.aboard else self.away[player]
             at = [self.at[0] + off, *self.at[1:]]
             row["riders"][number].update(position=at, root=at, combined_radii=50,
-                                         passes_horse=who != player and player not in self.aboard and off <= 50)
+                                         passes_horse=player not in self.aboard and off <= 50)
         free = who not in self.aboard
         row.update(eye=[0, 0, 70], first_person=free, ride_prompt=free, target=self.horse(who) if free else 0)
         if self.solo and who == "host" and self.driver == "host":
