@@ -1298,6 +1298,15 @@ b_Lower. After the guest loaded the host's image, the chain was asleep at the gu
 host's. Two later loads of the same image kept each game's own pose (b_Lower x: host -611.89, guest -614.07 then
 -614.10). The guest has no track for it, so nothing asks.
 
+Read again on 2026-12-20 (`20261220-121356-names-in-every-case-suite`, the scenario with the plant read at every
+checkpoint). `world_state` lists three bodies: b_Neck (motion 5, fixed), b_Upper (2) and b_Lower (3). On the
+party's first arrival the host's game held a rest for it (writer the host, action 609) and the guest's bodies lay
+on the host's pose (b_Lower x -611.89 against -611.88). The host's game dropped that rest within a second and the
+guest kept it until it left the session. After each of the guest's three later arrivals (a rejoin, the party's
+load, a restarted game) the guest had no track, no write of ours and `moved` false, and its b_Lower lay 1.88, 2.36
+and 1.85 units from the host's (x -613.71, -614.12, -613.67). So the distance changes from load to load, on both
+sides of 2 units.
+
 Open:
 - Whether the host's image has a havok change for C9FE7. It most likely does not, since a saved pose would have
   matched. We have no reader for an ESS change form to confirm it.
