@@ -204,6 +204,105 @@ TEST_CASE_METHOD(JournalGames, "A late reader catches up silently while a live g
     CHECK(away.restores == initial + 2);
 }
 
+TEST_CASE_METHOD(JournalGames, "A job's objective names its animal and counts in every journal, for a late guest too",
+                 "[world][quests][text][req:party/the-partys:R1][req:general/same-on-every-game:R2]")
+{
+    // CR03 live: the pelt is a created item, so its role stays with the host while its name is shared.
+    constexpr uint32_t bearPelt = 0x3ad52, killed = 0x25231, wanted = 0x25232;
+    constexpr JournalNotice collect{radiant, 10, 1, true};
+    QuestRecord job{radiant, 1, 10, {10}, {{10, 1}}, {{1, RoleKind::Reference, {0x1a697}}}};
+    job.text = {3, {{4, bearPelt}}, {{killed, 0.f}, {wanted, 5.f}}};
+    home.records[radiant] = {radiant, 0, 10, {10}}; // Stopped, and never started with words.
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    REQUIRE(away.records[radiant].stage == 10);
+    CHECK(away.starts.empty());
+    home.records[radiant] = job;
+    host.JournalInput()->Notice(collect);
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    REQUIRE(away.notices == std::vector{collect});
+    CHECK(away.said == std::vector{job.text}); // Already worded when the HUD shows it.
+    CHECK(away.records[radiant].text == job.text);
+
+    home.records[radiant].text.counts.front().value = 2.f;
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.records[radiant].text == home.records[radiant].text);
+    CHECK(away.notices.size() == 1);
+
+    // A created name means nothing here and is left out, without losing the rest.
+    home.records[radiant].text.names.push_back({6, 0xff000843});
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.records[radiant].text.names == job.text.names);
+
+    Join();
+    Frame();
+    CHECK(late.records[radiant].text == away.records[radiant].text);
+    CHECK(late.said.empty());
+
+    // The same job again is a new start. The old entry keeps its animal and its last count.
+    const auto finished = away.records[radiant].text;
+    home.records[radiant].text = {4, {{4, 0x3ad74}}, {{killed, 0.f}, {wanted, 5.f}}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.records[radiant].text == home.records[radiant].text);
+    CHECK(late.records[radiant].text == home.records[radiant].text);
+    for (auto* guestSide : {&away, &late})
+    {
+        // Same objective in the same state: without its own entry the list still names the first animal.
+        CHECK(guestSide->listed[{radiant, 10, 3}] == 1);
+        CHECK(guestSide->listed[{radiant, 10, 4}] == 1);
+        CHECK(guestSide->starts[radiant].size() == 2);
+        CHECK(guestSide->starts[radiant][3] == finished);
+        CHECK(guestSide->starts[radiant][4] == home.records[radiant].text);
+    }
+    CHECK(finished.counts.front().value == 2.f);
+}
+
+TEST_CASE_METHOD(JournalGames, "A repeated job has its own journal entry whether a guest sees it start or catches up",
+                 "[world][quests][text][join][req:party/the-partys:R1][req:general/arriving-later:R5]")
+{
+    constexpr uint32_t killed = 0x25231;
+    constexpr JournalNotice collect{radiant, 10, 1, true};
+    QuestRecord job{radiant, 1, 10, {10}, {{10, 1}}};
+    job.text = {3, {{4, 0x3ad52}}, {{killed, 2.f}}};
+    for (auto* port : {&home, &away, &late}) // The first job is in every save.
+    {
+        port->records[radiant] = job;
+        port->starts[radiant][3] = job.text;
+        port->listed[{radiant, 10, 3}] = 1;
+    }
+    Frame();
+    REQUIRE(away.hud.empty());
+
+    home.records[radiant].text = {4, {{4, 0x3ad74}}, {{killed, 0.f}}};
+    host.JournalInput()->Notice(collect);
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.hud == std::vector{ObjectiveState{10, 1}}); // Shown once, not again by the state behind it.
+    Join();
+    Frame();
+    CHECK(late.hud.empty()); // Someone who arrives later is not told of it.
+    for (auto* guestSide : {&away, &late})
+    {
+        CHECK(guestSide->listed.size() == 2);
+        CHECK(guestSide->listed[{radiant, 10, 3}] == 1);
+        CHECK(guestSide->listed[{radiant, 10, 4}] == 1);
+        CHECK(guestSide->starts[radiant][3] == job.text);
+        CHECK(guestSide->starts[radiant][4] == home.records[radiant].text);
+    }
+
+    // A count on the same start neither lists nor shows it again.
+    home.records[radiant].text.counts.front().value = 1.f;
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.hud.size() == 1);
+    CHECK(late.hud.empty());
+    CHECK(late.listed.size() == 2);
+}
+
 TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the guest's screen choices",
                  "[world][quests][req:party/the-partys:R1][req:features/world:E4]")
 {

@@ -47,6 +47,42 @@ struct QuestRole
     bool operator==(const QuestRole&) const = default;
 };
 
+// What the journal, the HUD and alias names say for a role: its character's base, its item's base or its place.
+struct QuestName
+{
+    uint32_t slot{}, form{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(slot, form);
+    }
+    bool operator==(const QuestName&) const = default;
+};
+
+// A number in that text, as the quest last stored it. The live global can already differ.
+struct QuestCount
+{
+    uint32_t global{};
+    float value{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(global, value);
+    }
+    bool operator==(const QuestCount&) const = default;
+};
+
+// Each start of a quest has its own. An old entry in the journal keeps the words of its start.
+struct QuestText
+{
+    uint32_t instance{};
+    std::vector<QuestName> names;
+    std::vector<QuestCount> counts;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(instance, Wire::List(names, 4096), Wire::List(counts, 4096));
+    }
+    bool operator==(const QuestText&) const = default;
+};
+
 struct QuestRecord
 {
     uint32_t form{};
@@ -54,9 +90,10 @@ struct QuestRecord
     std::vector<uint16_t> done;
     std::vector<ObjectiveState> objectives;
     std::vector<QuestRole> roles;
+    QuestText text;
     template <class T> void Fields(T& a) noexcept
     {
-        a(form, flags, stage, Wire::List(done, 4096), Wire::List(objectives, 4096), Wire::List(roles, 4096));
+        a(form, flags, stage, Wire::List(done, 4096), Wire::List(objectives, 4096), Wire::List(roles, 4096), text);
     }
     bool operator==(const QuestRecord&) const = default;
 };

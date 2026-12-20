@@ -110,7 +110,7 @@ void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const C
 
 void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects)
 {
-    std::set<uint32_t> live, opened;
+    std::set<uint32_t> live, opened, started;
     for (const auto& notice : aPage.notices)
         live.insert(notice.quest);
     for (const auto& record : aPage.records)
@@ -124,6 +124,8 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestO
             continue;
         opened.insert(quest);
         m_port->Open(quest, BeginJournal(*before, record.flags, live.contains(quest)));
+        if (record.text.instance && m_port->Word(quest, record.text))
+            started.insert(quest);
         Show(quest, record.roles, aView, aObjects, false, !(record.flags & kQuestStarted));
     }
     if (!aPage.history.empty())
@@ -140,7 +142,8 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestO
         const auto flags = m_port->Flags(record.form);
         if (!flags)
             continue;
-        m_port->Restore(record, FinishJournal(*flags, record.flags, aPage.snapshot), aPage.snapshot);
+        m_port->Restore(record, FinishJournal(*flags, record.flags, aPage.snapshot), aPage.snapshot,
+                        started.contains(record.form));
     }
 }
 

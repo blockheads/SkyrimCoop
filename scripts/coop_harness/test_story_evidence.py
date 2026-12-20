@@ -203,21 +203,33 @@ class SharedStories(unittest.TestCase):
         self.assertEqual(ctx.player_command.call_args_list[-1],
                          call("guest", dict(cmd="quest_status", quest=valdr.MOSS_MOTHER, stop=True)))
 
-    def target(self, **changes):
+    def target(self, said=None, **changes):
+        """The Companions job, the pelt it names held by the host alone."""
         ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
         ctx.in_memory.return_value = False
         ctx.game.return_value.rpc.return_value = dict(ok=True)
         ctx.player_command.return_value = dict(ok=True, let_go=True)
-        ctx.quest_snapshot.return_value = dict(
-            aliases={quest_references.CR03_SPAWN_ALIAS: (EMBERSHARD_REFS[0], "")})
+        ctx.global_value.return_value = 1
+        spawn, pelt = quest_references.CR03_SPAWN_ALIAS, quest_references.CR03_PELT_ALIAS
+        ctx.quest_snapshot.return_value = dict(aliases={spawn: (EMBERSHARD_REFS[0], "")}, bases={pelt: 0x3AD52})
+        self.roles = {who: dict(flags=1, stage=10, done=[10], objectives={10: 1}, locations={},
+                                aliases={1: 0x1A697, pelt: item, spawn: EMBERSHARD_REFS[0]})
+                      for who, item in (("", ("created", 0x3AD52)), ("client", 0))}
+        ctx.synced_quest.side_effect = lambda who, _: self.roles[who]
         ctx.configure_mock(**changes)
+        said = said or dict(host=["Collect Bear Pelts (1/5)"], guest=["Collect Bear Pelts (1/5)"])
+        journals = patch.object(quest_references, "objectives", return_value=said)
+        journals.start()
+        self.addCleanup(journals.stop)
         return ctx
 
     def test_an_unvisited_target_loads_on_both_games_before_and_after_the_job_forgot_it(self):
         ctx = self.target()
         run(ctx, "stale-alias-reference-loads")
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
-        self.assertEqual([c.args[0] for c in ctx.quest_snapshot.call_args_list], ["host", "guest"] * 2)
+        self.assertEqual([c.args[0] for c in ctx.quest_snapshot.call_args_list], ["host", "guest"] * 2 + ["host"])
+        ctx.console_on.assert_any_call("host", "player.additem 3AD52 1")
+        ctx.host_loads_party.assert_called_once_with(quick=False)
         ctx.console_on.assert_called_with("host", "stopquest CR03")
         self.assertFalse(ctx.cleanup_errors)
 
@@ -232,6 +244,29 @@ class SharedStories(unittest.TestCase):
         self.assertEqual(ctx.game.return_value.rpc.call_count, 1)
         with self.assertRaisesRegex(Inconclusive, "Embershard"):
             run(self.target(**{"in_memory.return_value": True}), "stale-alias-reference-loads")
+
+    def test_the_guests_journal_names_the_pelt_and_the_counts(self):
+        host = ["Collect Bear Pelts (1/5)"]
+        for guest in (["Collect [...]s ([...]/[...])"], ["Collect Bear Pelts (0/5)"], ["Collect Wolf Pelts (1/5)"], []):
+            with self.assertRaisesRegex(Failure, "both journals say the same"):
+                run(self.target(dict(host=host, guest=guest)), "stale-alias-reference-loads")
+        with self.assertRaisesRegex(Inconclusive, "not worded"):
+            run(self.target(dict(host=["Collect [...]s"], guest=["Collect [...]s"])), "stale-alias-reference-loads")
+        self.assertTrue(quests.same_words(dict(host=["Collect Bear Pelts (0/5)"], guest=["Collect Bear Pelts (0/5)"]), "(1/"))
+
+    def test_only_a_created_item_the_guest_also_names_may_stay_out_of_its_role(self):
+        self.target()
+        pelt, spawn = quest_references.CR03_PELT_ALIAS, quest_references.CR03_SPAWN_ALIAS
+        same = dict(host=["Collect Bear Pelts (0/5)"], guest=["Collect Bear Pelts (0/5)"])
+        rows = dict(host=self.roles[""], guest=self.roles["client"])
+        self.assertFalse(quests.job_problems(rows, same, pelt))
+        other = dict(same, guest=["Collect [...]s ([...]/[...])"])
+        self.assertEqual(len(quests.job_problems(rows, other, pelt)), 2)  # the words, and the role is no longer excused
+        for alias, value in ((spawn, 0), (1, 0), (pelt, ("created", 0x3AD74)), (pelt, 0x1234)):
+            guest = dict(rows["guest"], aliases=rows["guest"]["aliases"] | {alias: value})
+            self.assertTrue(quests.job_problems(dict(rows, guest=guest), same, pelt), (alias, value))
+        host = dict(rows["host"], aliases=rows["host"]["aliases"] | {pelt: 0x1234})
+        self.assertTrue(quests.job_problems(dict(rows, host=host), same, pelt))  # a shared reference is never excused
 
     def married(self, *, ranks=(4, 4), guest_lines=(wedding.COOK_FOR_ME,), earlier=0):
         """Ysolda's two quests, what she is to each player and what she lets each one say."""

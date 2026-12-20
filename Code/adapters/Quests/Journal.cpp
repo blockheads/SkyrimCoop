@@ -1,5 +1,6 @@
 #include <DynamicPersistence.h>
 #include <Forms/BGSLocation.h>
+#include <Forms/TESGlobal.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESWorldSpace.h>
@@ -17,6 +18,7 @@
 #include <adapters/Quests/Journal.h>
 #include <adapters/World/WorldRefs.h>
 #include <algorithm>
+#include <utility>
 
 namespace Coop::Native
 {
@@ -121,6 +123,15 @@ std::optional<QuestRecord> Journal::Read(uint32_t aQuest)
         for (const auto* alias : quest->aliases)
             if (alias)
                 row.roles.push_back(Role(*quest, alias->aliasId));
+    if (const auto* words = quest->GetInstance(quest->currentInstanceID))
+    {
+        row.text.instance = words->id;
+        for (const auto& name : words->names)
+            row.text.names.push_back({name.alias, name.form});
+        for (const auto& count : words->counts)
+            if (count.global)
+                row.text.counts.push_back({count.global->formID, count.value});
+    }
     return row;
 }
 
@@ -140,6 +151,40 @@ void Journal::Open(uint32_t aQuest, JournalStart aStart)
         if (aStart.dialogue)
             quest->LoadDialogue();
     }
+}
+
+bool Journal::Word(uint32_t aQuest, const QuestText& aText)
+{
+    const ScopedSet presenting(s_replaying, true);
+    auto* quest = Quest(aQuest);
+    if (!quest || !aText.instance) // A quest that never started has no words.
+        return false;
+    auto* words = quest->GetInstance(aText.instance);
+    if (!words)
+    {
+        // 25098 numbers the new start one above the current one.
+        const auto before = std::exchange(quest->currentInstanceID, aText.instance - 1);
+        quest->AddInstance();
+        words = quest->GetInstance(aText.instance);
+        if (!words)
+        {
+            quest->currentInstanceID = before;
+            return false;
+        }
+        quest->currentInstanceID = before;
+    }
+    const bool started = std::exchange(quest->currentInstanceID, aText.instance) != aText.instance;
+    words->names.Resize(aText.names.size());
+    for (uint32_t i = 0; i < words->names.length; ++i)
+        words->names[i] = {aText.names[i].slot, aText.names[i].form};
+    std::vector<TESQuest::Instance::Count> counts;
+    for (const auto& count : aText.counts)
+        if (auto* global = Cast<TESGlobal>(TESForm::GetById(count.global)))
+            counts.push_back({global, count.value});
+    words->counts.Resize(counts.size());
+    for (uint32_t i = 0; i < words->counts.length; ++i)
+        words->counts[i] = counts[i];
+    return started;
 }
 
 BGSLocation* Journal::Location(uint32_t aForm)
@@ -286,7 +331,7 @@ void Journal::FinishItem(const TESQuestStageEvent& aEvent)
         aEvent.callback->Run();
 }
 
-void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSnapshot)
+void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSnapshot, bool aNewStart)
 {
     const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest.form);
@@ -313,19 +358,19 @@ void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSna
     {
         if (!objective || objective->parent != quest)
             continue;
-        const auto wanted = m_objective(aQuest, objective->index);
-        if (objective->state == wanted)
-            continue;
-        if (!aSnapshot)
-            objective->SetState(wanted);
-        if (objective->state != wanted)
+        const auto step = m_objective(aQuest, objective->index, objective->state, aSnapshot, aNewStart);
+        if (step.announce)
+            objective->SetState(step.state);
+        if (objective->state != step.state)
         {
-            objective->state = wanted;
+            objective->state = step.state;
             quest->MarkChanged(TESQuest::kChangeObjectives);
-            ENGINE_FUNCTION(refresh, 40510);
-            if (auto* player = PlayerCharacter::Get())
-                refresh(player, objective, quest->currentInstanceID);
         }
+        else if (!step.list)
+            continue;
+        ENGINE_FUNCTION(list, 40510); // One entry for each objective and start.
+        if (auto* player = PlayerCharacter::Get())
+            list(player, objective, quest->currentInstanceID);
     }
     if (aNotice == FinishNotice::Fail)
     {

@@ -1,5 +1,5 @@
 """A Companions job points at a place in a mine nobody has visited. Both games load it, and the host can load it again
-after the job let it go."""
+after the job let it go. Both journals name the pelt to collect and the count, also after the party loads."""
 from ...actions.quest_references import companions_job
 
 
@@ -19,3 +19,6 @@ def run(ctx):
         target.job_drops_it()
         target.job_takes_it()
         target.expect_loaded_on_both()
+
+        target.host_takes_a_pelt()
+        target.host_loads_the_party()

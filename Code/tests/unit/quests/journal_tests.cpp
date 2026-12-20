@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <core/rules/ImageSubject.h>
+#include <limits>
 #include <quests/rules/Journal.h>
 #include <quests/rules/Story.h>
 
@@ -95,8 +96,45 @@ TEST_CASE("Quest roles never confuse a personal form number with a shared creati
     CHECK(ValidQuest(row));
     CHECK(ObjectiveIn(row, 20) == 3);
     CHECK(ObjectiveIn(row, 21) == 0);
+    CHECK(StepObjective(row, 20, 1, false, false) == ObjectiveStep{3, true, false});
+    CHECK(StepObjective(row, 20, 1, true, false) == ObjectiveStep{3, false, false});
+    CHECK(StepObjective(row, 20, 3, true, false) == ObjectiveStep{3, false, false});
+    CHECK(StepObjective(row, 20, 3, true, true) == ObjectiveStep{3, false, true}); // the same job again
+    CHECK(StepObjective(row, 21, 0, true, true) == ObjectiveStep{0, false, false}); // never shown
     row.roles.push_back(row.roles.front());
     CHECK_FALSE(ValidQuest(row));
+}
+
+TEST_CASE("A quest's words are shared without this game's own forms and checked on arrival", "[world][quests][text]")
+{
+    QuestRecord row{9, 1, 10};
+    CHECK(ValidQuest(row));
+    row.text = {1, {{4, 0x3ad52}}, {{0x25231, 2.f}}};
+    CHECK(ValidQuest(row));
+    const auto good = row.text;
+    const auto refused = [&](auto aChange) {
+        row.text = good;
+        aChange(row.text);
+        return !ValidQuest(row);
+    };
+    CHECK(refused([](QuestText& t) { t.instance = 0; }));
+    CHECK(refused([](QuestText& t) { t.names.push_back({4, 0x3ad74}); }));
+    CHECK(refused([](QuestText& t) { t.names.front().form = 0; }));
+    CHECK(refused([](QuestText& t) { t.names.front().form = 0xff000843; }));
+    CHECK(refused([](QuestText& t) { t.counts.push_back(t.counts.front()); }));
+    CHECK(refused([](QuestText& t) { t.counts.front().global = 0; }));
+    CHECK(refused([](QuestText& t) { t.counts.front().value = std::numeric_limits<float>::infinity(); }));
+
+    auto mixed = good;
+    mixed.names.push_back({5, 0xff000843});
+    mixed.counts.push_back({0xff000844, 1.f});
+    CHECK(ShareText(mixed) == good);
+
+    // Skyrim marks no change for a new count, so the host's save can lack it.
+    QuestRecord counted{9, 1, 10, {10}};
+    CHECK(CatchUp(counted, 5, 6) == JournalCopy::None);
+    counted.text = good;
+    CHECK(CatchUp(counted, 5, 6) == JournalCopy::State);
 }
 
 TEST_CASE("Catch-up cannot request a notice or apply arbitrary flags", "[world][quests]")

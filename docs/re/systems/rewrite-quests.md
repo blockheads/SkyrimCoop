@@ -113,8 +113,10 @@ The final record restores the host's story flags, retaining local tracking and o
 * 40509 inserts newest first into the player's journal at +0x580 and may try to start another
   quest at `0x14074a871`. The guest guard on 25003 covers that call. Quiet catch-up counts saved
   occurrences, then uses 40509 and 25076 for missing ones in chronological order. 25076 looks for
-  an existing current instance at `0x1403d8c18` and can return without one. No instance is fabricated.
-  Verify both HUD and Journal text for a newly started and a restarted quest.
+  an existing current instance at `0x1403d8c18` and can return without one. `Journal::Word` gives a guest
+  the host's current start first ([the words of a start](quest-change-form.md#the-words-of-a-start-read-2026-12-19-17104)).
+  An entry from an earlier start that this game never had is still recorded under the current one,
+  because the history does not carry its start.
 * 32359 locks the queue at `0x140533a0e`, builds via 32330, then assigns an event ID. At queue
   time copy the registered schema and values only. 32330 asks 32352 for the member list at
   `0x1405328ad`, then reads 32-bit handles and integers (types 0 and 3) and aligned pointers
