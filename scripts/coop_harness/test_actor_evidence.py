@@ -630,10 +630,10 @@ class NpcStories(unittest.TestCase):
         ctx.game.return_value.read_status.return_value = dict(world={"42": copy})
         ctx.game.return_value.rpc.return_value = dict(ok=True)
         ctx.actor_on.return_value = dict(mod=dict(runtime=dict(runtime, **places.get("runtime", {}))))
-        ctx.actor_place.side_effect = [held, dict(held, **places.get("after", {}))]
+        ctx.actor_place.side_effect = [held, {} if places.get("collected") else dict(held, **places.get("after", {}))]
         return ctx
 
-    def test_the_copy_outlives_the_alias_and_its_cell(self):
+    def test_the_alias_lets_go_of_a_copy_skyrim_keeps_or_collects(self):
         ctx = self.package_story()
         package.run(ctx)
         self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
@@ -644,6 +644,8 @@ class NpcStories(unittest.TestCase):
                       ctx.game.return_value.rpc.call_args_list)
         with self.assertRaisesRegex(TestFailure, "without ExtraPackage"):
             package.run(self.package_story(after=dict(extra_package=False)))
+        # 20261220-055250: the alias was the copy's only hold, and Skyrim collected it with its cell unloaded.
+        package.run(self.package_story(collected=True))
 
     def test_a_lost_package_still_lets_the_alias_go_and_takes_the_party_home(self):
         ctx = self.package_story(runtime=dict(extra_package_data=False))

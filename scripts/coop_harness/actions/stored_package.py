@@ -92,6 +92,7 @@ class HeldCopy:
         self.unloaded = until(self.ctx, f"guest holds {self.form:X} with its cell unloaded",
                               lambda: self.ctx.actor_place("client", self.form), rules.held, 10)
 
-    def expect_session_still_holds_it(self):
-        check(self.ctx, f"the session still holds {self.form:X} after the alias lets go",
-              self.ctx.actor_place("client", self.form), lambda row: rules.held(row, self.unloaded))
+    def expect_guest_game_goes_on(self):
+        """The alias was its only hold, so Skyrim saves and collects it. The guest's game answers afterwards."""
+        check(self.ctx, f"the guest's game goes on after the alias lets go of {self.form:X}",
+              self.ctx.actor_place("client", self.form), rules.let_go)

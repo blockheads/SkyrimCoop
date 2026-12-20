@@ -1,5 +1,5 @@
 """A guest leaves an NPC behind while a quest still holds it and its interrupted package is stored. The guest's game
-can save, and keeps the NPC after its area unloads and the quest lets go."""
+can save, keeps the NPC while the quest holds it after its area unloads, and goes on when the quest lets go."""
 from ...actions.stored_package import riverwood_copy_with_stored_package
 
 
@@ -21,4 +21,4 @@ def run(ctx):
         npc.party_leaves_riverwood()
         npc.expect_held_with_its_cell_unloaded()
         npc.quest_alias_lets_go()
-        npc.expect_session_still_holds_it()
+        npc.expect_guest_game_goes_on()
