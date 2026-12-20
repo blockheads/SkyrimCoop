@@ -29,6 +29,7 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
             return {};
         if (!attached)
             return {DropState::Unloaded};
+        const auto back = kept.find(stack.item.alias);
         if (stack.item.HasBinding())
         {
             if (reader)
@@ -42,10 +43,17 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
         else
             ++created;
         const auto n = static_cast<uint32_t>(created + boundDrops);
-        aOriginal = NativeDrop{0xff003000 + n, 12 + n};
-        loose[*aOriginal] = {stack, origin.site};
+        const bool returned = stack.item.HasBinding() && back != kept.end();
+        const auto made = returned ? back->second : NativeDrop{0xff003000 + n, 12 + n};
+        loose[made] = {stack, origin.site};
+        if (returned)
+            dropNames.Return(made);
+        if (!dropNames.Bind(made, aItem.object, false))
+            return {};
+        aOriginal = made;
     }
-    if (!loose.contains(*aOriginal) || loose.at(*aOriginal).stack != stack)
+    else if (!loose.contains(*aOriginal) || loose.at(*aOriginal).stack != stack ||
+             !dropNames.Bind(*aOriginal, aItem.object, !origin.image))
         return {};
     // A drop's own binding replaces the image's name for the same reference.
     std::erase_if(twins, [&](const auto& aRow) {
@@ -74,6 +82,7 @@ size_t FakeInventory::NameImage(SubjectId (*aName)(uint32_t aForm))
         objects[name] = true;
         stacks[name] = ground.stack;
         imageNames.insert(name);
+        (void)dropNames.NameImage(ref, name);
         ++named;
     }
     return named;
@@ -92,6 +101,7 @@ bool FakeInventory::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)
         }
         loose.erase(aRef);
     }
+    dropNames.Release(aRef);
     ++releasedDrops;
     return true;
 }
@@ -213,6 +223,8 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
     ++writes;
     if (twins.contains(aObject))
         loose.erase(twins.at(aObject));
+    if (aliasKeeps && aStack.item.HasBinding() && twins.contains(aObject))
+        kept[aStack.item.alias] = twins.at(aObject);
     objects.at(aObject) = false;
     ++removals;
     if (reenter)

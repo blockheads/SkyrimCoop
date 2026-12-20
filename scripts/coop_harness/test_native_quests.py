@@ -16,6 +16,7 @@ class NativeQuests(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(failure=Failure, wait_for=wait)
         self.ctx.game.return_value.read_status.return_value = {"session": {"world_ready": True}}
+        self.ctx.menu_var.return_value = 2  # an item menu's lists are shown
 
     def test_pick_line_waits_for_the_next_list_even_when_the_last_one_takes_input(self):
         def visible(info):
@@ -49,9 +50,9 @@ class NativeQuests(unittest.TestCase):
         with (patch.object(native_quests.population, "fresh"),
               patch.object(native_quests, "guest_speaker", return_value=99),
               patch.object(native_quests, "read", side_effect=rows),
-              patch.object(native_quests, "potions", side_effect=[(1, 2), (1, 3)]),
-              patch.object(native_quests, "guest_record", return_value=3)):
-            self.assertEqual(native_quests.prepare_valdr(self.ctx), (99, (1, 3)))
+              patch.object(native_quests, "potions", side_effect=[(1, 0), (1, 1)]),
+              patch.object(native_quests, "guest_record", return_value=1)):
+            self.assertEqual(native_quests.prepare_valdr(self.ctx), (99, (1, 1)))
         self.assertEqual(self.ctx.console_on.call_args_list[:3],
                          [call("host", "player.moveto 411B9"), call("host", "coc QASmoke"),
                           call("host", "setstage 376EE 10")])
@@ -72,7 +73,11 @@ class NativeQuests(unittest.TestCase):
             dict(name="Sweet Roll"), dict(stacks=[other, waiting], truncated=False),
             dict(stacks=[returning, other], truncated=False), dict(stacks=[other], truncated=False)]
         self.ctx.menus.side_effect = [{"GiftMenu"}, set()]
+        lists = [4, 2]
+        self.ctx.menu_var.side_effect = lambda *_: lists.pop(0)
+        self.ctx.select_entry.side_effect = lambda *_: self.assertEqual(lists, [], "a key before the lists show")
         native_quests.choose_gift(self.ctx, native_quests.SWEETROLL)
+        self.ctx.select_entry.assert_called_once()
         self.assertEqual(self.ctx.player_command.call_args_list, [
             call("guest", {"cmd": "form", "form": native_quests.SWEETROLL})]
             + [call("host", {"cmd": "script_stacks"})] * 3)

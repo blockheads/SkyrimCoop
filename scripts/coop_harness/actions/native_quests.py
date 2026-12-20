@@ -1,7 +1,7 @@
 """Shared quests and gifts to NPCs, from the journals of two freshly loaded games."""
 from contextlib import contextmanager
 
-from .inventory import guest_record, open_menus
+from .inventory import chest_list, guest_record, open_menus
 from ..checks import Missing, inventory, quests
 from ..checks.story import expected
 from ..common import (
@@ -235,6 +235,7 @@ def choose_gift(ctx, item):
     name = ctx.player_command("guest", {"cmd": "form", "form": item}).get("name")
     if not isinstance(name, str) or not name.strip():
         raise Inconclusive(f"guest cannot identify gift {item:X}")
+    chest_list(ctx, "guest", menu="GiftMenu")
     ctx.select_entry("guest", "GiftMenu", ITEM_LISTS + ".ItemsList", name)
     stack_id = host_gift_stack(ctx)
     ctx.tap_key("guest", ACTIVATE_KEY)
@@ -285,9 +286,10 @@ def prepare_valdr(ctx):
           lambda row: quests.needs_potion(row["host"], "host") + quests.needs_potion(row["guest"], "guest"),
           15, setup=True)
     old = check(ctx, "initial potion counts", potions(ctx), quests.initial_counts, setup=True)
-    ctx.console_on("guest", f"player.additem {HEALING:X} 1")
-    before = (old[0], old[1] + 1)
-    until(ctx, "both games record the guest's extra healing potion", lambda: potion_stock(ctx),
+    if not old[1]:  # a bigger stack could bring up the "how many" prompt
+        ctx.console_on("guest", f"player.additem {HEALING:X} 1")
+    before = (old[0], old[1] or 1)
+    until(ctx, "both games record the guest's healing potions", lambda: potion_stock(ctx),
           lambda row: quests.stock_problems(row, before), 10, setup=True)
     return copy, before
 
@@ -308,9 +310,8 @@ class PotionForValdr:
         self.ctx, self.copy, self.before = ctx, copy, before
 
     def guest_offers_potion(self):
-        """The guest picks the two lines that lead to the gift menu."""
+        """Valdr asks for help himself (B31F1 opens a blocking branch). The guest offers the potion."""
         self.ctx.activate_on("guest", self.copy)
-        native_followers.pick_line(self.ctx, "guest", self.copy, 0xB31F1, 0xB8C94)
         native_followers.pick_line(self.ctx, "guest", self.copy, 0xB31F0, 0x40F7E)
 
     def expect_menu_only_for_guest(self):

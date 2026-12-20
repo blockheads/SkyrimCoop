@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Location.h>
 #include <physics/rules/Playback.h>
 
 namespace Coop
@@ -83,7 +84,7 @@ BodyVector Turn(BodyRotation a, BodyRotation b, float aSeconds)
 
 bool SamePose(const BodySample& aLeft, const BodySample& aRight, float aDistance, float aAngle)
 {
-    if (aLeft.id != aRight.id || aLeft.phase != aRight.phase || aLeft.root.cell != aRight.root.cell ||
+    if (aLeft.id != aRight.id || aLeft.phase != aRight.phase || !Adjoins(aLeft.root, aRight.root) ||
         aLeft.parts.size() != aRight.parts.size())
         return false;
     const float cosine = std::cos(aAngle * 0.5f);
@@ -135,6 +136,16 @@ BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aT
     const float t = static_cast<float>(aTick - aFirst.tick) / static_cast<float>(aNext.tick - aFirst.tick);
     auto result = aFirst;
     result.tick = aTick;
+    const auto& from = aFirst.root;
+    const auto& to = aNext.root;
+    if (from.cell != to.cell && Adjoins(from, to))
+    {
+        auto& root = result.root;
+        root.x = std::lerp(from.x, to.x, t);
+        root.y = std::lerp(from.y, to.y, t);
+        root.z = std::lerp(from.z, to.z, t);
+        root.cell = GridOf(root.x, root.y) == GridOf(from.x, from.y) ? from.cell : to.cell;
+    }
     for (size_t i = 0; i < result.parts.size(); ++i)
     {
         const auto& a = aFirst.parts[i];
@@ -201,7 +212,7 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
                       uint64_t aElapsed, bool aFinal)
 {
     const auto& seen = aSeen.sample;
-    if (seen.parts.empty() || seen.root.cell != aGoal.root.cell || seen.parts.size() != aGoal.parts.size() ||
+    if (seen.parts.empty() || !Adjoins(seen.root, aGoal.root) || seen.parts.size() != aGoal.parts.size() ||
         aSeen.held)
         return {};
     const bool near = SamePose(seen, aGoal, 1.f, 0.05f);

@@ -16,9 +16,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <inventory/DropTypes.h>
 #include <Values/Holdings.h>
 #include <mutex>
-#include <set>
 #include <spdlog/spdlog.h>
 #include <vector>
 
@@ -28,8 +28,7 @@ namespace
 {
 // Pickup can run on a worker. No engine call under this lock, and no pointer survives a call.
 std::mutex s_lock;
-std::map<NativeDrop, SubjectId> s_drops;
-std::set<NativeDrop> s_imageNames; // Named by NameImage: a drop's own binding replaces these.
+DropNames s_names;
 thread_local bool s_droppingAlias{};
 
 class PinnedDrop
@@ -112,17 +111,8 @@ void Discard(TESObjectREFR& aRef)
 DropRead Bind(NativeDrop aRef, SubjectId aObject, bool aPending)
 {
     const std::lock_guard lock(s_lock);
-    const auto it = s_drops.find(aRef);
-    if (aPending)
-    {
-        if (it == s_drops.end() || it->second != SubjectId{})
-            return {};
-        it->second = aObject;
-    }
-    else if (it != s_drops.end() && !s_imageNames.erase(aRef))
+    if (!s_names.Bind(aRef, aObject, aPending))
         return {};
-    else
-        s_drops.insert_or_assign(aRef, aObject);
     return {DropState::Bound, aRef.form};
 }
 
@@ -159,8 +149,7 @@ std::optional<NativeDrop> CaptureDrop(uint32_t aHandle)
     if (key.form < 0xff000000)
         return {};
     const std::lock_guard lock(s_lock);
-    // A single drop can return through both 19689 and 40454.
-    if (!s_drops.emplace(key, SubjectId{}).second)
+    if (!s_names.Capture(key))
         return {};
     return key;
 }
@@ -169,10 +158,7 @@ std::optional<SubjectId> DropSubject(const TESObjectREFR& aRef)
 {
     const NativeDrop key{aRef.formID, aRef.GetHandle().handle.iBits};
     const std::lock_guard lock(s_lock);
-    const auto it = s_drops.find(key);
-    if (it == s_drops.end())
-        return {};
-    return it->second;
+    return s_names.Object(key);
 }
 
 TESObjectREFR* ResolveDrop(SubjectId aObject)
@@ -180,10 +166,10 @@ TESObjectREFR* ResolveDrop(SubjectId aObject)
     NativeDrop key;
     {
         const std::lock_guard lock(s_lock);
-        const auto it = std::ranges::find_if(s_drops, [&](const auto& aPair) { return aPair.second == aObject; });
-        if (it == s_drops.end())
+        const auto found = s_names.Reference(aObject);
+        if (!found)
             return nullptr;
-        key = it->first;
+        key = *found;
     }
     if (TESObjectREFR::FormIdByHandle(key.handle) != key.form)
         return nullptr;
@@ -218,7 +204,7 @@ size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm))
             continue;
         const NativeDrop key{id, ref->GetHandle().handle.iBits};
         const std::lock_guard lock(s_lock);
-        if (s_drops.emplace(key, aName(id)).second && s_imageNames.insert(key).second)
+        if (s_names.NameImage(key, aName(id)))
             ++bound;
     }
     const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -229,8 +215,7 @@ size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm))
 void ForgetDrops()
 {
     const std::lock_guard lock(s_lock);
-    s_drops.clear();
-    s_imageNames.clear();
+    s_names = {};
 }
 
 std::optional<GroundStack> PlacedItems::InspectDrop(NativeDrop aRef)
@@ -273,7 +258,12 @@ DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop
         auto* ref = pin.Get();
         if (!ref || !Matches(*ref, stack))
             return {};
-        return Bind({ref->formID, handle}, aItem.object, false);
+        const NativeDrop returned{ref->formID, handle};
+        {
+            const std::lock_guard lock(s_lock);
+            s_names.Return(returned);
+        }
+        return Bind(returned, aItem.object, false);
     }
 
     NativeDrop local{};
@@ -321,8 +311,7 @@ bool PlacedItems::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)
         }
     }
     const std::lock_guard lock(s_lock);
-    if (const auto it = s_drops.find(aRef); it != s_drops.end() && it->second == SubjectId{})
-        s_drops.erase(it);
+    s_names.Release(aRef);
     return true;
 }
 } // namespace Coop::Native

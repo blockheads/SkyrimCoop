@@ -1,5 +1,6 @@
 """Trace and fixture objects owned by an explicit Session."""
 import bisect
+import itertools
 import json
 import math
 import os
@@ -752,17 +753,32 @@ class RagdollTrace:
         (knockdown-front-and-back, 2026-11-11: a copy pushed out of the guest's view, its head node still for 3 s)."""
         return not frame.get("flags_3d", 0) & (1 << 20)
 
-    def drawn_step(self, frames):
-        """The furthest any bone, the pelvis or the head moved in one frame: a person sees it jump."""
+    def owner_step(self, frames):
+        """Its owner's: of its simulated bodies when that game never drew it, whose skeleton then says nothing."""
+        return self.drawn_step(frames, undrawn=not any(self.drawn(f) for f in frames))
+
+    def drawn_step(self, frames, undrawn=False):
+        """The furthest any bone, the pelvis or the head moved in one frame."""
+        return max((step for path in self.drawn_steps(frames, undrawn) for step in path), default=0.0)
+
+    def drawn_jump(self, frames, limit):
+        """The largest step over the limit that a person sees as a jump: more than twice the same bone's step in the
+        frame before or after it. A copy catching up with its owner speeds up and slows down over several frames."""
+        return max((step for path in self.drawn_steps(frames) for before, step, after in zip([0.0, *path], path, [*path[1:], 0.0])
+                    if step > limit and step > 2 * min(before, after)), default=0.0)
+
+    def drawn_steps(self, frames, undrawn=False):
+        """Each bone's, the pelvis's and the head's move in every frame, 0 where it was not drawn."""
         def seen(frame):
+            if undrawn:
+                return [(b or {}).get("position") for b in frame["bodies"]]
             return [frame.get("pelvis"), frame.get("head"), *((b or {}).get("bone") for b in frame["bodies"])]
 
-        worst = 0.0
+        moves = []
         for f, g in zip(frames, frames[1:]):
-            if self.drawn(f) and self.drawn(g):
-                share = min(1.0, self.FRAME / max((g["t"] - f["t"]) / 1e6, 1e-6))
-                worst = max([worst, *(math.dist(a, b) * share for a, b in zip(seen(f), seen(g)) if a and b)])
-        return worst
+            share = min(1.0, self.FRAME / max((g["t"] - f["t"]) / 1e6, 1e-6)) if undrawn or (self.drawn(f) and self.drawn(g)) else 0.0
+            moves.append([math.dist(a, b) * share if a and b else 0.0 for a, b in zip(seen(f), seen(g))])
+        return [list(path) for path in itertools.zip_longest(*moves, fillvalue=0.0)]
 
     def left_behind(self, frames):
         """The longest the drawn skeleton stayed more than MAX_STRAY off its simulated bodies: (seconds, units)."""
@@ -790,7 +806,8 @@ class RagdollTrace:
         shake = lambda m: max((v["worst"] for v in m["series"].values()), default=0) if m else 0
         stray = lambda m: m["stray"] if m else 0.0
         seconds, _ = self.left_behind(self.frames(copy_game, copy))
-        step, owners = self.drawn_step(self.frames(copy_game, copy)), self.drawn_step(self.frames(owner_game, owner))
+        owners = self.owner_step(self.frames(owner_game, owner))
+        step = self.drawn_jump(self.frames(copy_game, copy), max(self.MAX_STEP, 1.5 * owners))
         found = []
         # A still owner's copy may not flicker at all; a flickering owner's by half as much again.
         if flickers(cop) > flickers(own) + (max(2, flickers(own) // 2) if flickers(own) else 0):
@@ -799,7 +816,7 @@ class RagdollTrace:
             found.append(f"a series turned back {shake(cop)} times within a second, its owner's {shake(own)}")
         if seconds > self.STRAY_FOR and stray(cop) > max(self.MAX_STRAY, stray(own) + 5):
             found.append(f"a bone {stray(cop):.0f} units off its body for {seconds:.2f} s, its owner's {stray(own):.0f}")
-        if step > max(self.MAX_STEP, 1.5 * owners):
+        if step:
             found.append(f"the skeleton jumped {step:.0f} units in a frame, its owner's {owners:.0f}")
         # Its owner's ragdoll asleep for REST_AFTER seconds and still traced, the copy's never was.
         if own and own["rest"] is not None and cop["rest"] is None and own["seconds"] - own["rest"] > self.REST_AFTER:

@@ -5,6 +5,11 @@
 
 namespace Coop
 {
+bool PairCallbacks::Refuses(bool aCopy, uint32_t aAction)
+{
+    return RefusesOwnAction(aCopy, aAction);
+}
+
 bool PairCallbacks::Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct)
 {
     const auto view = Read();

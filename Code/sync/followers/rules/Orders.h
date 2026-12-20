@@ -13,6 +13,7 @@ namespace Coop
 [[nodiscard]] CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor,
                                       std::span<const Leader> aParty);
 [[nodiscard]] bool RequestActivation(const Companion& aActor);
+[[nodiscard]] bool KeepsLocalPress(const Companion& aActor);
 [[nodiscard]] bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer,
                                ActorFacts aTarget, PlayerId aHost);
 [[nodiscard]] uint32_t ProvenFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aSkyrimPlayer);

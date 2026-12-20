@@ -61,6 +61,7 @@ struct SwingCollector;
 struct TESBoundObject;
 struct TESForm;
 struct TESGlobal;
+struct TESLeveledList;
 struct TESIdleForm;
 struct TESObjectCELL;
 struct TESObjectREFR;
@@ -77,6 +78,7 @@ ENGINE_SIGNATURE(11572, void*(void*)); // ExtraDataList__Destroy
 ENGINE_SIGNATURE(13894, DefaultObjectManager&()); // BGSDefaultObjectManager::GetSingleton
 ENGINE_SIGNATURE(14298, EventDispatcherManager*()); // ScriptEventSourceHolder::GetSingleton
 ENGINE_SIGNATURE(14617, TESForm*(uint32_t)); // LookupFormByID
+ENGINE_SIGNATURE(14751, void(TESLeveledList*, uint16_t aLevel, int16_t aCount, void* apRoll, uint32_t, bool)); // CalculateCurrentFormList
 ENGINE_SIGNATURE(15870, NiAVObject*(const void*)); // FindCollidableObject
 ENGINE_SIGNATURE(15995, int32_t(ExtraContainerChanges::Entry*)); // InventoryEntryData::GetValue
 ENGINE_SIGNATURE(15998, ExtraDataList*(ExtraContainerChanges::Entry*)); // InventoryEntryData::GetFavoriteExtraList

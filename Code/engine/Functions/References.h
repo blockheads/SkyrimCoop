@@ -116,6 +116,7 @@ ENGINE_SIGNATURE(20103, void(TESObjectREFR*)); // FinishLoad3DGraph, tail of Pla
 ENGINE_SIGNATURE(20194, TESForm*(const TESObjectREFR*)); // TESObjectREFR::GetOwner
 ENGINE_SIGNATURE(20198, void(TESObjectREFR*, TESForm*)); // TESObjectREFR::SetOwner
 ENGINE_SIGNATURE(20203, BGSEncounterZone*(const TESObjectREFR*)); // TESObjectREFR::GetLocationEncounterZone
+ENGINE_SIGNATURE(20205, uint16_t(const TESObjectREFR*, bool aAdjust)); // TESObjectREFR::GetCalcLevel
 ENGINE_SIGNATURE(20210, bool(const TESObjectREFR*, const Actor*, bool, bool)); // TESObjectREFR::IsAnOwner
 ENGINE_SIGNATURE(20219, MapMarkerData*(TESObjectREFR*)); // TESObjectREFR::GetMapMarkerData
 ENGINE_SIGNATURE(20221, Lock*(TESObjectREFR*)); // TESObjectREFR::AddLock

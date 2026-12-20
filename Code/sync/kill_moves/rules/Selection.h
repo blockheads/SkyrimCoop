@@ -8,6 +8,8 @@ namespace Coop
 [[nodiscard]] bool DeferPair(const Attack& aAttack, PairSource aSource);
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
+// A copy's stance is its owner's. Its own upkeep (37348) finds no reason to sneak and would stand it up.
+[[nodiscard]] bool RefusesOwnAction(bool aCopy, uint32_t aAction);
 [[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
 [[nodiscard]] bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow);
 [[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,

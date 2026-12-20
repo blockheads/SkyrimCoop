@@ -44,8 +44,16 @@ TEST_CASE("A busy copy presents at most four updates and their poses per graph j
     }
     const PlaybackFrame frame{{10}, {{0}, {0}}};
     CHECK(DueInputs(queue, frame) == 8);
+    CHECK_FALSE(LevelWithPlayback(queue, frame));
+    CHECK(LevelWithPlayback(queue, {{4}, {{0}, {0}}}));
+    CHECK(LevelWithPlayback({}, frame));
+    for (auto& entry : queue)
+        entry.input.tick = *entry.due;
+    CHECK(DueThrough(queue, {{3}, {{0}, {0}}}, 0) == 3);
+    CHECK(DueThrough({}, frame, 7) == 7);
     queue[4].input.kind = GraphOperation::Load;
     CHECK(DueInputs(queue, frame) == 4);
+    CHECK_FALSE(LevelWithPlayback(queue, {{4}, {{0}, {0}}})); // Files to read first.
     queue[2].due.reset();
     CHECK(DueInputs(queue, frame) == 2);
 }
@@ -187,4 +195,33 @@ TEST_CASE("Only a hidden arrival backlog beyond one second and one job asks for 
     queue.push_back({{GraphOperation::Update, 2250}, 2250});
     CHECK(NeedsArrivalPoint(queue, 2250));
     CHECK_FALSE(NeedsArrivalPoint(queue, 1999));
+}
+
+TEST_CASE("A sync point ahead of playback is prepared and restored only once due", "[replay][arrival-pose]")
+{
+    const ActorKey key{WorldId{2}, {SubjectId{7}, LifeId{1}}, 13, 14, 15, 16};
+    NativeGraph graph;
+    graph.key = key;
+    graph.project = 73;
+    GraphPoint point;
+    point.project = 73;
+    point.tick = 100;
+    const auto at = [](uint64_t aTick) { return PlaybackFrame{{aTick}, {{0}, {0}}}; };
+    CHECK(DecideReplay(key, graph, {}, &point, nullptr, at(99)) == ReplayStep::Prepare);
+    CHECK(DecideReplay(key, graph, {}, &point, nullptr, at(5000)) == ReplayStep::Restore);
+    point.project = 74;
+    CHECK(DecideReplay(key, graph, {}, &point, nullptr, at(99)) == ReplayStep::Wait);
+}
+
+TEST_CASE("Only a passing action's files wait for a fresh point", "[replay][arrival-pose]")
+{
+    GraphPoint point;
+    CHECK_FALSE(AwaitsFreshPoint(true, false, point));
+    point.clips = {{4, "Lean"}};
+    CHECK_FALSE(AwaitsFreshPoint(true, false, point));
+    point.clips = {{4, "Lean"}, {3, "TurnLeft"}};
+    CHECK(AwaitsFreshPoint(true, false, point));
+    // A read already under way is used. A copy that is shown or keeps up never waits.
+    CHECK_FALSE(AwaitsFreshPoint(true, true, point));
+    CHECK_FALSE(AwaitsFreshPoint(false, false, point));
 }

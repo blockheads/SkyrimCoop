@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/rules/Location.h>
 #include <physics/rules/Authority.h>
 #include <utility>
 
@@ -11,7 +12,7 @@ bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySamp
     const auto& last = apTrack->latest;
     return aSample.id == last.id && aSample.action == last.action && aSample.tick > last.tick &&
            aSample.phase == last.phase && aSample.parts.size() == last.parts.size() &&
-           aSample.root.cell == last.root.cell && ValidBody(aSample);
+           Adjoins(last.root, aSample.root) && ValidBody(aSample);
 }
 
 BodyTrack SetDown(BodySample aSample, PlayerId aHost)
@@ -52,7 +53,7 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     if (sample.action != seen && !(fromSave && !apTrack) && !receipt && !placement)
         return {};
     if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
-        (sample.root.cell != apTrack->latest.root.cell || sample.parts.size() != apTrack->latest.parts.size()))
+        (!Adjoins(apTrack->latest.root, sample.root) || sample.parts.size() != apTrack->latest.parts.size()))
         return {};
     const bool active = apTrack && !apTrack->resting;
     const bool ours = active && apTrack->writer == sender;
@@ -101,7 +102,7 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     case BodyChange::Rest:
         if (!ours || held || (!dead && !loose && sample.phase != BodyPhase::Down) ||
             sample.tick < apTrack->latest.tick ||
-            sample.parts.size() != apTrack->latest.parts.size() || sample.root.cell != apTrack->latest.root.cell ||
+            sample.parts.size() != apTrack->latest.parts.size() || !Adjoins(apTrack->latest.root, sample.root) ||
             sample.phase != apTrack->latest.phase)
             return {};
         // A living actor still owns the next wake and get-up even after a reliable rest.

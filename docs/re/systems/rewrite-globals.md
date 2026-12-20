@@ -116,7 +116,12 @@ their respective handlers.
   controllers stay with magic. The target and aim use actor lives and object births. A story's player
   argument resolves to each viewer's own player, as in the old dragon absorb flow. Check both ends in
   dragon-soul-reaches-party. Actor subgraph animation uses the one-shot path below.
-* A save's preexisting standalone effects lack script ancestry and camera options in the list snapshot.
+* An effect at a player's camera is that player's own view, so it goes to that player's game alone (`SeesVisual`).
+  Already running when the session opens, it was sent as an ordinary effect and hung on the host's copy
+  (`native-mounts-bank`, FXCameraAttachFluffEffect B94ED, 2026-12-20). VisualEffect.Play reads the form (RFCT): art +20h
+  (140A1C8DD), shader +28h (140A1C8E1), flags +30h, bit 1 the camera (140A1C8F8) and bit 2 its rotation (140A1C902).
+  The list snapshot now finds the camera bit from the running art. No art in Skyrim.esm is used both ways (29 and 69).
+* A save's preexisting standalone effects lack script ancestry in the list snapshot.
   Later snapshots match live submissions by target handle and art or shader. Identical overlapping
   plays share stop semantics. A submission proves queueing, not successful eventual 3D attachment.
   Short effects expire while waiting for a model. No engine clock or queue is mutated.

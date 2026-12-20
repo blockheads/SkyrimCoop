@@ -19,8 +19,8 @@ struct AnimationPort
     virtual void FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent) = 0;
     virtual void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) = 0;
 
-    // The adapter owns the file reader, its lock and its callback. Zero means refused.
-    [[nodiscard]] virtual uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) = 0;
+    // The adapter owns the file reader, its lock and its callback. Empty means refused. Zero means no files to read.
+    [[nodiscard]] virtual std::optional<uint64_t> QueueClips(const ActorKey& aActor, const ClipSet& aClip) = 0;
     // Empty while the loader is using the callback or lock. Zero means failed.
     [[nodiscard]] virtual std::optional<uint64_t> PollClips(uint64_t aRequest) = 0;
     [[nodiscard]] virtual bool BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder,

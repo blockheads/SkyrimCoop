@@ -203,14 +203,23 @@ bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const Actor
                             aSeen.blocking == aTarget.blocking && aSeen.down == aTarget.down);
 }
 
-std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
+const GraphTime* PlayedBy(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
 {
     // Animation publishes one completed job per subject in subject order.
     const auto pose = std::ranges::lower_bound(aPlayed, aKey.body.actor, {},
                                                [](const GraphTime& aTime) { return aTime.actor.body.actor; });
-    if (pose == aPlayed.end() || pose->actor != aKey)
-        return {};
-    return pose->tick;
+    return pose == aPlayed.end() || pose->actor != aKey ? nullptr : &*pose;
+}
+
+std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
+{
+    const auto* pose = PlayedBy(aKey, aPlayed);
+    return pose ? std::optional(pose->tick) : std::nullopt;
+}
+
+uint64_t ShowFrom(uint64_t aReceived, uint64_t aDue, bool aLevel)
+{
+    return aLevel ? std::min(aReceived, aDue) : aReceived;
 }
 
 std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDressed)
@@ -226,10 +235,25 @@ std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDresse
     return {};
 }
 
-bool HoldFirstFrame(std::string_view aReason, uint64_t aElapsed)
+void RestartFirstFrame(FirstFrameClock& aClock, uint64_t aNow)
+{
+    aClock.since = aNow;
+    aClock.running = 0;
+}
+
+FirstFrameClock RunFirstFrame(FirstFrameClock aClock, uint64_t aNow)
+{
+    constexpr uint64_t kLongestFrame = 100;
+    const auto last = std::max(aClock.since, aClock.checked);
+    aClock.running += std::min(aNow - std::min(aNow, last), kLongestFrame);
+    aClock.checked = aNow;
+    return aClock;
+}
+
+bool HoldFirstFrame(std::string_view aReason, uint64_t aRunning)
 {
     // A visible, imperfectly dressed enemy is safer than an invisible attacker.
-    return !aReason.empty() && aElapsed < 1000;
+    return !aReason.empty() && aRunning < 1000;
 }
 
 FirstFrameClock StartFirstFrame(FirstFrameClock aClock, uint64_t aNow, bool aPlayer, bool aLanded,
@@ -241,7 +265,7 @@ FirstFrameClock StartFirstFrame(FirstFrameClock aClock, uint64_t aNow, bool aPla
         aClock.away.reset();
         return aClock;
     }
-    aClock.since = aNow;
+    RestartFirstFrame(aClock, aNow);
     if (!aClock.away)
         aClock.away = aNow - std::min(aNow, aClock.awayMs);
     aClock.awayMs = aNow - std::min(aNow, *aClock.away);

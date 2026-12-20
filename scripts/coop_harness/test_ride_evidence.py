@@ -206,9 +206,13 @@ class RideEvidence(unittest.TestCase):
         ctx = self.ctx
         ctx.act, ctx.press, ctx.release = Mock(), Mock(), Mock(side_effect=TestFailure("release failed"))
         ctx.guest.rpc.side_effect = [dict(ok=True, ray=dict(hit=False)) for _ in range(6)]
+        ctx.floor_under = Mock(side_effect=lambda game, at: [at[0], at[1], 58])  # 50 units up the slope
         with self.assertRaisesRegex(TestFailure, "rode 0.0 units"):
             ctx.ride_out("client", "horse")
-        self.assertEqual([request.args[0]["from"][2] for request in ctx.guest.rpc.call_args_list], [38, 108] * 3)
+        rays = [request.args[0] for request in ctx.guest.rpc.call_args_list]
+        self.assertEqual([round(ray["to"][2], 3) for ray in rays], [88, 158] * 3)
+        for ray, height in zip(rays, [38, 108] * 3, strict=True):
+            self.assertTrue(height < ray["from"][2] < height + 25)
         ctx.press.assert_called_once_with("client", "forward")
         ctx.release.assert_called_once_with("client", "forward")
         self.assertEqual([str(error) for error in ctx.cleanup_errors], ["release failed"])
@@ -443,28 +447,29 @@ class SharedHorse(unittest.TestCase):
             rides.trap_laid(dict(row, trap=dict(host=[0, 410, 5], guest=None)), 60)
 
     def test_a_second_trap_hit_during_the_copy_wait_fails(self):
-        hit = dict(kind="hit", target=GUEST_HORSE, cause=0)
-        for late, passes in (([hit], True), ([hit, hit], False)):
+        hit = dict(kind="hit", target=HOST_HORSE, cause=0)
+        again = dict(hit, target=GUEST_HORSE)
+        for late, passes in (({"": [hit]}, True), ({"": [hit, hit]}, False), ({"": [hit], "client": [again]}, False)):
             events = {"": [], "client": []}
             health = {"client": 100.0, "": 100.0}
 
             def copy_reads(ctx, game, actor):
-                if not game:
-                    events["client"] = late
+                if game:
+                    events.update(late)
                 return health[game]
 
             with (patch.object(horse_trap, "event_cursors", return_value={"": 0, "client": 0}),
                   patch.object(horse_trap, "events_since", side_effect=lambda ctx, game, since: events[game]),
                   patch.object(horse_trap, "horse_health", side_effect=copy_reads)):
                 trap = horse_trap.BearTrap(self.ctx, dict(host=1, guest=2), 210)
-                events["client"] = [hit]
-                health.update({"client": 95.0, "": 95.4})
+                health.update({"client": 95.4, "": 95.0})
+                events[""] = [hit]
                 trap.expect_horse_hit_once()
                 if passes:
-                    trap.expect_host_shows_hit()
+                    trap.expect_guest_shows_hit()
                 else:
                     with self.assertRaisesRegex(TestFailure, "exactly one hit"):
-                        trap.expect_host_shows_hit()
+                        trap.expect_guest_shows_hit()
 
     def test_a_swing_may_not_hurt_pair_or_stagger_the_passenger(self):
         row = dict(before=100.0, health=101.0, synced=False)

@@ -43,6 +43,7 @@ TEST_HELPERS = {
     "harness/TestHarness/Play/ChangeStacks.h",
     "harness/TestHarness/Play/GraphSamples.h",
     "harness/TestHarness/Play/ScriptChecks.h",
+    "harness/TestHarness/Play/ClipLine.h",
     "harness/TestHarness/Play/Scheduled.h",
     "harness/TestHarness/Play/Session.h",
     "hotreload/Request.h",

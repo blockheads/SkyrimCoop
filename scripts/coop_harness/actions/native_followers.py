@@ -2,11 +2,11 @@
 from contextlib import contextmanager
 
 from . import pickup, population
-from .inventory import open_menus, wait_menu
+from .inventory import chest_list, open_menus, wait_menu
 from .physics import place_before
 from ..checks import Missing, actors as bodies, followers, population as actors
 from ..checks.combat import moved, together
-from ..checks.dialogue import cursor
+from ..checks.dialogue import cursor, pick_ready, talking
 from ..checks.session import differences, field
 from ..common import ACTIVATE_KEY, CREATED_ID, DOWN_KEY, HOME_CELL, LYDIA, TAB_KEY, UP_KEY
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
@@ -97,12 +97,15 @@ class Companion:
         try:
             until(ctx, "the guest opens this follower's pack", lambda: self.read()["guest"],
                   lambda row: differences(row, dict(ready=True, trade=self.forms["guest"])), 12)
+            chest_list(ctx, "guest")  # before its lists show, the menu ignores Tab
             yield
         finally:
             with cleanup(ctx):
                 if "ContainerMenu" in ctx.menus("guest", required=True):
                     ctx.tap_key("guest", TAB_KEY)
         wait_menu(ctx, "guest", "ContainerMenu", False, 8, description="the trade menu releases input")
+        until(ctx, "the guest is back in the conversation", lambda: ctx.dialogue("guest"),
+              lambda state: talking(state, self.forms["guest"]) + pick_ready(state), 8)
 
     def expect_pack_private_to_guest(self):
         """The host sees no menu and stays the leader."""

@@ -14,6 +14,7 @@ struct PairCallbacks
     [[nodiscard]] virtual std::shared_ptr<const PairView> Read() const = 0;
     virtual void Detach() = 0;
 
+    [[nodiscard]] static bool Refuses(bool aCopy, uint32_t aAction);
     [[nodiscard]] bool Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct);
     void Hit(ActorLife aAttacker, uint64_t aSwing);
     [[nodiscard]] bool Protected(ActorLife aVictim) const;

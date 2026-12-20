@@ -853,9 +853,14 @@ class PhysicsActions:
                 trace.take()
             return dict(ragdoll_read(ctx, game, form), dead=dead_flag(ctx, game, form))
 
+        history = []
+        def lies():
+            row = read(owner, actor)
+            return dict(row, still=bodies.lay_still(history, time.monotonic(), row["parts"])) if row.get("parts") else row
+
         rest = until(ctx, f"[{owner or 'host'}] the ragdoll of {actor:X} comes to rest",
-                     lambda: read(owner, actor), lambda row: bodies.ragdoll_rest(row, DYNAMIC_MOTIONS), 30)
-        owners = chain([rest], iter(lambda: read(owner, actor), None))
+                     lies, lambda row: bodies.ragdoll_rest(row, DYNAMIC_MOTIONS), 30)
+        owners = chain([rest], iter(lies, None))
         until(ctx, f"[{other or 'host'}] copy {copy:X} lies as the owner's body",
               lambda: dict(rest=next(owners), copy=read(other, copy)),
               lambda row: bodies.lying_now(row, len(rest["parts"]), DYNAMIC_MOTIONS, BONE_ON_BODY, BONE_APART), 10)

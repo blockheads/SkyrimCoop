@@ -370,6 +370,9 @@ void Dispatch::PapyrusCall::ReadItem(NativeCall& aCall)
                 BSScript::IsFormHandle(to) && BSScript::FormIdOfHandle(to) ? BSScript::FormIdOfHandle(to) : UINT32_MAX;
     }
     auto* item = TESForm::GetById(aCall.form);
+    // 56489 rolls a leveled list only when the queued AddItem runs.
+    if (kind.task == NativeTask::Add && item && item->formType == FormType::LeveledItem)
+        return;
     if (!ItemBase(item))
         aCall.form = 0; // A specific reference or a form list has its own native semantics.
     else if (caller && !(caller >> 48) && !aCall.destination && kind.task != NativeTask::Add &&

@@ -230,6 +230,7 @@ struct FirstFrameClock
     std::optional<uint64_t> away;
     uint64_t awayMs{};
     uint64_t checked{}; // the last time Reveal looked at it
+    uint64_t running{}; // the game's running time since then, what the deadline counts
 };
 
 // A copy on its way to the screen: what it still lacks, its model's age now and when last looked at.

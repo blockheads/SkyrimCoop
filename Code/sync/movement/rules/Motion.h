@@ -34,9 +34,6 @@ namespace Coop
 [[nodiscard]] bool FollowsInPair(const MotionState& aTrack, PlayerId aHere, bool aDead);
 [[nodiscard]] bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
-// The same cell, or two whose positions are neighbours on the outdoor grid. Within one action that is a walk.
-// aIndoors: either cell is known to be an interior (MovementPort::Indoors), which only a door leaves.
-[[nodiscard]] bool Adjoins(const Location& aFrom, const Location& aTo, bool aIndoors = false);
 // aBorder: the two cells are outdoor neighbours here (MovementPort::Borders).
 [[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder = false);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);

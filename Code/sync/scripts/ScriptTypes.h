@@ -309,6 +309,7 @@ struct ScriptItemRun
     uint32_t count{};
     std::optional<uint32_t> source;
     uint32_t destination{};
+    ItemId rolled{}; // What the leveled list in `item` gave.
 };
 
 struct DelayedScript

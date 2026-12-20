@@ -63,7 +63,9 @@ rule runs as for any NPC.
 
 That still left 42705 and any older level. So a player's copy is also flagged `kDoNotShowOnStealthMeter` when it spawns
 (`CharacterService`, `SetActorNotOnStealthMeter`): 41408 skips it before reading its knowledge, whatever that holds,
-as MQ201 does for its allies. Tests: `detection_rules_tests.cpp`, GameTests `[stealth]` (a planted level, a forced
+as MQ201 does for its allies. The flag goes on after the spawn: `CreateReferenceAtLocation` (13723) calls 37722 itself
+at 0x1401BC8D9 with bit 6 of the base's flags (+0x38), which clears one set before it (read in the executable and
+measured 2026-12-20: set before, clear after). Tests: `detection_rules_tests.cpp`, GameTests `[stealth]` (a planted level, a forced
 detection), scenario `other-player-looking-leaves-eye-hidden`. The harness's `crime stealth_meter` lists each high
 actor's state of the player (`sources`) with its flag, `crime knowledge` the flag (`not_on_meter`).
 

@@ -44,7 +44,7 @@ class PartyTrip:
         self.place = cell
 
     def step_apart(self):
-        """The guest strafes off, so that the two pins do not cover each other."""
+        """The guest strafes off. Both arrive on one spot, where pins overlap and a compass has no direction to show."""
         self.ctx.hold_key("guest", "d", 0.8)
 
     def expect_on_compass(self, seeker):

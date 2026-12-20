@@ -20,7 +20,7 @@ bool WorldRefs::LeveledNpc(uint32_t aForm)
 std::optional<SpawnPoint> WorldRefs::SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase)
 {
     const auto* base = TESForm::GetById(aBase);
-    if (!base || base->IsTemporary() || base->IsDeleted() || (base->formType != FormType::Npc && !ItemBase(base)))
+    if (!base || base->IsTemporary() || base->IsDeleted() || (base->formType != FormType::Npc && !ItemBase(base) && !Placeable(*base)))
         return {};
     const auto player = aHere ? Reference(ActorSource{}) : m_actors.ResolveBody(aBody);
     auto* actor = player.Get();
@@ -34,7 +34,7 @@ std::optional<SpawnPoint> WorldRefs::SpawnLocation(ActorLife aBody, bool aHere, 
         site.cell = cell->formID;
     site.position = {actor->position.x, actor->position.y, actor->position.z};
     site.rotation = {0, 0, actor->rotation.z};
-    return SpawnPoint{site, base->formType == FormType::Npc};
+    return SpawnPoint{site, ItemBase(base)};
 }
 
 bool WorldRefs::MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove)
@@ -69,19 +69,19 @@ bool WorldRefs::MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, co
     return place(target.Get());
 }
 
-void WorldRefs::SpawnNpc(uint32_t aBase, const DropSite& aSite)
+void WorldRefs::Spawn(uint32_t aBase, const DropSite& aSite)
 {
     auto* manager = ModManager::Get();
-    auto* npc = Cast<TESNPC>(TESForm::GetById(aBase));
+    auto* base = TESForm::GetById(aBase);
     auto* cell = aSite.cell ? Cast<TESObjectCELL>(TESForm::GetById(aSite.cell)) : nullptr;
     auto* world = aSite.world ? Cast<TESWorldSpace>(TESForm::GetById(aSite.world)) : nullptr;
-    if (!manager || !npc || (!cell && !world))
+    if (!manager || !base || (!cell && !world))
         return;
     ENGINE_FUNCTION(create, 13723);
     NiPoint3 position(glm::vec3(aSite.position[0], aSite.position[1], aSite.position[2]));
     NiPoint3 rotation(glm::vec3(aSite.rotation[0], aSite.rotation[1], aSite.rotation[2]));
     uint32_t handle{}, noRoom{};
-    create(manager, handle, npc, &position, &rotation, cell, world, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom),
+    create(manager, handle, base, &position, &rotation, cell, world, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom),
            0, 1);
 }
 } // namespace Coop::Native

@@ -9,8 +9,7 @@ from .actions.input import InputActions
 from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
 from .checks import Missing, inventory, items, rewards
-from .checks.barter import Purse, Stock
-from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE
+from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE
 from .errors import Inconclusive, TestFailure as Failure
 from .scenarios.dialogue import quest_gold_turn_in_guest
 from .scenarios.items import golden_claw_party_tag, guest_items_reach_quest_count, quest_dresses_every_player
@@ -210,7 +209,7 @@ class QuestItems(unittest.TestCase):
 class Shop(unittest.TestCase):
     """The scenario's own sale and buy-back against a scripted Belethor."""
 
-    def trade(self, seller_gain=8, other_gain=0, sword_left=True, duplicate=0, stored=0):
+    def trade(self, seller_gain=8, other_gain=0, sword_left=True, duplicate=0):
         games = Party()
         ctx = games.ctx
         ctx.spawn_host_npc.return_value = (40, 1, 41)
@@ -218,8 +217,9 @@ class Shop(unittest.TestCase):
         ctx.carried_gold.side_effect = lambda: dict(gold, record=gold["guest"])
         carried = 1 + duplicate
 
-        def stock(trader, item):
-            return Stock(Purse(carried, 0), 81, Purse(stored, 0))
+        # Away from his shop Belethor has no vendor faction, so no chest (080033). He sells what he carries.
+        ctx.item_count.side_effect = lambda who, holder, item: (
+            carried if (who, holder) == ("host", 40) else games.count(who, holder, item))
 
         def trade(trader, owner):
             nonlocal carried
@@ -236,12 +236,13 @@ class Shop(unittest.TestCase):
 
         games.trades = []
         ctx.player_command.side_effect = lambda who, request: (
-            dict(name="Ana") if request["cmd"] == "form" else games.command(who, request))
+            # Skyrim names the player on its base. The reference has no name of its own.
+            dict(name="Ana" if request["form"] == PLAYER_BASE else "")
+            if request["cmd"] == "form" else games.command(who, request))
         games.marked.add(IRON_SWORD)
         sword = party.QuestItem(ctx, IRON_SWORD, None, 0)
         with (patch.object(party.SwordTrader, "open_menu"), patch.object(party.SwordTrader, "close_menu"),
-              patch.object(party.SwordTrader, "trade", trade),
-              patch.object(party.SwordTrader, "merchant_stock", stock)):
+              patch.object(party.SwordTrader, "trade", trade)):
             alias_item_guest_drops.guest_sells_and_host_buys_back(ctx, sword)
         return games
 
@@ -251,9 +252,8 @@ class Shop(unittest.TestCase):
         games.ctx.remove_host_npc.assert_called_once_with(40)
         self.assertFalse(games.ctx.cleanup_errors)
 
-    def test_only_the_vendor_chest_can_keep_unrelated_stock_after_the_buyback(self):
-        self.trade(stored=2)
-        with self.assertRaisesRegex(Failure, "carried swords"):
+    def test_belethor_cannot_keep_a_second_sword(self):
+        with self.assertRaisesRegex(Failure, "carried swords 1, expected 0"):
             self.trade(duplicate=1)
 
     def test_each_player_leaves_with_its_own_gold(self):
@@ -266,7 +266,7 @@ class Shop(unittest.TestCase):
 
     def test_shared_missing_or_wrong_payment_and_a_duplicate_sword_fail(self):
         for options, message in ((dict(other_gain=8), "host 508, expected 500"), (dict(seller_gain=0), "guest 500, expected 508"),
-                                 (dict(seller_gain=9), "guest 509"), (dict(sword_left=False), "merchant swords 1")):
+                                 (dict(seller_gain=9), "guest 509"), (dict(sword_left=False), "carried swords 1, expected 0")):
             with self.subTest(options=options), self.assertRaisesRegex(Failure, message) as caught:
                 self.trade(**options)
             self.assertEqual(caught.exception.verdict, "FAIL")

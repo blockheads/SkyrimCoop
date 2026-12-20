@@ -313,7 +313,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
         if (row->binding != binding || row->ready != ready)
         {
             if (binding && binding->model && (!row->binding || !binding->SameModel(*row->binding)))
-                m_unseen[result.body.actor].since = aNow;
+                RestartFirstFrame(m_unseen[result.body.actor], aNow);
             row->binding = binding;
             row->ready = ready;
             m_dirty = true;
@@ -352,7 +352,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
                 m_retries.erase(key.body.actor);
                 if (change.replacement && change.replacement->model &&
                     (!row->binding || !change.replacement->SameModel(*row->binding)))
-                    m_unseen[key.body.actor].since = aNow;
+                    RestartFirstFrame(m_unseen[key.body.actor], aNow);
                 row->askedPackage = false;
                 row->binding = change.replacement;
                 row->ready = false;
@@ -424,17 +424,20 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             ++m_ownerAway;
         m_ownerAwayLongest = std::max(m_ownerAwayLongest, clock.awayMs);
         const auto elapsed = aNow - std::min(aNow, clock.since);
-        const auto last = std::exchange(clock.checked, aNow);
+        const auto last = clock.checked;
+        clock = RunFirstFrame(clock, aNow);
         std::optional<uint64_t> point;
         std::optional<uint64_t> through;
         if (auto* pose = Find(m_poses, id); pose && pose->stream.body == key.body && !row->record.actor.state.dead)
         {
             // Wait through the updates received during installation. Freeze that cutoff
             // on the first completed job so a continuously walking actor can catch it.
+            const auto* played = PlayedBy(key, aPlayed);
             through = PlayedThrough(key, aPlayed);
-            if (through)
-                pose->installed = true;
-            point = pose->tick;
+            if (played && !std::exchange(pose->installed, true))
+                pose->due = played->due;
+            // Playback runs behind what is received. A copy level with it plays as every visible one does.
+            point = ShowFrom(pose->tick, pose->due.value_or(pose->tick), played && played->level);
         }
         const bool built = row->ready && !m_pending.contains(id);
         const bool posed = ReadyToShow(key, landed, point, through);
@@ -448,7 +451,7 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             dressed = seen && seen->key == key && DressedForDisplay(next, seen->state, target.state);
         }
         const auto reason = WaitingFor(built, landed, posed, dressed);
-        if (HoldFirstFrame(reason, elapsed) ||
+        if (HoldFirstFrame(reason, clock.running) ||
             !m_pPort->Reveal(PlaybackActor(key), {reason, elapsed, last - std::min(last, clock.since), clock.awayMs}))
         {
             m_oldest = std::max(m_oldest, elapsed);

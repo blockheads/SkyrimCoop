@@ -55,6 +55,8 @@ struct FakeCopies final : CopyPort
     {
         return m_pendingRenders != 0;
     }
+    // Actor::Update (37348): a copy has no reason of its own to sneak, so Skyrim performs the sneak action to stand it up.
+    void UpdateActors();
     std::vector<PoolWrite> valueWrites;
     std::map<uint32_t, Attributes> base;
     std::map<uint32_t, std::map<uint8_t, float>> defaults;

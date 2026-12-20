@@ -1,7 +1,7 @@
 """Whoever kills it, a body falls and comes to rest the same on both games, bone by bone: a wolf, a bandit, the other
 player. Lydia, pushed over from the front and from behind, goes down and gets up the same.
 """
-from ...actions.ragdolls import bandit, frozen_bandit, lydia, other_player, wolf
+from ...actions.ragdolls import bandit, bandit_on_slope, lydia, other_player, wolf
 from ...registry import Round
 
 
@@ -24,9 +24,9 @@ def run(ctx):
 
 
 def hillside(ctx):
-    """A frozen bandit dies on a slope outside Helgen. It still falls, and lies the same on both games."""
+    """A bandit dies on a slope outside Helgen. It falls, and lies the same on both games."""
     for killer in ("host", "guest"):
-        with frozen_bandit(ctx, killer) as victim:
+        with bandit_on_slope(ctx, killer) as victim:
             dies_the_same(victim)
 
 

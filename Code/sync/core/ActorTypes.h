@@ -38,6 +38,8 @@ struct GraphTime
 {
     ActorKey actor;
     uint64_t tick{};
+    uint64_t due{}; // The last update playback has reached, played or not.
+    bool level{}; // Everything due fits in its next graph job.
 };
 
 class PlaybackActor

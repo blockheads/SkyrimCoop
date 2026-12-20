@@ -54,7 +54,7 @@ class ActorAnimation final : public AnimationPort
 
     void Load(Actor* apActor, const void* apManager, uint32_t aSlot, const BSFixedString* apEvent);
     void Forget(const void* apManager);
-    uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
+    std::optional<uint64_t> QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
     std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     bool BindClips(const ActorKey& aActor, const ClipSet& aClip, ClipHolder aHolder, uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;

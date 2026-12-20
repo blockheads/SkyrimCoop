@@ -111,14 +111,18 @@ def forward(ctx, game, bearing, label, problems, seconds, *, start=None):
 
 
 def clear_bearing(ctx, game, feet, heading, least):
-    """Check both heights across the width of a horse before committing to a direction."""
-    def hit(bearing, height):
+    """Check both heights across the width of a horse before committing to a direction. The rays follow the slope: level
+    ones met a gentle rise."""
+    far = least + 250
+
+    def hit(bearing, height, rise):
         angle = math.radians(bearing)
 
         def at(reach):
-            return [feet[0] + math.sin(angle) * reach, feet[1] + math.cos(angle) * reach, feet[2] + height]
+            return [feet[0] + math.sin(angle) * reach, feet[1] + math.cos(angle) * reach,
+                    feet[2] + height + rise * reach / far]
 
-        ray = reading(ctx, game, "ray", **{"from": at(130), "to": at(least + 250)}).get("ray")
+        ray = reading(ctx, game, "ray", **{"from": at(130), "to": at(far)}).get("ray")
         if field(ray, "hit", bool):
             return f"{bearing}: {field(ray, 'distance', float, int) + 130:.0f}"
 
@@ -126,7 +130,14 @@ def clear_bearing(ctx, game, feet, heading, least):
     with observing(f"[{screen(game)}] rays from the horse"):
         for turn in range(0, 360, 45):
             bearing = round(heading + turn) % 360
-            blocked = [h for side in (-22, 0, 22) for height in (30, 100) if (h := hit(bearing + side, height))]
+            angle = math.radians(bearing)
+            try:
+                rise = ctx.floor_under(game, [feet[0] + math.sin(angle) * far, feet[1] + math.cos(angle) * far,
+                                              feet[2]])[2] - feet[2]
+            except Inconclusive as error:
+                hits.append(f"{bearing}: {error}")
+                continue
+            blocked = [h for side in (-22, 0, 22) for height in (30, 100) if (h := hit(bearing + side, height, rise))]
             if not blocked:
                 return bearing
             hits.append(blocked[0])

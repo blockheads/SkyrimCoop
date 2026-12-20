@@ -159,6 +159,8 @@ std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const Delayed
     if (owner && owner->player != action.player)
         return {};
     action.count = aRun.count;
+    if (aRun.rolled != ItemId{})
+        action.item = aRun.rolled;
     // A verified story grant can outlive the copy that received the native call.
     const auto* member = aView.Member(action.player);
     if (!member)
