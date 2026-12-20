@@ -429,13 +429,15 @@ def flatten(tree, prefix=""):
 
 
 def head_track_differs(owner, copy):
-    """ai_state.head_track on two games. "unread" (ai.head_track_shut says why) compares with anything. Only the targets both
-    read count: each game decides alone whether slot 0 alternates beside slot 2 (its own player, its own voice timer)."""
+    """ai_state.head_track on two games. "unread" (ai.head_track_shut says why) compares with anything. Two
+    targets are slot 2 and the slot 0 it alternates with, and each game decides alone whether it does (its own player, its
+    own voice timer): one target then agrees with either."""
     if "unread" in (owner, copy):
         return False
     owner, copy = owner or [], copy or []
-    shared = min(len(owner), len(copy))
-    return owner[:shared] != copy[:shared] if shared else owner != copy
+    if 1 in (len(owner), len(copy)):
+        return not set(owner) & set(copy)
+    return owner != copy
 
 
 def head_track_one_sided(worlds):
