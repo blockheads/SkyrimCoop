@@ -2,10 +2,9 @@
 from contextlib import contextmanager
 
 from .inventory import chest_list
-from .menus import ITEM_NAMES
 from .physics import compare_worlds, describe_fields
 from ..checks import Missing, menus as rules
-from ..common import GOLD, TAB_KEY, WORLD_CHANGES
+from ..common import GOLD, ITEM_LISTS, TAB_KEY, WORLD_CHANGES
 from ..errors import Inconclusive, cleanup
 from ..evidence import until, sample
 
@@ -20,6 +19,10 @@ def shared_world(ctx):
     world = SharedWorld(ctx)
     yield world
     world.report()
+
+
+# The path the pickpocket verb lists ContainerMenu by; ItemsListHolder.List_mc never answered there (20261220-042804).
+ITEM_NAMES = ITEM_LISTS + ".ItemsList.entryList"
 
 
 def list_texts(ctx, game, menu):
