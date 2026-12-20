@@ -62,8 +62,6 @@ class SharedWorld:
         """The guest has `ref` open; each reading compares the list's stacks of `item` (`name` there) with the guest's own and its
         copy's counts."""
         ctx = self.ctx
-        ctx.activate_on("client", ref)
-        chest_list(ctx, "client")
 
         def shown(when):
             def read():
@@ -77,12 +75,16 @@ class SharedWorld:
             return change_result(ctx, f"[guest] {ref:X}'s open list {when}", read, compare)
 
         try:
+            ctx.activate_on("client", ref)
+            chest_list(ctx, "client")
             yield shown
         finally:
             with cleanup(ctx):
-                ctx.tap_key("client", TAB_KEY)
-                until(ctx, "[guest] the container's menu closes", lambda: "ContainerMenu" not in ctx.menus("client"),
-                      lambda shut: [] if shut else ["still open"], 5)
+                # Only an open ContainerMenu: Tab with none open would open the journal.
+                if "ContainerMenu" in ctx.menus("client"):
+                    ctx.tap_key("client", TAB_KEY)
+                    until(ctx, "[guest] the container's menu closes",
+                          lambda: "ContainerMenu" not in ctx.menus("client"), lambda shut: [] if shut else ["still open"], 5)
 
     def expect_new_object_reaches_guest(self):
         try:

@@ -575,7 +575,7 @@ class SharedWorld(unittest.TestCase):
 
             ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
-            ctx.menus.return_value = set()
+            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             world = world_changes.SharedWorld(ctx)
             with patch.object(world_changes, "chest_list"), patch.object(world_changes, "item_list", read_list), \
                     patch.object(world_changes, "change_result", lambda _, label, read, compare: compare(read())):
@@ -589,6 +589,18 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(run(shown), [])
         self.assertEqual(run(dict(shown, **{"after the change": ["Gold (14)"]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
+
+    def test_the_dresser_s_menu_is_closed_only_when_open_whatever_stopped_the_reading(self):
+        for menus, presses in (([{"ContainerMenu"}, set()], 1), ([set()], 0)):
+            ctx = context()
+            ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
+            ctx.menus.side_effect = menus
+            world = world_changes.SharedWorld(ctx)
+            with patch.object(world_changes, "chest_list", side_effect=Inconclusive("list state unreadable")):
+                world.expect_reaches_guest("add items")
+            self.assertEqual(world.gaps, ["add items: list state unreadable"])
+            self.assertEqual(ctx.tap_key.call_count, presses)
+            ctx.world_change_reaches_guest.assert_not_called()
 
     def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
         from .checks import menus as rules
