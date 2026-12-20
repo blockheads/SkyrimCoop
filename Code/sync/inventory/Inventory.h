@@ -32,6 +32,8 @@ class Inventory
     // Worker callbacks only post observations. Commands run on the gameplay thread.
     void Moved(WorldId aWorld, const Pose& aPose);
     void Appeared(WorldId aWorld, SubjectId aObject);
+    // This game picked a placed leveled item's base (PickLeveledBase 20232 marks CHANGE_REFR_BASEOBJECT).
+    void PlacedPicked(SubjectId aObject);
     void ReadersFinished();
 
     void LetGo(const Pose& aRest);
@@ -101,6 +103,9 @@ class Inventory
     // An original pickup can change several keys of one base (for example equipping the new item).
     std::map<ItemId, Bag> m_readbacks;
     std::set<ItemId> m_changed;
+    std::set<SubjectId> m_picks; // Placed leveled items this game picked since the last frame.
+    std::map<SubjectId, ItemId> m_hostPicks; // The host's last pick of each, for a guest's own later pick.
+    void ArmHostPick(SubjectId aObject);
     struct Original
     {
         NativeDrop ref;

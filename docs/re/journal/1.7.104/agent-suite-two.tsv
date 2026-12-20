@@ -268,3 +268,16 @@ time	op	id	rva	item
 2026-12-20T00:41:37Z	comment		0x98df67	{"addr": "0x14098df67", "comment": "Queues kInventoryUpdate (8) with the ref's handle and optional form, addressed to 'Top Menu' (InterfaceStrings +0xD0): UI::ProcessMessages (82082) gives it to the top-most menu and down the stack while each menu passes it on (0x14116a270)."}
 2026-12-20T00:41:38Z	name	51126	0x90ff70	{"addr": "0x14090ff70", "name": "ContainerMenu::ProcessMessage"}
 2026-12-20T00:42:10Z	read	51031	0x905930	{"name": "ItemList::Update_Impl"}
+2026-12-20T16:53:10Z	read	20232	0x301750	{"name": "TESObjectREFR::PickLeveledBase"}
+2026-12-20T16:53:26Z	comment		0x301815	{"addr": "0x140301815", "comment": "vfunc +0x50 = TESForm::AddChange 14607 (TESObjectREFR vtable 0x1418277C0 slot 10): CHANGE_REFR_BASEOBJECT 0x80. Our AddChange detour sees it; on the host it posts the pick (ObjectInput Changed -> NotifyPlacedRoll)."}
+2026-12-20T16:53:26Z	comment		0x301804	{"addr": "0x140301804", "comment": "vfunc +0x420: installs the picked base (SetObjectReference 19785 path) before the 0x80 mark below."}
+2026-12-20T16:57:17Z	read		0x2cfa98	{"name": "TESObjectCELL__RespawnRefsLoop"}
+2026-12-20T16:57:18Z	read		0x2d3060	{"name": "TESObjectCELL__ResetRefFunctor_19286"}
+2026-12-20T16:57:56Z	read		0x2c5472	{"name": "TESObjectCELL::sub_19111"}
+2026-12-20T16:58:31Z	comment	20232	0x301750	{"addr": "0x140301750", "comment": "No guard against a second pick: any reference with ExtraLeveledItemBase rolls again on every call (no 0x80 or current-base test). Callers: RespawnRefsLoop (first file load of the cell, 19111 -> 19084, no detach time) and the cell reset functor 19286 (a due reset). Coop: the host's pick travels as NotifyPlacedRoll; a guest's own later pick re-applies the host's last one."}
+2026-12-20T16:58:31Z	comment		0x2c3e4e	{"addr": "0x1402c3e4e", "comment": "19084 skips during a save load (BGSSaveLoadGame+0x340 bit 2): a joiner keeps the image's picks. No detach time -> RespawnRefsLoop (every leveled ref picks); otherwise the reset functor, which re-picks only on a due reset."}
+2026-12-20T16:58:31Z	comment		0x2c5472	{"addr": "0x1402c5472", "comment": "Once per process per cell (flag 0x10 at +0x40): references loaded from file, then 19084 picks their leveled bases, before any of them attaches."}
+2026-12-20T16:58:31Z	comment		0x2d3060	{"addr": "0x1402d3060", "comment": "Due cell reset: a non-persistent leveled reference picks again (20232) on the game that loads the cell; the host's world resets only when the host loads it."}
+2026-12-20T17:04:14Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
+2026-12-20T17:05:06Z	comment	25003	0x3d0cb0	{"addr": "0x1403d0cb0", "comment": "Reads TESQuest+0xDC flags (word): 0x1 running, 0x80 StageWait (CommonLib kStageWait) while the start-up stage runs. Observed 2026-12-20 (CR03, QASmoke): a second start of CR03 in one process stays at 0x81 (vanilla: GetQuestRunning 0, GetStage 0), Fragment_8 -> CR03QuestScript.Setup -> Quest.SetStage never returns. Where 0x80 is set: not found by a byte search for an immediate write to +0xDC."}
+2026-12-20T17:05:06Z	comment	25004	0x3d0dc0	{"addr": "0x1403d0dc0", "comment": "Returns false unless running (+0xDC bit 0). A fragment's Papyrus SetStage during a quest's own start-up (StageWait 0x80) did not return for CR03's second start in a process (observed, vanilla too)."}

@@ -34,6 +34,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     Posted<SubjectId> pickups;
     Posted<NativeDrop> drops;
     Posted<SubjectId> appeared;
+    Posted<SubjectId> picks; // The host's picks of placed leveled items (CHANGE_REFR_BASEOBJECT on XLIB).
     Posted<ItemId> changed;
     std::atomic<std::shared_ptr<TravelGate>> travel;
     std::atomic<std::shared_ptr<ScreenPlayback>> screen;

@@ -32,6 +32,7 @@ from ..checks.inventory import equals, point
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, observing, require_reading, sample, until
 from ..comparisons import (
+    CreatedKey,
     describe_world_differences,
     first_body,
     near,
@@ -421,7 +422,10 @@ class PhysicsActions:
                 continue
             with observing(f"[{instance or 'host'}] unreadable world reference"):
                 bodies.reference(row)
-            refs[row["id"]] = row
+            key = row["id"]
+            if key in refs and key >= CREATED_ID and refs[key]["base"] != row["base"]:
+                key = CreatedKey(row)  # a created id read twice: keep both rows
+            refs[key] = row
         if not refs and not ids:
             raise Inconclusive(f"[{instance or 'host'}] empty world_state")
         return refs

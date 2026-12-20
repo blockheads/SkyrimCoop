@@ -17,6 +17,7 @@ BOTTLE, BOTTLE_ITEM = 0x33288, 0x64B36
 # Orgnar's vendor faction ServicesRiverwoodSleepingGiantInn's merchant chest (VENC). A steal warning confiscates into it
 # once his vendor faction is computed, else into Orgnar himself (AIProcess__ProcStealWarning 39673, crime.md).
 INN_MERCHANT_CHEST = 0x78C0F
+INN_HOLDERS = ("orgnar", "delphine", "chest")
 BAR_SCENE = "BCF05"  # Orgnar and Delphine's. It replaces the package a steal warning runs.
 COINS = 100
 
@@ -122,7 +123,7 @@ class OrgnarsRoom(InnTheft):
 
 @contextmanager
 def orgnars_bar(ctx, *, warnings_spent):
-    """The guest stands at Orgnar's bottle with the crosshair on it, in his sight. The host is across the room."""
+    """The guest stands at the bar's bottle with the crosshair on it, in Orgnar's sight. The host is across the room."""
     with sleeping_giant(ctx):
         ctx.set_warnings(warnings_spent)
         ctx.name_handle("bottle", {"host": BOTTLE, "guest": BOTTLE})
@@ -141,25 +142,27 @@ class OrgnarsBar(InnTheft):
         self.warnings, self.before = warnings, self._bottles()
 
     def _bottles(self):
-        """Each bottle's holder, read where its bag is kept: the guest's, Orgnar's and the inn's merchant chest."""
+        """Each bottle's holder, read where its bag is kept: the guest's, and the inn's own (Orgnar, Delphine and the
+        merchant chest)."""
         return {"guest": count_now(self.ctx, "client", 0x14, BOTTLE_ITEM),
                 "orgnar": count_now(self.ctx, "", self.witness, BOTTLE_ITEM),
+                "delphine": count_now(self.ctx, "", self.ctx.resolve("delphine", "host"), BOTTLE_ITEM),
                 "chest": count_now(self.ctx, "", INN_MERCHANT_CHEST, BOTTLE_ITEM)}
 
-    def _expect_bottles(self, description, seconds, *, guest, orgnar):
-        """`orgnar`: the bottles Orgnar's side gained, in Orgnar or in his vendor faction's chest, as Skyrim picks."""
-        wanted = {"guest": self.before["guest"] + guest, "orgnar": self.before["orgnar"] + self.before["chest"] + orgnar}
+    def _expect_bottles(self, description, seconds, *, guest, inn):
+        """`inn`: the bottles the inn gained. The bottle is the inn faction's (its cell's owner), so whichever of its
+        two people judged the theft takes it: into Orgnar's vendor chest or Orgnar, or into Delphine, as Skyrim picks."""
+        wanted = {"guest": self.before["guest"] + guest, "inn": sum(self.before[k] for k in INN_HOLDERS) + inn}
 
         def problems(row):
-            held = {"guest": row["guest"], "orgnar": None if None in (row["orgnar"], row["chest"])
-                    else row["orgnar"] + row["chest"]}
-            return counts(held, wanted)
+            parts = [row[k] for k in INN_HOLDERS]
+            return counts({"guest": row["guest"], "inn": None if None in parts else sum(parts)}, wanted)
 
         until(self.ctx, description, self._bottles, problems, seconds)
 
     def guest_takes_bottle(self):
         self.ctx.hold_key("client", "e", 0.05)  # A longer press grabs it.
-        self._expect_bottles("the guest carries the bottle", 5, guest=1, orgnar=0)
+        self._expect_bottles("the guest carries the bottle", 5, guest=1, inn=0)
 
     def expect_warned(self):
         self.ctx.expect_warnings(self.warnings + 1, 5)
@@ -168,8 +171,8 @@ class OrgnarsBar(InnTheft):
         self.ctx.expect_warnings(self.warnings)
 
     def expect_bottle_given_back(self):
-        """Orgnar walks up to the guest and takes the bottle from it."""
-        self._expect_bottles("the guest gives the bottle back to Orgnar", 30, guest=0, orgnar=1)
+        """One of the inn's people walks up to the guest and takes the bottle from it."""
+        self._expect_bottles("the guest gives the bottle back to the inn", 30, guest=0, inn=1)
 
     def mark_messages(self):
         return self.ctx.hud_mark()

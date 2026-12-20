@@ -342,6 +342,35 @@ def moving(ref):
     return any(b.get("awake") and b.get("motion") in DYNAMIC_MOTIONS for b in (ref or {}).get("collision") or ())
 
 
+def same_created(a, b):
+    """Two games' created references for the same thing. The activator each game makes at every loaded cell's corner
+    has a base each game creates, with its own id, so two such ACTIs pair by cell instead. Any other created base
+    (an enchanted sword, a brewed potion) still pairs by base: a world row carries no name to tell two apart."""
+    if own_created_activator(a) and own_created_activator(b):
+        return a.get("cell") == b.get("cell")
+    return a["base"] == b["base"]
+
+
+def own_created_activator(ref):
+    return ref["base"] >= CREATED_ID and FORM_TYPE_NAMES.get(ref.get("type")) == "ACTI"
+
+
+class CreatedKey(int):
+    """A created reference's id that another row of the same reading also carries: keyed with its base, so neither is
+    lost (created ids are each game's own and may be reused)."""
+
+    def __new__(cls, ref):
+        key = super().__new__(cls, ref["id"])
+        key.base = ref["base"]
+        return key
+
+    def __eq__(self, other):
+        return isinstance(other, CreatedKey) and (int(self), self.base) == (int(other), other.base)
+
+    def __hash__(self):
+        return hash((int(self), self.base))
+
+
 def world_differences(host, guest, host_again=(), guest_again=(), awake=None, loosened=None, chests_open=False):
     """Where the guest's world differs from the host's: {reference: {field: 'host vs guest'}}. A reference one game
     lacks differs in "present"; created references pair up by base and position (their ids differ per game).
@@ -380,11 +409,13 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None, lo
                 and FORM_TYPE_NAMES.get(r["type"]) not in ("PROJ", "HAZD")]
     unpaired = alive_created(guest)
     for ref in alive_created(host):
-        twin = next((r for r in unpaired if r["base"] == ref["base"] and near(resting_place(r), resting_place(ref), 2.0)), None)
+        twin = next((r for r in unpaired if same_created(ref, r) and near(resting_place(r), resting_place(ref), 2.0)), None)
         if twin is None:
             differences[reference_label(ref, "host")] = {"present": "host only"}
             continue
         unpaired.remove(twin)
+        if own_created_activator(twin) and own_created_activator(ref):
+            twin = dict(twin, base=ref["base"])  # each game's own created base (same_created)
         passed = []
         fields = reference_differences(held_node_view(ref, twin), held_node_view(twin, ref), loosened=passed)
         if passed and loosened is not None:

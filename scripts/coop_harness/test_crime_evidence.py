@@ -838,7 +838,7 @@ class InnThefts(Story):
         return inn_theft.OrgnarsBar(self.ctx, 0)
 
     def test_the_bottle_goes_to_the_guest_and_back_to_orgnar(self):
-        bar = self.bar((1, 3, 0), (1, 3, 0), (2, 3, 0), (2, 3, 0), (1, 4, 0))
+        bar = self.bar((1, 3, 0, 0), (1, 3, 0, 0), (2, 3, 0, 0), (2, 3, 0, 0), (1, 4, 0, 0))
         bar.guest_takes_bottle()
         bar.expect_warned()
         bar.expect_bottle_given_back()
@@ -847,20 +847,27 @@ class InnThefts(Story):
 
     def test_a_bottle_given_back_into_orgnar_s_merchant_chest_counts(self):
         # guest-theft-warned 20261219-180643: guest 0, Orgnar 0; 39673 put it in his vendor faction's chest 78C0F.
-        bar = self.bar((0, 1, 5), (0, 1, 6))
+        bar = self.bar((0, 1, 0, 5), (0, 1, 0, 6))
         bar.expect_bottle_given_back()
         self.assertEqual(self.ctx.item_count.call_args_list[-1].args[1:], (inn_theft.INN_MERCHANT_CHEST, inn_theft.BOTTLE_ITEM))
 
+    def test_a_bottle_delphine_takes_back_counts(self):
+        # 20261220-105034: Orgnar sat, Delphine got the warning's package, walked up and took it (guest 0, Delphine 1).
+        bar = self.bar((0, 0, 0, 0), (0, 0, 1, 0))
+        bar.expect_bottle_given_back()
+        self.assertEqual(self.ctx.item_count.call_args_list[2].args[1:], (98, inn_theft.BOTTLE_ITEM))
+
     def test_a_lost_bottle_is_not_given_back(self):
-        bar = self.bar((0, 1, 0), (0, 1, 0), (0, 1, 0))
-        with self.assertRaisesRegex(TestFailure, "orgnar 1, expected 2"):
+        # 20261220-101057: the bottle left the guest and no one at the inn showed it.
+        bar = self.bar((0, 1, 0, 0), (0, 1, 0, 0), (0, 1, 0, 0))
+        with self.assertRaisesRegex(TestFailure, "inn 1, expected 2"):
             bar.expect_bottle_given_back()
-        bar = self.bar((0, 1, 0), (0, 1, None), (0, 1, None))
+        bar = self.bar((0, 1, 0, 0), (0, 1, 0, None), (0, 1, 0, None))
         with self.assertRaises(Inconclusive):
             bar.expect_bottle_given_back()
 
     def test_orgnar_never_turns_on_the_host(self):
-        bar = self.bar((0, 0, 0))
+        bar = self.bar((0, 0, 0, 0))
         row = dict(combat_target=GUEST, package_target=0, dead=False)
         self.assertEqual(crime.spares(row, 0x14), [])
         self.assertTrue(crime.spares(dict(row, package_target=0x14), 0x14))

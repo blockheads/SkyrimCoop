@@ -8,7 +8,7 @@ from coop_harness.checks import Missing
 from coop_harness.comparisons import actor_world
 from coop_harness import smoothness
 from coop_harness.common import FORM_TYPE_NAMES
-from coop_harness.comparisons import add_to_trails, compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
+from coop_harness.comparisons import CreatedKey, add_to_trails, compare_actors, dialogue_differences, reference_differences, refused_replays, world_differences
 
 
 EXPL_TYPE = next(k for k, v in FORM_TYPE_NAMES.items() if v == "EXPL")
@@ -733,6 +733,54 @@ class NarrowAmbientFilters(unittest.TestCase):
         }
         turned = {**plate, "pose": {"CoverPlate01": {"position": [0.0, 0.0, 0.0], "rotate": [0.0, 1.0] + [0.0] * 7}}}
         self.assertIn("pose", next(iter(world_differences({plate["id"]: plate}, {turned["id"]: turned}).values())))
+
+class CellCornerActivators(unittest.TestCase):
+    """Each game makes one activator at every loaded cell's corner, all on one base it creates itself: the two games'
+    ids differ (Riverwood 2026-12-20: host base FF000834, guest FF00095F)."""
+
+    @staticmethod
+    def corner(ref_id, base, cell, x, y):
+        return {ref_id: dict(id=ref_id, base=base, type=24, cell=cell, flags=0x4008, position=[x, y, -250.0],
+                             rotation=[0.0, 0.0, 0.0], scale=1.0, has_3d=True, hidden=False)}
+
+    def worlds(self, guest_cells):
+        host, guest = {}, {}
+        for n, (cell, x, y) in enumerate([(38739, 10240, -51200), (38708, 10240, -47104), (38644, 18432, -38912)]):
+            host |= self.corner(0xFF000829 + n, 0xFF000834, cell, x, y)
+        for n, (cell, x, y) in enumerate(guest_cells):
+            guest |= self.corner(0xFF000959 + n, 0xFF00095F, cell, x, y)
+        return host, guest
+
+    def test_each_game_s_own_base_pairs_by_type_cell_and_place(self):
+        host, guest = self.worlds([(38739, 10240, -51200), (38708, 10240, -47104), (38644, 18432, -38912)])
+        self.assertEqual(world_differences(host, guest), {})
+
+    def test_a_missing_or_moved_one_still_fails(self):
+        host, guest = self.worlds([(38739, 10240, -51200), (38708, 10240, -47104)])
+        self.assertEqual([d["present"] for d in world_differences(host, guest).values()], ["host only"])
+        host, guest = self.worlds([(38739, 10240, -51200), (38708, 10240, -47104), (38644, 18432, -38812)])
+        self.assertEqual(sorted(d["present"] for d in world_differences(host, guest).values()),
+                         ["client only", "host only"])
+        host, guest = self.worlds([(38739, 10240, -51200), (38708, 10240, -47104), (38645, 18432, -38912)])
+        self.assertEqual(len(world_differences(host, guest)), 2)
+
+    def test_a_base_from_the_master_file_still_pairs_by_base(self):
+        host, guest = self.corner(0xFF000900, 0x1234, 38739, 0, 0), self.corner(0xFF000A00, 0x1235, 38739, 0, 0)
+        self.assertEqual(len(world_differences(host, guest)), 2)
+
+    def test_two_player_made_weapons_at_one_place_still_differ(self):
+        weapon = lambda ref_id, base: {ref_id: dict(id=ref_id, base=base, type=41, cell=38739, flags=0,
+                                                  position=[0.0, 0.0, 0.0], rotation=[0.0, 0.0, 0.0], scale=1.0,
+                                                  has_3d=True, hidden=False)}
+        self.assertEqual(FORM_TYPE_NAMES[41], "WEAP")
+        self.assertEqual(len(world_differences(weapon(0xFF000900, 0xFF000901), weapon(0xFF000A00, 0xFF000A01))), 2)
+
+    def test_an_id_read_twice_keeps_both_rows(self):
+        a = dict(id=0xFF0008DD, base=0xFF0008DD, type=24)
+        b = dict(id=0xFF0008DD, base=0xFF000834, type=24)
+        refs = {a["id"]: a, CreatedKey(b): b}
+        self.assertEqual(len(refs), 2)
+        self.assertTrue(all(key >= 0xFF000000 for key in refs))
 
 
 if __name__ == "__main__":

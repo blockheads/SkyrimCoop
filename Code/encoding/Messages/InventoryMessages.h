@@ -11,6 +11,7 @@ using Coop::DressItem;
 using Coop::Grab;
 using Coop::LooseItem;
 using Coop::ObservedAlias;
+using Coop::PlacedRoll;
 using Coop::Pose;
 using Coop::Quantity;
 using Coop::Release;
@@ -35,4 +36,5 @@ struct NotifyQuantity final : MessageOf<Payloads::Quantity, kNotifyQuantity> {};
 struct NotifyAmount final : MessageOf<Payloads::Amount, kNotifyAmount> {};
 struct NotifyPose final : MessageOf<Payloads::Pose, kNotifyPose> {};
 struct NotifyAliasMoved final : MessageOf<Payloads::AliasMoved, kNotifyAliasMoved> {};
+struct NotifyPlacedRoll final : MessageOf<Payloads::PlacedRoll, kNotifyPlacedRoll> {};
 // clang-format on
