@@ -14,9 +14,9 @@ Logs: `build/coop-test/full/run1.log` in each worktree.
 late"), `guest-trips-platform-guard` (doors' change bits at the end comparison). Results by name:
 `build/coop-test/notes/full2-result.json`; verdicts: `build/coop-test/notes/triage-1218.md`.
 
-**2026-12-19 19:30, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
-three branches gives **109 of 158 passing**, 36 failed and 9 inconclusive. `kill-moves-every` was cut short on Dec 18.
-The three Steam invite scenarios need a second account. The 109 include 32 later passes. Only a full run and
+**2026-12-19 19:53, work continues.** Taking each scenario's latest result from that run and subsequent checks on the
+three branches gives **112 of 158 passing**, 36 failed and 6 inconclusive. `kill-moves-every` was cut short on Dec 18.
+The three Steam invite scenarios need a second account. The 112 include 35 later passes. Only a full run and
 `scripts/check.sh` on one clean revision can confirm the suite.
 
 - Merged pair 1's harness work in `65576f4a7`. Both Python suites passed (731 and 1461). In `163249`
@@ -106,6 +106,20 @@ The three Steam invite scenarios need a second account. The 109 include 32 later
   the dead one. Wilhelm lacked the forced outfit needed for the crash check. The world test saw a redundant
   lock event and a closed chest lacking seven gold. A placed potion differed between games. The horse race
   ended with 35 differences. The first physics round passed and its required throw round failed.
+- Merged the reanimation and world change tests in `0ff9a4c6a` (Python 737, 1495). `193728` passed. The
+  raised draugr followed the host and the guest found it alive after rejoining. The test now follows its
+  session id and requires exactly one loaded model. `193827` failed on a door still swinging on the host,
+  the time to read a dresser's menu one entry at a time, and a ladle's pose. Pair 2's `194030` passed
+  with both clothing stacks present, including all three extra types, and zero double frees on both games.
+- Merged the quest item lookup, CR03 script call and travel check in `b430ea1ff`. Native suites 860, 90,
+  16, 1398 and Python 738, 1496 passed. In `194333`, `194424` and `194517` the two journals named the same
+  wolf, bear and sabre cat pelts respectively. Both showed one collected and kept it through the load.
+  In `193718` and `193806` the guest's loose item gained the right quest alias but the host still saw it on
+  the floor after the guest took it. The host registered a plain drop before the quest bound it.
+- Quick travel passed in `193851`. The guard dialogue passed its first round and failed the fine and jail
+  rounds with 13 and 5 late copies. The horse in `194609` showed up late and stayed in QASmoke on the guest
+  after the host sent it home. The house purchase in `194742` lost its earlier pass on 14 late copies.
+  Pair 1 is investigating delays after the guest receives a new pose.
 
 **2026-12-19 16:30, the seats changed again at the user's word:** the lead (`green-suite`) is a Codex agent
 (`gpt-6.3-astra`, `max`) working from `build/handoff.md`; `suite-one` and `suite-two` are Claude Opus again, each in its old
@@ -686,6 +700,14 @@ Fixed:
 
 Changed expectations, for the PR:
 
+- 2026-12-19, merged in `b430ea1ff`.
+  - (`c2bc374d1`) Note a late pose for an outdoor NPC only when the first overdue check finds its model
+    still hidden and the player inside. In `193851` all 17 previous checks were 427–606 ms after the
+    model appeared and the next checks were 1208–1387 ms after it. The previous player cell is unknown.
+    The one-second deadline stands. Missing evidence, players and copies on the same side still fail.
+  - (`4917d6892`, `fd0e8b15d`) Start CR03 with its own acceptance script after the host fills the pelt
+    role. Allow the host's first ten-second inventory poll and five seconds for scheduling. Guest checks
+    and the five comparisons of both journals are unchanged.
 - 2026-12-19, merged in `7b484eba8`.
   - (`054fbc556`, `0a35c0b59`) The kill move sweep heals living players before each swing and uses a
     fresh launch for each attacker. A death still fails. Both launches must cover all 98 rows and each
