@@ -21,6 +21,18 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 16:18.** 143 of 158 pass by latest result across revisions. Ten fail, one is inconclusive,
+three need a second Steam account and `kill-moves-every` still needs its own run. Pair 1 only.
+
+- On `f055865f1`, `host-book-keeps-world-running` and `join-refused-plugins-differ` passed (15:58 and 15:59).
+  The book remained in the guest's game after the host deleted it. Each game now removes its own staged copy
+  (`916a4acee`). The stand-in used protocol 60 while the game used 61. A mixed pair timed out offline.
+  Rebuilding the stand-in restored the full rejection and matching rejoin. Both Python suites passed (768 and 1551).
+- The guest hovers immediately as a Vampire Lord and the host sees a standing copy. The guest movement check
+  found 56 stutters. In `npc-copies` the host's Embry was still sitting down and a copy jumped across the market.
+- Suite one is tracing the follow after a mounted join separately from the thrown rider. Suite two is tracing
+  deletion during clip loading, then the warehouse gas and guest push. Other open cases remain as below.
+
 State at 15:45 on 12-20: **141 of 158 by latest result.** 12 fail, 1 inconclusive, `kill-moves-every` unrun, 3 need a
 second Steam account. Head `6ea3410e9`. Native suites pass on `bc00fa1b8` (875, 90, 16, 1426); Python 742 and 1549.
 The lead's seat moves to a Codex agent now (the user's word); its handoff is `build/handoff.md`.
@@ -838,6 +850,25 @@ Fixed:
   50 parts per million: nothing left of the buffer after about two hours outdoors, so copies would stutter. Not seen in a game.
 
 Changed expectations, for the PR:
+
+- 2026-12-20, reviewed through `916a4acee`.
+  - (`916a4acee`, `6ced325df`) Each game removes its own staged book and bucket. Console deletion of a created item
+    is local. A missing or duplicate new book fails before reading.
+  - (`a52d33328`, `6a966dde5`, `0d745b6ca`) Compare where the object is. Ignore a matching move's record, the fade
+    flag and the activator's update bit. A hanging chain with a fixed root can still be unmoved.
+  - (`bcda7d70e`, `0b5a8ae12`) On landing the passenger passes through the horse on both games. The starting gap
+    at the flank can vary by 20 units while the horse slides. The Ride target must still be that horse.
+  - (`599970d8a`) Peak speed and time use a quarter margin from the measured vanilla range. Jump checks use a
+    15-unit floor and turn counts use the highest vanilla trial. The recorded pile and wheel still failed.
+  - (`4530398c7`, `28ce4a30e`) A head, pelvis or three bones jumping together still fail. A single limb can spring
+    into pose, up to 50 units. (`280d619a4`) A copy can look at either target its owner alternates between.
+  - (`bd0230c95`, `cacc0fbcf`) A held object can be steered by its holder. The thrower's game controls flight
+    until rest. Only then can the other game resume simulating the body.
+  - (`fba7b0fee`, `4d8537b4c`) Wait for the death to finish before reviving. A sleeping body has zero awake parts.
+  - (`ffe1801cc`) The wedding assigns the player a walk. The Greybeards' stage only disables controls.
+    (`b5235181b`) Pick from the list that survives the greeting. The game refuses a pick from a replaced list.
+  - The chest change in `c8026e85d` compares stock once the guest opens the chest, including both sides of the menu.
+    The first landing allowance (`4288df455`) was superseded by `570155328` below.
 
 - 2026-12-20, merged up to `b850e4edd`.
   - (`02c23e011`, `43b08aac9`) The activator each game makes at a loaded cell's corner pairs by cell and place, since its
