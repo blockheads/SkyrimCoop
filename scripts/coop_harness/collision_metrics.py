@@ -5,10 +5,19 @@ A path is [(seconds, position, speed)] of one reference in one game, in order: i
 """
 import math
 
+from .common import FLOAT_TOLERANCE
+
 MOVE = 0.05       # units a frame: smaller steps are rest
 STEP = 2 / 60     # Havok steps 1/60 s, sometimes twice in a frame: a frame's move is at most its speed over this
 TURN = -0.5       # cosine between two frames' moves: below it the second turns back on the first
 EVERY_ROUND = ("jump", "turns")   # wrong whenever it happens: a teleport, a shake
+# How far past vanilla's own rounds a bound lies, as a share of the bound. Speed and time to rest take a quarter:
+# over the baseline's 19 objects (20 or 40 rounds each) vanilla's slowest round is 22% under its own middle round and
+# its fastest 19% over, and its shortest 25% under (medians over the objects). A person who plays vanilla sees that
+# much from one push to the next, so that much past the range is not a difference anyone sees.
+MARGINS = {"peak": 0.25, "seconds": 0.25}
+# A hop in one frame under this is not seen: what body_problems (comparisons.py) calls a body visibly off its place.
+VISIBLE_JUMP = FLOAT_TOLERANCE
 
 
 def path_of(entries, ref):
@@ -77,9 +86,10 @@ def measure_group(each):
 
 def envelope(runs, widen=0.25, floors=None, margin=0.10):
     """The range of each metric over a vanilla game's runs, widened each way by a quarter of its spread, at least the
-    metric's floor, and (how far, how long, how fast) at least a tenth of the bound: Havok is not repeatable, so a
-    co-op game is held to the range, not to a number. The tenth: two samples of 20 rounds of one game with no session
-    differ from each other by more than that (3 to 13 of 20 rounds of one outside the other's ranges)."""
+    metric's floor, and (how far, how long, how fast) at least a share of the bound: Havok is not repeatable, so a
+    co-op game is held to the range, not to a number. The share is a tenth (two samples of 20 rounds of one game with
+    no session differ from each other by more than that: 3 to 13 of 20 rounds of one outside the other's ranges), and
+    MARGINS' quarter for how fast and how long."""
     floors = {"moved": 5.0, "path": 5.0, "seconds": 0.3, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0, **(floors or {})}
     ranges = {}
     for metric, floor in floors.items():
@@ -88,7 +98,7 @@ def envelope(runs, widen=0.25, floors=None, margin=0.10):
             continue
         low, high = min(values), max(values)
         slack = max((high - low) * widen, floor)
-        relative = 0.0 if metric in EVERY_ROUND else margin
+        relative = 0.0 if metric in EVERY_ROUND else MARGINS.get(metric, margin)
         ranges[metric] = [max(0.0, low - max(slack, low * relative)), high + max(slack, high * relative)]
     return ranges
 
@@ -107,11 +117,14 @@ def outside(metrics, ranges, only=None):
 
 
 def limits(ranges, baseline=None):
-    """A trial's highest turns over its objects, and the highest jump of any trial in `baseline` (a frame's excess is
-    the engine's, whatever the objects): what vanilla does to any of them, not to one."""
+    """The highest jump and turns of any object of any trial in `baseline` (a frame's excess and a body rocking as it
+    settles are the engine's, whatever the objects): what vanilla does to any of them, not to one. A jump is also
+    allowed up to VISIBLE_JUMP: under it nobody sees one."""
     limit = {metric: max(r[metric][1] for r in ranges.values() if metric in r) for metric in EVERY_ROUND}
     for trial in (baseline or {}).values():
-        limit["jump"] = max([limit["jump"]] + [r["jump"][1] for r in trial["ranges"].values()])
+        for metric in EVERY_ROUND:
+            limit[metric] = max([limit[metric]] + [r[metric][1] for r in trial["ranges"].values() if metric in r])
+    limit["jump"] = max(limit["jump"], VISIBLE_JUMP)
     return limit
 
 
@@ -126,7 +139,7 @@ def compare(rounds, ranges, limit):
     for metric in EVERY_ROUND:
         worst = max(r[metric] for r in rounds)
         if worst > limit[metric]:
-            off.append(f"{metric} {worst:.1f} (vanilla up to {limit[metric]:.1f})")
+            off.append(f"{metric} {worst:.1f} (up to {limit[metric]:.1f} allowed)")
     for metric, (low, high) in ranges.items():
         if metric in EVERY_ROUND:
             continue

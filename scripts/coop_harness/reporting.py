@@ -37,6 +37,7 @@ class FlowResult:
     notes: list = field(default_factory=list)
     rounds: list = field(default_factory=list)
     launch_deaths: list = field(default_factory=list)  # launches relaunched after dying in Wine's start-up
+    pair: dict = field(default_factory=dict)  # `run`'s shared pair: its use, readings and what came next (suite.py)
 
     @property
     def shutdown_failed(self):

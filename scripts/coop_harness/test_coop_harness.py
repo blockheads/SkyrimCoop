@@ -57,6 +57,37 @@ class FlowVerdicts(unittest.TestCase):
             self.assertIn("copy drifted", result.text)
             self.assertIn("bad sample", result.text)
 
+    def test_restoring_by_load_can_leave_the_reboot_to_the_caller(self):
+        ctx = Mock(restart_duo=Mock(return_value={"booted": {}}), settle_baseline=Mock(return_value=[]))
+        ctx.save_file.return_value.exists.return_value = True
+        ctx.retry.side_effect = TestFailure("no load")
+        with patch.object(runner, "log"):
+            self.assertEqual(runner.Runner.restore_baseline(ctx, set(), reboot=False),
+                             (None, "loading the baseline save failed: no load"))
+            ctx.restart_duo.assert_not_called()
+            self.assertEqual(runner.Runner.restore_baseline(ctx, set()), ({"booted": {}}, "duo booted again"))
+            ctx.retry.side_effect = None
+            ctx.check_world.return_value = {"Door": {"open": "1 vs 0"}}
+            self.assertEqual(runner.Runner.restore_baseline(ctx, set(), reboot=False)[0], None)
+            self.assertEqual(runner.Runner.restore_baseline(ctx, {("Door", "open")}, reboot=False),
+                             ({"Door": {"open": "1 vs 0"}}, "baseline save loaded"))
+
+    def test_the_shared_pair_is_in_history(self):
+        ctx = Session()
+        self.addCleanup(ctx.close)
+        ctx.fold_local_history = Mock()
+        ctx.git_head = Mock(return_value="topic")
+        ctx.registry = Registry()
+        ctx.registry.add("ride", [], Mock(), doc="ride")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "history.jsonl"
+            ctx.history_path = Mock(return_value=path)
+            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}))
+            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}, pair={"use": 3, "next": {}}))
+            plain, shared = map(json.loads, path.read_text().splitlines())
+        self.assertNotIn("pair_use", plain)
+        self.assertEqual((shared["pair_use"], shared["pair"]), (3, {"use": 3, "next": {}}))
+
     def test_missing_evidence_is_not_a_pass_in_history(self):
         ctx = Session()
         self.addCleanup(ctx.close)

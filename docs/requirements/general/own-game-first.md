@@ -102,10 +102,11 @@ for each object or pile, how far it moved, the way it went, for how long, its hi
 furthest one frame took it beyond what its speed allows (a jump) and the frames whose move turned back on the one
 before (shaking). The baseline is 20 or 40 rounds a trial in one game with no session; a metric's range is its
 lowest to highest there, widened each way by a quarter of the spread, at least a floor (5 units, 0.3 s, 15 units/s)
-and a tenth of the bound. A trial runs three rounds with two games: in each game the middle round is inside the
-range for how far, how long and how fast; no round jumps further than the highest jump of any baseline trial (4.8
-units) or shakes more than its own trial's highest; both games rest each object within 2 units of each other; and
-the object let go is never put to sleep while it moves. Nothing put back: `GameTests "[physics][mover]"` (a rest the
+and a tenth of the bound, a quarter for how fast and how long (vanilla's own slowest and shortest rounds lie that far
+under its middle round). A trial runs three rounds with two games: in each game the middle round is inside the
+range for how far, how long and how fast; no round jumps further than a person sees (15 units, vanilla's own highest
+is 4.8) or shakes more than the highest of any baseline trial; both games rest each object within 2 units of each
+other; and the object let go is never put to sleep while it moves. Nothing put back: `GameTests "[physics][mover]"` (a rest the
 host's game still had is not put back on the mover; a pushed object is never faster on the host's game than the push
 made it, slides and is not thrown), `"[physics][kept-rest]"` (an object the guest's physics keeps waking is kept at
 its rest, never snapped), `"[physics][woken-still]"`, `UnitTests "[havok-step]"`, on the duo

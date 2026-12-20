@@ -236,6 +236,7 @@ SeatView FakeMounts::ObserveLanding(const ActorKey& aRider) const
     auto view = Observe(aRider.world, aRider.body, {});
     view.grounded = playback.player && playback.player->grounded;
     view.lying = playback.player && playback.player->lying;
+    view.height = playback.player ? playback.player->z : 0;
     view.swimming = swimming;
     return view;
 }
@@ -257,29 +258,48 @@ void FakeMounts::StopRiding(const Interaction& aLink)
     }
 }
 
-void FakeMounts::LandCopy(const Interaction& aLink)
+void FakeMounts::LandRider(const Interaction& aLink)
 {
     const auto rider = Key(aLink.rider);
-    if (rider && rider->world == aLink.world && !playback.local.contains(aLink.rider.actor))
+    if (rider && rider->world == aLink.world)
         m_overlaps.landings[rider->registration] = aLink.horse;
 }
 
-bool FakeMounts::PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace)
+bool FakeMounts::Meets(ActorLife aRider, ActorLife aHorse, Location aPlace, uint32_t aLayer)
 {
     // The road in Riverwood. When a solid copy lands inside a horse the solver
     // separates their capsules unless the filter rejects that particular pair.
     const auto rider = Key(aRider);
     REQUIRE(rider);
     const auto id = rider->registration;
-    const auto& point = playback.positions.at(aRider.actor);
+    // A passenger's own capsule rests on its horse the same way (native-mounted-join 20261220-123817: 7 s on its back).
+    const bool local = playback.local.contains(aRider.actor);
+    const auto& point = local ? playback.player.value() : playback.positions.at(aRider.actor);
     const PlayerCapsule copy{point, 18, 22}, horse{aPlace, 39, 44};
     std::vector<RiderContact> contacts;
     if (const auto landing = m_overlaps.landings.find(id); landing != m_overlaps.landings.end() &&
         landing->second == aHorse && !links.contains(aRider.actor))
         contacts.push_back({id, aHorse, horse});
+    const auto before = m_overlaps;
     m_overlaps = DecideOverlaps(m_overlaps, {{id, copy}}, 0, contacts);
+    // The player's capsule is a phantom. It keeps the bodies it overlaps until it is filtered again (61323).
+    if (!local || LandingChanged(&before, &m_overlaps, id))
+        m_filtered[id] = m_overlaps;
     const bool inside = std::hypot(point.x - aPlace.x, point.y - aPlace.y) < copy.radius + horse.radius;
-    return point.collides && inside && !m_overlaps.Contains(copy.group, horse.group);
+    const auto filter = [](uint32_t aLayer, uint16_t aGroup) { return aLayer | static_cast<uint32_t>(aGroup) << 16; };
+    return point.collides && inside && !PassesThrough(m_filtered[id], filter(30, copy.group), filter(aLayer, horse.group));
+}
+
+bool FakeMounts::PushesHorse(ActorLife aRider, ActorLife aHorse, Location aPlace)
+{
+    return Meets(aRider, aHorse, aPlace, 30);
+}
+
+bool FakeMounts::RestsOnSeatedRider(ActorLife aRider, ActorLife aHorse, Location aPlace)
+{
+    // Whoever still sits keeps its own bodies in the world on layer 33, in its horse's group (40063), and a capsule
+    // meets that layer (native-mounted-join 20261220-141431: the driver's copy under the passenger that got off).
+    return Meets(aRider, aHorse, aPlace, 33);
 }
 
 void FakeMounts::SetSteering(const Interaction& aLink, bool aEnabled)

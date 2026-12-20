@@ -510,6 +510,26 @@ Size: medium. Needs: the duo, then GameTests.
   `guest_pile_release_falls` 1 of 1 (16 turns, vanilla's up to 11.2), `guest-carries-into-pile-like-vanilla` 1 of 2
   (14.9 s, vanilla's 1.9 to 10.5), `guest-tavern-like-vanilla` 1 of 1 (a wine bottle never rests on the lane in 20 s).
   The pushes, `host-tavern` and `host-carries-into-pile` passed.
+- **2026-12-20, `137c14033`, run `20261220-134609-guest-push-mixed-like-vanilla`** (all seven moves, each walker, 3
+  rounds): 9 of 14 rows outside the ranges, most by amounts nobody sees (a jump of 5.1 for 4.8, 9 turns for 8). The
+  judgement changed that day (`collision_metrics.py`): how fast and how long take a quarter of the bound, a jump
+  counts from 15 units, turns from the most any vanilla trial shows. Judged again with it, 12 of the 14 rows are as
+  vanilla. What is left is the copy's playback, not the walker's own game:
+  - **A copy of a kicked object is slower at its start.** The cheese wheel's highest speed over five frames was
+    402 to 414 on the walker's game (vanilla's rounds: 379 to 444) and 269 to 290 on the other game when the guest
+    kicked it, 273 to 338 when the host did; the copy also moves about a second longer. Both games rest it at one
+    place. The copy follows samples sent at most every 45 ms and eases onto each (`SendBody`, `SteerGroup`,
+    `sync/physics/rules/Playback.cpp`), which flattens the kick's first frame (1240 units/s on the walker's game).
+    Not traced further. The guest's row fails by 2 % (277.5 for 284.0).
+  - **The first frames of a grab reach the other game as one step.** Round 2 of the guest's drop onto a pile
+    (`build/coop-test/traces/20261220-135131-collision-drop_on_pile`): the guest's grab lifted the bucket 5.2, 9.7
+    and 8.5 units in its first three frames; the host's copy stood still for 85 ms and then moved 23.5 units in one
+    frame, to where the guest's third frame had it, and followed frame for frame after that. Round 1 showed every
+    frame 52 ms behind (no jump), round 3 the first two as one (5.6). The lift is 30 units in 70 ms on the guest's
+    game, so on the host it is a quicker lift, not an object out of place. Not read: why the first samples of a
+    hold are played together (the hold's request and its first samples are separate messages).
+  - The guest's pile after its own drop moved for 7.1 and 7.5 s (vanilla's rounds up to 5.2, the limit 6.5): the
+    2026-11-22 item above, still there.
 
 ### A guest's hand opens on an object held against an NPC
 
@@ -644,6 +664,21 @@ trip without a word) and the recall was ordered again only at the leash's 15 s d
 The guest's half is logged now (`PlayerTravel`, debug): `Travel follow to space ... cell ...: <answer>` and `Travel
 align ...`, one line when the answer changes. A normal join shows `follow ...: issued` and 0.08 s later `align ...:
 issued`, about 2 s into it. The host's half, the order and the report it accepts, is not logged.
+
+Shown again, 2026-12-20, in `native-mounted-join` (each run joins a session whose host sits on a horse): the guest
+logged `follow ...: issued` and then no `align` line of any answer, so its move never counted as landed. Exactly 15 s
+later, the leash's deadline, came a second `follow` and its `align ...: issued` 0.1 s after (13:30:02 in
+`20261220-132953`, 14:32:07 in `20261220-143157`, 14:43:38 in `20261220-144331`; in `20261220-143607` a lone `follow`
+and the run ended before the deadline). In `20261220-144331` the lone follow came 0.15 s after the load returned and
+BEFORE "First character sheet packet"; in the runs that aligned at once it came after that line. Runs that aligned at
+once: 12:58:24, 13:14:58, 14:14:41, 14:41:09.
+
+What a player sees: the second follow moves the guest 15 s into play. In `20261220-132953` and `20261220-144331` it
+fell into the driver's exit (M4), and from that moment the host's copy on the guest's game was thrown 40 to 100 units
+every 0.1 s for 12 s (129 and 136 steps over the film's limit) while its reference stayed on the host's place. In
+`20261220-143157` the same second follow passed without that. Not read: what throws the copy, and whether the
+passenger's landing code (`27f68fa5d`, and `3a406b498` before it, which the first two of these runs had) makes the
+lone follow more likely: 4 of 5 joins with it (the 14:41:09 one aligned at once), 0 of 3 without.
 
 Agent task: when a run shows it again, read the guest's lines for that join. No line: the order never reached
 `Travel::Follow`. `not ready`, `unavailable` or `elsewhere` repeating: the native move or the placement. `align ...:

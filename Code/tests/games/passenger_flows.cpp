@@ -479,6 +479,35 @@ TEST_CASE_METHOD(RideGames, "A passenger that gets off by its own key stands up 
     Frame(10);
     REQUIRE_FALSE(benGame.native.links.contains(second.actor));
     CHECK(benGame.native.defaultPoses.empty());
+    // Its own capsule would rest on the horse's back, and on the driver still seated there. It drops through this
+    // horse and its riders until it is clear.
+    CHECK_FALSE(benGame.native.PushesHorse(second, bay, {hall, 12}));
+    CHECK_FALSE(benGame.native.RestsOnSeatedRider(second, bay, {hall, 12}));
+    SECTION("It stepped clear, and the horse and its rider are solid again")
+    {
+        CHECK_FALSE(benGame.native.PushesHorse(second, bay, {hall, 90}));
+        CHECK(benGame.native.PushesHorse(second, bay, {hall, 12}));
+        CHECK(benGame.native.RestsOnSeatedRider(second, bay, {hall, 12}));
+    }
+    SECTION("It is still sliding down from its seat, its controller on the driver's legs")
+    {
+        // native-mounted-join 20261220-141431: 46 units down after 1.3 s, stood up there 39 units over its seat.
+        auto& rider = *benGame.playback.player;
+        for (int i = 0; i < 13; ++i)
+        {
+            now += 100;
+            rider.z -= 3.5f;
+            Frame();
+        }
+        CHECK(benGame.native.defaultPoses.empty());
+        for (int i = 0; i < 14; ++i)
+        {
+            now += 100;
+            rider.z -= 3.5f;
+            Frame();
+        }
+        CHECK(benGame.native.defaultPoses == std::vector{second});
+    }
     SECTION("The ground took it without a fall")
     {
         now += 1200;

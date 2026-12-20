@@ -452,7 +452,13 @@ TEST_CASE("Only this game's passenger leaving its seat starts a landing",
     RideLink seat{{world, rider, horse, 13, 4, ride}, ride};
     CHECK(StartsLanding(seat, rider));
     CHECK_FALSE(StartsLanding(seat, driver));
-    SECTION("Its own drive ends with the exit clip") { seat.link.action = {}; }
+    CHECK(DropsThroughHorse(seat, rider));
+    CHECK(DropsThroughHorse(seat, driver));
+    SECTION("Its own drive ends with the exit clip")
+    {
+        seat.link.action = {};
+        CHECK_FALSE(DropsThroughHorse(seat, rider));
+    }
     SECTION("Already landing") { seat.phase = LinkPhase::OnFoot; }
     SECTION("Stopped by force, which stands it up") { seat.phase = LinkPhase::Ending; }
     CHECK_FALSE(StartsLanding(seat, rider));
@@ -478,6 +484,37 @@ TEST_CASE("Only a supported passenger still in the old riding pose needs a reset
         seen.grounded = false;
         CHECK(DecideLanding(landing, seen, 1500) == LandingStep::Wait);
         CHECK(DecideLanding(landing, seen, 3500) == LandingStep::Done);
+    }
+    SECTION("Sliding down from the seat with its controller supported")
+    {
+        // native-mounted-join 20261220-141431: 129 units in 2.7 s, on the horse and its driver all the way.
+        auto slide = FollowLanding(landing, 130, 520);
+        CHECK(slide.from == 130.f);
+        CHECK(slide.stillSince == 500);
+        seen.height = 85;
+        slide = FollowLanding(slide, seen.height, 1500);
+        CHECK(slide.stillSince == 1500);
+        CHECK(DecideLanding(slide, seen, 1500) == LandingStep::Wait);
+        seen.height = 30;
+        slide = FollowLanding(slide, seen.height, 3600);
+        CHECK(DecideLanding(slide, seen, 3600) == LandingStep::Stand);
+        SECTION("It stopped on the way, on a ledge beside the horse")
+        {
+            seen.height = 85;
+            slide = FollowLanding(FollowLanding(landing, 130, 520), 85, 1500);
+            slide = FollowLanding(slide, 85.5f, 2400);
+            CHECK(slide.stillSince == 1500);
+            CHECK(DecideLanding(slide, seen, 2400) == LandingStep::Wait);
+            CHECK(DecideLanding(slide, seen, 2500) == LandingStep::Stand);
+            CHECK(DecideLanding(slide, seen, 3500) == LandingStep::Done);
+        }
+        SECTION("It never comes down")
+        {
+            seen.height = 100;
+            slide = FollowLanding(FollowLanding(landing, 130, 520), 100, 15400);
+            CHECK(DecideLanding(slide, seen, 15400) == LandingStep::Wait);
+            CHECK(DecideLanding(slide, seen, 15500) == LandingStep::Done);
+        }
     }
     SECTION("The old pose no longer needs a reset")
     {

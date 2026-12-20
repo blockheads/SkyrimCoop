@@ -207,6 +207,9 @@ class Runner:
             entry["rounds"] = result.rounds
         if result.restored is not None:
             entry["restored"] = result.restored
+        if result.pair:
+            entry["pair_use"] = result.pair["use"]
+            entry["pair"] = result.pair
         if directory:
             entry["evidence"] = str(directory)
             try:
@@ -471,10 +474,10 @@ class Runner:
         games dirty, in seconds instead of a boot. Written with home.json (duo --keep-running) and at each batch's start."""
         ctx.checkpoint(BASELINE_SAVE)
 
-    def restore_baseline(ctx, known_world=None):
+    def restore_baseline(ctx, known_world=None, reboot=True):
         """Back to the baseline after a dirty flow or a cog swap: load the baseline save (the guest loads with the
         host), else boot again. Returns (known world, how it was restored). With `known_world`, a load that leaves
-        the worlds different anywhere new is no recovery."""
+        the worlds different anywhere new is no recovery. Without `reboot` that is (None, why) and the caller stops."""
         if ctx.save_file("", BASELINE_SAVE).exists():
             try:
                 ctx.retry(BASELINE_SAVE)
@@ -483,9 +486,14 @@ class Runner:
                     if known_world is None or not (new := world_pairs(world) - set(known_world)):
                         return world, "baseline save loaded"
                     problems = [f"world differs at {label} ({field})" for label, field in sorted(new)]
-                log("the loaded baseline save is still off the baseline: " + " | ".join(problems))
+                why = "the loaded baseline save is still off the baseline: " + " | ".join(problems)
             except TestFailure as error:
-                log(f"loading the baseline save failed: {error}")
+                why = f"loading the baseline save failed: {error}"
+            log(why)
+        else:
+            why = f"no {BASELINE_SAVE} save"
+        if not reboot:
+            return None, why
         return ctx.restart_duo(), "duo booted again"
 
     def command_scenario(ctx, args):

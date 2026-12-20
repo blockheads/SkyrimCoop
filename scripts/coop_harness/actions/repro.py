@@ -211,9 +211,19 @@ class ReproActions:
         try:
             # mcp_reload keeps a running server's duo_lock module: one loaded before the cap takes no `capped`.
             extra = {"capped": capped} if "capped" in inspect.signature(lock.acquire).parameters else {}
-            return lock.acquire(what, timeout=wait_seconds, keep_place=keep_place, **extra)
+            role = lock.acquire(what, timeout=wait_seconds, keep_place=keep_place, **extra)
         except DuoBusy as error:
             raise ctx.failure(str(error)) from None
+        if role == "joined" and getattr(lock, "take_kept", None) and lock.take_kept(capped=capped):
+            ctx.stop_kept_pair()  # the pair `run` kept is not this session's: it boots its own
+            role = "holder"
+        return role
+
+    def stop_kept_pair(ctx):
+        """Stops the pair a `run` of this checkout kept (suite.SharedPair.keep), once its hold is this process's."""
+        from ..pair_reuse import KEPT_FILE
+        (ctx.host.control / KEPT_FILE).unlink(missing_ok=True)
+        ctx.stop_duo()
 
     def duo_free(ctx, owner, summary):
         """Stops the duo, checks none of its Skyrims is left and frees the hold with a log line. Only a queue place:
@@ -231,6 +241,10 @@ class ReproActions:
             number = lock.poll_place()
             lock.leave()
             return f"left the queue, was number {number}" if number else "left the queue (the place had already lapsed)"
+        if lock and lock.role == "joined" and lock.take_kept():
+            ctx.stop_kept_pair()
+            lock.release(f"{summary}. Stopped the kept pair, freed")
+            return "freed (the pair a run kept)"
         if lock and lock.role != "holder":
             raise ctx.failure(f"not ours to stop: this session holds no {pair_label(PAIR)} ({lock.role or 'none'})")
         if lock and not lock.still_held():  # taken at its cap, or freed by this checkout's stop: the games are not ours

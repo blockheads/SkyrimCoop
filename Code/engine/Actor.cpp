@@ -121,6 +121,18 @@ bool Actor::SetCapsuleCollision(bool aCollides) noexcept
     return true;
 }
 
+void Actor::RefilterCapsule() noexcept
+{
+    const auto* pProcess = currentProcess;
+    const auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
+    // The player's is a shape phantom, an NPC's a rigid body: both are world objects behind this call.
+    const hkpRigidBody* pBody = pController ? pController->GetRigidBody() : nullptr;
+    if (!pBody || !pBody->userData)
+        return;
+    ENGINE_FUNCTION(s_updateCollisionFilter, 77794);
+    s_updateCollisionFilter(pBody->userData);
+}
+
 uint8_t Actor::BodiesLayer() const noexcept
 {
     return LayerOf(FirstBodyOf(*this));

@@ -67,6 +67,41 @@ class Envelope(unittest.TestCase):
         self.assertTrue(any(line.startswith("jump") for line in metrics.outside(metrics.measure(snapped), ranges)))
 
 
+    def test_speed_and_time_to_rest_take_a_quarter_of_the_bound_and_the_rest_a_tenth(self):
+        runs = [dict(peak=400.0, seconds=4.0, moved=100.0), dict(peak=420.0, seconds=4.2, moved=104.0)]
+        ranges = metrics.envelope(runs)
+        self.assertEqual(ranges["peak"], [300.0, 525.0])
+        self.assertEqual([round(x, 2) for x in ranges["seconds"]], [3.0, 5.25])
+        self.assertEqual([round(x, 1) for x in ranges["moved"]], [90.0, 114.4])
+
+    def test_the_saved_ranges_are_the_envelope_of_the_saved_rounds(self):
+        import json
+        from coop_harness.actions.collisions import BASELINE
+        for kind, trial in json.loads(BASELINE.read_text()).items():
+            rounds = [run for sample in trial["runs"].values() for run in sample]
+            self.assertEqual(trial["rounds"], len(rounds), kind)
+            for key, ranges in trial["ranges"].items():
+                self.assertEqual(ranges, metrics.envelope([run[key] for run in rounds]), f"{kind} {key}")
+
+
+class Limits(unittest.TestCase):
+    def test_a_jump_nobody_sees_passes_and_one_past_it_fails(self):
+        ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 2])}
+        limit = metrics.limits(ranges)
+        self.assertEqual(limit, dict(jump=metrics.VISIBLE_JUMP, turns=2))
+        quiet = dict(jump=13.6, turns=2)
+        self.assertEqual(metrics.compare([quiet], {}, limit), [])
+        self.assertEqual(metrics.compare([quiet, dict(jump=23.5, turns=0)], {}, limit), ["jump 23.5 (up to 15.0 allowed)"])
+
+    def test_turns_and_jump_take_the_most_vanilla_shows_in_any_trial(self):
+        ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 6])}
+        other = {"pile": {"ranges": {"all": dict(jump=[0.0, 21.0], turns=[0.0, 18.75])}}, "line": {"ranges": ranges}}
+        limit = metrics.limits(ranges, other)
+        self.assertEqual(limit, dict(jump=21.0, turns=18.75))
+        self.assertEqual(metrics.compare([dict(jump=0.0, turns=9)], {}, limit), [])
+        self.assertEqual(metrics.compare([dict(jump=0.0, turns=233)], {}, limit), ["turns 233.0 (up to 18.8 allowed)"])
+
+
 class Rounds(unittest.TestCase):
     def setUp(self):
         self.ranges = {"0": metrics.envelope([metrics.measure(flight(speed)) for speed in (100.0, 120.0, 140.0)])}
@@ -82,7 +117,7 @@ class Rounds(unittest.TestCase):
 
     def test_one_snap_in_any_round_fails(self):
         snapped = flight(110.0)
-        snapped.append((snapped[-1][0] + 1 / 60, [snapped[-1][1][0] + 10.0, 0.0, 0.0], 0.0))
+        snapped.append((snapped[-1][0] + 1 / 60, [snapped[-1][1][0] + 20.0, 0.0, 0.0], 0.0))
         rounds = [metrics.measure(flight()), metrics.measure(snapped), metrics.measure(flight())]
         self.assertTrue(any(line.startswith("jump") for line in metrics.compare(rounds, self.ranges["0"], self.limit)))
 

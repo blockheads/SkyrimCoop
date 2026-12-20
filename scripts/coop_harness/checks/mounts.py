@@ -179,7 +179,10 @@ def stop_problems(stopped, rows):
 
 
 def contact_problems(rows, passenger, *, clear=False):
-    """Only the passenger's copy can pass through its horse, and only until they separate."""
+    """A passenger that got off passes through its horse on every game, its own too, and only until they separate.
+
+    On its own game it otherwise rests on the horse and the rider still seated (docs/re/systems/mounts.md).
+    """
     problems = []
     for who, row in rows.items():
         rider = row["riders"].get(PLAYERS[passenger])
@@ -193,7 +196,7 @@ def contact_problems(rows, passenger, *, clear=False):
             continue
         if clear and gap <= limit:
             problems.append(f"[{who}] passenger {gap:.1f} units from horse, need more than {limit}")
-        passes = who != passenger and not clear and gap <= limit
+        passes = not clear and gap <= limit
         problems += differences(f"[{who}] {passenger} at {gap:.1f}/{limit:.1f}", rider, passes_horse=passes)
     return problems
 
