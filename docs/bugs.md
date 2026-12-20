@@ -64,6 +64,7 @@ every other section needs the duo.
 
 **Crime and aggro**
 
+- [A guard's arrest greeting sometimes never comes](#a-guards-arrest-greeting-sometimes-never-comes): small
 - [A guest's take leaves the host's item reference enabled](#a-guests-take-leaves-the-hosts-item-reference-enabled) (and the Ivarstead arrests): medium
 
 **Combat**
@@ -671,6 +672,20 @@ Size: medium. Needs: duo with mods.
     `quest_fragments`; journal/reward tests keep their vanilla stage and completion assertions.
 
 ## Crime and aggro
+
+### A guard's arrest greeting sometimes never comes
+
+`dialogue-mouse-picks-fine` and `-jail` (Ivarstead, guard 2123C): 3 of 48 arrests on 2026-12-20 timed out at "dialogue
+with 0002123C opens" (043450, 063611, 065022). The guard ran his alarm package (type 21), stood about 260 units from the
+host and faced it, for 20 s, without a word. 37 greeted at once, 8 after 0.5 to 4.8 s.
+
+Read in IDA: the greeting (`AIProcess__ConfrontAlarmTarget` 40076) waits while 37762 answers false. 37762 reads the
+fresh detection state's `Seen` byte (+0x15), not its level ([crime](re/systems/crime.md)). Measured with a probe on 5
+greetings: `Seen` true with levels -8 and -9 at every one, the host invisible, so an unseen host is not shown to be the
+cause. A patch that lets any player of the party count was written and parked (`GreetsParty`; it decided nothing).
+Next: when it fails again, read the guard's state of the host (seen, level, request time) and 40076's other gates.
+
+Size: small.
 
 ### A guest's take leaves the host's item reference enabled
 
