@@ -41,14 +41,19 @@ Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
         return {.skip = true};
     if (aStep == LootStep::Leveled || *source == LootOwner::Player || !input->CanAct())
         return {};
-    return {.form = apOwner->formID, .scope = std::move(input)};
+    const bool publish = PublishRoll(input->loot.load(), *source, aStep);
+    return {.form = apOwner->formID, .publish = publish, .scope = std::move(input)};
 }
 
-void Rolled(uint32_t aForm, const std::shared_ptr<const void>& aScope)
+void Rolled(uint32_t aForm, bool aPublish, const std::shared_ptr<const void>& aScope)
 {
     // A nested load may already have installed a different inbox for the same form.
     if (const auto input = ActionInput(); input && input == aScope)
+    {
         input->holderChanges.Post(aForm);
+        if (aPublish)
+            input->holderRolls.Post(aForm);
+    }
 }
 
 bool Transfer(uint32_t aHandle)

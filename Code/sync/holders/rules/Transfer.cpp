@@ -14,6 +14,11 @@ bool AllowLoot(LootWorld aWorld, LootOwner aOwner, LootStep aStep)
     return aOwner == LootOwner::Player || aWorld != LootWorld::Guest;
 }
 
+bool PublishRoll(LootWorld aWorld, LootOwner aOwner, LootStep aStep)
+{
+    return aWorld == LootWorld::Home && aOwner == LootOwner::Container && aStep == LootStep::Initialize;
+}
+
 bool RetryHolder(HolderBlock aReason, uint64_t aElapsed)
 {
     // A missing initial reference can only be transient. Reader stalls may span loading screens.

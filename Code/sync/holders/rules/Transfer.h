@@ -10,6 +10,8 @@
 namespace Coop
 {
 [[nodiscard]] bool AllowLoot(LootWorld aWorld, LootOwner aOwner, LootStep aStep);
+// The host's own roll of a placed container goes to every game: a guest never rolls one, and its prompt says Empty.
+[[nodiscard]] bool PublishRoll(LootWorld aWorld, LootOwner aOwner, LootStep aStep);
 [[nodiscard]] bool CanSubmitUnmatched(HolderId aHolder, bool aDead);
 [[nodiscard]] std::optional<LootMismatch> FirstLootMismatch(const Bag& aLocal, const Bag& aWanted);
 [[nodiscard]] inline bool SameLoot(const Bag& aLocal, const Bag& aWanted)

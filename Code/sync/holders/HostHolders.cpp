@@ -286,6 +286,18 @@ bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole*
     return false;
 }
 
+void HostHolders::Rolled(GameLoop, uint32_t aForm)
+{
+    if (!m_pPort || !aForm || aForm >= 0xff000000)
+        return;
+    const HolderId id{SubjectId{aForm}};
+    auto& row = m_watched[id];
+    if (row.target.id != id)
+        row.target = {id, aForm};
+    row.refresh = true;
+    row.initialRoll = row.placedRoll = true;
+}
+
 void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest)
 {
     if (!m_pPort)
@@ -338,7 +350,9 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
         }
         // Take All may also close the menu in this batch. A change to a body is still visible.
         const bool showBody = row.changed && row.target.id.life != LifeId{};
-        if (publish)
+        if (publish && row.placedRoll)
+            m_out.Publish(MessageFrom<NotifyHolderRoll>(row.contents));
+        else if (publish)
             m_out.Publish(MessageFrom<NotifyHolderContents>(row.contents));
         else if (showBody)
             m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
@@ -358,7 +372,7 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
         row.takers.clear();
         row.changed = false;
-        row.initialRoll = row.afterRest = false;
+        row.initialRoll = row.placedRoll = row.afterRest = false;
         if (row.viewers.empty())
             m_watched.erase(current);
     }

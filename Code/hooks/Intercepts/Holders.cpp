@@ -152,7 +152,7 @@ struct InitLeveledItems : Detour<16129>
             return nullptr;
         auto* result = Real(apChanges);
         if (call.form && s_callbacks.rolled)
-            s_callbacks.rolled(call.form, call.scope);
+            s_callbacks.rolled(call.form, call.publish, call.scope);
         return result;
     }
 };
@@ -177,7 +177,7 @@ struct AddDeathItems : Detour<37198>
             return;
         Real(apActor);
         if (call.form && s_callbacks.rolled)
-            s_callbacks.rolled(call.form, call.scope);
+            s_callbacks.rolled(call.form, call.publish, call.scope);
     }
 };
 
