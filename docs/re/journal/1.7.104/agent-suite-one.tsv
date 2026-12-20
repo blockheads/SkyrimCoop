@@ -310,3 +310,20 @@ time	op	id	rva	item
 2026-12-20T00:50:52Z	comment	23681	0x391b90	{"addr": "0x140391b90", "comment": "Player's objective entry: +0 objective, +8 instance id, +0xC the objective's state (+0x1F) at this time."}
 2026-12-20T00:50:52Z	comment	23682	0x391bb0	{"addr": "0x140391bb0", "comment": "Entries are equal by objective and instance id; the state is not compared."}
 2026-12-20T00:50:52Z	comment	25014	0x3d1230	{"addr": "0x1403d1230", "comment": "Writes every objective's state 0 directly (+0x1F), without SetState or 40510: the player's entries of the earlier start stay as they were."}
+2026-12-20T18:15:31Z	read	37998	0x6b21b0	{"name": "BSTEventSink_bhkCharacterMoveFinishEvent_::Handle"}
+2026-12-20T18:15:32Z	read	43691	0x7dd840	{"name": "Actor::WriteBackControllerPosition"}
+2026-12-20T18:15:32Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-20T18:15:32Z	read	79185	0x1099c20	{"name": "bhkCharRigidBodyController::postSimulationCallback"}
+2026-12-20T18:16:00Z	read	37190	0x6722b0	{"name": "Actor::Func104_37190"}
+2026-12-20T18:16:00Z	read	40247	0x739380	{"name": "sub_140739380"}
+2026-12-20T18:16:37Z	read	32741	0x54abe0	{"name": "BGSFootIkRaycastInterfaceDB::sub_32741"}
+2026-12-20T18:16:37Z	read	32742	0x54ac90	{"name": "BGSFootIkRaycastInterfaceDB::Func1_32742"}
+2026-12-20T18:16:38Z	read	63581	0xbcc7e0	{"name": "BShkbAnimationGraph::sub_63581"}
+2026-12-20T18:16:47Z	read	32740	0x54aba0	{"name": "BGSFootIkRaycastInterfaceDB::sub_32740"}
+2026-12-20T18:17:11Z	read	41375	0x783d20	{"name": "sub_140783D20"}
+2026-12-20T18:17:12Z	read		0x789480	{"name": "UpdateRagdollPostPhysics"}
+2026-12-20T18:17:17Z	comment	43690	0x7dd0f0	{"addr": "0x1407dd0f0", "comment": "43690 applyFootIKErrorFeedback(actor): writes the reference with TESObjectREFR::SetPosition (19790). Needs the actor in the foot IK raycast table (32741), a controller, 3D and a graph manager. It asks the graph (BSAnimationGraphManager::sub_43692) for the foot IK offset. The offset is used only when the controller's character state is 0 (on ground) and flag 0x20000 is clear, else the controller's own position is written. One branch caps the distance from the controller at 32 units (1024 squared)."}
+2026-12-20T18:17:17Z	comment		0x7dd1de	{"addr": "0x1407dd1de", "comment": "v3: character state 0, on ground. In the air (state 2) the foot IK offset is skipped."}
+2026-12-20T18:17:17Z	comment		0x7dd43b	{"addr": "0x1407dd43b", "comment": "Over 32 units from the controller: pulled back to 32 along the same direction."}
+2026-12-20T18:17:17Z	comment	32741	0x54abe0	{"addr": "0x14054abe0", "comment": "32741(db, actor, out): true when the actor has a live entry in the foot IK raycast table. *out = the entry's byte +0x30, which 32740 clears for every live entry."}
+2026-12-20T18:17:17Z	comment	37190	0x6722b0	{"addr": "0x1406722b0", "comment": "37190, Actor vtable slot 0x68, called at the end of the move-finish sink 37998. It does not write the reference's position or its 3D: it passes points at the actor's height and two body nodes to sub_1406023B0, by indexes from the process."}
