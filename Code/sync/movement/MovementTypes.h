@@ -65,6 +65,7 @@ enum class TravelStep : uint8_t
 {
     Hold,
     Place,
+    AirborneRide,
     Drive
 };
 

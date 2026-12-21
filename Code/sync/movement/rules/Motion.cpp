@@ -25,6 +25,9 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     const auto dx = aGoal.x - aX;
     const auto dy = aGoal.y - aY;
     const auto distance2 = dx * dx + dy * dy;
+    // 43690 can fit the feet to the local ground after we have placed the horse in the air.
+    if (aHasDriver && !aGoal.grounded && distance2 < 0.25f)
+        return {aGoal.z};
     // The horse's controller can clear a rock before the driver. A step this far off the path
     // already requires placement. Keep it out of the picture until the main loop moves the capsule.
     if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
@@ -317,6 +320,9 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
+    if (aTrack.driver != ActorLife{} && aTrack.writer != aHere && !aTarget.grounded && aTarget.collides &&
+        !aSeen->ragdolled)
+        return TravelStep::AirborneRide;
     if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
     {
         // It gets up where its owner stands. Placing it now would carry the rising body down to the floor.

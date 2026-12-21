@@ -440,7 +440,8 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const auto& body = *entry;
         if (KeepsToClip(aPaired(body.key), body.goal && body.goal->slides))
             return false;
-        if (!body.goal || aDelta <= 0)
+        // An airborne horse is placed directly. Only FootHeight needs that target.
+        if (!body.goal || !body.goal->place.grounded || aDelta <= 0)
             return true;
         const auto& goal = body.goal->place;
         // A native door or reattachment can move an actor between publication and the job.

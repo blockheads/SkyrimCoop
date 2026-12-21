@@ -84,6 +84,8 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         if (!Live(key))
             continue;
         targets[key.body.actor] = place;
+        if (!place.grounded)
+            continue;
         if (slides)
             sliding.insert(key.body.actor);
         moves.push_back(TravelStep::Drive);
@@ -103,6 +105,15 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
             if (step.earlyClimb)
                 earlyClimbs.emplace(key.body.actor, key);
         }
+    }
+    // 43690 can write after placement even when no movement job stepped the horse.
+    for (const auto& [id, height] : footPlacement)
+    {
+        auto& at = positions.at(id);
+        const auto goal = std::ranges::find_if(aTargets, [id](const DriveTarget& t) { return t.key.body.actor == id; });
+        at.z = goal != aTargets.end() && Resolve(id) == goal->key
+                   ? StepHeight(at.x, at.y, height, goal->place, goal->hasDriver).height
+                   : height;
     }
 }
 

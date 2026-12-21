@@ -45,6 +45,20 @@ TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playb
     CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, true).earlyClimb);
 }
 
+TEST_CASE("Foot placement cannot ground an airborne horse at its driver's mark",
+          "[mounts][bank][airborne-ride][req:general/close-enough:R2]")
+{
+    Location flight{SubjectId{8}, 18216.5f, -46723.33f, -39.06f};
+    flight.grounded = false;
+    const auto dip = StepHeight(flight.x, flight.y, -77.77f, flight, true);
+    CHECK(dip.height == flight.z);
+    CHECK_FALSE(dip.earlyClimb);
+    CHECK(StepHeight(flight.x, flight.y, -77.77f, flight, false).height == -77.77f);
+    CHECK(StepHeight(flight.x + 0.5f, flight.y, -77.77f, flight, true).height == -77.77f);
+    flight.grounded = true;
+    CHECK(StepHeight(flight.x, flight.y, -47.06f, flight, true).height == -47.06f);
+}
+
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",
           "[physics][copy-step][req:features/movement:R2]")
 {

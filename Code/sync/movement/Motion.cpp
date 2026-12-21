@@ -373,6 +373,12 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         {
         case TravelStep::Hold:
             break;
+        case TravelStep::AirborneRide:
+            // The foot placement job still needs the driver's height between placements.
+            targets.push_back({seen->key, target, true});
+            if (!track.jump && seen->place == target)
+                break;
+            [[fallthrough]];
         case TravelStep::Place:
             // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
             m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
@@ -386,7 +392,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                                track.stride.shortStep});
             break;
         }
-        if (track.jump && step == TravelStep::Place)
+        if (track.jump && (step == TravelStep::Place || step == TravelStep::AirborneRide))
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
             if (after && after->key == seen->key && Reached(after->place, target))

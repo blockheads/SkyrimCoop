@@ -370,6 +370,11 @@ is airborne. The trace shows state 0 at both dips. During an airborne placement
 the copy had no drive target, so the usual write-back check let the entire
 correction through.
 
+The copy now keeps the driver's airborne target for the foot placement job,
+even if it is already at the target. Within half a unit horizontally the
+reference keeps the driver's height. The movement job takes no ground step
+in the air. A grounded sample resumes ordinary floor corrections.
+
 ## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
 
 In `20261214-011322-review` the passenger's copy climbed the driver's horse on its
