@@ -35,6 +35,7 @@ class ActorAnimation final : public AnimationPort
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] std::optional<RegisteredActor> Registration(WorldId aWorld, ActorLife aBody, uint32_t aHandle) const;
     void RequestPoint(const ActorKey& aActor) override;
+    void NoteWaitingIdle(ActorLife aBody, uint64_t aWaiting, uint64_t aAnswer, IdleRefresh aStep) override;
     std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
     void ResumeNative(WorldId aWorld, ActorLife aBody) override;
     void FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEvent) override;

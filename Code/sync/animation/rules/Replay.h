@@ -22,6 +22,12 @@ namespace Coop
                                       const std::optional<ActorKey>& aInstalled, const GraphPoint* apPoint,
                                       const TimedInput* apInput, PlaybackFrame aFrame);
 [[nodiscard]] bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest);
+// A visible copy asks again only while its point waits on files behind over a second of plain steps in one idle.
+[[nodiscard]] bool QuietBacklog(const GraphPoint& aWaiting, const std::deque<TimedInput>& aInputs, uint64_t aLatest,
+                                bool aPaired);
+// The answer replaces that point only as the same idle, with nothing but steps queued meanwhile.
+[[nodiscard]] bool ReplacesWaitingIdle(const GraphPoint& aWaiting, const std::deque<TimedInput>& aInputs,
+                                       uint64_t aLatest, const GraphPoint& aFresh, bool aPaired);
 // The tick of the last update that is due, or the one already played.
 [[nodiscard]] uint64_t DueThrough(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame, uint64_t aPlayed);
 // Whether the next graph job holds every input that is due, as it does for a visible copy that keeps up.

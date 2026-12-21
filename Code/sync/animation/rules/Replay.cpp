@@ -180,6 +180,34 @@ bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest)
     return false;
 }
 
+namespace
+{
+// An event (a ragdoll or get-up among them) or a clip load is shown in order.
+bool OnlySteps(const GraphPoint& aWaiting, const std::deque<TimedInput>& aInputs)
+{
+    return std::ranges::all_of(aInputs, [&](const TimedInput& aEntry) {
+        // A generate carries no variables of its own.
+        const auto kind = aEntry.input.kind;
+        return kind == GraphOperation::Generate ||
+               (kind == GraphOperation::Update && aEntry.input.variables.sit == aWaiting.variables.sit);
+    });
+}
+} // namespace
+
+bool QuietBacklog(const GraphPoint& aWaiting, const std::deque<TimedInput>& aInputs, uint64_t aLatest, bool aPaired)
+{
+    // The second test scans the whole queue. Most copies fail the first.
+    return !aPaired && NeedsArrivalPoint(aInputs, aLatest) && OnlySteps(aWaiting, aInputs);
+}
+
+bool ReplacesWaitingIdle(const GraphPoint& aWaiting, const std::deque<TimedInput>& aInputs, uint64_t aLatest,
+                         const GraphPoint& aFresh, bool aPaired)
+{
+    return aFresh.tick > aWaiting.tick && QuietBacklog(aWaiting, aInputs, aLatest, aPaired) &&
+           aFresh.project == aWaiting.project && aFresh.clips == aWaiting.clips &&
+           aFresh.variables.sit == aWaiting.variables.sit;
+}
+
 bool AwaitsFreshPoint(bool aBehind, bool aLoading, const GraphPoint& aPoint)
 {
     return aBehind && !aLoading && std::ranges::any_of(aPoint.clips, [](const ClipSet& aClip) {
