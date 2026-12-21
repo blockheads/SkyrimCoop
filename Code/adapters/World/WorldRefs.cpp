@@ -233,7 +233,8 @@ Activation WorldRefs::Press(TESObjectREFR& aObject)
             result.locked = lock->IsLocked();
             result.level = lock->lockLevel;
         }
-    if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Activator)
+    if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Activator ||
+        result.kind == ObjectKind::Passage)
     {
         const auto open = aObject.GetOpenState();
         result.open = open == TESObjectREFR::kOpen || open == TESObjectREFR::kOpening;

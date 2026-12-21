@@ -58,7 +58,9 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
     uint32_t allowed = ObjectFlags | ObjectOwner | ObjectScale | ObjectMove | ObjectGraph;
     if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Passage)
         allowed |= ObjectLocked;
-    if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Activator)
+    // 17922 plays the door before moving the NPC. Only the swing is shared, never the activation.
+    if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Activator ||
+        aObject.kind == ObjectKind::Passage)
         allowed |= ObjectOpen;
     if (aObject.kind == ObjectKind::Plant)
         allowed |= ObjectHarvest;
@@ -69,6 +71,15 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
     if (!aObject.state.pose.cell)
         allowed &= ~ObjectMove;
     return allowed & aFields;
+}
+
+uint32_t RefreshFields(const ObjectFacts& aHere, uint32_t aObserved)
+{
+    // Every passage is queried for its linked lock. Leave a clean closed door's model alone.
+    auto fields = aHere.recorded | aObserved | ObjectFlags | ObjectLocked | ObjectHarvest | ObjectHealth;
+    if (aHere.kind != ObjectKind::Passage || aHere.state.open || aHere.moving)
+        fields |= ObjectOpen;
+    return Applicable(aHere, fields) & ~ObjectGraph;
 }
 
 uint32_t Different(const PhysicalState& aHere, const PhysicalState& aWanted)
