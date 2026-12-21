@@ -479,6 +479,33 @@ TEST_CASE("Only a different temporary roll can change a placed base", "[copies][
     CHECK_FALSE(ChooseNpc(actor, {.base = 0xff000123}).pick);
 }
 
+TEST_CASE("A kneeling copy holds kNoBleedoutRecovery only for life state 8 and preserves a record-owned flag",
+          "[copies][actor-state]")
+{
+    using Action = BleedoutAction;
+    // Normal copy (flag initially clear): set on life 8, keep while kneeling, clear on stand-up, death or release.
+    CHECK(DecideBleedoutHold(true, false, 0, false, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(true, false, 8, false, false) == BleedoutHold{Action::Set, true});
+    CHECK(DecideBleedoutHold(true, false, 8, true, true) == BleedoutHold{Action::Keep, true});
+    CHECK(DecideBleedoutHold(true, false, 8, false, true) == BleedoutHold{Action::Set, true});
+    CHECK(DecideBleedoutHold(true, false, 0, true, true) == BleedoutHold{Action::Clear, false});
+    CHECK(DecideBleedoutHold(true, true, 8, true, true) == BleedoutHold{Action::Clear, false});
+    CHECK(DecideBleedoutHold(true, true, 0, true, true) == BleedoutHold{Action::Clear, false});
+    CHECK(DecideBleedoutHold(false, false, 8, true, true) == BleedoutHold{Action::Clear, false});
+    CHECK(DecideBleedoutHold(false, false, 8, false, true) == BleedoutHold{Action::Keep, false});
+
+    // Essential down (life 7) is not widened; transitioning 8 -> 7 releases the life-8 hold.
+    CHECK(DecideBleedoutHold(true, false, 7, false, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(true, false, 7, true, true) == BleedoutHold{Action::Clear, false});
+
+    // An NPC that already had kNoBleedoutRecovery from its own record keeps it through every transition.
+    CHECK(DecideBleedoutHold(true, false, 0, true, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(true, false, 8, true, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(true, false, 0, true, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(true, true, 0, true, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(false, false, 8, true, false) == BleedoutHold{Action::Keep, false});
+}
+
 TEST_CASE("A leveled base change defers Reload3D until an in-flight queued 3D load finishes",
           "[copies][npc-choice][req:features/actors:E2]")
 {

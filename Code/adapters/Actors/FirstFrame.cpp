@@ -59,6 +59,7 @@ void ActorCopies::Entry::Release()
     if (auto* actor = ref.Get())
     {
         Show(*actor);
+        HoldBleedout(*actor, false, false, 0);
         if (kind == CopyKind::Placed && actor->currentProcess)
         {
             // 37474 checks for a new package. Withdraw the registration first.

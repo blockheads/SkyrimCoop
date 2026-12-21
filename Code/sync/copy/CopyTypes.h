@@ -71,6 +71,25 @@ enum class BaseReload : uint8_t
 };
 [[nodiscard]] BaseReload DecideBaseReload(bool aHasModel, bool aQueued, bool aDisabled) noexcept;
 
+// Actor::flags2 bit 5 (kNoBleedoutRecovery): 38632 (every frame) and 38633 (on health restore) clear
+// life state 8 on a copy whose bleedout timer and threshold are 0 unless this bit is set.
+enum class BleedoutAction : uint8_t
+{
+    Keep,
+    Set,
+    Clear
+};
+struct BleedoutHold
+{
+    BleedoutAction action{BleedoutAction::Keep};
+    bool holding{};
+    bool operator==(const BleedoutHold&) const = default;
+};
+// Decide whether to set or clear kNoBleedoutRecovery while holding a copy's life state 8.
+// aHolding is true only when this copy set the bit; a pre-existing bit from the NPC's own record is kept.
+[[nodiscard]] BleedoutHold DecideBleedoutHold(bool aCopy, bool aDead, uint8_t aDown, bool aFlagSet,
+                                              bool aHolding) noexcept;
+
 struct NpcObservation
 {
     uint32_t form{};

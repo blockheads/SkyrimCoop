@@ -58,6 +58,7 @@ struct ActorState : IMovementState
     static constexpr uint8_t kLifeReanimated = 4; // Actor::IsDead (37483) counts it alive
     static constexpr uint8_t kLifeRestrained = 6;
     static constexpr uint8_t kLifeEssentialDown = 7;
+    static constexpr uint8_t kLifeBleedout = 8;
     [[nodiscard]] bool IsEssentialDown() const noexcept { return LifeStateOf(flags1) == kLifeEssentialDown; }
     void ReleaseEssentialDown() noexcept
     {

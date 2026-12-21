@@ -76,6 +76,8 @@ struct FakeCopies final : CopyPort
     std::map<uint32_t, NpcDeparture> departures;
     std::map<uint32_t, Location> questTargets;
     std::set<uint32_t> aliases, persistent, disabled;
+    // Actor::flags2 bit 5 (kNoBleedoutRecovery): keyed by form so placed NPCs keep a record-owned flag across release.
+    std::set<uint32_t> noBleedoutRecovery;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
     // A job remembers the loader's answer and the base form it started loading until 13022 or 13023, even across admission.
@@ -161,6 +163,8 @@ struct FakeCopies final : CopyPort
         });
         for (const auto& [id, actor] : actors)
         {
+            if (actor.state.dead && m_heldBleedout.contains(id))
+                HoldBleedout(id, actor.key.form, true, true, 0);
             if (!saving && m_waitingForSave.erase(actor.key.registration))
                 changes.push_back({actor.key, actor.key});
             if (!readingItems && m_waitingForMenu.erase(actor.key.registration))
@@ -222,6 +226,8 @@ struct FakeCopies final : CopyPort
     void Rebuild(SubjectId aId);
 
   private:
+    std::set<SubjectId> m_heldBleedout;
+    void HoldBleedout(SubjectId aId, uint32_t aForm, bool aCopy, bool aDead, uint8_t aDown);
     std::set<SubjectId> m_corpses;
     struct Outfit
     {
