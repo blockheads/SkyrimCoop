@@ -21,6 +21,27 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-21 at 15:45.** Latest across revisions: 153 of 158 pass, two fail, three need a second Steam account.
+
+- `guest-push-mixed-like-vanilla`, four runs since 14:37, each failing on new, smaller things; the last (15:29) on one
+  metric of one object. Fixed:
+  - A knock by another object while its rest settled was ignored, so its motion reached the guest 0.32 s and 77 units
+    late (`143758`), or its copy was steered back and placed (a 15.7 jump, `144848`).
+    `f7fdb4feb` takes it as new motion once this game reached the rest, as d7ec2af7f did for a player's push.
+  - A staged object hung asleep at its drop point for 20 s: the wake came before its last `setpos` landed. Woken
+    again each second (`448ac63a3`).
+  - A copy's time runs 0.12 to 0.24 s longer than its owner's (it starts on local contact 0.1 s behind, plays 0.2 s
+    behind and eases into the rest): its middle round may now run 0.3 s past vanilla's longest (`6862774ba`,
+    changed expectation; 07:27 failed the same way).
+  - A copy at rest crept to a push's first point 0.13 s before it was due, then stalled (its 10-frame peak 271 against
+    377): it now waits there until the point is due (`5a874169b`).
+  - The release tap took the bucket on both games once in 12 rounds: 42420 acts on the key-up, and the hand had let go
+    in the tap's 26 ms. No tap on an open hand; such a round plays again (`5de1b5504`).
+- `warehouse_traps_hurt_both`: suite-one's `3260c7e6b` reloads the cell if a trap is spent before its round.
+- Kneeling copy: suite-two's `efdd36e93` holds `kNoBleedoutRecovery` while a copy is down 8, so 38632/38633 no longer
+  stand it up at once (red flow first; not yet run live).
+- Both helpers hit agy1's quota at 15:13 and 15:32 (back at 18:06).
+
 **2026-12-21 at 14:40.** Latest across revisions: 153 of 158 pass, two fail, three need a second Steam account.
 
 - `warehouse_traps_hurt_both`: 3 of 4 with suite-one's rocks fix (`1173ab0a9`: a guest's rest shoved after its window is
