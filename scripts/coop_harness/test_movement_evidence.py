@@ -318,6 +318,60 @@ class Furniture(unittest.TestCase):
 
 
 class Town(unittest.TestCase):
+    def gate_visit(self, guest):
+        ctx = offline()
+        ctx.my_position.side_effect = ctx.player_rests.side_effect = lambda who: [100 if who == "host" else 200, 0, 5]
+        closed = dict(open_state=3, has_3d=True, hidden=False)
+        ctx.world_state.side_effect = lambda who, ids: {0x1A704: closed} if who == "host" else guest
+        return ctx
+
+    def test_both_players_see_the_gate_close_before_returning_to_the_market(self):
+        ctx = self.gate_visit({})
+        closed = {0x1A704: dict(open_state=3, has_3d=True, hidden=False)}
+        opening = {0x1A704: dict(closed[0x1A704], open_state=2)}
+        ctx.world_state.side_effect = [opening, closed, opening, closed, closed, closed]
+        town.Market(ctx).watch_front_gate_close()
+        self.assertEqual([c.args[:2] for c in ctx.place_before.call_args_list], [("host", 0x1A704), ("guest", 0x1A704)])
+        self.assertEqual(ctx.world_state.call_count, 6)
+        self.assertEqual(ctx.player_command.call_args_list, [call("host", dict(cmd="place", position=[100, 0, 5])),
+                                                             call("guest", dict(cmd="place", position=[200, 0, 5]))])
+        ctx.object_command.assert_not_called()
+
+    def test_unseen_moving_or_different_gates_cannot_pass(self):
+        for change in (dict(open_state=2), dict(hidden=True), dict(has_3d=False), dict(lock={"locked": True}),
+                       dict(collision=[{"node": "FrontGateDoor11"}])):
+            guest = dict(open_state=3, has_3d=True, hidden=False) | change
+            ctx = self.gate_visit({0x1A704: guest})
+            with self.subTest(change=change):
+                with self.assertRaises(TestFailure) as failure:
+                    town.Market(ctx).watch_front_gate_close()
+                self.assertNotIsInstance(failure.exception, Inconclusive)
+                self.assertEqual(ctx.player_command.call_count, 2)
+        with self.assertRaises(Inconclusive):
+            town.Market(self.gate_visit({})).watch_front_gate_close()
+
+    def test_two_identical_stuck_gates_fail_too(self):
+        ctx = self.gate_visit({})
+        ctx.world_state.side_effect = None
+        ctx.world_state.return_value = {0x1A704: dict(open_state=2, has_3d=True, hidden=False)}
+        with self.assertRaisesRegex(TestFailure, "open_state"):
+            town.Market(ctx).watch_front_gate_close()
+
+    def test_return_to_market_after_crash_attempts_both_players_independently(self):
+        ctx = self.gate_visit({})
+        ctx.place_before.side_effect = [None, GameCrash("lost guest")]
+        ctx.player_command.side_effect = [OSError("host"), None]
+        with self.assertRaises(GameCrash):
+            town.Market(ctx).watch_front_gate_close()
+        self.assertEqual(ctx.player_command.call_count, 2)
+        self.assertIsInstance(ctx.cleanup_errors[0], OSError)
+
+    def test_missing_the_return_to_market_invalidates_the_comparison(self):
+        ctx = self.gate_visit({0x1A704: dict(open_state=3, has_3d=True, hidden=False)})
+        ctx.player_rests.side_effect = lambda who: [26953, 341, -1753]
+        with self.assertRaises(Inconclusive):
+            town.Market(ctx).watch_front_gate_close()
+
     def test_aela_must_be_away_on_the_host_before_the_guest_alone_moves_her(self):
         ctx = offline()
         ctx.actor_place.side_effect = [dict(has_3d=False), dict(has_3d=False)]

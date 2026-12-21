@@ -1,13 +1,17 @@
 """Whiterun's market, busy with the host's NPCs."""
 from contextlib import contextmanager
 
-from ..checks import recorded
+from .physics import place_before, player_position
+from ..checks import bodies, recorded
 from ..checks.session import differences
+from ..common import DOOR_CLOSED, POSITION_TOLERANCE
+from ..comparisons import reference_differences
 from ..errors import cleanup
-from ..evidence import check, sample
+from ..evidence import check, sample, until
 
 AELA, DOG = 0x1A697, "109487"
 BESIDE_GUEST = [19786, -7458, -3640]
+FRONT_GATE = 0x1A704
 
 
 @contextmanager
@@ -61,3 +65,26 @@ class Market:
     def guest_rejoins(self):
         self.ctx.disconnect_client()
         self.ctx.rejoin_client()
+
+    def watch_front_gate_close(self):
+        """NPCs use the gate. Its doors stop animating out of sight of the market."""
+        ctx = self.ctx
+        bearings = {"host": 225, "guest": 210}
+        market = {who: player_position(ctx, who) for who in bearings}
+
+        def read():
+            return {who: ctx.world_state(who, [FRONT_GATE]).get(FRONT_GATE) for who in bearings}
+
+        sample(ctx, "Whiterun gate from the market", read())
+        try:
+            for who, bearing in bearings.items():
+                place_before(ctx, who, FRONT_GATE, 410, bearing=bearing)
+            until(ctx, "both players see the same closed Whiterun gate", read,
+                  lambda rows: bodies.closed_gate(rows, DOOR_CLOSED, reference_differences), 5)
+        finally:
+            for who, at in market.items():
+                with cleanup(ctx):
+                    ctx.player_command(who, {"cmd": "place", "position": at})
+        for who, at in market.items():
+            check(ctx, f"[{who}] back at the market", ctx.player_rests(who),
+                  lambda row: bodies.nearby(row, at, POSITION_TOLERANCE), setup=True)
