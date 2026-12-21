@@ -21,7 +21,6 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <chrono>
-#include <copy/rules/Representation.h>
 #include <core/ProfileTypes.h>
 #include <utility>
 
@@ -624,7 +623,8 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     m_jobs.Reset();
 }
 
-void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
+void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
+                                AppearanceUpdate (*aDecide)(bool, bool))
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
@@ -648,7 +648,7 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
         next->actorData.flags &= ~TESActorBaseData::PC_LEVEL_MULT;
         next->actorData.level = entry->body.level;
     }
-    const auto update = DecideAppearance(actor->race != next->raceForm.race, aActor.Key().model != 0);
+    const auto update = aDecide(actor->race != next->raceForm.race, aActor.Key().model != 0);
     ClearPerks(entry->key.body, *actor);
     actor->SetBaseForm(next);
     if (actor->baseForm != next)

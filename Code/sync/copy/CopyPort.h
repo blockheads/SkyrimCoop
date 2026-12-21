@@ -33,7 +33,8 @@ struct CopyPort
     [[nodiscard]] virtual NpcDeparture Departure(const ActorSource& aSource) const = 0;
     virtual void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) = 0;
     virtual void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) = 0;
-    virtual void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) = 0;
+    virtual void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
+                               AppearanceUpdate (*aDecide)(bool, bool)) = 0;
     // Observe model identity and native activity without taking either graph manager.
     [[nodiscard]] virtual std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
                                                                         ObjectAddress aFurniture) const = 0;
