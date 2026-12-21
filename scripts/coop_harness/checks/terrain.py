@@ -7,6 +7,7 @@ from .riders import RideReport, STEP_FLOOR, drawn, step_limit
 STOP_SECONDS = 0.3
 STOP_DISTANCE = 2
 SHOWN_LATE_US = 300_000  # a copy shows its driver 160 to 220 ms ago, never ahead
+FIRST_FRAME_US = 100_000  # the copy's track may begin up to one recorded frame gap before its driver's
 
 
 def height_steps(rows):
@@ -43,6 +44,9 @@ def check_heights(report, other, owner, copy):
         peak = 0
         at = copy[0]["t"]
         for row in copy:
+            # The two recorders start a frame apart; the copy's first sample can come before its driver's first.
+            if times[0] - FIRST_FRAME_US <= row["t"] < times[0]:
+                continue
             low = bisect_left(times, row["t"] - SHOWN_LATE_US)
             high = bisect_right(times, row["t"])
             if low == high:

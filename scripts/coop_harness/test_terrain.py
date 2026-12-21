@@ -65,6 +65,12 @@ class BankMotion(unittest.TestCase):
                 guest[2][field] = value
                 self.assertTrue(bank(track(101, [0] * 24), guest).missing)
 
+    def test_the_copy_track_may_start_one_frame_before_its_driver(self):
+        # W2 in native-mounts-bank 20261220-155453: the host's copy began 33 ms before the guest's own track.
+        guest = track(202, [0] * 25)
+        self.assertFalse(bank(track(101, [0] * 25, -33_000), guest, "guest").missing)
+        self.assertTrue(bank(track(101, [0] * 25, -140_000), guest, "guest").missing)
+
     def test_tracks_must_share_the_stop_window(self):
         guest = track(202, [0] * 25)
         host = track(101, [0] * 25)
