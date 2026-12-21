@@ -152,9 +152,15 @@ class Arrivals(unittest.TestCase):
         ctx._raced.return_value = {"42": dict(player=True, cell_changes=1, cell_frames=60)}
         latest = dict(tick=5, position=[23093.5, -44654.6, -9.7], grounded=True)
         ctx.races.return_value = dict(host=[], client=[dict(id="1348B", copy=True, sweep=2, warps=1,
-                                                            race=[dict(frame=110, step=42.9, latest=latest)])])
+                                                            race=[dict(frame=110, step=42.9, latest=latest,
+                                                                       root=[1, 2, 3], camera=6370.5, seen=True,
+                                                                       other=1)])])
         with self.assertRaisesRegex(TestFailure, r"'latest': \{'tick': 5, 'position': \[23093.5"):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
+        # And what the player saw: the drawn root, its distance from the camera and whether it was in view.
+        frame = ctx.samples[-1]["row"]["client"][0]["race"][0]
+        self.assertEqual({k: frame[k] for k in ("root", "camera", "seen")}, dict(root=[1, 2, 3], camera=6370.5, seen=True))
+        self.assertNotIn("other", frame)
 
 class Landing(unittest.TestCase):
     def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
