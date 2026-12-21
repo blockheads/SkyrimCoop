@@ -93,3 +93,8 @@ time	op	id	rva	item
 2026-12-21T04:41:22Z	read	37503	0x688e40	{"name": "Character::GetDesiredProcessLevel_37503"}
 2026-12-21T04:41:22Z	read	37624	0x696060	{"name": "Actor::MoveToMiddleHigh"}
 2026-12-21T04:41:22Z	read	41466	0x78a2d0	{"name": "ProcessLists::CollectAnimatedHighActors"}
+2026-12-21T04:46:02Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-21T04:46:03Z	read	19790	0x2f0ef0	{"name": "TESObjectREFR::SetPosition"}
+2026-12-21T04:46:03Z	read	43691	0x7dd840	{"name": "Actor::WriteBackControllerPosition"}
+2026-12-21T04:46:03Z	read	37998	0x6b21b0	{"name": "BSTEventSink_bhkCharacterMoveFinishEvent_::Handle"}
+2026-12-21T04:46:03Z	read	38322	0x6c0470	{"name": "BSTEventSource_bhkCharacterMoveFinishEvent::SendEvent"}

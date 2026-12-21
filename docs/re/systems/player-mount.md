@@ -341,6 +341,22 @@ copy stayed above its owner's highest pose for 2.27 s, then its rendered root an
 were 1,007 units apart for one frame. Compare the horse's own position in `trace.json`
 with each rider's `position`, `position_3d` and `pelvis` in `exit.json`.
 
+## The bank after takeoff (Steam 1.7.104, 2026-12-20)
+
+In `203512-W1-host` the guest's horse climbed 119.5 units at +2.986 s. On
+frame 152 its reference and its root were at −74.6 in the animation trace.
+The controller read −28.3. Less than 2 ms later the body trace saw the
+reference back at −28.3, with the visible root still at −74.6. The root
+returned to −28.3 on the next frame. The last three motion samples were
+airborne. The prior recording (`203249-W1-host`) has a separate upward
+step of 40.4 units at +3.645 s, after coming down.
+
+Rechecked in IDA. The 37998 sink calls 43691 before testing the landing
+flag. 43691 can keep the actor's existing height when 32741 reports foot
+placement, then calls 19790. The latter changes the reference. 37309 also
+writes the node's local translation at +0x6C after that call. Moving the
+controller and clearing the landing flag depend on its third argument.
+
 ## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
 
 In `20261214-011322-review` the passenger's copy climbed the driver's horse on its
