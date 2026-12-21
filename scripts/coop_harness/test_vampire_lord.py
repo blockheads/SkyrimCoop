@@ -67,6 +67,19 @@ class VampireLord(unittest.TestCase):
                 rows[who].update(change)
                 self.assertTrue(problems(rows, lord.GROUND))
 
+    def test_the_first_hover_requires_both_active_poses_before_landing(self):
+        rows = sample(lord.HOVER)
+        self.assertFalse(problems(rows, lord.HOVER))
+        for who in ("guest", "copy"):
+            with self.subTest(who=who):
+                rows = sample(lord.HOVER)
+                rows[who]["states"] = []
+                self.assertTrue(problems(rows, lord.HOVER))
+                rows = sample(lord.HOVER)
+                rows[who]["foot"] = None
+                with self.assertRaises(Missing):
+                    problems(rows, lord.HOVER)
+
     def test_active_hover_and_foot_lift_are_both_required(self):
         ground = sample(lord.GROUND)
         rows = sample(lord.HOVER)
@@ -92,18 +105,21 @@ class VampireLord(unittest.TestCase):
                 rows[who].update(change)
                 self.assertTrue(problems(rows))
 
-    def story(self, *, broken=None):
+    def story(self, *, broken=None, first_lift=True):
         """Run the staged change with the powers and observations recorded in order."""
         steps = []
-        ctx = Mock(cleanup_errors=[])
+        ctx = Mock(cleanup_errors=[], failure=Failure)
         ctx.console_on.side_effect = lambda who, line: steps.append(line)
         ctx.tap.side_effect = lambda who, button: steps.append(button)
 
-        def observe(_, label, *args, **options):
+        def observe(_, label, state=None, *args, **options):
             steps.append(label)
             if label == broken:
                 raise Failure(label)
-            return sample(lord.GROUND)
+            rows = sample(state)
+            if label == "first-hover" and not first_lift:
+                rows["copy"]["foot"] = sample(lord.GROUND)["copy"]["foot"]
+            return rows
 
         with patch.object(lord, "prepare_stage", return_value=(7, ORIGINAL)), \
                 patch.object(lord, "use_power", side_effect=lambda ctx, power: steps.append(power)), \
@@ -117,10 +133,16 @@ class VampireLord(unittest.TestCase):
 
     def test_the_guest_turns_back_once_even_when_the_hover_fails(self):
         learn, forget = (f"player.{verb}spell {lord.CHANGE:X}" for verb in ("add", "remove"))
-        whole = ["before", learn, lord.CHANGE, "grounded", "sneak", "hover", lord.REVERT, "human", forget]
+        whole = ["before", learn, lord.CHANGE, "first-hover", "sneak", "grounded", "sneak", "hover",
+                 lord.REVERT, "human", forget]
         self.assertEqual(self.story(), whole)
+        self.assertEqual(self.story(broken="first-hover"), whole[:4] + whole[-3:])
         self.assertEqual(self.story(broken="hover"), whole)
         self.assertEqual(self.story(broken="human"), whole)
+
+    def test_first_hover_also_has_to_lift_the_copy_off_the_floor(self):
+        with self.assertRaisesRegex(Failure, "copy foot rose"):
+            self.story(first_lift=False)
 
 
 class Party:

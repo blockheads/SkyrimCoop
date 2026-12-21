@@ -323,12 +323,12 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
             m_waitingForSave.insert(actor->key.registration);
             return;
         }
-        const bool changed = actor->looks.race != aLooks.race;
+        const auto update = DecideAppearance(actor->looks.race != aLooks.race, actor->key.model != 0);
         auto tints = actor->looks.tints;
         actor->looks = aLooks;
         actor->looks.tints = std::move(tints);
-        // SwitchRace (37925) replaces an attached graph. It cannot complete a pending loader job.
-        if (changed && actor->key.model)
+        // The new base already has the race, so SwitchRace (37925) skips the model rebuild.
+        if (update == AppearanceUpdate::SwitchRaceAndRebuild)
         {
             Rebuild(aActor.Key().body.actor);
             actor->inventory.clear();

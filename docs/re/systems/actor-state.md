@@ -151,8 +151,8 @@ owner: SetRace (ShiftBack) -> Actor::SwitchRace 37925 (returns at once if race =
           named), CastPermanentMagic 38753, UpdateMagicAndRegen 38785
   -> a new graph (measured: its stream restarts, copies wait for a sync point); TESSwitchRaceCompleteEvent -> RespawnRequest
 copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts the race in its NPC first, then SwitchRace
-  -> 24669 false: no 38989, weapon state kept; the tail above runs (a new graph: measured, the trace's GraphDeleting;
-     which call rebuilds it is not read, inferred +0x8C0)
+  -> 24669 false: no 38989, weapon state kept. That trace saw GraphDeleting.
+     A private base can leave the old graph attached (see the 2026-12-20 reading below).
 ```
 
 - Read 2026-12-11: vfunc +0x8C0 is `Actor::InitValues` (vfunc 0x118, CommonLib's name; Actor 37922, the player's
@@ -174,6 +174,23 @@ copy (guest): NotifyRespawn with looks -> ApplyActorLooks: FormState::Load puts 
 - Fix: a copy with no point loaded into its graph yet (`GraphStreams::AwaitingPoint`: not held in a pair; a queued
   point, or one its old graph dropped as another project's, still waits) takes no hands action and stays due; on its stream it gets `ShowWeaponDrawn` (GameTests "A copy whose owner turns back from a
   werewolf plays no sheathe of its own"). A copy not yet fed by its stream (a fresh spawn) is unchanged.
+
+## A private base and the old skeleton (Steam 1.7.104, 2026-12-20)
+
+The [transformation observations](actor-ai-and-copies.md#a-vampire-lord-lands-on-the-first-sneak-press-steam-17104-2026-12-20)
+showed the old human animation graph still attached to a copy with the new race and body garment.
+A point from another animation project cannot be replayed on this graph.
+
+- `ActorCopies::SetAppearance` creates a private NPC with the requested race already installed. In
+  `Actor::SwitchRace` (37925), `TESNPC::SetRaceForm` (24669) compares the requested race to the NPC's
+  race at +0x158 and returns false. This skips the call to `SetEquipFlag(process, 0x24)` at 0x1406ADA9B.
+  The actor's race pointer still changes at 0x1406ADB1C. The value refresh at vfunc +0x8C0 (37922)
+  recomputes values and resets caches.
+- `SetEquipFlag` (39907) ORs a byte into middle-high +0x311. The reader (39911) returns zero when
+  there is no middle-high data. `AIProcess::Update3DModel_Impl` (39395) waits for queued work and
+  takes the full replacement path for bit 0x20. It clears the reference's 3D at 0x1406F681D and
+  asks its cell to attach 3D again at 0x1406F6862. `Actor::DoReset3D` (40255) uses 0x17 on the
+  immediate path and does not request that bit.
 
 ## A copy's sheathe (2026-12-06, dialogue-refused-start)
 

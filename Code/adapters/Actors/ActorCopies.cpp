@@ -21,6 +21,7 @@
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <chrono>
+#include <copy/rules/Representation.h>
 #include <core/ProfileTypes.h>
 #include <utility>
 
@@ -647,17 +648,25 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
         next->actorData.flags &= ~TESActorBaseData::PC_LEVEL_MULT;
         next->actorData.level = entry->body.level;
     }
-    const bool raceChanged = actor->race != next->raceForm.race;
+    const auto update = DecideAppearance(actor->race != next->raceForm.race, aActor.Key().model != 0);
     ClearPerks(entry->key.body, *actor);
     actor->SetBaseForm(next);
     if (actor->baseForm != next)
         return;
     entry->base = next;
     entry->painted.clear();
-    if (raceChanged)
-        actor->SwitchRace(next->raceForm.race, false);
-    else
+    if (update == AppearanceUpdate::Parts)
+    {
         actor->DoReset3D(true);
+        return;
+    }
+    actor->SwitchRace(next->raceForm.race, false);
+    // SwitchRace skips its 0x24 when the new base already has the race. Bit 0x20 replaces the old 3D (39395).
+    if (update == AppearanceUpdate::SwitchRaceAndRebuild && actor->currentProcess)
+    {
+        ENGINE_FUNCTION(setEquipFlag, 39907);
+        setEquipFlag(actor->currentProcess, 0x24);
+    }
 }
 
 void ActorCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints)

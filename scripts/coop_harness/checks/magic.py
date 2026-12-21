@@ -148,8 +148,8 @@ def vampire(rows, original, hall, state=None, ground=None):
             problems.append(f"{who} active states {actor['states']}, expected {state}")
         if actor.get("foot") is None:
             gaps.append(f"{who} no drawn left foot")
-        elif state == HOVER:
-            before = (ground or {}).get(who, {})
+        elif state == HOVER and ground is not None:
+            before = ground.get(who, {})
             lift = (number(actor["foot"], "foot") - pos[2]
                     - (number(before.get("foot"), "standing foot") - point(before.get("position"))[2]))
             if lift <= 1:

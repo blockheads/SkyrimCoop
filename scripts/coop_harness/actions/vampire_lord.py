@@ -61,7 +61,7 @@ class VampireLord:
     def __init__(self, ctx, world, original):
         self.ctx, self.world, self.original = ctx, world, original
         self.folder = ctx.new_run_dir("vampire-lord")
-        self.changed, self.ground = False, None
+        self.changed, self.first_hover, self.ground = False, None, None
         log(f"Vampire Lord evidence in {self.folder}. Compare the garment and foot clearance in the host views.")
 
     def guest_transforms(self):
@@ -69,7 +69,7 @@ class VampireLord:
         use_power(self.ctx, CHANGE)
         start_tracking(self.ctx)
 
-    def guest_hovers(self):
+    def guest_toggles_hover(self):
         self.ctx.tap("guest", "sneak")
 
     def guest_reverts(self):
@@ -79,8 +79,14 @@ class VampireLord:
     def expect_human(self):
         self.observe("human")
 
+    def expect_first_hover(self):
+        self.first_hover = self.observe("first-hover", HOVER)
+
     def expect_standing(self):
         self.ground = self.observe("grounded", GROUND)
+        # Both hovers use this same character's standing foot height on each game.
+        check(self.ctx, "first hover cleared the floor on both games", self.first_hover,
+              lambda rows: spells.vampire(rows, self.original, native_pairs.HALL, HOVER, self.ground))
 
     def expect_hovering(self):
         self.observe("hover", HOVER, self.ground)
