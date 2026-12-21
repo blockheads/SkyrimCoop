@@ -949,6 +949,15 @@ Now, on the game that wrote a loose rest, its player's push that moves the body 
 the rest settles, so it starts new motion. A viewer's touch while settling, and any touch on the rest, still count as
 the rest's own contact. `RestPiles` needed no change: the frame it sent the rest was untouched and still.
 
+### A copy spread a still body's first push over the keepalive gap (push_mixed, 2026-12-21)
+
+`guest-push-mixed-like-vanilla` 20261221-045209: in every round a copy's 10-frame peak ran 10-27% under its owner's.
+A still body is sent only every 250 ms (`SendBody`); the first moving sample goes out at once, but the point before it
+is that keepalive, 16-1145 ms older (most 100-560 ms). `BodyAt` interpolated the push's first step across that gap:
+in 045233 the owner went from still to 507 u/s at 0.286 s, the copy crept at 54-85 u/s for about 130 ms and then
+caught up (peak 290 against 339). Now a moving sample that follows a still point by more than a send interval (45 ms)
+is played from that still pose one frame (16 ms) before it (`HoldStill`).
+
 ### A copy grabbed on another game falls until its hold shows (measured on 1.7.104, 2026-12-21)
 
 Trace: `guest-push-mixed-like-vanilla` at 3f81fb344, host `pile_carry_release`, rounds 20261221-001421 and 001430
