@@ -158,11 +158,11 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     [[nodiscard]] bool Borders(SubjectId aFrom, SubjectId aTo) const override
     {
         const auto from = static_cast<uint64_t>(aFrom), to = static_cast<uint64_t>(aTo);
-        const auto near = [](uint64_t aA, uint64_t aB) {
+        const auto adjacent = [](uint64_t aA, uint64_t aB) {
             return std::abs(static_cast<int16_t>(aA) - static_cast<int16_t>(aB)) <= 1;
         };
-        return from != to && from > UINT32_MAX && from >> 32 == to >> 32 && near(from, to) &&
-               near(from >> 16, to >> 16) && !unloaded.contains(aFrom) && !unloaded.contains(aTo);
+        return from != to && from > UINT32_MAX && from >> 32 == to >> 32 && adjacent(from, to) &&
+               adjacent(from >> 16, to >> 16) && !unloaded.contains(aFrom) && !unloaded.contains(aTo);
     }
     // Interior forms stay known when their cell is unloaded.
     std::set<SubjectId> interiors;

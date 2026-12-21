@@ -486,7 +486,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             if (seen->npcBase)
                 m_pPort->Choose(actor, ChooseNpc(*seen, apTarget->looks));
             else
-                m_pPort->SetAppearance(actor, apTarget->looks);
+                m_pPort->SetAppearance(actor, apTarget->looks, &DecideAppearance);
             break;
         case BuildStep::Paint:
             m_pPort->Paint(actor, apTarget->looks.tints);

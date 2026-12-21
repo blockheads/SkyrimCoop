@@ -103,7 +103,7 @@ TEST_CASE("A keyframed item's parts go where the host's are, compared only withi
     // A beehive's bottom fell on the guest before the keyframe (race 20261220-140939).
     const ObjectPose hive{0x1A, {10, 20, 30}, {0, 0, 1}};
     const PartPlace top{{0, 0, 261}, {}}, hung{{0, 0, 216}, {}}, fallen{{11, 350, -134}, {0, 0.7071068f, 0, 0.7071068f}};
-    BodySetting held{plate.id.subject, 4, true, hive, {top, hung}};
+    const BodySetting held{plate.id.subject, 4, true, hive, {top, hung}};
     CHECK(PlaceHere(held, K(hive, {top, fallen})));
     CHECK_FALSE(PlaceHere(held, K(hive, {top, hung})));
     // Another model's parts are not compared; the reference's place still is.

@@ -1,19 +1,11 @@
 #pragma once
 #include <copy/CopyTypes.h>
 #include <cstddef>
-#include <cstdint>
 #include <span>
 #include <string_view>
 
 namespace Coop
 {
-enum class AppearanceUpdate : uint8_t
-{
-    Parts,
-    SwitchRace,
-    SwitchRaceAndRebuild
-};
-
 [[nodiscard]] AppearanceUpdate DecideAppearance(bool aRaceChanged, bool aHasModel);
 [[nodiscard]] CopyLifeAction MaintainCopyLife(CopyVitality aSeen);
 [[nodiscard]] FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen);

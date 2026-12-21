@@ -329,7 +329,7 @@ struct FakeBodies final : BodyPort
     {
         if (!KeyframedPlace(aObject))
             return false;
-        if (auto nodes = partNodes.find(BodyId{aObject});
+        if (const auto nodes = partNodes.find(BodyId{aObject});
             nodes != partNodes.end() && !aPose.parts.empty() && nodes->second.size() == aPose.parts.size())
             nodes->second = aPose.parts;
         const auto& aPlace = aPose.place;

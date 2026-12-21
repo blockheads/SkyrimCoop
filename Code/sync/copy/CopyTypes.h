@@ -189,6 +189,13 @@ struct NativeActor
     std::map<ItemId, int32_t> carried;
 };
 
+enum class AppearanceUpdate : uint8_t
+{
+    Parts,
+    SwitchRace,
+    SwitchRaceAndRebuild
+};
+
 struct NpcChoice
 {
     uint32_t pick{}; // Rebuild from this template. Never attach the template itself.
