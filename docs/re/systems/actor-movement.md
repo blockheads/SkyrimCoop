@@ -472,6 +472,10 @@ second snapshot        goal new: more than CopyStep::kSnap off, so placed back
   landing: a move into another cell is not landed from the read right after our own `MoveTo`, and a waiting copy is
   shown only with its character controller (which follows the fit) and within reach of its target (`StandsAt`). A
   copy already on screen when the fit comes still hops once; only a correction at `MoveToHigh` could prevent that.
+  A copy in a cell this game has detached gets no controller: `Actor::InitHavok` (37308) builds it in 37171 only at
+  process level 1 or lower and with its cell's state 6 or 7 (attaching or attached). Five copies outside got their
+  models as the guest went into the inn and waited out the one-second deadline (npc-copies 20261221-013011). Where
+  `MovementPort::Holds` is false, no fit can come, so `StandsAt` takes the copy's place as final.
 
 ## The length of a strafe step (Steam 1.7.104, 2026-12-20)
 

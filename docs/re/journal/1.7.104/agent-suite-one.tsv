@@ -368,3 +368,7 @@ time	op	id	rva	item
 2026-12-21T04:21:29Z	comment	46941	0x855c70	{"addr": "0x140855c70", "comment": "46941. CombatState update on timers: reach (46955), health ratio (46956), group targets list, search."}
 2026-12-21T04:21:29Z	comment	46956	0x856b90	{"addr": "0x140856b90", "comment": "46956. CombatState+0: attacker health over the group's (not on the detection path)."}
 2026-12-21T04:21:29Z	comment	46955	0x856ac0	{"addr": "0x140856ac0", "comment": "46955. CombatState+0x74/+0x78: attacker reach values (not on the detection path)."}
+2026-12-21T07:36:16Z	read		0x1065200	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-21T07:38:30Z	read	37308	0x677000	{"name": "Actor::InitHavok"}
+2026-12-21T07:38:30Z	read	37307	0x676f60	{"name": "Actor::DetachHavok"}
+2026-12-21T07:53:21Z	comment	37171	0x66ff80	{"addr": "0x14066ff80", "comment": "37171, Character's InitHavok body (from Actor::InitHavok 37308): builds the character controller only when currentProcess->processLevel (+0x137) <= 1 and parentCell state (+0x44) is 6 or 7 (attaching/attached). A copy in a detached cell gets none (read 2026-12-21)."}

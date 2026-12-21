@@ -62,7 +62,8 @@ bool Motion::Positioned(const ActorKey& aKey) const
         return false;
     const auto seen = m_pPort->ObserveController(aKey.world, aKey.body);
     const auto target = track->Target(m_clock.Tick());
-    return StandsAt(seen, aKey, target, seen && m_pPort->Borders(seen->place.cell, target.cell));
+    return StandsAt(seen, aKey, target, seen && m_pPort->Borders(seen->place.cell, target.cell),
+                    !seen || m_pPort->Holds(seen->place.cell));
 }
 
 bool Motion::Elsewhere(const ActorKey& aKey) const

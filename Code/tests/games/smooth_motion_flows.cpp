@@ -924,6 +924,27 @@ TEST_CASE_METHOD(PlaybackGames, "A player arriving on this player's spot is firs
     CHECK(guest.Actors().Waiting().timeouts == 0);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A landed copy whose cell this game detaches is shown without waiting for a fit",
+                 "[copies][spawn-loading][cells][req:general/arriving-later:R6][req:features/movement:R1]")
+{
+    // npc-copies 20261221-013011 inn round: five NPC copies outside got their models as the guest went inside. Only an
+    // attached cell builds a controller (37171), so no fit can come: each was shown only by the one-second deadline.
+    constexpr SubjectId yard{347};
+    away.player = Location{hall, 888, 42, 6};
+    away.fitClear = 84;
+    away.highDelay = 200;
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {yard, 300, 20, 6}}});
+    Point(Loop());
+    Frames(2);
+    REQUIRE(awayActors.actors.contains(guard.actor));
+    REQUIRE(away.enteringHigh.contains(guard.actor));
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    away.unloaded.insert(yard);
+    PlayFor(300);
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A drawn copy fitted off this player stays drawn and returns to its owner's spot",
                  "[copies][cells][req:features/movement:R1]")
 {

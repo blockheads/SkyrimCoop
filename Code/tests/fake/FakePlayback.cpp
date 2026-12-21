@@ -30,10 +30,11 @@ std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBo
     if (const auto key = Resolve(aBody.actor))
     {
         const auto it = earlyClimbs.find(aBody.actor);
-        return Controller{*key, positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{},
-                          it != earlyClimbs.end() && it->second == *key,
+        const auto place = positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{};
+        // 37171 builds a controller only in an attached cell, at process level 1 or lower.
+        return Controller{*key, place, it != earlyClimbs.end() && it->second == *key,
                           knock.contains(aBody.actor) && knock.at(aBody.actor) != 0,
-                          !enteringHigh.contains(aBody.actor)};
+                          !enteringHigh.contains(aBody.actor) && !unloaded.contains(place.cell)};
     }
     return {};
 }
