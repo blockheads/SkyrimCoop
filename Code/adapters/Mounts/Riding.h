@@ -42,6 +42,9 @@ class Riding final : public MountPort
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
     void EndHorsePair(const Interaction& aDriver) override;
     void LeaveSaddle(const Interaction& aLink) override;
+    [[nodiscard]] std::vector<CopyExit> TakeCopyExits() override;
+    [[nodiscard]] ExitReading ReadCopyExit(const ActorKey& aCopy) const override;
+    void FinishCopyExit(const ActorKey& aCopy) override;
     [[nodiscard]] SeatView ObserveLanding(const ActorKey& aRider) const override;
     void ResetPassengerPose(const ActorKey& aRider) override;
     void EndPair(const Interaction& aLink) override;

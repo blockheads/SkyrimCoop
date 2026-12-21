@@ -8,6 +8,7 @@
 #include <animation/ClipExchange.h>
 #include <animation/GraphExchange.h>
 #include <animation/PoseExchange.h>
+#include <mounts/CopyExitExchange.h>
 
 struct BShkbAnimationGraph;
 struct BSAnimationUpdateData;
@@ -65,6 +66,11 @@ class ActorAnimation final : public AnimationPort
     void StopAnimation() override;
     [[nodiscard]] bool ReapAndCheckIdle();
     [[nodiscard]] ClipStatus Clips() const;
+    // Copies waiting for their exit clip's end. Riding marks and finishes them on the main thread.
+    [[nodiscard]] CopyExits& Exits()
+    {
+        return m_exits;
+    }
 
   private:
     struct Channel
@@ -99,5 +105,6 @@ class ActorAnimation final : public AnimationPort
     WorkerView<View> m_channels;
     std::unique_ptr<Files> m_files;
     ActorClipSets m_clips;
+    mutable CopyExits m_exits; // graph jobs write through it from Update
 };
 } // namespace Coop::Native

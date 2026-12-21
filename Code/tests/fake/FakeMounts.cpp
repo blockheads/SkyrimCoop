@@ -113,6 +113,8 @@ void FakeMounts::Attach(const MountNodes& aNodes, ActionId aAction, uint64_t aPr
     const Interaction link{aNodes.rider.world, aNodes.rider.body, aNodes.horse.body, ++serial, aPress, aAction};
     links.emplace(link.rider.actor, link);
     slots.emplace(link.horse.actor, link);
+    // 40063: a seated rider's bones join its horse's group on layer 33.
+    playback.saddleBones.insert(link.rider.actor);
     suppressed.insert(link.rider.actor);
 }
 
@@ -225,8 +227,34 @@ void FakeMounts::LeaveSaddle(const Interaction& aLink)
     const bool ready = playback.local.contains(id)
                            ? seen.quickStarted && seen.sitState == 3 && !seen.gettingOnOff && !seen.horseChanging
                            : seen.sitState == 4;
-    if (ready)
-        exits.push_back(Remove(id));
+    if (!ready)
+        return;
+    exits.push_back(Remove(id));
+    // Riding::LeaveSaddle: FinishDismount at 4, then the exit clip's end puts the bones back.
+    if (const auto key = Key(aLink.rider); key && !playback.local.contains(id))
+    {
+        playback.sits[id] = 4;
+        playback.exits.Await(*key, playback.Cell(id));
+    }
+}
+
+std::vector<CopyExit> FakeMounts::TakeCopyExits()
+{
+    return playback.exits.Take();
+}
+
+ExitReading FakeMounts::ReadCopyExit(const ActorKey& aCopy) const
+{
+    const auto id = aCopy.body.actor;
+    const auto key = Key(aCopy.body);
+    if (!key || playback.local.contains(id))
+        return {};
+    return {key, playback.Cell(id), playback.Sit(id), !playback.far.contains(id)};
+}
+
+void FakeMounts::FinishCopyExit(const ActorKey& aCopy)
+{
+    playback.LeaveSeat(aCopy.body.actor);
 }
 
 SeatView FakeMounts::ObserveLanding(const ActorKey& aRider) const

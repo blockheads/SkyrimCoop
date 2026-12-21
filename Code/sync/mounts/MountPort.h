@@ -1,6 +1,8 @@
 #pragma once
+#include <mounts/CopyExitTypes.h>
 #include <mounts/MountTypes.h>
 #include <span>
+#include <vector>
 
 namespace Coop
 {
@@ -18,6 +20,11 @@ struct MountPort
     virtual void EndHorsePair(const Interaction& aDriver) = 0;
     // Release a copy in its exit clip or a seated passenger without forcing a standing pose.
     virtual void LeaveSaddle(const Interaction& aLink) = 0;
+    // Exits replay kept from lowering a copy's sit (CopyExits), each once; then the copy as the main thread sees it.
+    [[nodiscard]] virtual std::vector<CopyExit> TakeCopyExits() = 0;
+    [[nodiscard]] virtual ExitReading ReadCopyExit(const ActorKey& aCopy) const = 0;
+    // 39912 with sit state 0, as its exit clip's end (42835) would have: its bones back.
+    virtual void FinishCopyExit(const ActorKey& aCopy) = 0;
     [[nodiscard]] virtual SeatView ObserveLanding(const ActorKey& aRider) const = 0;
     virtual void ResetPassengerPose(const ActorKey& aRider) = 0;
     virtual void StopRiding(const Interaction& aLink) = 0;

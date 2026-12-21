@@ -9,6 +9,7 @@
 #include <fake/FakeCopies.h>
 #include <functional>
 #include <map>
+#include <mounts/CopyExitExchange.h>
 #include <movement/MovementPort.h>
 #include <set>
 #include <utility>
@@ -137,6 +138,50 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     };
     std::map<SubjectId, Skeleton> skeletons;
     std::vector<NodePick> picks;
+    // An actor's own sit state (actorState). Replay writes it through CopyExits, as SkyrimGraph::SetInputs does.
+    std::map<SubjectId, uint8_t> sits;
+    // Bones still on the horse's layer in its group (40063). Only 39912's leave branch puts them back.
+    std::set<SubjectId> saddleBones;
+    std::set<SubjectId> far; // above process level 1
+    std::map<SubjectId, uint32_t> cells;
+    CopyExits exits;
+    int seatLeaves{};
+    [[nodiscard]] uint32_t Cell(SubjectId aActor) const
+    {
+        const auto it = cells.find(aActor);
+        return it == cells.end() ? 1 : it->second;
+    }
+    [[nodiscard]] uint8_t Sit(SubjectId aActor) const
+    {
+        const auto it = sits.find(aActor);
+        return it == sits.end() ? 0 : it->second;
+    }
+    void WriteSit(const ActorKey& aActor, uint8_t aReplayed)
+    {
+        const auto id = aActor.body.actor;
+        if (exits.Write(aActor, Sit(id), aReplayed, !far.contains(id), Cell(id)))
+            sits[id] = aReplayed;
+    }
+    // 39912 with 0 and no furniture: its leave branch needs a nonzero sit, and puts the bones back.
+    void LeaveSeat(SubjectId aActor)
+    {
+        if (Sit(aActor) == 0)
+            return;
+        ++seatLeaves;
+        sits[aActor] = 0;
+        saddleBones.erase(aActor);
+    }
+    // An exit clip's end (42835): near, 39912 while the sit is 1-4; offscreen only a plain 0.
+    void ExitClipEnds(SubjectId aActor)
+    {
+        const auto sit = Sit(aActor);
+        if (sit == 0 || sit > 4)
+            return;
+        if (far.contains(aActor))
+            sits[aActor] = 0;
+        else
+            LeaveSeat(aActor);
+    }
     // Optional behaviour-file model. Observe inputs at the engine boundary after delta expansion.
     std::function<void(ActorLife, const GraphInput&)> onInput;
     std::function<void()> beforeWrite;

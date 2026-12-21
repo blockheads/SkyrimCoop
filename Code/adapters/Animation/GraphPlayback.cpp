@@ -1,3 +1,4 @@
+#include <AI/AIProcess.h>
 #include <Actor.h>
 #include <Animation/BSAnimationUpdateData.h>
 #include <AnimationObjects.h>
@@ -136,12 +137,12 @@ class SkyrimGraph final : public GraphTarget
 {
   public:
     SkyrimGraph(EngineGraphCalls aCalls, BShkbAnimationGraph& aGraph, BSAnimationUpdateData& aData, void* apScratch,
-                PoseTimeline& aPoses)
-        : m_calls(aCalls), m_graph(aGraph), m_data(aData), m_pScratch(apScratch), m_poses(aPoses)
+                PoseTimeline& aPoses, CopyExits& aExits)
+        : m_calls(aCalls), m_graph(aGraph), m_data(aData), m_pScratch(apScratch), m_poses(aPoses), m_exits(aExits)
     {
     }
 
-    bool RestoreGraph(const ActorKey&, const GraphPoint& aPoint) override
+    bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override
     {
         const auto* words = m_graph.behaviorGraph->animationVariables;
         if (!words || !words->data || words->size != aPoint.variables.words.size() ||
@@ -157,7 +158,7 @@ class SkyrimGraph final : public GraphTarget
             return false;
         m_poses.Clear();
         m_graph.behaviorGraph->stateOrTransitionChanged = aPoint.activeNodesChanged;
-        SetInputs(aPoint.variables);
+        SetInputs(aActor, aPoint.variables);
 #if COOP_TEST_HARNESS
         if (const auto* observe = g_graphObserver.load())
             observe->restored(m_poses, aPoint.next);
@@ -178,10 +179,10 @@ class SkyrimGraph final : public GraphTarget
         AnimationObjects::Hold(*m_graph.holder, {aProp.form, aProp.drawn});
     }
 
-    GraphEvent SendEvent(const ActorKey&, uint16_t aEvent, const GraphVariables& aVariables) override
+    GraphEvent SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override
     {
         const auto* name = EventName(m_graph, aEvent);
-        if (!name || !Write(aVariables))
+        if (!name || !Write(aActor, aVariables))
             return GraphEvent::Missing;
         const auto event = name->Is("Ragdoll")      ? GraphEvent::Ragdoll
                            : name->Is("GetUpBegin") ? GraphEvent::GetUpBegin
@@ -191,9 +192,9 @@ class SkyrimGraph final : public GraphTarget
         return event;
     }
 
-    bool StepGraph(const ActorKey&, const GraphInput& aStep) override
+    bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override
     {
-        if (!Write(aStep.variables))
+        if (!Write(aActor, aStep.variables))
             return false;
         auto data = m_data;
         const ScopedSet choices(g_picks, GraphPicks{&m_graph.character, nullptr, &aStep.picks});
@@ -246,20 +247,25 @@ class SkyrimGraph final : public GraphTarget
         return std::as_writable_bytes(output->Pose());
     }
 
-    void SetInputs(const GraphVariables& aVariables)
+    void SetInputs(const ActorKey& aActor, const GraphVariables& aVariables)
     {
-        m_graph.holder->actorState.SetSitSleepStateFlags(aVariables.sit);
+        // A copy that left its saddle keeps its sit until its exit clip's end restores its bones (CopyExits).
+        auto& holder = *m_graph.holder;
+        const auto* process = holder.currentProcess;
+        const auto shown = holder.actorState.GetSitSleepState();
+        if (m_exits.Write(aActor, shown, aVariables.sit, process && process->processLevel <= 1, CellOf(holder)))
+            holder.actorState.SetSitSleepStateFlags(aVariables.sit);
         if (auto* random = m_graph.behaviorGraph->random)
             *random = {aVariables.seed, aVariables.random};
     }
 
-    bool Write(const GraphVariables& aVariables)
+    bool Write(const ActorKey& aActor, const GraphVariables& aVariables)
     {
         const auto* words = m_graph.behaviorGraph->animationVariables;
         if (!words || !words->data || words->size != aVariables.words.size())
             return false;
         std::copy(aVariables.words.begin(), aVariables.words.end(), words->data);
-        SetInputs(aVariables);
+        SetInputs(aActor, aVariables);
         return true;
     }
 
@@ -268,6 +274,7 @@ class SkyrimGraph final : public GraphTarget
     BSAnimationUpdateData& m_data;
     void* m_pScratch;
     PoseTimeline& m_poses;
+    CopyExits& m_exits;
     char m_result{};
     bool m_updated{};
 };
@@ -294,7 +301,7 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
     const auto job = channel->replay.load().lock();
     if (!job && !channel->active.load())
         return m_engine.update(apGraph, apData, apScratch);
-    SkyrimGraph target(m_engine, *apGraph, *apData, apScratch, channel->poses);
+    SkyrimGraph target(m_engine, *apGraph, *apData, apScratch, channel->poses, m_exits);
     if (job && job->Result() == GraphResult::Waiting)
     {
         const ScopedSet replay(s_replaying, apGraph);

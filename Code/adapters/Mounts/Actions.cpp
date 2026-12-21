@@ -7,6 +7,7 @@
 #include <MovementControl.h>
 #include <NetImmerse/NiNode.h>
 #include <ScopedSet.h>
+#include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Mounts/NativeRide.h>
 #include <spdlog/spdlog.h>
 
@@ -219,7 +220,38 @@ void Riding::LeaveSaddle(const Interaction& aLink)
             rider->EndRideNow();
     }
     else if (rider->actorState.GetSitSleepState() == 4)
+    {
         rider->FinishDismount();
+        // Its exit clip's end (42835) restores its bones only while the sit is still 4: keep replay from lowering it.
+        if (const auto key = m_copies.Mode(rider) == ActorMode::Copy ? m_copies.Key(rider) : std::nullopt)
+            m_animation.Exits().Await(*key, CellOf(*rider));
+    }
+}
+
+std::vector<CopyExit> Riding::TakeCopyExits()
+{
+    return m_animation.Exits().Take();
+}
+
+ExitReading Riding::ReadCopyExit(const ActorKey& aCopy) const
+{
+    const auto reference = m_copies.Resolve(aCopy);
+    const auto* actor = reference.Get();
+    if (!actor || m_copies.Mode(actor) != ActorMode::Copy)
+        return {};
+    const auto* process = actor->currentProcess;
+    return {m_copies.Key(actor), CellOf(*actor), actor->actorState.GetSitSleepState(),
+            process && process->processLevel <= 1};
+}
+
+void Riding::FinishCopyExit(const ActorKey& aCopy)
+{
+    const auto reference = m_copies.Resolve(aCopy);
+    if (auto* actor = reference.Get())
+    {
+        spdlog::debug("Copy {:08X} finishes its exit at sit {}", aCopy.form, actor->actorState.GetSitSleepState());
+        actor->LeaveSeatNow();
+    }
 }
 
 void Riding::ResetPassengerPose(const ActorKey& aRider)

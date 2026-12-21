@@ -159,6 +159,7 @@ bool FakePlayback::RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint
     if (!Live(aActor))
         return false;
     graphs[aActor.body.actor] = aPoint;
+    WriteSit(aActor, aPoint.variables.sit);
     restores.push_back(aPoint);
     auto& skeleton = skeletons[aActor.body.actor];
     skeleton.poses.Clear();
@@ -234,6 +235,7 @@ GraphEvent FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, cons
     if (const auto link = copies.linked.find(aActor.body.actor); link != copies.linked.end())
         copies.delivered[link->second.form].push_back(aEvent);
     graphs.at(aActor.body.actor).variables = aVariables;
+    WriteSit(aActor, aVariables.sit);
     const auto name = eventNames.find(aEvent);
     return name == eventNames.end() ? GraphEvent::Sent : name->second;
 }
@@ -250,6 +252,7 @@ bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
     picks = aStep.picks;
     auto& graph = graphs.at(aActor.body.actor);
     graph.variables = aStep.variables;
+    WriteSit(aActor, aStep.variables.sit);
     ++graph.next.update;
     graph.tick = aStep.tick;
     if (onInput)

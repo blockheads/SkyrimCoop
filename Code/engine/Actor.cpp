@@ -405,13 +405,18 @@ void Actor::FinishDismount() noexcept
 
 void Actor::EndRideNow() noexcept
 {
+    LeaveSeatNow();
+    FinishDismount();
+}
+
+void Actor::LeaveSeatNow() noexcept
+{
     ENGINE_FUNCTION(s_setSitSleepState, 39912);
     if (currentProcess)
     {
         uint32_t noFurniture = 0; // g_invalidRefHandle
         s_setSitSleepState(currentProcess, this, 0, &noFurniture, -1);
     }
-    FinishDismount();
 }
 
 void Actor::GenerateMagicCasters() noexcept
