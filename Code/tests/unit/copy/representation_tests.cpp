@@ -50,6 +50,15 @@ TEST_CASE("A horse runs both native actor jobs only on the driving game", "[copi
     CHECK(DecideActorStep(ActorJob::ChoosePackage, ActorMode::Copy, false, false) == ActorStep::KeepIdle);
 }
 
+TEST_CASE("A copy takes only its idle package into its running slot; other actors take any", "[copies][scenes]")
+{
+    CHECK_FALSE(TakesPackage(ActorStep::KeepIdle, false));
+    CHECK(TakesPackage(ActorStep::KeepIdle, true));
+    for (const auto step : {ActorStep::Native, ActorStep::Suppress, ActorStep::MaintainCopy})
+        for (const bool idle : {false, true})
+            CHECK(TakesPackage(step, idle));
+}
+
 TEST_CASE("A copy finishes a native death once after it falls free of the pair", "[copies][kill-move]")
 {
     CHECK(MaintainCopyLife({}) == CopyLifeAction::DeferKill);

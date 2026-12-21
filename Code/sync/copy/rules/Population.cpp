@@ -52,6 +52,12 @@ ActorStep DecideActorStep(ActorJob aJob, ActorMode aMode, bool aDriving, bool aF
     return aJob == ActorJob::Update ? ActorStep::MaintainCopy : ActorStep::KeepIdle;
 }
 
+bool TakesPackage(ActorStep aChoose, bool aIdle)
+{
+    // A copy runs no package of its own (actor-ai-and-copies.md).
+    return aChoose != ActorStep::KeepIdle || aIdle;
+}
+
 bool ReadDeparture(const ActorSource& aSource, bool aReplaced)
 {
     return !aReplaced && aSource.handle && aSource.form && aSource.form < 0xff000000 &&

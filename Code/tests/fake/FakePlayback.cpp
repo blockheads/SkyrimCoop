@@ -195,6 +195,13 @@ void FakePlayback::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEven
     state = aEvent == GraphEvent::Ragdoll ? 2 : 5;
 }
 
+void FakePlayback::PutPackage(SubjectId aActor, uint8_t aType)
+{
+    const auto mode = local.contains(aActor) ? ActorMode::Local : ActorMode::Copy;
+    if (TakesPackage(DecideActorStep(ActorJob::ChoosePackage, mode, false, false), aType == kDoNothing))
+        running[aActor] = aType;
+}
+
 void FakePlayback::UpdateAI(SubjectId aActor, float aSeconds)
 {
     auto& held = noise[aActor];

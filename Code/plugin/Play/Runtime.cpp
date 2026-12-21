@@ -1,4 +1,6 @@
+#include <AI/AIProcess.h>
 #include <Actor.h>
+#include <Forms/TESPackage.h>
 #include <ContainerEvents.h>
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
@@ -460,6 +462,19 @@ void ValueChanged(const Actor* apActor, uint32_t aValue)
         s_live->actors.ValueChanged(apActor, aValue, &SharedValues);
 }
 
+// A copy's running slot keeps its idle package (38959), whatever its own game puts there.
+bool RefusePackage(const Actor* apActor, const ActorPackage* apSlot, const TESPackage* apPackage)
+{
+    if (!apActor || !apActor->currentProcess || apSlot != &apActor->currentProcess->currentPackage)
+        return false;
+    const auto seen = s_live->actors.ReadSimulation(apActor);
+    const auto step = DecideActorStep(ActorJob::ChoosePackage, seen.mode, Riding::Driving(apActor), seen.following);
+    if (TakesPackage(step, apPackage->packType == TESPackage::kDoNothing))
+        return false;
+    spdlog::info("Copy {:X} keeps its idle package, not {:X}", apActor->formID, apPackage->formID);
+    return true;
+}
+
 bool InterceptActorJob(Actor* apActor, ActorJob aJob)
 {
     const auto& live = *s_live;
@@ -602,6 +617,7 @@ void ConnectHooks()
              },
          .update = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::Update); },
          .package = [](Actor* apActor) { return InterceptActorJob(apActor, ActorJob::ChoosePackage); },
+         .refusePackage = &RefusePackage,
          .move =
              [](Actor* apActor, float aDelta) {
                  return CanAct() && !Riding::Driving(apActor) && s_live->actors.Step(apActor, aDelta, &Paired);

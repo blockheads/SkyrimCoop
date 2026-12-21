@@ -7,6 +7,7 @@ struct BGSScene;
 struct ExtraTextDisplayData;
 struct TESPackage;
 struct TESObjectREFR;
+struct ActorPackage;
 
 namespace Hooks
 {
@@ -26,6 +27,7 @@ struct ActorCallbacks
     void (*reanimate)(Actor*, void (*)(Actor*)){};
     UpdateCopy update{};
     UpdateCopy package{};
+    bool (*refusePackage)(const Actor*, const ActorPackage*, const TESPackage*){};
     MoveCopy move{};
     bool (*height)(Actor*, const NiPoint3&){};
     bool (*refuseModel)(TESObjectREFR*){};
