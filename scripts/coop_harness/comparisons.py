@@ -3,7 +3,7 @@ import collections
 import math
 import re
 import time
-from .checks import Missing
+from .checks import Missing, traps
 from .common import (
     DIALOGUE_FIELDS,
     DIALOGUE_GRACE,
@@ -255,6 +255,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
                 skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset()),
                 tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE, turn=turn)
             text = compare(BODY_TURN_TOLERANCE)
+            if text and settled and traps.same_hanging_mace(host, guest, BODY_TOLERANCE, REST_TURN):
+                continue
             if text and at_rest and not (text := compare(REST_TURN)) and loosened is not None:
                 loosened.append(True)
             if text:

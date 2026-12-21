@@ -354,6 +354,42 @@ class Scenery(unittest.TestCase):
         self.assertEqual(list(world_differences({self.CABBAGE["id"]: self.CABBAGE}, {}).values()), [{"present": "host only"}])
 
 
+class HangingMace(unittest.TestCase):
+    @staticmethod
+    def mace(degrees):
+        angle = math.radians(degrees)
+        nodes = [("Base01", 5), ("Pin", 4), *[(f"Link{i:02d}", 3) for i in range(11, 0, -1)], ("Mace01", 2)]
+        positions = [[0, 0, 0], [0, -141, 36]]
+        positions.extend([0, 12 * i * math.sin(angle), -12 * i * math.cos(angle)] for i in range(12))
+        bodies = [dict(node=node, motion=motion, position=p, rotation=[0, 0, 0, 1], in_world=True, awake=False)
+                  for (node, motion), p in zip(nodes, positions)]
+        return dict(id=0x2464D, base=0x1B3C0, type=24, moved=False, position=[0, 0, 0], collision=bodies)
+
+    def test_two_solo_rest_angles_agree_after_the_swing_and_are_counted(self):
+        # 20261221-002158, greatest and least y of ten solo swings. Each player lost 32.08 health.
+        host, guest = self.mace(-5.64), self.mace(3.58)
+        counted = []
+        self.assertFalse(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=counted))
+        self.assertEqual(counted, ["2464D (ACTI 1B3C0)"])
+        self.assertIn("collision", reference_differences(host, guest, strict=True))
+
+    def test_only_a_complete_sleeping_mace_hanging_from_the_same_anchor(self):
+        host = self.mace(-1.85)
+        for i, change in [(0, dict(position=[3, 0, 0])), (1, dict(position=[3, -141, 36])),
+                          (2, dict(position=[3, 0, 0])), (5, dict(position=[7, 0, -36])),
+                          (6, dict(in_world=False)), (7, dict(awake=True)), (8, dict(awake=None)),
+                          (9, dict(motion=4)), (10, dict(node="Other")), (-1, dict(position=[0, 4, -129]))]:
+            with self.subTest(i=i, change=change):
+                guest = self.mace(1.86)
+                guest["collision"][i].update(change)
+                self.assertIn("collision", reference_differences(host, guest))
+        guest = self.mace(1.86)
+        for change in [dict(moved=True), dict(moved=None), dict(collision=guest["collision"][:-1])]:
+            self.assertIn("collision", reference_differences(host, guest | change))
+        self.assertIn("collision", reference_differences(host | dict(base=99), guest | dict(base=99)))
+        self.assertIn("collision", reference_differences(self.mace(-6), self.mace(6)))
+
+
 class DeathDropSword(unittest.TestCase):
     """A death drop and its twin, the same sword at rest (measured 2026-11-05 on the host's death, before players kept theirs)."""
     HOST = {"id": 0xFF00087D, "base": 0x12EB7, "type": 41, "cell": 0x32AE7, "flags": 0x100008, "owner": 7, "changes": 0x446,

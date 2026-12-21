@@ -226,3 +226,23 @@ push reaches its player a round trip late, so the return swing meets it still st
 `bhkTrapListener`'s contact-removed callback (26068) fills its event's two vectors (+0x20, +0x30) from one 16-byte
 stack slot (`0x140408312`..`0x14040831E`) whose low 8 bytes are the hit actor's pointer and whose high 8 bytes are
 never written: a stop's velocity and position are not a velocity or a position.
+
+## Where the mace hangs after a hit (measured 2026-12-21, 1.7.104)
+
+In WarehouseTraps, `2464D` (base `1B3C0`) hit the guest in `001526`. The peg, pin and top link agreed,
+but at rest the head was 7.61 units apart. Each game settled the swing locally. Neither recorded a body
+writer or a placement. The fixed Base01 was followed by a keyframed Pin and eleven dynamic links down to
+Mace01. This mix also explains the missing writer. After taking out the fixed peg, `Simulation::Observe`
+still needs every remaining body to be dynamic.
+
+In `002158` two disconnected games each walked from (1536, -1250, -128) into the mace five times,
+loading their own pre-swing save between trials. Each player lost 32.08 health on every swing. The head
+hung from 1.90 to 5.64 degrees off vertical on either side. The greatest distance across all ten rests
+was 21.22 units, with 0.57 units of height difference at most. Comparing every pair by the four-unit
+limit for untouched objects failed 27 of 45 pairs. The 12-unit links varied by at most 1.26 units
+sideways per link.
+
+For this model only, two sleeping chains that neither game wrote can agree by the existing ten-degree
+rest angle at each distance below the peg. The peg, pin, attachment, each drop of twelve units and
+each link's height still have to agree within two units. All bodies must be present, in the world and
+in their released motion types. The scenario checks the hit independently. All 45 solo pairs now agree.
