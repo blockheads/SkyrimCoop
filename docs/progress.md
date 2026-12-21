@@ -21,6 +21,25 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-21 at 01:55.** Latest across revisions is 149 of 158: `copy_deleted_while_clips_load` now passes
+(`5bf97e023` lets the town's copies catch up for up to 15 s after the 45 s clip hold; every difference was gone
+by 5.4 s, changed expectation).
+
+- Riverwood (`npc-copies`): `3c3cf174a` judges a copy in furniture by how far it steps back in any 60 frames
+  (at most 10 units) instead of how often it turns (changed expectation). Filmed on both games, copies' extra
+  turns back up 0.25 to 0.5 units, owners' at most 1.05 in all; the November shake was 29 turns of 0.6 to 1.8
+  units. A one-frame 47-unit pop of Embry's copy at get-up, 31 ms after the stand-up seat work, fails the new
+  check and is open with suite-one's bones-layer work (M4). `5be8b88b7` lets the harness arm the rejoin probe after
+  a disconnect. suite-one's held exterior commits are picked onto the lead's tree: the exterior round passed, but
+  `9ac39f1c1` held five copies outside a cell the guest had just left for 1 s (it waits for a controller a
+  detached cell never gives). suite-one fixes that next.
+- Warehouse: `8a56432c3` judges a resting body's place as bodies are judged (up to two units at rest on both
+  games, changed expectation); rock 3B115 rested 1.4 apart in `003752` and 0.02 apart in a diagnostic.
+- Mixed collision: the host's own hold broke on a stack shove, with no write of ours (suite-two measures how
+  often solo play breaks it). Copies are judged against their owner's game by the 10-frame peak; time to rest
+  stays judged against solo play until the solo baseline is measured again under the position rule (7 kinds,
+  20 rounds, paths kept outside git).
+
 **2026-12-21 at 00:50.** The lead's seat moved to a Claude agent (Opus 5.5) again. Latest across
 revisions is still 148 of 158: six fail, the full kill move run is due and three invites need a second account.
 
