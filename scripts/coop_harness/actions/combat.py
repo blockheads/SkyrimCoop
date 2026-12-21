@@ -1194,17 +1194,31 @@ def firm_footing(ctx, game):
           lambda rows: combat.footing_problems(rows, ON_GROUND), 8, setup=True)
 
 
+# The melee gap, then farther, within a one-handed reach (bear paired at 131, the sabre cat at 140).
+STAGE_GAPS = (MELEE_GAP, MELEE_GAP + 20, MELEE_GAP + 40, MELEE_GAP + 60)
+
+
 def stage_pair(ctx, report, attacker, other, victims, bearing, behind):
     npc, copy = victims[""], victims["client"]
     health = measured((ctx.host_world(npc).get("values") or {}).get("health"), "victim health")
     ctx.console_on("", f"{npc:08X}.damageav health {health - 3:.0f}")
     front = heading(copy_near_death(ctx, "client", copy, 5, 3, strict=True))
     side = bearing if bearing is not None else front + (180 if behind else 0)
-    ctx.place_before(attacker, victims[attacker], MELEE_GAP, side)
     ctx.place_before(other, victims[other], 300, side + 90)
-    firm_footing(ctx, attacker)
-    world = status(ctx, attacker).get("world") or {}
-    report["height"] = round(position(world.get("20", {}))[2] - position(world.get(str(victims[attacker]), {}))[2], 1)
+    # A long body (a sabre cat) reaches past the melee gap: the player stood on its head, out of the roots' height window.
+    tried = []
+    for gap in STAGE_GAPS:
+        ctx.place_before(attacker, victims[attacker], gap, side)
+        firm_footing(ctx, attacker)
+        world = status(ctx, attacker).get("world") or {}
+        report["height"] = round(position(world.get(str(victims[attacker]), {}))[2] - position(world.get("20", {}))[2], 1)
+        problems = combat.level_with_victim(report["height"])
+        if not problems:
+            break
+        tried.append(f"{gap}: {problems[0]}")
+        log(f"[{attacker or 'host'}] staged at {gap}: {problems[0]}; farther")
+    else:
+        raise ctx.failure(f"[{attacker or 'host'}] the attacker never stood level with its victim: " + "; ".join(tried))
     # The survey also records a plain swing when the engine does not predict a pair.
     report["check"], _ = observe_window(ctx, f"[{attacker or 'host'}] a blow now is a kill move",
                                         lambda: kill_opportunity(ctx, attacker, victims[attacker]), combat.ready_to_kill, 3)

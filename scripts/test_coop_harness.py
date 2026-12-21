@@ -27,7 +27,7 @@ from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.game import Game
 from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
-from coop_harness.checks import dialogue, population
+from coop_harness.checks import combat, dialogue, population
 from coop_harness.actions import arrival, carry, pickup
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
@@ -4210,6 +4210,21 @@ class KillMoveTableTests(unittest.TestCase):
         self.assertIn("pa_KillMove2HWDraugrA", rows[("draugr", "battleaxe", False, False)])
         self.assertNotIn(("bandit", "mace", True, False), rows)  # pa_KillingBlow: no kill move (kill-moves.md)
         self.assertTrue(all(row["weapon"] in KILL_MOVE_WEAPONS or row["weapon"] == "dual swords" for row in KILL_MOVE_TABLE))
+
+
+class LevelWithVictimTests(unittest.TestCase):
+    """20261218-092042: every sabre cat swing left from on the cat's head, the kill move roots' GetTargetHeight refused."""
+
+    def test_a_player_on_the_cats_head_is_not_level(self):
+        for height in (-59.0, -88.0, -38.0):
+            self.assertEqual(combat.level_with_victim(height), [f"the attacker stands {abs(height):.0f} above its victim, outside 35"])
+
+    def test_level_paired_swings_pass(self):
+        for height in (0.0, -0.4, 1.0, 35.0, -35.0):
+            self.assertEqual(combat.level_with_victim(height), [])
+
+    def test_an_unread_height_is_named(self):
+        self.assertEqual(combat.level_with_victim(None), ["no height read"])
 
 
 class AttackTakenTests(unittest.TestCase):
