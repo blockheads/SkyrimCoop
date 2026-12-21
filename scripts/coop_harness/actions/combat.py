@@ -1273,6 +1273,8 @@ def trace_pair(ctx, report, attacker, other, killers, victims, watch):
         for game, row in rows.items():
             blow = kill_blow(trace, game)
             state = ctx.actor_snapshot(game, victims[game]).get("state") or {}
+            if blow and row["victim"]["died"] is not None:
+                row["stood"] = round(combat.game_seconds(trace.entries, game, blow["time"], row["victim"]["died"]), 3)
             row.update(blow=blow and blow["time"], deferred_kill=state.get("deferred_kill"), kill_queued=state.get("kill_queued"))
         times, findings = combat.pair_deaths(rows, attacker, started.get("time"))
         sample(ctx, "pair deaths and held kills", dict(games=rows, attacker=attacker, start=started.get("time")), findings)
@@ -1307,15 +1309,20 @@ def survey_ragdolls(ctx, report, victims):
 
 
 def walk_after_pair(ctx, report, attacker):
-    at = position(ctx.player_snapshot(attacker))
-    ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": True})
-    try:
-        _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks",
-                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 30), 3)
-        report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
-    finally:
-        with cleanup(ctx):
-            ctx.player_command(attacker, {"cmd": "input", "button": "back", "down": False})
+    """The attacker is free: it walks off, another way when the room or the body is in its first."""
+    for button in ("back", "strafe_left", "strafe_right"):
+        at = position(ctx.player_snapshot(attacker))
+        ctx.player_command(attacker, {"cmd": "input", "button": button, "down": True})
+        try:
+            _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks {button}",
+                                         lambda at=at: position(ctx.player_snapshot(attacker)),
+                                         lambda now, at=at: combat.moved(now, at, 30), 3)
+        finally:
+            with cleanup(ctx):
+                ctx.player_command(attacker, {"cmd": "input", "button": button, "down": False})
+        if not problems:
+            return
+    report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
 
 
 def check_bodies(ctx, label, actors, findings=(), gaps=()):

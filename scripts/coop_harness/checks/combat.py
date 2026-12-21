@@ -315,8 +315,24 @@ def pair_exit(rows):
     return problems
 
 
+def game_seconds(entries, game, start, end):
+    """The seconds `game`'s own clock ran between two moments: a kill cam slows everything on screen alike."""
+    speeds = [(entry["time"], entry["state"]["time"]) for entry in entries
+              if entry["game"] == game and entry["kind"] == "game" and type((entry.get("state") or {}).get("time")) in (int, float)]
+    speed, at, ran = 1.0, start, 0.0
+    for time, now in speeds:
+        if time >= end:
+            break
+        if time > at:
+            ran += (time - at) * speed
+            at = time
+        speed = now
+    return ran + max(end - at, 0) * speed
+
+
 def pair_deaths(rows, attacker, start):
-    """A victim on the other game can die by word, even before its own KillActor."""
+    """A victim on the other game can die by word, even before its own KillActor. `stood`: blow to death in the game's
+    own time (game_seconds)."""
     problems, times, deaths = pair_exit(rows), {}, []
     for game, row in rows.items():
         label = game or "host"
@@ -338,8 +354,8 @@ def pair_deaths(rows, attacker, start):
             times[f"{label}_blow_to_death_s"] = round(delay, 2)
             if game == attacker and died < blow - 0.1:
                 problems.append(f"[{label}] died {-delay:.2f}s before the blow")
-            if delay > KILL_MOVE_DROP:
-                problems.append(f"[{label}] stood {delay:.2f}s after the blow")
+            if (stood := row.get("stood", delay)) > KILL_MOVE_DROP:
+                problems.append(f"[{label}] stood {stood:.2f}s after the blow")
         for key in ("deferred_kill", "kill_queued"):
             problems += expected(row.get(key), False, f"[{label}] {key}")
     if len(deaths) == 2:

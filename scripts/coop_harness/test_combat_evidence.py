@@ -439,6 +439,35 @@ class KillMoves(unittest.TestCase):
         return next(e for e in entries if e["kind"] == "pos" and e["game"] == game and e["who"] == "victim"
                     and abs(e["time"] - (1 if not game else 2) - at) < 0.001)
 
+    def test_a_wait_after_the_blow_counts_in_the_games_own_time(self):
+        """20261221-132504, a body slam in a kill cam at 0.2: 0.66 s on the wall, 0.16 s of the fall."""
+        def entries(speed):
+            return [dict(game="", kind="game", time=0, state={"time": 1.0}), dict(game="client", kind="game", time=1, state={"time": 9}),
+                    dict(game="", kind="game", time=2, state={"time": speed})]
+        self.assertAlmostEqual(combat.game_seconds(entries(0.2), "", 3, 3.66), 0.132)
+        self.assertAlmostEqual(combat.game_seconds(entries(0.2), "", 1.5, 2.5), 0.6)
+        self.assertAlmostEqual(combat.game_seconds([], "", 3, 3.66), 0.66)
+        half = dict(paired=False, synced=False, entered=True)
+        def row(**facts):
+            return dict(attacker=dict(half), victim=dict(half, died=3.66), blow=3, deferred_kill=False, kill_queued=False, **facts)
+        for stood, wrong in ((0.132, []), (0.66, ["[host] stood 0.66s after the blow"])):
+            _, problems = combat.pair_deaths({"": row(stood=stood), "client": row(stood=0.1)}, "client", 2)
+            self.assertEqual(problems, wrong)
+
+    def test_an_attacker_with_something_behind_it_walks_off_sideways(self):
+        for blocked, pressed, said in ((1, ["back", "strafe_left"], 0), (3, ["back", "strafe_left", "strafe_right"], 1)):
+            ctx, report, down = MagicMock(), dict(problems=[]), []
+            ctx.player_command.side_effect = lambda who, c: down.append(c["button"]) if c["down"] else None
+            ctx.player_snapshot.side_effect = lambda who: dict(position=[0 if len(down) <= blocked else 40 * len(down), 0, 0])
+            def window(ctx, what, read, judge, seconds):
+                down.append(down.pop()); now = read()
+                return now, judge(now)
+            with patch.object(play, "observe_window", side_effect=window), \
+                    patch.object(play, "position", side_effect=lambda row: row["position"]):
+                play.walk_after_pair(ctx, report, "client")
+            self.assertEqual((down, len(report["problems"])), (pressed, said))
+            self.assertEqual(sum(not c.args[1]["down"] for c in ctx.player_command.call_args_list), len(pressed))
+
     def test_a_blow_inside_the_slide_compares_every_frame_to_the_blow(self):
         for lengths in ((0.38, 0.48), (0.48, 0.38), (0.35, 0.36)):
             for attacker in ("", "client"):
