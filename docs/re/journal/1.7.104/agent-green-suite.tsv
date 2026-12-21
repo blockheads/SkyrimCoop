@@ -70,3 +70,9 @@ time	op	id	rva	item
 2026-12-20T22:30:35Z	name	39911	0x724680	{"addr": "0x140724680", "name": "AIProcess__GetEquipFlags"}
 2026-12-20T22:30:35Z	comment	39911	0x724680	{"addr": "0x140724680", "comment": "Reads the middle-high equip flags at +0x311 set by 39907. Returns zero without middle-high data. Update3DModel_Impl (39395) checks bit 0x20 for full 3D replacement."}
 2026-12-20T22:30:35Z	comment	39395	0x6f6720	{"addr": "0x1406f6720", "comment": "[re]\nAddressLib ID 39395\nCommonLibSSE: AIProcess::Update3DModel_Impl (CommonLibSSE-NG/src/RE/A/AIProcess.cpp:361)\nSKSE: ActorProcessManager::UpdateEquipment (skse64-2.3.1/skse64/GameFormComponents.h:1300)\nReads 39911. If bit 0x20 is set and the task can run here, clears the reference's 3D at 0x1406F681D and asks the parent cell to attach it again at 0x1406F6862. SwitchRace (37925) requests 0x24 only when 24669 changes the NPC's race. DoReset3D (40255) requests 0x17, which lacks 0x20."}
+2026-12-21T01:27:32Z	read	37350	0x67bac0	{"name": "Actor::UpdateMovement"}
+2026-12-21T01:27:33Z	read	37356	0x67c380	{"name": "Actor::ApplyMovement"}
+2026-12-21T01:27:33Z	read	37507	0x689370	{"name": "Actor::Move"}
+2026-12-21T01:27:33Z	read	68244	0xce36b0	{"name": "BSTimer::Update"}
+2026-12-21T01:28:12Z	comment		0xce3944	{"addr": "0x140ce3944", "comment": "BSTimer +0x1C RealTimeDelta receives the unscaled step. With at least 3 samples in +0x38 it is a rolling mean after subtracting the minimum and the maximum capped at 50 ms. +0x18 then gets the time multiplier. The interval between two host callbacks can differ from this step."}
+2026-12-21T01:28:12Z	comment		0x67c798	{"addr": "0x14067c798", "comment": "Controller translation for this branch is direction times speed times the engine delta passed by 37350. A copy given a distance from consecutive wall times instead can move unevenly even at a constant source speed."}
