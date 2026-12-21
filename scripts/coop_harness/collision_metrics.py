@@ -223,6 +223,9 @@ def compare(rounds, ranges, limit):
 # A copy plays its owner's samples, so how fast it moved is its owner's game's, not a vanilla game's. Its speed is what a
 # player sees over a few frames: its highest over ten (about 160 ms), not five.
 OWNER_JUDGED = {"peak": "peak10"}
+# A copy's time starts on local contact about 0.1 s after its owner's and ends easing into the rest 0.2 s behind it
+# (push_mixed 20261221-145744: 0.12 to 0.24 s longer): its middle round may run this much past vanilla's longest.
+COPY_LAG = 0.3
 MOVED_FLOOR = 5.0  # envelope's floor for moved: an owner's object that went less did not move
 
 

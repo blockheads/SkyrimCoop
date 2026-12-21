@@ -112,7 +112,8 @@ lowest to highest there, widened each way by a quarter of the spread, at least a
 and a tenth of the bound, a quarter for how fast and how long (vanilla's own slowest and shortest rounds lie that far
 under its middle round). A trial runs three rounds with two games: in each game the middle round is inside the
 range for how far, how long and how fast, except a copy's speed, which is judged round by round against its owner's
-game over ten frames, a quarter either way (skipped when the owner's object did not move); no round jumps further than a person sees (15 units, vanilla's own highest
+game over ten frames, a quarter either way (skipped when the owner's object did not move), and a copy's time, which may
+run 0.3 s past vanilla's longest (it plays 0.2 s behind its owner and eases into the rest); no round jumps further than a person sees (15 units, vanilla's own highest
 is 4.8) or shows more visible reversals than the highest turn limit of any baseline trial. As for ragdolls,
 each leg must exceed half a unit to count and more than six such reversals in any one second also fail.
 Both games rest each object within 2 units of each

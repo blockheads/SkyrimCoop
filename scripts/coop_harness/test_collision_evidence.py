@@ -75,6 +75,20 @@ class VanillaTrials(unittest.TestCase):
         event = ctx.observe.call_args.kwargs
         self.assertEqual(actions.vanilla_problems(json.loads(json.dumps(event["row"]))), event["differences"])
 
+    def test_a_copy_may_run_its_lag_past_vanillas_longest_and_no_further(self):
+        # push_mixed 20261221-145744: the guest's bucket moved 1.37 s in the middle round, its copy on the host 1.61 s.
+        high = self.vanilla["push_mixed"]["ranges"]["0"]["seconds"][1]
+        for extra, wrong in ((0.03, False), (0.29, False), (0.31, True)):
+            runs = self.runs("push_mixed")
+            for run in runs:
+                run["walker"] = "client"
+                run["host"]["0"]["seconds"] = high + extra
+            row = dict(kind="push_mixed", ranges=self.vanilla["push_mixed"]["ranges"], rounds=3, runs=runs,
+                       limits=dict(jump=15.0, turns=11.25))
+            problems = actions.vanilla_problems(row)
+            self.assertEqual(any("[host] object 0" in p and "seconds" in p for p in problems), wrong, (extra, problems))
+            self.assertFalse(any(p.startswith("[client]") for p in problems), problems)
+
     def test_one_jump_fails_its_row_and_the_others_still_run(self):
         def jump(walker, kind, runs):
             if (walker, kind) == ("", "drop_on_pile"):

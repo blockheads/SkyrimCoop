@@ -304,6 +304,9 @@ def vanilla_problems(row):
                 # The copy: how fast against its owner's game, round by round.
                 ranges = {metric: span for metric, span in ranges.items()
                           if metric not in collision_metrics.OWNER_JUDGED}
+                if "seconds" in ranges:
+                    low, high = ranges["seconds"]
+                    ranges["seconds"] = [low, high + collision_metrics.COPY_LAG]
                 owners, _ = collisions.measurements(runs, owner, key, bounds)
                 if len(values) == len(owners) == row["rounds"]:
                     off += collision_metrics.against_owner(values, owners, group=key == "all")
