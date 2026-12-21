@@ -138,7 +138,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
-    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
+    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
+                       AppearanceUpdate (*aDecide)(bool, bool)) override;
     [[nodiscard]] std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
                                                                 ObjectAddress aFurniture) const override;
     bool Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture) override;
@@ -161,6 +162,7 @@ class ActorCopies final : public CopyPort, public MovementPort
                  std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) override;
     [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override;
     [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override;
+    [[nodiscard]] float FrameSeconds() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;

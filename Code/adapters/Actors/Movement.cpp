@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <AI/AITimer.h>
+#include <BSTimer.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Forms/TESPackage.h>
@@ -163,6 +164,12 @@ std::optional<Location> ActorCopies::ReadPlayerPlace() const
     if (const auto* player = ReadyPlayer())
         return Position(*player);
     return {};
+}
+
+float ActorCopies::FrameSeconds() const
+{
+    const auto* timer = BSTimer::Get();
+    return timer ? timer->RealTimeDelta : 0.f;
 }
 
 std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) const

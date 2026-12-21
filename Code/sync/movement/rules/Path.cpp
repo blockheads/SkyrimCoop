@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <core/rules/Location.h>
 #include <movement/rules/Motion.h>
@@ -6,6 +7,27 @@
 
 namespace Coop
 {
+MovementFrame PaceMovement(MovementFrame aLast, uint64_t aNow, float aSeconds)
+{
+    if (aNow <= aLast.now)
+        return aLast;
+    const MovementFrame resume{aNow, std::max(aNow, aLast.tick)};
+    if (!aLast.now || aNow - aLast.now > 250 || !(aSeconds > 0.f && aSeconds <= .25f))
+        return resume;
+
+    // Skyrim smooths the time used for a stride (68244). A late callback must not stretch that stride
+    // then shorten the next. Pay back drift over 16 frames, at most 10% per step, and carry sub-ms time.
+    const double step = static_cast<double>(aSeconds) * 1000.;
+    const double predicted = step + aLast.fraction;
+    const double error = static_cast<double>(aNow) - static_cast<double>(aLast.tick) - predicted;
+    // Reset after a hitch before the error can consume the minimum playback delay (AdvanceClock).
+    if (std::abs(error) > 60.)
+        return resume;
+    const double paced = predicted + std::clamp(error / 16., -step * .1, step * .1);
+    const auto whole = static_cast<uint64_t>(paced);
+    return {aNow, aLast.tick + whole, paced - static_cast<double>(whole)};
+}
+
 Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick)
 {
     if (!Adjoins(aShown, aPath) || aShown.lying || aPath.lying || aShown == aPath)

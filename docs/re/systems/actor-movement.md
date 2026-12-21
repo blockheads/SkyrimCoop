@@ -440,3 +440,26 @@ second snapshot        goal new: more than CopyStep::kSnap off, so placed back
   would sweep to its new place on guests in one send interval. In the watched arrivals no host NPC jumped in
   one frame (one, `D7505`, was flung 80 units a frame on the host itself), so it has no fix.
   `OnReferenceJump` is where it would go.
+
+## The length of a strafe step (Steam 1.7.104, 2026-12-20)
+
+Read in IDA. `BSTimer::Update` (68244) works from elapsed milliseconds or the fixed step.
+With at least three samples configured at +0x38 it takes a rolling mean, subtracting the minimum
+and the maximum (the latter capped at 50 ms) and dividing by the count minus two. It writes
+the unscaled step at +0x1C, then applies the time multiplier at +0x18. `Actor::UpdateMovement`
+(37350) passes the step to 37356. In the controller branch of 37356 the translation is the
+direction times the speed times that step. Our detour replaces that branch on a copy. It gives
+37507 the displacement to the latest playback target. The movement samples and the playback
+target were both timed by the interval between calls to `PlaySession::Pump`.
+
+Measured in `20261220-160933-copy-poses-every-frame-guest`, host strafing at 353 units/s.
+The guest's copy had 56 speed errors in 284 steady frames. The standard deviation of the
+engine frame length was 1.5 ms. The distance travelled divided by 353 varied by 5.1 ms.
+That distance correlated with the preceding interval between callbacks (0.76) and barely
+with the engine step (0.06). The trace gets its unscaled step from +0x1C in `GraphTrace.cpp`.
+
+A linear replay of the recorded positions with 16 ms sample spacing and the measured delay
+of 150 ms gave 55 errors. Pacing just the writer by the engine step left 28, pacing only the
+watcher left 18 and pacing both left zero. This calculation leaves out packet loss and the
+live delay adjustments. It explains why a test with a fixed interval between callbacks misses
+a player speeding up and slowing down while their owner moves steadily.

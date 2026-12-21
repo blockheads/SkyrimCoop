@@ -333,7 +333,7 @@ void Game::Live::PublishFrame(uint64_t aNow)
     inventory.Publish(loop);
     motion.Advance(loop, aNow);
     const auto sources = mounts.Sources(loop, copies.Sources(loop));
-    animation.Capture(loop, sources, aNow);
+    animation.Capture(loop, sources, motion.Stamp());
     // Drain the driver's last graph operations onto the ordered lane before its detach.
     mounts.Update(loop);
     kills.Capture(loop, aNow, copies.Sources(loop), copies.View(loop));
@@ -485,7 +485,7 @@ void Game::Live::RestBetweenFrames(const GamePorts& aPorts, uint64_t aNow)
 
 void Game::Live::PresentActors(const GamePorts& aPorts, uint64_t aNow)
 {
-    CaptureMotion(aNow);
+    CaptureMotion(motion.Stamp());
     kills.BetweenFrames(loop, clock);
     const auto paired = kills.Paired(loop);
     const auto showing = copies.WaitingToShow(loop);

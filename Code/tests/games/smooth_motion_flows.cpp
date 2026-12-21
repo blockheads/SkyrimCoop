@@ -51,6 +51,45 @@ TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frame
     }
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A steady strafe keeps its speed when either game's frame callbacks jitter",
+                 "[copies][copy-clock][strafe][req:general/close-enough:R2]")
+{
+    // copy-poses-every-frame-guest 20261220-160933. The controller advances by the engine's smoothed
+    // frame length. A late callback and the short one following it are not a sprint and a stop.
+    const bool lateOwner = GENERATE(false, true);
+    homeActors.player = Dressed(first);
+    home.player = Location{hall};
+    home.frameSeconds = away.frameSeconds = .017f;
+    Frames(10);
+    float last{};
+    unsigned stutters{};
+    for (int i = 0; i < 120; ++i)
+    {
+        now += 17;
+        const auto late = i % 4 == 2 ? 10u : 0u;
+        home.player->x += 353.f * home.frameSeconds;
+        for (auto& packet : guest.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        host.UpdateAt(now + (lateOwner ? late : 0));
+        for (auto& packet : host.Outgoing())
+            guest.Bind(ana).Receive(std::move(packet.bytes));
+        guest.UpdateAt(now + 12 + (lateOwner ? 0 : late));
+        awayActors.UpdateActors();
+        host.BetweenFrames();
+        guest.BetweenFrames();
+        if (i < 20)
+            continue;
+        REQUIRE(away.positions.contains(first.actor));
+        const auto x = away.positions.at(first.actor).x;
+        if (i > 20 && std::abs((x - last) / away.frameSeconds - 353.f) > .35f * 353.f)
+            ++stutters;
+        last = x;
+    }
+    CAPTURE(lateOwner);
+    CHECK(stutters == 0);
+    CHECK(last > 600.f);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several frames and ends exactly at rest",
                  "[copies][copy-clock][net][req:general/close-enough:R2][req:general/close-enough:R3]")
 {

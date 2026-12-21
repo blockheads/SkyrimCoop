@@ -314,7 +314,8 @@ void FakeCopies::ClearCachedName(NativeActor& aCopy)
     changes.push_back({aCopy.key, aCopy.key});
 }
 
-void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
+void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
+                               AppearanceUpdate (*aDecide)(bool, bool))
 {
     if (auto* actor = Resolve(aActor, BuildStep::Appearance))
     {
@@ -323,7 +324,7 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
             m_waitingForSave.insert(actor->key.registration);
             return;
         }
-        const auto update = DecideAppearance(actor->looks.race != aLooks.race, actor->key.model != 0);
+        const auto update = aDecide(actor->looks.race != aLooks.race, actor->key.model != 0);
         auto tints = actor->looks.tints;
         actor->looks = aLooks;
         actor->looks.tints = std::move(tints);
