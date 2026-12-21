@@ -828,6 +828,18 @@ class DismountChecks(unittest.TestCase):
         self.events["host"].remove(samples[2])
         self.assertIn("[host] horse", " ".join(self.review().missing))
 
+    def test_a_horse_that_settled_before_the_press_is_measured_from_the_press(self):
+        # M3 in native-mounts-bank 20261220-131850: 8.8 units from the section's view, 0.2 after the press.
+        horse = self.before["host"]["horse"]
+        samples = [e for e in self.events["host"] if e["actor"] == horse["form"]]
+        settled = dict(samples[0], t=19000, f=-1, pos=[horse["position"][0], horse["position"][1] + 8.8, 0])
+        self.events["host"].insert(0, settled)
+        for row in samples:
+            row["pos"] = list(settled["pos"])
+        self.assertFalse(self.review().failures)
+        samples[2]["pos"] = [settled["pos"][0], settled["pos"][1] + 7.8, 0]
+        self.assertIn("7.8 units sideways", " ".join(self.review().failures))
+
     def test_passenger_cannot_walk_on_the_horse_on_the_other_game(self):
         first_free = self.events["host"][1]
         first_free["controller"] = {"filter": 30}
