@@ -35,6 +35,23 @@ def path_of(entries, ref):
     return path
 
 
+def pose_path(entries, ref):
+    """Each frame's rotation ([x, y, z, w]) and spin (radians/s) of `ref` from a body trace's entries, as path_of."""
+    poses = []
+    for entry in entries:
+        if entry.get("id") != ref or entry.get("rendered"):
+            continue
+        body = (entry.get("bodies") or [{}])[0]
+        poses.append((entry["t"] / 1e6, body.get("rotation", [0.0, 0.0, 0.0, 1.0]), body.get("spin", [0.0, 0.0, 0.0])))
+    return poses
+
+
+def tilt_degrees(rotation):
+    """How far a body's up axis leans from the world's, whatever its heading: rotation [x, y, z, w]."""
+    x, y, _, _ = rotation
+    return math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (x * x + y * y)))))
+
+
 def motion_seconds(path):
     """First move to rest: a measured pause (QUIET) ends the motion if every later position stays within REST_PATH of
     where the pause began (wait_for_pile's half-unit bins). Jitter and a sub-unit settle after it are rest."""

@@ -46,6 +46,8 @@ every other section needs the duo.
 - [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
 - [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
+- [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
+- [A copy rests tilted over its owner's level object](#a-copy-rests-tilted-over-its-owners-level-object): small, no duo
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 
 **Party scripts**
@@ -575,6 +577,52 @@ condition changed in that frame. Then the fake learns it and `GameTests` gets th
 (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
+
+### The host's hand opens carrying a wheel off a pile
+
+The host's player grabs the top wheel of a six-wheel pile and carries it forward across the pile
+(`pile_carry_release`, host walks). The hand opened by itself 0.64 s in, about 60 ms after the player stopped
+(`20261221-010746`, trace `20261221-011813-collision-pile_carry_release`: "carries FF00083C (back 0.4 s): failed
+after 1 frames: holding broke: holds nothing"). This was one break in the 8 host carries on disk since 2026-12-20,
+and in none of 20 solo rounds (one game with the plugin and no session).
+
+The held wheel lagged the hand more than in any other carry. The estimated stretch (wheel against the player plus its
+offset at the grab) was 64.7 units at 529 ms, against 36 to 49 in the seven carries that held. After the player
+stopped, the wheel kept going at about 290 units/s; in the held rounds the spring brought it back. Not ours, as far
+as read: the host's own pile rests landed 49 to 84 ms into the carry, but every Sleep was refused (all six wheels
+stayed one awake island) and each PlaceAsleep moved its wheel at most 0.01 units. Skyrim's
+`PlayerCharacter::UpdateGrab` (40556) lets go in three places (`docs/re/systems/physics.md`, "The hold each
+frame"): the first let-go's four conditions, a stretch over 96 units, or a stretch over `fZKeyMaxContactDistance`
+(10) while touching more than `fZKeyMaxContactMassRatio` (4) times the held mass. The estimated 64.7 is under 96, and
+equal wheels give a ratio of 1, so which site fired is not measured. Open question: is the larger lag ours? Carried
+paths run shorter in session than solo too (about 220 against 268 to 285, `carry_into_pile`); if so, the two may
+share one cause.
+
+Agent task: with the tracing from "A guest's hand opens on an object held against an NPC" (the spring's body and the
+controller's support body), plus the stretch (`v48`) and the touching mass ratio (`v64`) at `0x140753b89`, carry a
+wheel off the pile on the host until the hand opens, and read which site's return address fires (`activate_watch`).
+
+Size: small. Needs: the duo (`guest-push-mixed-like-vanilla`'s `pile_carry_release` rounds); waits for the lag
+question above.
+
+### A copy rests tilted over its owner's level object
+
+The host stages a bucket (`747FB`) for `carry_into_pile` and it settles level; the guest's copy of it rests tilted a
+fifth of a degree, then the guest grabs it. In 2 of the 6 guest-walk rounds with staging samples, the copy's pitch
+differed from the host object's: `20261221-000341` round 1 (host +0.01 degrees, guest -0.19) and `20261221-010746`
+round 1 (host +0.53, guest -0.25), both the first round after another trial kind. In the other four the two agreed
+within 0.01. Nobody sees a fifth of a degree, but it changes the grab: Skyrim takes the hold's pivot where the
+crosshair hits the body, and a carried bucket resting 0.18 to 0.38 degrees off level hung about 10 units higher and
+travelled about 90 instead of 150 in a 3 s carry (9 of the 10 high holds in 18 rounds; inferred mechanism, the pick
+point is not read). Our wire's rotation rounds by at most about 0.08 degrees (10-bit smallest-three,
+`Wire/Quantize.h`), so rounding alone does not make it. The trials now stage the carried object until it rests level
+on the walker's game (`stage_level`), so they no longer show this.
+
+Agent task: from the two runs' traces and the staging samples, find what puts the copy at its rest: the owner's rest
+played onto it (`Bodies::Present`, `PlaceAsleep` at the recorded pose) or the copy's own settle, and why only the first
+round of a kind. Then a `GameTests` flow: a copy placed at its owner's level rest stays level.
+
+Size: small. No duo.
 
 ### The console's delete of a placed item stays in one game
 
