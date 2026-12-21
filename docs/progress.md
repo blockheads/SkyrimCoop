@@ -21,6 +21,25 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 22:44.** Latest across revisions is 148 of 158. Six still fail, the full
+kill move run is due and three invites need another account. On `32b547581`, 768 script,
+1571 harness, 885 unit, 90 authority, 16 transport and 1436 game tests passed. The plugin built.
+
+- In twelve revived bandit fights the six who faced away never saw the still player.
+  The other six saw the player and swung. `b26401193` and `32b547581` stand the host in
+  view (changed expectation). The first setup read a missing rotation. With the full world
+  reading, `223521` passed on the helper's `75b98f738`. The host and guest saw the swing
+  after 2.17 and 2.30 seconds.
+- `afa268fb4` keeps a short ground step when the target moves ahead. The fast game missed
+  60 of 60 measured steps before the fix and none afterwards. Riverwood `222956` passed
+  furniture (Embry 4 reversals, Hod 0, Frodnar only walked) but counted two Whiterun
+  guards sliding in the inn. The exterior round still showed the 84-unit hop.
+- In diagnostic `223659` both guards stayed in detached cell 9A26 through all five inn
+  readings. The models still had their last culling flags. `0597e9951` checks that the cell
+  is outside the buffer on both ends of each visible step (changed expectation). A build
+  overlapped part of the diagnostic. It is excluded. Combined landing and gait checks
+  are pending. The latest Frodnar recording also shows short height reversals on stairs.
+
 **2026-12-20 at 22:15.** Whiterun passed three times on `f7b493e3d` and the latest count
 across revisions is 147 of 158. Seven failures remain, plus the full kill move run and
 three invites needing a second account.
