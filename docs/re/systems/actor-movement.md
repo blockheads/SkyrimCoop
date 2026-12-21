@@ -312,6 +312,19 @@ Sleeping Giant (the exterior stays loaded, not attached) and stepped 36 times un
 it there. Once (unexplained, process level not yet recorded): Gerdur stepped 39 units every 0.46 s with an idle graph
 while the party stood in Riverwood; not seen again in 55 s of co-op or 60 s of vanilla traces.
 
+In `20261220-222956-npc-copies`, the guest returned to the Sleeping Giant Inn. The gait
+reader still counted both guards on the Whiterun plains as drawn for 111 steps. Both
+travelled 232 units with their feet still. In the repeat with cell readings
+(`223659`), the guest stood in the inn (133C6). All five readings put both guards
+(D8C55 and D8C56) in the detached exterior 9A26, state 4, with their models still
+loaded. D8C56 covered 229 to 289 units in each reading without moving its feet.
+
+Read again on Steam 1.7.104. TES::IsCellLoaded (13308) distinguishes a buffered
+cell (states 3 to 5) from an attaching or attached one (6 or 7). 37503 reads the
+actor's parent cell (+0x60) to choose its process level. 41466 requires state 7 at
+cell +0x44 to schedule animation. A clear culling flag on a buffered model can
+therefore outlive the last frame in which a player could see the actor.
+
 ## KeepOffsetFromActor (2026-11-13)
 
 Papyrus `Actor.KeepOffsetFromActor` (54709) turns its angle offsets from degrees to radians, makes the target a handle
