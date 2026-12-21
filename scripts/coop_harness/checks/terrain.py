@@ -44,7 +44,8 @@ def check_heights(report, other, owner, copy):
         peak = 0
         at = copy[0]["t"]
         for row in copy:
-            low = bisect_left(times, row["t"] - SHOWN_LATE_US)
+            start = row["t"] - SHOWN_LATE_US
+            low = bisect_left(times, start)
             high = bisect_right(times, row["t"])
             # The recorders start a frame apart. Compare the opening pose with the driver's first pose.
             if times[0] - FIRST_FRAME_US <= row["t"] < times[0]:
@@ -53,6 +54,12 @@ def check_heights(report, other, owner, copy):
                 report.missing.append(f"[{other}] horse sample without a driver observation")
                 return
             nearby = heights[low:high]
+            # Include the part of an ordinary slope inside the window. A jump has no intermediate poses.
+            if low and start < times[low]:
+                dt = times[low] - times[low - 1]
+                dz = heights[low] - heights[low - 1]
+                if abs(dz) <= step_limit(dt / 1e6):
+                    nearby.append(heights[low] - dz * (times[low] - start) / dt)
             z = row[key][2]
             outside = max(z - max(nearby), min(nearby) - z)
             if outside > peak:
