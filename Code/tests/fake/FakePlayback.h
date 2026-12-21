@@ -75,6 +75,17 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, LocalStep> controllerSteps;
     std::set<SubjectId> sliding;
     std::map<SubjectId, float> floor;
+    // This game's highest ground under a body's footprint (GroundUnder); a grounded step stands on it unless `floor`
+    // says otherwise. A body placed under it is pushed out at the 50 m/s cap (79188) in the next physics step.
+    static constexpr float kThrowSpeed = 3500.f;
+    std::map<SubjectId, float> ground;
+    std::map<SubjectId, float> sunk;
+    std::vector<float> throws;
+    [[nodiscard]] std::optional<float> GroundUnder(const ActorKey& aKey, const Location&) const override
+    {
+        const auto it = ground.find(aKey.body.actor);
+        return it != ground.end() && Resolve(aKey.body.actor) == aKey ? std::optional{it->second} : std::nullopt;
+    }
     std::map<SubjectId, float> footPlacement;
     std::map<SubjectId, ActorKey> earlyClimbs;
     std::vector<TravelStep> moves;

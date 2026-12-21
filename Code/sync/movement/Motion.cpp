@@ -375,6 +375,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump, border);
         if (!seen)
             continue;
+        auto placed = target;
         switch (step)
         {
         case TravelStep::Hold:
@@ -386,9 +387,13 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                 break;
             [[fallthrough]];
         case TravelStep::Place:
+        {
+            const bool ridden = track.state.driver != ActorLife{} && track.state.writer != aActors.here;
+            placed = PlaceHeight(target, ridden ? m_pPort->GroundUnder(seen->key, target) : std::nullopt);
             // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
-            m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
+            m_pPort->Place(seen->key, placed, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
+        }
         case TravelStep::Drive:
         {
             const bool ridden = track.state.driver != ActorLife{};
@@ -405,7 +410,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
             // A move into another cell lands later in the frame (37618 on entering high process). Read it next frame.
-            if (after && after->key == seen->key && seen->place.cell == target.cell && Reached(after->place, target))
+            if (after && after->key == seen->key && seen->place.cell == target.cell && Reached(after->place, placed))
             {
                 track.landed = after->key;
                 track.jump = false;

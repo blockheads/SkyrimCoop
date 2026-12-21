@@ -255,6 +255,11 @@ comes to where its guest rode it".
   The driver's path lies below this game's ground along the horse's length. The contact solver pushed the body out at
   the 50 m/s cap: +71 units in one 21 ms frame, v z +3506. Our restoring `Place` ("stepped up before its driver") put
   it back into the slope, and it was thrown again for 8 frames.
+- A ridden copy's `Place` (the airborne ride and the restoring one) now goes no lower than this game's highest
+  walkable ground under the capsule's centre and ends along its yaw (`GroundUnder`, rule `PlaceHeight`).
+- Open: why the driver's path sat under this game's ground there. The trace has no host rows for the horse. Either the
+  driver's own body passed through the slope's crest, or only our goal did, interpolated between two samples on either
+  side of it. Not decided.
 
 ## A low-process mount gets its rider off
 
