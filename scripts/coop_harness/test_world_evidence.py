@@ -839,9 +839,15 @@ class KillMoves(unittest.TestCase):
     def test_a_selected_victim_only_swings_the_requested_rows(self):
         ctx = self.play(["slash"], swing=kill_moves_every.host_swings, KILL_MOVES_VICTIMS="wolf")
         ctx.kill_move_on.assert_called_once_with(attacker="", base="1", behind=False,
-                                                weapon=kill_moves.KILL_MOVE_WEAPONS["sword"], perks=[])
+                                                weapon=kill_moves.KILL_MOVE_WEAPONS["sword"], perks=[], healthy=False)
         with self.assertRaisesRegex(Inconclusive, "unknown kill move victims"):
             self.play([], KILL_MOVES_VICTIMS="wolf,missing")
+
+    def test_a_victim_a_wound_would_change_keeps_its_health(self):
+        rows = [dict(self.ROWS[0], victim=victim, events=[victim]) for victim in ("draugr", "giant", "hagraven", "spriggan", "wolf")]
+        with patch.object(KillMoves, "ROWS", rows):
+            ctx = self.play([row["victim"] for row in rows])
+        self.assertEqual([c.kwargs["healthy"] for c in ctx.kill_move_on.call_args_list], [True] * 4 + [False])
 
     def test_each_player_swings_until_every_move_played(self):
         for swing, attacker in ((kill_moves_every.run, "client"), (kill_moves_every.host_swings, "")):
@@ -866,7 +872,7 @@ class KillMoves(unittest.TestCase):
 
     def test_a_move_never_picked_is_a_failure_and_a_lost_row_is_a_gap(self):
         with self.assertRaisesRegex(Failure, "never picked throw") as caught:
-            self.play(["stab"] * 4 + ["slash"])
+            self.play(["stab"] * 2 * kill_moves.TRIES + ["slash"])
         self.assertNotIsInstance(caught.exception, Inconclusive)
         with self.assertRaisesRegex(Inconclusive, "wolf, sword: cut short"):
             self.play(["stab", "throw", Inconclusive("no pose")])

@@ -102,3 +102,6 @@ time	op	id	rva	item
 2026-12-21T04:51:21Z	read	41447	0x789400	{"name": "UpdateRagdollPostPhysics"}
 2026-12-21T04:51:22Z	read	39068	0x6e55a0	{"name": "Job_Ragdoll_post_physics"}
 2026-12-21T04:51:22Z	read	32741	0x54abe0	{"name": "BGSFootIkRaycastInterfaceDB::sub_32741"}
+2026-12-21T19:17:29Z	read		0xb98690	{"name": "sub_140B985E0"}
+2026-12-21T19:17:29Z	read	62264	0xb869c0	{"name": "hkRigidMotionUtilCanDeactivateFinal"}
+2026-12-21T20:16:39Z	read	21743	0x33e840	{"name": "GameFunc::native::IsLastHostileActor"}

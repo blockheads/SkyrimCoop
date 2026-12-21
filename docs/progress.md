@@ -21,6 +21,19 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-21 at 14:40.** Latest across revisions: 153 of 158 pass, two fail, three need a second Steam account.
+
+- `warehouse_traps_hurt_both`: 3 of 4 with suite-one's rocks fix (`1173ab0a9`: a guest's rest shoved after its window is
+  put back). The fourth failed otherwise: no rock fell on the host (one leaned on it), the only time in 26 runs. A round
+  now keeps where each rock lay (`bbdcf26ef`).
+- `kill-moves-every`: the first full official run (both players) failed. A draugr and a giant kneel at 3 health, a
+  hagraven and a spriggan heal; the hagraven killed both players and ended the table. Those four now keep their health and
+  the blow is made fatal; a move gets six swings instead of two (`WolfA` lost four even picks). Waits for the next run.
+- `guest-push-mixed-like-vanilla`: `505e9c5e2` lets an island with a standing copy sleep (a placed bottle rolled off
+  its rest), `f95102815` aims at the wheel to grab. suite-two's guard for the guest's own push during a rest is still open.
+- The collision floor is measured with the second game running beside (`b2f84d245`, changed expectation).
+- Both helpers run on agy1 (Gemini) since 13:00.
+
 **2026-12-21 at 05:55.** `native-mounts` passed 3 of 3 at `abc321f32` (suite-one's `614fe2dde`: a ridden horse
 copy is never placed under this game's ground, since a warp into the slope is thrown out at the body's 50 m/s cap).
 `npc-copies` passed its rounds in 3 of 3 with suite-one's scene-package guard (`1f1a554b8`: a copy keeps its idle

@@ -71,6 +71,7 @@ every other section needs the duo.
 **Combat**
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
+- [A kneeling NPC's copy is not bleeding out](#a-kneeling-npcs-copy-is-not-bleeding-out): small
 - [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
 - [A guest's own script explosion stays on its game](#a-guests-own-script-explosion-stays-on-its-game): small
 
@@ -835,6 +836,18 @@ Agent task: `coop_test.py scenario --repeat 10 client-melee-kill-credit` on fres
 report and the guest's log around the swing say what the main thread waited on. Not seen in ten runs: delete this.
 
 Size: small. Needs: the duo.
+
+### A kneeling NPC's copy is not bleeding out
+
+A draugr or a giant brought near death kneels on the host's game (life state 8). Its copy plays the kneel but keeps life
+state 0, so `IsBleedingOut` is false there and a guest can play a standing kill move on it, which the host's game refuses
+(docs/re/systems/kill-moves.md, "What a wound does to the victim"; `kill-moves-every` 20261221-131624, a draugr and a
+sword: 3 of 3 on the guest, 0 of 2 on the host). The pair itself plays alike on both games.
+
+Agent task: decide what a copy may take of the owner's life state 8 (docs/re/systems/actor-ai-and-copies.md, "Bleedout
+start", says why the action is refused on a copy), a flow with a kneeling NPC first.
+
+Size: small. Needs: the duo for the last check.
 
 ### A trap's hit on a horse handed back
 

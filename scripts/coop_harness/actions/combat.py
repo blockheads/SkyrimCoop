@@ -132,13 +132,14 @@ class CombatActions:
         return dict(crossed=len(paired) == len(GAMES), paired=[game or "host" for game in paired])
 
 
-    def kill_move_on(ctx, attacker, base, weapon, behind=False, watch=6.0, strict=False, rest=True, at=None, bearing=None, perks=(), fighting=False):
-        """One swing from the kill move table. Preserve measurements even for a plain swing."""
+    def kill_move_on(ctx, attacker, base, weapon, behind=False, watch=6.0, strict=False, rest=True, at=None, bearing=None, perks=(), fighting=False, healthy=False):
+        """One swing from the kill move table. Preserve measurements even for a plain swing. `healthy`: the victim keeps its
+        health and the blow is made strong enough to kill it."""
         other = "client" if attacker == "" else ""
         npc, _, copy = ctx.spawn_host_npc(base, restrained=not fighting, goal=at)
         victims = {"": npc, "client": copy}
         report = dict(attacker=attacker or "host", weapon=f"{weapon:X}", behind=behind, action=None, problems=[])
-        added, armed = [], False
+        added, armed, strong = [], False, False
         try:
             if fighting:
                 ctx.god_mode(attacker, True)
@@ -150,8 +151,11 @@ class CombatActions:
             ctx.sheathe(attacker)
             ctx.equip_weapon(attacker, weapon)
             armed = bool(weapon)
+            if healthy:
+                strong = True
+                ctx.console_on(attacker, f"player.modav attackdamagemult {FATAL_BLOW}")
             ctx.draw(attacker)
-            stage_pair(ctx, report, attacker, other, victims, bearing, behind)
+            stage_pair(ctx, report, attacker, other, victims, bearing, behind, healthy)
             trace_pair(ctx, report, attacker, other, killers, victims, watch)
             if rest:
                 survey_ragdolls(ctx, report, victims)
@@ -166,6 +170,9 @@ class CombatActions:
             if fighting:
                 with cleanup(ctx):
                     ctx.god_mode(attacker, False)
+            if strong:
+                with cleanup(ctx):
+                    ctx.console_on(attacker, f"player.modav attackdamagemult -{FATAL_BLOW}")
             for perk in added:
                 with cleanup(ctx):
                     ctx.console_on(attacker, f"player.removeperk {perk}")
@@ -1195,14 +1202,18 @@ def firm_footing(ctx, game):
 
 
 # The melee gap, then farther, within a one-handed reach (bear paired at 131, the sabre cat at 140).
+FATAL_BLOW = 200  # added to attackDamageMult: any weapon kills any victim of the table at full health
 STAGE_GAPS = (MELEE_GAP, MELEE_GAP + 20, MELEE_GAP + 40, MELEE_GAP + 60)
 
 
-def stage_pair(ctx, report, attacker, other, victims, bearing, behind):
+def stage_pair(ctx, report, attacker, other, victims, bearing, behind, healthy=False):
     npc, copy = victims[""], victims["client"]
-    health = measured((ctx.host_world(npc).get("values") or {}).get("health"), "victim health")
-    ctx.console_on("", f"{npc:08X}.damageav health {health - 3:.0f}")
-    front = heading(copy_near_death(ctx, "client", copy, 5, 3, strict=True))
+    if healthy:
+        front = heading(ctx.actors_on("client").get(str(copy)) or {})
+    else:
+        health = measured((ctx.host_world(npc).get("values") or {}).get("health"), "victim health")
+        ctx.console_on("", f"{npc:08X}.damageav health {health - 3:.0f}")
+        front = heading(copy_near_death(ctx, "client", copy, 5, 3, strict=True))
     side = bearing if bearing is not None else front + (180 if behind else 0)
     ctx.place_before(other, victims[other], 300, side + 90)
     # A long body (a sabre cat) reaches past the melee gap: the player stood on its head, out of the roots' height window.

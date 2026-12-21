@@ -325,6 +325,25 @@ A blow is a kill move only if all of these hold for the attacker's game, in this
 A copy of an NPC frozen as it spawned bobs 10 to 30 units under its owner (`docs/bugs.md`, "A copy of an NPC frozen at
 spawn bobs"), which is what broke step 2 in the scenario: it now lets the wolf land thawed and freezes it there.
 
+## What a wound does to the victim (2026-12-21)
+
+`kill-moves-every` 20261221-131624 brought each restrained victim to 3 health and swung about 2 to 5 s later.
+
+| victim (base) | at 3 health | the swing |
+|---|---|---|
+| draugr `1FB8F` | `BleedOutEnter`, life state 8 on its owner; it slides up to 100 units back | the draugr root needs `IsBleedingOut() != 1`: a plain blow; a dagger finds no target in reach |
+| giant `23AAE` | `BleedOut_Idle`, 95 units back | no target in reach |
+| hagraven `23AB0` | about 105 health 5 s later | not a fatal blow, no kill move; it then killed both players |
+| spriggan `23AB9` | 107 health at the swing | not a fatal blow |
+
+Bandit, falmer, wolf, troll, sabre cat, bear, spider and centurion stay up at 3 health and pair. Not read: what sends a
+restrained draugr or giant down (38631 decides), and what heals the other two (their races' health regeneration is 0).
+None of this is ours. `ShouldAttackKill` only asks for a fatal blow, so `kill_move_on(healthy=True)` leaves the victim its
+health and adds 200 to the attacker's `attackDamageMult`: all four paired on the first swing, on either player.
+
+A kneeling draugr's copy has life state 0, so `IsBleedingOut` is false on it: a guest's sword played the draugr's kill
+move on it 3 of 3 times where the host's game refused 2 of 2 (docs/bugs.md).
+
 ## By weapon (measured 2026-11-22, `kill-moves-by-weapon`)
 
 A restrained bandit (`3DE53`) or wolf, one hit from death, `KillMoveRandom` 100. Each paired on both games, the

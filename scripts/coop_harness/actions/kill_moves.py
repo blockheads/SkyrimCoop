@@ -10,12 +10,15 @@ from ..evidence import check, sample
 from ..objects import AnimTrace
 from .combat import KILL_MOVE_TABLE, KILL_MOVE_WEAPONS
 
-TRIES = 2  # Swings per kill move. A row's swing picks one of its kill moves at random.
+TRIES = 6  # Swings per kill move. A row's swing picks one of its kill moves at random.
+# At 3 health a draugr or a giant kneels (life state 8) and slides off, a hagraven or a spriggan heals
+# (docs/re/systems/kill-moves.md, "What a wound does to the victim").
+HEALTHY = ("draugr", "giant", "hagraven", "spriggan")
 
 
 @contextmanager
 def every_kill_move(ctx, attacker):
-    """The game's own table of kill moves by victim, weapon and side. Each victim is one hit from death."""
+    """The game's own table of kill moves by victim, weapon and side. Each victim is one blow from death."""
     try:
         yield KillMoves(ctx, attacker)
     finally:
@@ -88,7 +91,8 @@ class KillMoves:
         try:
             with clocks:
                 report = ctx.kill_move_on(attacker=INSTANCE[attacker], base=row["base"], behind=row["behind"],
-                                          weapon=KILL_MOVE_WEAPONS[row["weapon"]], perks=row["perks"])
+                                          weapon=KILL_MOVE_WEAPONS[row["weapon"]], perks=row["perks"],
+                                          healthy=row["victim"] in HEALTHY)
             swing.update(action=report["action"], problems=report["problems"], apart=report.get("apart"),
                          predicted=report.get("check"))
             swing["slowest"] = {who: slowest(clocks.entries, game) for who, game in INSTANCE.items()}
