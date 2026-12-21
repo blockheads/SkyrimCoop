@@ -42,8 +42,7 @@ def guest_joins_the_inn(visit):
 def guest_leads_through_the_door_and_back(visit):
     with visit.nobody_streaks_on_arrival():
         visit.guest_leads_outside()
-    visit.expect_embry_seated()
-    visit.expect_only_the_hosts_npcs_for_15_seconds()
+    visit.expect_only_the_hosts_npcs_for_15_seconds(watch_embry=True)
     visit.expect_same_names_levels_and_races()
 
     with visit.nobody_streaks_on_arrival():
