@@ -316,3 +316,18 @@ time	op	id	rva	item
 2026-12-21T09:28:57Z	read	44282	0x805d50	{"name": "VATS::SetMode"}
 2026-12-21T09:29:57Z	comment		0x776212	{"addr": "0x140776212", "comment": "Kill cam start: SetMode(4) when a3 (the action has a targetEventName: a paired kill move, passed by 40574) or a camera path (CPTH list qword_1431DF558, 20686) matches. Forced for every player kill move reached through PlayerControls 42350 -> 40574. A pair started by ActorMediator::Perform 38953 directly never comes here: no kill cam, no slowed clock (read 2026-12-21)."}
 2026-12-21T09:29:57Z	comment	40574	0x755200	{"addr": "0x140755200", "comment": "Only caller: PlayerControls::sub_42350 (0x1407ae69f); the other reference is .pdata. Not reached from ActorMediator::Perform 38953."}
+2026-12-21T09:34:17Z	read		0x77576c	{"name": "Actor::ProcessVATSAttack"}
+2026-12-21T09:34:23Z	read	44286	0x806840	{"name": "sub_140806840"}
+2026-12-21T09:34:24Z	read	27135	0x441710	{"name": "sub_140441710"}
+2026-12-21T09:34:24Z	read	44277	0x805a40	{"name": "sub_140805A40"}
+2026-12-21T09:34:34Z	read	27158	0x441910	{"name": "sub_140441910"}
+2026-12-21T09:34:35Z	read	27159	0x441920	{"name": "sub_140441920"}
+2026-12-21T09:34:35Z	read	43999	0x7efac0	{"name": "sub_1407EFAC0"}
+2026-12-21T09:35:06Z	comment	44286	0x806840	{"addr": "0x140806840", "comment": "VATS::PushCommand (our name): appends a VATS command to VATS+0x8 (BSTArray of pointers, count at +0x18). UpdateKillCam reads the first one."}
+2026-12-21T09:35:06Z	comment	27135	0x441710	{"addr": "0x140441710", "comment": "Kill cam command kind from a weapon type (TESObjectWEAP+0x19D): hands 0, one-handed 1, two-handed 2, bow/crossbow 4, else 1; >9 gives 12. ProcessVATSAttack 41233 sets 3 for a spell."}
+2026-12-21T09:35:06Z	comment	44277	0x805a40	{"addr": "0x140805A40", "comment": "VATS command ctor (184 bytes): kind +0 (12), flags +8/+7, target handle +12, HitData +24. Filled by ProcessVATSAttack 41233."}
+2026-12-21T09:35:06Z	comment	27158	0x441910	{"addr": "0x140441910", "comment": "Command kind <= 4 (a weapon kill): UpdateKillCam fills the command's HitData for the camera (1407EFAC0). No damage."}
+2026-12-21T09:35:06Z	comment	27159	0x441920	{"addr": "0x140441920", "comment": "Command kind <= 2 (melee): UpdateKillCam with no camera path forces third person unless the player says otherwise (vfunc 904)."}
+2026-12-21T09:35:06Z	comment	43999	0x7efac0	{"addr": "0x1407EFAC0", "comment": "Fills a VATS command's HitData from the player, its target and current weapon (HitData::Populate) for the kill cam's shot choice. Applies no hit."}
+2026-12-21T09:35:06Z	comment		0x7756fb	{"addr": "0x1407756fb", "comment": "41233 refusals before the kill cam: VATS mode already set (a second call does nothing), bVATSDisable, on a mount, then MenuControls+0x81. With a3 set it queues one command (kind, target a4's handle) and calls SetMode(4): camera, controls off, VATSPlayback. No pick, no animation, no damage."}
+2026-12-21T09:35:06Z	comment		0x807a59	{"addr": "0x140807a59", "comment": "The kill cam ends early (elapsed set past its length) once its target is neither in a synchronized animation instance nor dead: started before a pair is registered, it ends at once."}

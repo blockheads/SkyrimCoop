@@ -497,3 +497,34 @@ TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on 
     CAPTURE(twice);
     CHECK(unwritten == 0); // Its record holds it up every frame until the hand shows.
 }
+
+TEST_CASE_METHOD(BodyGames, "The host's own push just after its rest is granted moves the object on both games",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-032028: the host's pile rest was granted the frame its walker began pushing a barrel.
+    // Its own motion first, then still for some frames: one of them is the frame its rest is sent.
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    REQUIRE(home.Track(saucer).resting);
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 20);
+    Frame(3);
+    home.native.At(saucer).awake = false;
+    REQUIRE_FALSE(home.Track(saucer).resting);
+    REQUIRE(home.Track(saucer).writer == ana);
+    const int still = GENERATE(range(20, 45));
+    CAPTURE(still);
+    Frame(still);
+    const auto places = home.native.Count(BodyWrite::Place) + home.native.Count(BodyWrite::PlaceAsleep);
+    for (int i = 1; i <= 20; ++i)
+    {
+        home.native.At(saucer).touched = true;
+        home.native.Move(saucer, 20.f + 6.f * static_cast<float>(i));
+        Frame();
+    }
+    home.native.At(saucer).awake = false;
+    Frame(45);
+    CHECK(home.native.Count(BodyWrite::Place) + home.native.Count(BodyWrite::PlaceAsleep) == places);
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(140));
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(140).margin(0.5));
+}

@@ -56,6 +56,14 @@ TEST_CASE("An island wake waits for movement and a waiting pose yields to real p
     facts.settling = true;
     read.touched = true;
     CHECK_FALSE(ObserveBody(read, &track, facts));
+    // This game wrote the rest: its own player's push off it is new motion even while it settles.
+    track.writer = PlayerId{1};
+    facts.moved = false;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+    facts.moved = true;
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
+    track.writer = PlayerId{2};
+    CHECK_FALSE(ObserveBody(read, &track, facts));
     facts.released = true;
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
     read.placed = true;
