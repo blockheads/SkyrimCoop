@@ -373,6 +373,21 @@ class FloorKeptApart(unittest.TestCase):
             baseline.read_text.assert_not_called()
 
 
+class Dropping(unittest.TestCase):
+    def test_an_object_still_asleep_in_the_air_is_woken_again_each_second_and_never_once_it_fell(self):
+        spot = [-198.0, 2035.0, 6984.0]
+        air, moving = dict(awake=False, position=spot), dict(awake=True, position=spot)
+        floor = dict(awake=False, position=[-198.0, 2035.0, 6976.3])
+        ctx = context()
+        now = [0.0]
+        with patch.object(actions.time, "monotonic", side_effect=lambda: now[0]):
+            read = actions.dropping(ctx, 0x871, spot)
+            for at, body, wakes in ((0.5, air, 0), (1.5, air, 1), (2, air, 1), (3, air, 2), (5, moving, 2), (6, floor, 2), (7, None, 2)):
+                now[0], ctx.body_of.return_value = at, body
+                self.assertEqual((read(), ctx.player_command.call_count), (body, wakes))
+        ctx.player_command.assert_called_with("", dict(cmd="wake", ref=0x871))
+
+
 class GrabAndStackAim(unittest.TestCase):
     def test_collision_trial_faces_the_grabbed_wheel_for_a_stack(self):
         for kind, expected_face in (("stack_release", 8), ("drop_on_pile", None)):

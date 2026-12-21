@@ -149,6 +149,22 @@ def _staging_problem(ctx, kind, objects, mine):
     return None
 
 
+def dropping(ctx, ref, spot):
+    """Reads the dropped object, waking it again each second it still sleeps in the air at the drop point: a wake before
+    its last setpos landed does nothing (20261221-143717)."""
+    woken = [time.monotonic()]
+
+    def read():
+        body = ctx.body_of("", ref)
+        if (body and body.get("awake") is False and math.dist(body["position"], spot) <= 0.05
+                and time.monotonic() > woken[0] + 1):
+            log(f"[host] {ref:X} still sleeps at the drop point: woken again")
+            ctx.player_command("", {"cmd": "wake", "ref": ref})
+            woken[0] = time.monotonic()
+        return body
+    return read
+
+
 def stage_level(ctx, kind, objects, games, mine):
     """Stages the trial's objects; a carried or stacked one again until it rests level / on its stack on the walker's
     game (`mine`), at most LEVEL_TRIES stagings, else Inconclusive naming what went wrong."""
@@ -371,7 +387,7 @@ class CollisionActions:
             ctx.player_command("", {"cmd": "wake", "ref": ids[""]})
         for ids, spot in zip(objects, spots):
             ref = ids[""]
-            rest = until(ctx, f"[host] {ref:X} rests on the lane", lambda: ctx.body_of("", ref),
+            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, spot),
                          lambda body: bodies.on_floor(body, spot, 120, dropped=True), 20, setup=True)
             for game in games[1:]:
                 until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
