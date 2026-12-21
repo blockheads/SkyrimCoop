@@ -433,3 +433,11 @@ TEST_CASE("Confirmed playback names the killer on the fallen player's own game w
     CHECK_FALSE(PlaybackCredit(partner, partner, partner, true));
     CHECK_FALSE(PlaybackCredit(lead, {}, {}, true));
 }
+
+TEST_CASE("Only the attacking player's own game plays the kill cam", "[kill-move][req:features/kill-moves:R2]")
+{
+    CHECK(PlaysKillCam(true, true));
+    CHECK_FALSE(PlaysKillCam(false, true)); // a replay of a kill move whose attacker this game's player is not
+    CHECK_FALSE(PlaysKillCam(true, false)); // an NPC attacker started on this game
+    CHECK_FALSE(PlaysKillCam(false, false));
+}

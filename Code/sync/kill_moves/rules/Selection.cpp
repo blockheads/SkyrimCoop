@@ -210,4 +210,8 @@ bool HoldsForClip(const NativeInstance& aInstance, const PairObservation& aSeen,
     return aSeen.victim && InInstance(aSeen.victim, aInstance.actors.victim, aInstance) && aSeen.victim->killFlag &&
            !aSeen.victim->struck;
 }
+bool PlaysKillCam(bool aStarter, bool aLocalAttacker)
+{
+    return aStarter && aLocalAttacker;
+}
 } // namespace Coop

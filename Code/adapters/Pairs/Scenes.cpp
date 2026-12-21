@@ -138,6 +138,25 @@ void Pairs::RestrictPlayer(const NativeInstance& aInstance)
         camera->ForceThirdPerson();
 }
 
+void Pairs::PlayKillCam(const NativeInstance& aInstance)
+{
+    // 40574's call for a paired action: one kill cam command on the victim, VATS mode 4. Refused if VATS is busy.
+    const auto lead = Read(aInstance.actors.attacker);
+    const auto partner = Read(aInstance.actors.victim);
+    if (!lead || !partner || !lead->scene || lead->scene->ended || lead->scene->pair.instance != aInstance ||
+        lead->identity != PlayerCharacter::Get())
+        return;
+    const Reference first(lead->binding.handle, lead->identity, lead->binding.key.form);
+    const Reference second(partner->binding.handle, partner->identity, partner->binding.key.form);
+    auto* actor = first.Get();
+    auto* target = second.Get();
+    if (!Current(*lead, actor) || !Current(*partner, target) || Membership(*lead, *actor) != aInstance ||
+        !actor->IsInKillMove())
+        return;
+    ENGINE_FUNCTION(killCam, 41233);
+    killCam(actor, nullptr, true, target, false);
+}
+
 bool Pairs::Detached(const Entry& aEntry, Actor* apActor, InstanceId aInstance) const
 {
     if (!Current(aEntry, apActor) || apActor->InPair())

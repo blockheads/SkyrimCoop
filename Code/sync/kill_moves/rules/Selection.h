@@ -24,6 +24,8 @@ namespace Coop
 [[nodiscard]] std::optional<NativeInstance> ResolvePairStart(const PairAction& aAction, const PairObservation& aBefore,
                                                              const PairObservation& aAfter, bool aReturned);
 [[nodiscard]] std::optional<NativeInstance> StartedHalf(const PairAction& aAction, const PairObservation& aAfter);
+// Skyrim's own pick (40574) shows the player's kill move through the kill cam on that player's game alone.
+[[nodiscard]] bool PlaysKillCam(bool aStarter, bool aLocalAttacker);
 [[nodiscard]] bool StillPaired(const NativeInstance& aInstance, const PairObservation& aSeen);
 [[nodiscard]] bool CanRestore(const PairActor& aBefore, const std::optional<PairActor>& aCurrent);
 [[nodiscard]] PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& aSeen);
