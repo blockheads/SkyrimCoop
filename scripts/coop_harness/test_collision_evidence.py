@@ -213,7 +213,7 @@ class VanillaTrials(unittest.TestCase):
         for kind, expected in (("drop_on_pile", ["turn_to", "carry", "carry"]),
                                ("pile_carry_release", ["carry", "carry", "turn_to", "carry"])):
             ctx = context()
-            ctx.local_player.return_value = {"grabbed": 0}
+            ctx.local_player.side_effect = lambda _: {"grabbed": 0 if ctx.tap.called else 8}
             ctx.body_of.return_value = {"position": [0, 0, 80]}
             ctx.camera_view.return_value = [0, 0, 15]
             objects = [{"client": 7}, {"client": 8}]
@@ -400,6 +400,34 @@ class Dropping(unittest.TestCase):
                 now[0], ctx.body_of.return_value = at, body
                 self.assertEqual((read(), ctx.player_command.call_count), (body, wakes))
         ctx.player_command.assert_called_with("", dict(cmd="wake", ref=0x871))
+
+
+class Release(unittest.TestCase):
+    def test_a_hand_already_open_is_not_tapped_and_a_taken_object_is_named(self):
+        ctx = context()
+        ctx.local_player.return_value = dict(grabbed=0)
+        actions.release(ctx, "client", 0xDBC)
+        ctx.tap.assert_not_called()
+        held = iter([dict(grabbed=0xDBC), dict(grabbed=0)])
+        ctx.local_player.side_effect = lambda _: next(held)
+        ctx.body_of.return_value = None
+        with self.assertRaisesRegex(actions.Taken, "took it"):
+            actions.release(ctx, "client", 0xDBC)
+        ctx.tap.assert_called_once_with("client", "activate")
+
+    def test_a_round_whose_release_took_the_object_is_played_again(self):
+        vanilla = VanillaTrials()
+        vanilla.vanilla = json.loads(actions.BASELINE.read_text())
+        runs = vanilla.runs("carry_into_pile")
+        for taken, outcome in ((2, None), (3, actions.Taken)):
+            ctx = context()
+            ctx.collision_trial.side_effect = [actions.Taken("took it")] * taken + runs
+            if outcome:
+                with self.assertRaises(outcome):
+                    actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "carry_into_pile")
+            else:
+                actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", "carry_into_pile")
+            self.assertEqual(ctx.collision_trial.call_count, 3 if outcome else taken + 3)
 
 
 class GrabAndStackAim(unittest.TestCase):

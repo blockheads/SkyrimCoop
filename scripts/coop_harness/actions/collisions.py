@@ -102,7 +102,7 @@ def walk_trial(ctx, walker, kind, objects, mine):
             lift()
         ctx.carry(walker, held, [], trial["hold"])
         let_go = check(ctx, "position before release", ctx.body_of(walker, held), bodies.located)
-        release(ctx, walker)
+        release(ctx, walker, held)
         return dict(position=let_go["position"])
     if trial["walk"]:
         ready = ["takes_input"] if trial.get("carry") else ["takes_input", "on_ground"]
@@ -111,7 +111,7 @@ def walk_trial(ctx, walker, kind, objects, mine):
     if trial.get("carry"):
         grabbed = check(ctx, "carried the bucket into the pile", ctx.local_player(walker).get("grabbed"),
                         lambda value: equals(value, first, "grabbed"))
-        release(ctx, walker)
+        release(ctx, walker, first)
         return dict(held_to_the_end=grabbed == first)
     return {}
 
@@ -177,10 +177,25 @@ def stage_level(ctx, kind, objects, games, mine):
     raise Inconclusive(f"{kind}: {problem} after {LEVEL_TRIES} stagings")
 
 
-def release(ctx, walker):
+class Taken(Inconclusive):
+    """The release's tap took the held object into the player's inventory."""
+
+
+TAKEN_TRIES = 3
+
+
+def release(ctx, walker, held):
+    """Taps Activate to let go. 42420 acts on the key's release: a grab still going lets go, else the pending activation
+    takes the object; a hand that let go in the tap's frames took the bucket (carry_into_pile 20261221-150030)."""
+    who = walker or "host"
+    if not ctx.local_player(walker).get("grabbed"):
+        log(f"[{who}] the hand already let go of {held:X}: no tap")
+        return
     ctx.tap(walker, "activate")
-    until(ctx, f"[{walker or 'host'}] lets go of it", lambda: ctx.local_player(walker).get("grabbed"),
+    until(ctx, f"[{who}] lets go of it", lambda: ctx.local_player(walker).get("grabbed"),
           lambda value: equals(value, 0, "grabbed"), 4)
+    if ctx.body_of(walker, held) is None:
+        raise Taken(f"[{who}] the tap that let go of {held:X} took it: the hand let go before Activate's key-up (42420)")
 
 
 def wait_for_pile(ctx, games, objects, drain):
@@ -521,7 +536,14 @@ class CollisionActions:
         row = dict(kind=kind, ranges=ranges, limits=limit, rounds=rounds, runs=runs)
         for n in range(rounds):
             try:
-                run = ctx.collision_trial(walker, kind)
+                for tries in range(TAKEN_TRIES, 0, -1):
+                    try:
+                        run = ctx.collision_trial(walker, kind)
+                        break
+                    except Taken as error:
+                        if tries == 1:
+                            raise
+                        log(f"{kind} round {n + 1}: {error}: played again")
             except Inconclusive as error:
                 if runs:
                     row["interrupted"] = str(error)
