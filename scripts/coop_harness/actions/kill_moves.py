@@ -52,8 +52,8 @@ class KillMoves:
                 if swing["action"]:
                     paired = True
                     played.add(swing["action"])
-                elif swing["problems"] or swing.get("gap") or (swings >= len(events) and not events & played):
-                    break
+                elif swing["problems"] or swing.get("gap"):
+                    break  # A swing with no kill move is a miss of the game's pick: the next one may pair.
             self.table["rows"].append(dict(attacker=attacker, row=describe(row), events=row["events"],
                                            swings=swings, paired=paired,
                                            gap=bool(swing.get("gap") or self.table["halted"] and not events <= played)))

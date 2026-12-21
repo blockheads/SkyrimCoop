@@ -969,6 +969,15 @@ class KillMoves(unittest.TestCase):
                      "[guest] wolf, sword, no kill move: the wolf never stood still", "[guest] wolf, sword: no kill move"):
             self.assertIn(text, str(caught.exception))
 
+    def test_a_swing_the_game_did_not_pick_is_swung_again(self):
+        # kill-moves-every 20261221-165910: three one-move rows ended after one swing without a kill move.
+        no_move = dict(action=None, problems=[])
+        self.play(["stab", "throw", no_move, "slash"])
+        wolf = [c for c in self.ctx.kill_move_on.call_args_list if c.kwargs["base"] == "1"]
+        self.assertEqual(len(wolf), 2)
+        with self.assertRaisesRegex(Failure, f"wolf, sword: no kill move in {kill_moves.TRIES} swings"):
+            self.play(["stab", "throw"] + [no_move] * kill_moves.TRIES)
+
     def test_a_move_never_picked_is_a_failure_and_a_lost_row_is_a_gap(self):
         with self.assertRaisesRegex(Failure, "never picked throw") as caught:
             self.play(["stab"] * 2 * kill_moves.TRIES + ["slash"])
