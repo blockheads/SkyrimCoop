@@ -90,6 +90,42 @@ TEST_CASE_METHOD(PlaybackGames, "A steady strafe keeps its speed when either gam
     CHECK(last > 600.f);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A short first step out of a turn does not double the next stride",
+                 "[copies][copy-clock][strafe][req:general/close-enough:R2]")
+{
+    const float made = GENERATE(0.f, .5f, 1.f);
+    auto sample = Start();
+    float previous{};
+    unsigned after{};
+    for (int i = 0; i < 32; ++i)
+    {
+        now += 20;
+        sample.tick = now;
+        // Two identical positions at the turn. Then the owner goes back eight units each frame.
+        sample.place.x = 8.f * static_cast<float>(std::min(i, 21 - i));
+        host.Movement().Report({sample, {}});
+        Frame();
+        auto& shown = away.positions.at(guard.actor);
+        if (!after && previous == 80.f && shown.x < previous)
+        {
+            REQUIRE(shown.x == Approx(72.f));
+            // Skyrim's post-simulation position after the first step from rest (202109 and 202626).
+            shown.x = previous + made * (shown.x - previous);
+            ++after;
+        }
+        else if (after)
+        {
+            CAPTURE(made, after, previous, shown.x);
+            CHECK(previous - shown.x >= 8.f - .01f);
+            CHECK(previous - shown.x <= 8.f * 1.35f);
+            ++after;
+        }
+        previous = shown.x;
+    }
+    REQUIRE(after >= 8);
+    CHECK(previous == Approx(8.f * (21 - 28)));
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several frames and ends exactly at rest",
                  "[copies][copy-clock][net][req:general/close-enough:R2][req:general/close-enough:R3]")
 {
