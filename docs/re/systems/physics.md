@@ -936,6 +936,19 @@ The GameTests fake models the contact. A place wakes the bodies the placed body 
 body is awake off a placed pose (steered, moving, held or pushed) is pushed in the steps after. A touching body placed
 and not moved since does not push.
 
+### A rest granted while its own player pushes snaps the object back (push_mixed, 2026-12-21)
+
+`guest-push-mixed-like-vanilla` 20261221-032028, round 3, the host walking: `RestPiles` sent the host's rest for a
+barrel 1 s after staging, in the last frame before the walker's capsule reached it. The grant (action 344, writer
+host) landed the next frame with the barrel already 15 units along. A granted rest resets the watch, so the body is
+settling, and while settling `ObserveBody` took every touch for its own place's contact. The host's own push was never
+recorded: `FollowGroup` steered the barrel back against the push, then placed it on the rest (the 56-unit snap after
+0.18 s). The guest never received a motion, so its copy, pushed natively, was put back on the rest too (251 units).
+
+Now, on the game that wrote a loose rest, its player's push that moves the body off that rest is a touch even while
+the rest settles, so it starts new motion. A viewer's touch while settling, and any touch on the rest, still count as
+the rest's own contact. `RestPiles` needed no change: the frame it sent the rest was untouched and still.
+
 ### A copy grabbed on another game falls until its hold shows (measured on 1.7.104, 2026-12-21)
 
 Trace: `guest-push-mixed-like-vanilla` at 3f81fb344, host `pile_carry_release`, rounds 20261221-001421 and 001430

@@ -456,6 +456,10 @@ struct BodyGame
         native.Add(bucket);
         native.Add(saucer);
     }
+    [[nodiscard]] bool Has(BodyId aId = bucket) const
+    {
+        return game.Physics().Current(aId) != nullptr;
+    }
     [[nodiscard]] BodyTrack Track(BodyId aId = bucket) const
     {
         const auto* track = game.Physics().Current(aId);
