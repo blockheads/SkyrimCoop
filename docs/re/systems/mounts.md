@@ -241,6 +241,21 @@ horse left standing in QASmoke on the guest). Now the host moves its own unloade
 the loaded grid has a position and no cell: one already at the place is left alone. GameTests "The host's unloaded horse
 comes to where its guest rode it".
 
+## A ridden horse's copy at a landing (W1, read 2026-12-21)
+
+- During an airborne ride our `Place` warps the copy every frame with `Actor::SetPosition(.., true)` (37309): the
+  controller's slot 3 (79193) calls `hkpRigidBody::setPosition` at once, with no sweep, and zeroes the velocity. It also
+  resets `fallStartHeight` (+0x240) and clears `kHitDamage` (0x80). It leaves `surfaceInfo` (+0x1A0), the context
+  state (+0x200), `supportNorm` and `kSupport` as they were.
+- The character rigid body is capped at 50 m/s (3500 units/s): 79188 overrides the 20 m/s of the Cinfo (79176).
+- On the ground the controller adds no upward velocity of its own. Each substep 78275 reads the body's velocity into
+  `outVelocity`, zeroes its z unless airborne (state 2), and the wanted velocity's z is zeroed too. 79201 then sets
+  the body's velocity from it.
+- The throw (probe repeat 20261221-035449): the last airborne `Place` put the copy about 9 units into this game's slope.
+  The driver's path lies below this game's ground along the horse's length. The contact solver pushed the body out at
+  the 50 m/s cap: +71 units in one 21 ms frame, v z +3506. Our restoring `Place` ("stepped up before its driver") put
+  it back into the slope, and it was thrown again for 8 frames.
+
 ## A low-process mount gets its rider off
 
 `AIProcess::UpdateLowMountRider` (39174): a mount with no middle-high data that carries a rider of process level 0 or 1
