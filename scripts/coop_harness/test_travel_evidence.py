@@ -136,6 +136,15 @@ class Arrivals(unittest.TestCase):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
         self.assertEqual(ctx._raced.call_args_list[-2:], [call("", stop=True), call("client", stop=True)])
 
+    def test_a_copy_race_lists_the_frames_no_player_saw(self):
+        ctx = offline()
+        ctx._raced.return_value = {"42": dict(player=True, cell_changes=1, cell_frames=60)}
+        ctx.races.return_value = dict(host=[dict(id="2A", copy=True, sweep=2, warps=1, hidden=1,
+                                                 race=[dict(frame=8, step=84, hidden=True), dict(frame=9, step=40)])],
+                                      client=[])
+        with self.assertRaisesRegex(TestFailure, "'frame': 8, 'step': 84, 'hidden': True"):
+            actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
+
 
 class Landing(unittest.TestCase):
     def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):

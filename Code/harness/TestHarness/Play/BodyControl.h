@@ -8,6 +8,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <optional>
 #include <utility>
 
 namespace TestHarness::Bodies
@@ -180,7 +181,9 @@ struct ReversalWindow
 
 struct StandingTravel
 {
-    uint32_t lastFrame{}, racing{}, warps{}, sweep{}, cell{}, changes{}, cellFrames{};
+    uint32_t lastFrame{}, racing{}, warps{}, sweep{}, cell{}, changes{}, cellFrames{}, hidden{};
+    std::optional<JitterPath::Point> drawn;
+    uintptr_t shownModel{};
 
     void Observe(uint32_t aFrame, uint32_t aCell, float aStep, bool aStanding)
     {
@@ -191,6 +194,33 @@ struct StandingTravel
         if (racing == 1)
             ++warps;
         sweep = std::max(sweep, racing);
+        Enter(aCell);
+    }
+
+    // What a player sees. A model hidden before its first draw (the copy's first-frame wait) neither races nor ends a
+    // sweep, and the next drawn frame steps from the last drawn place. A model once drawn is measured hidden or not.
+    float See(uint32_t aFrame, uint32_t aCell, const JitterPath::Point& aAt, bool aStanding, bool aHidden,
+              uintptr_t aModel)
+    {
+        if (!aHidden)
+            shownModel = aModel;
+        else if (aModel != shownModel)
+        {
+            ++hidden;
+            if (lastFrame + 1 == aFrame)
+                lastFrame = aFrame;
+            Enter(aCell);
+            return 0.f;
+        }
+        const float step = drawn ? std::hypot(aAt[0] - (*drawn)[0], aAt[1] - (*drawn)[1], aAt[2] - (*drawn)[2]) : 0.f;
+        drawn = aAt;
+        Observe(aFrame, aCell, step, aStanding);
+        return step;
+    }
+
+  private:
+    void Enter(uint32_t aCell)
+    {
         if (!aCell)
             return;
         if (cell && cell != aCell)

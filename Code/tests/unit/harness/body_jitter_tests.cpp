@@ -88,3 +88,55 @@ TEST_CASE("A standing copy races across a cell but falls and missing frames spli
     CHECK(watch.warps == 3);
     CHECK(watch.racing == 0);
 }
+
+TEST_CASE("A copy fitted while hidden arrives once, but a pop between drawn frames still races", "[harness][jitter]")
+{
+    using TestHarness::Bodies::StandingTravel;
+    // npc-copies-exterior: drawn 84 off its owner's spot (37618), then put back on the next frame.
+    StandingTravel drawn;
+    drawn.See(1, 10, {0, 0, 0}, true, false, 1);
+    drawn.See(5, 11, {50084, 0, 0}, true, false, 1);
+    drawn.See(6, 11, {50000, 0, 0}, true, false, 1);
+    CHECK(drawn.sweep == 2);
+    CHECK(drawn.hidden == 0);
+
+    // The same moves while the first-frame wait hides its new model: one arrival, where its owner stands.
+    StandingTravel hidden;
+    hidden.See(1, 10, {0, 0, 0}, true, false, 1);
+    hidden.See(5, 11, {50000, 0, 0}, true, true, 2);
+    hidden.See(6, 11, {50084, 0, 0}, true, true, 2);
+    hidden.See(7, 11, {50000, 0, 0}, true, false, 2);
+    hidden.See(8, 11, {50002, 0, 0}, true, false, 2);
+    CHECK(hidden.hidden == 2);
+    CHECK(hidden.sweep == 1);
+    CHECK(hidden.warps == 1);
+    CHECK(hidden.changes == 1);
+    CHECK(hidden.cellFrames == 4);
+
+    // A hidden frame between two drawn pops neither ends the sweep nor hides the pop.
+    StandingTravel pop;
+    pop.See(1, 11, {0, 0, 0}, true, false, 1);
+    pop.See(2, 11, {0, 0, 0}, true, true, 2);
+    pop.See(3, 11, {84, 0, 0}, true, false, 2);
+    pop.See(4, 11, {0, 0, 0}, true, false, 2);
+    CHECK(pop.sweep == 2);
+    CHECK(pop.hidden == 1);
+
+    // Moved and back while hidden: nothing was seen.
+    StandingTravel unseen;
+    unseen.See(1, 11, {0, 0, 0}, true, false, 1);
+    unseen.See(2, 11, {84, 0, 0}, true, true, 2);
+    unseen.See(3, 11, {0, 0, 0}, true, false, 2);
+    CHECK(unseen.sweep == 0);
+    CHECK(unseen.warps == 0);
+
+    // Only a model never drawn waits for its first frame. Hidden again later, it is measured as drawn.
+    StandingTravel shown;
+    shown.See(1, 11, {0, 0, 0}, true, true, 1);
+    shown.See(2, 11, {90, 0, 0}, true, true, 2);
+    shown.See(3, 11, {0, 0, 0}, true, false, 2);
+    shown.See(4, 11, {84, 0, 0}, true, true, 2);
+    shown.See(5, 11, {0, 0, 0}, true, true, 2);
+    CHECK(shown.hidden == 2);
+    CHECK(shown.sweep == 2);
+}
