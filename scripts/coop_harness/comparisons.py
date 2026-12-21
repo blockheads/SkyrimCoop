@@ -388,6 +388,14 @@ class CreatedKey(int):
         return hash((int(self), self.base))
 
 
+def persistent_static(ref):
+    """A drawn placed static under the created exterior cell at (0, 0), found only by form id."""
+    parent = ref.get("parent")
+    return (ref.get("attached") is False and ref["id"] < CREATED_ID and ref.get("has_3d") is True
+            and FORM_TYPE_NAMES.get(ref.get("type")) == "STAT" and ref["cell"] >= CREATED_ID
+            and isinstance(parent, dict) and parent.get("interior") is False and parent.get("grid") == [0, 0])
+
+
 def world_differences(host, guest, host_again=(), guest_again=(), awake=None, loosened=None, chests_open=False):
     """Where the guest's world differs from the host's: {reference: {field: 'host vs guest'}}. A reference one game
     lacks differs in "present"; created references pair up by base and position (their ids differ per game).
@@ -409,6 +417,9 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None, lo
                 fields = reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
                                                [again[ref_id] for again in guest_again if ref_id in again], loosened=passed,
                                                chests_open=chests_open)
+                # A plain save load can change only a wall's parent. Compare the entire model and collision first.
+                if fields.keys() == {"cell"} and persistent_static(ref) != persistent_static(guest[ref_id]):
+                    continue
                 if passed and loosened is not None:
                     loosened.append(reference_label(ref))
                 if fields:

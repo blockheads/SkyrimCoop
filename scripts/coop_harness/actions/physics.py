@@ -36,6 +36,7 @@ from ..comparisons import (
     describe_world_differences,
     first_body,
     near,
+    persistent_static,
     reference_differences,
     world_differences,
 )
@@ -410,12 +411,23 @@ def follow_fall(ctx, owner, actor, other, copy):
     check(ctx, "copy lay as its owner did a moment earlier", ended["pose"], bodies.knockdown_pose)
 
 
+def persistent_statics(ctx, game, world, other):
+    """A plain save load can leave drawn walls under the world's persistent cell (Whiterun, 20261220-212027)."""
+    missing = [i for i, ref in other.items() if i < CREATED_ID and i not in world and ref.get("has_3d")
+               and FORM_TYPE_NAMES.get(ref["type"]) == "STAT"]
+    if not missing:
+        return {}
+    found = ctx.world_state(game, missing, anywhere=True)
+    return {i: ref for i, ref in found.items() if i in missing and persistent_static(ref)}
+
+
 class PhysicsActions:
-    def world_state(ctx, instance, ids=None):
+    def world_state(ctx, instance, ids=None, *, anywhere=False):
         """The references in that game's loaded cells (or only `ids`), actors aside (copies: `desync`): {id: fields}."""
         _game = ctx.game(instance)
         response = _game.rpc({"cmd": "world_state", "details": True, "scripts": list(SCENERY_SCRIPTS),
-                              **({"ids": ids} if ids else {})}, timeout=20) or {}
+                              **({"ids": ids} if ids else {}), **({"anywhere": True} if anywhere and ids else {})},
+                             timeout=20) or {}
         if not isinstance(response, dict):
             raise Inconclusive(f"[{instance or 'host'}] unreadable world_state reply")
         if not response.get("ok") or not isinstance(response.get("references"), list):
@@ -466,6 +478,8 @@ class PhysicsActions:
             return refs
 
         host, guest = cut(worlds[0]), cut(worlds[1])
+        host.update(persistent_statics(ctx, "", worlds[0], guest))
+        guest.update(persistent_statics(ctx, "client", worlds[1], host))
         # A chest the guest has open is compared item for item (it cannot say which, so all are).
         chests_open = "ContainerMenu" in ((ctx.game("client").read_status() or {}).get("menus") or [])
         return world_differences(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], awake=awake,
