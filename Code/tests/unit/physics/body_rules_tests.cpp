@@ -526,6 +526,30 @@ TEST_CASE("A body shoved off its exact rest is put back once still, within the w
     CHECK_FALSE(CorrectRest(seen, plate, ActionId{static_cast<uint64_t>(rest) + 1}, 600, 0));
 }
 
+TEST_CASE("A settled single body asleep off its rest is put back on it by its repair", "[physics][rest][req:features/physics:R1]")
+{
+    // warehouse_traps_hurt_both: past the window, a late push leaves a rock asleep 2 to 7 units off.
+    BodyRead seen{plate, 1, false};
+    seen.sample.parts.front().position.z += 4;
+    CHECK(RepairRest(seen, plate));
+    // On it (the loose tolerance), or not one loose body: nothing.
+    auto near = seen;
+    near.sample.parts.front().position.z = plate.parts.front().position.z + 0.4f;
+    CHECK_FALSE(RepairRest(near, plate));
+    auto group = seen;
+    group.sample.parts.push_back({{1, 2, 13}});
+    auto groupGoal = plate;
+    groupGoal.parts.push_back({{1, 2, 13}});
+    CHECK_FALSE(RepairRest(group, groupGoal));
+    // Still being pushed, or in a hand: left alone.
+    auto moving = seen;
+    moving.sample.parts.front().linear = {0, 0, 30};
+    CHECK_FALSE(RepairRest(moving, plate));
+    auto held = seen;
+    held.held = true;
+    CHECK_FALSE(RepairRest(held, plate));
+}
+
 TEST_CASE("Another game's hold takes a copy from its record only once its first pose shows", "[physics][held]")
 {
     CHECK(PlaysHold(true, false, true));   // The holder's own: its hand moves it.

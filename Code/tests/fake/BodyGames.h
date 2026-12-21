@@ -85,6 +85,9 @@ struct FakeBodies final : BodyPort
     float shove{}, driftStep{1};
     std::map<BodyId, float> drifting;
     std::set<BodyId> onPlace;
+    // Pushed with no write of ours (warehouse_traps_hurt_both: a played rock or a capsule shoves a rock settled long
+    // before): Havok deactivates it once the push ends, where it lies.
+    std::set<BodyId> selfSleep;
     // A body lying on another (pile_carry_release 20261221-001421: wheel 1 on wheel 0). Awake with no write in a step
     // and both played (BodyGroups::Decide passes them), it falls at gravity units/s² through the one below.
     std::map<BodyId, BodyId> restsOn;
@@ -236,6 +239,8 @@ struct FakeBodies final : BodyPort
             // Pushed: moving at the push's speed, still once it ends.
             part.linear.z = it->second > 0 ? step / seconds : 0;
             onPlace.erase(it->first);
+            if (it->second <= 0 && selfSleep.contains(it->first))
+                read.awake = false;
             it = it->second > 0 ? std::next(it) : drifting.erase(it);
         }
         const auto mateAwake = [&](BodyId aId) {

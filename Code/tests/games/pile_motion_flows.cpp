@@ -446,6 +446,36 @@ TEST_CASE_METHOD(TouchingCopies, "A correction never restarts its rest's window"
     CHECK(placed.back() - placed.front() < kSettleMs);
 }
 
+TEST_CASE_METHOD(TouchingCopies, "A guest's rest shoved after its window is put back on it once it sleeps",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // warehouse_traps_hurt_both: a rock put exactly on its rest and settled was later shoved on the guest alone (the
+    // host's second-spring rocks played there, or a capsule) and slept 2 to 7 units off. The shover is not synced here.
+    away.native.touching.clear();
+    RestApart({bucket}, 150);
+    REQUIRE(OnRest(bucket));
+    REQUIRE_FALSE(away.native.At(bucket).awake);
+    const auto writer = home.native.At(bucket).sample;
+    from = away.native.writes.size();
+    away.native.selfSleep.insert(bucket);
+    away.native.drifting[bucket] = 4;
+    Frame(100); // Read on the 1 s poll: one to see it settle where pushed, the next to repair it.
+    CHECK(OnRest(bucket));
+    CHECK_FALSE(away.native.At(bucket).awake);
+    CHECK(Writes(bucket, BodyWrite::PlaceAsleep) == 1);
+    CHECK(Writes(bucket, BodyWrite::Steer) == 0);
+    // The host's own rest is untouched and nothing went back to it.
+    CHECK(home.native.At(bucket).sample == writer);
+    // A push that comes back after each place: put back at most kRestRepairs times (and kRestCorrections inside the
+    // window each place starts), then left as it lies.
+    for (int i = 0; i < 6; ++i)
+    {
+        away.native.drifting[bucket] = 4;
+        Frame(100);
+    }
+    CHECK(Writes(bucket, BodyWrite::PlaceAsleep) <= kRestRepairs + kRestCorrections);
+}
+
 TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on the body under it until the hand's first pose",
                  "[physics][pile][held][req:features/physics:R1]")
 {

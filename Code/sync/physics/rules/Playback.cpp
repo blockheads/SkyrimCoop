@@ -257,6 +257,13 @@ bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestA
            SingleBody(seen) && seen.parts.size() == aGoal.parts.size() && !InMotion(seen) && !SamePose(seen, aGoal);
 }
 
+bool RepairRest(const BodyRead& aSeen, const BodySample& aGoal)
+{
+    const auto& seen = aSeen.sample;
+    return !aSeen.held && SingleBody(seen) && seen.parts.size() == aGoal.parts.size() && !InMotion(seen) &&
+           !SamePose(seen, aGoal);
+}
+
 BodySample TakeUp(const FlightStart& aStart, const BodySample& aGoal, uint64_t aNow)
 {
     const auto elapsed = aNow - std::min(aNow, aStart.at);

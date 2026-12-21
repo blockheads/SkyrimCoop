@@ -936,6 +936,23 @@ The GameTests fake models the contact. A place wakes the bodies the placed body 
 body is awake off a placed pose (steered, moving, held or pushed) is pushed in the steps after. A touching body placed
 and not moved since does not push.
 
+### A guest's rock shoved after its window stays off (warehouse_traps_hurt_both, read 2026-12-21)
+
+`warehouse_traps_hurt_both` failed 4 of 6 runs on 2026-12-21 with one or two fallen rocks asleep on both games 2 to
+7 units and 1.6 to 7.2 degrees apart, a different rock each run. Each rock is one loose body; the host writes them
+(two probe runs, every rock rested on both games). Read in the code, not seen live (both probes passed): a rock the
+guest had put exactly on its rest and that had settled, shoved after its window on the guest alone (by the host's
+second-spring rocks played there, or a capsule), was never put back. A settled body is read on the 1 s poll; the
+first saw it moved, and the same-rest wake above kept the old window, so `FollowGroup` only let it sleep and
+`CorrectRest` was past its window. It settled where it lay, its anchor there, and nothing compared it to the rest
+again. The host cannot keep such a push: it writes loose bodies, so a push there is new motion with a new rest.
+
+Now the settled repair that puts a jointed group asleep off its rest back on it covers one loose body too
+(`RepairRest`): asleep and beyond `SamePose` of the track's rest, it is placed asleep on it, at most `kRestRepairs`
+(3) times a rest. A repair, like a correction, keeps the rest's window and its count, so beside a body that never
+sleeps a rest gets at most its place, 2 corrections and 3 repairs. The fake's `selfSleep` lets Havok sleep a body
+once a push with no write of ours ends.
+
 ### A rest granted while its own player pushes snaps the object back (push_mixed, 2026-12-21)
 
 `guest-push-mixed-like-vanilla` 20261221-032028, round 3, the host walking: `RestPiles` sent the host's rest for a
