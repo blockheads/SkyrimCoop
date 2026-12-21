@@ -119,6 +119,26 @@ std::optional<Pose> StillUntil(std::span<const Pose> aSent, const Pose& aNext, u
     return last;
 }
 
+std::vector<Pose> OrderPoses(std::vector<Pose> aMoved)
+{
+    constexpr size_t kPerObject = 66;
+    std::ranges::sort(aMoved, [](const Pose& aLeft, const Pose& aRight) {
+        return std::pair{aLeft.object, aLeft.tick} < std::pair{aRight.object, aRight.tick};
+    });
+    const auto [first, last] = std::ranges::unique(
+        aMoved, [](const Pose& aLeft, const Pose& aRight) { return aLeft.object == aRight.object && aLeft.tick == aRight.tick; });
+    aMoved.erase(first, last);
+    std::vector<Pose> result;
+    for (auto it = aMoved.begin(); it != aMoved.end();)
+    {
+        const auto end = std::ranges::find_if(it, aMoved.end(), [&](const Pose& aPose) { return aPose.object != it->object; });
+        const auto count = static_cast<size_t>(end - it);
+        result.insert(result.end(), it + static_cast<std::ptrdiff_t>(count - std::min(count, kPerObject)), end);
+        it = end;
+    }
+    return result;
+}
+
 std::vector<Pose> GrantEarly(const EarlyHold& aEarly, const LooseItem& aGranted)
 {
     std::vector<Pose> result;
@@ -135,6 +155,21 @@ std::vector<Pose> GrantEarly(const EarlyHold& aEarly, const LooseItem& aGranted)
         result.push_back(early);
     }
     return result;
+}
+
+bool SamePlace(const Pose& aLeft, const Pose& aRight)
+{
+    return aLeft.x == aRight.x && aLeft.y == aRight.y && aLeft.z == aRight.z && aLeft.rotation == aRight.rotation;
+}
+
+std::vector<TimedPose> RestPoints(const TimedPose& aLast, const Pose& aRest, uint64_t aAt)
+{
+    const auto at = std::max(aAt, aLast.at + 1);
+    if (SamePlace(aLast.pose, aRest) || at - aLast.at < 2)
+        return {{aRest, at}};
+    auto still = aLast;
+    still.at = at - 1;
+    return {still, {aRest, at}};
 }
 
 HeldShow ShowHeld(std::span<const TimedPose> aPoints, uint64_t aTick)

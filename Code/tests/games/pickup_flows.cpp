@@ -269,14 +269,30 @@ TEST_CASE("Workers only post motion. The serial update sends each sample of the 
     CHECK(p.guest.Outgoing().empty());
     p.guest.UpdateAt(0);
     auto packets = p.guest.Outgoing();
+    // Another world's and another grip's are dropped. The oldest goes first.
     REQUIRE(packets.size() == 2);
-    for (auto& packet : packets)
-    {
-        CHECK_FALSE(packet.reliable);
-        p.host.Bind(ben).Receive(std::move(packet.bytes));
-    }
+    CHECK_FALSE(packets[0].reliable);
+    CHECK_FALSE(packets[1].reliable);
+    p.host.Bind(ben).Receive(std::move(packets[0].bytes));
+    p.host.UpdateAt(0);
+    CHECK(p.authority.Object(cup)->pose.tick == 7);
+    p.host.Bind(ben).Receive(std::move(packets[1].bytes));
+    p.host.UpdateAt(0);
+    CHECK(p.authority.Object(cup)->pose.tick == 8);
     p.Settle();
     CHECK(p.host.Items().Status()->objects.at(cup).pose.tick == 8);
+
+    // A burst is bounded to the newest 66 of a drain. A stale one is not sent again.
+    for (uint64_t tick = 9; tick < 200; ++tick)
+        commands.Moved(world, {cup, grip.action, tick, static_cast<float>(tick)});
+    commands.Moved(world, {cup, grip.action, 8, 8});
+    p.guest.UpdateAt(0);
+    auto burst = p.guest.Outgoing();
+    CHECK(burst.size() == 66);
+    for (auto& packet : burst)
+        p.host.Bind(ben).Receive(std::move(packet.bytes));
+    p.host.UpdateAt(0);
+    CHECK(p.authority.Object(cup)->pose.tick == 199);
 }
 
 TEST_CASE_METHOD(Party, "A late release ends its own grip without rewinding a newer pose",

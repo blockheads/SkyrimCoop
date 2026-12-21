@@ -73,7 +73,7 @@ class Inventory
     void SendEarly(const LooseItem& aGranted);
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
-    void Released(SubjectId aObject, GripPort& aPort);
+    void Released(SubjectId aObject, GripPort& aPort, uint64_t aNow);
     void OnObject(const LooseItem& aItem);
     FollowUp MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
     void OnTaken(const Taken& aTaken);

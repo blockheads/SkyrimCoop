@@ -389,3 +389,43 @@ TEST_CASE("A released hold's last steps end at the rest or within the release wa
     play.points.pop_back();
     CHECK(TailDone(play, true, 1010)); // At the rest.
 }
+
+TEST_CASE("A drain sends each object's poses oldest first, once a tick, at most the newest 66",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId cup{2}, plate{3};
+    const std::vector<Pose> moved{{cup, {}, 8}, {plate, {}, 5}, {cup, {}, 7}, {cup, {}, 8, 1}};
+    const auto sent = OrderPoses(moved);
+    REQUIRE(sent.size() == 3);
+    CHECK(sent[0].object == cup);
+    CHECK(sent[0].tick == 7);
+    CHECK(sent[1].tick == 8);
+    CHECK(sent[2].object == plate);
+
+    std::vector<Pose> rapid;
+    for (uint64_t tick = 100; tick > 0; --tick)
+        rapid.push_back({cup, {}, tick});
+    const auto bounded = OrderPoses(rapid);
+    REQUIRE(bounded.size() == 66);
+    CHECK(bounded.front().tick == 35);
+    CHECK(bounded.back().tick == 100);
+    CHECK(std::ranges::is_sorted(bounded, {}, &Pose::tick));
+}
+
+TEST_CASE("A release's rest follows a hand held still until the frame before it",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    const TimedPose last{Pose{id, {}, 5, 27}, 1215};
+    const Pose rest{id, {}, 1315, 42};
+    const auto points = RestPoints(last, rest, 1315);
+    REQUIRE(points.size() == 2);
+    CHECK(points[0].pose.x == 27);
+    CHECK(points[0].at == 1314);
+    CHECK(points[1].pose.x == 42);
+    CHECK(points[1].at == 1315);
+    CHECK(RestPoints(last, Pose{id, {}, 1315, 27}, 1315).size() == 1); // Let go where it was.
+    CHECK(RestPoints(last, rest, 1000).front().at == 1216);            // Never before the last point.
+    CHECK(SamePlace(Pose{id, {}, 1, 27}, Pose{id, {}, 9, 27}));
+    CHECK_FALSE(SamePlace(Pose{id, {}, 1, 27}, Pose{id, {}, 1, 28}));
+}

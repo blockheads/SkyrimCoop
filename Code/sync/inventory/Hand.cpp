@@ -18,17 +18,9 @@ void Inventory::Moved(WorldId aWorld, const Pose& aPose)
 void Inventory::SendMotion()
 {
     // Every pose of a drain goes out in order, not only the newest: a copy plays each.
-    auto moved = m_moved.Drain();
-    std::ranges::stable_sort(moved, {}, &Pose::tick);
-    std::map<SubjectId, uint64_t> sent;
-    for (const auto& pose : moved)
-    {
-        auto& last = sent[pose.object];
-        if (pose.tick <= last || !AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
-            continue;
-        last = pose.tick;
-        m_session.SendPose(MessageFrom<RequestPose>(pose));
-    }
+    for (const auto& pose : OrderPoses(m_moved.Drain()))
+        if (AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
+            m_session.SendPose(MessageFrom<RequestPose>(pose));
 }
 
 void Inventory::SendEarly(const LooseItem& aGranted)
@@ -63,7 +55,9 @@ void Inventory::PlayHeld(GameLoop, uint64_t aNow)
             // The reliable rest follows the last pose the hand sent.
             play.released = true;
             play.releasedAt = aNow;
-            play.points.push_back({item->pose, play.points.back().at + 1});
+            const auto at = m_clock.Observe(id, play.grip.writer, {item->pose.tick}, aNow, false).value;
+            for (const auto& point : RestPoints(play.points.back(), item->pose, at))
+                play.points.push_back(point);
         }
         if (play.points.size() > kHeldPoints)
             play.points.erase(play.points.begin(),
@@ -80,7 +74,7 @@ void Inventory::PlayHeld(GameLoop, uint64_t aNow)
             it = m_held.erase(it);
             continue;
         }
-        if (const auto* shown = Find(m_view.held, id); show.pose && (!shown || *shown != *show.pose))
+        if (const auto* shown = Find(m_view.held, id); show.pose && (!shown || !SamePlace(*shown, *show.pose)))
         {
             m_view.held[id] = *show.pose;
             m_objects[id].placement = Placement::Pending;
@@ -124,7 +118,7 @@ void Inventory::Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow)
     }
 }
 
-void Inventory::Released(SubjectId aObject, GripPort& aPort)
+void Inventory::Released(SubjectId aObject, GripPort& aPort, uint64_t aNow)
 {
     // The reliable release carries the rest. Poses of a hand never granted stay here.
     m_early.reset();
@@ -134,7 +128,8 @@ void Inventory::Released(SubjectId aObject, GripPort& aPort)
     if (item && item->grip && item->grip->writer == m_view.player)
     {
         // The last sample may still be in flight or lost. Carry it on the reliable release.
-        const auto rest = position ? NextSample(item, m_view.player, *position, last) : std::nullopt;
+        // Timed by this frame like every held pose: a copy shows the release when its clock gets there.
+        const auto rest = position ? NextSample(item, m_view.player, *position, last, 0, aNow) : std::nullopt;
         LetGo(rest.value_or(last.value_or(item->pose)));
     }
     else if (auto* work = Find(m_objects, aObject); work && work->claim)
@@ -188,7 +183,9 @@ void Inventory::OnObject(const LooseItem& aItem)
         m_objects[id] = {RemoveReference{}};
         return;
     case ObjectAction::Place:
-        m_objects[id].placement = Placement::Pending;
+        // A hold still playing places its own steps, then the rest once (PlayHeld).
+        if (!m_held.contains(id))
+            m_objects[id].placement = Placement::Pending;
         return;
     case ObjectAction::ClearHand:
         work = &m_objects[id];
@@ -223,7 +220,7 @@ void Inventory::ObserveHand(uint64_t aNow)
         return;
     }
     if (const auto old = std::exchange(m_hand, {}))
-        Released(old->object, *grips);
+        Released(old->object, *grips, aNow);
     if (!now)
         return;
 
