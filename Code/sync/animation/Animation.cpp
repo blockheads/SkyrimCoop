@@ -140,18 +140,7 @@ void Animation::OnPoint(const GraphPoint& aPoint, bool aHidden)
     const bool ahead = aHidden && old && old->retryAfter && aPoint.tick > old->played &&
                        (!old->point || aPoint.tick > old->point->tick) &&
                        (!old->job || aPoint.tick > old->job->tick);
-    const bool paired = std::ranges::find(m_paired, aPoint.next.stream.body) != m_paired.end();
-    const auto* waiting = !aHidden && old ? WaitingPoint(*old) : nullptr;
-    const bool asked = waiting && old->idleAsked && waiting->tick == old->idleAsked;
-    const bool idle = asked && ReplacesWaitingIdle(*waiting, old->inputs, old->position.tick, aPoint, paired);
-    // A new generation or a cursor ahead of what arrived still replaces the stream (NeedsPoint).
-    const bool accepted = AcceptPoint(position, aPoint) && (ahead || idle || NeedsPoint(position, aPoint));
-    if (asked && m_pPort)
-        m_pPort->NoteWaitingIdle(aPoint.next.stream.body, old->idleAsked, aPoint.tick,
-                                 idle && accepted ? IdleRefresh::Taken
-                                 : accepted       ? IdleRefresh::Recovered
-                                                  : IdleRefresh::Refused);
-    if (!accepted)
+    if (!AcceptPoint(position, aPoint) || (!ahead && !NeedsPoint(position, aPoint)))
         return;
     const auto retry = old && old->position.next.stream == aPoint.next.stream ? old->retryAfter : 0;
     auto& stream = m_streams[id];
@@ -218,19 +207,12 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, boo
         return;
     const bool interrupted = stream->position.state == GraphPhase::Interrupted;
     const bool behind = aHidden && NeedsArrivalPoint(stream->inputs, stream->position.tick);
-    const auto* waiting = aHidden ? nullptr : WaitingPoint(*stream);
-    const bool quiet = waiting && QuietBacklog(*waiting, stream->inputs, stream->position.tick, false);
-    if (interrupted || behind || quiet)
+    if (interrupted || behind)
     {
         if (const auto retry = RetryPoint(m_clock.Tick(), stream->retryAfter))
         {
             m_session.Send(MessageFrom<RequestGraphRefresh>(stream->position.next.stream));
             stream->retryAfter = *retry;
-            if (quiet)
-            {
-                stream->idleAsked = waiting->tick;
-                m_pPort->NoteWaitingIdle(key.body, stream->idleAsked, stream->position.tick, IdleRefresh::Asked);
-            }
         }
         // Keep replaying until the owner answers. A quiet graph might never step again.
         if (interrupted)
@@ -279,13 +261,6 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner, boo
         else
             Submit(*stream, aActor, frame);
     }
-}
-
-const GraphPoint* Animation::WaitingPoint(const Stream& aStream)
-{
-    const bool loading =
-        std::ranges::any_of(aStream.loads, [](const auto& aTicket) { return aTicket->result == ClipResult::Pending; });
-    return loading && aStream.point ? &*aStream.point : nullptr;
 }
 
 bool Animation::Ready(Stream& aStream, const ActorKey& aKey)

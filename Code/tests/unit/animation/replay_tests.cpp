@@ -197,64 +197,6 @@ TEST_CASE("Only a hidden arrival backlog beyond one second and one job asks for 
     CHECK_FALSE(NeedsArrivalPoint(queue, 1999));
 }
 
-TEST_CASE("A visible copy replaces only a waiting point behind a second of plain steps in the same idle",
-          "[animation][arrival-pose][stale-idle][req:features/animation:R3]")
-{
-    GraphPoint waiting;
-    waiting.tick = 1000;
-    waiting.project = 73;
-    waiting.variables.sit = 3;
-    waiting.clips = {{47, "Sit"}};
-    std::deque<TimedInput> queue;
-    for (uint64_t i = 1; i <= 50; ++i)
-    {
-        GraphInput step{GraphOperation::Update, 1000 + i * 25};
-        step.variables.sit = 3;
-        queue.push_back({step, step.tick});
-        queue.push_back({{GraphOperation::Generate}, step.tick});
-    }
-    auto fresh = waiting;
-    fresh.tick = 2250;
-    CHECK(QuietBacklog(waiting, queue, 2250, false));
-    CHECK(ReplacesWaitingIdle(waiting, queue, 2250, fresh, false));
-
-    // A pair keeps its own order.
-    CHECK_FALSE(QuietBacklog(waiting, queue, 2250, true));
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, queue, 2250, fresh, true));
-
-    // Under a second the steps play in order, also when an answer comes.
-    const std::deque<TimedInput> shortQueue(queue.begin(), queue.begin() + 60);
-    CHECK_FALSE(QuietBacklog(waiting, shortQueue, 1750, false));
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, shortQueue, 1750, fresh, false));
-
-    // An event (a ragdoll or get-up among them) or a clip load anywhere in the queue keeps it.
-    for (const auto kind : {GraphOperation::Event, GraphOperation::Load})
-    {
-        auto withEvent = queue;
-        withEvent[41].input.kind = kind;
-        CHECK_FALSE(QuietBacklog(waiting, withEvent, 2250, false));
-        CHECK_FALSE(ReplacesWaitingIdle(waiting, withEvent, 2250, fresh, false));
-    }
-
-    // A step that changes the sit state is a change of idle.
-    auto stood = queue;
-    stood[80].input.variables.sit = 4;
-    CHECK_FALSE(QuietBacklog(waiting, stood, 2250, false));
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, stood, 2250, fresh, false));
-
-    // The answer must be the same idle and newer.
-    auto other = fresh;
-    other.clips = {{3, "ChairExit"}};
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, queue, 2250, other, false));
-    other = fresh;
-    other.variables.sit = 4;
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, queue, 2250, other, false));
-    other = fresh;
-    other.project = 74;
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, queue, 2250, other, false));
-    CHECK_FALSE(ReplacesWaitingIdle(waiting, queue, 2250, waiting, false));
-}
-
 TEST_CASE("A sync point ahead of playback is prepared and restored only once due", "[replay][arrival-pose]")
 {
     const ActorKey key{WorldId{2}, {SubjectId{7}, LifeId{1}}, 13, 14, 15, 16};

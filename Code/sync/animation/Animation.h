@@ -39,14 +39,10 @@ class Animation
         std::shared_ptr<GraphJob> job;
         std::vector<uint32_t> words;
         uint64_t retryAfter{};
-        // The waiting point's tick this copy asked a newer one for (QuietBacklog). A new stream starts without it.
-        uint64_t idleAsked{};
     };
     bool SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint);
     void OnPoint(const GraphPoint& aPoint, bool aHidden);
     void OnRun(const GraphRun& aRun);
-    // The stream's point while a file of it is still loading.
-    [[nodiscard]] static const GraphPoint* WaitingPoint(const Stream& aStream);
     [[nodiscard]] bool Ready(Stream& aStream, const ActorKey& aKey);
     void Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFrame aFrame);
     void Interrupt(Stream& aStream);

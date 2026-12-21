@@ -548,23 +548,3 @@ the 3D load (`CharacterService`). GameTests "An NPC that readies its weapon whil
 copy"; on the duo (`npc-copy-keeps-weapon-ready`, deleted 2026-12-02) the wolves were sent into combat as they
 appeared, so each drew right after its spawn; it required an owner and its copy seen ready together, then no copy
 sheathed over 1 s while its owner was ready: 2 of 2 on the fixed build, all four pairs ready together, at most 0.1 s apart).
-
-## A shown copy's point that waits seconds on its files (measured 2026-12-20)
-
-`instant_clip_load_replaced` holds the guest's file job for 45 s. In run 20261220-201428 the host made a sync point for
-Hod (1348A) at 20:15:32.458, during the hold. The guest stored it, but `Animation::Ready` waits for the point's clip
-ticket (`Wall_IdleBackLoop`). The owner's runs queued behind the point. The guest restored it at 20:15:51.449, 19 s
-late. Then it replayed 19 s of updates at `kUpdatesPerJob` (4) a frame while the owner added about one. The copy stood
-in its old seated pose and left the chair 1.58 s after its owner.
-
-A hidden copy already asks for a newer point when more than one second is queued (`NeedsArrivalPoint`). A shown copy now
-asks only in one narrow case (`QuietBacklog`):
-
-- its point is not installed, and one of the point's files is still loading;
-- more than one second is queued behind it, and all of it is updates and their generated poses in the point's sit state.
-
-The answer replaces the waiting point only when it matches the point the copy asked about (`Stream::idleAsked`). The
-backlog must still qualify, nothing else may have arrived meanwhile, and the answer must be newer, with the same project,
-clips and sit state (`ReplacesWaitingIdle`). Anything else plays in order: an event (a knock or get-up among them), a
-clip load, a sit change, a pair, or under a second of updates. A new generation or a cursor ahead of the queue still
-replaces the stream by the ordinary rule (`NeedsPoint`). Tests: `GameTests "[stale-idle]"`, `UnitTests "[stale-idle]"`.
