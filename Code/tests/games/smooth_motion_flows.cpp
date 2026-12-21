@@ -94,7 +94,7 @@ TEST_CASE_METHOD(PlaybackGames, "A guard takes each short walking step and leave
                  "[copies][copy-clock][slow-walk][req:general/close-enough:R2]")
 {
     auto sample = Start();
-    auto& step = away.controllerSteps[guard.actor];
+    const auto& step = away.controllerSteps[guard.actor];
     unsigned missed{};
     for (int i = 1; i <= 80; ++i)
     {
