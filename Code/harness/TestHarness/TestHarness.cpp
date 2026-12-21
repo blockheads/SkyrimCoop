@@ -569,7 +569,8 @@ Json Command(const Json& aRequest)
     }
     if (command == "leave_on_copy")
     {
-        if (s_session.state != "idle")
+        // Before a join: no session starting or live (idle, or after a disconnect or a failed join).
+        if (s_session.state != "idle" && s_session.state != "disconnected" && s_session.state != "failed")
             return Error("arm before joining");
         LeaveOnFirstCopy();
         return {{"ok", true}};
