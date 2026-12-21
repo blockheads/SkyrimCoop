@@ -440,6 +440,12 @@ second snapshot        goal new: more than CopyStep::kSnap off, so placed back
   would sweep to its new place on guests in one send interval. In the watched arrivals no host NPC jumped in
   one frame (one, `D7505`, was flung 80 units a frame on the host itself), so it has no fix.
   `OnReferenceJump` is where it would go.
+- **A copy fitted off the player (seen, 2026-12-20):** `MoveTo_Impl` (56626) warps an actor to our point exactly
+  (37313). Entering high process afterwards, from the main loop's temp change list or a queued attach, not inside
+  `MoveTo_Impl`, `MoveToHigh` (37621) calls 37618, which fits the actor on the navmesh clear of every high actor and of
+  the player. In `npc-copies-exterior` both players land on the same spot, so the guest's copy on the host showed for
+  two frames 84 units off and hopped back at our next same-cell `Actor::SetPosition` (37309), which fits nothing. The
+  guest's stream never carried that point (probe run 20261220-211301).
 
 ## The length of a strafe step (Steam 1.7.104, 2026-12-20)
 
