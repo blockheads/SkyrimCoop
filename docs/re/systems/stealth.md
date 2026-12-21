@@ -99,6 +99,12 @@ once inside it: vanilla geometry, nothing a copy changes. The readout's rays are
 every point, past the cone, with a collector taking the detector (25986 at 0x1406A2F4B; 37768 passes the target at
 0x1406A2971); none of them met anything.
 
+Measured 2026-12-20 (death-host-npc probe, host, 12 bandits killed and revived by console, then `startcombat player`
+with the host still at 90 units): the six with the host 97-174 degrees off their facing never detected it (level -8,
+no LOS, the group target LOST from the start; `CombatState__RefreshTargetDetection` 46949 reads that entry) and stood
+for 12 s; the six at 37-78 degrees saw it and swung within 3 s. The harness's own ray was clear in all twelve: the cone,
+not geometry. A still, silent player behind an NPC is unseen, as in vanilla; the scenario now stands in its view.
+
 ## A player's noise (read 2026-11-21)
 
 ```
