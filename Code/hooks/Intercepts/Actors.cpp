@@ -126,6 +126,17 @@ struct CheckForNewPackage : Detour<39114>
     }
 };
 
+// ActorPackage::InitFromPackage (38959): every package put in a slot, a scene's package action (24244) too.
+struct PutPackage : Detour<38959>
+{
+    static void Hook(ActorPackage* apSlot, TESPackage* apPackage, TESObjectREFR* apTarget, Actor* apActor)
+    {
+        if (apPackage && s_callbacks.refusePackage && s_callbacks.refusePackage(apActor, apSlot, apPackage))
+            return;
+        Real(apSlot, apPackage, apTarget, apActor);
+    }
+};
+
 struct Regenerate : Detour<38459>
 {
     static void Hook(Actor* apActor, int32_t aValue, float aDelta)
@@ -287,6 +298,7 @@ Initializer s_actors([] {
     Install<CompareFilterInfo>();
     Install<StartCombat>();
     Install<CheckForNewPackage>();
+    Install<PutPackage>();
     Install<Regenerate>();
     Install<ValueChanged>();
     Install<Resurrect>();
@@ -303,6 +315,7 @@ Initializer s_actors([] {
     LockOrder::IgnoreFrames(EntryOf<UpdateAI>());
     LockOrder::IgnoreFrames(EntryOf<ApplyMovement>());
     LockOrder::IgnoreFrames(EntryOf<CheckForNewPackage>());
+    LockOrder::IgnoreFrames(EntryOf<PutPackage>());
 });
 } // namespace
 

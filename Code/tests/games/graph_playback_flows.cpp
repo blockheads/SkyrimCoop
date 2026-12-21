@@ -520,6 +520,20 @@ TEST_CASE_METHOD(PlaybackGames, "A copy's replayed swing falls silent when its o
     CHECK(away.noise[guard.actor] == home.noise[guard.actor]);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A guest's own scene puts its package on a copy, which keeps its idle package",
+                 "[copies][scenes]")
+{
+    Point(Loop());
+    Frames(2);
+    for (auto* game : {&home, &away})
+    {
+        game->PutPackage(guard.actor, FakePlayback::kDoNothing);
+        game->PutPackage(guard.actor, FakePlayback::kScenePackage);
+    }
+    CHECK(home.running.at(guard.actor) == FakePlayback::kScenePackage);
+    CHECK(away.running.at(guard.actor) == FakePlayback::kDoNothing);
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A distant NPC keeps moving when its owner stops animating the graph",
                  "[animation][replay-start][req:features/animation:R1][req:features/animation:R4]")
 {

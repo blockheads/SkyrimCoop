@@ -200,8 +200,8 @@ copy's running slot after a fight, with no message from the host (whose follower
 caught. `HookInitFromPackage` (38959, the call every package put in a slot goes through) now keeps a copy's running
 slot on its owner's package once known (`CopyPackage::Put`, UnitTests `[CopyPackage]`) and logs "keeps its owner's
 package" when it overrides one, naming what the engine wanted.
-A guest's own scene puts its package on a copy (read 2026-12-21). The rewrite has no `HookInitFromPackage`: its only
-guard is `CheckForNewPackage` (39114, `InterceptActorJob` -> `KeepIdlePackage`). A scene's package action
+A guest's own scene puts its package on a copy (read 2026-12-21). The rewrite first guarded only `CheckForNewPackage`
+(39114, `InterceptActorJob` -> `KeepIdlePackage`). A scene's package action
 (`BGSSceneActionPackage::Start` 24244) writes the slot directly through `InitPackageWithTarget` (38959). The guest's
 scenes run from the host's loaded image, so the guest's MS13 `MS13LucanCamillaSceneView` (0x3839B) put
 `MS13LucanHoldPositionPackage` (0x383C0, type 18) on Lucan's copy over the do-nothing package (npc-copies, setup step
@@ -209,6 +209,10 @@ scenes run from the host's loaded image, so the guest's MS13 `MS13LucanCamillaSc
 a copy's `UpdateAI` is our upkeep. Nothing a player sees follows from it. The procedure never runs on a copy, and 37753
 only records the copy's place (20280). The action also sends `OnPackageStart` on the guest and ends an interrupt
 package unless the copy talks to the player (37199). The scene's end (24247) clears the slot.
+The `PutPackage` detour on 38959 now refuses any package but a do-nothing one in a copy's running slot
+(`TakesPackage`), whichever path puts it: the scene's action, or the follower alias's combat override above. A clear
+(no package) passes. The guest's scene still runs; its lines on a copy are already silenced by `Speak` (37542:
+`Conversations::Capture` holds every line of an actor that is not local, unless it replays the owner's).
 `PutCreatedPackage` (37570) also skips its "stop interacting" step for types 26-28, so it does not stand a
 seated copy up. Checked: every copy holds type 27 (`copy-ends-voice-line` asserts it), and the full suite
 gives 33 pass / 6 fail, every failure one listed under "Still open" or the baseline's. The unseen case
