@@ -21,6 +21,24 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 22:15.** Whiterun passed three times on `f7b493e3d` and the latest count
+across revisions is 147 of 158. Seven failures remain, plus the full kill move run and
+three invites needing a second account.
+
+- `c5af079cb` sends a load door's swing with the existing state update. Player travel stays
+  local. The new checks failed on the old code and passed with the fix. All 883 unit,
+  90 authority, 16 transport and 1435 game tests passed. The Windows plugin built.
+- In `215033` the city gate matched. Another load door, `4816B`, froze out of sight.
+  A second solo save (`215533`) reproduced the five walls' different parent and encounter
+  zone flag with matching models and collision. `2f0ab2c33` recognizes that exact record
+  and `f7b493e3d` checks all swinging load doors up close (both changed expectations).
+  All 768 script and 1570 harness tests passed. In `220142`, `220648` and `221114`, all 33
+  copies passed, both doors closed and matched, and the final market comparison passed.
+- The Riverwood exterior arrival passed on the helper's working tree. The interior
+  furniture check failed on Embry and Frodnar (`215747`). Their copies reversed 26 and
+  19 times overall, 10 and 0 while in furniture. The separate `204956` trace shows all
+  50 reversals for Embry while walking. The landing changes are still under review.
+
 **2026-12-20 at 21:45.** Latest results across revisions give 146 of 158 passing and eight
 failing. The complete kill move run is still due. Three invite scenarios need a second account.
 
