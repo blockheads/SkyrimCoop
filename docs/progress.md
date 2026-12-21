@@ -21,6 +21,18 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-21 at 00:50.** The lead's seat moved to a Claude agent (Opus 5.5) again. Latest across
+revisions is still 148 of 158: six fail, the full kill move run is due and three invites need a second account.
+
+- Warehouse: the mace's damage was the same in ten solo swings with no copy, yet its resting place differed by
+  up to 21 units, so `37c719aa1` checks the resting mace from its peg down (changed expectation). The guest's gas
+  `1fe3bef59` (suite-two) struck both games in its one full pass and waits for three official runs.
+- Mixed collision: `40f84a518` counts only visible reversals in a pile (changed expectation). `daf11beba`
+  (suite-two) keeps a grabbed copy on its record until the holder's first pose shows here; the wheel fell for
+  130 ms at the grab. One review finding is open before it merges.
+- Clip loads: the failing end comparisons came 0.2 s after a 45-second artificial hold of the guest's file
+  loader was released. A diagnostic measures how long each copy takes to agree after the release.
+
 **2026-12-20 at 23:56.** Latest on different revisions is 148 of 158. Six fail, the
 full kill move run is due and three invites need a second account. The clip scene failed
 twice after its first pass. The bank, mounted join, warehouse, mixed collision and

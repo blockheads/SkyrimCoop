@@ -7,6 +7,9 @@ from ..errors import cleanup
 from ..evidence import until
 from .locomotion import wait_frames
 
+# After a 45 s hold, Riverwood's copies agreed again 5.4 s after the release (clips-evidence 20261221-004043).
+CATCH_UP_SECONDS = 15
+
 
 @contextmanager
 def guest_clips_held(ctx, *, at=None):
@@ -42,5 +45,11 @@ class HeldClips:
         wait_frames(ctx, "guest", "[guest] its game runs on", 60, 10)
 
     def expect_idles_load(self, seconds=45):
-        """Idles queue up behind the held loader. Each keeps its callback, and all finish once it runs."""
-        self.ctx.expect_instant_callbacks_held("client", seconds=seconds)
+        """Idles queue up behind the held loader. Each keeps its callback, and all finish once it runs. Then every
+        copy catches up with its owner: the backlog of each copy's graph replays through Skyrim's file line, one new
+        set an update (animation-file-loads.md), measured at 5.4 s after a 45 s hold."""
+        ctx = self.ctx
+        ctx.expect_instant_callbacks_held("client", seconds=seconds)
+        until(ctx, "[guest] its copies catch up with their owners once its file line runs again",
+              lambda: ctx.check_desync(known=getattr(ctx, "SCENE_KNOWN", ())), lambda problems: problems,
+              CATCH_UP_SECONDS)
