@@ -1218,9 +1218,19 @@ def trace_pair(ctx, report, attacker, other, killers, victims, watch):
             return next((e for e in trace.entries if e["game"] == attacker and e["who"] == "attacker"
                          and e["kind"] == "state" and e["state"].get("kill_move")), {})
 
+        def taken():
+            trace.take()
+            return combat.attack_taken(trace.entries, attacker) or {}
+
+        # From the swing the game took: a press while landing is refused, and a held press swings later
+        # (20261218-092042: the kill move began 50 ms after a window from the press closed).
         with pressing(ctx, attacker, "right"):
-            started, _ = observe_window(ctx, "the attacker enters the kill move", start,
-                                        lambda row: [] if row else ["plain swing"], 3)
+            swung, _ = observe_window(ctx, "the attacker's game takes the swing", taken,
+                                      lambda row: [] if row else ["no swing taken"], 3)
+            started = {}
+            if swung:
+                started, _ = observe_window(ctx, "the attacker enters the kill move", start,
+                                            lambda row: [] if row else ["plain swing"], 3)
         if started:
             action = trace.action_before(started)
             report["action"] = action and action["event"]
