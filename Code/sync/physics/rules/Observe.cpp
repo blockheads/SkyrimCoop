@@ -60,15 +60,16 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
         if (aFacts.host && ReferencePlaced(aRead) &&
             (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
             return BodyChange::Place;
-        // While a rest settles, a touch is new motion only if this game's body had already reached that rest and the
-        // push moved it off it; otherwise it is a stale touch at an earlier pose or the place's own contact
-        // (push_mixed 20261221-032028, 045212, 071704).
-        if (!ours && (((!aFacts.settling || (aFacts.reached && aFacts.moved)) && aRead.touched) || aFacts.released))
+        // While a rest settles, a touch or a knock by a body this game moves is new motion only if this game's body had
+        // already reached that rest and it moved it off it; otherwise it is a stale touch at an earlier pose or the
+        // place's own contact (push_mixed 20261221-032028, 045212, 071704, 143758).
+        const bool off = !aFacts.settling || (aFacts.reached && aFacts.moved);
+        if (!ours && ((off && aRead.touched) || aFacts.released))
             return BodyChange::Touch;
+        if (!active && off && aFacts.moved && aFacts.contact)
+            return BodyChange::Spread;
         if (active || aFacts.settling)
             return {};
-        if (aFacts.moved && aFacts.contact)
-            return BodyChange::Spread;
         if (aFacts.host && aFacts.moved)
             return BodyChange::Wake;
         if (aFacts.host && aFacts.newObject && aRead.changed && !aRead.awake)

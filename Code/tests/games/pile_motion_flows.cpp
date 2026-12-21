@@ -592,6 +592,36 @@ TEST_CASE_METHOD(BodyGames, "A guest's push as the host's rest arrives moves the
     CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(end).margin(0.5));
 }
 
+TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on the other game at once",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-143758: the host pushed one object into the next in the frames its rest was granted. The
+    // knocked one's motion was sent 0.3 s late, 77 units on, and the guest's copy sprinted after it.
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 20);
+    Frame(3);
+    home.native.At(saucer).awake = false;
+    const int still = GENERATE(range(1, 40));
+    CAPTURE(still);
+    Frame(still);
+    auto& knocked = home.native.At(saucer);
+    knocked.contacts = {bucket};
+    int late = 0;
+    for (int i = 1; i <= 30; ++i)
+    {
+        home.native.At(bucket).touched = true;
+        home.native.Move(bucket, 4.f * static_cast<float>(i));
+        home.native.Move(saucer, 20.f + 4.f * static_cast<float>(i));
+        home.native.At(saucer).sample.parts.front().linear.x = 240;
+        Frame();
+        if (home.Track(saucer).resting || home.Track(saucer).writer != ana)
+            late = i;
+    }
+    CHECK(late <= 6);
+}
+
 TEST_CASE_METHOD(BodyGames, "A short host placement still beats a stale touch at the old location",
                  "[physics][placed][rest][req:features/physics:R1]")
 {

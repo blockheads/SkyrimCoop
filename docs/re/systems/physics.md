@@ -984,6 +984,11 @@ settles, any game whose current model has already reached that rest treats a tou
 `BodyChange::Touch` (replacing `ownRest`). A touch on an unreached rest (a host placement not yet shown here), or
 still on the rest, stays ignored.
 
+A knock by a body this game moves is the same (`BodyChange::Spread`). 20261221-143758: the host pushed the barrel into
+object 1 as object 1's own rest was granted; its motion was sent 0.32 s and 77 units late and the guest's copy ran after
+it (363 units/s over ten frames, the owner's 283). 20261221-144848: the wheel in the guest's hand knocked another off a
+settling rest, which steered it back at 200 u/s and placed it (a 22-unit step).
+
 ### A copy spread a still body's first push over the keepalive gap (push_mixed, 2026-12-21)
 
 `guest-push-mixed-like-vanilla` 20261221-045209: in every round a copy's 10-frame peak ran 10-27% under its owner's.

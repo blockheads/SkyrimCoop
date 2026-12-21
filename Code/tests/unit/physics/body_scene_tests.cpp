@@ -64,6 +64,20 @@ TEST_CASE("An island wake waits for movement and a waiting pose yields to real p
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
     facts.reached = false;
     CHECK_FALSE(ObserveBody(read, &track, facts));
+    // So is a knock by a body this game moves.
+    read.touched = false;
+    facts.contact = true;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+    facts.reached = true;
+    CHECK(ObserveBody(read, &track, facts) == BodyChange::Spread);
+    facts.moved = false;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+    track.resting = false;
+    facts.moved = true;
+    CHECK_FALSE(ObserveBody(read, &track, facts));
+    track.resting = true;
+    facts.reached = facts.contact = false;
+    read.touched = true;
     facts.released = true;
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
     read.placed = true;
