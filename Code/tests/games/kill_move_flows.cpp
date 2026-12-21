@@ -748,3 +748,35 @@ TEST_CASE_METHOD(PairGames, "A closed guest input cannot turn a native selection
     Frame(6);
     CHECK(guest.native.calls.size() == 1);
 }
+
+TEST_CASE_METHOD(PairGames, "A player's granted kill move plays the kill cam on that player's game alone",
+                 "[combat][kill-move][req:features/kill-moves:R2]")
+{
+    // kill-moves-every 20261219-182152: no granted kill move ever reached the kill cam (41233, VATS mode 4).
+    const bool host = GENERATE(false, true);
+    auto& starter = host ? home : guest;
+    const auto active = Begin(starter, Swing(host ? first : second));
+    REQUIRE(starter.native.calls.size() == 1);
+    REQUIRE(starter.native.killCams.size() == 1);
+    CHECK(starter.native.killCams.front().actors.attacker.body == (host ? first : second));
+    CHECK(starter.native.killCams.front().actors.victim.body == guard);
+    for (const auto* side : {&home, &guest, &observer})
+        if (side != &starter)
+        {
+            CHECK(side->native.calls.size() == 1);
+            CHECK(side->native.killCams.empty());
+        }
+    starter.Input()->Ended(active);
+    Frame(10);
+    CHECK(starter.native.killCams.size() == 1);
+}
+
+TEST_CASE_METHOD(PairGames, "An NPC's kill move on a player plays no kill cam", "[combat][kill-move][req:features/kill-moves:R2]")
+{
+    static_cast<void>(Begin(home, Swing(guard, second)));
+    for (const auto* side : {&home, &guest, &observer})
+    {
+        REQUIRE(side->native.calls.size() == 1);
+        CHECK(side->native.killCams.empty());
+    }
+}

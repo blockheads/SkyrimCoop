@@ -16,6 +16,8 @@ struct PairCallbacks
 
     [[nodiscard]] static bool Refuses(bool aCopy, uint32_t aAction);
     [[nodiscard]] bool Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct);
+    // Why Select sent no request for this pick, for the log.
+    [[nodiscard]] PickRefusal Refusal(const SelectedSwing& aPick) const;
     void Hit(ActorLife aAttacker, uint64_t aSwing);
     [[nodiscard]] bool Protected(ActorLife aVictim) const;
     [[nodiscard]] bool OwnsGraph(const ActorKey& aActor) const;

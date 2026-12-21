@@ -101,7 +101,12 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
                 }
             }
             const SelectedSwing swing{attack, {pick->actor, target}, attacker->binding.player, attacker->binding.copy};
-            if (attack.swing && pick->input->Select(swing, PairSource::Selection, m_canAct()))
+            const bool deferred = attack.swing && pick->input->Select(swing, PairSource::Selection, m_canAct());
+            spdlog::debug("Kill move pick {} by {:X} on {:X} (idle {:X}): {}, {}", lead, apData->actor->formID,
+                          (*apData->target)->formID, apData->idleForm->formID,
+                          deferred ? "deferred" : "passed to Skyrim",
+                          attack.swing ? Describe(pick->input->Refusal(swing)) : "the attacker has no swing row");
+            if (deferred)
             {
                 pick->deferred = true;
                 return 0;
@@ -111,7 +116,15 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
             if (attack.swing && it != m_actors.end() && it->second.swing.id == attack.swing)
                 it->second.swing = previous;
         }
+        else
+            spdlog::debug("Kill move pick {} by {:X} on {:X} (idle {:X}): passed to Skyrim, {}", lead ? lead : "",
+                          apData->actor->formID, (*apData->target)->formID, apData->idleForm->formID,
+                          !lead || !*lead || !partner || !*partner ? "no paired event names"
+                                                                     : "the attacker is not this pick's");
     }
+    else if (!s_start && apData && pick && pick->data == apData)
+        spdlog::debug("Kill move pick by {:X}: passed to Skyrim, no action, idle or actor target",
+                      apData->actor ? apData->actor->formID : 0);
     return apReal(apManager, apData);
 }
 

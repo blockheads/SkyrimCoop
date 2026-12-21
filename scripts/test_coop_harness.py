@@ -4212,6 +4212,25 @@ class KillMoveTableTests(unittest.TestCase):
         self.assertTrue(all(row["weapon"] in KILL_MOVE_WEAPONS or row["weapon"] == "dual swords" for row in KILL_MOVE_TABLE))
 
 
+class AttackTakenTests(unittest.TestCase):
+    """kill-moves-every 20261218-092042, swing 093907: a press refused while landing, the held press taken 2.1 s later."""
+
+    def test_the_window_opens_at_the_swing_the_game_took(self):
+        from coop_harness.checks.combat import attack_taken
+        entry = lambda t, event, taken, who="attacker", game="client": {
+            "game": game, "who": who, "kind": "input", "event": event, "taken": taken, "time": t}
+        entries = [entry(47.909, "attackPowerStartInPlace", False), entry(47.94, "JumpLand", True),
+                   entry(48.0, "attackStart", True, who="victim"), entry(48.1, "attackStart", True, game=""),
+                   entry(50.047, "attackPowerStartInPlace", True), entry(50.673, "pa_KillMoveSabreCatShortA", True)]
+        self.assertEqual(attack_taken(entries, "client")["time"], 50.047)
+        self.assertIsNone(attack_taken(entries[:4], "client"))
+
+    def test_a_kill_move_picked_at_the_swing_is_its_own_taken_swing(self):
+        from coop_harness.checks.combat import attack_taken
+        entries = [{"game": "", "who": "attacker", "kind": "input", "event": "pa_KillMoveBearA", "taken": True, "time": 1.0}]
+        self.assertEqual(attack_taken(entries, "")["event"], "pa_KillMoveBearA")
+
+
 class SkippedClipTests(unittest.TestCase):
     def trace(self, *states):
         return [{"kind": "clips", "game": "client", "who": "lucan", "detail": {name: state}} for name, state in states]

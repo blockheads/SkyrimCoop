@@ -120,6 +120,18 @@ bool SendBody(const BodySample& aLast, const BodySample& aNow)
     return false;
 }
 
+std::optional<BodySample> HoldStill(const BodySample& aLast, const BodySample& aNext)
+{
+    constexpr uint64_t kSendGapMs = 45; // SendBody's interval for a moving body
+    constexpr uint64_t kFrameMs = 16;
+    if (aNext.tick <= aLast.tick || aNext.tick - aLast.tick <= kSendGapMs || InMotion(aLast) || !InMotion(aNext) ||
+        aLast.parts.size() != aNext.parts.size())
+        return {};
+    auto hold = aLast;
+    hold.tick = aNext.tick - kFrameMs;
+    return hold;
+}
+
 BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aTick)
 {
     if (aTick >= aNext.tick || aFirst.tick >= aNext.tick)

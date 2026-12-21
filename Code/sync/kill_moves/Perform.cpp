@@ -60,6 +60,8 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
                 Step(pair, PairPhase::Playing, {after.attacker->place, after.victim->place, after.tick});
             if (attack.victim == m_local)
                 m_pPort->RestrictPlayer(*aRun.instance);
+            if (PlaysKillCam(!replay, attack.attacker == m_local))
+                m_pPort->PlayKillCam(*aRun.instance);
             return;
         }
         aRun.instance = StartedHalf(action, after);

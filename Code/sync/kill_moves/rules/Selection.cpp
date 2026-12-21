@@ -39,20 +39,37 @@ bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligib
            aActor->key.registration && aActor->key.model && aActor->key.graph && CanPair(*aActor);
 }
 
-bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
+PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick)
 {
+    using enum PickRefusal;
     const auto& attack = aPick.attack;
     const auto& keys = aPick.actors;
-    if (!aView.accepting || aPick.copy || (aPick.player != (attack.attacker == aView.local)) ||
-        keys.attacker.world != aView.world || keys.victim.world != aView.world ||
-        keys.attacker.body != attack.attacker || keys.victim.body != attack.victim ||
-        !keys.attacker.registration || !keys.attacker.model || !keys.attacker.graph || !keys.victim.registration ||
-        !keys.victim.model || !keys.victim.graph || attack.attacker.actor == attack.victim.actor)
-        return false;
-    return std::ranges::none_of(aView.claims, [&](const PairClaim& aClaim) {
+    if (!aView.accepting)
+        return NotAccepting;
+    if (aPick.copy)
+        return Copy;
+    if (aPick.player != (attack.attacker == aView.local))
+        return NotOwnPlayer;
+    if (keys.attacker.world != aView.world || keys.victim.world != aView.world)
+        return OtherWorld;
+    if (keys.attacker.body != attack.attacker || keys.victim.body != attack.victim)
+        return OtherActors;
+    if (!keys.attacker.registration || !keys.attacker.model || !keys.attacker.graph)
+        return AttackerNotReady;
+    if (!keys.victim.registration || !keys.victim.model || !keys.victim.graph)
+        return VictimNotReady;
+    if (attack.attacker.actor == attack.victim.actor)
+        return SelfTarget;
+    const bool claimed = std::ranges::any_of(aView.claims, [&](const PairClaim& aClaim) {
         return aClaim.attacker == attack.attacker || aClaim.victim == attack.attacker ||
                aClaim.attacker == attack.victim || aClaim.victim == attack.victim;
     });
+    return claimed ? Claimed : None;
+}
+
+bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
+{
+    return RequestRefusal(aView, aPick) == PickRefusal::None;
 }
 
 bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow)
@@ -209,5 +226,9 @@ bool HoldsForClip(const NativeInstance& aInstance, const PairObservation& aSeen,
         return false;
     return aSeen.victim && InInstance(aSeen.victim, aInstance.actors.victim, aInstance) && aSeen.victim->killFlag &&
            !aSeen.victim->struck;
+}
+bool PlaysKillCam(bool aStarter, bool aLocalAttacker)
+{
+    return aStarter && aLocalAttacker;
 }
 } // namespace Coop

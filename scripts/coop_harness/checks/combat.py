@@ -267,6 +267,13 @@ def footing_problems(rows, ground, seconds=1.0, drift=2.0):
     return [f"not steady for {seconds}s yet"]
 
 
+def attack_taken(entries, game):
+    """The attacker's first swing its game took: an attack or a kill move event the graph accepted (input taken)."""
+    return next((entry for entry in entries if entry["game"] == game and entry["who"] == "attacker"
+                 and entry["kind"] == "input" and entry.get("taken")
+                 and (entry["event"].startswith("attack") or entry["event"].startswith("pa_KillMove"))), None)
+
+
 def pair_states(entries, game, who):
     states = [e for e in entries if e["game"] == game and e["who"] == who and e["kind"] == "state"]
     if not states:

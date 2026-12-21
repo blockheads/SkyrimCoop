@@ -248,29 +248,36 @@ def gated_hook_files() -> str:
 
 @tool
 def vanilla_start(cell: str = "QASmoke", wait: int = 90, plugin: bool = False, disable_hooks: str = "", save: str = "",
-                  main_menu: bool = False, pack: bool | str = False) -> dict:
+                  main_menu: bool = False, pack: bool | str = False, beside: bool = False) -> dict:
     """Holds the duo (as duo_start) and boots its host game without our plugin (the vanilla stand-in: player_trace, console),
     in the background; then duo_wait. For comparing a repro with vanilla (press_to_motion vanilla=true). plugin=true boots
     one game with our plugin and no session instead: what the plugin costs alone (profile game="host"). disable_hooks (with
     plugin): SKYRIMCOOP_DISABLE_HOOKS, the hook files left out (HookSwitch.h), or "all" for every gated file. save: loaded
     from the main menu instead of the coc (a save this game wrote, by name). main_menu: stop at the main menu, for New
-    Game and character creation driven by press and screenshot. pack: on the mod pack, as duo_start's."""
+    Game and character creation driven by press and screenshot. pack: on the mod pack, as duo_start's. beside (with
+    plugin): the second game boots too, with our plugin and no session, idling in the same cell: a floor taken under
+    the duo's load."""
+    if beside and (not plugin or save or main_menu):
+        return {"ok": False, "error": "beside boots both games into the cell with our plugin: plugin=true, no save or main_menu"}
     target = _resolve_pack_target(pack)
     if not _pack_matches(target):
         if duo["process"] and duo["process"].poll() is None or any(game.read_status() for game in session.games):
             return {"ok": False, "error": f"the games run {'without' if pack else 'on'} the pack: duo_stop first"}
         _switch_pack(target)
         next_pack = _canonical_pack_arg(target)
-        return sys.modules[__name__].TOOLS["vanilla_start"](cell, wait, plugin, disable_hooks, save, main_menu, next_pack)
+        return sys.modules[__name__].TOOLS["vanilla_start"](cell, wait, plugin, disable_hooks, save, main_menu, next_pack, beside)
     held = (lock := session.duo_lock(OWNER)) is not None and lock.role in ("holder", "joined")
-    session.duo_claim(OWNER, f"vanilla stand-in in {cell}", wait_seconds=wait, keep_place=True, capped=True)
+    session.duo_claim(OWNER, f"{'two games, no session,' if beside else 'vanilla stand-in'} in {cell}", wait_seconds=wait,
+                      keep_place=True, capped=True)
     if not held:
         forget_old_crashes()
     duo["pending_world_cap"] = bool(main_menu and PACK)
     duo["log"] = TEST_HOME / "mcp" / f"vanilla-{time.strftime('%Y%m%d-%H%M%S')}.log"
     duo["log"].parent.mkdir(parents=True, exist_ok=True)
-    command = [sys.executable, str(ROOT / "scripts/coop_test.py"), "launch", *([] if plugin else ["--vanilla"]), "--cell", cell,
-               *(["--save", save] if save else []), *(["--main-menu"] if main_menu else [])]
+    command = ([sys.executable, str(ROOT / "scripts/coop_test.py"), "duo", "--load-only", "--keep-running", "--cell", cell]
+               if beside else
+               [sys.executable, str(ROOT / "scripts/coop_test.py"), "launch", *([] if plugin else ["--vanilla"]), "--cell", cell,
+                *(["--save", save] if save else []), *(["--main-menu"] if main_menu else [])])
     env = {**os.environ, PAIR_ENV: str(PAIR)}
     if PACK:
         env.update(PACK["pin_env"])

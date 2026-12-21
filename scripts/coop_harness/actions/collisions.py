@@ -406,11 +406,12 @@ class CollisionActions:
             ctx.COLLISION_PROBE = None
         return {"rounds": rounds, "crept": {}}
 
-    def collision_baseline(ctx, kind="push_line", rounds=20, sample="session_idle"):
+    def collision_baseline(ctx, kind="push_line", rounds=20, sample="session_idle", keep_to=""):
         """In a game with no session (vanilla_start plugin=true: FLOOR): `rounds` trials kept as one sample of the
         baseline, each round's paths kept beside it (baseline_paths). A kind keeps only samples with kept paths, so
         every sample is scored by today's metrics. Returns the ranges and how many of these rounds a single one would
-        have failed before."""
+        have failed before. keep_to: a name; the rounds' metrics and paths go to baselines/floors/<kind>-<name>.json.gz instead, the baseline
+        left as it is: a floor measured to compare, not adopted."""
         runs, kept = [], []
         for n in range(rounds):
             run = ctx.collision_trial("", kind, alone=True)
@@ -423,6 +424,11 @@ class CollisionActions:
             log(f"baseline {kind} {n + 1}/{rounds}: " + "; ".join(
                 f"#{i} moved {m['moved']:.0f} in {m['seconds']:.1f} s, peak {m['peak']:.0f}, jump {m['jump']:.1f}"
                 for i, m in run["host"].items() if m))
+        if keep_to:
+            path = baseline_paths().parent / "floors" / f"{kind}-{keep_to}.json.gz"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(gzip.compress(json.dumps({"kind": kind, "runs": runs, "kept": kept}).encode(), mtime=0))
+            return {"rounds": rounds, "kept": str(path)}
         baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
         before = baseline.get(kind, {})
         # What a single round of these would have failed against the ranges before: the test's own noise.

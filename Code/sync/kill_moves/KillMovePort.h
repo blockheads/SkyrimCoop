@@ -29,6 +29,8 @@ struct KillMovePort
     virtual void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) = 0;
     [[nodiscard]] virtual bool PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep) = 0;
     virtual void RestrictPlayer(const NativeInstance& aInstance) = 0;
+    // The attacker's own game shows its player's kill move through the kill cam, as Skyrim's own pick does (41233).
+    virtual void PlayKillCam(const NativeInstance& aInstance) = 0;
     virtual void StopHalf(const ActorKey& aActor, InstanceId aInstance) = 0;
     virtual void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) = 0;
     // True means KillImpl was invoked. Its effect can be deferred, so observe instead of repeating it.

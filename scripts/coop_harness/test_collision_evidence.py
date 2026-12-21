@@ -346,3 +346,28 @@ class TrapEvidence(unittest.TestCase):
         self.assertEqual(len(traps.as_host(pair, 20, pair["guest"])), 4)
         with self.assertRaises(Missing):
             traps.as_host(dict(host={}, guest={}), 20)
+
+
+class FloorKeptApart(unittest.TestCase):
+    def test_a_kept_floor_leaves_the_baseline_alone(self):
+        import gzip
+        import pathlib
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            home = pathlib.Path(folder)
+            trace = home / "trace"
+            trace.mkdir()
+            sample = {"id": 7, "t": 0, "position": [0, 0, 0], "position_3d": [0, 0, 0]}
+            (trace / "bodies.json").write_text(json.dumps({"objects": [{"": 7}], "samples": {"": [sample]}}))
+            ctx = context()
+            ctx.collision_trial.return_value = {"host": {"0": {"moved": 1.0, "seconds": 1.0, "peak": 1.0, "jump": 0.0}},
+                                                "trace": str(trace)}
+            baseline = Mock()
+            with patch.object(actions, "ROOT", home), patch.object(actions, "baseline_paths", lambda: home / "paths"), \
+                 patch.object(actions, "BASELINE", baseline):
+                result = actions.CollisionActions.collision_baseline(ctx, "drop_on_bottles", rounds=2, keep_to="beside")
+            kept = json.loads(gzip.decompress((home / "floors/drop_on_bottles-beside.json.gz").read_bytes()))
+            self.assertEqual(result["rounds"], 2)
+            self.assertEqual(len(kept["kept"]), 2)
+            baseline.write_text.assert_not_called()
+            baseline.read_text.assert_not_called()

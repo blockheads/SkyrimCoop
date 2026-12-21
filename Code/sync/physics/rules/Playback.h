@@ -15,6 +15,9 @@ inline constexpr float kExactAngle = 0.001f;
 [[nodiscard]] bool QuietBody(const BodySample& aAnchor, const BodySample& aNow);
 [[nodiscard]] bool SendBody(const BodySample& aLast, const BodySample& aNow);
 [[nodiscard]] BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aTick);
+// A still body stays still until it moves: the point to play one frame before a moving sample that follows a still one
+// by more than a send interval (a keepalive), so the first step is not spread over the gap.
+[[nodiscard]] std::optional<BodySample> HoldStill(const BodySample& aLast, const BodySample& aNext);
 [[nodiscard]] KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued);
 // One loose body (clutter, a skull): no joints, so it can be put exactly on a rest.
 [[nodiscard]] bool SingleBody(const BodySample& aSample);
