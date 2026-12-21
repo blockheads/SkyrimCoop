@@ -46,3 +46,29 @@ TEST_CASE("A drawn actor's gait counts every step, and a teleport none", "[gait]
     CHECK(cReading.HiddenFrames == 0);
     CHECK(cReading.Travelled == Approx(57 * 2.5f));
 }
+
+TEST_CASE("A guard still loaded outside the inn can slide only on the frames a player sees", "[gait]")
+{
+    // D8C56 after entering the Sleeping Giant. Its feet stopped and its model kept the drawn flag.
+    const auto buffered = GENERATE(3, 4, 5);
+    auto samples = Walk(120, [](int) { return false; });
+    for (auto& sample : samples)
+    {
+        sample.Drawn = true;
+        sample.CellState = static_cast<uint8_t>(buffered);
+    }
+    const auto outside = MeasureGait(samples, {});
+    CHECK(outside.Frames == 0);
+    CHECK(outside.HiddenFrames == 119);
+    CHECK(outside.Travelled == 0.f);
+
+    // A real slide before the door and another on return both count. Keep attaching frames too.
+    for (size_t i = 0; i < samples.size(); ++i)
+        if (i < 50 || i >= 70)
+            samples[i].CellState = i == 70 ? 6 : 7;
+    const auto seen = MeasureGait(samples, {});
+    CHECK(seen.Frames == 98);
+    CHECK(seen.HiddenFrames == 21);
+    CHECK(seen.Travelled == Approx(245.f));
+    CHECK(seen.Feet == 0.f);
+}

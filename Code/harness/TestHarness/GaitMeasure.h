@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 
 namespace TestHarness
@@ -14,6 +15,13 @@ struct GaitSample
     float Position[3]{};
     float Feet[2][3]{}; // left, right
     bool Drawn{};       // a culled actor's skeleton keeps its last pose (docs/re/systems/actor-movement.md)
+    uint8_t CellState{};
+
+    [[nodiscard]] bool Visible() const noexcept
+    {
+        // A buffered cell keeps its models and their last culling flags (13308, 41466).
+        return Drawn && !(CellState >= 3 && CellState <= 5);
+    }
 };
 
 struct GaitReading
@@ -48,7 +56,7 @@ inline GaitReading MeasureGait(const std::deque<GaitSample>& acSamples, std::chr
         if (pLast)
         {
             const float cStep = cDistance(cSample.Position, pLast->Position, 2);
-            if (cStep < cTeleport && (!cSample.Drawn || !pLast->Drawn))
+            if (cStep < cTeleport && (!cSample.Visible() || !pLast->Visible()))
                 ++reading.HiddenFrames;
             else if (cStep < cTeleport)
             {

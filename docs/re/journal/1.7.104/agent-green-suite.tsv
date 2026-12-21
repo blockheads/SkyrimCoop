@@ -89,3 +89,7 @@ time	op	id	rva	item
 2026-12-21T03:42:33Z	read	19682	0x2e7a20	{"name": "TESObjectREFR::sub_19682"}
 2026-12-21T03:42:33Z	read	19683	0x2e7a40	{"name": "TESObjectREFR::sub_19683"}
 2026-12-21T03:42:33Z	read	19684	0x2e7ac0	{"name": "TESObjectREFR::sub_19684"}
+2026-12-21T04:41:22Z	read	13308	0x1a2200	{"name": "TES::IsCellLoaded"}
+2026-12-21T04:41:22Z	read	37503	0x688e40	{"name": "Character::GetDesiredProcessLevel_37503"}
+2026-12-21T04:41:22Z	read	37624	0x696060	{"name": "Actor::MoveToMiddleHigh"}
+2026-12-21T04:41:22Z	read	41466	0x78a2d0	{"name": "ProcessLists::CollectAnimatedHighActors"}
