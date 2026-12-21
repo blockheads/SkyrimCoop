@@ -21,7 +21,21 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
-**2026-12-20 at 16:38. The user asked to shut down the duo.** Pair 1 is free. Both games exited in
+**2026-12-20 at 19:23. The user resumed pair 1.** Both helpers resumed. Latest results across
+revisions give 142 of 158 passing. Eleven fail, one is inconclusive, `kill-moves-every` still needs its
+own run and three invite checks need another Steam account. A complete run on one revision is still due.
+
+- `guest-vampire-lord` passed with the rebuilt plugin on `47b294a8f` at 19:08. Two subsequent launches
+  timed out at the first console command before the scenario while the system drive was full. After
+  freeing 590 MiB, three consecutive fresh runs passed. The recordings at 19:19:26, 19:20:26 and
+  19:22:31 show the guest and the host's copy hovering, landing, hovering again and turning human.
+  The copy's foot rose 10.9 to 11.3 units over standing on the first hover and 12.3 to 14.9 on the
+  second. A helper built HostAuthorityTests during the second launch. `1c718ae67` fixes the enum size
+  warning afterwards. The full offline check and related appearance scenarios are still due.
+- `native-mounted-join` failed then passed on suite one's `1f7e7d534`. Check the travel and rider
+  results separately before taking the change. Suite two is checking the warehouse gas.
+
+**2026-12-20 at 16:38. The user asked to shut down the duo.** Pair 1 was free. Both games exited in
 each checkout, the queue is empty and both helpers paused. Leave Skyrim off until the user resumes.
 The sweep ended during `sword-box-asks-client` after 104 of 109 results. The interrupted case and
 the four remaining cases still need fresh runs. The frozen checkout is gone and its branch and logs remain.
