@@ -15,6 +15,7 @@ from .common import (
     BODY_TOLERANCE,
     BODY_TURN_TOLERANCE,
     CHANGES_CONTENTS,
+    CHANGES_ENCOUNTER_ZONE,
     CHANGES_FORM_FLAGS,
     CHANGES_HAVOK_MOVED,
     CHANGES_LOCK,
@@ -417,9 +418,13 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None, lo
                 fields = reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
                                                [again[ref_id] for again in guest_again if ref_id in again], loosened=passed,
                                                chests_open=chests_open)
-                # A plain save load can change only a wall's parent. Compare the entire model and collision first.
-                if fields.keys() == {"cell"} and persistent_static(ref) != persistent_static(guest[ref_id]):
-                    continue
+                # Plain save 215533 recorded an encounter zone only on the static under the persistent cell.
+                other = guest[ref_id]
+                if "cell" in fields and persistent_static(ref) != persistent_static(other):
+                    wall, original = (ref, other) if persistent_static(ref) else (other, ref)
+                    if fields.keys() == {"cell"} or (fields.keys() == {"cell", "changes"}
+                            and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
+                        continue
                 if passed and loosened is not None:
                     loosened.append(reference_label(ref))
                 if fields:

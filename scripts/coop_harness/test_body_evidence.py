@@ -609,6 +609,16 @@ class SharedWorld(unittest.TestCase):
         result = actions.world_differences({wall["id"]: wall}, {wall["id"]: dict(wall, cell=0x1A274)})
         self.assertEqual(result, {"89F60 (STAT 89FE9)": {"cell": "1A27F vs 1A274"}})
 
+    def test_only_the_unattached_walls_encounter_zone_record_follows_the_parent(self):
+        for reverse in (False, True):
+            result, _ = self.compare_wall(reverse=reverse, changes=0x20000000)
+            self.assertEqual(result, {})
+        for change in (dict(changes=0x20000010), dict(changes=0x20000000, hidden=True),
+                       dict(changes=0x20000000, position_3d=[14, 20, 30])):
+            with self.subTest(change=change):
+                result, _ = self.compare_wall(**change)
+                self.assertIn("89F60 (STAT 89FE9)", result)
+
     def test_the_same_wall_must_still_be_visible_in_place_and_have_its_collision(self):
         for field, value in (("base", 22), ("hidden", True), ("position_3d", [20, 20, 30]),
                              ("collision", [dict(node="wall", motion=5, position=[1, 2, 3], rotation=[0, 0, 0, 1],
