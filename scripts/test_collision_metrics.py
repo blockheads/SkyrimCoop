@@ -30,6 +30,30 @@ class Measure(unittest.TestCase):
         path.append((last[0] + 1 / 60, [last[1][0] + 13.6, 0.0, 0.0], 0.0))
         self.assertAlmostEqual(metrics.measure(path)["jump"], 13.6, delta=0.1)
 
+    def test_a_tiny_correction_after_rest_does_not_extend_the_flight(self):
+        path = flight()
+        original = metrics.measure(path)
+        path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
+        path.append((115 / 60, [118.112, 0., 0.], 0.))
+        corrected = metrics.measure(path)
+        self.assertEqual(corrected["seconds"], original["seconds"])
+        self.assertAlmostEqual(corrected["path"], original["path"] + .112)
+        self.assertAlmostEqual(corrected["jump"], .112)
+        self.assertEqual(corrected["rest"], [118.112, 0., 0.])
+
+    def test_a_walk_back_to_rest_counts_even_if_each_step_is_small(self):
+        path = flight()
+        path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
+        path.extend(((115 + i) / 60, [118. + (.1 if i % 2 == 0 else 0.), 0., 0.], 0.) for i in range(8))
+        measured = metrics.measure(path)
+        self.assertEqual(measured["turns"], 7)
+        self.assertAlmostEqual(measured["seconds"], 121 / 60)
+
+    def test_a_small_last_step_after_a_short_pause_or_missing_frames_still_counts(self):
+        for t in (70 / 60, 3.0):
+            path = flight() + [(t, [118.112, 0., 0.], 0.)]
+            self.assertAlmostEqual(metrics.measure(path)["seconds"], t - 1 / 60)
+
     def test_back_and_forth_counts_turns(self):
         path = [(i / 60, [(i % 2) * 2.0, 0.0, 0.0], 120.0) for i in range(10)]
         self.assertEqual(metrics.measure(path)["turns"], 8)

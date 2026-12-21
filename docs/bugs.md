@@ -536,6 +536,15 @@ Size: medium. Needs: the duo, then GameTests.
     hold are played together (the hold's request and its first samples are separate messages).
   - The guest's pile after its own drop moved for 7.1 and 7.5 s (vanilla's rounds up to 5.2, the limit 6.5): the
     2026-11-22 item above, still there.
+- **Timing a bucket's last correction** (2026-12-20, `225502`). In the host's second drop
+  (`230230`) the guest's bucket moved for 4.759 s, then shifted 0.112 units at 5.676 s.
+  In `230245` the last two steps were 0.103 and 0.093 units after a gap of 1.56 s.
+  All travel after either pause, including steps below 0.05, totalled less than 0.33
+  units. The old timer included both gaps. The pile check already uses half-unit bins.
+  Stop timing at a pause of 0.3 s or more only if the remaining path fits within half
+  a unit. Across 1,410 recorded paths from `134609` and `225502`, this resolves the
+  two bucket timing findings. All 11 other findings remain, including the 23.5-unit
+  jump. The stored solo ranges are unchanged.
 
 ### A guest's hand opens on an object held against an NPC
 
