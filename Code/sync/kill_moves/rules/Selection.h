@@ -6,6 +6,22 @@
 namespace Coop
 {
 [[nodiscard]] bool DeferPair(const Attack& aAttack, PairSource aSource);
+// Why a game sends no request for a picked kill move (None: it may).
+enum class PickRefusal : uint8_t
+{
+    None,
+    NotAccepting,
+    Copy,
+    NotOwnPlayer,
+    OtherWorld,
+    OtherActors,
+    AttackerNotReady,
+    VictimNotReady,
+    SelfTarget,
+    Claimed
+};
+[[nodiscard]] PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick);
+[[nodiscard]] const char* Describe(PickRefusal aRefusal) noexcept;
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
 // A copy's stance is its owner's. Its own upkeep (37348) finds no reason to sneak and would stand it up.

@@ -39,20 +39,65 @@ bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligib
            aActor->key.registration && aActor->key.model && aActor->key.graph && CanPair(*aActor);
 }
 
-bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
+PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick)
 {
+    using enum PickRefusal;
     const auto& attack = aPick.attack;
     const auto& keys = aPick.actors;
-    if (!aView.accepting || aPick.copy || (aPick.player != (attack.attacker == aView.local)) ||
-        keys.attacker.world != aView.world || keys.victim.world != aView.world ||
-        keys.attacker.body != attack.attacker || keys.victim.body != attack.victim ||
-        !keys.attacker.registration || !keys.attacker.model || !keys.attacker.graph || !keys.victim.registration ||
-        !keys.victim.model || !keys.victim.graph || attack.attacker.actor == attack.victim.actor)
-        return false;
-    return std::ranges::none_of(aView.claims, [&](const PairClaim& aClaim) {
+    if (!aView.accepting)
+        return NotAccepting;
+    if (aPick.copy)
+        return Copy;
+    if (aPick.player != (attack.attacker == aView.local))
+        return NotOwnPlayer;
+    if (keys.attacker.world != aView.world || keys.victim.world != aView.world)
+        return OtherWorld;
+    if (keys.attacker.body != attack.attacker || keys.victim.body != attack.victim)
+        return OtherActors;
+    if (!keys.attacker.registration || !keys.attacker.model || !keys.attacker.graph)
+        return AttackerNotReady;
+    if (!keys.victim.registration || !keys.victim.model || !keys.victim.graph)
+        return VictimNotReady;
+    if (attack.attacker.actor == attack.victim.actor)
+        return SelfTarget;
+    const bool claimed = std::ranges::any_of(aView.claims, [&](const PairClaim& aClaim) {
         return aClaim.attacker == attack.attacker || aClaim.victim == attack.attacker ||
                aClaim.attacker == attack.victim || aClaim.victim == attack.victim;
     });
+    return claimed ? Claimed : None;
+}
+
+const char* Describe(PickRefusal aRefusal) noexcept
+{
+    switch (aRefusal)
+    {
+    case PickRefusal::None:
+        return "requested";
+    case PickRefusal::NotAccepting:
+        return "not accepting input";
+    case PickRefusal::Copy:
+        return "the attacker is a copy";
+    case PickRefusal::NotOwnPlayer:
+        return "not this game's player";
+    case PickRefusal::OtherWorld:
+        return "another world";
+    case PickRefusal::OtherActors:
+        return "the keys name other actors";
+    case PickRefusal::AttackerNotReady:
+        return "the attacker has no registration, model or graph";
+    case PickRefusal::VictimNotReady:
+        return "the victim has no registration, model or graph";
+    case PickRefusal::SelfTarget:
+        return "the attacker targets itself";
+    case PickRefusal::Claimed:
+        return "a pair already claims one of them";
+    }
+    return "unknown";
+}
+
+bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
+{
+    return RequestRefusal(aView, aPick) == PickRefusal::None;
 }
 
 bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow)

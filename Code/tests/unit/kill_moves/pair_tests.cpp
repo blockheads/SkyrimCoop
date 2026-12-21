@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <kill_moves/rules/Death.h>
 #include <kill_moves/rules/Selection.h>
+#include <string_view>
 
 using namespace Coop;
 namespace
@@ -218,31 +219,42 @@ TEST_CASE("Only a new owned and registered selection can request a pair", "[kill
     PairView view{world, lead, true};
     SelectedSwing pick{attack, actors, true};
     REQUIRE(CanRequest(view, pick));
+    CHECK(RequestRefusal(view, pick) == PickRefusal::None);
+    auto expected = PickRefusal::None;
     SECTION("Owner changed")
     {
         pick.copy = true;
+        expected = PickRefusal::Copy;
     }
     SECTION("Wrong local player")
     {
         view.local = partner;
+        expected = PickRefusal::NotOwnPlayer;
     }
     SECTION("Missing graph")
     {
         pick.actors.attacker.graph = 0;
+        expected = PickRefusal::AttackerNotReady;
     }
     SECTION("Old registration")
     {
         pick.actors.victim.world = WorldId{9};
+        expected = PickRefusal::OtherWorld;
     }
     SECTION("The victim is already an attacker")
     {
         view.claims.push_back({action, partner, {}});
+        expected = PickRefusal::Claimed;
     }
     SECTION("Stopped accepting input")
     {
         view.accepting = false;
+        expected = PickRefusal::NotAccepting;
     }
     CHECK_FALSE(CanRequest(view, pick));
+    // The kill-moves-every log names it (Pairs::Start).
+    CHECK(RequestRefusal(view, pick) == expected);
+    CHECK(std::string_view(Describe(expected)) != Describe(PickRefusal::None));
 }
 
 TEST_CASE("A finishing job needs the original task source, scene, lives and local starter", "[kill-move]")
