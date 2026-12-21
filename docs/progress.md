@@ -21,6 +21,23 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 20:05.** Latest results across revisions give **142 of 158 passing**. Twelve still
+fail. `kill-moves-every` needs a full run and three invite cases need another Steam account.
+
+- The offline check on `edf577848` passed 880 Linux unit tests, 90 authority, 16 transport, 1429
+  in-process games and both Python suites (768 and 1556). The first three Windows suites passed.
+  Windows GameTests hit the SDK's `near` macro. The other failures were three old scenario names in
+  coverage, a rule called directly from the copy adapter and three physics lint findings. Fixes
+  `731e33d34`, `14d4b02a3`, `9405bc680` and `d549bec73` still need the full check.
+- All three mounted joins now aligned promptly. Two threw the rider when dismounting. Both dialogue
+  runs so far passed, with four rejoins aligned in 73 to 85 ms. The travel change is under review.
+- Gas damaged the guest and host on all twelve trials across the three warehouse runs on `1fe3bef59`.
+  The first run passed. The next two failed after play. The mace links and a fallen rock differed in
+  `195730`, then the rope and bones of `7999C` in `200213`. The warehouse stays open.
+- In `160933` the guest saw 56 speed spikes over 284 steady frames of a strafe. A replay using the
+  engine's frame length on both games removed them. See `a0bda565b` for the measurement. Test the
+  change first in the two in-process games and then with the real pair.
+
 **2026-12-20 at 19:23. The user resumed pair 1.** Both helpers resumed. Latest results across
 revisions give 142 of 158 passing. Eleven fail, one is inconclusive, `kill-moves-every` still needs its
 own run and three invite checks need another Steam account. A complete run on one revision is still due.
