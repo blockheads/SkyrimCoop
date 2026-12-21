@@ -114,6 +114,7 @@ class NetworkGame final
     void Pump(auto& aSide, uint64_t aNow, bool aReplacing);
     bool Replacing();
     void RenewInput();
+    void GateTravel();
     void Fail(JoinFailure aFailure);
 
     GamePorts m_ports;
