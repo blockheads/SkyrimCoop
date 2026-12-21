@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <core/Lookup.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
@@ -525,6 +526,8 @@ struct BodyGames
     bool joined{};
     bool twice{};
     int lost{};
+    int awayLag{}; // frames the guest's packets take to reach the host
+    std::deque<std::vector<Packet>> inFlight;
 
     explicit BodyGames(bool aMovement = false, bool aGuestMovement = false, bool aAnimation = false)
         : home(ana, first, aMovement, aAnimation), away(ben, second, aGuestMovement, aAnimation)
@@ -543,7 +546,16 @@ struct BodyGames
     }
     void Receive(BodyGame& aSender)
     {
-        for (auto& packet : aSender.game.Outgoing())
+        auto packets = aSender.game.Outgoing();
+        if (&aSender == &away && awayLag > 0)
+        {
+            inFlight.push_back(std::move(packets));
+            if (inFlight.size() <= static_cast<size_t>(awayLag))
+                return;
+            packets = std::move(inFlight.front());
+            inFlight.pop_front();
+        }
+        for (auto& packet : packets)
             if (!packet.reliable && dropMotion)
                 ++lost;
             else

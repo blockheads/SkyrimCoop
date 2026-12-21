@@ -18,6 +18,8 @@ inline constexpr float kExactAngle = 0.001f;
 // A still body stays still until it moves: the point to play one frame before a moving sample that follows a still one
 // by more than a send interval (a keepalive), so the first step is not spread over the gap.
 [[nodiscard]] std::optional<BodySample> HoldStill(const BodySample& aLast, const BodySample& aNext);
+// A still copy waits where it is for a moving track's first point to be due, instead of creeping there early.
+[[nodiscard]] bool AwaitFirstPoint(const BodySample& aSeen, bool aResting, uint64_t aFirst, uint64_t aTick);
 [[nodiscard]] KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued);
 // One loose body (clutter, a skull): no joints, so it can be put exactly on a rest.
 [[nodiscard]] bool SingleBody(const BodySample& aSample);

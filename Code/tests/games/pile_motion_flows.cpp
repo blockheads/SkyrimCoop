@@ -679,6 +679,58 @@ TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, th
     CHECK(peak(copy) >= 0.9f * peak(owner));
 }
 
+TEST_CASE_METHOD(BodyGames, "A copy on its rest stays there until its owner's push from it, then moves as fast",
+                 "[physics][mover][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-151756: the guest's push from a granted rest opened a new track whose first point was
+    // already 8.5 units off the rest; the host's copy crept there at once, 0.1 s early, and its 10-frame peak ran 271
+    // against the owner's 377.
+    awayLag = GENERATE(0, 1, 2, 3);
+    CAPTURE(awayLag);
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 20);
+    Frame(3);
+    home.native.At(saucer).awake = false;
+    // The guest's own push of another object: the host's playback learns how late its samples arrive.
+    for (int i = 1; i <= 12; ++i)
+    {
+        away.native.At(bucket).touched = true;
+        away.native.Move(bucket, -5.f * static_cast<float>(i));
+        away.native.At(bucket).sample.parts.front().linear.x = -150;
+        Frame();
+    }
+    away.native.At(bucket).sample.parts.front().linear.x = 0;
+    away.native.At(bucket).awake = false;
+    Frame(30);
+    REQUIRE(away.Track(saucer).resting);
+    const auto x = [](BodyGame& aGame) { return aGame.native.At(saucer).sample.parts.front().position.x; };
+    std::vector<float> owner{x(away)}, copy{x(home)};
+    for (int i = 1; i <= 24; ++i)
+    {
+        auto& read = away.native.At(saucer);
+        const float step = std::max(0.f, 18.f - 2.f * static_cast<float>(i - 1));
+        read.touched = i <= 3;
+        if (step > 0)
+            away.native.Move(saucer, read.sample.parts.front().position.x + step);
+        read.sample.parts.front().linear.x = step / 0.033f;
+        Frame();
+        owner.push_back(x(away));
+        copy.push_back(x(home));
+    }
+    const auto peak = [](const std::vector<float>& aPath) {
+        float best = 0;
+        for (size_t n = 0; n + 5 < aPath.size(); ++n) // about Skyrim's 10 frames
+            best = std::max(best, (aPath[n + 5] - aPath[n]) / (5 * 0.033f));
+        return best;
+    };
+    CAPTURE(copy);
+    CAPTURE(owner);
+    REQUIRE(home.Track(saucer).writer == ben);
+    CHECK(peak(copy) >= 0.9f * peak(owner));
+}
+
 TEST_CASE_METHOD(BodyGames, "A rest beside a standing copy sleeps on its pose instead of rolling off",
                  "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
 {

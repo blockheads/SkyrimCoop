@@ -998,6 +998,13 @@ in 045233 the owner went from still to 507 u/s at 0.286 s, the copy crept at 54-
 caught up (peak 290 against 339). Now a moving sample that follows a still point by more than a send interval (45 ms)
 is played from that still pose one frame (16 ms) before it (`HoldStill`).
 
+A push from a rest opens a new track instead, and its first point can arrive before it is due: 20261221-151756, the
+guest's bucket, the point 8.5 units off the rest reached the host 0.13 s early. Before its first point, `BodyAt` plays
+that point, so the copy crept there in six frames (170 u/s decaying), stalled until the next was due and then ramped
+up: a 10-frame peak of 271 against its owner's 377. A still loose copy now waits where it is until a moving track's
+first point is due (`AwaitFirstPoint`). The GameTests flow needs the host's delay learned from an earlier push, as
+live; a guest whose packets take 5 frames each way still stalls for the claim's round trip (not seen live).
+
 ### A copy grabbed on another game falls until its hold shows (measured on 1.7.104, 2026-12-21)
 
 Trace: `guest-push-mixed-like-vanilla` at 3f81fb344, host `pile_carry_release`, rounds 20261221-001421 and 001430

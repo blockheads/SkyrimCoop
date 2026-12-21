@@ -558,6 +558,18 @@ TEST_CASE("Another game's hold takes a copy from its record only once its first 
     CHECK(PlaysHold(false, false, false)); // No record to play.
 }
 
+TEST_CASE("A still copy waits for a moving track's first point to be due", "[physics][mover]")
+{
+    // push_mixed 20261221-151756: the push's first point, 8.5 units off the rest, arrived 0.13 s before it was due.
+    const BodySample seen{{SubjectId{0x40}}, ActionId{3}, 1000, BodyPhase::Loose, {}, {{{-243, 2035, 6976}}}};
+    CHECK(AwaitFirstPoint(seen, false, 1500, 1370));
+    CHECK_FALSE(AwaitFirstPoint(seen, false, 1500, 1500)); // due
+    CHECK_FALSE(AwaitFirstPoint(seen, true, 1500, 1370));  // a rest is placed as before
+    auto moving = seen;
+    moving.parts.front().linear.x = 170;
+    CHECK_FALSE(AwaitFirstPoint(moving, false, 1500, 1370)); // a copy in motion keeps following
+}
+
 TEST_CASE("A still body's copy stays on its last point until a frame before its first move", "[physics][mover]")
 {
     // push_mixed 20261221-045233: a keepalive 234 ms before the first moving sample spread its 8.5-unit step.
