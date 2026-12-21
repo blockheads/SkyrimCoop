@@ -17,17 +17,18 @@ void Inventory::Moved(WorldId aWorld, const Pose& aPose)
 
 void Inventory::SendMotion()
 {
-    std::map<SubjectId, Pose> latest;
-    for (const auto& pose : m_moved.Drain())
+    // Every pose of a drain goes out in order, not only the newest: a copy plays each.
+    auto moved = m_moved.Drain();
+    std::ranges::stable_sort(moved, {}, &Pose::tick);
+    std::map<SubjectId, uint64_t> sent;
+    for (const auto& pose : moved)
     {
-        if (!AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
+        auto& last = sent[pose.object];
+        if (pose.tick <= last || !AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
             continue;
-        auto& current = latest[pose.object];
-        if (pose.tick > current.tick)
-            current = pose;
-    }
-    for (const auto& [id, pose] : latest)
+        last = pose.tick;
         m_session.SendPose(MessageFrom<RequestPose>(pose));
+    }
 }
 
 void Inventory::Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow)

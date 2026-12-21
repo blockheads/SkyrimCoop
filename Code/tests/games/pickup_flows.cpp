@@ -244,7 +244,7 @@ TEST_CASE("A second failed grab cannot cancel cleanup of the refused grip", "[ph
     CHECK_FALSE(p.guest.Items().Status()->objects.at(cup).grip);
 }
 
-TEST_CASE("Workers only post motion. The serial update sends the newest sample of the current grip",
+TEST_CASE("Workers only post motion. The serial update sends each sample of the current grip in order",
           "[physics][engine-scheduling][req:features/physics:R1]")
 {
     Party p;
@@ -269,9 +269,12 @@ TEST_CASE("Workers only post motion. The serial update sends the newest sample o
     CHECK(p.guest.Outgoing().empty());
     p.guest.UpdateAt(0);
     auto packets = p.guest.Outgoing();
-    REQUIRE(packets.size() == 1);
-    CHECK_FALSE(packets.front().reliable);
-    p.host.Bind(ben).Receive(std::move(packets.front().bytes));
+    REQUIRE(packets.size() == 2);
+    for (auto& packet : packets)
+    {
+        CHECK_FALSE(packet.reliable);
+        p.host.Bind(ben).Receive(std::move(packet.bytes));
+    }
     p.Settle();
     CHECK(p.host.Items().Status()->objects.at(cup).pose.tick == 8);
 }
