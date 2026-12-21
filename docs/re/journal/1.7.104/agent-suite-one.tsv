@@ -398,3 +398,9 @@ time	op	id	rva	item
 2026-12-21T09:08:01Z	name	24130	0x3a7d20	{"addr": "0x1403a7d20", "name": "BGSScene::RePutActorPackage"}
 2026-12-21T09:08:01Z	name	39434	0x6fd3e0	{"addr": "0x1406fd3e0", "name": "AIProcess::SendPackageStartEvent"}
 2026-12-21T09:08:01Z	name	37753	0x6a2150	{"addr": "0x1406a2150", "name": "Character::RecordPackagePlace"}
+2026-12-21T09:56:42Z	read	79201	0x109b3d0	{"name": "bhkCharRigidBodyController::Func11_79201"}
+2026-12-21T10:23:55Z	read	78275	0x1064d20	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-21T10:24:41Z	comment	79188	0x109a720	{"addr": "0x14109a720", "comment": "79188 builds the controller's hkpCharacterRigidBody from the Cinfo: overrides maxLinearVelocity (+0xF8 = +248) to 50 m/s (3500 game units/s), filter, shape and up. W1 2026-12-21: a horse copy warped ~9 u into a slope was thrown +71 u in one frame at v z +3506 = this cap: the contact solver pushing the body out."}
+2026-12-21T10:24:41Z	comment	79176	0x10998c0	{"addr": "0x1410998C0", "comment": "79176 bhkCharRigidBodyControllerCinfo ctor. hkpCharacterRigidBodyCinfo at +0xB0: mass 100, friction 0, maxLinearVelocity 20 m/s (79188 overrides it to 50), allowedPenetrationDepth -0.1 (Havok computes it), up (0,0,1), maxSlope 1.047, maxForce 1000, unweldingHeightOffsetFactor 0.5, maxSpeedForSimplexSolver 10, supportDistance 0.1."}
+2026-12-21T10:24:41Z	comment	78275	0x1064d20	{"addr": "0x141064d20", "comment": "78275. Wanted velocity (+0xB0) = delta / dt, z zeroed on the ground unless state 5 or flag 0x800. Each substep: outVelocity (+0x90) = the body's velocity (slot 0x30), z zeroed unless state 2, then context->update; no upward velocity of its own on the ground (read 2026-12-21). Steps of at most 2 substeps."}
+2026-12-21T10:24:41Z	comment	79201	0x109b3d0	{"addr": "0x14109b3d0", "comment": "79201: sets the body's velocity to outVelocity (+0x90, slot 0x38) unless supported and zero; 78279 when active; 79207 counts contacts."}
