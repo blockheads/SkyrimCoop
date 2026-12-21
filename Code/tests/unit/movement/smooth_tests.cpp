@@ -39,6 +39,35 @@ TEST_CASE("Movement follows the engine step across a late callback and keeps fra
     CHECK(frame.tick <= 101001);
 }
 
+TEST_CASE("A small gap matters when the walking path is advancing past the copy",
+          "[copy-clock][slow-walk][req:general/close-enough:R2]")
+{
+    const Location origin{SubjectId{1}, 0, 0, 5};
+    const auto stopped = NextStride({}, origin, origin, 1000);
+    REQUIRE(stopped.still);
+    auto step = origin;
+    step.x = .15f;
+    step.y = .20f;
+    const auto walking = NextStride(stopped, origin, step, 1020);
+    CHECK_FALSE(walking.still);
+    CHECK(walking.goal == step);
+    CHECK(CopyTranslation(step.x, step.y, 0, 0, walking.shortStep) == LocalStep{step.x, step.y, 0});
+
+    auto shortOfGoal = step;
+    shortOfGoal.y -= .04f;
+    CHECK(NextStride(walking, shortOfGoal, step, 1040).still);
+    auto ahead = step;
+    ahead.y += .04f;
+    CHECK(NextStride(stopped, ahead, step, 1020).still);
+    auto turn = origin;
+    turn.yaw = 1.f;
+    turn.z += .2f;
+    CHECK(NextStride(stopped, origin, turn, 1020).still);
+    auto other = stopped;
+    other.goal.cell = SubjectId{2};
+    CHECK(NextStride(other, origin, step, 1020).still);
+}
+
 TEST_CASE("Only the missing part of the first ground step is recovered over the next strides",
           "[copy-clock][strafe][req:general/close-enough:R2]")
 {

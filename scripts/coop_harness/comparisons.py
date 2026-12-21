@@ -15,6 +15,7 @@ from .common import (
     BODY_TOLERANCE,
     BODY_TURN_TOLERANCE,
     CHANGES_CONTENTS,
+    CHANGES_ENCOUNTER_ZONE,
     CHANGES_FORM_FLAGS,
     CHANGES_HAVOK_MOVED,
     CHANGES_LOCK,
@@ -388,6 +389,14 @@ class CreatedKey(int):
         return hash((int(self), self.base))
 
 
+def persistent_static(ref):
+    """A drawn placed static under the created exterior cell at (0, 0), found only by form id."""
+    parent = ref.get("parent")
+    return (ref.get("attached") is False and ref["id"] < CREATED_ID and ref.get("has_3d") is True
+            and FORM_TYPE_NAMES.get(ref.get("type")) == "STAT" and ref["cell"] >= CREATED_ID
+            and isinstance(parent, dict) and parent.get("interior") is False and parent.get("grid") == [0, 0])
+
+
 def world_differences(host, guest, host_again=(), guest_again=(), awake=None, loosened=None, chests_open=False):
     """Where the guest's world differs from the host's: {reference: {field: 'host vs guest'}}. A reference one game
     lacks differs in "present"; created references pair up by base and position (their ids differ per game).
@@ -409,6 +418,13 @@ def world_differences(host, guest, host_again=(), guest_again=(), awake=None, lo
                 fields = reference_differences(ref, guest[ref_id], [again[ref_id] for again in host_again if ref_id in again],
                                                [again[ref_id] for again in guest_again if ref_id in again], loosened=passed,
                                                chests_open=chests_open)
+                # Plain save 215533 recorded an encounter zone only on the static under the persistent cell.
+                other = guest[ref_id]
+                if "cell" in fields and persistent_static(ref) != persistent_static(other):
+                    wall, original = (ref, other) if persistent_static(ref) else (other, ref)
+                    if fields.keys() == {"cell"} or (fields.keys() == {"cell", "changes"}
+                            and wall.get("changes") == CHANGES_ENCOUNTER_ZONE and not original.get("changes")):
+                        continue
                 if passed and loosened is not None:
                     loosened.append(reference_label(ref))
                 if fields:

@@ -92,6 +92,41 @@ TEST_CASE_METHOD(PlaybackGames, "A steady strafe keeps its speed when either gam
     CHECK(last > 600.f);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A guard takes each short walking step and leaves the floor quiet at rest",
+                 "[copies][copy-clock][slow-walk][req:general/close-enough:R2]")
+{
+    auto sample = Start();
+    auto& step = away.controllerSteps[guard.actor];
+    unsigned missed{};
+    for (int i = 1; i <= 80; ++i)
+    {
+        now += 20;
+        sample.tick = now;
+        sample.place.x = .25f * static_cast<float>(i);
+        host.Movement().Report({sample, {}});
+        Frame();
+        if (i > 20 && step.x != Approx(.25f))
+            ++missed;
+    }
+    CHECK(missed == 0);
+    sample.tick = now + 20;
+    host.Movement().Change({MotionChange::Rest, sample});
+    PlayFor(300);
+    auto& shown = away.positions.at(guard.actor);
+    REQUIRE(shown == sample.place);
+    // A supported controller can land just short. Repeated corrections wake nearby clutter.
+    shown.x -= .04f;
+    const auto landed = shown;
+    for (int i = 0; i < 10; ++i)
+    {
+        now += 20;
+        Frame();
+        CHECK(away.targets.at(guard.actor) == sample.place);
+        CHECK(step == LocalStep{});
+        CHECK(shown == landed);
+    }
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A short first step out of a turn does not double the next stride",
                  "[copies][copy-clock][strafe][req:general/close-enough:R2]")
 {

@@ -34,7 +34,7 @@ struct LocalStep
     float x{}, y{}, z{};
     bool operator==(const LocalStep&) const = default;
 };
-[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading);
+[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep = false);
 
 struct StepHeightResult
 {
@@ -61,6 +61,7 @@ struct DriveTarget
     Location place;
     bool hasDriver{};
     bool slides{}; // an attacker's copy on the way to its pair's mark
+    bool shortStep{};
 };
 enum class TravelStep : uint8_t
 {

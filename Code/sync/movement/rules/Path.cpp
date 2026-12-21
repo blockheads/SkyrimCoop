@@ -35,7 +35,13 @@ GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const 
     const float x = aGoal.x - aSeen.x;
     const float y = aGoal.y - aSeen.y;
     if (CopyTranslation(x, y, aGoal.z - aSeen.z, 0) == LocalStep{})
+    {
+        // A standing copy leaves nearby clutter asleep. A slow walk can cover less than that gap every frame.
+        const auto& last = aLast.goal;
+        if (last.cell == aGoal.cell && (aGoal.x - last.x) * x + (aGoal.y - last.y) * y > 0.f)
+            return {.goal = aGoal, .shortStep = true};
         return {aGoal, true};
+    }
     if (aLast.goal.cell != aGoal.cell)
         return {aGoal};
     if (aLast.still)

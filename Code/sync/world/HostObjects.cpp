@@ -184,9 +184,7 @@ void HostObjects::Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const Obj
     if (rest != ActionId{} && rest != m_completed)
         return;
     const auto known = rest != ActionId{} && old ? old->latest.fields : 0u;
-    const auto fields = Applicable(aHere, aHere.recorded | requested | known | ObjectFlags | ObjectLocked | ObjectOpen |
-                                              ObjectHarvest | ObjectHealth) &
-                        ~ObjectGraph;
+    const auto fields = RefreshFields(aHere, requested | known);
     Record current = old ? *old : Record{};
     const ObjectReport observed{use.id, aHere.base, current.latest.used, fields, aHere.state};
     MergeObject(current.latest, observed);

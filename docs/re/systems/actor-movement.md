@@ -488,3 +488,17 @@ The flag was clear at 732 and set at 733. For a supported rigid body, 79201 can 
 the velocity write when both velocities are zero. The post-simulation callback 79185
 takes its position from the controller. How much of the step the body made is observable
 at the next frame. These reads do not establish why it missed exactly half.
+
+### Short walking steps in Riverwood (Steam 1.7.104, 2026-12-20)
+
+In the `204829-npc-copies` trace (`204956-npc-furniture`), the host's Embry turned back
+twice. The guest's copy turned back 50 times, all while walking. In 46 of those turns
+one of the two frames had zero requested horizontal velocity. In frames 417 to 419 the
+copy moved (+0.38, +0.58), (−0.03, −0.03), (+0.18, +0.28). Controller flag 8 cleared
+on frame 418. The zero step repeated at 421, 424, 427 and 430. The owner continued
+to move about a quarter unit each frame.
+
+The same path through 37507 and 78275 applies here. The copy used to drop any translation
+shorter than half a unit before calling 37507. A grounded copy now takes that short step
+when the target is moving ahead of it. An unchanged target or a copy already ahead of the
+target still gives a zero step, so the clutter beside a standing copy can sleep.

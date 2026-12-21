@@ -21,6 +21,41 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 22:15.** Whiterun passed three times on `f7b493e3d` and the latest count
+across revisions is 147 of 158. Seven failures remain, plus the full kill move run and
+three invites needing a second account.
+
+- `c5af079cb` sends a load door's swing with the existing state update. Player travel stays
+  local. The new checks failed on the old code and passed with the fix. All 883 unit,
+  90 authority, 16 transport and 1435 game tests passed. The Windows plugin built.
+- In `215033` the city gate matched. Another load door, `4816B`, froze out of sight.
+  A second solo save (`215533`) reproduced the five walls' different parent and encounter
+  zone flag with matching models and collision. `2f0ab2c33` recognizes that exact record
+  and `f7b493e3d` checks all swinging load doors up close (both changed expectations).
+  All 768 script and 1570 harness tests passed. In `220142`, `220648` and `221114`, all 33
+  copies passed, both doors closed and matched, and the final market comparison passed.
+- The Riverwood exterior arrival passed on the helper's working tree. The interior
+  furniture check failed on Embry and Frodnar (`215747`). Their copies reversed 26 and
+  19 times overall, 10 and 0 while in furniture. The separate `204956` trace shows all
+  50 reversals for Embry while walking. The landing changes are still under review.
+
+**2026-12-20 at 21:45.** Latest results across revisions give 146 of 158 passing and eight
+failing. The complete kill move run is still due. Three invite scenarios need a second account.
+
+- On `e9b1d662b`, `guest-guard-arrest-fine`, `native-barter` and `quest-dresses-every-player`
+  passed. The movement course passed twice with a failure in between. In `211141` the guest's
+  copy of the host sped up to 494 against 353 after the turn, one spike in 288 frames. The
+  latest pass counts above, but the movement fix still needs three consecutive passes.
+- In two games without a party, loading one Whiterun save put five drawn walls under a
+  different parent. `d1faf5d21` compares the same statics by ID. `1aa8840d4` adds a close
+  look at the gate after the full NPC watch. Both are changed expectations. All 768 script
+  and 1568 harness tests passed. Pair 1 in `213428` passed the NPC checks but failed at
+  the gate. Another build overlapped the rejoin. Kept the failure. The guest retained the
+  loaded angle and open change even with both doors reading closed.
+- Corrected the solo control interpretation. The gate poses matched only after separate NPC
+  visits in both games. The engine plays the swing before moving the NPC (`1118dc74f`).
+  Two new game tests failed seven checks on the old code. A third kept a clean gate still.
+
 **2026-12-20 at 21:08.** Latest across revisions gives 142 of 158 passing, 11 failing and one
 inconclusive. The full kill move run and three invites needing a second Steam account are still due.
 
