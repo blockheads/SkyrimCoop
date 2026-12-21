@@ -207,7 +207,7 @@ TEST_CASE_METHOD(ObjectGames, "An NPC's load door swings on both games without m
     CHECK(away.opens == 2);
     CHECK(late.opens == late.snaps + 1);
     CHECK(home.edits == 0);
-    for (auto* port : {&home, &away, &late})
+    for (const auto* port : {&home, &away, &late})
         CHECK(port->activations.empty());
 }
 
