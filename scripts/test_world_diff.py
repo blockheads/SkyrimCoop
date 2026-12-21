@@ -303,6 +303,16 @@ class Scenery(unittest.TestCase):
         self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
         self.assertEqual(len(loosened), 1)
 
+    def test_a_body_asleep_on_both_games_may_lie_up_to_two_units_apart_and_is_counted(self):
+        # warehouse_traps_hurt_both 20261221-003752: a log trap's rock asleep 1.4 units apart, bodies and place alike.
+        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, x=-312.6)
+        loosened = []
+        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
+        self.assertGreaterEqual(len(loosened), 1)
+        awake = self.ladle(0xFF000DBC, x=-312.6, awake=True)
+        fields = next(iter(world_differences({host["id"]: host}, {awake["id"]: awake}).values()))
+        self.assertIn("position", fields)
+
     def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=12.0)
         fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}).values()))

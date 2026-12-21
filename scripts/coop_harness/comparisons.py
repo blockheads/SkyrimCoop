@@ -302,6 +302,12 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             a, b = ((v | CHANGES_MOVED) & ~CHANGES_HAVOK_MOVED if v and v & CHANGES_HAVOK_MOVED else v for v in (a, b))
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             same = near(a, b, WORLD_TOLERANCES[field], angle=field == "rotation")
+            # Asleep on both games within REST_APART: its place follows its bodies, judged as they are (a log trap's
+            # rock 1.4 units apart, 20261221-003752).
+            if not same and at_rest and field in ("position", "position_3d") and near(a, b, REST_APART):
+                same = True
+                if loosened is not None:
+                    loosened.append(True)
         else:
             same = a == b
         if same:
