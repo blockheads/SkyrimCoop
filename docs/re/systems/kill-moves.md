@@ -336,13 +336,27 @@ spawn bobs"), which is what broke step 2 in the scenario: it now lets the wolf l
 | hagraven `23AB0` | about 105 health 5 s later | not a fatal blow, no kill move; it then killed both players |
 | spriggan `23AB9` | 107 health at the swing | not a fatal blow |
 
-Bandit, falmer, wolf, troll, sabre cat, bear, spider and centurion stay up at 3 health and pair. Not read: what sends a
-restrained draugr or giant down (38631 decides), and what heals the other two (their races' health regeneration is 0).
-None of this is ours. `ShouldAttackKill` only asks for a fatal blow, so `kill_move_on(healthy=True)` leaves the victim its
-health and adds 200 to the attacker's `attackDamageMult`: all four paired on the first swing, on either player.
+Bandit, falmer, wolf, troll, sabre cat, bear, spider and centurion stay up at 3 health and pair. Read in 1.7.104:
+`Character::sub_38631` (called by `Actor::HandleHealthDamage` 38606) skips only the player, dead, essential, deferred-kill,
+sitting/sleeping, reanimated (life 4) and ragdolled actors — not life 6 (`kLifeRestrained`). Its threshold `T` (26389) is
+`TESActorBaseData::bleedoutOverride` when `kBleedoutOverride` (`0x40000`) is set, else permanent Health ×
+`TESClass::bleedoutDefault` (or `fBleedoutDefault` 0.2). When `0 < health < T`, it computes
+`bleedoutTimer = ((T - health) / T) * fBleedoutRate (15.0)`; at `>= fBleedoutMin (5.0)` (i.e. `health <= 2/3 * T`, with
+`fBleedoutCheck = 1.0`), `Actor::SetLifeState(8)` overwrites life 6 (un-restraining the actor so `BleedOutEnter` slides it
+back) and stores `bleedoutRate = T / 15.0`, `bleedoutTimer` and `bleedoutThreshold = T`. In `Skyrim.esm`: draugr `1FB8F`
+(health 50, `bleedoutDefault` 0.1 -> `T = 5.0`, timer 6.0 s, rate 0.333 hp/s) and giant `23AAE` (health 591, `T = 59.1`,
+timer 14.24 s) kneel at 3 health; bandit `3DE53` (`kBleedoutOverride` 0), spider `23AAA` (`bleedoutDefault` 0) and wolf
+`23ABE` (health 22, `T = 2.2`) stay up. Still not read: what heals the hagraven and spriggan (their races' health
+regeneration is 0). None of this is ours. `ShouldAttackKill` only asks for a fatal blow, so `kill_move_on(healthy=True)`
+leaves the victim its health and adds 200 to the attacker's `attackDamageMult`: all four paired on the first swing, on
+either player.
 
-A kneeling draugr's copy has life state 0, so `IsBleedingOut` is false on it: a guest's sword played the draugr's kill
-move on it 3 of 3 times where the host's game refused 2 of 2 (docs/bugs.md).
+A kneeling draugr's copy previously lost life state 8 because `38631` never runs on copies (deferred kill), leaving
+`bleedoutTimer` and `bleedoutThreshold` at 0: `Character::UpdateMagicAndRegen` (38785) -> `Actor::sub_38632` cleared life
+8 -> 0 on the next frame (and `38492 -> 38633` on any positive health delta), so `IsBleedingOut` was false on the copy
+and a guest's sword played the draugr's kill move 3 of 3 times where the host refused 2 of 2. Holding
+`Actor::kNoBleedoutRecovery` (`flags2 & 0x20`) on a copy while `down == 8` (cleared on stand-up, death or release, and
+never cleared if already set on the NPC's own record) stops `38632`, `38633` and local bleedout regen (`38460`).
 
 ## By weapon (measured 2026-11-22, `kill-moves-by-weapon`)
 

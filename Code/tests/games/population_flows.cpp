@@ -378,12 +378,110 @@ TEST_CASE_METHOD(Inn, "A late guard arrives crouching, blocking and down, then s
     CHECK(copy.state.sneaking);
     CHECK(copy.state.blocking);
     CHECK(copy.state.down == owner.down);
+    CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar) == (owner.down == 8));
     CHECK_FALSE(copy.state.dead);
 
     owner.down = 0;
     owner.sneaking = owner.blocking = false;
     Scan();
     CHECK(copy.state == owner);
+    CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
+}
+
+TEST_CASE_METHOD(Inn, "A kneeling NPC's copy stays in bleed-out until its owner stands up, dies or is released",
+                 "[copies][actor-state][req:general/same-on-every-game:R4]")
+{
+    Scan();
+    auto& owner = homeActors.population->front().actor->state;
+    auto& copy = awayActors.actors.at(kInnkeeper);
+    owner.health.current = 3;
+    owner.down = 8;
+    Scan();
+    CHECK(copy.state.down == 8);
+    CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar));
+
+    // Health ticking up while kneeling keeps both life state 8 and the hold across frames.
+    owner.health.current = 4;
+    Scan();
+    CHECK(copy.state.down == 8);
+    CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar));
+
+    SECTION("Owner stands up")
+    {
+        owner.health.current = 6;
+        owner.down = 0;
+        Scan();
+        CHECK(copy.state.down == 0);
+        CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+    SECTION("Owner dies while kneeling")
+    {
+        owner.dead = true;
+        owner.down = 0;
+        owner.health.current = 0;
+        Scan();
+        CHECK(copy.state.dead);
+        CHECK(copy.state.down == 0);
+        CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+    SECTION("Copy dies locally before the host's death report arrives")
+    {
+        copy.state.dead = true;
+        copy.state.down = 0;
+        copy.state.health.current = 0;
+        Frame();
+        CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+    SECTION("Released by retirement while kneeling")
+    {
+        homeActors.population->clear();
+        Scan();
+        CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+        CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+    SECTION("Released by leaving the session while kneeling")
+    {
+        REQUIRE(guest.ReleaseWorld());
+        CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+        CHECK_FALSE(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+}
+
+TEST_CASE_METHOD(Inn, "A kneeling NPC that already has kNoBleedoutRecovery from its record keeps it",
+                 "[copies][actor-state][req:general/same-on-every-game:R4]")
+{
+    awayActors.noBleedoutRecovery.insert(kOrgnar);
+    Scan();
+    auto& owner = homeActors.population->front().actor->state;
+    owner.health.current = 3;
+    owner.down = 8;
+    Scan();
+    const auto& copy = awayActors.actors.at(kInnkeeper);
+    CHECK(copy.state.down == 8);
+    CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar));
+
+    SECTION("Owner stands up")
+    {
+        owner.down = 0;
+        Scan();
+        CHECK(copy.state.down == 0);
+        CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+    SECTION("Owner dies")
+    {
+        owner.dead = true;
+        owner.down = 0;
+        owner.health.current = 0;
+        Scan();
+        CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
+    SECTION("Released while kneeling")
+    {
+        homeActors.population->clear();
+        Scan();
+        CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+        CHECK(awayActors.noBleedoutRecovery.contains(kOrgnar));
+    }
 }
 
 TEST_CASE_METHOD(Inn, "A live faction change reaches the innkeeper and a neighbour whose reference loads later",

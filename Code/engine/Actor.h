@@ -379,6 +379,9 @@ public:
     TESRace* race;
     float weight; // set to -1.0 by extra container changes data ctor, asuming it's the weight
     uint32_t flags2; // CommonLib boolFlags
+    // flags2: suppress bleedout recovery (CommonLib BOOL_FLAGS::kNoBleedoutRecovery; read by 38632,
+    // 38633, GetActorValueRegenRate 38460, UpdateAI, StopCombat and GetNoBleedoutRecovery).
+    static constexpr uint32_t kNoBleedoutRecovery = 1u << 5;
     // flags2: run the animation graph update even while the actor is off-screen (CommonLib
     // BOOL_FLAGS::kForceAnimGraphUpdate; read by Actor::ModifyAnimationUpdateData, 38054).
     static constexpr uint32_t kForceAnimGraphUpdate = 1u << 29;
@@ -426,6 +429,7 @@ static_assert(offsetof(Actor, flags1) == 0xE8);
 static_assert(offsetof(Actor, actorValueOwner) == 0xB8);
 static_assert(offsetof(Actor, actorState) == 0xC0);
 static_assert(offsetof(Actor, flags2) == 0x204);
+static_assert(Actor::kNoBleedoutRecovery == 0x20);
 static_assert(offsetof(Actor, soundCallBackSet) == 0x278);
 static_assert(offsetof(Actor, knockRagdolls) == 0x27A);
 static_assert(offsetof(Actor, cullingState) == 0x27C);

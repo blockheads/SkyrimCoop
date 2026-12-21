@@ -186,11 +186,16 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     physics.clear();
     for (const auto& [id, actor] : actors)
     {
+        if (aCleanup == CopyCleanup::Leave)
+            HoldBleedout(id, actor.key.form, false, false, 0);
         if (aCleanup == CopyCleanup::AfterLoad)
             m_pending.Defer(actor.key);
         else
             Remove(actor.key);
     }
+    m_heldBleedout.clear();
+    if (aCleanup != CopyCleanup::Leave)
+        noBleedoutRecovery.clear();
     actors.clear();
 }
 
@@ -234,6 +239,7 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
 {
     if (const auto* actor = Resolve(aActor, BuildStep::Retire))
     {
+        HoldBleedout(actor->key.body.actor, actor->key.form, false, false, 0);
         if (actor->state.dead && created.contains(actor->key.body.actor) &&
             created.at(actor->key.body.actor) == CopyKind::Placed)
             m_corpses.insert(actor->key.body.actor);
@@ -607,19 +613,45 @@ bool FakeCopies::SetFactions(const PlaybackActor& aActor, std::span<const Factio
     return true;
 }
 
+void FakeCopies::HoldBleedout(SubjectId aId, uint32_t aForm, bool aCopy, bool aDead, uint8_t aDown)
+{
+    const auto next =
+        DecideBleedoutHold(aCopy, aDead, aDown, noBleedoutRecovery.contains(aForm), m_heldBleedout.contains(aId));
+    if (next.action == BleedoutAction::Set)
+        noBleedoutRecovery.insert(aForm);
+    else if (next.action == BleedoutAction::Clear)
+        noBleedoutRecovery.erase(aForm);
+    if (next.holding)
+        m_heldBleedout.insert(aId);
+    else
+        m_heldBleedout.erase(aId);
+}
+
 void FakeCopies::UpdateActors()
 {
     for (auto& [id, actor] : actors)
+    {
         if (actor.process && actor.state.sneaking && !PairCallbacks::Refuses(created.contains(id), 0x13007))
             actor.state.sneaking = false;
+        // Character::UpdateMagicAndRegen (38785) -> Actor::sub_38632: clears life state 8 at once when
+        // bleedoutTimer is 0 (38631 never runs on copies) unless kNoBleedoutRecovery (flags2 & 0x20) is set.
+        if (actor.process && actor.state.down == 8 && !noBleedoutRecovery.contains(actor.key.form))
+            actor.state.down = 0;
+    }
 }
 
 void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
                          std::span<const PoolWrite> aWrites, std::optional<bool> aDraw)
 {
     auto* actor = Resolve(aActor, BuildStep::State);
-    if (!actor || !actor->process || (actor->state.dead && !aState.dead))
+    if (!actor || !actor->process)
         return;
+    if (actor->state.dead)
+    {
+        HoldBleedout(actor->key.body.actor, actor->key.form, true, true, 0);
+        if (!aState.dead)
+            return;
+    }
     auto next = aState;
     if (hasDeathPort)
     {
@@ -644,9 +676,16 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
         valueWrites.push_back(write);
         switch (write.pool)
         {
-        case Vital::Health:
+        case Vital::Health: {
+            const float before = next.health.current;
             Write(next.health, write);
+            // Actor::sub_38492 -> Actor::sub_38633: a positive health delta with bleedoutThreshold 0
+            // clears life state 8 unless kNoBleedoutRecovery (flags2 & 0x20) is set.
+            if (actor->state.down == 8 && next.health.current > before &&
+                !noBleedoutRecovery.contains(actor->key.form))
+                actor->state.down = 0;
             break;
+        }
         case Vital::Magicka:
             Write(next.magicka, write);
             break;
@@ -655,6 +694,7 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
             break;
         }
     }
+    HoldBleedout(actor->key.body.actor, actor->key.form, true, next.dead, next.down);
     actor->state = next;
 }
 } // namespace Coop::Tests

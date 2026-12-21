@@ -852,18 +852,6 @@ report and the guest's log around the swing say what the main thread waited on. 
 
 Size: small. Needs: the duo.
 
-### A kneeling NPC's copy is not bleeding out
-
-A draugr or a giant brought near death kneels on the host's game (life state 8). Its copy plays the kneel but keeps life
-state 0, so `IsBleedingOut` is false there and a guest can play a standing kill move on it, which the host's game refuses
-(docs/re/systems/kill-moves.md, "What a wound does to the victim"; `kill-moves-every` 20261221-131624, a draugr and a
-sword: 3 of 3 on the guest, 0 of 2 on the host). The pair itself plays alike on both games.
-
-Agent task: decide what a copy may take of the owner's life state 8 (docs/re/systems/actor-ai-and-copies.md, "Bleedout
-start", says why the action is refused on a copy), a flow with a kneeling NPC first.
-
-Size: small. Needs: the duo for the last check.
-
 ### A trap's hit on a horse handed back
 
 Agent task: keep a trap's hit on a horse whose guest rider just got off: a GameTests flow that ends the dismount between
