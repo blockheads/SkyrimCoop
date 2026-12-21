@@ -92,9 +92,11 @@ bool SamePose(const BodySample& aLeft, const BodySample& aRight, float aDistance
     return true;
 }
 
-bool StillToSleep(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept
+bool StillToSleep(uint8_t aMotionType, float aSpeed, float aTurnSpeed) noexcept
 {
-    return aDynamic && aSpeed < 2.f && aTurnSpeed < 0.1f;
+    // hkpMotion::MotionType: 1-3, 6 dynamic; 7 character (62447, sleeps with its island in 61507/62264); 4 keyframed, 5 fixed.
+    const bool sleeps = aMotionType == 1 || aMotionType == 2 || aMotionType == 3 || aMotionType == 6 || aMotionType == 7;
+    return sleeps && aSpeed < 2.f && aTurnSpeed < 0.1f;
 }
 
 bool QuietBody(const BodySample& aAnchor, const BodySample& aNow)
