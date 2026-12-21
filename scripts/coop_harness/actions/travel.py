@@ -219,7 +219,7 @@ class TravelActions:
         found = ctx.races(seconds)
         for actors in found.values():
             for actor in actors:
-                actor["race"] = [{k: e[k] for k in ("frame", "step", "at", "latest", "hidden") if k in e}
+                actor["race"] = [{k: e[k] for k in ("frame", "step", "at", "latest", "hidden", "root", "camera", "seen") if k in e}
                                  for e in actor["race"] or [] if e["step"] > 1]
         check(ctx, "no standing copy raced across the screen", found, lambda row: travel.races(row, frames))
 

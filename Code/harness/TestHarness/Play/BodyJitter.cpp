@@ -13,10 +13,12 @@
 #include <TimeManager.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <cmath>
 #include <compare>
 #include <deque>
 #include <game/Game.h>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace TestHarness::Bodies
@@ -35,6 +37,10 @@ struct Step
     float distance{};
     bool hidden{};
     std::optional<Coop::ActorSample> latest;
+    // What a player sees: the drawn root, its distance from the camera and whether it was in the view.
+    Point root{};
+    float camera{};
+    bool seen{};
 };
 
 struct Watched
@@ -48,7 +54,8 @@ struct Watched
     std::deque<Step> race;
     uint32_t after{};
 
-    void Observe(Actor& aActor, NiNode& aRoot, uint32_t aFrame, const Coop::Motion* apMotion, const Coop::ActorKey* apKey)
+    void Observe(Actor& aActor, NiNode& aRoot, uint32_t aFrame, const Coop::Motion* apMotion, const Coop::ActorKey* apKey,
+                 const std::optional<Point>& aCamera)
     {
         // A copy's first-frame wait hides its new root (Entry::Hold).
         const bool hidden = (aRoot.flags & NiAVObject::kHidden) != 0;
@@ -76,6 +83,11 @@ struct Watched
         if (after < 24)
         {
             Step step{aFrame, place.last, drawn ? distance : moved, !drawn};
+            step.root = Coordinates(aRoot.world.translate);
+            if (aCamera)
+                step.camera = std::hypot(step.root[0] - (*aCamera)[0], step.root[1] - (*aCamera)[1],
+                                         step.root[2] - (*aCamera)[2]);
+            step.seen = (aActor.flags1 & (1u << 21)) != 0;
             if (apMotion && apKey)
                 if (const auto* state = apMotion->Current(apKey->body.actor); state && state->latest.body == apKey->body)
                     step.latest = state->latest;
@@ -103,6 +115,9 @@ struct Watched
             Json frame{{"frame", step.frame}, {"at", step.at}, {"step", step.distance}};
             if (step.hidden)
                 frame["hidden"] = true;
+            frame["root"] = step.root;
+            frame["camera"] = step.camera;
+            frame["seen"] = step.seen;
             if (const auto& sample = step.latest)
             {
                 const auto& p = sample->place;
@@ -171,8 +186,12 @@ void PollJitter(const Coop::Motion* apMotion)
         s_watch.weather = weather;
     }
     s_watch.player.Add(Coordinates(PlayerCharacter::Get()->position));
+    std::optional<Point> eye;
     if (const auto* camera = NiCamera::WorldRoot())
-        s_watch.camera.Add(Coordinates(camera->world.translate));
+    {
+        eye = Coordinates(camera->world.translate);
+        s_watch.camera.Add(*eye);
+    }
 
     const auto* lists = ProcessLists::Get();
     if (!lists || !lists->highActorHandleArray.data)
@@ -200,7 +219,7 @@ void PollJitter(const Coop::Motion* apMotion)
         row.form = actor->formID;
         row.copy = key.has_value();
         row.player = copies->PlayerCopy(actor);
-        row.Observe(*actor, *root, s_watch.frames, apMotion, key ? &*key : nullptr);
+        row.Observe(*actor, *root, s_watch.frames, apMotion, key ? &*key : nullptr, eye);
     }
 }
 
