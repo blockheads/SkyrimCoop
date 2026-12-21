@@ -118,7 +118,7 @@ def walk_trial(ctx, walker, kind, objects, mine):
 # A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
 # higher (carry_into_pile, 20261221): each trial stages it until it rests level on the walker's game.
 LEVEL_TILT = 0.1
-LEVEL_TRIES = 4
+LEVEL_TRIES = 8
 
 
 def stage_level(ctx, kind, objects, games, mine):
