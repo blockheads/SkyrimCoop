@@ -384,13 +384,16 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
         case TravelStep::Drive:
-            if (track.state.driver == ActorLife{} && !slides && !seen->ragdolled)
+        {
+            const bool ridden = track.state.driver != ActorLife{};
+            if (!ridden && !slides && !seen->ragdolled)
                 track.stride = NextStride(prior, seen->place, target, m_clock.Tick());
             else
                 track.stride = {target};
-            targets.push_back({seen->key, track.stride.goal, track.state.driver != ActorLife{}, slides,
-                               track.stride.shortStep});
+            targets.push_back({seen->key, track.stride.goal, ridden, slides, track.stride.shortStep,
+                               ridden && StoppedRide(prior.goal, target)});
             break;
+        }
         }
         if (track.jump && (step == TravelStep::Place || step == TravelStep::AirborneRide))
         {

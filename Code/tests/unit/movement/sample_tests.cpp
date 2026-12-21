@@ -229,6 +229,24 @@ TEST_CASE("Only a live copy of another driver's airborne horse keeps its height 
     CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, false) == TravelStep::Hold);
 }
 
+TEST_CASE("A ride stops on the bank only after two ground targets at the same spot",
+          "[mounts][stopped-ride][req:features/movement:E3]")
+{
+    const Location goal{SubjectId{4}, 120, 15, 70};
+    auto prior = goal;
+    prior.z -= 0.2f;
+    CHECK(StoppedRide(prior, goal));
+    prior.x += 0.1f;
+    CHECK_FALSE(StoppedRide(prior, goal));
+    prior = goal;
+    prior.grounded = false;
+    CHECK_FALSE(StoppedRide(prior, goal));
+    CHECK_FALSE(StoppedRide(goal, prior));
+    prior = goal;
+    prior.cell = SubjectId{5};
+    CHECK_FALSE(StoppedRide(prior, goal));
+}
+
 TEST_CASE("A registered copy without 3D can change cells but cannot step", "[copy-step]")
 {
     const ActorLife body{SubjectId{8}, LifeId{1}};

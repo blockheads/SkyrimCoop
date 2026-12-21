@@ -407,6 +407,18 @@ cause. It does not establish how an unmodified Skyrim executable would behave.
 Keep the small floor correction for a driven horse the same as for other actors.
 The wider correction tested on the bank required a stopped movement record.
 
+In `20261220-232254-M3-passenger`, both horses stayed at about −165 through
+the passenger's exit. Both grounded controllers were higher, at −128.85 on
+the host and −131.10 on the guest. In the final reading after 15 seconds
+the guest's reference and model stood at −131.09 while the host's were at
+−165.02. Their X and Y differed by less than 0.05. The driver stayed on.
+
+This differs from an early climb. Both capsules already stood on the rock.
+After two grounded targets at the same X and Y, a write within half a unit
+horizontally that raises the horse more than 16 units (above the recorded
+bank sway) keeps the driver's height. The copy keeps its capsule on the
+rock. The rule for a climb over 64 units still takes precedence.
+
 ## Climbing the rock twice (1.7.104, 2026-12-14)
 
 Compare the horse's root in W1 of `20261214-050732-review` with its position

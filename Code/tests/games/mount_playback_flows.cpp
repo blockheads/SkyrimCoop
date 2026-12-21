@@ -160,6 +160,43 @@ TEST_CASE_METHOD(RideGames, "Local foot placement cannot dip the horse in the mi
     CHECK(passenger.positions.at(bay.actor).z == -139.f);
 }
 
+TEST_CASE_METHOD(RideGames, "The horse stays at its driver's height after the passenger gets off on the bank",
+                 "[mounts][bank][stopped-ride][req:general/close-enough:R2][req:features/movement:E3]")
+{
+    home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
+    now += 200;
+    Frame(4);
+    Drive(home);
+    JoinSeat(benGame);
+    const auto& sources = home.playback.sources;
+    const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
+    REQUIRE(horse != sources.end());
+    auto& driver = home.playback.locations[horse->handle];
+    driver = {hall, 18278.2f, -46676.05f, -165.02f};
+    Frame(8);
+    auto& passenger = benGame.playback;
+    REQUIRE(passenger.positions.at(bay.actor) == driver);
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(home.Ride().driver.player == home.player);
+    REQUIRE_FALSE(home.Ride().passengers.contains(benGame.player));
+
+    // M3. Both capsules stand higher than the horse's feet. The driver's capsule stays there.
+    passenger.floor[bay.actor] = -131.09f;
+    for (int i = 0; i < 8; ++i)
+    {
+        driver.z = i % 2 ? -165.02f : -164.92f;
+        now += 15;
+        Frame();
+        REQUIRE(passenger.targets.contains(bay.actor));
+        CHECK(passenger.positions.at(bay.actor) == cyGame.playback.positions.at(bay.actor));
+        CHECK_FALSE(passenger.earlyClimbs.contains(bay.actor));
+    }
+    passenger.floor[bay.actor] = -150.37f;
+    Frame();
+    CHECK(passenger.positions.at(bay.actor).z == -150.37f);
+}
+
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
                  "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {

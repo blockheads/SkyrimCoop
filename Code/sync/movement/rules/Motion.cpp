@@ -20,7 +20,14 @@ LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aSh
     return {aX * c - aY * s, aX * s + aY * c, aZ};
 }
 
-StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver)
+bool StoppedRide(const Location& aPrevious, const Location& aGoal)
+{
+    // A horse standing on the bank can bob vertically without leaving its spot.
+    return aPrevious.cell == aGoal.cell && aPrevious.grounded && aGoal.grounded && aPrevious.x == aGoal.x &&
+           aPrevious.y == aGoal.y;
+}
+
+StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver, bool aStopped)
 {
     const auto dx = aGoal.x - aX;
     const auto dy = aGoal.y - aY;
@@ -32,6 +39,10 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     // already requires placement. Keep it out of the picture until the main loop moves the capsule.
     if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
         return {aGoal.z, true};
+    // Both capsules can rest above the feet. Keep the reference at the driver's height without moving the capsule.
+    constexpr float kBankSway = 16.f;
+    if (aHasDriver && aStopped && distance2 < 0.25f && aZ - aGoal.z > kBankSway)
+        return {aGoal.z};
     // Within half a unit horizontally the two controller types can still disagree about the floor.
     return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
 }
