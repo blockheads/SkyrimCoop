@@ -21,6 +21,23 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 21:45.** Latest results across revisions give 146 of 158 passing and eight
+failing. The complete kill move run is still due. Three invite scenarios need a second account.
+
+- On `e9b1d662b`, `guest-guard-arrest-fine`, `native-barter` and `quest-dresses-every-player`
+  passed. The movement course passed twice with a failure in between. In `211141` the guest's
+  copy of the host sped up to 494 against 353 after the turn, one spike in 288 frames. The
+  latest pass counts above, but the movement fix still needs three consecutive passes.
+- In two games without a party, loading one Whiterun save put five drawn walls under a
+  different parent. `d1faf5d21` compares the same statics by ID. `1aa8840d4` adds a close
+  look at the gate after the full NPC watch. Both are changed expectations. All 768 script
+  and 1568 harness tests passed. Pair 1 in `213428` passed the NPC checks but failed at
+  the gate. Another build overlapped the rejoin. Kept the failure. The guest retained the
+  loaded angle and open change even with both doors reading closed.
+- Corrected the solo control interpretation. The gate poses matched only after separate NPC
+  visits in both games. The engine plays the swing before moving the NPC (`1118dc74f`).
+  Two new game tests failed seven checks on the old code. A third kept a clean gate still.
+
 **2026-12-20 at 21:08.** Latest across revisions gives 142 of 158 passing, 11 failing and one
 inconclusive. The full kill move run and three invites needing a second Steam account are still due.
 
