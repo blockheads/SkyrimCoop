@@ -574,7 +574,8 @@ TEST_CASE_METHOD(TransportGames, "A remote carry waits for unloaded references a
     {
         there.objects[cup] = true;
         guest.Callbacks()->appeared.Post(cup);
-        for (int i = 0; i < 10; ++i)
+        // Frames are 1 ms: wait out the 60 ms playback delay of the carrier's poses.
+        for (int i = 0; i < 100; ++i)
             Step();
         REQUIRE(there.positions.contains(cup));
         CHECK(there.positions.at(cup).z == 9);
