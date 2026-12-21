@@ -198,7 +198,7 @@ class Course(unittest.TestCase):
         course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
         course.walk()
         course.run()
-        self.assertEqual(ctx.method_calls, [call.turn_to("guest", yaw=85, rate=180),
+        self.assertEqual(ctx.method_calls, [call.console_on("guest", "player.setangle z 85"),
                                             call.hold_key("guest", "shift+w", 2.5), call.hold_key("guest", "w", 2.5)])
 
     def test_sprint_holds_forward_and_sprint_across_frames(self):
