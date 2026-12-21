@@ -178,6 +178,15 @@ void ActorAnimation::RequestPoint(const ActorKey& aActor)
         channel->recorder->RequestPoint();
 }
 
+void ActorAnimation::NoteWaitingIdle(ActorLife aBody, uint64_t aWaiting, uint64_t aAnswer, IdleRefresh aStep)
+{
+    static constexpr const char* s_steps[] = {"asks its owner again", "takes the owner's newer point",
+                                              "keeps its order and refuses the answer",
+                                              "is replaced by the ordinary rule"};
+    spdlog::debug("Graph stream: {:X}'s idle waiting on files since tick {} {} (tick {})",
+                  static_cast<uint64_t>(aBody.actor), aWaiting, s_steps[static_cast<size_t>(aStep)], aAnswer);
+}
+
 void ActorAnimation::ResumeNative(WorldId aWorld, ActorLife aBody)
 {
     // A worker may still own the previous channel. Never let that worker reactivate the new one.

@@ -10,6 +10,7 @@ struct AnimationPort
     virtual ~AnimationPort() = default;
     [[nodiscard]] virtual std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const = 0;
     virtual void RequestPoint(const ActorKey& aActor) = 0;
+    virtual void NoteWaitingIdle(ActorLife aBody, uint64_t aWaiting, uint64_t aAnswer, IdleRefresh aStep) = 0;
     virtual std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources,
                                                 uint64_t aNow) = 0;
     // Drop replay for this recording. Preserve the copy's model, graph and movement.

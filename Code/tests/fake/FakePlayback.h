@@ -184,7 +184,11 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     void SetDriveTargets(std::span<const DriveTarget> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     void RequestPoint(const ActorKey& aActor) override;
-    int pointRequests{}; // Asks for a point on this owner's game, as a refresh's round trip ends.
+    std::vector<IdleRefresh> idleRefreshes;
+    void NoteWaitingIdle(ActorLife, uint64_t, uint64_t, IdleRefresh aStep) override
+    {
+        idleRefreshes.push_back(aStep);
+    }
     // Pre-recorded inputs also let delivery tests supply a gap or an obsolete native registration.
     std::vector<GraphRecording> recordings;
     void Emit(const ActorKey& aKey, GraphPoint aPoint)

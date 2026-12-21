@@ -535,7 +535,6 @@ struct WaitingIdle : PlaybackGames
         REQUIRE(away.jobs.size() == 1);
         REQUIRE(away.restores.empty());
         REQUIRE(guest.Actors().Waiting().count == 0);
-        home.pointRequests = 0;
     }
     // The held file job ends, and every later one completes at once.
     void ReleaseFiles()
@@ -560,7 +559,7 @@ TEST_CASE_METHOD(WaitingIdle,
     home.Emit(source, {waiting.next, Steps(900, 50)});
     Frames(kAnswer);
     ReleaseFiles();
-    CHECK(home.pointRequests > 0);
+    CHECK(away.idleRefreshes == std::vector{IdleRefresh::Asked, IdleRefresh::Taken});
     CHECK(away.restores == std::vector{fresh});
     CHECK(away.steps.empty());
 }
@@ -576,7 +575,7 @@ TEST_CASE_METHOD(WaitingIdle, "A waiting idle's queued event, knock or get-up pl
     home.Emit(source, {waiting.next, inputs});
     Frames(kAnswer);
     ReleaseFiles();
-    CHECK(home.pointRequests == 0);
+    CHECK(away.idleRefreshes.empty());
     CHECK(away.restores == std::vector{waiting});
     CHECK(away.steps.size() == 50);
     REQUIRE(away.events.size() == 1);
@@ -589,7 +588,7 @@ TEST_CASE_METHOD(WaitingIdle, "An event that arrives while the copy asks again k
     home.captured.reset();
     home.Emit(source, {waiting.next, Steps(900, 50)});
     Frames(kAnswer);
-    REQUIRE(home.pointRequests > 0);
+    REQUIRE(away.idleRefreshes == std::vector{IdleRefresh::Asked});
     // The owner's answer comes after its next event.
     const auto later = After(waiting, 100, 50, 2150);
     home.Emit(source, {later.next, {Event(14), StepAt(2175)}});
@@ -602,10 +601,12 @@ TEST_CASE_METHOD(WaitingIdle, "An event that arrives while the copy asks again k
     ReleaseFiles();
     if (gap)
     {
+        CHECK(away.idleRefreshes == std::vector{IdleRefresh::Asked, IdleRefresh::Recovered});
         CHECK(away.restores == std::vector{answer});
         CHECK(away.events.empty());
         return;
     }
+    CHECK(away.idleRefreshes == std::vector{IdleRefresh::Asked, IdleRefresh::Refused});
     CHECK(away.restores == std::vector{waiting});
     CHECK(away.steps.size() == 51);
     REQUIRE(away.events.size() == 1);
@@ -622,13 +623,14 @@ TEST_CASE_METHOD(WaitingIdle, "A copy that asked for one waiting idle takes no u
     const auto next = After(waiting, 101, 50, 2150);
     home.Emit(source, next);
     Frames(2);
-    REQUIRE(home.pointRequests > 0);
+    REQUIRE(away.idleRefreshes == std::vector{IdleRefresh::Asked, IdleRefresh::Taken});
     home.Emit(source, {next.next, Steps(2150, 10)});
     Frames(2);
     // Under a second behind it, another point of the same idle is not asked for.
     home.Emit(source, After(next, 20, 10, 2400));
     Frames(2);
     ReleaseFiles();
+    CHECK(away.idleRefreshes == std::vector{IdleRefresh::Asked, IdleRefresh::Taken});
     CHECK(away.restores == std::vector{next});
     CHECK(away.steps.size() == 10);
 }
@@ -652,8 +654,9 @@ TEST_CASE_METHOD(WaitingIdle, "A waiting idle's queued clip change or another an
     home.Emit(source, {waiting.next, inputs});
     Frames(kAnswer);
     ReleaseFiles();
-    // Only the copy with plain steps queued asks, and it refuses the other idle.
-    CHECK((home.pointRequests > 0) == !load);
+    // Only the answer with another idle was asked for.
+    const auto expected = load ? std::vector<IdleRefresh>{} : std::vector{IdleRefresh::Asked, IdleRefresh::Refused};
+    CHECK(away.idleRefreshes == expected);
     CHECK(away.restores == std::vector{waiting});
     CHECK(away.steps.size() == 50);
 }

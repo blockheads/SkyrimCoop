@@ -126,7 +126,6 @@ std::optional<NativeGraph> FakePlayback::ObserveGraph(WorldId, ActorLife aBody) 
 
 void FakePlayback::RequestPoint(const ActorKey& aActor)
 {
-    ++pointRequests;
     if (recorder && Resolve(aActor.body.actor) == aActor)
         recorder->RequestPoint();
     else if (captured && Resolve(aActor.body.actor) == aActor)
