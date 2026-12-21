@@ -28,6 +28,7 @@ struct GroundStride
     uint64_t first{};
     float length{};
     Correction recovery{};
+    bool shortStep{};
 };
 
 [[nodiscard]] GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal,
