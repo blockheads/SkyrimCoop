@@ -58,6 +58,26 @@ class Measure(unittest.TestCase):
         path = [(i / 60, [(i % 2) * 2.0, 0.0, 0.0], 120.0) for i in range(10)]
         self.assertEqual(metrics.measure(path)["turns"], 8)
 
+    def test_small_contact_steps_are_recorded_and_a_short_visible_shake_fails(self):
+        limit = dict(jump=15.0, turns=18.75)
+
+        def rocking(distance, frames):
+            return metrics.measure([(i / 60, [(i % 2) * distance, 0., 0.], 60 * distance) for i in range(frames)])
+
+        small = rocking(.355, 36)
+        self.assertEqual(small["turns"], 34)
+        self.assertFalse(metrics.compare([small], {}, limit))
+        self.assertFalse(metrics.compare([rocking(1., 8)], {}, limit))
+        shake = rocking(1., 9)
+        self.assertIn("7 visible turns in one second", " ".join(metrics.compare([small, shake, small], {}, limit)))
+        group = metrics.measure_group([small, shake])
+        self.assertIn("7 visible turns in one second", " ".join(metrics.compare([group], {}, limit)))
+
+    def test_the_total_visible_turn_limit_still_catches_slow_repeated_rocking(self):
+        path = [(i / 3, [(i % 2) * 2., 0., 0.], 6.) for i in range(22)]
+        result = metrics.compare([metrics.measure(path)], {}, dict(jump=15.0, turns=18.75))
+        self.assertIn("turns 20.0", " ".join(result))
+
 
     def test_a_keyframed_body_moving_evenly_with_no_speed_read_has_no_jump(self):
         path = [(t, p, 0.0) for t, p, _ in flight()]
