@@ -102,9 +102,11 @@ for each object or pile, how far it moved, the way it went, for how long, its hi
 furthest one frame took it beyond what its speed allows (a jump) and the frames whose move turned back on the one
 before (shaking). Motion ends at a measured pause of at least 0.3 seconds if every later position stays within half
 a unit of where the pause began. The whole path still counts for speed, distance, jumps, turns and the final rest.
-A carried object is staged again until it rests within 0.1 degrees of level on the walker's game (at most four tries,
-else the round is inconclusive). The baseline is the floor "solo with the plugin, no session": 20 rounds a trial in one game running our plugin with
-no session (its physics intercepts do nothing there; a game without the plugin cannot run the trials), each round's
+A carried object is staged again until it rests within 0.1 degrees of level on the walker's game (at most eight tries,
+else the round is inconclusive). The baseline is the floor "with the plugin, no session, the second game running beside": 20 rounds a trial in one
+game running our plugin with no session (its physics intercepts do nothing there; a game without the plugin cannot run
+the trials) while the second game runs beside it, as on the duo (alone, no frame hitches and a let go cabbage rolls on
+20 units further), each round's
 paths, rotations and spins kept so a changed metric scores it again. A metric's range is its
 lowest to highest there, widened each way by a quarter of the spread, at least a floor (5 units, 0.3 s, 15 units/s)
 and a tenth of the bound, a quarter for how fast and how long (vanilla's own slowest and shortest rounds lie that far
