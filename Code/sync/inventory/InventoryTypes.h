@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Holdings.h>
 #include <map>
+#include <vector>
 
 namespace Coop
 {
@@ -98,6 +99,44 @@ struct HostHand
     uint64_t heard{};
 };
 
+// The hand's poses from a grab press until the host's grant, for one claim. A tick is the writer's frame time.
+struct EarlyHold
+{
+    SubjectId object{};
+    uint64_t claim{};
+    std::vector<Pose> poses;
+};
+
+// A copy's held pose at this game's presentation tick (PlaybackClock).
+struct TimedPose
+{
+    Pose pose;
+    uint64_t at{};
+};
+
+// Another game's hold of one item, played on its writer's clock.
+struct HeldPlay
+{
+    Grip grip;
+    std::vector<Pose> arrived; // Received since the last frame, still to be timed.
+    std::vector<TimedPose> points;
+    bool released{};           // The reliable rest is the last point.
+    uint64_t releasedAt{};     // This game's time the release arrived.
+};
+
+struct HeldShow
+{
+    size_t played{}; // Points behind the presentation tick, now done with.
+    std::optional<Pose> pose;
+};
+
+enum class HeldEnd : uint8_t
+{
+    Keep,
+    Rest, // The writer let go: finish the played poses and end at the rest.
+    Drop
+};
+
 struct Attempt
 {
     uint64_t number{};
@@ -149,6 +188,8 @@ struct InventoryView
     WorldId world{};
     PlayerId player{};
     std::map<SubjectId, LooseItem> objects;
+    // Another game's hold as this copy shows it, until its played poses (and a release's rest) are done.
+    std::map<SubjectId, Pose> held;
     std::map<StackKey, int64_t> amounts;
     std::optional<AliasMoved> lastMove;
     std::optional<Unavailable> refusal;

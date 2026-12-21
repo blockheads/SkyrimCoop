@@ -257,20 +257,24 @@ BodyContact Bodies::Source(const BodyScene& aScene, const BodyRead& aRead, BodyW
 }
 
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
-                  uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand)
+                  uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast,
+                  BodyCommand& aCommand)
 {
     BodyPoint sample{aRead.sample};
     const auto id = sample.id;
     const bool loose = id.life == LifeId{};
     if (!ValidBody(sample) || (apItem && !apItem->present))
         return;
-    if (apItem && apItem->grip)
+    if (apItem && (apItem->grip || apShown))
     {
-        aCommand.group = apItem->grip->writer == aActors.here ? BodyGroup::Moving : BodyGroup::Played;
+        // Another game's hold plays on its writer's clock, a release's last steps included.
+        const bool here = apItem->grip && apItem->grip->writer == aActors.here;
+        aCommand.group = here ? BodyGroup::Moving : BodyGroup::Played;
         if (aCommand.group == BodyGroup::Played)
         {
             aCommand.supported = true;
-            SupportHold(aCommand, aRead, apItem->pose);
+            if (apShown)
+                SupportHold(aCommand, aRead, *apShown);
         }
         return;
     }
@@ -413,7 +417,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
 
 void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
                            const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
-                           HostBodies* apHost, uint64_t aNow)
+                           const std::map<SubjectId, Pose>& aShown, HostBodies* apHost, uint64_t aNow)
 {
     if (!m_pPort)
         return;
@@ -445,6 +449,10 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})
             ids.push_back({id});
+    // A copy still plays a released hold's last steps (Inventory::PlayHeld).
+    for (const auto& [id, pose] : aShown)
+        if (!m_items.contains(id))
+            ids.push_back({id});
     const auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
     if (!scene.observed)
         return m_pPort->Present({});
@@ -468,8 +476,9 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             continue;
         BodyCommand command{id};
         const auto* item = id.life == LifeId{} ? Find(aItems, id.subject) : nullptr;
+        const auto* shown = item ? Find(aShown, id.subject) : nullptr;
         const auto last = apHost && id.life != LifeId{} ? apHost->LastRest(id) : ActionId{};
-        Read(aActors, aMotion, read, scene, aNow, item, last, command);
+        Read(aActors, aMotion, read, scene, aNow, item, shown, last, command);
         if (command.group != BodyGroup::Original || command.knock != KnockStep::None || command.release ||
             command.followNode || command.write != BodyWrite::None)
             commands.push_back(std::move(command));

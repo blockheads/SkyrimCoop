@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Body.h>
 #include <core/rules/Location.h>
 #include <physics/rules/Playback.h>
 
@@ -25,15 +26,6 @@ float Dot(BodyRotation aLeft, BodyRotation aRight)
 BodyVector Blend(BodyVector a, BodyVector b, float t)
 {
     return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};
-}
-
-BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
-{
-    const float sign = Dot(a, b) < 0 ? -1.f : 1.f;
-    const BodyRotation q{std::lerp(a.x, sign * b.x, t), std::lerp(a.y, sign * b.y, t),
-                         std::lerp(a.z, sign * b.z, t), std::lerp(a.w, sign * b.w, t)};
-    const float length = std::sqrt(Dot(q, q));
-    return {q.x / length, q.y / length, q.z / length, q.w / length};
 }
 
 BodyRotation Product(BodyRotation a, BodyRotation b)

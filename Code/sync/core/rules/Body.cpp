@@ -67,4 +67,13 @@ bool ValidBody(const BodySample& aSample)
         return aSample.parts.empty();
     return !aSample.parts.empty() && aSample.parts.size() <= 255 && std::ranges::all_of(aSample.parts, ValidPart);
 }
+BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
+{
+    const auto dot = [](BodyRotation l, BodyRotation r) { return l.x * r.x + l.y * r.y + l.z * r.z + l.w * r.w; };
+    const float sign = dot(a, b) < 0 ? -1.f : 1.f;
+    const BodyRotation q{std::lerp(a.x, sign * b.x, t), std::lerp(a.y, sign * b.y, t),
+                         std::lerp(a.z, sign * b.z, t), std::lerp(a.w, sign * b.w, t)};
+    const float length = std::sqrt(dot(q, q));
+    return {q.x / length, q.y / length, q.z / length, q.w / length};
+}
 } // namespace Coop

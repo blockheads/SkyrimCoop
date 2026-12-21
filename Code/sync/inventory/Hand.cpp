@@ -31,20 +31,103 @@ void Inventory::SendMotion()
     }
 }
 
+void Inventory::SendEarly(const LooseItem& aGranted)
+{
+    const auto early = std::exchange(m_early, {});
+    if (!early)
+        return;
+    const auto poses = GrantEarly(*early, aGranted);
+    for (const auto& pose : poses)
+        Moved(m_view.world, pose);
+    if (!poses.empty())
+    {
+        m_sample = poses.back();
+        m_sentAt = poses.back().tick;
+    }
+}
+
+void Inventory::PlayHeld(GameLoop, uint64_t aNow)
+{
+    // At most about a second of a hold's poses waits to play. Older ones go first.
+    constexpr size_t kHeldPoints = 64;
+    for (auto it = m_held.begin(); it != m_held.end();)
+    {
+        auto& [id, play] = *it;
+        const auto* item = Find(m_view.objects, id);
+        const auto end = item ? EndHeld(play, *item) : HeldEnd::Drop;
+        for (const auto& pose : std::exchange(play.arrived, {}))
+            // Mapped onto the writer's clock only: an early pose is late by design and must not slow its other copies.
+            play.points.push_back({pose, m_clock.Observe(id, play.grip.writer, {pose.tick}, aNow, false).value});
+        if (end == HeldEnd::Rest && !play.released)
+        {
+            // The reliable rest follows the last pose the hand sent.
+            play.released = true;
+            play.releasedAt = aNow;
+            play.points.push_back({item->pose, play.points.back().at + 1});
+        }
+        if (play.points.size() > kHeldPoints)
+            play.points.erase(play.points.begin(),
+                              play.points.end() - static_cast<std::ptrdiff_t>(kHeldPoints));
+        const auto show = end == HeldEnd::Drop ? HeldShow{} : ShowHeld(play.points, m_clock.Tick());
+        play.points.erase(play.points.begin(), play.points.begin() + static_cast<std::ptrdiff_t>(show.played));
+        const bool done = end == HeldEnd::Drop || TailDone(play, show.pose.has_value(), aNow);
+        if (done)
+        {
+            // The record's own pose takes over: a release's rest, placed once as a free body.
+            if (m_view.held.erase(id) && item && item->present)
+                m_objects[id].placement = Placement::Pending;
+            m_dirty = true;
+            it = m_held.erase(it);
+            continue;
+        }
+        if (const auto* shown = Find(m_view.held, id); show.pose && (!shown || *shown != *show.pose))
+        {
+            m_view.held[id] = *show.pose;
+            m_objects[id].placement = Placement::Pending;
+            m_dirty = true;
+        }
+        ++it;
+    }
+}
+
 void Inventory::Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow)
 {
     const auto* item = Find(m_view.objects, aObject);
-    if (const auto position = aPort.Position(aObject))
-        if (auto next = NextSample(item, m_view.player, *position, m_sample, aNow - std::min(aNow, m_sentAt)))
+    const auto position = aPort.Position(aObject);
+    if (!position)
+        return;
+    const auto before = std::exchange(m_handFrame, aNow);
+    const bool granted = item && item->grip && item->grip->writer == m_view.player;
+    if (granted)
+        m_early.reset(); // Sent with the grant (SendEarly), or of another claim.
+    else if (m_early && m_early->object == aObject)
+    {
+        // The grant has not come yet. Keep the hand's motion for it, timed by this frame.
+        if (KeepEarly(*m_early, *position, aNow))
         {
-            m_sentAt = aNow;
-            m_sample = *next;
-            Moved(m_view.world, *next);
+            if (const auto still = StillUntil(m_early->poses, *position, before))
+                m_early->poses.push_back(*still);
+            auto early = *position;
+            early.tick = aNow;
+            m_early->poses.push_back(early);
         }
+        return;
+    }
+    if (auto next = NextSample(item, m_view.player, *position, m_sample, aNow - std::min(aNow, m_sentAt), aNow))
+    {
+        if (m_sample)
+            if (const auto still = StillUntil(std::span(&*m_sample, 1), *next, before); still && still->tick < next->tick)
+                Moved(m_view.world, *still);
+        m_sentAt = aNow;
+        m_sample = *next;
+        Moved(m_view.world, *next);
+    }
 }
 
 void Inventory::Released(SubjectId aObject, GripPort& aPort)
 {
+    // The reliable release carries the rest. Poses of a hand never granted stay here.
+    m_early.reset();
     const auto* item = Find(m_view.objects, aObject);
     const auto last = std::exchange(m_sample, {});
     const auto position = aPort.Position(aObject);
@@ -115,6 +198,8 @@ void Inventory::OnObject(const LooseItem& aItem)
     case ObjectAction::Confirm:
         if (update->release)
             LetGo(*update->release);
+        else if (m_early && m_early->object == id && work && work->claim && work->claim->number == m_early->claim)
+            SendEarly(aItem);
         break;
     }
     if (work)
@@ -151,6 +236,8 @@ void Inventory::ObserveHand(uint64_t aNow)
         m_hand = now;
         m_objects[now->object].claim = Attempt{++m_number};
         m_session.Send(MessageFrom<RequestGrab>({now->object, m_actor, m_number}));
+        m_early = EarlyHold{now->object, m_number};
+        Sample(now->object, *grips, aNow);
         break;
     case HandStep::Release:
         grips->ReleaseGrip(*now);

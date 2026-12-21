@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cmath>
+#include <core/rules/Body.h>
 #include <inventory/rules/Hand.h>
 #include <inventory/rules/Pickup.h>
 
@@ -46,7 +48,7 @@ bool OwnsGrip(const LooseItem* apItem, PlayerId aWriter, const Pose& aPose)
 } // namespace
 
 std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPosition,
-                               const std::optional<Pose>& aLast, uint64_t aElapsedMs)
+                               const std::optional<Pose>& aLast, uint64_t aElapsedMs, uint64_t aNow)
 {
     if (!apItem || !apItem->grip || apItem->grip->writer != aHere)
         return {};
@@ -61,7 +63,7 @@ std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPo
             return {};
         aPosition.tick = std::max(aPosition.tick, aLast->tick);
     }
-    ++aPosition.tick;
+    aPosition.tick = std::max(aPosition.tick + 1, aNow);
     if (!AcceptPose(apItem, aHere, aPosition))
         return {};
     return aPosition;
@@ -80,5 +82,100 @@ std::optional<Pose> DecideRelease(const Taker* apPlayer, const LooseItem* apItem
         return {};
     // A newer sample can overtake a reliable release. Keep its position and still free the object.
     return rest.tick >= apItem->pose.tick && rest.WellFormed() ? rest : apItem->pose;
+}
+
+bool KeepEarly(const EarlyHold& aEarly, const Pose& aPosition, uint64_t aNow)
+{
+    // About a second of frames. A grant still missing then is held up, not a hand in motion.
+    constexpr size_t kEarlyPoses = 64;
+    constexpr uint64_t kRefreshMs = 250;
+    if (!aNow || !aPosition.WellFormed())
+        return false;
+    if (aEarly.poses.empty())
+        return true;
+    const auto& last = aEarly.poses.back();
+    // A move after a still spell adds two (StillUntil).
+    if (aEarly.poses.size() + 2 > kEarlyPoses || aNow <= last.tick)
+        return false;
+    const bool still =
+        last.x == aPosition.x && last.y == aPosition.y && last.z == aPosition.z && last.rotation == aPosition.rotation;
+    return !still || aNow - last.tick >= kRefreshMs;
+}
+
+bool RefusesEarly(const EarlyHold& aEarly, const Unavailable& aRefusal)
+{
+    return aEarly.object == aRefusal.object && aEarly.claim == aRefusal.press;
+}
+
+std::optional<Pose> StillUntil(std::span<const Pose> aSent, const Pose& aNext, uint64_t aBefore)
+{
+    if (aSent.empty())
+        return {};
+    auto last = aSent.back();
+    const bool moved = last.x != aNext.x || last.y != aNext.y || last.z != aNext.z || last.rotation != aNext.rotation;
+    if (!moved || aBefore <= last.tick)
+        return {};
+    last.tick = aBefore;
+    return last;
+}
+
+std::vector<Pose> GrantEarly(const EarlyHold& aEarly, const LooseItem& aGranted)
+{
+    std::vector<Pose> result;
+    if (!aGranted.grip || aEarly.object != aGranted.object)
+        return result;
+    auto tick = aGranted.pose.tick;
+    for (auto early : aEarly.poses)
+    {
+        if (early.tick <= tick)
+            continue;
+        tick = early.tick;
+        early.object = aGranted.object;
+        early.action = aGranted.grip->action;
+        result.push_back(early);
+    }
+    return result;
+}
+
+HeldShow ShowHeld(std::span<const TimedPose> aPoints, uint64_t aTick)
+{
+    HeldShow result;
+    while (aPoints.size() - result.played >= 2 && aPoints[result.played + 1].at <= aTick)
+        ++result.played;
+    const auto due = aPoints.subspan(result.played);
+    if (due.empty() || due.front().at > aTick)
+        return result;
+    const auto& from = due.front();
+    if (due.size() == 1 || due[1].at <= from.at)
+        return {result.played, from.pose};
+    const auto& to = due[1];
+    const float t = static_cast<float>(aTick - from.at) / static_cast<float>(to.at - from.at);
+    auto pose = from.pose;
+    pose.x = std::lerp(from.pose.x, to.pose.x, t);
+    pose.y = std::lerp(from.pose.y, to.pose.y, t);
+    pose.z = std::lerp(from.pose.z, to.pose.z, t);
+    pose.rotation = Blend(from.pose.rotation, to.pose.rotation, t);
+    return {result.played, pose};
+}
+
+bool TailDone(const HeldPlay& aPlay, bool aShown, uint64_t aNow)
+{
+    // Bodies watches a released item this long (BodyStage::ReleasedAway) before its own samples move it.
+    constexpr uint64_t kTailMs = 500;
+    if (!aPlay.released)
+        return false;
+    return (aShown && aPlay.points.size() == 1) || aNow >= aPlay.releasedAt + kTailMs;
+}
+
+HeldEnd EndHeld(const HeldPlay& aPlay, const LooseItem& aItem)
+{
+    if (!aItem.present)
+        return HeldEnd::Drop;
+    if (aItem.grip == aPlay.grip)
+        return HeldEnd::Keep;
+    // Only a release of this grip ends in its rest. A new grip starts its own playback.
+    const bool rest = !aItem.grip && aItem.pose.action == aPlay.grip.action &&
+                      (!aPlay.points.empty() || !aPlay.arrived.empty());
+    return rest ? HeldEnd::Rest : HeldEnd::Drop;
 }
 } // namespace Coop

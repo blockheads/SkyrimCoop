@@ -13,8 +13,8 @@
 
 namespace Coop
 {
-Inventory::Inventory(Session& aSession, InventoryPort& aPort, ActorLife aActor)
-    : m_session(aSession), m_port(aPort), m_actor(aActor), m_view{aSession.World(), aSession.Local()}
+Inventory::Inventory(Session& aSession, PlaybackClock& aClock, InventoryPort& aPort, ActorLife aActor)
+    : m_session(aSession), m_clock(aClock), m_port(aPort), m_actor(aActor), m_view{aSession.World(), aSession.Local()}
 {
 }
 
@@ -86,7 +86,13 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
             return;
         item->pose = *pose;
         if (item->grip->writer != m_view.player)
-            m_objects[pose->object].placement = Placement::Pending;
+        {
+            // The copy plays it on the writer's clock (PlayHeld). The record keeps the newest.
+            auto& play = m_held[pose->object];
+            if (play.grip != *item->grip)
+                play = {*item->grip};
+            play.arrived.push_back(*pose);
+        }
     }
     else if (const auto* count = MessageAs<NotifyQuantity>(aNotice))
     {

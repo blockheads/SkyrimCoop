@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Hand.h>
 #include <inventory/rules/Objects.h>
 #include <inventory/rules/Pickup.h>
 
@@ -16,6 +17,8 @@ void Inventory::Refused(const Unavailable& aRefusal)
         return;
     }
     const auto id = aRefusal.object;
+    if (m_early && RefusesEarly(*m_early, aRefusal))
+        m_early.reset();
     if (auto next = AfterRefusal(Find(m_view.objects, id), Find(m_objects, id), m_hand, aRefusal))
         m_objects[id] = std::move(*next);
 }
@@ -53,8 +56,13 @@ void Inventory::PresentObjects()
             continue;
         auto* grips = m_port.Grips();
         const auto* item = Find(m_view.objects, id);
-        const auto result =
-            grips && item && item->present ? grips->Place(item->pose, item->grip.has_value()) : BodyAccess::Absent;
+        // A copy plays another game's hold, and a release's last steps, before the record's rest.
+        const auto* shown = Find(m_view.held, id);
+        if (!shown && m_held.contains(id))
+            continue; // The hold's played steps come first, a release's rest after them (PlayHeld).
+        const auto result = grips && item && item->present
+                                ? grips->Place(shown ? *shown : item->pose, shown || item->grip.has_value())
+                                : BodyAccess::Absent;
         work.placement = AfterPlacement(result);
     }
     std::erase_if(m_objects, [](const auto& aRow) {

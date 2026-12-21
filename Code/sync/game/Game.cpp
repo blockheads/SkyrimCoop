@@ -20,7 +20,7 @@ Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, co
 Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
                  std::optional<uint32_t> aDifficulty)
     : session(aWorld, aLocal, aHost), tools(session, aHost), time(session, aHost, aPorts.time),
-      inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
+      inventory(session, clock, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
       combat(session, aPorts.combat), magic(session, aPorts.magic), stealth(session, aPorts.stealth),
@@ -330,8 +330,10 @@ void Game::FinishRequests(Host& aHost)
 void Game::Live::PublishFrame(uint64_t aNow)
 {
     copies.Publish(loop);
-    inventory.Publish(loop);
     motion.Advance(loop, aNow);
+    // Held poses play on the clock just advanced. Physics supports what this publishes.
+    inventory.PlayHeld(loop, aNow);
+    inventory.Publish(loop);
     const auto sources = mounts.Sources(loop, copies.Sources(loop));
     animation.Capture(loop, sources, motion.Stamp());
     // Drain the driver's last graph operations onto the ordered lane before its detach.
