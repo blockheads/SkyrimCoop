@@ -229,9 +229,14 @@ class Opponent:
         wait_copy(self.ctx, f"[guest] the {self.name}'s copy holds the sword", self.copy, "equipped",
                   lambda worn: [] if IRON_SWORD in combat.ids(worn, "equipment") else [f"sword missing from {worn}"], 15)
 
+    def heading(self):
+        """Its facing on the host, degrees from north: a get-up after a revive leaves it facing any way."""
+        return round(play.heading(self.ctx.host_world(self.npc).get("placement") or {})) % 360
+
     @contextmanager
     def attacking_host(self):
-        self.ctx.place_before("host", self.npc, MELEE_GAP)
+        # In its view: a still player behind it is never detected (the view cone in CalculateLOS, 37768).
+        self.ctx.place_before("host", self.npc, MELEE_GAP, bearing=self.heading())
         actors = {"": {self.npc: "fighter"}, "client": {self.copy: "fighter"}}
         with AnimTrace(self.ctx, "fighter-attacks", actors, video=False) as self.trace:
             self.ctx.console_on("host", f"{self.npc:X}.setrestrained 0")

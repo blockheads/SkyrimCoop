@@ -341,3 +341,30 @@ time	op	id	rva	item
 2026-12-20T18:39:05Z	comment		0x72db0c	{"addr": "0x14072db0c", "comment": "The forced greeting (slot 0x41, 37200) must return true and the witness must then be talking to the player (37199), else nothing is marked and the next run tries again."}
 2026-12-20T20:17:07Z	comment	37762	0x6a2460	{"addr": "0x1406a2460", "comment": "37762(witness, target, priority): the Seen byte (+0x15) of the fresh detection state, false when there is none or it is stale. Not the level: 37764 reads +0x10. Measured 2026-12-20: Seen true with level -8 and -9 at every arrest greeting, the host invisible."}
 2026-12-20T20:17:07Z	comment		0x72da3a	{"addr": "0x14072da3a", "comment": "The arrest greeting waits here while the witness's fresh state of the player has Seen (+0x15) clear (37762, priority 3). The package goes on and 40076 asks again on its next run. A negative level alone does not stop it."}
+2026-12-21T02:20:02Z	read	39912	0x7246a0	{"name": "sub_1407246A0"}
+2026-12-21T02:20:18Z	read	42835	0x7cd1f0	{"name": "ChairFurnitureExitHandler::Handle"}
+2026-12-21T02:20:31Z	comment	39912	0x7246a0	{"addr": "0x1407246A0", "comment": "39912 (process, actor, state, furniture handle*, marker). State 1/5, or 0 -> 3/7: EnterFurnitureCollision. Leaving (new 0, old != 0) clears filter 0x8000 and restores the bones. A copy reaches it through ChairFurnitureExitHandler 42835 when its replayed exit event fires while its sit state is still 1-4."}
+2026-12-21T02:20:31Z	comment	42835	0x7cd1f0	{"addr": "0x1407cd1f0", "comment": "42835: only while sit state is 1-4. Process level <= 1: 39912(0) with no furniture (restores bones). Lower: writes sit 0 through the state's vtable only. Sit already 0 (e.g. written by a replay): returns 0, nothing restored."}
+2026-12-21T03:15:18Z	read	37313	0x677370	{"name": "TESObjectREFR::sub_37313"}
+2026-12-21T03:15:21Z	read	56626	0xa5d370	{"name": "TESObjectREFR::MoveTo_Impl"}
+2026-12-21T03:15:35Z	read	37618	0x693c70	{"name": "Actor::PlaceForPackageAndFit_37618"}
+2026-12-21T03:16:54Z	comment		0x694b98	{"addr": "0x140694b98", "comment": "MoveToHigh places an actor entering high process by its package and fits it off the high actors and the player (37618). A copy MoveTo'd onto the spot where this game's player stands lands on the nearest free navmesh spot (84 units in npc-copies-exterior); a later same-cell Actor::SetPosition (37309) does not refit. Read 2026-12-20."}
+2026-12-21T03:16:54Z	comment		0x6945ef	{"addr": "0x1406945ef", "comment": "NavMeshSearchFitSphere: a navmesh point where this actor's sphere fits clear of every high actor and of the player (radius actor + player bound). Its result replaces the position (v64)."}
+2026-12-21T03:16:54Z	comment		0x688b35	{"addr": "0x140688b35", "comment": "UpdateProcessLevel enters high process through MoveToHigh (vfunc +0x788). Reached from ProcessLists::UpdateTempChangeList and the queued-actor step, after a MoveTo into a loaded cell, not inside MoveTo_Impl."}
+2026-12-21T04:07:12Z	read	33236	0x5617a0	{"name": "CombatController__UpdateTarget"}
+2026-12-21T04:07:59Z	read	46941	0x855c70	{"name": "sub_140855C70"}
+2026-12-21T04:08:00Z	read	46956	0x856b90	{"name": "sub_140856B90"}
+2026-12-21T04:08:02Z	read	46955	0x856ac0	{"name": "sub_140856AC0"}
+2026-12-21T04:09:17Z	read	44725	0x819ef0	{"name": "CombatGroup__UpdateTargetDetection"}
+2026-12-21T04:10:08Z	read	46949	0x8564d0	{"name": "sub_1408564D0"}
+2026-12-21T04:10:17Z	name	46941	0x855c70	{"addr": "0x140855c70", "name": "CombatState__Update"}
+2026-12-21T04:10:17Z	name	46949	0x8564d0	{"addr": "0x1408564d0", "name": "CombatState__RefreshTargetDetection"}
+2026-12-21T04:10:17Z	name	46956	0x856b90	{"addr": "0x140856b90", "name": "CombatState__UpdateHealthRatio"}
+2026-12-21T04:10:17Z	name	46955	0x856ac0	{"addr": "0x140856ac0", "name": "CombatState__UpdateAttackerReach"}
+2026-12-21T04:10:18Z	read	44727	0x81a690	{"name": "sub_14081A690"}
+2026-12-21T04:10:25Z	name	44727	0x81a690	{"addr": "0x14081a690", "name": "CombatGroup__GetTargetDetection"}
+2026-12-21T04:21:29Z	comment	46949	0x8564d0	{"addr": "0x1408564d0", "comment": "46949. CombatState refresh: isDetected (+5) = the group's target entry level > 0 (44727), targetLost (+6) = its LOST flag; LOS/seen from the attacker's fresh knowledge (37758). death-host-npc 2026-12-20: a revived bandit facing away read lost from the start (stealth.md)."}
+2026-12-21T04:21:29Z	comment	44727	0x81a690	{"addr": "0x14081a690", "comment": "44727. The group's entry for a target: level (<=0 unless decaying), last-seen time, KNOWN (flag 1), LOST (flag 2); -1000 when the target is not in the group."}
+2026-12-21T04:21:29Z	comment	46941	0x855c70	{"addr": "0x140855c70", "comment": "46941. CombatState update on timers: reach (46955), health ratio (46956), group targets list, search."}
+2026-12-21T04:21:29Z	comment	46956	0x856b90	{"addr": "0x140856b90", "comment": "46956. CombatState+0: attacker health over the group's (not on the detection path)."}
+2026-12-21T04:21:29Z	comment	46955	0x856ac0	{"addr": "0x140856ac0", "comment": "46955. CombatState+0x74/+0x78: attacker reach values (not on the detection path)."}

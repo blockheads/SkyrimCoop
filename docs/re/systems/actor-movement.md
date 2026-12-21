@@ -312,6 +312,19 @@ Sleeping Giant (the exterior stays loaded, not attached) and stepped 36 times un
 it there. Once (unexplained, process level not yet recorded): Gerdur stepped 39 units every 0.46 s with an idle graph
 while the party stood in Riverwood; not seen again in 55 s of co-op or 60 s of vanilla traces.
 
+In `20261220-222956-npc-copies`, the guest returned to the Sleeping Giant Inn. The gait
+reader still counted both guards on the Whiterun plains as drawn for 111 steps. Both
+travelled 232 units with their feet still. In the repeat with cell readings
+(`223659`), the guest stood in the inn (133C6). All five readings put both guards
+(D8C55 and D8C56) in the detached exterior 9A26, state 4, with their models still
+loaded. D8C56 covered 229 to 289 units in each reading without moving its feet.
+
+Read again on Steam 1.7.104. TES::IsCellLoaded (13308) distinguishes a buffered
+cell (states 3 to 5) from an attaching or attached one (6 or 7). 37503 reads the
+actor's parent cell (+0x60) to choose its process level. 41466 requires state 7 at
+cell +0x44 to schedule animation. A clear culling flag on a buffered model can
+therefore outlive the last frame in which a player could see the actor.
+
 ## KeepOffsetFromActor (2026-11-13)
 
 Papyrus `Actor.KeepOffsetFromActor` (54709) turns its angle offsets from degrees to radians, makes the target a handle
@@ -440,6 +453,12 @@ second snapshot        goal new: more than CopyStep::kSnap off, so placed back
   would sweep to its new place on guests in one send interval. In the watched arrivals no host NPC jumped in
   one frame (one, `D7505`, was flung 80 units a frame on the host itself), so it has no fix.
   `OnReferenceJump` is where it would go.
+- **A copy fitted off the player (seen, 2026-12-20):** `MoveTo_Impl` (56626) warps an actor to our point exactly
+  (37313). Entering high process afterwards, from the main loop's temp change list or a queued attach, not inside
+  `MoveTo_Impl`, `MoveToHigh` (37621) calls 37618, which fits the actor on the navmesh clear of every high actor and of
+  the player. In `npc-copies-exterior` both players land on the same spot, so the guest's copy on the host showed for
+  two frames 84 units off and hopped back at our next same-cell `Actor::SetPosition` (37309), which fits nothing. The
+  guest's stream never carried that point (probe run 20261220-211301).
 
 ## The length of a strafe step (Steam 1.7.104, 2026-12-20)
 
@@ -479,3 +498,17 @@ The flag was clear at 732 and set at 733. For a supported rigid body, 79201 can 
 the velocity write when both velocities are zero. The post-simulation callback 79185
 takes its position from the controller. How much of the step the body made is observable
 at the next frame. These reads do not establish why it missed exactly half.
+
+### Short walking steps in Riverwood (Steam 1.7.104, 2026-12-20)
+
+In the `204829-npc-copies` trace (`204956-npc-furniture`), the host's Embry turned back
+twice. The guest's copy turned back 50 times, all while walking. In 46 of those turns
+one of the two frames had zero requested horizontal velocity. In frames 417 to 419 the
+copy moved (+0.38, +0.58), (−0.03, −0.03), (+0.18, +0.28). Controller flag 8 cleared
+on frame 418. The zero step repeated at 421, 424, 427 and 430. The owner continued
+to move about a quarter unit each frame.
+
+The same path through 37507 and 78275 applies here. The copy used to drop any translation
+shorter than half a unit before calling 37507. A grounded copy now takes that short step
+when the target is moving ahead of it. An unchanged target or a copy already ahead of the
+target still gives a zero step, so the clutter beside a standing copy can sleep.

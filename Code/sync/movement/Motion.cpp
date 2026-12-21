@@ -382,7 +382,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                 track.stride = NextStride(prior, seen->place, target, m_clock.Tick());
             else
                 track.stride = {target};
-            targets.push_back({seen->key, track.stride.goal, track.state.driver != ActorLife{}, slides});
+            targets.push_back({seen->key, track.stride.goal, track.state.driver != ActorLife{}, slides,
+                               track.stride.shortStep});
             break;
         }
         if (track.jump && step == TravelStep::Place)

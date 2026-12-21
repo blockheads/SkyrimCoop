@@ -11,9 +11,9 @@ namespace
 constexpr float kPlaceDistance = 64.f;
 }
 
-LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
+LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep)
 {
-    if (aX * aX + aY * aY + aZ * aZ < 0.25f)
+    if (!aShortStep && aX * aX + aY * aY + aZ * aZ < 0.25f)
         return {};
     const auto c = std::cos(aHeading);
     const auto s = std::sin(aHeading);

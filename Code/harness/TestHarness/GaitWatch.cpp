@@ -1,6 +1,7 @@
 #include "TestHarness/GaitWatch.h"
 
 #include <Actor.h>
+#include <Forms/TESObjectCELL.h>
 #include <Misc/BSFixedString.h>
 #include <NetImmerse/NiNode.h>
 #include <RTTI.h>
@@ -42,6 +43,8 @@ void GaitWatch::Poll()
                           {pActor->position.x, pActor->position.y, pActor->position.z},
                           {},
                           !(p3D->flags & NiAVObject::kNotVisible)};
+        if (const auto* cell = pActor->parentCell)
+            sample.CellState = cell->cellFlags[4];
         bool humanoid = true;
         for (int i = 0; i < 2 && humanoid; ++i)
         {

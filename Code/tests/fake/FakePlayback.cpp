@@ -79,7 +79,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
     targets.clear();
     sliding.clear();
     earlyClimbs.clear();
-    for (const auto& [key, place, hasDriver, slides] : aTargets)
+    for (const auto& [key, place, hasDriver, slides, shortStep] : aTargets)
     {
         if (!Live(key))
             continue;
@@ -87,6 +87,13 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         if (slides)
             sliding.insert(key.body.actor);
         moves.push_back(TravelStep::Drive);
+        if (const auto controller = controllerSteps.find(key.body.actor); controller != controllerSteps.end())
+        {
+            const auto& at = positions.at(key.body.actor);
+            controller->second = CopyTranslation(place.x - at.x, place.y - at.y, place.z - at.z, place.yaw, shortStep);
+            if (controller->second == LocalStep{})
+                continue;
+        }
         positions[key.body.actor] = place;
         // The controller writes back its own floor after a grounded step.
         if (const auto it = floor.find(key.body.actor); it != floor.end())
