@@ -12,11 +12,10 @@ from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
 from .dialogue import frame
-from .interface import _held
-from .play_verbs import LEFT_ALT, SPRINT_AFTER
-from .travel import forward
+from .input import held_key
+from .play_verbs import SPRINT_AFTER
 
-# A trace names its games as the plugin logs do.
+HALL_HEADING = 85  # East along the clear floor from the end of the guest's strafe in QASmoke.
 # The synced locomotion floats, and what the graph damps from them.
 LOCOMOTION = ("Direction", "DirectionDamped", "Speed", "SpeedSampled", "SpeedDamped", "TurnDelta")
 
@@ -89,6 +88,7 @@ class MovementCourse:
                     self.ctx.hold_key(self.mover, "a", seconds)
 
     def walk(self):
+        self.ctx.console_on(self.mover, f"player.setangle z {HALL_HEADING}")
         with self._leg("walk"):
             self.ctx.hold_key(self.mover, "shift+w", 2.5)
 
@@ -97,15 +97,15 @@ class MovementCourse:
             self.ctx.hold_key(self.mover, "w", 2.5)
 
     def sprint_back(self):
-        """Toward the other player. Skyrim ignores Sprint from standing, so it goes down once running."""
+        """Back down the same lane. The watcher can finish its strafe well to one side of it."""
         ctx, mover = self.ctx, self.mover
-        ctx.face(mover, installed_copy(ctx, mover))
+        ctx.console_on(mover, f"player.setangle z {HALL_HEADING + 180}")
         start = ctx.player_rests(mover)
-        # Movement needs the held event every frame (PlayerInput::PollButtons).
-        with self._leg("sprint"), forward(ctx, mover):
+        # Send both on the same keyboard. Separate input dispatches lose Forward when Alt goes down.
+        with self._leg("sprint"), held_key(ctx, mover, "w"):
             until(ctx, f"[{mover}] running before Sprint", lambda: ctx.my_position(mover),
                   lambda at: combat.moved(at, start, SPRINT_AFTER), 3, setup=True)
-            with _held(ctx, mover, LEFT_ALT):
+            with held_key(ctx, mover, "Alt_L"):
                 wait_frames(ctx, mover, f"[{mover}] sprints for 90 frames", 90, 10)
 
     def curve(self):

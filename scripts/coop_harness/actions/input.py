@@ -3,6 +3,8 @@ import math
 import os
 import subprocess
 import time
+from contextlib import contextmanager
+
 from ..errors import Inconclusive
 from ..objects import AnimTrace
 from ..common import (
@@ -40,6 +42,24 @@ def key(ctx, who, button, seconds):
     requested_us = ctx.hold_key(who, button, seconds)
     log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
     return requested_us
+
+
+@contextmanager
+def held_key(ctx, instance, key, *, seconds=None):
+    """Hold an XTEST key on this game's keyboard through a timed action or a frame count."""
+    key = KEYSYMS.get(key.lower(), key)  # xdotool drops a misspelt keysym ("tab") without an error
+    env, window = ctx.game_window(instance)
+    subprocess.run(["xdotool", "windowfocus", window], env=env, check=True, stderr=subprocess.DEVNULL)
+    requested_us = time.time_ns() // 1000
+    try:
+        subprocess.run(["xdotool", "keydown", key], env=env, check=True, stderr=subprocess.DEVNULL)
+        ctx.game(instance).controls.external("keyboard")
+        yield requested_us
+    finally:
+        subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
+    if hasattr(ctx, "review_dir"):
+        ctx.observe("key", requested_us=requested_us, screen="guest" if ctx.game(instance).name else "host",
+                    button=key, seconds=seconds if seconds is not None else (time.time_ns() // 1000 - requested_us) / 1e6)
 
 
 class InputActions:
@@ -414,19 +434,8 @@ class InputActions:
     def hold_key(ctx, instance, key, seconds):
         """Holds a key in an instance's game for `seconds` (real XTEST input on the off-screen display:
         the game polls the keyboard once a frame, so a quick synthetic press can fall between two)."""
-        key = KEYSYMS.get(key.lower(), key)  # xdotool drops a misspelt keysym ("tab") without an error
-        env, window = ctx.game_window(instance)
-        subprocess.run(["xdotool", "windowfocus", window], env=env, check=True, stderr=subprocess.DEVNULL)
-        requested_us = time.time_ns() // 1000
-        try:
-            subprocess.run(["xdotool", "keydown", key], env=env, check=True, stderr=subprocess.DEVNULL)
-            ctx.game(instance).controls.external("keyboard")
+        with held_key(ctx, instance, key, seconds=seconds) as requested_us:
             time.sleep(seconds)
-        finally:
-            subprocess.run(["xdotool", "keyup", key], env=env, check=True, stderr=subprocess.DEVNULL)
-        if hasattr(ctx, "review_dir"):
-            ctx.observe("key", requested_us=requested_us, screen="guest" if ctx.game(instance).name else "host",
-                        button=key, seconds=seconds)
         return requested_us
 
 
