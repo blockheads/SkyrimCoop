@@ -445,7 +445,10 @@ second snapshot        goal new: more than CopyStep::kSnap off, so placed back
   `MoveTo_Impl`, `MoveToHigh` (37621) calls 37618, which fits the actor on the navmesh clear of every high actor and of
   the player. In `npc-copies-exterior` both players land on the same spot, so the guest's copy on the host showed for
   two frames 84 units off and hopped back at our next same-cell `Actor::SetPosition` (37309), which fits nothing. The
-  guest's stream never carried that point (probe run 20261220-211301).
+  guest's stream never carried that point (probe run 20261220-211301). The copy's first-frame wait now reads the
+  landing: a move into another cell is not landed from the read right after our own `MoveTo`, and a waiting copy is
+  shown only with its character controller (which follows the fit) and within reach of its target (`StandsAt`). A
+  copy already on screen when the fit comes still hops once; only a correction at `MoveToHigh` could prevent that.
 
 ## The length of a strafe step (Steam 1.7.104, 2026-12-20)
 

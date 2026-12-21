@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <fake/PlaybackGames.h>
+#include <vector>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -783,6 +785,80 @@ TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays h
     REQUIRE(awayActors.warnings.size() == 1);
     CHECK(awayActors.warnings.front() == "build");
     CHECK(awayActors.ownerWaits == std::vector<uint64_t>{5000});
+}
+
+namespace
+{
+// Where the copy is in each frame it is drawn, after the engine's own update.
+std::vector<Location> Film(PlaybackGames& aGames, SubjectId aCopy, int aFrames)
+{
+    std::vector<Location> film;
+    for (int i = 0; i < aFrames; ++i)
+    {
+        aGames.Frame();
+        if (aGames.awayActors.visible.contains(aCopy))
+            film.push_back(aGames.away.positions.at(aCopy));
+    }
+    return film;
+}
+
+// No drawn frame moves farther than a step: the harness's race limit (BodyControl.h StandingTravel).
+void CheckNoHop(const std::vector<Location>& aFilm)
+{
+    for (std::size_t i = 1; i < aFilm.size(); ++i)
+    {
+        INFO("drawn frame " << i);
+        CHECK(std::hypot(aFilm[i].x - aFilm[i - 1].x, aFilm[i].y - aFilm[i - 1].y) <= 32.f);
+    }
+}
+} // namespace
+
+TEST_CASE_METHOD(PlaybackGames, "A player arriving on this player's spot is first drawn where its owner stands",
+                 "[copies][spawn-loading][cells][req:general/arriving-later:R6][req:features/movement:R1]")
+{
+    // npc-copies-exterior: the host arrives from a place the guest has not loaded, on the spot where the guest stands.
+    // Entering high process, 37618 fits the copy clear of the guest's player, 84 units off: in the frame of the move,
+    // or frames later when its attach is queued.
+    constexpr SubjectId farm{346};
+    away.highDelay = GENERATE(0, 3);
+    Start();
+    away.unloaded.insert(farm);
+    host.Actors().Report(Dressed(first));
+    host.Movement().Change({MotionChange::Start, {first, {}, 920, {farm, 1}}});
+    Frames(8);
+    REQUIRE(awayActors.actors.contains(first.actor));
+    REQUIRE_FALSE(awayActors.visible.contains(first.actor));
+    const Location spot{hall, 888, 42, 6, .8f};
+    away.player = spot;
+    away.fitClear = 84;
+    const auto action = host.Movement().Current(first.actor)->latest.action;
+    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    const auto film = Film(*this, first.actor, 10);
+    REQUIRE_FALSE(film.empty());
+    CHECK(film.front() == spot);
+    CHECK(film.back() == spot);
+    CheckNoHop(film);
+    CHECK(guest.Actors().Waiting().timeouts == 0);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A drawn copy fitted off this player stays drawn and returns to its owner's spot",
+                 "[copies][cells][req:features/movement:R1]")
+{
+    // Already on screen: the first-frame wait never hides it again. Its next placement fits nothing (37309).
+    constexpr SubjectId yard{347};
+    Start();
+    host.Actors().Report(Dressed(first));
+    host.Movement().Change({MotionChange::Start, {first, {}, 920, {hall, 1}}});
+    Frames(8);
+    REQUIRE(awayActors.visible.contains(first.actor));
+    const Location spot{yard, 300, 20, 6, .8f};
+    away.player = spot;
+    away.fitClear = 84;
+    const auto action = host.Movement().Current(first.actor)->latest.action;
+    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    const auto film = Film(*this, first.actor, 10);
+    CHECK(film.size() == 10);
+    CHECK(film.back() == spot);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was last looked at",
