@@ -48,6 +48,7 @@ every other section needs the duo.
 - [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
+- [A settled body asleep off its rest loses a poll to moved](#a-settled-body-asleep-off-its-rest-loses-a-poll-to-moved): small, no duo
 
 **Party scripts**
 
@@ -622,6 +623,20 @@ Agent task: a `GameTests` flow beside "The host's console gives a new loose stac
 created drop consume the host's record so that every game removes its twin.
 
 Size: small. Needs: GameTests only.
+
+### A settled body asleep off its rest loses a poll to moved
+
+In `Code/sync/physics/rules/Watch.cpp:139`, when a settled viewer body rolled after its `kSettleMs` window ended and
+then went to sleep off its rest (`drop_on_bottles`, `20261221-072551`, bottle 4 `FF000DC0`: `anchor` saved while
+rolling at `f282`, rotated `0.0779 rad > 0.05 rad` by sleep at `f325`), `moved` is true on the next 1 s poll. The
+`if (viewer && moved)` branch runs before `BodyTask::Repair` (line 143), calls `Present(aRepair=false)` ->
+`BodyWrite::None` -> `Settled` (updating `anchor` without repairing), and delays `Repair` by another full 1 s poll.
+
+Agent task: add a `UnitTests` case on `PlanBody` (`stage == Settled`, `!aRead.awake`, `moved == true`, off
+`apTrack->latest`) expecting `BodyTask::Repair` on the first poll, and guard line 139 on `aRead.awake` (or check
+`Repair` before `moved` when `!aRead.awake`).
+
+Size: small. Needs: UnitTests and GameTests only.
 
 ## Party scripts
 

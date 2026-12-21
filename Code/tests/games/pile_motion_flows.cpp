@@ -598,3 +598,41 @@ TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, th
     CAPTURE(owner);
     CHECK(peak(copy) >= 0.9f * peak(owner));
 }
+
+TEST_CASE_METHOD(BodyGames, "A rest beside a standing copy sleeps on its pose instead of rolling off",
+                 "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
+{
+    // drop_on_bottles 20261221-072551: a bottle caught mid-rock on the host shared its island on the guest with a
+    // standing copy's kCharacter (7) rigid body. Refusing to sleep it left the bottle awake to roll 2.6 units off.
+    away.native.islandNeighbors[bucket] = {{7, 0.f, 0.f}};
+    away.native.rollValley[bucket] = 150.f - 2.6f;
+
+    home.native.At(bucket).touched = true;
+    home.native.Move(bucket, 150.f);
+    Frame(3);
+    home.native.At(bucket).awake = false;
+    Frame(100);
+
+    REQUIRE(away.Track(bucket).resting);
+    CHECK(home.native.At(bucket).sample.parts.front().position.x == Approx(150.f));
+    CHECK_FALSE(away.native.At(bucket).awake);
+    CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(150.f).margin(0.01f));
+
+    // A walking copy (kCharacter moving) and a keyframed body (4) still keep the island awake.
+    away.native.islandNeighbors[saucer] = {{7, 10.f, 0.f}};
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 60.f);
+    Frame(3);
+    home.native.At(saucer).awake = false;
+    Frame(45);
+    REQUIRE(away.Track(saucer).resting);
+    CHECK(away.native.At(saucer).awake);
+
+    away.native.islandNeighbors[saucer] = {{4, 0.f, 0.f}};
+    Frame(5);
+    CHECK(away.native.At(saucer).awake);
+
+    away.native.islandNeighbors[saucer] = {{7, 0.f, 0.f}};
+    Frame(5);
+    CHECK_FALSE(away.native.At(saucer).awake);
+}

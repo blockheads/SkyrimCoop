@@ -117,23 +117,48 @@ def walk_trial(ctx, walker, kind, objects, mine):
 
 
 # A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
-# higher (carry_into_pile, 20261221): each trial stages it until it rests level on the walker's game.
+# higher (carry_into_pile, 20261221); a stacked wheel knocked off its base during staging cannot be grabbed over the
+# stack (pile_carry_release, 20261221-072731). Stage again until each rests as expected on the walker's game.
 LEVEL_TILT = 0.1
+STACK_HORIZ = 6.0
+STACK_TILT = 15.0
 LEVEL_TRIES = 8
 
 
+def _staging_problem(ctx, kind, objects, mine):
+    trial = TRIALS[kind]
+    if trial.get("carry"):
+        tilt = collision_metrics.tilt_degrees(ctx.body_of(mine, objects[0][mine])["rotation"])
+        if tilt >= LEVEL_TILT:
+            return f"the carried object rests tilted {tilt:.2f} degrees"
+    items = trial["items"]
+    for index, (_, along, side, *above) in enumerate(items):
+        height = sum(above)
+        if height <= 0:
+            continue
+        base_index = next((i for i, (_, a, s, *up) in enumerate(items) if not sum(up) and (a, s) == (along, side)), 0)
+        body = ctx.body_of(mine, objects[index][mine])
+        below = ctx.body_of(mine, objects[base_index][mine])
+        pos, under = body["position"], below["position"]
+        horiz = math.hypot(pos[0] - under[0], pos[1] - under[1])
+        dz = pos[2] - under[2]
+        tilt = collision_metrics.tilt_degrees(body["rotation"])
+        if horiz > STACK_HORIZ or dz < height / 2 or tilt > STACK_TILT:
+            at = [round(x, 1) for x in pos]
+            return f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {tilt:.1f} degrees)"
+    return None
+
+
 def stage_level(ctx, kind, objects, games, mine):
-    """Stages the trial's objects; a carried one again until it rests within LEVEL_TILT degrees of level on the walker's
-    game (`mine`), at most LEVEL_TRIES stagings, else Inconclusive naming its tilt."""
+    """Stages the trial's objects; a carried or stacked one again until it rests level / on its stack on the walker's
+    game (`mine`), at most LEVEL_TRIES stagings, else Inconclusive naming what went wrong."""
     for attempt in range(1, LEVEL_TRIES + 1):
         ctx.stage_objects(kind, objects, games)
-        if not TRIALS[kind].get("carry"):
+        problem = _staging_problem(ctx, kind, objects, mine)
+        if not problem:
             return
-        tilt = collision_metrics.tilt_degrees(ctx.body_of(mine, objects[0][mine])["rotation"])
-        if tilt < LEVEL_TILT:
-            return
-        log(f"[{mine or 'host'}] {kind}: the carried object rests tilted {tilt:.2f} degrees (staging {attempt} of {LEVEL_TRIES})")
-    raise Inconclusive(f"{kind}: the carried object still rests tilted {tilt:.2f} degrees after {LEVEL_TRIES} stagings")
+        log(f"[{mine or 'host'}] {kind}: {problem} (staging {attempt} of {LEVEL_TRIES})")
+    raise Inconclusive(f"{kind}: {problem} after {LEVEL_TRIES} stagings")
 
 
 def release(ctx, walker):
@@ -367,6 +392,8 @@ class CollisionActions:
         stage_level(ctx, kind, objects, games, mine)
         first = objects[0][mine]
         place_before(ctx, walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
+        if trial.get("grab"):
+            ctx.face(walker, objects[trial["grab"]][mine])
         if not trial.get("carry") and "grab" not in trial:
             check(ctx, "walker behind the lane", dict(player=ctx.my_position(walker), first=ctx.body_of(walker, first)),
                   lambda row: collisions.lane(row, away), setup=True)

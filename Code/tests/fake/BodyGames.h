@@ -95,6 +95,19 @@ struct FakeBodies final : BodyPort
     float seconds{0.033f};
     bool followNode{true};
     bool neighborMoving{};
+    // Non-synced bodies sharing a Havok island with a resting body (drop_on_bottles 20261221-072551: a copy's
+    // kCharacter=7 rigid body, 62447). Checked by StillToSleep on Sleep/PlaceAsleep, as DeactivateIsland does.
+    struct IslandNeighbor
+    {
+        uint8_t motion{3};
+        float speed{};
+        float turn{};
+    };
+    std::map<BodyId, std::vector<IslandNeighbor>> islandNeighbors;
+    // A rest Havok caught mid-rock (072551 bottle 4): left awake, gravity rolls it rollStep a frame toward its valley x
+    // and Havok sleeps it once there.
+    std::map<BodyId, float> rollValley;
+    float rollStep{0.4f};
     bool blocked{};
     bool graphPaused{};
     // Skyrim's knock update (39896) runs on the animation workers, up to this often between two body frames. The first
@@ -340,7 +353,14 @@ struct FakeBodies final : BodyPort
                     --mateDrifts;
             }
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
-                read.awake = neighborMoving || drifting.contains(command.id);
+            {
+                const auto it = islandNeighbors.find(command.id);
+                const bool blocked = it != islandNeighbors.end() &&
+                                     std::ranges::any_of(it->second, [](const IslandNeighbor& aOther) {
+                                         return !StillToSleep(aOther.motion, aOther.speed, aOther.turn);
+                                     });
+                read.awake = neighborMoving || drifting.contains(command.id) || blocked;
+            }
             // Awake after the write (a sleep the island refused too), the joints settle it.
             if (const auto it = jointSettle.find(command.id);
                 it != jointSettle.end() && read.sample.parts.size() > 1 && read.awake &&
@@ -369,6 +389,27 @@ struct FakeBodies final : BodyPort
             part.position.z += part.linear.z * seconds;
             read.sample.root.z = part.position.z;
             onPlace.erase(id);
+        }
+        for (const auto& [id, valley] : rollValley)
+        {
+            if (!scene.reads.contains(id))
+                continue;
+            auto& read = At(id);
+            if (!read.awake || read.sample.parts.empty())
+                continue;
+            auto& part = read.sample.parts.front();
+            const float delta = valley - part.position.x;
+            const float step = std::abs(delta) <= rollStep ? delta : std::copysign(rollStep, delta);
+            part.position.x += step;
+            read.sample.root.x = part.position.x;
+            onPlace.erase(id);
+            if (std::abs(valley - part.position.x) <= 0.01f)
+            {
+                part.linear.x = 0;
+                read.awake = false;
+            }
+            else
+                part.linear.x = step / seconds;
         }
         for (const auto& [id, pile] : piles)
             if (steered.contains(pile))

@@ -42,7 +42,7 @@ bool DeactivateIsland(hkpRigidBody& aBody, TStillToSleep apStill, const std::fun
         if (pOther != &aBody &&
             ((acKeepsAwake && acKeepsAwake(pOther->userData)) ||
              (!(acOwnMotion && acOwnMotion(pOther->userData)) &&
-              !apStill(pOther->IsDynamic(), glm::length(cVector(pOther->linearVelocity)) * cHavokToGame,
+              !apStill(static_cast<uint8_t>(pOther->motionType), glm::length(cVector(pOther->linearVelocity)) * cHavokToGame,
                      glm::length(cVector(pOther->angularVelocity))))))
             return false;
         // An own body keeps 60850's HK_REAL_MAX: Havok's last test (62264) then lets its settling motion sleep too.

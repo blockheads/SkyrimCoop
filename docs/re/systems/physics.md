@@ -1487,3 +1487,30 @@ The graph lock alone gives no world write protection. No additional plugin lock 
   later push, carry-over or move by the host stayed in one game (guest-holds-into-npc, guest-push-mixed-like-vanilla:
   the host streamed no body sample for it). `GameTests "[physics][drops]"`.
 
+
+## A standing copy in a resting body's island (Steam 1.7.104, read 2026-12-21)
+
+- **Read in IDA:** `hkpCharacterRigidBody::ctor` (`62447`, `0x140b985e0`) constructs an NPC/copy's
+  `bhkCharRigidBodyController` rigid body with `m_motionType = 7` (`kCharacter`, `0x140b986bd`) and
+  `m_qualityType = 8` (`0x140b986c5`). The local player (`0x14`) uses `bhkCharProxyController` (a phantom, not a
+  rigid body in a simulation island).
+- **Havok's own sleep test:** `hkpWorldOperationUtil::deactivateIslandIfStill` (`61507`, `0x140b5ed40`) calls
+  `hkRigidMotionUtilCanDeactivateFinal` (`62264`, `0x140b869c0`), which tests each entity's speed and angular speed
+  against its deactivation reference without checking `IsDynamic()`: a still `kCharacter` body sleeps with its island.
+- **Waking after sleep (read in IDA):** on a walk, `bhkCharRigidBodyController::ApplyVelocity` (`79201`) calls
+  `SetLinearVelocityImpl` (`79198`) -> `hkpCharacterRigidBody::setLinearVelocity` (`62456`, `0x140b99710`), which
+  calls `hkpEntity::Activate` (`60849`, `0x140b99776`) whenever the wanted velocity differs from the body's current
+  velocity (`+0x230`), then writes the motion's velocity (`+0x80`). Turns do the same through `79206` -> `62458` ->
+  `60849`. `60849` zeroes both deactivation counters (`+0x162`, `+0x164`) and marks the island active (`61525`), so
+  `DeactivateIsland` preserving `fastest` across `60850` leaves a sleeping copy waking and walking at once.
+- **Measured (`drop_on_bottles`, `20261221-072551`, object 4 `FF000889`/`FF000DC0`):** the host caught bottle 4
+  mid-rock on its side at `[-200.65, 2005.49, 6987.63]` (`0.32` units higher than its gravity valley). On the guest,
+  the bottle island held 6 bodies against the host's 5 (jumping `3 -> 4` when the host arrived 29 units away; `+1`
+  flipped host↔guest with the walker in all 6 rounds). `PlaceAsleep` and both `CorrectRest` places left the island
+  awake even when all 5 bottles were still (`v <= 0.3, w <= 0.07`), so gravity rolled bottle 4 `2.6` units off to its
+  valley before Havok slept the island. That the `+1` body in the guest's island is the host copy's `kCharacter`
+  body is **inferred, not directly seen** (`body_trace` records the island's entity count, not its other entity
+  pointers).
+- **Fix:** `DeactivateIsland` passes `pOther->motionType` to `StillToSleep` (`Code/sync/physics/rules/Playback.cpp`),
+  which now accepts a still `kCharacter` (`7`) body under the same speed and turn limits while still refusing
+  `kKeyframed` (`4`), `kFixed` (`5`) and any moving body.

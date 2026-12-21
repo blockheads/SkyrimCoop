@@ -225,6 +225,42 @@ class LevelStaging(unittest.TestCase):
         stage_level(ctx, "drop_on_bottles", [{"": 1}], [""], "")
         self.assertEqual(len(staged), 1)
 
+    def stack_staging(self, attempts):
+        from coop_harness.actions.collisions import stage_level
+        staged = []
+        current = [None]
+
+        def stage(*args):
+            staged.append(args)
+            current[0] = next(rows)
+
+        rows = iter(attempts)
+        ctx = types.SimpleNamespace(stage_objects=stage, body_of=lambda _game, ref: current[0][ref])
+        return ctx, staged, stage_level
+
+    def test_a_fallen_stacked_wheel_is_staged_again_until_it_rests_on_the_stack(self):
+        upright = [0.0, 0.0, 0.0, 1.0]
+        upside_down = [-0.315, -0.949, 0.013, -0.003]
+        base = {"position": [-263.0, 2035.0, 6976.35], "rotation": upright}
+        attempts = [
+            {1: base, 2: {"position": [-310.2, 2037.9, 6992.5], "rotation": upside_down}},  # 072731: 47 u off, flipped
+            {1: base, 2: {"position": [-263.0, 2035.0, 6976.4], "rotation": upright}},      # on floor, not stacked
+            {1: base, 2: {"position": [-262.8, 2035.1, 6992.1], "rotation": upright}},      # stacked upright
+        ]
+        ctx, staged, stage_level = self.stack_staging(attempts)
+        stage_level(ctx, "stack_release", [{"": 1}, {"": 2}], [""], "")
+        self.assertEqual(len(staged), 3)
+
+    def test_still_off_its_stack_after_every_try_is_inconclusive_naming_where_it_lay(self):
+        from coop_harness.actions.collisions import LEVEL_TRIES
+        from coop_harness.errors import Inconclusive
+        base = {"position": [-269.3, 2035.6, 6976.35], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        fallen = {"position": [-310.2, 2037.9, 6992.5], "rotation": [-0.315, -0.949, 0.013, -0.003]}
+        ctx, staged, stage_level = self.stack_staging([{1: base, 2: fallen}] * LEVEL_TRIES)
+        with self.assertRaisesRegex(Inconclusive, r"-310\.2.*2037\.9.*6992\.5"):
+            stage_level(ctx, "stack_release", [{"": 1}, {"": 2}], [""], "")
+        self.assertEqual(len(staged), LEVEL_TRIES)
+
 
 class KeptPoses(unittest.TestCase):
     def test_a_kept_pose_is_each_frames_rotation_and_spin(self):

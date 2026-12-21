@@ -199,7 +199,7 @@ bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const g
 // acKeepsAwake names; whether it sleeps now (docs/re/systems/physics.md, "A pile sleeps together"). acOwnMotion: bodies
 // whose motion does not count (a copy's ragdoll's own, pushed by their joints as they settle).
 // apStill: whether another body of the island counts as still, from its speeds (game units/s, radians/s).
-using TStillToSleep = bool (*)(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept;
+using TStillToSleep = bool (*)(uint8_t aMotionType, float aSpeed, float aTurnSpeed) noexcept;
 bool SleepBody(const bhkWorldObject& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept;
 // Its mass (hkpMotion::getMass 60959 on its motion); 0 for a keyframed or fixed body.

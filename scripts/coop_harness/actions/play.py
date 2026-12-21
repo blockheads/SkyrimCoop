@@ -4,6 +4,7 @@ import bisect
 import math
 import time
 
+from ..errors import GameCrash, TestFailure, cleanup
 from ..utilities import log
 
 
@@ -151,8 +152,18 @@ class PlayActions:
         """The player, standing and looking at it, holds Activate until it holds `target` (a grab), then lets go of
         the button: the object stays held. `target`: a form id or a handle name."""
         target = ctx.resolve(target, instance)
-        return ctx.act(instance, {"name": f"grabs {target:X}", "ready": ["takes_input", "on_ground"], "buttons": ["activate"],
-                                  "until": [{"holding": target}], "seconds": 3})
+        try:
+            return ctx.act(instance, {"name": f"grabs {target:X}", "ready": ["takes_input", "on_ground"], "buttons": ["activate"],
+                                      "until": [{"holding": target}], "seconds": 3})
+        except GameCrash:
+            raise
+        except TestFailure:
+            with cleanup(ctx):
+                if ctx.local_player(instance).get("grabbed"):
+                    ctx.tap(instance, "activate")
+                    ctx.wait_for(f"[{_name(instance)}] lets go after failed grab",
+                                 lambda: ctx.local_player(instance).get("grabbed") == 0, 4)
+            raise
 
     def carry(ctx, instance, held, buttons, seconds, *, keep=(), watch=()):
         """The player walks with `held` for that long (`buttons`: forward, back, strafes), failing on the frame it is

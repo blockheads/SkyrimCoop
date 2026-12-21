@@ -183,14 +183,18 @@ TEST_CASE("A script motion carries allowActivate separately through the wire",
         }
 }
 
-TEST_CASE("Only a dynamic, still neighbor permits island sleep", "[physics][req:features/physics:E1]")
+TEST_CASE("Only a still dynamic or character neighbor permits island sleep", "[physics][req:features/physics:E1]")
 {
-    CHECK(StillToSleep(true, 0.f, 0.f));
-    CHECK(StillToSleep(true, 1.9f, 0.05f));
-    CHECK_FALSE(StillToSleep(false, 0.f, 0.f));
-    CHECK_FALSE(StillToSleep(true, 2.f, 0.f));
-    CHECK_FALSE(StillToSleep(true, 0.f, 0.1f));
-    CHECK_FALSE(StillToSleep(true, 90.f, 0.f));
+    for (const uint8_t motion : {1, 2, 3, 6, 7})
+    {
+        CHECK(StillToSleep(motion, 0.f, 0.f));
+        CHECK(StillToSleep(motion, 1.9f, 0.05f));
+        CHECK_FALSE(StillToSleep(motion, 2.f, 0.f));
+        CHECK_FALSE(StillToSleep(motion, 0.f, 0.1f));
+        CHECK_FALSE(StillToSleep(motion, 90.f, 0.f));
+    }
+    for (const uint8_t motion : {0, 4, 5, 8})
+        CHECK_FALSE(StillToSleep(motion, 0.f, 0.f));
 }
 
 TEST_CASE("Played bodies and lying bones pass idle clutter while moving groups keep their original contacts",
