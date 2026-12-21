@@ -59,3 +59,14 @@ time	op	id	rva	item
 2026-12-20T20:16:06Z	comment	61545	0xb62910	{"addr": "0x140B62910", "comment": "61545 hkpSimpleShapePhantom::addOverlappingCollidable: adds unless a phantom listener refuses (60956). No collision filter is asked here: the broadphase dispatcher asked it when the pair began, so a filter answer that changes while two AABBs overlap is not seen until 61323."}
 2026-12-20T20:16:06Z	comment	61668	0xb66850	{"addr": "0x140B66850", "comment": "61668 hkpCachingShapePhantom::addOverlappingCollidable: as 61545, and it makes the pair's collision agent. No collision filter asked here."}
 2026-12-20T20:16:06Z	comment		0x72b55a	{"addr": "0x14072B55A", "comment": "The furniture is an actor (form type 62, a mount): the sitter's bodies get the MOUNT's collision group, so a rider's layer 33 bodies never collide with its horse (same group)."}
+2026-12-20T22:28:15Z	read	37925	0x6ad970	{"name": "Actor::SwitchRace"}
+2026-12-20T22:28:40Z	read	24669	0x3be3c0	{"name": "TESNPC::sub_24669"}
+2026-12-20T22:28:40Z	read	37922	0x6ad3b0	{"name": "Actor::Func280_37922"}
+2026-12-20T22:28:41Z	read	40255	0x739a40	{"name": "Actor::DoReset3D"}
+2026-12-20T22:28:41Z	read	63358	0xbc0680	{"name": "BSAnimationGraphManager::sub_63358"}
+2026-12-20T22:29:15Z	read	39395	0x6f6720	{"name": "AIProcess::Update3DModel_Impl"}
+2026-12-20T22:29:38Z	read	39907	0x724600	{"name": "ActorProcessManager::SetEquipFlag"}
+2026-12-20T22:29:38Z	read	39911	0x724680	{"name": "sub_140724680"}
+2026-12-20T22:30:35Z	name	39911	0x724680	{"addr": "0x140724680", "name": "AIProcess__GetEquipFlags"}
+2026-12-20T22:30:35Z	comment	39911	0x724680	{"addr": "0x140724680", "comment": "Reads the middle-high equip flags at +0x311 set by 39907. Returns zero without middle-high data. Update3DModel_Impl (39395) checks bit 0x20 for full 3D replacement."}
+2026-12-20T22:30:35Z	comment	39395	0x6f6720	{"addr": "0x1406f6720", "comment": "[re]\nAddressLib ID 39395\nCommonLibSSE: AIProcess::Update3DModel_Impl (CommonLibSSE-NG/src/RE/A/AIProcess.cpp:361)\nSKSE: ActorProcessManager::UpdateEquipment (skse64-2.3.1/skse64/GameFormComponents.h:1300)\nReads 39911. If bit 0x20 is set and the task can run here, clears the reference's 3D at 0x1406F681D and asks the parent cell to attach it again at 0x1406F6862. SwitchRace (37925) requests 0x24 only when 24669 changes the NPC's race. DoReset3D (40255) requests 0x17, which lacks 0x20."}

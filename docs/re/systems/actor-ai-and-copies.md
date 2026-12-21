@@ -742,6 +742,27 @@ a worn marker appears in a particular save. The original levitation observation 
 a comment in `Code/hooks/ItemCalls.cpp`. Visible in-game hover remains a live check.
 An extra local toggle can undo an already applied graph state.
 
+## A Vampire Lord lands on the first Sneak press (Steam 1.7.104, 2026-12-20)
+
+In the stock Animations archive, `actors/vampirelord/behaviors/vampirelord.hkx` starts
+`H2HBehavior` in `Ground_State_Cam`. The active state after **finishing** the change is different.
+The shipped `dlc1playervampirechangescript.pex` registers for both events at 0x3A0F and 0x3A2B.
+`StartTracking` sets the levitation global to 1 at 0x4C6F. `OnAnimationEvent` writes 1 for
+`GroundStart` at 0x3EA9 and 2 for `LevitateStart` at 0x3FC7. These are PEX file offsets.
+The two transitions in `H2HBehavior` take `LevitationToggle` through `Levitate_End` to the ground
+or `Levitate_Start` to `LevitationBase_State`.
+
+- Before connecting, in a fresh QASmoke game with the plugin loaded (16:20:31), all ten samples after the
+  visual finished showed mode 2 and `LevitationBase_State`. Sneak put the player in `Levitate_End`,
+  then `Ground_State_Cam` in mode 1.
+- In a session (16:26:16), the guest first switched to the new graph on the ground, began hovering
+  before the global reached 2 and stayed up through the end of the visual. Two Sneak presses landed
+  them, then lifted them. The host's copy stayed in `Master_Behavior/VampireLordTransform`, a state in
+  the human `0_master.hkx`. The guest had over 1,100 updates of the replacement graph by then.
+- Both runs were observations. The scenario checks both hovers against the standing foot height on
+  each game, with the actor's own height subtracted. It also checks the active state, camera, race,
+  garment, the two players' separate quest states and the return to human form.
+
 ## A copy's equipment: its owner's only (2026-10-21)
 
 `EquipHook` refuses any equip on a copy outside `ScopedEquipOverride` (ours: an owner's equipment message, the

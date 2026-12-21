@@ -197,6 +197,7 @@ ENGINE_SIGNATURE(39856, bhkCharacterController*(AIProcess*)); // ActorProcess::G
 ENGINE_SIGNATURE(39783, bool(HighProcessData*, uint32_t, TESObjectREFR*)); // HighProcessData::SetHeadtrackTarget
 ENGINE_SIGNATURE(39895, void(AIProcess*, Actor*, const NiPoint3*, float)); // AIProcess::KnockExplosion
 ENGINE_SIGNATURE(39896, void(AIProcess*, Actor*)); // ActorProcess::UpdateKnockState
+ENGINE_SIGNATURE(39907, void(AIProcess*, uint8_t aFlags)); // AIProcess::SetEquipFlag
 ENGINE_SIGNATURE(39912, void(AIProcess*, Actor*, uint32_t aState, uint32_t* apFurniture, int32_t aMarker)); // AIProcess::SetSitSleepState
 ENGINE_SIGNATURE(39961, void(AIProcess*, float)); // ActorProcess::SetAlpha
 ENGINE_SIGNATURE(39996, bool(AIProcess*)); // ActorProcess::coop_MiddleHighByte324

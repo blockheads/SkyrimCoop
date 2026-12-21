@@ -98,8 +98,16 @@ def magicka(rows):
 
 
 def retained_readers(row):
-    lost = sorted(set(row["before"]) - set(row["after"]))
-    return [f"copy lost its queued turn reader on deletion: {lost}"] if lost else []
+    """Each reader held before the deletion still queues its load, with its own lock and callback (E16)."""
+    held = {load["reader"]: load for load in copy_reader_loads(row["after"], row["copy"]) if "reader" in load}
+    problems = []
+    for reader in row["before"]:
+        load = held.get(reader)
+        if load is None:
+            problems.append(f"copy lost its queued turn reader {reader} on deletion")
+        elif load.get("owner_gone") is not False or load.get("callback_held") is not True:
+            problems.append(f"turn reader {reader} lost its lock or callback on deletion: {load}")
+    return problems
 
 
 def stack_extra(stacks, extra, beside=None):
@@ -134,14 +142,23 @@ def live_loads(loads, kind):
     return [load for load in loads if field(load, "live", bool) and field(load, "kind", int) == kind]
 
 
+# A copy's turn is read by our held reader into an action set (3) or a movement idle's (47).
+TURN_KINDS = (3, 47)
+
+
+def copy_reader_loads(loads, copy):
+    """The live loads our readers queued for that copy; the copy's own process loads carry no copy field."""
+    return [load for kind in TURN_KINDS for load in live_loads(loads, kind) if load.get("copy") == copy]
+
+
 def turn_readers(loads, copy):
-    return sorted({field(load, "reader", int) for load in live_loads(loads, 47) if load.get("copy") == copy
-                   and load.get("owner_gone") is False and load.get("callback_held") is True})
+    return sorted({field(load, "reader", int) for load in copy_reader_loads(loads, copy)
+                   if load.get("owner_gone") is False and load.get("callback_held") is True})
 
 
 def turn_finished(loads, copy):
     """Losing the reader or callback while queued does not mean the load finished."""
-    return [f"still queued: {load}" for load in live_loads(loads, 47) if load.get("copy") == copy]
+    return [f"still queued: {load}" for load in copy_reader_loads(loads, copy)]
 
 
 def live_locks(loads):

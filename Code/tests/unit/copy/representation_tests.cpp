@@ -8,6 +8,14 @@
 #include <tuple>
 using namespace Coop;
 
+TEST_CASE("Only a race change with an attached model needs a new skeleton", "[copies][copy-looks]")
+{
+    CHECK(DecideAppearance(false, true) == AppearanceUpdate::Parts);
+    CHECK(DecideAppearance(false, false) == AppearanceUpdate::Parts);
+    CHECK(DecideAppearance(true, false) == AppearanceUpdate::SwitchRace);
+    CHECK(DecideAppearance(true, true) == AppearanceUpdate::SwitchRaceAndRebuild);
+}
+
 TEST_CASE("The same life can fall once and can never stand up again", "[copies][death]")
 {
     const PlayerId owner{2};
