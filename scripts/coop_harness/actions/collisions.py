@@ -115,6 +115,26 @@ def walk_trial(ctx, walker, kind, objects, mine):
     return {}
 
 
+# A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
+# higher (carry_into_pile, 20261221): each trial stages it until it rests level on the walker's game.
+LEVEL_TILT = 0.1
+LEVEL_TRIES = 4
+
+
+def stage_level(ctx, kind, objects, games, mine):
+    """Stages the trial's objects; a carried one again until it rests within LEVEL_TILT degrees of level on the walker's
+    game (`mine`), at most LEVEL_TRIES stagings, else Inconclusive naming its tilt."""
+    for attempt in range(1, LEVEL_TRIES + 1):
+        ctx.stage_objects(kind, objects, games)
+        if not TRIALS[kind].get("carry"):
+            return
+        tilt = collision_metrics.tilt_degrees(ctx.body_of(mine, objects[0][mine])["rotation"])
+        if tilt < LEVEL_TILT:
+            return
+        log(f"[{mine or 'host'}] {kind}: the carried object rests tilted {tilt:.2f} degrees (staging {attempt} of {LEVEL_TRIES})")
+    raise Inconclusive(f"{kind}: the carried object still rests tilted {tilt:.2f} degrees after {LEVEL_TRIES} stagings")
+
+
 def release(ctx, walker):
     ctx.tap(walker, "activate")
     until(ctx, f"[{walker or 'host'}] lets go of it", lambda: ctx.local_player(walker).get("grabbed"),
@@ -163,6 +183,11 @@ def round_metrics(trial, paths, held_z=None):
 def compact_path(path):
     """A path as kept with the baseline: [seconds, x, y, z, speed] a frame."""
     return [[round(t, 6), *(round(x, 4) for x in position), round(speed, 3)] for t, position, speed in path]
+
+
+def compact_pose(poses):
+    """A pose path as kept with the baseline: [seconds, x, y, z, w, spin x, spin y, spin z] a frame."""
+    return [[round(t, 6), *(round(q, 6) for q in rotation), *(round(w, 4) for w in spin)] for t, rotation, spin in poses]
 
 
 def baseline_runs(kind, rounds):
@@ -338,7 +363,7 @@ class CollisionActions:
         objects = ctx.collision_objects(kind, alone)
         if len(objects) != len(trial["items"]) or any(len({o.get(game) for o in objects} - {None}) != len(objects) for game in games):
             raise Inconclusive(f"{kind} missing or duplicate staged objects: {objects}")
-        ctx.stage_objects(kind, objects, games)
+        stage_level(ctx, kind, objects, games, mine)
         first = objects[0][mine]
         place_before(ctx, walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
         if not trial.get("carry") and "grab" not in trial:
@@ -392,6 +417,8 @@ class CollisionActions:
             runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in run["host"].items()})
             trace = json.loads((ROOT / run["trace"] / "bodies.json").read_text())
             kept.append({"paths": [compact_path(collision_metrics.path_of(trace["samples"][""], o[""]))
+                                   for o in trace["objects"]],
+                         "poses": [compact_pose(collision_metrics.pose_path(trace["samples"][""], o[""]))
                                    for o in trace["objects"]], "held_z": run.get("held_z")})
             log(f"baseline {kind} {n + 1}/{rounds}: " + "; ".join(
                 f"#{i} moved {m['moved']:.0f} in {m['seconds']:.1f} s, peak {m['peak']:.0f}, jump {m['jump']:.1f}"

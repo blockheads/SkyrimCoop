@@ -1,4 +1,6 @@
 """A physics object's motion as numbers: a flight reads clean, a teleport and a shake show."""
+import math
+import types
 import unittest
 
 from coop_harness import collision_metrics as metrics
@@ -180,6 +182,59 @@ class KeptPaths(unittest.TestCase):
             self.skipTest("no kept baseline paths yet")
         saved = json.loads(BASELINE.read_text())
         self.assertEqual(baseline_from_paths(copy.deepcopy(saved)), saved)
+
+
+class LevelStaging(unittest.TestCase):
+    """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree
+    moves the grab's pivot and the hold hangs about 10 units higher (20261221, carry_into_pile)."""
+
+    @staticmethod
+    def about_y(degrees):
+        half = math.radians(degrees) / 2
+        return [0.0, math.sin(half), 0.0, math.cos(half)]
+
+    def test_tilt_is_the_angle_from_upright_whatever_the_heading(self):
+        self.assertAlmostEqual(metrics.tilt_degrees([0.0, 0.0, 0.0, 1.0]), 0.0)
+        self.assertAlmostEqual(metrics.tilt_degrees(self.about_y(-0.3)), 0.3, places=4)
+        turned = [0.0, 0.0, math.sin(math.radians(45)), math.cos(math.radians(45))]
+        self.assertAlmostEqual(metrics.tilt_degrees(turned), 0.0, places=4)
+
+    def staging(self, tilts):
+        from coop_harness.actions.collisions import stage_level
+        staged = []
+        tilt = iter(tilts)
+        ctx = types.SimpleNamespace(stage_objects=lambda *a: staged.append(a),
+                                    body_of=lambda game, ref: {"rotation": self.about_y(next(tilt)), "game": game})
+        return ctx, staged, stage_level
+
+    def test_a_tilted_rest_is_staged_again_until_level(self):
+        ctx, staged, stage_level = self.staging([-0.3, -0.25, 0.04])
+        stage_level(ctx, "carry_into_pile", [{"": 1, "client": 2}], ["", "client"], "client")
+        self.assertEqual(len(staged), 3)
+
+    def test_still_tilted_after_every_try_is_inconclusive_naming_the_tilt(self):
+        from coop_harness.actions.collisions import LEVEL_TRIES
+        from coop_harness.errors import Inconclusive
+        ctx, staged, stage_level = self.staging([-0.3] * LEVEL_TRIES)
+        with self.assertRaisesRegex(Inconclusive, r"tilted 0\.30 degrees"):
+            stage_level(ctx, "carry_into_pile", [{"": 1}], [""], "")
+        self.assertEqual(len(staged), LEVEL_TRIES)
+
+    def test_a_trial_without_a_carry_stages_once(self):
+        ctx, staged, stage_level = self.staging([])
+        stage_level(ctx, "drop_on_bottles", [{"": 1}], [""], "")
+        self.assertEqual(len(staged), 1)
+
+
+class KeptPoses(unittest.TestCase):
+    def test_a_kept_pose_is_each_frames_rotation_and_spin(self):
+        from coop_harness.actions.collisions import compact_pose
+        entries = [{"id": 7, "t": 1_000_000, "position_3d": [0, 0, 0],
+                    "bodies": [{"rotation": [0.0, 0.1, 0.0, 0.995], "spin": [0.0, 2.5, 0.0]}]},
+                   {"id": 8, "t": 1_000_000, "position_3d": [0, 0, 0], "bodies": [{}]},
+                   {"id": 7, "t": 1_016_000, "position_3d": [0, 0, 0], "bodies": [{}]}]
+        self.assertEqual(compact_pose(metrics.pose_path(entries, 7)),
+                         [[1.0, 0.0, 0.1, 0.0, 0.995, 0.0, 2.5, 0.0], [1.016, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]])
 
 
 class Limits(unittest.TestCase):

@@ -47,6 +47,7 @@ every other section needs the duo.
 - [Physics against vanilla](#physics-against-vanilla): medium
 - [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
+- [A copy rests tilted over its owner's level object](#a-copy-rests-tilted-over-its-owners-level-object): small, no duo
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 
 **Party scripts**
@@ -603,6 +604,25 @@ wheel off the pile on the host until the hand opens, and read which site's retur
 
 Size: small. Needs: the duo (`guest-push-mixed-like-vanilla`'s `pile_carry_release` rounds); waits for the lag
 question above.
+
+### A copy rests tilted over its owner's level object
+
+The host stages a bucket (`747FB`) for `carry_into_pile` and it settles level; the guest's copy of it rests tilted a
+fifth of a degree, then the guest grabs it. In 2 of the 6 guest-walk rounds with staging samples, the copy's pitch
+differed from the host object's: `20261221-000341` round 1 (host +0.01 degrees, guest -0.19) and `20261221-010746`
+round 1 (host +0.53, guest -0.25), both the first round after another trial kind. In the other four the two agreed
+within 0.01. Nobody sees a fifth of a degree, but it changes the grab: Skyrim takes the hold's pivot where the
+crosshair hits the body, and a carried bucket resting 0.18 to 0.38 degrees off level hung about 10 units higher and
+travelled about 90 instead of 150 in a 3 s carry (9 of the 10 high holds in 18 rounds; inferred mechanism, the pick
+point is not read). Our wire's rotation rounds by at most about 0.08 degrees (10-bit smallest-three,
+`Wire/Quantize.h`), so rounding alone does not make it. The trials now stage the carried object until it rests level
+on the walker's game (`stage_level`), so they no longer show this.
+
+Agent task: from the two runs' traces and the staging samples, find what puts the copy at its rest: the owner's rest
+played onto it (`Bodies::Present`, `PlaceAsleep` at the recorded pose) or the copy's own settle, and why only the first
+round of a kind. Then a `GameTests` flow: a copy placed at its owner's level rest stays level.
+
+Size: small. No duo.
 
 ### The console's delete of a placed item stays in one game
 
