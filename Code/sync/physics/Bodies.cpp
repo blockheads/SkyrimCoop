@@ -292,10 +292,13 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
                                body.play ? body.play->repairs : uint8_t{}};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
-    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
+    // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
+    const bool sameRest = body.play && body.play->final && track && track->latest.action == body.play->finalAction;
+    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed && !sameRest)
     {
         body.play->started = aNow;
         body.play->final = false;
+        body.play->corrections = 0;
     }
     body.watch = plan.next;
     switch (plan.task)
@@ -356,6 +359,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         play.started = aNow;
         play.model = aRead.model;
         play.final = false;
+        play.corrections = 0;
         play.start.reset();
         aBody.watch = {};
         // Standing replaces the first bone's identity with the scene node.
@@ -385,6 +389,14 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     const auto stage = aBody.watch.stage;
     const bool placed = stage == BodyStage::Placed || stage == BodyStage::Confirmed;
     aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed, play.final);
+    // Shoved off its exact rest by a touching body it woke: put back once still, in the same window.
+    const bool correction = track.resting && play.final && aCommand.write != BodyWrite::PlaceAsleep &&
+                            CorrectRest(aRead, goal, play.finalAction, elapsed, play.corrections);
+    if (correction)
+    {
+        aCommand.write = BodyWrite::PlaceAsleep;
+        ++play.corrections;
+    }
     if (!track.resting)
         aCommand.group = BodyGroup::Played;
     else
@@ -393,10 +405,12 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
         // One loose body's single exact place: from it, only its sleep is tried, for kSettleMs.
-        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
+        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction)
         {
             play.final = true;
+            play.finalAction = goal.action;
             play.started = aNow;
+            play.corrections = 0;
         }
     }
     if (aCommand.write == BodyWrite::Steer)

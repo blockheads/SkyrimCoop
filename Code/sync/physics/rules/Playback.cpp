@@ -2,6 +2,7 @@
 #include <cmath>
 #include <core/rules/Body.h>
 #include <core/rules/Location.h>
+#include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
 
 namespace Coop
@@ -240,6 +241,14 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     if (jointed)
         return BodyWrite::PlaceAsleep;
     return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
+}
+
+bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
+                 uint8_t aCorrections)
+{
+    const auto& seen = aSeen.sample;
+    return aCorrections < kRestCorrections && aElapsed < kSettleMs && aGoal.action == aRestAction && !aSeen.held &&
+           SingleBody(seen) && seen.parts.size() == aGoal.parts.size() && !InMotion(seen) && !SamePose(seen, aGoal);
 }
 
 BodySample TakeUp(const FlightStart& aStart, const BodySample& aGoal, uint64_t aNow)

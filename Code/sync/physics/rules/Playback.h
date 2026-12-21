@@ -23,6 +23,12 @@ inline constexpr float kExactAngle = 0.001f;
 [[nodiscard]] BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst,
                                     bool aRest, bool aPlaced, uint64_t aElapsed,
                                     bool aFinal = false);
+// A single loose body pushed off its exact rest after it was put there (a touching body it woke shoved it): put on the
+// rest again once it lies still, within the rest's window (never restarted by this), at most kRestCorrections times a
+// rest. Never a held or moving body, never for a rest of another action.
+inline constexpr uint8_t kRestCorrections = 2;
+[[nodiscard]] bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
+                               uint8_t aCorrections);
 // How a copy's ragdoll takes up its owner's flight: where it was and where it should have been when it began is blended
 // out over kTakeUpMs. The joints tie the bodies, so they go together (dc4d621a2's RagdollStart).
 inline constexpr uint64_t kTakeUpMs = 200;
