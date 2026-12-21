@@ -85,6 +85,10 @@ struct FakeBodies final : BodyPort
     float shove{}, driftStep{1};
     std::map<BodyId, float> drifting;
     std::set<BodyId> onPlace;
+    // A body lying on another (pile_carry_release 20261221-001421: wheel 1 on wheel 0). Awake with no write in a step
+    // and both played (BodyGroups::Decide passes them), it falls at gravity units/s² through the one below.
+    std::map<BodyId, BodyId> restsOn;
+    float gravity{};
     float seconds{0.033f};
     bool followNode{true};
     bool neighborMoving{};
@@ -342,6 +346,24 @@ struct FakeBodies final : BodyPort
                 it != contactTurn.end() && read.awake &&
                 (command.write == BodyWrite::Place || command.write == BodyWrite::Steer))
                 read.sample.parts.front().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
+        }
+        for (const auto& [id, below] : restsOn)
+        {
+            const auto written = std::ranges::any_of(aCommands, [&](const BodyCommand& aCommand) {
+                return aCommand.id == id && aCommand.write != BodyWrite::None;
+            });
+            const auto played = [&](BodyId aBody) {
+                const auto it = groups.find(aBody);
+                return it != groups.end() && it->second == BodyGroup::Played;
+            };
+            auto& read = At(id);
+            if (written || !read.awake || read.sample.parts.empty() || !played(id) || !played(below))
+                continue;
+            auto& part = read.sample.parts.front();
+            part.linear.z -= gravity * seconds;
+            part.position.z += part.linear.z * seconds;
+            read.sample.root.z = part.position.z;
+            onPlace.erase(id);
         }
         for (const auto& [id, pile] : piles)
             if (steered.contains(pile))

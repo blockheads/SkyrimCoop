@@ -445,3 +445,45 @@ TEST_CASE_METHOD(TouchingCopies, "A correction never restarts its rest's window"
     REQUIRE(placed.size() == 2); // Its place and one correction.
     CHECK(placed.back() - placed.front() < kSettleMs);
 }
+
+TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on the body under it until the hand's first pose",
+                 "[physics][pile][held][req:features/physics:R1]")
+{
+    // pile_carry_release 20261221-001421: the grip reached the copy two frames before its first held pose.
+    for (auto* game : {&home, &away})
+    {
+        auto& top = game->native.At(bucket);
+        top.sample.parts.front().position.z = top.sample.root.z = 16;
+    }
+    away.native.restsOn[bucket] = saucer;
+    away.native.gravity = 686; // Havok's 9.8 m/s² in game units.
+    float x = 20;
+    for (int i = 0; i < 6; ++i)
+    {
+        x += 1;
+        home.native.Move(saucer, x);
+        home.native.Move(bucket, x);
+        Frame();
+    }
+    REQUIRE_FALSE(away.Track(bucket).resting);
+    const auto lift = home.native.At(bucket).sample.parts.front().position;
+    home.items.positions[bucket.subject] = {bucket.subject, {}, 0, lift.x, lift.y, lift.z};
+    REQUIRE(home.items.TryGrab(bucket.subject));
+    home.native.At(bucket).held = true;
+    float lowest = away.native.At(bucket).sample.parts.front().position.z;
+    int sleptMoving = 0;
+    for (int i = 0; i < 15; ++i)
+    {
+        home.native.Move(saucer, x += 1); // The pile under the hand still moves.
+        const auto before = away.native.At(bucket);
+        Frame();
+        const auto& after = away.native.At(bucket);
+        const auto& v = before.sample.parts.front().linear;
+        if (before.awake && !after.awake && std::hypot(v.x, v.y, v.z) > 20)
+            ++sleptMoving;
+        lowest = std::min(lowest, after.sample.parts.front().position.z);
+    }
+    REQUIRE(away.items.supported.contains(bucket.subject)); // The hand plays now.
+    CHECK(lowest >= 16 - 0.5f);
+    CHECK(sleptMoving == 0);
+}

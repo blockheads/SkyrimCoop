@@ -37,7 +37,8 @@ void Bodies::OnItem(const LooseItem& aItem, uint64_t aNow)
         return;
     }
     const auto* prior = Find(m_items, id.subject);
-    if (aItem.grip)
+    // Another game's hold ends the record once it plays here (PlaysHold).
+    if (aItem.grip && aItem.grip->writer == m_session.Local())
         Forget(id);
     else if (prior && prior->writer != PlayerId{} && prior->action == aItem.pose.action)
     {
@@ -265,10 +266,13 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     const bool loose = id.life == LifeId{};
     if (!ValidBody(sample) || (apItem && !apItem->present))
         return;
-    if (apItem && (apItem->grip || apShown))
+    const bool here = apItem && apItem->grip && apItem->grip->writer == aActors.here;
+    const auto* played = Find(m_bodies, id);
+    if (apItem && (apItem->grip || apShown) && PlaysHold(here, apShown, played && played->play))
     {
         // Another game's hold plays on its writer's clock, a release's last steps included.
-        const bool here = apItem->grip && apItem->grip->writer == aActors.here;
+        if (played)
+            Forget(id);
         aCommand.group = here ? BodyGroup::Moving : BodyGroup::Played;
         if (aCommand.group == BodyGroup::Played)
         {

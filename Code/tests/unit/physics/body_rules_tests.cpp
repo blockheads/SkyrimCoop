@@ -525,3 +525,11 @@ TEST_CASE("A body shoved off its exact rest is put back once still, within the w
     // A rest of another action is not this one's to restore.
     CHECK_FALSE(CorrectRest(seen, plate, ActionId{static_cast<uint64_t>(rest) + 1}, 600, 0));
 }
+
+TEST_CASE("Another game's hold takes a copy from its record only once its first pose shows", "[physics][held]")
+{
+    CHECK(PlaysHold(true, false, true));   // The holder's own: its hand moves it.
+    CHECK(PlaysHold(false, true, true));   // Shown: the hand's pose holds it.
+    CHECK_FALSE(PlaysHold(false, false, true)); // Not yet shown: its record still holds it up.
+    CHECK(PlaysHold(false, false, false)); // No record to play.
+}
