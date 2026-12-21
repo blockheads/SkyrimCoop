@@ -41,7 +41,8 @@ struct StepHeightResult
     float height{};
     bool earlyClimb{};
 };
-[[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver = false);
+[[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver = false,
+                                          bool aStopped = false);
 // A goal published before the pair began never moves a body in it, a victim's above all.
 [[nodiscard]] bool KeepsToClip(bool aPaired, bool aSlides);
 
@@ -60,11 +61,13 @@ struct DriveTarget
     bool hasDriver{};
     bool slides{}; // an attacker's copy on the way to its pair's mark
     bool shortStep{};
+    bool stoppedRide{};
 };
 enum class TravelStep : uint8_t
 {
     Hold,
     Place,
+    AirborneRide,
     Drive
 };
 

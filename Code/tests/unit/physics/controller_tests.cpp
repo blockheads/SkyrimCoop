@@ -45,6 +45,35 @@ TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playb
     CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, true).earlyClimb);
 }
 
+TEST_CASE("Foot placement cannot ground an airborne horse at its driver's mark",
+          "[mounts][bank][airborne-ride][req:general/close-enough:R2]")
+{
+    Location flight{SubjectId{8}, 18216.5f, -46723.33f, -39.06f};
+    flight.grounded = false;
+    const auto dip = StepHeight(flight.x, flight.y, -77.77f, flight, true);
+    CHECK(dip.height == flight.z);
+    CHECK_FALSE(dip.earlyClimb);
+    CHECK(StepHeight(flight.x, flight.y, -77.77f, flight, false).height == -77.77f);
+    CHECK(StepHeight(flight.x + 0.5f, flight.y, -77.77f, flight, true).height == -77.77f);
+    flight.grounded = true;
+    CHECK(StepHeight(flight.x, flight.y, -47.06f, flight, true).height == -47.06f);
+}
+
+TEST_CASE("A stopped horse can stand on the rock with its feet below the capsule",
+          "[mounts][bank][stopped-ride][req:general/close-enough:R2]")
+{
+    const Location goal{SubjectId{8}, 18278.2f, -46676.05f, -165.02f};
+    const auto high = StepHeight(18278.18f, -46676.09f, -131.09f, goal, true, true);
+    CHECK(high.height == goal.z);
+    CHECK_FALSE(high.earlyClimb);
+    CHECK(StepHeight(goal.x, goal.y, -131.09f, goal, true, false).height == -131.09f);
+    CHECK(StepHeight(goal.x, goal.y, -131.09f, goal, false, true).height == -131.09f);
+    CHECK(StepHeight(goal.x + 0.5f, goal.y, -131.09f, goal, true, true).height == -131.09f);
+    CHECK(StepHeight(goal.x, goal.y, goal.z + 16, goal, true, true).height == goal.z + 16);
+    CHECK(StepHeight(goal.x, goal.y, goal.z - 34, goal, true, true).height == goal.z - 34);
+    CHECK(StepHeight(goal.x, goal.y, goal.z + 65, goal, true, true).earlyClimb);
+}
+
 TEST_CASE("The controller takes the displacement in its own frame and ignores sub-unit jitter",
           "[physics][copy-step][req:features/movement:R2]")
 {

@@ -6,7 +6,8 @@ from .inventory import integer, point
 from .session import differences, field
 
 NEARBY = 4000
-MOST_REVERSALS = 10  # A shaking copy turned back 55 to 264 times in 1,200 frames.
+FURNITURE_FRAMES = 10
+MOST_REVERSALS = 10  # A shaking copy turned back 29 times in 60 frames after getting up.
 SEATED = 3
 
 
@@ -83,18 +84,31 @@ def seated(row, form):
 
 
 def steady_in_furniture(actors, names, frames):
-    """A copy moving in furniture keeps its direction. Copies that only walked show nothing."""
-    watched, problems = [], []
-    for form, name in names.items():
+    """Check the chair motion and any burst of shaking, including the transition into the walk."""
+    watched = []
+
+    def inspect(item):
+        form, name = item
         actor = actors.get(str(form))
         if actor is None or not field(actor, "copy", bool) or field(actor, "frames", int) < frames // 2:
-            continue
-        if field(actor, "furniture", int) < MOST_REVERSALS or field(actor, "furniture_path", int, float) < 1:
-            continue
+            return []
+        if field(actor, "furniture", int) < FURNITURE_FRAMES or field(actor, "furniture_path", int, float) < 1:
+            return []
         watched.append(name)
-        turns = field(field(actor, "place", dict), "reversals", int)
-        if turns > MOST_REVERSALS:
-            problems.append(f"{name}'s copy turned back {turns} times, at most {MOST_REVERSALS}")
+        total = field(field(actor, "place", dict), "reversals", int)
+
+        def check_turns(measurement):
+            key, when = measurement
+            turns = field(actor, key, int)
+            if not 0 <= turns <= total:
+                raise Missing(f"{name} has {turns} turns {when} out of {total}")
+            if turns > MOST_REVERSALS:
+                return [f"{name}'s copy turned back {turns} times {when}, at most {MOST_REVERSALS}"]
+            return []
+
+        return compare_each((("furniture_reversals", "in furniture"), ("most_reversals_60", "in 60 frames")), check_turns)
+
+    problems = compare_each(names.items(), inspect)
     if not watched:
         raise Missing(f"no copy moved in furniture: {', '.join(names.values())}")
     return problems

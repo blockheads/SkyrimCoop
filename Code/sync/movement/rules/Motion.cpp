@@ -9,6 +9,7 @@ namespace Coop
 namespace
 {
 constexpr float kPlaceDistance = 64.f;
+constexpr float kBankSway = 16.f;
 }
 
 LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep)
@@ -20,15 +21,28 @@ LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aSh
     return {aX * c - aY * s, aX * s + aY * c, aZ};
 }
 
-StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver)
+bool StoppedRide(const Location& aPrevious, const Location& aGoal)
+{
+    // A horse standing on the bank can bob vertically without leaving its spot.
+    return aPrevious.cell == aGoal.cell && aPrevious.grounded && aGoal.grounded && aPrevious.x == aGoal.x &&
+           aPrevious.y == aGoal.y;
+}
+
+StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver, bool aStopped)
 {
     const auto dx = aGoal.x - aX;
     const auto dy = aGoal.y - aY;
     const auto distance2 = dx * dx + dy * dy;
+    // 43690 can fit the feet to the local ground after we have placed the horse in the air.
+    if (aHasDriver && !aGoal.grounded && distance2 < 0.25f)
+        return {aGoal.z};
     // The horse's controller can clear a rock before the driver. A step this far off the path
     // already requires placement. Keep it out of the picture until the main loop moves the capsule.
     if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
         return {aGoal.z, true};
+    // Both capsules can rest above the feet. Keep the reference at the driver's height without moving the capsule.
+    if (aHasDriver && aStopped && distance2 < 0.25f && aZ - aGoal.z > kBankSway)
+        return {aGoal.z};
     // Within half a unit horizontally the two controller types can still disagree about the floor.
     return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
 }
@@ -317,7 +331,12 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
-    if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
+    const bool ridden = aTrack.driver != ActorLife{} && aTrack.writer != aHere && aTarget.collides && !aSeen->ragdolled;
+    if (ridden && !aTarget.grounded)
+        return TravelStep::AirborneRide;
+    // After landing the copy can bounce off a rock. A normal step leaves it falling under its own gravity (78275).
+    const bool bounced = ridden && !at.grounded && at.z - aTarget.z > kBankSway;
+    if (aJump || aSeen->earlyClimb || bounced || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
     {
         // It gets up where its owner stands. Placing it now would carry the rising body down to the floor.
         constexpr float kSameSpot = 16.f;

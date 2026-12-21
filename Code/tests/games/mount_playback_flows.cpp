@@ -70,18 +70,29 @@ TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest ca
     CHECK(benGame.native.starts == 1);
 }
 
-TEST_CASE_METHOD(RideGames, "A ridden horse climbs a rock once even when the copy finds it first",
+namespace
+{
+struct BankRide : RideGames
+{
+    Location& MountWithPassenger()
+    {
+        home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
+        now += 200;
+        Frame(4);
+        Drive(home);
+        JoinSeat(benGame);
+        const auto& sources = home.playback.sources;
+        const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
+        REQUIRE(horse != sources.end());
+        return home.playback.locations[horse->handle];
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(BankRide, "A ridden horse climbs a rock once even when the copy finds it first",
                  "[mounts][bank][climb][req:general/close-enough:R2][req:features/movement:E2]")
 {
-    home.actors.population = std::vector<NpcObservation>{{711, 71, Dressed(bay)}, {712, 72, Dressed(grey)}};
-    now += 200;
-    Frame(4);
-    Drive(home);
-    JoinSeat(benGame);
-    const auto& sources = home.playback.sources;
-    const auto horse = std::ranges::find(sources, bay, &ActorSource::body);
-    REQUIRE(horse != sources.end());
-    auto& driver = home.playback.locations[horse->handle];
+    auto& driver = MountWithPassenger();
     auto& passenger = benGame.playback;
     driver = {hall, 12, 0, -152};
     Frame(8);
@@ -111,6 +122,104 @@ TEST_CASE_METHOD(RideGames, "A ridden horse climbs a rock once even when the cop
     Frame(4);
     CHECK(passenger.positions.at(bay.actor) == driver);
     CHECK(cyGame.playback.positions.at(bay.actor) == driver);
+}
+
+TEST_CASE_METHOD(BankRide, "Local foot placement cannot dip the horse in the middle of its driver's jump",
+                 "[mounts][bank][airborne-ride][req:general/close-enough:R2][req:features/movement:E2]")
+{
+    auto& driver = MountWithPassenger();
+    auto& passenger = benGame.playback;
+    driver = {hall, 12, 0, -152};
+    Frame(8);
+    driver.z = -39.06f;
+    driver.grounded = false;
+    Frame(4);
+    REQUIRE(passenger.positions.at(bay.actor) == driver);
+    // W1 frame 166. The passenger's controller still reports ground after the driver's takeoff.
+    passenger.footPlacement[bay.actor] = -77.77f;
+    for (int i = 0; i < 2; ++i)
+    {
+        Frame();
+        CHECK(passenger.positions.at(bay.actor) == driver);
+    }
+    driver.x += 4;
+    driver.z = -41.89f;
+    for (int i = 0; i < 8; ++i)
+    {
+        now += 15;
+        Frame();
+        CHECK(passenger.positions.at(bay.actor) == cyGame.playback.positions.at(bay.actor));
+    }
+    CHECK(passenger.positions.at(bay.actor) == driver);
+    CHECK(cyGame.playback.positions.at(bay.actor) == driver);
+
+    driver.z = -131.f;
+    driver.grounded = true;
+    passenger.footPlacement.clear();
+    Frame(8);
+    REQUIRE(passenger.positions.at(bay.actor).grounded);
+    passenger.footPlacement[bay.actor] = -139.f;
+    Frame();
+    CHECK(passenger.positions.at(bay.actor).z == -139.f);
+}
+
+TEST_CASE_METHOD(BankRide, "The horse stays at its driver's height after the passenger gets off on the bank",
+                 "[mounts][bank][stopped-ride][req:general/close-enough:R2][req:features/movement:E3]")
+{
+    auto& driver = MountWithPassenger();
+    driver = {hall, 18278.2f, -46676.05f, -165.02f};
+    Frame(8);
+    auto& passenger = benGame.playback;
+    REQUIRE(passenger.positions.at(bay.actor) == driver);
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(home.Ride().driver.player == home.player);
+    REQUIRE_FALSE(home.Ride().passengers.contains(benGame.player));
+
+    // M3. Both capsules stand higher than the horse's feet. The driver's capsule stays there.
+    passenger.floor[bay.actor] = -131.09f;
+    for (int i = 0; i < 8; ++i)
+    {
+        driver.z = i % 2 ? -165.02f : -164.92f;
+        now += 15;
+        Frame();
+        REQUIRE(passenger.targets.contains(bay.actor));
+        CHECK(passenger.positions.at(bay.actor) == cyGame.playback.positions.at(bay.actor));
+        CHECK_FALSE(passenger.earlyClimbs.contains(bay.actor));
+    }
+    passenger.floor[bay.actor] = -150.37f;
+    Frame();
+    CHECK(passenger.positions.at(bay.actor).z == -150.37f);
+}
+
+TEST_CASE_METHOD(BankRide, "A horse pushed back into the air lands where its driver kept riding",
+                 "[mounts][bank][ride-bounce][req:general/close-enough:R2][req:features/movement:E2]")
+{
+    auto& driver = MountWithPassenger();
+    auto& passenger = benGame.playback;
+    driver = {hall, 18294, -46668, -121.5f};
+    Frame(8);
+    const auto ride = [&] {
+        driver.x += 6;
+        now += 15;
+        Frame();
+    };
+    for (int i = 0; i < 9; ++i)
+        ride();
+    REQUIRE(passenger.targets.contains(bay.actor));
+    // 233301-W1-host, frames 178-179. The ground step leaves the capsule falling over the rock.
+    auto& at = passenger.positions.at(bay.actor);
+    at.x -= 8;
+    at.z = -88.3f;
+    at.grounded = false;
+    passenger.floor[bay.actor] = -89.f;
+    ride();
+    CHECK(at == cyGame.playback.positions.at(bay.actor));
+    CHECK_FALSE(passenger.targets.contains(bay.actor));
+    passenger.floor.clear();
+    ride();
+    CHECK(passenger.targets.contains(bay.actor));
+    CHECK(at == cyGame.playback.positions.at(bay.actor));
 }
 
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",

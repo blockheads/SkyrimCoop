@@ -339,6 +339,12 @@ Size: small. Needs: the duo (`copy-leaves-furniture-steady`, `jitter`), then Gam
 
 - **`copy-leaves-furniture-steady`: "copies shook, frames turned back"** (2026-12-06): Frodnar 22-36 frames, Embry
   13-52, in 3 of 3 runs, dev's build included (dec1a0d2d).
+- On 2026-12-20 in `233708`, Embry turned back 12 times over 1,202 frames. Only three came
+  during his 111 frames in furniture. In the separate `223823` recording Frodnar turned back
+  14 times walking, at most four in any 60 frames. The earlier short-step bug in `204956`
+  gave Embry 29 reversals in 60 frames while walking and none in furniture. The check now
+  counts turns in furniture and the worst 60 consecutive frames across the whole recording.
+  Either count over ten still fails, including a burst across the first step out of the chair.
 
 ## Ragdolls and death poses
 
@@ -531,6 +537,15 @@ Size: medium. Needs: the duo, then GameTests.
     hold are played together (the hold's request and its first samples are separate messages).
   - The guest's pile after its own drop moved for 7.1 and 7.5 s (vanilla's rounds up to 5.2, the limit 6.5): the
     2026-11-22 item above, still there.
+- **Timing a bucket's last correction** (2026-12-20, `225502`). In the host's second drop
+  (`230230`) the guest's bucket moved for 4.759 s, then shifted 0.112 units at 5.676 s.
+  In `230245` the last two steps were 0.103 and 0.093 units after a gap of 1.56 s.
+  All travel after either pause, including steps below 0.05, totalled less than 0.33
+  units. The old timer included both gaps. The pile check already uses half-unit bins.
+  Stop timing at a pause of 0.3 s or more only if the remaining path fits within half
+  a unit. Across 1,410 recorded paths from `134609` and `225502`, this resolves the
+  two bucket timing findings. All 11 other findings remain, including the 23.5-unit
+  jump. The stored solo ranges are unchanged.
 
 ### A guest's hand opens on an object held against an NPC
 

@@ -8,6 +8,8 @@ import math
 from .common import FLOAT_TOLERANCE
 
 MOVE = 0.05       # units a frame: smaller steps are rest
+REST_PATH = 0.5   # wait_for_pile checks resting positions in half-unit bins
+QUIET = 0.3       # seconds of observed rest, the duration floor in envelope
 STEP = 2 / 60     # Havok steps 1/60 s, sometimes twice in a frame: a frame's move is at most its speed over this
 TURN = -0.5       # cosine between two frames' moves: below it the second turns back on the first
 EVERY_ROUND = ("jump", "turns")   # wrong whenever it happens: a teleport, a shake
@@ -31,11 +33,27 @@ def path_of(entries, ref):
     return path
 
 
+def motion_seconds(steps):
+    """End at a measured pause if all remaining travel fits within half a unit, including tiny steps."""
+    first = last = quiet_until = None
+    remaining = 0.0
+    for t, step, _, _ in reversed(steps):
+        if step > MOVE:
+            if last is None or (remaining <= REST_PATH and quiet_until is not None and quiet_until - t >= QUIET):
+                last = t
+            first = t
+            quiet_until = None
+        elif quiet_until is None:
+            quiet_until = t
+        remaining += step
+    return last - first if first is not None else 0.0
+
+
 def measure(path):
     """One object's motion:
       moved      start to rest, units
       path       the way it went, units
-      seconds    first move to last
+      seconds    first move to rest, excluding tiny late corrections
       peak       its highest speed over five frames, units/s, by its 3D (its body's own peak is one step's impulse,
                  caught or not by where the frame fell; a keyframed body reads none)
       jump       the furthest one frame took it beyond what its speed allows (a teleport; flying, about 0)
@@ -52,7 +70,6 @@ def measure(path):
     steps = [(t, step, move, max(allowed, around(n))) for n, (t, step, move, allowed) in enumerate(steps)]
     covered = max((math.dist(path[n][1], path[n + 5][1]) / (path[n + 5][0] - path[n][0])
                    for n in range(len(path) - 5) if path[n + 5][0] - path[n][0] >= 4 * STEP / 2), default=0.0)
-    moving = [t for t, step, _, _ in steps if step > MOVE]
     turns = 0
     for (_, a, da, _), (_, b, db, _) in zip(steps, steps[1:]):
         if a > MOVE and b > MOVE and sum(x * y for x, y in zip(da, db)) / (a * b) < TURN:
@@ -60,7 +77,7 @@ def measure(path):
     return {
         "moved": math.dist(path[0][1], path[-1][1]),
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
-        "seconds": moving[-1] - moving[0] if moving else 0.0,
+        "seconds": motion_seconds(steps),
         "peak": covered,
         "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
         "turns": turns,
@@ -90,7 +107,7 @@ def envelope(runs, widen=0.25, floors=None, margin=0.10):
     co-op game is held to the range, not to a number. The share is a tenth (two samples of 20 rounds of one game with
     no session differ from each other by more than that: 3 to 13 of 20 rounds of one outside the other's ranges), and
     MARGINS' quarter for how fast and how long."""
-    floors = {"moved": 5.0, "path": 5.0, "seconds": 0.3, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0, **(floors or {})}
+    floors = {"moved": 5.0, "path": 5.0, "seconds": QUIET, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0, **(floors or {})}
     ranges = {}
     for metric, floor in floors.items():
         values = [run[metric] for run in runs if run and metric in run]

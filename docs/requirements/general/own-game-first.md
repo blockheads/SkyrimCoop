@@ -100,7 +100,9 @@ and `guest-holds-into-npc` with `host-holds-into-npc`. What the trials compare
 (`scripts/coop_harness/collision_metrics.py`, `actions/collisions.py`, the baseline in `baselines/collisions.json`):
 for each object or pile, how far it moved, the way it went, for how long, its highest speed over five frames, the
 furthest one frame took it beyond what its speed allows (a jump) and the frames whose move turned back on the one
-before (shaking). The baseline is 20 or 40 rounds a trial in one game with no session; a metric's range is its
+before (shaking). Motion ends at a measured pause of at least 0.3 seconds if all subsequent travel totals at most
+half a unit. The whole path still counts for speed, distance, jumps, turns and the final rest. The baseline is
+20 or 40 rounds a trial in one game with no session. A metric's range is its
 lowest to highest there, widened each way by a quarter of the spread, at least a floor (5 units, 0.3 s, 15 units/s)
 and a tenth of the bound, a quarter for how fast and how long (vanilla's own slowest and shortest rounds lie that far
 under its middle round). A trial runs three rounds with two games: in each game the middle round is inside the

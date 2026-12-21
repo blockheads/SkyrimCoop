@@ -37,6 +37,7 @@ namespace Coop
 // aBorder: the two cells are outdoor neighbours here (MovementPort::Borders).
 [[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder = false);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
+[[nodiscard]] bool StoppedRide(const Location& aPrevious, const Location& aGoal);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);
 [[nodiscard]] TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                                     const Representation* apRow, const std::optional<Controller>& aSeen,

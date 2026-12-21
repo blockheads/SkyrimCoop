@@ -21,6 +21,45 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 23:12.** The first clip-loading pass on `5b1ff32be` brings the latest
+count across revisions to 149 of 158. The two rides, mixed collision and warehouse
+traps still fail. Riverwood is inconclusive. The full kill move run is due and three
+invites need a second Steam account.
+
+- In `225005-W1-host`, Skyrim's foot placement lowered the airborne horse on the guest
+  by 38.71 units. The reference returned three milliseconds later. The visible model
+  stayed low for one frame. `cab953a18` records the stack and the engine path.
+- `f826701e4` compares the copy against the preceding 300 ms of the driver's ride,
+  including the first pose. `95d2860f5` measures passenger exit from the press. Both
+  changed expectations. All 88 focused tests pass. Replaying 33 rides still catches
+  the dip in `203512` and the 40.4-unit rise after landing in `203249`.
+- The exterior NPC round passed on `62baff22c`. In the interior round both games
+  still showed Embry sitting down at the check. `a6f005212` starts the original
+  five-second check when the host sits during the town visit (changed expectation).
+  All 48 actor tests passed. Live validation remains.
+- Mixed collision on `5b1ff32be` removed the 12 observed jumps. The guest's held
+  bucket kept moving, resting neighbours separated and a released wheel froze
+  while moving. The helper is tracing the contact changes.
+
+**2026-12-20 at 22:44.** Latest across revisions is 148 of 158. Six still fail, the full
+kill move run is due and three invites need another account. On `32b547581`, 768 script,
+1571 harness, 885 unit, 90 authority, 16 transport and 1436 game tests passed. The plugin built.
+
+- In twelve revived bandit fights the six who faced away never saw the still player.
+  The other six saw the player and swung. `b26401193` and `32b547581` stand the host in
+  view (changed expectation). The first setup read a missing rotation. With the full world
+  reading, `223521` passed on the helper's `75b98f738`. The host and guest saw the swing
+  after 2.17 and 2.30 seconds.
+- `afa268fb4` keeps a short ground step when the target moves ahead. The fast game missed
+  60 of 60 measured steps before the fix and none afterwards. Riverwood `222956` passed
+  furniture (Embry 4 reversals, Hod 0, Frodnar only walked) but counted two Whiterun
+  guards sliding in the inn. The exterior round still showed the 84-unit hop.
+- In diagnostic `223659` both guards stayed in detached cell 9A26 through all five inn
+  readings. The models still had their last culling flags. `0597e9951` checks that the cell
+  is outside the buffer on both ends of each visible step (changed expectation). A build
+  overlapped part of the diagnostic. It is excluded. Combined landing and gait checks
+  are pending. The latest Frodnar recording also shows short height reversals on stairs.
+
 **2026-12-20 at 22:15.** Whiterun passed three times on `f7b493e3d` and the latest count
 across revisions is 147 of 158. Seven failures remain, plus the full kill move run and
 three invites needing a second account.

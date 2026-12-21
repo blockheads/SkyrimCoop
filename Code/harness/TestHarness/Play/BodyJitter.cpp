@@ -39,6 +39,7 @@ struct Step
 struct Watched
 {
     JitterPath place, root, pelvis, heading;
+    ReversalWindow window;
     StandingTravel travel;
     uint32_t frames{}, furniture{}, reversals{}, form{};
     float furniturePath{};
@@ -52,6 +53,8 @@ struct Watched
         const float before = place.path;
         const auto turns = place.reversals;
         const float distance = place.Add(Coordinates(aActor.position));
+        if (place.reversals != turns)
+            window.Add(aFrame);
         if (aActor.actorState.GetSitSleepState())
         {
             ++furniture;
@@ -100,7 +103,8 @@ struct Watched
         return {{"copy", copy}, {"player", player}, {"frames", frames}, {"place", Describe(place)}, {"root", Describe(root)},
                 {"pelvis", Describe(pelvis)}, {"heading", Describe(heading)}, {"warps", travel.warps}, {"sweep", travel.sweep},
                 {"cell_changes", travel.changes}, {"cell_frames", travel.cellFrames}, {"race", std::move(path)},
-                {"furniture", furniture}, {"furniture_path", furniturePath}, {"furniture_reversals", reversals}};
+                {"furniture", furniture}, {"furniture_path", furniturePath}, {"furniture_reversals", reversals},
+                {"most_reversals_60", window.most}};
     }
 };
 

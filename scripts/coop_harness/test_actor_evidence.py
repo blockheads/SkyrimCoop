@@ -539,15 +539,31 @@ class NpcEvidence(unittest.TestCase):
                 npcs.seated(row, 50)
 
     def test_only_a_copy_seen_moving_in_furniture_can_shake(self):
-        steady = dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=10))
+        steady = dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=10),
+                      furniture_reversals=10, most_reversals_60=10)
         names = {50: "Embry", 51: "Hod"}
         self.assertFalse(npcs.steady_in_furniture({"50": steady}, names, 1200))
         self.assertIn("Hod", npcs.steady_in_furniture(
-            {"50": steady, "51": dict(steady, place=dict(reversals=55))}, names, 1200)[0])
+            {"50": steady, "51": dict(steady, furniture=90, place=dict(reversals=55), furniture_reversals=55)}, names, 1200)[0])
         for idle in ({}, dict(steady, furniture=0), dict(steady, furniture_path=0.0), dict(steady, copy=False),
-                     dict(steady, frames=500), dict(steady, place={})):
+                     dict(steady, frames=500), dict(steady, place={}), dict(steady, furniture_reversals=None),
+                     dict(steady, most_reversals_60=None)):
             with self.subTest(idle=idle), self.assertRaises(Missing):
                 npcs.steady_in_furniture({"50": idle} if idle else {}, names, 1200)
+
+    def test_isolated_turns_on_the_walk_are_distinct_from_shaking_in_or_after_the_chair(self):
+        watched = dict(copy=True, frames=1202, furniture=111, furniture_path=30.0, place=dict(reversals=12),
+                       furniture_reversals=3, most_reversals_60=4)
+        names = {50: "Embry", 51: "Hod"}
+        self.assertFalse(npcs.steady_in_furniture({"50": watched}, names, 1200))
+        chair = dict(watched, furniture_reversals=11)
+        self.assertIn("in furniture", npcs.steady_in_furniture({"50": chair}, names, 1200)[0])
+        walk = dict(watched, place=dict(reversals=50), furniture_reversals=0, most_reversals_60=29)
+        self.assertIn("29", npcs.steady_in_furniture({"50": walk}, names, 1200)[0])
+        exit_step = dict(watched, most_reversals_60=11)
+        problems = npcs.steady_in_furniture({"50": exit_step, "51": dict(watched, most_reversals_60=None)}, names, 1200)
+        self.assertIn("11", problems[0])
+        self.assertIn("most_reversals_60", problems[1])
 
     def test_a_released_npc_needs_a_package_of_its_own(self):
         self.assertFalse(npcs.chose_package(6, 27))
@@ -574,8 +590,9 @@ class NpcEvidence(unittest.TestCase):
 def inn_games(case):
     """A guest whose solo inn returns after the visit. Every population reading plays 5.2 seconds more."""
     ctx = offline()
-    state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[],
-                            film=dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=2)))
+    state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[], embry={},
+                            film=dict(copy=True, frames=1200, furniture=111, furniture_path=30.0, place=dict(reversals=12),
+                                      furniture_reversals=3, most_reversals_60=4))
     keeper = dict(form=population.ORGNAR, base=5, mode="local", subject=40, model=True, dead=False, ready=False,
                   registration=0, sit=0, yaw=0.0, handle=3)
     bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=41, handle=8)
@@ -594,6 +611,9 @@ def inn_games(case):
         else:
             other = dict(person, form=0xFF000020, subject=(1 << 32) | (2 if who == "host" else 1))
             people = [keeper, bird, other] if who == "host" else [copied(keeper), copied(bird), other]
+            if state.embry:
+                resident = dict(keeper, form=inn_visit.EMBRY, base=0x3550B, subject=7, handle=5, sit=state.embry[who])
+                people.append(resident if who == "host" else copied(resident))
         return [dict(a, graph_tick=state.tick, position=[state.x, 0, 0], root=[state.x, 0, 0]) for a in people]
 
     def command(who, request):
@@ -639,6 +659,43 @@ def inn_games(case):
 
 
 class NpcStories(unittest.TestCase):
+    def test_embrys_copy_is_checked_when_his_owner_sits_during_the_visit(self):
+        def visit(states, guest_sit):
+            ctx = offline()
+            inn = inn_visit.Visit(ctx)
+            form = inn_visit.EMBRY
+            readings = iter(states)
+            observed = []
+            seat = states[0]
+
+            def census(*args, **kwargs):
+                nonlocal seat
+                seat = next(readings)
+                observed.append(seat)
+                return dict(host=dict(actors=[dict(form=form, sit=seat)]))
+
+            def worlds(*, live):
+                owner, copy = world(), world()
+                owner[str(form)] = actor(7, sit=seat)
+                copy[str(form)] = actor(7, role="copy", sit=guest_sit)
+                return owner, copy
+
+            ctx.worlds.side_effect = worlds
+            with (patch.object(town, "census", census), patch.object(town, "sample_interval"),
+                  patch.object(inn_visit, "through_door"), patch.object(inn, "expect_same_names_levels_and_races")):
+                npc_copies.guest_leads_through_the_door_and_back(inn)
+            self.assertEqual(observed, states)
+            ctx.worlds.assert_called_once_with(live=True)
+
+        visit([3, 3, 3, 3], 3)
+        visit([2, 2, 3, 3], 3)
+        with self.assertRaises(Inconclusive):
+            visit([2, 2, 2, 2], 2)
+        with self.assertRaisesRegex(TestFailure, "sit state"):
+            visit([2, 3, 3, 3], 0)
+        with self.assertRaisesRegex(TestFailure, "sit state"):
+            visit([3, 0, 0, 0], 2)
+
     def test_the_guest_follows_after_the_host_alone_has_the_wolf_and_both_turn_mortal(self):
         ctx = offline()
         host = world(_50=actor(7))

@@ -94,7 +94,7 @@ TEST_CASE_METHOD(PlaybackGames, "A guard takes each short walking step and leave
                  "[copies][copy-clock][slow-walk][req:general/close-enough:R2]")
 {
     auto sample = Start();
-    auto& step = away.controllerSteps[guard.actor];
+    const auto& step = away.controllerSteps[guard.actor];
     unsigned missed{};
     for (int i = 1; i <= 80; ++i)
     {
@@ -159,6 +159,54 @@ TEST_CASE_METHOD(PlaybackGames, "A short first step out of a turn does not doubl
     }
     REQUIRE(after >= 8);
     CHECK(previous == Approx(8.f * (21 - 28)));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A copy turning through one sample keeps its stride on both legs",
+                 "[copies][copy-clock][strafe][req:general/close-enough:R2]")
+{
+    // 211141 frames 297-485: the owner reverses through one position; samples can arrive a frame late.
+    const int late = GENERATE(0, 1);
+    auto sample = Start();
+    std::vector<ActorSample> held;
+    std::vector<float> shown;
+    for (int i = 0; i < 40; ++i)
+    {
+        now += 20;
+        sample.tick = now;
+        sample.place.x = 8.f * static_cast<float>(10 - std::abs(i - 10));
+        held.push_back(sample);
+        if (!late || i != 10)
+        {
+            for (const auto& point : held)
+                host.Movement().Report({point, {}});
+            held.clear();
+        }
+        Frame();
+        shown.push_back(away.positions.at(guard.actor).x);
+    }
+    // Out to 80 and back past 0 to -152: the copy travels both legs, not only within the bound.
+    CHECK(*std::ranges::max_element(shown) > 70.f);
+    CHECK(shown.back() < -100.f);
+    // The owner stops as RecordMovement reports it: a repeated point, then a rest after 100 ms quiet.
+    const auto stopped = now;
+    for (int i = 0; i < 30; ++i)
+    {
+        now += 20;
+        sample.tick = now;
+        if (now - stopped == 20)
+            host.Movement().Report({sample, {}, stopped});
+        else if (now - stopped == 100)
+            host.Movement().Change({MotionChange::Rest, sample});
+        Frame();
+        shown.push_back(away.positions.at(guard.actor).x);
+    }
+    for (size_t i = 1; i < shown.size(); ++i)
+    {
+        CAPTURE(late, i, shown[i - 1], shown[i]);
+        CHECK(std::abs(shown[i] - shown[i - 1]) <= 8.f * 1.35f);
+    }
+    CHECK(shown.back() == sample.place.x);
+    CHECK(guest.Movement().Current(guard.actor)->resting);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A late turn corrects a short guess over several frames and ends exactly at rest",

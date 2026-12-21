@@ -1193,6 +1193,8 @@ class NpcCopies(unittest.TestCase):
 
         def door(ctx, leader, follower, ref, where):
             state.calls.append((leader, ref))
+            state.embry = ({who: rows[embry]["state"]["sit_sleep"] for who, rows in people.items()}
+                           if ref == inn_visit.INN_DOOR_INSIDE else {})
 
         def walks(ctx, cell, walked):
             state.calls.append(("walks", cell))
@@ -1227,7 +1229,9 @@ class NpcCopies(unittest.TestCase):
         for changes, error, reason in (
                 (dict(copies=dict(sit=0)), TestFailure, "sit state"),
                 (dict(copies=dict(level=1)), TestFailure, "level"),
-                (dict(film=dict(place=dict(reversals=55))), TestFailure, "turned back 55"),
+                (dict(film=dict(place=dict(reversals=55), furniture_reversals=55)), TestFailure, "turned back 55"),
+                (dict(film=dict(place=dict(reversals=50), furniture_reversals=0, most_reversals_60=29)), TestFailure,
+                 "turned back 29 times in 60 frames"),
                 (dict(film=dict(furniture=0)), Inconclusive, "no copy moved in furniture"),
                 (dict(walked=dict(host=200)), Inconclusive, "client.*no actor walked")):
             with self.subTest(changes=changes), self.assertRaisesRegex(error, reason) as failure:
