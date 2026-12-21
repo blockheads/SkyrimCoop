@@ -231,7 +231,7 @@ class Opponent:
 
     def heading(self):
         """Its facing on the host, degrees from north: a get-up after a revive leaves it facing any way."""
-        return round(play.heading((self.ctx.local_player("").get("local_actors") or {}).get(str(self.npc)) or {})) % 360
+        return round(play.heading(self.ctx.host_world(self.npc).get("placement") or {})) % 360
 
     @contextmanager
     def attacking_host(self):

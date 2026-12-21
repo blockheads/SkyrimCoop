@@ -199,7 +199,7 @@ class Hits(unittest.TestCase):
         for worn, error in (([fights.IRON_SWORD], None), ([], "sword missing")):
             ctx, dead = context(), []
             ctx.spawn_host_npc.return_value = 11, 2, 33
-            ctx.local_player.return_value = dict(local_actors={"11": dict(rotation=[0, 0, math.radians(30)])})
+            ctx.host_world.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, math.radians(30)], has_3d=True))
             ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
             # A dead body lies still (life state 2, ragdoll asleep); the revived NPC stands (knock 0).
             ctx.actor_snapshot.side_effect = lambda who, actor: dict(
@@ -245,12 +245,13 @@ class Hits(unittest.TestCase):
         # death-host-npc probe 2026-12-20 22:15: placed behind the revived bandit (97-174 degrees off its facing), the
         # still host was never detected (outside CalculateLOS's cone, 37768) and it never swung; in view it always did.
         ctx = context()
-        ctx.local_player.return_value = dict(local_actors={"11": dict(rotation=[0, 0, math.radians(250)])})
+        ctx.host_world.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, math.radians(250)], has_3d=True))
         npc = fights.Opponent(ctx, 11, 33, "fighter")
         with patch.object(fights, "AnimTrace"), npc.attacking_host():
             pass
         ctx.place_before.assert_called_once_with("host", 11, fights.MELEE_GAP, bearing=250)
-        ctx.local_player.return_value = dict(local_actors={})
+        ctx.host_world.assert_called_with(11)
+        ctx.host_world.return_value = {}
         with self.assertRaisesRegex(Inconclusive, "rotation"), npc.attacking_host():
             pass
 
