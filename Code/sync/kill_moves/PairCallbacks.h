@@ -1,6 +1,5 @@
 #pragma once
 #include <kill_moves/PairTypes.h>
-#include <kill_moves/rules/Selection.h>
 #include <memory>
 #include <variant>
 
