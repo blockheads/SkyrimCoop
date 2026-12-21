@@ -290,7 +290,8 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 void Motion::Advance(GameLoop, uint64_t aNow)
 {
     const auto previous = m_clock.Tick();
-    m_clock.Advance(aNow);
+    m_frame = PaceMovement(m_frame, aNow, m_pPort ? m_pPort->FrameSeconds() : 0.f);
+    m_clock.Advance(m_frame.tick);
     const auto tick = m_clock.Tick();
     for (auto& [id, track] : m_tracks)
     {

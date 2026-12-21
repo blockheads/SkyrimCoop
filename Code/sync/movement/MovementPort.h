@@ -8,6 +8,8 @@ namespace Coop
 struct MovementPort : PlacementPort
 {
     ~MovementPort() override = default;
+    // Unscaled duration of Skyrim's current frame in seconds, or zero when unavailable.
+    [[nodiscard]] virtual float FrameSeconds() const = 0;
     [[nodiscard]] virtual std::optional<Location> ReadLocation(const ActorSource& aSource) const = 0;
     [[nodiscard]] virtual std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const = 0;
     [[nodiscard]] virtual bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) = 0;

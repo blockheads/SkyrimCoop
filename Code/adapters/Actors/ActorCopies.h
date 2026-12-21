@@ -162,6 +162,7 @@ class ActorCopies final : public CopyPort, public MovementPort
                  std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) override;
     [[nodiscard]] PlacementPort::Result PlacePlayer(const Location& aTarget) override;
     [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override;
+    [[nodiscard]] float FrameSeconds() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;

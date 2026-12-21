@@ -106,6 +106,15 @@ void NetworkGame::RenewInput()
     m_input = std::make_shared<GameInput>();
     if (m_game && !Hosting())
         m_input->loot = LootWorld::Guest;
+    GateTravel();
+}
+
+void NetworkGame::GateTravel()
+{
+    // An input opens before its next Deliver, and 40438 finds the gate through it. The bag still waits.
+    if (m_game && m_input && InParty() && !m_input->replaced)
+        if (const auto gate = m_game->Trips().Gate(); m_input->travel.load() != gate)
+            m_input->travel.store(gate);
 }
 
 bool NetworkGame::Replacing()
@@ -239,6 +248,7 @@ void NetworkGame::BetweenFrames()
         m_game.reset();
         return;
     }
+    GateTravel();
     if (m_resumeBag)
     {
         const auto current = m_ports.inventory.ReadStacks();

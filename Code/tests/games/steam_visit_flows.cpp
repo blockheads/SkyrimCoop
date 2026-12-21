@@ -5,6 +5,7 @@
 #include <fake/FakePlay.h>
 #include <fake/FakeSteam.h>
 #include <fake/FakeTime.h>
+#include <fake/FakeTravel.h>
 #include <fake/SaveGames.h>
 #include <game/PlaySession.h>
 #include <game/Visit.h>
@@ -43,13 +44,21 @@ struct SteamPlayer
     FakeInventory inventory;
     FakeCopies copies;
     FakeSave files{inventory, copies};
+    FakePlayback playback{copies};
+    FakeTravel travel{playback};
     Visit visit;
     NetworkGame& net = visit.Network();
     SteamRoom::Events events;
 
-    SteamPlayer(SteamHub& aHub, uint64_t aAccount, TimePort* apTime = nullptr)
+    SteamPlayer(SteamHub& aHub, uint64_t aAccount, TimePort* apTime = nullptr, bool aTravels = false)
         : steam(aHub, aAccount),
-          visit(steam, {.inventory = inventory, .copies = &copies, .saves = &files, .time = apTime},
+          visit(steam,
+                {.inventory = inventory,
+                 .copies = &copies,
+                 .movement = aTravels ? &playback : nullptr,
+                 .saves = &files,
+                 .time = apTime,
+                 .travel = aTravels ? &travel : nullptr},
                 {"same", {Versions::Pack(1, 7, 104), Versions::Pack(2, 3, 1)}, {{{"Skyrim.esm", 0, false}}}})
     {
     }
@@ -897,4 +906,69 @@ TEST_CASE_METHOD(SteamVisit, "Only the congested guest yields its background sav
     Until([&] { return guest.net.Playing()->Transfer().ahead == 1; });
     CHECK(guest.net.Playing()->Transfer().aheadDropped == 0);
     CHECK(other.net.Playing()->Transfer().ahead == 1);
+}
+
+TEST_CASE("A player's input that can act always carries the travel gate the plugin's hook reads",
+          "[play][steam][join][travel][req:features/travel:R3]")
+{
+    // native-mounted-join 20261220-161903: the join's follow ran natively with the input open and no gate on it,
+    // so its completion was lost and the guest stood until the next follow 15 s later.
+    constexpr Destination hall{0, {SubjectId{0x101}, 10, 2, 1, 0.6f}};
+    constexpr Destination field{0, {SubjectId{0x103}, 110, -20, 94, 1.8f}};
+    SteamHub hub;
+    SteamPlayer host(hub, kHost, nullptr, true);
+    SteamPlayer guest(hub, kGuest, nullptr, true);
+    host.travel.Stand(hall);
+    guest.travel.Stand(field);
+    FakePlay local(host.files, kHost);
+    FakePlay remote(guest.files, kGuest);
+    PlaySession home(host.visit, local);
+    PlaySession away(guest.visit, remote);
+    uint64_t now{};
+    unsigned ungated{};
+    const auto step = [&] {
+        // Skyrim's frame runs 40438 between two of our frame boundaries.
+        for (const auto* input : {local.input.get(), remote.input.get()})
+            if (input && input->CanAct() && !input->travel.load())
+                ++ungated;
+        host.travel.Process(local.input);
+        guest.travel.Process(remote.input);
+        local.frame.now = ++now;
+        remote.frame.now = now;
+        home.BetweenFrames();
+        away.BetweenFrames();
+        host.copies.Render();
+        guest.copies.Render();
+    };
+    const auto until = [&](auto done) {
+        for (int i = 0; i < 1000 && !done(); ++i)
+            step();
+        CAPTURE(now, home.Problem(), away.Problem());
+        REQUIRE(done());
+    };
+
+    host.inventory.reader = GENERATE(false, true);
+    CAPTURE(host.inventory.reader);
+    REQUIRE(home.Host(kHost));
+    for (int i = 0; i < 3; ++i)
+        step();
+    host.inventory.reader = false;
+    until([&] { return host.visit.Room().GetStatus().state == RoomState::Hosting; });
+    guest.files.identity = {123, true};
+    remote.BackUp();
+    REQUIRE(host.visit.Room().Invite(kGuest));
+    REQUIRE(guest.visit.Join(host.visit.Room().GetStatus().lobby));
+    away.Joining(kGuest);
+    until([&] { return guest.net.Offer().has_value(); });
+    std::array characters{Hero(guestId, second, kGuest, "Bryn", 13)};
+    const auto& offer = *guest.net.Offer();
+    const auto rows = Choices(offer, characters, nullptr, nullptr);
+    REQUIRE(rows.size() == 1);
+    const auto selected = Pick(rows.front(), offer, characters, nullptr, nullptr);
+    REQUIRE(selected);
+    REQUIRE(guest.net.Choose(*selected));
+    away.Selected();
+    until([&] { return guest.travel.alignments > 0; });
+    CHECK(guest.travel.follows.size() == 1);
+    CHECK(ungated == 0);
 }
