@@ -364,9 +364,10 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a body still moving is put back 
         home.native.Move(mug, 50 + static_cast<float>(i % 2));
         Frame();
     }
-    // Beside a mover it may stay as pushed: put back a bounded number of times, never chasing it.
+    // Beside a mover it may stay as pushed: put back a bounded number of times (corrections in the window, repairs once
+    // it sleeps off it), never chasing it.
     for (const auto id : {bucket, saucer})
-        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections);
+        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
     for (const auto write : {BodyWrite::Place, BodyWrite::PlaceAsleep, BodyWrite::Sleep})
         CHECK(Writes(mug, write) == 0);
 }
@@ -387,7 +388,7 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a held or never sleeping body is
     }
     const auto mugAt = away.native.At(mug).sample.parts.front().position;
     for (const auto id : {bucket, saucer})
-        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections);
+        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
     // Never moved. A held one is never put to sleep either.
     for (const auto write : {BodyWrite::Steer, BodyWrite::Place, BodyWrite::PlaceAsleep})
         CHECK(Writes(mug, write) == 0);

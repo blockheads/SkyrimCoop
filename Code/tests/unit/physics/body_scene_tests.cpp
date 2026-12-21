@@ -247,12 +247,12 @@ TEST_CASE_METHOD(BodyView, "A settled jointed group a wake left asleep off its r
     frame.repairs = kRestRepairs;
     CHECK(Plan(settled).task == BodyTask::Wait); // the bound: left as it lies
 
-    // One body has no joints to settle it off: its small drift is left to the moved test.
+    // One loose body asleep off its rest is repaired too (warehouse rocks shoved after their window).
     frame.repairs = 0;
     read.sample.parts.pop_back();
     track.latest.parts.pop_back();
     read.sample.parts.front().rotation = off(0.04f);
-    CHECK(Plan(settled).task == BodyTask::Wait);
+    CHECK(Plan(settled).task == BodyTask::Repair);
 
     // A living actor knocked down is held where its owner lies, never repaired asleep.
     read.sample.parts.push_back({{3, 0, 10}});
