@@ -1,6 +1,6 @@
 """In Whiterun's market the guest sees only the host's NPCs, and every one of them, a dog too, animates as it does on the
 host. That holds when the guest's own game walks Aela up to it, and when the guest leaves and rejoins.
-Both players then see the same closed city gate and return to the market."""
+Both players then see the city gate and any swinging load doors close and return to the market."""
 from ...actions.town import whiterun_market
 
 
@@ -25,4 +25,4 @@ def run(ctx):
 
         market.guest_rejoins()
         market.expect_only_host_npcs(seconds=20)
-        market.watch_front_gate_close()
+        market.watch_city_doors_close()
