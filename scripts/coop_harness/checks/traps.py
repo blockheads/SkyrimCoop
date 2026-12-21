@@ -70,6 +70,21 @@ def damage(round_):
     return hits
 
 
+def armed(lying, hanging, within=25.0):
+    """Each of a trap's falling parts still hangs where the cell put it."""
+    problems = []
+    for ref, expected in hanging.items():
+        key = f"{ref:X}" if isinstance(ref, int) else ref
+        at = lying.get(key)
+        if at is None:
+            problems.append(f"{key} missing (expected {list(expected)})")
+            continue
+        gap = math.dist(point(at, key), expected)
+        if gap > within:
+            problems.append(f"{key} at {list(at)}, {gap:.0f} from {list(expected)}")
+    return problems
+
+
 def hurt(row):
     rounds, least = row["rounds"], row["least"]
     results = row["results"]
@@ -83,7 +98,8 @@ def hurt(row):
         except Missing as error:
             gaps.append(f"round {n}: {error}")
     if rounds - len(misses) < least:
-        return [f"trap missed rounds {misses}, needed damage in {least} of {rounds}"] + gaps
+        label = "armed trap" if misses and all(results[n - 1].get("armed") for n in misses) else "trap"
+        return [f"{label} missed rounds {misses}, needed damage in {least} of {rounds}"] + gaps
     if rounds - len(misses) - len(gaps) < least:
         raise Missing(" | ".join(gaps))
     return []

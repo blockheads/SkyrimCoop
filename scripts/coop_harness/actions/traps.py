@@ -7,13 +7,28 @@ from types import SimpleNamespace
 
 from ..checks import Missing, traps
 from ..checks.inventory import number, point
-from ..common import INSTANCE
+from ..common import BASELINE_SAVE, INSTANCE
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from .physics import event_cursors, events_since
 
 TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
+ARMED_RELOADS = 2  # A spent rocks trap reloads the party's baseline save at most twice before giving up.
+# Skyrim.esm placements in WarehouseTraps (000243DF): each cluster's hanging rocks before its tripwire snaps.
+ROCK_HANGING = dict(
+    host={
+        0x7997E: (5054, -3021, 143), 0x7997F: (5050, -3100, 143), 0x79980: (5064, -3040, 203),
+        0x79981: (5125, -3054, 158), 0x79982: (5108, -3105, 208), 0x79983: (5043, -3082, 255),
+        0x79984: (5070, -3062, 292), 0x79985: (5074, -3019, 272),
+    },
+    guest={
+        0x7996F: (4991, -2668, 134), 0x79970: (5114, -2537, 143), 0x79971: (5185, -2510, 122),
+        0x79972: (5199, -2607, 133), 0x79973: (5164, -2455, 129), 0x79974: (5087, -2459, 132),
+        0x79975: (5044, -2635, 141), 0x79977: (4993, -2615, 133), 0x79978: (5112, -2626, 136),
+        0x79979: (5031, -2578, 136), 0x7997A: (5231, -2487, 129),
+    },
+)
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
 PILLAR_ROOM = (5000, -500, -754)
 # Where coc arrives. Far from the pillars too: a puzzle pillar plays its start pose on a game once that game's player
@@ -34,6 +49,7 @@ class Site:
     health: int = 100
     far: tuple | None = None  # Out of sight, where a game's camera no longer keeps the trap's animation running.
     parts: tuple = ()  # Bases of what falls: where each lies goes in the round's sample, so a miss says if it fell.
+    armed: dict | None = None  # Per-victim {ref: (x, y, z)} expected before a round; spent reloads the cell first.
 
 
 BLADES = Site("swinging blades", at=dict(host=(6336, -7168, -2300), guest=(6336, -7168, -2300)),
@@ -49,7 +65,8 @@ FLAME_JETS = Site("flame jets", at=dict(host=(-1345, -40, 230), guest=(-1345, -4
 FIRE_PLATE = Site("fire plate", at=dict(host=(3328, -480, -128), guest=(3328, -480, -128)),
                   away=dict(host=(3100, -380, -128), guest=(3100, -480, -128)), seconds=5)
 ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -2491, -121)),
-             away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)), parts=(0x79922, 0x79923))
+             away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)),
+             parts=(0x79922, 0x79923), armed=ROCK_HANGING)
 MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
 GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, -2420, 266)),
@@ -110,15 +127,37 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
 class Trap:
     """One trap, and every measured round of each player in it."""
 
-    def __init__(self, ctx, site):
-        self.ctx, self.site = ctx, site
+    def __init__(self, ctx, site, *, reload=None):
+        self.ctx, self.site, self.reload = ctx, site, reload
         self.rounds = dict(host=[], guest=[])
+
+    def _ensure_armed(self, victim, game):
+        """A single-use trap already tripped by something else reloads the party's save and enters fresh first."""
+        hanging = self.site.armed and self.site.armed.get(victim)
+        if not hanging:
+            return None
+        for attempt in range(ARMED_RELOADS + 1):
+            lying = self.lying(game)
+            try:
+                problems = traps.armed(lying, hanging)
+            except Missing as error:
+                raise Inconclusive(f"[{victim}] {self.site.name} armed check: {error}") from error
+            if not problems:
+                return attempt
+            sample(self.ctx, f"[{victim}] {self.site.name} spent before round (attempt {attempt + 1})",
+                   dict(lying=lying, problems=problems))
+            if attempt == ARMED_RELOADS or not self.reload:
+                suffix = f"after {attempt} reload{'s' if attempt != 1 else ''}"
+                raise Inconclusive(f"[{victim}] {self.site.name} already spent before the round ({suffix}): "
+                                   + "; ".join(problems))
+            self.reload()
 
     def set_off(self, *, victim, by):
         """`by` springs the trap once on `victim`, whose health its own game watches for the whole swing or burn."""
         ctx, site, game = self.ctx, self.site, INSTANCE[victim]
         lever = site.trigger if isinstance(site.trigger, str) else None
         plate = site.trigger if lever is None else None
+        reloads = self._ensure_armed(victim, game)
         with toughened(ctx, game, site.health):
             ctx.put_player(game, site.away[victim])
             if plate:
@@ -131,6 +170,10 @@ class Trap:
                              lever if by != victim else None, site.walk_onto, site.within, site.seconds)
             if site.parts:
                 row["parts"] = {**parts, "after": self.lying(game)}
+            if reloads is not None:
+                row["armed"] = True
+                if reloads:
+                    row["reloads"] = reloads
             self.rounds[victim].append(row)
             sample(ctx, f"[{victim}] {site.name} round {len(self.rounds[victim])}, set off by the {by}", row)
             ctx.put_player(game, site.away[victim])
@@ -175,9 +218,14 @@ def toughened(ctx, game, health):
 
 @contextmanager
 def trap_cell(ctx, cell, **sites):
+    def reload_cell():
+        ctx.unstage()
+        ctx.retry(BASELINE_SAVE)
+        ctx.scene(at=f"coc {cell}")
+
     try:
         ctx.scene(at=f"coc {cell}")
-        yield SimpleNamespace(**{name: Trap(ctx, site) for name, site in sites.items()})
+        yield SimpleNamespace(**{name: Trap(ctx, site, reload=reload_cell) for name, site in sites.items()})
     finally:
         with cleanup(ctx):
             ctx.unstage()
