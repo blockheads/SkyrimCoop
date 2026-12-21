@@ -616,6 +616,14 @@ a matching camera path (20686) must allow it. A kill move the host grants is sta
 `ActorMediator::Perform` (38953) after 32803 refused the native pick, so 42350 retried without a target and
 40574 never saw one: since the host grants kill moves, no player kill move plays a kill cam or slows a clock.
 
+Now the attacker's own game makes 40574's call itself once the granted pair plays (`PlaysKillCam`,
+`Pairs::PlayKillCam`): 41233 with `a3` set and the victim as target. 41233 returns at once if VATS already has a
+mode, so it never doubles a native kill cam. It only queues one VATS command (kind from the weapon type, target
+handle; its `HitData` feeds the shot choice, no damage) and calls `SetMode(4)`: camera, controls off,
+`VATSPlayback`. `UpdateKillCam` (44295) ends the cam once its target is neither in a synchronized instance nor dead,
+so the call comes after 38953 returned and the pair was observed playing. The other games replay the pair without
+it, as Skyrim shows a player's kill cam to that player alone; the clock share slows them with it.
+
 ## Kill moves by the client (2026-10-13)
 
 A kill move is one action on the attacker (`pa_KillMove…`) that the engine also performs on the victim

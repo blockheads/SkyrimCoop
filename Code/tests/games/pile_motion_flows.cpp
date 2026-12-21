@@ -559,3 +559,42 @@ TEST_CASE_METHOD(BodyGames, "The host's own push just after its rest is granted 
     CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(140));
     CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(140).margin(0.5));
 }
+
+TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, then moves as fast",
+                 "[physics][mover][req:features/physics:R1]")
+{
+    // push_mixed 20261221-045233: the first moving sample followed a still keepalive by 234 ms; the copy spread the
+    // push's first step over that gap (54-85 u/s, then catching up), its 10-frame peak 290 against the owner's 339.
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 12);
+    Frame(3);
+    REQUIRE(home.Track(saucer).writer == ana);
+    REQUIRE_FALSE(home.Track(saucer).resting);
+    home.native.At(saucer).awake = false;
+    Frame(GENERATE(9, 12, 15)); // still; the owner sends only its keepalive
+    const auto x = [](BodyGame& aGame) { return aGame.native.At(saucer).sample.parts.front().position.x; };
+    std::vector<float> owner{x(home)}, copy{x(away)};
+    for (int i = 1; i <= 24; ++i)
+    {
+        auto& read = home.native.At(saucer);
+        // A shove: about 480 u/s at its first step, slowing to rest.
+        const float step = std::max(0.f, 18.f - 2.f * static_cast<float>(i - 1));
+        if (step > 0)
+            home.native.Move(saucer, read.sample.parts.front().position.x + step);
+        read.sample.parts.front().linear.x = step / 0.033f;
+        Frame();
+        owner.push_back(x(home));
+        copy.push_back(x(away));
+    }
+    const auto peak = [](const std::vector<float>& aPath) {
+        float best = 0;
+        for (size_t n = 0; n + 5 < aPath.size(); ++n) // about Skyrim's 10 frames
+            best = std::max(best, (aPath[n + 5] - aPath[n]) / (5 * 0.033f));
+        return best;
+    };
+    CAPTURE(copy);
+    CAPTURE(owner);
+    CHECK(peak(copy) >= 0.9f * peak(owner));
+}

@@ -165,6 +165,11 @@ void FakeKillMoves::RestrictPlayer(const NativeInstance& aInstance)
     }
 }
 
+void FakeKillMoves::PlayKillCam(const NativeInstance& aInstance)
+{
+    killCams.push_back(aInstance);
+}
+
 void FakeKillMoves::StopHalf(const ActorKey& aActor, InstanceId aInstance)
 {
     auto* actor = Resolve(aActor);

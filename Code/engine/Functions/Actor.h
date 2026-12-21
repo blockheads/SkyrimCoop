@@ -251,6 +251,7 @@ ENGINE_SIGNATURE(37668, void(Actor*, bool)); // Character::ResetKnowledgeOfActor
 ENGINE_SIGNATURE(37764, int32_t(Actor*, Actor*, uint32_t)); // Actor::RequestDetectionLevel
 ENGINE_SIGNATURE(38571, bool(Actor*, Actor*)); // Actor::IsCombatTarget
 ENGINE_SIGNATURE(40641, uint32_t(Actor*, TESFaction*)); // PlayerCharacter::GetCrimeGoldValue
+ENGINE_SIGNATURE(41233, void(Actor*, ActorMagicCaster* apCaster, bool aTargetAnimation, TESObjectREFR* apTarget, bool aLeftHand)); // Actor::ProcessVATSAttack
 ENGINE_SIGNATURE(39155, TESPackage*(AIProcess*)); // ActorProcess::GetPackageThatIsRunning
 ENGINE_SIGNATURE(39763, CrimeEngine::ActorKnowledge*(HighProcessData*, Actor*)); // HighProcessData__FindKnowledge
 ENGINE_SIGNATURE(42507, void(CrimeEngine::Crime*, const uint32_t*)); // Crime__RemoveWitness

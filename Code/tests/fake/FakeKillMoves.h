@@ -39,6 +39,7 @@ struct FakeKillMoves final : KillMovePort
     bool blocked{}, otherSweep{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
     bool refuseDeath{}, holdDeath{};
     int restrictions{};
+    std::vector<NativeInstance> killCams;
     int cutByDeath{};
     std::function<void()> nested;
     std::function<void(ActorLife)> restored;
@@ -60,6 +61,7 @@ struct FakeKillMoves final : KillMovePort
     void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) override;
     [[nodiscard]] bool PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep) override;
     void RestrictPlayer(const NativeInstance& aInstance) override;
+    void PlayKillCam(const NativeInstance& aInstance) override;
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
     [[nodiscard]] bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;

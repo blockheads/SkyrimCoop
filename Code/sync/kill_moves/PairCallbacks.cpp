@@ -27,6 +27,12 @@ bool PairCallbacks::Select(const SelectedSwing& aPick, PairSource aSource, bool 
     return true;
 }
 
+PickRefusal PairCallbacks::Refusal(const SelectedSwing& aPick) const
+{
+    const auto view = Read();
+    return view ? RequestRefusal(*view, aPick) : PickRefusal::NotAccepting;
+}
+
 void PairCallbacks::Hit(ActorLife aAttacker, uint64_t aSwing)
 {
     Post(OrdinaryHit{aAttacker, aSwing});

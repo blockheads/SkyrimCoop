@@ -557,3 +557,25 @@ TEST_CASE("Another game's hold takes a copy from its record only once its first 
     CHECK_FALSE(PlaysHold(false, false, true)); // Not yet shown: its record still holds it up.
     CHECK(PlaysHold(false, false, false)); // No record to play.
 }
+
+TEST_CASE("A still body's copy stays on its last point until a frame before its first move", "[physics][mover]")
+{
+    // push_mixed 20261221-045233: a keepalive 234 ms before the first moving sample spread its 8.5-unit step.
+    const BodySample still{{SubjectId{0x40}}, ActionId{3}, 1000, BodyPhase::Loose, {}, {{{-243, 2035, 6976}}}};
+    auto moving = still;
+    moving.tick = 1234;
+    moving.parts.front().position.x = -234.6f;
+    moving.parts.front().linear.x = 507;
+    const auto hold = HoldStill(still, moving);
+    REQUIRE(hold);
+    CHECK(hold->tick == 1218);
+    CHECK(hold->parts.front().position.x == -243);
+    // Within a send interval, from a moving point, or to a still one: played as sent.
+    auto soon = moving;
+    soon.tick = 1045;
+    CHECK_FALSE(HoldStill(still, soon));
+    CHECK_FALSE(HoldStill(moving, [&] { auto next = moving; next.tick = 1400; return next; }()));
+    auto rest = still;
+    rest.tick = 1300;
+    CHECK_FALSE(HoldStill(still, rest));
+}
