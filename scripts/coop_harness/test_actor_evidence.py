@@ -639,6 +639,43 @@ def inn_games(case):
 
 
 class NpcStories(unittest.TestCase):
+    def test_embrys_copy_is_checked_when_his_owner_sits_during_the_visit(self):
+        def visit(states, guest_sit):
+            ctx = offline()
+            inn = inn_visit.Visit(ctx)
+            form = inn_visit.EMBRY
+            readings = iter(states)
+            observed = []
+            seat = states[0]
+
+            def census(*args, **kwargs):
+                nonlocal seat
+                seat = next(readings)
+                observed.append(seat)
+                return dict(host=dict(actors=[dict(form=form, sit=seat)]))
+
+            def worlds(*, live):
+                owner, copy = world(), world()
+                owner[str(form)] = actor(7, sit=seat)
+                copy[str(form)] = actor(7, role="copy", sit=guest_sit)
+                return owner, copy
+
+            ctx.worlds.side_effect = worlds
+            with (patch.object(town, "census", census), patch.object(town, "sample_interval"),
+                  patch.object(inn_visit, "through_door"), patch.object(inn, "expect_same_names_levels_and_races")):
+                npc_copies.guest_leads_through_the_door_and_back(inn)
+            self.assertEqual(observed, states)
+            ctx.worlds.assert_called_once_with(live=True)
+
+        visit([3, 3, 3, 3], 3)
+        visit([2, 2, 3, 3], 3)
+        with self.assertRaises(Inconclusive):
+            visit([2, 2, 2, 2], 2)
+        with self.assertRaisesRegex(TestFailure, "sit state"):
+            visit([2, 3, 3, 3], 0)
+        with self.assertRaisesRegex(TestFailure, "sit state"):
+            visit([3, 0, 0, 0], 2)
+
     def test_the_guest_follows_after_the_host_alone_has_the_wolf_and_both_turn_mortal(self):
         ctx = offline()
         host = world(_50=actor(7))

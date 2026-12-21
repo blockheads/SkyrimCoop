@@ -98,13 +98,23 @@ class Visit:
     def expect_embry_seated(self):
         until(self.ctx, "Embry sits at his table on both games", self.worlds, lambda row: npcs.seated(row, EMBRY), 5)
 
-    def expect_only_the_hosts_npcs_for_15_seconds(self):
+    def expect_only_the_hosts_npcs_for_15_seconds(self, *, watch_embry=False):
         def town(host, guest, seconds=0):
             return self.players(host, guest) + rules.placed_npcs(host, guest)
 
+        def watch(rows):
+            nonlocal watch_embry
+            # Embry may still be sitting down when the party comes through the door.
+            if watch_embry and (owner := one(rows["host"]["actors"], "form", EMBRY)) and owner["sit"] == npcs.SEATED:
+                self.expect_embry_seated()
+                watch_embry = False
+
         start = population.census(self.ctx, "the guest shows each of the host's NPCs once", town, timeout=20)
         self.sample = population.sample_interval(self.ctx, start)
-        self.next_15_seconds("the guest keeps the host's NPCs", town)
+        watch(start)
+        self.next_15_seconds("the guest keeps the host's NPCs", town, on_sample=watch)
+        if watch_embry:
+            raise Inconclusive("[host] Embry was never seen seated during the Riverwood visit")
 
     def expect_same_names_levels_and_races(self):
         until(self.ctx, "each NPC has the host's name, level and race", self.worlds, npcs.same_npcs, 20)
@@ -211,13 +221,15 @@ class Visit:
         until(self.ctx, f"released {name} chooses his own package", lambda: self.package_type(npc),
               lambda kind: npcs.chose_package(kind, DO_NOTHING_PACKAGE), 10)
 
-    def next_15_seconds(self, label, problems, first=None):
+    def next_15_seconds(self, label, problems, first=None, *, on_sample=None):
         for seconds in (5, 10, 15):
             rows = population.census(self.ctx, f"{label}, {seconds} s", lambda host, guest: problems(host, guest, seconds),
                                      after=monotonic() + 5, first=first)
             if first is not None:
                 inn_model(self.ctx, rows, self.model)
             self.sample = population.sample_interval(self.ctx, rows, self.sample)
+            if on_sample:
+                on_sample(rows)
         return rows
 
 
