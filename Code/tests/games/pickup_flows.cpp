@@ -321,7 +321,16 @@ TEST_CASE_METHOD(Party, "A lost stationary pose recovers while the cup stays in 
     guest.UpdateAt(350);
     guest.BetweenFrames();
     guest.UpdateAt(351);
-    Settle();
+    // The host's copy shows a held cup a playback delay after the guest's frame.
+    for (uint64_t at = 351; at <= 500; at += 16)
+    {
+        Receive();
+        host.UpdateAt(at);
+        Send();
+        guest.UpdateAt(at);
+        host.BetweenFrames();
+        guest.BetweenFrames();
+    }
     REQUIRE(home.positions.contains(cup));
     CHECK(home.positions.at(cup).z == 32);
     CHECK(home.supported.contains(cup));
