@@ -33,6 +33,7 @@ struct Step
     uint32_t frame{};
     Point at{};
     float distance{};
+    bool hidden{};
     std::optional<Coop::ActorSample> latest;
 };
 
@@ -48,10 +49,13 @@ struct Watched
 
     void Observe(Actor& aActor, NiNode& aRoot, uint32_t aFrame, const Coop::Motion* apMotion, const Coop::ActorKey* apKey)
     {
+        // A copy's first-frame wait hides its new root (Entry::Hold).
+        const bool hidden = (aRoot.flags & NiAVObject::kHidden) != 0;
         ++frames;
         const float before = place.path;
         const auto turns = place.reversals;
-        const float distance = place.Add(Coordinates(aActor.position));
+        const auto at = Coordinates(aActor.position);
+        const float moved = place.Add(at);
         if (aActor.actorState.GetSitSleepState())
         {
             ++furniture;
@@ -59,12 +63,15 @@ struct Watched
             reversals += place.reversals - turns;
         }
         const auto cell = aActor.parentCell ? aActor.parentCell->formID : 0;
-        travel.Observe(aFrame, cell, distance, !aActor.LiesInRagdoll() && !aActor.IsDead());
+        const auto waited = travel.hidden;
+        const float distance = travel.See(aFrame, cell, at, !aActor.LiesInRagdoll() && !aActor.IsDead(), hidden,
+                                          reinterpret_cast<uintptr_t>(&aRoot));
+        const bool drawn = travel.hidden == waited;
         // Eight frames before the first jump and 24 from it. Save values only, including the owner's
         // latest sample when available. It may be newer than the pose being played.
         if (after < 24)
         {
-            Step step{aFrame, place.last, distance};
+            Step step{aFrame, place.last, drawn ? distance : moved, !drawn};
             if (apMotion && apKey)
                 if (const auto* state = apMotion->Current(apKey->body.actor); state && state->latest.body == apKey->body)
                     step.latest = state->latest;
@@ -90,6 +97,8 @@ struct Watched
         for (const auto& step : race)
         {
             Json frame{{"frame", step.frame}, {"at", step.at}, {"step", step.distance}};
+            if (step.hidden)
+                frame["hidden"] = true;
             if (const auto& sample = step.latest)
             {
                 const auto& p = sample->place;
@@ -98,7 +107,7 @@ struct Watched
             path.push_back(std::move(frame));
         }
         return {{"copy", copy}, {"player", player}, {"frames", frames}, {"place", Describe(place)}, {"root", Describe(root)},
-                {"pelvis", Describe(pelvis)}, {"heading", Describe(heading)}, {"warps", travel.warps}, {"sweep", travel.sweep},
+                {"pelvis", Describe(pelvis)}, {"heading", Describe(heading)}, {"warps", travel.warps}, {"sweep", travel.sweep}, {"hidden", travel.hidden},
                 {"cell_changes", travel.changes}, {"cell_frames", travel.cellFrames}, {"race", std::move(path)},
                 {"furniture", furniture}, {"furniture_path", furniturePath}, {"furniture_reversals", reversals}};
     }
