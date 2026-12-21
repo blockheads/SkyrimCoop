@@ -372,3 +372,10 @@ time	op	id	rva	item
 2026-12-21T07:38:30Z	read	37308	0x677000	{"name": "Actor::InitHavok"}
 2026-12-21T07:38:30Z	read	37307	0x676f60	{"name": "Actor::DetachHavok"}
 2026-12-21T07:53:21Z	comment	37171	0x66ff80	{"addr": "0x14066ff80", "comment": "37171, Character's InitHavok body (from Actor::InitHavok 37308): builds the character controller only when currentProcess->processLevel (+0x137) <= 1 and parentCell state (+0x44) is 6 or 7 (attaching/attached). A copy in a detached cell gets none (read 2026-12-21)."}
+2026-12-21T08:54:23Z	read		0x6b01d0	{"name": "IAnimationGraphManagerHolder::Func11_37980"}
+2026-12-21T08:54:58Z	read	79193	0x109ab10	{"name": "bhkCharRigidBodyController::SetPositionImpl"}
+2026-12-21T08:55:19Z	read	79176	0x10998c0	{"name": "sub_1410998C0"}
+2026-12-21T08:55:58Z	read	38281	0x6bdb10	{"name": "TESObjectREFR::sub_38281"}
+2026-12-21T08:56:20Z	comment	79176	0x10998c0	{"addr": "0x1410998C0", "comment": "79176 bhkCharRigidBodyControllerCinfo ctor. hkpCharacterRigidBodyCinfo at +0xB0: mass 100, friction 0, maxLinearVelocity 20 m/s (1400 game units/s), allowedPenetrationDepth -0.1 (Havok computes it), up (0,0,1), maxSlope 1.047, maxForce 1000, unweldingHeightOffsetFactor 0.5, maxSpeedForSimplexSolver 10, supportDistance 0.1. Neither 38281 nor the controller ctor overrides them (read 2026-12-21)."}
+2026-12-21T08:56:20Z	comment	37309	0x6770a0	{"addr": "0x1406770a0", "comment": "37309 Actor::SetPosition: always writes the reference (19790) and local node. With a3: SetPositionGameUnits (slot 3: hkpRigidBody::setPosition, a teleport, no sweep), velocity zeroed (vfunc 0x38), fallStartHeight (+0x240) = 0, kHitDamage (0x80 at +0x218) cleared. surfaceInfo (+0x1A0), context state (+0x200), supportNorm (+0x110) and kSupport are left as they were."}
+2026-12-21T08:56:21Z	name	79176	0x10998c0	{"addr": "0x1410998C0", "name": "bhkCharRigidBodyControllerCinfo::ctor"}

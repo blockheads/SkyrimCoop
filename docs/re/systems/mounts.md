@@ -241,6 +241,21 @@ horse left standing in QASmoke on the guest). Now the host moves its own unloade
 the loaded grid has a position and no cell: one already at the place is left alone. GameTests "The host's unloaded horse
 comes to where its guest rode it".
 
+## A ridden horse's copy at a landing (W1, read 2026-12-21, cause not yet shown)
+
+- During an airborne ride our `Place` warps the copy every frame with `Actor::SetPosition(.., true)` (37309): the
+  controller's slot 3 (79193) calls `hkpRigidBody::setPosition` at once, with no sweep, and zeroes the velocity. It also
+  resets `fallStartHeight` (+0x240) and clears `kHitDamage` (0x80). It leaves `surfaceInfo` (+0x1A0), the context
+  state (+0x200), `supportNorm` and `kSupport` as they were. On the guest the copy stayed in state 0 (on the ground)
+  through the whole jump, while the host's horse was in state 2.
+- Skyrim's character rigid body (79176, unchanged by 38281 or the controller's constructor) caps its velocity at
+  20 m/s (1400 units/s). Its other limits: `allowedPenetrationDepth` -0.1 (Havok computes it), `maxForce` 1000,
+  `maxSlope` 60 degrees, `supportDistance` 0.1.
+- In the W1 probe (20261221-025101) the first physics step after the last warp moved the capsule 44 units down and 17
+  across in one 17 ms frame (2600 units/s). We asked for 1.7 across, and the engine ignores the vertical part on the
+  ground. That is more than one step at the cap allows, so it was either two substeps at the cap or a position
+  correction. A second probe reads the ground under the capsule and its velocity each frame.
+
 ## A low-process mount gets its rider off
 
 `AIProcess::UpdateLowMountRider` (39174): a mount with no middle-high data that carries a rider of process level 0 or 1
