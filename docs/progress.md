@@ -21,6 +21,27 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 23:56.** Latest on different revisions is 148 of 158. Six fail, the
+full kill move run is due and three invites need a second account. The clip scene failed
+twice after its first pass. The bank, mounted join, warehouse, mixed collision and
+Riverwood are also open. On `691e4a940` the Windows plugin built and all 4,781 offline
+tests passed (768 script, 1,576 harness, 891 unit, 90 authority, 16 transport, 1,440 game).
+
+- `c1a0f71b7` keeps the airborne horse up through foot placement. `e5c008ec2` keeps
+  its feet on the driver's path at a stop. The next ride cleared both but the guest's
+  horse bounced after landing. `6b1013984` puts that airborne copy back on its grounded
+  driver's path. In `234954` only the height comparison failed. `fd1671766` includes
+  the slope at the start of the 300 ms window (changed expectation). This changes one
+  of 38 recorded rides. The earlier 46.3-unit dip and second bounce still fail.
+- `4b0e61792` checks turns in furniture and in any 60 frames (changed expectation).
+  Nine of Embry's twelve turns in `233708` were outside furniture. The first combined
+  run on `9ffde9467` caught 15 and 25 turns in 60 frames on Embry and Frodnar. The
+  largest step of Embry's drawn root in the entire recording was 0.732 units.
+- `3ec59eb6a` times motion to a pause when the remaining path is at most half a unit
+  (changed expectation). Scoring 1,410 paths again dropped two late bucket timing
+  reports. The other eleven findings remain. The latest rest correction needs live
+  validation. All replay results above are offline observations.
+
 **2026-12-20 at 23:12.** The first clip-loading pass on `5b1ff32be` brings the latest
 count across revisions to 149 of 158. The two rides, mixed collision and warehouse
 traps still fail. Riverwood is inconclusive. The full kill move run is due and three
