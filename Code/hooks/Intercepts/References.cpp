@@ -178,7 +178,10 @@ Initializer s_referenceHooks([] {
     Install<FollowNode>();
     s_explosionReturn = Engine::CallReturn(43830, SkyrimRuntime::ExplosionPlacementReturn, 13723);
     if (s_explosionReturn)
+    {
         Install<Created>();
+        LockOrder::IgnoreFrames(EntryOf<Created>());
+    }
     else
         spdlog::warn("Skipping placement notifications from 13723. Cannot distinguish explosion children.");
 });
