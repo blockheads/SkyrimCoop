@@ -371,3 +371,57 @@ class FloorKeptApart(unittest.TestCase):
             self.assertEqual(len(kept["kept"]), 2)
             baseline.write_text.assert_not_called()
             baseline.read_text.assert_not_called()
+
+
+class GrabAndStackAim(unittest.TestCase):
+    def test_collision_trial_faces_the_grabbed_wheel_for_a_stack(self):
+        for kind, expected_face in (("stack_release", 8), ("drop_on_pile", None)):
+            ctx = context()
+            count = len(actions.TRIALS[kind]["items"])
+            objects = [{"": 10 + i, "client": 7 + i} for i in range(count)]
+            ctx.collision_objects.return_value = objects
+            with patch.object(actions, "stage_level"), patch.object(actions, "place_before") as placed, \
+                 patch.object(actions, "record_bodies") as rec, patch.object(actions, "walk_trial", return_value={}), \
+                 patch.object(actions, "wait_for_pile", return_value={"client": [[0, 0, 0]] * count}), \
+                 patch.object(actions, "measure_trial", return_value={"ok": True}):
+                rec.return_value.__enter__.return_value = ("trace", lambda: None)
+                actions.CollisionActions.collision_trial(ctx, "client", kind)
+            placed.assert_called_once()
+            self.assertEqual(placed.call_args.args[:3], (ctx, "client", 7))
+            if expected_face is not None:
+                ctx.face.assert_called_once_with("client", expected_face)
+            else:
+                ctx.face.assert_not_called()
+
+    def test_a_failed_grab_lets_go_of_an_accidental_hold_before_failing(self):
+        from .actions.play import PlayActions
+        ctx = context()
+        ctx.resolve.return_value = 0xDBD
+        ctx.act.side_effect = TestFailure("[client] grabs DBD: timeout, holding not reached: holds DBC")
+        held = [0xDBC]
+        waited = []
+        ctx.local_player.side_effect = lambda _: {"grabbed": held[0]}
+        ctx.tap.side_effect = lambda _who, _btn: held.__setitem__(0, 0)
+        ctx.wait_for = lambda _what, pred, _s: waited.append(pred())
+        with self.assertRaisesRegex(TestFailure, "holds DBC"):
+            PlayActions.grab(ctx, "client", 0xDBD)
+        ctx.tap.assert_called_once_with("client", "activate")
+        self.assertEqual(waited, [True])
+
+        # Nothing held on failure: do not tap Activate (could pick up or activate something).
+        ctx2 = context()
+        ctx2.resolve.return_value = 0xDBD
+        ctx2.act.side_effect = TestFailure("holding not reached: holds nothing")
+        ctx2.local_player.return_value = {"grabbed": 0}
+        with self.assertRaisesRegex(TestFailure, "holds nothing"):
+            PlayActions.grab(ctx2, "client", 0xDBD)
+        ctx2.tap.assert_not_called()
+
+        # A crash propagates immediately without touching the game.
+        ctx3 = context()
+        ctx3.resolve.return_value = 0xDBD
+        ctx3.act.side_effect = GameCrash("crashed")
+        with self.assertRaisesRegex(GameCrash, "crashed"):
+            PlayActions.grab(ctx3, "client", 0xDBD)
+        ctx3.local_player.assert_not_called()
+        ctx3.tap.assert_not_called()
