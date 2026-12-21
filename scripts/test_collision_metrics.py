@@ -128,6 +128,24 @@ class Envelope(unittest.TestCase):
                 self.assertEqual(ranges, metrics.envelope([run[key] for run in rounds]), f"{kind} {key}")
 
 
+class AgainstOwner(unittest.TestCase):
+    def test_a_copy_within_a_quarter_of_its_owner_over_ten_frames_passes(self):
+        owners = [dict(moved=40.0, peak10=128.0)]
+        self.assertEqual(metrics.against_owner([dict(moved=40.0, peak10=97.0)], owners), [])
+        self.assertEqual(metrics.against_owner([dict(moved=40.0, peak10=95.1)], owners),
+                         ["peak over ten frames 95.1 in round 1 (its owner's game 128.0, 32.0 either way)"])
+
+    def test_a_round_its_owner_did_not_move_in_is_not_judged(self):
+        # push_mixed 20261221-000346: the owner's object went nowhere (a 0.3 s blip), its copy stayed still.
+        self.assertEqual(metrics.against_owner([dict(moved=0.0, peak10=0.1)], [dict(moved=0.0, peak10=49.8)]), [])
+        self.assertEqual(metrics.against_owner([dict(moved=0, peak10=0.1)], [dict(moved=0, peak10=49.8)], group=True), [])
+        self.assertTrue(metrics.against_owner([dict(moved=1, peak10=0.1)], [dict(moved=1, peak10=49.8)], group=True))
+
+    def test_ten_frames_reads_a_steady_speed_as_five_do(self):
+        m = metrics.measure(flight())
+        self.assertAlmostEqual(m["peak10"], m["peak"])
+
+
 class Limits(unittest.TestCase):
     def test_a_jump_nobody_sees_passes_and_one_past_it_fails(self):
         ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 2])}

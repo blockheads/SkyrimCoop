@@ -170,6 +170,7 @@ def vanilla_problems(row):
     if not runs or len(runs) != row["rounds"]:
         gaps.append(f"measured {len(runs)} of {row['rounds']} rounds")
     count = len(trial["items"])
+    owner = runs[0].get("walker") if runs else None
     for n, run in enumerate(runs, 1):
         try:
             findings = collisions.round_problems(run, count, REST_APART, "grab" in trial, trial.get("carry"))
@@ -182,7 +183,17 @@ def vanilla_problems(row):
             gaps += missing
             # A jump or shake is decisive even when a lost round makes a median impossible.
             ranges = bounds if len(values) == row["rounds"] else {}
-            if values and (off := collision_metrics.compare(values, ranges, row["limits"])):
+            off = []
+            if game != owner and owner in ("host", "client"):
+                # The copy: how fast against its owner's game, round by round.
+                ranges = {metric: span for metric, span in ranges.items()
+                          if metric not in collision_metrics.OWNER_JUDGED}
+                owners, _ = collisions.measurements(runs, owner, key, bounds)
+                if len(values) == len(owners) == row["rounds"]:
+                    off += collision_metrics.against_owner(values, owners, group=key == "all")
+            if values:
+                off += collision_metrics.compare(values, ranges, row["limits"])
+            if off:
                 objects = runs[0].get("objects") or []
                 what = collision_metrics.object_name(key, objects) if len(objects) == count else key
                 wrong.append(f"[{game}] {what}: " + ", ".join(off))
