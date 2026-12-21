@@ -49,6 +49,8 @@ every other section needs the duo.
 - [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 - [A settled body asleep off its rest loses a poll to moved](#a-settled-body-asleep-off-its-rest-loses-a-poll-to-moved): small, no duo
+- [The host claims a body that only jitters on its rest](#the-host-claims-a-body-that-only-jitters-on-its-rest): small
+- [A guest's hand opens on a copy the host claimed](#a-guests-hand-opens-on-a-copy-the-host-claimed): small
 
 **Party scripts**
 
@@ -578,6 +580,25 @@ condition changed in that frame. Then the fake learns it and `GameTests` gets th
 (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
+
+### The host claims a body that only jitters on its rest
+
+`guest-push-mixed-like-vanilla` at 5da4ac3ab (16:18), host `carry_into_pile`, trace
+`20261221-161239-collision-carry_into_pile`, object 3 (`64B3F`): on the host it stayed on its rest but woke and slept
+about every 0.35 s (0.2 to 1.7 units/s, spin up to about 0.14 rad/s). Its rest had been dropped, so `PlanBody` read
+`moved` with `InMotion` (2 units/s or 0.1 rad/s) and the host claimed a new flight every 1 to 2 s (36 actions). On the
+guest each flight let the copy roll about 3 units, and each rest placed it back: a visible flip for 45 s, and the
+round never rested. Milder in 20261221-045632 and 072048. Open: what wakes it each time, and whether a body woken on
+its own rest must move off it (1 unit, 0.05 rad) before the host claims it (suite-two's task).
+
+### A guest's hand opens on a copy the host claimed
+
+`guest-push-mixed-like-vanilla` at 5da4ac3ab (16:05), guest `carry_into_pile`, trace
+`20261221-155838-collision-carry_into_pile`: the guest's hand let go of the bucket at 2.771 s inside the pile. The
+host's pile had woken at 1.759 s and the host claimed the kettle over a 0.2-unit settle (`Wake`, action 11343 at
+1.828 s), so the guest's kettle copy held the host's pose against the guest's bucket until the guest's claim came
+back at 2.874 s. Inferred: the touching-mass let-go (physics.md, "The hold each frame"); not measured. First seen in
+the whole history. Likely the same cause as the entry above.
 
 ### The host's hand opens carrying a wheel off a pile
 
