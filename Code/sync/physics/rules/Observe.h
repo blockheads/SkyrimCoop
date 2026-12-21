@@ -17,6 +17,7 @@ struct BodyObservation
     bool newObject{};
     bool settling{};
     bool contact{};
+    bool reached{}; // this game's current 3D model has already shown this rest's pose
 };
 
 // A wake is a hint to watch. An actual displacement or push is what starts a stream.

@@ -949,6 +949,24 @@ Now, on the game that wrote a loose rest, its player's push that moves the body 
 the rest settles, so it starts new motion. A viewer's touch while settling, and any touch on the rest, still count as
 the rest's own contact. `RestPiles` needed no change: the frame it sent the rest was untouched and still.
 
+### A guest's push as the host's rest arrives snaps the object back (push_mixed, 2026-12-21)
+
+`guest-push-mixed-like-vanilla` 20261221-071704, round 1, the guest walking: the barrel sat on the host's staging
+flight (action 188, 0.02 units from it on the guest). At +0.335 s the guest's player pushed it 8.2 units and sent a
+touch against action 188; the host's own rest (action 191, same pose) landed first and refused it. On the next frame
+(+0.353 s, barrel 14.6 units off the rest) the guest held action 191 as a settling rest written by the host, so the
+`ownRest` exception above still ignored the guest's push. `FollowGroup` steered it back at 200 u/s until it crossed
+64 units, then placed it back on the rest (a 63.6-unit jump on the pusher's own game). The same race reached 38.4
+units on object 1 (`64B3F`) in 20261221-045212 after the barrel had shifted it ahead of the player's capsule.
+
+A distance cut from the rest cannot tell a real push from a stale touch: a push can exceed a small cap (38.4 units in
+045212) while a short host placement can sit inside it. Instead, `Playback` remembers the 3D model whose untouched
+read (or place) already sat on the track's pose (`ReachedRead`), kept across a new track or sample at the same pose
+(`ReachedTrack`, 1 unit and 0.05 rad, cleared when the track moves elsewhere or the body unloads). While a rest
+settles, any game whose current model has already reached that rest treats a touch that moves the body off it as
+`BodyChange::Touch` (replacing `ownRest`). A touch on an unreached rest (a host placement not yet shown here), or
+still on the rest, stays ignored.
+
 ### A copy spread a still body's first push over the keepalive gap (push_mixed, 2026-12-21)
 
 `guest-push-mixed-like-vanilla` 20261221-045209: in every round a copy's 10-frame peak ran 10-27% under its owner's.
