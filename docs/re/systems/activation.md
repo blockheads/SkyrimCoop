@@ -92,6 +92,26 @@ pull, the same the other way. An NPC working a furniture lever
 (Hod's sawmill lever `1B752`) enters it through AI: its copy's graph events reach it as a dependent graph
 (`furniture-graphs.md`).
 
+## An NPC using a load door (Steam 1.7.104, 2026-12-20)
+
+Read in IDA. `TESObjectDOOR::Activate` (17922) calls `OpenOrClose` (14284) at
+`1402835b0` before branching on teleport data and moving the NPC at `1402837ca`.
+14284 sets or clears flag 4 through 19683 or 19684. They add or remove the open
+change (`0x800000`) according to the default. 14288 checks the flag via 19682 and
+reports opening or closing while the corresponding controller sequence is active.
+
+The animation can run separately. `SetOpenState` (14287) writes that flag and
+calls 14297 without an activator or travel. 19757 uses its snap path on a new model.
+14297 snaps to the opposite clip's first key. A live swing plays the requested
+clip. Our snap hook finishes at the requested clip's end when available.
+
+Measured at Whiterun's load door `1A704` in two solo games (`212501-whiterun-gate-control`).
+The local rotation matrix entry [1] of `FrontGateDoor11` was −0.1259 on the freshly
+loaded door and −0.0872 after a live close. They agreed only after both games
+had played their own close. In the party (`213428`), the guest still had the open
+change and the first pose after the host's close. Both games read closed. No NPC
+activation should run on the copy to repair this difference.
+
 ## Locks
 
 - `AddLockChange` (19512) records `CHANGE_OBJECT_EXTRA_LOCK` and sends `TESLockChangedEvent` on the reference holding

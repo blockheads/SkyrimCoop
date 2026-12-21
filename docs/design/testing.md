@@ -464,9 +464,10 @@ and compare their models, placement and collision even when their parents differ
 
 The front gate (`1A704`) showed opening on one game and closed on the other. Facing
 it from the market left both poses unchanged for 480 frames (`212655-whiterun-market-control`).
-From 410 units away the first game finished closing it in 1.28 seconds. NPCs used it
-again and the two closed doors matched (`212501-whiterun-gate-control`). See the
-[door sequence and GetOpenState](../re/systems/papyrus-guest-scripts.md) at 14288.
+From 410 units away the first game finished closing it in 1.28 seconds. The two doors
+matched only after an NPC on the second game also used the gate, at 7.54 seconds
+(`212501-whiterun-gate-control`). The [loaded and played poses](../re/systems/activation.md)
+differed by 2.2 degrees in the party even while both games reported closed.
 After the full NPC watch, put both players within sight of the gate, require it to
 close and match without activating it, then return to the market for the world comparison.
 
