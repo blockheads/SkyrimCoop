@@ -49,6 +49,9 @@ struct FakeMounts final : MountPort
     void EndPair(const Interaction& aLink) override;
     void EndHorsePair(const Interaction& aDriver) override;
     void LeaveSaddle(const Interaction& aLink) override;
+    [[nodiscard]] std::vector<CopyExit> TakeCopyExits() override;
+    [[nodiscard]] ExitReading ReadCopyExit(const ActorKey& aCopy) const override;
+    void FinishCopyExit(const ActorKey& aCopy) override;
     [[nodiscard]] SeatView ObserveLanding(const ActorKey& aRider) const override;
     void ResetPassengerPose(const ActorKey& aRider) override;
     void StopRiding(const Interaction& aLink) override;

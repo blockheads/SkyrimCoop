@@ -57,6 +57,11 @@ SubjectId PlaceKey(const TESObjectREFR& aRef)
     return aRef.parentCell ? PlaceKey(*aRef.parentCell, aRef.position.x, aRef.position.y) : SubjectId{};
 }
 
+uint32_t CellOf(const TESObjectREFR& aRef)
+{
+    return aRef.parentCell ? aRef.parentCell->formID : 0;
+}
+
 namespace
 {
 TESObjectCELL* CopyDestination(SubjectId aTarget)

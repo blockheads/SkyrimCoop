@@ -145,6 +145,17 @@ With all three (20261220-143157, the guest behind the seated host on flat ground
 - Its owner got off with no exit clip (above): no `HorseExit` reaches the copy, which would stay seated (sit state 3)
   for good. On `NotifyDismount` a copy rider still seated is taken off as 40352 does (sit state 0, `FinishDismount`);
   one getting off already is left to its clip (`IActorBridge::ActorEndRide`).
+- Its bones go back only through 39912 with sit state 0 from a nonzero state: `ChairFurnitureExitHandler` (42835) calls
+  it at process level 1 or lower and only from sit states 1 to 4, and plain-writes 0 above that level. Replay also
+  writes the copy's sit flags from its owner's graph variables on a graph job. When the owner stood first, replay's 0
+  landed before the copy's exit event, 42835 did nothing, and the copy's bodies stayed on layer 33 in the horse's
+  group. On the guest the host's copy then slid 25-35 units a frame off its owner's position and snapped back, about
+  9 times a second for up to 12 s (native-mounted-join, M4, 20261219-192117).
+  `Riding::LeaveSaddle` marks a copy it finishes at sit 4 (`CopyExits`). While the copy is near, in the same cell and
+  replay asks for 0, replay keeps the sit (`DecideSitWrite`). The next main-thread frame then calls 39912 with 0 (no
+  furniture, marker -1, `Actor::LeaveSeatNow`) only for the same key, cell and sit (`FinishesExit`). A nonzero
+  replay other than the shown sit (a new seat; its owner's own 4 keeps the wait), a native exit first, another cell, a far copy or a changed key, model or life drops the mark.
+  Tests: GameTests `[copy-exit]`, UnitTests `[copy-exit]`.
 
 ## A horse taken back mid-pair
 

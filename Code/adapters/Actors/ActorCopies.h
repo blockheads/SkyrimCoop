@@ -35,6 +35,8 @@ class Reference;
 // Where a body at that position in that cell is, the same on every game (NamePlace).
 [[nodiscard]] SubjectId PlaceKey(const TESObjectCELL& aCell, float aX, float aY);
 [[nodiscard]] SubjectId PlaceKey(const TESObjectREFR& aRef);
+// The cell it is attached to, by form, or 0. Read the same on a graph job and the main thread.
+[[nodiscard]] uint32_t CellOf(const TESObjectREFR& aRef);
 
 // 63355 can destroy a manager and Skyrim can reuse both addresses between frames.
 struct GraphLifetime

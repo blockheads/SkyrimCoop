@@ -2,6 +2,7 @@
 #include <core/Lookup.h>
 #include <mounts/Mounts.h>
 #include <mounts/rules/Boarding.h>
+#include <mounts/rules/CopyExit.h>
 #include <mounts/rules/Dismount.h>
 #include <mounts/rules/Passenger.h>
 
@@ -154,6 +155,9 @@ void Mounts::BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed)
     if (!m_pPort)
         return;
     FinishStart();
+    for (const auto& exit : m_pPort->TakeCopyExits())
+        if (FinishesExit(exit, m_pPort->ReadCopyExit(exit.key)))
+            m_pPort->FinishCopyExit(exit.key);
     Clean(aPlayed);
     for (const auto& [id, horse] : m_horses)
         for (const auto& seat : Seats(horse))

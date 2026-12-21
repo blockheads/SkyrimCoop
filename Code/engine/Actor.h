@@ -247,6 +247,8 @@ struct Actor : TESObjectREFR
     // Off its mount at once, no exit clip, as MountInteraction 40352 does when the exit pair is refused: sit state 0
     // (AIProcess::SetSitSleepState 39912), then FinishDismount (38696: beside the mount, flags cleared, Detach).
     void EndRideNow() noexcept;
+    // Sit state 0 through 39912 with no furniture, as an exit clip's end (42835) does at process level <= 1: bones back.
+    void LeaveSeatNow() noexcept;
     // Actor::OnInteractionSeated (41533): what a get-on's end runs once seated.
     void OnInteractionSeated() noexcept;
     // The furniture it sits or sleeps in: Character::GetOccupiedFurniture (38708), not a mount; null while standing.
