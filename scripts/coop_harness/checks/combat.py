@@ -267,6 +267,19 @@ def footing_problems(rows, ground, seconds=1.0, drift=2.0):
     return [f"not steady for {seconds}s yet"]
 
 
+# GetTargetHeight's window on every kill move root (KillMoveFrontSideRoot and the rest): the victim's z minus the attacker's.
+KILL_MOVE_HEIGHT = 35.0
+
+
+def level_with_victim(height, window=KILL_MOVE_HEIGHT):
+    """The attacker stands within the kill move roots' height window of its victim (not on its back: 20261218-092042)."""
+    if height is None:
+        return ["no height read"]
+    if abs(height) <= window:
+        return []
+    return [f"the attacker stands {abs(height):.0f} {'above' if height < 0 else 'below'} its victim, outside {window:.0f}"]
+
+
 def attack_taken(entries, game):
     """The attacker's first swing its game took: an attack or a kill move event the graph accepted (input taken)."""
     return next((entry for entry in entries if entry["game"] == game and entry["who"] == "attacker"
