@@ -249,7 +249,7 @@ ExitReading FakeMounts::ReadCopyExit(const ActorKey& aCopy) const
     const auto key = Key(aCopy.body);
     if (!key || playback.local.contains(id))
         return {};
-    return {key, playback.Cell(id), playback.Sit(id), !playback.far.contains(id)};
+    return {key, playback.Cell(id), playback.Sit(id), !playback.distant.contains(id)};
 }
 
 void FakeMounts::FinishCopyExit(const ActorKey& aCopy)
