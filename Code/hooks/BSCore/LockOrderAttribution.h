@@ -12,7 +12,7 @@ namespace LockOrderAttribution
 {
 using Range = std::pair<uintptr_t, uintptr_t>;
 // LockOrder::IgnoreFrames' slots; test_coop_harness checks the calls fit.
-inline constexpr size_t kMaxPassThrough = 32;
+inline constexpr size_t kMaxPassThrough = 40;
 
 // Status can run before delayed installation. Only a complete set of hooks is stable for this DLL's lifetime.
 class TrackingHooks
