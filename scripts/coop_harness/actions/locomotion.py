@@ -7,13 +7,14 @@ from .. import smoothness
 from ..checks import combat, movement
 from ..checks.dialogue import after_frames
 from ..checks.movement import compare_strafe, height_path, strafe_path
-from ..common import INSTANCE, ON_GROUND, UP_KEY
+from ..common import INSTANCE, ON_GROUND
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
 from .dialogue import frame
 from .interface import _held
 from .play_verbs import LEFT_ALT, SPRINT_AFTER
+from .travel import forward
 
 # A trace names its games as the plugin logs do.
 # The synced locomotion floats, and what the graph damps from them.
@@ -100,7 +101,8 @@ class MovementCourse:
         ctx, mover = self.ctx, self.mover
         ctx.face(mover, installed_copy(ctx, mover))
         start = ctx.player_rests(mover)
-        with self._leg("sprint"), _held(ctx, mover, UP_KEY):
+        # Movement needs the held event every frame (PlayerInput::PollButtons).
+        with self._leg("sprint"), forward(ctx, mover):
             until(ctx, f"[{mover}] running before Sprint", lambda: ctx.my_position(mover),
                   lambda at: combat.moved(at, start, SPRINT_AFTER), 3, setup=True)
             with _held(ctx, mover, LEFT_ALT):

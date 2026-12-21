@@ -39,6 +39,46 @@ TEST_CASE("Movement follows the engine step across a late callback and keeps fra
     CHECK(frame.tick <= 101001);
 }
 
+TEST_CASE("Only the missing part of the first ground step is recovered over the next strides",
+          "[copy-clock][strafe][req:general/close-enough:R2]")
+{
+    const Location origin{SubjectId{1}, 0, 0, 5};
+    const auto stopped = NextStride({}, origin, origin, 1000);
+    Location first = origin;
+    first.x = 8.f;
+    const auto started = NextStride(stopped, origin, first, 1020);
+    REQUIRE(started.goal == first);
+    auto half = first;
+    half.x = 4.f;
+    half.z = 3.f;
+    auto next = first;
+    next.x = 16.f;
+    next.yaw = 1.f;
+    auto stride = NextStride(started, half, next, 1040);
+    CHECK(stride.goal.x == Approx(12.8f));
+    CHECK(stride.goal.z == next.z);
+    CHECK(stride.goal.yaw == next.yaw);
+    for (uint64_t tick = 1060; tick <= 1120; tick += 20)
+    {
+        next.x += 8;
+        const auto shown = stride.goal;
+        stride = NextStride(stride, shown, next, tick);
+        CHECK(stride.goal.x - shown.x == Approx(8.8f));
+    }
+    CHECK(stride.goal == next);
+
+    next.x = 16.f;
+    CHECK(NextStride(started, first, next, 1040).goal == next);
+    CHECK(NextStride(started, half, next, 1200).goal == next);
+    CHECK(NextStride(started, half, origin, 1040).goal == origin);
+    auto pushed = half;
+    pushed.x = -30.f;
+    CHECK(NextStride(started, pushed, next, 1040).goal == next);
+    auto door = next;
+    door.cell = SubjectId{2};
+    CHECK(NextStride(started, half, door, 1040).goal == door);
+}
+
 TEST_CASE("A fast display pays back fractional clock steps after jitter and stays current for an hour",
           "[copy-clock][req:general/close-enough:R4]")
 {

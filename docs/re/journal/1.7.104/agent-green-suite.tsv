@@ -76,3 +76,7 @@ time	op	id	rva	item
 2026-12-21T01:27:33Z	read	68244	0xce36b0	{"name": "BSTimer::Update"}
 2026-12-21T01:28:12Z	comment		0xce3944	{"addr": "0x140ce3944", "comment": "BSTimer +0x1C RealTimeDelta receives the unscaled step. With at least 3 samples in +0x38 it is a rolling mean after subtracting the minimum and the maximum capped at 50 ms. +0x18 then gets the time multiplier. The interval between two host callbacks can differ from this step."}
 2026-12-21T01:28:12Z	comment		0x67c798	{"addr": "0x14067c798", "comment": "Controller translation for this branch is direction times speed times the engine delta passed by 37350. A copy given a distance from consecutive wall times instead can move unevenly even at a constant source speed."}
+2026-12-21T02:28:58Z	read	78275	0x1064d20	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-21T02:28:58Z	read	79185	0x1099c20	{"name": "bhkCharRigidBodyController::postSimulationCallback"}
+2026-12-21T02:28:59Z	read	79201	0x109b3d0	{"name": "bhkCharRigidBodyController::Func11_79201"}
+2026-12-21T02:31:45Z	comment		0x10652fc	{"addr": "0x1410652fc", "comment": "78275, CharacterStep. Clears controller flags +0x218 bit 3 when input translation is near zero on all axes and +0xA0 passes the vector tolerance. Otherwise 0x141065330 sets it. Observed clear on the motionless frame between two strafe directions (20261220-202626, host frame 732)."}

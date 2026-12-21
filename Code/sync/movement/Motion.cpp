@@ -6,6 +6,7 @@
 #include <core/rules/Location.h>
 #include <movement/Motion.h>
 #include <movement/rules/Motion.h>
+#include <utility>
 
 namespace Coop
 {
@@ -330,6 +331,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
     targets.reserve(m_tracks.size());
     for (auto& [id, track] : m_tracks)
     {
+        const auto prior = std::exchange(track.stride, {});
         const auto& latest = track.state.latest;
         const auto* row = Find(aActors.actors, id);
         const bool dead = row && row->record.actor.body == latest.body && row->record.actor.state.dead;
@@ -376,7 +378,11 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
         case TravelStep::Drive:
-            targets.push_back({seen->key, target, track.state.driver != ActorLife{}, slides});
+            if (track.state.driver == ActorLife{} && !slides && !seen->ragdolled)
+                track.stride = NextStride(prior, seen->place, target, m_clock.Tick());
+            else
+                track.stride = {target};
+            targets.push_back({seen->key, track.stride.goal, track.state.driver != ActorLife{}, slides});
             break;
         }
         if (track.jump && step == TravelStep::Place)

@@ -21,6 +21,29 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 20:39.** Latest results across revisions give 142 of 158 passing, 12 failures, the
+long kill move run still due and three invites that need a second Steam account. This includes the
+failed warehouse and riverbank comparisons. Extra recordings taken to diagnose the failures do
+not count.
+
+- All three `dialogue-guest-leaves-mid-line` runs passed on suite one's travel change. The guest
+  followed and aligned in 73 to 85 ms five times and aligned directly the sixth. Took only the
+  travel change as `eaf4a6bfb`. Six extra mounted joins with logging did not reproduce the rider
+  throw. Two ordinary rides passed the first round, then failed on the bank. The copy of the horse
+  rose 40 units in one recording and dropped 46 and rose 46 in the other. The bank changes are held.
+- `6ccd990bc` paces movement and animation by the engine step. In-process games went from 50
+  speed errors on late display frames and 25 on late owner frames to zero in both. On `eaf4a6bfb`
+  the scripts (768), harness (1556), unit (881), authority (90), transport (16), GameTests (1431)
+  and plugin build passed. The full `scripts/check.sh` remains due.
+- `copy-poses-every-frame-guest` had zero speed errors in both directions in `202109`, then the
+  sprint setup sent a single W event. The guest took one step in 188 frames. `d0471136d` holds W
+  through the harness's existing button path. Both Python suites passed (768, 1557). The next run
+  (`202626`) failed before Sprint with one speed error. The first step out of a turn went half
+  the distance, then the copy tried to make up the whole difference in one frame. See `6dfc15866`.
+- After a held clip was released in `201428`, Hod's copy played a chair exit 1.58 seconds late
+  while replaying the older idle at four updates per frame. A final comparison also found the
+  sawmill parts in different positions. The catch-up change is under review.
+
 **2026-12-20 at 20:05.** Latest results across revisions give **142 of 158 passing**. Twelve still
 fail. `kill-moves-every` needs a full run and three invite cases need another Steam account.
 

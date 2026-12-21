@@ -463,3 +463,19 @@ of 150 ms gave 55 errors. Pacing just the writer by the engine step left 28, pac
 watcher left 18 and pacing both left zero. This calculation leaves out packet loss and the
 live delay adjustments. It explains why a test with a fixed interval between callbacks misses
 a player speeding up and slowing down while their owner moves steadily.
+
+### The first step after a turn (Steam 1.7.104, 2026-12-20)
+
+Measured on `20261220-202626-copy-poses-every-frame-guest`, guest moving, host watching.
+A turn took the copy through a frame with no horizontal step (732). Frame 733 had a
+controller speed of 348 units/s over 23.33 ms but went only 4.06 units, half the step.
+Frame 734 went 12.60 units in 23 ms, 548 units/s against the owner's 353. The correction
+requested all the missing distance at once. In `202109`, frame 521 of the host's course,
+a copy went none of its 5.9-unit step after a still frame, then went 11.72 in one frame.
+
+Read in IDA. CharacterStep (78275 at 0x1410652FC) clears controller flag 8 at +0x218 when
+the requested translation is close to zero and the vector at +0xA0 is within tolerance.
+The flag was clear at 732 and set at 733. For a supported rigid body, 79201 can omit
+the velocity write when both velocities are zero. The post-simulation callback 79185
+takes its position from the controller. How much of the step the body made is observable
+at the next frame. These reads do not establish why it missed exactly half.
