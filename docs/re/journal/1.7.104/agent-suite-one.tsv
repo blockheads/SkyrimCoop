@@ -372,3 +372,35 @@ time	op	id	rva	item
 2026-12-21T07:38:30Z	read	37308	0x677000	{"name": "Actor::InitHavok"}
 2026-12-21T07:38:30Z	read	37307	0x676f60	{"name": "Actor::DetachHavok"}
 2026-12-21T07:53:21Z	comment	37171	0x66ff80	{"addr": "0x14066ff80", "comment": "37171, Character's InitHavok body (from Actor::InitHavok 37308): builds the character controller only when currentProcess->processLevel (+0x137) <= 1 and parentCell state (+0x44) is 6 or 7 (attaching/attached). A copy in a detached cell gets none (read 2026-12-21)."}
+2026-12-21T08:54:23Z	read		0x6b01d0	{"name": "IAnimationGraphManagerHolder::Func11_37980"}
+2026-12-21T08:54:58Z	read	79193	0x109ab10	{"name": "bhkCharRigidBodyController::SetPositionImpl"}
+2026-12-21T08:55:19Z	read	79176	0x10998c0	{"name": "sub_1410998C0"}
+2026-12-21T08:55:58Z	read	38281	0x6bdb10	{"name": "TESObjectREFR::sub_38281"}
+2026-12-21T08:56:20Z	comment	79176	0x10998c0	{"addr": "0x1410998C0", "comment": "79176 bhkCharRigidBodyControllerCinfo ctor. hkpCharacterRigidBodyCinfo at +0xB0: mass 100, friction 0, maxLinearVelocity 20 m/s (1400 game units/s), allowedPenetrationDepth -0.1 (Havok computes it), up (0,0,1), maxSlope 1.047, maxForce 1000, unweldingHeightOffsetFactor 0.5, maxSpeedForSimplexSolver 10, supportDistance 0.1. Neither 38281 nor the controller ctor overrides them (read 2026-12-21)."}
+2026-12-21T08:56:20Z	comment	37309	0x6770a0	{"addr": "0x1406770a0", "comment": "37309 Actor::SetPosition: always writes the reference (19790) and local node. With a3: SetPositionGameUnits (slot 3: hkpRigidBody::setPosition, a teleport, no sweep), velocity zeroed (vfunc 0x38), fallStartHeight (+0x240) = 0, kHitDamage (0x80 at +0x218) cleared. surfaceInfo (+0x1A0), context state (+0x200), supportNorm (+0x110) and kSupport are left as they were."}
+2026-12-21T08:56:21Z	name	79176	0x10998c0	{"addr": "0x1410998C0", "name": "bhkCharRigidBodyControllerCinfo::ctor"}
+2026-12-21T09:02:45Z	read	24244	0x3abfc0	{"name": "BGSSceneActionPackage::Func16_24244"}
+2026-12-21T09:04:39Z	read	24247	0x3ac440	{"name": "BGSSceneActionPackage::Func18_24247"}
+2026-12-21T09:04:43Z	read	24252	0x3ac6e0	{"name": "BGSSceneActionPackage::sub_24252"}
+2026-12-21T09:07:02Z	read	37401	0x67f7b0	{"name": "Actor::EvaluatePackage"}
+2026-12-21T09:07:37Z	read		0x2e8ea0	{"name": "TESObjectREFR::GetMagicTarget"}
+2026-12-21T09:07:59Z	comment	24244	0x3abfc0	{"addr": "0x1403abfc0", "comment": "24244 BGSSceneActionPackage start: for the alias's actor, puts the first package whose conditions pass straight in its process slot (InitPackageWithTarget -> 38959), never through CheckForNewPackage 39114. Guards: not dead (vfunc 0x4C8), not disabled/deleted (0x820), an Actor. Sets +0x204 bit 0, ends an interrupt package unless talking to the player (37199), sends OnPackageStart, then EvaluatePackage(a,0,0) only defers. So a guest's own scene puts its package on a copy (MS13 0x383C0 on Lucan, 2026-12-21)."}
+2026-12-21T09:07:59Z	comment	24247	0x3ac440	{"addr": "0x1403ac440", "comment": "24247 BGSSceneActionPackage end: if the slot still holds this action's package and 24148 says no other action wants it, clears the slot (InitPackageWithTarget 0); CheckForNewPackage only when a run-once package waits."}
+2026-12-21T09:07:59Z	comment	24252	0x3ac6e0	{"addr": "0x1403ac6e0", "comment": "24252 BGSSceneActionPackage re-put: same slot write as 24244. Reached only from 24130/24173, which have no direct callers in .text (scanned 2026-12-21)."}
+2026-12-21T09:07:59Z	comment	24130	0x3a7d20	{"addr": "0x1403a7d20", "comment": "24130 BGSScene: for an actor handle, finds the started package action for it and re-puts its package (24252). No direct call in .text."}
+2026-12-21T09:07:59Z	comment	24173	0x3aa080	{"addr": "0x1403aa080", "comment": "24173 BGSScene action functor: re-puts a started package action's package (24252) for one actor. No direct call in .text."}
+2026-12-21T09:07:59Z	comment	37753	0x6a2150	{"addr": "0x1406a2150", "comment": "37753: for a running type 18 package with a location (or a done procedure), records the actor's current place as moved (20280). Does not move it."}
+2026-12-21T09:07:59Z	comment	20280	0x303ba0	{"addr": "0x140303ba0", "comment": "20280: writes the reference's place extra (+0x70) and AddChange 0x800. Bookkeeping, no movement."}
+2026-12-21T09:07:59Z	comment	37401	0x67f7b0	{"addr": "0x14067f7b0", "comment": "37401 EvaluatePackage(a, a2, a3): with a2 = 0 only sets +0xE8 bits 0x10000 (0x30000 with a3) for UpdateAI to evaluate later; with a2 it calls CheckForNewPackage 39114 at once."}
+2026-12-21T09:08:01Z	name	24244	0x3abfc0	{"addr": "0x1403abfc0", "name": "BGSSceneActionPackage::Start"}
+2026-12-21T09:08:01Z	name	24247	0x3ac440	{"addr": "0x1403ac440", "name": "BGSSceneActionPackage::End"}
+2026-12-21T09:08:01Z	name	24252	0x3ac6e0	{"addr": "0x1403ac6e0", "name": "BGSSceneActionPackage::PutPackage"}
+2026-12-21T09:08:01Z	name	24130	0x3a7d20	{"addr": "0x1403a7d20", "name": "BGSScene::RePutActorPackage"}
+2026-12-21T09:08:01Z	name	39434	0x6fd3e0	{"addr": "0x1406fd3e0", "name": "AIProcess::SendPackageStartEvent"}
+2026-12-21T09:08:01Z	name	37753	0x6a2150	{"addr": "0x1406a2150", "name": "Character::RecordPackagePlace"}
+2026-12-21T09:56:42Z	read	79201	0x109b3d0	{"name": "bhkCharRigidBodyController::Func11_79201"}
+2026-12-21T10:23:55Z	read	78275	0x1064d20	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-21T10:24:41Z	comment	79188	0x109a720	{"addr": "0x14109a720", "comment": "79188 builds the controller's hkpCharacterRigidBody from the Cinfo: overrides maxLinearVelocity (+0xF8 = +248) to 50 m/s (3500 game units/s), filter, shape and up. W1 2026-12-21: a horse copy warped ~9 u into a slope was thrown +71 u in one frame at v z +3506 = this cap: the contact solver pushing the body out."}
+2026-12-21T10:24:41Z	comment	79176	0x10998c0	{"addr": "0x1410998C0", "comment": "79176 bhkCharRigidBodyControllerCinfo ctor. hkpCharacterRigidBodyCinfo at +0xB0: mass 100, friction 0, maxLinearVelocity 20 m/s (79188 overrides it to 50), allowedPenetrationDepth -0.1 (Havok computes it), up (0,0,1), maxSlope 1.047, maxForce 1000, unweldingHeightOffsetFactor 0.5, maxSpeedForSimplexSolver 10, supportDistance 0.1."}
+2026-12-21T10:24:41Z	comment	78275	0x1064d20	{"addr": "0x141064d20", "comment": "78275. Wanted velocity (+0xB0) = delta / dt, z zeroed on the ground unless state 5 or flag 0x800. Each substep: outVelocity (+0x90) = the body's velocity (slot 0x30), z zeroed unless state 2, then context->update; no upward velocity of its own on the ground (read 2026-12-21). Steps of at most 2 substeps."}
+2026-12-21T10:24:41Z	comment	79201	0x109b3d0	{"addr": "0x14109b3d0", "comment": "79201: sets the body's velocity to outVelocity (+0x90, slot 0x38) unless supported and zero; 78279 when active; 79207 counts contacts."}

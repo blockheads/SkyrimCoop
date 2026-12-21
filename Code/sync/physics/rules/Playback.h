@@ -35,6 +35,9 @@ inline constexpr float kExactAngle = 0.001f;
 inline constexpr uint8_t kRestCorrections = 2;
 [[nodiscard]] bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
                                uint8_t aCorrections);
+// A settled single loose body a later push left asleep off its rest (warehouse rocks: past the window CorrectRest no
+// longer applies): the settled repair puts it on the rest asleep. Never a held or moving body.
+[[nodiscard]] bool RepairRest(const BodyRead& aSeen, const BodySample& aGoal);
 // How a copy's ragdoll takes up its owner's flight: where it was and where it should have been when it began is blended
 // out over kTakeUpMs. The joints tie the bodies, so they go together (dc4d621a2's RagdollStart).
 inline constexpr uint64_t kTakeUpMs = 200;

@@ -47,6 +47,14 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
 }
 
+Location PlaceHeight(const Location& aTarget, std::optional<float> aGround)
+{
+    auto place = aTarget;
+    if (aGround && aTarget.collides)
+        place.z = std::max(aTarget.z, *aGround);
+    return place;
+}
+
 uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
                         bool aActive)
 {

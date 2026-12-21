@@ -18,9 +18,10 @@ from .physics import place_before, record_bodies
 from ..utilities import log
 
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
-# What the baseline is: one game running our plugin with no session (its physics intercepts do nothing there; a game
-# without the plugin cannot run a trial). The sample is called session_idle.
-FLOOR = "solo with the plugin, no session"
+# What the baseline is: our plugin with no session (its physics intercepts do nothing there; a game without the plugin
+# cannot run a trial), the second game running beside it (vanilla_start beside=true) as on the duo: alone, a frame never
+# hitches and the hold's spring lets go another way (drop_on_bottles 20261221, physics.md). The sample is called beside.
+FLOOR = "with the plugin, no session, the second game running beside"
 
 
 def baseline_paths():
@@ -118,7 +119,7 @@ def walk_trial(ctx, walker, kind, objects, mine):
 # A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
 # higher (carry_into_pile, 20261221): each trial stages it until it rests level on the walker's game.
 LEVEL_TILT = 0.1
-LEVEL_TRIES = 4
+LEVEL_TRIES = 8
 
 
 def stage_level(ctx, kind, objects, games, mine):
@@ -406,8 +407,8 @@ class CollisionActions:
             ctx.COLLISION_PROBE = None
         return {"rounds": rounds, "crept": {}}
 
-    def collision_baseline(ctx, kind="push_line", rounds=20, sample="session_idle", keep_to=""):
-        """In a game with no session (vanilla_start plugin=true: FLOOR): `rounds` trials kept as one sample of the
+    def collision_baseline(ctx, kind="push_line", rounds=20, sample="beside", keep_to=""):
+        """In a game with no session (vanilla_start plugin=true beside=true: FLOOR): `rounds` trials kept as one sample of the
         baseline, each round's paths kept beside it (baseline_paths). A kind keeps only samples with kept paths, so
         every sample is scored by today's metrics. Returns the ranges and how many of these rounds a single one would
         have failed before. keep_to: a name; the rounds' metrics and paths go to baselines/floors/<kind>-<name>.json.gz instead, the baseline
@@ -431,12 +432,14 @@ class CollisionActions:
             return {"rounds": rounds, "kept": str(path)}
         baseline = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
         before = baseline.get(kind, {})
+        # Samples of another floor are not this one's.
+        earlier = before.get("runs", {}) if before.get("floor") == FLOOR else {}
         # What a single round of these would have failed against the ranges before: the test's own noise.
         noise = sum(1 for run in runs if any(collision_metrics.outside(run[i], r) for i, r in before.get("ranges", {}).items() if run.get(i)))
         baseline_paths().mkdir(parents=True, exist_ok=True)
         (baseline_paths() / f"{kind}-{sample}.json.gz").write_bytes(gzip.compress(json.dumps(kept).encode(), mtime=0))
         # Only samples whose paths are kept, so every sample is scored by today's rule; one without is dropped.
-        scored = {name: each for name, each in before.get("runs", {}).items()
+        scored = {name: each for name, each in earlier.items()
                   if (baseline_paths() / f"{kind}-{name}.json.gz").exists()}
         samples = {**scored, sample: runs}
         every = [run for each in samples.values() for run in each]

@@ -75,6 +75,17 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, LocalStep> controllerSteps;
     std::set<SubjectId> sliding;
     std::map<SubjectId, float> floor;
+    // This game's highest ground under a body's footprint (GroundUnder); a grounded step stands on it unless `floor`
+    // says otherwise. A body placed under it is pushed out at the 50 m/s cap (79188) in the next physics step.
+    static constexpr float kThrowSpeed = 3500.f;
+    std::map<SubjectId, float> ground;
+    std::map<SubjectId, float> sunk;
+    std::vector<float> throws;
+    [[nodiscard]] std::optional<float> GroundUnder(const ActorKey& aKey, const Location&) const override
+    {
+        const auto it = ground.find(aKey.body.actor);
+        return it != ground.end() && Resolve(aKey.body.actor) == aKey ? std::optional{it->second} : std::nullopt;
+    }
     std::map<SubjectId, float> footPlacement;
     std::map<SubjectId, ActorKey> earlyClimbs;
     std::vector<TravelStep> moves;
@@ -116,6 +127,11 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         noise[aActor] = {50, 5.f};
     }
     void UpdateAI(SubjectId aActor, float aSeconds);
+    // The type of the package in an actor's running slot. A scene's package action (24244) puts its own there
+    // through 38959, without the package pick (39114).
+    static constexpr uint8_t kDoNothing = 27, kScenePackage = 18;
+    std::map<SubjectId, uint8_t> running;
+    void PutPackage(SubjectId aActor, uint8_t aType);
     std::vector<GraphOperation> operations;
     std::vector<std::pair<uint16_t, GraphVariables>> events;
     std::vector<float> steps;

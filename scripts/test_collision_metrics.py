@@ -290,6 +290,17 @@ class SleptMoving(unittest.TestCase):
     def test_havok_sleeping_a_still_body_does_not(self):
         self.assertEqual(metrics.slept_moving(self.frames((True, 40.0), (True, 1.0), (False, 0.0)), 7), 0)
 
+    def test_havok_counting_a_rocking_body_still_does_not(self):
+        # pile_carry_release 20261221-050206: a let go wheel rocking at 21 units/s slept on counts 1, 6.
+        frames = self.frames((True, 0.0), (True, 21.0), (False, 0.0))
+        frames[2]["bodies"][0]["sleep"] = {"counts": [1, 6], "fastest": [0.54, 0.64]}
+        self.assertEqual(metrics.slept_moving(frames, 7), 0)
+
+    def test_a_deactivate_counts_whatever_the_counts(self):
+        frames = self.frames((True, 0.0), (True, 21.0), (False, 0.0))
+        frames[2]["bodies"][0]["sleep"] = {"counts": [0, 6], "fastest": [3.4e38, 3.4e38]}
+        self.assertEqual(metrics.slept_moving(frames, 7), 1)
+
 
 class ObjectName(unittest.TestCase):
     def test_every_key_a_trial_reports_has_words(self):
