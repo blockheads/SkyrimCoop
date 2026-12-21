@@ -8,8 +8,12 @@ import math
 from .common import FLOAT_TOLERANCE
 
 MOVE = 0.05       # units a frame: smaller steps are rest
+REST_PATH = 0.5   # wait_for_pile checks resting positions in half-unit bins
+QUIET = 0.3       # seconds of observed rest, the duration floor in envelope
 STEP = 2 / 60     # Havok steps 1/60 s, sometimes twice in a frame: a frame's move is at most its speed over this
 TURN = -0.5       # cosine between two frames' moves: below it the second turns back on the first
+SHAKE_MOVE = 0.5  # visible reversal on both legs, shared with RagdollTrace
+MAX_SHAKE = 6     # visible reversals in any one second
 EVERY_ROUND = ("jump", "turns")   # wrong whenever it happens: a teleport, a shake
 # How far past vanilla's own rounds a bound lies, as a share of the bound. Speed and time to rest take a quarter:
 # over the baseline's 19 objects (20 or 40 rounds each) vanilla's slowest round is 22% under its own middle round and
@@ -31,15 +35,43 @@ def path_of(entries, ref):
     return path
 
 
+def motion_seconds(steps):
+    """End at a measured pause if all remaining travel fits within half a unit, including tiny steps."""
+    first = last = quiet_until = None
+    remaining = 0.0
+    for t, step, _, _ in reversed(steps):
+        if step > MOVE:
+            if last is None or (remaining <= REST_PATH and quiet_until is not None and quiet_until - t >= QUIET):
+                last = t
+            first = t
+            quiet_until = None
+        elif quiet_until is None:
+            quiet_until = t
+        remaining += step
+    return last - first if first is not None else 0.0
+
+
+def worst_second(turns):
+    """The most turn-backs within any one second: (count, starting at)."""
+    best, start = (0, None), 0
+    for end in range(len(turns)):
+        while turns[end][0] - turns[start][0] > 1.0:
+            start += 1
+        if end - start + 1 > best[0]:
+            best = (end - start + 1, turns[start][0])
+    return best
+
+
 def measure(path):
     """One object's motion:
       moved      start to rest, units
       path       the way it went, units
-      seconds    first move to last
+      seconds    first move to rest, excluding tiny late corrections
       peak       its highest speed over five frames, units/s, by its 3D (its body's own peak is one step's impulse,
                  caught or not by where the frame fell; a keyframed body reads none)
       jump       the furthest one frame took it beyond what its speed allows (a teleport; flying, about 0)
-      turns      frames whose move turned back on the one before (shaking)"""
+      turns      frames whose move turned back on the one before, including small contacts
+      visible_turns, shake    visible reversals in the whole path and in its worst second"""
     if len(path) < 2:
         return None
     steps = [(t1, math.dist(p0, p1), [b - a for a, b in zip(p0, p1)], max(t1 - t0, STEP) * max(s0, s1))
@@ -52,18 +84,22 @@ def measure(path):
     steps = [(t, step, move, max(allowed, around(n))) for n, (t, step, move, allowed) in enumerate(steps)]
     covered = max((math.dist(path[n][1], path[n + 5][1]) / (path[n + 5][0] - path[n][0])
                    for n in range(len(path) - 5) if path[n + 5][0] - path[n][0] >= 4 * STEP / 2), default=0.0)
-    moving = [t for t, step, _, _ in steps if step > MOVE]
     turns = 0
-    for (_, a, da, _), (_, b, db, _) in zip(steps, steps[1:]):
+    visible = []
+    for (t, a, da, _), (_, b, db, _) in zip(steps, steps[1:]):
         if a > MOVE and b > MOVE and sum(x * y for x, y in zip(da, db)) / (a * b) < TURN:
             turns += 1
+            if min(a, b) > SHAKE_MOVE:
+                visible.append((t, min(a, b)))
     return {
         "moved": math.dist(path[0][1], path[-1][1]),
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
-        "seconds": moving[-1] - moving[0] if moving else 0.0,
+        "seconds": motion_seconds(steps),
         "peak": covered,
         "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
         "turns": turns,
+        "visible_turns": len(visible),
+        "shake": worst_second(visible)[0],
         "rest": list(path[-1][1]),
     }
 
@@ -81,6 +117,8 @@ def measure_group(each):
         "peak": max(m["peak"] for m in each),
         "jump": max(m["jump"] for m in each),
         "turns": max(m["turns"] for m in each),
+        "visible_turns": max(m["visible_turns"] for m in each),
+        "shake": max(m["shake"] for m in each),
     }
 
 
@@ -90,7 +128,7 @@ def envelope(runs, widen=0.25, floors=None, margin=0.10):
     co-op game is held to the range, not to a number. The share is a tenth (two samples of 20 rounds of one game with
     no session differ from each other by more than that: 3 to 13 of 20 rounds of one outside the other's ranges), and
     MARGINS' quarter for how fast and how long."""
-    floors = {"moved": 5.0, "path": 5.0, "seconds": 0.3, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0, **(floors or {})}
+    floors = {"moved": 5.0, "path": 5.0, "seconds": QUIET, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0, **(floors or {})}
     ranges = {}
     for metric, floor in floors.items():
         values = [run[metric] for run in runs if run and metric in run]
@@ -137,9 +175,14 @@ def compare(rounds, ranges, limit):
         return ["never moved"]
     off = []
     for metric in EVERY_ROUND:
-        worst = max(r[metric] for r in rounds)
+        # Earlier recordings have only the total, including small contacts.
+        key = "visible_turns" if metric == "turns" else metric
+        worst = max(r.get(key, r[metric]) for r in rounds)
         if worst > limit[metric]:
             off.append(f"{metric} {worst:.1f} (up to {limit[metric]:.1f} allowed)")
+    shake = max(r.get("shake", 0) for r in rounds)
+    if shake > MAX_SHAKE:
+        off.append(f"{shake} visible turns in one second (up to {MAX_SHAKE} allowed)")
     for metric, (low, high) in ranges.items():
         if metric in EVERY_ROUND:
             continue

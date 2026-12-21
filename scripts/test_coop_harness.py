@@ -3972,6 +3972,25 @@ class ClipLoads(unittest.TestCase):
             ("client", {"cmd": "clip_loads", "hold": held}) for held in (True, False, False)
         ])
 
+    def test_town_idles_wait_for_the_copies_to_catch_up_and_fail_on_a_lasting_difference(self):
+        from coop_harness.actions import clip_loads
+        for lasting in (False, True):
+            with self.subTest(lasting=lasting):
+                ctx = Session()
+                self.addCleanup(ctx.close)
+                ctx.check_for_crash = Mock()
+                ctx.expect_instant_callbacks_held = Mock()
+                hod = "Hod state.sit_sleep: host (owner) 3 vs client copy 0"
+                ctx.check_desync = Mock(side_effect=lambda known: [hod] if lasting or ctx.check_desync.call_count < 3 else [])
+                with patch.object(clip_loads, "CATCH_UP_SECONDS", 0.5):
+                    if lasting:
+                        with self.assertRaisesRegex(TestFailure, "copies catch up with their owners.*Hod"):
+                            clip_loads.HeldClips(ctx).expect_idles_load(seconds=45)
+                    else:
+                        clip_loads.HeldClips(ctx).expect_idles_load(seconds=45)
+                        self.assertEqual(ctx.check_desync.call_count, 3)
+                ctx.expect_instant_callbacks_held.assert_called_once_with("client", seconds=45)
+
     def test_clip_scenarios_try_to_release_on_failure_and_keep_an_unconfirmed_release_for_retry(self):
         for name, observation in (("copy_deleted_while_clips_load", "copy_goes_while_turn_loads"),
                                   ("instant_clip_load_replaced", "expect_instant_callbacks_held")):

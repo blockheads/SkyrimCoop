@@ -12,6 +12,7 @@ from .checks import Missing, bodies
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_changes
 from .common import FIREBOLT, WORLD_CHANGES
+from .comparisons import collision_difference
 from .scenarios.combat import ragdoll_lies_as_host
 from .scenarios.items import guest_loots_hosts_roll, world_changes_reach_guest
 from .scenarios.physics import guest_holds_into_npc, native_physics as native_physics_scenario
@@ -573,6 +574,14 @@ class SharedWorld(unittest.TestCase):
         differences = actions.world_differences({0x1019A9: ref(True, 0)}, {0x1019A9: ref(False, 40)}, awake=awake)
         self.assertEqual(list(awake.values()), [(True, False)])
         self.assertEqual(list(awake), list(differences))
+
+    def test_collision_reports_membership_in_both_games_even_when_only_the_positions_differ(self):
+        host = part(5095, node="RopeL06", in_world=True)
+        guest = part(5109, node="RopeL06", in_world=True)
+        self.assertIn("in world at (5095, 0, 0) vs in world at (5109, 0, 0)", collision_difference([host], [guest]))
+        guest["in_world"] = False
+        self.assertIn("vs out of world at", collision_difference([host], [guest]))
+        self.assertIn("in world vs out of world", collision_difference([host], [guest], places=False))
 
     def compare_wall(self, *, lookup=True, reverse=False, kind=34, **changes):
         # 212027, two solo games. After loading the other game's plain save the wall was drawn

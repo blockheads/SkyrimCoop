@@ -84,6 +84,20 @@ class VanillaTrials(unittest.TestCase):
             self.play_matrix(jump)
         self.assertEqual((failure.exception.verdict, len(self.rows)), ("FAIL", 14))
 
+    def test_visible_turns_can_be_replayed_and_partial_counts_are_inconclusive(self):
+        runs = self.runs("carry_into_pile")
+        row = runs[0]["client"]["all"]
+        row.update(turns=34, visible_turns=0, shake=0)
+        self.run_trial("carry_into_pile", runs)
+        row.update(visible_turns=7, shake=7)
+        with self.assertRaisesRegex(TestFailure, "7 visible turns in one second"):
+            self.run_trial("carry_into_pile", runs)
+        for missing in (dict(shake=None), dict(visible_turns=3), dict(visible_turns=35), dict(shake=-1)):
+            with self.subTest(missing=missing), self.assertRaises(Inconclusive):
+                bad = copy.deepcopy(runs)
+                bad[0]["client"]["all"].update(missing)
+                self.run_trial("carry_into_pile", bad)
+
     def test_a_lost_row_is_inconclusive_unless_another_one_fails(self):
         def lose(walker, kind, runs):
             if kind == "tavern":

@@ -3,7 +3,7 @@ import collections
 import math
 import re
 import time
-from .checks import Missing
+from .checks import Missing, traps
 from .common import (
     DIALOGUE_FIELDS,
     DIALOGUE_GRACE,
@@ -163,11 +163,11 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(),
     for x, y in zip(a, b):
         if not places or x["node"] in skip_places:
             if x["in_world"] != y["in_world"]:
-                different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'}")
+                different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'} world")
         elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance) or turned(x, y):
             different.append(
                 f"{x['node']}: {'in' if x['in_world'] else 'out of'} world at {show_value('position', x['position'])} vs "
-                f"{'in' if y['in_world'] else 'out of'} at {show_value('position', y['position'])}"
+                f"{'in' if y['in_world'] else 'out of'} world at {show_value('position', y['position'])}"
                 + (", turned differently" if turned(x, y) else ""))
     return "; ".join(different[:4])
 
@@ -255,6 +255,8 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
                 skip_places=AMBIENT_LOOP_BODIES.get(host.get("base"), frozenset()),
                 tolerance=UNMOVED_TOLERANCE if settled else BODY_TOLERANCE, turn=turn)
             text = compare(BODY_TURN_TOLERANCE)
+            if text and settled and traps.same_hanging_mace(host, guest, BODY_TOLERANCE, REST_TURN):
+                continue
             if text and at_rest and not (text := compare(REST_TURN)) and loosened is not None:
                 loosened.append(True)
             if text:
@@ -300,6 +302,12 @@ def reference_differences(host, guest, host_again=(), guest_again=(), loosened=N
             a, b = ((v | CHANGES_MOVED) & ~CHANGES_HAVOK_MOVED if v and v & CHANGES_HAVOK_MOVED else v for v in (a, b))
         if field in WORLD_TOLERANCES and a is not None and b is not None:
             same = near(a, b, WORLD_TOLERANCES[field], angle=field == "rotation")
+            # Asleep on both games within REST_APART: its place follows its bodies, judged as they are (a log trap's
+            # rock 1.4 units apart, 20261221-003752).
+            if not same and at_rest and field in ("position", "position_3d") and near(a, b, REST_APART):
+                same = True
+                if loosened is not None:
+                    loosened.append(True)
         else:
             same = a == b
         if same:

@@ -116,6 +116,11 @@ def measurements(runs, game, key, bounds):
             row = run[game][key]
             for metric in bounds:
                 number(row.get(metric), f"{label} {metric}")
+            if "visible_turns" in row or "shake" in row:
+                visible = integer(row.get("visible_turns"), f"{label} visible turns")
+                shake = integer(row.get("shake"), f"{label} visible turns in one second")
+                if not 0 <= shake <= visible <= integer(row.get("turns"), f"{label} turns"):
+                    raise Missing(f"{label} inconsistent reversal counts")
             values.append(row)
         except Missing as error:
             gaps.append(str(error))

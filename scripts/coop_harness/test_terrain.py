@@ -41,6 +41,23 @@ class BankMotion(unittest.TestCase):
         self.assertFalse(bank(host, track(202, [0] * 15 + [135] * 20, LATE)).failures)
         self.assertIn("extra horse height step +135.0", " ".join(bank(host, track(202, [0] * 12 + [135] * 23)).failures))
 
+    def test_the_window_begins_between_two_driver_frames_on_a_slope(self):
+        # At 310 ms the window starts at 10 ms, halfway down the first 20-unit step.
+        host = track(101, [0] + [-20] * 24)
+        guest = track(202, [0, -2] + [-20] * 23, 290_000)
+        report = bank(host, guest)
+        self.assertFalse(report.missing)
+        self.assertFalse(report.failures)
+        self.assertIn("8.0 outside", " ".join(report.notes))
+        # The sample just before the boundary cannot excuse the full 20-unit difference.
+        guest[1]["position"][2] = 0
+        self.assertIn("10.0 outside", " ".join(bank(host, guest).failures))
+
+    def test_a_jump_has_no_intermediate_height_at_the_window_boundary(self):
+        host = track(101, [0] + [-70] * 24)
+        guest = track(202, [0, -35] + [-70] * 23, 290_000)
+        self.assertIn("35.0 outside", " ".join(bank(host, guest).failures))
+
     def test_a_slow_float_after_the_rock_cannot_hide_behind_a_perfect_stop(self):
         host = track(101, [0] * 70)
         guest = track(202, list(range(0, 57, 3)) + list(range(57, 0, -3)) + [0] * 32)
@@ -68,8 +85,13 @@ class BankMotion(unittest.TestCase):
     def test_the_copy_track_may_start_one_frame_before_its_driver(self):
         # W2 in native-mounts-bank 20261220-155453: the host's copy began 33 ms before the guest's own track.
         guest = track(202, [0] * 25)
-        self.assertFalse(bank(track(101, [0] * 25, -33_000), guest, "guest").missing)
+        host = track(101, [0] * 25, -33_000)
+        self.assertFalse(bank(host, guest, "guest").missing)
+        host[0]["position_3d"][2] = 13
+        self.assertIn("13.0 outside", " ".join(bank(host, guest, "guest").failures))
         self.assertTrue(bank(track(101, [0] * 25, -140_000), guest, "guest").missing)
+        self.assertTrue(bank(track(101, [0] * 45), guest, "guest").missing)
+        self.assertTrue(bank(track(101, [0] * 25), guest[:6] + guest[12:], "guest").missing)
 
     def test_tracks_must_share_the_stop_window(self):
         guest = track(202, [0] * 25)

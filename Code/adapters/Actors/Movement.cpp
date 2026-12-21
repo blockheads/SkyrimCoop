@@ -381,7 +381,7 @@ void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
             if (auto* actor = ref.Get())
             {
                 entry.placed = true;
-                goal = StepGoal{target->place, {}, target->slides, target->shortStep};
+                goal = StepGoal{target->place, {}, target->slides, target->shortStep, target->stoppedRide};
                 if (target->hasDriver)
                     goal->ride = current && current->ride ? current->ride : std::make_shared<RideStep>();
                 if (actor->rotation.z != target->place.yaw || actor->rotation.x != target->place.pitch)
@@ -418,7 +418,7 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
         return false;
     auto at = aPosition;
     const auto& goal = *body->goal;
-    const auto result = StepHeight(at.x, at.y, at.z, goal.place, goal.ride != nullptr);
+    const auto result = StepHeight(at.x, at.y, at.z, goal.place, goal.ride != nullptr, goal.stoppedRide);
     at.z = result.height;
     if (at.z == aPosition.z)
         return false;
@@ -442,7 +442,8 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const auto& body = *entry;
         if (KeepsToClip(aPaired(body.key), body.goal && body.goal->slides))
             return false;
-        if (!body.goal || aDelta <= 0)
+        // An airborne horse is placed directly. Only FootHeight needs that target.
+        if (!body.goal || !body.goal->place.grounded || aDelta <= 0)
             return true;
         const auto& goal = body.goal->place;
         // A native door or reattachment can move an actor between publication and the job.

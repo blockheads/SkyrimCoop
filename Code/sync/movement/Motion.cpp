@@ -378,20 +378,29 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         {
         case TravelStep::Hold:
             break;
+        case TravelStep::AirborneRide:
+            // The foot placement job still needs the driver's height between placements.
+            targets.push_back({seen->key, target, true});
+            if (!track.jump && seen->place == target)
+                break;
+            [[fallthrough]];
         case TravelStep::Place:
             // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
             m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target, border));
             break;
         case TravelStep::Drive:
-            if (track.state.driver == ActorLife{} && !slides && !seen->ragdolled)
+        {
+            const bool ridden = track.state.driver != ActorLife{};
+            if (!ridden && !slides && !seen->ragdolled)
                 track.stride = NextStride(prior, seen->place, target, m_clock.Tick());
             else
                 track.stride = {target};
-            targets.push_back({seen->key, track.stride.goal, track.state.driver != ActorLife{}, slides,
-                               track.stride.shortStep});
+            targets.push_back({seen->key, track.stride.goal, ridden, slides, track.stride.shortStep,
+                               ridden && StoppedRide(prior.goal, target)});
             break;
         }
-        if (track.jump && step == TravelStep::Place)
+        }
+        if (track.jump && (step == TravelStep::Place || step == TravelStep::AirborneRide))
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
             // A move into another cell lands later in the frame (37618 on entering high process). Read it next frame.

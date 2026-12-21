@@ -341,6 +341,55 @@ copy stayed above its owner's highest pose for 2.27 s, then its rendered root an
 were 1,007 units apart for one frame. Compare the horse's own position in `trace.json`
 with each rider's `position`, `position_3d` and `pelvis` in `exit.json`.
 
+## The bank after takeoff (Steam 1.7.104, 2026-12-20)
+
+In `203512-W1-host` the guest's horse climbed 119.5 units at +2.986 s. On
+frame 152 its reference and its root were at −74.6 in the animation trace.
+The controller read −28.3. Less than 2 ms later the body trace saw the
+reference back at −28.3, with the visible root still at −74.6. The root
+returned to −28.3 on the next frame. The last three motion samples were
+airborne. The prior recording (`203249-W1-host`) has a separate upward
+step of 40.4 units at +3.645 s, after coming down.
+
+Rechecked in IDA. The 37998 sink calls 43691 before testing the landing
+flag. 43691 can keep the actor's existing height when 32741 reports foot
+placement, then calls 19790. The latter changes the reference. 37309 also
+writes the node's local translation at +0x6C after that call. Moving the
+controller and clearing the landing flag depend on its third argument.
+
+The `225005-W1-host` probe logged calls to 19790. At 22:50:09.167 frame 166
+went from −39.06 to −77.77 at the same X and Y. The caller was 43690 at
+0x1407DD4CA, from 41447 at 0x140789480. At 22:50:09.170 our placement through
+37309 put the horse at −41.89. Its visible root still read −77.77. The same
+caller wrote −60.32 during the earlier dip in frame 157.
+
+43690 applies the graph's foot placement after physics. In IDA it reads the
+local controller's state, then asks the graph for a correction. A controller
+on the ground (state 0) can apply that correction while the driver's path
+is airborne. The trace shows state 0 at both dips. During an airborne placement
+the copy had no drive target, so the usual write-back check let the entire
+correction through.
+
+The copy now keeps the driver's airborne target for the foot placement job,
+even if it is already at the target. Within half a unit horizontally the
+reference keeps the driver's height. The movement job takes no ground step
+in the air. A grounded sample resumes ordinary floor corrections.
+
+### The copy leaves the ground again on landing
+
+In `20261220-233301-W1-host` the driver landed at −121.3. In frame 176 the
+guest's controller was still on the ground (state 0) at −107.4. It rose to
+−90.7 in frame 177 and entered state 2 at −88.3 in frame 178. The reference,
+controller and drawn root all rose together. The driver stayed grounded. At
+playback tick 617755496, the surrounding driver samples put the horse near
+−121.5. The copy was 33.2 units higher, with 15 units between them horizontally.
+At +3.704 s the guest still showed the horse 28 units above the driver's range.
+
+At +3.662 s in `203249-W1-host` the same comparison found state 2 and a height
+error of 50.6 units. In both rides the capsule then descended under its own
+gravity for multiple frames. The normal step through 37507 and 78275 leaves
+height to the controller's support and gravity (see [a copy in the air](actor-movement.md#a-copy-in-the-air-2026-11-03)).
+
 ## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
 
 In `20261214-011322-review` the passenger's copy climbed the driver's horse on its
@@ -372,6 +421,18 @@ The disconnected bank rider also climbed a rock during the first drive and rose
 cause. It does not establish how an unmodified Skyrim executable would behave.
 Keep the small floor correction for a driven horse the same as for other actors.
 The wider correction tested on the bank required a stopped movement record.
+
+In `20261220-232254-M3-passenger`, both horses stayed at about −165 through
+the passenger's exit. Both grounded controllers were higher, at −128.85 on
+the host and −131.10 on the guest. In the final reading after 15 seconds
+the guest's reference and model stood at −131.09 while the host's were at
+−165.02. Their X and Y differed by less than 0.05. The driver stayed on.
+
+This differs from an early climb. Both capsules already stood on the rock.
+After two grounded targets at the same X and Y, a write within half a unit
+horizontally that raises the horse more than 16 units (above the recorded
+bank sway) keeps the driver's height. The copy keeps its capsule on the
+rock. The rule for a climb over 64 units still takes precedence.
 
 ## Climbing the rock twice (1.7.104, 2026-12-14)
 

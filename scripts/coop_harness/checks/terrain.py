@@ -6,7 +6,7 @@ from .riders import RideReport, STEP_FLOOR, drawn, step_limit
 
 STOP_SECONDS = 0.3
 STOP_DISTANCE = 2
-SHOWN_LATE_US = 300_000  # a copy shows its driver 160 to 220 ms ago, never ahead
+SHOWN_LATE_US = 300_000  # the drawn horse trailed its driver by about 150 to 240 ms on the bank
 FIRST_FRAME_US = 100_000  # the copy's track may begin up to one recorded frame gap before its driver's
 
 
@@ -44,15 +44,22 @@ def check_heights(report, other, owner, copy):
         peak = 0
         at = copy[0]["t"]
         for row in copy:
-            # The two recorders start a frame apart; the copy's first sample can come before its driver's first.
-            if times[0] - FIRST_FRAME_US <= row["t"] < times[0]:
-                continue
-            low = bisect_left(times, row["t"] - SHOWN_LATE_US)
+            start = row["t"] - SHOWN_LATE_US
+            low = bisect_left(times, start)
             high = bisect_right(times, row["t"])
+            # The recorders start a frame apart. Compare the opening pose with the driver's first pose.
+            if times[0] - FIRST_FRAME_US <= row["t"] < times[0]:
+                high = 1
             if low == high:
                 report.missing.append(f"[{other}] horse sample without a driver observation")
                 return
             nearby = heights[low:high]
+            # Include the part of an ordinary slope inside the window. A jump has no intermediate poses.
+            if low and start < times[low]:
+                dt = times[low] - times[low - 1]
+                dz = heights[low] - heights[low - 1]
+                if abs(dz) <= step_limit(dt / 1e6):
+                    nearby.append(heights[low] - dz * (times[low] - start) / dt)
             z = row[key][2]
             outside = max(z - max(nearby), min(nearby) - z)
             if outside > peak:

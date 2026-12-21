@@ -41,6 +41,7 @@ namespace Coop
 // stands there once the live body is this model's, has its controller, and Motion would not place it again.
 [[nodiscard]] bool StandsAt(const std::optional<Controller>& aSeen, const ActorKey& aKey, const Location& aTarget,
                             bool aBorder);
+[[nodiscard]] bool StoppedRide(const Location& aPrevious, const Location& aGoal);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);
 [[nodiscard]] TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                                     const Representation* apRow, const std::optional<Controller>& aSeen,

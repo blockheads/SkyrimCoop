@@ -303,6 +303,16 @@ class Scenery(unittest.TestCase):
         self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
         self.assertEqual(len(loosened), 1)
 
+    def test_a_body_asleep_on_both_games_may_lie_up_to_two_units_apart_and_is_counted(self):
+        # warehouse_traps_hurt_both 20261221-003752: a log trap's rock asleep 1.4 units apart, bodies and place alike.
+        host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, x=-312.6)
+        loosened = []
+        self.assertEqual(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=loosened), {})
+        self.assertGreaterEqual(len(loosened), 1)
+        awake = self.ladle(0xFF000DBC, x=-312.6, awake=True)
+        fields = next(iter(world_differences({host["id"]: host}, {awake["id"]: awake}).values()))
+        self.assertIn("position", fields)
+
     def test_a_body_asleep_on_both_games_turned_further_fails_with_its_angle_and_states(self):
         host, guest = self.ladle(0xFF00083F), self.ladle(0xFF000DBC, degrees=12.0)
         fields = next(iter(world_differences({host["id"]: host}, {guest["id"]: guest}).values()))
@@ -352,6 +362,42 @@ class Scenery(unittest.TestCase):
 
     def test_a_cabbage_on_one_game_only_is_still_a_difference(self):
         self.assertEqual(list(world_differences({self.CABBAGE["id"]: self.CABBAGE}, {}).values()), [{"present": "host only"}])
+
+
+class HangingMace(unittest.TestCase):
+    @staticmethod
+    def mace(degrees):
+        angle = math.radians(degrees)
+        nodes = [("Base01", 5), ("Pin", 4), *[(f"Link{i:02d}", 3) for i in range(11, 0, -1)], ("Mace01", 2)]
+        positions = [[0, 0, 0], [0, -141, 36]]
+        positions.extend([0, 12 * i * math.sin(angle), -12 * i * math.cos(angle)] for i in range(12))
+        bodies = [dict(node=node, motion=motion, position=p, rotation=[0, 0, 0, 1], in_world=True, awake=False)
+                  for (node, motion), p in zip(nodes, positions)]
+        return dict(id=0x2464D, base=0x1B3C0, type=24, moved=False, position=[0, 0, 0], collision=bodies)
+
+    def test_two_solo_rest_angles_agree_after_the_swing_and_are_counted(self):
+        # 20261221-002158, greatest and least y of ten solo swings. Each player lost 32.08 health.
+        host, guest = self.mace(-5.64), self.mace(3.58)
+        counted = []
+        self.assertFalse(world_differences({host["id"]: host}, {guest["id"]: guest}, loosened=counted))
+        self.assertEqual(counted, ["2464D (ACTI 1B3C0)"])
+        self.assertIn("collision", reference_differences(host, guest, strict=True))
+
+    def test_only_a_complete_sleeping_mace_hanging_from_the_same_anchor(self):
+        host = self.mace(-1.85)
+        for i, change in [(0, dict(position=[3, 0, 0])), (1, dict(position=[3, -141, 36])),
+                          (2, dict(position=[3, 0, 0])), (5, dict(position=[7, 0, -36])),
+                          (6, dict(in_world=False)), (7, dict(awake=True)), (8, dict(awake=None)),
+                          (9, dict(motion=4)), (10, dict(node="Other")), (-1, dict(position=[0, 4, -129]))]:
+            with self.subTest(i=i, change=change):
+                guest = self.mace(1.86)
+                guest["collision"][i].update(change)
+                self.assertIn("collision", reference_differences(host, guest))
+        guest = self.mace(1.86)
+        for change in [dict(moved=True), dict(moved=None), dict(collision=guest["collision"][:-1])]:
+            self.assertIn("collision", reference_differences(host, guest | change))
+        self.assertIn("collision", reference_differences(host | dict(base=99), guest | dict(base=99)))
+        self.assertIn("collision", reference_differences(self.mace(-6), self.mace(6)))
 
 
 class DeathDropSword(unittest.TestCase):

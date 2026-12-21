@@ -230,6 +230,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::shared_ptr<RideStep> ride;
         bool slides{};
         bool shortStep{};
+        bool stoppedRide{};
         bool operator==(const StepGoal&) const = default;
     };
     struct Body

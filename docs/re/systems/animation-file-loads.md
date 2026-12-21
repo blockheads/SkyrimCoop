@@ -216,6 +216,16 @@ frame with frames 45 ms apart. Nine were shown after their second, up to 911 ms 
 (`AwaitsFreshPoint`). A turn or a walk is over by then, so its files only lengthen the line. An interaction's idle is
 still queued at once, because the fresh point usually needs the same files and takes over that reader.
 
+### Catching up after a long hold (measured 2026-12-21)
+
+`copy_deleted_while_clips_load`'s town round holds the guest's 63980 for 45 s in Riverwood, then releases it. Each
+copy's graph then replays its backlog, stopping at each set it needs, and those sets go through the line one new load
+an update. Local diagnostic `clips-evidence` (run `20261221-004043`, the end comparison polled every 0.3 s after the
+release): Alvor's and Faendal's poses agreed by +0.3 s, Sigrid's prop came back at +4.8 s and Hod sat at +5.1 s. From
++5.4 s to +25 s no difference lasted. The failing end comparisons of `231017` and `231217` had run 0.2 s after the
+release, while copies were still catching up. The round now waits up to 15 s for the copies to agree, and fails if
+one never does.
+
 ## An event without files gets no request (2026-12-20)
 
 Read in the 1.7.104 executable, not journaled yet. `43621` passes the event's file list to `63968`, which returns null at

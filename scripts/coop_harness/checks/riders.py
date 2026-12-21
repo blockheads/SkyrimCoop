@@ -395,9 +395,11 @@ def check_passenger_exit(report, screen, player, horse, events, rider, pressed, 
         report.missing.append(f"[{screen}] horse position missing during passenger exit")
     if poses:
         # The section's view is read before the press, and the horse can still settle after it (bank M3).
-        settled = [row for row in horse_frames.values() if row["t"] <= pressed and row.get("pos")]
-        origin = poses[0]["pos"] if standing else max(settled, key=lambda row: row["t"])["pos"] if settled \
-            else horse["position"]
+        origin = poses[0]["pos"] if standing else horse["position"]
+        if not standing:
+            settled = (row for row in horse_frames.values() if row["t"] <= pressed and row.get("pos"))
+            if last := max(settled, key=lambda row: row["t"], default=None):
+                origin = last["pos"]
         for axes, name, limit in ((2, "sideways", MAX_SIDEWAYS), (3, "in 3D", 10)):
             distance, at = max((math.dist(row["pos"][:axes], origin[:axes]), row["t"]) for row in poses)
             message = f"[{screen}] horse moved {distance:.1f} units {name} during passenger exit at {(at-pressed)/1e6:+.3f}s"
