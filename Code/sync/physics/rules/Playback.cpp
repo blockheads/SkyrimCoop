@@ -220,7 +220,8 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     // held it there for 2 s). Exactly on it and asleep, nothing more.
     if (SingleBody(seen))
     {
-        // On it (or after that one place, aElapsed counted from it): only its sleep, tried within the window.
+        // On it (or after that one place, aElapsed counted from it): its sleep, tried within the window. A push off
+        // it is CorrectRest's.
         if (aFinal || SamePose(seen, aGoal, kExactDistance, kExactAngle))
             return aSeen.awake && (!(aPlaced || aFinal) || aElapsed < kSettleMs) ? BodyWrite::Sleep : BodyWrite::None;
         if (aPlaced)

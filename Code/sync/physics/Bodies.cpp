@@ -404,7 +404,8 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
-        // One loose body's single exact place: from it, only its sleep is tried, for kSettleMs.
+        // One loose body's single exact place: from it, its sleep is tried for kSettleMs, and a push puts it back
+        // (CorrectRest). A correction keeps the window.
         if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction)
         {
             play.final = true;
