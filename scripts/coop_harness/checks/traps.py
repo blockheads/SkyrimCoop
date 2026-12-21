@@ -6,6 +6,33 @@ from .bodies import position
 from .inventory import equals, integer, number, point
 
 
+def same_hanging_mace(host, guest, tolerance, turn):
+    """After the swing each game settles the chain at its own angle (traps.md). Compare from the peg down."""
+    if host.get("base") != 0x1B3C0 or guest.get("base") != host["base"]:
+        return False
+    nodes = [("Base01", 5), ("Pin", 4), *[(f"Link{i:02d}", 3) for i in range(11, 0, -1)], ("Mace01", 2)]
+    chains = []
+    for ref in (host, guest):
+        bodies = ref.get("collision") or []
+        if [(b.get("node"), b.get("motion")) for b in bodies] != nodes:
+            return False
+        if not all(b.get("in_world") is True and b.get("awake") is False for b in bodies):
+            return False
+        points = [point(b.get("position"), b["node"]) for b in bodies]
+        if math.dist(points[0], points[2]) > tolerance:
+            return False
+        # Each link hangs twelve units below the previous one, even when the small offsets add up at the head.
+        for (x, y, z), lower in zip(points[2:], points[3:]):
+            if math.dist((x, y, z - 12), lower) > tolerance:
+                return False
+        chains.append(points)
+    for i, (a, b) in enumerate(zip(*chains)):
+        radius = max(0, i - 2) * 12
+        if abs(a[2] - b[2]) > tolerance or math.dist(a, b) > max(tolerance, 2 * radius * math.sin(turn / 2)):
+            return False
+    return True
+
+
 def standing(row):
     height = point(row["where"], "player")[2] - point(row["floor"], "floor")[2]
     return [f"player {height:.1f} above floor, expected within 60"] if abs(height) > 60 else []
