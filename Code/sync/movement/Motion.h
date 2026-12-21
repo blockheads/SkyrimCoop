@@ -29,6 +29,10 @@ class Motion
     // The owner's latest report comes from a cell this game has not loaded.
     [[nodiscard]] bool Elsewhere(const ActorKey& aKey) const;
     [[nodiscard]] bool Indoors(const Location& aFrom, const Location& aTo) const;
+    [[nodiscard]] uint64_t Stamp() const
+    {
+        return m_frame.tick;
+    }
     [[nodiscard]] uint64_t Playback() const
     {
         return m_clock.Tick();
@@ -61,6 +65,7 @@ class Motion
     Session& m_session;
     PlaybackClock& m_clock;
     MovementPort* m_pPort;
+    MovementFrame m_frame;
     std::optional<PassengerSeat> m_seat;
     std::map<SubjectId, Track> m_tracks;
     std::set<SubjectId> m_ragdolls;

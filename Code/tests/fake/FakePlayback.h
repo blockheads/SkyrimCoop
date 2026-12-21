@@ -18,6 +18,12 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     {
     }
     FakeCopies& copies;
+    // BSTimer +0x1C can be steady when the elapsed time between callbacks is uneven (68244).
+    float frameSeconds{};
+    [[nodiscard]] float FrameSeconds() const override
+    {
+        return frameSeconds;
+    }
     std::optional<Location> player;
     bool deferPlacement{};
     bool unreachable{};

@@ -3,6 +3,15 @@
 
 namespace Coop
 {
+// A movement frame follows the engine's unscaled step. Keep session deadlines on the wall clock.
+struct MovementFrame
+{
+    uint64_t now{}, tick{};
+    double fraction{};
+};
+
+[[nodiscard]] MovementFrame PaceMovement(MovementFrame aLast, uint64_t aNow, float aSeconds);
+
 // The difference between an already displayed guess and the path a late point now describes.
 struct Correction
 {

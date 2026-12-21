@@ -6,6 +6,39 @@
 
 using namespace Coop;
 
+TEST_CASE("Movement follows the engine step across a late callback and keeps fractional frame time",
+          "[copy-clock][strafe][req:general/close-enough:R2]")
+{
+    auto frame = PaceMovement({}, 1000, .017f);
+    REQUIRE(frame.tick == 1000);
+    for (uint64_t i = 1; i <= 60; ++i)
+    {
+        const auto wall = 1000 + 17 * i + (i % 2 ? 10 : 0);
+        const auto next = PaceMovement(frame, wall, .017f);
+        CHECK(next.tick >= frame.tick + 15);
+        CHECK(next.tick <= frame.tick + 19);
+        frame = next;
+    }
+    CHECK(PaceMovement(frame, frame.now, .017f).tick == frame.tick);
+    CHECK(PaceMovement(frame, frame.now - 1, .017f).tick == frame.tick);
+    CHECK(PaceMovement(frame, 5000, .017f).tick == 5000);
+    CHECK(PaceMovement(frame, frame.now + 120, .017f).tick == frame.now + 120);
+    CHECK(PaceMovement(frame, 2100, 0).tick == 2100);
+    CHECK(PaceMovement(frame, 2100, -1).tick == 2100);
+
+    // A long engine step after a stall can put the recording ahead of wall time.
+    const auto ahead = PaceMovement({1000, 1000}, 1016, .046f);
+    CHECK(ahead.tick > 1016);
+    CHECK(PaceMovement(ahead, 1032, 0).tick == ahead.tick);
+    CHECK(PaceMovement(ahead, 1032, .15f).tick == ahead.tick);
+
+    frame = PaceMovement({}, 1000, 0);
+    for (uint64_t i = 1; i <= 14400; ++i)
+        frame = PaceMovement(frame, 1000 + 1000 * i / 144, 1.f / 144);
+    CHECK(frame.tick >= 100999);
+    CHECK(frame.tick <= 101001);
+}
+
 TEST_CASE("A fast display pays back fractional clock steps after jitter and stays current for an hour",
           "[copy-clock][req:general/close-enough:R4]")
 {
