@@ -311,3 +311,8 @@ time	op	id	rva	item
 2026-12-20T22:28:33Z	comment		0x1bcc29	{"addr": "0x1401bcc29", "comment": "CreateRefHandle(out, ref): every path ends here; the EXPL success path instead writes g_invalidRefHandle (0x14219e55c) directly."}
 2026-12-21T01:12:22Z	read	17143	0x266260	{"name": "BGSProjectile::Activate"}
 2026-12-21T08:45:32Z	read		0x754090	{"name": "PlayerCharacter::UpdateGrab_40556"}
+2026-12-21T09:28:36Z	read	20686	0x318300	{"name": "NiFormArray::sub_20686"}
+2026-12-21T09:28:42Z	read		0x755303	{"name": "PlayerCharacter::coop_AfterPlayerAction"}
+2026-12-21T09:28:57Z	read	44282	0x805d50	{"name": "VATS::SetMode"}
+2026-12-21T09:29:57Z	comment		0x776212	{"addr": "0x140776212", "comment": "Kill cam start: SetMode(4) when a3 (the action has a targetEventName: a paired kill move, passed by 40574) or a camera path (CPTH list qword_1431DF558, 20686) matches. Forced for every player kill move reached through PlayerControls 42350 -> 40574. A pair started by ActorMediator::Perform 38953 directly never comes here: no kill cam, no slowed clock (read 2026-12-21)."}
+2026-12-21T09:29:57Z	comment	40574	0x755200	{"addr": "0x140755200", "comment": "Only caller: PlayerControls::sub_42350 (0x1407ae69f); the other reference is .pdata. Not reached from ActorMediator::Perform 38953."}
