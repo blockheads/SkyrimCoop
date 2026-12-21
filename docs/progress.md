@@ -21,6 +21,24 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 21:08.** Latest across revisions gives 142 of 158 passing, 11 failing and one
+inconclusive. The full kill move run and three invites needing a second Steam account are still due.
+
+- With the short first step fixed in `daa48006a`, 882 unit, 90 authority, 16 transport and 1432
+  in-process tests passed. The movement course in `204202` had no spikes but only ran at 353
+  when asked to sprint. Excluded the false pass in `205222`. Scenery slowed the run to 207, so
+  294 looked fast. The sprint must now beat both the actual run and the measured clear run by
+  10% (`685c42a78`, changed expectation). A stationary mouse turn timed out in `205656`.
+- `205928` stopped moving while the harness dispatched Sprint and Forward separately. Holding
+  both keys on the same keyboard (`fbc31e842`) gave three real sprints with graph speed 500
+  and no spikes in 1557 steady frames. Two passed. In `210531` the guest ran into scenery near
+  (256, 2168) on the way back to the watcher. Median 386 fell short of the required 388.3.
+  `d8c30cee9` sets the return heading down the same hall. Both Python suites passed (768, 1559).
+- The NPC door recording in `205055` shows the guest's copy on the host 84 units away from
+  its landing for two drawn frames. In the held file recording in `205421`, two copies used
+  the new idle refresh. Hod instead replayed 30 seconds of actions, including a lever pull.
+  Neither recording counts as a suite run.
+
 **2026-12-20 at 20:39.** Latest results across revisions give 142 of 158 passing, 12 failures, the
 long kill move run still due and three invites that need a second Steam account. This includes the
 failed warehouse and riverbank comparisons. Extra recordings taken to diagnose the failures do
