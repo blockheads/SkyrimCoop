@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import time
+from . import collision_metrics
 from .common import (
     log_time,
     DYNAMIC_MOTIONS,
@@ -462,9 +463,9 @@ class RagdollTrace:
             ...
         log(trace.report()); trace.check()"""
 
-    MOVE = 0.5           # units a frame: smaller moves are rest, not motion
-    TURN = -0.5          # cosine between two frames' moves: below it, the second turns back on the first
-    MAX_SHAKE = 6        # turn-backs within any second of one series before it is jitter (a fall bounces once or twice)
+    MOVE = collision_metrics.SHAKE_MOVE
+    TURN = collision_metrics.TURN
+    MAX_SHAKE = collision_metrics.MAX_SHAKE
     MAX_STRAY = 25.0     # units between a simulated ragdoll body and the bone it moves (the skeleton left behind)
     STRAY_FOR = 0.15     # seconds the copy's skeleton may be left behind: a body moves unseen as its fall begins
     MAX_STEP = 25.0      # units the drawn skeleton may move in one frame whatever its owner's does
@@ -540,16 +541,7 @@ class RagdollTrace:
                 flickers.append((t, n1))
         return turns, flickers
 
-    @staticmethod
-    def worst_second(turns):
-        """The most turn-backs within any one second: (count, starting at)."""
-        best, start = (0, None), 0
-        for end in range(len(turns)):
-            while turns[end][0] - turns[start][0] > 1.0:
-                start += 1
-            if end - start + 1 > best[0]:
-                best = (end - start + 1, turns[start][0])
-        return best
+    worst_second = staticmethod(collision_metrics.worst_second)
 
     def measure(self, game, actor):
         ctx = self.session

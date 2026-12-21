@@ -546,6 +546,13 @@ Size: medium. Needs: the duo, then GameTests.
   a unit. Across 1,410 recorded paths from `134609` and `225502`, this resolves the
   two bucket timing findings. All 11 other findings remain, including the 23.5-unit
   jump. The stored solo ranges are unchanged.
+- **Contact motion counted as shaking** (2026-12-21, `000658`). Item 7 of the guest's
+  bucket carry reversed 34 times. The shorter leg of each reversal measured 0.107 units
+  at the median and at most 0.355. None met the ragdoll check's half-unit threshold.
+  Across 1,992 paths (the first 24 traces of this run and two earlier sets of 42),
+  this was the only change in the shaking verdict. Keep the raw count, judge visible
+  turns against the solo upper bound and catch short bursts of more than six visible
+  turns within any second. A missing half of the new measurements is inconclusive.
 
 ### A guest's hand opens on an object held against an NPC
 

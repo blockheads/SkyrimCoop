@@ -107,7 +107,9 @@ lowest to highest there, widened each way by a quarter of the spread, at least a
 and a tenth of the bound, a quarter for how fast and how long (vanilla's own slowest and shortest rounds lie that far
 under its middle round). A trial runs three rounds with two games: in each game the middle round is inside the
 range for how far, how long and how fast; no round jumps further than a person sees (15 units, vanilla's own highest
-is 4.8) or shakes more than the highest of any baseline trial; both games rest each object within 2 units of each
+is 4.8) or shows more visible reversals than the highest turn limit of any baseline trial. As for ragdolls,
+each leg must exceed half a unit to count and more than six such reversals in any one second also fail.
+Both games rest each object within 2 units of each
 other; and the object let go is never put to sleep while it moves. Nothing put back: `GameTests "[physics][mover]"` (a rest the
 host's game still had is not put back on the mover; a pushed object is never faster on the host's game than the push
 made it, slides and is not thrown), `"[physics][kept-rest]"` (an object the guest's physics keeps waking is kept at

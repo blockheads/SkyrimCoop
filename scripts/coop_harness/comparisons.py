@@ -163,11 +163,11 @@ def collision_difference(a, b, turns=True, places=True, skip_places=frozenset(),
     for x, y in zip(a, b):
         if not places or x["node"] in skip_places:
             if x["in_world"] != y["in_world"]:
-                different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'}")
+                different.append(f"{x['node']}: {'in' if x['in_world'] else 'out of'} world vs {'in' if y['in_world'] else 'out of'} world")
         elif x["in_world"] != y["in_world"] or not near(x["position"], y["position"], tolerance) or turned(x, y):
             different.append(
                 f"{x['node']}: {'in' if x['in_world'] else 'out of'} world at {show_value('position', x['position'])} vs "
-                f"{'in' if y['in_world'] else 'out of'} at {show_value('position', y['position'])}"
+                f"{'in' if y['in_world'] else 'out of'} world at {show_value('position', y['position'])}"
                 + (", turned differently" if turned(x, y) else ""))
     return "; ".join(different[:4])
 
