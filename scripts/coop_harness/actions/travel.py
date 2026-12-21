@@ -1,6 +1,7 @@
 """Travel, staging and native water observations."""
 import math
 import time
+from contextlib import contextmanager
 
 from ..checks import Missing, dialogue, travel
 from ..checks.inventory import equals
@@ -9,7 +10,6 @@ from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from .dialogue import input_state
-from .input import held_button
 from .magic import reading, status
 
 
@@ -90,8 +90,17 @@ def through_door(ctx, leader, follower, door, where, *, wait_fade=True):
     arrival_view(ctx, where)
 
 
+@contextmanager
 def forward(ctx, game):
-    return held_button(ctx, game, "forward")
+    """Always let go. A failed key-up ends the action even if the observation succeeded."""
+    ctx.press(game, "forward")
+    try:
+        yield
+    except BaseException:
+        with cleanup(ctx):
+            ctx.release(game, "forward")
+        raise
+    ctx.release(game, "forward")
 
 
 def _swimmer(ctx, game, form):

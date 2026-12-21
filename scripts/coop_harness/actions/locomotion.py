@@ -12,7 +12,7 @@ from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
 from .dialogue import frame
-from .input import held_button
+from .input import held_key
 from .play_verbs import SPRINT_AFTER
 
 # A trace names its games as the plugin logs do.
@@ -102,11 +102,11 @@ class MovementCourse:
         ctx, mover = self.ctx, self.mover
         ctx.face(mover, installed_copy(ctx, mover))
         start = ctx.player_rests(mover)
-        # Movement needs the held event every frame (PlayerInput::PollButtons).
-        with self._leg("sprint"), held_button(ctx, mover, "forward"):
+        # Send both on the same keyboard. Separate input dispatches lose Forward when Alt goes down.
+        with self._leg("sprint"), held_key(ctx, mover, "w"):
             until(ctx, f"[{mover}] running before Sprint", lambda: ctx.my_position(mover),
                   lambda at: combat.moved(at, start, SPRINT_AFTER), 3, setup=True)
-            with held_button(ctx, mover, "sprint"):
+            with held_key(ctx, mover, "Alt_L"):
                 wait_frames(ctx, mover, f"[{mover}] sprints for 90 frames", 90, 10)
 
     def curve(self):

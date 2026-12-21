@@ -201,37 +201,44 @@ class Course(unittest.TestCase):
         self.assertEqual(ctx.method_calls, [call.console_on("guest", "player.setangle z 85"),
                                             call.hold_key("guest", "shift+w", 2.5), call.hold_key("guest", "w", 2.5)])
 
-    def test_sprint_holds_forward_and_sprint_across_frames(self):
+    def sprint_setup(self):
         ctx = offline()
         ctx.player_copy.return_value = 41
         ctx.player_rests.return_value = (0, 0, 0)
-        # 20261220-202109. A single W event moved the guest one step in 188 frames.
-        ctx.my_position.side_effect = lambda who: (60 if ctx.press.called else 5.84, 0, 0)
-        course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
+        ctx.game_window.return_value = ({"DISPLAY": ":100"}, "9")
+        keys = []
 
-        # 20261220-204202. One Alt event left the guest running at 353 units/s.
+        def send(argv, *, env, **kwargs):
+            self.assertEqual(env, {"DISPLAY": ":100"})
+            if argv[1] in ("keydown", "keyup"):
+                keys.append(tuple(argv[1:]))
+
+        keyboard = patch("coop_harness.actions.input.subprocess.run", side_effect=send)
+        return ctx, locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host"), keyboard, keys
+
+    def test_sprint_holds_forward_and_sprint_across_frames(self):
+        ctx, course, keyboard, keys = self.sprint_setup()
+        # 202109 took one step from a single W. In 205928 dispatching Alt separately stopped Forward.
+        ctx.my_position.side_effect = lambda who: (60 if keys == [("keydown", "w")] else 5.84, 0, 0)
+
         def sprinting(*args):
-            self.assertEqual(ctx.press.call_args_list, [call("guest", "forward"), call("guest", "sprint")])
-            ctx.release.assert_not_called()
+            self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L")])
 
-        with patch.object(locomotion, "wait_frames", side_effect=sprinting) as wait:
+        with keyboard, patch.object(locomotion, "wait_frames", side_effect=sprinting) as wait:
             course.sprint_back()
         wait.assert_called_once_with(ctx, "guest", "[guest] sprints for 90 frames", 90, 10)
-        self.assertEqual(ctx.release.call_args_list, [call("guest", "sprint"), call("guest", "forward")])
+        self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])
+        self.assertEqual(ctx.game.return_value.controls.external.call_args_list, [call("keyboard"), call("keyboard")])
 
     def test_sprint_waits_for_the_run_and_both_keys_come_up_after_a_crash(self):
-        ctx, trace = offline(), Mock(entries=[])
-        ctx.player_copy.return_value = 41
-        ctx.player_rests.return_value = (0, 0, 0)
+        ctx, course, keyboard, keys = self.sprint_setup()
         ctx.my_position.side_effect = [(20, 0, 0), (60, 0, 0)]
-        course = locomotion.MovementCourse(ctx, trace, "guest", "host")
-        with patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")), self.assertRaises(GameCrash):
+        with (keyboard, patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")),
+              self.assertRaises(GameCrash)):
             course.sprint_back()
         ctx.face.assert_called_once_with("guest", 41)
         self.assertEqual(ctx.my_position.call_count, 2)
-        buttons = [event for event in ctx.method_calls if event[0] in {"press", "key", "release"}]
-        self.assertEqual(buttons, [call.press("guest", "forward"), call.press("guest", "sprint"),
-                                   call.release("guest", "sprint"), call.release("guest", "forward")])
+        self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])
 
     def test_leaving_the_course_restores_both_cameras_independently(self):
         ctx = offline()
