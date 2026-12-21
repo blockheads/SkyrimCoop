@@ -39,8 +39,9 @@ namespace Coop
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
 // A copy is drawn where Skyrim has it now, which 37618 changes on entering high process after our placement: it
 // stands there once the live body is this model's, has its controller, and Motion would not place it again.
+// Only a cell this game holds builds a controller (37171): elsewhere no fit can come, and its place is final.
 [[nodiscard]] bool StandsAt(const std::optional<Controller>& aSeen, const ActorKey& aKey, const Location& aTarget,
-                            bool aBorder);
+                            bool aBorder, bool aHeld = true);
 [[nodiscard]] bool StoppedRide(const Location& aPrevious, const Location& aGoal);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);
 [[nodiscard]] TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,

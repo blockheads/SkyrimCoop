@@ -230,6 +230,22 @@ TEST_CASE("A copy waiting to be drawn stands where Skyrim has it now", "[copy-st
     CHECK_FALSE(StandsAt(Controller{rebuilt, target}, key, target, false));
 }
 
+TEST_CASE("A copy in a cell this game has detached stands where it was put", "[copy-step][spawn-loading][cells]")
+{
+    // npc-copies 20261221-013011: 37171 builds no controller outside an attached cell, so no fit is coming.
+    const ActorKey key{WorldId{1}, {SubjectId{1}, LifeId{1}}, 10, 5, 6};
+    const Location target{GeneratedCell(0x3c, 0, 0), 4000, 100, 70};
+    const Controller detached{key, target, false, false, false};
+    CHECK(StandsAt(detached, key, target, false, false));
+    CHECK_FALSE(StandsAt(detached, key, target, false, true));
+    // Still only this model's body, on its target.
+    auto rebuilt = key;
+    ++rebuilt.model;
+    CHECK_FALSE(StandsAt(Controller{rebuilt, target, false, false, false}, key, target, false, false));
+    CHECK_FALSE(StandsAt(Controller{key, {target.cell, 4200, 100, 70}, false, false, false}, key, target, false, false));
+    CHECK_FALSE(StandsAt(std::nullopt, key, target, false, false));
+}
+
 TEST_CASE("Only a live copy of another driver's airborne horse keeps its height between placements",
           "[mounts][airborne-ride][req:features/movement:E2]")
 {
