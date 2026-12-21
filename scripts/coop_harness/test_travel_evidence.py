@@ -146,6 +146,16 @@ class Arrivals(unittest.TestCase):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
 
 
+    def test_a_copy_race_names_the_owner_s_latest_sample(self):
+        # Frodnar's copy jumped 43 units and back (20261220-233928): was that the owner's place?
+        ctx = offline()
+        ctx._raced.return_value = {"42": dict(player=True, cell_changes=1, cell_frames=60)}
+        latest = dict(tick=5, position=[23093.5, -44654.6, -9.7], grounded=True)
+        ctx.races.return_value = dict(host=[], client=[dict(id="1348B", copy=True, sweep=2, warps=1,
+                                                            race=[dict(frame=110, step=42.9, latest=latest)])])
+        with self.assertRaisesRegex(TestFailure, r"'latest': \{'tick': 5, 'position': \[23093.5"):
+            actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
+
 class Landing(unittest.TestCase):
     def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
         # Lydia's landing moved the guest 21.1 (20261220-044811) and 30.4 units (055114): out of her capsule.
