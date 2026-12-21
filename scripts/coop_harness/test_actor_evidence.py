@@ -591,7 +591,8 @@ def inn_games(case):
     """A guest whose solo inn returns after the visit. Every population reading plays 5.2 seconds more."""
     ctx = offline()
     state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[], embry={},
-                            film=dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=2)))
+                            film=dict(copy=True, frames=1200, furniture=111, furniture_path=30.0, place=dict(reversals=12),
+                                      furniture_reversals=3, most_reversals_60=4))
     keeper = dict(form=population.ORGNAR, base=5, mode="local", subject=40, model=True, dead=False, ready=False,
                   registration=0, sit=0, yaw=0.0, handle=3)
     bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=41, handle=8)
