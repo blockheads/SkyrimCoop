@@ -454,6 +454,25 @@ No adapter holding a lock across a callback appears in either direction. These a
 at different times. Revisit any simultaneous overlap, stall or new caller.
 See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
 
+#### Whiterun market after rejoining
+
+On Steam 1.7.104, two games loaded the same Whiterun save without joining a party
+(2026-12-20, `212027-whiterun-plain-save-control`). Five walls (`89F60`, `89FEA`, `89F62`,
+`5249A`, `40AD7`) were drawn in the same places. The second game listed them under an
+unattached exterior cell (`FF000A70`, grid 0,0). A second solo run (`215533`) with full
+details found exactly one extra save flag on all five, `CHANGE_REFR_EXTRA_ENCOUNTER_ZONE`
+(`0x20000000`) on the unattached reference. Look up missing placed statics by ID and
+compare their models, placement and collision even when their parents differ.
+
+The front gate (`1A704`) showed opening on one game and closed on the other. Facing
+it from the market left both poses unchanged for 480 frames (`212655-whiterun-market-control`).
+From 410 units away the first game finished closing it in 1.28 seconds. The two doors
+matched only after an NPC on the second game also used the gate, at 7.54 seconds
+(`212501-whiterun-gate-control`). The [loaded and played poses](../re/systems/activation.md)
+differed by 2.2 degrees in the party even while both games reported closed.
+After the full NPC watch, put both players within sight of the gate, require it to
+close and match without activating it, then return to the market for the world comparison.
+
 #### Which profiles can be compared
 
 Discard frame times, callback timings (including `actor_timings`), hook rates and per-hook crash names

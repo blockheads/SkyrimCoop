@@ -7,8 +7,19 @@ from .carry import carrying_problems
 from .chest import item_differences
 from .inventory import equals, integer, number, point
 from .pickup import PLAYERS, available_problems
+from .session import differences
 
 PLAYED_GROUP = 0xFFEC  # a body another game moves, steered here (BodyGroups::kPlayed, BodyGroupTypes.h)
+
+
+def closed_gate(rows, closed, compare):
+    """Both players see the closed gate, including the same doors and collision shapes."""
+    visible = dict(has_3d=True, hidden=False, open_state=closed)
+    problems = compare_each(PLAYERS, lambda who: differences(rows.get(who), visible, f"[{who}] "))
+    if problems:
+        return problems
+    fields = compare(rows["host"], rows["guest"], strict=True)
+    return [f"{key} {value}" for key, value in fields.items()]
 
 
 def position(body, label="body"):

@@ -574,6 +574,70 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(list(awake.values()), [(True, False)])
         self.assertEqual(list(awake), list(differences))
 
+    def compare_wall(self, *, lookup=True, reverse=False, kind=34, **changes):
+        # 212027, two solo games. After loading the other game's plain save the wall was drawn
+        # in exactly the same place, but its parent was an unattached exterior cell at grid (0, 0).
+        wall = dict(id=0x89F60, base=0x89FE9, cell=0x1A27F, type=kind, flags=0, position=[10, 20, 30],
+                    rotation=[0, 0, 0], scale=1, has_3d=True, hidden=False, position_3d=[10, 20, 30])
+        other = dict(wall, id=7)
+        worlds = [{7: other, wall["id"]: wall}, {7: other}]
+        if reverse:
+            worlds.reverse()
+        found = dict(wall, attached=False, cell=0xFF000A70, parent=dict(interior=False, grid=[0, 0]))
+        found.update(changes)
+        ctx = context()
+        ctx.sample_worlds.return_value = (*worlds, [], [])
+        ctx.game.return_value.read_status.return_value = {}
+        rpc = ctx.game.return_value.rpc
+        rpc.return_value = dict(ok=True, references=[found] if lookup else [])
+        ctx.world_state.side_effect = lambda *a, **kw: actions.PhysicsActions.world_state(ctx, *a, **kw)
+        result = actions.PhysicsActions.shared_world_differences(ctx)
+        return result, ctx
+
+    def test_a_drawn_wall_under_the_persistent_cell_is_compared_by_id_on_either_game(self):
+        for reverse in (False, True):
+            with self.subTest(reverse=reverse):
+                result, ctx = self.compare_wall(reverse=reverse)
+                self.assertEqual(result, {})
+                ctx.world_state.assert_called_once_with("" if reverse else "client", [0x89F60], anywhere=True)
+                request = ctx.game.return_value.rpc.call_args.args[0]
+                self.assertTrue(request["details"] and request["anywhere"])
+                self.assertEqual(request["ids"], [0x89F60])
+
+    def test_statics_listed_in_different_attached_cells_still_differ(self):
+        wall = dict(id=0x89F60, base=0x89FE9, cell=0x1A27F, type=34, flags=0, has_3d=True)
+        result = actions.world_differences({wall["id"]: wall}, {wall["id"]: dict(wall, cell=0x1A274)})
+        self.assertEqual(result, {"89F60 (STAT 89FE9)": {"cell": "1A27F vs 1A274"}})
+
+    def test_only_the_unattached_walls_encounter_zone_record_follows_the_parent(self):
+        for reverse in (False, True):
+            result, _ = self.compare_wall(reverse=reverse, changes=0x20000000)
+            self.assertEqual(result, {})
+        for change in (dict(changes=0x20000010), dict(changes=0x20000000, hidden=True),
+                       dict(changes=0x20000000, position_3d=[14, 20, 30])):
+            with self.subTest(change=change):
+                result, _ = self.compare_wall(**change)
+                self.assertIn("89F60 (STAT 89FE9)", result)
+
+    def test_the_same_wall_must_still_be_visible_in_place_and_have_its_collision(self):
+        for field, value in (("base", 22), ("hidden", True), ("position_3d", [20, 20, 30]),
+                             ("collision", [dict(node="wall", motion=5, position=[1, 2, 3], rotation=[0, 0, 0, 1],
+                                                 awake=False, in_world=True)])):
+            with self.subTest(field=field):
+                result, _ = self.compare_wall(**{field: value})
+                self.assertIn(field, result["89F60 (STAT 89FE9)"])
+
+    def test_an_unloaded_wall_or_a_different_reference_is_still_missing(self):
+        for change in (dict(lookup=False), dict(id=9), dict(has_3d=False), dict(attached=True),
+                       dict(cell=0x1A274), dict(parent=dict(interior=True, grid=[0, 0])),
+                       dict(parent=dict(interior=False, grid=[3, 4])), dict(type=29)):
+            with self.subTest(change=change):
+                result, _ = self.compare_wall(**change)
+                self.assertEqual(result, {"89F60 (STAT 89FE9)": {"present": "host only"}})
+        result, ctx = self.compare_wall(kind=29)
+        self.assertTrue(result)
+        ctx.world_state.assert_not_called()
+
     def test_an_empty_world_is_not_agreement_but_an_absent_requested_object_is_readable(self):
         ctx = context()
         ctx.game.return_value.rpc.return_value = dict(ok=True, references=[])

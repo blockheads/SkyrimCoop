@@ -198,40 +198,47 @@ class Course(unittest.TestCase):
         course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
         course.walk()
         course.run()
-        self.assertEqual(ctx.method_calls, [call.turn_to("guest", yaw=85, rate=180),
+        self.assertEqual(ctx.method_calls, [call.console_on("guest", "player.setangle z 85"),
                                             call.hold_key("guest", "shift+w", 2.5), call.hold_key("guest", "w", 2.5)])
 
-    def test_sprint_holds_forward_and_sprint_across_frames(self):
+    def sprint_setup(self):
         ctx = offline()
-        ctx.player_copy.return_value = 41
         ctx.player_rests.return_value = (0, 0, 0)
-        # 20261220-202109. A single W event moved the guest one step in 188 frames.
-        ctx.my_position.side_effect = lambda who: (60 if ctx.press.called else 5.84, 0, 0)
-        course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
+        ctx.game_window.return_value = ({"DISPLAY": ":100"}, "9")
+        keys = []
 
-        # 20261220-204202. One Alt event left the guest running at 353 units/s.
+        def send(argv, *, env, **kwargs):
+            self.assertEqual(env, {"DISPLAY": ":100"})
+            if argv[1] in ("keydown", "keyup"):
+                keys.append(tuple(argv[1:]))
+
+        keyboard = patch("coop_harness.actions.input.subprocess.run", side_effect=send)
+        return ctx, locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host"), keyboard, keys
+
+    def test_sprint_holds_forward_and_sprint_across_frames(self):
+        ctx, course, keyboard, keys = self.sprint_setup()
+        # 202109 took one step from a single W. In 205928 dispatching Alt separately stopped Forward.
+        ctx.my_position.side_effect = lambda who: (60 if keys == [("keydown", "w")] else 5.84, 0, 0)
+
         def sprinting(*args):
-            self.assertEqual(ctx.press.call_args_list, [call("guest", "forward"), call("guest", "sprint")])
-            ctx.release.assert_not_called()
+            self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L")])
 
-        with patch.object(locomotion, "wait_frames", side_effect=sprinting) as wait:
+        with keyboard, patch.object(locomotion, "wait_frames", side_effect=sprinting) as wait:
             course.sprint_back()
         wait.assert_called_once_with(ctx, "guest", "[guest] sprints for 90 frames", 90, 10)
-        self.assertEqual(ctx.release.call_args_list, [call("guest", "sprint"), call("guest", "forward")])
+        self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])
+        self.assertEqual(ctx.game.return_value.controls.external.call_args_list, [call("keyboard"), call("keyboard")])
 
     def test_sprint_waits_for_the_run_and_both_keys_come_up_after_a_crash(self):
-        ctx, trace = offline(), Mock(entries=[])
-        ctx.player_copy.return_value = 41
-        ctx.player_rests.return_value = (0, 0, 0)
+        ctx, course, keyboard, keys = self.sprint_setup()
         ctx.my_position.side_effect = [(20, 0, 0), (60, 0, 0)]
-        course = locomotion.MovementCourse(ctx, trace, "guest", "host")
-        with patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")), self.assertRaises(GameCrash):
+        with (keyboard, patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")),
+              self.assertRaises(GameCrash)):
             course.sprint_back()
-        ctx.face.assert_called_once_with("guest", 41)
+        # 210531 aimed at the host's new spot after its strafe and hit scenery on the way back.
+        ctx.console_on.assert_called_once_with("guest", "player.setangle z 265")
         self.assertEqual(ctx.my_position.call_count, 2)
-        buttons = [event for event in ctx.method_calls if event[0] in {"press", "key", "release"}]
-        self.assertEqual(buttons, [call.press("guest", "forward"), call.press("guest", "sprint"),
-                                   call.release("guest", "sprint"), call.release("guest", "forward")])
+        self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])
 
     def test_leaving_the_course_restores_both_cameras_independently(self):
         ctx = offline()
@@ -311,6 +318,82 @@ class Furniture(unittest.TestCase):
 
 
 class Town(unittest.TestCase):
+    def gate_visit(self, guest):
+        ctx = offline()
+        ctx.my_position.side_effect = ctx.player_rests.side_effect = lambda who: [100 if who == "host" else 200, 0, 5]
+        closed = dict(open_state=3, has_3d=True, hidden=False)
+        ctx.world_state.side_effect = lambda who, ids=None: {0x1A704: closed} if who == "host" else guest
+        return ctx
+
+    def test_both_players_see_the_gate_close_before_returning_to_the_market(self):
+        ctx = self.gate_visit({})
+        closed = {0x1A704: dict(open_state=3, has_3d=True, hidden=False)}
+        opening = {0x1A704: dict(closed[0x1A704], open_state=2)}
+        ctx.world_state.side_effect = [opening, closed, opening, closed, closed, closed]
+        town.Market(ctx).watch_city_doors_close()
+        self.assertEqual([c.args[:2] for c in ctx.place_before.call_args_list], [("host", 0x1A704), ("guest", 0x1A704)])
+        self.assertEqual(ctx.world_state.call_count, 6)
+        self.assertEqual(ctx.player_command.call_args_list, [call("host", dict(cmd="place", position=[100, 0, 5])),
+                                                             call("guest", dict(cmd="place", position=[200, 0, 5]))])
+        ctx.object_command.assert_not_called()
+
+    def test_unseen_moving_or_different_gates_cannot_pass(self):
+        for change in (dict(open_state=2), dict(hidden=True), dict(has_3d=False), dict(lock={"locked": True}),
+                       dict(collision=[{"node": "FrontGateDoor11"}])):
+            guest = dict(open_state=3, has_3d=True, hidden=False) | change
+            ctx = self.gate_visit({0x1A704: guest})
+            with self.subTest(change=change):
+                with self.assertRaises(TestFailure) as failure:
+                    town.Market(ctx).watch_city_doors_close()
+                self.assertNotIsInstance(failure.exception, Inconclusive)
+                self.assertEqual(ctx.player_command.call_count, 2)
+        with self.assertRaises(Inconclusive):
+            town.Market(self.gate_visit({})).watch_city_doors_close()
+
+    def test_two_identical_stuck_gates_fail_too(self):
+        ctx = self.gate_visit({})
+        ctx.world_state.side_effect = None
+        ctx.world_state.return_value = {0x1A704: dict(open_state=2, has_3d=True, hidden=False)}
+        with self.assertRaisesRegex(TestFailure, "open_state"):
+            town.Market(ctx).watch_city_doors_close()
+
+    def test_players_also_see_each_moving_load_door_once_and_leave_its_lock_alone(self):
+        for stuck in (False, True):
+            ctx = self.gate_visit({})
+            closed = dict(type=29, open_state=3, has_3d=True, hidden=False, rotation=[0, 0, math.pi])
+            moving = dict(closed, open_state=2)
+            ctx.game.return_value.rpc.side_effect = lambda req: dict(ok=True, linked=7 if req["object"] == 8 else 0)
+
+            def read(who, ids=None):
+                if ids:
+                    return {i: moving if stuck and i == 8 else closed for i in ids}
+                return {0x1A704: closed, 7: closed, 8: moving, 9: moving}
+
+            ctx.world_state.side_effect = read
+            with self.subTest(stuck=stuck):
+                if stuck:
+                    with self.assertRaisesRegex(TestFailure, "open_state"):
+                        town.Market(ctx).watch_city_doors_close()
+                else:
+                    town.Market(ctx).watch_city_doors_close()
+                self.assertEqual([c.args[1] for c in ctx.place_before.call_args_list], [0x1A704, 0x1A704, 8, 8])
+                ctx.object_command.assert_not_called()
+
+    def test_return_to_market_after_crash_attempts_both_players_independently(self):
+        ctx = self.gate_visit({})
+        ctx.place_before.side_effect = [None, GameCrash("lost guest")]
+        ctx.player_command.side_effect = [OSError("host"), None]
+        with self.assertRaises(GameCrash):
+            town.Market(ctx).watch_city_doors_close()
+        self.assertEqual(ctx.player_command.call_count, 2)
+        self.assertIsInstance(ctx.cleanup_errors[0], OSError)
+
+    def test_missing_the_return_to_market_invalidates_the_comparison(self):
+        ctx = self.gate_visit({0x1A704: dict(open_state=3, has_3d=True, hidden=False)})
+        ctx.player_rests.side_effect = lambda who: [26953, 341, -1753]
+        with self.assertRaises(Inconclusive):
+            town.Market(ctx).watch_city_doors_close()
+
     def test_aela_must_be_away_on_the_host_before_the_guest_alone_moves_her(self):
         ctx = offline()
         ctx.actor_place.side_effect = [dict(has_3d=False), dict(has_3d=False)]

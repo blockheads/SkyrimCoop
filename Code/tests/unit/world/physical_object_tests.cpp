@@ -26,6 +26,28 @@ TEST_CASE("Only a guest activating an unblocked plant gets a harvest offer", "[o
     CHECK(DecideUse(use, plant, {}, false, false).step == UseStep::Reject);
 }
 
+TEST_CASE("A passage shares the two ends of its swing but travel stays local", "[objects][world][passage]")
+{
+    ObjectFacts gate{{0x1a704}, 0x60d85, ObjectKind::Passage};
+    gate.model = true;
+    gate.moving = true;
+    for (const bool open : {true, false})
+    {
+        gate.state.open = open;
+        CHECK(Applicable(gate, ChangedFields(0x800000)) == ObjectOpen);
+        CHECK((RefreshFields(gate, ObjectLocked) & ObjectOpen) != 0);
+        CHECK(DecidePress({gate.address.form, gate.base, gate.kind, false, open}, false) == PressStep::Local);
+        const ObjectUse use{{}, {gate.address.form}, ObjectVerb::Activate, {}, gate.base, open};
+        CHECK(DecideUse(use, gate, {}, false, false).step == UseStep::Reject);
+    }
+    CHECK(AccessFields(gate.kind) == ObjectLocked);
+    gate.moving = false;
+    CHECK((RefreshFields(gate, ObjectLocked) & ObjectOpen) == 0);
+    CHECK((RefreshFields(gate, ObjectOpen) & ObjectOpen) != 0);
+    gate.recorded = ObjectOpen;
+    CHECK((RefreshFields(gate, ObjectLocked) & ObjectOpen) != 0);
+}
+
 TEST_CASE("Unlocking a moving or open door leaves its opening state alone", "[objects][world]")
 {
     ObjectFacts door{{0x1200}, 0x800, ObjectKind::Door};

@@ -178,6 +178,63 @@ TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays
     CHECK(late.activations.empty());
 }
 
+TEST_CASE_METHOD(ObjectGames, "An NPC's load door swings on both games without moving a copy through it",
+                 "[objects][world][passage][req:general/same-on-every-game:R2][req:features/world:E1]")
+{
+    for (auto* port : {&home, &away, &late})
+        port->At(inside).state.lock = {};
+    // 17922 opens before moving the NPC. A rejoining game loads the door with its original model.
+    auto& source = home.At(inside);
+    source.recorded = ObjectOpen;
+    source.state.open = true;
+    source.moving = true;
+    host.Objects().Inputs()->Changed(inside, ObjectOpen);
+    Frame();
+    CHECK(away.At(inside).state.open);
+    CHECK(away.opens == 1);
+    CHECK(away.snaps == 0);
+    late.attached = {inside};
+    Join();
+    CHECK(late.At(inside).state.open);
+    CHECK(late.snaps > 0);
+
+    source.recorded = 0;
+    source.state.open = false;
+    host.Objects().Inputs()->Changed(inside, ObjectOpen);
+    Frame();
+    CHECK_FALSE(away.At(inside).state.open);
+    CHECK_FALSE(late.At(inside).state.open);
+    CHECK(away.opens == 2);
+    CHECK(late.opens == late.snaps + 1);
+    CHECK(home.edits == 0);
+    for (auto* port : {&home, &away, &late})
+        CHECK(port->activations.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A load door saved mid-swing gets the host's closed pose on arrival",
+                 "[objects][world][passage][arrival][req:general/arriving-later:R1]")
+{
+    // Whiterun 1A704. The guest reads closed but still has the open change and a different door angle.
+    late.attached = {inside};
+    late.At(inside).recorded = ObjectOpen;
+    Join();
+    CHECK(late.snaps == 1);
+    CHECK_FALSE(late.At(inside).state.open);
+    CHECK(late.activations.empty());
+    CHECK(home.edits == 0);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A clean load door's access refresh leaves its animation alone",
+                 "[objects][world][passage][arrival][req:features/world:E3]")
+{
+    late.attached = {inside};
+    home.At(inside).state.lock = {};
+    Join();
+    CHECK_FALSE(late.At(inside).state.lock.locked);
+    CHECK(late.opens == 0);
+    CHECK(late.activations.empty());
+}
+
 TEST_CASE_METHOD(ObjectGames, "A key or successful pick shares the resulting open state without another press",
                  "[objects][activation][world][req:features/world:E3][req:general/same-on-every-game:R2]")
 {

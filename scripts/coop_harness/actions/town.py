@@ -1,13 +1,19 @@
 """Whiterun's market, busy with the host's NPCs."""
 from contextlib import contextmanager
+import math
 
-from ..checks import recorded
-from ..checks.session import differences
+from .magic import reading
+from .physics import place_before, player_position
+from ..checks import bodies, recorded
+from ..checks.session import differences, field
+from ..common import DOOR_CLOSED, DOOR_MOVING, FORM_TYPE_NAMES, POSITION_TOLERANCE
+from ..comparisons import reference_differences
 from ..errors import cleanup
-from ..evidence import check, sample
+from ..evidence import check, require_reading, sample, until
 
 AELA, DOG = 0x1A697, "109487"
 BESIDE_GUEST = [19786, -7458, -3640]
+FRONT_GATE = 0x1A704
 
 
 @contextmanager
@@ -61,3 +67,35 @@ class Market:
     def guest_rejoins(self):
         self.ctx.disconnect_client()
         self.ctx.rejoin_client()
+
+    def watch_city_doors_close(self):
+        """Visit the front gate and any other load door left swinging out of sight of the market."""
+        ctx = self.ctx
+        market = {who: player_position(ctx, who) for who in ("host", "guest")}
+        worlds = {who: ctx.world_state(who) for who in market}
+        doors = {FRONT_GATE: (410, 225)}
+        for who, world in worlds.items():
+            for form, ref in world.items():
+                if (form in doors or FORM_TYPE_NAMES.get(ref.get("type")) != "DOOR"
+                        or ref.get("open_state") not in DOOR_MOVING):
+                    continue
+                with require_reading():
+                    linked = field(reading(ctx, who, "door_lock", object=form), "linked", int)
+                if linked:
+                    doors[form] = (260, (180 + math.degrees(ref["rotation"][2])) % 360)
+        try:
+            for door, (gap, bearing) in doors.items():
+                sample(ctx, f"Whiterun door {door:X} from the market",
+                       {who: world.get(door) for who, world in worlds.items()})
+                place_before(ctx, "host", door, gap, bearing=bearing)
+                place_before(ctx, "guest", door, gap, bearing=(bearing - 15) % 360)
+                until(ctx, f"both players see the same closed Whiterun door {door:X}",
+                      lambda: {who: ctx.world_state(who, [door]).get(door) for who in market},
+                      lambda rows: bodies.closed_gate(rows, DOOR_CLOSED, reference_differences), 5)
+        finally:
+            for who, at in market.items():
+                with cleanup(ctx):
+                    ctx.player_command(who, {"cmd": "place", "position": at})
+        for who, at in market.items():
+            check(ctx, f"[{who}] back at the market", ctx.player_rests(who),
+                  lambda row: bodies.nearby(row, at, POSITION_TOLERANCE), setup=True)
