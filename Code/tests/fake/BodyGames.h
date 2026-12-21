@@ -473,6 +473,7 @@ struct BodyGames
     bool checkPhase{};
     bool left{};
     bool joined{};
+    bool twice{};
     int lost{};
 
     explicit BodyGames(bool aMovement = false, bool aGuestMovement = false, bool aAnimation = false)
@@ -523,7 +524,12 @@ struct BodyGames
                 if (!packet.reliable && dropMotion)
                     ++lost;
                 else
-                    (packet.destination == ben ? away : observer).game.Bind(ana).Receive(std::move(packet.bytes));
+                {
+                    const auto& to = (packet.destination == ben ? away : observer).game;
+                    if (twice && packet.reliable) // A notice sent again, as a join's image re-sends a grip.
+                        to.Bind(ana).Receive(packet.bytes);
+                    to.Bind(ana).Receive(std::move(packet.bytes));
+                }
             }
             if (!left)
                 Update(away);

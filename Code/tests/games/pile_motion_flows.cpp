@@ -470,13 +470,21 @@ TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on 
     home.items.positions[bucket.subject] = {bucket.subject, {}, 0, lift.x, lift.y, lift.z};
     REQUIRE(home.items.TryGrab(bucket.subject));
     home.native.At(bucket).held = true;
+    twice = GENERATE(false, true); // The same grip again: a copy still held, no release.
     float lowest = away.native.At(bucket).sample.parts.front().position.z;
-    int sleptMoving = 0;
+    int sleptMoving = 0, unwritten = 0;
     for (int i = 0; i < 15; ++i)
     {
         home.native.Move(saucer, x += 1); // The pile under the hand still moves.
         const auto before = away.native.At(bucket);
+        const auto from = away.native.writes.size();
         Frame();
+        if (!away.items.supported.contains(bucket.subject) &&
+            std::none_of(away.native.writes.begin() + static_cast<std::ptrdiff_t>(from), away.native.writes.end(),
+                         [&](const BodyCommand& aCommand) {
+                             return aCommand.id == bucket && aCommand.write != BodyWrite::None;
+                         }))
+            ++unwritten;
         const auto& after = away.native.At(bucket);
         const auto& v = before.sample.parts.front().linear;
         if (before.awake && !after.awake && std::hypot(v.x, v.y, v.z) > 20)
@@ -486,4 +494,6 @@ TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on 
     REQUIRE(away.items.supported.contains(bucket.subject)); // The hand plays now.
     CHECK(lowest >= 16 - 0.5f);
     CHECK(sleptMoving == 0);
+    CAPTURE(twice);
+    CHECK(unwritten == 0); // Its record holds it up every frame until the hand shows.
 }

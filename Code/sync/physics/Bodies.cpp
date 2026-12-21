@@ -37,9 +37,12 @@ void Bodies::OnItem(const LooseItem& aItem, uint64_t aNow)
         return;
     }
     const auto* prior = Find(m_items, id.subject);
-    // Another game's hold ends the record once it plays here (PlaysHold).
-    if (aItem.grip && aItem.grip->writer == m_session.Local())
-        Forget(id);
+    // Another game's hold ends the record once it plays here (PlaysHold). A grip sent again is no release.
+    if (aItem.grip)
+    {
+        if (aItem.grip->writer == m_session.Local())
+            Forget(id);
+    }
     else if (prior && prior->writer != PlayerId{} && prior->action == aItem.pose.action)
     {
         // Inventory has already freed the mouse springs. The former carrier now
