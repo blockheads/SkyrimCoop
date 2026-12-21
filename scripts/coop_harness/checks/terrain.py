@@ -6,7 +6,8 @@ from .riders import RideReport, STEP_FLOOR, drawn, step_limit
 
 STOP_SECONDS = 0.3
 STOP_DISTANCE = 2
-HALF_WINDOW_US = 150_000
+SHOWN_LATE_US = 300_000  # the drawn horse trailed its driver by about 150 to 240 ms on the bank
+FIRST_FRAME_US = 100_000  # the copy's track may begin up to one recorded frame gap before its driver's
 
 
 def height_steps(rows):
@@ -27,7 +28,7 @@ def check_climb(report, driver, other, tracks):
     climbs = height_steps(tracks[driver])
     for at, dz in height_steps(tracks[other]):
         match = next((n for n, (when, rise) in enumerate(climbs)
-                      if abs(when - at) <= HALF_WINDOW_US and abs(rise - dz) <= STEP_FLOOR), None)
+                      if 0 <= at - when <= SHOWN_LATE_US and abs(rise - dz) <= STEP_FLOOR), None)
         if match is None:
             elapsed = (at - tracks[other][0]["t"]) / 1e6
             report.failures.append(f"[{other}] extra horse height step {dz:+.1f} at +{elapsed:.3f}s")
@@ -43,8 +44,11 @@ def check_heights(report, other, owner, copy):
         peak = 0
         at = copy[0]["t"]
         for row in copy:
-            low = bisect_left(times, row["t"] - HALF_WINDOW_US)
-            high = bisect_right(times, row["t"] + HALF_WINDOW_US)
+            low = bisect_left(times, row["t"] - SHOWN_LATE_US)
+            high = bisect_right(times, row["t"])
+            # The recorders start a frame apart. Compare the opening pose with the driver's first pose.
+            if times[0] - FIRST_FRAME_US <= row["t"] < times[0]:
+                high = 1
             if low == high:
                 report.missing.append(f"[{other}] horse sample without a driver observation")
                 return
