@@ -32,7 +32,8 @@ std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBo
         const auto it = earlyClimbs.find(aBody.actor);
         return Controller{*key, positions.contains(aBody.actor) ? positions.at(aBody.actor) : Location{},
                           it != earlyClimbs.end() && it->second == *key,
-                          knock.contains(aBody.actor) && knock.at(aBody.actor) != 0};
+                          knock.contains(aBody.actor) && knock.at(aBody.actor) != 0,
+                          !enteringHigh.contains(aBody.actor)};
     }
     return {};
 }
@@ -66,8 +67,11 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
             if (const auto at = positions.find(aKey.body.actor); at != positions.end())
                 carried[aKey.body.actor] += std::abs(at->second.z - aPlace.z);
         // MoveTo (56626) ends the interaction (38697, 39798), which releases the process's instant set.
-        if (const auto it = positions.find(aKey.body.actor); it != positions.end() && it->second.cell != aPlace.cell)
+        const auto it = positions.find(aKey.body.actor);
+        if (it != positions.end() && it->second.cell != aPlace.cell)
             clipFiles[{aKey.body.actor, ClipHolder::Process}].erase(4);
+        if (fitClear > 0 && (it == positions.end() || it->second.cell != aPlace.cell))
+            enteringHigh[aKey.body.actor] = highDelay;
         positions[aKey.body.actor] = aPlace;
         if (aArrival && onLanding)
             onLanding(aKey);

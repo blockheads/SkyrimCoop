@@ -55,9 +55,14 @@ bool Motion::Positioned(const ActorKey& aKey) const
     const auto* track = Find(m_tracks, aKey.body.actor);
     if (!track || track->state.latest.body != aKey.body)
         return false;
-    return track->attached || m_ragdolls.contains(aKey.body.actor) || track->state.latest.place.lying ||
-           (track->state.writer == m_session.Local() && !track->jump) ||
-           (!track->jump && track->landed.SameModel(aKey));
+    if (track->attached || m_ragdolls.contains(aKey.body.actor) || track->state.latest.place.lying ||
+        (track->state.writer == m_session.Local() && !track->jump))
+        return true;
+    if (track->jump || !track->landed.SameModel(aKey))
+        return false;
+    const auto seen = m_pPort->ObserveController(aKey.world, aKey.body);
+    const auto target = track->Target(m_clock.Tick());
+    return StandsAt(seen, aKey, target, seen && m_pPort->Borders(seen->place.cell, target.cell));
 }
 
 bool Motion::Elsewhere(const ActorKey& aKey) const
@@ -398,7 +403,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         if (track.jump && (step == TravelStep::Place || step == TravelStep::AirborneRide))
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
-            if (after && after->key == seen->key && Reached(after->place, target))
+            // A move into another cell lands later in the frame (37618 on entering high process). Read it next frame.
+            if (after && after->key == seen->key && seen->place.cell == target.cell && Reached(after->place, target))
             {
                 track.landed = after->key;
                 track.jump = false;

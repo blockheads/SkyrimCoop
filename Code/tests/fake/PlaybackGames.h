@@ -61,6 +61,8 @@ struct PlaybackGames
         awayActors.UpdateActors();
         host.BetweenFrames();
         guest.BetweenFrames();
+        home.UpdateProcessLevels();
+        away.UpdateProcessLevels();
     }
     void Frames(int aFrames)
     {

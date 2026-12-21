@@ -1,7 +1,9 @@
 #pragma once
+#include <algorithm>
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
 #include <animation/PoseExchange.h>
+#include <cmath>
 #include <core/PlacementPort.h>
 #include <deque>
 #include <fake/FakeCopies.h>
@@ -9,6 +11,7 @@
 #include <map>
 #include <movement/MovementPort.h>
 #include <set>
+#include <utility>
 
 namespace Coop::Tests
 {
@@ -80,6 +83,25 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     // SetPosition on a ragdolled actor moves its bodies and bones as far (ragdoll-lies-as-host, 23 get-ups).
     std::map<SubjectId, float> carried;
     std::function<void(const ActorKey&)> onLanding;
+    // 37618: an actor MoveTo'd into another cell enters high process in the main loop after the plugin's frame hook,
+    // `highDelay` frames later when its attach is queued, and is fitted clear of the player: within `fitClear` units
+    // of it, it moves that far along x. Unset, it is there at once with its controller.
+    float fitClear{};
+    int highDelay{};
+    std::map<SubjectId, int> enteringHigh; // and without a controller until then
+    void UpdateProcessLevels()
+    {
+        std::erase_if(enteringHigh, [this](auto& aEntry) {
+            if (aEntry.second-- > 0)
+                return false;
+            if (const auto at = positions.find(aEntry.first); at != positions.end() && player &&
+                                                        at->second.cell == player->cell &&
+                                                        std::hypot(at->second.x - player->x, at->second.y - player->y) <
+                                                            fitClear)
+                at->second.x = player->x + fitClear;
+            return true;
+        });
+    }
     uint32_t project{73};
     std::optional<GraphPoint> captured;
     std::map<SubjectId, GraphPoint> graphs;

@@ -276,6 +276,31 @@ TEST_CASE("A grounded driver's path catches a horse that bounced into the air",
     CHECK(step() == TravelStep::Drive);
 }
 
+TEST_CASE("A copy waiting to be drawn stands where Skyrim has it now", "[copy-step][spawn-loading][cells]")
+{
+    const ActorLife body{SubjectId{1}, LifeId{1}};
+    const ActorKey key{WorldId{1}, body, 10, 5, 6};
+    const Location target{GeneratedCell(0x3c, 0, 0), 4000, 100, 70};
+    // Landed where Motion put it, within the controller's rounding and the walking lead.
+    CHECK(StandsAt(Controller{key, target}, key, target, false));
+    CHECK(StandsAt(Controller{key, {target.cell, 4040, 100, 70}}, key, target, false));
+    // Fitted clear of this player on entering high process (37618): Motion places it again first.
+    CHECK_FALSE(StandsAt(Controller{key, {target.cell, 4084, 100, 70}}, key, target, false));
+    // On foot over an outdoor border, a step into the next cell is where it stands; a door is not.
+    const Location edge{target.cell, 4090, 100, 70};
+    const Location over{GeneratedCell(0x3c, 1, 0), 4100, 100, 70};
+    CHECK(StandsAt(Controller{key, edge}, key, over, true));
+    CHECK_FALSE(StandsAt(Controller{key, edge}, key, over, false));
+    // Nothing to read, no controller yet (37618 has still to fit it), or another model's: nothing has landed yet.
+    CHECK_FALSE(StandsAt(std::nullopt, key, target, false));
+    CHECK_FALSE(StandsAt(Controller{key, target, false, false, false}, key, target, false));
+    auto rebuilt = key;
+    ++rebuilt.graph;
+    CHECK(StandsAt(Controller{rebuilt, target}, key, target, false));
+    ++rebuilt.model;
+    CHECK_FALSE(StandsAt(Controller{rebuilt, target}, key, target, false));
+}
+
 TEST_CASE("A registered copy without 3D can change cells but cannot step", "[copy-step]")
 {
     const ActorLife body{SubjectId{8}, LifeId{1}};

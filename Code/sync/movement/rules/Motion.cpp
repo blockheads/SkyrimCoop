@@ -276,6 +276,11 @@ bool Reached(const Location& aSeen, const Location& aGoal)
     return aSeen.cell == aGoal.cell && std::hypot(aSeen.x - aGoal.x, aSeen.y - aGoal.y, aSeen.z - aGoal.z) < 0.5f;
 }
 
+bool StandsAt(const std::optional<Controller>& aSeen, const ActorKey& aKey, const Location& aTarget, bool aBorder)
+{
+    return aSeen && aSeen->controller && aSeen->key.SameModel(aKey) && !ArrivesAt(aSeen->place, aTarget, aBorder);
+}
+
 Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick)
 {
     if (aFirst.tick >= aSecond.tick || !Adjoins(aFirst.place, aSecond.place))
