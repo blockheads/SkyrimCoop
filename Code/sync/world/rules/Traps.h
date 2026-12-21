@@ -17,4 +17,6 @@ enum class TrapStep : uint8_t
 [[nodiscard]] bool AcceptBlow(const TrapBlow& aHit);
 // A script's explosion names a loaded base and one place: an interior cell or an exterior worldspace.
 [[nodiscard]] bool AcceptBlast(const ScriptBlast& aBlast);
+// A blast is a moment: one a game could not place within a second (loading, no frame) is not placed later.
+[[nodiscard]] bool BlastFresh(uint64_t aReceived, uint64_t aNow);
 } // namespace Coop

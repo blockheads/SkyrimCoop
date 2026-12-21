@@ -1,5 +1,7 @@
 #include <Combat/TrapData.h>
 #include <Events/EventDispatcher.h>
+#include <Forms/TESObjectCELL.h>
+#include <Forms/TESWorldSpace.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
 #include <ScopedSet.h>

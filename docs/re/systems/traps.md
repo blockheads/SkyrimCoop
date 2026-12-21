@@ -72,6 +72,27 @@ pair). Journal `docs/re/journal/1.7.104/agent-green-suite.tsv`.
   copy is ignored by design (`MagicCallbacks::Landing`, world on another player), and the guest's game, which
   should judge it (own game first R3), has no blast. The fire plate in the same run burned each player on its own game.
 
+### The blast on every game (2026-12-20)
+
+- 13723's handle cannot say whether the explosion was made: the EXPL branch writes `g_invalidRefHandle` on success
+  and its refusals (no interior cell, no grid cell from 13641, or `TES::IsCellLoaded` 13308 false) end in
+  `CreateRefHandle` with no reference. Commented at `0x1401BC3A5` and `0x1401BCC29`.
+- So the host reports every script's EXPL placement, whatever its own game made: the hook names the base, the interior
+  cell if one was given (13723 ignores an exterior cell) or else the worldspace, and the position
+  (`NotifyScriptBlast`, `AcceptBlast`). Each guest places it with its own 13723, which refuses it where that game has
+  the cell unloaded. The struck player's own game judges the hit (own game first R3); the host's blast on a copy stays
+  ignored. A blast is a one-off: a later arrival gets none. GameTests "A world script's explosion stands on every
+  guest's game".
+- Who else hands 13723 an explosion (every caller read): only `PlaceAtMe` (56203), console `placeatme`
+  (`coop_PlaceAtMeImpl`; a guest's line is relayed to the host, not run in its own game) and a quest alias's created
+  reference (`0x1403D9200`, the host's quests). The save load's `LoadRefLocation` (`0x1406210B0`, our hook is off while
+  loading), `BGSProjectile::Activate` (17143, a picked-up arrow's ammo), `PlayerCharacter::ActivatePickRef`'s default
+  object 208 (`0x1407588D0`), summons, ash piles and dropped items never do; the explosion's own child is excluded.
+- No double: one script call runs on one game (an effect script on its target's owner's game). A guest places a
+  received base only if its own record is an explosion (`PlaceBlast`), and drops what it could not place within a
+  second (`BlastFresh`: a load, no frame). The gap: a guest's own effect script's explosion stays on that guest's
+  game (`docs/bugs.md`, "A guest's own script explosion stays on its game").
+
 ## Seen in the 2026-11-22 playtest's host log
 
 - The spike wall `54B15` (`180For`/`180Back`) and the scythes `236E3`, `236EA` (`Single`/`Reset`, every 2.4 s) were

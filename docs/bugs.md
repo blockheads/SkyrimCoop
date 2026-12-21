@@ -71,6 +71,7 @@ every other section needs the duo.
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
 - [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
+- [A guest's own script explosion stays on its game](#a-guests-own-script-explosion-stays-on-its-game): small
 
 **Found by the playthrough flow**
 
@@ -1492,3 +1493,20 @@ Agent task: find where a projectile's impact adds the arrow to its target (IDA),
 owner's (the add dropped on a copy, the owner's own add relayed as usual). The flow above is the test (repeat 3+).
 
 Size: small. Needs: the duo.
+
+### A guest's own script explosion stays on its game
+
+A script's explosion (`PlaceAtMe(explosion)`, 56203 -> 13723's EXPL branch) reaches the other games only when the host
+places it (`NotifyScriptBlast`, `docs/re/systems/traps.md`, "The blast on every game"). A guest's game places one
+when the script runs there: an effect on the guest's own player or on an actor that guest owns (the target's owner
+applies spell effects, so its `OnEffectStart` runs on that game only). Its `WorldInput::Blast` posts nothing on a guest,
+so the explosion stands and hits on that guest's game alone: the host's NPCs and the other players beside it are not
+hit, and nobody else sees it. Read in the code, not seen in a run; which vanilla effect scripts place explosions on
+their target was not listed.
+
+Agent task: list the vanilla effect scripts that `PlaceAtMe` an explosion (Data/Source/Scripts), stage one on a
+guest's player, and relay the guest's report through the host (a request the host checks and broadcasts, the guest
+not placing it twice). A GameTests flow first: the guest's `Blast` reaches the host and the other guest once.
+
+Size: small. Needs: the duo for the staging.
+
