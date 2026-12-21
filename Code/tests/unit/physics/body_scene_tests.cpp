@@ -56,13 +56,13 @@ TEST_CASE("An island wake waits for movement and a waiting pose yields to real p
     facts.settling = true;
     read.touched = true;
     CHECK_FALSE(ObserveBody(read, &track, facts));
-    // This game wrote the rest: its own player's push off it is new motion even while it settles.
-    track.writer = PlayerId{1};
+    // Once this game's body has already reached the rest, a push that moves it off is new motion even while settling.
+    facts.reached = true;
     facts.moved = false;
     CHECK_FALSE(ObserveBody(read, &track, facts));
     facts.moved = true;
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
-    track.writer = PlayerId{2};
+    facts.reached = false;
     CHECK_FALSE(ObserveBody(read, &track, facts));
     facts.released = true;
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Touch);
@@ -317,4 +317,52 @@ TEST_CASE("A reference following its own node is not placed; a real mark or the 
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Wake);
     read.followed = false;
     CHECK(ObserveBody(read, &track, facts) == BodyChange::Place);
+}
+
+TEST_CASE_METHOD(BodyView, "A settling rest accepts a push off it only once this game's model has reached it",
+                 "[physics][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-032028, 045212 (38.4 u), 071704 (14.6 u): a rest closing a pose this game was already on.
+    auto rest = track.latest;
+    auto away = rest;
+    away.parts.front().position.x += 50.f;
+
+    // ReachedTrack preserves the reached model across a rest at the same pose, and clears it when the track moves.
+    CHECK(ReachedTrack(1, &rest, rest) == 1);
+    auto near = rest;
+    near.parts.front().position.x += 0.5f;
+    CHECK(ReachedTrack(1, &rest, near) == 1);
+    CHECK(ReachedTrack(1, &rest, away) == 0);
+    CHECK(ReachedTrack(1, nullptr, rest) == 0);
+    CHECK(ReachedTrack(0, &rest, rest) == 0);
+
+    // ReachedRead records the model only for an untouched read on the track's pose.
+    CHECK(ReachedRead(0, read, track) == 1);
+    read.touched = true;
+    CHECK(ReachedRead(0, read, track) == 0);
+    read.touched = false;
+    read.sample = away;
+    CHECK(ReachedRead(0, read, track) == 0);
+    CHECK(ReachedRead(1, read, track) == 1);
+
+    // PlanBody while settling (Watching): a push off a reached rest claims Touch at any distance (even 50 u).
+    read.touched = true;
+    read.sample = away;
+    frame.reached = false;
+    CHECK(Plan({}).task == BodyTask::Present); // unreached rest (stale touch): ignored
+    frame.reached = true;
+    CHECK(Plan({}).change == BodyChange::Touch);
+    CHECK(Plan({BodyStage::Refused}).change == BodyChange::Touch);
+    CHECK(Plan({BodyStage::Missing}).task == BodyTask::Present); // unloaded body must place first
+    // Still on the rest (not moved): the place's own contact, never a push.
+    read.sample = rest;
+    CHECK(Plan({}).task == BodyTask::Present);
+    // Placed on the rest: a push off it claims Touch; a touch on it still settles.
+    frame.reached = false;
+    CHECK(Plan({BodyStage::Placed}).task == BodyTask::Present);
+    read.sample = away;
+    CHECK(Plan({BodyStage::Placed}).change == BodyChange::Touch);
+    // A replaced model has not reached the rest yet.
+    ++read.model;
+    CHECK(Plan({BodyStage::Placed}).task == BodyTask::Present);
 }

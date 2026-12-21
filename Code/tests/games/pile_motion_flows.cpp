@@ -560,6 +560,56 @@ TEST_CASE_METHOD(BodyGames, "The host's own push just after its rest is granted 
     CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(140).margin(0.5));
 }
 
+TEST_CASE_METHOD(BodyGames, "A guest's push as the host's rest arrives moves the object on both games",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-071704 (walk, 14.6 u off rest when it landed) and 045212 (38.4 u): the guest's player pushed
+    // an object already on the host's flight pose as the host's rest arrived; settling ignored the push, steered it
+    // back and placed it on the rest (a 63.6 jump).
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 20);
+    Frame(3);
+    home.native.At(saucer).awake = false;
+    REQUIRE(home.Track(saucer).writer == ana);
+    const int still = GENERATE(range(20, 45));
+    const float step = GENERATE(6.f, 25.f);
+    CAPTURE(still, step);
+    Frame(still);
+    const auto places = away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep);
+    for (int i = 1; i <= 20; ++i)
+    {
+        away.native.At(saucer).touched = true;
+        away.native.Move(saucer, 20.f + step * static_cast<float>(i));
+        Frame();
+    }
+    away.native.At(saucer).awake = false;
+    Frame(45);
+    const float end = 20.f + step * 20.f;
+    CHECK(away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep) == places);
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(end));
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(end).margin(0.5));
+}
+
+TEST_CASE_METHOD(BodyGames, "A short host placement still beats a stale touch at the old location",
+                 "[physics][placed][rest][req:features/physics:R1]")
+{
+    // Even a short placement (25 u, closer than a fast push travels) was never shown on the guest yet, so a touch at
+    // the old spot must not pull the object back.
+    home.native.Move(bucket, 25);
+    home.native.At().placed = true;
+    Frame();
+    REQUIRE(away.native.At().sample.parts.front().position.x == 0);
+    away.native.At().touched = true;
+    away.native.Move(bucket, 12);
+    Frame(60);
+    CHECK(home.native.At().sample.parts.front().position.x == 25);
+    CHECK(away.native.At().sample.parts.front().position.x == 25);
+    CHECK_FALSE(away.native.At().awake);
+    CHECK(away.Track().resting);
+}
+
 TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, then moves as fast",
                  "[physics][mover][req:features/physics:R1]")
 {

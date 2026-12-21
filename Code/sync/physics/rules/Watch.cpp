@@ -49,6 +49,16 @@ BodyStage AfterWrite(BodyStage aStage, BodyWrite aWrite)
     return aStage;
 }
 
+uint64_t ReachedTrack(uint64_t aReached, const BodySample* apPrevious, const BodySample& aNext)
+{
+    return aReached && apPrevious && SamePose(*apPrevious, aNext, 1.f, 0.05f) ? aReached : 0;
+}
+
+uint64_t ReachedRead(uint64_t aReached, const BodyRead& aRead, const BodyTrack& aTrack)
+{
+    return !aRead.touched && SamePose(aTrack.latest, aRead.sample, 1.f, 0.05f) ? aRead.model : aReached;
+}
+
 namespace
 {
 // 22053/22054 can supply X, Y, Z on consecutive frames. Look ahead only
@@ -112,8 +122,9 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
     if (localDown)
         stage = Settled; // The real actor's timer owns its get-up.
     const bool settling = resting && stage != Settled && stage != Confirmed;
+    const bool reached = resting && (stage == Placed || (aFrame.reached && aWatch.stage != Missing));
     const BodyObservation facts{aFrame.here, aFrame.host, aFrame.owner, released, moved, !apTrack, settling,
-                                spread && aFrame.contact.action != ActionId{}};
+                                spread && aFrame.contact.action != ActionId{}, reached};
     if (const auto change = ObserveBody(aRead, apTrack, facts))
     {
         if (released && *change == BodyChange::Touch)

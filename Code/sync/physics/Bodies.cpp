@@ -73,6 +73,8 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
     auto& body = m_bodies[id];
     const auto* previous = Current(id);
     const bool alreadyDown = body.play && body.play->knocked && aTrack.latest.phase == BodyPhase::Rising;
+    const auto reached = ReachedTrack(body.play ? body.play->reached : 0,
+                                      previous ? &previous->latest : nullptr, aTrack.latest);
     const bool dropped = previous && previous->dragger != ActorLife{} && previous->writer == m_session.Local() &&
                          aTrack.dragger != previous->dragger;
     if (previous && id.life == LifeId{})
@@ -81,7 +83,7 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
     body.watch = AfterGrant(body.watch, body.anchor.tick, aTrack, dropped, m_session.Local());
     if (!PendingAxis(body.watch.stage) && body.watch.stage != BodyStage::AwaitingPlacement)
         body.anchor = aTrack.latest;
-    auto& play = body.play.emplace(Playback{.track = aTrack, .knocked = alreadyDown});
+    auto& play = body.play.emplace(Playback{.track = aTrack, .reached = reached, .knocked = alreadyDown});
     auto point = aTrack.latest;
     if (!aTrack.resting)
         point.tick = m_clock.Observe(id.subject, aTrack.writer, {point.tick}, aNow, false).value;
@@ -100,6 +102,7 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         auto* play = body && body->play ? &*body->play : nullptr;
         if (!play || !AcceptBodySample(&play->track, play->track.writer, *sample))
             return;
+        play->reached = ReachedTrack(play->reached, &play->track.latest, *sample);
         play->track.latest = *sample;
         auto point = *sample;
         point.tick = m_clock.Observe(sample->id.subject, play->track.writer, {point.tick}, aNow, true).value;
@@ -297,10 +300,13 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     sample.tick = aNow;
     if (body.anchor.id != id)
         body.anchor = sample;
+    if (body.play && track)
+        body.play->reached = ReachedRead(body.play->reached, aRead, *track);
+    const bool reached = body.play && aRead.model != 0 && body.play->reached == aRead.model;
     const BodyFrameFacts frame{aActors.here, aActors.host == aActors.here, !loose && Owner(aActors, aMotion, sample),
                                aNow, body.play ? body.play->model : 0,
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
-                               body.play ? body.play->repairs : uint8_t{}};
+                               body.play ? body.play->repairs : uint8_t{}, reached};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
     // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
     const bool sameRest = body.play && body.play->final && track && track->latest.action == body.play->finalAction;
@@ -412,6 +418,8 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aRepair && track.resting && aCommand.write != BodyWrite::PlaceAsleep && RepairRest(aRead, goal);
     if (repaired)
         aCommand.write = BodyWrite::PlaceAsleep;
+    if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
+        play.reached = aRead.model;
     if (!track.resting)
         aCommand.group = BodyGroup::Played;
     else
@@ -529,7 +537,10 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         if (body.watch.stage != BodyStage::Settled)
         {
             if (poll && !seen && track.resting)
+            {
                 body.watch = {BodyStage::Missing};
+                body.play->reached = 0;
+            }
             continue;
         }
         if (track.latest.phase == BodyPhase::Standing)

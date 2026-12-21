@@ -60,10 +60,10 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
         if (aFacts.host && ReferencePlaced(aRead) &&
             (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
             return BodyChange::Place;
-        // While a rest settles, a touch is its own place's contact, unless this game wrote it and its player pushed
-        // the body off it (push_mixed 20261221-032028).
-        const bool ownRest = apTrack && apTrack->resting && apTrack->writer == aFacts.here;
-        if (!ours && (((!aFacts.settling || (ownRest && aFacts.moved)) && aRead.touched) || aFacts.released))
+        // While a rest settles, a touch is new motion only if this game's body had already reached that rest and the
+        // push moved it off it; otherwise it is a stale touch at an earlier pose or the place's own contact
+        // (push_mixed 20261221-032028, 045212, 071704).
+        if (!ours && (((!aFacts.settling || (aFacts.reached && aFacts.moved)) && aRead.touched) || aFacts.released))
             return BodyChange::Touch;
         if (active || aFacts.settling)
             return {};

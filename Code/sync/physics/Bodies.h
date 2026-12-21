@@ -40,6 +40,7 @@ class Bodies
         std::deque<BodySample> points;
         std::optional<FlightStart> start; // an actor's ragdoll taking up the flight
         uint64_t model{};
+        uint64_t reached{}; // model whose native pose matched this track's pose
         uint64_t started{};
         uint64_t touched{};
         uint8_t repairs{};
