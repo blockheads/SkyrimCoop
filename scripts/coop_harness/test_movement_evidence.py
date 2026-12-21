@@ -136,6 +136,14 @@ class MovementEvidence(unittest.TestCase):
                 movement.poses(dict(row, **gap))
         self.assertEqual(len(movement.poses(dict(row, copy=dict(frames=200, held=0.016)))), 1)
 
+    def test_a_blocked_run_cannot_make_ordinary_movement_count_as_a_sprint(self):
+        # 205222 hit the scenery in both legs. Even the fastest frame was a run.
+        legs = {name: dict(speed=350) for name in movement.COURSE}
+        legs["run"] = dict(speed=207)
+        for speed in (294, 353):
+            with self.subTest(speed=speed), self.assertRaises(Missing):
+                movement.poses(dict(legs=dict(legs, sprint=dict(speed=speed)), copy=dict(frames=767, held=0.001)))
+
     def test_landing_must_follow_this_press_and_clear_the_graph_and_controller(self):
         path = [(0, 100), (1, 130), (2, 100), (3, 125), (4, 101)]
         with self.assertRaises(Missing):
@@ -184,6 +192,14 @@ class Course(unittest.TestCase):
         self.assertEqual(guest.method_calls, [call.jump_three_times(), call.expect_smooth_jumps(), call.strafe(),
                                               call.expect_strafe_in_step(), call.walk(), call.run(), call.sprint_back(),
                                               call.curve(), call.expect_pose_moves_every_frame()])
+
+    def test_walk_and_run_follow_the_clear_hall_after_strafing(self):
+        ctx = offline()
+        course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
+        course.walk()
+        course.run()
+        self.assertEqual(ctx.method_calls, [call.turn_to("guest", yaw=85, rate=180),
+                                            call.hold_key("guest", "shift+w", 2.5), call.hold_key("guest", "w", 2.5)])
 
     def test_sprint_holds_forward_and_sprint_across_frames(self):
         ctx = offline()

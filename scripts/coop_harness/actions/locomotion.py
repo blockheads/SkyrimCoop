@@ -88,6 +88,8 @@ class MovementCourse:
                     self.ctx.hold_key(self.mover, "a", seconds)
 
     def walk(self):
+        # The strafe can leave the guest facing scenery. Walk and run east along QASmoke's hall.
+        self.ctx.turn_to(self.mover, yaw=85, rate=180)
         with self._leg("walk"):
             self.ctx.hold_key(self.mover, "shift+w", 2.5)
 

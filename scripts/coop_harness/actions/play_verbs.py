@@ -6,6 +6,7 @@ import json
 import math
 import time
 
+from ..checks.movement import RUN_SPEED
 from ..errors import TestFailure
 from ..objects import AnimTrace
 from .. import terrain as terrain_views
@@ -14,7 +15,7 @@ from ..utilities import log
 
 # Measured on the duo (docs/design/repro-mcp.md, Phase 3), units/s: a player running by input (sprint ~500); a walk
 # to an NPC in Riverwood, runs and walked legs together, is planned at TRAVEL_SPEED.
-RUN_SPEED, TRAVEL_SPEED, WALK_SPEED = 350.0, 200.0, 80.0  # WALK_SPEED: PathToReference's fastest
+TRAVEL_SPEED, WALK_SPEED = 200.0, 80.0  # WALK_SPEED: PathToReference's fastest
 SPRINT_AFTER = 50.0  # units moved before Sprint is pressed: the engine ignores it from standing
 STALL_UNITS, STALL_SECONDS = 40.0, 1.5  # a run that moves less in this long has met something
 PATH_LEG_SECONDS = 4.0  # a walked leg round what stopped a run
