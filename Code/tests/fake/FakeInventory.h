@@ -139,6 +139,12 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     }
     std::map<SubjectId, Pose> positions;
     int placements{}, placementAttempts{};
+    struct Write
+    {
+        Pose pose;
+        bool held{};
+    };
+    std::vector<Write> bodyWrites; // Every placement, in order.
     std::set<SubjectId> supported;
     void Gravity(SubjectId aObject)
     {
