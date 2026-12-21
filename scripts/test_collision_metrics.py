@@ -41,13 +41,30 @@ class Measure(unittest.TestCase):
         self.assertAlmostEqual(corrected["jump"], .112)
         self.assertEqual(corrected["rest"], [118.112, 0., 0.])
 
-    def test_a_walk_back_to_rest_counts_even_if_each_step_is_small(self):
+    def test_rocking_within_half_a_unit_after_rest_is_rest(self):
         path = flight()
+        original = metrics.measure(path)
         path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
         path.extend(((115 + i) / 60, [118. + (.1 if i % 2 == 0 else 0.), 0., 0.], 0.) for i in range(8))
         measured = metrics.measure(path)
         self.assertEqual(measured["turns"], 7)
-        self.assertAlmostEqual(measured["seconds"], 121 / 60)
+        self.assertAlmostEqual(measured["seconds"], original["seconds"])
+
+    def test_a_walk_back_beyond_half_a_unit_counts_even_if_each_step_is_small(self):
+        path = flight()
+        path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
+        path.extend(((115 + i) / 60, [118. + .1 * (i + 1), 0., 0.], 0.) for i in range(8))
+        self.assertAlmostEqual(metrics.measure(path)["seconds"], 121 / 60)
+
+    def test_jitter_through_a_long_pause_then_a_sub_unit_step_is_rest(self):
+        # drop_on_pile 20261221-011344, the guest's bucket: still from 4.95 s, 4.5 s of steps under MOVE adding up to
+        # 0.7 units (net 0.06), then one 0.142 step at 9.46 s. Its rest began at 4.95 s.
+        path = flight()
+        original = metrics.measure(path)
+        end = path[-1][0]
+        path.extend((end + i / 60, [118. + (.004 if i % 2 else 0.), 0., 0.], 0.) for i in range(1, 270))
+        path.append((end + 271 / 60, [118.142, 0., 0.], 0.))
+        self.assertAlmostEqual(metrics.measure(path)["seconds"], original["seconds"])
 
     def test_a_small_last_step_after_a_short_pause_or_missing_frames_still_counts(self):
         for t in (70 / 60, 3.0):
@@ -144,6 +161,25 @@ class AgainstOwner(unittest.TestCase):
     def test_ten_frames_reads_a_steady_speed_as_five_do(self):
         m = metrics.measure(flight())
         self.assertAlmostEqual(m["peak10"], m["peak"])
+
+class KeptPaths(unittest.TestCase):
+    def test_a_kept_round_scores_as_the_trial_measured_it(self):
+        from coop_harness.actions.collisions import TRIALS, baseline_runs, compact_path, round_metrics
+        trial = TRIALS["push_mixed"]
+        paths = [flight(speed=60.0 + 10 * n) for n in range(len(trial["items"]))]
+        measured, _ = round_metrics(trial, paths)
+        kept = baseline_runs("push_mixed", [{"paths": [compact_path(p) for p in paths], "held_z": None}])[0]
+        for key, m in measured.items():
+            for metric in ("moved", "seconds", "peak", "path"):
+                self.assertAlmostEqual(kept[key][metric], m[metric], delta=0.01, msg=f"{key} {metric}")
+
+    def test_the_saved_baseline_is_what_its_kept_paths_score(self):
+        import copy, json
+        from coop_harness.actions.collisions import BASELINE, baseline_from_paths, baseline_paths
+        if not baseline_paths().exists():
+            self.skipTest("no kept baseline paths yet")
+        saved = json.loads(BASELINE.read_text())
+        self.assertEqual(baseline_from_paths(copy.deepcopy(saved)), saved)
 
 
 class Limits(unittest.TestCase):

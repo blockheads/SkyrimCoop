@@ -35,19 +35,21 @@ def path_of(entries, ref):
     return path
 
 
-def motion_seconds(steps):
-    """End at a measured pause if all remaining travel fits within half a unit, including tiny steps."""
+def motion_seconds(path):
+    """First move to rest: a measured pause (QUIET) ends the motion if every later position stays within REST_PATH of
+    where the pause began (wait_for_pile's half-unit bins). Jitter and a sub-unit settle after it are rest."""
     first = last = quiet_until = None
-    remaining = 0.0
-    for t, step, _, _ in reversed(steps):
-        if step > MOVE:
-            if last is None or (remaining <= REST_PATH and quiet_until is not None and quiet_until - t >= QUIET):
-                last = t
-            first = t
+    later = []  # every position after the step being read
+    for (t0, p0, _), (t1, p1, _) in reversed(list(zip(path, path[1:]))):
+        if math.dist(p0, p1) > MOVE:
+            fits = all(math.dist(p1, q) <= REST_PATH for q in later)
+            if last is None or (fits and quiet_until is not None and quiet_until - t1 >= QUIET):
+                last = t1
+            first = t1
             quiet_until = None
         elif quiet_until is None:
-            quiet_until = t
-        remaining += step
+            quiet_until = t1
+        later.append(p1)
     return last - first if first is not None else 0.0
 
 
@@ -100,7 +102,7 @@ def measure(path):
     return {
         "moved": math.dist(path[0][1], path[-1][1]),
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
-        "seconds": motion_seconds(steps),
+        "seconds": motion_seconds(path),
         "peak": covered,
         "peak10": peak_over(path, 10),
         "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
