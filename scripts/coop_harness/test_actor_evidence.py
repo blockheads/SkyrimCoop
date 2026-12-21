@@ -574,7 +574,7 @@ class NpcEvidence(unittest.TestCase):
 def inn_games(case):
     """A guest whose solo inn returns after the visit. Every population reading plays 5.2 seconds more."""
     ctx = offline()
-    state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[],
+    state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[], embry={},
                             film=dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=2)))
     keeper = dict(form=population.ORGNAR, base=5, mode="local", subject=40, model=True, dead=False, ready=False,
                   registration=0, sit=0, yaw=0.0, handle=3)
@@ -594,6 +594,9 @@ def inn_games(case):
         else:
             other = dict(person, form=0xFF000020, subject=(1 << 32) | (2 if who == "host" else 1))
             people = [keeper, bird, other] if who == "host" else [copied(keeper), copied(bird), other]
+            if state.embry:
+                resident = dict(keeper, form=inn_visit.EMBRY, base=0x3550B, subject=7, handle=5, sit=state.embry[who])
+                people.append(resident if who == "host" else copied(resident))
         return [dict(a, graph_tick=state.tick, position=[state.x, 0, 0], root=[state.x, 0, 0]) for a in people]
 
     def command(who, request):

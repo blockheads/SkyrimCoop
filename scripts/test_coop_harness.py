@@ -1193,6 +1193,8 @@ class NpcCopies(unittest.TestCase):
 
         def door(ctx, leader, follower, ref, where):
             state.calls.append((leader, ref))
+            state.embry = ({who: rows[embry]["state"]["sit_sleep"] for who, rows in people.items()}
+                           if ref == inn_visit.INN_DOOR_INSIDE else {})
 
         def walks(ctx, cell, walked):
             state.calls.append(("walks", cell))
