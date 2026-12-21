@@ -91,7 +91,7 @@ struct LoadedCell
     uint32_t form{};
 };
 
-using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow,
+using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow, ScriptBlast,
                                  GlobalWrite, VisualCue, LoadedCell, WorldCommand, NpcMove>;
 
 struct PullResult

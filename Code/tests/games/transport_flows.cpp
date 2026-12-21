@@ -2,11 +2,13 @@
 #include <Messages/PartyToolsMessages.h>
 #include <Wire/Serialization.h>
 #include <algorithm>
+#include <array>
 #include <fake/ActorGames.h>
 #include <fake/PlaybackGames.h>
 #include <fake/TransportGames.h>
 #include <game/AdmissionWire.h>
 #include <harness/TestHarness/Play/Session.h>
+#include <map>
 #include <network/LoopbackPort.h>
 #include <vector>
 
@@ -459,30 +461,59 @@ TEST_CASE_METHOD(TransportGames, "The other game follows the carried cup and kee
     const bool hostHolds = GENERATE(true, false);
     auto& holder = hostHolds ? here : there;
     auto& remote = hostHolds ? there : here;
+    // Every write the other game makes, at this fixture's time (1 ms a step, both games on one clock).
+    struct Shown
+    {
+        uint64_t at{};
+        FakeInventory::Write write;
+    };
+    std::vector<Shown> shown;
+    std::map<uint64_t, Pose> hand; // The holder's cup each step.
+    const auto run = [&](int aSteps) {
+        for (int step = 0; step < aSteps; ++step)
+        {
+            const auto before = remote.bodyWrites.size();
+            Step();
+            hand[now] = holder.positions.at(cup);
+            for (auto i = before; i < remote.bodyWrites.size(); ++i)
+                shown.push_back({now, remote.bodyWrites[i]});
+        }
+    };
+    // Each change shows the step the copy's clock (60 ms behind) reaches the holder's frame that made it.
+    // The previous placement wrote on arrival, within the old wait: 40 steps, then 20, 40 and 40.
+    constexpr uint64_t kDelay = 60;
     holder.held = cup;
     holder.positions[cup] = {cup, {}, 0, 10, 20, 30};
-    for (int frame = 0; frame < 40; ++frame)
-        Step();
+    const auto grabbed = now + 1;
+    run(kDelay + 40);
     REQUIRE(remote.positions.contains(cup));
-    CHECK(remote.positions.at(cup).x == 10);
-    CHECK(remote.positions.at(cup).y == 20);
     remote.Gravity(cup);
     CHECK(remote.positions.at(cup).z == 30);
     holder.positions[cup].rotation = {0, 0, 1, 0};
-    for (int frame = 0; frame < 20; ++frame)
-        Step();
-    CHECK(remote.positions.at(cup).rotation == holder.positions.at(cup).rotation);
+    const auto turned = now + 1;
+    run(kDelay + 20);
     holder.positions[cup].x = 27;
-    for (int frame = 0; frame < 40; ++frame)
-        Step();
-    CHECK(remote.positions.at(cup).x == 27);
+    const auto moved = now + 1;
+    run(kDelay + 40);
     holder.positions[cup].x = 42;
     holder.held.reset();
-    for (int frame = 0; frame < 40; ++frame)
-        Step();
-    CHECK(remote.positions.at(cup).x == 42);
+    const auto released = now + 1;
+    run(kDelay + 40);
+
+    // One write a change, at its deadline, none early and none for a cup at rest.
+    REQUIRE(shown.size() == 4);
+    const std::array deadlines{grabbed + kDelay, turned + kDelay, moved + kDelay, released + kDelay};
+    for (size_t i = 0; i < shown.size(); ++i)
+    {
+        CAPTURE(i, shown[i].at, deadlines[i]);
+        CHECK(shown[i].at == deadlines[i]);
+        // The holder's cup at the copy's presentation tick.
+        const auto& was = hand.at(shown[i].at - kDelay);
+        const auto& pose = shown[i].write.pose;
+        CHECK((pose.x == was.x && pose.y == was.y && pose.z == was.z && pose.rotation == was.rotation));
+        CHECK(shown[i].write.held == (i < 3));
+    }
     CHECK_FALSE(remote.supported.contains(cup));
-    CHECK(remote.placements == 4);
     CHECK(holder.placements == 0);
     CHECK_FALSE(host.Playing()->Items().Status()->objects.at(cup).grip);
 }
@@ -560,6 +591,7 @@ TEST_CASE_METHOD(TransportGames, "A remote carry waits for unloaded references a
         there.objects.erase(cup);
     here.held = cup;
     here.positions[cup] = {cup, {}, 0, 7, 2, 9};
+    const auto grabbed = now + 1; // The carrier's first held frame.
     for (int i = 0; i < 25; ++i)
         Step();
     const auto attempts = there.placementAttempts;
@@ -571,8 +603,21 @@ TEST_CASE_METHOD(TransportGames, "A remote carry waits for unloaded references a
     {
         there.objects[cup] = true;
         guest.Callbacks()->appeared.Post(cup);
+        // 1 ms a step. The copy shows the carry when its clock, 60 ms behind, reaches the carrier's first
+        // held frame. The cup appeared before that; the previous placement wrote on appearance, within 10.
+        const auto deadline = grabbed + 60;
+        REQUIRE(now < deadline);
+        while (now < deadline - 1)
+        {
+            Step();
+            CHECK(there.placements == 0);
+        }
+        Step();
+        REQUIRE(now == deadline);
+        CHECK(there.placements == 1);
         for (int i = 0; i < 10; ++i)
             Step();
+        CHECK(there.placements == 1); // Nothing more for a still carry.
         REQUIRE(there.positions.contains(cup));
         CHECK(there.positions.at(cup).z == 9);
         CHECK(there.supported.contains(cup));

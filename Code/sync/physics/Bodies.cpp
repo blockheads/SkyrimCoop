@@ -37,8 +37,12 @@ void Bodies::OnItem(const LooseItem& aItem, uint64_t aNow)
         return;
     }
     const auto* prior = Find(m_items, id.subject);
+    // Another game's hold ends the record once it plays here (PlaysHold). A grip sent again is no release.
     if (aItem.grip)
-        Forget(id);
+    {
+        if (aItem.grip->writer == m_session.Local())
+            Forget(id);
+    }
     else if (prior && prior->writer != PlayerId{} && prior->action == aItem.pose.action)
     {
         // Inventory has already freed the mouse springs. The former carrier now
@@ -257,20 +261,27 @@ BodyContact Bodies::Source(const BodyScene& aScene, const BodyRead& aRead, BodyW
 }
 
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
-                  uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand)
+                  uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast,
+                  BodyCommand& aCommand)
 {
     BodyPoint sample{aRead.sample};
     const auto id = sample.id;
     const bool loose = id.life == LifeId{};
     if (!ValidBody(sample) || (apItem && !apItem->present))
         return;
-    if (apItem && apItem->grip)
+    const bool here = apItem && apItem->grip && apItem->grip->writer == aActors.here;
+    const auto* played = Find(m_bodies, id);
+    if (apItem && (apItem->grip || apShown) && PlaysHold(here, apShown, played && played->play))
     {
-        aCommand.group = apItem->grip->writer == aActors.here ? BodyGroup::Moving : BodyGroup::Played;
+        // Another game's hold plays on its writer's clock, a release's last steps included.
+        if (played)
+            Forget(id);
+        aCommand.group = here ? BodyGroup::Moving : BodyGroup::Played;
         if (aCommand.group == BodyGroup::Played)
         {
             aCommand.supported = true;
-            SupportHold(aCommand, aRead, apItem->pose);
+            if (apShown)
+                SupportHold(aCommand, aRead, *apShown);
         }
         return;
     }
@@ -288,10 +299,13 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
                                body.play ? body.play->repairs : uint8_t{}};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
-    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
+    // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
+    const bool sameRest = body.play && body.play->final && track && track->latest.action == body.play->finalAction;
+    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed && !sameRest)
     {
         body.play->started = aNow;
         body.play->final = false;
+        body.play->corrections = 0;
     }
     body.watch = plan.next;
     switch (plan.task)
@@ -352,6 +366,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         play.started = aNow;
         play.model = aRead.model;
         play.final = false;
+        play.corrections = 0;
         play.start.reset();
         aBody.watch = {};
         // Standing replaces the first bone's identity with the scene node.
@@ -381,6 +396,14 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     const auto stage = aBody.watch.stage;
     const bool placed = stage == BodyStage::Placed || stage == BodyStage::Confirmed;
     aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed, play.final);
+    // Shoved off its exact rest by a touching body it woke: put back once still, in the same window.
+    const bool correction = track.resting && play.final && aCommand.write != BodyWrite::PlaceAsleep &&
+                            CorrectRest(aRead, goal, play.finalAction, elapsed, play.corrections);
+    if (correction)
+    {
+        aCommand.write = BodyWrite::PlaceAsleep;
+        ++play.corrections;
+    }
     if (!track.resting)
         aCommand.group = BodyGroup::Played;
     else
@@ -388,11 +411,14 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
-        // One loose body's single exact place: from it, only its sleep is tried, for kSettleMs.
-        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
+        // One loose body's single exact place: from it, its sleep is tried for kSettleMs, and a push puts it back
+        // (CorrectRest). A correction keeps the window.
+        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction)
         {
             play.final = true;
+            play.finalAction = goal.action;
             play.started = aNow;
+            play.corrections = 0;
         }
     }
     if (aCommand.write == BodyWrite::Steer)
@@ -413,7 +439,7 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
 
 void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
                            const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
-                           HostBodies* apHost, uint64_t aNow)
+                           const std::map<SubjectId, Pose>& aShown, HostBodies* apHost, uint64_t aNow)
 {
     if (!m_pPort)
         return;
@@ -430,7 +456,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             const auto model = m_pPort->ModelOf(id);
             if (!model || (model != setting.model && m_pPort->SetMotion(setting.value)))
                 setting.model = model;
-            if (model && setting.model == model && PlaceHere(setting.value, m_pPort->KeyframedPlace(id)))
+            if (model && setting.model == model && setting.value.place &&
+                PlaceHere(setting.value, m_pPort->KeyframedPlace(id)))
                 m_pPort->PlaceKeyframed(id, {*setting.value.place, setting.value.parts});
         }
     }
@@ -444,6 +471,10 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     }
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})
+            ids.push_back({id});
+    // A copy still plays a released hold's last steps (Inventory::PlayHeld).
+    for (const auto& [id, pose] : aShown)
+        if (!m_items.contains(id))
             ids.push_back({id});
     const auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
     if (!scene.observed)
@@ -468,8 +499,9 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             continue;
         BodyCommand command{id};
         const auto* item = id.life == LifeId{} ? Find(aItems, id.subject) : nullptr;
+        const auto* shown = item ? Find(aShown, id.subject) : nullptr;
         const auto last = apHost && id.life != LifeId{} ? apHost->LastRest(id) : ActionId{};
-        Read(aActors, aMotion, read, scene, aNow, item, last, command);
+        Read(aActors, aMotion, read, scene, aNow, item, shown, last, command);
         if (command.group != BodyGroup::Original || command.knock != KnockStep::None || command.release ||
             command.followNode || command.write != BodyWrite::None)
             commands.push_back(std::move(command));

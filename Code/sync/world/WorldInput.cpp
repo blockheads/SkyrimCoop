@@ -111,4 +111,10 @@ void WorldInput::Blow(const TrapBlow& aHit)
     if (m_host)
         m_events.Post(aHit);
 }
+
+void WorldInput::Blast(const ScriptBlast& aBlast)
+{
+    if (m_host)
+        m_events.Post(aBlast);
+}
 } // namespace Coop

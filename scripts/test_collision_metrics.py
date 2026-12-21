@@ -1,4 +1,6 @@
 """A physics object's motion as numbers: a flight reads clean, a teleport and a shake show."""
+import math
+import types
 import unittest
 
 from coop_harness import collision_metrics as metrics
@@ -41,13 +43,30 @@ class Measure(unittest.TestCase):
         self.assertAlmostEqual(corrected["jump"], .112)
         self.assertEqual(corrected["rest"], [118.112, 0., 0.])
 
-    def test_a_walk_back_to_rest_counts_even_if_each_step_is_small(self):
+    def test_rocking_within_half_a_unit_after_rest_is_rest(self):
         path = flight()
+        original = metrics.measure(path)
         path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
         path.extend(((115 + i) / 60, [118. + (.1 if i % 2 == 0 else 0.), 0., 0.], 0.) for i in range(8))
         measured = metrics.measure(path)
         self.assertEqual(measured["turns"], 7)
-        self.assertAlmostEqual(measured["seconds"], 121 / 60)
+        self.assertAlmostEqual(measured["seconds"], original["seconds"])
+
+    def test_a_walk_back_beyond_half_a_unit_counts_even_if_each_step_is_small(self):
+        path = flight()
+        path.extend((i / 60, [118., 0., 0.], 0.) for i in range(70, 115))
+        path.extend(((115 + i) / 60, [118. + .1 * (i + 1), 0., 0.], 0.) for i in range(8))
+        self.assertAlmostEqual(metrics.measure(path)["seconds"], 121 / 60)
+
+    def test_jitter_through_a_long_pause_then_a_sub_unit_step_is_rest(self):
+        # drop_on_pile 20261221-011344, the guest's bucket: still from 4.95 s, 4.5 s of steps under MOVE adding up to
+        # 0.7 units (net 0.06), then one 0.142 step at 9.46 s. Its rest began at 4.95 s.
+        path = flight()
+        original = metrics.measure(path)
+        end = path[-1][0]
+        path.extend((end + i / 60, [118. + (.004 if i % 2 else 0.), 0., 0.], 0.) for i in range(1, 270))
+        path.append((end + 271 / 60, [118.142, 0., 0.], 0.))
+        self.assertAlmostEqual(metrics.measure(path)["seconds"], original["seconds"])
 
     def test_a_small_last_step_after_a_short_pause_or_missing_frames_still_counts(self):
         for t in (70 / 60, 3.0):
@@ -128,6 +147,96 @@ class Envelope(unittest.TestCase):
                 self.assertEqual(ranges, metrics.envelope([run[key] for run in rounds]), f"{kind} {key}")
 
 
+class AgainstOwner(unittest.TestCase):
+    def test_a_copy_within_a_quarter_of_its_owner_over_ten_frames_passes(self):
+        owners = [dict(moved=40.0, peak10=128.0)]
+        self.assertEqual(metrics.against_owner([dict(moved=40.0, peak10=97.0)], owners), [])
+        self.assertEqual(metrics.against_owner([dict(moved=40.0, peak10=95.1)], owners),
+                         ["peak over ten frames 95.1 in round 1 (its owner's game 128.0, 32.0 either way)"])
+
+    def test_a_round_its_owner_did_not_move_in_is_not_judged(self):
+        # push_mixed 20261221-000346: the owner's object went nowhere (a 0.3 s blip), its copy stayed still.
+        self.assertEqual(metrics.against_owner([dict(moved=0.0, peak10=0.1)], [dict(moved=0.0, peak10=49.8)]), [])
+        self.assertEqual(metrics.against_owner([dict(moved=0, peak10=0.1)], [dict(moved=0, peak10=49.8)], group=True), [])
+        self.assertTrue(metrics.against_owner([dict(moved=1, peak10=0.1)], [dict(moved=1, peak10=49.8)], group=True))
+
+    def test_ten_frames_reads_a_steady_speed_as_five_do(self):
+        m = metrics.measure(flight())
+        self.assertAlmostEqual(m["peak10"], m["peak"])
+
+class KeptPaths(unittest.TestCase):
+    def test_a_kept_round_scores_as_the_trial_measured_it(self):
+        from coop_harness.actions.collisions import TRIALS, baseline_runs, compact_path, round_metrics
+        trial = TRIALS["push_mixed"]
+        paths = [flight(speed=60.0 + 10 * n) for n in range(len(trial["items"]))]
+        measured, _ = round_metrics(trial, paths)
+        kept = baseline_runs("push_mixed", [{"paths": [compact_path(p) for p in paths], "held_z": None}])[0]
+        for key, m in measured.items():
+            for metric in ("moved", "seconds", "peak", "path"):
+                self.assertAlmostEqual(kept[key][metric], m[metric], delta=0.01, msg=f"{key} {metric}")
+
+    def test_the_saved_baseline_is_what_its_kept_paths_score(self):
+        import copy, json
+        from coop_harness.actions.collisions import BASELINE, baseline_from_paths, baseline_paths
+        if not baseline_paths().exists():
+            self.skipTest("no kept baseline paths yet")
+        saved = json.loads(BASELINE.read_text())
+        self.assertEqual(baseline_from_paths(copy.deepcopy(saved)), saved)
+
+
+class LevelStaging(unittest.TestCase):
+    """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree
+    moves the grab's pivot and the hold hangs about 10 units higher (20261221, carry_into_pile)."""
+
+    @staticmethod
+    def about_y(degrees):
+        half = math.radians(degrees) / 2
+        return [0.0, math.sin(half), 0.0, math.cos(half)]
+
+    def test_tilt_is_the_angle_from_upright_whatever_the_heading(self):
+        self.assertAlmostEqual(metrics.tilt_degrees([0.0, 0.0, 0.0, 1.0]), 0.0)
+        self.assertAlmostEqual(metrics.tilt_degrees(self.about_y(-0.3)), 0.3, places=4)
+        turned = [0.0, 0.0, math.sin(math.radians(45)), math.cos(math.radians(45))]
+        self.assertAlmostEqual(metrics.tilt_degrees(turned), 0.0, places=4)
+
+    def staging(self, tilts):
+        from coop_harness.actions.collisions import stage_level
+        staged = []
+        tilt = iter(tilts)
+        ctx = types.SimpleNamespace(stage_objects=lambda *a: staged.append(a),
+                                    body_of=lambda game, ref: {"rotation": self.about_y(next(tilt)), "game": game})
+        return ctx, staged, stage_level
+
+    def test_a_tilted_rest_is_staged_again_until_level(self):
+        ctx, staged, stage_level = self.staging([-0.3, -0.25, 0.04])
+        stage_level(ctx, "carry_into_pile", [{"": 1, "client": 2}], ["", "client"], "client")
+        self.assertEqual(len(staged), 3)
+
+    def test_still_tilted_after_every_try_is_inconclusive_naming_the_tilt(self):
+        from coop_harness.actions.collisions import LEVEL_TRIES
+        from coop_harness.errors import Inconclusive
+        ctx, staged, stage_level = self.staging([-0.3] * LEVEL_TRIES)
+        with self.assertRaisesRegex(Inconclusive, r"tilted 0\.30 degrees"):
+            stage_level(ctx, "carry_into_pile", [{"": 1}], [""], "")
+        self.assertEqual(len(staged), LEVEL_TRIES)
+
+    def test_a_trial_without_a_carry_stages_once(self):
+        ctx, staged, stage_level = self.staging([])
+        stage_level(ctx, "drop_on_bottles", [{"": 1}], [""], "")
+        self.assertEqual(len(staged), 1)
+
+
+class KeptPoses(unittest.TestCase):
+    def test_a_kept_pose_is_each_frames_rotation_and_spin(self):
+        from coop_harness.actions.collisions import compact_pose
+        entries = [{"id": 7, "t": 1_000_000, "position_3d": [0, 0, 0],
+                    "bodies": [{"rotation": [0.0, 0.1, 0.0, 0.995], "spin": [0.0, 2.5, 0.0]}]},
+                   {"id": 8, "t": 1_000_000, "position_3d": [0, 0, 0], "bodies": [{}]},
+                   {"id": 7, "t": 1_016_000, "position_3d": [0, 0, 0], "bodies": [{}]}]
+        self.assertEqual(compact_pose(metrics.pose_path(entries, 7)),
+                         [[1.0, 0.0, 0.1, 0.0, 0.995, 0.0, 2.5, 0.0], [1.016, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]])
+
+
 class Limits(unittest.TestCase):
     def test_a_jump_nobody_sees_passes_and_one_past_it_fails(self):
         ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 2])}
@@ -180,6 +289,17 @@ class SleptMoving(unittest.TestCase):
 
     def test_havok_sleeping_a_still_body_does_not(self):
         self.assertEqual(metrics.slept_moving(self.frames((True, 40.0), (True, 1.0), (False, 0.0)), 7), 0)
+
+    def test_havok_counting_a_rocking_body_still_does_not(self):
+        # pile_carry_release 20261221-050206: a let go wheel rocking at 21 units/s slept on counts 1, 6.
+        frames = self.frames((True, 0.0), (True, 21.0), (False, 0.0))
+        frames[2]["bodies"][0]["sleep"] = {"counts": [1, 6], "fastest": [0.54, 0.64]}
+        self.assertEqual(metrics.slept_moving(frames, 7), 0)
+
+    def test_a_deactivate_counts_whatever_the_counts(self):
+        frames = self.frames((True, 0.0), (True, 21.0), (False, 0.0))
+        frames[2]["bodies"][0]["sleep"] = {"counts": [0, 6], "fastest": [3.4e38, 3.4e38]}
+        self.assertEqual(metrics.slept_moving(frames, 7), 1)
 
 
 class ObjectName(unittest.TestCase):

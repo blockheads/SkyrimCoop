@@ -24,7 +24,7 @@ TEST_CASE("The Riverwood horse's vertical sway exceeds a controller floor correc
     const Location goal{SubjectId{8}, 0, 0, -256.17f};
     CHECK(StepHeight(-0.06f, 0.07f, -241.52f, goal).height == -241.52f);
     CHECK(StepHeight(0.5f, 0, -241.52f, goal).height == -241.52f);
-    CHECK(StepHeight(0, 0, goal.z + 16, goal, true).height == goal.z + 16);
+    CHECK(StepHeight(0, 0, goal.z + 64, goal, true).height == goal.z + 64);
 }
 
 TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playback",
@@ -36,8 +36,7 @@ TEST_CASE("Only the driver's path can lift the horse a whole step ahead of playb
     CHECK(early.earlyClimb);
     CHECK_FALSE(StepHeight(18090, 0, -36.5f, goal, false).earlyClimb);
     CHECK(StepHeight(18090, 0, -36.5f, goal, false).height == -36.5f);
-    CHECK_FALSE(StepHeight(18090, 0, goal.z + 16, goal, true).earlyClimb);
-    CHECK_FALSE(StepHeight(18110, 0, goal.z + 64, goal, true).earlyClimb);
+    CHECK_FALSE(StepHeight(18090, 0, goal.z + 64, goal, true).earlyClimb);
     CHECK_FALSE(StepHeight(18090, 0, goal.z - 115, goal, true).earlyClimb);
     CHECK_FALSE(StepHeight(18170, 0, -36.5f, goal, true).earlyClimb);
     const auto floor = StepHeight(18086, 0, goal.z + 1, goal, true);

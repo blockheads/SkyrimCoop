@@ -214,6 +214,17 @@ four newly-listed pass-through hooks:
   listed until a report shows it.
 - `References.cpp` `Moved` (56626): runs `Real` first with no code of ours before it, and notifies
   `s_refs.moved` only after `Real` returns.
+- `References.cpp` `Created` (13723) and `Followers.cpp` `Resolve` (29846), 2026-12-21: each runs `Real` first and
+  notifies only after it returns. Missing from the list made Skyrim's own pair read as `[ours]` in `npc-copies`
+  (`20261221-044515`): the low AI update holds the process lists for read (41296, `+0x77b820`) and evaluates a
+  package target's condition, which reads a quest's lock (25066, `+0x3d85c7`) under `Resolve`; a quest start's IO job
+  holds that quest for write (25083) and creates a reference that moves an actor to high (37621), which asks the process
+  lists for write (41291, `+0x77a97b`) under `Created`.
+- `Physics.cpp` `Drive<58291>` and `Drive<58292>` (`hkbRagdollDriver::driveToPose`, 2026-12-21): `Real` first,
+  `driven` after it returns. Missing from the list made `[+0x104ad57 > +0x16a695 vs +0x175992 > +0x1048265]` read as
+  `[ours]` (`native-mounts` `20261221-054614`, and twice on 12-20): the Havok step's driveToPose sets a ragdoll body's
+  motion type (60908), whose activation listener sets its multibound (11837), against a load's `Set3D` (19729 -> 78270
+  -> 77806). The list's slots went from 32 to 40.
 - `Combat.cpp` `UpdateGroup` (44703): `Fighting::Held` releases its `BSReadLockGuard(apGroup->lock)`
   before returning; no lock is held when `Real` runs (restoring the `HookUpdateCombatGroup` entry
   documented above).

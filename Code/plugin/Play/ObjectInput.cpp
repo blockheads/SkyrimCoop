@@ -309,6 +309,16 @@ void Moved(TESObjectREFR* apRef)
             input->Changed(apRef->formID, ObjectMove);
 }
 
+void Blast(const TESForm* apBase, const NiPoint3* apPoint, const TESObjectCELL* apCell, const TESWorldSpace* apWorld)
+{
+    if (WorldRefs::applying)
+        return;
+    if (const auto input = Input())
+        if (const auto* game = BGSSaveLoadGame::Get(); game && !game->IsSavingOrLoading())
+            if (const auto blast = WorldRefs::Blast(apBase, apPoint, apCell, apWorld))
+                input->Blast(*blast);
+}
+
 void Created(uint32_t aHandle, bool aExplosion)
 {
     if (!aHandle || WorldRefs::applying)
@@ -404,6 +414,7 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
                 bodies.FollowNode(apObject, aBegin);
             },
         .created = &Created,
+        .blast = &Blast,
     });
 }
 } // namespace Coop::Runtime

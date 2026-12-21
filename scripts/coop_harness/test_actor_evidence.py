@@ -540,30 +540,36 @@ class NpcEvidence(unittest.TestCase):
 
     def test_only_a_copy_seen_moving_in_furniture_can_shake(self):
         steady = dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=10),
-                      furniture_reversals=10, most_reversals_60=10)
+                      furniture_reversals=10, most_reversals_60=10, furniture_backtrack=10.0, most_backtrack_60=10.0)
         names = {50: "Embry", 51: "Hod"}
         self.assertFalse(npcs.steady_in_furniture({"50": steady}, names, 1200))
         self.assertIn("Hod", npcs.steady_in_furniture(
-            {"50": steady, "51": dict(steady, furniture=90, place=dict(reversals=55), furniture_reversals=55)}, names, 1200)[0])
+            {"50": steady, "51": dict(steady, furniture=90, place=dict(reversals=55), furniture_reversals=55,
+                                      furniture_backtrack=40.0)}, names, 1200)[0])
         for idle in ({}, dict(steady, furniture=0), dict(steady, furniture_path=0.0), dict(steady, copy=False),
                      dict(steady, frames=500), dict(steady, place={}), dict(steady, furniture_reversals=None),
-                     dict(steady, most_reversals_60=None)):
+                     dict(steady, most_reversals_60=None), dict(steady, most_backtrack_60=None)):
             with self.subTest(idle=idle), self.assertRaises(Missing):
                 npcs.steady_in_furniture({"50": idle} if idle else {}, names, 1200)
 
-    def test_isolated_turns_on_the_walk_are_distinct_from_shaking_in_or_after_the_chair(self):
-        watched = dict(copy=True, frames=1202, furniture=111, furniture_path=30.0, place=dict(reversals=12),
-                       furniture_reversals=3, most_reversals_60=4)
+    def test_shaking_is_how_far_a_copy_steps_back_not_how_often(self):
+        # chair-both-evidence 20261221-010420: 22 sub-unit turns (2.9 units in 60 frames) are not seen; a one-frame
+        # pop of 47 units and back with only 2 turns is; the old shake, 29 turns of about a unit, still fails.
+        watched = dict(copy=True, frames=1202, furniture=111, furniture_path=30.0, place=dict(reversals=30),
+                       furniture_reversals=3, most_reversals_60=4, furniture_backtrack=0.9, most_backtrack_60=1.2)
         names = {50: "Embry", 51: "Hod"}
         self.assertFalse(npcs.steady_in_furniture({"50": watched}, names, 1200))
-        chair = dict(watched, furniture_reversals=11)
-        self.assertIn("in furniture", npcs.steady_in_furniture({"50": chair}, names, 1200)[0])
-        walk = dict(watched, place=dict(reversals=50), furniture_reversals=0, most_reversals_60=29)
-        self.assertIn("29", npcs.steady_in_furniture({"50": walk}, names, 1200)[0])
-        exit_step = dict(watched, most_reversals_60=11)
-        problems = npcs.steady_in_furniture({"50": exit_step, "51": dict(watched, most_reversals_60=None)}, names, 1200)
-        self.assertIn("11", problems[0])
-        self.assertIn("most_reversals_60", problems[1])
+        wiggle = dict(watched, furniture_reversals=13, most_reversals_60=22, furniture_backtrack=3.4, most_backtrack_60=2.9)
+        self.assertFalse(npcs.steady_in_furniture({"50": wiggle}, names, 1200))
+        pop = dict(watched, furniture_reversals=2, most_reversals_60=2, furniture_backtrack=47.3, most_backtrack_60=47.3)
+        problems = npcs.steady_in_furniture({"50": pop}, names, 1200)
+        self.assertIn("47.3 units in furniture (2 turns)", problems[0])
+        self.assertIn("in 60 frames", problems[1])
+        shake = dict(watched, place=dict(reversals=50), furniture_reversals=0, most_reversals_60=29,
+                     furniture_backtrack=0.0, most_backtrack_60=31.0)
+        self.assertIn("31.0 units in 60 frames (29 turns)", npcs.steady_in_furniture({"50": shake}, names, 1200)[0])
+        problems = npcs.steady_in_furniture({"50": pop, "51": dict(watched, most_backtrack_60=None)}, names, 1200)
+        self.assertIn("most_backtrack_60", problems[-1])
 
     def test_a_released_npc_needs_a_package_of_its_own(self):
         self.assertFalse(npcs.chose_package(6, 27))
@@ -592,7 +598,8 @@ def inn_games(case):
     ctx = offline()
     state = SimpleNamespace(joined=False, left=False, x=0, tick=0, package=27, retired=True, calls=[], embry={},
                             film=dict(copy=True, frames=1200, furniture=111, furniture_path=30.0, place=dict(reversals=12),
-                                      furniture_reversals=3, most_reversals_60=4))
+                                      furniture_reversals=3, most_reversals_60=4, furniture_backtrack=0.9,
+                                      most_backtrack_60=1.2))
     keeper = dict(form=population.ORGNAR, base=5, mode="local", subject=40, model=True, dead=False, ready=False,
                   registration=0, sit=0, yaw=0.0, handle=3)
     bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=41, handle=8)

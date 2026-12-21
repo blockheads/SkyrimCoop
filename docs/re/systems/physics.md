@@ -902,6 +902,73 @@ placed again (`BodyTask::Repair`), up to `kRestRepairs` (3) times per rest, then
 island to sleep, so it never fights a woken island or a player standing on it. The bound covers two groups that keep
 waking each other.
 
+### A single body placed among touching copies is shoved (measured on 1.7.104, 2026-12-20)
+
+`guest-push-mixed-like-vanilla` at 5b1ff32be (run 20261220-225502), host `drop_on_bottles` round 3 (trace
+20261220-230407; times are the trace's ms). Every body rested on both games by 52905.
+
+- Before its rest, the guest's copy of bottle 1 (34C5D) was steered every frame from the host's non-rest record (action
+  30759). The touch held it 0.06 units and about 0.01 rad off the host's pose. It stayed awake there while the host's
+  bottle slept.
+- The rests reached the guest 50 to 90 ms apart, because the host had not tied them into one pile (`ReadyPiles` links
+  only bodies it plays, by the contacts it reads). The places were bottle 2 at 53664, the cabbage at 53713 and bottle 1
+  at 53755. At 53664 the asleep bottles 3 to 6 woke.
+- Bottle 1 got `Place`, then `PlaceAsleep`, exactly on the host's rest. The island refused the sleep. Over 54078 to
+  54268, under repeated `Sleep` writes, it was pushed +2.4 y and +4 z. It slept at 54925, 3.7 units from the host's.
+- `carry_into_pile` round 3 (230058) shows the same after its rests arrived at 66796 (the bucket ended 5.5 off and
+  bottle 64B3D 3.1).
+
+Why only sleeps followed: after its one exact `PlaceAsleep`, a single loose body is `final` for that rest. From then
+on, `FollowGroup` tries only its sleep within `kSettleMs`, and a push from a neighbour it woke was never undone.
+
+Now a final body pushed off its rest (beyond `SamePose`) is put back asleep once it lies still (`CorrectRest`). Three
+limits bound this:
+
+- It happens only within the rest's own window, and a correction never restarts the window.
+- At most `kRestCorrections` (2) corrections are made per rest.
+- Never for a held or moving body, nor for a rest of another action.
+
+A wake recovered while settled on the same rest stays under that window and count. Without this, a push outlasting
+the window restarted the cycle every 1.5 s. Beside a body still moving, held or never sleeping, it ends as it was
+pushed.
+
+The GameTests fake models the contact. A place wakes the bodies the placed body touches. A body placed while a touching
+body is awake off a placed pose (steered, moving, held or pushed) is pushed in the steps after. A touching body placed
+and not moved since does not push.
+
+### A rest granted while its own player pushes snaps the object back (push_mixed, 2026-12-21)
+
+`guest-push-mixed-like-vanilla` 20261221-032028, round 3, the host walking: `RestPiles` sent the host's rest for a
+barrel 1 s after staging, in the last frame before the walker's capsule reached it. The grant (action 344, writer
+host) landed the next frame with the barrel already 15 units along. A granted rest resets the watch, so the body is
+settling, and while settling `ObserveBody` took every touch for its own place's contact. The host's own push was never
+recorded: `FollowGroup` steered the barrel back against the push, then placed it on the rest (the 56-unit snap after
+0.18 s). The guest never received a motion, so its copy, pushed natively, was put back on the rest too (251 units).
+
+Now, on the game that wrote a loose rest, its player's push that moves the body off that rest is a touch even while
+the rest settles, so it starts new motion. A viewer's touch while settling, and any touch on the rest, still count as
+the rest's own contact. `RestPiles` needed no change: the frame it sent the rest was untouched and still.
+
+### A copy grabbed on another game falls until its hold shows (measured on 1.7.104, 2026-12-21)
+
+Trace: `guest-push-mixed-like-vanilla` at 3f81fb344, host `pile_carry_release`, rounds 20261221-001421 and 001430
+(the trace's ms below).
+
+- The guest's copies of both wheels were steered from the host's record (action 37098, not resting). At 61911 the
+  host's grip (action 37162) reached the guest. Its first held pose was due on the playback clock 130 ms later, at
+  62042.
+- `Bodies::OnItem` forgot the copy's record when the grip arrived. The held branch writes nothing before a shown
+  pose. So the awake wheel had no write for 130 ms.
+- Both copies were in our played group. `BodyGroups::Decide` passes played against played, so wheel 0 did not hold
+  wheel 1 up. Wheel 1 fell freely: 6991.5 to 6986.9, reaching -75.9 units/s, which is Havok's gravity (about 686
+  units/s²).
+- The first held pose then put it back with `Sleep` (`SupportHold`). That is the "put to sleep while moving" the
+  check counts, once per round. It comes from the grab, not the release.
+
+Now another game's grip forgets the copy's record only once its hold plays here (`PlaysHold`: the holder's own grip,
+or a shown pose). Until then, the record's steer keeps holding the copy up. The GameTests fake models the fall: a body
+resting on another, awake with no write while both are played, falls at gravity.
+
 ## A reference follows its own node (read in IDA and measured on 1.7.104, 2026-12-18)
 
 Each frame a dynamic body moves, the engine's node update also moves its reference:
@@ -951,6 +1018,9 @@ then hkpWorldOperationUtil__cleanupDirtyIslands (61522) drains the queue:
 - So a rocking body can sleep moving, at under twice the speed of its last check. Measured (duo, 2026-12-07): the host's
   copy of a let go wheel slept at 21 units/s, its check's fastest 32, and our steer woke it the next sample. A wheel
   sliding off the pile slept at 24 with counts 6 and 2. Check the counts when investigating a moving sleep.
+  The collision checks' `slept_moving` counts only a sleep that was not Havok's own: a count of 5 or less, or a
+  reference of HK_REAL_MAX (60850's). `pile_carry_release` `20261221-050206` and `-050247`: a let go wheel rocking
+  at 21 and 23 units/s moved 0.07 and 0.3 units into Havok's sleep on counts 6, references 0.5 and 0.6.
 - `hkpEntity::Activate` (60849) zeroes the counts only when it wakes a sleeping island. The let go
   (`DestroyMouseSprings` 40557) only activates. Measured in a game with no session: a wheel held still in the hand
   reaches 6 counts and Havok sleeps it there (an island of one, about 0.5 s); the let go wakes it, its counts start

@@ -609,6 +609,13 @@ runs the clock at the slower of it and the other players' slowest (`NotifyTimeSc
 `sgtm` use the same call, so they slow everyone too. The engine's own per-actor multipliers
 (`playerTimeMult`, Slow Time's faster player) stay local.
 
+What starts it (read 2026-12-21): after an attack action, `PlayerControls` 42350 runs 40574, which calls
+`Actor::ProcessVATSAttack` (41233) with `a3` set when the action carries a target event (a paired kill
+move). With `a3` set, the only refusal is `MenuControls+0x81`, and it calls `VATS::SetMode(4)`; otherwise
+a matching camera path (20686) must allow it. A kill move the host grants is started through
+`ActorMediator::Perform` (38953) after 32803 refused the native pick, so 42350 retried without a target and
+40574 never saw one: since the host grants kill moves, no player kill move plays a kill cam or slows a clock.
+
 ## Kill moves by the client (2026-10-13)
 
 A kill move is one action on the attacker (`pa_KillMove…`) that the engine also performs on the victim

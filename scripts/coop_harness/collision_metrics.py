@@ -35,19 +35,38 @@ def path_of(entries, ref):
     return path
 
 
-def motion_seconds(steps):
-    """End at a measured pause if all remaining travel fits within half a unit, including tiny steps."""
+def pose_path(entries, ref):
+    """Each frame's rotation ([x, y, z, w]) and spin (radians/s) of `ref` from a body trace's entries, as path_of."""
+    poses = []
+    for entry in entries:
+        if entry.get("id") != ref or entry.get("rendered"):
+            continue
+        body = (entry.get("bodies") or [{}])[0]
+        poses.append((entry["t"] / 1e6, body.get("rotation", [0.0, 0.0, 0.0, 1.0]), body.get("spin", [0.0, 0.0, 0.0])))
+    return poses
+
+
+def tilt_degrees(rotation):
+    """How far a body's up axis leans from the world's, whatever its heading: rotation [x, y, z, w]."""
+    x, y, _, _ = rotation
+    return math.degrees(math.acos(max(-1.0, min(1.0, 1.0 - 2.0 * (x * x + y * y)))))
+
+
+def motion_seconds(path):
+    """First move to rest: a measured pause (QUIET) ends the motion if every later position stays within REST_PATH of
+    where the pause began (wait_for_pile's half-unit bins). Jitter and a sub-unit settle after it are rest."""
     first = last = quiet_until = None
-    remaining = 0.0
-    for t, step, _, _ in reversed(steps):
-        if step > MOVE:
-            if last is None or (remaining <= REST_PATH and quiet_until is not None and quiet_until - t >= QUIET):
-                last = t
-            first = t
+    later = []  # every position after the step being read
+    for (t0, p0, _), (t1, p1, _) in reversed(list(zip(path, path[1:]))):
+        if math.dist(p0, p1) > MOVE:
+            fits = all(math.dist(p1, q) <= REST_PATH for q in later)
+            if last is None or (fits and quiet_until is not None and quiet_until - t1 >= QUIET):
+                last = t1
+            first = t1
             quiet_until = None
         elif quiet_until is None:
-            quiet_until = t
-        remaining += step
+            quiet_until = t1
+        later.append(p1)
     return last - first if first is not None else 0.0
 
 
@@ -60,6 +79,13 @@ def worst_second(turns):
         if end - start + 1 > best[0]:
             best = (end - start + 1, turns[start][0])
     return best
+
+
+def peak_over(path, frames):
+    """Its highest speed over `frames` frames, units/s, by its 3D."""
+    return max((math.dist(path[n][1], path[n + frames][1]) / (path[n + frames][0] - path[n][0])
+                for n in range(len(path) - frames) if path[n + frames][0] - path[n][0] >= (frames - 1) * STEP / 2),
+               default=0.0)
 
 
 def measure(path):
@@ -82,8 +108,7 @@ def measure(path):
         near = sorted(step for _, step, _, _ in steps[max(0, n - 2):n] + steps[n + 1:n + 3])
         return 2 * near[len(near) // 2] if len(near) >= 2 else 0.0
     steps = [(t, step, move, max(allowed, around(n))) for n, (t, step, move, allowed) in enumerate(steps)]
-    covered = max((math.dist(path[n][1], path[n + 5][1]) / (path[n + 5][0] - path[n][0])
-                   for n in range(len(path) - 5) if path[n + 5][0] - path[n][0] >= 4 * STEP / 2), default=0.0)
+    covered = peak_over(path, 5)
     turns = 0
     visible = []
     for (t, a, da, _), (_, b, db, _) in zip(steps, steps[1:]):
@@ -94,8 +119,9 @@ def measure(path):
     return {
         "moved": math.dist(path[0][1], path[-1][1]),
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
-        "seconds": motion_seconds(steps),
+        "seconds": motion_seconds(path),
         "peak": covered,
+        "peak10": peak_over(path, 10),
         "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
         "turns": turns,
         "visible_turns": len(visible),
@@ -115,6 +141,7 @@ def measure_group(each):
         "path": sum(m["path"] for m in each),
         "seconds": max(m["seconds"] for m in each),
         "peak": max(m["peak"] for m in each),
+        "peak10": max(m["peak10"] for m in each),
         "jump": max(m["jump"] for m in each),
         "turns": max(m["turns"] for m in each),
         "visible_turns": max(m["visible_turns"] for m in each),
@@ -193,19 +220,51 @@ def compare(rounds, ranges, limit):
     return off
 
 
+# A copy plays its owner's samples, so how fast it moved is its owner's game's, not a vanilla game's. Its speed is what a
+# player sees over a few frames: its highest over ten (about 160 ms), not five.
+OWNER_JUDGED = {"peak": "peak10"}
+MOVED_FLOOR = 5.0  # envelope's floor for moved: an owner's object that went less did not move
+
+
+def against_owner(copies, owners, group=False, margin=0.25):
+    """A copy's rounds against its owner's game's same rounds (OWNER_JUDGED), as text; none: []. A quarter either way,
+    at least the peak's floor (envelope's). A round its owner's object did not move in (a blip that came back) is not
+    judged: `moved` is how many moved in a group."""
+    off = []
+    for n, (copy, owner) in enumerate(zip(copies, owners), 1):
+        if (owner["moved"] == 0) if group else owner["moved"] < MOVED_FLOOR:
+            continue
+        for metric in OWNER_JUDGED.values():
+            slack = max(owner[metric] * margin, 15.0)
+            if abs(copy[metric] - owner[metric]) > slack:
+                off.append(f"peak over ten frames {copy[metric]:.1f} in round {n} (its owner's game {owner[metric]:.1f}, "
+                           f"{slack:.1f} either way)")
+    return off
+
+
 def slept_moving(entries, ref, speed=20.0):
     """How often a reference's first body went from awake to asleep while it moved faster than `speed` units/s: our
-    island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"); Havok's own never
-    does."""
+    island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"). Havok's own sleep
+    (counts over 5, references never HK_REAL_MAX as 60850 leaves them) can catch a rocking body near that speed and
+    is not counted."""
     count, before = 0, None
     for entry in entries:
         if entry.get("id") != ref or not entry.get("bodies") or not entry["bodies"][0]:
             continue
         body = entry["bodies"][0]
         if before and before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > speed:
-            count += 1
+            count += not havok_slept(body)
         before = body
     return count
+
+
+def havok_slept(body):
+    """Whether a body's sleep was Havok's own count (62260 -> 61523), not a deactivate (60850): a count over 5 and
+    stillness references it measured."""
+    sleep = body.get("sleep")
+    if not isinstance(sleep, dict) or not sleep.get("counts") or not sleep.get("fastest"):
+        return False
+    return max(sleep["counts"]) > 5 and max(sleep["fastest"]) < 1e30
 
 
 def object_name(key, objects):

@@ -245,6 +245,16 @@ pushed off their goal, and a step out of furniture turns collision back on; fail
 UnitTests `[copy-step]`, TPTests `ReferencesMoveRequest` (the new field), scenario
 `copy-leaves-furniture-steady`.
 
+**How far, not how often** (measured on 1.7.104, 2026-12-21). Local diagnostic `chair-both-evidence` (run
+`20261221-010420`) filmed Embry, Frodnar and Hod on both games, three rounds of `npc-copies`' get-up, with each
+frame's position. The owners' own turns backed up at most 1.05 units in any 60 frames. The copies turned back more
+often (up to 22 turns), but each by 0.25 to 0.5 units on average and 1.1 at most: 2.9 units in 60 frames at most. Once,
+Embry's copy, getting up (its sit state still 4, the owner's already 0), was 47 units away for one frame and back, 31 ms
+after our stand-up seat work moved its bones to layer 0 (`Copy 0003550C seat work 1`); the owner stood still. Only 2
+turns, so the count missed it. The furniture check now sums how far each turn steps back (in furniture, and in any
+60 frames) and fails above 10 units: the shake fixed above was 29 turns of 0.6 to 1.8 units. The one-frame pop is
+open: not proven how the stand-up's bone change moves the capsule.
+
 **Getting up** (2026-11-18, read in IDA, 1.7.104; measured on the duo): the owner's exit is an action whose graph
 event is `IdleChairExitStart`. Applied to the copy, `ApplyActionGraphEffects` (39004), on its started-action path
 (`a3` set), sees `chairExitStart` (and four other exit events) and sets sit state 4, wants to stand, through

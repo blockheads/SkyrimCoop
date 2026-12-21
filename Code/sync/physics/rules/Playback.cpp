@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
+#include <core/rules/Body.h>
 #include <core/rules/Location.h>
+#include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
 
 namespace Coop
@@ -25,15 +27,6 @@ float Dot(BodyRotation aLeft, BodyRotation aRight)
 BodyVector Blend(BodyVector a, BodyVector b, float t)
 {
     return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};
-}
-
-BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
-{
-    const float sign = Dot(a, b) < 0 ? -1.f : 1.f;
-    const BodyRotation q{std::lerp(a.x, sign * b.x, t), std::lerp(a.y, sign * b.y, t),
-                         std::lerp(a.z, sign * b.z, t), std::lerp(a.w, sign * b.w, t)};
-    const float length = std::sqrt(Dot(q, q));
-    return {q.x / length, q.y / length, q.z / length, q.w / length};
 }
 
 BodyRotation Product(BodyRotation a, BodyRotation b)
@@ -227,7 +220,8 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     // held it there for 2 s). Exactly on it and asleep, nothing more.
     if (SingleBody(seen))
     {
-        // On it (or after that one place, aElapsed counted from it): only its sleep, tried within the window.
+        // On it (or after that one place, aElapsed counted from it): its sleep, tried within the window. A push off
+        // it is CorrectRest's.
         if (aFinal || SamePose(seen, aGoal, kExactDistance, kExactAngle))
             return aSeen.awake && (!(aPlaced || aFinal) || aElapsed < kSettleMs) ? BodyWrite::Sleep : BodyWrite::None;
         if (aPlaced)
@@ -248,6 +242,19 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     if (jointed)
         return BodyWrite::PlaceAsleep;
     return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
+}
+
+bool PlaysHold(bool aHeldHere, bool aShown, bool aPlaying) noexcept
+{
+    return aHeldHere || aShown || !aPlaying;
+}
+
+bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
+                 uint8_t aCorrections)
+{
+    const auto& seen = aSeen.sample;
+    return aCorrections < kRestCorrections && aElapsed < kSettleMs && aGoal.action == aRestAction && !aSeen.held &&
+           SingleBody(seen) && seen.parts.size() == aGoal.parts.size() && !InMotion(seen) && !SamePose(seen, aGoal);
 }
 
 BodySample TakeUp(const FlightStart& aStart, const BodySample& aGoal, uint64_t aNow)

@@ -1,6 +1,7 @@
 """Collision trials: the same push in a game with no session and in the duo (docs/design/physics-sync.md, "The vanilla
 baseline"). A trial stages objects ahead of a player on one lane, the player walks into them, and every game's bodies
 are traced each frame; collision_metrics turns the traces into numbers, and a vanilla game's runs set their range."""
+import gzip
 import json
 import math
 import time
@@ -9,6 +10,7 @@ from .. import collision_metrics
 from ..checks import Missing, bodies, collisions
 from ..checks.inventory import equals
 from ..common import ROOT
+from ..duo_lock import home_of
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
@@ -16,6 +18,15 @@ from .physics import place_before, record_bodies
 from ..utilities import log
 
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
+# What the baseline is: one game running our plugin with no session (its physics intercepts do nothing there; a game
+# without the plugin cannot run a trial). The sample is called session_idle.
+FLOOR = "solo with the plugin, no session"
+
+
+def baseline_paths():
+    """Each baseline round's paths, so a changed metric scores vanilla again offline (<kind>-<sample>.json.gz): out of
+    git, in the main checkout's build/coop-test, which every worktree shares."""
+    return home_of(ROOT, ROOT / "build/coop-test") / "baselines/collision-paths"
 # The lane every trial runs on, in QASmoke (the hall's floor from the coc spot, clear for 600 units): the same line in
 # a game alone and in the duo, whoever walks it.
 LANE = {"from": [-363.0, 2035.0, 6976.0], "along": [1.0, 0.0]}
@@ -104,6 +115,26 @@ def walk_trial(ctx, walker, kind, objects, mine):
     return {}
 
 
+# A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
+# higher (carry_into_pile, 20261221): each trial stages it until it rests level on the walker's game.
+LEVEL_TILT = 0.1
+LEVEL_TRIES = 8
+
+
+def stage_level(ctx, kind, objects, games, mine):
+    """Stages the trial's objects; a carried one again until it rests within LEVEL_TILT degrees of level on the walker's
+    game (`mine`), at most LEVEL_TRIES stagings, else Inconclusive naming its tilt."""
+    for attempt in range(1, LEVEL_TRIES + 1):
+        ctx.stage_objects(kind, objects, games)
+        if not TRIALS[kind].get("carry"):
+            return
+        tilt = collision_metrics.tilt_degrees(ctx.body_of(mine, objects[0][mine])["rotation"])
+        if tilt < LEVEL_TILT:
+            return
+        log(f"[{mine or 'host'}] {kind}: the carried object rests tilted {tilt:.2f} degrees (staging {attempt} of {LEVEL_TRIES})")
+    raise Inconclusive(f"{kind}: the carried object still rests tilted {tilt:.2f} degrees after {LEVEL_TRIES} stagings")
+
+
 def release(ctx, walker):
     ctx.tap(walker, "activate")
     until(ctx, f"[{walker or 'host'}] lets go of it", lambda: ctx.local_player(walker).get("grabbed"),
@@ -135,6 +166,54 @@ def wait_for_pile(ctx, games, objects, drain):
     return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]
 
 
+def round_metrics(trial, paths, held_z=None):
+    """One game's round from its objects' paths (collision_metrics.path_of), in the trial's order: the metrics each
+    key is judged by, and each object's rest. `held_z`: where the hand let the grabbed object go."""
+    each = {str(n): collision_metrics.measure(path) for n, path in enumerate(paths)}
+    keys = {"all": collision_metrics.measure_group(list(each.values()))} if trial.get("group") else dict(each)
+    if trial.get("carry"):
+        keys["carried"] = {k: v for k, v in each["0"].items() if k != "rest"}
+    if "grab" in trial:
+        released = each[str(trial["grab"])]
+        keys["released"] = {**{k: v for k, v in released.items() if k != "rest"},
+                            "fell": held_z - released["rest"][2]}
+    return keys, [m["rest"] for m in each.values()]
+
+
+def compact_path(path):
+    """A path as kept with the baseline: [seconds, x, y, z, speed] a frame."""
+    return [[round(t, 6), *(round(x, 4) for x in position), round(speed, 3)] for t, position, speed in path]
+
+
+def compact_pose(poses):
+    """A pose path as kept with the baseline: [seconds, x, y, z, w, spin x, spin y, spin z] a frame."""
+    return [[round(t, 6), *(round(q, 6) for q in rotation), *(round(w, 4) for w in spin)] for t, rotation, spin in poses]
+
+
+def baseline_runs(kind, rounds):
+    """A baseline sample's runs from its kept rounds ({"paths", "held_z"}): what collisions.json keeps for each."""
+    trial = TRIALS[kind]
+    runs = []
+    for kept in rounds:
+        paths = [[(t, [x, y, z], speed) for t, x, y, z, speed in path] for path in kept["paths"]]
+        keys, _ = round_metrics(trial, paths, kept.get("held_z"))
+        runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in keys.items()})
+    return runs
+
+
+def baseline_from_paths(baseline):
+    """collisions.json again from the kept paths of every sample that has them: runs and ranges."""
+    for kind, entry in baseline.items():
+        for name in entry["runs"]:
+            kept = baseline_paths() / f"{kind}-{name}.json.gz"
+            if kept.exists():
+                entry["runs"][name] = baseline_runs(kind, json.loads(gzip.decompress(kept.read_bytes())))
+        every = [run for each in entry["runs"].values() for run in each]
+        entry["rounds"] = len(every)
+        entry["ranges"] = {i: collision_metrics.envelope([run[i] for run in every]) for i in every[0]}
+    return baseline
+
+
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
     trial = TRIALS[kind]
     result = {"kind": kind, "walker": walker or "host", "trace": str(folder), "rests": {},
@@ -144,21 +223,16 @@ def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
         result["held_to_the_end"] = action["held_to_the_end"]
     if "grab" in trial:
         result["fell"] = round(action["position"][2] - rest[trial["grab"]][2], 1)
+        result["held_z"] = action["position"][2]
     for game, entries in samples.items():
         label = game or "host"
         with observing(f"{kind} ({folder})"):
             collisions.paths(entries, [o[game] for o in objects], label)
-        each = {str(n): collision_metrics.measure(collision_metrics.path_of(entries, o[game])) for n, o in enumerate(objects)}
-        distances[label] = [m["moved"] for m in each.values()]
-        result[label] = {"all": collision_metrics.measure_group(list(each.values()))} if trial.get("group") else dict(each)
-        if trial.get("carry"):
-            result[label]["carried"] = {k: v for k, v in each["0"].items() if k != "rest"}
+        paths = [collision_metrics.path_of(entries, o[game]) for o in objects]
+        result[label], result["rests"][label] = round_metrics(trial, paths, result.get("held_z"))
+        distances[label] = [collision_metrics.measure(path)["moved"] for path in paths]
         if "grab" in trial:
-            released = each[str(trial["grab"])]
-            result[label]["released"] = {**{k: v for k, v in released.items() if k != "rest"},
-                                          "fell": action["position"][2] - released["rest"][2]}
             result.setdefault("slept_moving", {})[label] = collision_metrics.slept_moving(entries, objects[trial["grab"]][game])
-        result["rests"][label] = [m["rest"] for m in each.values()]
     check(ctx, f"{kind} moved objects", distances, collisions.movement)
     return result
 
@@ -170,6 +244,7 @@ def vanilla_problems(row):
     if not runs or len(runs) != row["rounds"]:
         gaps.append(f"measured {len(runs)} of {row['rounds']} rounds")
     count = len(trial["items"])
+    owner = runs[0].get("walker") if runs else None
     for n, run in enumerate(runs, 1):
         try:
             findings = collisions.round_problems(run, count, REST_APART, "grab" in trial, trial.get("carry"))
@@ -182,7 +257,17 @@ def vanilla_problems(row):
             gaps += missing
             # A jump or shake is decisive even when a lost round makes a median impossible.
             ranges = bounds if len(values) == row["rounds"] else {}
-            if values and (off := collision_metrics.compare(values, ranges, row["limits"])):
+            off = []
+            if game != owner and owner in ("host", "client"):
+                # The copy: how fast against its owner's game, round by round.
+                ranges = {metric: span for metric, span in ranges.items()
+                          if metric not in collision_metrics.OWNER_JUDGED}
+                owners, _ = collisions.measurements(runs, owner, key, bounds)
+                if len(values) == len(owners) == row["rounds"]:
+                    off += collision_metrics.against_owner(values, owners, group=key == "all")
+            if values:
+                off += collision_metrics.compare(values, ranges, row["limits"])
+            if off:
                 objects = runs[0].get("objects") or []
                 what = collision_metrics.object_name(key, objects) if len(objects) == count else key
                 wrong.append(f"[{game}] {what}: " + ", ".join(off))
@@ -278,7 +363,7 @@ class CollisionActions:
         objects = ctx.collision_objects(kind, alone)
         if len(objects) != len(trial["items"]) or any(len({o.get(game) for o in objects} - {None}) != len(objects) for game in games):
             raise Inconclusive(f"{kind} missing or duplicate staged objects: {objects}")
-        ctx.stage_objects(kind, objects, games)
+        stage_level(ctx, kind, objects, games, mine)
         first = objects[0][mine]
         place_before(ctx, walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
         if not trial.get("carry") and "grab" not in trial:
@@ -322,14 +407,19 @@ class CollisionActions:
         return {"rounds": rounds, "crept": {}}
 
     def collision_baseline(ctx, kind="push_line", rounds=20, sample="session_idle"):
-        """In a game with no session: `rounds` trials kept as one sample of the baseline, whose ranges are every
-        sample's rounds together. The samples: "vanilla" (vanilla_start plugin=true with HavokStepFix, PlayerHands,
-        PlayerCollision and CopyRagdollPhysics left out) and "session_idle" (vanilla_start plugin=true: our frame-step
-        fix on). Returns the ranges and how many of these rounds a single one would have failed before."""
-        runs = []
+        """In a game with no session (vanilla_start plugin=true: FLOOR): `rounds` trials kept as one sample of the
+        baseline, each round's paths kept beside it (baseline_paths). A kind keeps only samples with kept paths, so
+        every sample is scored by today's metrics. Returns the ranges and how many of these rounds a single one would
+        have failed before."""
+        runs, kept = [], []
         for n in range(rounds):
             run = ctx.collision_trial("", kind, alone=True)
             runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in run["host"].items()})
+            trace = json.loads((ROOT / run["trace"] / "bodies.json").read_text())
+            kept.append({"paths": [compact_path(collision_metrics.path_of(trace["samples"][""], o[""]))
+                                   for o in trace["objects"]],
+                         "poses": [compact_pose(collision_metrics.pose_path(trace["samples"][""], o[""]))
+                                   for o in trace["objects"]], "held_z": run.get("held_z")})
             log(f"baseline {kind} {n + 1}/{rounds}: " + "; ".join(
                 f"#{i} moved {m['moved']:.0f} in {m['seconds']:.1f} s, peak {m['peak']:.0f}, jump {m['jump']:.1f}"
                 for i, m in run["host"].items() if m))
@@ -337,10 +427,15 @@ class CollisionActions:
         before = baseline.get(kind, {})
         # What a single round of these would have failed against the ranges before: the test's own noise.
         noise = sum(1 for run in runs if any(collision_metrics.outside(run[i], r) for i, r in before.get("ranges", {}).items() if run.get(i)))
-        samples = {**before.get("runs", {}), sample: runs}
+        baseline_paths().mkdir(parents=True, exist_ok=True)
+        (baseline_paths() / f"{kind}-{sample}.json.gz").write_bytes(gzip.compress(json.dumps(kept).encode(), mtime=0))
+        # Only samples whose paths are kept, so every sample is scored by today's rule; one without is dropped.
+        scored = {name: each for name, each in before.get("runs", {}).items()
+                  if (baseline_paths() / f"{kind}-{name}.json.gz").exists()}
+        samples = {**scored, sample: runs}
         every = [run for each in samples.values() for run in each]
         ranges = {i: collision_metrics.envelope([run[i] for run in every]) for i in runs[0]}
-        baseline[kind] = {"items": [base for base, *_ in TRIALS[kind]["items"]], "rounds": len(every),
+        baseline[kind] = {"floor": FLOOR, "items": [base for base, *_ in TRIALS[kind]["items"]], "rounds": len(every),
                           "measured": time.strftime("%Y-%m-%d"), "ranges": ranges, "runs": samples}
         BASELINE.parent.mkdir(parents=True, exist_ok=True)
         BASELINE.write_text(json.dumps(baseline, indent=1, sort_keys=True) + "\n")

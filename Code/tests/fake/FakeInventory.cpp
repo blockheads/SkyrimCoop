@@ -130,6 +130,7 @@ BodyAccess FakeInventory::Place(const Pose& aPose, bool aHeld)
     else
         Free(aPose.object);
     positions[aPose.object] = aPose;
+    bodyWrites.push_back({aPose, aHeld});
     ++placements;
     return BodyAccess::Placed;
 }

@@ -142,7 +142,7 @@ TEST_CASE_METHOD(CopyExitGames, "Other actors' sit follows replay at once",
     CHECK(shown.Sit(third.actor) == 0);
     CHECK(shown.Sit(second.actor) == 4);
     // Offscreen, 42835 writes a plain 0 as well.
-    shown.far.insert(second.actor);
+    shown.distant.insert(second.actor);
     Replay(benGame, {0});
     CHECK(shown.Sit(second.actor) == 0);
     CHECK(shown.seatLeaves == 0);

@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/Havok.h>
@@ -76,6 +77,8 @@ Initializer s_physics([] {
     Install<Interaction>();
     Install<Drive<58291>>();
     Install<Drive<58292>>();
+    LockOrder::IgnoreFrames(EntryOf<Drive<58291>>());
+    LockOrder::IgnoreFrames(EntryOf<Drive<58292>>());
     Install<UpdateKnock>();
 
     const VersionDbPtr<uint8_t> swing(38628);

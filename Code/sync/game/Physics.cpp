@@ -32,7 +32,7 @@ void Game::Live::PhysicsBetweenFrames(uint64_t aNow)
     const BodyRoot root{[this](SubjectId aId) { return motion.Current(aId); },
                         [this](ActorLife aBody) { return copies.ToldDeath(loop, aBody); }};
     const auto items = inventory.Status();
-    physics.BetweenFrames(loop, copies.View(loop), copies.Sources(loop), root, items->objects,
+    physics.BetweenFrames(loop, copies.View(loop), copies.Sources(loop), root, items->objects, items->held,
                           host ? &host->physics : nullptr, aNow);
 }
 } // namespace Coop

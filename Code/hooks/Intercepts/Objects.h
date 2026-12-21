@@ -51,6 +51,9 @@ struct ReferenceCallbacks
     void (*moved)(TESObjectREFR*, char, bool aFollowingNode);
     void (*followNode)(const bhkNiCollisionObject*, bool aBegin);
     void (*created)(uint32_t, bool aExplosion);
+    // An EXPL base given to 13723 outside an explosion's own child: its handle names nothing either way.
+    void (*blast)(const TESForm* apBase, const NiPoint3* apPoint, const TESObjectCELL* apCell,
+                  const TESWorldSpace* apWorld);
 };
 
 void SetReferenceCallbacks(ReferenceCallbacks aCallbacks);

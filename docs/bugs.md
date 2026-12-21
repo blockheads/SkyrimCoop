@@ -46,6 +46,7 @@ every other section needs the duo.
 - [Another player can shove an item someone carries](#another-player-can-shove-an-item-someone-carries): small
 - [Physics against vanilla](#physics-against-vanilla): medium
 - [A guest's hand opens on an object held against an NPC](#a-guests-hand-opens-on-an-object-held-against-an-npc): small
+- [The host's hand opens carrying a wheel off a pile](#the-hosts-hand-opens-carrying-a-wheel-off-a-pile): small
 - [The console's delete of a placed item stays in one game](#the-consoles-delete-of-a-placed-item-stays-in-one-game): small, no duo
 
 **Party scripts**
@@ -71,6 +72,7 @@ every other section needs the duo.
 
 - [A guest's game stalls on its first swing](#a-guests-game-stalls-on-its-first-swing): small
 - [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
+- [A guest's own script explosion stays on its game](#a-guests-own-script-explosion-stays-on-its-game): small
 
 **Found by the playthrough flow**
 
@@ -574,6 +576,33 @@ condition changed in that frame. Then the fake learns it and `GameTests` gets th
 (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
+
+### The host's hand opens carrying a wheel off a pile
+
+The host's player grabs the top wheel of a six-wheel pile and carries it forward across the pile
+(`pile_carry_release`, host walks). The hand opened by itself 0.64 s in, about 60 ms after the player stopped
+(`20261221-010746`, trace `20261221-011813-collision-pile_carry_release`: "carries FF00083C (back 0.4 s): failed
+after 1 frames: holding broke: holds nothing"). This was one break in the 8 host carries on disk since 2026-12-20,
+and in none of 20 solo rounds (one game with the plugin and no session).
+
+The held wheel lagged the hand more than in any other carry. The estimated stretch (wheel against the player plus its
+offset at the grab) was 64.7 units at 529 ms, against 36 to 49 in the seven carries that held. After the player
+stopped, the wheel kept going at about 290 units/s; in the held rounds the spring brought it back. Not ours, as far
+as read: the host's own pile rests landed 49 to 84 ms into the carry, but every Sleep was refused (all six wheels
+stayed one awake island) and each PlaceAsleep moved its wheel at most 0.01 units. Skyrim's
+`PlayerCharacter::UpdateGrab` (40556) lets go in three places (`docs/re/systems/physics.md`, "The hold each
+frame"): the first let-go's four conditions, a stretch over 96 units, or a stretch over `fZKeyMaxContactDistance`
+(10) while touching more than `fZKeyMaxContactMassRatio` (4) times the held mass. The estimated 64.7 is under 96, and
+equal wheels give a ratio of 1, so which site fired is not measured. Open question: is the larger lag ours? Carried
+paths run shorter in session than solo too (about 220 against 268 to 285, `carry_into_pile`); if so, the two may
+share one cause.
+
+Agent task: with the tracing from "A guest's hand opens on an object held against an NPC" (the spring's body and the
+controller's support body), plus the stretch (`v48`) and the touching mass ratio (`v64`) at `0x140753b89`, carry a
+wheel off the pile on the host until the hand opens, and read which site's return address fires (`activate_watch`).
+
+Size: small. Needs: the duo (`guest-push-mixed-like-vanilla`'s `pile_carry_release` rounds); waits for the lag
+question above.
 
 ### The console's delete of a placed item stays in one game
 
@@ -1514,3 +1543,20 @@ Agent task: find where a projectile's impact adds the arrow to its target (IDA),
 owner's (the add dropped on a copy, the owner's own add relayed as usual). The flow above is the test (repeat 3+).
 
 Size: small. Needs: the duo.
+
+### A guest's own script explosion stays on its game
+
+A script's explosion (`PlaceAtMe(explosion)`, 56203 -> 13723's EXPL branch) reaches the other games only when the host
+places it (`NotifyScriptBlast`, `docs/re/systems/traps.md`, "The blast on every game"). A guest's game places one
+when the script runs there: an effect on the guest's own player or on an actor that guest owns (the target's owner
+applies spell effects, so its `OnEffectStart` runs on that game only). Its `WorldInput::Blast` posts nothing on a guest,
+so the explosion stands and hits on that guest's game alone: the host's NPCs and the other players beside it are not
+hit, and nobody else sees it. Read in the code, not seen in a run; which vanilla effect scripts place explosions on
+their target was not listed.
+
+Agent task: list the vanilla effect scripts that `PlaceAtMe` an explosion (Data/Source/Scripts), stage one on a
+guest's player, and relay the guest's report through the host (a request the host checks and broadcasts, the guest
+not placing it twice). A GameTests flow first: the guest's `Blast` reaches the host and the other guest once.
+
+Size: small. Needs: the duo for the staging.
+
