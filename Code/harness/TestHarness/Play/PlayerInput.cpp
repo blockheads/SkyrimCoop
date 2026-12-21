@@ -49,7 +49,8 @@ constexpr Mapping kBindings[] = {{"right", InputEvent::kMouse, 0},
                                  {"activate", InputEvent::kKeyboard, 0x12},
                                  {"back", InputEvent::kKeyboard, 0x1F},
                                  {"strafe_left", InputEvent::kKeyboard, 0x1E},
-                                 {"strafe_right", InputEvent::kKeyboard, 0x20}};
+                                 {"strafe_right", InputEvent::kKeyboard, 0x20},
+                                 {"sprint", InputEvent::kKeyboard, 0x38}};
 static_assert(std::size(kBindings) == static_cast<size_t>(Controls::Button::Count));
 
 using Clock = std::chrono::steady_clock;

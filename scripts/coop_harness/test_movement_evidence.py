@@ -7,7 +7,6 @@ from .checks import Missing, furniture, movement, stealth
 from .common import IN_FURNITURE, LYDIA, ON_GROUND
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import clip_loads, furniture as work, locomotion, stealth as sneaks, town
-from .actions.play_verbs import LEFT_ALT
 from .scenarios.movement import copy_poses_every_frame_guest, sneak_client_player
 from .test_join_evidence import offline
 
@@ -186,18 +185,23 @@ class Course(unittest.TestCase):
                                               call.expect_strafe_in_step(), call.walk(), call.run(), call.sprint_back(),
                                               call.curve(), call.expect_pose_moves_every_frame()])
 
-    def test_sprint_holds_forward_across_frames(self):
+    def test_sprint_holds_forward_and_sprint_across_frames(self):
         ctx = offline()
         ctx.player_copy.return_value = 41
         ctx.player_rests.return_value = (0, 0, 0)
         # 20261220-202109. A single W event moved the guest one step in 188 frames.
         ctx.my_position.side_effect = lambda who: (60 if ctx.press.called else 5.84, 0, 0)
         course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
-        with patch.object(locomotion, "wait_frames") as wait:
+
+        # 20261220-204202. One Alt event left the guest running at 353 units/s.
+        def sprinting(*args):
+            self.assertEqual(ctx.press.call_args_list, [call("guest", "forward"), call("guest", "sprint")])
+            ctx.release.assert_not_called()
+
+        with patch.object(locomotion, "wait_frames", side_effect=sprinting) as wait:
             course.sprint_back()
         wait.assert_called_once_with(ctx, "guest", "[guest] sprints for 90 frames", 90, 10)
-        ctx.press.assert_called_once_with("guest", "forward")
-        ctx.release.assert_called_once_with("guest", "forward")
+        self.assertEqual(ctx.release.call_args_list, [call("guest", "sprint"), call("guest", "forward")])
 
     def test_sprint_waits_for_the_run_and_both_keys_come_up_after_a_crash(self):
         ctx, trace = offline(), Mock(entries=[])
@@ -210,8 +214,8 @@ class Course(unittest.TestCase):
         ctx.face.assert_called_once_with("guest", 41)
         self.assertEqual(ctx.my_position.call_count, 2)
         buttons = [event for event in ctx.method_calls if event[0] in {"press", "key", "release"}]
-        self.assertEqual(buttons, [call.press("guest", "forward"), call.key("guest", LEFT_ALT, True),
-                                   call.key("guest", LEFT_ALT, False), call.release("guest", "forward")])
+        self.assertEqual(buttons, [call.press("guest", "forward"), call.press("guest", "sprint"),
+                                   call.release("guest", "sprint"), call.release("guest", "forward")])
 
     def test_leaving_the_course_restores_both_cameras_independently(self):
         ctx = offline()

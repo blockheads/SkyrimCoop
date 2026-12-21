@@ -12,9 +12,8 @@ from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
 from .dialogue import frame
-from .interface import _held
-from .play_verbs import LEFT_ALT, SPRINT_AFTER
-from .travel import forward
+from .input import held_button
+from .play_verbs import SPRINT_AFTER
 
 # A trace names its games as the plugin logs do.
 # The synced locomotion floats, and what the graph damps from them.
@@ -102,10 +101,10 @@ class MovementCourse:
         ctx.face(mover, installed_copy(ctx, mover))
         start = ctx.player_rests(mover)
         # Movement needs the held event every frame (PlayerInput::PollButtons).
-        with self._leg("sprint"), forward(ctx, mover):
+        with self._leg("sprint"), held_button(ctx, mover, "forward"):
             until(ctx, f"[{mover}] running before Sprint", lambda: ctx.my_position(mover),
                   lambda at: combat.moved(at, start, SPRINT_AFTER), 3, setup=True)
-            with _held(ctx, mover, LEFT_ALT):
+            with held_button(ctx, mover, "sprint"):
                 wait_frames(ctx, mover, f"[{mover}] sprints for 90 frames", 90, 10)
 
     def curve(self):

@@ -19,6 +19,7 @@ enum class Button : uint8_t
     Back,
     StrafeLeft,
     StrafeRight,
+    Sprint,
     Count
 };
 
