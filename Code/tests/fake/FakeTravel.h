@@ -1,6 +1,8 @@
 #pragma once
 #include <fake/FakePlayback.h>
 #include <functional>
+#include <game/GameInput.h>
+#include <memory>
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
 #include <utility>
@@ -103,6 +105,18 @@ struct FakeTravel final : TravelPort, TravelCompanions
     void Arriving(const Destination& aTarget) override
     {
         arrivals.push_back(aTarget);
+    }
+
+    // Like the plugin's 40438 hook: it finds the gate through an input that can act, else the move runs untracked.
+    void Process(const std::shared_ptr<GameInput>& aInput)
+    {
+        if (const auto gate = aInput && aInput->CanAct() ? aInput->travel.load() : nullptr)
+            return Process(*gate);
+        if (!queue || loading)
+            return;
+        Stand(queue->marker ? markers.at(queue->marker) : queue->target);
+        queue.reset();
+        ++nativeMoves;
     }
 
     // Like 40438, the game consumes only its latest queued target. A native move can finish on a later frame.
