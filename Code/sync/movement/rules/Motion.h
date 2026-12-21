@@ -6,6 +6,9 @@
 
 namespace Coop
 {
+// Where a ridden copy is placed: never under this game's own ground at its footprint. A body warped into it is pushed
+// out at its 50 m/s cap (79188) on the next step.
+[[nodiscard]] Location PlaceHeight(const Location& aTarget, std::optional<float> aGround);
 [[nodiscard]] bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow);
 [[nodiscard]] uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace,
                                       std::span<const Location> aPlayers, bool aActive);

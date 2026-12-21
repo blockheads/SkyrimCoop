@@ -74,6 +74,8 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
         if (fitClear > 0 && (it == positions.end() || it->second.cell != aPlace.cell))
             enteringHigh[aKey.body.actor] = highDelay;
         positions[aKey.body.actor] = aPlace;
+        if (const auto under = ground.find(aKey.body.actor); under != ground.end() && aPlace.z < under->second - 1.f)
+            sunk[aKey.body.actor] = aPlace.z;
         if (aArrival && onLanding)
             onLanding(aKey);
     }
@@ -84,6 +86,16 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
     targets.clear();
     sliding.clear();
     earlyClimbs.clear();
+    // The physics step after a warp into the ground: the contact solver pushes the body out at its cap.
+    std::map<SubjectId, float> thrown;
+    for (const auto& [id, z] : std::exchange(sunk, {}))
+        if (const auto at = positions.find(id); at != positions.end())
+        {
+            const float rise = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
+            at->second.z = z + rise;
+            thrown[id] = at->second.z;
+            throws.push_back(rise);
+        }
     for (const auto& [key, place, hasDriver, slides, shortStep, stoppedRide] : aTargets)
     {
         if (!Live(key))
@@ -103,9 +115,18 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         }
         positions[key.body.actor] = place;
         // The controller writes back its own floor after a grounded step.
-        if (const auto it = floor.find(key.body.actor); it != floor.end())
+        const auto stands = [&] -> std::optional<float> {
+            if (const auto it = thrown.find(key.body.actor); it != thrown.end())
+                return it->second;
+            if (const auto it = floor.find(key.body.actor); it != floor.end())
+                return it->second;
+            if (const auto it = ground.find(key.body.actor); it != ground.end())
+                return std::max(it->second, place.z);
+            return {};
+        }();
+        if (stands)
         {
-            const auto step = StepHeight(place.x, place.y, it->second, place, hasDriver, stoppedRide);
+            const auto step = StepHeight(place.x, place.y, *stands, place, hasDriver, stoppedRide);
             positions[key.body.actor].z = step.height;
             if (step.earlyClimb)
                 earlyClimbs.emplace(key.body.actor, key);

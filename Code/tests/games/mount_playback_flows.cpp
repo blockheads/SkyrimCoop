@@ -222,6 +222,37 @@ TEST_CASE_METHOD(BankRide, "A horse pushed back into the air lands where its dri
     CHECK(at == cyGame.playback.positions.at(bay.actor));
 }
 
+TEST_CASE_METHOD(BankRide, "A horse whose driver lands below this game's ground is placed on it, not thrown out",
+                 "[mounts][bank][airborne-ride][req:general/close-enough:R2][req:features/movement:E2]")
+{
+    auto& driver = MountWithPassenger();
+    auto& passenger = benGame.playback;
+    driver = {hall, 18310, -46669, -95};
+    driver.grounded = false;
+    Frame(8);
+    // 035449-W1-host f134-f140: the driver's last airborne samples end 9 units under this game's slope.
+    passenger.ground[bay.actor] = -134.f;
+    for (const float z : {-103.f, -113.f, -123.f, -131.f, -142.8f})
+    {
+        driver.x += 6;
+        driver.z = z;
+        now += 15;
+        Frame();
+    }
+    driver.grounded = true;
+    driver.z = -142.5f;
+    for (int i = 0; i < 8; ++i)
+    {
+        driver.x += 9;
+        now += 15;
+        Frame();
+        // Playback runs a few samples behind the driver, as on the other guest, whose ground lies under the path.
+        CHECK(std::abs(passenger.positions.at(bay.actor).z - cyGame.playback.positions.at(bay.actor).z) < 10.f);
+    }
+    CHECK(passenger.throws.empty());
+    CHECK(std::abs(passenger.positions.at(bay.actor).z - driver.z) < 10.f);
+}
+
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
                  "[mounts][bank][req:features/movement:E3][req:features/mounts:R2]")
 {
