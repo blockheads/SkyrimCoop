@@ -528,7 +528,7 @@ TEST_CASE_METHOD(BodyGames, "Loading the hanging rocks restores native motion wi
 {
     const BodySetting hanging{bucket.subject, 4, false};
     const BodySetting falling{bucket.subject, 1, false};
-    const auto script = [&](BodySetting setting) {
+    const auto script = [&](const BodySetting& setting) {
         home.native.applied[bucket.subject] = setting;
         home.native.scene.settings.push_back({setting, home.native.At().model});
         Frame(6);
