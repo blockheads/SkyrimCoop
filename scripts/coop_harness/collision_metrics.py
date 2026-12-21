@@ -244,17 +244,27 @@ def against_owner(copies, owners, group=False, margin=0.25):
 
 def slept_moving(entries, ref, speed=20.0):
     """How often a reference's first body went from awake to asleep while it moved faster than `speed` units/s: our
-    island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"); Havok's own never
-    does."""
+    island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"). Havok's own sleep
+    (counts over 5, references never HK_REAL_MAX as 60850 leaves them) can catch a rocking body near that speed and
+    is not counted."""
     count, before = 0, None
     for entry in entries:
         if entry.get("id") != ref or not entry.get("bodies") or not entry["bodies"][0]:
             continue
         body = entry["bodies"][0]
         if before and before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > speed:
-            count += 1
+            count += not havok_slept(body)
         before = body
     return count
+
+
+def havok_slept(body):
+    """Whether a body's sleep was Havok's own count (62260 -> 61523), not a deactivate (60850): a count over 5 and
+    stillness references it measured."""
+    sleep = body.get("sleep")
+    if not isinstance(sleep, dict) or not sleep.get("counts") or not sleep.get("fastest"):
+        return False
+    return max(sleep["counts"]) > 5 and max(sleep["fastest"]) < 1e30
 
 
 def object_name(key, objects):

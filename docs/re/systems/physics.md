@@ -1018,6 +1018,9 @@ then hkpWorldOperationUtil__cleanupDirtyIslands (61522) drains the queue:
 - So a rocking body can sleep moving, at under twice the speed of its last check. Measured (duo, 2026-12-07): the host's
   copy of a let go wheel slept at 21 units/s, its check's fastest 32, and our steer woke it the next sample. A wheel
   sliding off the pile slept at 24 with counts 6 and 2. Check the counts when investigating a moving sleep.
+  The collision checks' `slept_moving` counts only a sleep that was not Havok's own: a count of 5 or less, or a
+  reference of HK_REAL_MAX (60850's). `pile_carry_release` `20261221-050206` and `-050247`: a let go wheel rocking
+  at 21 and 23 units/s moved 0.07 and 0.3 units into Havok's sleep on counts 6, references 0.5 and 0.6.
 - `hkpEntity::Activate` (60849) zeroes the counts only when it wakes a sleeping island. The let go
   (`DestroyMouseSprings` 40557) only activates. Measured in a game with no session: a wheel held still in the hand
   reaches 6 counts and Havok sleeps it there (an island of one, about 0.5 s); the let go wakes it, its counts start
