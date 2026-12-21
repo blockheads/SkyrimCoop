@@ -6,15 +6,6 @@
 namespace Coop
 {
 // Only the engine can resolve an event number against this behaviour project.
-// A visible copy's idle waiting on its files: it asked its owner again, took the answer or kept its order.
-enum class IdleRefresh : uint8_t
-{
-    Asked,
-    Taken,
-    Refused,
-    Recovered // A new generation or a cursor ahead of the queue took the stream by the ordinary rule.
-};
-
 enum class GraphEvent : uint8_t
 {
     Missing,
