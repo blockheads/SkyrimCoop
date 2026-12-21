@@ -347,7 +347,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     case BodyTask::Repair:
         if (body.play)
             ++body.play->repairs;
-        return Present(body, aRead, aCommand, aNow);
+        return Present(body, aRead, aCommand, aNow, true);
     case BodyTask::Present:
         return Present(body, aRead, aCommand, aNow);
     case BodyTask::Hold:
@@ -357,7 +357,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     }
 }
 
-void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow)
+void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow, bool aRepair)
 {
     if (!aBody.play)
         return;
@@ -407,6 +407,11 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aCommand.write = BodyWrite::PlaceAsleep;
         ++play.corrections;
     }
+    // Past the window a final body only sleeps: its repair puts it back on the rest.
+    const bool repaired =
+        aRepair && track.resting && aCommand.write != BodyWrite::PlaceAsleep && RepairRest(aRead, goal);
+    if (repaired)
+        aCommand.write = BodyWrite::PlaceAsleep;
     if (!track.resting)
         aCommand.group = BodyGroup::Played;
     else
@@ -415,8 +420,8 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
         // One loose body's single exact place: from it, its sleep is tried for kSettleMs, and a push puts it back
-        // (CorrectRest). A correction keeps the window.
-        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction)
+        // (CorrectRest). A correction or a repair keeps the window and its count.
+        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction && !repaired)
         {
             play.final = true;
             play.finalAction = goal.action;

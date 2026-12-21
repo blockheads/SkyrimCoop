@@ -64,7 +64,7 @@ class Bodies
               uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast, BodyCommand& aCommand);
     void Record(LocalBody& aBody, const BodyPoint& aSample, ActorLife aPlayer);
     void RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_t aNow);
-    void Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);
+    void Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow, bool aRepair = false);
     Session& m_session;
     PlaybackClock& m_clock;
     BodyPort* m_pPort;

@@ -264,6 +264,32 @@ TEST_CASE_METHOD(BodyView, "A settled jointed group a wake left asleep off its r
     CHECK(Plan(settled).task == BodyTask::Hold);
 }
 
+TEST_CASE_METHOD(BodyView, "A guest's settled single body a later push left asleep off its rest is placed again a bounded number of times",
+                 "[physics][rest]")
+{
+    // warehouse_traps_hurt_both: a rock settled on its rest, shoved 4 units on the guest alone after its window.
+    const BodyWatch settled{BodyStage::Settled};
+    read.sample.parts.front().position.z = read.sample.root.z = 4;
+    // Settled where the push left it: the anchor is that pose, so only the rest itself tells it is off.
+    const auto plan = [&] { return PlanBody(settled, read, read.sample, &track, frame); };
+    read.awake = true;
+    CHECK(plan().task == BodyTask::Wait); // still being pushed or settling: never fight it
+    read.awake = false;
+    const auto repair = plan();
+    CHECK(repair.task == BodyTask::Repair);
+    CHECK(repair.next.stage == BodyStage::Placed);
+    frame.repairs = kRestRepairs;
+    CHECK(plan().task == BodyTask::Wait); // the bound: left as it lies
+    frame.repairs = 0;
+    // On its rest within the loose tolerance: nothing to repair.
+    read.sample.parts.front().position.z = read.sample.root.z = 0.3f;
+    CHECK(plan().task == BodyTask::Wait);
+    // The host writes loose bodies: a push there is its own new motion, never a repair.
+    read.sample.parts.front().position.z = read.sample.root.z = 4;
+    frame.host = true;
+    CHECK(plan().task == BodyTask::Wait);
+}
+
 TEST_CASE("A reference following its own node is not placed; a real mark or the fall rescue is",
           "[physics][placed][req:features/physics:R1]")
 {
