@@ -1,12 +1,13 @@
 #pragma once
 #include <copy/CopyTypes.h>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string_view>
 
 namespace Coop
 {
-enum class AppearanceUpdate
+enum class AppearanceUpdate : uint8_t
 {
     Parts,
     SwitchRace,
