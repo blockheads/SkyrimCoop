@@ -20,6 +20,7 @@ struct HeldGames : Party
     std::vector<float> owner;       // The guest's own cup, the same frames.
     std::vector<bool> supported;    // Whether the host copy is held in place, the same frames.
     std::function<bool(const Packet&)> lose = [](const Packet&) { return false; };
+    bool stalled{}; // The host draws no frame: the guest's packets wait for its next.
 
     HeldGames()
     {
@@ -33,6 +34,8 @@ struct HeldGames : Party
         for (auto& packet : guest.Outgoing())
             if (!lose(packet))
                 waiting.push_back(std::move(packet));
+        if (stalled)
+            return;
         if (grantFrames)
             --grantFrames;
         else
@@ -242,4 +245,83 @@ TEST_CASE_METHOD(HeldGames, "A release arriving before the copy shows any held p
     CHECK(shown.back() == kStep);
     CHECK(home.positions.at(cup) == authority.Object(cup)->pose);
     CHECK_FALSE(supported.back());
+}
+
+TEST_CASE_METHOD(HeldGames, "A host hitch past a fresh hold's first pose and its release rests the copy once, free",
+                 "[physics][held][req:features/physics:R1]")
+{
+    REQUIRE(Grabbed());
+    const auto written = home.bodyWrites.size();
+    // The lifted frame and the release reach the host together, before it draws any of the hold.
+    stalled = true;
+    Lift(1);
+    away.held.reset();
+    Wait(2);
+    stalled = false;
+    // Then one frame comes this late: past both playback deadlines (60 ms after each guest frame).
+    now += GENERATE(100u, 600u);
+    const auto drawn = supported.size();
+    Wait(40);
+    REQUIRE_FALSE(authority.Object(cup)->grip);
+    // One write: the rest, free. No held body, no step after it.
+    REQUIRE(home.bodyWrites.size() == written + 1);
+    CHECK_FALSE(home.bodyWrites.back().held);
+    CHECK(home.bodyWrites.back().pose == authority.Object(cup)->pose);
+    CHECK(home.positions.at(cup).x == kStep);
+    CHECK(std::ranges::none_of(supported.begin() + static_cast<std::ptrdiff_t>(drawn), supported.end(), std::identity{}));
+}
+
+TEST_CASE_METHOD(HeldGames, "A new grip before a fresh hold is shown replaces it on the copy with no stale step",
+                 "[physics][held][req:features/physics:R1]")
+{
+    const bool local = GENERATE(false, true);
+    CAPTURE(local);
+    REQUIRE(Grabbed());
+    const auto first = authority.Object(cup)->grip.value_or(Grip{}).action;
+    const auto written = home.bodyWrites.size();
+    // The lifted frame and the release reach the host together, before it draws any of the hold.
+    stalled = true;
+    Lift(1);
+    away.held.reset();
+    Wait(2);
+    if (local)
+    {
+        // The release arrives; within the copy's delay the host's own player takes the cup.
+        stalled = false;
+        Frame();
+        REQUIRE(home.TryGrab(cup));
+    }
+    else
+    {
+        REQUIRE(Grabbed()); // The guest grabs again: a new action, granted after a 600 ms host hitch.
+        Lift(2);
+        stalled = false;
+        now += 600;
+    }
+    const auto drawn = supported.size();
+    Wait(40);
+    const auto grip = authority.Object(cup)->grip;
+    REQUIRE(grip);
+    CHECK(grip->action != first);
+    CHECK(grip->writer == (local ? ana : ben));
+    const std::vector after(home.bodyWrites.begin() + static_cast<std::ptrdiff_t>(written), home.bodyWrites.end());
+    if (local)
+    {
+        // The host's hand has it. The copy writes nothing of the first hold, not even its rest.
+        CHECK(home.held == cup);
+        CHECK(after.empty());
+    }
+    else
+    {
+        // Only the new hold, held, from where the first let go towards the hand's last place, never back.
+        REQUIRE_FALSE(after.empty());
+        CHECK(std::ranges::all_of(after, &FakeInventory::Write::held));
+        CHECK(std::ranges::is_sorted(after, {}, [](const auto& aWrite) { return aWrite.pose.x; }));
+        // Its early poses are behind the copy's clock after the hitch: it starts partway, never before.
+        CHECK(after.front().pose.x >= kStep);
+        CHECK(after.back().pose.x == 3 * kStep);
+        // Free at its old place until the new hold plays, then held to the end.
+        const auto held = std::find(supported.begin() + static_cast<std::ptrdiff_t>(drawn), supported.end(), true);
+        CHECK(std::all_of(held, supported.end(), std::identity{}));
+    }
 }

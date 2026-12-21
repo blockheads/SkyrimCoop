@@ -67,8 +67,10 @@ void Inventory::PlayHeld(GameLoop, uint64_t aNow)
         const bool done = end == HeldEnd::Drop || TailDone(play, show.pose.has_value(), aNow);
         if (done)
         {
-            // The record's own pose takes over: a release's rest, placed once as a free body.
-            if (m_view.held.erase(id) && item && item->present)
+            // The record's own pose takes over: a release's rest, placed once as a free body, even when a hitch
+            // played the whole hold before any of it was shown (OnObject left the placement to this).
+            const bool shown = m_view.held.erase(id) > 0;
+            if (item && item->present && (shown || play.released))
                 m_objects[id].placement = Placement::Pending;
             m_dirty = true;
             it = m_held.erase(it);
