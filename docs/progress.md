@@ -21,6 +21,26 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-20 at 23:12.** The first clip-loading pass on `5b1ff32be` brings the latest
+count across revisions to 149 of 158. The two rides, mixed collision and warehouse
+traps still fail. Riverwood is inconclusive. The full kill move run is due and three
+invites need a second Steam account.
+
+- In `225005-W1-host`, Skyrim's foot placement lowered the airborne horse on the guest
+  by 38.71 units. The reference returned three milliseconds later. The visible model
+  stayed low for one frame. `cab953a18` records the stack and the engine path.
+- `f826701e4` compares the copy against the preceding 300 ms of the driver's ride,
+  including the first pose. `95d2860f5` measures passenger exit from the press. Both
+  changed expectations. All 88 focused tests pass. Replaying 33 rides still catches
+  the dip in `203512` and the 40.4-unit rise after landing in `203249`.
+- The exterior NPC round passed on `62baff22c`. In the interior round both games
+  still showed Embry sitting down at the check. `a6f005212` starts the original
+  five-second check when the host sits during the town visit (changed expectation).
+  All 48 actor tests passed. Live validation remains.
+- Mixed collision on `5b1ff32be` removed the 12 observed jumps. The guest's held
+  bucket kept moving, resting neighbours separated and a released wheel froze
+  while moving. The helper is tracing the contact changes.
+
 **2026-12-20 at 22:44.** Latest across revisions is 148 of 158. Six still fail, the full
 kill move run is due and three invites need another account. On `32b547581`, 768 script,
 1571 harness, 885 unit, 90 authority, 16 transport and 1436 game tests passed. The plugin built.
