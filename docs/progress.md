@@ -24,8 +24,13 @@ new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the 
 **2026-12-21 at 14:40.** Latest across revisions: 153 of 158 pass, two fail, three need a second Steam account.
 
 - `warehouse_traps_hurt_both`: 3 of 4 with suite-one's rocks fix (`1173ab0a9`: a guest's rest shoved after its window is
-  put back). The fourth failed otherwise: no rock fell on the host (one leaned on it), the only time in 26 runs. A round
-  now keeps where each rock lay (`bbdcf26ef`).
+  put back). The fourth (`20261221-130804`) failed otherwise: no rock fell on the host (one leaned on it), the only time
+  in 26 runs. Cause seen: host tripwire `0007998C` was already spent before `put_player` (`floor_under` hit bare floor
+  `-117.07` instead of armed `RopeR09` at `-105.30` seen in all 9 passing runs, zero rocks fell, and the stationary rock
+  against the host failed both velocity gates: `PhysicsTrapHit` `|v|^2 >= 6` and `GetDamageForImpact` `speed > 500`);
+  inferred: a rock from the guest's trap 11 s earlier rolled down the open corridor and tripped `0007998C`. A round keeps
+  where each rock lay (`bbdcf26ef`), and now checks that its rocks hang at their cell placements first, reloading
+  `coop-baseline` and re-entering the cell at most twice if spent before `Inconclusive` (an armed miss still fails).
 - `kill-moves-every`: the first full official run (both players) failed. A draugr and a giant kneel at 3 health, a
   hagraven and a spriggan heal; the hagraven killed both players and ended the table. Those four now keep their health and
   the blow is made fatal; a move gets six swings instead of two (`WolfA` lost four even picks). Waits for the next run.
