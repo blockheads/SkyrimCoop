@@ -375,6 +375,21 @@ even if it is already at the target. Within half a unit horizontally the
 reference keeps the driver's height. The movement job takes no ground step
 in the air. A grounded sample resumes ordinary floor corrections.
 
+### The copy leaves the ground again on landing
+
+In `20261220-233301-W1-host` the driver landed at −121.3. In frame 176 the
+guest's controller was still on the ground (state 0) at −107.4. It rose to
+−90.7 in frame 177 and entered state 2 at −88.3 in frame 178. The reference,
+controller and drawn root all rose together. The driver stayed grounded. At
+playback tick 617755496, the surrounding driver samples put the horse near
+−121.5. The copy was 33.2 units higher, with 15 units between them horizontally.
+At +3.704 s the guest still showed the horse 28 units above the driver's range.
+
+At +3.662 s in `203249-W1-host` the same comparison found state 2 and a height
+error of 50.6 units. In both rides the capsule then descended under its own
+gravity for multiple frames. The normal step through 37507 and 78275 leaves
+height to the controller's support and gravity (see [a copy in the air](actor-movement.md#a-copy-in-the-air-2026-11-03)).
+
 ## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
 
 In `20261214-011322-review` the passenger's copy climbed the driver's horse on its

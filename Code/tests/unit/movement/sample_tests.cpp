@@ -247,6 +247,35 @@ TEST_CASE("A ride stops on the bank only after two ground targets at the same sp
     CHECK_FALSE(StoppedRide(prior, goal));
 }
 
+TEST_CASE("A grounded driver's path catches a horse that bounced into the air",
+          "[mounts][ride-bounce][req:features/movement:E2]")
+{
+    const ActorLife horse{SubjectId{711}, LifeId{2}}, rider{SubjectId{8}, LifeId{1}};
+    const ActorKey key{WorldId{1}, horse, 10, 5, 6};
+    const PlayerId host{1}, guest{2};
+    Location goal{SubjectId{4}, 18319, -46662, -121.5f};
+    MotionState ride{{horse, {}, 80, goal}, host, false, rider};
+    const Representation row{{host, false, ActorReport{horse}}, key};
+    Controller seen{key, {goal.cell, 18304.1f, -46664.4f, -88.3f}};
+    seen.place.grounded = false;
+    const auto step = [&] { return DecideStep(key.world, guest, ride, &row, seen, goal, false); };
+    CHECK(step() == TravelStep::Place);
+    CHECK(DecideStep(key.world, host, ride, &row, seen, goal, false) == TravelStep::Hold);
+    seen.place.grounded = true;
+    CHECK(step() == TravelStep::Drive);
+    seen.place.grounded = false;
+    goal.grounded = false;
+    CHECK(step() == TravelStep::AirborneRide);
+    goal.grounded = true;
+    seen.place.z = goal.z + 16;
+    CHECK(step() == TravelStep::Drive);
+    seen.place.z = goal.z - 33;
+    CHECK(step() == TravelStep::Drive);
+    seen.place.z = goal.z + 33;
+    ride.driver = {};
+    CHECK(step() == TravelStep::Drive);
+}
+
 TEST_CASE("A registered copy without 3D can change cells but cannot step", "[copy-step]")
 {
     const ActorLife body{SubjectId{8}, LifeId{1}};

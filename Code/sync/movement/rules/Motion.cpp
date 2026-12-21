@@ -9,6 +9,7 @@ namespace Coop
 namespace
 {
 constexpr float kPlaceDistance = 64.f;
+constexpr float kBankSway = 16.f;
 }
 
 LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep)
@@ -40,7 +41,6 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     if (aHasDriver && aGoal.grounded && distance2 < kPlaceDistance * kPlaceDistance && aZ - aGoal.z > kPlaceDistance)
         return {aGoal.z, true};
     // Both capsules can rest above the feet. Keep the reference at the driver's height without moving the capsule.
-    constexpr float kBankSway = 16.f;
     if (aHasDriver && aStopped && distance2 < 0.25f && aZ - aGoal.z > kBankSway)
         return {aGoal.z};
     // Within half a unit horizontally the two controller types can still disagree about the floor.
@@ -331,10 +331,12 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
-    if (aTrack.driver != ActorLife{} && aTrack.writer != aHere && !aTarget.grounded && aTarget.collides &&
-        !aSeen->ragdolled)
+    const bool ridden = aTrack.driver != ActorLife{} && aTrack.writer != aHere && aTarget.collides && !aSeen->ragdolled;
+    if (ridden && !aTarget.grounded)
         return TravelStep::AirborneRide;
-    if (aJump || aSeen->earlyClimb || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
+    // After landing the copy can bounce off a rock. A normal step leaves it falling under its own gravity (78275).
+    const bool bounced = ridden && !at.grounded && at.z - aTarget.z > kBankSway;
+    if (aJump || aSeen->earlyClimb || bounced || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
     {
         // It gets up where its owner stands. Placing it now would carry the rising body down to the floor.
         constexpr float kSameSpot = 16.f;
