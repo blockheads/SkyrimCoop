@@ -35,19 +35,21 @@ def path_of(entries, ref):
     return path
 
 
-def motion_seconds(steps):
-    """End at a measured pause if all remaining travel fits within half a unit, including tiny steps."""
+def motion_seconds(path):
+    """First move to rest: a measured pause (QUIET) ends the motion if every later position stays within REST_PATH of
+    where the pause began (wait_for_pile's half-unit bins). Jitter and a sub-unit settle after it are rest."""
     first = last = quiet_until = None
-    remaining = 0.0
-    for t, step, _, _ in reversed(steps):
-        if step > MOVE:
-            if last is None or (remaining <= REST_PATH and quiet_until is not None and quiet_until - t >= QUIET):
-                last = t
-            first = t
+    later = []  # every position after the step being read
+    for (t0, p0, _), (t1, p1, _) in reversed(list(zip(path, path[1:]))):
+        if math.dist(p0, p1) > MOVE:
+            fits = all(math.dist(p1, q) <= REST_PATH for q in later)
+            if last is None or (fits and quiet_until is not None and quiet_until - t1 >= QUIET):
+                last = t1
+            first = t1
             quiet_until = None
         elif quiet_until is None:
-            quiet_until = t
-        remaining += step
+            quiet_until = t1
+        later.append(p1)
     return last - first if first is not None else 0.0
 
 
@@ -60,6 +62,13 @@ def worst_second(turns):
         if end - start + 1 > best[0]:
             best = (end - start + 1, turns[start][0])
     return best
+
+
+def peak_over(path, frames):
+    """Its highest speed over `frames` frames, units/s, by its 3D."""
+    return max((math.dist(path[n][1], path[n + frames][1]) / (path[n + frames][0] - path[n][0])
+                for n in range(len(path) - frames) if path[n + frames][0] - path[n][0] >= (frames - 1) * STEP / 2),
+               default=0.0)
 
 
 def measure(path):
@@ -82,8 +91,7 @@ def measure(path):
         near = sorted(step for _, step, _, _ in steps[max(0, n - 2):n] + steps[n + 1:n + 3])
         return 2 * near[len(near) // 2] if len(near) >= 2 else 0.0
     steps = [(t, step, move, max(allowed, around(n))) for n, (t, step, move, allowed) in enumerate(steps)]
-    covered = max((math.dist(path[n][1], path[n + 5][1]) / (path[n + 5][0] - path[n][0])
-                   for n in range(len(path) - 5) if path[n + 5][0] - path[n][0] >= 4 * STEP / 2), default=0.0)
+    covered = peak_over(path, 5)
     turns = 0
     visible = []
     for (t, a, da, _), (_, b, db, _) in zip(steps, steps[1:]):
@@ -94,8 +102,9 @@ def measure(path):
     return {
         "moved": math.dist(path[0][1], path[-1][1]),
         "path": sum(step for _, step, _, _ in steps if step > MOVE),
-        "seconds": motion_seconds(steps),
+        "seconds": motion_seconds(path),
         "peak": covered,
+        "peak10": peak_over(path, 10),
         "jump": max((step - allowed for _, step, _, allowed in steps), default=0.0),
         "turns": turns,
         "visible_turns": len(visible),
@@ -115,6 +124,7 @@ def measure_group(each):
         "path": sum(m["path"] for m in each),
         "seconds": max(m["seconds"] for m in each),
         "peak": max(m["peak"] for m in each),
+        "peak10": max(m["peak10"] for m in each),
         "jump": max(m["jump"] for m in each),
         "turns": max(m["turns"] for m in each),
         "visible_turns": max(m["visible_turns"] for m in each),
@@ -190,6 +200,28 @@ def compare(rounds, ranges, limit):
         middle = values[len(values) // 2] if len(values) % 2 else (values[len(values) // 2 - 1] + values[len(values) // 2]) / 2
         if not low <= middle <= high:
             off.append(f"{metric} {middle:.1f} in the middle round of {len(values)} (vanilla {low:.1f} to {high:.1f})")
+    return off
+
+
+# A copy plays its owner's samples, so how fast it moved is its owner's game's, not a vanilla game's. Its speed is what a
+# player sees over a few frames: its highest over ten (about 160 ms), not five.
+OWNER_JUDGED = {"peak": "peak10"}
+MOVED_FLOOR = 5.0  # envelope's floor for moved: an owner's object that went less did not move
+
+
+def against_owner(copies, owners, group=False, margin=0.25):
+    """A copy's rounds against its owner's game's same rounds (OWNER_JUDGED), as text; none: []. A quarter either way,
+    at least the peak's floor (envelope's). A round its owner's object did not move in (a blip that came back) is not
+    judged: `moved` is how many moved in a group."""
+    off = []
+    for n, (copy, owner) in enumerate(zip(copies, owners), 1):
+        if (owner["moved"] == 0) if group else owner["moved"] < MOVED_FLOOR:
+            continue
+        for metric in OWNER_JUDGED.values():
+            slack = max(owner[metric] * margin, 15.0)
+            if abs(copy[metric] - owner[metric]) > slack:
+                off.append(f"peak over ten frames {copy[metric]:.1f} in round {n} (its owner's game {owner[metric]:.1f}, "
+                           f"{slack:.1f} either way)")
     return off
 
 

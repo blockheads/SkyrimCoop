@@ -30,7 +30,7 @@ class Bodies
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
                        const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
-                       HostBodies* apHost, uint64_t aNow);
+                       const std::map<SubjectId, Pose>& aShown, HostBodies* apHost, uint64_t aNow);
     void Clear(bool aReplaced);
 
   private:
@@ -44,6 +44,8 @@ class Bodies
         uint64_t touched{};
         uint8_t repairs{};
         bool final{}; // one loose body put exactly on this rest (FollowGroup)
+        ActionId finalAction{}; // the rest it was put on
+        uint8_t corrections{};  // puts back on that rest after a push (CorrectRest)
         bool knocked{};
     };
     struct LocalBody
@@ -59,7 +61,7 @@ class Bodies
     [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
     [[nodiscard]] BodyContact Source(const BodyScene& aScene, const BodyRead& aRead, BodyWatch aWatch) const;
     void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
-              uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand);
+              uint64_t aNow, const LooseItem* apItem, const Pose* apShown, ActionId aLast, BodyCommand& aCommand);
     void Record(LocalBody& aBody, const BodyPoint& aSample, ActorLife aPlayer);
     void RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_t aNow);
     void Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);

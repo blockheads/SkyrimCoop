@@ -304,3 +304,9 @@ time	op	id	rva	item
 2026-12-20T20:15:44Z	comment	77883	0x104d720	{"addr": "0x14104d720", "comment": "Visits each collision object under a node (recursing if visitor+8), calling the callback on its bhkWorldObject (collision+0x40 vfunc +0x90)."}
 2026-12-20T21:02:55Z	comment	19999	0x2fa0a0	{"addr": "0x1402fa0a0", "comment": "A reference's GetMustUpdate asks its base object (data.objectReference, vfunc +0x100): the reference's own flag 0x100 is not read here. On a reference that bit is the record's per-type flag (CommonLib RecordFlags: door kInaccessible, static LOD, light). Seen guest-only on a created ACTI E2FF9 (race 20261220-144003), disabled on both games."}
 2026-12-20T21:02:55Z	comment	10887	0x146790	{"addr": "0x140146790", "comment": "TESForm::GetMustUpdate: form flag 0x100 (kMustUpdate). TESObjectREFR overrides it to ask the base (0x1402fa0a0)."}
+2026-12-20T22:26:20Z	read	56203	0xa46de0	{"name": "PlaceAtMe_Native"}
+2026-12-20T22:26:28Z	read	13723	0x1bc1c0	{"name": "TESDataHandler::CreateReferenceAtLocation"}
+2026-12-20T22:26:31Z	read		0x1bc3d0	{"name": "TESDataHandler::CreateReferenceAtLocation"}
+2026-12-20T22:28:33Z	comment		0x1bc3a5	{"addr": "0x1401bc3a5", "comment": "EXPL branch's failure (no loaded cell: an interior cell argument, else the worldspace's grid cell by 13641, then TES::IsCellLoaded 13308): falls to CreateRefHandle with no reference, so the caller cannot tell a refused explosion from a made one by the handle."}
+2026-12-20T22:28:33Z	comment		0x1bcc29	{"addr": "0x1401bcc29", "comment": "CreateRefHandle(out, ref): every path ends here; the EXPL success path instead writes g_invalidRefHandle (0x14219e55c) directly."}
+2026-12-21T01:12:22Z	read	17143	0x266260	{"name": "BGSProjectile::Activate"}

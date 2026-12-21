@@ -102,3 +102,41 @@ preserves the current rendered `Target(aTick)` into `predicted` before clearing 
 on a tightened timestamp so copies blend smoothly forward without stepping back, and
 `Bodies::OnNotice` keeps queued body samples strictly increasing in local time. Graph inputs
 stay ordered in writer ticks and never skip or repeat when the origin tightens.
+
+## Held items (measured 2026-12-20)
+
+In the mixed push run (`20261220-135131`, drop_on_pile) the host's copy of a bucket the guest grabbed sat at
+rest, then moved 23.5 units in one frame and followed about 50 ms behind. Two causes:
+
+- The holding game may only send a held pose once the host has granted the grip (`NextSample`). During the
+  grant's round trip (about 50 ms) its hand had already lifted the bucket twice, and those poses were never sent.
+- The copy placed each newest pose as it arrived, so the first one jumped from rest, and any late or lost pose
+  became a hop too.
+
+Now:
+
+- A held pose's tick is the writer's frame time in milliseconds, the clock of its body samples:
+  `NextSample` gives `max(last + 1, now)`. A grant resets the grip's tick to 0 (`HostInventory::ClearPose`),
+  and a new grip has a new action, so ticks stay ordered within one grip and need no other field.
+- From its grab press, the holding game keeps its hand's poses for that claim (`EarlyHold`, at most 64,
+  a second's frames). A refusal of that very press (`RefusesEarly`: object and claim number), a release or a
+  new claim drops them, and so does a world switch (a new `Live`). On the grant it sends them in order under
+  the granted action, ahead of the live ones. `SendMotion` sends every pose of a drain in tick order.
+- A hand that moves after a still spell first sends its last pose again at the previous frame (`StillUntil`).
+  Otherwise the copy blends the start of the motion from the last refresh, up to 250 ms earlier.
+- The copy's record (`InventoryView::objects`) keeps the newest pose and the reliable rest. It maps each pose
+  onto the writer's clock (`PlaybackClock::Observe` with `aSample = false`: an early pose is late by design and
+  must not slow that writer's other copies; with no writer origin yet, the item's own origin is set by its
+  first pose). In `PublishFrame`, after the clock advances, it shows the pose between the two around the
+  presentation tick (`ShowHeld`) in `InventoryView::held`, at most 64 points a hold. Inventory places that
+  pose as held, and Bodies supports it (`SupportHold`).
+- On a release of the same grip, the rest becomes the last point. The copy stays held through the played
+  steps, then places the record's rest once as a free body. A forced drop (a fresh action) or a new grip ends
+  the playback at once.
+- Nothing places the record's pose while a hold still has unplayed points, so a release that arrives before
+  the first pose is due cannot put the item at its rest and then rewind. A released tail ends at its rest or
+  500 ms after the release arrives (the `ReleasedAway` watch), so a writer time far ahead cannot keep the
+  copy held.
+Limit: the clock never rewinds. If a grant takes longer than the copy's playback delay (at least 60 ms),
+the earliest poses are already behind the presentation tick when they arrive, and the copy starts partway
+along: one step covering the hand's motion during the excess.

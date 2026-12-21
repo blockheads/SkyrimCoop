@@ -244,7 +244,7 @@ TEST_CASE("A second failed grab cannot cancel cleanup of the refused grip", "[ph
     CHECK_FALSE(p.guest.Items().Status()->objects.at(cup).grip);
 }
 
-TEST_CASE("Workers only post motion. The serial update sends the newest sample of the current grip",
+TEST_CASE("Workers only post motion. The serial update sends each sample of the current grip in order",
           "[physics][engine-scheduling][req:features/physics:R1]")
 {
     Party p;
@@ -269,11 +269,30 @@ TEST_CASE("Workers only post motion. The serial update sends the newest sample o
     CHECK(p.guest.Outgoing().empty());
     p.guest.UpdateAt(0);
     auto packets = p.guest.Outgoing();
-    REQUIRE(packets.size() == 1);
-    CHECK_FALSE(packets.front().reliable);
-    p.host.Bind(ben).Receive(std::move(packets.front().bytes));
+    // Another world's and another grip's are dropped. The oldest goes first.
+    REQUIRE(packets.size() == 2);
+    CHECK_FALSE(packets[0].reliable);
+    CHECK_FALSE(packets[1].reliable);
+    p.host.Bind(ben).Receive(std::move(packets[0].bytes));
+    p.host.UpdateAt(0);
+    CHECK(p.authority.Object(cup)->pose.tick == 7);
+    p.host.Bind(ben).Receive(std::move(packets[1].bytes));
+    p.host.UpdateAt(0);
+    CHECK(p.authority.Object(cup)->pose.tick == 8);
     p.Settle();
     CHECK(p.host.Items().Status()->objects.at(cup).pose.tick == 8);
+
+    // A burst is bounded to the newest 66 of a drain. A stale one is not sent again.
+    for (uint64_t tick = 9; tick < 200; ++tick)
+        commands.Moved(world, {cup, grip.action, tick, static_cast<float>(tick)});
+    commands.Moved(world, {cup, grip.action, 8, 8});
+    p.guest.UpdateAt(0);
+    auto burst = p.guest.Outgoing();
+    CHECK(burst.size() == 66);
+    for (auto& packet : burst)
+        p.host.Bind(ben).Receive(std::move(packet.bytes));
+    p.host.UpdateAt(0);
+    CHECK(p.authority.Object(cup)->pose.tick == 199);
 }
 
 TEST_CASE_METHOD(Party, "A late release ends its own grip without rewinding a newer pose",
@@ -318,7 +337,17 @@ TEST_CASE_METHOD(Party, "A lost stationary pose recovers while the cup stays in 
     guest.UpdateAt(350);
     guest.BetweenFrames();
     guest.UpdateAt(351);
-    Settle();
+    // The refresh, sampled at 350, reaches the host at once. The previous placement wrote it on arrival with
+    // the host still at time 0. Now the host shows it when its clock, 60 ms behind, reaches 350.
+    Receive();
+    for (uint64_t at = 351; at < 410; ++at)
+    {
+        host.UpdateAt(at);
+        host.BetweenFrames();
+        CHECK_FALSE(home.positions.contains(cup));
+    }
+    host.UpdateAt(410);
+    host.BetweenFrames();
     REQUIRE(home.positions.contains(cup));
     CHECK(home.positions.at(cup).z == 32);
     CHECK(home.supported.contains(cup));

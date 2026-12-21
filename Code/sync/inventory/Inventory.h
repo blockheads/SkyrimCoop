@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <core/GameLoop.h>
+#include <core/PlaybackClock.h>
 #include <core/Posted.h>
 #include <deque>
 #include <inventory/InventoryPort.h>
@@ -18,7 +19,7 @@ class HostInventory;
 class Inventory
 {
   public:
-    Inventory(Session& aSession, InventoryPort& aPort, ActorLife aActor);
+    Inventory(Session& aSession, PlaybackClock& aClock, InventoryPort& aPort, ActorLife aActor);
     bool PickUp(SubjectId aObject);
     void StackChanged(ItemId aBase);
     void Dropped(NativeDrop aRef);
@@ -48,6 +49,8 @@ class Inventory
     [[nodiscard]] bool Settled(GameLoop) const;
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void Publish(GameLoop);
+    // Another game's held items, on its writer's clock (PlaybackClock).
+    void PlayHeld(GameLoop, uint64_t aNow);
     void Unpublish(GameLoop)
     {
         m_published.store(nullptr);
@@ -67,9 +70,10 @@ class Inventory
     void MirrorAliases();
     void EditAliases();
     void SendMotion();
+    void SendEarly(const LooseItem& aGranted);
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
-    void Released(SubjectId aObject, GripPort& aPort);
+    void Released(SubjectId aObject, GripPort& aPort, uint64_t aNow);
     void OnObject(const LooseItem& aItem);
     FollowUp MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
     void OnTaken(const Taken& aTaken);
@@ -90,13 +94,17 @@ class Inventory
     void AdjustStacks();
     void DressPlayer();
     Session& m_session;
+    PlaybackClock& m_clock;
     InventoryPort& m_port;
     ActorLife m_actor;
     InventoryView m_view;
     std::atomic<std::shared_ptr<const InventoryView>> m_published{std::make_shared<const InventoryView>(m_view)};
     std::optional<NativeGrip> m_hand;
     std::optional<Pose> m_sample;
+    std::optional<EarlyHold> m_early;
+    std::map<SubjectId, HeldPlay> m_held; // Other games' holds, played on their writers' clocks.
     uint64_t m_sentAt{};
+    uint64_t m_handFrame{}; // The last frame that read the hand.
     uint64_t m_number{};
     uint64_t m_change{};
     std::map<SubjectId, ObjectWork> m_objects;

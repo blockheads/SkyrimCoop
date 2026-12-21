@@ -48,6 +48,7 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) override;
     [[nodiscard]] bool MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove) override;
     void Spawn(uint32_t aBase, const DropSite& aSite) override;
+    void PlaceBlast(const ScriptBlast& aBlast) override;
     void SetVariable(uint32_t aForm, float aValue) override;
     [[nodiscard]] std::vector<uint32_t> Attached(ObjectScan aScan) const override;
     void Record(ObjectAddress aObject, uint32_t aFields, uint32_t aRecorded) override;
@@ -75,6 +76,9 @@ class WorldRefs final : public WorldPort
     static void Finish(TESObjectREFR& aRef, NiControllerSequence& aTo, float aOffset);
     [[nodiscard]] static TrapTouch Contact(const TESTrapHitEvent& aEvent, bool aVectors);
     [[nodiscard]] static TrapBlow Blow(const TrapData& aData, ActorLife aVictim);
+    // 13723 places an explosion in an interior cell given, else at the position in the worldspace.
+    [[nodiscard]] static std::optional<ScriptBlast> Blast(const TESForm* apBase, const NiPoint3* apPoint,
+                                                          const TESObjectCELL* apCell, const TESWorldSpace* apWorld);
 
     inline static thread_local bool applying{};
     inline static thread_local bool relaying{};

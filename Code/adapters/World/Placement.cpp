@@ -69,6 +69,14 @@ bool WorldRefs::MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, co
     return place(target.Get());
 }
 
+void WorldRefs::PlaceBlast(const ScriptBlast& aBlast)
+{
+    // 13723 places any base: only this game's own explosion record goes through its EXPL branch.
+    const auto* base = TESForm::GetById(aBlast.base);
+    if (base && base->formType == FormType::Explosion)
+        Spawn(aBlast.base, aBlast.site);
+}
+
 void WorldRefs::Spawn(uint32_t aBase, const DropSite& aSite)
 {
     auto* manager = ModManager::Get();

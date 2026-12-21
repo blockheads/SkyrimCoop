@@ -827,6 +827,62 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
     CHECK(away.hits.size() == 1);
 }
 
+TEST_CASE_METHOD(ObjectGames, "A world script's explosion stands on every guest's game, where it hurts that game's player",
+                 "[world][traps][req:general/own-game-first:R3][req:features/world:E9]")
+{
+    // PlaceAtMe(explosion) on the host: 13723 makes it and returns no reference, so only the hook's report names it.
+    constexpr uint32_t gas = 0xa036f;
+    const ScriptBlast blast{gas, DropSite{0x13487, 0, {90, 55, 20}}};
+    host.Objects().Inputs()->Blast(blast);
+    Frame();
+    CHECK(away.blasts == std::vector{blast});
+    CHECK(home.blasts.empty()); // the host's engine placed its own
+    Join();                     // a one-off: a later arrival never gets an old blast
+    CHECK(late.blasts.empty());
+    host.Objects().Inputs()->Blast(blast);
+    Frame();
+    CHECK(away.blasts == std::vector{blast, blast});
+    CHECK(late.blasts == std::vector{blast});
+    guest.Objects().Inputs()->Blast(blast); // a guest's own placement stays its own
+    host.Objects().Inputs()->Blast(ScriptBlast{gas, DropSite{0x13487, 0x3c, {}}});
+    Frame(4);
+    CHECK(away.blasts.size() == 2);
+    CHECK(late.blasts.size() == 1);
+    CHECK(home.blasts.empty());
+    CHECK(away.spawned.empty()); // never through the any-base placement
+}
+
+TEST_CASE_METHOD(ObjectGames, "A received blast whose base is no explosion here places nothing",
+                 "[world][traps][req:features/world:E9]")
+{
+    away.explosionBases.clear(); // the guest's data holds another record under that number
+    host.Objects().Inputs()->Blast(ScriptBlast{0xa036f, DropSite{0x13487, 0, {90, 55, 20}}});
+    Frame(4);
+    CHECK(away.blasts.empty());
+    CHECK(away.spawned.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A guest that cannot run a frame drops the blasts it could not place in time",
+                 "[world][traps][req:features/world:E9]")
+{
+    const ScriptBlast blast{0xa036f, DropSite{0x13487, 0, {90, 55, 20}}};
+    // Loading: the guest receives with its updates but runs no frame between them for two seconds.
+    for (int i = 0; i < 20; ++i)
+    {
+        host.Objects().Inputs()->Blast(blast);
+        host.UpdateAt(++now);
+        host.BetweenFrames();
+        Send(host, ana);
+        guest.UpdateAt(now += 100);
+    }
+    now += 2000; // the load goes on: none of them can be placed in time any more
+    Frame();
+    CHECK(away.blasts.empty());
+    host.Objects().Inputs()->Blast(blast);
+    Frame();
+    CHECK(away.blasts == std::vector{blast});
+}
+
 TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount",
                  "[world][traps][mounts][req:features/mounts:R3][req:features/world:E9]")
 {

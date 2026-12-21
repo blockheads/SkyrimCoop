@@ -246,3 +246,186 @@ TEST_CASE("The host's pick writes only a loaded, free, leveled item that shows a
     missing.stack.reset();
     CHECK(DecideHostPick(id, host, missing) == RollStep::Reject);
 }
+
+TEST_CASE("A held pose's tick is the writer's frame time, still after the last of its grip",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    const PlayerId writer{7};
+    const ActionId action{33};
+    const LooseItem granted{id, StackKey{ItemId{5}}, true, Grip{writer, action}, Pose{id, action, 0}};
+    Pose read{id, {}, 0, 1, 2, 3};
+    const auto first = NextSample(&granted, writer, read, {}, 0, 5000);
+    REQUIRE(first);
+    CHECK(first->tick == 5000);
+    read.x = 4;
+    // A frame time that does not advance still orders the pose after the last.
+    const auto same = NextSample(&granted, writer, read, first, 0, 5000);
+    REQUIRE(same);
+    CHECK(same->tick == 5001);
+    const auto later = NextSample(&granted, writer, read, first, 16, 5016);
+    REQUIRE(later);
+    CHECK(later->tick == 5016);
+}
+
+TEST_CASE("A hand that starts to move after a still spell sends where it rested until the previous frame",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    const Pose rest{id, ActionId{3}, 100, 1, 2, 3};
+    Pose next = rest;
+    next.tick = 400;
+    CHECK_FALSE(StillUntil(std::vector{rest}, next, 384)); // Not moved.
+    next.x = 4;
+    const auto still = StillUntil(std::vector{rest}, next, 384);
+    REQUIRE(still);
+    CHECK(still->x == 1);
+    CHECK(still->tick == 384);
+    CHECK_FALSE(StillUntil(std::vector{rest}, next, 100)); // Sent at the previous frame already.
+    CHECK_FALSE(StillUntil({}, next, 384));
+}
+
+TEST_CASE("A hand keeps its moves before the grant, at most a second's worth, and sends them under the grant",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    EarlyHold early{id, 4};
+    Pose read{id, {}, 0, 1, 2, 3};
+    CHECK_FALSE(KeepEarly(early, read, 0)); // No frame time, no order.
+    CHECK(KeepEarly(early, read, 10));
+    read.tick = 10;
+    early.poses.push_back(read);
+    CHECK_FALSE(KeepEarly(early, read, 20)); // Still, and no refresh due.
+    CHECK(KeepEarly(early, read, 260));      // A still hand is refreshed.
+    read.x = 5;
+    CHECK_FALSE(KeepEarly(early, read, 10)); // Never two poses at one time.
+    CHECK(KeepEarly(early, read, 26));
+    read.tick = 26;
+    early.poses.push_back(read);
+    while (early.poses.size() < 62)
+    {
+        read.tick += 16;
+        early.poses.push_back(read);
+    }
+    read.x = 9;
+    CHECK(KeepEarly(early, read, 5000)); // Room for a still point and this one: 64.
+    read.tick += 16;
+    early.poses.push_back(read);
+    read.x = 11;
+    CHECK_FALSE(KeepEarly(early, read, 6000));
+
+    const ActionId action{33};
+    const LooseItem granted{id, StackKey{ItemId{5}}, true, Grip{PlayerId{2}, action}, Pose{id, ActionId{3}, 0}};
+    const auto sent = GrantEarly(early, granted);
+    REQUIRE(sent.size() == 63);
+    CHECK(sent.front().action == action);
+    CHECK(sent.front().tick == 10);
+    CHECK(sent[1].x == 5);
+    CHECK(sent.back().tick == 26 + 61 * 16);
+    CHECK(GrantEarly(early, LooseItem{id, StackKey{ItemId{5}}, true}).empty());
+    CHECK(GrantEarly(early, LooseItem{SubjectId{3}, StackKey{ItemId{5}}, true, Grip{PlayerId{2}, action}}).empty());
+    CHECK(RefusesEarly(early, {id, Reason::Held, 4}));
+    CHECK_FALSE(RefusesEarly(early, {id, Reason::Held, 3})); // A stale refusal of an older press.
+    CHECK_FALSE(RefusesEarly(early, {SubjectId{3}, Reason::Held, 4}));
+    auto behind = granted;
+    behind.pose.tick = 26;
+    CHECK(GrantEarly(early, behind).size() == 61);
+}
+
+TEST_CASE("A held copy shows the pose between the two around its presentation tick",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    const std::vector<TimedPose> points{{Pose{id, {}, 1, 0}, 100}, {Pose{id, {}, 2, 10}, 116}, {Pose{id, {}, 3, 20}, 132}};
+    CHECK_FALSE(ShowHeld(points, 99).pose);
+    CHECK(ShowHeld(points, 100).pose->x == 0);
+    const auto between = ShowHeld(points, 124);
+    CHECK(between.played == 1);
+    CHECK(between.pose->x == 15);
+    const auto last = ShowHeld(points, 500);
+    CHECK(last.played == 2);
+    CHECK(last.pose->x == 20);
+    CHECK_FALSE(ShowHeld({}, 500).pose);
+}
+
+TEST_CASE("A held copy finishes a released grip at its rest and drops a changed one",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    const Grip grip{PlayerId{2}, ActionId{33}};
+    HeldPlay play{grip};
+    play.points.push_back({Pose{id, grip.action, 6}, 100});
+    LooseItem item{id, StackKey{ItemId{5}}, true, grip, Pose{id, grip.action, 6}};
+    CHECK(EndHeld(play, item) == HeldEnd::Keep);
+    item.grip.reset();
+    CHECK(EndHeld(play, item) == HeldEnd::Rest);
+    item.pose.action = ActionId{40}; // A forced drop has a fresh action.
+    CHECK(EndHeld(play, item) == HeldEnd::Drop);
+    item.pose.action = grip.action;
+    item.grip = Grip{PlayerId{3}, ActionId{41}};
+    CHECK(EndHeld(play, item) == HeldEnd::Drop);
+    item.grip.reset();
+    item.present = false;
+    CHECK(EndHeld(play, item) == HeldEnd::Drop);
+    play.points.clear();
+    item.present = true;
+    CHECK(EndHeld(play, item) == HeldEnd::Drop);
+}
+
+TEST_CASE("A released hold's last steps end at the rest or within the release watch, never later",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    HeldPlay play{Grip{PlayerId{2}, ActionId{33}}};
+    play.points = {{Pose{id, {}, 1, 0}, 100}, {Pose{id, {}, 2, 10}, 116}};
+    CHECK_FALSE(TailDone(play, true, 5000)); // Still held.
+    play.released = true;
+    play.releasedAt = 1000;
+    CHECK_FALSE(TailDone(play, true, 1010));
+    // A writer time far ahead keeps nothing held past the watch.
+    play.points.back().at = UINT64_MAX;
+    CHECK_FALSE(TailDone(play, false, 1499));
+    CHECK(TailDone(play, false, 1500));
+    play.points.pop_back();
+    CHECK(TailDone(play, true, 1010)); // At the rest.
+}
+
+TEST_CASE("A drain sends each object's poses oldest first, once a tick, at most the newest 66",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId cup{2}, plate{3};
+    const std::vector<Pose> moved{{cup, {}, 8}, {plate, {}, 5}, {cup, {}, 7}, {cup, {}, 8, 1}};
+    const auto sent = OrderPoses(moved);
+    REQUIRE(sent.size() == 3);
+    CHECK(sent[0].object == cup);
+    CHECK(sent[0].tick == 7);
+    CHECK(sent[1].tick == 8);
+    CHECK(sent[2].object == plate);
+
+    std::vector<Pose> rapid;
+    for (uint64_t tick = 100; tick > 0; --tick)
+        rapid.push_back({cup, {}, tick});
+    const auto bounded = OrderPoses(rapid);
+    REQUIRE(bounded.size() == 66);
+    CHECK(bounded.front().tick == 35);
+    CHECK(bounded.back().tick == 100);
+    CHECK(std::ranges::is_sorted(bounded, {}, &Pose::tick));
+}
+
+TEST_CASE("A release's rest follows a hand held still until the frame before it",
+          "[physics][held][req:features/physics:R1]")
+{
+    const SubjectId id{2};
+    const TimedPose last{Pose{id, {}, 5, 27}, 1215};
+    const Pose rest{id, {}, 1315, 42};
+    const auto points = RestPoints(last, rest, 1315);
+    REQUIRE(points.size() == 2);
+    CHECK(points[0].pose.x == 27);
+    CHECK(points[0].at == 1314);
+    CHECK(points[1].pose.x == 42);
+    CHECK(points[1].at == 1315);
+    CHECK(RestPoints(last, Pose{id, {}, 1315, 27}, 1315).size() == 1); // Let go where it was.
+    CHECK(RestPoints(last, rest, 1000).front().at == 1216);            // Never before the last point.
+    CHECK(SamePlace(Pose{id, {}, 1, 27}, Pose{id, {}, 9, 27}));
+    CHECK_FALSE(SamePlace(Pose{id, {}, 1, 27}, Pose{id, {}, 1, 28}));
+}

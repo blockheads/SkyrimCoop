@@ -46,4 +46,14 @@ bool AcceptBlow(const TrapBlow& aHit)
     return ValidObject(aHit.trap) && aHit.target.actor != SubjectId{} && std::isfinite(aHit.damage) &&
            std::isfinite(aHit.push) && std::isfinite(aHit.stagger) && Finite(aHit.velocity) && Finite(aHit.position);
 }
+
+bool AcceptBlast(const ScriptBlast& aBlast)
+{
+    return aBlast.base != 0 && aBlast.base < 0xff000000 && aBlast.site.WellFormed();
+}
+
+bool BlastFresh(uint64_t aReceived, uint64_t aNow)
+{
+    return aNow >= aReceived && aNow - aReceived <= 1000;
+}
 } // namespace Coop

@@ -76,6 +76,19 @@ struct FakeBodies final : BodyPort
     // One island of clutter (the Bannered Mare's tables): a member steered this frame keeps every member awake; with
     // none steered the island sleeps, except a body placed this frame (its collide step).
     std::map<BodyId, int> piles;
+    // Bodies touching on this game (drop_on_bottles 20261220-230407): a place wakes the bodies it touches. A place
+    // made while a touching body is awake off a placed pose (steered, moving, held or pushed) overlaps it: in the steps
+    // after, the solver pushes the placed body shove units up, driftStep a step, refusing its sleep until it stops
+    // (4 units in 0.5 s under sleep writes, then asleep where it was pushed). A touching body placed and not moved
+    // since does not overlap.
+    std::map<BodyId, std::set<BodyId>> touching;
+    float shove{}, driftStep{1};
+    std::map<BodyId, float> drifting;
+    std::set<BodyId> onPlace;
+    // A body lying on another (pile_carry_release 20261221-001421: wheel 1 on wheel 0). Awake with no write in a step
+    // and both played (BodyGroups::Decide passes them), it falls at gravity units/s² through the one below.
+    std::map<BodyId, BodyId> restsOn;
+    float gravity{};
     float seconds{0.033f};
     bool followNode{true};
     bool neighborMoving{};
@@ -123,6 +136,7 @@ struct FakeBodies final : BodyPort
     {
         auto& seen = At(aId);
         seen.changed = seen.awake = true;
+        onPlace.erase(aId);
         seen.sample.root.x = aX;
         for (auto& part : seen.sample.parts)
             part.position.x = aX;
@@ -206,7 +220,31 @@ struct FakeBodies final : BodyPort
     {
         groups.clear();
         std::set<int> steered;
-        std::set<BodyId> placed;
+        std::set<BodyId> placed, placedNow;
+        for (const auto& command : aCommands)
+            if (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
+                placedNow.insert(command.id);
+        for (auto it = drifting.begin(); it != drifting.end();)
+        {
+            auto& read = At(it->first);
+            const float step = std::min(driftStep, it->second);
+            auto& part = read.sample.parts.front();
+            part.position.z += step;
+            read.sample.root.z += step;
+            read.awake = true;
+            it->second -= step;
+            // Pushed: moving at the push's speed, still once it ends.
+            part.linear.z = it->second > 0 ? step / seconds : 0;
+            onPlace.erase(it->first);
+            it = it->second > 0 ? std::next(it) : drifting.erase(it);
+        }
+        const auto mateAwake = [&](BodyId aId) {
+            const auto it = touching.find(aId);
+            return it != touching.end() && std::ranges::any_of(it->second, [&](BodyId aMate) {
+                       return !placedNow.contains(aMate) && !onPlace.contains(aMate) && scene.reads.contains(aMate) &&
+                              At(aMate).awake;
+                   });
+        };
         for (const auto& command : aCommands)
         {
             if (const auto pile = piles.find(command.id); pile != piles.end() && command.write == BodyWrite::Steer)
@@ -250,6 +288,15 @@ struct FakeBodies final : BodyPort
                 read.sample.parts = command.parts;
                 read.sample.root = command.root;
                 read.awake = true;
+                if (shove != 0 && mateAwake(command.id) && !read.sample.parts.empty())
+                    drifting[command.id] = shove;
+                else
+                    drifting.erase(command.id);
+                onPlace.insert(command.id);
+                if (const auto it = touching.find(command.id); it != touching.end())
+                    for (const auto mate : it->second)
+                        if (scene.reads.contains(mate))
+                            At(mate).awake = true;
             }
             if (command.write == BodyWrite::Steer)
             {
@@ -270,6 +317,7 @@ struct FakeBodies final : BodyPort
                                                              : Turned(p.rotation, goal.angular, seconds);
                 }
                 read.awake = true;
+                onPlace.erase(command.id);
             }
             if (command.write != BodyWrite::None)
                 FollowCell(read);
@@ -287,7 +335,7 @@ struct FakeBodies final : BodyPort
                     --mateDrifts;
             }
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
-                read.awake = neighborMoving;
+                read.awake = neighborMoving || drifting.contains(command.id);
             // Awake after the write (a sleep the island refused too), the joints settle it.
             if (const auto it = jointSettle.find(command.id);
                 it != jointSettle.end() && read.sample.parts.size() > 1 && read.awake &&
@@ -298,6 +346,24 @@ struct FakeBodies final : BodyPort
                 it != contactTurn.end() && read.awake &&
                 (command.write == BodyWrite::Place || command.write == BodyWrite::Steer))
                 read.sample.parts.front().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
+        }
+        for (const auto& [id, below] : restsOn)
+        {
+            const auto written = std::ranges::any_of(aCommands, [&](const BodyCommand& aCommand) {
+                return aCommand.id == id && aCommand.write != BodyWrite::None;
+            });
+            const auto played = [&](BodyId aBody) {
+                const auto it = groups.find(aBody);
+                return it != groups.end() && it->second == BodyGroup::Played;
+            };
+            auto& read = At(id);
+            if (written || !read.awake || read.sample.parts.empty() || !played(id) || !played(below))
+                continue;
+            auto& part = read.sample.parts.front();
+            part.linear.z -= gravity * seconds;
+            part.position.z += part.linear.z * seconds;
+            read.sample.root.z = part.position.z;
+            onPlace.erase(id);
         }
         for (const auto& [id, pile] : piles)
             if (steered.contains(pile))
@@ -407,6 +473,7 @@ struct BodyGames
     bool checkPhase{};
     bool left{};
     bool joined{};
+    bool twice{};
     int lost{};
 
     explicit BodyGames(bool aMovement = false, bool aGuestMovement = false, bool aAnimation = false)
@@ -457,7 +524,12 @@ struct BodyGames
                 if (!packet.reliable && dropMotion)
                     ++lost;
                 else
-                    (packet.destination == ben ? away : observer).game.Bind(ana).Receive(std::move(packet.bytes));
+                {
+                    const auto& to = (packet.destination == ben ? away : observer).game;
+                    if (twice && packet.reliable) // A notice sent again, as a join's image re-sends a grip.
+                        to.Bind(ana).Receive(packet.bytes);
+                    to.Bind(ana).Receive(std::move(packet.bytes));
+                }
             }
             if (!left)
                 Update(away);

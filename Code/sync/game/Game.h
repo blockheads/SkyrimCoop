@@ -420,9 +420,9 @@ class Game
         Session session;
         PartyTools tools;
         PartyTime time;
+        PlaybackClock clock;
         Inventory inventory;
         Copies copies;
-        PlaybackClock clock;
         Motion motion;
         Animation animation;
         Mounts mounts;

@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cmath>
 #include <fake/BodyGames.h>
 #include <physics/BodyGroupTypes.h>
+#include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
 #include <physics/rules/Watch.h>
 
@@ -287,4 +289,211 @@ TEST_CASE_METHOD(BodyGames, "Two jointed containers in one island: a place that 
         CHECK_FALSE(away.native.At(saucer).awake);
         CHECK_FALSE(away.native.At(bucket).awake);
     }
+}
+
+namespace
+{
+// drop_on_bottles 20261220-230407: bodies the host moves apart touch on the guest. Their rests reach the guest 50 to
+// 90 ms apart; each place wakes what it touches, and a body placed among awake ones is shoved 4 units.
+struct TouchingCopies : BodyGames
+{
+    const BodyId mug{SubjectId{0x1265}};
+    size_t from{};
+    TouchingCopies()
+    {
+        home.native.Add(mug);
+        away.native.Add(mug);
+        away.native.touching = {{bucket, {saucer}}, {saucer, {bucket, mug}}, {mug, {saucer}}};
+        away.native.shove = 4;
+        // Each touch holds a steered copy slightly off its pose (bottle 1: 0.06 units, about 0.01 radians).
+        for (const auto id : {bucket, saucer, mug})
+            away.native.contactTurn[id] = 0.01f;
+    }
+    // The host moves each, then lets it rest on its own: not touching there.
+    void RestApart(std::initializer_list<BodyId> aIds, int aGap = 4)
+    {
+        float x = 20;
+        for (const auto id : aIds)
+        {
+            home.native.At(id).touched = true;
+            home.native.Move(id, x += 10);
+            Frame(aGap);
+        }
+    }
+    [[nodiscard]] int Writes(BodyId aId, BodyWrite aWrite) const
+    {
+        return static_cast<int>(std::ranges::count_if(away.native.writes.begin() + static_cast<std::ptrdiff_t>(from),
+                                                      away.native.writes.end(), [&](const BodyCommand& aCommand) {
+                                                          return aCommand.id == aId && aCommand.write == aWrite;
+                                                      }));
+    }
+    [[nodiscard]] bool OnRest(BodyId aId)
+    {
+        const auto& copy = away.native.At(aId).sample.parts.front().position;
+        const auto& writer = home.native.At(aId).sample.parts.front().position;
+        return std::abs(copy.x - writer.x) <= 0.5f && std::abs(copy.z - writer.z) <= 0.5f;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(TouchingCopies, "Touching rests that reach a copy apart end where the writer left them",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    RestApart({bucket, saucer, mug});
+    Frame(150);
+    for (const auto id : {bucket, saucer, mug})
+    {
+        CAPTURE(id.subject);
+        REQUIRE(away.Track(id).resting);
+        CHECK(OnRest(id));
+        CHECK_FALSE(InMotion(away.native.At(id).sample)); // Still. Its sleep is Havok's, not forced.
+        // Its place, then at most kRestCorrections more.
+        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections);
+    }
+}
+
+TEST_CASE_METHOD(TouchingCopies, "A rest beside a body still moving is put back at most a count of times, the mover left to move",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    RestApart({bucket, saucer});
+    from = away.native.writes.size();
+    // The mug keeps moving on the host, so its copy stays awake beside the saucer.
+    for (int i = 0; i < 150; ++i)
+    {
+        home.native.At(mug).touched = true;
+        home.native.Move(mug, 50 + static_cast<float>(i % 2));
+        Frame();
+    }
+    // Beside a mover it may stay as pushed: put back a bounded number of times, never chasing it.
+    for (const auto id : {bucket, saucer})
+        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections);
+    for (const auto write : {BodyWrite::Place, BodyWrite::PlaceAsleep, BodyWrite::Sleep})
+        CHECK(Writes(mug, write) == 0);
+}
+
+TEST_CASE_METHOD(TouchingCopies, "A rest beside a held or never sleeping body is put back at most a count of times",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    const bool held = GENERATE(true, false);
+    CAPTURE(held);
+    // The guest's own hand holds the mug, or it never sleeps there (nobody writes it).
+    away.native.At(mug).held = held;
+    from = away.native.writes.size();
+    RestApart({bucket, saucer});
+    for (int i = 0; i < 150; ++i)
+    {
+        away.native.At(mug).awake = true;
+        Frame();
+    }
+    const auto mugAt = away.native.At(mug).sample.parts.front().position;
+    for (const auto id : {bucket, saucer})
+        CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections);
+    // Never moved. A held one is never put to sleep either.
+    for (const auto write : {BodyWrite::Steer, BodyWrite::Place, BodyWrite::PlaceAsleep})
+        CHECK(Writes(mug, write) == 0);
+    if (held)
+        CHECK(Writes(mug, BodyWrite::Sleep) == 0);
+    CHECK(mugAt.z == 0);
+}
+
+TEST_CASE_METHOD(TouchingCopies, "A correction that wakes a settled neighbour leaves it on its rest, with no correction of its own",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // The bucket rests and settles long before; the saucer is placed beside the awake mug, shoved, and put back,
+    // and that place wakes the bucket.
+    RestApart({bucket}, 150);
+    REQUIRE(OnRest(bucket));
+    REQUIRE_FALSE(away.native.At(bucket).awake);
+    from = away.native.writes.size();
+    // The guest's hand holds the mug beside the saucer as it is placed, then puts it down.
+    away.native.At(mug).held = true;
+    away.native.At(mug).awake = true;
+    RestApart({saucer}, 0);
+    for (int i = 0; i < 100 && !away.native.drifting.contains(saucer); ++i)
+        Frame();
+    REQUIRE(away.native.drifting.contains(saucer));
+    away.native.At(mug).held = false;
+    away.native.At(mug).awake = false;
+    Frame(150);
+    CHECK(Writes(saucer, BodyWrite::PlaceAsleep) >= 2); // Its place and a correction.
+    CHECK(away.native.At(bucket).awake);                  // That correction woke the settled bucket.
+    CHECK(OnRest(saucer));
+    CHECK(OnRest(bucket));
+    CHECK(Writes(bucket, BodyWrite::PlaceAsleep) == 0);
+    CHECK(Writes(bucket, BodyWrite::Place) == 0);
+    Frame(150); // Lasting: no later correction moves either.
+    CHECK(OnRest(bucket));
+    CHECK(OnRest(saucer));
+}
+
+TEST_CASE_METHOD(TouchingCopies, "A correction never restarts its rest's window", "[physics][pile][rest][req:features/physics:R1]")
+{
+    // A slow push (1.3 s) beside a held mug: one correction fits the window, a second only if a correction restarted it.
+    away.native.driftStep = 0.1f;
+    away.native.At(mug).held = true;
+    RestApart({saucer}, 0);
+    std::vector<uint64_t> placed;
+    for (int i = 0; i < 200; ++i)
+    {
+        const auto before = away.native.writes.size();
+        away.native.At(mug).awake = true;
+        Frame();
+        for (auto k = before; k < away.native.writes.size(); ++k)
+            if (away.native.writes[k].id == saucer && away.native.writes[k].write == BodyWrite::PlaceAsleep)
+                placed.push_back(now);
+    }
+    REQUIRE(placed.size() == 2); // Its place and one correction.
+    CHECK(placed.back() - placed.front() < kSettleMs);
+}
+
+TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on the body under it until the hand's first pose",
+                 "[physics][pile][held][req:features/physics:R1]")
+{
+    // pile_carry_release 20261221-001421: the grip reached the copy two frames before its first held pose.
+    for (auto* game : {&home, &away})
+    {
+        auto& top = game->native.At(bucket);
+        top.sample.parts.front().position.z = top.sample.root.z = 16;
+    }
+    away.native.restsOn[bucket] = saucer;
+    away.native.gravity = 686; // Havok's 9.8 m/s² in game units.
+    float x = 20;
+    for (int i = 0; i < 6; ++i)
+    {
+        x += 1;
+        home.native.Move(saucer, x);
+        home.native.Move(bucket, x);
+        Frame();
+    }
+    REQUIRE_FALSE(away.Track(bucket).resting);
+    const auto lift = home.native.At(bucket).sample.parts.front().position;
+    home.items.positions[bucket.subject] = {bucket.subject, {}, 0, lift.x, lift.y, lift.z};
+    REQUIRE(home.items.TryGrab(bucket.subject));
+    home.native.At(bucket).held = true;
+    twice = GENERATE(false, true); // The same grip again: a copy still held, no release.
+    float lowest = away.native.At(bucket).sample.parts.front().position.z;
+    int sleptMoving = 0, unwritten = 0;
+    for (int i = 0; i < 15; ++i)
+    {
+        home.native.Move(saucer, x += 1); // The pile under the hand still moves.
+        const auto before = away.native.At(bucket);
+        const auto from = away.native.writes.size();
+        Frame();
+        if (!away.items.supported.contains(bucket.subject) &&
+            std::none_of(away.native.writes.begin() + static_cast<std::ptrdiff_t>(from), away.native.writes.end(),
+                         [&](const BodyCommand& aCommand) {
+                             return aCommand.id == bucket && aCommand.write != BodyWrite::None;
+                         }))
+            ++unwritten;
+        const auto& after = away.native.At(bucket);
+        const auto& v = before.sample.parts.front().linear;
+        if (before.awake && !after.awake && std::hypot(v.x, v.y, v.z) > 20)
+            ++sleptMoving;
+        lowest = std::min(lowest, after.sample.parts.front().position.z);
+    }
+    REQUIRE(away.items.supported.contains(bucket.subject)); // The hand plays now.
+    CHECK(lowest >= 16 - 0.5f);
+    CHECK(sleptMoving == 0);
+    CAPTURE(twice);
+    CHECK(unwritten == 0); // Its record holds it up every frame until the hand shows.
 }
