@@ -7,13 +7,13 @@ from .. import smoothness
 from ..checks import combat, movement
 from ..checks.dialogue import after_frames
 from ..checks.movement import compare_strafe, height_path, strafe_path
-from ..common import INSTANCE, ON_GROUND, UP_KEY
+from ..common import INSTANCE, ON_GROUND
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..objects import AnimTrace
 from .dialogue import frame
-from .interface import _held
-from .play_verbs import LEFT_ALT, SPRINT_AFTER
+from .input import held_button
+from .play_verbs import SPRINT_AFTER
 
 # A trace names its games as the plugin logs do.
 # The synced locomotion floats, and what the graph damps from them.
@@ -88,6 +88,8 @@ class MovementCourse:
                     self.ctx.hold_key(self.mover, "a", seconds)
 
     def walk(self):
+        # The strafe can leave the guest facing scenery. Walk and run east along QASmoke's hall.
+        self.ctx.turn_to(self.mover, yaw=85, rate=180)
         with self._leg("walk"):
             self.ctx.hold_key(self.mover, "shift+w", 2.5)
 
@@ -100,10 +102,11 @@ class MovementCourse:
         ctx, mover = self.ctx, self.mover
         ctx.face(mover, installed_copy(ctx, mover))
         start = ctx.player_rests(mover)
-        with self._leg("sprint"), _held(ctx, mover, UP_KEY):
+        # Movement needs the held event every frame (PlayerInput::PollButtons).
+        with self._leg("sprint"), held_button(ctx, mover, "forward"):
             until(ctx, f"[{mover}] running before Sprint", lambda: ctx.my_position(mover),
                   lambda at: combat.moved(at, start, SPRINT_AFTER), 3, setup=True)
-            with _held(ctx, mover, LEFT_ALT):
+            with held_button(ctx, mover, "sprint"):
                 wait_frames(ctx, mover, f"[{mover}] sprints for 90 frames", 90, 10)
 
     def curve(self):

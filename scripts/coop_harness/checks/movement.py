@@ -5,6 +5,9 @@ from . import Missing, findings
 from .inventory import number, point
 from .session import differences, field
 
+# Measured by input in QASmoke, Riverwood and on the plains (repro-mcp.md, Phase 3).
+RUN_SPEED = 350.0  # units/s, sprint 490-500
+
 
 def position_frames(entries, game, who):
     for e in entries:
@@ -172,8 +175,10 @@ def poses(row):
     gaps = [f"owner never moved in {name}" for name in COURSE if not legs.get(name)]
     if legs.get("run") and legs.get("sprint"):
         run, sprint = (field(legs[name], "speed", int, float) for name in ("run", "sprint"))
-        if sprint < 1.1 * run:
-            gaps.append(f"sprint at {sprint} units/s is no faster than the run at {run}")
+        # Scenery can slow the measured run enough for another ordinary run to beat it.
+        reference = max(RUN_SPEED, run)
+        if sprint < 1.1 * reference:
+            gaps.append(f"sprint at {sprint} units/s needs 10% over {reference:g} (measured run {run})")
     if frames < 200:
         gaps.append(f"only {frames} drawn moving frames, need 200")
     problems = []

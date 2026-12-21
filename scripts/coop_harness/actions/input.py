@@ -3,7 +3,9 @@ import math
 import os
 import subprocess
 import time
-from ..errors import Inconclusive
+from contextlib import contextmanager
+
+from ..errors import Inconclusive, cleanup
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
@@ -40,6 +42,19 @@ def key(ctx, who, button, seconds):
     requested_us = ctx.hold_key(who, button, seconds)
     log(f"[{who}] {button} up after {time.monotonic() - start:.3f}s")
     return requested_us
+
+
+@contextmanager
+def held_button(ctx, game, button):
+    """Send the held event each frame. A failed release fails a successful action."""
+    ctx.press(game, button)
+    try:
+        yield
+    except BaseException:
+        with cleanup(ctx):
+            ctx.release(game, button)
+        raise
+    ctx.release(game, button)
 
 
 class InputActions:

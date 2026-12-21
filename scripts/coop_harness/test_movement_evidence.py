@@ -4,10 +4,9 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .checks import Missing, furniture, movement, stealth
-from .common import IN_FURNITURE, LYDIA, ON_GROUND, UP_KEY
+from .common import IN_FURNITURE, LYDIA, ON_GROUND
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import clip_loads, furniture as work, locomotion, stealth as sneaks, town
-from .actions.play_verbs import LEFT_ALT
 from .scenarios.movement import copy_poses_every_frame_guest, sneak_client_player
 from .test_join_evidence import offline
 
@@ -137,6 +136,14 @@ class MovementEvidence(unittest.TestCase):
                 movement.poses(dict(row, **gap))
         self.assertEqual(len(movement.poses(dict(row, copy=dict(frames=200, held=0.016)))), 1)
 
+    def test_a_blocked_run_cannot_make_ordinary_movement_count_as_a_sprint(self):
+        # 205222 hit the scenery in both legs. Even the fastest frame was a run.
+        legs = {name: dict(speed=350) for name in movement.COURSE}
+        legs["run"] = dict(speed=207)
+        for speed in (294, 353):
+            with self.subTest(speed=speed), self.assertRaises(Missing):
+                movement.poses(dict(legs=dict(legs, sprint=dict(speed=speed)), copy=dict(frames=767, held=0.001)))
+
     def test_landing_must_follow_this_press_and_clear_the_graph_and_controller(self):
         path = [(0, 100), (1, 130), (2, 100), (3, 125), (4, 101)]
         with self.assertRaises(Missing):
@@ -186,6 +193,32 @@ class Course(unittest.TestCase):
                                               call.expect_strafe_in_step(), call.walk(), call.run(), call.sprint_back(),
                                               call.curve(), call.expect_pose_moves_every_frame()])
 
+    def test_walk_and_run_follow_the_clear_hall_after_strafing(self):
+        ctx = offline()
+        course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
+        course.walk()
+        course.run()
+        self.assertEqual(ctx.method_calls, [call.turn_to("guest", yaw=85, rate=180),
+                                            call.hold_key("guest", "shift+w", 2.5), call.hold_key("guest", "w", 2.5)])
+
+    def test_sprint_holds_forward_and_sprint_across_frames(self):
+        ctx = offline()
+        ctx.player_copy.return_value = 41
+        ctx.player_rests.return_value = (0, 0, 0)
+        # 20261220-202109. A single W event moved the guest one step in 188 frames.
+        ctx.my_position.side_effect = lambda who: (60 if ctx.press.called else 5.84, 0, 0)
+        course = locomotion.MovementCourse(ctx, Mock(entries=[]), "guest", "host")
+
+        # 20261220-204202. One Alt event left the guest running at 353 units/s.
+        def sprinting(*args):
+            self.assertEqual(ctx.press.call_args_list, [call("guest", "forward"), call("guest", "sprint")])
+            ctx.release.assert_not_called()
+
+        with patch.object(locomotion, "wait_frames", side_effect=sprinting) as wait:
+            course.sprint_back()
+        wait.assert_called_once_with(ctx, "guest", "[guest] sprints for 90 frames", 90, 10)
+        self.assertEqual(ctx.release.call_args_list, [call("guest", "sprint"), call("guest", "forward")])
+
     def test_sprint_waits_for_the_run_and_both_keys_come_up_after_a_crash(self):
         ctx, trace = offline(), Mock(entries=[])
         ctx.player_copy.return_value = 41
@@ -196,8 +229,9 @@ class Course(unittest.TestCase):
             course.sprint_back()
         ctx.face.assert_called_once_with("guest", 41)
         self.assertEqual(ctx.my_position.call_count, 2)
-        self.assertEqual(ctx.key.call_args_list, [call("guest", UP_KEY, True), call("guest", LEFT_ALT, True),
-                                                  call("guest", LEFT_ALT, False), call("guest", UP_KEY, False)])
+        buttons = [event for event in ctx.method_calls if event[0] in {"press", "key", "release"}]
+        self.assertEqual(buttons, [call.press("guest", "forward"), call.press("guest", "sprint"),
+                                   call.release("guest", "sprint"), call.release("guest", "forward")])
 
     def test_leaving_the_course_restores_both_cameras_independently(self):
         ctx = offline()

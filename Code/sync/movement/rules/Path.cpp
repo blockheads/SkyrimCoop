@@ -28,6 +28,36 @@ MovementFrame PaceMovement(MovementFrame aLast, uint64_t aNow, float aSeconds)
     return {aNow, aLast.tick + whole, paced - static_cast<double>(whole)};
 }
 
+GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const Location& aGoal, uint64_t aTick)
+{
+    if (aSeen.cell != aGoal.cell || !aGoal.grounded || !aGoal.collides || aGoal.lying)
+        return {aGoal};
+    const float x = aGoal.x - aSeen.x;
+    const float y = aGoal.y - aSeen.y;
+    if (CopyTranslation(x, y, aGoal.z - aSeen.z, 0) == LocalStep{})
+        return {aGoal, true};
+    if (aLast.goal.cell != aGoal.cell)
+        return {aGoal};
+    if (aLast.still)
+        return {aGoal, false, aTick, std::hypot(x, y)};
+
+    // A frame with no step can be followed by a short step (20261220-202626, frames 732-733).
+    // Recover only the unfinished stride along the path. A shove or a new turn is a different move.
+    auto recovery = aLast.recovery;
+    if (aLast.first && aTick > aLast.first)
+    {
+        const float dx = aLast.goal.x - aSeen.x;
+        const float dy = aLast.goal.y - aSeen.y;
+        const float missing = std::hypot(dx, dy);
+        if (missing >= .5f && missing <= aLast.length &&
+            dx * (aGoal.x - aLast.goal.x) + dy * (aGoal.y - aLast.goal.y) > 0.f)
+            recovery = {aLast.first, 100, -dx, -dy};
+    }
+    if (!recovery.duration || aTick < recovery.start || aTick - recovery.start >= recovery.duration)
+        return {aGoal};
+    return {FollowPath(aGoal, recovery, aTick), false, 0, 0, recovery};
+}
+
 Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick)
 {
     if (!Adjoins(aShown, aPath) || aShown.lying || aPath.lying || aShown == aPath)

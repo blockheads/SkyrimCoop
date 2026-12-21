@@ -58,6 +58,7 @@ class Motion
         Correction correction{};
         std::optional<Location> predicted;
         ActorKey landed{};
+        GroundStride stride{};
         bool attached{};
         [[nodiscard]] Location Target(uint64_t aTick) const;
         void Append(const ActorSample& aPoint, uint64_t aTick);
