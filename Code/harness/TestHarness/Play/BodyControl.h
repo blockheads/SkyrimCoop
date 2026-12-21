@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <map>
 #include <optional>
@@ -145,6 +146,21 @@ struct JitterPath
     [[nodiscard]] float Net() const
     {
         return std::hypot(last[0] - first[0], last[1] - first[1], last[2] - first[2]);
+    }
+};
+
+// Count turns in any 60 frames, including a burst that straddles getting up.
+struct ReversalWindow
+{
+    std::deque<uint32_t> frames;
+    uint32_t most{};
+
+    void Add(uint32_t aFrame)
+    {
+        while (!frames.empty() && aFrame - frames.front() >= 60)
+            frames.pop_front();
+        frames.push_back(aFrame);
+        most = std::max(most, static_cast<uint32_t>(frames.size()));
     }
 };
 

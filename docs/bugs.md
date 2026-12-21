@@ -338,6 +338,12 @@ Size: small. Needs: the duo (`copy-leaves-furniture-steady`, `jitter`), then Gam
 
 - **`copy-leaves-furniture-steady`: "copies shook, frames turned back"** (2026-12-06): Frodnar 22-36 frames, Embry
   13-52, in 3 of 3 runs, dev's build included (dec1a0d2d).
+- On 2026-12-20 in `233708`, Embry turned back 12 times over 1,202 frames. Only three came
+  during his 111 frames in furniture. In the separate `223823` recording Frodnar turned back
+  14 times walking, at most four in any 60 frames. The earlier short-step bug in `204956`
+  gave Embry 29 reversals in 60 frames while walking and none in furniture. The check now
+  counts turns in furniture and the worst 60 consecutive frames across the whole recording.
+  Either count over ten still fails, including a burst across the first step out of the chair.
 
 ## Ragdolls and death poses
 

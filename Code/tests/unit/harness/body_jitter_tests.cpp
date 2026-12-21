@@ -18,6 +18,21 @@ TEST_CASE("A reversal counts both steps, a teleport breaks the comparison", "[ha
     CHECK(path.path == Approx(4.01f));
 }
 
+TEST_CASE("A burst of reversals across a frame boundary survives the rest of the walk", "[harness][jitter]")
+{
+    TestHarness::Bodies::ReversalWindow turns;
+    for (uint32_t frame = 1; frame < 1200; frame += 60)
+        turns.Add(frame);
+    CHECK(turns.most == 1);
+    turns.Add(1200);
+    CHECK(turns.most == 2);
+    for (uint32_t frame = 1201; frame < 1229; ++frame)
+        turns.Add(frame);
+    CHECK(turns.most == 29);
+    turns.Add(1500);
+    CHECK(turns.most == 29);
+}
+
 TEST_CASE("A standing copy races across a cell but falls and missing frames split a sweep", "[harness][jitter]")
 {
     TestHarness::Bodies::StandingTravel watch;

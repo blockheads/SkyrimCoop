@@ -539,15 +539,31 @@ class NpcEvidence(unittest.TestCase):
                 npcs.seated(row, 50)
 
     def test_only_a_copy_seen_moving_in_furniture_can_shake(self):
-        steady = dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=10))
+        steady = dict(copy=True, frames=1200, furniture=40, furniture_path=30.0, place=dict(reversals=10),
+                      furniture_reversals=10, most_reversals_60=10)
         names = {50: "Embry", 51: "Hod"}
         self.assertFalse(npcs.steady_in_furniture({"50": steady}, names, 1200))
         self.assertIn("Hod", npcs.steady_in_furniture(
-            {"50": steady, "51": dict(steady, place=dict(reversals=55))}, names, 1200)[0])
+            {"50": steady, "51": dict(steady, furniture=90, place=dict(reversals=55), furniture_reversals=55)}, names, 1200)[0])
         for idle in ({}, dict(steady, furniture=0), dict(steady, furniture_path=0.0), dict(steady, copy=False),
-                     dict(steady, frames=500), dict(steady, place={})):
+                     dict(steady, frames=500), dict(steady, place={}), dict(steady, furniture_reversals=None),
+                     dict(steady, most_reversals_60=None)):
             with self.subTest(idle=idle), self.assertRaises(Missing):
                 npcs.steady_in_furniture({"50": idle} if idle else {}, names, 1200)
+
+    def test_isolated_turns_on_the_walk_are_distinct_from_shaking_in_or_after_the_chair(self):
+        watched = dict(copy=True, frames=1202, furniture=111, furniture_path=30.0, place=dict(reversals=12),
+                       furniture_reversals=3, most_reversals_60=4)
+        names = {50: "Embry", 51: "Hod"}
+        self.assertFalse(npcs.steady_in_furniture({"50": watched}, names, 1200))
+        chair = dict(watched, furniture_reversals=11)
+        self.assertIn("in furniture", npcs.steady_in_furniture({"50": chair}, names, 1200)[0])
+        walk = dict(watched, place=dict(reversals=50), furniture_reversals=0, most_reversals_60=29)
+        self.assertIn("29", npcs.steady_in_furniture({"50": walk}, names, 1200)[0])
+        exit_step = dict(watched, most_reversals_60=11)
+        problems = npcs.steady_in_furniture({"50": exit_step, "51": dict(watched, most_reversals_60=None)}, names, 1200)
+        self.assertIn("11", problems[0])
+        self.assertIn("most_reversals_60", problems[1])
 
     def test_a_released_npc_needs_a_package_of_its_own(self):
         self.assertFalse(npcs.chose_package(6, 27))
