@@ -8,6 +8,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <utility>
 
 namespace TestHarness::Bodies
 {
@@ -109,6 +110,8 @@ struct JitterPath
     using Point = std::array<float, 3>;
     Point first{}, last{}, step{};
     float path{}, biggest{};
+    // How far each reversal stepped back along the step before (the smaller step's length at most).
+    float backtrack{}, lastBack{};
     uint32_t reversals{};
     bool started{};
 
@@ -128,14 +131,20 @@ struct JitterPath
             dot += delta[i] * step[i];
         }
         last = aPoint;
+        lastBack = 0;
         const float length = std::hypot(delta[0], delta[1], delta[2]);
         if (length > 200.f)
         {
             step = {};
             return length;
         }
-        if (length > 0.02f && dot < 0 && std::hypot(step[0], step[1], step[2]) > 0.02f)
+        const float before = std::hypot(step[0], step[1], step[2]);
+        if (length > 0.02f && dot < 0 && before > 0.02f)
+        {
             ++reversals;
+            lastBack = -dot / std::max(before, length);
+            backtrack += lastBack;
+        }
         path += length;
         biggest = std::max(biggest, length);
         step = delta;
@@ -148,18 +157,24 @@ struct JitterPath
     }
 };
 
-// Count turns in any 60 frames, including a burst that straddles getting up.
+// Count turns in any 60 frames, and how far they stepped back, including a burst that straddles getting up.
 struct ReversalWindow
 {
-    std::deque<uint32_t> frames;
+    std::deque<std::pair<uint32_t, float>> turns;
     uint32_t most{};
+    float units{}, mostUnits{};
 
-    void Add(uint32_t aFrame)
+    void Add(uint32_t aFrame, float aBack = 0.f)
     {
-        while (!frames.empty() && aFrame - frames.front() >= 60)
-            frames.pop_front();
-        frames.push_back(aFrame);
-        most = std::max(most, static_cast<uint32_t>(frames.size()));
+        while (!turns.empty() && aFrame - turns.front().first >= 60)
+        {
+            units -= turns.front().second;
+            turns.pop_front();
+        }
+        turns.emplace_back(aFrame, aBack);
+        units += aBack;
+        most = std::max(most, static_cast<uint32_t>(turns.size()));
+        mostUnits = std::max(mostUnits, units);
     }
 };
 

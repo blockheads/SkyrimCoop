@@ -7,7 +7,10 @@ from .session import differences, field
 
 NEARBY = 4000
 FURNITURE_FRAMES = 10
-MOST_REVERSALS = 10  # A shaking copy turned back 29 times in 60 frames after getting up.
+# Shaking is how far a copy steps back and forth, not how often: an owner's own turns backed up at most 1.05 units in
+# any 60 frames, ordinary copies' 2.9 (sub-unit wiggles), a shaking copy 29 times 0.6 to 1.8 units after getting up,
+# a one-frame pop 47 (chair-both-evidence 20261221-010420, docs/re/systems/actor-movement.md).
+MOST_BACKTRACK = 10.0
 SEATED = 3
 
 
@@ -98,15 +101,17 @@ def steady_in_furniture(actors, names, frames):
         total = field(field(actor, "place", dict), "reversals", int)
 
         def check_turns(measurement):
-            key, when = measurement
+            key, units_key, when = measurement
             turns = field(actor, key, int)
-            if not 0 <= turns <= total:
-                raise Missing(f"{name} has {turns} turns {when} out of {total}")
-            if turns > MOST_REVERSALS:
-                return [f"{name}'s copy turned back {turns} times {when}, at most {MOST_REVERSALS}"]
+            units = field(actor, units_key, int, float)
+            if not 0 <= turns <= total or units < 0:
+                raise Missing(f"{name} has {turns} turns {when} out of {total}, {units} units")
+            if units > MOST_BACKTRACK:
+                return [f"{name}'s copy stepped back {units:.1f} units {when} ({turns} turns), at most {MOST_BACKTRACK:.0f}"]
             return []
 
-        return compare_each((("furniture_reversals", "in furniture"), ("most_reversals_60", "in 60 frames")), check_turns)
+        return compare_each((("furniture_reversals", "furniture_backtrack", "in furniture"),
+                             ("most_reversals_60", "most_backtrack_60", "in 60 frames")), check_turns)
 
     problems = compare_each(names.items(), inspect)
     if not watched:

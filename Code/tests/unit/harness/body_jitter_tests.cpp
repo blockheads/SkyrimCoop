@@ -33,6 +33,43 @@ TEST_CASE("A burst of reversals across a frame boundary survives the rest of the
     CHECK(turns.most == 29);
 }
 
+TEST_CASE("A reversal measures how far it stepped back: a wiggle is short, a one-frame pop is its length",
+          "[harness][jitter]")
+{
+    // chair-both-evidence 20261221-010420: copies' turns backed up 0.25 to 0.5 units, Embry's copy popped 47 and back.
+    TestHarness::Bodies::JitterPath wiggle;
+    wiggle.Add({0, 0, 0});
+    wiggle.Add({0.5f, 0, 0});
+    wiggle.Add({0.2f, 0, 0});
+    CHECK(wiggle.reversals == 1);
+    CHECK(wiggle.lastBack == Approx(0.3f));
+    wiggle.Add({0.4f, 0, 0});
+    CHECK(wiggle.backtrack == Approx(0.5f));
+
+    TestHarness::Bodies::JitterPath pop;
+    pop.Add({0, 0, 0});
+    pop.Add({-37.4f, -28.7f, 0});
+    pop.Add({0, 0, 0});
+    CHECK(pop.reversals == 1);
+    CHECK(pop.lastBack == Approx(47.14f).margin(0.01f));
+    pop.Add({0, 0, 0});
+    CHECK(pop.lastBack == 0);
+}
+
+TEST_CASE("The 60-frame window keeps the farthest backing up as well as the most turns", "[harness][jitter]")
+{
+    TestHarness::Bodies::ReversalWindow turns;
+    for (uint32_t frame = 1; frame < 30; ++frame)
+        turns.Add(frame, 0.3f);
+    CHECK(turns.most == 29);
+    CHECK(turns.mostUnits == Approx(8.7f));
+    turns.Add(200, 47.f);
+    CHECK(turns.most == 29);
+    CHECK(turns.mostUnits == Approx(47.f));
+    turns.Add(270, 1.f);
+    CHECK(turns.units == Approx(1.f));
+}
+
 TEST_CASE("A standing copy races across a cell but falls and missing frames split a sweep", "[harness][jitter]")
 {
     TestHarness::Bodies::StandingTravel watch;

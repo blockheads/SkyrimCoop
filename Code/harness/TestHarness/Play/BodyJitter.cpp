@@ -42,7 +42,7 @@ struct Watched
     ReversalWindow window;
     StandingTravel travel;
     uint32_t frames{}, furniture{}, reversals{}, form{};
-    float furniturePath{};
+    float furniturePath{}, furnitureBack{};
     bool copy{}, player{};
     std::deque<Step> race;
     uint32_t after{};
@@ -54,12 +54,13 @@ struct Watched
         const auto turns = place.reversals;
         const float distance = place.Add(Coordinates(aActor.position));
         if (place.reversals != turns)
-            window.Add(aFrame);
+            window.Add(aFrame, place.lastBack);
         if (aActor.actorState.GetSitSleepState())
         {
             ++furniture;
             furniturePath += place.path - before;
             reversals += place.reversals - turns;
+            furnitureBack += place.lastBack;
         }
         const auto cell = aActor.parentCell ? aActor.parentCell->formID : 0;
         travel.Observe(aFrame, cell, distance, !aActor.LiesInRagdoll() && !aActor.IsDead());
@@ -104,7 +105,8 @@ struct Watched
                 {"pelvis", Describe(pelvis)}, {"heading", Describe(heading)}, {"warps", travel.warps}, {"sweep", travel.sweep},
                 {"cell_changes", travel.changes}, {"cell_frames", travel.cellFrames}, {"race", std::move(path)},
                 {"furniture", furniture}, {"furniture_path", furniturePath}, {"furniture_reversals", reversals},
-                {"most_reversals_60", window.most}};
+                {"most_reversals_60", window.most}, {"furniture_backtrack", furnitureBack},
+                {"most_backtrack_60", window.mostUnits}};
     }
 };
 
