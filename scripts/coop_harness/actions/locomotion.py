@@ -15,7 +15,7 @@ from .dialogue import frame
 from .input import held_key
 from .play_verbs import SPRINT_AFTER
 
-# A trace names its games as the plugin logs do.
+HALL_HEADING = 85  # East along the clear floor from the end of the guest's strafe in QASmoke.
 # The synced locomotion floats, and what the graph damps from them.
 LOCOMOTION = ("Direction", "DirectionDamped", "Speed", "SpeedSampled", "SpeedDamped", "TurnDelta")
 
@@ -88,8 +88,7 @@ class MovementCourse:
                     self.ctx.hold_key(self.mover, "a", seconds)
 
     def walk(self):
-        # The strafe can leave the guest facing scenery. Walk and run east along QASmoke's hall.
-        self.ctx.console_on(self.mover, "player.setangle z 85")
+        self.ctx.console_on(self.mover, f"player.setangle z {HALL_HEADING}")
         with self._leg("walk"):
             self.ctx.hold_key(self.mover, "shift+w", 2.5)
 
@@ -98,9 +97,9 @@ class MovementCourse:
             self.ctx.hold_key(self.mover, "w", 2.5)
 
     def sprint_back(self):
-        """Toward the other player. Skyrim ignores Sprint from standing, so it goes down once running."""
+        """Back down the same lane. The watcher can finish its strafe well to one side of it."""
         ctx, mover = self.ctx, self.mover
-        ctx.face(mover, installed_copy(ctx, mover))
+        ctx.console_on(mover, f"player.setangle z {HALL_HEADING + 180}")
         start = ctx.player_rests(mover)
         # Send both on the same keyboard. Separate input dispatches lose Forward when Alt goes down.
         with self._leg("sprint"), held_key(ctx, mover, "w"):

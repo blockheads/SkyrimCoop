@@ -203,7 +203,6 @@ class Course(unittest.TestCase):
 
     def sprint_setup(self):
         ctx = offline()
-        ctx.player_copy.return_value = 41
         ctx.player_rests.return_value = (0, 0, 0)
         ctx.game_window.return_value = ({"DISPLAY": ":100"}, "9")
         keys = []
@@ -236,7 +235,8 @@ class Course(unittest.TestCase):
         with (keyboard, patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")),
               self.assertRaises(GameCrash)):
             course.sprint_back()
-        ctx.face.assert_called_once_with("guest", 41)
+        # 210531 aimed at the host's new spot after its strafe and hit scenery on the way back.
+        ctx.console_on.assert_called_once_with("guest", "player.setangle z 265")
         self.assertEqual(ctx.my_position.call_count, 2)
         self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])
 
