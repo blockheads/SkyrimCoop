@@ -646,6 +646,7 @@ class TrapRounds(unittest.TestCase):
 
     def play(self, scenario, miss=()):
         ctx = quiet()
+        ctx.world_state.return_value = {0x79978: dict(base=0x79922, position_3d=[5096.4, -2716, -97]), 0x1: dict(base=0x2)}
         rounds = []
 
         def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds):
@@ -666,6 +667,14 @@ class TrapRounds(unittest.TestCase):
                     self.assertEqual(lines[::2], ["player.modav healrate -0.7"] * (len(lines) // 2))
                     self.assertEqual(lines[1::2], ["player.modav healrate 0.7"] * (len(lines) // 2))
         return ctx, rounds
+
+    def test_a_rocks_round_says_where_the_rocks_lay_before_and_after(self):
+        with patch.object(traps, "sample") as kept:
+            self.play(warehouse_traps_hurt_both.run)
+        parts = {c.args[1]: c.args[2].get("parts") for c in kept.call_args_list}
+        lying = {"79978": [5096, -2716, -97]}
+        self.assertEqual([v for k, v in parts.items() if "falling rocks" in k], [dict(before=lying, after=lying)] * 2)
+        self.assertEqual([v for k, v in parts.items() if "falling rocks" not in k and v], [])
 
     def test_the_wall_hurts_each_player_four_times_with_the_host_sent_far_first(self):
         ctx, rounds = self.play(spike_wall_hurts_both.run)

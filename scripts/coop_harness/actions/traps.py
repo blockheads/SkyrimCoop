@@ -33,6 +33,7 @@ class Site:
     seconds: float = 6.0
     health: int = 100
     far: tuple | None = None  # Out of sight, where a game's camera no longer keeps the trap's animation running.
+    parts: tuple = ()  # Bases of what falls: where each lies goes in the round's sample, so a miss says if it fell.
 
 
 BLADES = Site("swinging blades", at=dict(host=(6336, -7168, -2300), guest=(6336, -7168, -2300)),
@@ -48,7 +49,7 @@ FLAME_JETS = Site("flame jets", at=dict(host=(-1345, -40, 230), guest=(-1345, -4
 FIRE_PLATE = Site("fire plate", at=dict(host=(3328, -480, -128), guest=(3328, -480, -128)),
                   away=dict(host=(3100, -380, -128), guest=(3100, -480, -128)), seconds=5)
 ROCKS = Site("falling rocks", at=dict(host=(5115, -3048, -121), guest=(5120, -2491, -121)),
-             away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)))
+             away=dict(host=(5110, -2800, -121), guest=(5110, -2280, -121)), parts=(0x79922, 0x79923))
 MACE = Site("swinging mace", away=dict(guest=(1536, -1250, -128)), walk_onto="2464D")
 LOGS = Site("log pile", at=dict(guest=(5500, -650, -128)), away=dict(guest=(5300, -700, -128)), trigger="78EE0")
 GAS_PLATE = Site("gas plate", away=dict(host=(-1121, -2420, 266), guest=(-1121, -2420, 266)),
@@ -125,11 +126,19 @@ class Trap:
             time.sleep(TRAP_RESET_S)
             ctx.console_on(game, f"player.restoreav health {site.health}")
             time.sleep(0.5)
+            parts = {"before": self.lying(game)} if site.parts else {}
             row = trap_round(ctx, game, site.at and site.at[victim], 0.0, plate, lever if by == victim else None,
                              lever if by != victim else None, site.walk_onto, site.within, site.seconds)
+            if site.parts:
+                row["parts"] = {**parts, "after": self.lying(game)}
             self.rounds[victim].append(row)
             sample(ctx, f"[{victim}] {site.name} round {len(self.rounds[victim])}, set off by the {by}", row)
             ctx.put_player(game, site.away[victim])
+
+    def lying(self, game):
+        """Where each of the trap's parts is on that game: {reference: [x, y, z]}."""
+        return {f"{ref:X}": [round(c) for c in row.get("position_3d") or row["position"]]
+                for ref, row in self.ctx.world_state(game).items() if row.get("base") in self.site.parts}
 
     def send_far(self, who):
         self.ctx.put_player(INSTANCE[who], self.site.far)
