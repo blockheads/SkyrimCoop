@@ -357,6 +357,19 @@ placement, then calls 19790. The latter changes the reference. 37309 also
 writes the node's local translation at +0x6C after that call. Moving the
 controller and clearing the landing flag depend on its third argument.
 
+The `225005-W1-host` probe logged calls to 19790. At 22:50:09.167 frame 166
+went from −39.06 to −77.77 at the same X and Y. The caller was 43690 at
+0x1407DD4CA, from 41447 at 0x140789480. At 22:50:09.170 our placement through
+37309 put the horse at −41.89. Its visible root still read −77.77. The same
+caller wrote −60.32 during the earlier dip in frame 157.
+
+43690 applies the graph's foot placement after physics. In IDA it reads the
+local controller's state, then asks the graph for a correction. A controller
+on the ground (state 0) can apply that correction while the driver's path
+is airborne. The trace shows state 0 at both dips. During an airborne placement
+the copy had no drive target, so the usual write-back check let the entire
+correction through.
+
 ## Stopping on the bank outside Riverwood (1.7.104, 2026-12-14)
 
 In `20261214-011322-review` the passenger's copy climbed the driver's horse on its

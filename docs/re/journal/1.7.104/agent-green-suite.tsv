@@ -98,3 +98,7 @@ time	op	id	rva	item
 2026-12-21T04:46:03Z	read	43691	0x7dd840	{"name": "Actor::WriteBackControllerPosition"}
 2026-12-21T04:46:03Z	read	37998	0x6b21b0	{"name": "BSTEventSink_bhkCharacterMoveFinishEvent_::Handle"}
 2026-12-21T04:46:03Z	read	38322	0x6c0470	{"name": "BSTEventSource_bhkCharacterMoveFinishEvent::SendEvent"}
+2026-12-21T04:51:21Z	read	43690	0x7dd0f0	{"name": "applyFootIKErrorFeedback"}
+2026-12-21T04:51:21Z	read	41447	0x789400	{"name": "UpdateRagdollPostPhysics"}
+2026-12-21T04:51:22Z	read	39068	0x6e55a0	{"name": "Job_Ragdoll_post_physics"}
+2026-12-21T04:51:22Z	read	32741	0x54abe0	{"name": "BGSFootIkRaycastInterfaceDB::sub_32741"}
