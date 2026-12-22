@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 from . import suite
 from .errors import GameCrash, LaunchDeath
+from .offline import own_history
 from .reporting import FlowResult
 from .session import Session
 
@@ -253,7 +254,7 @@ class LaunchDeaths(unittest.TestCase):
                       "failed (731) (logs /runs/x/launch-death-host-220108)", printed.getvalue())
         self.ctx.registry = Mock(get=Mock(return_value=SimpleNamespace(rounds=None, fixture="loaded")))
         self.ctx.git_head = Mock(return_value="abcd")
-        self.ctx.history_path = Mock(return_value=self.root / "flow-history.jsonl")  # never the machine's shared one
+        own_history(self)
         result.directory = self.root
         self.ctx.record_flow_history(result)
         self.assertEqual(json.loads((self.root / "result.json").read_text())["launch_deaths"], [record])

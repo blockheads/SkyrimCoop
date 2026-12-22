@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 from . import suite
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import own_history
 from .registry import Registry, Round
 from .reporting import FlowResult
 from .session import Session
@@ -52,19 +53,19 @@ class Suite(unittest.TestCase):
         placed = Round("placed", Mock(), "loaded", cell="FortGreenwall01")
         ctx.registry.add("take", ["gate"], Mock(), doc="A pickup", feature="items", rounds=(placed,))
         ctx.registry.add("vision", ["late-save"], Mock(), doc="A story", feature="world", save="LateSave")
-        for method in ("command_duo", "prepare_baseline", "run_flow", "stop_duo", "hold_duo_for", "duo_finish",
-                       "fold_local_history"):
+        for method in ("command_duo", "prepare_baseline", "run_flow", "stop_duo", "hold_duo_for", "duo_finish"):
             setattr(ctx, method, Mock())
         ctx.duo_lock = Mock(return_value=Mock(role="holder", **{"take_kept.return_value": False,
                                                                 "park.return_value": False}))
         ctx.duo_games_running = Mock(return_value=False)
         for side, game in (("host", ctx.host), ("client", ctx.guest)):
-            game.prefix = self.root / side
+            game.prefix, game.control = self.root / side, self.root / side / "control"
             game.my_games = game.prefix / "pfx/drive_c/Documents/My Games/Skyrim Special Edition"
+            game.control.mkdir(parents=True)
             (game.my_games / "Saves").mkdir(parents=True)
             (game.my_games / "SKSE").mkdir(parents=True)
         ctx.git_head = Mock(return_value="main")
-        ctx.history_path = Mock(return_value=self.root / "history.jsonl")
+        own_history(self)
         ctx.run_flow.return_value = self.result("take")
         self.loaded.return_value = self.result("placed")
 
@@ -322,7 +323,6 @@ class Suite(unittest.TestCase):
         """A lock whose keeper takes a parked pair, the running games' boot record and fixed sources."""
         lock = self.ctx.duo_lock.return_value
         lock.park.return_value = True
-        self.ctx.host.control.mkdir(parents=True, exist_ok=True)
         (self.ctx.host.control / "boot.json").write_text(json.dumps({"started": 123.0}))
         stack = ExitStack()
         self.addCleanup(stack.close)

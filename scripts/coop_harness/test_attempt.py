@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from .errors import Inconclusive, TestFailure
 from .evidence import sample
 from .fixtures import Fixtures
+from .offline import own_history
 from .registry import Registry
 from .reporting import deployed_hashes
 from .session import Session
@@ -60,9 +61,9 @@ class Batch(unittest.TestCase):
         self.path.write_text(json.dumps(self.boot))
         ctx.game_process = Mock(side_effect={"": 12, "client": 24}.__getitem__)
         ctx.load_home = Mock(return_value={"cell_name": "QASmoke"})
-        ctx.history_path = Mock(return_value=root / "history.jsonl")
+        own_history(self)
         ctx.git_head = Mock(return_value="different-checkout")
-        for name, value in dict(upgrade_home=None, collect_logs=None, known_lock_patterns=set(), fold_local_history=None,
+        for name, value in dict(upgrade_home=None, collect_logs=None, known_lock_patterns=set(),
                                 load_order_file=None, head_track_one_sided_line="", settle_baseline=[], save_baseline=None,
                                 check_world={}, world_sync_problems=[], check_dialogue_trace=[], replay_refusals_line="",
                                 replay_refusals_mark={}, trail_marks={"host": 1}, failure_digest="what happened",

@@ -10,6 +10,7 @@ from .errors import Inconclusive, TestFailure, cleanup
 from .registry import Registry
 from .reporting import deployed_hashes
 from .actions import carry
+from .offline import own_history
 from .session import Session
 from .test_lock_orders import LIVE, ORDER, OURS, SITES, status
 
@@ -25,8 +26,7 @@ class LoadedRun(unittest.TestCase):
         ctx.registry.add("observe", {"test"}, self.action, fixture="loaded", cell="Riverwood")
         self.args = SimpleNamespace(hold=0, names=["observe"], tag=None, repeat=1)
         ctx.new_run_dir = Mock(return_value=self.folder)
-        ctx.history_path = Mock(return_value=self.folder / "history.jsonl")
-        ctx.fold_local_history = Mock()
+        own_history(self)
         ctx.git_head = Mock(return_value="branch")
         ctx.known_lock_patterns = Mock(return_value=set())
         ctx.game_process = Mock(return_value=22)
@@ -54,6 +54,9 @@ class LoadedRun(unittest.TestCase):
     def sample(*locks, **changes):
         return {**status(*locks), "ok": True, "copy_waits": {"timeouts": 0}, "unverified_callers": 0, **changes}
 
+    def history(self):
+        return json.loads(self.ctx.history_path().read_text())
+
     def read(self, name="result.json"):
         return json.loads((self.folder / name).read_text())
 
@@ -66,7 +69,7 @@ class LoadedRun(unittest.TestCase):
         self.action.assert_called_once_with(ctx)
         self.assertEqual(self.read()["verdict"], "PASS")
         self.assertEqual(self.read("boot.json"), self.boot)
-        row = self.read("history.jsonl")
+        row = self.history()
         self.assertEqual(self.read(), row)
         self.assertNotIn("restored", row)
         self.assertEqual(row["fixture"], "loaded")
@@ -92,7 +95,7 @@ class LoadedRun(unittest.TestCase):
         failure = self.read("at-failure.json")
         self.assertEqual(failure["phase"], "action")
         self.assertEqual(failure["status"]["client"]["copy_waits"]["timeouts"], 0)
-        row = self.read("history.jsonl")
+        row = self.history()
         self.assertEqual(row["verdict"], "FAIL")
         self.assertIn("revealed 1 late", row["result"])
         self.assertIn("driver missing", row["result"])
@@ -133,7 +136,7 @@ class LoadedRun(unittest.TestCase):
         self.ctx.guest.rpc.return_value = self.sample(copy_waits={})
         with self.assertRaisesRegex(Inconclusive, "missing final copy"):
             self.ctx.command_scenario(self.args)
-        self.assertFalse(self.read("history.jsonl")["passed"])
+        self.assertFalse(self.history()["passed"])
 
     def test_crash_between_launch_and_scenario_is_not_an_old_crash(self):
         ctx = self.ctx
@@ -177,7 +180,7 @@ class LoadedRun(unittest.TestCase):
         self.assertNotIn("scenario", self.read("host/boot.json"))
         self.assertEqual(ctx.collect_logs.call_count, 2)
         self.assertEqual(self.read()["verdict"], "INCONCLUSIVE")
-        self.assertFalse(self.read("history.jsonl")["passed"])
+        self.assertFalse(self.history()["passed"])
 
     def test_launch_preconditions_do_not_consume_the_pair(self):
         path = self.ctx.host.control / "boot.json"
@@ -234,7 +237,7 @@ class LoadedRun(unittest.TestCase):
         self.dll.write_bytes(b"reloaded")
         with self.assertRaisesRegex(Inconclusive, "DLL"):
             self.ctx.command_scenario(self.args)
-        self.assertFalse(self.read("history.jsonl")["commit"])
+        self.assertFalse(self.history()["commit"])
         self.action.assert_not_called()
 
     def test_process_mismatch_blocks_a_stale_launch_record(self):
@@ -259,7 +262,7 @@ class LoadedRun(unittest.TestCase):
             with self.assertRaisesRegex(Inconclusive, "video"):
                 self.ctx.command_scenario(self.args)
         self.action.assert_called_once_with(self.ctx)
-        self.assertEqual(self.read("history.jsonl")["verdict"], "INCONCLUSIVE")
+        self.assertEqual(self.history()["verdict"], "INCONCLUSIVE")
         self.assertEqual(self.read()["verdict"], "INCONCLUSIVE")
 
     def test_interrupt_propagates_without_leaving_a_capture_or_observer(self):

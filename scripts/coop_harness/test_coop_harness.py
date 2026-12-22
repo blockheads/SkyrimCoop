@@ -18,6 +18,7 @@ from .errors import Inconclusive, TestFailure
 from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
 from .actions import knowledge, native_save, native_tools, solo_save, visits
+from .offline import own_history
 from .actions.party_panel import PartyList
 from .scenarios.session import party_panel
 from .runtime import Runtime
@@ -75,31 +76,25 @@ class FlowVerdicts(unittest.TestCase):
     def test_the_shared_pair_is_in_history(self):
         ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.fold_local_history = Mock()
+        own_history(self)
         ctx.git_head = Mock(return_value="topic")
         ctx.registry = Registry()
         ctx.registry.add("ride", [], Mock(), doc="ride")
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "history.jsonl"
-            ctx.history_path = Mock(return_value=path)
-            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}))
-            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}, pair={"use": 3, "next": {}}))
-            plain, shared = map(json.loads, path.read_text().splitlines())
+        ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}))
+        ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}, pair={"use": 3, "next": {}}))
+        plain, shared = map(json.loads, ctx.history_path().read_text().splitlines())
         self.assertNotIn("pair_use", plain)
         self.assertEqual((shared["pair_use"], shared["pair"]), (3, {"use": 3, "next": {}}))
 
     def test_missing_evidence_is_not_a_pass_in_history(self):
         ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.fold_local_history = Mock()
+        own_history(self)
         ctx.git_head = Mock(return_value="topic")
         ctx.registry = Registry()
         ctx.registry.add("ride", [], Mock(), fixture="loaded", cell="Riverwood", doc="ride")
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "history.jsonl"
-            ctx.history_path = Mock(return_value=path)
-            ctx.record_flow_history(runner.FlowResult("ride", 1, [("setup", Inconclusive("wrong cell"))], False, {}))
-            entry = json.loads(path.read_text())
+        ctx.record_flow_history(runner.FlowResult("ride", 1, [("setup", Inconclusive("wrong cell"))], False, {}))
+        entry = json.loads(ctx.history_path().read_text())
         self.assertFalse(entry["passed"])
         self.assertEqual(entry["verdict"], "INCONCLUSIVE")
         self.assertEqual(entry["fixture"], "loaded")
@@ -667,7 +662,7 @@ class HarnessControls(unittest.TestCase):
         for game in ctx.games:
             game.read_status = Mock(return_value={"player_id": 1})
         for name in ("lock_order_reports", "check_dialogue_trace", "replay_refusals_mark", "replay_refusals_line",
-                     "check_world", "fold_local_history", "git_head"):
+                     "check_world", "git_head"):
             setattr(ctx, name, Mock(return_value=""))
 
         def cleanup():
@@ -676,9 +671,9 @@ class HarnessControls(unittest.TestCase):
 
         ctx.settle_baseline = cleanup
         machine = dict(mem_available_kb=12, swap_used_kb=34)
+        own_history(self)
         with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)), \
                 patch.object(runner, "machine_reading", return_value=machine):
-            ctx.history_path = Mock(return_value=Path(temp) / "history.jsonl")
             ctx.host.control = Path(temp)
             ctx.lock_order_reports.return_value = {}
             result = ctx.run_flow("visit", set(), watch_graphs=False)
