@@ -77,14 +77,12 @@ class Opponent:
 
     # The guest's sword
 
-    def guest_strikes(self, swing=1):
+    def guest_strikes(self):
         """True when the swing killed it or began a kill move."""
-        return play.strike_wolf(self.ctx, self.npc, self.copy, play.player_copy(self.ctx, "host"), "melee", swing)
+        return play.strike_npc(self.ctx, "client", self.copy, self.npc, "melee")
 
     def guest_fights_to_the_end(self):
-        for swing in range(2, 16):  # the first was the hit both games showed
-            if self.guest_strikes(swing):
-                break
+        play.strike_until_down(self.ctx, "client", self.copy, self.npc, "melee")
         self.expect_dead()
 
     def expect_hit_shown(self):

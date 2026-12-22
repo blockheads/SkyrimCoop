@@ -169,7 +169,7 @@ class Hits(unittest.TestCase):
     def test_kill_move_probe_uses_the_wolf_as_lead_and_a_distinct_loaded_actor(self):
         ctx = context()
         ctx.host_npc_health.return_value = 42
-        ctx.other_player.return_value = 33
+        ctx.client_on_host.return_value = 33
         ctx.host_world.return_value = dict(values=dict(health=42), state=dict(dead=False))
         ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=True)
         self.assertTrue(fights.Opponent(ctx, 11, 20, "wolf").guest_strikes())

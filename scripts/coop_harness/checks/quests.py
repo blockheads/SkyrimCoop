@@ -258,15 +258,6 @@ def underway(quest, save):
     return []
 
 
-def fragments(row):
-    problems = expected(integer(row.get("guest"), "guest fragments"), 0, "guest fragments")
-    if "host" in row and not integer(row["host"], "host fragments"):
-        problems.append("host ran no fragment")
-    if "objective" in row:
-        problems += expected(row["objective"], 1, "guest objective 20")
-    return problems
-
-
 def trial(quest, *, passed=False):
     problems = done(quest, 110, "Vilkas counted someone else's hit", False)
     if passed:

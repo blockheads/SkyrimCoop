@@ -5,9 +5,10 @@ from tempfile import TemporaryDirectory
 from contextlib import ExitStack, nullcontext
 from unittest.mock import call, create_autospec, patch
 
-from .actions import dungeon, first_session, journeys, routes, town_visit, travel as actions
+from .actions import combat, dungeon, first_session, journeys, routes, town_visit, travel as actions
 from .checks import Missing, followers, join, travel
 from .actions.chest import Chest, ChestMenu
+from .actions.native_quests import SharedQuest
 from .actions.theft import Arrest
 from .common import FIREBOLT, GOLD, RIGHT_HAND, SWEETROLL
 from .errors import GameCrash, Inconclusive, TestFailure
@@ -237,6 +238,7 @@ class Stories(unittest.TestCase):
     def test_dungeon_loot_goes_to_the_guest_alone(self):
         wolf = stand_in(dungeon.DungeonWolf)
         trip = stand_in(dungeon.DungeonTrip, wolf=wolf)
+        trip.lute = stand_in(SharedQuest)
         trip.wolf.side_effect = lambda **kw: nullcontext(wolf)
         trip.fill_chest.return_value = 62
         trip.bags.return_value = bags = create_autospec(journeys.Bags, instance=True)
@@ -474,15 +476,16 @@ class Dungeon(unittest.TestCase):
         ctx.host_world.return_value = dict(state=dict(dead=False), values=dict(health=10))
         rpc = ctx.game.return_value.rpc
         rpc.return_value = dict(ok=True, in_kill_move=True)
-        dungeon.strike_until_down(ctx, "", "melee", 42, 42, 20)
+        ctx.client_on_host.return_value = 41
+        combat.strike_until_down(ctx, "", 42, 42, "melee")
         rpc.assert_called_once_with(dict(cmd="kill_move_check", attacker=42, victim=20))
         ctx.attack.assert_called_once_with("")
         with self.assertRaisesRegex(TestFailure, "health"):
-            dungeon.strike_until_down(ctx, "client", "spell", 43, 42, 41)
+            combat.strike_until_down(ctx, "client", 43, 42, "spell")
         ctx.cast_spell.assert_called_once_with("client", 43, FIREBOLT)
         rpc.assert_called_with(dict(cmd="kill_move_check", attacker=42, victim=41))
         ctx.host_world.return_value = dict(state=dict(dead=True), values=dict(health=0))
-        dungeon.strike_until_down(ctx, "client", "spell", 43, 42, 41)
+        combat.strike_until_down(ctx, "client", 43, 42, "spell")
         self.assertEqual(rpc.call_count, 4)
         with self.assertRaises(Missing):
             travel.action_finished(dict(missing=[], values=dict(IsCastingRight=False), casters=[]), RIGHT_HAND)

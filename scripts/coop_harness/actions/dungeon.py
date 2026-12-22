@@ -2,15 +2,15 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .combat import comes_to_rest, heading, npc_health, strike_wolf
+from .combat import comes_to_rest, heading, strike_until_down
 from .inventory import wait_count
 from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host_menu_closed, faded_in, restore_carried, restore_items
 from .magic import reading
-from .native_quests import journals, world_script_sets_stage
+from .native_quests import SharedQuest, read
 from .physics import place_before
 from .routes import PartyTrip
 from .travel import forward, starting_cell
-from ..checks import chest, combat, inventory, quests, travel
+from ..checks import chest, combat, inventory, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..common import (
@@ -46,12 +46,17 @@ def dungeon_trip(ctx):
                 ctx.both_go(HOME_CELL)
         with cleanup(ctx):
             restore_items(ctx, "host", SMALL_CHEST, f"{SMALL_CHEST:X}", stock)
+        read(ctx, LUTE_QUEST, stop=True)
         with cleanup(ctx):
             ctx.console_on("host", "resetquest BardsCollegeLute")
             ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute reset in cleanup")
 
 
 class DungeonTrip(PartyTrip):
+    def __init__(self, ctx):
+        super().__init__(ctx)
+        self.lute = SharedQuest(ctx, "BardsCollegeLute", LUTE_QUEST)
+
     def go_home(self):
         self.go_to(HOME_CELL)
 
@@ -125,47 +130,6 @@ class DungeonTrip(PartyTrip):
         until(ctx, "both games agree on the emptied chest",
               lambda: {who: ctx.container_items(who, SMALL_CHEST) for who in travel.PLAYERS}, chest.agreement, 5)
 
-    # Finn's Lute
-
-    def reset_lute_quest(self):
-        self.ctx.console_on("host", "resetquest BardsCollegeLute")
-        self.ctx.client_quest_matches(LUTE_QUEST, "Finn's Lute reset")
-        self.ctx.reset_quest_fragments()
-
-    def guest_world_script_sets_stage(self, stage):
-        world_script_sets_stage(self.ctx, "guest", LUTE_QUEST, stage)
-
-    def fragment_runs(self):
-        """Each journal with its fragment runs since reset_lute_quest (quest_fragments: the counter armed there)."""
-        rows = journals(self.ctx, LUTE_QUEST)
-        return {who: dict(row, fragments=self.ctx.quest_fragments(who, LUTE_QUEST)) for who, row in rows.items()}
-
-    def expect_guest_world_script_ignored(self):
-        until(self.ctx, "a guest's world script leaves both journals reset", self.fragment_runs,
-              quests.guest_world_script_ignored, 5)
-
-    def expect_host_ran_its_script_stage(self):
-        until(self.ctx, "the host's world script sets stage 15 once in both journals", self.fragment_runs,
-              quests.host_script_stage, 5)
-
-    def host_world_script_sets_stage(self, stage):
-        world_script_sets_stage(self.ctx, "host", LUTE_QUEST, stage)
-
-    def host_sets_stage(self, stage):
-        self.ctx.console_on("host", f"setstage BardsCollegeLute {stage}")
-
-    def expect_stage_done(self, stage):
-        until(self.ctx, f"[host] stage {stage} is done", lambda: self.ctx.quest_snapshot("host", LUTE_QUEST),
-              lambda row: quests.done(row, stage, "host"), 5)
-        self.journals = self.ctx.client_quest_matches(LUTE_QUEST, f"stage {stage} is done")
-
-    def expect_objective_and_one_stage_script(self):
-        """The guest's journal shows objective 20. Only the host ran the stages' scripts."""
-        check(self.ctx, "objective 20 is shown and only the host ran fragments",
-              dict(objective=self.journals["guest"]["objectives"].get(20, 0),
-                   host=self.ctx.quest_fragments("host", LUTE_QUEST), guest=self.ctx.quest_fragments("guest", LUTE_QUEST)),
-              quests.fragments)
-
 
 class DungeonWolf:
     def __init__(self, ctx, npc, copy):
@@ -192,7 +156,7 @@ class DungeonWolf:
             arm()
             place_before(ctx, attacker, target, gap, bearing=heading(seen))
             ctx.draw(attacker)
-            strike_until_down(ctx, attacker, weapon, target, self.npc, killer)
+            strike_until_down(ctx, attacker, target, self.npc, weapon)
             until(ctx, "the wolf dies on the host", lambda: (ctx.host_world(self.npc).get("state") or {}).get("dead"),
                   lambda dead: equals(dead, True, "wolf dead"), 8)
 
@@ -222,29 +186,6 @@ class DungeonWolf:
     def expect_body_empty(self):
         for who, body in (("host", self.npc), ("guest", self.copy)):
             wait_count(self.ctx, f"[{who}] the wolf has no sweet rolls left", who, body, SWEETROLL, 0, 5)
-
-
-def strike_until_down(ctx, attacker, weapon, target, npc, killer):
-    if attacker == "client":
-        for hit in range(1, 16):
-            if strike_wolf(ctx, npc, target, killer, weapon, hit):
-                break
-        return
-
-    def outcome():
-        wolf = ctx.host_world(npc)
-        dead = (wolf.get("state") or {}).get("dead")
-        # GraphFixture reads the first actor's flag and requires two distinct loaded forms.
-        paired = None if dead is True else reading(ctx, "", "kill_move_check", attacker=npc, victim=killer).get("in_kill_move")
-        return dict(health=(wolf.get("values") or {}).get("health"), dead=dead, paired=paired)
-
-    for hit in range(1, 16):
-        before = npc_health(ctx, npc)
-        ctx.attack(attacker)
-        row = until(ctx, f"[host] melee hit {hit} lands or starts a kill move", outcome,
-                    lambda state: combat.wolf_hit(state, before), 3)
-        if row["dead"] or row["paired"]:
-            break
 
 
 def attack_finished(ctx, attacker, weapon):

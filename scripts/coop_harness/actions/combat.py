@@ -914,21 +914,29 @@ def effect_ids(snapshot):
         return sorted(magic.active_spells(snapshot.get("effects")))
 
 
-def strike_wolf(ctx, npc, copy, guest, weapon, hit):
+def strike_until_down(ctx, attacker, target, npc, weapon):
+    for _ in range(15):
+        if strike_npc(ctx, attacker, target, npc, weapon):
+            break
+
+
+def strike_npc(ctx, attacker, target, npc, weapon):
+    """One blow at the host's NPC (`target` on the attacker's game). True when it killed or began a kill move."""
     before = npc_health(ctx, npc)
+    killer = ctx.client_on_host() if attacker else 0x14
 
     def outcome():
         wolf = ctx.host_world(npc)
         dead = (wolf.get("state") or {}).get("dead")
         # KillMove reports the lead's flag and requires two distinct loaded actors.
-        paired = None if dead is True else reading(ctx, "", "kill_move_check", attacker=npc, victim=guest).get("in_kill_move")
+        paired = None if dead is True else reading(ctx, "", "kill_move_check", attacker=npc, victim=killer).get("in_kill_move")
         return dict(health=(wolf.get("values") or {}).get("health"), dead=dead, paired=paired)
 
     if weapon == "spell":
-        ctx.cast_spell("client", copy, FIREBOLT)
+        ctx.cast_spell(attacker, target, FIREBOLT)
     else:
-        ctx.attack("client")
-    row = until(ctx, f"[host] {weapon} hit {hit} lands" + (" or starts a kill move" if weapon == "melee" else ""),
+        ctx.attack(attacker)
+    row = until(ctx, f"[host] a {weapon} hit lands" + (" or starts a kill move" if weapon == "melee" else ""),
                 outcome, lambda state: combat.wolf_hit(state, before, spell=weapon == "spell"), 3)
     return row["dead"] or row["paired"]
 
