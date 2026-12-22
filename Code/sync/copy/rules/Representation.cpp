@@ -56,9 +56,9 @@ CopyLifeAction MaintainCopyLife(CopyVitality aSeen)
     return CopyLifeAction::None;
 }
 
-BleedoutHold DecideBleedoutHold(bool aCopy, bool aDead, uint8_t aDown, bool aFlagSet, bool aHolding) noexcept
+BleedoutHold DecideBleedoutHold(bool aHold, bool aFlagSet, bool aHolding) noexcept
 {
-    if (aCopy && !aDead && aDown == 8)
+    if (aHold)
         return aFlagSet ? BleedoutHold{BleedoutAction::Keep, aHolding} : BleedoutHold{BleedoutAction::Set, true};
     if (aHolding)
         return {aFlagSet ? BleedoutAction::Clear : BleedoutAction::Keep, false};

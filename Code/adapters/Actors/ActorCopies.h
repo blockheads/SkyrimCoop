@@ -292,7 +292,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool warned{};
         bool placed{};
         bool heldBleedout{};
-        void HoldBleedout(Actor& aActor, bool aCopy, bool aDead, uint8_t aDown);
+        void HoldBleedout(Actor& aActor, bool aHold);
         void RestoreState(Actor& aActor, const ActorCondition& aState);
         bool forcedPose{};
         bool waiting{};

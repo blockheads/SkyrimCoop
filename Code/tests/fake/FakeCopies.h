@@ -231,7 +231,7 @@ struct FakeCopies final : CopyPort
 
   private:
     std::set<SubjectId> m_heldBleedout;
-    void HoldBleedout(SubjectId aId, uint32_t aForm, bool aCopy, bool aDead, uint8_t aDown);
+    void HoldBleedout(SubjectId aId, uint32_t aForm, bool aHold);
     std::set<SubjectId> m_corpses;
     struct Outfit
     {

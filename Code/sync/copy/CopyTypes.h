@@ -87,8 +87,7 @@ struct BleedoutHold
 };
 // Decide whether to set or clear kNoBleedoutRecovery while holding a copy's life state 8.
 // aHolding is true only when this copy set the bit; a pre-existing bit from the NPC's own record is kept.
-[[nodiscard]] BleedoutHold DecideBleedoutHold(bool aCopy, bool aDead, uint8_t aDown, bool aFlagSet,
-                                              bool aHolding) noexcept;
+[[nodiscard]] BleedoutHold DecideBleedoutHold(bool aHold, bool aFlagSet, bool aHolding) noexcept;
 
 struct NpcObservation
 {

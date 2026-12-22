@@ -4,11 +4,11 @@
 
 namespace Coop::Native
 {
-void ActorCopies::Entry::HoldBleedout(Actor& aActor, bool aCopy, bool aDead, uint8_t aDown)
+void ActorCopies::Entry::HoldBleedout(Actor& aActor, bool aHold)
 {
     const std::atomic_ref<uint32_t> flags(aActor.flags2);
     const bool had = (flags.load(std::memory_order_relaxed) & Actor::kNoBleedoutRecovery) != 0;
-    const auto next = DecideBleedoutHold(aCopy, aDead, aDown, had, heldBleedout);
+    const auto next = DecideBleedoutHold(aHold, had, heldBleedout);
     if (next.action == BleedoutAction::Set)
         flags.fetch_or(Actor::kNoBleedoutRecovery, std::memory_order_relaxed);
     else if (next.action == BleedoutAction::Clear)
@@ -23,7 +23,7 @@ void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aStat
     // A pool write can start a death before the rest of this frame's correction.
     if (aActor.IsDead())
     {
-        HoldBleedout(aActor, true, true, 0);
+        HoldBleedout(aActor, false);
         return;
     }
     // 37951 and the blocking actions in 39004 set these bits without a persistent graph event.
@@ -36,7 +36,7 @@ void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aStat
     if (!aState.dead && aState.down == ActorState::kLifeBleedout &&
         (initial == ActorState::kLifeAlive || initial == ActorState::kLifeEssentialDown ||
          initial == ActorState::kLifeBleedout))
-        HoldBleedout(aActor, true, false, ActorState::kLifeBleedout);
+        HoldBleedout(aActor, true);
     uint32_t after{};
     do
     {
@@ -44,7 +44,7 @@ void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aStat
         const auto life = ActorState::LifeStateOf(before);
         if (life == ActorState::kLifeDying || life == ActorState::kLifeDead)
         {
-            HoldBleedout(aActor, true, true, 0);
+            HoldBleedout(aActor, false);
             return;
         }
         if (!aState.dead &&
@@ -54,7 +54,7 @@ void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aStat
              life == ActorState::kLifeBleedout))
             after = (after & ~(0xfu << 21)) | (uint32_t{aState.down} << 21);
     } while (before != after && !flags.compare_exchange_weak(before, after, std::memory_order_relaxed));
-    HoldBleedout(aActor, true, aState.dead, ActorState::LifeStateOf(after));
+    HoldBleedout(aActor, !aState.dead && ActorState::LifeStateOf(after) == ActorState::kLifeBleedout);
     const std::atomic_ref<uint32_t> actions(state.flags2);
     if (aState.blocking)
         actions.fetch_or(0x100u, std::memory_order_relaxed);

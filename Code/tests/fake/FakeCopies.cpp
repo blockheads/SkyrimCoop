@@ -622,10 +622,9 @@ bool FakeCopies::SetFactions(const PlaybackActor& aActor, std::span<const Factio
     return true;
 }
 
-void FakeCopies::HoldBleedout(SubjectId aId, uint32_t aForm, bool aCopy, bool aDead, uint8_t aDown)
+void FakeCopies::HoldBleedout(SubjectId aId, uint32_t aForm, bool aHold)
 {
-    const auto next =
-        DecideBleedoutHold(aCopy, aDead, aDown, noBleedoutRecovery.contains(aForm), m_heldBleedout.contains(aId));
+    const auto next = DecideBleedoutHold(aHold, noBleedoutRecovery.contains(aForm), m_heldBleedout.contains(aId));
     if (next.action == BleedoutAction::Set)
         noBleedoutRecovery.insert(aForm);
     else if (next.action == BleedoutAction::Clear)
@@ -699,7 +698,7 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
             break;
         }
     }
-    HoldBleedout(actor->key.body.actor, actor->key.form, true, next.dead, next.down);
+    HoldBleedout(actor->key.body.actor, actor->key.form, !next.dead && next.down == 8);
     actor->state = next;
 }
 } // namespace Coop::Tests

@@ -237,7 +237,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
         return;
     auto& entry = m_entries.at(aKey.body.actor);
     entry.Furniture();
-    entry.HoldBleedout(*actor, false, false, 0);
+    entry.HoldBleedout(*actor, false);
     entry.body.scene = nullptr;
     entry.body.package = nullptr;
     if (entry.graph)
@@ -387,7 +387,7 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         if (finalDeath)
             entry.awaitingDeath = false;
         if (entry.heldBleedout && actor->IsDead())
-            entry.HoldBleedout(*actor, true, true, 0);
+            entry.HoldBleedout(*actor, false);
         const bool lostName = !entry.name.empty() && entry.name != actor->GetDisplayFullName();
         if (resume || resumeAppearance || changed || finalDeath || rerolled || lostName || before != entry.key ||
             hadProcess != entry.process || hadMaterial != entry.material ||
