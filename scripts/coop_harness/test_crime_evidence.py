@@ -900,6 +900,9 @@ class PocketsAndAssault(Story):
         ctx.kept_records.return_value = {"abc": dict(items=bag)}
         pockets = pickpocket.Pockets(ctx)
         pockets.expect_guest_inventory_matches()
+        # 20261221-185914: the record keeps a row at 0 for an item the guest no longer holds.
+        ctx.kept_records.return_value = {"abc": dict(items={**bag, "0:2E4E2": 0})}
+        pockets.expect_guest_inventory_matches()
         ctx.kept_records.return_value = {"abc": dict(items={"0:64B3D": 1})}
         with self.assertRaisesRegex(TestFailure, "0:F") as caught:
             pockets.expect_guest_inventory_matches()

@@ -251,8 +251,9 @@ def pickpocketed(before, after, item, count):
 
 
 def guest_inventory(row):
-    """Compare the whole guest character's inventory against the host's kept record."""
-    return difference("host record of guest items", field(row, "record", dict), field(row, "bag", dict))
+    """Compare the whole guest character's inventory against the host's kept record; a row at 0 holds nothing."""
+    record = {item: count for item, count in field(row, "record", dict).items() if count != 0}
+    return difference("host record of guest items", record, field(row, "bag", dict))
 
 
 def new_lines(reply, mark):
