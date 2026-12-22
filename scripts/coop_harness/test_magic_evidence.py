@@ -5,7 +5,7 @@ from unittest.mock import call, patch
 from .actions import corpses as dead, magic as play, party_aggro as foes, shouts, spells as story, vampire_lord as lord
 from .actions.combat import CombatActions
 from .checks import Missing, corpses, fights, magic
-from .common import FIREBOLT, FLAMES, STORM_CALL, STORM_CALL_BOLT
+from .common import FIREBOLT, FLAMES, STORM_CALL, STORM_CALL_BOLT, TAB_KEY
 from .errors import Inconclusive, TestFailure as Failure
 from .scenarios.combat import (
     client_beast_form_stays_client, compass_enemies_on_guest, flames_client_hits_host_npc, guest_angers_ally_party_enemy,
@@ -539,6 +539,7 @@ class Bodies(unittest.TestCase):
         ctx.host_npc_state.return_value = dict(dead=True)
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.menus.return_value = {"ContainerMenu"}
+        ctx.game.return_value.read_status.return_value = dict(menus=[])
         ctx.item_count.return_value = 3
         before = dict(corpse=1, copy=1, guest=0, record=0, host=0)
         after = dict(corpse=0, copy=0, guest=1, record=1, host=0)
@@ -548,7 +549,7 @@ class Bodies(unittest.TestCase):
             ctx.menu_entries.return_value = listed["entries"]
             guest_loot_menu_follows_corpse.run(ctx)
         ctx.loot.assert_called_once_with("client", 12, "Clothes")
-        ctx.tap_key.assert_called_once_with("client", dead.TAB_KEY)
+        ctx.tap_key.assert_called_once_with("client", TAB_KEY)
         with patch.object(dead.Loot, "clothes", side_effect=[before, dict(after, host=1, copy=1)]), \
                 self.assertRaisesRegex(Failure, "copy 1, expected 0.*host 1, expected 0"):
             guest_loot_menu_follows_corpse.run(ctx)

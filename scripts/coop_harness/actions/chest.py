@@ -2,14 +2,14 @@
 from contextlib import ExitStack, contextmanager
 
 from . import native_save, solo_save
-from .inventory import chest_list, count_now, open_menus, remove_surplus, wait_menu
+from .inventory import count_now, open_menus, remove_surplus
 from ..checks import chest as rules, menus as lists
 from ..checks.inventory import equals, menu_state, ready
 from ..checks.pickup import PLAYERS
-from ..common import DOOR_CLOSED, SMALL_CHEST, SWEETROLL, TAB_KEY
+from ..common import DOOR_CLOSED, SMALL_CHEST, SWEETROLL
 from ..errors import cleanup
 from ..evidence import check, sample, until
-from .menus import assert_live, damage_stamina, item_list
+from .menus import assert_live, damage_stamina, item_list, opened_container
 from .physics import place_before
 from .pickup import connect
 
@@ -75,15 +75,10 @@ class Chest:
         carried = {item for item in ITEMS if count_now(ctx, who, 0x14, item)}
         self.readers.add(who)
         try:
-            ctx.activate_on(who, SMALL_CHEST)
-            wait_menu(ctx, who, MENU, True, 10)
-            chest_list(ctx, who, 8)
-            yield ChestMenu(ctx, who, carried)
+            with opened_container(ctx, who, SMALL_CHEST):
+                yield ChestMenu(ctx, who, carried)
         finally:
             self.readers.remove(who)
-            with cleanup(ctx):
-                if MENU in ctx.menus(who):
-                    ctx.tap_key(who, TAB_KEY)
         until(ctx, f"[{who}] closed the chest", lambda: ctx.takes_input(who), ready, 5)
         # Both games animate the lid. Either can ignore a new activation while it is closing.
         if not self.readers:

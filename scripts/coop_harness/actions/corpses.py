@@ -5,10 +5,11 @@ from .actors import discard_spawn, host_npc, wait_copy
 from .combat import party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
+from .menus import CONTAINER, close
 from ..checks import corpses, fights
 from ..checks.combat import expected
 from ..checks.inventory import counts
-from ..common import INSTANCE, SWEETROLL, TAB_KEY, WOLF
+from ..common import INSTANCE, SWEETROLL, WOLF
 from ..errors import cleanup
 from ..evidence import until
 
@@ -84,8 +85,7 @@ def slain_merchant(ctx):
             yield Loot(ctx, corpse)
         finally:
             with cleanup(ctx):
-                if "ContainerMenu" in ctx.menus("client", required=True):
-                    ctx.tap_key("client", TAB_KEY)
+                close(ctx, "client", CONTAINER)
 
 
 class Zombie(Corpse):

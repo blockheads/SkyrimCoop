@@ -413,6 +413,19 @@ class LockedDoor(unittest.TestCase):
         self.assertEqual(visited, [*names, "lock"])
 
 
+class OpenedContainer(unittest.TestCase):
+    def test_it_is_closed_only_while_open_whatever_stopped_the_reading(self):
+        for open_now, presses in (({"ContainerMenu"}, 1), (set(), 0)):
+            ctx = Mock(failure=Failure, wait_for=polls(1), cleanup_errors=[])
+            ctx.menus.return_value = open_now
+            ctx.game.return_value.read_status.side_effect = [dict(menus=["ContainerMenu"]), dict(menus=[])]
+            with patch.object(menus, "chest_list", side_effect=Inconclusive("list state unreadable")), \
+                    self.assertRaisesRegex(Inconclusive, "list state"), menus.opened_container(ctx, "guest", 10):
+                self.fail("the lists never showed")
+            ctx.activate_on.assert_called_once_with("guest", 10)
+            self.assertEqual(ctx.tap_key.call_args_list, [call("guest", TAB_KEY)] * presses)
+
+
 class ShopAndChest(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])

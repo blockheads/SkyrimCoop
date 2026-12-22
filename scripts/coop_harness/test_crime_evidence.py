@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 from .checks import Missing, arrest, crime
+from .common import TAB_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import arrest_repro as inn, assault, inn_theft, pickpocket, theft as story
 from .offline import polls
@@ -726,6 +727,11 @@ class InnThefts(Story):
         super().setUp()
         self.ctx.resolve.side_effect = lambda name, who: {
             "orgnar": NPC, "delphine": 98, "guest_player": GUEST, "chest": inn_theft.ROOM_CHEST}[name]
+        self.menus = set()
+        self.ctx.use.side_effect = lambda game, ref: self.menus.add("ContainerMenu")
+        self.ctx.tap_key.side_effect = lambda game, key: self.menus.clear()
+        self.ctx.menus.side_effect = lambda game, **_: self.menus
+        self.ctx.game.return_value.read_status.side_effect = lambda **_: dict(menus=sorted(self.menus))
 
     def people(self, delphine=0, orgnar=0):
         return {"20": {}, "98": {"ai": dict(combat_target=delphine)}, str(NPC): {"ai": dict(combat_target=orgnar)}}
@@ -761,7 +767,10 @@ class InnThefts(Story):
         self.seen_at_take()
         self.chest()
         steps, sliding = [], [0]
-        self.ctx.use.side_effect = lambda game, ref: sliding.__setitem__(0, 1)
+
+        def use(game, ref):
+            self.menus.add("ContainerMenu")
+            sliding[0] = 1
 
         def lists(game, menu, path):
             state = 5 if sliding[0] else 1
@@ -770,7 +779,13 @@ class InnThefts(Story):
             return state
 
         self.ctx.menu_var.side_effect = lists
-        self.ctx.menu.side_effect = lambda game, name, show=True: steps.append("close")
+        self.ctx.use.side_effect = use
+
+        def tab(game, key):
+            self.menus.clear()
+            steps.append("close")
+
+        self.ctx.tap_key.side_effect = tab
         room.guest_empties_chest()
         closes = [i for i, step in enumerate(steps) if step == "close"]
         self.assertEqual(len(closes), 2)
@@ -814,7 +829,7 @@ class InnThefts(Story):
         room.guest_empties_chest()
         self.assertEqual(self.ctx.use.call_args_list, [call("client", "chest")] * 2)
         self.ctx.take_from_open_container.assert_called_once_with("client")
-        self.assertEqual(self.ctx.menu.call_count, 2)
+        self.assertEqual(self.ctx.tap_key.call_args_list, [call("client", TAB_KEY)] * 2)
         with self.assertRaisesRegex(TestFailure, "stole today False"):
             room.expect_theft_judged()
 
@@ -841,7 +856,7 @@ class InnThefts(Story):
                 inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
             # Read with the chest open and its gold seen, just before Take All; the menu is closed again.
             self.ctx.take_from_open_container.assert_not_called()
-            self.ctx.menu.assert_called_once_with("client", "ContainerMenu", show=False)
+            self.ctx.tap_key.assert_called_once_with("client", TAB_KEY)
 
     def test_a_chest_without_the_staged_gold_is_closed_without_taking(self):
         self.seen_at_take()
@@ -851,7 +866,7 @@ class InnThefts(Story):
         with self.assertRaisesRegex(Inconclusive, "chest gold"):
             inn_theft.OrgnarsRoom(self.ctx).guest_empties_chest()
         self.ctx.take_from_open_container.assert_not_called()
-        self.ctx.menu.assert_called_once_with("client", "ContainerMenu", show=False)
+        self.ctx.tap_key.assert_called_once_with("client", TAB_KEY)
 
     def test_a_guest_in_sight_is_bad_staging(self):
         room = inn_theft.OrgnarsRoom(self.ctx)

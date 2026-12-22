@@ -765,12 +765,11 @@ class SharedWorld(unittest.TestCase):
 
             ctx.container_items.side_effect = lambda *_: {0xF: counts[now["when"]]}
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
-            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list"), patch.object(world_changes, "list_texts", read_list):
+            with patch.object(world_changes, "opened_container", return_value=contextlib.nullcontext()) as opened, \
+                    patch.object(world_changes, "list_texts", read_list):
                 world.expect_reaches_guest("add items")  # one read a stage: a stale list is never read again
-            ctx.activate_on.assert_called_once_with("client", 10)
-            ctx.tap_key.assert_called_once_with("client", world_changes.TAB_KEY)
+            opened.assert_called_once_with(ctx, "client", 10)
             self.assertEqual(ctx.world_change_reaches_guest.call_args.args[-1], {10: dict(base=2)})
             return world.problems
 
@@ -804,7 +803,6 @@ class SharedWorld(unittest.TestCase):
             ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
             ctx.item_count.return_value = 14
             ctx.container_items.return_value = {0xF: 0}
-            ctx.menus.side_effect = [{"ContainerMenu"}, set()]
             ctx.world_change_reaches_guest.side_effect = lambda *args, during: during()
             ctx.game.return_value.rpc.side_effect = replies
             ctx.menu_var.return_value = 14.0
@@ -819,7 +817,7 @@ class SharedWorld(unittest.TestCase):
 
             ctx.wait_for = wait_for
             world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list"):
+            with patch.object(world_changes, "opened_container", return_value=contextlib.nullcontext()):
                 world.expect_reaches_guest("add items")
             return world, polls
 
@@ -830,18 +828,6 @@ class SharedWorld(unittest.TestCase):
         world, _ = run([unbuilt] * 3)
         self.assertEqual(len(world.gaps), 1)
         self.assertIn("entries can be read", world.gaps[0])
-
-    def test_the_dresser_s_menu_is_closed_only_when_open_whatever_stopped_the_reading(self):
-        for menus, presses in (([{"ContainerMenu"}, set()], 1), ([set()], 0)):
-            ctx = offline(1)
-            ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
-            ctx.menus.side_effect = menus
-            world = world_changes.SharedWorld(ctx)
-            with patch.object(world_changes, "chest_list", side_effect=Inconclusive("list state unreadable")):
-                world.expect_reaches_guest("add items")
-            self.assertEqual(world.gaps, ["add items: list state unreadable"])
-            self.assertEqual(ctx.tap_key.call_count, presses)
-            ctx.world_change_reaches_guest.assert_not_called()
 
     def test_the_list_is_read_in_one_request_and_an_unreadable_one_has_no_verdict(self):
         ctx = offline(1)

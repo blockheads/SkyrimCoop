@@ -6,11 +6,12 @@ from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
 from .magic import event_mark, events_since, status
+from .menus import CONTAINER, close, opened
 from ..checks import player_body as rules
 from ..checks.actors import guest_copy
 from ..checks.dialogue import input_problems
-from ..checks.inventory import counts, equals, menu_state
-from ..common import IRON_SWORD, TAB_KEY
+from ..checks.inventory import counts, equals
+from ..common import IRON_SWORD
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
@@ -57,16 +58,12 @@ class Guest:
     def expect_press_opens_npc_loot(self):
         """The control: this press loots a dead NPC. A menu that stays shut over the guest was refused, not missed."""
         ctx = self.ctx
-        loot = lambda: status(ctx, "").get("menus")
         with slain(ctx, BELETHOR, restrained=True) as corpse:
             corpse.kill()
             corpse.expect_dead_on_both()
             press_activate(ctx, corpse.npc, "the dead NPC")
-            until(ctx, "[host] the press opens the dead NPC's loot", loot,
-                  lambda menus: menu_state(menus, "ContainerMenu", True), 5)
-            chest_list(ctx, "")  # an opening menu drops the key
-            ctx.tap_key("", TAB_KEY)
-            until(ctx, "[host] the NPC's loot closes", loot, lambda menus: menu_state(menus, "ContainerMenu", False), 5)
+            with opened(ctx, "", CONTAINER, seconds=5):
+                chest_list(ctx, "")  # an opening menu drops the closing Tab
 
     @contextmanager
     def lies_dead(self):
@@ -77,8 +74,7 @@ class Guest:
                 yield Body(ctx)
         finally:
             with cleanup(ctx):
-                if "ContainerMenu" in ctx.menus("", required=True):
-                    ctx.tap_key("", TAB_KEY)
+                close(ctx, "", CONTAINER)
 
     def expect_respawned(self):
         until(self.ctx, "[guest] respawns beside the host", lambda: self.ctx.death_state("client").get("down"),

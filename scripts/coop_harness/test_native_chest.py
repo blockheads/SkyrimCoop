@@ -43,7 +43,7 @@ class Duo:
         self.games = dict(host=self.host, guest=self.guest)
         self.ctx = ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.game.side_effect = lambda who: self.games[who or "host"]
-        ctx.menus.side_effect = lambda who: {MENU} if self.games[who].open else set()
+        ctx.menus.side_effect = lambda who, **_: {MENU} if self.games[who].open else set()
         ctx.takes_input.side_effect = lambda who: not self.games[who].open
         ctx.world_state.return_value = {SMALL_CHEST: {"open_state": DOOR_CLOSED}}
         ctx.activate_on.side_effect = self.activate

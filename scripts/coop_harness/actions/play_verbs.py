@@ -6,6 +6,7 @@ import json
 import math
 import time
 
+from .menus import CONTAINER, close
 from ..checks.movement import RUN_SPEED
 from ..errors import TestFailure
 from ..objects import AnimTrace
@@ -845,7 +846,7 @@ class PlayerVerbs:
     def pickpocket(ctx, instance, target, item, caught=False):
         """The player sneaks up to `target`, opens its pockets (Activate, real input) and takes `item` (its name in the
         list). The chance is pinned for the try (fPickPocketMin/MaxChance, AIFormulas 26379): caught, or not."""
-        from ..common import ACTIVATE_KEY, ITEM_LISTS, TAB_KEY
+        from ..common import ACTIVATE_KEY, ITEM_LISTS
         ctx.can_play(instance)
         ref = ctx.resolve(target, instance)
         who = f"[{instance or 'host'}]"
@@ -869,9 +870,7 @@ class PlayerVerbs:
                 ctx.wait_for(f"{who} the take leaves {target}'s pockets",
                              lambda: sum(ctx.container_items(instance, ref).values()) < sum(held.values()), 5)
         finally:
-            if "ContainerMenu" in ctx.menus(instance):
-                ctx.tap_key(instance, TAB_KEY)
-                ctx.wait_for(f"{who} the menu closes", lambda: "ContainerMenu" not in ctx.menus(instance), 5)
+            close(ctx, instance, CONTAINER)
             ctx.console_on(instance, "setgs fPickPocketMinChance 0")
             ctx.console_on(instance, "setgs fPickPocketMaxChance 90")
             ctx.sneak(instance, False)
@@ -883,12 +882,10 @@ class PlayerVerbs:
         first) and takes `item` (its name in the list; E). The menu stays open; done when an item of that name leaves
         `target` here."""
         from .inventory import quantity_asked
-        from ..common import ACTIVATE_KEY, ITEM_LISTS, TAB_KEY
+        from ..common import ACTIVATE_KEY, ITEM_LISTS
         ref = ctx.resolve(target, instance)
         who = f"[{instance or 'host'}]"
-        if "ContainerMenu" in ctx.menus(instance):
-            ctx.tap_key(instance, TAB_KEY)
-            ctx.wait_for(f"{who} the open ContainerMenu closes", lambda: "ContainerMenu" not in ctx.menus(instance), 5)
+        close(ctx, instance, CONTAINER)
         held = ctx.container_items(instance, ref)
         named = {form for form in held if ctx.player_command(instance, {"cmd": "form", "form": form}).get("name") == item}
         if not named:

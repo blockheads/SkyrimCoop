@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .inventory import open_menus, placed_refs, wait_menu
+from .inventory import chest_list, open_menus, placed_refs, wait_menu
 from .physics import place_before
 from ..checks import Missing, dialogue, menus as rules, tools
 from ..checks.actors import positioned
@@ -14,7 +14,7 @@ from ..common import (
     QUANTITY_PROMPT, SPEECH_SKILL, TAB_KEY,
 )
 
-BARTER, JOURNAL = "BarterMenu", "Journal Menu"
+BARTER, CONTAINER, JOURNAL = "BarterMenu", "ContainerMenu", "Journal Menu"
 ITEM_NAMES = ITEM_LISTS + ".ItemsListHolder.List_mc.entryList"
 CARD = "_root.Menu_mc.ItemCard_mc."
 CATEGORY = "_root.Menu_mc.InventoryLists_mc.currentState"
@@ -52,6 +52,7 @@ def damage_stamina(ctx, game):
 
 
 def close(ctx, game, menu):
+    """Tab with no menu open would open the journal."""
     if menu in ctx.menus(game, required=True):
         ctx.tap_key(game, TAB_KEY)
         wait_menu(ctx, game, menu, False, 10)
@@ -126,6 +127,15 @@ def opened(ctx, player, name, kind=OpenMenu, *, seconds=10):
     finally:
         with cleanup(ctx):
             close(ctx, player, name)
+
+
+@contextmanager
+def opened_container(ctx, player, ref):
+    """The player opens it. Before its lists show, the menu drops keys."""
+    ctx.activate_on(player, ref)
+    with opened(ctx, player, CONTAINER) as menu:
+        chest_list(ctx, player)
+        yield menu
 
 
 @contextmanager

@@ -3,7 +3,8 @@ from contextlib import contextmanager
 
 from .crime import setup, targets
 from .inventory import chest_list, count_now
-from .theft import CONTAINER_MENU, PartyCrime, original_crime, restore, watch
+from .menus import CONTAINER, opened
+from .theft import PartyCrime, original_crime, restore, watch
 from ..checks import crime as rules
 from ..checks.inventory import counts, equals
 from ..common import GOLD
@@ -97,14 +98,10 @@ class OrgnarsRoom(InnTheft):
 
     @contextmanager
     def _open_chest(self):
-        ctx = self.ctx
-        try:
-            ctx.use("client", "chest")
-            chest_list(ctx, "client")  # before its lists show, the menu drops the closing Tab
+        self.ctx.use("client", "chest")
+        with opened(self.ctx, "client", CONTAINER):
+            chest_list(self.ctx, "client")  # before its lists show, the menu drops the closing Tab
             yield
-        finally:
-            with cleanup(ctx):
-                ctx.menu("client", CONTAINER_MENU, show=False)
 
     def _gold(self, game, who):
         return self.ctx.container_items(game, self.ctx.resolve("chest", who)).get(GOLD, 0)

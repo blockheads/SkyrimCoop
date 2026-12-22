@@ -1,11 +1,11 @@
 """Every kind of change the host can make to a reference in the cell, compared on both games and put back."""
 from contextlib import contextmanager
 
-from .inventory import chest_list
+from .menus import opened_container
 from .physics import compare_worlds, describe_fields
 from ..checks import Missing, menus as rules
-from ..common import GOLD, ITEM_LISTS, TAB_KEY, WORLD_CHANGES
-from ..errors import Inconclusive, cleanup
+from ..common import GOLD, ITEM_LISTS, WORLD_CHANGES
+from ..errors import Inconclusive
 from ..evidence import until, sample
 
 CHANGES = {name: row for name, *row in WORLD_CHANGES}
@@ -92,21 +92,12 @@ class SharedWorld:
             sample(ctx, label, row, problems)
             return {f"menu {when}": "; ".join(problems)} if problems else {}
 
-        try:
-            ctx.activate_on("client", ref)
-            chest_list(ctx, "client")
+        with opened_container(ctx, "client", ref):
             # The list state reads 2 before its entries can be read (20261220-042804, 044312: no length 0.1 s
             # later). Wait for a readable list, not for any contents; each comparison is still one reading.
             until(ctx, "[guest] the chest's entries can be read", lambda: list_texts(ctx, "client", "ContainerMenu"),
                   lambda entries: [], 5)
             yield shown
-        finally:
-            with cleanup(ctx):
-                # Only an open ContainerMenu: Tab with none open would open the journal.
-                if "ContainerMenu" in ctx.menus("client"):
-                    ctx.tap_key("client", TAB_KEY)
-                    until(ctx, "[guest] the container's menu closes",
-                          lambda: "ContainerMenu" not in ctx.menus("client"), lambda shut: [] if shut else ["still open"], 5)
 
     def expect_new_object_reaches_guest(self):
         try:

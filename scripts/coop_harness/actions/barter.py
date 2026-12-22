@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from time import monotonic
 
 from .inventory import open_menus, wait_count, wait_menu
+from .menus import close
 from .native_quests import guest_speaker
 from ..checks import barter as rules, chest, items
 from ..checks.barter import Counter, Menu, Purse, Stock
@@ -10,7 +11,6 @@ from ..checks.inventory import menu_state
 from ..checks.menus import asks_how_many
 from ..common import (
     ACTIVATE_KEY, ENTER_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, QUANTITY_PROMPT, SPEECH_SKILL, SWEETROLL,
-    TAB_KEY,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -169,9 +169,7 @@ class Customer:
         return Stock(Purse(carried, gold), chest, Purse(stored, coins))
 
     def close_menu(self):
-        if MENU in self.ctx.menus(self.game, required=True):
-            self.ctx.tap_key(self.game, TAB_KEY)
-            wait_menu(self.ctx, self.game, MENU, False, 6, description=f"[{self.game}] barter closes")
+        close(self.ctx, self.game, MENU)
 
 
 class Shop:

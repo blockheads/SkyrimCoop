@@ -1,10 +1,11 @@
 """A tempered, enchanted, named sword passed from the host to the guest through a chest."""
 from contextlib import contextmanager
 
-from .inventory import guest_record, wait_menu
+from .inventory import guest_record
+from .menus import close
 from ..checks.dialogue import expect
 from ..checks.inventory import counts, integer
-from ..common import ACTIVATE_KEY, HEIRLOOM, IRON_SWORD, ITEM_LISTS, SMALL_CHEST, TAB_KEY
+from ..common import ACTIVATE_KEY, HEIRLOOM, IRON_SWORD, ITEM_LISTS, SMALL_CHEST
 from ..errors import cleanup
 from ..evidence import check, until
 
@@ -19,9 +20,7 @@ def heirloom_chest(ctx):
         yield chest
     finally:
         with cleanup(ctx):
-            if MENU in ctx.menus("client", required=True):
-                ctx.tap_key("client", TAB_KEY)
-                wait_menu(ctx, "client", MENU, False, 5)
+            close(ctx, "client", MENU)
         with cleanup(ctx):
             if (extra := ctx.heirlooms("", SMALL_CHEST) - chest.stored) > 0:
                 ctx.console_on("", f"{SMALL_CHEST:X}.removeitem {IRON_SWORD:X} {extra}")

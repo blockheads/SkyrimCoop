@@ -226,6 +226,7 @@ class Loot(unittest.TestCase):
         ctx.host_npc_state.return_value = dict(dead=True)
         ctx.copy_state.return_value = dict(dead=True)
         ctx.menu_var.return_value = 2
+        ctx.menus.side_effect = lambda *_, **__: {"ContainerMenu"} if any(menus) else set()
         ctx.game.return_value.rpc.side_effect = [dict(ok=True, next=6)]
         ctx.game.return_value.read_status.side_effect = [heartbeat(n, *names) for n, names in enumerate(menus)]
         with patch.object(corpses, "wait_copy"):
