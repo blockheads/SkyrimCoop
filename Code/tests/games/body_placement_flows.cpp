@@ -193,9 +193,7 @@ TEST_CASE_METHOD(BodyGames, "A rack placement stays up through a neighbor's acti
 TEST_CASE_METHOD(BodyGames, "A script's keyframe prevents a claim until the reference is dynamic again",
                  "[physics][traps][req:features/physics:E3][req:features/physics:E9]")
 {
-    const auto id = bucket.subject;
-    home.native.keyframed.insert(bucket);
-    home.native.scene.settings.push_back({{id, 4, false}, home.native.At().model});
+    home.native.Keyframe(bucket);
     Frame(5);
     REQUIRE(away.native.keyframed.contains(bucket));
     away.native.At().touched = true;
@@ -211,8 +209,7 @@ TEST_CASE_METHOD(BodyGames, "A script's keyframe prevents a claim until the refe
     Frame(5);
     CHECK_FALSE(host.Physics().Current(bucket));
     CHECK(home.native.Count(BodyWrite::Steer) == 0);
-    home.native.keyframed.clear();
-    home.native.scene.settings.push_back({{id, 2, true}, home.native.At().model});
+    home.native.Free(bucket, 2);
     Frame(5);
     REQUIRE_FALSE(away.native.keyframed.contains(bucket));
     away.native.At().touched = true;
@@ -428,7 +425,7 @@ TEST_CASE_METHOD(BodyGames, "One loose body a contact holds off its rest ends th
     }
 }
 
-TEST_CASE_METHOD(BodyGames, "Bodies steered at their rests no longer keep their island awake on the guest",
+TEST_CASE_METHOD(BodyGames, "A body a contact holds off its rest lets the island around it sleep",
                  "[physics][rest][req:features/physics:R1]")
 {
     // The Bannered Mare: eight host rests a contact held off on the guest were steered every frame, and the 23
@@ -465,10 +462,6 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
                  "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {
     auto& prop = home.native.At(saucer);
-    const auto keyframe = [&] {
-        home.native.keyframed.insert(saucer);
-        home.native.scene.settings.push_back({{saucer.subject, 4, false}, prop.model});
-    };
     // MoveToNode runs MoveTo_Impl (56626): it disables and enables the reference, a new 3D still keyframed.
     const auto move = [&] {
         prop.sample.root.z = 110;
@@ -478,7 +471,7 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
     };
     SECTION("Keyframed, then moved")
     {
-        keyframe();
+        home.native.Keyframe(saucer);
         Frame(3);
         move();
     }
@@ -486,11 +479,11 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
     {
         move();
         Frame();
-        keyframe();
+        home.native.Keyframe(saucer);
     }
     SECTION("A player arriving after the move")
     {
-        keyframe();
+        home.native.Keyframe(saucer);
         Frame(3);
         move();
         Frame(40);
@@ -519,17 +512,13 @@ TEST_CASE_METHOD(BodyGames, "A script's keyframe holds every part where the host
     const PartPlace top{{0, 0, 261}, {}}, hung{{0, 0, 216}, {}}, fallen{{11, 350, -134}, {0, 0.7071068f, 0, 0.7071068f}};
     home.native.partNodes[saucer] = {top, hung};
     away.native.partNodes[saucer] = {top, fallen};
-    const auto keyframe = [&] {
-        home.native.keyframed.insert(saucer);
-        home.native.scene.settings.push_back({{saucer.subject, 4, true}, home.native.At(saucer).model});
-    };
     // Fallen on the guest only, or on both with the host's part back on the hive after the first send.
     if (const bool bothFell = GENERATE(false, true); !bothFell)
-        keyframe();
+        home.native.Keyframe(saucer);
     else
     {
         home.native.partNodes[saucer] = {top, fallen};
-        keyframe();
+        home.native.Keyframe(saucer);
         Frame(40);
         REQUIRE(away.native.partNodes[saucer].back() == fallen);
         home.native.partNodes[saucer] = {top, hung};
@@ -554,8 +543,7 @@ TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees
                  "[physics][placed][traps][req:features/physics:R1][req:features/physics:E9]")
 {
     auto& prop = home.native.At(saucer);
-    home.native.keyframed.insert(saucer);
-    home.native.scene.settings.push_back({{saucer.subject, 4, false}, prop.model});
+    home.native.Keyframe(saucer);
     Frame(3);
     prop.sample.root.z = prop.sample.parts.front().position.z = 110;
     prop.placed = prop.changed = true;
@@ -564,8 +552,7 @@ TEST_CASE_METHOD(BodyGames, "A keyframed item's place ends when the script frees
     REQUIRE(away.native.At(saucer).sample.parts.front().position.z == 110);
     SECTION("The script makes it dynamic again")
     {
-        home.native.keyframed.erase(saucer);
-        home.native.scene.settings.push_back({{saucer.subject, 1, false}, prop.model});
+        home.native.Free(saucer, 1);
         Frame(40);
         CHECK_FALSE(away.native.keyframed.contains(saucer));
     }

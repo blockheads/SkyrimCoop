@@ -761,9 +761,8 @@ TEST_CASE("Admission rejects a partial game installation and data trailing a val
     bytes.resize(sent.size() - 1);
     CHECK_FALSE(Admission::Read(bytes, decoded));
 
-    // Protocol 60 reads the holder, taken and quest messages differently, so its game is turned away.
     auto older = hello;
-    older.version = 60;
+    older.version = kProtocol - 1;
     const auto old = Wire::ToBytes(older);
     CHECK_FALSE(Admission::Read(std::vector<uint8_t>(old.begin(), old.end()), decoded));
     bytes.assign(sent.begin(), sent.end());

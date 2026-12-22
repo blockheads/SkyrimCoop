@@ -129,6 +129,17 @@ struct FakeBodies final : BodyPort
     }
     int releases{};
     int clears{};
+    // A script's SetMotionType: keyframed, and dynamic again.
+    void Keyframe(BodyId aId)
+    {
+        keyframed.insert(aId);
+        scene.settings.push_back({{aId.subject, 4, false}, At(aId).model});
+    }
+    void Free(BodyId aId, uint32_t aMotion)
+    {
+        keyframed.erase(aId);
+        scene.settings.push_back({{aId.subject, aMotion, true}, At(aId).model});
+    }
     BodyRead& Add(BodyId aId, float aX = 0, BodyPhase aPhase = BodyPhase::Loose)
     {
         auto& read = scene.reads[aId];
