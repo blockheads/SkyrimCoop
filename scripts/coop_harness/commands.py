@@ -1199,7 +1199,6 @@ class Commands:
         if command not in DUO_COMMANDS or getattr(args, "dry_run", False) or \
                 (command == "affected" and not args.run):
             return
-        from .duo_lock import DuoBusy
         if WINDOWS:  # no queue there: refused while another process (an MCP session's duo) holds it
             return duo_lock.windows_refuse_other(duo_lock.home_of(ROOT, TEST_HOME), command)
         if not (lock := ctx.duo_lock()):
@@ -1211,7 +1210,7 @@ class Commands:
         before = {game.name: set(ctx.crash_logs(game.name)) for game in ctx.games}
         try:
             role = lock.acquire(" ".join(sys.argv[1:]), timeout=wait, batch=command in BATCH_COMMANDS)
-        except DuoBusy as error:
+        except duo_lock.DuoBusy as error:
             raise ctx.failure(f"{error} (waits {wait:.0f} s at most, COOP_DUO_WAIT)") from None
         for name, logs in before.items():  # another run of this checkout crashed while this one queued
             ctx.KNOWN_CRASHES[name].update(set(ctx.crash_logs(name)) - logs)

@@ -1,10 +1,10 @@
-from .offline import polls
 """The shared world's check: weather, calendar and how fast each game's clock runs."""
 import unittest
 from unittest.mock import Mock
 
 from coop_harness.evidence import until
 from coop_harness.fixtures import Fixtures
+from .offline import polls
 
 
 def party(host, guest):

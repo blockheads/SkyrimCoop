@@ -294,7 +294,7 @@ class Observations:
         return list(ctx.lasting_desyncs(samples, interval, known).values())
 
     def unwatched(ctx, walked):
-        """A problem for each game whose gait readouts never showed a drawn walk (check_gait's `walked`)."""
+        """A problem for each game whose gait readouts never showed a drawn walk (watch_walks's `walked`)."""
         return [f"[{game}] no actor walked {SLIDE_DISTANCE:.0f} units in view: nothing was checked"
                 for game in unwatched_games(walked)]
 
