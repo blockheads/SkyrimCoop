@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 #include <fake/BodyGames.h>
+#include <set>
+#include <map>
 #include <physics/BodyGroupTypes.h>
 #include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
@@ -291,7 +293,12 @@ TEST_CASE_METHOD(JointedContainers, "A jointed container's rest is placed whole 
                  "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
 {
     // MQ206's DesecratedStormCloak (CONT EBE06): an 11-part ragdoll the guest steered every frame after the rest.
-    away.native.jointSettle[saucer] = 0.012f;
+    // Awake after a write (a sleep the island refused too), its joints hold the last part off the written pose. Skyrim's
+    // held 0.4 to 0.9 degrees, and steering never removed it.
+    away.native.wrote = [](const BodyCommand& aCommand, BodyRead& aRead) {
+        if (aCommand.id == saucer && aRead.awake && (Placed(aCommand) || aCommand.write == BodyWrite::Steer))
+            aRead.sample.parts.back().rotation = Tilt(0.012f);
+    };
     SECTION("It sleeps exactly on the rest")
     {
         FlyToRest(saucer, 0);
@@ -333,14 +340,22 @@ TEST_CASE_METHOD(JointedContainers, "Two jointed containers in one island: a pla
                  "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
 {
     // MQ206: a new rest for 1019DE placed it against 1019A9, whose island slept with it 2.35 degrees off its rest.
-    away.native.islands = {{saucer, 1}, {bucket, 1}};
+    // A place of one steps the island before it sleeps again, and leaves the other's last part off its pose.
+    int drifts = 0;
+    away.native.wrote = [&](const BodyCommand& aCommand, BodyRead&) {
+        if (drifts == 0 || !Placed(aCommand))
+            return;
+        away.native.At(aCommand.id == saucer ? bucket : saucer).sample.parts.back().rotation = Tilt(0.04f);
+        if (drifts > 0)
+            --drifts;
+    };
     FlyToRest(bucket, 200);
     FlyToRest(saucer, 0);
     REQUIRE(OnRest(bucket));
 
     SECTION("The woken mate is placed back once and both end on their rests")
     {
-        away.native.mateDrifts = 1;
+        drifts = 1;
         FlyToRest(saucer, 60);
         Frame(90);
         CHECK(Settled());
@@ -349,7 +364,7 @@ TEST_CASE_METHOD(JointedContainers, "Two jointed containers in one island: a pla
     }
     SECTION("Each place waking the other: the chase ends at the bound, each left as it lies")
     {
-        away.native.mateDrifts = -1;
+        drifts = -1; // every place
         FlyToRest(saucer, 60);
         // 20 s of frames: without the bound the two would still be placing each other.
         const auto placed = away.native.Count(BodyWrite::PlaceAsleep);
@@ -366,19 +381,69 @@ namespace
 {
 // drop_on_bottles 20261220-230407: bodies the host moves apart touch on the guest. Their rests reach the guest 50 to
 // 90 ms apart; each place wakes what it touches, and a body placed among awake ones is shoved 4 units.
+// A place made while a touching body is awake off a placed pose (steered, moving, held or pushed) overlaps it: in the
+// steps after, the solver pushes the placed body up, refusing its sleep until it stops.
 struct TouchingCopies : BodyGames
 {
+    static constexpr float kShove = 4;
+    std::map<BodyId, std::set<BodyId>> touching;
+    float driftStep{1};
+    std::map<BodyId, float> drifting; // How far each is still pushed up.
+    std::set<BodyId> onPlace, placedNow;
+    // Havok deactivates it where it lies once a push with no write of ours ends.
+    std::set<BodyId> selfSleep;
     const BodyId mug{SubjectId{0x1265}};
     size_t from{};
     TouchingCopies()
     {
         home.native.Add(mug);
         away.native.Add(mug);
-        away.native.touching = {{bucket, {saucer}}, {saucer, {bucket, mug}}, {mug, {saucer}}};
-        away.native.shove = 4;
+        touching = {{bucket, {saucer}}, {saucer, {bucket, mug}}, {mug, {saucer}}};
+        away.native.before = [this](std::span<const BodyCommand> aCommands) { Push(aCommands); };
+        away.native.wrote = [this](const BodyCommand& aCommand, BodyRead& aRead) { Touch(aCommand, aRead); };
         // Each touch holds a steered copy slightly off its pose (bottle 1: 0.06 units, about 0.01 radians).
         for (const auto id : {bucket, saucer, mug})
             away.native.contactTurn[id] = 0.01f;
+    }
+    void Push(std::span<const BodyCommand> aCommands)
+    {
+        placedNow.clear();
+        for (const auto& command : aCommands)
+            if (Placed(command))
+                placedNow.insert(command.id);
+        for (auto& [id, left] : drifting)
+        {
+            auto& read = away.native.At(id);
+            auto& part = read.sample.parts.front();
+            const float step = std::min(driftStep, left);
+            left -= step;
+            part.position.z += step;
+            read.sample.root.z += step;
+            part.linear.z = left > 0 ? step / away.native.seconds : 0;
+            read.awake = left > 0 || !selfSleep.contains(id);
+            onPlace.erase(id);
+        }
+        std::erase_if(drifting, [](const auto& aRow) { return aRow.second <= 0; });
+    }
+    void Touch(const BodyCommand& aCommand, BodyRead& aRead)
+    {
+        const auto id = aCommand.id;
+        if (aCommand.write == BodyWrite::Steer)
+            onPlace.erase(id);
+        if (Placed(aCommand))
+        {
+            const auto& mates = touching[id];
+            drifting.erase(id);
+            if (std::ranges::any_of(mates, [&](BodyId aMate) {
+                    return !placedNow.contains(aMate) && !onPlace.contains(aMate) && away.native.At(aMate).awake;
+                }))
+                drifting[id] = kShove;
+            onPlace.insert(id);
+            for (const auto mate : mates) // A place wakes what it touches.
+                away.native.At(mate).awake = true;
+        }
+        if (drifting.contains(id) && aCommand.write != BodyWrite::None)
+            aRead.awake = true;
     }
     // The host moves each, then lets it rest on its own: not touching there.
     void RestApart(std::initializer_list<BodyId> aIds, int aGap = 4)
@@ -441,7 +506,7 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a body still moving is put back 
     for (const auto id : {bucket, saucer})
     {
         CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
-        CHECK(OnRest(id, away.native.shove));
+        CHECK(OnRest(id, kShove));
     }
     for (const auto write : {BodyWrite::Place, BodyWrite::PlaceAsleep, BodyWrite::Sleep})
         CHECK(Writes(mug, write) == 0);
@@ -465,7 +530,7 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a held or never sleeping body is
     for (const auto id : {bucket, saucer})
     {
         CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
-        CHECK(OnRest(id, away.native.shove));
+        CHECK(OnRest(id, kShove));
     }
     // Never moved. A held one is never put to sleep either.
     for (const auto write : {BodyWrite::Steer, BodyWrite::Place, BodyWrite::PlaceAsleep})
@@ -488,9 +553,9 @@ TEST_CASE_METHOD(TouchingCopies, "A correction that wakes a settled neighbour le
     away.native.At(mug).held = true;
     away.native.At(mug).awake = true;
     RestApart({saucer}, 0);
-    for (int i = 0; i < 100 && !away.native.drifting.contains(saucer); ++i)
+    for (int i = 0; i < 100 && !drifting.contains(saucer); ++i)
         Frame();
-    REQUIRE(away.native.drifting.contains(saucer));
+    REQUIRE(drifting.contains(saucer));
     away.native.At(mug).held = false;
     away.native.At(mug).awake = false;
     Frame(150);
@@ -508,7 +573,7 @@ TEST_CASE_METHOD(TouchingCopies, "A correction that wakes a settled neighbour le
 TEST_CASE_METHOD(TouchingCopies, "A correction never restarts its rest's window", "[physics][pile][rest][req:features/physics:R1]")
 {
     // A slow push (1.3 s) beside a held mug: one correction fits the window, a second only if a correction restarted it.
-    away.native.driftStep = 0.1f;
+    driftStep = 0.1f;
     away.native.At(mug).held = true;
     RestApart({saucer}, 0);
     std::vector<uint64_t> placed;
@@ -530,14 +595,14 @@ TEST_CASE_METHOD(TouchingCopies, "A guest's rest shoved after its window is put 
 {
     // warehouse_traps_hurt_both: a rock put exactly on its rest and settled was later shoved on the guest alone (the
     // host's second-spring rocks played there, or a capsule) and slept 2 to 7 units off. The shover is not synced here.
-    away.native.touching.clear();
+    touching.clear();
     RestApart({bucket}, 150);
     REQUIRE(OnRest(bucket));
     REQUIRE_FALSE(away.native.At(bucket).awake);
     const auto writer = home.native.At(bucket).sample;
     from = away.native.writes.size();
-    away.native.selfSleep.insert(bucket);
-    away.native.drifting[bucket] = 4;
+    selfSleep.insert(bucket);
+    drifting[bucket] = 4;
     Frame(100); // Read on the 1 s poll: one to see it settle where pushed, the next to repair it.
     CHECK(OnRest(bucket));
     CHECK_FALSE(away.native.At(bucket).awake);
@@ -549,7 +614,7 @@ TEST_CASE_METHOD(TouchingCopies, "A guest's rest shoved after its window is put 
     // window each place starts), then left as it lies.
     for (int i = 0; i < 6; ++i)
     {
-        away.native.drifting[bucket] = 4;
+        drifting[bucket] = 4;
         Frame(100);
     }
     CHECK(Writes(bucket, BodyWrite::PlaceAsleep) <= kRestRepairs + kRestCorrections);
@@ -560,8 +625,25 @@ TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose
 {
     // drop_on_bottles 20261221-072551: a bottle caught mid-rock on the host shared its island on the guest with a
     // standing copy's kCharacter (7) rigid body. Refusing to sleep it left the bottle awake to roll 2.6 units off.
-    away.native.islandNeighbors[bucket] = {{7, 0.f, 0.f}};
-    away.native.rollValley[bucket] = 150.f - 2.6f;
+    struct Neighbor
+    {
+        uint8_t motion{};
+        float speed{};
+    };
+    std::map<BodyId, Neighbor> neighbors{{bucket, {7, 0.f}}};
+    // DeactivateIsland asks every body in the island.
+    away.native.wrote = [&](const BodyCommand& aCommand, BodyRead& aRead) {
+        const auto it = neighbors.find(aCommand.id);
+        if (it != neighbors.end() && (aCommand.write == BodyWrite::Sleep || aCommand.write == BodyWrite::PlaceAsleep))
+            aRead.awake = !StillToSleep(it->second.motion, it->second.speed, 0);
+    };
+    // Left awake, gravity rolls the bottle toward its valley.
+    away.native.after = [&](std::span<const BodyCommand>) {
+        auto& read = away.native.At(bucket);
+        constexpr float valley = 150.f - 2.6f;
+        if (read.awake && X(away, bucket) > valley)
+            read.sample.root.x = read.sample.parts.front().position.x = std::max(valley, X(away, bucket) - 0.4f);
+    };
 
     MoveAndStop(bucket, 150.f);
     Frame(100);
@@ -572,17 +654,17 @@ TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose
     CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(150.f).margin(0.01f));
 
     // A walking copy (kCharacter moving) and a keyframed body (4) still keep the island awake.
-    away.native.islandNeighbors[saucer] = {{7, 10.f, 0.f}};
+    neighbors[saucer] = {7, 10.f};
     MoveAndStop(saucer, 60.f);
     Frame(45);
     REQUIRE(away.Track(saucer).resting);
     CHECK(away.native.At(saucer).awake);
 
-    away.native.islandNeighbors[saucer] = {{4, 0.f, 0.f}};
+    neighbors[saucer] = {4, 0.f};
     Frame(5);
     CHECK(away.native.At(saucer).awake);
 
-    away.native.islandNeighbors[saucer] = {{7, 0.f, 0.f}};
+    neighbors[saucer] = {7, 0.f};
     Frame(5);
     CHECK_FALSE(away.native.At(saucer).awake);
 }
@@ -743,8 +825,23 @@ TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on 
         auto& top = game->native.At(bucket);
         top.sample.parts.front().position.z = top.sample.root.z = 16;
     }
-    away.native.restsOn[bucket] = saucer;
-    away.native.gravity = 686; // Havok's 9.8 m/s² in game units.
+    // Awake with no write in a step and both played (BodyGroups::Decide passes them), it falls through the one below.
+    away.native.after = [&](std::span<const BodyCommand> aCommands) {
+        const auto played = [&](BodyId aId) {
+            const auto it = away.native.groups.find(aId);
+            return it != away.native.groups.end() && it->second == BodyGroup::Played;
+        };
+        auto& read = away.native.At(bucket);
+        if (!read.awake || !played(bucket) || !played(saucer) ||
+            std::ranges::any_of(aCommands, [](const BodyCommand& aCommand) {
+                return aCommand.id == bucket && aCommand.write != BodyWrite::None;
+            }))
+            return;
+        auto& part = read.sample.parts.front();
+        part.linear.z -= 686 * away.native.seconds; // Havok's 9.8 m/s² in game units.
+        part.position.z += part.linear.z * away.native.seconds;
+        read.sample.root.z = part.position.z;
+    };
     float x = 20;
     for (int i = 0; i < 6; ++i)
     {

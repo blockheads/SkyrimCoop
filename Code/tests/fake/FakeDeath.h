@@ -17,7 +17,7 @@ struct FakeDeath final : DeathPort
         copies.hasDeathPort = true;
     }
     DeathObservation observation;
-    bool unavailable{}, reloadHeld{}, inHead{}, playing{true}, ragdoll{}, refuseRemoval{}, hidden{};
+    bool unavailable{}, reloadHeld{}, inHead{}, ragdoll{}, refuseRemoval{}, hidden{};
     uint32_t enabled{0xff};
     unsigned revives{}, removals{}, deaths{}, quiet{}, watches{};
     std::optional<ActorKey> watching;
@@ -88,7 +88,7 @@ struct FakeDeath final : DeathPort
             // KillImpl 37896 empties every magic slot and the voice (38768, 38770, 38902, 38904).
             auto& hands = copies.player->hands;
             for (auto* magic : {&hands.leftSpell, &hands.rightSpell, &hands.voice})
-                if (!KeepHands(true, playing))
+                if (!KeepHands(true, true))
                     *magic = 0;
         }
     }

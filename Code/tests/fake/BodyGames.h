@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <functional>
 #include <core/Lookup.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
@@ -14,6 +15,15 @@
 namespace Coop::Tests
 {
 constexpr BodyId bucket{SubjectId{0x1263}}, saucer{SubjectId{0x1264}}, fallen{guard.actor, guard.life};
+
+inline bool Placed(const BodyCommand& aCommand)
+{
+    return aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep;
+}
+inline BodyRotation Tilt(float aRadians)
+{
+    return {std::sin(aRadians / 2), 0, 0, std::cos(aRadians / 2)};
+}
 
 // One solver step at this angular velocity (radians a second, world space).
 inline BodyRotation Turned(const BodyRotation& q, const BodyVector& aSpeed, float aSeconds)
@@ -63,52 +73,15 @@ struct FakeBodies final : BodyPort
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded, keyframed;
     std::map<BodyId, RigidPose> nodes;
-    // A jointed group (a container's ragdoll): awake after a place or steer step, its joints hold the last part this
-    // far (radians) off the written pose. Skyrim's held 0.4 to 0.9 degrees, and steering never removed it.
-    std::map<BodyId, float> jointSettle;
-    // One Havok island: a place of one member wakes the others. mateDrifts wakes (negative: every one) step the island
-    // before it sleeps again, and leave a woken jointed mate's last part mateSettle radians off, asleep.
-    std::map<BodyId, int> islands;
-    int mateDrifts{};
-    float mateSettle{0.04f};
     // A contact holds one loose body this far (radians) off a pose it was placed or steered to while awake (MQ206's
     // bloody skull: 1 degree, and steering never removed it).
     std::map<BodyId, float> contactTurn;
-    // One island of clutter (the Bannered Mare's tables): a member steered this frame keeps every member awake; with
-    // none steered the island sleeps, except a body placed this frame (its collide step).
-    std::map<BodyId, int> piles;
-    // Bodies touching on this game (drop_on_bottles 20261220-230407): a place wakes the bodies it touches. A place
-    // made while a touching body is awake off a placed pose (steered, moving, held or pushed) overlaps it: in the steps
-    // after, the solver pushes the placed body shove units up, driftStep a step, refusing its sleep until it stops
-    // (4 units in 0.5 s under sleep writes, then asleep where it was pushed). A touching body placed and not moved
-    // since does not overlap.
-    std::map<BodyId, std::set<BodyId>> touching;
-    float shove{}, driftStep{1};
-    std::map<BodyId, float> drifting;
-    std::set<BodyId> onPlace;
-    // Pushed with no write of ours (warehouse_traps_hurt_both: a played rock or a capsule shoves a rock settled long
-    // before): Havok deactivates it once the push ends, where it lies.
-    std::set<BodyId> selfSleep;
-    // A body lying on another (pile_carry_release 20261221-001421: wheel 1 on wheel 0). Awake with no write in a step
-    // and both played (BodyGroups::Decide passes them), it falls at gravity units/s² through the one below.
-    std::map<BodyId, BodyId> restsOn;
-    float gravity{};
+    // What the solver of one test does more: ahead of a frame's writes, with each write, and once they are in.
+    std::function<void(std::span<const BodyCommand>)> before, after;
+    std::function<void(const BodyCommand&, BodyRead&)> wrote;
     float seconds{0.033f};
     bool followNode{true};
     bool neighborMoving{};
-    // Non-synced bodies sharing a Havok island with a resting body (drop_on_bottles 20261221-072551: a copy's
-    // kCharacter=7 rigid body, 62447). Checked by StillToSleep on Sleep/PlaceAsleep, as DeactivateIsland does.
-    struct IslandNeighbor
-    {
-        uint8_t motion{3};
-        float speed{};
-        float turn{};
-    };
-    std::map<BodyId, std::vector<IslandNeighbor>> islandNeighbors;
-    // A rest Havok caught mid-rock (072551 bottle 4): left awake, gravity rolls it rollStep a frame toward its valley x
-    // and Havok sleeps it once there.
-    std::map<BodyId, float> rollValley;
-    float rollStep{0.4f};
     bool blocked{};
     bool graphPaused{};
     // Skyrim's knock update (39896) runs on the animation workers, up to this often between two body frames. The first
@@ -164,7 +137,6 @@ struct FakeBodies final : BodyPort
     {
         auto& seen = At(aId);
         seen.changed = seen.awake = true;
-        onPlace.erase(aId);
         seen.sample.root.x = aX;
         for (auto& part : seen.sample.parts)
             part.position.x = aX;
@@ -247,40 +219,10 @@ struct FakeBodies final : BodyPort
     void Present(std::span<const BodyCommand> aCommands) override
     {
         groups.clear();
-        std::set<int> steered;
-        std::set<BodyId> placed, placedNow;
-        for (const auto& command : aCommands)
-            if (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
-                placedNow.insert(command.id);
-        for (auto it = drifting.begin(); it != drifting.end();)
-        {
-            auto& read = At(it->first);
-            const float step = std::min(driftStep, it->second);
-            auto& part = read.sample.parts.front();
-            part.position.z += step;
-            read.sample.root.z += step;
-            read.awake = true;
-            it->second -= step;
-            // Pushed: moving at the push's speed, still once it ends.
-            part.linear.z = it->second > 0 ? step / seconds : 0;
-            onPlace.erase(it->first);
-            if (it->second <= 0 && selfSleep.contains(it->first))
-                read.awake = false;
-            it = it->second > 0 ? std::next(it) : drifting.erase(it);
-        }
-        const auto mateAwake = [&](BodyId aId) {
-            const auto it = touching.find(aId);
-            return it != touching.end() && std::ranges::any_of(it->second, [&](BodyId aMate) {
-                       return !placedNow.contains(aMate) && !onPlace.contains(aMate) && scene.reads.contains(aMate) &&
-                              At(aMate).awake;
-                   });
-        };
+        if (before)
+            before(aCommands);
         for (const auto& command : aCommands)
         {
-            if (const auto pile = piles.find(command.id); pile != piles.end() && command.write == BodyWrite::Steer)
-                steered.insert(pile->second);
-            if (command.write == BodyWrite::Place)
-                placed.insert(command.id);
             if (command.group != BodyGroup::Original)
                 groups[command.id] = command.group;
             auto& read = At(command.id);
@@ -318,15 +260,6 @@ struct FakeBodies final : BodyPort
                 read.sample.parts = command.parts;
                 read.sample.root = command.root;
                 read.awake = true;
-                if (shove != 0 && mateAwake(command.id) && !read.sample.parts.empty())
-                    drifting[command.id] = shove;
-                else
-                    drifting.erase(command.id);
-                onPlace.insert(command.id);
-                if (const auto it = touching.find(command.id); it != touching.end())
-                    for (const auto mate : it->second)
-                        if (scene.reads.contains(mate))
-                            At(mate).awake = true;
             }
             if (command.write == BodyWrite::Steer)
             {
@@ -347,87 +280,22 @@ struct FakeBodies final : BodyPort
                                                              : Turned(p.rotation, goal.angular, seconds);
                 }
                 read.awake = true;
-                onPlace.erase(command.id);
             }
             if (command.write != BodyWrite::None)
                 FollowCell(read);
             if (command.followNode || command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep)
                 nodes[command.id] = read.sample.parts.front();
-            if (const auto island = islands.find(command.id);
-                island != islands.end() && mateDrifts != 0 &&
-                (command.write == BodyWrite::Place || command.write == BodyWrite::PlaceAsleep))
-            {
-                for (const auto& [mate, other] : islands)
-                    if (mate != command.id && other == island->second && scene.reads.at(mate).sample.parts.size() > 1)
-                        scene.reads.at(mate).sample.parts.back().rotation = {std::sin(mateSettle / 2), 0, 0,
-                                                                             std::cos(mateSettle / 2)};
-                if (mateDrifts > 0)
-                    --mateDrifts;
-            }
             if (command.write == BodyWrite::Sleep || command.write == BodyWrite::PlaceAsleep)
-            {
-                const auto it = islandNeighbors.find(command.id);
-                const bool blocked = it != islandNeighbors.end() &&
-                                     std::ranges::any_of(it->second, [](const IslandNeighbor& aOther) {
-                                         return !StillToSleep(aOther.motion, aOther.speed, aOther.turn);
-                                     });
-                read.awake = neighborMoving || drifting.contains(command.id) || blocked;
-            }
-            // Awake after the write (a sleep the island refused too), the joints settle it.
-            if (const auto it = jointSettle.find(command.id);
-                it != jointSettle.end() && read.sample.parts.size() > 1 && read.awake &&
-                (command.write == BodyWrite::Place || command.write == BodyWrite::Steer ||
-                 command.write == BodyWrite::PlaceAsleep))
-                read.sample.parts.back().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
+                read.awake = neighborMoving;
             if (const auto it = contactTurn.find(command.id);
                 it != contactTurn.end() && read.awake &&
                 (command.write == BodyWrite::Place || command.write == BodyWrite::Steer))
-                read.sample.parts.front().rotation = {std::sin(it->second / 2), 0, 0, std::cos(it->second / 2)};
+                read.sample.parts.front().rotation = Tilt(it->second);
+            if (wrote)
+                wrote(command, read);
         }
-        for (const auto& [id, below] : restsOn)
-        {
-            const auto written = std::ranges::any_of(aCommands, [&](const BodyCommand& aCommand) {
-                return aCommand.id == id && aCommand.write != BodyWrite::None;
-            });
-            const auto played = [&](BodyId aBody) {
-                const auto it = groups.find(aBody);
-                return it != groups.end() && it->second == BodyGroup::Played;
-            };
-            auto& read = At(id);
-            if (written || !read.awake || read.sample.parts.empty() || !played(id) || !played(below))
-                continue;
-            auto& part = read.sample.parts.front();
-            part.linear.z -= gravity * seconds;
-            part.position.z += part.linear.z * seconds;
-            read.sample.root.z = part.position.z;
-            onPlace.erase(id);
-        }
-        for (const auto& [id, valley] : rollValley)
-        {
-            if (!scene.reads.contains(id))
-                continue;
-            auto& read = At(id);
-            if (!read.awake || read.sample.parts.empty())
-                continue;
-            auto& part = read.sample.parts.front();
-            const float delta = valley - part.position.x;
-            const float step = std::abs(delta) <= rollStep ? delta : std::copysign(rollStep, delta);
-            part.position.x += step;
-            read.sample.root.x = part.position.x;
-            onPlace.erase(id);
-            if (std::abs(valley - part.position.x) <= 0.01f)
-            {
-                part.linear.x = 0;
-                read.awake = false;
-            }
-            else
-                part.linear.x = step / seconds;
-        }
-        for (const auto& [id, pile] : piles)
-            if (steered.contains(pile))
-                At(id).awake = true;
-            else if (!placed.contains(id))
-                At(id).awake = false;
+        if (after)
+            after(aCommands);
         UpdateKnocks(aCommands);
     }
     [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override

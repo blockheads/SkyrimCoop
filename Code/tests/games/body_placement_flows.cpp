@@ -2,6 +2,8 @@
 #include <Messages/BodyMessages.h>
 #include <core/ReferenceTypes.h>
 #include <fake/BodyGames.h>
+#include <set>
+#include <map>
 #include <cmath>
 
 using namespace Coop;
@@ -431,16 +433,35 @@ TEST_CASE_METHOD(BodyGames, "A body a contact holds off its rest lets the island
     // The Bannered Mare: eight host rests a contact held off on the guest were steered every frame, and the 23
     // neighbours sharing their islands stayed awake with them, on the guest only.
     std::vector<BodyId> held, neighbours;
+    std::map<BodyId, uint32_t> island;
     for (uint32_t i = 0; i < 31; ++i)
     {
         const BodyId id{SubjectId{0xC9000 + i}};
         (i < 8 ? held : neighbours).push_back(id);
         away.native.Add(id, static_cast<float>(i) * 10);
-        away.native.piles[id] = static_cast<int>(i % 8);
+        island[id] = i % 8;
         home.native.Add(id, static_cast<float>(i) * 10 + (i < 8 ? 3.f : 0.f)).changed = true;
     }
     for (const auto id : held)
         away.native.contactTurn[id] = 0.0175f;
+    // A member of an island steered this frame keeps every member awake. Otherwise each sleeps, except a body placed
+    // this frame (its collide step).
+    away.native.after = [&](std::span<const BodyCommand> aCommands) {
+        std::set<uint32_t> steered;
+        std::set<BodyId> placed;
+        for (const auto& command : aCommands)
+        {
+            if (command.write == BodyWrite::Steer && island.contains(command.id))
+                steered.insert(island.at(command.id));
+            if (command.write == BodyWrite::Place)
+                placed.insert(command.id);
+        }
+        for (const auto& [id, group] : island)
+            if (steered.contains(group))
+                away.native.At(id).awake = true;
+            else if (!placed.contains(id))
+                away.native.At(id).awake = false;
+    };
     Frame(30);
     CHECK(std::ranges::any_of(neighbours, [&](BodyId aId) { return away.native.At(aId).awake; }));
     Frame(70);
