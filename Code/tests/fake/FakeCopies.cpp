@@ -60,6 +60,7 @@ void FakeCopies::FinishModel(uint32_t aForm)
         {
             const auto before = it->second.key;
             Rebuild(before.body.actor);
+            havokDetached.erase(before.body.actor);
             changes.push_back({before, it->second.key});
         }
     }
@@ -118,6 +119,8 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     }
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
+    if (aKind == CopyKind::Player)
+        actor.looks.race = aLooks.race;
     if (aKind == CopyKind::Placed && placed.contains(form))
         actor.looks = placed.at(form);
     actor.state.dead = m_corpses.erase(aBody.actor) != 0;
@@ -130,6 +133,7 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     if (aliasMessages.contains(form))
         actor.looks.name = aliasMessages.at(form);
     actors.emplace(aBody.actor, actor);
+    havokDetached.erase(aBody.actor);
     if (aKind != CopyKind::Placed)
         spawned.emplace(form, actor.key.registration);
     else if (m_refused.contains(form) || loading.contains(form))
@@ -196,6 +200,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     m_heldBleedout.clear();
     if (aCleanup != CopyCleanup::Leave)
         noBleedoutRecovery.clear();
+    havokDetached.clear();
     actors.clear();
 }
 
@@ -250,6 +255,7 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
         managers.erase(actor->key.body.actor);
         physics.erase(actor->key.body.actor);
         carried.erase(actor->key.body.actor);
+        havokDetached.erase(actor->key.body.actor);
         actors.erase(aActor.Key().body.actor);
         const auto form = aActor.Key().form;
         if (form < 0xff000000)
@@ -334,11 +340,17 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
         auto tints = actor->looks.tints;
         actor->looks = aLooks;
         actor->looks.tints = std::move(tints);
-        // The new base already has the race, so SwitchRace (37925) skips the model rebuild.
-        if (update == AppearanceUpdate::SwitchRaceAndRebuild)
+        // The new base already has the race, so SwitchRace (37925) skips its 0x24 flag.
+        // Update3DModel_Impl (39395) on bit 0x20 runs Set3D(0) -> DetachHavok (37307) and Actor::Load3D (37177),
+        // which omits InitHavok on NPC copies; only bit 0x10 (SetScale 19665 -> InitHavok 37308) reattaches Havok.
+        if (const auto flags = AppearanceEquipFlags(update); flags & 0x20)
         {
             Rebuild(aActor.Key().body.actor);
             actor->inventory.clear();
+            if (flags & 0x10)
+                havokDetached.erase(aActor.Key().body.actor);
+            else
+                havokDetached.insert(aActor.Key().body.actor);
         }
     }
 }

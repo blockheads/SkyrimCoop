@@ -123,6 +123,12 @@ struct FakeCopies final : CopyPort
     void BeginGuest() override;
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
+    // Update3DModel_Impl (39395) bit 0x20 detaches Havok (37307) and Actor::Load3D (37177) omits InitHavok on NPCs.
+    std::set<SubjectId> havokDetached;
+    [[nodiscard]] bool HasHavok(SubjectId aId) const
+    {
+        return actors.contains(aId) && !havokDetached.contains(aId);
+    }
     std::map<SubjectId, std::map<ItemId, int32_t>> carried;
     std::set<ItemId> refuseWear;
     bool containerEvents{};
