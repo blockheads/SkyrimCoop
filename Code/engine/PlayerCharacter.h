@@ -146,7 +146,30 @@ struct PlayerCharacter : Actor
     GameArray<ObjectiveInstance> objectives;
     uint8_t pad5A0[0x648 - 0x5A0];
     PlayerTargetLocation queuedTarget;
-    uint8_t pad690[0x8D0 - 0x690];
+    // The Activate grab's springs (CommonLibSSE grabSpring, BSTSmallArray<hkRefPtr<bhkMouseSpringAction>, 4>):
+    // UpdateGrab 40556 reads the first, inline while the capacity's top bit is set.
+    struct GrabSprings
+    {
+        int32_t capacity;
+        uint32_t pad04;
+        union
+        {
+            struct bhkMouseSpringAction** heap;
+            struct bhkMouseSpringAction* local[4];
+        };
+        uint32_t size;
+        uint32_t pad2C;
+
+        [[nodiscard]] const bhkMouseSpringAction* First() const noexcept
+        {
+            if (capacity >= 0)
+                return heap ? heap[0] : nullptr;
+            return local[0];
+        }
+    };
+
+    uint8_t pad690[0x8A0 - 0x690];
+    GrabSprings grabSprings;
     uint32_t grabbedObject; // handle of what the player holds with Activate (DestroyMouseSprings 40557 clears it)
     uint8_t pad8D4[0x8EC - 0x8D4];
     uint32_t sleepSeconds; // a Sleep/Wait Menu rest's remaining game seconds (WaitStep 40485 counts it down)
@@ -190,6 +213,8 @@ static_assert(offsetof(PlayerCharacter, difficulty) == 0xB00 + SkyrimRuntime::Pl
 static_assert(offsetof(PlayerCharacter, perkPoints) == 0xB09 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, flagsB0A) == 0xB0A + SkyrimRuntime::PlayerShift);
 static_assert(sizeof(PlayerCharacter::PerkRank) == 0x10);
+static_assert(sizeof(PlayerCharacter::GrabSprings) == 0x30);
+static_assert(offsetof(PlayerCharacter, grabSprings) == 0x8A0 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, grabbedObject) == 0x8D0 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, sleepSeconds) == 0x8EC + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, firstPerson3D) == 0x8F0 + SkyrimRuntime::PlayerShift);

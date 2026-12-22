@@ -227,6 +227,7 @@ ENGINE_SIGNATURE(40533, char(PlayerCharacter*, TESObjectREFR* apObject, int32_t 
 ENGINE_SIGNATURE(40535, void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)); // PlayerCharacter::SetPlayerMapMarker
 ENGINE_SIGNATURE(40536, void(PlayerCharacter*)); // PlayerCharacter::ClearPlayerMapMarker
 ENGINE_SIGNATURE(40553, void(PlayerCharacter*)); // PlayerCharacter::ReleaseGrab
+ENGINE_SIGNATURE(40557, void(PlayerCharacter*)); // PlayerCharacter::DestroyMouseSprings
 ENGINE_SIGNATURE(40563, void(PlayerCharacter*, int32_t aDifficulty));
 ENGINE_SIGNATURE(40586, void(PlayerCharacter*, bool)); // PlayerCharacter::SetAIDriven
 ENGINE_SIGNATURE(40655, uintptr_t(PlayerCharacter*, TESFaction*, bool, bool)); // GoToPrison
