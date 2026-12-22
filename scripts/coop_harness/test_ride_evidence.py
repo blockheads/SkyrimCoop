@@ -43,6 +43,8 @@ class SoloJoin(unittest.TestCase):
         self.assertEqual(len(mounted_join.ready(dict(horse=dict(horse, mode="copy", root=None, dead=True)))), 3)
         with self.assertRaises(Missing):
             mounted_join.ready(dict(horse=horse))
+        self.assertFalse(mounted_join.offered({"player_can_ride": True}))
+        self.assertTrue(mounted_join.offered({"player_can_ride": False}))
         self.assertFalse(mounted_join.original(horse, horse))
         self.assertEqual(len(mounted_join.original(dict(form=10, handle=4), horse)), 2)
 

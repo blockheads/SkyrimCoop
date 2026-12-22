@@ -389,9 +389,12 @@ class SoloHorse:
         self.ctx, self.horse, self.created = ctx, horse, created
 
     def board(self):
-        flank(self.ctx, "host", self.horse)
-        self.ctx.held_a_frame("host")
-        self.ctx.activate_ref("host", self.horse["form"], "horse")
+        ctx, form = self.ctx, self.horse["form"]
+        flank(ctx, "host", self.horse)
+        ctx.held_a_frame("host")
+        until(ctx, "the game lets the host ride the horse", lambda: field(host_actor(ctx, form), "mod", dict),
+              joining.offered, 10, setup=True)
+        ctx.activate_ref("host", form, "horse")
 
     def expect_seated(self):
         ctx, form = self.ctx, self.horse["form"]

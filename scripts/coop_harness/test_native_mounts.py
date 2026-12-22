@@ -46,14 +46,14 @@ def views(driver=None, passenger=False):
 POLLS = 12
 
 
-def solo_start(ctx, sit=3, rider=False, mount=False):
+def solo_start(ctx, sit=3, rider=False, mount=False, offered=True):
     horse = dict(form=0xff001122, base=mounts.HORSE, handle=100, yaw=0, position=[100, 100, 0],
                  mode="local", model=True, root=[100, 100, 0], dead=False)
     placement = dict(riding=True, ridden=True, getting_on_off=False)
     player = dict(state={"sit_sleep": sit}, placement=placement)
-    body = dict(mod={"fade_state": 0}, placement=placement)
+    body = dict(mod={"fade_state": 0, "player_can_ride": offered}, placement=placement)
     ctx.wait_for.side_effect = polls(1)
-    ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[horse]), dict(actor=body),
+    ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[horse]), dict(actor=body), dict(actor=body),
                                       dict(actor=player), dict(actor=body)]
     ctx.graph_bools.side_effect = [dict(bIsRiding=True, bIsSynced=rider), dict(bIsSynced=mount)]
     return horse
@@ -100,6 +100,11 @@ class NativeSeats(unittest.TestCase):
                         native_mounted_join.run(ctx)
                     ctx.activate_ref.assert_called_once_with("host", horse["form"], "horse")
                     ctx.place_before.assert_called_once_with("host", horse["form"], 130, bearing=90, rise=50)
+            ctx = Mock(failure=Failure)
+            solo_start(ctx, offered=False)
+            with self.assertRaisesRegex(Inconclusive, "lets the host ride"):
+                native_mounted_join.run(ctx)
+            ctx.activate_ref.assert_not_called()
             connect.assert_not_called()
 
     def test_an_exit_waits_for_ground_and_stable_capsules(self):
