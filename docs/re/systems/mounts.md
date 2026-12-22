@@ -241,25 +241,35 @@ horse left standing in QASmoke on the guest). Now the host moves its own unloade
 the loaded grid has a position and no cell: one already at the place is left alone. GameTests "The host's unloaded horse
 comes to where its guest rode it".
 
-## A ridden horse's copy at a landing (W1, read 2026-12-21)
+## A ridden horse's copy in the air and at its landing (1.7.104, 2026-12-22)
 
-- During an airborne ride our `Place` warps the copy every frame with `Actor::SetPosition(.., true)` (37309): the
-  controller's slot 3 (79193) calls `hkpRigidBody::setPosition` at once, with no sweep, and zeroes the velocity. It also
-  resets `fallStartHeight` (+0x240) and clears `kHitDamage` (0x80). It leaves `surfaceInfo` (+0x1A0), the context
-  state (+0x200), `supportNorm` and `kSupport` as they were.
-- The character rigid body is capped at 50 m/s (3500 units/s): 79188 overrides the 20 m/s of the Cinfo (79176).
-- On the ground the controller adds no upward velocity of its own. Each substep 78275 reads the body's velocity into
-  `outVelocity`, zeroes its z unless airborne (state 2), and the wanted velocity's z is zeroed too. 79201 then sets
-  the body's velocity from it.
-- The throw (probe repeat 20261221-035449): the last airborne `Place` put the copy about 9 units into this game's slope.
-  The driver's path lies below this game's ground along the horse's length. The contact solver pushed the body out at
-  the 50 m/s cap: +71 units in one 21 ms frame, v z +3506. Our restoring `Place` ("stepped up before its driver") put
-  it back into the slope, and it was thrown again for 8 frames.
-- A ridden copy's `Place` (the airborne ride and the restoring one) now goes no lower than this game's highest
-  walkable ground under the capsule's centre and ends along its yaw (`GroundUnder`, rule `PlaceHeight`).
-- Open: why the driver's path sat under this game's ground there. The trace has no host rows for the horse. Either the
-  driver's own body passed through the slope's crest, or only our goal did, interpolated between two samples on either
-  side of it. Not decided.
+A horse's capsule is long, so it has to lean with the ground. Two things turn it, both into the controller's pitch and
+roll (+0x24C, +0x250), and the drawn body leans with them (`Actor::UpdateActor3DPosition`, 37995):
+
+```
+Actor::Move (37507) -> CharacterStep (78275) -> UpdateTilt (80138), in any state
+    the ground's height at the capsule's two ends, clamped at 47 degrees, about 10% nearer each frame
+    a point without a contact looks 2.5 Havok units (175) down (80143), so a falling horse leans before it lands
+applyFootIKErrorFeedback (43690), only on the ground (state 0)
+    the lean the graph's foot placement asks for
+```
+
+A placement (`Actor::SetPosition(.., true)`, 37309, then 79193) moves the rigid body at once with no sweep and zeroes its
+velocity. It changes neither the lean nor the state: only a step can take the controller off the ground.
+
+We placed a horse whose driver was in the air and gave it no step. Its controller stayed on the ground, and 43690 bent it
+to whatever its feet found. Measured in `native-mounts-bank` (`20261222-114844`, W1), at the landing on the slope:
+
+- The driver's horse: state 2 all the way, pitch +7.4 degrees, then down to -5.7 as the slope came near.
+- The copy: state 0 all the way, pitch +9.7. Its end stood in the slope, and the contact solver threw it out at its cap
+  of 50 m/s (79188): 79 units up in one frame, then again after each placement.
+
+Now the copy is placed and also takes Skyrim's step in the air. It leaves the ground with its driver, leans as the
+driver's did (-5.7 against -4.3) and lands by itself. The horse was not thrown in any of nine rides. What we had built
+against the throw is gone: this game's ground under the capsule, and a placement for a copy that bounced.
+
+The reference still keeps the driver's height in the air. A copy held on the rock for a few frames, because its driver's
+jump started a new path, does stand on the ground there, and 43690 then lowers it by up to 35 units.
 
 ## A low-process mount gets its rider off
 

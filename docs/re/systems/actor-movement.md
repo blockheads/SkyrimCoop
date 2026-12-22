@@ -199,7 +199,7 @@ it back to its goal: the shake. The push depends on the furniture's shape, so it
 
 The fix: a copy's capsule collides when its owner's does. Each movement snapshot carries `CapsuleCollides` (filter bit
 `0x8000` clear on layer 30, `Actor::CapsuleCollides`), and the copy's capsule is turned off with it
-(`Actor::StopCapsuleCollision`, 37006). This is not a furniture rule: it follows whatever turned the owner's collision off (furniture 40063, mounting, a
+(`Actor::SetCapsuleCollision`, 37006). This is not a furniture rule: it follows whatever turned the owner's collision off (furniture 40063, mounting, a
 mod), and a copy in a chair no longer shoves a player walking past.
 
 A copy whose owner's capsule collides with nothing is placed, not stepped (`CopyStep::Choose`): out of furniture
@@ -207,15 +207,16 @@ A copy whose owner's capsule collides with nothing is placed, not stepped (`Copy
 on. The engine does not step such an owner either: in furniture `Move` takes its no-step branch, far off it moves on the
 navmesh.
 
-**Turning it on again is Skyrim's.** The engine never has a seated capsule that collides. 39912 clears `0x8000` as it
+**Never on in its own seat.** The engine never has a seated capsule that collides. 39912 clears `0x8000` as it
 writes sit state 0. Failing that, `Actor::Move` clears it at sit state 0, in the call that then steps (`0x14068990A`).
 The seated branch of `Move` leaves the bit alone: it turns the capsule (78292) and places it. A copy's own sit state ends
 some frames after its owner's, with its exit clip. Until 2026-12-22 `Place` turned the collision on as soon as the owner's
 was, while the copy still sat inside the furniture. In five traces (Frodnar three times, Embry, Hod) the next step's
 seated branch was followed by one physics step that threw the capsule 12 to 47 units straight away from the furniture,
-for one frame. Now a copy whose owner stands is stepped with its collision still off until it leaves the seat itself.
-Which contact threw it was not read: that order no longer happens. GameTests: "A copy whose owner has stood up is not
-thrown from its seat before it stands itself".
+for one frame. Which contact threw it was not read. Now a copy's capsule stays off until the copy leaves the seat itself
+(rule `PlaceFor`). A copy that is only placed, such as a passenger who got off into deep water, never takes the step that
+turns it on, so its placement does. GameTests: "A copy whose owner has stood up is not thrown from its seat before it
+stands itself", "The unseated player can land late, lose the horse or start a new ride".
 
 The capsule is not all 40063 does: it also puts the actor's own 3D's bodies, keyframed, on layer 33 in the world, and the
 crosshair takes a seated actor only through them, and it detaches the actor's graphs from the physics world first. Since
@@ -262,8 +263,8 @@ often (up to 22 turns), but each by 0.25 to 0.5 units on average and 1.1 at most
 Embry's copy, getting up (its sit state still 4, the owner's already 0), was 47 units away for one frame and back, 31 ms
 after our stand-up seat work moved its bones to layer 0 (`Copy 0003550C seat work 1`); the owner stood still. Only 2
 turns, so the count missed it. The furniture check now sums how far each turn steps back (in furniture, and in any
-60 frames) and fails above 10 units: the shake fixed above was 29 turns of 0.6 to 1.8 units. The one-frame pop is
-open: not proven how the stand-up's bone change moves the capsule.
+60 frames) and fails above 10 units: the shake fixed above was 29 turns of 0.6 to 1.8 units. The one-frame pop was the
+seated capsule that collided ("Never on in its own seat", above).
 
 **Getting up** (2026-11-18, read in IDA, 1.7.104; measured on the duo): the owner's exit is an action whose graph
 event is `IdleChairExitStart`. Applied to the copy, `ApplyActionGraphEffects` (39004), on its started-action path

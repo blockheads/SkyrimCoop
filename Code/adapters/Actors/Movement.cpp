@@ -9,7 +9,6 @@
 #include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <Havok/Ragdoll.h>
-#include <Havok/Raycast.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
@@ -243,45 +242,6 @@ ActorCopies::Simulation ActorCopies::ReadSimulation(const Actor* apActor) const
     return {mode, jobs->Driven(apActor) != nullptr, body ? std::optional{body->key} : std::nullopt};
 }
 
-std::optional<float> ActorCopies::GroundUnder(const ActorKey& aKey, const Location& aAt) const
-{
-    const auto it = m_entries.find(aKey.body.actor);
-    const auto horse = m_horses.find(aKey.body.actor);
-    if (it == m_entries.end() && horse == m_horses.end())
-        return {};
-    const auto& entry = it != m_entries.end() ? it->second : horse->second.entry;
-    const auto ref = entry.Resolve();
-    const auto* actor = entry.key == aKey ? ref.Get() : nullptr;
-    const auto* process = actor ? actor->currentProcess : nullptr;
-    const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
-    if (!controller)
-        return {};
-    // The capsule's ends lie half its height (Havok units) from its centre along the yaw.
-    constexpr float kGameUnits = 69.99125f, kAbove = 64.f, kBelow = 300.f, kWalkable = 0.5f;
-    const float reach = controller->height * kGameUnits / 2.f;
-    std::optional<float> ground;
-    for (const float along : {-reach, 0.f, reach})
-    {
-        const float x = aAt.x + std::sin(aAt.yaw) * along, y = aAt.y + std::cos(aAt.yaw) * along;
-        for (float from = aAt.z + kAbove; from > aAt.z - kBelow;)
-        {
-            const float top[3]{x, y, from}, bottom[3]{x, y, aAt.z - kBelow};
-            const auto hit = GameRaycast::CastRay(top, bottom);
-            if (!hit || !hit->Hit)
-                break;
-            const auto* form = hit->Reference ? TESForm::GetById(hit->Reference) : nullptr;
-            if (!form || form->formType != Actor::Type)
-            {
-                if (hit->Normal[2] > kWalkable)
-                    ground = std::max(ground.value_or(hit->Point[2]), hit->Point[2]);
-                break;
-            }
-            from = hit->Point[2] - 2.f;
-        }
-    }
-    return ground;
-}
-
 std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLife aBody) const
 {
     const auto it = m_entries.find(aBody.actor);
@@ -300,7 +260,8 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
             const auto* process = actor->currentProcess;
             return Controller{entry.key, Position(*actor), goal && goal->ride && goal->ride->earlyClimb.load(),
                               actor->actorState.GetKnockState() != 0,
-                              process && process->middleProcess && process->middleProcess->charController};
+                              process && process->middleProcess && process->middleProcess->charController,
+                              actor->actorState.GetSitSleepState() != 0};
         }
         // 19468 can leave a persistent reference between exterior cells.
         if (entry.kind == CopyKind::Placed && actor->IsPersistent())
@@ -378,9 +339,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
         return;
     }
     Turn(*actor, aPlace);
-    // Skyrim turns it on again itself, once the copy is out of its seat (37507, 39912).
-    if (!aPlace.collides)
-        actor->StopCapsuleCollision();
+    actor->SetCapsuleCollision(aPlace.collides);
     actor->SetPosition(Point(aPlace), true);
 }
 
@@ -486,8 +445,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const auto& body = *entry;
         if (KeepsToClip(aPaired(body.key), body.goal && body.goal->slides))
             return false;
-        // An airborne horse is placed directly. Only FootHeight needs that target.
-        if (!body.goal || !body.goal->place.grounded || aDelta <= 0)
+        if (!body.goal || aDelta <= 0)
             return true;
         const auto& goal = body.goal->place;
         // A native door or reattachment can move an actor between publication and the job.

@@ -216,8 +216,8 @@ struct Actor : TESObjectREFR
     [[nodiscard]] float HeadTrackRange() const noexcept;
     // Its capsule's collision (filter bit 0x8000 on layer 30, set by the engine in furniture: 40063); true without one.
     [[nodiscard]] bool CapsuleCollides() const noexcept;
-    // Turns its capsule's collision off, as furniture does (40063). Actor::Move 37507 turns it on out of a seat.
-    void StopCapsuleCollision() noexcept;
+    // Its capsule's collision, off in furniture (40063). A seated capsule that collides is thrown out of its seat.
+    void SetCapsuleCollision(bool aCollides) noexcept;
     // Its capsule's collisions decided again by the world's filter (bhkWorldObject::UpdateCollisionFilter 77794).
     void RefilterCapsule() noexcept;
     // The collision layer its own 3D's bodies are on in the physics world, 0 when out of it: its AI puts them there,

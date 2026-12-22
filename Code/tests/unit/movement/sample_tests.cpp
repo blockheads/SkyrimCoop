@@ -263,33 +263,17 @@ TEST_CASE("A ride stops on the bank only after two ground targets at the same sp
     CHECK_FALSE(StoppedRide(prior, goal));
 }
 
-TEST_CASE("A grounded driver's path catches a horse that bounced into the air",
-          "[mounts][ride-bounce][req:features/movement:E2]")
+TEST_CASE("A copy's capsule collides as its owner's does once the copy is out of its own seat",
+          "[copy-step][furniture][req:features/movement:R2]")
 {
-    const ActorLife horse{SubjectId{711}, LifeId{2}}, rider{SubjectId{8}, LifeId{1}};
-    const ActorKey key{WorldId{1}, horse, 10, 5, 6};
-    const PlayerId host{1}, guest{2};
-    Location goal{SubjectId{4}, 18319, -46662, -121.5f};
-    MotionState ride{{horse, {}, 80, goal}, host, false, rider};
-    const Representation row{{host, false, ActorReport{horse}}, key};
-    Controller seen{key, {goal.cell, 18304.1f, -46664.4f, -88.3f}};
-    seen.place.grounded = false;
-    const auto step = [&] { return DecideStep(key.world, guest, ride, &row, seen, goal, false); };
-    CHECK(step() == TravelStep::Place);
-    CHECK(DecideStep(key.world, host, ride, &row, seen, goal, false) == TravelStep::Hold);
-    seen.place.grounded = true;
-    CHECK(step() == TravelStep::Drive);
-    seen.place.grounded = false;
-    goal.grounded = false;
-    CHECK(step() == TravelStep::AirborneRide);
-    goal.grounded = true;
-    seen.place.z = goal.z + 16;
-    CHECK(step() == TravelStep::Drive);
-    seen.place.z = goal.z - 33;
-    CHECK(step() == TravelStep::Drive);
-    seen.place.z = goal.z + 33;
-    ride.driver = {};
-    CHECK(step() == TravelStep::Drive);
+    Location target{SubjectId{4}, 120, 15, 70};
+    Controller seen{{WorldId{1}, {SubjectId{8}, LifeId{1}}, 10, 5, 6}, target};
+    CHECK(PlaceFor(target, seen) == target);
+    seen.seated = true;
+    CHECK_FALSE(PlaceFor(target, seen).collides);
+    target.collides = false;
+    seen.seated = false;
+    CHECK(PlaceFor(target, seen) == target);
 }
 
 TEST_CASE("A copy waiting to be drawn stands where Skyrim has it now", "[copy-step][spawn-loading][cells]")

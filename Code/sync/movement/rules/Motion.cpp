@@ -33,8 +33,8 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     const auto dx = aGoal.x - aX;
     const auto dy = aGoal.y - aY;
     const auto distance2 = dx * dx + dy * dy;
-    // 43690 can fit the feet to the local ground after we have placed the horse in the air.
-    if (aHasDriver && !aGoal.grounded && distance2 < 0.25f)
+    // 43690 fits the feet to the local ground while this game's horse still touches it.
+    if (aHasDriver && !aGoal.grounded)
         return {aGoal.z};
     // The horse's controller can clear a rock before the driver. A step this far off the path
     // already requires placement. Keep it out of the picture until the main loop moves the capsule.
@@ -47,11 +47,10 @@ StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal,
     return {distance2 < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ};
 }
 
-Location PlaceHeight(const Location& aTarget, std::optional<float> aGround)
+Location PlaceFor(const Location& aTarget, const Controller& aSeen)
 {
     auto place = aTarget;
-    if (aGround && aTarget.collides)
-        place.z = std::max(aTarget.z, *aGround);
+    place.collides &= !aSeen.seated;
     return place;
 }
 
@@ -346,12 +345,10 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::Place;
     if (!aSeen->key.model)
         return TravelStep::Hold;
-    const bool ridden = aTrack.driver != ActorLife{} && aTrack.writer != aHere && aTarget.collides && !aSeen->ragdolled;
-    if (ridden && !aTarget.grounded)
+    if (aTrack.driver != ActorLife{} && aTrack.writer != aHere && aTarget.collides && !aTarget.grounded &&
+        !aSeen->ragdolled)
         return TravelStep::AirborneRide;
-    // After landing the copy can bounce off a rock. A normal step leaves it falling under its own gravity (78275).
-    const bool bounced = ridden && !at.grounded && at.z - aTarget.z > kBankSway;
-    if (aJump || aSeen->earlyClimb || bounced || (at.collides && !aTarget.collides) || ArrivesAt(at, aTarget, aBorder))
+    if (aJump || aSeen->earlyClimb || (at.collides && !aTarget.collides) || ArrivesAt(at, aTarget, aBorder))
     {
         // It gets up where its owner stands. Placing it now would carry the rising body down to the floor.
         constexpr float kSameSpot = 16.f;

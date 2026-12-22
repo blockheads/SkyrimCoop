@@ -34,7 +34,7 @@ std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBo
         // 37171 builds a controller only in an attached cell, at process level 1 or lower.
         return Controller{*key, place, it != earlyClimbs.end() && it->second == *key,
                           knock.contains(aBody.actor) && knock.at(aBody.actor) != 0,
-                          !enteringHigh.contains(aBody.actor) && !unloaded.contains(place.cell)};
+                          !enteringHigh.contains(aBody.actor) && !unloaded.contains(place.cell), Sit(aBody.actor) != 0};
     }
     return {};
 }
@@ -73,11 +73,12 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
             clipFiles[{aKey.body.actor, ClipHolder::Process}].erase(4);
         if (fitClear > 0 && (it == positions.end() || it->second.cell != aPlace.cell))
             enteringHigh[aKey.body.actor] = highDelay;
-        const bool collided = it == positions.end() || it->second.collides;
+        // A warp leaves the controller on whatever it stood on. Only its next step finds out (78275).
+        const bool grounded = it == positions.end() || it->second.grounded;
+        if (grounded && !aPlace.grounded)
+            bent.insert(aKey.body.actor);
         positions[aKey.body.actor] = aPlace;
-        positions[aKey.body.actor].collides = collided && aPlace.collides;
-        if (const auto under = ground.find(aKey.body.actor); under != ground.end() && aPlace.z < under->second - 1.f)
-            sunk[aKey.body.actor] = aPlace.z;
+        positions[aKey.body.actor].grounded = grounded;
         if (aArrival && onLanding)
             onLanding(aKey);
     }
@@ -88,23 +89,24 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
     targets.clear();
     sliding.clear();
     earlyClimbs.clear();
-    // The physics step after a warp into the ground: the contact solver pushes the body out at its cap.
-    std::map<SubjectId, float> thrown;
-    for (const auto& [id, z] : std::exchange(sunk, {}))
-        if (const auto at = positions.find(id); at != positions.end())
-        {
-            const float rise = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
-            at->second.z = z + rise;
-            thrown[id] = at->second.z;
-            throws.push_back(rise);
-        }
+    // The contact solver pushes a capsule out of whatever it overlaps, at its cap (79188).
+    const auto thrown = [&](float& aAxis) {
+        const float push = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
+        aAxis += push;
+        throws.push_back(push);
+    };
     for (const auto& [key, place, hasDriver, slides, shortStep, stoppedRide] : aTargets)
     {
         if (!Live(key))
             continue;
         targets[key.body.actor] = place;
         if (!place.grounded)
+        {
+            // The step leaves the ground, unless this game's still reaches the horse, and turns it to the slope below.
+            positions[key.body.actor].grounded = floor.contains(key.body.actor);
+            bent.erase(key.body.actor);
             continue;
+        }
         if (slides)
             sliding.insert(key.body.actor);
         moves.push_back(TravelStep::Drive);
@@ -122,33 +124,26 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         positions[key.body.actor].collides = collided || !seated;
         if (seated && collided)
         {
-            // Its seated branch places the capsule in the furniture, and the contact solver throws it out.
-            const float push = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
-            positions[key.body.actor].x += push;
-            throws.push_back(push);
+            // Its seated branch places the capsule in the furniture.
+            thrown(positions[key.body.actor].x);
         }
+        if (bent.erase(key.body.actor) && slopes.contains(key.body.actor))
+            thrown(positions[key.body.actor].z);
         // The controller writes back its own floor after a grounded step.
-        const auto stands = [&] -> std::optional<float> {
-            if (const auto it = thrown.find(key.body.actor); it != thrown.end())
-                return it->second;
-            if (const auto it = floor.find(key.body.actor); it != floor.end())
-                return it->second;
-            if (const auto it = ground.find(key.body.actor); it != ground.end())
-                return std::max(it->second, place.z);
-            return {};
-        }();
-        if (stands)
+        if (const auto stands = floor.find(key.body.actor); stands != floor.end())
         {
-            const auto step = StepHeight(place.x, place.y, *stands, place, hasDriver, stoppedRide);
+            const auto step = StepHeight(place.x, place.y, stands->second, place, hasDriver, stoppedRide);
             positions[key.body.actor].z = step.height;
             if (step.earlyClimb)
                 earlyClimbs.emplace(key.body.actor, key);
         }
     }
-    // 43690 can write after placement even when no movement job stepped the horse.
+    // 43690 fits the feet of a horse whose controller is on the ground.
     for (const auto& [id, height] : footPlacement)
     {
         auto& at = positions.at(id);
+        if (!at.grounded)
+            continue;
         const auto goal = std::ranges::find_if(aTargets, [id](const DriveTarget& t) { return t.key.body.actor == id; });
         at.z = goal != aTargets.end() && Resolve(id) == goal->key
                    ? StepHeight(at.x, at.y, height, goal->place, goal->hasDriver, goal->stoppedRide).height
@@ -232,6 +227,11 @@ void FakePlayback::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEven
 void FakePlayback::PutPackage(SubjectId aActor, uint8_t aType)
 {
     const auto mode = local.contains(aActor) ? ActorMode::Local : ActorMode::Copy;
+    const auto step = DecideActorStep(ActorJob::ChoosePackage, mode, false, false);
+    if (TakesPackage(step, !running.contains(aActor), aType == kDoNothing))
+        running[aActor] = aType;
+}
+
 void FakePlayback::EndInterrupt(SubjectId aActor)
 {
     running.erase(aActor);
@@ -241,11 +241,6 @@ void FakePlayback::EndInterrupt(SubjectId aActor)
         crashed |= !running.contains(aActor);
         stored.erase(it);
     }
-}
-
-    const auto step = DecideActorStep(ActorJob::ChoosePackage, mode, false, false);
-    if (TakesPackage(step, !running.contains(aActor), aType == kDoNothing))
-        running[aActor] = aType;
 }
 
 void FakePlayback::UpdateAI(SubjectId aActor, float aSeconds)

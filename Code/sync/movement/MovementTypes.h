@@ -54,6 +54,7 @@ struct Controller
     bool ragdolled{}; // Knocked down or still getting up. Placing its reference carries the ragdoll along.
     // Skyrim has given it its character controller, after fitting it on entering high process (37618).
     bool controller{true};
+    bool seated{}; // In furniture or on a horse, by its own sit state.
 };
 
 struct DriveTarget

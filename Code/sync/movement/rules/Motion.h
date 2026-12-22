@@ -6,9 +6,8 @@
 
 namespace Coop
 {
-// Where a ridden copy is placed: never under this game's own ground at its footprint. A body warped into it is pushed
-// out at its 50 m/s cap (79188) on the next step.
-[[nodiscard]] Location PlaceHeight(const Location& aTarget, std::optional<float> aGround);
+// A copy collides as its owner does, but never in its own seat: Skyrim keeps that capsule off (40063, 39912).
+[[nodiscard]] Location PlaceFor(const Location& aTarget, const Controller& aSeen);
 [[nodiscard]] bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& aPlace, uint64_t aNow);
 [[nodiscard]] uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace,
                                       std::span<const Location> aPlayers, bool aActive);

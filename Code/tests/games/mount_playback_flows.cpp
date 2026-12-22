@@ -135,13 +135,16 @@ TEST_CASE_METHOD(BankRide, "Local foot placement cannot dip the horse in the mid
     driver.grounded = false;
     Frame(4);
     REQUIRE(passenger.positions.at(bay.actor) == driver);
-    // W1 frame 166. The passenger's controller still reports ground after the driver's takeoff.
+    // W1 frame 166. The passenger's horse still touches the rock after the driver's takeoff.
+    passenger.floor[bay.actor] = -39.06f;
     passenger.footPlacement[bay.actor] = -77.77f;
     for (int i = 0; i < 2; ++i)
     {
         Frame();
-        CHECK(passenger.positions.at(bay.actor) == driver);
+        REQUIRE(passenger.positions.at(bay.actor).grounded);
+        CHECK(passenger.positions.at(bay.actor).z == driver.z);
     }
+    passenger.floor.clear();
     driver.x += 4;
     driver.z = -41.89f;
     for (int i = 0; i < 8; ++i)
@@ -192,65 +195,31 @@ TEST_CASE_METHOD(BankRide, "The horse stays at its driver's height after the pas
     CHECK(passenger.positions.at(bay.actor).z == -150.37f);
 }
 
-TEST_CASE_METHOD(BankRide, "A horse pushed back into the air lands where its driver kept riding",
-                 "[mounts][bank][ride-bounce][req:general/close-enough:R2][req:features/movement:E2]")
-{
-    auto& driver = MountWithPassenger();
-    auto& passenger = benGame.playback;
-    driver = {hall, 18294, -46668, -121.5f};
-    Frame(8);
-    const auto ride = [&] {
-        driver.x += 6;
-        now += 15;
-        Frame();
-    };
-    for (int i = 0; i < 9; ++i)
-        ride();
-    REQUIRE(passenger.targets.contains(bay.actor));
-    // 233301-W1-host, frames 178-179. The ground step leaves the capsule falling over the rock.
-    auto& at = passenger.positions.at(bay.actor);
-    at.x -= 8;
-    at.z = -88.3f;
-    at.grounded = false;
-    passenger.floor[bay.actor] = -89.f;
-    ride();
-    CHECK(at == cyGame.playback.positions.at(bay.actor));
-    CHECK_FALSE(passenger.targets.contains(bay.actor));
-    passenger.floor.clear();
-    ride();
-    CHECK(passenger.targets.contains(bay.actor));
-    CHECK(at == cyGame.playback.positions.at(bay.actor));
-}
-
-TEST_CASE_METHOD(BankRide, "A horse whose driver lands below this game's ground is placed on it, not thrown out",
+TEST_CASE_METHOD(BankRide, "A horse that jumps down a slope lands with its driver and is not thrown out of it",
                  "[mounts][bank][airborne-ride][req:general/close-enough:R2][req:features/movement:E2]")
 {
     auto& driver = MountWithPassenger();
     auto& passenger = benGame.playback;
-    driver = {hall, 18310, -46669, -95};
-    driver.grounded = false;
+    driver = {hall, 18168, -46750, -24};
     Frame(8);
-    // 035449-W1-host f134-f140: the driver's last airborne samples end 9 units under this game's slope.
-    passenger.ground[bay.actor] = -134.f;
-    for (const float z : {-103.f, -113.f, -123.f, -131.f, -142.8f})
-    {
-        driver.x += 6;
-        driver.z = z;
-        now += 15;
-        Frame();
-    }
-    driver.grounded = true;
-    driver.z = -142.5f;
-    for (int i = 0; i < 8; ++i)
-    {
+    // native-mounts-bank, W1: the horse leaves a rock and comes down on the bank.
+    passenger.slopes.insert(bay.actor);
+    driver.grounded = false;
+    const auto ride = [&](float aHeight) {
         driver.x += 9;
+        driver.z = aHeight;
         now += 15;
         Frame();
-        // Playback runs a few samples behind the driver, as on the other guest, whose ground lies under the path.
-        CHECK(std::abs(passenger.positions.at(bay.actor).z - cyGame.playback.positions.at(bay.actor).z) < 10.f);
-    }
+    };
+    for (const float height : {-29.f, -44.f, -66.f, -93.f})
+        ride(height);
+    REQUIRE_FALSE(passenger.positions.at(bay.actor).grounded);
+    driver.grounded = true;
+    for (int i = 0; i < 8; ++i)
+        ride(-124.f);
     CHECK(passenger.throws.empty());
-    CHECK(std::abs(passenger.positions.at(bay.actor).z - driver.z) < 10.f);
+    CHECK(passenger.positions.at(bay.actor) == cyGame.playback.positions.at(bay.actor));
+    CHECK(passenger.positions.at(bay.actor).grounded);
 }
 
 TEST_CASE_METHOD(RideGames, "A stopped ride corrects a small floor offset without pulling a copy through a bank",
