@@ -73,7 +73,9 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
             clipFiles[{aKey.body.actor, ClipHolder::Process}].erase(4);
         if (fitClear > 0 && (it == positions.end() || it->second.cell != aPlace.cell))
             enteringHigh[aKey.body.actor] = highDelay;
+        const bool collided = it == positions.end() || it->second.collides;
         positions[aKey.body.actor] = aPlace;
+        positions[aKey.body.actor].collides = collided && aPlace.collides;
         if (const auto under = ground.find(aKey.body.actor); under != ground.end() && aPlace.z < under->second - 1.f)
             sunk[aKey.body.actor] = aPlace.z;
         if (aArrival && onLanding)
@@ -106,6 +108,9 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         if (slides)
             sliding.insert(key.body.actor);
         moves.push_back(TravelStep::Drive);
+        // Actor::Move (37507) gives a capsule its collision back only out of a seat, before it steps.
+        const bool seated = Sit(key.body.actor) != 0;
+        const bool collided = positions[key.body.actor].collides;
         if (const auto controller = controllerSteps.find(key.body.actor); controller != controllerSteps.end())
         {
             const auto& at = positions.at(key.body.actor);
@@ -114,6 +119,14 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
                 continue;
         }
         positions[key.body.actor] = place;
+        positions[key.body.actor].collides = collided || !seated;
+        if (seated && collided)
+        {
+            // Its seated branch places the capsule in the furniture, and the contact solver throws it out.
+            const float push = kThrowSpeed * (frameSeconds > 0.f ? frameSeconds : .021f);
+            positions[key.body.actor].x += push;
+            throws.push_back(push);
+        }
         // The controller writes back its own floor after a grounded step.
         const auto stands = [&] -> std::optional<float> {
             if (const auto it = thrown.find(key.body.actor); it != thrown.end())

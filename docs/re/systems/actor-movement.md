@@ -198,14 +198,24 @@ lets the write-back through while a copy is stepped (`HasCopyGoal`), so the copy
 it back to its goal: the shake. The push depends on the furniture's shape, so it repeated every few frames.
 
 The fix: a copy's capsule collides when its owner's does. Each movement snapshot carries `CapsuleCollides` (filter bit
-`0x8000` clear on layer 30, `Actor::CapsuleCollides`), and the copy's capsule is set to match (`Actor::SetCapsuleCollision`,
-37006). This is not a furniture rule: it follows whatever turned the owner's collision off (furniture 40063, mounting, a
+`0x8000` clear on layer 30, `Actor::CapsuleCollides`), and the copy's capsule is turned off with it
+(`Actor::StopCapsuleCollision`, 37006). This is not a furniture rule: it follows whatever turned the owner's collision off (furniture 40063, mounting, a
 mod), and a copy in a chair no longer shoves a player walking past.
 
 A copy whose owner's capsule collides with nothing is placed, not stepped (`CopyStep::Choose`): out of furniture
 `Actor::Move` clears `0x8000` before its step (`0x14068990A`, then 37006), so a step would turn the copy's collision back
 on. The engine does not step such an owner either: in furniture `Move` takes its no-step branch, far off it moves on the
 navmesh.
+
+**Turning it on again is Skyrim's.** The engine never has a seated capsule that collides. 39912 clears `0x8000` as it
+writes sit state 0. Failing that, `Actor::Move` clears it at sit state 0, in the call that then steps (`0x14068990A`).
+The seated branch of `Move` leaves the bit alone: it turns the capsule (78292) and places it. A copy's own sit state ends
+some frames after its owner's, with its exit clip. Until 2026-12-22 `Place` turned the collision on as soon as the owner's
+was, while the copy still sat inside the furniture. In five traces (Frodnar three times, Embry, Hod) the next step's
+seated branch was followed by one physics step that threw the capsule 12 to 47 units straight away from the furniture,
+for one frame. Now a copy whose owner stands is stepped with its collision still off until it leaves the seat itself.
+Which contact threw it was not read: that order no longer happens. GameTests: "A copy whose owner has stood up is not
+thrown from its seat before it stands itself".
 
 The capsule is not all 40063 does: it also puts the actor's own 3D's bodies, keyframed, on layer 33 in the world, and the
 crosshair takes a seated actor only through them, and it detaches the actor's graphs from the physics world first. Since

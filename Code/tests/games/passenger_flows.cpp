@@ -395,6 +395,8 @@ TEST_CASE_METHOD(RideGames, "A passenger lands inside the horse without shoving 
     Frame(250);
     // M3 and M7 in Riverwood. The landing is 128 units below the saddle but only 21 across.
     rider = {hall, 5, -21, 2};
+    for (auto* viewer : {&home, &cyGame})
+        viewer->playback.ExitClipEnds(second.actor);
     Frame(250);
     for (auto* viewer : {&home, &cyGame})
     {

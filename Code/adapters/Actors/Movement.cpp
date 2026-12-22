@@ -379,8 +379,9 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
         return;
     }
     Turn(*actor, aPlace);
-    if (actor->CapsuleCollides() != aPlace.collides)
-        actor->SetCapsuleCollision(aPlace.collides);
+    // Skyrim turns it on again itself, once the copy is out of its seat (37507, 39912).
+    if (!aPlace.collides)
+        actor->StopCapsuleCollision();
     actor->SetPosition(Point(aPlace), true);
 }
 
