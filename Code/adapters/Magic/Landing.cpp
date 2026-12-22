@@ -277,7 +277,7 @@ void Spells::Evaluate(ActiveEffect* apEffect, float aDelta, bool aForce, Engine:
 
 bool Spells::Evaluating()
 {
-    return s_effect != nullptr;
+    return s_effect;
 }
 
 std::optional<bool> Spells::CasterCondition(const TESConditionItem* apItem, ConditionCheckParams& aParams,

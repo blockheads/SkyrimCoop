@@ -71,7 +71,7 @@ std::optional<MapPoint> Map::Pin() const
     const auto* player = PlayerCharacter::Get();
     if (!player)
         return {};
-    uint32_t handle = player->playerMapMarker;
+    const uint32_t handle = player->playerMapMarker;
     if (!handle || handle == *TESObjectREFR::GetNullHandle())
         return {};
     const HeldRef held(handle);

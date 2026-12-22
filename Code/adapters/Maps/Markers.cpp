@@ -56,7 +56,7 @@ TESWorldSpace* Outside(const PartyMarker& aMarker, NiPoint3& aPoint)
     auto* entry = place ? Cast<BGSLocation>(place) : nullptr;
     for (unsigned i = 0; entry && i < 32; ++i, entry = entry->pParent)
     {
-        uint32_t handle = entry->worldLocMarker;
+        const uint32_t handle = entry->worldLocMarker;
         if (!handle || handle == *TESObjectREFR::GetNullHandle())
             continue;
         const HeldRef held(handle);

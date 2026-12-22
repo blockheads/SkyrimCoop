@@ -80,7 +80,7 @@ LeaveProbe s_probe;
 
 bool HandleExists(uint32_t aHandle)
 {
-    const HeldRef held(aHandle);
+    const Coop::Native::HeldRef held(aHandle);
     return held.Get() != nullptr;
 }
 
