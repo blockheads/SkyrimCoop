@@ -216,10 +216,8 @@ class Story(unittest.TestCase):
 
     def take_all_menus(self, *, rolls=0, after="HUD Menu", gold=True):
         entries = ["Gold", "Sweet Roll"] + ["Gold"] * gold + ["Sweet Roll"] * int(rolls > 0)
-        self.ctx.menu_var.side_effect = lambda _game, _menu, path: (
-            2 if path.endswith(".currentState")
-            else len(entries) if path.endswith(".length")
-            else entries[int(path.split(".")[-2])])
+        self.ctx.menu_var.return_value = 2  # the lists shown
+        self.ctx.game.return_value.rpc.return_value = dict(ok=True, value=entries)
         self.ctx.container_items.return_value = {story.SWEETROLL: story.ROLLS, story.GOLD: story.COINS}
         self.ctx.game.return_value.read_status.side_effect = [
             dict(menus=["ContainerMenu"]), dict(menus=["ContainerMenu"]), dict(menus=[after]),
@@ -354,8 +352,8 @@ class Chest(Story):
 
         # Opening the chest must fail before Take All if guest contents or menu rows disagree.
         ctx.game.return_value.read_status.return_value = dict(menus=["ContainerMenu"])
-        ctx.menu_var.side_effect = lambda _game, _menu, path: (
-            2 if path.endswith(".currentState") else 2 if path.endswith(".length") else "Gold" if ".0." in path else "Sweet Roll")
+        ctx.menu_var.return_value = 2  # the lists shown
+        ctx.game.return_value.rpc.return_value = dict(ok=True, value=["Gold", "Sweet Roll"])
         with self.assertRaisesRegex(TestFailure, "both games show the same chest"):
             self.chest().guest_takes_all()
         ctx.tap_key.assert_not_called()

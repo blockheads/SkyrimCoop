@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .native_tools import guest_chat_marker
-from .inventory import chest_list, guest_record, open_menus
+from .inventory import chest_list, list_texts, guest_record, open_menus
 from ..checks import Missing, inventory, quests
 from ..checks.story import expected
 from ..common import (
@@ -170,12 +170,7 @@ def gift_list(ctx):
         menus = open_menus(ctx, "guest")
         if menus is None or "GiftMenu" not in menus:
             return dict(menus=menus)
-        path = ITEM_LISTS + ".ItemsList.entryList"
-        count = ctx.menu_var("guest", "GiftMenu", path + ".length")
-        if type(count) not in (int, float) or count < 0 or not float(count).is_integer():
-            raise Inconclusive(f"unreadable gift list length {count!r}")
-        return dict(menus=menus, entries=[ctx.menu_var("guest", "GiftMenu", f"{path}.{i}.text")
-                                          for i in range(int(count))])
+        return dict(menus=menus, entries=list_texts(ctx, "guest", "GiftMenu"))
 
     until(ctx, "[guest] gift list", listing, quests.gift_entries, 15)
     check(ctx, "[host] stays out of guest's gift menu", open_menus(ctx, "host"),

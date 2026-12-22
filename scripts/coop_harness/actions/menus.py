@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .inventory import chest_list, open_menus, placed_refs, wait_menu
+from .inventory import chest_list, list_texts, open_menus, placed_refs, wait_menu
 from .physics import place_before
 from ..checks import Missing, dialogue, menus as rules, tools
 from ..checks.actors import positioned
@@ -15,7 +15,6 @@ from ..common import (
 )
 
 BARTER, CONTAINER, JOURNAL = "BarterMenu", "ContainerMenu", "Journal Menu"
-ITEM_NAMES = ITEM_LISTS + ".ItemsListHolder.List_mc.entryList"
 CARD = "_root.Menu_mc.ItemCard_mc."
 CATEGORY = "_root.Menu_mc.InventoryLists_mc.currentState"
 BOOK = 0x1ACD1
@@ -99,10 +98,9 @@ class Journal(OpenMenu):
         titles = until(self.ctx, f"[{self.player}] the journal lists quest {quest:X}", listed,
                        lambda rows: [] if quest in rows else [f"lists {rows}"], 10)
         self.ctx.select_entry(self.player, self.name, JOURNAL_QUESTS + "TitleList", titles[quest])
-        count = until(self.ctx, f"[{self.player}] its objectives are listed",
-                      lambda: value("ObjectiveList.entryList.length"),
-                      lambda n: [] if rules.list_length(n) else ["no objectives"], 5)
-        return [value(f"ObjectiveList.entryList.{i}.text") for i in range(rules.list_length(count))]
+        return until(self.ctx, f"[{self.player}] its objectives are listed",
+                     lambda: list_texts(self.ctx, self.player, self.name, JOURNAL_QUESTS + "ObjectiveList"),
+                     lambda rows: [] if rows else ["no objectives"], 5)
 
     def try_other_difficulty(self):
         """Keep the values in the reply to the change, before the next frame could correct them."""
@@ -387,5 +385,4 @@ def item_list(ctx, game, menu):
     if problems := menu_state(menus, menu, True):
         sample(ctx, "item list closed", menus, problems)
         raise ctx.failure(f"{menu} closed during list refresh")
-    count = rules.list_length(ctx.menu_var(game, menu, ITEM_NAMES + ".length"))
-    return dict(menus=menus, entries=[ctx.menu_var(game, menu, f"{ITEM_NAMES}.{i}.text") for i in range(count)])
+    return dict(menus=menus, entries=list_texts(ctx, game, menu))

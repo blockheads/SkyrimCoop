@@ -132,10 +132,10 @@ class Journals(unittest.TestCase):
             quests.gift_entries(dict(menus=menus, entries=[None]))
         ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.game.return_value.read_status.side_effect = [dict(menus=m) for m in ([], menus, [])]
-        ctx.menu_var.side_effect = [1.0, "Potion"]
+        ctx.game.return_value.rpc.return_value = dict(ok=True, value=["Potion"])
         native_quests.gift_list(ctx)
         self.assertEqual(ctx.game.return_value.read_status.call_count, 3)
-        self.assertEqual(ctx.menu_var.call_count, 2)
+        ctx.game.return_value.rpc.assert_called_once()
 
     def test_gift_outcomes_require_the_actual_transfer_and_both_histories(self):
         row = dict(host=journal(), guest=journal(), recorded=1, counts=[3, 1])

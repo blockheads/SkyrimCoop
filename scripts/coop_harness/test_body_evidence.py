@@ -829,19 +829,6 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(len(world.gaps), 1)
         self.assertIn("entries can be read", world.gaps[0])
 
-    def test_the_list_is_read_in_one_request_and_an_unreadable_one_has_no_verdict(self):
-        ctx = offline(1)
-        ctx.game.return_value.rpc.return_value = dict(ok=True, value=["Gold (7)", "Iron Dagger"])
-        self.assertEqual(world_changes.list_texts(ctx, "client", "ContainerMenu"), ["Gold (7)", "Iron Dagger"])
-        ctx.game.return_value.rpc.assert_called_once_with(
-            dict(cmd="menu_texts", menu="ContainerMenu", path=world_changes.ITEM_NAMES))
-        # The pickpocket verb's ContainerMenu list (menu_entries), which answers live.
-        self.assertEqual(world_changes.ITEM_NAMES, "_root.Menu_mc.InventoryLists_mc.ItemsList.entryList")
-        for reply in (dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
-            ctx.game.return_value.rpc.return_value = reply
-            with self.assertRaises(Missing):
-                world_changes.list_texts(ctx, "client", "ContainerMenu")
-
     def test_an_opened_door_must_show_open_then_close_on_both_games(self):
         # 20261219-193827: a door still swinging read [] vs [], which passed.
         def events(host, guest, expected):

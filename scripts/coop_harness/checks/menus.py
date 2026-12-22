@@ -191,6 +191,10 @@ def entry_matches(text, wanted):
     return text.lstrip("$").split(" (")[0].casefold() == wanted.lstrip("$").casefold()
 
 
+def names_entry(names, wanted):
+    return [] if any([entry_matches(name, wanted) for name in names]) else [f"{wanted} is absent ({names})"]
+
+
 def highlight_moved(value, previous):
     return [] if number(value, "highlight") != previous else [f"highlight stayed on {previous}"]
 

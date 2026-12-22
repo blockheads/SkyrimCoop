@@ -30,6 +30,7 @@ class MenuProbes(unittest.TestCase):
         ctx.container_items.side_effect = lambda *_: {15: next(left)}
         ctx.player_command.return_value = dict(name="Gold")
         ctx.menu_var.side_effect = lambda game, menu, path: alpha if path == QUANTITY_PROMPT else 2
+        self.rpc.return_value = dict(ok=True, value=["Gold"])
         ctx.tap_key.reset_mock()
         with patch.object(play_verbs, "trace_summary", return_value={}):
             PlayerVerbs.loot(ctx, "client", "chest", "Gold")

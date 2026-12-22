@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 from .actors import host_npc
 from .barter import CATEGORIES, ITEMS, MENU, Customer
-from .inventory import bags, count_now, placed_refs, remove_surplus
+from .inventory import bags, count_now, list_texts, placed_refs, remove_surplus
 from ..checks import Missing, difference, inventory, items as rules, menus
 from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, UP_KEY
 from ..errors import Inconclusive, cleanup
@@ -226,8 +226,7 @@ class SwordTrader(Customer):
             return ctx.menu_var(self.game, MENU, listing + ".selectedIndex")
 
         try:
-            count = menus.list_length(ctx.menu_var(self.game, MENU, listing + ".entryList.length"))
-            names = [ctx.menu_var(self.game, MENU, f"{listing}.entryList.{i}.text") for i in range(count)]
+            names = list_texts(ctx, self.game, MENU, listing)
             selected = inventory.number(cursor(), "category highlight")
         except Missing as error:
             raise Inconclusive(f"[{self.game}] barter categories: {error}") from error

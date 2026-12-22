@@ -1,6 +1,7 @@
 """Every kind of change the host can make to a reference in the cell, compared on both games and put back."""
 from contextlib import contextmanager
 
+from .inventory import list_texts
 from .menus import opened_container
 from .physics import compare_worlds, describe_fields
 from ..checks import Missing, menus as rules
@@ -19,19 +20,6 @@ def shared_world(ctx):
     world = SharedWorld(ctx)
     yield world
     world.report()
-
-
-# The pickpocket verb's ContainerMenu list path (ItemsListHolder.List_mc answers the same, 20261220-0449).
-ITEM_NAMES = ITEM_LISTS + ".ItemsList.entryList"
-
-
-def list_texts(ctx, game, menu):
-    """An open menu's entry texts in one request (harness menu_texts): one request an entry, the player's own
-    inventory too, outlasted the check's 3 s (20261219-193827)."""
-    reply = ctx.game(game).rpc({"cmd": "menu_texts", "menu": menu, "path": ITEM_NAMES}) or {}
-    if reply.get("ok") is not True or not isinstance(reply.get("value"), list):
-        raise Missing(f"[{game or 'host'}] {menu} entries unreadable ({reply.get('error', reply.get('value'))!r})")
-    return reply["value"]
 
 
 class SharedWorld:
@@ -83,7 +71,7 @@ class SharedWorld:
                 # The text is the bare name: each stack's count is its own field, read for these entries only.
                 named = [i for i, text in enumerate(entries) if rules.entry_matches(text, name)]
                 row = dict(named=named,
-                           counts=[ctx.menu_var("client", "ContainerMenu", f"{ITEM_NAMES}.{i}.count") for i in named],
+                           counts=[ctx.menu_var("client", "ContainerMenu", f"{ITEM_LISTS}.ItemsList.entryList.{i}.count") for i in named],
                            held=dict(player=ctx.item_count("client", 0x14, item),
                                      container=ctx.container_items("client", ref).get(item, 0)))
                 problems = rules.stacks_shown(row, name)

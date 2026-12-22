@@ -281,14 +281,11 @@ class Shop(unittest.TestCase):
                 return "[Q] Iron Sword"
             if path.endswith("itemInfo.value"):
                 return 8.0
-            if path.endswith(".selectedIndex"):
-                return ctx.tap_key.call_args_list.count(call("guest", DOWN_KEY))
-            if path.endswith(".length"):
-                return len(names)
-            return names[int(path.split(".")[-2])]
+            return ctx.tap_key.call_args_list.count(call("guest", DOWN_KEY))
 
         ctx.menu_var.side_effect = menu
-        ctx.game.return_value.rpc.return_value = dict(ok=True, value=0.0)
+        ctx.game.return_value.rpc.side_effect = lambda request: dict(
+            ok=True, value=names if request["cmd"] == "menu_texts" else 0.0)
         with patch.object(trader, "wait_for_panel"):
             self.assertEqual(trader.trade("Ana"), 8)
         keys = [DOWN_KEY] * 3 + [MENU_RIGHT_KEY, ACTIVATE_KEY]

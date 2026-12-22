@@ -6,7 +6,9 @@ import json
 import math
 import time
 
+from .inventory import container_lists, list_texts, quantity_asked
 from .menus import CONTAINER, close
+from ..checks import Missing
 from ..checks.movement import RUN_SPEED
 from ..errors import TestFailure
 from ..objects import AnimTrace
@@ -859,7 +861,7 @@ class PlayerVerbs:
             ctx.reach(instance, target)
             ctx.activate_ref(instance, ref, target)
             # A guest's copy shows the host's pockets only after its menu opened (Holders: the host fills the list).
-            ctx.await_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item, ITEM_LISTS + ".currentState", 5)
+            container_lists(ctx, instance, item)
             ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
             # The pockets as the open menu shows them: a guest's copy held its own roll until the host's filled it.
             held = ctx.container_items(instance, ref)
@@ -881,7 +883,6 @@ class PlayerVerbs:
         """The player opens `target` (a container or a corpse; Activate, real input; another open ContainerMenu closed
         first) and takes `item` (its name in the list; E). The menu stays open; done when an item of that name leaves
         `target` here."""
-        from .inventory import quantity_asked
         from ..common import ACTIVATE_KEY, ITEM_LISTS
         ref = ctx.resolve(target, instance)
         who = f"[{instance or 'host'}]"
@@ -893,8 +894,7 @@ class PlayerVerbs:
         ctx.can_play(instance)
         ctx.reach(instance, target)
         ctx.activate_ref(instance, ref, target)
-        ctx.wait_for(f"{who} {target}'s menu shows its list",
-                     lambda: ctx.menu_var(instance, "ContainerMenu", ITEM_LISTS + ".currentState") == 2, 5)
+        container_lists(ctx, instance, item)
         ctx.select_entry(instance, "ContainerMenu", ITEM_LISTS + ".ItemsList", item)
         ctx.tap_key(instance, ACTIVATE_KEY)
         if quantity_asked(ctx, instance, "ContainerMenu"):
@@ -906,12 +906,10 @@ class PlayerVerbs:
     def menu_entries(ctx, instance, menu="ContainerMenu"):
         """An open item menu's list (ContainerMenu, BarterMenu, InventoryMenu) as it shows now, its entries' text;
         None when it is closed or its list unreadable."""
-        from ..common import ITEM_LISTS
-        listing = ITEM_LISTS + ".ItemsList"
-        value = lambda suffix: ctx.menu_var(instance, menu, listing + suffix)
-        if menu not in ctx.menus(instance) or not isinstance(count := value(".entryList.length"), (float, int)):
+        try:
+            return list_texts(ctx, instance, menu) if menu in ctx.menus(instance) else None
+        except Missing:
             return None
-        return [value(f".entryList.{i}.text") for i in range(int(count))]
 
     def open_inventory(ctx, instance, category="$Apparel"):
         """The player opens its inventory (Tab, the character menu's Items, real input) at `category`'s list, and

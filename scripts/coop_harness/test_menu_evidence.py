@@ -9,7 +9,7 @@ from .actions.dialogue import DialogueActions
 from .checks import Missing, menus as rules
 from .common import ACTIVATE_KEY, DOWN_KEY, ENTER_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY, TYPED_KEYS
 from .errors import Inconclusive, TestFailure as Failure
-from .actions import belethor, locks, menus, world_map
+from .actions import belethor, inventory, locks, menus, world_map
 from .offline import polls
 from .scenarios.dialogue import dialogue_guest_barter_return_accepts_choice as barter_return
 from .scenarios.world import (
@@ -426,6 +426,10 @@ class OpenedContainer(unittest.TestCase):
             self.assertEqual(ctx.tap_key.call_args_list, [call("guest", TAB_KEY)] * presses)
 
 
+def texts(*names):
+    return dict(ok=True, value=list(names))
+
+
 class ShopAndChest(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
@@ -560,7 +564,8 @@ class ShopAndChest(unittest.TestCase):
                 rules.purchase_step(dict(prompt=unread, gold=140, before=140, price=271))
 
     def test_highlight_must_move_to_the_named_row_before_the_next_input(self):
-        start = [2.0, "Gold", "$Sweet Roll (2)", 0.0, "Gold"]
+        self.guest.rpc.return_value = texts("Gold", "$Sweet Roll (2)")
+        start = [0.0, "Gold"]
         self.ctx.menu_var.side_effect = [*start, 1.0, "$Sweet Roll (2)"]
         DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
         self.ctx.tap_key.assert_called_once_with("client", DOWN_KEY)
@@ -569,24 +574,28 @@ class ShopAndChest(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
         self.ctx.tap_key.assert_called_once_with("client", DOWN_KEY)
-        self.ctx.menu_var.side_effect = [1, "Gold"]
+        self.guest.rpc.return_value = texts("Gold")
         with self.assertRaisesRegex(Failure, "absent"):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
 
     def test_the_pockets_wait_once_for_the_shown_list_to_name_the_item(self):
         # guest-pickpockets-lucan 20261219-170815: the copy's pockets listed before the host's sweet roll arrived.
         self.ctx.wait_for = polls(4)
-        wait = lambda: DialogueActions.await_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll", "state", 5)
-        old, arrived = [2.0, 2.0, "Gold", "Iron Dagger"], [2.0, 3.0, "Gold", "Iron Dagger", "$Sweet Roll (2)"]
-        self.ctx.menu_var.side_effect = [1.0, *old, *arrived]  # opening, the copy's old list, then the host's
-        self.assertIn("$Sweet Roll (2)", wait()["names"])
-        self.ctx.menu_var.side_effect = old * 4  # readable to the end, never the roll: a failure
+        wait = lambda: inventory.container_lists(self.ctx, "client", "sweet roll")
+        old = texts("Gold", "Iron Dagger")
+        self.ctx.menu_var.side_effect = [1.0, 2.0, 2.0]  # opening, the copy's old list, then the host's
+        self.guest.rpc.side_effect = [old, texts("Gold", "Iron Dagger", "$Sweet Roll (2)")]
+        wait()
+        self.ctx.menu_var.side_effect = None
+        self.ctx.menu_var.return_value = 2.0
+        self.guest.rpc.side_effect = [old] * 4  # readable to the end, never the roll: a failure
         with self.assertRaisesRegex(Failure, r"sweet roll is absent \(\['Gold', 'Iron Dagger'\]\)"):
             wait()
-        self.ctx.menu_var.side_effect = [2.0, 1.0, None] * 4  # an entry never readable: no verdict
-        with self.assertRaises(Inconclusive):
-            wait()
-        self.ctx.menu_var.side_effect = [None] * 4  # no list state
+        for unreadable in (texts("Gold", None), dict(ok=True, value=None), dict(ok=False, error="unknown command"), None):
+            self.guest.rpc.side_effect = [unreadable] * 4
+            with self.assertRaises(Inconclusive):
+                wait()
+        self.ctx.menu_var.return_value = None  # no list state
         with self.assertRaises(Inconclusive):
             wait()
         self.ctx.tap_key.assert_not_called()
@@ -600,15 +609,17 @@ class ShopAndChest(unittest.TestCase):
         ctx = Mock(wait_for=polls())
         ctx.verb_trace.return_value = nullcontext(Mock(entries=[], dir=Path("trace")))
         ctx.menus.return_value = set()
+        ctx.menu_var.return_value = 2
+        ctx.game.return_value.rpc.return_value = texts("Sweet Roll")
         ctx.container_items.side_effect = lambda *_: (taken if ctx.tap_key.called else filled if ctx.select_entry.called
                                                       else own)
         self.assertEqual(PlayerVerbs.pickpocket(ctx, "client", "lucan", "Sweet Roll")["took"], 1)
-        reads = [c for c in ctx.method_calls if c[0] in ("container_items", "select_entry", "tap_key", "await_entry")]
-        self.assertEqual([c[0] for c in reads][:4], ["await_entry", "select_entry", "container_items", "tap_key"])
+        reads = [c for c in ctx.method_calls if c[0] in ("container_items", "select_entry", "tap_key")]
+        self.assertEqual([c[0] for c in reads][:3], ["select_entry", "container_items", "tap_key"])
 
     def test_live_chest_distinguishes_empty_missing_text_and_closed_menu(self):
         self.host.read_status.return_value = dict(menus=["ContainerMenu"])
-        self.ctx.menu_var.side_effect = [1.0, "Sweet Roll (2)", 0, None, 1, None]
+        self.host.rpc.side_effect = [texts("Sweet Roll (2)"), texts(), dict(ok=True, value=None), texts(None)]
 
         def problems():
             return rules.listed_stacks(menus.item_list(self.ctx, "", "ContainerMenu"), "Sweet Roll", 1)
