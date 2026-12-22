@@ -367,6 +367,28 @@ def knock(ctx, game, actor):
     return (ctx.actor_snapshot(game, actor).get("state") or {}).get("knock")
 
 
+def discard(ctx, game, ref):
+    """Takes a created reference out of that game. The console deletes it in the game that typed the line alone."""
+    for operation in ("disable", "markfordelete"):
+        with cleanup(ctx):
+            ctx.console_on(game, f"{ref:08X}.{operation}")
+
+
+def dropping(ctx, ref, in_air):
+    """Reads a dropped object on the host, waking it each second it sleeps `in_air`: a wake before its last setpos
+    landed does nothing."""
+    woken = time.monotonic()
+
+    def read():
+        nonlocal woken
+        body = ctx.body_of("", ref)
+        if body and body.get("awake") is False and in_air(body) and time.monotonic() > woken + 1:
+            ctx.player_command("", {"cmd": "wake", "ref": ref})
+            woken = time.monotonic()
+        return body
+    return read
+
+
 def dead_flag(ctx, game, actor):
     """True, False or None when that game cannot say."""
     return (ctx.actor_snapshot(game, actor).get("state") or {}).get("dead")
@@ -714,8 +736,7 @@ class PhysicsActions:
             for game in GAMES:
                 with cleanup(ctx):
                     for ref in set(ctx.world_state(game)) - before[game]:
-                        ctx.console_on(game, f"{ref:X}.disable")
-                        ctx.console_on(game, f"{ref:X}.markfordelete")
+                        discard(ctx, game, ref)
 
 
     def body_of(ctx, instance, ref):

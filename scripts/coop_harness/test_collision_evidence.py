@@ -374,13 +374,12 @@ class FloorKeptApart(unittest.TestCase):
 
 class Dropping(unittest.TestCase):
     def test_an_object_still_asleep_in_the_air_is_woken_again_each_second_and_never_once_it_fell(self):
-        spot = [-198.0, 2035.0, 6984.0]
-        air, moving = dict(awake=False, position=spot), dict(awake=True, position=spot)
-        floor = dict(awake=False, position=[-198.0, 2035.0, 6976.3])
+        air, moving = dict(awake=False, position=[0, 0, 8]), dict(awake=True, position=[0, 0, 8])
+        floor = dict(awake=False, position=[0, 0, 0])
         ctx = offline(1)
         now = [0.0]
-        with patch.object(actions.time, "monotonic", side_effect=lambda: now[0]):
-            read = actions.dropping(ctx, 0x871, spot)
+        with patch.object(physics.time, "monotonic", side_effect=lambda: now[0]):
+            read = physics.dropping(ctx, 0x871, lambda body: body["position"][2] > 1)
             for at, body, wakes in ((0.5, air, 0), (1.5, air, 1), (2, air, 1), (3, air, 2), (5, moving, 2), (6, floor, 2), (7, None, 2)):
                 now[0], ctx.body_of.return_value = at, body
                 self.assertEqual((read(), ctx.player_command.call_count), (body, wakes))

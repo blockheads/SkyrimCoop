@@ -14,7 +14,7 @@ from ..duo_lock import home_of
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
-from .physics import place_before, record_bodies
+from .physics import dropping, place_before, record_bodies
 from ..utilities import log
 
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
@@ -152,22 +152,6 @@ def _staging_problem(ctx, kind, objects, mine):
     if tilt is not None and tilt >= LEVEL_TILT:
         return f"the carried object rests tilted {tilt:.2f} degrees", tilt <= RELEVEL_MAX_TILT
     return None, False
-
-
-def dropping(ctx, ref, spot):
-    """Reads the dropped object, waking it again each second it still sleeps in the air at the drop point: a wake before
-    its last setpos landed does nothing (20261221-143717)."""
-    woken = [time.monotonic()]
-
-    def read():
-        body = ctx.body_of("", ref)
-        if (body and body.get("awake") is False and math.dist(body["position"], spot) <= 0.05
-                and time.monotonic() > woken[0] + 1):
-            log(f"[host] {ref:X} still sleeps at the drop point: woken again")
-            ctx.player_command("", {"cmd": "wake", "ref": ref})
-            woken[0] = time.monotonic()
-        return body
-    return read
 
 
 def stage_level(ctx, kind, objects, games, mine):
@@ -393,7 +377,7 @@ class CollisionActions:
             ctx.player_command("", {"cmd": "wake", "ref": ids[""]})
         for ids, spot in staged:
             ref = ids[""]
-            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, spot),
+            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, lambda body: math.dist(body["position"], spot) <= 0.05),
                          lambda body: bodies.on_floor(body, spot, 120, dropped=True), 20, setup=True)
             for game in games[1:]:
                 def shown(body, rest=rest):

@@ -2,9 +2,9 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .inventory import chest_list, list_texts, open_menus, placed_refs, wait_menu
-from .physics import place_before
-from ..checks import Missing, dialogue, menus as rules, tools
+from .inventory import chest_list, list_texts, open_menus, wait_menu
+from .physics import discard, place_before
+from ..checks import Missing, dialogue, menus as rules
 from ..checks.actors import positioned
 from ..checks.inventory import equals, menu_state, ready
 from ..errors import Inconclusive, cleanup
@@ -174,29 +174,16 @@ def restrained_npc(ctx, base):
 @contextmanager
 def reading(ctx, player):
     """The player opens a book lying in the world."""
-    before = {who: set(placed_refs(ctx, who, BOOK, enabled=False)) for who in ("host", "guest")}
-    made = {}
-
-    def added():
-        for who, old in before.items():
-            made[who] = placed_refs(ctx, who, BOOK, old)
-        return made
-
+    book = ctx.place_object(BOOK)
     try:
-        ctx.console_on("host", f"player.placeatme {BOOK:X} 1")
-        until(ctx, "both games show one new book", added, tools.one_each, 5)
-        ref, = made[player]
+        ref = book[player]
         place_before(ctx, player, ref, 100)
         ctx.activate_on(player, ref)
         with opened(ctx, player, "Book Menu") as menu:
             yield menu
     finally:
-        # Console deletion of a created item is local to the game that issued it.
-        for who, refs in made.items():
-            for ref in refs:
-                with cleanup(ctx):
-                    ctx.console_on(who, f"{ref:X}.disable")
-                    ctx.console_on(who, f"{ref:X}.markfordelete")
+        for who, ref in book.items():
+            discard(ctx, who, ref)
 
 
 @contextmanager

@@ -1,13 +1,11 @@
 """A bucket both games show, and a player who swings and presses it against Lydia."""
 from contextlib import contextmanager
 import math
-import time
 
 from .actors import host_npc
-from .physics import GAMES, place_before, player_position, ref_row
+from .physics import GAMES, discard, dropping, place_before, player_position, ref_row
 from ..checks import Missing, bodies
-from ..comparisons import first_body, near
-from ..common import FORM_DELETED, LYDIA
+from ..common import LYDIA
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
@@ -21,67 +19,30 @@ ON_FLOOR = 30  # a bucket at rest has its centre this near the floor; ctx.place 
 @contextmanager
 def shared_bucket(ctx):
     """A new bucket at rest clear of the host's feet: its form on each game."""
-    before = {game: set(ctx.world_state(game)) for game in GAMES}
-    ctx.console_on("", f"player.placeatme {BUCKET:08X} 1")
-
-    def new_bucket():
-        return next((dict(id=i, position=r["position"]) for i, r in ctx.world_state("").items()
-                     if i not in before[""] and r["base"] == BUCKET and first_body(r)), None)
-
-    ref = until(ctx, "[host] bucket is in the world", new_bucket, bodies.located, 5, setup=True)["id"]
+    placed = ctx.place_object(BUCKET)
+    ref, forms = placed["host"], {"": placed["host"], "client": placed["guest"]}
     try:
         home, stage = ctx.load_home("")["position"], ctx.stage_spot()
         spot = [(home[0] + stage[0]) / 2, (home[1] + stage[1]) / 2, home[2]]
         ctx.place("", f"{ref:X}", spot, ref_row(ctx, "", ref)["position"])
-        until(ctx, f"[host] bucket rests near {spot}", dropping(ctx, ref, spot[2]),
-              lambda body: bodies.asleep(body) + on_floor(body, spot[2]), 15, setup=True)
-        yield {"": ref, "client": guest_bucket(ctx, ref)}
+        rest = until(ctx, f"[host] bucket rests near {spot}", dropping(ctx, ref, lambda body: on_floor(body, spot[2])),
+                     lambda body: bodies.asleep(body) + on_floor(body, spot[2]), 15, setup=True)["position"]
+        until(ctx, "[guest] shows the host's bucket where it rests", lambda: ctx.body_of("client", forms["client"]),
+              lambda body: bodies.nearby(body.get("position"), rest, 10), 10)
+        yield forms
     finally:
         for game in GAMES:
             with cleanup(ctx):
                 if ctx.local_player(game).get("grabbed"):
                     ctx.tap(game, "activate")
-        # The console deletes a created item in the game that typed the line alone (bugs.md): each game deletes its own.
-        for game in GAMES:
-            with cleanup(ctx):
-                for made, row in ctx.world_state(game).items():
-                    if made not in before[game] and row["base"] == BUCKET and not row["flags"] & FORM_DELETED:
-                        for line in ("disable", "markfordelete"):
-                            ctx.console_on(game, f"{made:X}.{line}")
+        for game, form in forms.items():
+            discard(ctx, game, form)
 
 
 def on_floor(body, floor):
     if (height := body["position"][2] - floor) > ON_FLOOR:
         return [f"bucket {height:.1f} units over the floor"]
     return []
-
-
-def dropping(ctx, ref, floor):
-    """Reads the bucket, waking it each second it sleeps in the air: a setpos on a sleeping body leaves it hanging
-    (20261221-225106, collisions.dropping)."""
-    woken = [time.monotonic()]
-
-    def read():
-        body = ctx.body_of("", ref)
-        if body and body.get("awake") is False and on_floor(body, floor) and time.monotonic() > woken[0] + 1:
-            ctx.player_command("", {"cmd": "wake", "ref": ref})
-            woken[0] = time.monotonic()
-        return body
-    return read
-
-
-def guest_bucket(ctx, ref):
-    """The guest's number for it, by where it rests."""
-    def twin(row):
-        return next((i for i, at in row["candidates"].items() if near(at, row["at"], 10)), None)
-
-    def read():
-        return dict(at=ref_row(ctx, "", ref)["position"],
-                    candidates={i: r["position"] for i, r in ctx.world_state("client").items()
-                                if r["base"] == BUCKET and first_body(r)})
-
-    return twin(until(ctx, "[guest] shows the host's bucket where it rests", read,
-                      lambda row: [] if twin(row) else [f"no bucket near {row['at']}"], 10))
 
 
 def grab(ctx, game, ref):

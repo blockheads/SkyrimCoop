@@ -2,6 +2,7 @@
 import json
 import math
 import time
+from .actions.physics import discard
 from .errors import Inconclusive, TestFailure
 from .comparisons import distance, is_close, near
 from .common import (
@@ -322,8 +323,7 @@ class Fixtures:
         for name in ("", "client"):
             for npc in ctx.baseline_npc_additions(ctx.owned_npcs(name), ctx.load_home(name), "npcs"):
                 if npc >= CREATED_ID:
-                    ctx.console_on(name, f"{npc:08X}.disable")
-                    ctx.console_on(name, f"{npc:08X}.markfordelete")
+                    discard(ctx, name, npc)
                 else:  # a plugin's NPC (staged, or one that walked in) goes back where the game placed it, never deleted
                     ctx.player_command(name, {"cmd": "move_actor", "actor": npc, "home": True})
         ctx.await_respawns()

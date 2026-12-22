@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from .physics import discard
 from .. import controls, duo_lock
 from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
@@ -883,8 +884,7 @@ class ReproActions:
         if handle not in ctx.handles() or "host" not in ctx.handles()[handle]:
             return
         form = ctx.resolve(handle, "host")
-        ctx.console_on("", f"{form:08X}.disable")
-        ctx.console_on("", f"{form:08X}.markfordelete")
+        discard(ctx, "", form)
 
     # --- watch: what is going on, without a throwaway script ---
 

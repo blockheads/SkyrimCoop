@@ -13,6 +13,7 @@ from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
 from ..game import between_visits
 from .magic import reading
+from .physics import discard
 
 
 def copy_reading(ctx, game, form, key, **details):
@@ -169,12 +170,6 @@ def stack_extras(ctx, game, holder, item):
     return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
 
 
-def discard_spawn(ctx, npc):
-    for operation in ("disable", "markfordelete"):
-        with cleanup(ctx):
-            ctx.console_on("", f"{npc:08X}.{operation}")
-
-
 @contextmanager
 def host_npc(ctx, base, **options):
     """One host NPC on the stage: its form on the host, session id and guest form. Every copy must match its owner before
@@ -183,7 +178,7 @@ def host_npc(ctx, base, **options):
     try:
         yield npc, session, copy
     except BaseException:
-        discard_spawn(ctx, npc)
+        discard(ctx, "", npc)
         raise
     ctx.remove_host_npc(npc)
 
@@ -240,7 +235,7 @@ class ActorsActions:
                 ctx.console_on("", f"{npc:08X}.setrestrained 0")
             return npc, session_id, copy
         except BaseException:
-            discard_spawn(ctx, npc)
+            discard(ctx, "", npc)
             raise
 
     def spawn_beside_host(ctx, base):
@@ -250,7 +245,7 @@ class ActorsActions:
             ctx.copy_of("client", spawn_session(ctx, npc))
             return npc
         except BaseException:
-            discard_spawn(ctx, npc)
+            discard(ctx, "", npc)
             raise
 
     def freeze(ctx, instance, actor, frozen=True):
@@ -313,8 +308,7 @@ class ActorsActions:
         if not ctx.FAILING and (problems := ctx.check_desync()):
             raise ctx.failure(f"desync before removing {npc:08X}: " + " | ".join(problems))
         ctx.dismiss_follower(npc)
-        ctx.console_on("", f"{npc:08X}.disable")
-        ctx.console_on("", f"{npc:08X}.markfordelete")
+        discard(ctx, "", npc)
 
 
     def hold_clip_loads(ctx, instance, held=True):

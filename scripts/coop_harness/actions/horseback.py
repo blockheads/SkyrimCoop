@@ -4,9 +4,9 @@ The host keeps each horse's NPC registration. The driver's game moves it."""
 import math
 from contextlib import contextmanager
 
-from .actors import discard_spawn, spawn_actor, spawn_session
+from .actors import spawn_actor, spawn_session
 from .mounts import FLANK_GAP, body, fade, forward, player_copy, position, screen, world
-from .physics import place_before
+from .physics import discard, place_before
 from .travel import starting_cell
 from ..checks import rides
 from ..checks.inventory import equals, point
@@ -232,7 +232,7 @@ class RoundTrip:
             with cleanup(ctx):
                 until(ctx, "[host] horse returned for cleanup", lambda: body(world(ctx, ""), self.horse),
                       lambda row: rides.actor_problems(row, "horse", **expected), 10, setup=True)
-                discard_spawn(ctx, self.horse)
+                discard(ctx, "", self.horse)
         with cleanup(ctx):
             ctx.both_go(HOME_CELL)
             saved = ctx.save_game("", "PartyMountCleanup")

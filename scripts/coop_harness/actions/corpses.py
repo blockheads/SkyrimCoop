@@ -1,11 +1,12 @@
 """Bodies the players loot, raise and drag. The host owns an NPC's, each player its own."""
 from contextlib import contextmanager
 
-from .actors import discard_spawn, host_npc
+from .actors import host_npc
 from .combat import dead_on_both, party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
 from .menus import CONTAINER, close
+from .physics import discard
 from ..checks import corpses, fights
 from ..checks.combat import expected
 from ..checks.inventory import counts
@@ -37,7 +38,7 @@ def slain(ctx, base, **options):
     try:
         yield corpse
     finally:
-        discard_spawn(ctx, corpse.npc)
+        discard(ctx, "", corpse.npc)
 
 
 class Loot:

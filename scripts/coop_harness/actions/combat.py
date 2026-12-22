@@ -10,9 +10,9 @@ from .. import probes
 from ..checks import Missing, combat, death, magic
 from ..evidence import check, observing, require_reading, sample, until
 from ..game import player_loaded
-from .actors import copy_reading, discard_spawn
+from .actors import copy_reading
 from .magic import counters, frame, reading, status
-from .physics import GAMES, dead_flag, pressing
+from .physics import GAMES, dead_flag, discard, pressing
 from ..checks.actors import staged
 from ..checks.pairs import KILL_MOVE_APART
 from ..common import (
@@ -172,7 +172,7 @@ class CombatActions:
             if armed:
                 with cleanup(ctx):
                     ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
-            discard_spawn(ctx, npc)
+            discard(ctx, "", npc)
         return report
 
 
@@ -239,7 +239,7 @@ class CombatActions:
             if weapon:
                 with cleanup(ctx):
                     ctx.console_on(attacker, f"player.removeitem {weapon:08X} 1")
-            discard_spawn(ctx, npc)
+            discard(ctx, "", npc)
 
     def combat_watch(ctx, npc, seconds=5.0, every=0.33, sight=None):
         """An NPC of the host's in a fight, over time: its gap to its target, how far the target's predicted place (what its
@@ -588,8 +588,7 @@ class CombatActions:
                     result["contacts"] = ctx.ragdoll_contacts(dragger, body)
                 return result
         finally:
-            with cleanup(ctx):
-                ctx.console_on("", f"{npc:X}.disable")
+            discard(ctx, "", npc)
 
 
     def drag_rounds(ctx, dragger="", rounds=3, back=1.0, lift=False):
@@ -743,7 +742,7 @@ def party_held_in_combat(ctx, standing):
 
 
 def release_combat(ctx, npc):
-    discard_spawn(ctx, npc)
+    discard(ctx, "", npc)
     with cleanup(ctx):
         ctx.console_on("", "player.stopcombat")
 

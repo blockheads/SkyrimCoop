@@ -1,5 +1,5 @@
 """Actions for the co-op harness."""
-from .physics import place_before
+from .physics import discard, place_before
 from ..checks import Missing, chest, inventory, menus
 from ..checks.inventory import equals, menu_state, ready
 from ..errors import Inconclusive
@@ -224,8 +224,7 @@ class InventoryActions:
                 ctx.player_command(name, {"cmd": "store", "item": IRON_SWORD, "count": extra, "container": 0})
             remove_surplus(ctx, name, IRON_SWORD, held[name])
             for ref in set(ctx.loose_swords(name)) - swords_before[name]:
-                ctx.console_on(name, f"{ref:X}.disable")
-                ctx.console_on(name, f"{ref:X}.markfordelete")
+                discard(ctx, name, ref)
 
 
     def heirloom_start(ctx):

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from .actors import host_npc
 from .barter import CATEGORIES, ITEMS, MENU, Customer
 from .inventory import bags, count_now, list_texts, placed_refs, remove_surplus
+from .physics import discard
 from ..checks import Missing, difference, inventory, items as rules, menus
 from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, UP_KEY
 from ..errors import Inconclusive, cleanup
@@ -95,8 +96,7 @@ class LooseItems:
                 remove_surplus(self.ctx, who, self.item)
             with cleanup(self.ctx):
                 for ref in self.read(who):
-                    self.ctx.console_on(who, f"{ref:X}.disable")
-                    self.ctx.console_on(who, f"{ref:X}.markfordelete")
+                    discard(self.ctx, who, ref)
 
 
 @contextmanager

@@ -5,14 +5,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from . import dialogue
-from .actors import discard_spawn, host_actors, matches_spawn
+from .actors import host_actors, matches_spawn
 from .chest import Chest
 from .crime import setup, targets
 from .expectations import GAMES
 from .inventory import count_now, guest_record, open_menus, wait_count, wait_menu
 from .magic import reading
 from .menus import item_list
-from .physics import place_before
+from .physics import discard, place_before
 from .travel import arrived_party
 from ..checks import Missing, actors, arrest, chest, crime as rules, dialogue as talk, menus, travel
 from ..checks.inventory import after_payment, balances, counts, equals, number, point
@@ -487,7 +487,7 @@ def remove_npcs(ctx, spawned):
     for actor in spawned:
         with cleanup(ctx):
             ctx.crime_command("", "reset_alarm", actor=actor)
-        discard_spawn(ctx, actor)
+        discard(ctx, "", actor)
 
 
 def carried(ctx, game, items):
