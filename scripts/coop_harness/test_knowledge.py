@@ -7,8 +7,8 @@ from .actions import knowledge
 from .checks import Missing, knowledge as rules
 from .common import ITEM_LISTS, WHEAT
 from .errors import Inconclusive, TestFailure
+from .offline import offline
 from .scenarios.items import host_enchantment_knowledge_control as scenario
-from .test_join_evidence import offline
 
 FIRE = 42
 

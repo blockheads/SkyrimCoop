@@ -5,9 +5,9 @@ from unittest.mock import Mock, call, patch
 from coop_harness.actions import carry, pickup
 from coop_harness.checks import Missing, bodies
 from coop_harness.errors import Inconclusive, TestFailure as Failure
+from coop_harness.offline import polls
 from coop_harness.scenarios.physics import native_physics
 from coop_harness.test_carry_evidence import views
-from coop_harness.test_live_oracles import wait
 
 
 class DroppedTankard(unittest.TestCase):
@@ -20,7 +20,7 @@ class DroppedTankard(unittest.TestCase):
         return rows
 
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure)
+        self.ctx = Mock(wait_for=polls(), failure=Failure)
         self.ctx.game.return_value.read_status.return_value = dict(player_id=2)
         self.ctx.takes_input.return_value = True
         self.ctx.act.return_value = dict(status="done")

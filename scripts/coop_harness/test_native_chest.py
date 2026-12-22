@@ -12,7 +12,7 @@ from .common import DOOR_CLOSED, DOOR_CLOSING, ITEM_LISTS, SMALL_CHEST, SWEETROL
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
 from .scenarios.items import native_chest
 from .actions.menus import ITEM_NAMES
-from .test_live_oracles import wait
+from .offline import polls
 
 MENU = actions.MENU
 
@@ -41,7 +41,7 @@ class Duo:
         self.hour = 12.0
         self.host, self.guest = Game(self, "host", 4), Game(self, "guest", 1)
         self.games = dict(host=self.host, guest=self.guest)
-        self.ctx = ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        self.ctx = ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.game.side_effect = lambda who: self.games[who or "host"]
         ctx.menus.side_effect = lambda who: {MENU} if self.games[who].open else set()
         ctx.takes_input.side_effect = lambda who: not self.games[who].open
@@ -272,7 +272,7 @@ class NativeChest(unittest.TestCase):
         self.assertEqual(len(self.ctx.cleanup_errors), 2)
 
     def test_take_all_presses_r_once_after_the_state_changes(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.menu_var.side_effect = [None, 0, 1.0]
         ctx.takes_input.side_effect = [False, True]
         InventoryActions.take_from_open_container(ctx, "guest")

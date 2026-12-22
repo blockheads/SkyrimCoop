@@ -11,15 +11,9 @@ from .common import ACTIVATE_KEY, ESCAPE_KEY
 from .errors import TestFailure
 from .registry import Registry
 from .actions import quit, visit_quit
+from .offline import polls
 from .session import Session
 from .test_lock_orders import status
-
-
-def poll(label, predicate, timeout, **kwargs):
-    for _ in range(5):
-        if result := predicate():
-            return result
-    raise TestFailure(label)
 
 
 def playing(guest):
@@ -44,7 +38,7 @@ class VisitQuit(unittest.TestCase):
             game.rpc = Mock()
         ctx.game_process = Mock(side_effect={"guest": 33, "host": 11}.__getitem__)
         ctx.game_exited = Mock(side_effect=[False, True])
-        ctx.wait_for = poll
+        ctx.wait_for = polls(5)
         ctx.menus = Mock(return_value={"HUD Menu"})
         ctx.takes_input = Mock(return_value=True)
         ctx.held_a_frame = Mock()

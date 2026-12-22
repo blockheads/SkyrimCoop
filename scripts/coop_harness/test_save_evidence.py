@@ -12,11 +12,7 @@ from .checks import Missing, join, saves
 from .common import ACTIVATE_KEY, DOWN_KEY, QUICKLOAD_KEY, QUICKSAVE_KEY
 from .errors import Inconclusive, TestFailure
 from .actions import native_save, solo_save
-
-
-def wait(label, predicate, seconds, *, explain):
-    if not predicate():
-        raise TestFailure(f"{label} after {seconds}s: {explain()}")
+from .offline import polls
 
 
 def status(seat, world, **session):
@@ -26,7 +22,7 @@ def status(seat, world, **session):
 
 class SaveEvidence(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=TestFailure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=TestFailure, cleanup_errors=[])
         self.ctx.game.side_effect = {"host": self.ctx.host, "guest": self.ctx.guest}.__getitem__
 
     def last(self):
@@ -191,7 +187,7 @@ class SaveEvidence(unittest.TestCase):
         ctx = InputActions()
         host, guest = Mock(), Mock()
         ctx.game = {"": host, "guest": guest}.__getitem__
-        ctx.observe, ctx.wait_for, ctx.failure = self.ctx.observe, wait, TestFailure
+        ctx.observe, ctx.wait_for, ctx.failure = self.ctx.observe, polls(1), TestFailure
         host.read_status.return_value = dict(status(1, 71), menus=["Fader Menu"], kill_camera=False)
         guest.read_status.return_value = dict(status(2, 71), menus=["HUD Menu"], kill_camera=True)
         with self.assertRaisesRegex(TestFailure, "host.*Fader Menu.*guest.*kill_camera"):

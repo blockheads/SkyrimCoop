@@ -1,7 +1,7 @@
 """Followers, shared conversations, gifts, arrests and prompts as their scenarios drive and judge them."""
 from contextlib import contextmanager, nullcontext
 import unittest
-from unittest.mock import Mock, call, create_autospec, patch
+from unittest.mock import call, create_autospec, patch
 
 from .actions import (arrest_repro, claw_talk, crosshairs, followers as anchored, native_followers, native_quests,
                       party_dialogue, talks)
@@ -9,15 +9,11 @@ from .checks import Missing, followers
 from .checks.arrest import drawing
 from .common import TAB_KEY
 from .errors import Inconclusive, TestFailure
+from .offline import offline
 from .scenarios.dialogue import (
     dialogue_guest_leaves_mid_line, dialogue_hover_while_guest_picks, follower_anchor_dies, follower_travels_with_anchor,
     guest_crosshair_finds_leaning_npc, native_followers as companions, native_gift, no_prompt_over_players,
     npc_looks_at_guest_talker)
-from .test_live_oracles import wait
-
-
-def offline():
-    return Mock(wait_for=wait, failure=TestFailure, cleanup_errors=[])
 
 
 def steps(feature):

@@ -5,12 +5,8 @@ from unittest.mock import Mock
 from .actions.repro import ReproActions
 from .checks import Missing, recorded
 from .errors import Inconclusive, TestFailure
+from .offline import polls
 from .session import Session
-
-
-def twice(description, read, timeout, *, explain):
-    if not read() and not read():
-        raise TestFailure(f"{description} after {timeout}s: {explain()}")
 
 
 class RecordedChecks(unittest.TestCase):
@@ -18,7 +14,7 @@ class RecordedChecks(unittest.TestCase):
         self.ctx = Session()
         self.addCleanup(self.ctx.close)
         self.ctx.observe = Mock()
-        self.ctx.wait_for = twice
+        self.ctx.wait_for = polls(2)
         self.ctx.resolve = Mock(return_value=42)
         self.ctx.refresh_handles = Mock()
         self.here, self.there = {"20": {}}, {"20": {}}

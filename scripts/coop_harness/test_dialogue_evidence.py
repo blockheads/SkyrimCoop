@@ -16,19 +16,7 @@ from .actions import claw_talk, inn_visit, lessons, lucan_counter, party_dialogu
 from .actions.alms import Beggar
 from .actions.dialogue_witness import Witnessed
 from .actions.native_followers import RECRUIT
-
-
-def wait(description, poll, seconds, *, explain=None):
-    if result := poll():
-        return result
-    raise Failure(f"Timed out after {seconds}s: {description} ({explain() if explain else ''})")
-
-
-def wait_twice(description, poll, seconds, *, explain=None):
-    """The deadline falls after the second reading."""
-    if result := poll() or poll():
-        return result
-    raise Failure(f"Timed out after {seconds}s: {description} ({explain() if explain else ''})")
+from .offline import polls
 
 
 def state(speaker, menu=True):
@@ -59,7 +47,7 @@ class GuestPick(unittest.TestCase):
         self.answer = dict(self.host, current_info=42, shared=dict(self.guest["shared"], step=5, picked="Trade"))
 
     def lydia(self, *readings):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         ctx.session_players.return_value = {"Rin": False}
         lines = dict(ok=True, topic_flags=0, lines=[dict(info=42, flags=0, said_once=False, reset=0, said_recently=False, passes=True)])
         ctx.player_command.side_effect = lambda game, request: lines if request["cmd"] == "judged_line" else dict(
@@ -117,7 +105,7 @@ class GuestPick(unittest.TestCase):
         early, crossing, final = rows(1, 0x806A4, 0x28494), rows(2, 0x806A4, 0, shown=1), rows(2, 0x7F6BC, 0)
         moments = iter((early, crossing))
         ctx = Mock(failure=Failure, cleanup_errors=[], FAILING=False)
-        ctx.wait_for.side_effect = lambda what, poll, seconds, explain=None: next(filter(None, (poll() for _ in range(5))))
+        ctx.wait_for.side_effect = polls(5)
         ctx.check_desync.return_value = []
         now = [early]
 
@@ -199,7 +187,7 @@ class GuestPick(unittest.TestCase):
         self.assertEqual(len(rules.voice(dict(callback=3, seconds=0), playing=True)), 2)
 
     def test_each_arrow_waits_for_its_own_highlight_before_e(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.side_effect = [dict(self.guest, swf=dict(cursor_index=i)) for i in (-1, 0, 1)]
         talk.DialogueActions.pick_line_with_keys(ctx, "client", 1)
         self.assertEqual(ctx.tap_key.call_args_list,
@@ -210,7 +198,7 @@ class GuestPick(unittest.TestCase):
         speaking = dict(self.guest, current_info=42)
         closed = dict(menu=False)
         for sequence, taps in (([closed], 0), ([self.guest, closed], 1), ([speaking, speaking, closed], 2)):
-            ctx = Mock(wait_for=wait, failure=Failure)
+            ctx = Mock(wait_for=polls(1), failure=Failure)
             ctx.dialogue.side_effect = sequence
             talk.DialogueActions.leave_dialogue(ctx, "client")
             self.assertEqual(ctx.tap_key.call_args_list, [call("client", TAB_KEY)] * taps)
@@ -259,7 +247,7 @@ class SharedTurn(unittest.TestCase):
             rules.together(dict(rows, guest=dict(self.guest, viewer={})), 71, 72, 120, 9, False)
 
     def test_rebuilding_the_same_lines_keeps_the_step_but_changing_a_line_does_not(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         lydia = self.witnessed(ctx)
         rows = dict(host=state(71, False), guest=self.guest)
         ctx.dialogue.side_effect = rows.get
@@ -303,14 +291,14 @@ class SharedTurn(unittest.TestCase):
         return lydia
 
     def test_witness_stops_on_lost_look_before_more_mouse_input(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = self.host
         with self.assertRaisesRegex(Failure, "free look"):
             self.witnessed(ctx).host_turns_away()
         ctx.player_command.assert_not_called()
 
     def test_a_missing_camera_stops_the_turn_without_a_verdict(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = dict(state(71, False), viewer={})
         with self.assertRaisesRegex(Inconclusive, "look_limited"):
             self.witnessed(ctx).host_turns_away()
@@ -326,7 +314,7 @@ class SharedTurn(unittest.TestCase):
             self.assertTrue(rules.out_of_conversation(dict(rows, **change)))
         with self.assertRaises(Missing):
             rules.out_of_conversation(dict(rows, input={}))
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = self.host
         with self.assertRaisesRegex(Failure, "host joined"):
             self.witnessed(ctx).expect_guest_out()
@@ -357,10 +345,7 @@ class SharedTurn(unittest.TestCase):
         self.assertFalse(rules.restored(dict(host=self.host, guest=self.guest), self.turn, 0))
 
     def test_a_second_answer_or_replacement_is_terminal(self):
-        def twice(description, poll, seconds, **kwargs):
-            return poll() or poll()
-
-        ctx = Mock(wait_for=twice, failure=Failure)
+        ctx = Mock(wait_for=polls(2), failure=Failure)
         npc = talks.Speaker(ctx, 71, 72)
         request = {9: self.guest["options"][1]}
         right = dict(self.host, current_info=42, shared=dict(self.turn, picked="Trade", step=5))
@@ -379,7 +364,7 @@ class SharedTurn(unittest.TestCase):
         self.assertEqual(npc.expect_winner(self.turn, request), right["shared"])
 
     def refused_pick(self, chats, after):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.side_effect = [self.host, self.guest, self.host, self.guest, self.host, *after]
         ctx.chat.side_effect = chats
         npc = talks.Speaker(ctx, 71, 72)
@@ -400,7 +385,7 @@ class SharedTurn(unittest.TestCase):
             self.refused_pick([refusal(), refusal(), told, refusal()], [moved, self.guest] * 2)
 
     def test_a_click_needs_its_own_row_and_registers_once(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = self.guest
         guest = talks.Speaker(ctx, 71, 72).guest
         with patch.object(talks.mouse, "calibrate"), patch.object(talks.mouse, "hover"), \
@@ -421,7 +406,7 @@ class SharedTurn(unittest.TestCase):
 
     def test_a_said_click_settles_on_the_line_without_its_players_name(self):
         """Menu.cpp's Answer writes HostDialogue::Reply's plain text over the clicked row."""
-        ctx = Mock(wait_for=wait_twice, failure=Failure)
+        ctx = Mock(wait_for=polls(2), failure=Failure)
         ctx.dialogue.return_value = self.guest
         ctx.session_players.return_value = {"Rin": False, "Ana": True}
         guest = talks.Speaker(ctx, 71, 72).guest
@@ -440,7 +425,7 @@ class SharedTurn(unittest.TestCase):
                 guest.clicks(42)
 
     def test_missing_start_frame_cannot_shorten_a_highlight_hold(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.return_value = dict(frames={})
         with self.assertRaises(Inconclusive):
             party_dialogue.Conversation(ctx, 110).expect_highlight_stays(60, host=0, guest=1)
@@ -453,7 +438,7 @@ class SharedTurn(unittest.TestCase):
                                            call.click("guest"), call.click("guest")])
 
     def test_a_highlight_hold_stops_on_a_single_wrong_highlight(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.return_value = {"frames": {"frames": 1}}
         ctx.dialogue.side_effect = [dict(self.host, frame=62), dict(self.guest, frame=62)]
         party = party_dialogue.Conversation(ctx, 110)
@@ -572,14 +557,14 @@ class PlayerEffects(unittest.TestCase):
             rules.trained(dict(after, gold=dict(host=500, guest=380, record=None)), before)
 
     def test_a_held_reading_fails_at_its_first_difference(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.side_effect = [{"frames": {"frames": n}} for n in (10, 71, 10, 12)]
         lessons.hold(ctx, "no training", lambda: 0, lambda n: rules.expect("menus", n, 0), frames=60)
         with self.assertRaisesRegex(Failure, "no training: menus 1"):
             lessons.hold(ctx, "no training", lambda: 1, lambda n: rules.expect("menus", n, 0), frames=60)
 
     def test_the_coin_blesses_its_giver_and_the_party_drops_the_odd_coin(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         blessing = {"effects": [dict(spell=GIFT_OF_CHARITY)]}
         brenuin = Beggar(ctx, 71, 72)
         coin, other = dict(topic=GIVE_COIN_TOPIC), dict(topic=40)
@@ -602,7 +587,7 @@ class PlayerEffects(unittest.TestCase):
         self.assertEqual(len(rules.named_for(dict(host=named, guest=named), "Sam")), 2)
 
     def test_ai_staging_happens_only_once_even_when_setup_is_blocked(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.actor_on.return_value = dict(mod={"package_type": 2})
         rows = dict(host=dict(actors=[]), guest=dict(actors=[]))
         with patch.object(inn_visit.population, "census", return_value=rows), self.assertRaises(Inconclusive):
@@ -619,7 +604,7 @@ class PlayerEffects(unittest.TestCase):
             rules.held(dict(row, cell_attached=None))
 
     def test_a_missing_clip_track_blocks_a_pass_but_does_not_erase_a_skipped_file(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         lucan = lucan_counter.Lucan(ctx)
         lucan.crossings = (0, 1)
         lucan.film = Mock(dir=Path("counter"), actors={"": {71: "Lucan"}, "client": {72: "Lucan"}},

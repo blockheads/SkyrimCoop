@@ -7,20 +7,14 @@ from .actions.play_verbs import PlayerVerbs
 from .actions.repro import ReproActions, _line
 from .common import ACTIVATE_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY
 from .errors import TestFailure as Failure
+from .offline import polls
 from .registrations import register_flows
 from .registry import Registry
 
 
-def wait(label, observe, timeout, *, explain=None):
-    for _ in range(3):
-        if result := observe():
-            return result
-    raise Failure(f"{label} after {timeout}s: {explain() if explain else ''}")
-
-
 class LiveOracles(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=Failure, wait_for=wait)
+        self.ctx = Mock(failure=Failure, wait_for=polls())
 
     def test_party_save_starts_with_the_full_native_refusal_report(self):
         reasons = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",

@@ -10,19 +10,13 @@ from .common import ACTIVATE_KEY, ENTER_KEY, FLAMES, IRON_SWORD, QUANTITY_PROMPT
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import menus
 from .actions import personal_state
+from .offline import polls
 from .scenarios.world.host_map_keeps_world_running import player_reads_both_maps
-
-
-def wait(label, observe, timeout, *, explain=None, **kwargs):
-    for _ in range(3):
-        if result := observe():
-            return result
-    raise Failure(f"Timed out after {timeout}s: {label} {explain() if explain else ''}")
 
 
 class MenuProbes(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         self.ctx.menu_flags.side_effect = lambda game, name: PlayerVerbs.menu_flags(self.ctx, game, name)
         self.rpc = self.ctx.game.return_value.rpc
 

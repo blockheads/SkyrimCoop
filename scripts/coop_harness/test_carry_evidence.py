@@ -7,9 +7,9 @@ from unittest.mock import Mock, call, patch
 from .checks import Missing, carry as grip, pickup as stack
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import carry, pickup
+from .offline import polls
 from .scenarios.movement import keyboard_carry
 from .scenarios.physics.guest_drop_reaches_host import placed_pickup
-from .test_live_oracles import wait
 
 
 def placed(total=3):
@@ -65,7 +65,7 @@ class PlacedEvidence(unittest.TestCase):
             self.assertFalse(pickup.available(before, 1))
 
     def test_only_the_read_repeats_after_activation_and_failure_keeps_the_exact_pair(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         wrong = [dict(removed(4), held=True), dict(removed(3), item=48)]
         ctx.player_command.side_effect = [placed(), placed(), *wrong, *wrong, *wrong]
         with patch.object(pickup, "connect"), self.assertRaisesRegex(Failure, "guest shared base") as error:
@@ -79,7 +79,7 @@ class PlacedEvidence(unittest.TestCase):
         json.dumps(final)
 
     def test_wrong_starting_stack_blocks_the_press(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.player_command.return_value = dict(placed(), native_quantity=3)
         with patch.object(pickup, "connect"), self.assertRaisesRegex(Inconclusive, "native quantity"):
             placed_pickup(ctx, ref=33)
@@ -167,7 +167,7 @@ class CarryEvidence(unittest.TestCase):
         for host, rows, verdict, text in ((done, [views(held=True)] * 2, None, ""), (broke, [], Failure, "holding broke"),
                                           (None, [], Inconclusive, "host missing"),
                                           (done, [views(held=True), late], Failure, "host carried_base")):
-            ctx = Mock(wait_for=wait, failure=Failure)
+            ctx = Mock(wait_for=polls(), failure=Failure)
             ctx.act_both.return_value = {"": host, "client": done}
             tankard = carried(ctx)
             with (patch.object(carry.Tankard, "read", side_effect=rows), patch.object(carry, "aim"),
@@ -186,7 +186,7 @@ class CarryEvidence(unittest.TestCase):
             self.assertEqual(specs["client"]["keep"], [{"holding": carry.TANKARD}])
 
     def test_keyboard_story_keeps_the_walk_refused_hold_and_fresh_tap_in_order(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.game.return_value.read_status.return_value = dict(player_id=2)
         ctx.takes_input.return_value = True
         gait = dict(registration=4, model=8, graph=10, frames=6, travelled=42, feet=24, first_tick=1, played_tick=8)

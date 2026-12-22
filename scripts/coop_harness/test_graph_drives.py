@@ -9,7 +9,7 @@ from .objects import AnimTrace
 from .actions import lucan_counter
 from .checks import dialogue as rules
 from .common import LUCAN
-from .test_live_oracles import wait
+from .offline import polls
 
 
 def stream(role, form, last, *samples, actor="100:2:4", playing=True):
@@ -33,7 +33,7 @@ class CounterRecovery(unittest.TestCase):
 
     def test_the_new_copy_plays_past_what_lucan_did_while_the_guest_was_away(self):
         """test_actor_evidence covers the whole absence, with another actor reusing the old copy's form."""
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         lucan = lucan_counter.Lucan(ctx)
         lucan.owner = stream("owner", LUCAN, 100)
         film = dict(game="", kind="clips", clips=[lucan_counter.ARMS_CROSSED])

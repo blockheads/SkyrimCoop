@@ -14,16 +14,12 @@ from .evidence import check
 from .actions import inn_visit, lucan_counter, native_followers, riverwood_wolf, stored_package
 from .actions import followers as story
 from .actions import population as town
+from .offline import offline
 from .scenarios.combat import enchanted_npc_pools_match_owner as onmund, party_aggro_host_first as aggro
 from .scenarios.movement import copy_unloads_with_stored_package as package, npc_counter_copy_falls_back_in as lucan
 from .scenarios.movement import npc_copies
 from .scenarios.world import host_ahead_npcs_reach_guest as wolf
-from .test_live_oracles import wait
 from .test_native_evidence import actor as resident
-
-
-def offline():
-    return Mock(wait_for=wait, failure=TestFailure, cleanup_errors=[])
 
 
 class SpawnStaging(unittest.TestCase):

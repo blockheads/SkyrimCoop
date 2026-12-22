@@ -13,6 +13,7 @@ from .common import HOME_CELL, INN, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, WAIT_KEY
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
 from .actions import blessings, rest
 from .actions import kill_moves, objects, traps
+from .offline import offline, polls
 from .reporting import Reporting
 from .scenarios.combat import (
     kill_moves_every, names_in_every_case, scythes_hurt_both, spike_wall_hurts_both, warehouse_traps_hurt_both,
@@ -21,7 +22,6 @@ from .scenarios.items import sword_box_asks_client
 from .scenarios.world import (
     guest_sleep_fires_host_script as shared_sleep, ring_turns_for_client, shared_wait_guest as shared_wait,
 )
-from .test_live_oracles import wait
 
 
 COPY = 0xFF000042
@@ -32,7 +32,7 @@ class RestControls(unittest.TestCase):
     """Real slider and prompt handling under the scenarios, with one scripted clock for both games."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(
             player_id=1, session=dict(world_ready=True), player=dict(has_3d=True), menus=["HUD Menu"], kill_camera=False)
         ctx.shared_wait_menu.side_effect = lambda game: WorldActions.shared_wait_menu(ctx, game)
@@ -117,7 +117,7 @@ class SharedSleep(unittest.TestCase):
     """The whole sleep scenario against a scripted quest that rests the players each sleep names."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         self.spells = dict(host=["0:2", "0:F0"], guest=["0:F1"])
         self.rewards = dict(wait=(), sleep=("host", "guest"))
         self.truncated, self.owner, self.day, self.health = False, 0, 8, 95
@@ -221,7 +221,7 @@ def blessing_frame(clock, elapsed, *, hour=2, x=0, pauses=0, left=None):
 
 class BlessingTimers(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         self.frames = dict(host=blessing_frame(200, 5), guest=blessing_frame(100, 8))
         self.ctx.game.side_effect = lambda who: Mock(read_status=lambda live: self.frames[who])
         self.timers = blessings.Blessings(self.ctx)
@@ -409,18 +409,13 @@ class WorldReadings(unittest.TestCase):
             story.running_stacks(dict(reply, truncated=True), "MQKillDragonScript.")
 
 
-def quiet(**extra):
-    """The test doubles share one polling wait and keep cleanup errors apart from the result."""
-    return Mock(wait_for=wait, failure=Failure, cleanup_errors=[], **extra)
-
-
 class CairnDuo:
     """Rebel's Cairn. Activations move one sword between the guest's bag and the stone."""
 
     def __init__(self, fault=None):
         self.fault, self.bag, self.events = fault, {}, []
         self.inserted = False
-        self.ctx = ctx = quiet()
+        self.ctx = ctx = offline()
         ctx.client_on_host.return_value = COPY
         ctx.door_state.side_effect = lambda who, ref: common.DOOR_OPEN if self.inserted else common.DOOR_CLOSED
         ctx.ref_enabled.side_effect = self.enabled
@@ -498,7 +493,7 @@ class ScriptedObjects(unittest.TestCase):
     BURN = dict(target=0x14, effect=common.SOLJUND_FIRE_DAMAGE)
 
     def statue(self, *, hits=((COPY,),), guest_state="", effects=(BURN,), late_host=False, truncated=False):
-        ctx = quiet()
+        ctx = offline()
         ctx.client_on_host.return_value = COPY
         ctx.game.side_effect = lambda who: Mock(rpc=Mock(return_value=dict(
             ok=True, state="polling" if who == "host" else guest_state)))
@@ -545,7 +540,7 @@ class ScriptedObjects(unittest.TestCase):
         """The host's script turns the ring. A guest in the session shows it, and gets its pose on joining."""
         state = dict(host=1, guest=1, joined=True)
         script = dict(guest=guest_script)
-        ctx = quiet()
+        ctx = offline()
 
         def turn(*_):
             state["host"] = state["host"] % 3 + 1
@@ -629,7 +624,7 @@ class TrapRounds(unittest.TestCase):
         for plate in (None, traps.BLADES.trigger):
             with self.subTest(plate=plate), patch.object(traps, "time") as clock:
                 clock.monotonic.side_effect = [0, 1, 7]
-                ctx = quiet()
+                ctx = offline()
                 health = 100
 
                 def place(game, *args):
@@ -661,7 +656,7 @@ class TrapRounds(unittest.TestCase):
                    for ref, pos in rocks.items()}, 0x1: dict(base=0x2)}
 
     def play(self, scenario, miss=(), *, world_state=None):
-        ctx = quiet()
+        ctx = offline()
         if callable(world_state):
             ctx.world_state.side_effect = world_state
         else:
@@ -703,7 +698,7 @@ class TrapRounds(unittest.TestCase):
         def state(game):
             return spent if game == "" and reloads == 0 else armed
 
-        ctx = quiet()
+        ctx = offline()
         ctx.world_state.side_effect = state
 
         def on_retry(save):
@@ -728,7 +723,7 @@ class TrapRounds(unittest.TestCase):
         reloads = 0
         spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103]})
         armed = self.armed_warehouse()
-        ctx = quiet()
+        ctx = offline()
         ctx.world_state.side_effect = lambda game: spent if game == "" and reloads < 2 else armed
 
         def on_retry(save):
@@ -748,7 +743,7 @@ class TrapRounds(unittest.TestCase):
     def test_spent_rocks_reload_at_most_twice_then_inconclusive(self):
         spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103]})
         armed = self.armed_warehouse()
-        ctx = quiet()
+        ctx = offline()
         ctx.world_state.side_effect = lambda game: spent if game == "" else armed
         rounds = []
         with self.assertRaisesRegex(Inconclusive, r"host.*falling rocks.*spent.*7997E.*5016.*-3095.*-103"), \
@@ -833,7 +828,7 @@ class TrapRounds(unittest.TestCase):
         commands = []
         with self.assertRaisesRegex(Failure, "flame jets"), patch.object(traps, "trap_round", return_value=dict(
                 before=100, actions=[], watch=[99.8])), patch.object(traps, "time"):
-            ctx = quiet()
+            ctx = offline()
             ctx.console_on.side_effect = lambda who, line: commands.append(line)
             scenario(ctx)
         self.assertEqual(commands.count("tcai"), 2)
@@ -849,7 +844,7 @@ class Names(unittest.TestCase):
         return row | changes
 
     def context(self):
-        ctx = quiet()
+        ctx = offline()
         shown = dict(name="Prisoner")
         down = iter([True, False])
         ctx.party_names.side_effect = lambda: self.names(shown["name"])
@@ -920,7 +915,7 @@ class KillMoves(unittest.TestCase):
 
     def play(self, swings, clocks=(1, 0.2), guest_clocks=(1, 0.2), down=(), dead=(), swing=kill_moves_every.run, **selection):
         """`swings` are the reports or errors the attacker's swings get, in order. One player swings in each launch."""
-        ctx = self.ctx = quiet()
+        ctx = self.ctx = offline()
         ctx.kill_move_on.side_effect = [dict(action=swing, problems=[]) if isinstance(swing, str) else swing
                                         for swing in swings]
         downs, deads = iter(down), iter(dead)

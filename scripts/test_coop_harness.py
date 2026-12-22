@@ -29,6 +29,7 @@ from coop_harness.pairs import first_display
 from coop_harness.registry import Registry
 from coop_harness.checks import combat, dialogue, population
 from coop_harness.actions import arrival, carry, pickup
+from coop_harness.offline import polls
 from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
 from coop_harness.test_lock_orders import status as lock_status
@@ -862,7 +863,7 @@ class Harness(unittest.TestCase):
             session.new_run_dir = Mock(return_value=directory / "evidence")
             (directory / "evidence").mkdir()
             session.launch = Mock()
-            session.wait_for = Mock(side_effect=lambda _, predicate, *args, **kw: predicate())
+            session.wait_for = Mock(side_effect=polls(1))
             session.prefix_processes = Mock(return_value=[])
             session.game_process = Mock(return_value=999999999)
             session.game_exited = Mock(return_value=True)
@@ -2518,7 +2519,7 @@ class Repro(unittest.TestCase):
         ctx = Mock()
         ctx.dialogue.return_value = {"open": True, "current_info": 0, "options": [{"text": "What have you got for sale?"}]}
         ctx.menus.return_value = {"Dialogue Menu", "BarterMenu"}
-        ctx.wait_for.side_effect = lambda what, check, seconds: check()
+        ctx.wait_for.side_effect = polls(1)
         self.assertEqual(PlayerVerbs.pick(ctx, "", "sale"), {"picked": "What have you got for sale?", "menu": "BarterMenu"})
 
     def test_a_late_save_flow_exports_with_its_save_and_without_reads(self):
@@ -2574,7 +2575,7 @@ class Repro(unittest.TestCase):
         ctx.place_of.side_effect = lambda *a: (  # in reach at the press, walked on after it, caught up
             [80.0, 0.0, 0.0] if ctx.walk_to.called else [176.0, 0.0, 0.0] if ctx.activate_ref.called else [120.0, 0.0, 0.0])
         ctx.talking_to.side_effect = lambda *a: ctx.activate_ref.call_count >= 2
-        ctx.wait_for.side_effect = lambda what, predicate, seconds: predicate() or (_ for _ in ()).throw(TestFailure(what))
+        ctx.wait_for.side_effect = polls(1)
         ctx.dialogue.return_value = {"options": [{"text": "What's your problem with Sven?"}]}
         PlayerVerbs.talk_to(ctx, "", "faendal")
         self.assertEqual(ctx.activate_ref.call_count, 2)  # pressed, found him walked off, closer, pressed again
@@ -2693,7 +2694,7 @@ class Repro(unittest.TestCase):
         ctx = Mock()
         states = iter([{"always_run": False}, {"always_run": True}])
         ctx.local_player.side_effect = lambda instance: next(states)
-        ctx.wait_for.side_effect = lambda what, check, seconds: check()
+        ctx.wait_for.side_effect = polls(1)
         with always_running(ctx, "client"):
             self.assertEqual(ctx.toggle_always_run.call_count, 1)
         self.assertEqual(ctx.toggle_always_run.call_count, 2)
@@ -2903,7 +2904,7 @@ class PlaythroughFlows(unittest.TestCase):
         ctx = MagicMock()
         ctx.failure.side_effect = lambda *args: TestFailure(*args)
         ctx.CURRENT_STEP = {}
-        ctx.wait_for.side_effect = lambda what, predicate, seconds: predicate() or (_ for _ in ()).throw(TestFailure(what))
+        ctx.wait_for.side_effect = polls(1)
         ctx.my_position.return_value = [0.0, 0.0, 0.0]
         ctx.player_cell.return_value = 0x1234
         ctx.player_snapshot.return_value = {"placement": {"cell": 0x1234, "worldspace": 0}}
@@ -4021,7 +4022,7 @@ class ClipLoads(unittest.TestCase):
         ctx.graph_stream.return_value = {"actors": [{"form": 15, "role": "owner"}]}
         ctx.host_npc_state.return_value = ctx.local_player.return_value = {"position": [1, 2, 3]}
         ctx.game.return_value.rpc.side_effect = [None, {"ok": True, "deleted": True, "has_3d": False}]
-        ctx.wait_for.side_effect = lambda label, read, timeout: read() or read()
+        ctx.wait_for.side_effect = polls(2)
         turn = dict(live=True, kind=47, copy=42, reader=7, owner_gone=False, callback_held=True)
         other = dict(turn, copy=43, reader=8)
         ctx.queued_clip_loads.side_effect = [[dict(turn, reader=1)], [], [other], [other, turn], [other, dict(turn, reader=9)]]
@@ -4044,7 +4045,7 @@ class ClipLoads(unittest.TestCase):
         second = dict(first, reader=8)
         ctx.queued_clip_loads.side_effect = [[ambient, first], [first, second], [second], []]
         ctx.game_frame.side_effect = [0, 15, 30, 45]
-        ctx.wait_for.side_effect = lambda label, read, timeout: read() or read()
+        ctx.wait_for.side_effect = polls(2)
         result = ActorsActions.expect_instant_callbacks_held(ctx, "client", seconds=0)
         self.assertEqual(result, {"instant_loads": 2})
         self.assertEqual(ctx.queued_clip_loads.call_count, 4)
@@ -5256,7 +5257,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
         ctx = Mock()
         orgnar = {"identity": {"base": 0x13479}}
         ctx.local_player.side_effect = [{"local_actors": {}}, {"local_actors": {str(0xFF000064): orgnar}}]
-        ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
+        ctx.wait_for.side_effect = polls(1)
         spawned = []
         crime.spawn_npc(ctx, 0x13479, spawned, at=0xABC)
         cmds = [c.args for c in ctx.console_on.call_args_list]
@@ -5290,7 +5291,7 @@ class TestAuditScenarioFixes(unittest.TestCase):
         # The host's copy stands 40 units off the guest: the NPC goes where the guest's rays looked, not off the copy.
         places = {("client", 0x14): [0, 0, 0], ("client", 0xBEEF): [0, 50, 0], ("", 0xC0): [40, 0, 0]}
         ctx.place_of.side_effect = lambda game, ref: places[(game, ref)]
-        ctx.wait_for.side_effect = lambda _what, fn, _timeout: fn()
+        ctx.wait_for.side_effect = polls(1)
         def placed():
             return [c.args for c in ctx.console_on.call_args_list[-3:]]
         # North first, the next clear bearing when the rays find it blocked: 45 here, 100 units north-east.
@@ -5365,18 +5366,13 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 def refuse(*_args):
                     page["system"].append(LOAD_REFUSAL)
 
-                def wait_for(what, fn, timeout, *, explain=None):
-                    result = fn()
-                    self.assertTrue(result, what)
-                    return result
-
                 ctx.guest.read_status.return_value = heartbeat()
                 ctx.system_chat.return_value = []
                 ctx.session_ui.side_effect = lambda _instance: copy.deepcopy(page)
                 ctx.tap_key.side_effect = key
                 ctx.console_on.side_effect = refuse
                 ctx.press_key.side_effect = refuse
-                ctx.wait_for.side_effect = wait_for
+                ctx.wait_for.side_effect = polls(1)
                 ctx.journal_character_rows.return_value = {"rows": rows, "saves": saves}
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
@@ -5839,18 +5835,12 @@ class PackDuoTests(unittest.TestCase):
                 return ["lock_changed", "open"]
             event_calls["client"] += 1
             return ["lock_changed"] if event_calls["client"] == 1 else ["lock_changed", "open"]
-        def wait_for(desc, pred, timeout=5):
-            for _ in range(10):
-                if res := pred():
-                    return res
-            raise TestFailure(desc)
-
         session.world_state = world_state
         session.object_command = object_command
         session.console_on = console_on
         session.at_rest = lambda game, obj, timeout=5: console_log.append(("at_rest", game, obj))
         session.object_events = object_events
-        session.wait_for = wait_for
+        session.wait_for = polls(10)
 
         diffs = session.world_change_reaches_guest("lock", ("DOOR", 0), [], "{r}.lock 25", ["{r}.unlock"], {ref: dict(host_ref)})
         self.assertEqual(diffs, {})
@@ -5920,7 +5910,7 @@ class PackDuoTests(unittest.TestCase):
         closed_hex = ActiveStatesTests.saved((("DweButton01", "Closed"),), header=0)
         ready_hex = ActiveStatesTests.saved((("DweButton01", "Ready"),), header=0)
         world_polls = {"": 0, "client": 0}
-        polls = {"": 0, "client": 0}
+        reads = {"": 0, "client": 0}
         def world_state(game):
             world_polls[game] += 1
             plates = session.QASMOKE_COVER_PLATES[1:] if game == "" and world_polls[""] == 1 else session.QASMOKE_COVER_PLATES
@@ -5935,25 +5925,20 @@ class PackDuoTests(unittest.TestCase):
             def rpc(req):
                 if req.get("cmd") != "graph_state":
                     return {}
-                polls[name] += 1
+                reads[name] += 1
                 # First Ready-eligible poll returns Closed on host; subsequent polls return Ready on both games.
-                if name == "" and polls[name] == 1:
+                if name == "" and reads[name] == 1:
                     return {"ok": True, "state": closed_hex}
                 return {"ok": True, "state": ready_hex}
             return rpc
         session.host.rpc = rpc_for("")
         session.guest.rpc = rpc_for("client")
-        def wait_for(desc, pred, timeout, launcher=None, *, explain=None, _game=None):
-            for _ in range(5):
-                if pred():
-                    return True
-            raise TestFailure(desc)
-        session.wait_for = wait_for
+        session.wait_for = polls(5)
 
         session.wait_cell_startup_animations()
         self.assertEqual(world_polls[""], 4)  # missing plate + no_3d + Closed + Ready
-        self.assertEqual(polls[""], 8)        # 1 Closed + 7 Ready
-        self.assertEqual(polls["client"], 7)
+        self.assertEqual(reads[""], 8)        # 1 Closed + 7 Ready
+        self.assertEqual(reads["client"], 7)
 
     def test_command_duo_waits_for_qasmoke_plates_only_without_pack(self):
         class StopBeforeSession(Exception):

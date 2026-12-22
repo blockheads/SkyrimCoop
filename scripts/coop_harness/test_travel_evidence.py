@@ -11,11 +11,11 @@ from .actions.chest import Chest, ChestMenu
 from .actions.theft import Arrest
 from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import offline
 from .scenarios.combat import journey_dungeon_trip
 from .scenarios.dialogue import journey_town_visit
 from .scenarios.movement import journey_first_session
 from .scenarios.world import party_fast_travels, party_quick_travel, party_stacks_on_arrival, party_uses_door
-from .test_join_evidence import offline
 
 
 def frame(cell, copies):

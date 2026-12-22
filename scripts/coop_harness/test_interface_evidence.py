@@ -10,8 +10,8 @@ from .actions.menus import OpenMenu
 from .checks import Missing, markers
 from .common import QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import offline
 from .actions import hud, interface, keyboard, party_markers
-from .test_join_evidence import offline
 
 
 class InputEvidence(unittest.TestCase):

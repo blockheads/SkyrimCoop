@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from contextlib import nullcontext
 from pathlib import Path
-from unittest.mock import Mock, call, patch
+from unittest.mock import call, patch
 
 from .actions.join import JoinActions
 from .actions.session import party_visit
@@ -15,6 +15,7 @@ from .errors import Inconclusive, TestFailure
 from .actions import arrival_trace, looks as looks_actions, personal_state as reload
 from .actions.create_guest import CreatedCharacter
 from .actions.steam_visits import SteamFriends
+from .offline import offline
 from .scenarios.combat import guest_summons_familiar
 from .scenarios.session import (
     first_time_join_by_invite, guest_brings_character_into_hosts_world, guest_changes_looks_in_session,
@@ -23,26 +24,6 @@ from .scenarios.session import (
 from .test_join_reload import status
 from .test_join_world import KEPT, heartbeat
 from .test_session_probes import steam_games
-
-
-def poll(label, predicate, seconds, *, explain=None, **kwargs):
-    for _ in range(3):
-        if match := predicate():
-            return match
-    detail = explain() if explain else ""
-    raise TestFailure(f"{label} after {seconds}s: {detail}")
-
-
-def offline():
-    ctx = Mock(failure=TestFailure, wait_for=poll, cleanup_errors=[])
-    ctx.samples = []
-
-    def observe(event, **data):
-        if event == "sample":
-            ctx.samples.append(json.loads(json.dumps(data, allow_nan=False)))
-
-    ctx.observe = observe
-    return ctx
 
 
 class LocalVisits(unittest.TestCase):

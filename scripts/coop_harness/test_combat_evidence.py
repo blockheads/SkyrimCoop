@@ -11,6 +11,7 @@ from .checks import Missing, combat, death
 from .common import FIREBOLT, FLAMES
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
 from .actions import duels, fallen, fights, inn_wall, native_death, party_aggro, unrelenting_force
+from .offline import offline
 from .scenarios.combat import (
     client_melee_kill_credit, friendly_fire_guest_lands_once, fus_ro_dah_guest_hits_host,
     native_death as native_death_scenario, spectator_watches_kill_move,
@@ -18,18 +19,10 @@ from .scenarios.combat import (
 from .scenarios.world import death_host_npc
 
 
-def context(polls=1):
-    ctx = Mock(failure=Failure, cleanup_errors=[])
+def context(times=1):
+    ctx = offline(times)
     ctx.hit_lands = play.CombatActions.hit_lands.__get__(ctx)
     ctx.copy_health_matches = play.CombatActions.copy_health_matches.__get__(ctx)
-
-    def wait(label, predicate, seconds, *, explain):
-        for _ in range(polls):
-            if predicate():
-                return True
-        raise Failure(f"{label}: {explain()}")
-
-    ctx.wait_for.side_effect = wait
     return ctx
 
 
@@ -256,7 +249,7 @@ class Hits(unittest.TestCase):
     def test_a_revived_npc_s_copy_is_found_by_session_through_the_change(self):
         # death-host-npc 20261220-100304: the guest still showed the dead body's copy (DBC) when the host's NPC revived,
         # then retired it for a new one; a copy read once waited for DBC, already gone.
-        ctx = context(polls=3)
+        ctx = context(times=3)
         ctx.actor_snapshot.return_value = dict(state=dict(dead=False))
         npc = fights.Opponent(ctx, 11, 33, "fighter")
         npc.session = 2
@@ -365,7 +358,7 @@ class PartyHeldInCombat(unittest.TestCase):
 
     def held(self, standing, *readings):
         """A session whose wolf and standing player read `readings` (wolf's state, player in combat) in turn."""
-        ctx = context(polls=len(readings))
+        ctx = context(len(readings))
         ctx.client_on_host.return_value = self.GUEST
         ctx.player_command.return_value = dict(level=0)
         ctx.spawn_host_npc.return_value = self.WOLF, 7, 0xBBB

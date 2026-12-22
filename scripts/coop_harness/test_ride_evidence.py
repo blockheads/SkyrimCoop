@@ -11,18 +11,13 @@ from .common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE
 from .errors import GameCrash, Inconclusive, TestFailure
 from .objects import AnimTrace
 from .actions import horse_race, horse_trap, horseback as mounts, native_mounts, saddle_fight
+from .offline import polls
 from .scenarios.movement import party_travel_mounted_guest
 from .session import Session
 
 HOST_HORSE = 0xFF001011
 GUEST_HORSE = 0xFF002022
 SUBJECT = 0x200001011
-
-
-def poll(label, read, seconds, *, explain=None):
-    if result := read():
-        return result
-    raise TestFailure(f"{label} after {seconds}s: {explain() if explain else 'not ready'}")
 
 
 def actor(subject, *, player=False, copy=False, riding=False, ridden=False, x=4000):
@@ -79,7 +74,7 @@ class RideEvidence(unittest.TestCase):
     def setUp(self):
         ctx = self.ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.wait_for = Mock(side_effect=poll)
+        ctx.wait_for = Mock(side_effect=polls(1))
         ctx.observe = Mock()
         self.host, self.guest = view(False), view(True)
         for game, snapshot in zip(ctx.games, (self.host, self.guest)):
@@ -235,7 +230,7 @@ class RoundTrips(unittest.TestCase):
     def setUp(self):
         ctx = self.ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.wait_for = Mock(side_effect=poll)
+        ctx.wait_for = Mock(side_effect=polls(1))
         ctx.observe = Mock()
         self.views = {"": view(False), "client": view(True)}
         for game in ctx.games:
@@ -426,7 +421,7 @@ class RoundTrips(unittest.TestCase):
 
 class SharedHorse(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=poll)
+        self.ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=polls(1))
         self.ctx.resolve.side_effect = lambda name, game: GUEST_HORSE if game else HOST_HORSE
 
     def test_both_riders_are_off_before_the_horse_is_removed(self):
@@ -666,7 +661,7 @@ class RiderTraces(unittest.TestCase):
     def test_each_recording_drains_both_games_and_keeps_motion_failure_despite_a_dropped_trace(self):
         ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.wait_for = Mock(side_effect=poll)
+        ctx.wait_for = Mock(side_effect=polls(1))
         ctx.observe = Mock()
         ctx.worlds = Mock(return_value=(view(False), view(True)))
         stops = []

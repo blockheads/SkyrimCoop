@@ -14,6 +14,7 @@ from .checks.riders import above_saddle, rider_motion, range_excess
 from .objects import AnimTrace
 from .session import Session
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .offline import polls
 from .registrations import register_flows
 from .registry import Registry
 from .runner import Runner
@@ -45,27 +46,13 @@ def views(driver=None, passenger=False):
 POLLS = 12
 
 
-def poll(label, observe, seconds, *, explain=None):
-    """The last poll decides, like a real deadline."""
-    for _ in range(POLLS):
-        if result := observe():
-            return result
-    raise Failure(f"{label}: {explain()}" if explain else label)
-
-
-def sample(label, observe, timeout, **kw):
-    if result := observe():
-        return result
-    raise Failure(f"{label}: {kw['explain']()}" if "explain" in kw else label)
-
-
 def solo_start(ctx, sit=3, rider=False, mount=False):
     horse = dict(form=0xff001122, base=mounts.HORSE, handle=100, yaw=0, position=[100, 100, 0],
                  mode="local", model=True, root=[100, 100, 0], dead=False)
     placement = dict(riding=True, ridden=True, getting_on_off=False)
     player = dict(state={"sit_sleep": sit}, placement=placement)
     body = dict(mod={"fade_state": 0}, placement=placement)
-    ctx.wait_for.side_effect = sample
+    ctx.wait_for.side_effect = polls(1)
     ctx.player_command.side_effect = [dict(actors=[]), dict(actors=[horse]), dict(actor=body),
                                       dict(actor=player), dict(actor=body)]
     ctx.graph_bools.side_effect = [dict(bIsRiding=True, bIsSynced=rider), dict(bIsSynced=mount)]
@@ -142,7 +129,7 @@ class NativeSeats(unittest.TestCase):
 
     def test_watcher_looks_at_saddle_height_from_the_climbing_side(self):
         ctx = Mock(failure=Failure)
-        ctx.wait_for.side_effect = sample
+        ctx.wait_for.side_effect = polls(1)
         ride = mounts.Ride(ctx, 7)
         ride.agreed = views()
         guest = ride.agreed["guest"]
@@ -221,7 +208,7 @@ class NativeSeats(unittest.TestCase):
         row["riders"]["1"]["position"] = [18208, -46564, -178]
         row.update(first_person=True, target=99, ride_prompt=True)
         ctx = Mock()
-        ctx.wait_for.side_effect = sample
+        ctx.wait_for.side_effect = polls(1)
         # The checked placement can choose the next clear bearing, 20 degrees from the requested one.
         bearing = math.degrees(row["horse"]["yaw"]) + 90
         angle = math.radians(bearing + 20)
@@ -360,11 +347,11 @@ class NativeSeats(unittest.TestCase):
             self.assertEqual(checks.release_problems(rows), [paired])
 
         ctx = Mock(failure=Failure)
-        ctx.wait_for.side_effect = poll
+        ctx.wait_for.side_effect = polls(POLLS)
         with patch.object(mounts, "read", side_effect=list(rows.values()) * POLLS) as read:
             with self.assertRaises(Failure) as caught:
                 mounts.Ride(ctx, 42).expect("exit", checks.release_problems)
-        self.assertEqual(str(caught.exception), f"exit: {paired} | {playback}")
+        self.assertEqual(str(caught.exception), f"Timed out after 15s: exit ({paired} | {playback})")
         self.assertEqual(caught.exception.verdict, "FAIL")
         self.assertEqual(read.call_count, 2 * POLLS)
         self.assertEqual(ctx.observe.call_args.kwargs["row"], rows)
@@ -420,7 +407,7 @@ class Stable:
         self.tick = count(1)
         self.presses, self.films = [], []
         self.unreadable = self.broken = None
-        ctx.wait_for.side_effect = poll
+        ctx.wait_for.side_effect = polls(POLLS)
         ctx.place_before.side_effect = lambda who, form, gap, **kw: self.away.update({who: gap})
         ctx.clear_way.side_effect = lambda who, bearings, distance: bearings[0]
         ctx.game.side_effect = lambda who: who
@@ -728,7 +715,7 @@ class Rides(unittest.TestCase):
 
             ride = mounts.Ride(self.ctx, 7)
             ride.start = views("1", True)
-            self.ctx.wait_for.side_effect = poll
+            self.ctx.wait_for.side_effect = polls(POLLS)
             with patch.object(mounts, "read", read):
                 ride.expect_strides("host", 5)
 

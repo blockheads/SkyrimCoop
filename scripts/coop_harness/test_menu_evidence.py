@@ -10,6 +10,7 @@ from .checks import Missing, menus as rules
 from .common import ACTIVATE_KEY, DOWN_KEY, ENTER_KEY, ESCAPE_KEY, MENU_RIGHT_KEY, TAB_KEY, TYPED_KEYS
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import belethor, locks, menus, world_map
+from .offline import polls
 from .scenarios.dialogue import dialogue_guest_barter_return_accepts_choice as barter_return
 from .scenarios.world import (
     guest_journal_keeps_world_running as guest_journal, guest_lockpick_menu_builds_lock as guest_lockpick,
@@ -18,19 +19,13 @@ from .scenarios.world import (
 )
 
 
-def wait(label, poll, seconds, *, explain=None):
-    if result := poll():
-        return result
-    raise Failure(f"{label} ({explain() if explain else seconds})")
-
-
 def status(stamina, hour, raw_days=0):
     return {"world": {"20": {"values": {"stamina": stamina}}}, "game": {"time": {"hour": hour, "raw_days": raw_days}}}
 
 
 class LiveMenu(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.host, self.guest = Mock(), Mock()
         self.ctx.game.side_effect = lambda game: self.guest if game in ("client", "guest") else self.host
         self.ctx.menus.return_value = {"Journal Menu"}
@@ -253,7 +248,7 @@ class Falling(unittest.TestCase):
     """The guest scenario's second round with scripted heights and one real menu stack a game."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.menus = {"host": ["HUD Menu"], "guest": ["HUD Menu"]}
         ctx.takes_input.return_value = True
         ctx.tap_key.side_effect = self.key
@@ -276,7 +271,7 @@ class Falling(unittest.TestCase):
         def observe(label, poll, seconds, *, explain=None):
             if "Amren" in label:
                 self.height = 100 + next(heights)
-            return wait(label, poll, seconds, explain=explain)
+            return polls(1)(label, poll, seconds, explain=explain)
 
         self.ctx.wait_for = observe
         guest_journal.both_read_while_amren_falls(self.ctx)
@@ -307,7 +302,7 @@ class Falling(unittest.TestCase):
 
 class LostMerchant(unittest.TestCase):
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.open, self.closes = [], True
         ctx.spawn_host_npc.return_value = (41, 7, 51)
         ctx.client_on_host.return_value = 0x61
@@ -347,7 +342,7 @@ class LostMerchant(unittest.TestCase):
 
 class LockedDoor(unittest.TestCase):
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.door = dict(open_state=locks.DOOR_CLOSED, has_lock=False, locked=False, lock_level=0)
         self.guest_door, self.open = None, []
         ctx.inner_door.return_value = 77
@@ -420,7 +415,7 @@ class LockedDoor(unittest.TestCase):
 
 class ShopAndChest(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
         self.host, self.guest = Mock(), Mock()
         self.ctx.game.side_effect = lambda game: self.guest if game in ("client", "guest") else self.host
 
@@ -567,13 +562,7 @@ class ShopAndChest(unittest.TestCase):
 
     def test_the_pockets_wait_once_for_the_shown_list_to_name_the_item(self):
         # guest-pickpockets-lucan 20261219-170815: the copy's pockets listed before the host's sweet roll arrived.
-        def polling(label, poll, seconds, *, explain=None):
-            for _ in range(4):
-                if result := poll():
-                    return result
-            raise Failure(f"{label} ({explain() if explain else seconds})")
-
-        self.ctx.wait_for = polling
+        self.ctx.wait_for = polls(4)
         wait = lambda: DialogueActions.await_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll", "state", 5)
         old, arrived = [2.0, 2.0, "Gold", "Iron Dagger"], [2.0, 3.0, "Gold", "Iron Dagger", "$Sweet Roll (2)"]
         self.ctx.menu_var.side_effect = [1.0, *old, *arrived]  # opening, the copy's old list, then the host's
@@ -595,13 +584,7 @@ class ShopAndChest(unittest.TestCase):
         from .actions.play_verbs import PlayerVerbs
         own, filled, taken = {0xF: 5, 0x64B43: 1}, {0xF: 13, 0x64B3D: 2}, {0xF: 13, 0x64B3D: 1}
 
-        def polling(label, poll, seconds, *, explain=None):
-            for _ in range(3):
-                if poll():
-                    return True
-            raise Failure(f"{label} ({seconds})")
-
-        ctx = Mock(wait_for=polling)
+        ctx = Mock(wait_for=polls())
         ctx.verb_trace.return_value = nullcontext(Mock(entries=[], dir=Path("trace")))
         ctx.menus.return_value = set()
         ctx.container_items.side_effect = lambda *_: (taken if ctx.tap_key.called else filled if ctx.select_entry.called

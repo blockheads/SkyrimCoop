@@ -4,26 +4,21 @@ from unittest.mock import Mock, call, patch
 
 from .common import FINISH_NAMING_OK, KHAJIIT_RACE, NAME_ACCEPT, NEW_CHARACTER_NAME, RACE_MENU_DONE_KEY
 from .actions import create_guest
+from .errors import TestFailure
+from .offline import polls
 
 
 class CreateGuest(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock()
-        self.ctx.failure = AssertionError
-        self.ctx.wait_for.side_effect = self.observe
+        self.ctx.failure = TestFailure
+        self.ctx.wait_for.side_effect = polls()
         self.ctx.console_number.return_value = 1
         self.pending = dict(request="abc create 2468", state="creating")
         self.ready = dict(self.pending, world=17, state="ready", transfer=True)
         self.made = dict(ok=True, installed=False, name=NEW_CHARACTER_NAME, race=KHAJIIT_RACE, level=1,
                          gold=0, worn=2, stacks=2, skills="khajiit", perks=[[0x0200D83A, 1]], spells=[0x02012CCC])
         self.joined = dict(self.made, installed=True)
-
-    @staticmethod
-    def observe(label, predicate, timeout, **kwargs):
-        for _ in range(3):
-            if result := predicate():
-                return result
-        raise AssertionError(label)
 
     def join(self, *, session=None, offered=(), key="000000000000000b"):
         """Pick New character with nothing but the rendered creator answering."""
@@ -59,11 +54,11 @@ class CreateGuest(unittest.TestCase):
 
     def test_a_replaced_admission_another_world_or_no_transfer_is_not_this_join(self):
         for change in (dict(request="old create 2468"), dict(world=18), dict(transfer=False)):
-            with self.subTest(change=change), self.assertRaisesRegex(AssertionError, next(iter(change))):
+            with self.subTest(change=change), self.assertRaisesRegex(TestFailure, next(iter(change))):
                 self.join(session=self.ready | change)
 
     def test_the_created_character_cannot_take_an_offered_id(self):
-        with self.assertRaisesRegex(AssertionError, "offered key"):
+        with self.assertRaisesRegex(TestFailure, "offered key"):
             self.join(offered=[dict(kind="kept", key="000000000000000b")])
 
     def entered(self, joined):
@@ -80,18 +75,18 @@ class CreateGuest(unittest.TestCase):
     def test_host_grants_after_transfer_cannot_complete_creation(self):
         self.ctx.player_command.side_effect = [dict(session=self.pending, menus=[]), dict(session=self.ready, menus=[])]
         self.ctx.guest.rpc.side_effect = [dict(self.made, spells=[]), self.joined]
-        with self.assertRaisesRegex(AssertionError, "before observing DLC1Init"):
+        with self.assertRaisesRegex(TestFailure, "before observing DLC1Init"):
             create_guest.created(self.ctx, self.pending["request"])
 
     def test_installed_character_must_retain_both_exact_grants_and_the_created_sheet(self):
         for change in (dict(perks=[[0x0200D83A, 2]]), dict(perks=[[0x0200D83B, 1]]), dict(spells=[0x02012CCD]),
                        dict(name="Prisoner"), dict(race=0x13746), dict(level=2), dict(skills="host"),
                        dict(worn=1), dict(stacks=3)):
-            with self.subTest(change=change), self.assertRaises(AssertionError):
+            with self.subTest(change=change), self.assertRaises(TestFailure):
                 self.entered(self.joined | change)
 
     def test_two_other_worn_pieces_or_duplicate_shoes_do_not_pass(self):
         for counts in ([0, 0], [1, 2]):
             self.ctx.console_number.side_effect = counts
-            with self.subTest(counts=counts), self.assertRaisesRegex(AssertionError, "starter item"):
+            with self.subTest(counts=counts), self.assertRaisesRegex(TestFailure, "starter item"):
                 self.entered(self.joined)

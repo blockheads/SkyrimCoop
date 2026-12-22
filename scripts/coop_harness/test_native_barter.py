@@ -10,6 +10,7 @@ from .checks.barter import (
 )
 from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, SWEETROLL, TAB_KEY
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .offline import polls
 from .scenarios.items import native_barter
 
 
@@ -116,15 +117,8 @@ class Games:
         ctx.player_script_call.side_effect = lambda name, *_, **__: self.menus[name].append(barter.MENU)
         ctx.script_call.side_effect = self.take_blade
         ctx.observe.side_effect = lambda event, **data: self.samples.append(data)
-        ctx.wait_for.side_effect = self.wait_for
+        ctx.wait_for.side_effect = polls()
         return ctx
-
-    @staticmethod
-    def wait_for(label, observe, timeout, *, explain=None):
-        for _ in range(3):
-            if result := observe():
-                return result
-        raise Failure(explain() if explain else label)
 
     def take_blade(self, *_, **__):
         self.blade = False
@@ -324,7 +318,7 @@ class BarterActions(unittest.TestCase):
 
 class ShopStock(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=Failure, wait_for=Games.wait_for, cleanup_errors=[])
+        self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         self.speech = dict(host=(100, 0), guest=(15, 0))
         self.ctx.skill.side_effect = lambda game, _: self.speech[game]
         self.ctx.item_stacks.return_value = [dict(item=IRON_SWORD, name=barter.BLADE, count=1)]

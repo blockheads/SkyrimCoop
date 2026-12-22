@@ -8,16 +8,12 @@ from unittest.mock import Mock, call, patch
 from .checks import Missing, arrest, crime
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import arrest_repro as inn, assault, inn_theft, pickpocket, theft as story
+from .offline import polls
 from .scenarios.items import guest_lockpick_party_alarm as lockpick
 from .session import Session
 
 GUEST, NPC = 42, 99
 HOLD = f"{story.WHITERUN:X}"
-
-
-def twice(description, predicate, seconds, *, explain):
-    if not predicate() and not predicate():
-        raise TestFailure(f"{description} after {seconds}s: {explain()}")
 
 
 def charge(violent=0, nonviolent=25, enemy=True):
@@ -37,7 +33,7 @@ class CrimeEvidence(unittest.TestCase):
             game.rpc = Mock(side_effect=AssertionError("unexpected RPC"))
             game.read_status = Mock(side_effect=AssertionError("unexpected status"))
         self.ctx.observe = Mock()
-        self.ctx.wait_for = twice
+        self.ctx.wait_for = polls(2)
         self.ctx.refresh_handles = Mock()
         self.ctx.resolve = Mock(side_effect=lambda name, who: {"npc": 99, "guest_player": 42, "host_player": 20}[name])
 
@@ -197,7 +193,7 @@ class Story(unittest.TestCase):
 
     def setUp(self):
         self.ctx = ctx = Mock(cleanup_errors=[])
-        ctx.wait_for = twice
+        ctx.wait_for = polls(2)
         ctx.failure = TestFailure
         ctx.player_copy.return_value = GUEST
         self.clock = 0.0
@@ -630,7 +626,7 @@ class Spawn(Story):
         ctx = self.ctx
         ctx.local_player.side_effect = [dict(local_actors={}), dict(local_actors={
             str(form): dict(identity=dict(base=base)) for form, base in actors})]
-        ctx.wait_for = lambda description, observe, timeout: observe()
+        ctx.wait_for = polls(1)
         self.spawned = []
         return story.spawn_npc(ctx, story.GUARD, self.spawned)
 

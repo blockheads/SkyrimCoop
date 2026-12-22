@@ -5,8 +5,8 @@ from unittest.mock import call, patch
 from .checks import Missing, tools
 from .common import ESCAPE_KEY, UP_KEY, WOLF
 from .errors import TestFailure
+from .offline import offline
 from .actions import native_tools
-from .test_join_evidence import offline
 
 
 def actor(form, subject, copy=False, base=0x23ABE):

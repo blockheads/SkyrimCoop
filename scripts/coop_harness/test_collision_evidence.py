@@ -9,16 +9,8 @@ from .actions import physics
 from .actions.traps import DARTS, Trap, TrapActions, trap_round
 from .checks import Missing, collisions, traps
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import offline, polls
 from .scenarios.physics import guest_push_mixed_like_vanilla
-
-
-def one_poll(label, predicate, seconds, *, explain):
-    if not predicate():
-        raise TestFailure(f"{label}: {explain()}")
-
-
-def context():
-    return Mock(failure=TestFailure, cleanup_errors=[], wait_for=one_poll)
 
 
 class VanillaTrials(unittest.TestCase):
@@ -43,13 +35,13 @@ class VanillaTrials(unittest.TestCase):
         return runs
 
     def run_trial(self, kind, runs):
-        ctx = context()
+        ctx = offline(1)
         ctx.collision_trial.side_effect = runs
         return actions.CollisionActions.expect_collision_like_vanilla(ctx, "client", kind)
 
     def play_matrix(self, spoil):
         """The scenario itself, each trial answered with vanilla's own measurements. `spoil` edits a row's rounds."""
-        ctx, rows = context(), []
+        ctx, rows = offline(1), []
 
         def trials(walker, kind):
             runs = self.runs(kind)
@@ -168,7 +160,7 @@ class VanillaTrials(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(Inconclusive):
                 self.run_trial("drop_on_pile", runs)
         with self.assertRaises(Inconclusive):
-            actions.CollisionActions.expect_collision_like_vanilla(context(), rounds=0)
+            actions.CollisionActions.expect_collision_like_vanilla(offline(1), rounds=0)
 
     def test_interrupted_round_retains_earlier_jump_but_cannot_decide_a_median(self):
         runs = self.runs("push_line")
@@ -185,7 +177,7 @@ class VanillaTrials(unittest.TestCase):
         entries = [dict(id=ref, t=i * 17000, position_3d=[i, 0, 0], bodies=[dict(awake=True, velocity=[60, 0, 0])])
                    for i in range(10) for ref in (6, 7)]
         objects = [{"": ref, "client": ref} for ref in (6, 7)]
-        run = actions.measure_trial(context(), "stack_release", "client", objects, {"": entries, "client": entries},
+        run = actions.measure_trial(offline(1), "stack_release", "client", objects, {"": entries, "client": entries},
                                     "trace", dict(position=[0, 0, 25]), [[9, 0, 0], [9, 0, 0]])
         self.assertEqual(run["client"]["released"]["fell"], 25)
         self.assertEqual(run["host"]["released"]["moved"], 9)
@@ -198,7 +190,7 @@ class VanillaTrials(unittest.TestCase):
             collisions.paths(entries, [6, 7], "host")
 
     def test_stage_uses_the_matching_host_position_for_the_guest(self):
-        ctx = context()
+        ctx = offline(1)
         objects = [{"": 1, "client": 2}, {"": 3, "client": 4}]
         ctx.body_of.side_effect = [dict(awake=False, position=[x, 2035, 6976]) for x in (-243, -241, -193, -193)]
         actions.CollisionActions.stage_objects(ctx, "push_line", objects, ["", "client"])
@@ -210,13 +202,7 @@ class VanillaTrials(unittest.TestCase):
         self.assertEqual(ctx.body_of.call_count, 5)
 
     def test_relevel_stages_only_object_zero_at_low_lift_and_waits_for_both_rests(self):
-        def few_polls(label, predicate, seconds, *, explain):
-            for _ in range(3):
-                if predicate():
-                    return
-            raise TestFailure(f"{label}: {explain()}")
-
-        ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=few_polls)
+        ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=polls())
         objects = [{"": 0x10 + i, "client": 0x20 + i} for i in range(13)]
         rest_pos = [-273.0, 2035.0, 6976.35]
         # Guest is still awake at rest_pos on the first poll, then rests on the second.
@@ -239,7 +225,7 @@ class VanillaTrials(unittest.TestCase):
     def test_drop_lifts_before_approach_and_pile_return_lifts_after_walk(self):
         for kind, expected in (("drop_on_pile", ["turn_to", "carry", "carry"]),
                                ("pile_carry_release", ["carry", "carry", "turn_to", "carry"])):
-            ctx = context()
+            ctx = offline(1)
             ctx.local_player.side_effect = lambda _: {"grabbed": 0 if ctx.tap.called else 8}
             ctx.body_of.return_value = {"position": [0, 0, 80]}
             ctx.camera_view.return_value = [0, 0, 15]
@@ -253,7 +239,7 @@ class VanillaTrials(unittest.TestCase):
     def test_walker_cannot_move_nothing_or_lose_the_bucket_before_release(self):
         self.assertEqual(collisions.movement({"host": [0, 1], "guest": [1, 0]}), [])
         self.assertEqual(len(collisions.movement({"host": [0], "guest": [0.99]})), 2)
-        ctx = context()
+        ctx = offline(1)
         ctx.local_player.return_value = dict(grabbed=0)
         with self.assertRaisesRegex(TestFailure, "grabbed"):
             actions.walk_trial(ctx, "guest", "carry_into_pile", [{"client": 5}], "client")
@@ -268,7 +254,7 @@ class VanillaTrials(unittest.TestCase):
 
 class TraceLifecycle(unittest.TestCase):
     def setUp(self):
-        self.ctx = context()
+        self.ctx = offline(1)
         self.refs = {"": [1], "client": [2]}
         self.rows = {"": [], "client": []}
         self.rpc = self.ctx.game.return_value.rpc
@@ -327,7 +313,7 @@ class TrapEvidence(unittest.TestCase):
             traps.hurt(dict(row, results=[]))
 
     def test_walk_and_lever_inputs_are_once_and_diagnostics_use_one_event_window(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.player_health.side_effect = [100, 99.2, 98.4, 98.3, 98.4]
         ctx.other_player_form.return_value = 7
         ctx.actor_place.return_value = dict(position=[1, 2, 3])
@@ -344,7 +330,7 @@ class TrapEvidence(unittest.TestCase):
         self.assertEqual(ctx.engine_events.call_count, 4)
 
     def test_trap_restores_health_and_regeneration_after_an_interruption(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.put_player.side_effect = Inconclusive("no floor")
         with self.assertRaisesRegex(Inconclusive, "floor"):
             Trap(ctx, DARTS).set_off(victim="guest", by="guest")
@@ -353,7 +339,7 @@ class TrapEvidence(unittest.TestCase):
 
     def test_horse_keeps_first_health_and_rejects_a_second_hit_during_copy_wait(self):
         for causes in ([0], [0, 0]):
-            ctx = context()
+            ctx = offline(1)
             ctx.player_snapshot.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, 0]))
             ctx.resolve.side_effect = [17, 27]
             ctx.place_object.return_value = dict(host=8, guest=9)
@@ -371,7 +357,7 @@ class TrapEvidence(unittest.TestCase):
         self.assertEqual(len(traps.horse_hurt(dict(before=100, health=99.5, causes=[7]))), 2)
 
     def test_lost_events_cannot_prove_a_single_hit(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.engine_events.return_value = ([dict(kind="hit", target=1, cause=0)], 17)
         with self.assertRaisesRegex(Inconclusive, "incomplete engine events"):
             physics.events_since(ctx, "client", 15)
@@ -400,7 +386,7 @@ class FloorKeptApart(unittest.TestCase):
             trace.mkdir()
             sample = {"id": 7, "t": 0, "position": [0, 0, 0], "position_3d": [0, 0, 0]}
             (trace / "bodies.json").write_text(json.dumps({"objects": [{"": 7}], "samples": {"": [sample]}}))
-            ctx = context()
+            ctx = offline(1)
             ctx.collision_trial.return_value = {"host": {"0": {"moved": 1.0, "seconds": 1.0, "peak": 1.0, "jump": 0.0}},
                                                 "trace": str(trace)}
             baseline = Mock()
@@ -419,7 +405,7 @@ class Dropping(unittest.TestCase):
         spot = [-198.0, 2035.0, 6984.0]
         air, moving = dict(awake=False, position=spot), dict(awake=True, position=spot)
         floor = dict(awake=False, position=[-198.0, 2035.0, 6976.3])
-        ctx = context()
+        ctx = offline(1)
         now = [0.0]
         with patch.object(actions.time, "monotonic", side_effect=lambda: now[0]):
             read = actions.dropping(ctx, 0x871, spot)
@@ -431,7 +417,7 @@ class Dropping(unittest.TestCase):
 
 class Release(unittest.TestCase):
     def test_a_hand_already_open_is_not_tapped_and_a_taken_object_is_named(self):
-        ctx = context()
+        ctx = offline(1)
         ctx.local_player.return_value = dict(grabbed=0)
         actions.release(ctx, "client", 0xDBC)
         ctx.tap.assert_not_called()
@@ -447,7 +433,7 @@ class Release(unittest.TestCase):
         vanilla.vanilla = json.loads(actions.BASELINE.read_text())
         runs = vanilla.runs("carry_into_pile")
         for taken, outcome in ((2, None), (3, actions.Taken)):
-            ctx = context()
+            ctx = offline(1)
             ctx.collision_trial.side_effect = [actions.Taken("took it")] * taken + runs
             if outcome:
                 with self.assertRaises(outcome):
@@ -460,7 +446,7 @@ class Release(unittest.TestCase):
 class GrabAndStackAim(unittest.TestCase):
     def test_collision_trial_faces_the_grabbed_wheel_for_a_stack(self):
         for kind, expected_face in (("stack_release", 8), ("drop_on_pile", None)):
-            ctx = context()
+            ctx = offline(1)
             count = len(actions.TRIALS[kind]["items"])
             objects = [{"": 10 + i, "client": 7 + i} for i in range(count)]
             ctx.collision_objects.return_value = objects
@@ -479,7 +465,7 @@ class GrabAndStackAim(unittest.TestCase):
 
     def test_a_failed_grab_lets_go_of_an_accidental_hold_before_failing(self):
         from .actions.play import PlayActions
-        ctx = context()
+        ctx = offline(1)
         ctx.resolve.return_value = 0xDBD
         ctx.player_command.return_value = {"crosshair": 0xDBD}
         ctx.act.side_effect = TestFailure("[client] grabs DBD: timeout, holding not reached: holds DBC")
@@ -494,7 +480,7 @@ class GrabAndStackAim(unittest.TestCase):
         self.assertEqual(waited, [True])
 
         # Nothing held on failure: do not tap Activate (could pick up or activate something).
-        ctx2 = context()
+        ctx2 = offline(1)
         ctx2.resolve.return_value = 0xDBD
         ctx2.player_command.return_value = {"crosshair": 0xDBD}
         ctx2.act.side_effect = TestFailure("holding not reached: holds nothing")
@@ -504,7 +490,7 @@ class GrabAndStackAim(unittest.TestCase):
         ctx2.tap.assert_not_called()
 
         # A crash propagates immediately without touching the game.
-        ctx3 = context()
+        ctx3 = offline(1)
         ctx3.resolve.return_value = 0xDBD
         ctx3.player_command.return_value = {"crosshair": 0xDBD}
         ctx3.act.side_effect = GameCrash("crashed")
@@ -518,7 +504,7 @@ class GrabAim(unittest.TestCase):
     def test_a_grab_does_not_wait_on_the_crosshair(self):
         # 20261222-001222: over the dead host's body the guest's crosshair read nothing, and the grab takes it anyway.
         from .actions.play import PlayActions
-        ctx = context()
+        ctx = offline(1)
         ctx.resolve.return_value = 0xDBB
         ctx.player_command.return_value = {"crosshair": 0}
         ctx.local_player.return_value = {"activate": {"pending": False, "attempted": False}}
@@ -536,12 +522,6 @@ class PileRest(unittest.TestCase):
             n = next(reads)
             return {i: {"collision": [{"position": [0.0, 0.0, 6976.0 + (n % 2) * (i == 11)]}]} for i in ids}
 
-        def wait_for(description, ok, seconds, explain):
-            for _ in range(6):
-                if ok():
-                    return
-            raise TestFailure(explain())
-
-        ctx.world_state.side_effect, ctx.wait_for = world_state, wait_for
+        ctx.world_state.side_effect, ctx.wait_for = world_state, polls(6)
         with self.assertRaisesRegex(TestFailure, r"stationary for 0\.00s, expected 1s \(last moved: \[host\] B by 1\.00\)"):
             actions.wait_for_pile(ctx, [""], [{"": 10}, {"": 11}], lambda: None)

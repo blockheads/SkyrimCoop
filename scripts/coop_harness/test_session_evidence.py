@@ -14,8 +14,8 @@ from .common import TEST_PLUGIN
 from .errors import Inconclusive, TestFailure
 from .actions import party_panel, refused_join
 from .actions import arrival, visit_exit, visit_quit
+from .offline import offline
 from .scenarios.session import join_refused_plugins_differ as refusal_scenario, party_panel as panel_scenario
-from .test_join_evidence import offline
 from .test_visit_quit import playing
 
 

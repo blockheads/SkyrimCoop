@@ -9,6 +9,7 @@ from unittest.mock import Mock, call, patch
 from .checks import pairs as checks
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import native_pairs as pairs
+from .offline import polls
 from .scenarios.combat import native_pairs as scenario
 
 
@@ -60,7 +61,7 @@ class NativePairs(unittest.TestCase):
             {"actors": []}, {"actors": [wolf]}, {"actors": [wolf]}, {"actors": [copy]},
             *initial.values(), *initial.values(), *before.values(),
         ]
-        ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or self.fail(label)
+        ctx.wait_for.side_effect = polls(1)
         subjects, ready = pairs.prepare(ctx, lead)
         self.assertEqual(subjects, {"attacker": lead, "victim": 72})
         self.assertTrue(pairs.eligible(ready))
@@ -340,7 +341,7 @@ class WatchedPair(unittest.TestCase):
                 return next(answers, self.status(ctx, who, op))
             return self.status(ctx, who, op, **subjects)
 
-        self.ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or poll()
+        self.ctx.wait_for.side_effect = polls(2)
         self.play(dropped)
         self.swing.assert_called_once_with(self.ctx)
         record = self.read()
@@ -365,7 +366,7 @@ class WatchedPair(unittest.TestCase):
                 return next(answers)
             return self.status(ctx, who, op, **subjects)
 
-        self.ctx.wait_for.side_effect = lambda label, poll, timeout, **kw: poll() or poll()
+        self.ctx.wait_for.side_effect = polls(2)
         with self.assertRaisesRegex(Failure, "pair attacker unavailable"):
             self.play(lost)
         record = self.read()

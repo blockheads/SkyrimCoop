@@ -7,15 +7,8 @@ from .checks import Missing, furniture, movement, stealth
 from .common import IN_FURNITURE, LYDIA, ON_GROUND
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import clip_loads, furniture as work, locomotion, stealth as sneaks, town
+from .offline import offline, polls
 from .scenarios.movement import copy_poses_every_frame_guest, sneak_client_player
-from .test_join_evidence import offline
-
-
-def wait(label, observe, timeout, *, explain=None):
-    for _ in range(3):
-        if result := observe():
-            return result
-    raise TestFailure(f"{label} after {timeout}s: {explain() if explain else ''}")
 
 
 def sneaking(form, state, frame):
@@ -157,7 +150,7 @@ class MovementEvidence(unittest.TestCase):
         self.assertFalse(movement.landed(dict(row, character_state=ON_GROUND, in_jump=False), ON_GROUND))
 
     def test_missing_graph_placeholder_never_completes_a_jump_or_reissues_space(self):
-        ctx, trace = Mock(wait_for=wait, failure=TestFailure), Mock()
+        ctx, trace = Mock(wait_for=polls(), failure=TestFailure), Mock()
         trace.entries = [dict(kind="pos", game="client", who="owner", time=i, pos=[0, 0, z])
                          for i, z in enumerate([0, 30, 0])]
         ctx.local_player.return_value = dict(character_state=ON_GROUND)

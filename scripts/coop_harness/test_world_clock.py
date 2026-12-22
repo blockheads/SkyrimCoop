@@ -1,3 +1,4 @@
+from .offline import polls
 """The shared world's check: weather, calendar and how fast each game's clock runs."""
 import unittest
 from unittest.mock import Mock
@@ -28,7 +29,7 @@ class WorldClockTests(unittest.TestCase):
         # A kill cam slows its own game first. The end checks read again until the other follows.
         ctx = party(1.0, 1.0)
         ctx.clock_speed.side_effect = [1.0, 0.25, 0.25, 0.25]
-        ctx.wait_for = lambda label, read, timeout, **_: any(read() for _ in range(5))
+        ctx.wait_for = polls(5)
         row = until(ctx, "the guest follows the host", lambda: Fixtures.world_sync_problems(ctx), list, 5)
         self.assertEqual((row, ctx.clock_speed.call_count), ([], 4))
 

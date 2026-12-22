@@ -7,14 +7,14 @@ from .checks import Missing, quests
 from .common import CR03_QUEST, GOLDEN_CLAW_QUEST, LUTE_QUEST
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import party_items
+from .offline import polls
 from .scenarios.items import golden_claw_party_tag
 from .scenarios.world import native_quests as scenario
-from .test_live_oracles import wait
 
 
 class NativeQuests(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=Failure, wait_for=wait)
+        self.ctx = Mock(failure=Failure, wait_for=polls())
         self.ctx.game.return_value.read_status.return_value = {"session": {"world_ready": True}}
         self.ctx.menu_var.return_value = 2  # an item menu's lists are shown
 
@@ -147,7 +147,7 @@ class Games:
     FORMS = {"BardsCollegeLute": LUTE_QUEST, "MS13": GOLDEN_CLAW_QUEST, "CR03": CR03_QUEST}
 
     def __init__(self):
-        self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         self.ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
         self.ctx.console_on.side_effect = self.console
         self.ctx.script_answer.side_effect = self.script
@@ -343,7 +343,7 @@ class ArvelsJournal(unittest.TestCase):
     claw = dict(item=party_items.GOLDEN_CLAW, name="[Q] Golden Claw", count=1)
 
     def loot(self, guest_stacks, count=1, *, host_stacks=None):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.player_copy.side_effect = AssertionError("A visual copy is not a player inventory")
         bags = {"host": [self.book] if host_stacks is None else host_stacks, "guest": guest_stacks}
         ctx.item_stacks.side_effect = lambda game: [self.claw, *bags[game]]
@@ -366,7 +366,7 @@ class ArvelsJournal(unittest.TestCase):
             self.loot([self.book], host_stacks=[dict(self.book, name="")])
 
     def test_already_held_journal_cannot_prove_a_new_transfer(self):
-        ctx = Mock(failure=Failure, wait_for=wait)
+        ctx = Mock(failure=Failure, wait_for=polls())
         ctx.item_count.side_effect = lambda game, holder, item: int(item == party_items.ARVELS_JOURNAL)
         ctx.player_command.side_effect = lambda game, request: dict(
             count=int(request["item"] == party_items.ARVELS_JOURNAL))

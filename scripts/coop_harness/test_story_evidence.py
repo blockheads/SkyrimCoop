@@ -18,7 +18,7 @@ from .registrations import register_flows
 from .registry import Registry
 from .actions import personal_scripts
 from .actions import rewards as turn_in
-from .test_live_oracles import wait
+from .offline import polls
 
 
 def journal(stage=20, **changes):
@@ -89,7 +89,7 @@ class Journals(unittest.TestCase):
         self.assertIn("objectives", issues[-1])
 
     def test_quest_timeout_uses_exactly_one_pair_per_poll(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         row = dict(stage=15, done=[15], flags=1, objectives={}, aliases={}, locations={})
         ctx.synced_quest.side_effect = [row, dict(row, stage=20, done=[15, 20])] * 3
         with self.assertRaisesRegex(Failure, "stage host 20.*done host"):
@@ -130,7 +130,7 @@ class Journals(unittest.TestCase):
         self.assertTrue(quests.gift_entries(dict(menus=menus, entries=[])))
         with self.assertRaises(Missing):
             quests.gift_entries(dict(menus=menus, entries=[None]))
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.game.return_value.read_status.side_effect = [dict(menus=m) for m in ([], menus, [])]
         ctx.menu_var.side_effect = [1.0, "Potion"]
         native_quests.gift_list(ctx)
@@ -153,7 +153,7 @@ class Journals(unittest.TestCase):
         self.assertTrue(quests.transfer(dict(row, copied=1), (3, 0, 1), supplies=True))
 
     def test_missing_quest_world_does_not_read_or_retry_an_action(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.game.return_value.read_status.return_value = {"session": {"world_ready": False}}
         with self.assertRaisesRegex(Inconclusive, "host world"):
             native_quests.SharedQuest(ctx, "BardsCollegeLute", LUTE_QUEST).expect_completed()
@@ -187,7 +187,7 @@ class SharedStories(unittest.TestCase):
         self.assertTrue(quests.ready_at(dict(host=journal(10), guest=journal(0)), 10))
 
     def test_valdr_dies_once_and_his_probe_is_always_released(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
         ctx.actors_on.return_value = {"91": dict(dead=True)}
         rows = dict(host=journal(105, flags=0x40, stages=1, fragments=1),
@@ -209,7 +209,7 @@ class SharedStories(unittest.TestCase):
 
     def target(self, said=None, **changes):
         """The Companions job, the pelt it names held by the host alone."""
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.in_memory.return_value = False
         ctx.game.return_value.rpc.return_value = dict(ok=True)
         ctx.player_command.return_value = dict(ok=True, let_go=True)
@@ -298,7 +298,7 @@ class SharedStories(unittest.TestCase):
 
     def married(self, *, ranks=(4, 4), guest_lines=(wedding.COOK_FOR_ME,), earlier=0):
         """Ysolda's two quests, what she is to each player and what she lets each one say."""
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
         her = {"host": wedding.YSOLDA, "guest": wedding.YSOLDA}  # a placed NPC has one id in both games
         state = dict(talking=None, vows=False, home=False)
@@ -404,7 +404,7 @@ def run(ctx, name):
 class StoryManager(unittest.TestCase):
     def arrival(self, *drains, order=((7, True), (9, False)), started=False):
         """The host raises ticket 7 for the guest's character (form 42) and 9 for its own player."""
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.client_on_host.return_value = 42
         ctx.engine_events.return_value = ([], 102)
         ctx.player_cell.side_effect = [1, 1, 2, 2]
@@ -484,7 +484,7 @@ class Smithing(unittest.TestCase):
                dict(text="Iron Dagger", filterFlag=2, enabled=True))
 
     def lesson(self, *, host_gain=0, record=1, stage=20, stories=(1, 0), enabled=True, guest=None):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.side_effect = lambda **_: dict(
             session=dict(world_ready=True), menus=["MessageBoxMenu"] if state["asking"] else ["Crafting Menu"])
         state = dict(panel=2, category=1, asking=False, made=0, armed=False)
@@ -534,7 +534,7 @@ class Smithing(unittest.TestCase):
 
     def station(self, crosshairs, spots=None):
         """A forge on the floor at height 10. `crosshairs` answers each camera read, `spots` each side's placement."""
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.world_state.return_value = {forge.FORGE: dict(position=[0, 0, 10])}
         ctx.place_before.side_effect = spots or (lambda *args: dict(position=[0, 90, 10]))
         ctx.camera.side_effect = crosshairs
@@ -591,7 +591,7 @@ class Smithing(unittest.TestCase):
                 crafting.beside(spot, [0, 0, 10])
 
     def test_one_crafting_list_and_one_press_per_observed_change(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.crafting_entries.side_effect = [3.0, 0, 0, 1, 2]
         StoryActions.select_crafting_entry(ctx, "guest", 2)
         self.assertEqual(ctx.tap_key.call_args_list, [call("guest", DOWN_KEY)] * 2)
@@ -660,7 +660,7 @@ class PartyDeeds(unittest.TestCase):
     """What one player does to a shrine, a relief, Vilkas or a dragon."""
 
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
 
     def test_each_shrine_blesses_only_the_player_who_prayed(self):
         ctx = self.ctx
@@ -813,7 +813,7 @@ class PartyDeeds(unittest.TestCase):
 
 class PartyScripts(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         self.registry = Registry()
         register_flows(self.registry)
 
@@ -875,7 +875,7 @@ class PartyScripts(unittest.TestCase):
         loop, outro = dict(imods=[cutscenes.MONK_LOOP_IMOD]), dict(imods=[cutscenes.MONK_OUTRO_IMOD])
         clear = [dict(imods=[])] * 2
         for faded, error in ((still, None), (shaking, "share the host's shake")):
-            ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+            ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
             ctx.screen.side_effect = [still, still, shaking, dict(faded, imods=[FADE_TO_BLACK_IMOD]),
                                       *([loop, loop, outro, outro] if not error else []), *clear]
             with cutscenes.monks_scene(ctx) as vision:
@@ -1124,7 +1124,7 @@ class Payments(unittest.TestCase):
 class Rewards(unittest.TestCase):
     def test_turn_in_activates_the_pickers_speaker_once_and_waits_for_the_real_topic(self):
         for game, target in (("", 41), ("client", 57)):
-            ctx = Mock(wait_for=wait, failure=Failure)
+            ctx = Mock(wait_for=polls(), failure=Failure)
             opening = dict(speaker=target, menu=True, options=[])
             offered = dict(opening, options=[dict(topic=12, info=34, text="Return the lute")])
             ctx.dialogue.side_effect = [opening, opening, offered]
@@ -1132,7 +1132,7 @@ class Rewards(unittest.TestCase):
             ctx.activate_on.assert_called_once_with(game, target)
             ctx.pick_with_keys.assert_called_once_with(game, 12)
             self.assertEqual(ctx.dialogue.call_count, 3)
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         ctx.dialogue.return_value = offered
         with self.assertRaisesRegex(Failure, "30s.*topic"):
             turn_in.turn_in(ctx, "client", 41, 57, 13)
@@ -1140,7 +1140,7 @@ class Rewards(unittest.TestCase):
         ctx.activate_on.assert_called_once_with("client", 57)
 
     def test_blocked_giver_is_released_without_losing_the_staging_error(self):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.host_npc_state.return_value = dict(session_id=-1)
         ctx.release_host_npc.side_effect = Failure("release")
         with self.assertRaisesRegex(Inconclusive, "unassigned session"):
@@ -1170,7 +1170,7 @@ class Rewards(unittest.TestCase):
         self.assertIn("client Alchemy", problems[1])
 
     def test_party_gold_waits_for_the_guests_record_of_its_purse(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         good = dict(host=0, guest=2, record=2)
         ctx.carried_gold.return_value = good
         self.assertEqual(StoryActions.player_golds(ctx), {"": 0, "client": 2})
@@ -1181,7 +1181,7 @@ class Rewards(unittest.TestCase):
 
     def purses(self, *, shared=False, lost_record=False):
         """Two purses that follow each game's console. Only the host's record knows the guest's on the host."""
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(), failure=Failure)
         gold = {"": 140, "client": 200}
 
         def console(who, line):

@@ -11,10 +11,10 @@ from .actions.play import PlayActions
 from .checks import Missing, inventory, items, rewards
 from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE
 from .errors import Inconclusive, TestFailure as Failure
+from .offline import polls
 from .scenarios.dialogue import quest_gold_turn_in_guest
 from .scenarios.items import golden_claw_party_tag, guest_items_reach_quest_count, quest_dresses_every_player
 from .scenarios.physics import alias_item_guest_drops, dropped_item_handed_back
-from .test_live_oracles import wait
 
 
 def bag(host, guest, record=None):
@@ -32,7 +32,7 @@ class Party:
         self.marked = set()
         self.stages = {"host": 0, "guest": 0}
         self.log = []
-        ctx = self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.player_copy.side_effect = AssertionError("a copy wears an outfit, it carries no bag")
         ctx.item_count.side_effect = self.count
         ctx.item_stacks.side_effect = self.stacks
@@ -257,7 +257,7 @@ class Shop(unittest.TestCase):
             self.trade(duplicate=1)
 
     def test_each_player_leaves_with_its_own_gold(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.carried_gold.return_value = bag(100, 250)
         ctx.item_count.side_effect = [175, 250]
         with self.assertRaisesRegex(Failure, "the trade"), party.own_gold_kept(ctx):
@@ -272,7 +272,7 @@ class Shop(unittest.TestCase):
             self.assertEqual(caught.exception.verdict, "FAIL")
 
     def test_a_trade_walks_to_the_right_owners_category_and_presses_once(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         names = ["Belethor", "WEAPONS", "Ana", "WEAPONS"]
         trader = party.SwordTrader(ctx, "guest", 41, 90)
 
@@ -424,7 +424,7 @@ class ArvelsPockets(unittest.TestCase):
 class DroppedDagger(unittest.TestCase):
     def play(self, scenario, owner, *, gift=0, gift_late=False, mark="", quest=bystander.HAND_BACK):
         """The dagger goes back to the host or to the guest. `gift` is what the other player gets as well."""
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.drop_item.return_value = dict(host=51, guest=61)
         ctx.quest_snapshot.side_effect = lambda who, form: dict(aliases={0: (51, "Item")} if form == quest else {})
 
@@ -483,7 +483,7 @@ class StoryRewards(unittest.TestCase):
             self.assertIsNone(story.has_perk(ctx, "host", 9, story.MARA_PERK))
 
     def test_failed_mara_setup_restores_the_players_original_perks(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         with (patch.object(story, "giver_on_stage", return_value=nullcontext(41)),
               patch.object(story, "perks", side_effect=[dict(host=[story.MARA_KEY], guest=[]), dict(host=[], guest=[])]),
               patch.object(story, "prepare", side_effect=Failure("quest")),
@@ -521,7 +521,7 @@ class StoryRewards(unittest.TestCase):
             self.assertEqual(caught.exception.verdict, "FAIL")
 
     def present(self, gains=(1, 1), mark="", line="The party received Skooma"):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         given = []
         ctx.console_on.side_effect = lambda who, command: given.append(command) if command.startswith("setstage") else None
         ctx.quest_snapshot.return_value = dict(flags=1)
@@ -541,7 +541,7 @@ class StoryRewards(unittest.TestCase):
 
     def finish(self, scenario, outcome):
         """One perk or skill round with a scripted giver. `outcome` runs as the guest picks the line."""
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.quest_stage.side_effect = lambda who, quest: stage[0]
         ctx.item_count.side_effect = lambda who, holder, item: int(who == "guest" and lute[0])
         ctx.player_copy.return_value = 9
@@ -607,7 +607,7 @@ class StoryRewards(unittest.TestCase):
             rewards.perk_everywhere(dict(host=[story.MARA_KEY], guest=None), story.MARA_KEY)
 
     def dress(self, wearers=("host", "guest"), owned=1):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.loads_mods.side_effect = nullcontext
         ctx.item_stacks.side_effect = lambda who: [dict(item=piece, name="", count=1, worn=who in wearers)
                                                    for piece in story.FINE_CLOTHES]

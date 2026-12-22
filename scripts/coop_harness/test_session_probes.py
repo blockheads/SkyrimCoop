@@ -13,23 +13,18 @@ from .actions.visits import guest_chat
 from .common import (
     BODY_CATEGORY, ENTER_KEY, ESCAPE_KEY, LOAD_REFUSAL, NEW_CHARACTER_NAME, QUICKSAVE_KEY, RACE_MENU, SAVE_REFUSAL,
 )
+from .errors import TestFailure
+from .offline import polls
 from .scenarios.session import (
     guest_joins_by_invite, guest_quicksaves_after_loading_unflagged_save as guest_quicksaves,
     host_quicksaves_after_loading_unflagged_save as host_quicksaves,
 )
 
 
-def observe(label, predicate, timeout, **kwargs):
-    for _ in range(6):
-        if result := predicate():
-            return result
-    raise AssertionError(label)
-
-
 class SaveProbes(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
-        self.ctx.wait_for.side_effect = observe
+        self.ctx = Mock(failure=TestFailure, cleanup_errors=[])
+        self.ctx.wait_for.side_effect = polls(6)
         self.identity = dict(character="0BADF00D", modded=True, game_modded=True)
         self.reuse = dict(outcome="joined", world=42, from_store=True, retried=False, payload_bytes=0)
 
@@ -37,7 +32,7 @@ class SaveProbes(unittest.TestCase):
         ctx = Actions()
         ctx.game = Mock()
         ctx.game_state = Mock(return_value={})
-        ctx.wait_for = observe
+        ctx.wait_for = polls(6)
         line = LOAD_REFUSAL.replace("'", "&#39;")
         ctx.game.return_value.rpc.side_effect = [
             dict(ok=True, request=17, pending=True),
@@ -67,7 +62,7 @@ class SaveProbes(unittest.TestCase):
             history = dict(open=True, system=lines)
             ctx.session_ui.side_effect = [closed, history, history, closed]
             ctx.tap_key.reset_mock()
-            with self.subTest(lines=lines), self.assertRaisesRegex(AssertionError, "second door"):
+            with self.subTest(lines=lines), self.assertRaisesRegex(TestFailure, "second door"):
                 guest_chat(ctx, "second door", before, SAVE_REFUSAL, expected=0)
             self.assertEqual(ctx.tap_key.call_args_list, [call("client", ENTER_KEY), call("client", ESCAPE_KEY)])
 
@@ -76,7 +71,7 @@ class SaveProbes(unittest.TestCase):
         closed = dict(open=False, system=[])
         history = dict(open=True, system=[SAVE_REFUSAL])
         ctx.session_ui.side_effect = [closed, *([history] * 7), closed]
-        with self.assertRaisesRegex(AssertionError, "quicksave"):
+        with self.assertRaisesRegex(TestFailure, "quicksave"):
             guest_chat(ctx, "quicksave", history["system"], SAVE_REFUSAL)
         ctx.tap_key.assert_called_with("client", ESCAPE_KEY)
         ctx.player_command.assert_not_called()
@@ -111,7 +106,7 @@ class SaveProbes(unittest.TestCase):
     def test_ambiguous_f5_output_is_not_adopted_for_cleanup(self):
         ctx = self.ctx
         ctx.save_files.side_effect = [set(), {"Quicksave0_one.ess", "Quicksave0_two.ess"}]
-        with self.assertRaisesRegex(AssertionError, "Multiple new quicksaves"):
+        with self.assertRaisesRegex(TestFailure, "Multiple new quicksaves"):
             JoinActions.make_host_quicksave(ctx)
         ctx.saves_written.assert_not_called()
 
@@ -160,24 +155,24 @@ class SaveProbes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             self.host_quicksaves(folder)
             for listing in (dict(saves=0), dict(rows=["0BADF00D", "0C0FFEE0"]), dict(rows=["0BADF00D", "FFFFFFFF"])):
-                with self.subTest(listing=listing), self.assertRaisesRegex(AssertionError, "Host Load"):
+                with self.subTest(listing=listing), self.assertRaisesRegex(TestFailure, "Host Load"):
                     self.host_quicksaves(folder, **listing)
 
     def test_no_missing_ids_or_flags_are_interpreted_as_qasmoke(self):
         for reply in ({}, {"character": 0, "modded": True}, {"character": False, "modded": 0, "game_modded": False}):
             self.ctx.player_command.return_value = reply
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(TestFailure):
                 JoinActions.current_character(self.ctx, "")
         for ids in (None, [False], [-1], [2**32]):
             self.ctx.player_command.return_value = dict(characters=ids)
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(TestFailure):
                 JoinActions.scan_saves(self.ctx, "")
 
     def test_requires_new_world_and_verified_cache_hit_without_retry(self):
         for change in (dict(world=41), dict(outcome="loading"), dict(from_store=False), dict(retried=True),
                        dict(payload_bytes=False), dict(payload_bytes=10)):
             with (self.subTest(change=change), tempfile.TemporaryDirectory() as folder,
-                  self.assertRaisesRegex(AssertionError, "verified save for world 42")):
+                  self.assertRaisesRegex(TestFailure, "verified save for world 42")):
                 self.host_quicksaves(folder, reuse=dict(self.reuse, **change))
             self.ctx.make_host_quicksave.assert_not_called()
 
@@ -191,12 +186,12 @@ class SaveProbes(unittest.TestCase):
         ctx.host.rpc.side_effect = [status(1, 41), status(1, 42), status(1, 42), status(1, 42), status(1, 43)]
         ctx.guest.rpc.side_effect = [status(7, 41), status(7, 41), status(7, 42, False), status(7, 42), status(8, 43)]
         self.assertEqual(party_visit(ctx, (41, 7)), (42, 7))
-        with self.assertRaisesRegex(AssertionError, "changed seat"):
+        with self.assertRaisesRegex(TestFailure, "changed seat"):
             party_visit(ctx, (42, 7))
 
     def test_unsafe_unflagged_load_restores_through_another_load_before_f5(self):
         with (tempfile.TemporaryDirectory() as folder,
-              self.assertRaisesRegex(AssertionError, "Unsafe save character")):
+              self.assertRaisesRegex(TestFailure, "Unsafe save character")):
             self.host_quicksaves(folder, loaded=dict(self.identity, modded=False))
         self.ctx.make_host_quicksave.assert_not_called()
 
@@ -220,8 +215,8 @@ class SaveProbes(unittest.TestCase):
                     (folder / (stem + ".ess")).write_bytes(b"TESV_SAVEGAME")
                     (folder / (stem + ".skse")).write_bytes(b"SKSE")
 
-                ctx = Mock(failure=AssertionError)
-                ctx.wait_for.side_effect = observe
+                ctx = Mock(failure=TestFailure)
+                ctx.wait_for.side_effect = polls(6)
                 ctx.game.return_value.my_games = Path(prefix)
                 menu = dict(menus=["Main Menu"], player_id=0, session=dict(world_ready=False))
                 ctx.guest.read_status.side_effect = [{}, menu]
@@ -239,7 +234,7 @@ class SaveProbes(unittest.TestCase):
                                                      side_effect=lambda c, who, name: folder / (name + ".ess")))
                     start = stack.enter_context(patch.object(unflagged_saves, "solo_from_menu"))
                     if error:
-                        stack.enter_context(self.assertRaisesRegex(AssertionError, error))
+                        stack.enter_context(self.assertRaisesRegex(TestFailure, error))
                     guest_quicksaves.run(ctx)
                 self.assertTrue(start.call_args.args[2].startswith("load Save904_0BADF00D_0_"))
                 ctx.disconnect_client.assert_called_once_with()
@@ -258,7 +253,7 @@ class SaveProbes(unittest.TestCase):
             orphan = Path(folder, "Quicksave0_0badf00d_1_QASmoke.skse")
             orphan.write_bytes(b"keep")
             with patch.object(unflagged_saves.native_save, "save_path", return_value=Path(folder, "new.ess")):
-                with self.assertRaisesRegex(AssertionError, "already has files"):
+                with self.assertRaisesRegex(TestFailure, "already has files"):
                     guest_quicksaves.run(self.ctx)
             self.ctx.guest_leaves_to_main_menu.assert_not_called()
             self.ctx.console_on.assert_not_called()
@@ -281,8 +276,8 @@ def steam_games():
 
 class SteamAdmission(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=AssertionError)
-        self.ctx.wait_for.side_effect = observe
+        self.ctx = Mock(failure=TestFailure)
+        self.ctx.wait_for.side_effect = polls(6)
         self.ctx.actor_snapshot.return_value = dict(placement=dict(position=[3, 0, 5], has_3d=True, disabled=False))
         self.host, self.guest = steam_games()
         self.idle = dict(session=dict(state="idle"), join=dict(state="idle", visible=False), in_party=False)
@@ -293,7 +288,7 @@ class SteamAdmission(unittest.TestCase):
         ctx = self.ctx
         for user in (None, "shared"):
             ctx.instance_user.return_value = user
-            with self.subTest(user=user), self.assertRaisesRegex(AssertionError, "COOP_CLIENT_USER"):
+            with self.subTest(user=user), self.assertRaisesRegex(TestFailure, "COOP_CLIENT_USER"):
                 guest_joins_by_invite.run(ctx)
         ctx.player_record.assert_not_called()
         ctx.console_on.assert_not_called()
@@ -307,7 +302,7 @@ class SteamAdmission(unittest.TestCase):
             game.rpc.side_effect = [dict(ok=True, pending=True, request=99), dict(self.host, ok=True, request=99),
                                     dict(self.host, ok=True, request=98)]
             self.assertEqual(JoinActions.steam_status(ctx, "")["id"], 100)
-            with self.assertRaisesRegex(AssertionError, "steam_status failed"):
+            with self.assertRaisesRegex(TestFailure, "steam_status failed"):
                 JoinActions.steam_status(ctx, "")
             self.assertEqual(game.rpc.call_args_list, [call(dict(cmd="steam_status", request=99))] * 3)
 
@@ -325,7 +320,7 @@ class SteamAdmission(unittest.TestCase):
     def test_missing_or_ambiguous_friend_is_never_invited_by_an_unverified_name(self):
         ctx = self.ctx
         ctx.steam_status.side_effect = [self.guest, self.host]
-        with self.assertRaisesRegex(AssertionError, "uniquely address"):
+        with self.assertRaisesRegex(TestFailure, "uniquely address"):
             JoinActions.invite_steam_friend(ctx, "", "client")
         ctx.steam_status.assert_called_with("", friend=300)
         ctx.steam_command.assert_not_called()
@@ -376,7 +371,7 @@ class SteamAdmission(unittest.TestCase):
             host, guest = steam_games()
             host["players"][0][field] = value
             ctx.steam_status.side_effect = [host, guest]
-            with self.subTest(field=field), self.assertRaisesRegex(AssertionError, "wrong Steam character"):
+            with self.subTest(field=field), self.assertRaisesRegex(TestFailure, "wrong Steam character"):
                 JoinActions.steam_arrival(ctx, 100, 300, 830)
 
     def test_lobby_alone_or_stale_party_cannot_complete_admission(self):
@@ -465,7 +460,7 @@ class SteamAdmission(unittest.TestCase):
         ctx.steam_status.return_value = dict(session=self.guest["session"], in_party=False,
                                              join=dict(state="choosing_character", visible=True))
         ctx.ui_element.return_value = dict(shown=True)
-        with self.assertRaisesRegex(AssertionError, "leaves Steam"):
+        with self.assertRaisesRegex(TestFailure, "leaves Steam"):
             JoinActions.leave_steam(ctx, "client")
         ctx.tap_key.assert_called_once_with("client", ESCAPE_KEY)
         ctx.steam_command.assert_not_called()

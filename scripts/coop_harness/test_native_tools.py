@@ -6,9 +6,9 @@ from .checks import Missing, tools
 from .common import FORM_DISABLED, UP_KEY, WORD_FUS
 from .errors import Inconclusive, TestFailure
 from .actions import interface as keys, native_tools
+from .offline import offline
 from .scenarios.movement import native_tools as scenario
 from .test_native_evidence import actor
-from .test_join_evidence import offline
 
 
 def line(speaker, text):

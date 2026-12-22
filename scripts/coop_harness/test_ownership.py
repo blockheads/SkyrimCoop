@@ -6,16 +6,11 @@ from .actions import ownership as buying
 from .checks import Missing, inventory, ownership
 from .common import PLAYER_BASE, PLAYER_FACTION
 from .errors import Inconclusive, TestFailure
-
-
-def poll(label, read, seconds, *, explain=None):
-    if result := read():
-        return result
-    raise TestFailure(f"{label}: {explain() if explain else 'not ready'}")
+from .offline import polls
 
 
 def scenario():
-    ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=poll)
+    ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=polls(1))
     ctx.player_golds.return_value = {"": 500, "client": 300}
     ctx.party_bounty.return_value = dict(host={}, guest={})
     return ctx
@@ -26,7 +21,7 @@ class Beds(unittest.TestCase):
         # party-buys-house-guest, 2026-12-18: pressed 40 ms after the menu opened, and it stayed open.
         log, hours = [], iter([None, 1.0])
         ctx = scenario()
-        ctx.wait_for = lambda label, read, seconds, *, explain=None: read() or poll(label, read, seconds, explain=explain)
+        ctx.wait_for = polls(2)
         ctx.menus.side_effect = lambda game, **options: ["HUD Menu"] + ([] if "escape" in log else [buying.SLEEP_MENU])
         ctx.game.return_value.read_status.side_effect = lambda **options: dict(menus=ctx.menus("client"))
         ctx.tap_key.side_effect = lambda *args: log.append("escape")

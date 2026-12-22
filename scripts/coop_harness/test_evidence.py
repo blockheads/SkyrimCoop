@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 from .checks import Missing
 from .errors import Inconclusive, TestFailure
 from .evidence import check, until
+from .offline import polls
 from .session import Session
 
 
@@ -26,13 +27,7 @@ class Evidence(unittest.TestCase):
     def poll(self, *rows):
         self.read = Mock(side_effect=rows)
 
-        def wait(label, predicate, seconds, *, explain):
-            for _ in rows:
-                if predicate():
-                    return True
-            raise self.ctx.failure(f"{label} after {seconds}s: {explain()}")
-
-        self.ctx.wait_for = wait
+        self.ctx.wait_for = polls(len(rows))
         return until(self.ctx, "one each", self.read, together, 3)
 
     def evidence(self):

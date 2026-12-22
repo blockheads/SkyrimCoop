@@ -7,10 +7,10 @@ from .actions import corpses, player_body, quit, reloads
 from .checks import Missing, player_body as loot, reloads as rules, v1 as saving
 from .common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, HEIRLOOM, IRON_SWORD, SMALL_CHEST, TAB_KEY, UP_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import offline
 from .scenarios.combat import host_cannot_loot_guest
 from .scenarios.items import guest_container_take_keeps_extra_data, held_copy_shown_again_frees_no_list_twice as held_copy
 from .scenarios.session import guest_quits_to_main_menu, save_load_gate
-from .test_join_evidence import offline
 
 
 def alone(frame, *, players=(), copies=(), hosting=True):
