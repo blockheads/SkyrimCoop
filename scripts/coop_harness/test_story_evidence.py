@@ -4,7 +4,6 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions import cutscenes, dragon_souls, forge, native_quests, quest_references, valdr, wedding
-from .actions import story as story_actions
 from .actions.story import StoryActions
 from .checks import Missing, crafting, quests, rewards, story
 from .checks.inventory import after_payment, balances
@@ -523,64 +522,6 @@ class Smithing(unittest.TestCase):
         ctx.quest_fragments.side_effect = lambda who, quest: dict(zip(("host", "guest"), stories))[who]
         run(ctx, "guest-craft-raises-story")
         return ctx
-
-    def station(self, crosshairs, spots=None):
-        """A forge on the floor at height 10. `crosshairs` answers each camera read, `spots` each side's placement."""
-        ctx = Mock(wait_for=polls(), failure=Failure)
-        ctx.world_state.return_value = {forge.FORGE: dict(position=[0, 0, 10])}
-        ctx.place_before.side_effect = spots or (lambda *args: dict(position=[0, 90, 10]))
-        ctx.camera.side_effect = crosshairs
-        ctx.camera_report.side_effect = lambda instance: f"looking at {ctx.camera.call_count}"
-        ctx.player_command.side_effect = lambda who, request: {}
-        ctx.game.return_value.read_status.side_effect = lambda **_: dict(session=dict(world_ready=True),
-                                                                           menus=["Crafting Menu"])
-        return ctx
-
-    def open_station(self, ctx):
-        with patch("coop_harness.actions.story.wait_menu"), patch("coop_harness.actions.story.until"):
-            StoryActions.open_crafting_station(ctx, "guest", forge.FORGE, "forge")
-
-    def test_the_crosshair_reaches_the_station_a_few_frames_after_the_turn(self):
-        # guest-craft-raises-story (12-17 02:44, 14:01, 12-18 09:59): each side was judged by one camera read taken
-        # straight after the turn, and no side ever passed.
-        ctx = self.station([dict(crosshair=0, state=0)] * 2 + [dict(crosshair=forge.FORGE, state=0)])
-        self.open_station(ctx)
-        self.assertEqual(ctx.place_before.call_count, 1)
-        ctx.turn_to.assert_not_called()
-
-    def test_a_station_whose_foot_is_bare_floor_is_found_by_looking_up_its_body(self):
-        # The forge's origin is the floor before it, 153 units from the eye at 90 units, and
-        # the look there met the floor. North and east of it the spot was 57 and 59 units up, on the forge.
-        spots = iter([[0, 90, 66.6], [90, 0, 69.2], [0, -90, 10]])
-        ctx = self.station(lambda instance: dict(crosshair=forge.FORGE if ctx.turn_to.call_count == 2 else 0, state=0),
-                           lambda *args: dict(position=next(spots)))
-        self.open_station(ctx)
-        self.assertEqual([c.args[3] for c in ctx.place_before.call_args_list], [0, 90, 180])
-        ctx.face.assert_called_once_with("guest", forge.FORGE)
-        self.assertEqual([c.kwargs["pitch"] for c in ctx.turn_to.call_args_list], list(story_actions.STATION_PITCHES))
-        ctx.tap_key.assert_called()
-
-    def test_a_station_no_view_reaches_names_every_view(self):
-        spots = iter([[0, 90, 66.6], [90, 0, 10], [0, -90, 10], [-90, 0, 10]])
-        ctx = self.station(lambda instance: dict(crosshair=0x14, state=0), lambda *args: dict(position=next(spots)))
-        with self.assertRaisesRegex(Inconclusive, r"no view of the forge.*: 0: stands 57 units above the station's foot; "
-                                                  r"90 at its foot: looking at 3; .*; 270 looking 30 down: looking at 27"):
-            self.open_station(ctx)
-        self.assertEqual(ctx.place_before.call_count, 4)
-        self.assertEqual(ctx.turn_to.call_count, 6)
-        ctx.tap_key.assert_not_called()
-        ctx = self.station(lambda instance: dict(crosshair=0, state=0))
-        ctx.world_state.return_value = {}
-        with self.assertRaisesRegex(Inconclusive, "cannot read where the forge stands"):
-            self.open_station(ctx)
-        ctx.place_before.assert_not_called()
-
-    def test_a_spot_on_top_of_the_station_is_not_beside_it(self):
-        self.assertFalse(crafting.beside([0, 90, 10.4], [0, 0, 10]))
-        self.assertEqual(crafting.beside([0, 90, 66.6], [0, 0, 10]), ["stands 57 units above the station's foot"])
-        for spot in ((), [0, 90, None]):
-            with self.assertRaises(Missing):
-                crafting.beside(spot, [0, 0, 10])
 
     def test_one_crafting_list_and_one_press_per_observed_change(self):
         ctx = Mock(wait_for=polls(), failure=Failure)

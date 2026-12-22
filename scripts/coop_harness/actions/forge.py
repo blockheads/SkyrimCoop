@@ -11,7 +11,7 @@ from ..common import ACTIVATE_KEY, CRAFTING_LISTS, CREATE_YES, DOWN_KEY
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 
-FORGE = 0x10196F  # in QASmoke
+FORGE, FORGE_FRONT = 0x10196F, 180  # in QASmoke, its smith's side south
 TUTORIAL, DAGGER_STORY = 0x105385, 0x105389  # the story manager starts the second one when a dagger is forged
 IRON_DAGGER, IRON_INGOT, LEATHER_STRIPS = 0x1397E, 0x5ACE4, 0x800E4
 MENU_LEFT_KEY = 0x1E
@@ -49,7 +49,7 @@ class Lesson:
 
     def guest_forges_dagger(self):
         try:
-            self.ctx.open_crafting_station("guest", FORGE, "forge")
+            self.ctx.open_crafting_station("guest", FORGE, "forge", FORGE_FRONT)
             self._highlight_dagger()
             self.ctx.tap_key("guest", ACTIVATE_KEY)
             wait_menu(self.ctx, "guest", "MessageBoxMenu", True, 5, description="the forge asks whether to make it")
