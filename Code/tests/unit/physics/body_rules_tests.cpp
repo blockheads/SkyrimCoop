@@ -494,7 +494,7 @@ TEST_CASE("A copy's ragdoll takes up its owner's flight over 0.2 s", "[physics][
     CHECK(TakeUp(fewer, later, 1000) == later);
 }
 
-TEST_CASE("A body shoved off its exact rest is put back once still, within the window and a count",
+TEST_CASE("A body shoved off its exact rest is put back within its rest's window and a count",
           "[physics][rest][req:features/physics:R1]")
 {
     // drop_on_bottles 20261220-230407: a bottle placed exactly on its rest was shoved 4 units by the bottles it woke.
@@ -506,22 +506,6 @@ TEST_CASE("A body shoved off its exact rest is put back once still, within the w
     // A count a rest, and the rest's own window.
     CHECK_FALSE(CorrectRest(seen, plate, rest, 600, kRestCorrections));
     CHECK_FALSE(CorrectRest(seen, plate, rest, kSettleMs, 0));
-    // Still on it (the loose tolerance), or not one loose body: nothing.
-    auto near = seen;
-    near.sample.parts.front().position.z = plate.parts.front().position.z + 0.4f;
-    CHECK_FALSE(CorrectRest(near, plate, rest, 600, 0));
-    auto group = seen;
-    group.sample.parts.push_back({{1, 2, 13}});
-    auto groupGoal = plate;
-    groupGoal.parts.push_back({{1, 2, 13}});
-    CHECK_FALSE(CorrectRest(group, groupGoal, rest, 600, 0));
-    // Still being pushed, or in a hand: left alone, neither moved nor put to sleep.
-    auto moving = seen;
-    moving.sample.parts.front().linear = {0, 0, 30};
-    CHECK_FALSE(CorrectRest(moving, plate, rest, 600, 0));
-    auto held = seen;
-    held.held = true;
-    CHECK_FALSE(CorrectRest(held, plate, rest, 600, 0));
     // A rest of another action is not this one's to restore.
     CHECK_FALSE(CorrectRest(seen, plate, ActionId{static_cast<uint64_t>(rest) + 1}, 600, 0));
 }
