@@ -284,7 +284,7 @@ class KeptPoses(unittest.TestCase):
 class Limits(unittest.TestCase):
     def test_a_jump_nobody_sees_passes_and_one_past_it_fails(self):
         ranges = {"0": dict(jump=[0.0, 1.0], turns=[0.0, 2])}
-        limit = metrics.limits(ranges)
+        limit = metrics.limits(ranges, {})
         self.assertEqual(limit, dict(jump=metrics.VISIBLE_JUMP, turns=2))
         quiet = dict(jump=13.6, turns=2)
         self.assertEqual(metrics.compare([quiet], {}, limit), [])
@@ -302,7 +302,7 @@ class Limits(unittest.TestCase):
 class Rounds(unittest.TestCase):
     def setUp(self):
         self.ranges = {"0": metrics.envelope([metrics.measure(flight(speed)) for speed in (100.0, 120.0, 140.0)])}
-        self.limit = metrics.limits(self.ranges)
+        self.limit = metrics.limits(self.ranges, {})
 
     def test_one_odd_round_of_three_is_havok(self):
         rounds = [metrics.measure(flight(s)) for s in (110.0, 400.0, 120.0)]

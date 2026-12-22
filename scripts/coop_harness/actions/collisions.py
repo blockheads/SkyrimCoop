@@ -320,8 +320,7 @@ def vanilla_problems(row):
             off = []
             if game != owner and owner in ("host", "client"):
                 # The copy: how fast against its owner's game, round by round.
-                ranges = {metric: span for metric, span in ranges.items()
-                          if metric not in collision_metrics.OWNER_JUDGED}
+                ranges = {metric: span for metric, span in ranges.items() if metric != "peak"}
                 if "seconds" in ranges:
                     low, high = ranges["seconds"]
                     ranges["seconds"] = [low, high + collision_metrics.COPY_LAG]
