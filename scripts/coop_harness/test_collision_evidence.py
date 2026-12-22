@@ -481,20 +481,22 @@ class GrabAndStackAim(unittest.TestCase):
         from .actions.play import PlayActions
         ctx = context()
         ctx.resolve.return_value = 0xDBD
+        ctx.player_command.return_value = {"crosshair": 0xDBD}
         ctx.act.side_effect = TestFailure("[client] grabs DBD: timeout, holding not reached: holds DBC")
         held = [0xDBC]
         waited = []
         ctx.local_player.side_effect = lambda _: {"grabbed": held[0]}
         ctx.tap.side_effect = lambda _who, _btn: held.__setitem__(0, 0)
-        ctx.wait_for = lambda _what, pred, _s: waited.append(pred())
+        ctx.wait_for = lambda _what, pred, _s, **_: waited.append(pred())
         with self.assertRaisesRegex(TestFailure, "holds DBC"):
             PlayActions.grab(ctx, "client", 0xDBD)
         ctx.tap.assert_called_once_with("client", "activate")
-        self.assertEqual(waited, [True])
+        self.assertEqual(waited, [True, True])
 
         # Nothing held on failure: do not tap Activate (could pick up or activate something).
         ctx2 = context()
         ctx2.resolve.return_value = 0xDBD
+        ctx2.player_command.return_value = {"crosshair": 0xDBD}
         ctx2.act.side_effect = TestFailure("holding not reached: holds nothing")
         ctx2.local_player.return_value = {"grabbed": 0}
         with self.assertRaisesRegex(TestFailure, "holds nothing"):
@@ -504,11 +506,25 @@ class GrabAndStackAim(unittest.TestCase):
         # A crash propagates immediately without touching the game.
         ctx3 = context()
         ctx3.resolve.return_value = 0xDBD
+        ctx3.player_command.return_value = {"crosshair": 0xDBD}
         ctx3.act.side_effect = GameCrash("crashed")
         with self.assertRaisesRegex(GameCrash, "crashed"):
             PlayActions.grab(ctx3, "client", 0xDBD)
         ctx3.local_player.assert_not_called()
         ctx3.tap.assert_not_called()
+
+
+class GrabAim(unittest.TestCase):
+    def test_a_grab_waits_for_the_crosshair_and_names_what_it_is_on(self):
+        from .actions.play import PlayActions
+        # 20261221-225327: the host's grab held Activate 3 s and caught nothing, with no word of what it aimed at.
+        for crosshair, words in ((0x81A, "the crosshair is on 81A, not DBD"), (0, "the crosshair is on nothing, not DBD")):
+            ctx = context()
+            ctx.resolve.return_value = 0xDBD
+            ctx.player_command.return_value = {"crosshair": crosshair}
+            with self.assertRaisesRegex(TestFailure, words):
+                PlayActions.grab(ctx, "", 0xDBD)
+            ctx.act.assert_not_called()
 
 
 class PileRest(unittest.TestCase):

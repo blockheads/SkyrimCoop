@@ -161,6 +161,10 @@ class PlayActions:
         """The player, standing and looking at it, holds Activate until it holds `target` (a grab), then lets go of
         the button: the object stays held. `target`: a form id or a handle name."""
         target = ctx.resolve(target, instance)
+        # Skyrim grabs what the crosshair is on (StartGrabObject 40552).
+        on = lambda: ctx.player_command(instance, {"cmd": "camera"}).get("crosshair") or 0
+        ctx.wait_for(f"[{_name(instance)}] the crosshair on {target:X}", lambda: on() == target, 2,
+                     explain=lambda: f"the crosshair is on {f'{on():X}' if on() else 'nothing'}, not {target:X}")
         try:
             return ctx.act(instance, {"name": f"grabs {target:X}", "ready": ["takes_input", "on_ground"], "buttons": ["activate"],
                                       "until": [{"holding": target}], "seconds": 3})
