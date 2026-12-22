@@ -19,7 +19,6 @@ from .reporting import deployed_hashes
 from .common import (
     PACK,
     WINE_ERRORS,
-    PREFIX_STEM,
     parse_cgroup_size,
     VERSIONLIB_NAME,
     SKSE_DLL_NAME,
@@ -704,7 +703,7 @@ class Runtime:
 
     def crash_logs(ctx, name):
         """CrashLoggerSSE's logs for a game instance, oldest first."""
-        directory = TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE"
+        directory = ctx.game(name).my_games / "SKSE"
         return sorted(path for path in directory.glob("crash-*.log") if path.suffixes == [".log"])
 
     def plugin_log(ctx, name):

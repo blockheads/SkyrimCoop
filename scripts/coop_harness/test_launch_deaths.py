@@ -167,6 +167,15 @@ class LaunchDeaths(unittest.TestCase):
                     ctx.await_or_relaunch(args, launcher, self.run_dir, _game=game)
                 self.assertEqual(self.relaunched, [game])
 
+    def test_a_games_crash_logs_and_reports_are_read_from_its_own_my_games(self):
+        game = self.ctx.guest
+        game.my_games = self.root / "Documents/My Games"
+        crash = game.my_games / "SKSE/crash-1.log"
+        crash.parent.mkdir(parents=True)
+        crash.write_text("")
+        self.assertEqual(Session.crash_logs(self.ctx, "client"), [crash])
+        self.assertEqual(self.ctx.reports_folder("client"), game.my_games / "SkyrimCoop/reports")
+
     def test_a_second_death_in_the_same_launch_fails(self):
         ctx = self.relaunching(LaunchDeath("", "a"), LaunchDeath("", "b"))
         with self.assertRaises(LaunchDeath):

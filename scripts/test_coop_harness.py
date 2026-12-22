@@ -731,6 +731,7 @@ class Harness(unittest.TestCase):
         session.game, session.player_snapshot = Mock(return_value=game), Mock(return_value={"equipment": []})
         session.game_state, session.run_console, session.put_player = Mock(return_value={}), Mock(), Mock()
         session.container_items = Mock(return_value={0x12EB7: 2, 0xA: 9})
+        session.check_for_crash = Mock()
         # The Journal a flow left open: Esc closes it before anything else.
         session.menus = Mock(side_effect=[{"HUD Menu", "Cursor Menu", "Journal Menu"}] * 2 + [{"HUD Menu"}] * 3)
         session.tap_key = Mock()

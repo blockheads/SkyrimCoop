@@ -12,7 +12,6 @@ import time
 import uuid
 from .common import (
     BASELINE_SAVE,
-    PREFIX_STEM,
     BOOT_FILE,
     BOOT_OPTIONS,
     CLIENT_USER,
@@ -228,7 +227,7 @@ class Runner:
 
     def reports_folder(ctx, name):
         """Where that game writes its bug report parts (Diagnostics::Folders::Reports)."""
-        return TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}/pfx/drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SkyrimCoop/reports"
+        return ctx.game(name).my_games / "SkyrimCoop/reports"
 
     def capture_failure(ctx, name, result, error):
         """A failed scenario as a player's /bug from the host: each game still up writes its part (log, messages,
