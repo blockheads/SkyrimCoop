@@ -134,7 +134,7 @@ struct Adapters
     Native::PlayerTravel travel{actors};
     Native::Companions followers{actors};
     Native::Containers holders{actors};
-    Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet, &RelationshipLevel};
+    Native::Dispatch scripts{actors, &ScriptInput, &PlayerSheet};
     Native::PlayerScreen screen{actors, &ScriptInput, &WithoutDeath};
     Native::Conversations dialogue{
         actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
