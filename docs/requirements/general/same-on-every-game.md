@@ -65,7 +65,7 @@ On the duo, the runner's end comparison after every scenario (`scripts/coop_harn
 and race, dead, drawn, seated); two menus on one conversation show the same options (1 s of grace); and every
 reference in the loaded cells agrees (differences that last 3 s: its base, cell, flags, place within 1 unit, turn
 within 0.01 rad, scale, 3D, lock, open state, owner, items, its bodies within 2 units, its graph's variables).
-Only a world difference new since the batch's start fails, and a scenario tagged `own-checks` only logs them. The
+Only a world difference new since the batch's start fails, and a scenario tagged `own-checks` only notes them. The
 scenario `world-changes-reach-guest` makes each change the host's console can make to an object (disable, enable,
 move, turn, scale, lock, open, add items, give an owner, create), one at a time, then compares the whole loaded
 world; `coop_test.py desync` and `world-diff` run the two comparisons by hand. R3 `GameTests "[guest-own-npc]"`,

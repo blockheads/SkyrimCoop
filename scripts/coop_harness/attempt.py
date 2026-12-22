@@ -229,6 +229,8 @@ class Attempt:
         result = self.result
         result.seconds = time.monotonic() - started
         result.controls = controls.evidence(ctx, ctx.control_start)
+        for note in result.notes:
+            log(f"note  {note}")
         log(f"=== {self.name} controls — {controls.describe(result.controls)}")
         if self.interrupted:
             ctx.record_flow_history(result)

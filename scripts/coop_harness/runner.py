@@ -276,8 +276,6 @@ class Runner:
                 excused, late = late_checks.late_reveals(name, count, reveals, loads, host_stop=stop, waits=waits)
                 for line in late_checks.describe_waits(reveals[-count:], waits):
                     log(f"{name} {line}")
-                for note in excused:
-                    log(note)
                 notes.extend(excused)
                 if late:
                     failures.append(f"{name} revealed {len(late)} late (one-second copy deadline): " + ", ".join(late))
@@ -380,7 +378,6 @@ class Runner:
                 note = "the scene left the games off the baseline: " + " | ".join(leftovers)
             except Exception as error:
                 note = f"the scene's return home failed: {error}"
-            log(note)
             run.result.notes.append(note)
             return False
 
@@ -396,8 +393,7 @@ class Runner:
             if replay_marks is not None:
                 refused = run.step("replays", ctx.replay_refusals_line, ctx.flow_started, marks=replay_marks)
                 if refused:
-                    log(f"copies refused replayed animations: {refused}")
-                    run.result.notes.append(str(refused))
+                    run.result.notes.append(f"copies refused replayed animations: {refused}")
             if not run.result.failures:
                 run.step("comparison", comparison, run)
             run.save("final.json", run.inspect(ctx.games))
