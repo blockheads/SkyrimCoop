@@ -24,8 +24,7 @@ owner's game still loads there, and the copy waits hidden (arriving-later R6). `
 report (`CopyDestination` finds no cell), so the old 1 s showed the copy at its last spot while its own
 game still loaded (party-fast-travels, 2026-12-17: the follower arrived 1.2 to 1.9 s before the leader).
 The deadline counts from the owner's first report from an attached cell. NPC copies keep the plain clock.
-`copy_waits.owner_away` counts such waits and `owner_away_longest_ms` keeps the longest, and the log names each
-copy shown after one. The harness journals each game's `arrived` and `copy_shown` (wall clock) so that the
+The harness journals each game's `arrived` and `copy_shown` (wall clock) so that the
 scenario can check the order on both games. A placed corpse can arrive in the save without a walking grant. The global
 loading screen and the first draw before a placed actor is registered are separate concerns.
 

@@ -286,8 +286,6 @@ TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden u
     CHECK_FALSE(awayActors.visible.contains(first.actor));
     CHECK(copies.Waiting().count == 1);
     CHECK(copies.Waiting().timeouts == 0);
-    CHECK(copies.Waiting().ownerAway == 1);
-    CHECK(copies.Waiting().ownerAwayLongestMs == 5000);
 
     // Its own game shows it here: the copy appears where its owner stands.
     const Location spot{hall, 888, 42, 6, .8f};
@@ -298,7 +296,6 @@ TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden u
         REQUIRE(awayActors.visible.contains(first.actor));
         CHECK(away.positions.at(first.actor) == spot);
         CHECK(copies.Waiting().timeouts == 0);
-        CHECK(awayActors.ownerWaits == std::vector<uint64_t>{5000});
         return;
     }
     // Any other wait counts from that first report here.
@@ -309,7 +306,6 @@ TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden u
     CHECK(copies.Waiting().timeouts == 1);
     REQUIRE(awayActors.warnings.size() == 1);
     CHECK(awayActors.warnings.front() == "build");
-    CHECK(awayActors.ownerWaits == std::vector<uint64_t>{5000});
 }
 
 namespace
@@ -422,7 +418,6 @@ TEST_CASE_METHOD(Reveal, "An NPC reported from an unloaded place keeps the one-s
     PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().timeouts == 1);
-    CHECK(copies.Waiting().ownerAway == 0);
 }
 
 TEST_CASE_METHOD(Reveal, "A city arriving several seconds behind asks for the owner's current pose",

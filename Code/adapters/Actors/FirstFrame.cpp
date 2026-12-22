@@ -73,9 +73,6 @@ bool ActorCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWai
     if (!actor || actor->GetNiNode() != entry->model)
         return false;
     entry->Show(*actor);
-    if (aWait.ownerAway)
-        spdlog::info("Showing copy {:08X}, which waited {} ms for its owner to arrive from another place",
-                     entry->key.form, aWait.ownerAway);
     if (!aWait.reason.empty())
         spdlog::warn("Showing copy {:08X} after 1 s waiting for {} ({} ms after its model)", entry->key.form,
                      aWait.reason, aWait.age);

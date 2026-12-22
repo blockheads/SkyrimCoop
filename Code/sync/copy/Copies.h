@@ -84,8 +84,7 @@ class Copies
     }
     [[nodiscard]] CopyWaits Waiting() const
     {
-        return {m_unseen.size(), m_unseen.empty() ? 0 : m_oldest, m_timeouts, m_drawCorrections, m_ownerAway,
-                m_ownerAwayLongest};
+        return {m_unseen.size(), m_unseen.empty() ? 0 : m_oldest, m_timeouts, m_drawCorrections};
     }
     // aElsewhere: the owner reports from a place this game has not loaded.
     void Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
@@ -127,8 +126,6 @@ class Copies
     uint64_t m_oldest{};
     uint64_t m_timeouts{};
     uint64_t m_drawCorrections{};
-    uint64_t m_ownerAway{};
-    uint64_t m_ownerAwayLongest{};
     struct Pose
     {
         GraphStreamId stream;

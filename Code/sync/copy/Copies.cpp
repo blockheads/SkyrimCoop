@@ -418,11 +418,8 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
         // A corpse already present in the loaded save can have no walking stream at all.
         const bool placedBody = row->record.actor.state.dead && KindOf(row->record) == CopyKind::Placed;
         const bool landed = placedBody || aPositioned(key);
-        const bool waited = clock.away.has_value() || clock.awayMs != 0;
-        clock = StartFirstFrame(clock, aNow, KindOf(row->record) == CopyKind::Player, landed, aElsewhere(key));
-        if (clock.away && !waited)
-            ++m_ownerAway;
-        m_ownerAwayLongest = std::max(m_ownerAwayLongest, clock.awayMs);
+        if (WaitsForOwner(KindOf(row->record) == CopyKind::Player, landed, aElsewhere(key)))
+            RestartFirstFrame(clock, aNow);
         const auto elapsed = aNow - std::min(aNow, clock.since);
         clock = RunFirstFrame(clock, aNow);
         std::optional<uint64_t> point;
@@ -452,7 +449,7 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
         }
         const auto reason = WaitingFor(built, landed, posed, dressed);
         if (HoldFirstFrame(reason, clock.running) ||
-            !m_pPort->Reveal(PlaybackActor(key), {reason, elapsed, clock.awayMs}))
+            !m_pPort->Reveal(PlaybackActor(key), {reason, elapsed}))
         {
             m_oldest = std::max(m_oldest, elapsed);
             return false;

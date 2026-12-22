@@ -277,20 +277,9 @@ bool HoldFirstFrame(std::string_view aReason, uint64_t aRunning)
     return !aReason.empty() && aRunning < 1000;
 }
 
-FirstFrameClock StartFirstFrame(FirstFrameClock aClock, uint64_t aNow, bool aPlayer, bool aLanded,
-                                bool aOwnerElsewhere)
+bool WaitsForOwner(bool aPlayer, bool aLanded, bool aOwnerElsewhere)
 {
-    // A player still loading elsewhere attacks nobody: its deadline starts with its first report here.
-    if (!aPlayer || aLanded || !aOwnerElsewhere)
-    {
-        aClock.away.reset();
-        return aClock;
-    }
-    RestartFirstFrame(aClock, aNow);
-    if (!aClock.away)
-        aClock.away = aNow - std::min(aNow, aClock.awayMs);
-    aClock.awayMs = aNow - std::min(aNow, *aClock.away);
-    return aClock;
+    return aPlayer && !aLanded && aOwnerElsewhere;
 }
 
 bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,

@@ -221,8 +221,6 @@ bool FakeCopies::Reveal(const PlaybackActor& aActor, const FirstFrameWait& aWait
         warnings.emplace_back(aWait.reason);
         lateAges.push_back(aWait.age);
     }
-    if (aWait.ownerAway)
-        ownerWaits.push_back(aWait.ownerAway);
     visible[key.body.actor] = key;
     return true;
 }
