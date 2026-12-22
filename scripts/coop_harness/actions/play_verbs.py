@@ -10,7 +10,7 @@ from .inventory import container_lists, list_texts, quantity_asked
 from .menus import CONTAINER, close
 from ..checks import Missing
 from ..checks.movement import RUN_SPEED
-from ..errors import TestFailure
+from ..errors import GameCrash, TestFailure
 from ..objects import AnimTrace
 from .. import terrain as terrain_views
 from ..common import TEST_HOME
@@ -29,6 +29,7 @@ OFF_NAVMESH = 40.0  # units from the start's navmesh point past which a walk fir
 NAVMESH_REACH = 30.0  # units, a waypoint of that step (a running player overshoots closer ones)
 UNREACHED = {"no_path", "stalled", "timeout", "moved_off", "out_of_reach", "blocked"}  # a fight's failures to get there
 TAP_SECONDS = 0.05  # Activate held past fZKeyDelay grabs instead (42420), and a slow frame adds to the hold
+CROSSHAIR_STAYS = 0.2  # seconds before a press: the head still settles after a turn, and one exact ray can miss a body
 TALK_REACH = 150.0  # units, 3D, within the activation pick (fActivatePickLength 180 from the eyes)
 TALK_TRIES = 3  # presses at an NPC walking on, as a player follows it
 SET_OFF_SECONDS = 5.0  # KeepOffsetFromActor takes a package evaluation to set off: 2 s and more on a busy machine
@@ -72,6 +73,24 @@ def always_running(ctx, instance):
 REACH = 130.0  # units a player can activate from, with room to spare
 MELEE_REACH = 110.0
 USE_SECONDS = 5.0  # what an activation changes shows by then
+
+
+def aims(ctx, instance, ref):
+    """Where a player looks for the prompt of `ref`, the likeliest first."""
+    yield ref  # an actor's chest, an object's origin
+    row = ctx.actor_row(instance, ref)
+    x, y, z = ctx.place_of(instance, ref)
+    if row and not (row.get("state") or {}).get("dead"):
+        # Above and below its chest, then its front and rump: a rider covers a horse's middle.
+        yaw = ((row.get("placement") or {}).get("rotation") or [0, 0, 0])[2]
+        for along, height in ((0, 100), (0, 60), (70, 90), (-70, 90)):
+            yield [x + math.sin(yaw) * along, y + math.cos(yaw) * along, z + height]
+        return
+    # A corpse lies below an actor's chest. An object's origin can lie off its body (a lever's is at its floor).
+    if body := (ctx.body_of(instance, ref) or {}).get("position"):
+        yield list(body)
+    for height in (40, 80, 120):
+        yield [x, y, z + height]
 
 
 def verb_failure(ctx, why, text, **facts):
@@ -525,56 +544,40 @@ class PlayerVerbs:
         return row["position"]
 
     def activate_ref(ctx, instance, ref, target):
-        """The player, in first person, faces `ref` and presses Activate (real input)."""
-        if ctx.player_command(instance, {"cmd": "camera"}).get("state") in (8, 9):  # third person: the view key, as a player
+        """The player, in first person, looks `ref` over until the crosshair stays on it, then presses Activate."""
+        who = instance or "host"
+        if ctx.camera(instance).get("state") in (8, 9):  # third person: the view key, as a player
             ctx.hold_key(instance, "f", 0.1)
-            ctx.wait_for(f"[{instance or 'host'}] first person", lambda: ctx.player_command(instance, {"cmd": "camera"}).get("state") == 0, 5)
-        ctx.act(instance, {"name": f"aims at {target}", "ready": ["takes_input"], "turn": {"face": ref, "rate": 180},
-                           "until": ["aimed"], "seconds": 3})
-        # Activate takes what the crosshair is on: another player or an NPC in the way, or nothing when out of reach.
-        on = lambda: ctx.player_command(instance, {"cmd": "camera"}).get("crosshair") or 0
-        with contextlib.suppress(TestFailure):
-            ctx.wait_for(f"[{instance or 'host'}] the crosshair on {target}", lambda: on() == ref, 2)
-        row = ctx.actor_row(instance, ref)
-        if on() != ref and row and not (row.get("state") or {}).get("dead"):
-            # A standing actor's root is on the ground: from close by, a ray at it can pass under a horse's belly. A
-            # ridden horse's rider sits in that line: lower, its flank.
-            x, y, z = ctx.place_of(instance, ref)
-            yaw = ((row.get("placement") or {}).get("rotation") or [0, 0, 0])[2]
-            ahead = (math.sin(yaw), math.cos(yaw))  # its chest and rump: clear of a rider's legs
-            for along, height in ((0, 100), (0, 60), (70, 90), (-70, 90)):
-                if on() == ref:
-                    break
-                ctx.act(instance, {"name": f"aims at {target}'s body", "ready": ["takes_input"],
-                                   "turn": {"face": [x + ahead[0] * along, y + ahead[1] * along, z + height], "rate": 180},
-                                   "until": ["aimed"], "seconds": 3})
-                with contextlib.suppress(TestFailure):
-                    ctx.wait_for(f"[{instance or 'host'}] the crosshair on {target}'s body", lambda: on() == ref, 2)
-        if on() != ref and (row.get("state") or {}).get("dead"):  # a corpse lies below an actor's chest
-            body = (ctx.body_of(instance, ref) or {}).get("position") or ctx.place_of(instance, ref)
-            ctx.act(instance, {"name": f"aims at {target}'s body", "ready": ["takes_input"], "turn": {"face": list(body), "rate": 180},
-                               "until": ["aimed"], "seconds": 3})
-            with contextlib.suppress(TestFailure):
-                ctx.wait_for(f"[{instance or 'host'}] the crosshair on {target}'s body", lambda: on() == ref, 2)
-        if on() != ref and not row:
-            # An object's origin can lie off its body (a lever furniture's at its floor): its body, then above it.
-            x, y, z = ctx.place_of(instance, ref)
-            body = (ctx.body_of(instance, ref) or {}).get("position")
-            for point in ([list(body)] if body else []) + [[x, y, z + height] for height in (40, 80, 120)]:
-                if on() == ref:
-                    break
-                ctx.act(instance, {"name": f"aims at {target}'s body", "ready": ["takes_input"], "turn": {"face": point, "rate": 180},
-                                   "until": ["aimed"], "seconds": 3})
-                with contextlib.suppress(TestFailure):
-                    ctx.wait_for(f"[{instance or 'host'}] the crosshair on {target}'s body", lambda: on() == ref, 2)
-        if (crosshair := on()) != ref:
-            if crosshair:
-                raise verb_failure(ctx, "blocked", f"[{instance or 'host'}] {crosshair:X} is between the player and {target}",
-                                   blocker=crosshair)
-            raise verb_failure(ctx, "out_of_reach", f"[{instance or 'host'}] the crosshair is on nothing, not {target}: "
+            ctx.wait_for(f"[{who}] first person", lambda: ctx.camera(instance).get("state") == 0, 5)
+        if not any(ctx.crosshair_stays(instance, ref, target, point) for point in aims(ctx, instance, ref)):
+            crosshair = ctx.camera(instance).get("crosshair")
+            if crosshair and crosshair != ref:
+                raise verb_failure(ctx, "blocked", f"[{who}] {crosshair:X} is between the player and {target}", blocker=crosshair)
+            raise verb_failure(ctx, "out_of_reach", f"[{who}] the crosshair does not stay on {target}: "
                                f"{math.dist(ctx.my_position(instance)[:2], ctx.place_of(instance, ref)[:2]):.0f} units off")
         ctx.act(instance, {"name": "presses Activate", "ready": ["takes_input"], "buttons": ["activate"],
                            "until": [{"for": TAP_SECONDS}], "seconds": 1, "allow_menus": True})
+
+    def crosshair_stays(ctx, instance, ref, target, point):
+        """The player looks at `point`, a reference or a place: whether the crosshair then stays on `ref`."""
+        ctx.act(instance, {"name": f"aims at {target}", "ready": ["takes_input"], "turn": {"face": point, "rate": 180},
+                           "until": ["aimed"], "seconds": 3})
+        since = None
+
+        def stays():
+            nonlocal since
+            if ctx.camera(instance).get("crosshair") != ref:
+                since = None
+                return False
+            since = since or time.monotonic()
+            return time.monotonic() - since >= CROSSHAIR_STAYS
+
+        try:
+            return ctx.wait_for(f"[{instance or 'host'}] the crosshair stays on {target}", stays, 2)
+        except GameCrash:
+            raise
+        except TestFailure:
+            return False
 
     def talk_to(ctx, instance, target):
         """The player faces `target` and presses Activate, as a player starts a conversation; returns its options."""
