@@ -101,7 +101,10 @@ Json PlaceBefore(PlayerCharacter& aPlayer, PlayerCamera& aCamera, TESObjectREFR&
         if (!floor)
             return Failure(unavailable);
         const Vec feet(spot.x, spot.y, floor->Point[2]);
-        const auto why = floor->Hit ? Clearance(feet, aim, aTarget.formID) : std::optional<std::string>("no floor");
+        const bool actor = Cast<Actor>(TESForm::GetById(floor->Reference)) != nullptr;
+        const auto why = ActionSteer::IsFloor(floor->Hit, actor)
+                             ? Clearance(feet, aim, aTarget.formID)
+                             : std::optional(floor->Hit ? "standing on " + Obstacle(*floor) : "no floor");
         if (!why)
             return Failure(unavailable);
         if (!why->empty())
