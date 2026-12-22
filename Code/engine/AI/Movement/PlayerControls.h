@@ -61,7 +61,7 @@ public:
     PlayerInputHandler* pReadyWeaponHandler; // 188
     PlayerInputHandler* pAutoMoveHandler;    // 190
     PlayerInputHandler* pToggleRunHandler;   // 198
-    PlayerInputHandler* pActivateHandler;    // 1A0
+    struct ActivateHandler* pActivateHandler; // 1A0 (BSInput/ActivateHandler.h)
     PlayerInputHandler* pJumpHandler;        // 1A8
     PlayerInputHandler* shoutHandler;        // 1B0
     PlayerInputHandler* attackBlockHandler;  // 1B8
@@ -77,6 +77,7 @@ public:
 static_assert(offsetof(PlayerControls, bBlockPlayerInput) == 0x1D9);
 static_assert(offsetof(PlayerControls, Data) == 0x24);
 static_assert(offsetof(PlayerControls, handlers) == 0x58);
+static_assert(offsetof(PlayerControls, pActivateHandler) == 0x1A0);
 
 // ControlMap (CommonLibSSE-NG, its AE layout): which user events are on; ToggleControls (68545) writes them.
 struct BSInputEnableManager

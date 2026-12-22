@@ -165,6 +165,8 @@ class PlayActions:
         on = lambda: ctx.player_command(instance, {"cmd": "camera"}).get("crosshair") or 0
         ctx.wait_for(f"[{_name(instance)}] the crosshair on {target:X}", lambda: on() == target, 2,
                      explain=lambda: f"the crosshair is on {f'{on():X}' if on() else 'nothing'}, not {target:X}")
+        # 42420 tries a hold once a press; a key-up it never saw leaves its bytes set.
+        log(f"[{_name(instance)}] before the grab: activate {ctx.local_player(instance).get('activate')}")
         try:
             return ctx.act(instance, {"name": f"grabs {target:X}", "ready": ["takes_input", "on_ground"], "buttons": ["activate"],
                                       "until": [{"holding": target}], "seconds": 3})

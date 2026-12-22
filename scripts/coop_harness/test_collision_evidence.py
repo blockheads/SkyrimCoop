@@ -510,7 +510,7 @@ class GrabAndStackAim(unittest.TestCase):
         ctx3.act.side_effect = GameCrash("crashed")
         with self.assertRaisesRegex(GameCrash, "crashed"):
             PlayActions.grab(ctx3, "client", 0xDBD)
-        ctx3.local_player.assert_not_called()
+        ctx3.local_player.assert_called_once()  # the handler's bytes, read before the press
         ctx3.tap.assert_not_called()
 
 

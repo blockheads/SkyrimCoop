@@ -1,6 +1,7 @@
 #include <AI/AIProcess.h>
 #include <AI/Movement/PlayerControls.h>
 #include <BSCore/BSSpinLock.h>
+#include <BSInput/ActivateHandler.h>
 #include <BSInput/InputEvent.h>
 #include <Camera/PlayerCamera.h>
 #include <Camera/VATS.h>
@@ -128,6 +129,10 @@ void ReadControls(nlohmann::json& aPlayer)
     aPlayer["equip_animations"] = s_animations;
     aPlayer["grabbed"] = Controls::Grabbed();
     aPlayer["character_state"] = Controls::CharacterState();
+    // 42420's press state: a hold is tried once per press, and both clear on the key-up it sees.
+    const auto* controls = PlayerControls::GetInstance();
+    if (const auto* activate = controls ? controls->pActivateHandler : nullptr)
+        aPlayer["activate"] = {{"pending", activate->pending}, {"attempted", activate->attempted}};
 }
 
 namespace Controls
