@@ -284,7 +284,7 @@ class InputActions:
         return frame(ctx, instance)
 
 
-    def place_before(ctx, instance, target, gap, bearing=None, position=None):
+    def place_before(ctx, instance, target, gap, bearing=None, position=None, rise=None):
         """The player stands `gap` units from `target`, facing it (yaw and pitch, in the same frame), on a spot the plugin
         checked with rays: a floor under it, headroom, nothing between it and the target. A blocked bearing gives way to
         the nearest clear one (logged); none clear is inconclusive, naming what blocked each. Returns the plugin's answer (its
@@ -297,6 +297,8 @@ class InputActions:
         request = {"cmd": "place", "target": ctx.resolve(target, instance), "distance": gap}  # a handle replays, a form id may not
         if bearing is not None:
             request["bearing"] = bearing  # its side of the target (0 north, 90 east): two players apart
+        if rise is not None:
+            request["rise"] = rise  # the most its floor may be above the target
         if position is not None:
             request = {"cmd": "place", "target": request["target"], "position": list(position)}  # a spot the caller checked
         try:

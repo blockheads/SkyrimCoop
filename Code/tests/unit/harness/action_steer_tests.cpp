@@ -101,3 +101,11 @@ TEST_CASE("A watch keeps a value's lowest and highest with their frames", "[acti
     CHECK(*seen.Max == 9.f);
     CHECK(seen.MaxFrame == 3);
 }
+
+TEST_CASE("A spot's floor may stand only so far above the target, when the caller sets how far", "[action-steer]")
+{
+    CHECK(WithinRise(143.f, 100.f, 50.f));
+    CHECK(WithinRise(-60.f, 100.f, 50.f));
+    CHECK_FALSE(WithinRise(158.f, 100.f, 50.f));
+    CHECK(WithinRise(240.f, 100.f, std::nullopt));
+}

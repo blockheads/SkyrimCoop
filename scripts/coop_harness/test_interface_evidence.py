@@ -22,6 +22,8 @@ class InputEvidence(unittest.TestCase):
         self.assertEqual(InputActions.place_before(ctx, "client", "horse", 90, bearing=90), dict(bearing=180))
         ctx.player_command.assert_called_once_with(
             "client", {"cmd": "place", "target": 0xFF001234, "distance": 90, "bearing": 90})
+        InputActions.place_before(ctx, "client", "horse", 90, bearing=180, rise=50)
+        self.assertEqual(ctx.player_command.call_args.args[1]["rise"], 50)
         for blocked, verdict in ((TestFailure("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
             ctx.player_command.side_effect = blocked
             with self.assertRaises(verdict):
