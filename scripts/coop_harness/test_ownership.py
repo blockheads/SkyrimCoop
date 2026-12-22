@@ -1,6 +1,6 @@
 """What one player buys belongs to the party: the sale, the split price and the other player's use of it."""
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from .actions import ownership as buying
 from .checks import Missing, inventory, ownership
@@ -205,7 +205,7 @@ class Restoration(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "refused"), buying.room_to_rent(ctx):
             raise TestFailure("refused")
         ctx.crime_command.assert_called_once_with("", "set_owner", target=5, owner=8)
-        ctx.remove_host_npc.assert_called_once_with(40)
+        self.assertIn(call("", "00000028.markfordelete"), ctx.console_on.call_args_list)
 
 
 if __name__ == "__main__":

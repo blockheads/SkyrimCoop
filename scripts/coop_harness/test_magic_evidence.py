@@ -52,7 +52,6 @@ class Visuals(unittest.TestCase):
             with self.subTest(guest=guest), self.assertRaisesRegex(Failure, error):
                 flames_client_hits_host_npc.run(ctx)
             ctx.stop_casting.assert_called_once_with("guest")
-            ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_missing_visuals_cannot_prove_the_fire_went_out(self):
         for host, guest in (([[7], []], [None]), ([[7], None], [[7], []]), ([[7], []], [[7], None])):
@@ -426,7 +425,6 @@ class PartyFights(unittest.TestCase):
             self.assertEqual([c.args[2] for c in shown.call_args_list], [body[first][0], body[stronger][0]])
             holds.assert_called_once_with(ctx, 11, forms[stronger])
             self.assertEqual((regen.call_count, fighting.call_count, peace.call_count), (2, 1, 1))
-            self.assertIn(call("", "0000000B.markfordelete"), ctx.console_on.call_args_list)
 
     def test_the_party_reading_resolves_each_games_own_copy(self):
         def body(active, rate):

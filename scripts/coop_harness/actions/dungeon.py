@@ -1,6 +1,7 @@
 """One trip through a dungeon's dangers: a plate, two wolves, a chest and a quest, each done by one player."""
 from contextlib import contextmanager
 
+from .actors import host_npc
 from .combat import comes_to_rest, heading, npc_health, strike_wolf
 from .inventory import wait_count
 from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host_menu_closed, faded_in, restore_carried, restore_items
@@ -82,19 +83,12 @@ class DungeonTrip(PartyTrip):
     @contextmanager
     def wolf(self, *, sweet_rolls=0):
         """A wolf held still before the host. It is gone afterwards, even if the fight fails."""
-        npc, _, copy = self.ctx.spawn_host_npc(WOLF, restrained=True)
-        try:
+        with host_npc(self.ctx, WOLF, restrained=True) as (npc, _, copy):
             wolf = DungeonWolf(self.ctx, npc, copy)
             if sweet_rolls:
                 wolf.carries(sweet_rolls)
             faded_in(self.ctx, copy, "the wolf")
             yield wolf
-        except BaseException:
-            with cleanup(self.ctx):
-                self.ctx.remove_host_npc(npc)
-            raise
-        # Removing it compares every copy with its owner first, so a desync here fails the trip.
-        self.ctx.remove_host_npc(npc)
 
     # The chest and the bags
 

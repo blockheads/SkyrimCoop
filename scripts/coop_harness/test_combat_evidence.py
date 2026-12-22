@@ -172,7 +172,6 @@ class Hits(unittest.TestCase):
                         client_melee_kill_credit.run(ctx)
                 self.assertEqual(ctx.attack.call_args_list, [call("client")] * 2)
                 ctx.health_bar_shows.assert_called_once_with("client", 33)
-                ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_kill_move_probe_uses_the_wolf_as_lead_and_a_distinct_loaded_actor(self):
         ctx = context()
@@ -221,7 +220,6 @@ class Hits(unittest.TestCase):
                     self.assertEqual([c.args[0] for c in trace.wait_state.call_args_list], ["", "client"])
             self.assertEqual(dead, [True, False])
             ctx.copy_of.assert_not_called()
-            ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_the_resurrect_waits_for_the_death_to_play_out(self):
         # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too (2026-12-20).
@@ -925,7 +923,6 @@ class PlayerKills(unittest.TestCase):
             spectator_watches_kill_move.run(ctx)
         self.assertNotIn(call("guest", "player.kill"), ctx.console_on.call_args_list)
         ctx.attack.assert_not_called()
-        ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_a_placed_attacker_swings_only_from_footing_that_holds(self):
         def rows(*heights, footing=0, jumping=False):

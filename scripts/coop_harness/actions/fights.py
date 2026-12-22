@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from . import combat as play
-from .actors import copy_reading, wait_copy, wait_session_copy
+from .actors import copy_reading, host_npc, wait_copy, wait_session_copy
 from .native_tools import guest_chat_marker
 from .physics import GAMES, dead_flag
 from ..checks import Missing, combat, magic
@@ -25,12 +25,8 @@ def still(awake):
 @contextmanager
 def opponent(ctx, base, name):
     """A restrained NPC on the stage, owned by the host and shown to the guest."""
-    npc, session, copy = ctx.spawn_host_npc(base, restrained=True)
-    try:
+    with host_npc(ctx, base, restrained=True) as (npc, session, copy):
         yield Opponent(ctx, npc, copy, name, session)
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 @contextmanager

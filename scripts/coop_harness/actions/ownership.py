@@ -3,6 +3,7 @@
 A player buys each the way a player does, from the seller's list. The other player then uses it as its own."""
 from contextlib import contextmanager
 
+from .actors import host_npc
 from . import dialogue, expectations
 from .inventory import bags, count_now, wait_menu
 from .mounts import body, world
@@ -36,28 +37,26 @@ BUY_HORSE_TOPIC, BUY_HORSE_YES_TOPIC = 0x68CBA, 0x68CB6
 def room_to_rent(ctx):
     """Hulda beside the party at home, and her real room at the Bannered Mare unrented."""
     purses = ctx.player_golds()
-    npc, _, _ = ctx.spawn_host_npc(HULDA, restrained=True)
-    bed = bed_owner = None
-    try:
-        bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
-        bed_owner = owner(ctx, "host", bed) if type(bed) is int and bed else None
-        check(ctx, "Hulda has a room nobody rents", dict(bed=bed, owner=bed_owner),
-              lambda row: ownership.for_sale(row["owner"], PLAYER_BASE), setup=True)
-        ctx.set_party_gold(max(purses[""], ROOM_PRICE))
-        yield Room(ctx, npc, bed)
-    finally:
-        with cleanup(ctx):
-            ctx.close_dialogues()
-        with cleanup(ctx):
-            if type(bed_owner) is int and bed_owner != PLAYER_BASE:
-                ctx.crime_command("", "set_owner", target=bed, owner=bed_owner)
-        with cleanup(ctx):
-            if ctx.player_cell("") != ctx.load_home("")["cell"]:
-                ctx.both_go(HOME_CELL)
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
-        with cleanup(ctx):
-            ctx.set_golds(purses, wait=False)
+    with host_npc(ctx, HULDA, restrained=True) as (npc, _, _):
+        bed = bed_owner = None
+        try:
+            bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
+            bed_owner = owner(ctx, "host", bed) if type(bed) is int and bed else None
+            check(ctx, "Hulda has a room nobody rents", dict(bed=bed, owner=bed_owner),
+                  lambda row: ownership.for_sale(row["owner"], PLAYER_BASE), setup=True)
+            ctx.set_party_gold(max(purses[""], ROOM_PRICE))
+            yield Room(ctx, npc, bed)
+        finally:
+            with cleanup(ctx):
+                ctx.close_dialogues()
+            with cleanup(ctx):
+                if type(bed_owner) is int and bed_owner != PLAYER_BASE:
+                    ctx.crime_command("", "set_owner", target=bed, owner=bed_owner)
+            with cleanup(ctx):
+                if ctx.player_cell("") != ctx.load_home("")["cell"]:
+                    ctx.both_go(HOME_CELL)
+            with cleanup(ctx):
+                ctx.set_golds(purses, wait=False)
 
 
 @contextmanager

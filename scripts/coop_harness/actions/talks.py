@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cached_property
 
+from .actors import host_npc
 from . import dialogue as talk, dialogue_mouse as mouse
 from .physics import place_before
 from ..checks import dialogue as rules
@@ -235,11 +236,9 @@ def click_at(talker, point, clicks):
 @contextmanager
 def speaker(ctx, base, kind=Speaker):
     """A fresh NPC on the stage. Everyone leaves the conversation before it goes."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
-    try:
-        yield kind(ctx, npc, copy)
-    finally:
-        with cleanup(ctx):
-            ctx.close_dialogues()
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
+    with host_npc(ctx, base, restrained=True) as (npc, _, copy):
+        try:
+            yield kind(ctx, npc, copy)
+        finally:
+            with cleanup(ctx):
+                ctx.close_dialogues()

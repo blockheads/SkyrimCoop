@@ -1,9 +1,10 @@
 """Replay actor, follower and population observations through the scenario checks."""
+from contextlib import nullcontext
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
-from .actions.actors import ActorsActions, wait_copy
+from .actions.actors import ActorsActions, host_npc, wait_copy
 from .actions.combat import CombatActions
 from .actions.input import InputActions
 from .checks import Missing, actors, counter, followers, npcs, population
@@ -26,6 +27,19 @@ def offline():
 
 
 class SpawnStaging(unittest.TestCase):
+    def test_a_staged_npc_is_compared_before_it_goes_unless_the_run_already_failed(self):
+        for error in (None, TestFailure("missed"), GameCrash("gone")):
+            ctx = offline()
+            ctx.spawn_host_npc.return_value = (11, 2, 12)
+            with self.assertRaises(type(error)) if error else nullcontext():
+                with host_npc(ctx, "A2C8E", restrained=True) as forms:
+                    self.assertEqual(forms, (11, 2, 12))
+                    if error:
+                        raise error
+            self.assertEqual(ctx.remove_host_npc.call_args_list, [] if error else [call(11)])
+            self.assertEqual([c.args[1] for c in ctx.console_on.call_args_list],
+                             ["0000000B.disable", "0000000B.markfordelete"] if error else [])
+
     def test_a_base_given_as_a_number_is_placed_by_its_hex_form_id(self):
         # dragon-soul-reaches-party: ENC_DRAGON = 0x1CA03 went to the console as 117251, "Item '117251' not found".
         from .actions import actors as staging
@@ -288,6 +302,7 @@ class PartyAggro(unittest.TestCase):
         ctx.spawn_host_npc.return_value = (11, 2, 12)
         ctx.check_desync.return_value = []
         ctx.cast_spell, ctx.console_on, ctx.tap_key = cast, console, tap
+        ctx.remove_host_npc = lambda npc: console("", f"{npc:08X}.markfordelete")
         ctx.crime_command = lambda game, command, **_: dict(level=fault.get("detected", -7))
         ctx.game_state = lambda game: dict(wait_hours=state.menu[game]) if game in state.menu else dict(time={})
         ctx.player_command = lambda game, command: dict(messages=state.hud[game][-32:], shown=len(state.hud[game]))

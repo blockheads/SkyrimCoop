@@ -292,7 +292,6 @@ class Falling(unittest.TestCase):
     def test_an_npc_frozen_in_the_air_on_the_guest_fails(self):
         with self.assertRaisesRegex(Failure, "guest.*fall"):
             self.play(iter([400, 350, 20, 350]))
-        self.ctx.remove_host_npc.assert_called_once_with(41)
 
     def test_a_journal_closing_during_the_fall_fails_at_once(self):
         self.ctx.player_command.side_effect = lambda *args: self.menus.update(guest=["HUD Menu"])
@@ -332,7 +331,6 @@ class LostMerchant(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "on its own"):
             target_goes.run(self.ctx)
         self.ctx.tap_key.assert_called_once_with("guest", TAB_KEY)
-        self.ctx.remove_host_npc.assert_called_once_with(41)
 
     def test_a_closed_shop_that_still_swallows_input_fails(self):
         self.ctx.takes_input.side_effect = None

@@ -1,7 +1,7 @@
 """Bodies the players loot, raise and drag. The host owns an NPC's, each player its own."""
 from contextlib import contextmanager
 
-from .actors import discard_spawn, wait_copy
+from .actors import host_npc, wait_copy
 from .combat import party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
@@ -33,11 +33,8 @@ class Corpse:
 
 @contextmanager
 def slain(ctx, base, **options):
-    corpse = Corpse(ctx, *ctx.spawn_host_npc(base, **options))
-    try:
-        yield corpse
-    finally:
-        discard_spawn(ctx, corpse.npc)
+    with host_npc(ctx, base, **options) as forms:
+        yield Corpse(ctx, *forms)
 
 
 class Loot:
@@ -149,14 +146,12 @@ class Zombie(Corpse):
 @contextmanager
 def slain_draugr(ctx):
     """A dead draugr on the stage. The guest stands south of the host and both can see it."""
-    corpse = Zombie(ctx, *ctx.spawn_host_npc(DRAUGR))
-    try:
+    with host_npc(ctx, DRAUGR) as forms:
+        corpse = Zombie(ctx, *forms)
         ctx.place_before("client", player_copy(ctx, "client"), 200, bearing=180)
         corpse.kill()
         corpse.expect_dead_on_both()
         yield corpse
-    finally:
-        discard_spawn(ctx, corpse.npc)
 
 
 class DraggedCorpse:

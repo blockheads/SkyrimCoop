@@ -78,7 +78,6 @@ class GuestPick(unittest.TestCase):
                 npc.guest.talks()
             ctx.activate_on.assert_not_called()
             ctx.tap_key.assert_not_called()
-            ctx.remove_host_npc.assert_called_once_with(71)
 
     def test_the_guest_shows_the_shared_lines_though_the_hosts_closed_menu_found_another(self):
         # Belethor, 2026-12-18: the same three texts, the first by line 525988 in the shared list and 693822 on the host.
@@ -160,7 +159,6 @@ class GuestPick(unittest.TestCase):
         last = ctx.observe.call_args.kwargs
         self.assertEqual(last["row"], answer)
         self.assertEqual(len(last["differences"]), 4)
-        ctx.remove_host_npc.assert_called_once_with(71)
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["close"])
 
     def test_valid_turn_with_wrong_info_times_out_on_that_exact_reading(self):

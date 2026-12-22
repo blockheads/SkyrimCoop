@@ -2,6 +2,7 @@
 import math
 import os
 import time
+from contextlib import contextmanager
 
 from ..checks import Missing, actors
 from ..checks.inventory import equals
@@ -164,6 +165,19 @@ def discard_spawn(ctx, npc):
     for operation in ("disable", "markfordelete"):
         with cleanup(ctx):
             ctx.console_on("", f"{npc:08X}.{operation}")
+
+
+@contextmanager
+def host_npc(ctx, base, **options):
+    """One host NPC on the stage: its form on the host, session id and guest form. Every copy must match its owner before
+    it goes, unless the run has already failed."""
+    npc, session, copy = ctx.spawn_host_npc(base, **options)
+    try:
+        yield npc, session, copy
+    except BaseException:
+        discard_spawn(ctx, npc)
+        raise
+    ctx.remove_host_npc(npc)
 
 
 class ActorsActions:

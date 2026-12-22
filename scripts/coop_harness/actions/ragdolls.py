@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import math
 
+from .actors import host_npc
 from . import combat as play
 from .physics import follow_fall, knock, place_before, record_bodies
 from ..checks import Missing, bodies
@@ -42,16 +43,12 @@ def bandit_on_slope(ctx, killer):
 @contextmanager
 def wounded_npc(ctx, base, what, killer, *, spot=None, bearing=None):
     """A host NPC one hit from death, with the killer's Fireball aimed at it."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True, goal=spot)
-    victim = Body(ctx, f"{killer} kills {what}", {"": npc, "client": copy}, owner="")
-    try:
+    with host_npc(ctx, base, restrained=True, goal=spot) as (npc, _, copy):
+        victim = Body(ctx, f"{killer} kills {what}", {"": npc, "client": copy}, owner="")
         health = play.measured(ctx.host_npc_health(npc), f"{what} health")
         ctx.console_on("", f"{npc:X}.damageav health {health - 3:.0f}")
         with victim.faced_by(killer, FIREBALL, BLAST_GAP, bearing):
             yield victim
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 @contextmanager
@@ -82,12 +79,8 @@ def other_player(ctx, killer):
 
 @contextmanager
 def lydia(ctx):
-    npc, _, copy = ctx.spawn_host_npc(LYDIA)
-    try:
+    with host_npc(ctx, LYDIA) as (npc, _, copy):
         yield Body(ctx, "Lydia knocked down", {"": npc, "client": copy}, owner="")
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 class Body:

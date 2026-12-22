@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 from time import monotonic
 
-from .actors import discard_spawn
+from .actors import host_npc
 from .combat import npc_health, player_copy, wait_down
 from .magic import frame, reading, status
 from .population import DELPHINE, ORGNAR
@@ -109,11 +109,8 @@ class Foe:
 
 @contextmanager
 def foe(ctx, base, **options):
-    npc, _, copy = ctx.spawn_host_npc(base, **options)
-    try:
+    with host_npc(ctx, base, **options) as (npc, _, copy):
         yield Foe(ctx, npc, copy)
-    finally:
-        discard_spawn(ctx, npc)
 
 
 @contextmanager

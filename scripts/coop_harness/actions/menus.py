@@ -1,6 +1,7 @@
 """Menus that players open while the party plays on."""
 from contextlib import contextmanager
 
+from .actors import host_npc
 from .inventory import open_menus, placed_refs, wait_menu
 from .physics import place_before
 from ..checks import Missing, dialogue, menus as rules, tools
@@ -158,12 +159,8 @@ def guest_offline(ctx):
 @contextmanager
 def restrained_npc(ctx, base):
     """An NPC on the stage, by its form on each game."""
-    npc, _, copy = ctx.spawn_host_npc(base, restrained=True)
-    try:
+    with host_npc(ctx, base, restrained=True) as (npc, _, copy):
         yield {"host": npc, "guest": copy}
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 @contextmanager

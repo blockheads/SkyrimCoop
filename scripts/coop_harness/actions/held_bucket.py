@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import math
 import time
 
+from .actors import host_npc
 from .physics import GAMES, place_before, player_position, ref_row
 from ..checks import Missing, bodies
 from ..comparisons import first_body, near
@@ -92,15 +93,13 @@ def grab(ctx, game, ref):
 @contextmanager
 def lydia_and_bucket(ctx, player):
     """Lydia held still on the stage, and a bucket for `player`."""
-    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    try:
-        with shared_bucket(ctx) as bucket:
-            yield HeldBucket(ctx, player, bucket, {"": npc, "client": copy})
-    finally:
-        with cleanup(ctx):
-            ctx.console_on(player, "player.setangle x 0")
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
+    with host_npc(ctx, LYDIA, restrained=True) as (npc, _, copy):
+        try:
+            with shared_bucket(ctx) as bucket:
+                yield HeldBucket(ctx, player, bucket, {"": npc, "client": copy})
+        finally:
+            with cleanup(ctx):
+                ctx.console_on(player, "player.setangle x 0")
 
 
 class HeldBucket:

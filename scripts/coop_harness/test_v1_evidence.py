@@ -237,7 +237,6 @@ class Loot(unittest.TestCase):
         self.control((), ("ContainerMenu",), ("ContainerMenu",), ())
         self.ctx.activate_ref.assert_called_once_with("", 51, "the dead NPC")
         self.ctx.tap_key.assert_called_once_with("", TAB_KEY)
-        self.assertEqual(self.ctx.console_on.call_args_list[-2:], [call("", "00000033.disable"), call("", "00000033.markfordelete")])
 
     def test_a_key_that_never_reaches_the_game_fails_the_control(self):
         with self.assertRaisesRegex(TestFailure, "ContainerMenu open"):

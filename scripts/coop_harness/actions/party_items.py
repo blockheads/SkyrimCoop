@@ -3,6 +3,7 @@
 See docs/re/systems/inventory-changes.md, "Party items"."""
 from contextlib import contextmanager
 
+from .actors import host_npc
 from .barter import CATEGORIES, ITEMS, MENU, Customer
 from .inventory import bags, count_now, placed_refs, remove_surplus
 from ..checks import Missing, difference, inventory, items as rules, menus
@@ -161,21 +162,19 @@ class QuestItem:
 @contextmanager
 def belethors_counter(ctx):
     """Belethor beside both players, all three with money to trade."""
-    npc, _, copy = ctx.spawn_host_npc(BELETHOR, restrained=True)
-    customers = dict(host=SwordTrader(ctx, "host", npc, 270), guest=SwordTrader(ctx, "guest", copy, 90))
-    try:
-        with own_gold_kept(ctx):
-            for who in PLAYERS:
-                ctx.console_on(who, "player.additem f 500")
-            ctx.console_on("host", f"{npc:X}.additem f 1000")
-            until(ctx, "both players have money", ctx.carried_gold, lambda row: rules.funded(row, 500), 10, setup=True)
-            yield Counter(ctx, customers)
-    finally:
-        for customer in customers.values():
-            with cleanup(ctx):
-                customer.close_menu()
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
+    with host_npc(ctx, BELETHOR, restrained=True) as (npc, _, copy):
+        customers = dict(host=SwordTrader(ctx, "host", npc, 270), guest=SwordTrader(ctx, "guest", copy, 90))
+        try:
+            with own_gold_kept(ctx):
+                for who in PLAYERS:
+                    ctx.console_on(who, "player.additem f 500")
+                ctx.console_on("host", f"{npc:X}.additem f 1000")
+                until(ctx, "both players have money", ctx.carried_gold, lambda row: rules.funded(row, 500), 10, setup=True)
+                yield Counter(ctx, customers)
+        finally:
+            for customer in customers.values():
+                with cleanup(ctx):
+                    customer.close_menu()
 
 
 class Counter:
