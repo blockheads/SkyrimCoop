@@ -11,7 +11,6 @@ from ..common import (
     BONE_APART,
     CREATED_ID,
     DOOR_CLOSING,
-    DOOR_OPEN,
     DOOR_OPENING,
     DYNAMIC_MOTIONS,
     FORM_DELETED,
@@ -37,7 +36,9 @@ from ..comparisons import (
     first_body,
     near,
     persistent_static,
+    host_change,
     reference_differences,
+    restored_fields,
     world_differences,
     world_rows,
 )
@@ -198,34 +199,11 @@ def describe_fields(fields):
 OPENED, PUT_BACK = (("open",), 1), (("open", "close"), 2)
 
 
-def own_activation_left_out(events):
-    """The host's events less its own activations, each with the lock_changed straight after it: opening a door
-    with lock data re-sets the lock, unchanged (form-state.md; 20261220-042804: activate, lock_changed, open)."""
-    shared, after = [], False
-    for kind in events:
-        if kind != "activate" and not (after and kind == "lock_changed"):
-            shared.append(kind)
-        after = kind == "activate"
-    return shared
-
-
 def change_events(ctx, since, ref, name, expected=None):
     def read():
         return dict(host=ctx.object_events("", since[""], ref), guest=ctx.object_events("client", since["client"], ref))
 
-    def compare(row):
-        host, guest = row["host"], row["guest"]
-        if expected is None:
-            return {} if host == guest else {"events": f"{host} vs {guest}"}
-        (kinds, activations), shared = expected, own_activation_left_out(host)
-        problems = [] if shared == guest else [f"{shared} vs {guest}"]
-        if guest != list(kinds):
-            problems.append(f"guest {guest}, expected {list(kinds)}")
-        if host.count("activate") != activations:
-            problems.append(f"host activated {host.count('activate')} times, expected {activations}")
-        return {"events": "; ".join(problems)} if problems else {}
-
-    return change_result(ctx, f"[both] {ref:X} {name} events match", read, compare)
+    return change_result(ctx, f"[both] {ref:X} {name} events match", read, lambda row: bodies.changed_alike(row, expected))
 
 
 def undo_change(ctx, ref, before, undo, values, differences):
@@ -241,24 +219,6 @@ def undo_change(ctx, ref, before, undo, values, differences):
         differences["put back"] = describe_fields(left)
         for line in undo:
             ctx.console_on("client", line.format(**values))
-
-
-def host_change(name, before, now):
-    # An unrelated change flag or idle animation cannot prove the console action worked.
-    field = {"disable": "flags", "enable": "flags", "move": "position", "rotate": "rotation",
-             "open": "open_state", "add items": "items", "own": "owner"}.get(name, name)
-    if name in ("disable", "enable"):
-        changed = bool((before["flags"] ^ now["flags"]) & FORM_DISABLED)
-    elif name == "open":
-        changed = now.get("open_state") == DOOR_OPEN  # not while it still swings
-    else:
-        changed = field in reference_differences(before, now, chests_open=True)
-    return {} if changed else {"test": f"host {field} unchanged at {now.get(field)}"}
-
-
-def restored_fields(before, row):
-    # The host's own chest before and after: every item counts, open or not.
-    return {k: v for k, v in reference_differences(before, row, chests_open=True).items() if k != "changes"}
 
 
 def compare_worlds(ctx, label):

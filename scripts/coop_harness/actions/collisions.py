@@ -119,41 +119,13 @@ def walk_trial(ctx, walker, kind, objects, mine):
 
 # A carried object resting off level is grabbed at another point, and a stacked wheel knocked off its base cannot be
 # grabbed over the stack: every object is then staged again.
-LEVEL_TILT = 0.1
-STACK_HORIZ = 6.0
-STACK_TILT = 15.0
 LEVEL_TRIES = 8
-
-
-def _staging_problem(ctx, kind, objects, mine):
-    trial = TRIALS[kind]
-    tilt = None
-    if trial.get("carry"):
-        tilt = collision_metrics.tilt_degrees(ctx.body_of(mine, objects[0][mine])["rotation"])
-    items = trial["items"]
-    for index, (_, along, side, *above) in enumerate(items):
-        height = sum(above)
-        if height <= 0:
-            continue
-        base_index = next((i for i, (_, a, s, *up) in enumerate(items) if not sum(up) and (a, s) == (along, side)), 0)
-        body = ctx.body_of(mine, objects[index][mine])
-        below = ctx.body_of(mine, objects[base_index][mine])
-        pos, under = body["position"], below["position"]
-        horiz = math.hypot(pos[0] - under[0], pos[1] - under[1])
-        dz = pos[2] - under[2]
-        stack_tilt = collision_metrics.tilt_degrees(body["rotation"])
-        if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > STACK_TILT:
-            at = [round(x, 1) for x in pos]
-            return f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)"
-    if tilt is not None and tilt >= LEVEL_TILT:
-        return f"the carried object rests tilted {tilt:.2f} degrees"
-    return None
 
 
 def stage_level(ctx, kind, objects, games, mine):
     for attempt in range(1, LEVEL_TRIES + 1):
         ctx.stage_objects(kind, objects, games)
-        problem = _staging_problem(ctx, kind, objects, mine)
+        problem = collision_metrics.staging_problem(TRIALS[kind], lambda index: ctx.body_of(mine, objects[index][mine]))
         if not problem:
             return
         log(f"[{mine or 'host'}] {kind}: {problem} (staging {attempt} of {LEVEL_TRIES})")

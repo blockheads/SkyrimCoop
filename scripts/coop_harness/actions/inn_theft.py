@@ -154,12 +154,7 @@ class OrgnarsBar(InnTheft):
         """`inn`: the bottles the inn gained. The bottle is the inn faction's (its cell's owner), so whichever of its
         two people judged the theft takes it: into Orgnar's vendor chest or Orgnar, or into Delphine, as Skyrim picks."""
         wanted = {"guest": self.before["guest"] + guest, "inn": sum(self.before[k] for k in INN_HOLDERS) + inn}
-
-        def problems(row):
-            parts = [row[k] for k in INN_HOLDERS]
-            return counts({"guest": row["guest"], "inn": None if None in parts else sum(parts)}, wanted)
-
-        until(self.ctx, description, self._bottles, problems, seconds)
+        until(self.ctx, description, self._bottles, lambda row: rules.bottles(row, INN_HOLDERS, wanted), seconds)
 
     def guest_takes_bottle(self):
         self.ctx.hold_key("client", "e", 0.05)  # A longer press grabs it.

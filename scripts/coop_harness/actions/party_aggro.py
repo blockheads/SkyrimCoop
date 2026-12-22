@@ -324,12 +324,8 @@ def bystander_cannot_fast_travel(ctx, who):
     def read():
         return {other: ctx.system_chat(INSTANCE[other]) for other in INSTANCE} | dict(cell=ctx.player_cell(game))
 
-    def refused(row):
-        problems = [f"[{other}] {problem}" for other in INSTANCE
-                    for problem in fights.refused(row[other], before[other], TRAVEL_REFUSAL)]
-        return problems + ([] if row["cell"] == cell else [f"the {who} left cell {cell} for {row['cell']}"])
-
-    until(ctx, f"both games refuse the {who}'s fast travel", read, refused, 5)
+    until(ctx, f"both games refuse the {who}'s fast travel", read,
+          lambda row: fights.travel_refused(row, before, cell, TRAVEL_REFUSAL), 5)
 
 
 def expect_party_at_peace(ctx):

@@ -1,5 +1,6 @@
 """Rest menus, clock changes, sleep spells and spatial conditions."""
 from . import PLAYERS, compare_each, findings, Missing, ownership
+from .inventory import equals
 from .session import field
 from .story import expected, integer, number, values
 from .travel import hour_agreement
@@ -143,3 +144,12 @@ def package_problems(row, nearby):
         raise Missing(" | ".join(placement))
     near = nearby is not None
     return expected(row.get("near"), near, "near") + expected(row.get("far"), not near, "far")
+
+
+def ring_scripts(states, position):
+    problems = []
+    for who, state in states.items():
+        if state is None:
+            raise Missing(f"{who} ring script state unreadable")
+        problems += equals(state, position, f"{who} ring script state")
+    return problems

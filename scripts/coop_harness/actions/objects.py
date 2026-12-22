@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from .physics import pressing
 from .world import script_state
 from .inventory import count_now, guest_record
-from ..checks import PLAYERS, Missing, ownership as objects, world
+from ..checks import PLAYERS, ownership as objects, world
 from ..checks.actors import guest_copy
 from ..checks.inventory import counts, equals
 from ..checks.session import field
@@ -260,16 +260,9 @@ class Ring:
     def expect_guest_script_as_hosts(self):
         """After a rejoin both games' ring scripts hold the last host turn's state: the guest's from the host's save
         image (20261217-142600: position03, turned while it was away). Equal but wrong states fail too."""
-        def turned_to(states):
-            problems = []
-            for who, state in states.items():
-                if state is None:
-                    raise Missing(f"{who} ring script state unreadable")
-                problems += equals(state, self.position, f"{who} ring script state")
-            return problems
-
         check(self.ctx, "[guest] the ring's script holds the host's last turn after the rejoin",
-              {who: self._state(who) for who in PLAYERS}, turned_to)
+              {who: self._state(who) for who in PLAYERS},
+              lambda states: world.ring_scripts(states, self.position))
 
     def turn_back(self):
         self.position = self._settled_position()

@@ -64,6 +64,12 @@ def refused(lines, before, reason):
     return [] if count > before else [f"no new line '{reason.strip()}' ({count} now, {before} before)"]
 
 
+def travel_refused(row, before, cell, reason):
+    """Every game shows the refusal, and the player who tried is still in `cell`."""
+    problems = [f"[{game}] {problem}" for game in before for problem in refused(row[game], before[game], reason)]
+    return problems + ([] if row["cell"] == cell else [f"the traveller left cell {cell} for {row['cell']}"])
+
+
 def wait_answer(native, owner, in_combat):
     """Who gets Skyrim's own Wait refusal near a party enemy (40443, 41402): every player on the game that owns the NPC,
     which answers 37534 for the party, and elsewhere a player the NPC copy's fight lists, which is that player's flag."""

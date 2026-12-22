@@ -4,7 +4,7 @@ import math
 
 from .actors import host_npc
 from .physics import GAMES, discard, dropping, player_position, ref_row
-from ..checks import Missing, bodies
+from ..checks import Missing, bodies, carry
 from ..common import LYDIA
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
@@ -13,7 +13,6 @@ BUCKET = 0x747FB
 CAPSULE_TOP = 128  # the character controller's capsule over the feet (physics.md, "What stops a held body")
 INTO_CAPSULE = 15  # a held bucket's centre this near Lydia's axis, under her capsule's top, is inside her
 PRESS_SECONDS = 30
-ON_FLOOR = 30  # a bucket at rest has its centre this near the floor; ctx.place drops it from 100 up
 
 
 @contextmanager
@@ -25,8 +24,8 @@ def shared_bucket(ctx):
         home, stage = ctx.load_home("")["position"], ctx.stage_spot()
         spot = [(home[0] + stage[0]) / 2, (home[1] + stage[1]) / 2, home[2]]
         ctx.place("", f"{ref:X}", spot, ref_row(ctx, "", ref)["position"])
-        rest = until(ctx, f"[host] bucket rests near {spot}", dropping(ctx, ref, lambda body: on_floor(body, spot[2])),
-                     lambda body: bodies.asleep(body) + on_floor(body, spot[2]), 15, setup=True)["position"]
+        rest = until(ctx, f"[host] bucket rests near {spot}", dropping(ctx, ref, lambda body: carry.bucket_down(body, spot[2])),
+                     lambda body: bodies.asleep(body) + carry.bucket_down(body, spot[2]), 15, setup=True)["position"]
         until(ctx, "[guest] shows the host's bucket where it rests", lambda: ctx.body_of("client", forms["client"]),
               lambda body: bodies.nearby(body.get("position"), rest, 10), 10)
         yield forms
@@ -37,12 +36,6 @@ def shared_bucket(ctx):
                     ctx.tap(game, "activate")
         for game, form in forms.items():
             discard(ctx, game, form)
-
-
-def on_floor(body, floor):
-    if (height := body["position"][2] - floor) > ON_FLOOR:
-        return [f"bucket {height:.1f} units over the floor"]
-    return []
 
 
 def grab(ctx, game, ref):

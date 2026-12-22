@@ -623,3 +623,28 @@ def stayed_put(row):
         if gaps:
             raise Missing(gaps[0])
     return problems
+
+
+def own_activation_left_out(events):
+    """The host's events less its own activations, each with the lock_changed straight after it: opening a door
+    with lock data re-sets the lock, unchanged (form-state.md; 20261220-042804: activate, lock_changed, open)."""
+    shared, after = [], False
+    for kind in events:
+        if kind != "activate" and not (after and kind == "lock_changed"):
+            shared.append(kind)
+        after = kind == "activate"
+    return shared
+
+
+def changed_alike(row, expected):
+    """Both games' events for one change; `expected`: the kinds without the host's own activations, and how many those are."""
+    host, guest = row["host"], row["guest"]
+    if expected is None:
+        return {} if host == guest else {"events": f"{host} vs {guest}"}
+    (kinds, activations), shared = expected, own_activation_left_out(host)
+    problems = [] if shared == guest else [f"{shared} vs {guest}"]
+    if guest != list(kinds):
+        problems.append(f"guest {guest}, expected {list(kinds)}")
+    if host.count("activate") != activations:
+        problems.append(f"host activated {host.count('activate')} times, expected {activations}")
+    return {"events": "; ".join(problems)} if problems else {}

@@ -275,3 +275,33 @@ def object_name(key, objects):
     """A trial's metrics key as words: a group, the carried or let go object, or an object by its place in the trial."""
     named = {"all": "the objects", "carried": "the carried object", "released": "the let go object"}
     return named.get(key) or (f"object {key} ({objects[int(key)]})" if key.isdigit() else key)
+
+
+LEVEL_TILT = 0.1
+STACK_HORIZ = 6.0
+STACK_TILT = 15.0
+
+
+def staging_problem(trial, body_of):
+    """Why a trial's objects, read one by one, do not lie as it stages them, else None."""
+    tilt = None
+    if trial.get("carry"):
+        tilt = tilt_degrees(body_of(0)["rotation"])
+    items = trial["items"]
+    for index, (_, along, side, *above) in enumerate(items):
+        height = sum(above)
+        if height <= 0:
+            continue
+        base_index = next((i for i, (_, a, s, *up) in enumerate(items) if not sum(up) and (a, s) == (along, side)), 0)
+        body = body_of(index)
+        below = body_of(base_index)
+        pos, under = body["position"], below["position"]
+        horiz = math.hypot(pos[0] - under[0], pos[1] - under[1])
+        dz = pos[2] - under[2]
+        stack_tilt = tilt_degrees(body["rotation"])
+        if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > STACK_TILT:
+            at = [round(x, 1) for x in pos]
+            return f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)"
+    if tilt is not None and tilt >= LEVEL_TILT:
+        return f"the carried object rests tilted {tilt:.2f} degrees"
+    return None

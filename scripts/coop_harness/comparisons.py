@@ -21,6 +21,7 @@ from .common import (
     CHANGES_HAVOK_MOVED,
     CHANGES_LOCK,
     DOOR_MOVING,
+    DOOR_OPEN,
     CHANGES_MOVED,
     CHANGES_OWN,
     CREATED_ID,
@@ -191,6 +192,24 @@ def same_place(host, guest):
 def reference_differences(host, guest, chests_open=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'} (compare_reference)."""
     return compare_reference(host, guest, chests_open=chests_open)[0]
+
+
+def host_change(name, before, now):
+    # An unrelated change flag or idle animation cannot prove the console action worked.
+    field = {"disable": "flags", "enable": "flags", "move": "position", "rotate": "rotation",
+             "open": "open_state", "add items": "items", "own": "owner"}.get(name, name)
+    if name in ("disable", "enable"):
+        changed = bool((before["flags"] ^ now["flags"]) & FORM_DISABLED)
+    elif name == "open":
+        changed = now.get("open_state") == DOOR_OPEN  # not while it still swings
+    else:
+        changed = field in reference_differences(before, now, chests_open=True)
+    return {} if changed else {"test": f"host {field} unchanged at {now.get(field)}"}
+
+
+def restored_fields(before, row):
+    # The host's own chest before and after: every item counts, open or not.
+    return {k: v for k, v in reference_differences(before, row, chests_open=True).items() if k != "changes"}
 
 
 def compare_reference(host, guest, host_again=(), guest_again=(), chests_open=False):
