@@ -17,6 +17,7 @@ from ..common import INN_DOOR_INSIDE, ROOT
 from ..comparisons import distance
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
+from ..save_files import unchanged
 from ..utilities import log
 
 
@@ -308,15 +309,6 @@ def unused(ctx, path, *, setup=False):
     if any(entry.name.split(".", 1)[0].casefold() == path.stem.casefold() for entry in path.parent.iterdir()):
         message = f"Expected an unused save name at {path}"
         raise Inconclusive(message) if setup else ctx.failure(message)
-
-
-def unchanged(path, created):
-    """A different file may now occupy the same save slot."""
-    try:
-        now = path.lstat()
-    except FileNotFoundError:
-        return False
-    return os.path.samestat(now, created) and now.st_mtime_ns == created.st_mtime_ns and now.st_size == created.st_size
 
 
 def _retire(ctx, path, created):

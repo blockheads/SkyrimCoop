@@ -1,5 +1,4 @@
 """Exercise Skyrim's own save routes with no party, using an empty, isolated prefix."""
-import stat
 from contextlib import ExitStack
 
 from . import native_save
@@ -10,6 +9,7 @@ from ..checks.session import differences
 from ..common import ACTIVATE_KEY, DOWN_KEY, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..errors import Inconclusive
 from ..evidence import check, until
+from ..save_files import save_entries, unchanged
 
 
 def run(ctx):
@@ -155,25 +155,13 @@ def rolling_save(ctx, folder, kind, seconds, *, party=False):
     return folder / row["names"][0]
 
 
-def save_entries(folder):
-    """An ordinary empty capture directory can outlive a visit. Other entries block a write."""
-    entries = set(folder.iterdir())
-    private = folder / "SkyrimCoop"
-    if private in entries:
-        info = private.lstat()
-        linked = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        if stat.S_ISDIR(info.st_mode) and not linked and not any(private.iterdir()):
-            entries.remove(private)
-    return entries
-
-
 def check_folder(ctx, folder, owned, *, setup=False, operation=""):
     entries = save_entries(folder)
     if entries != owned.keys():
         message = f"{operation}Unexpected save folder contents in {folder}: {entries ^ owned.keys()}"
         raise Inconclusive(message) if setup else ctx.failure(message)
     for path, old in owned.items():
-        if not native_save.unchanged(path, old):
+        if not unchanged(path, old):
             raise ctx.failure(f"{operation}A save changed outside the requested write: {path}")
 
 

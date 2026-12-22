@@ -11,7 +11,8 @@ from ..common import INN, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..utilities import log
-from . import arrival, join, native_save, population, save_watch, solo_save, visit_exit
+from . import arrival, join, native_save, population, solo_save, visit_exit
+from ..save_files import save_entries, watch
 
 
 @contextmanager
@@ -72,7 +73,7 @@ class PartySaves:
         return self._keep(self.ctx.journal_new_save(""), "Save", self.owned)
 
     def overwrites(self, saved):
-        with save_watch.watch(self.host_folder) as events:
+        with watch(self.host_folder) as events:
             new = self._keep(solo_save.overwrite(self.ctx, saved.path, saved.pair), "Save", {})
         check(self.ctx, "Journal overwrite order", events,
               lambda row: saves.overwrite_order(row, {p.name for p in saved.pair}, {p.name for p in new.pair}))
@@ -289,7 +290,7 @@ def own(ctx, files, folder, path, kind, kept):
     if not path or path.parent != folder or not path.match(f"{kind}*.ess") or path in kept:
         raise ctx.failure(f"Expected a new {kind} in {folder}, got {path}")
     # Never adopt one of several candidates, even for a quicksave or autosave.
-    if solo_save.save_entries(folder) - set(kept) - {path, path.with_suffix(".skse")}:
+    if save_entries(folder) - set(kept) - {path, path.with_suffix(".skse")}:
         raise ctx.failure(f"Unexpected files alongside {path}")
     owned = kept | native_save.own_pair(ctx, files, path)
     solo_save.check_folder(ctx, folder, owned)
