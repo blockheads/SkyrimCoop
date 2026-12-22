@@ -30,18 +30,17 @@ enum class BodyStep : uint8_t
 };
 
 // A return revives on its own landing, before Skyrim's next animation step: 37996 keeps a dead reference on its
-// ragdoll. The host's next life (aReturning) then ends the fall.
-[[nodiscard]] inline BodyStep DecideBody(LifeStage aStage, bool aReported, bool aReturning, bool aRagdoll,
-                                         bool aLanded = false)
+// ragdoll. The host's next life then ends the fall.
+[[nodiscard]] inline BodyStep DecideBody(LifeStage aStage, FallStage aFall, bool aRagdoll)
 {
-    if (aReturning || aLanded)
+    if (aFall == FallStage::Landed || aFall == FallStage::Returning)
     {
         if (aStage == LifeStage::Dead && !aRagdoll)
             return BodyStep::Revive;
-        if (aStage == LifeStage::Alive && aReturning)
+        if (aStage == LifeStage::Alive && aFall == FallStage::Returning)
             return BodyStep::RemoveRagdoll;
     }
-    else if (!aReported && aStage != LifeStage::Alive)
+    else if (aFall == FallStage::None && aStage != LifeStage::Alive)
         return BodyStep::Report;
     return BodyStep::None;
 }

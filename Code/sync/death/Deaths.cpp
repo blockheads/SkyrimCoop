@@ -18,17 +18,15 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
         if (notice->stage == RecoveryStage::Waiting && !m_session.AcceptingInput())
             m_session.WaitForHostLoad();
         m_status = *notice;
-        m_down = true;
-        if (notice->stage != RecoveryStage::Returning)
-            m_landed = false;
+        if (m_fall == FallStage::None || (m_fall == FallStage::Landed && notice->stage != RecoveryStage::Returning))
+            m_fall = FallStage::Down;
     }
     if (const auto* next = MessageAs<NotifyPlayerLife>(aNotice); next && *next != aView.local)
     {
         m_restoring = false;
-        m_returning = m_port && m_down && NextLife(aView.local) == *next;
+        const bool returning = m_port && m_fall != FallStage::None && NextLife(aView.local) == *next;
+        m_fall = returning ? FallStage::Returning : FallStage::None;
         m_status = {*next, RecoveryStage::Counting};
-        if (!m_returning)
-            m_down = false;
     }
     if (const auto* fall = MessageAs<NotifyPlayerFall>(aNotice); fall && fall->body != aView.local)
     {
@@ -70,7 +68,8 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
 
 void Deaths::RestoreDeath(GameLoop, ActorLife aLocal)
 {
-    m_down = m_restoring = true;
+    m_fall = FallStage::Down;
+    m_restoring = true;
     m_status = {aLocal, RecoveryStage::Counting};
 }
 
@@ -145,8 +144,8 @@ void Deaths::ReturnCasters(const CopyView& aView)
 void Deaths::Landed(GameLoop, const Journey& aTrip)
 {
     // The host's return order lands here: stand up in this update (DecideBody).
-    if (m_down && !m_returning && aTrip.order == TravelOrder::Recall && m_status.stage == RecoveryStage::Returning)
-        m_landed = true;
+    if (m_fall == FallStage::Down && aTrip.order == TravelOrder::Recall && m_status.stage == RecoveryStage::Returning)
+        m_fall = FallStage::Landed;
 }
 
 bool Deaths::Observe(GameLoop, const CopyView& aView)
@@ -164,10 +163,10 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     const auto stage = m_seen->stage;
     if (m_restoring && (stage != LifeStage::Alive || m_port->RestoreDeath()))
         m_restoring = false;
-    switch (DecideBody(stage, m_down, m_returning, m_ragdoll, m_landed))
+    switch (DecideBody(stage, m_fall, m_ragdoll))
     {
     case BodyStep::Report: {
-        m_down = true;
+        m_fall = FallStage::Down;
         m_status = {aView.local, RecoveryStage::Counting};
         const auto killer = m_seen->killer != ActorLife{} ? m_seen->killer : m_controls->Killer();
         m_session.Send(MessageFrom<RequestPlayerFall>({aView.local, killer}));
@@ -181,17 +180,18 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     case BodyStep::RemoveRagdoll:
         if (m_port->RemoveRagdoll())
         {
-            m_down = m_returning = m_landed = m_ragdoll = false;
+            m_fall = FallStage::None;
+            m_ragdoll = false;
             Release(false);
         }
         break;
     case BodyStep::None:
         break;
     }
-    if (m_down)
+    if (m_fall != FallStage::None)
     {
         Hold();
-        if (stage == LifeStage::Dead && !m_returning && m_controls->Ash() && !std::exchange(m_hidden, true))
+        if (stage == LifeStage::Dead && m_fall != FallStage::Returning && m_controls->Ash() && !std::exchange(m_hidden, true))
             m_port->HideBody(true);
     }
     else if (m_held)
@@ -264,7 +264,7 @@ void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife>
             corpse.live.reset();
         }
     }
-    if (m_down && !m_returning)
+    if (m_fall == FallStage::Down || m_fall == FallStage::Landed)
     {
         auto seen = *m_seen;
         seen.storyCamera |= aSceneCamera;
