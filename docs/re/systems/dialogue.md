@@ -680,6 +680,14 @@ games' bodies left the world and both crosshairs still took him, now by his caps
 controller's `size`; with the fix both games' crosshairs took the leaning Lucan, both controllers at `size` 0. GameTests "A guest's crosshair takes an NPC copy seated in its furniture" (the fake's `BodiesLayer`, `GraphsStepPhysics`, `BodiesDriven`,
 `CrosshairTakes`), scenario `guest-crosshair-skips-leaning-npc`.
 
+## A still crosshair can miss the actor it points at (1.7.104, measured 2026-12-22)
+
+The host stood 130 units from a horse's flank with nothing moving. The ray through 90.6 units above the horse's root
+read no reference for 12 s (614 reads). The rays through 85 and 95 took the horse every time (over 300 reads each), and
+so did 55 to 115. The eye had just settled by 0.016 units, and the first two reads were still on the horse. Which part
+of `Pick` misses is not read. A player's hand never holds one ray, so the harness looks elsewhere on the body and presses
+only once the crosshair has stayed (`activate_ref`).
+
 ## No talking to players (1.7.104, 2026-11-23)
 
 Each game's crosshair offered "Talk" over the other player's copy (measured on the duo, harness `activate_text`: both
