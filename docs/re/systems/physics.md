@@ -937,9 +937,9 @@ waking each other.
   bottle 64B3D 3.1).
 
 Why only sleeps followed: after its one exact `PlaceAsleep`, a single loose body is `final` for that rest. From then
-on, `FollowGroup` tries only its sleep within `kSettleMs`, and a push from a neighbour it woke was never undone.
+on, `KeepRest` tries only its sleep within `kSettleMs`, and a push from a neighbour it woke was never undone.
 
-Now a final body pushed off its rest (beyond `SamePose`) is put back asleep once it lies still (`CorrectRest`). Three
+Now a final body pushed off its rest (beyond `SamePose`) is put back asleep once it lies still (`KeepRest`). Three
 limits bound this:
 
 - It happens only within the rest's own window, and a correction never restarts the window.
@@ -966,7 +966,7 @@ first saw it moved, and the same-rest wake above kept the old window, so `Follow
 again. The host cannot keep such a push: it writes loose bodies, so a push there is new motion with a new rest.
 
 Now the settled repair that puts a jointed group asleep off its rest back on it covers one loose body too
-(`RepairRest`): asleep and beyond `SamePose` of the track's rest, it is placed asleep on it, at most `kRestRepairs`
+(`KeepRest`): asleep and beyond `SamePose` of the track's rest, it is placed asleep on it, at most `kRestRepairs`
 (3) times a rest. A repair, like a correction, keeps the rest's window and its count, so beside a body that never
 sleeps a rest gets at most its place, 2 corrections and 3 repairs. The fake's `selfSleep` lets Havok sleep a body
 once a push with no write of ours ends.
@@ -1346,7 +1346,7 @@ Bannered Mare's guest kept eight such host rests steered every frame, with 23 ne
 A body slept inside `SamePose` (0.36 degrees) could still fail the comparison's node pose (0.01 a matrix element).
 
 dc4d621a2's `RestPlacer` glided for 500 ms, placed once, then held the reference exactly at the rest (keyframed,
-freed asleep) until it read asleep there or 2 s passed. `FollowGroup` now does the same for one loose body
+freed asleep) until it read asleep there or 2 s passed. `FollowRest` now does the same for one loose body
 (`SingleBody`): placed (its collide step), steered within `kSettleMs`, then one `PlaceAsleep` at the exact rest
 when it is within `SamePose` or the window ends. From that place only its sleep is tried, for `kSettleMs` counted
 from it (an island that refuses the sleep), never a second place. A new rest, a new model or a real move from

@@ -307,7 +307,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
                                body.play ? body.play->repairs : uint8_t{}, reached, fresh};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
-    // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
+    // A wake recovered on the rest it was put exactly on stays in that rest's window and count (KeepRest).
     if (body.play && !body.play->final && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
         body.play->started = aNow;
     body.watch = plan.next;
@@ -402,20 +402,12 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     const auto elapsed = aNow - std::min(aNow, play.started);
     const auto stage = aBody.watch.stage;
     const bool placed = stage == BodyStage::Placed || stage == BodyStage::Confirmed;
-    aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed, play.final);
-    // Shoved off its exact rest by a touching body it woke: put back once still, in the same window.
-    const bool correction = track.resting && play.final && aCommand.write != BodyWrite::PlaceAsleep &&
-                            CorrectRest(aRead, goal, elapsed, play.corrections);
-    if (correction)
-    {
-        aCommand.write = BodyWrite::PlaceAsleep;
-        ++play.corrections;
-    }
-    // Past the window a final body only sleeps: its repair puts it back on the rest.
-    const bool repaired =
-        aRepair && track.resting && aCommand.write != BodyWrite::PlaceAsleep && RepairRest(aRead, goal);
-    if (repaired)
-        aCommand.write = BodyWrite::PlaceAsleep;
+    if (!track.resting)
+        aCommand.write = FollowMotion(aRead, goal, first);
+    else if (play.final || (aRepair && SingleBody(aRead.sample)))
+        aCommand.write = KeepRest(aRead, goal, aRepair, play.corrections, elapsed);
+    else
+        aCommand.write = FollowRest(aRead, goal, placed, elapsed);
     if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
         play.reached = aRead.model;
     if (!track.resting)
@@ -425,9 +417,10 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
-        // One loose body's single exact place: from it, its sleep is tried for kSettleMs, and a push puts it back
-        // (CorrectRest). A correction or a repair keeps the window and its count.
-        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction && !repaired)
+        // A loose body's exact place opens its window. A later one counts in it (KeepRest).
+        if (aCommand.write == BodyWrite::PlaceAsleep && play.final)
+            ++play.corrections;
+        else if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
         {
             play.final = true;
             play.started = aNow;

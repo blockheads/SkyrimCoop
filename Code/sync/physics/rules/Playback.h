@@ -25,16 +25,17 @@ inline constexpr float kExactAngle = 0.001f;
 [[nodiscard]] bool SingleBody(const BodySample& aSample);
 // Joints that pull a group off its pose: a dead ragdoll, a loose group (a container's ragdoll). Never a living actor.
 [[nodiscard]] bool JointedGroup(const BodySample& aSample);
-[[nodiscard]] BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst,
-                                    bool aRest, bool aPlaced, uint64_t aElapsed, bool aFinal);
+// A track in motion: steered along it, placed first when it starts far away.
+[[nodiscard]] BodyWrite FollowMotion(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst);
+// A track at rest, until a loose body has had its exact place.
+[[nodiscard]] BodyWrite FollowRest(const BodyRead& aSeen, const BodySample& aGoal, bool aPlaced, uint64_t aElapsed);
+// A loose body put exactly on its rest: its sleep is tried within the window. Shoved off, it goes back once it lies
+// still, at most kRestCorrections times in that window, and past it by a repair (aRepair).
+inline constexpr uint8_t kRestCorrections = 2;
+[[nodiscard]] BodyWrite KeepRest(const BodyRead& aSeen, const BodySample& aGoal, bool aRepair, uint8_t aCorrections,
+                                 uint64_t aElapsed);
 // A grip plays the body from its first pose shown here. Until then only the body's own record holds a copy up.
 [[nodiscard]] bool PlaysHold(bool aHeld, bool aHeldHere, bool aShown, bool aPlaying) noexcept;
-// A loose body that a touching one shoved off its exact rest goes back once it lies still, within the rest's window and
-// at most kRestCorrections times.
-inline constexpr uint8_t kRestCorrections = 2;
-[[nodiscard]] bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, uint64_t aElapsed, uint8_t aCorrections);
-// Past that window, a loose body left asleep off its rest is put back asleep.
-[[nodiscard]] bool RepairRest(const BodyRead& aSeen, const BodySample& aGoal);
 // A copy's ragdoll blends its gap to the owner's flight out over kTakeUpMs, all bodies together: joints tie them.
 inline constexpr uint64_t kTakeUpMs = 200;
 struct FlightStart

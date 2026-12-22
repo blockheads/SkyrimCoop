@@ -44,8 +44,8 @@ class Bodies
         uint64_t started{};
         uint64_t touched{};
         uint8_t repairs{};
-        bool final{}; // one loose body put exactly on this rest (FollowGroup)
-        uint8_t corrections{};  // puts back on that rest after a push (CorrectRest)
+        bool final{}; // one loose body put exactly on this rest (FollowRest)
+        uint8_t corrections{};  // puts back on that rest after a push (KeepRest)
         bool knocked{};
     };
     struct LocalBody

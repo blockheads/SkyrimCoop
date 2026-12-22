@@ -287,30 +287,30 @@ TEST_CASE("A jointed group is placed whole and asleep, again only within the set
     seen.sample.parts.back().rotation = settle(0.012f);
 
     // A rest: placed whole and asleep, not placed and given a collide step as clutter is.
-    CHECK(FollowGroup(seen, chest, false, true, false, 400, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, chest, false, 400) == BodyWrite::PlaceAsleep);
     // Placed, the joints moved it: placed asleep again within the window, then left as it lies.
-    CHECK(FollowGroup(seen, chest, false, true, true, 520, false) == BodyWrite::PlaceAsleep);
-    CHECK(FollowGroup(seen, chest, false, true, true, kSettleMs, false) == BodyWrite::None);
+    CHECK(FollowRest(seen, chest, true, 520) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, chest, true, kSettleMs) == BodyWrite::None);
     // On the pose: a refused sleep is tried again within the window; asleep there, nothing more.
     seen.sample = chest;
-    CHECK(FollowGroup(seen, chest, false, true, true, 520, false) == BodyWrite::Sleep);
+    CHECK(FollowRest(seen, chest, true, 520) == BodyWrite::Sleep);
     seen.awake = false;
-    CHECK(FollowGroup(seen, chest, false, true, true, 520, false) == BodyWrite::None);
+    CHECK(FollowRest(seen, chest, true, 520) == BodyWrite::None);
     // A later flight: steered from where it sleeps (placed first if far).
     auto moving = chest;
     for (auto& part : moving.parts)
         part.position.x += 20;
-    CHECK(FollowGroup(seen, moving, false, false, false, 0, false) == BodyWrite::Steer);
-    CHECK(FollowGroup(seen, moving, true, false, false, 0, false) == BodyWrite::Steer);
+    CHECK(FollowMotion(seen, moving, false) == BodyWrite::Steer);
+    CHECK(FollowMotion(seen, moving, true) == BodyWrite::Steer);
     for (auto& part : moving.parts)
         part.position.x += 100;
-    CHECK(FollowGroup(seen, moving, true, false, false, 0, false) == BodyWrite::Place);
+    CHECK(FollowMotion(seen, moving, true) == BodyWrite::Place);
 
     // One body has no joints to hold it off: placed for its collide step, then steered within the settle window.
     BodyRead single{plate, 1, true};
     single.sample.parts.front().position.x += 0.7f;
-    CHECK(FollowGroup(single, plate, false, true, false, 400, false) == BodyWrite::Place);
-    CHECK(FollowGroup(single, plate, false, true, true, 520, false) == BodyWrite::Steer);
+    CHECK(FollowRest(single, plate, false, 400) == BodyWrite::Place);
+    CHECK(FollowRest(single, plate, true, 520) == BodyWrite::Steer);
 }
 
 TEST_CASE("One loose body ends once, exactly on its rest and asleep", "[physics][rest]")
@@ -320,31 +320,31 @@ TEST_CASE("One loose body ends once, exactly on its rest and asleep", "[physics]
     BodyRead seen{plate, 1, true};
     seen.sample.parts.front().position.x += 0.7f;
     // Off the rest: steered within the window, then put on it asleep in one step.
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::Steer);
-    CHECK(FollowGroup(seen, plate, false, true, true, kSettleMs, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::Steer);
+    CHECK(FollowRest(seen, plate, true, kSettleMs) == BodyWrite::PlaceAsleep);
     // Near it (inside SamePose, 0.36 degrees turned), awake or asleep: put exactly on it at once.
     seen.sample = plate;
     seen.sample.parts.front().rotation = turn(0.0063f);
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::PlaceAsleep);
     seen.awake = false;
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::PlaceAsleep);
     // The same before any place: a rest that finds it asleep near, not exactly on it.
-    CHECK(FollowGroup(seen, plate, false, true, false, 400, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, plate, false, 400) == BodyWrite::PlaceAsleep);
     // Exactly on it and asleep: nothing to write.
     seen.sample = plate;
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::None);
-    CHECK(FollowGroup(seen, plate, false, true, false, 400, false) == BodyWrite::None);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::None);
+    CHECK(FollowRest(seen, plate, false, 400) == BodyWrite::None);
     // Exactly on it and awake (after its collide step): slept there within the window, as before.
     seen.awake = true;
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::Sleep);
-    CHECK(FollowGroup(seen, plate, false, true, true, kSettleMs, false) == BodyWrite::None);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::Sleep);
+    CHECK(FollowRest(seen, plate, true, kSettleMs) == BodyWrite::None);
     // After its one place (the window counted from it), never placed again: an island that refuses its sleep or a
     // contact that turns it 1 degree gets only the sleep tried, then nothing.
     seen.sample.parts.front().rotation = turn(0.0175f);
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, true) == BodyWrite::Sleep);
-    CHECK(FollowGroup(seen, plate, false, true, true, kSettleMs, true) == BodyWrite::None);
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, 520) == BodyWrite::Sleep);
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, kSettleMs) == BodyWrite::None);
     seen.awake = false;
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, true) == BodyWrite::None);
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, 520) == BodyWrite::None);
     // A jointed group and a living ragdoll keep their own rules.
     CHECK_FALSE(SingleBody(corpse));
     auto down = plate;
@@ -362,36 +362,36 @@ TEST_CASE("A living ragdoll is not a jointed group: a knocked-down actor's rest 
     down.parts.push_back({{1, 2, 13}});
     BodyRead seen{down, 1, true};
     seen.sample.parts.back().position.x += 0.7f;
-    CHECK(FollowGroup(seen, down, false, true, false, 400, false) == BodyWrite::Place);
-    CHECK(FollowGroup(seen, down, false, true, true, 520, false) == BodyWrite::Steer);
+    CHECK(FollowRest(seen, down, false, 400) == BodyWrite::Place);
+    CHECK(FollowRest(seen, down, true, 520) == BodyWrite::Steer);
     seen.sample = down;
-    CHECK(FollowGroup(seen, down, false, true, false, 400, false) == BodyWrite::Sleep);
+    CHECK(FollowRest(seen, down, false, 400) == BodyWrite::Sleep);
     for (const auto phase : {BodyPhase::Rising, BodyPhase::Standing})
     {
         seen.sample.phase = down.phase = phase;
         seen.sample.parts.back().position.x += 0.7f;
-        CHECK(FollowGroup(seen, down, false, true, true, 520, false) == BodyWrite::Steer);
+        CHECK(FollowRest(seen, down, true, 520) == BodyWrite::Steer);
         seen.sample = down;
     }
     down.phase = seen.sample.phase = BodyPhase::Dead;
     seen.sample.parts.back().position.x += 0.7f;
-    CHECK(FollowGroup(seen, down, false, true, true, 520, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, down, true, 520) == BodyWrite::PlaceAsleep);
 }
 
 TEST_CASE("Place once for rest, preserving the collision step and the get-up event", "[physics][rising]")
 {
     BodyRead seen{plate, 1, true};
     seen.sample.parts.front().position.x += 4;
-    CHECK(FollowGroup(seen, plate, true, true, false, 0, false) == BodyWrite::Steer);
-    CHECK(FollowGroup(seen, plate, false, true, false, 500, false) == BodyWrite::Place);
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::Steer);
+    CHECK(FollowRest(seen, plate, false, 0) == BodyWrite::Steer);
+    CHECK(FollowRest(seen, plate, false, 500) == BodyWrite::Place);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::Steer);
     seen.sample = plate;
-    CHECK(FollowGroup(seen, plate, false, true, true, 520, false) == BodyWrite::Sleep);
-    CHECK(FollowGroup(seen, plate, false, true, true, 2200, false) == BodyWrite::None);
+    CHECK(FollowRest(seen, plate, true, 520) == BodyWrite::Sleep);
+    CHECK(FollowRest(seen, plate, true, 2200) == BodyWrite::None);
     seen.sample = corpse;
-    CHECK(FollowGroup(seen, corpse, false, true, false, 0, false) == BodyWrite::PlaceAsleep);
+    CHECK(FollowRest(seen, corpse, false, 0) == BodyWrite::PlaceAsleep);
     seen.held = true;
-    CHECK(FollowGroup(seen, corpse, false, true, false, 0, false) == BodyWrite::None);
+    CHECK(FollowRest(seen, corpse, false, 0) == BodyWrite::None);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Down, false) == KnockStep::Knock);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Down, true) == KnockStep::None);
     CHECK(ReplayKnock(BodyPhase::Standing, BodyPhase::Rising, false) == KnockStep::Knock);
@@ -500,11 +500,11 @@ TEST_CASE("A body shoved off its exact rest is put back within its rest's window
     // drop_on_bottles 20261220-230407: a bottle placed exactly on its rest was shoved 4 units by the bottles it woke.
     BodyRead seen{plate, 1, true};
     seen.sample.parts.front().position.z += 4;
-    CHECK(CorrectRest(seen, plate, 600, 0));
-    CHECK(CorrectRest(seen, plate, 600, kRestCorrections - 1));
+    CHECK(KeepRest(seen, plate, false, 0, 600) == BodyWrite::PlaceAsleep);
+    CHECK(KeepRest(seen, plate, false, kRestCorrections - 1, 600) == BodyWrite::PlaceAsleep);
     // A count a rest, and the rest's own window.
-    CHECK_FALSE(CorrectRest(seen, plate, 600, kRestCorrections));
-    CHECK_FALSE(CorrectRest(seen, plate, kSettleMs, 0));
+    CHECK(KeepRest(seen, plate, false, kRestCorrections, 600) != BodyWrite::PlaceAsleep);
+    CHECK(KeepRest(seen, plate, false, 0, kSettleMs) != BodyWrite::PlaceAsleep);
 }
 
 TEST_CASE("A settled single body asleep off its rest is put back on it by its repair", "[physics][rest][req:features/physics:R1]")
@@ -512,23 +512,18 @@ TEST_CASE("A settled single body asleep off its rest is put back on it by its re
     // warehouse_traps_hurt_both: past the window, a late push leaves a rock asleep 2 to 7 units off.
     BodyRead seen{plate, 1, false};
     seen.sample.parts.front().position.z += 4;
-    CHECK(RepairRest(seen, plate));
-    // On it (the loose tolerance), or not one loose body: nothing.
+    CHECK(KeepRest(seen, plate, true, 0, kSettleMs) == BodyWrite::PlaceAsleep);
+    // On it (the loose tolerance): nothing.
     auto near = seen;
     near.sample.parts.front().position.z = plate.parts.front().position.z + 0.4f;
-    CHECK_FALSE(RepairRest(near, plate));
-    auto group = seen;
-    group.sample.parts.push_back({{1, 2, 13}});
-    auto groupGoal = plate;
-    groupGoal.parts.push_back({{1, 2, 13}});
-    CHECK_FALSE(RepairRest(group, groupGoal));
+    CHECK(KeepRest(near, plate, true, 0, kSettleMs) == BodyWrite::None);
     // Still being pushed, or in a hand: left alone.
     auto moving = seen;
     moving.sample.parts.front().linear = {0, 0, 30};
-    CHECK_FALSE(RepairRest(moving, plate));
+    CHECK(KeepRest(moving, plate, true, 0, kSettleMs) == BodyWrite::None);
     auto held = seen;
     held.held = true;
-    CHECK_FALSE(RepairRest(held, plate));
+    CHECK(KeepRest(held, plate, true, 0, kSettleMs) == BodyWrite::None);
 }
 
 TEST_CASE("Another game's hold takes a copy from its record only once its first pose shows", "[physics][held]")
