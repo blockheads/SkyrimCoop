@@ -405,15 +405,14 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
             },
         .removed = &Removed,
         .moved =
-            [](TESObjectREFR* apRef, char aAxis, bool aFollowingNode) {
+            [](TESObjectREFR* apRef, char aAxis) {
                 // The loaded-state bit suppresses AddChange after the first move.
-                bodies.Change(apRef, TESObjectREFR::CHANGE_REFR_MOVE, aAxis, aFollowingNode);
+                bodies.Change(apRef, TESObjectREFR::CHANGE_REFR_MOVE, aAxis);
                 Moved(apRef);
             },
         .followNode =
-            [](const bhkNiCollisionObject* apObject, bool aBegin) {
-                PROFILE_ZONE("FollowNode");
-                bodies.FollowNode(apObject, aBegin);
+            [](bhkNiCollisionObject* apObject, uint32_t aChanged, Engine::SignatureOf<19826>* apReal) {
+                bodies.FollowNode(apObject, aChanged, apReal);
             },
         .created = &Created,
         .blast = &Blast,
