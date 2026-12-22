@@ -491,7 +491,7 @@ class GrabAndStackAim(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "holds DBC"):
             PlayActions.grab(ctx, "client", 0xDBD)
         ctx.tap.assert_called_once_with("client", "activate")
-        self.assertEqual(waited, [True, True])
+        self.assertEqual(waited, [True])
 
         # Nothing held on failure: do not tap Activate (could pick up or activate something).
         ctx2 = context()
@@ -515,16 +515,15 @@ class GrabAndStackAim(unittest.TestCase):
 
 
 class GrabAim(unittest.TestCase):
-    def test_a_grab_waits_for_the_crosshair_and_names_what_it_is_on(self):
+    def test_a_grab_does_not_wait_on_the_crosshair(self):
+        # 20261222-001222: over the dead host's body the guest's crosshair read nothing, and the grab takes it anyway.
         from .actions.play import PlayActions
-        # 20261221-225327: the host's grab held Activate 3 s and caught nothing, with no word of what it aimed at.
-        for crosshair, words in ((0x81A, "the crosshair is on 81A, not DBD"), (0, "the crosshair is on nothing, not DBD")):
-            ctx = context()
-            ctx.resolve.return_value = 0xDBD
-            ctx.player_command.return_value = {"crosshair": crosshair}
-            with self.assertRaisesRegex(TestFailure, words):
-                PlayActions.grab(ctx, "", 0xDBD)
-            ctx.act.assert_not_called()
+        ctx = context()
+        ctx.resolve.return_value = 0xDBB
+        ctx.player_command.return_value = {"crosshair": 0}
+        ctx.local_player.return_value = {"activate": {"pending": False, "attempted": False}}
+        PlayActions.grab(ctx, "client", 0xDBB)
+        ctx.act.assert_called_once()
 
 
 class PileRest(unittest.TestCase):
