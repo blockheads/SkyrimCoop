@@ -581,7 +581,6 @@ WORLD_CHANGES = [
 ]
 OBJECT_EVENTS = {"activate", "lock_changed", "open", "close", "cell_attach", "cell_detach", "loaded", "unloaded"}
 DYNAMIC_MOTIONS = {1, 2, 3, 6}
-BONE_ON_BODY = 15.0
 BONE_APART = 10.0
 SINKHOLE = "SoljundsSinkhole01"
 BASE_PICKED = 0x80

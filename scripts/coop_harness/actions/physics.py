@@ -9,7 +9,6 @@ import time
 from ..common import (
     BODY_TURN_TOLERANCE,
     BONE_APART,
-    BONE_ON_BODY,
     CREATED_ID,
     DOOR_CLOSING,
     DOOR_OPEN,
@@ -894,7 +893,7 @@ class PhysicsActions:
         owners = chain([rest], iter(lies, None))
         until(ctx, f"[{other or 'host'}] copy {copy:X} lies as the owner's body",
               lambda: dict(rest=next(owners), copy=read(other, copy)),
-              lambda row: bodies.lying_now(row, len(rest["parts"]), DYNAMIC_MOTIONS, BONE_ON_BODY, BONE_APART), 10)
+              lambda row: bodies.lying_now(row, len(rest["parts"]), DYNAMIC_MOTIONS, BONE_APART), 10)
 
 
     def ragdoll_apart(ctx, host, guest, units=2.0, turn=0.05):

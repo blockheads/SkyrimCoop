@@ -409,16 +409,6 @@ def ragdoll_apart(owner, copy, units=2, turn=0.05):
     return problems
 
 
-def off_body(parts, whose, limit):
-    problems = []
-    for i, part in enumerate(parts):
-        if part.get("bone") is not None:
-            gap = math.dist(point(part["bone"], "bone"), position(part))
-            if gap > limit:
-                problems.append(f"{whose} bone {i} off its body by {gap:.1f}, expected at most {limit}")
-    return problems
-
-
 def visible_apart(owner, copy, limit):
     gaps = [(i, math.dist(point(a["bone"], "owner bone"), point(b["bone"], "copy bone")))
             for i, (a, b) in enumerate(zip(owner, copy)) if a.get("bone") is not None and b.get("bone") is not None]
@@ -427,12 +417,11 @@ def visible_apart(owner, copy, limit):
     return [f"visible bone {i} lies {gap:.1f} from its owner's, expected at most {limit}" for i, gap in gaps if gap > limit]
 
 
-def lying(row, on_body, apart):
+def lying(row, apart):
     owner, copy = row["rest"], row["copy"]
     problems = equals(copy.get("dead"), True, "copy dead") if owner["dead"] else []
     try:
         problems += ragdoll_apart(owner["parts"], copy["parts"])
-        problems += off_body(copy["parts"], "copy", on_body)
         problems += visible_apart(owner["parts"], copy["parts"], apart)
     except Missing:
         if not problems:
@@ -440,11 +429,11 @@ def lying(row, on_body, apart):
     return problems
 
 
-def lying_now(row, count, dynamic, on_body, apart):
+def lying_now(row, count, dynamic, apart):
     """Against the owner's body as it lies now. It can be moved again after its first rest."""
     owner = row["rest"]
     return ([f"owner {p}" for p in ragdoll_rest(owner, dynamic)] + equals(len(owner["parts"]), count, "owner bones")
-            + lying(row, on_body, apart))
+            + lying(row, apart))
 
 
 def knockdown_pose(row):

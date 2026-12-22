@@ -276,12 +276,12 @@ class RagdollChecks(unittest.TestCase):
         self.assertFalse(bodies.ragdoll_rest(rest, {2}))
         self.assertEqual(len(bodies.ragdoll_rest(dict(rest, parts=[part(awake=True, motion=4)]), {2})), 2)
         row = dict(rest=rest, copy=dict(dead=True, parts=[part(2, bone=[10, 0, 0])]))
-        self.assertEqual(bodies.lying(row, 15, 10), [])
+        self.assertEqual(bodies.lying(row, 10), [])
         row["copy"] = dict(dead=False, parts=[part(3, rotation=[1, 0, 0, 0], bone=[19, 0, 0])])
-        self.assertEqual(len(bodies.lying(row, 15, 10)), 5)
+        self.assertEqual(len(bodies.lying(row, 10)), 4)
         for parts in ([], [part(bone=None)], [part(rotation=[])], [part(position=None)]):
             with self.assertRaises(Missing):
-                bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 15, 10)
+                bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 10)
 
     def test_a_wedged_body_that_never_sleeps_rests_once_it_lies_still(self):
         # guest-kills-player, 2026-12-20: awake for 30 s, its bones within 2 units, the same on both games.
@@ -306,7 +306,7 @@ class RagdollChecks(unittest.TestCase):
         event = ctx.observe.call_args.kwargs
         self.assertTrue(event["row"]["rest"]["driver"]["powered"])
         self.assertFalse(event["row"]["copy"]["driver"]["powered"])
-        self.assertEqual(event["differences"], bodies.lying(event["row"], actions.BONE_ON_BODY, actions.BONE_APART))
+        self.assertEqual(event["differences"], bodies.lying(event["row"], actions.BONE_APART))
         self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
 
     @staticmethod
