@@ -119,19 +119,6 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, GraphPoint> graphs;
     std::vector<GraphPoint> restores;
     std::map<SubjectId, std::vector<GraphProp>> props;
-    // A swing's handler sets the actor's noise for 5 s (37711). UpdateAI counts it down, which a copy does not run.
-    static constexpr uint16_t kSwing = 81;
-    std::map<SubjectId, ActionNoise> noise;
-    void Swing(SubjectId aActor)
-    {
-        noise[aActor] = {50, 5.f};
-    }
-    void UpdateAI(SubjectId aActor, float aSeconds);
-    // The type of the package in an actor's running slot. A scene's package action (24244) puts its own there
-    // through 38959, without the package pick (39114).
-    static constexpr uint8_t kDoNothing = 27, kScenePackage = 18;
-    std::map<SubjectId, uint8_t> running;
-    void PutPackage(SubjectId aActor, uint8_t aType);
     std::vector<GraphOperation> operations;
     std::vector<std::pair<uint16_t, GraphVariables>> events;
     std::vector<float> steps;

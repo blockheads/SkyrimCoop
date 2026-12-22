@@ -4,7 +4,6 @@
 #include <copy/rules/Representation.h>
 #include <fake/FakeCopies.h>
 #include <kill_moves/PairCallbacks.h>
-#include <quests/rules/Journal.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -29,29 +28,6 @@ void FakeCopies::BeginGuest()
     guest = true;
     for (const auto form : localModels)
         UpdateModel(form);
-}
-
-SubjectId FakeCopies::FillConditionalScene(uint32_t aScene, SubjectId aLocalPlayer,
-                                           std::span<const SubjectId> aCandidates)
-{
-    for (const auto id : aCandidates)
-    {
-        bool dead{};
-        if (const auto it = actors.find(id); it != actors.end())
-            dead = it->second.state.dead;
-        else if (population)
-            if (const auto npc = std::ranges::find(*population, static_cast<uint32_t>(id), &NpcObservation::form);
-                npc != population->end() && npc->actor)
-                dead = npc->actor->state.dead;
-        if (dead)
-            continue;
-        const bool playerCopy = created.contains(id) && created.at(id) == CopyKind::Player;
-        if (!AliasFillCandidate(id == aLocalPlayer, playerCopy))
-            continue;
-        localScene[id] = aScene;
-        return id;
-    }
-    return {};
 }
 
 bool FakeCopies::StartModel(uint32_t aForm)
@@ -214,8 +190,6 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     physics.clear();
     for (const auto& [id, actor] : actors)
     {
-        if (aCleanup == CopyCleanup::Leave)
-            HoldBleedout(id, actor.key.form, false, false, 0);
         if (aCleanup == CopyCleanup::AfterLoad)
             m_pending.Defer(actor.key);
         else
@@ -268,7 +242,6 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
 {
     if (const auto* actor = Resolve(aActor, BuildStep::Retire))
     {
-        HoldBleedout(actor->key.body.actor, actor->key.form, false, false, 0);
         if (actor->state.dead && created.contains(actor->key.body.actor) &&
             created.at(actor->key.body.actor) == CopyKind::Placed)
             m_corpses.insert(actor->key.body.actor);
@@ -682,12 +655,8 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
     auto* actor = Resolve(aActor, BuildStep::State);
     if (!actor || !actor->process)
         return;
-    if (actor->state.dead)
-    {
-        HoldBleedout(actor->key.body.actor, actor->key.form, true, true, 0);
-        if (!aState.dead)
-            return;
-    }
+    if (actor->state.dead && !aState.dead)
+        return;
     auto next = aState;
     if (hasDeathPort)
     {

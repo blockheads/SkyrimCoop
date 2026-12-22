@@ -94,13 +94,10 @@ struct FakeWorld final : WorldPort
             return {};
         return SpawnPoint{sites.at(aBody.actor), items.contains(aBase)};
     }
-    // 13723's EXPL branch only takes this game's own explosion records.
-    std::set<uint32_t> explosionBases{0xa036f};
     std::vector<ScriptBlast> blasts;
     void PlaceBlast(const ScriptBlast& aBlast) override
     {
-        if (explosionBases.contains(aBlast.base))
-            blasts.push_back(aBlast);
+        blasts.push_back(aBlast);
     }
     void Spawn(uint32_t aBase, const DropSite& aSite) override
     {

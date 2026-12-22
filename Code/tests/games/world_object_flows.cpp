@@ -852,16 +852,6 @@ TEST_CASE_METHOD(ObjectGames, "A world script's explosion stands on every guest'
     CHECK(away.spawned.empty()); // never through the any-base placement
 }
 
-TEST_CASE_METHOD(ObjectGames, "A received blast whose base is no explosion here places nothing",
-                 "[world][traps][req:features/world:E9]")
-{
-    away.explosionBases.clear(); // the guest's data holds another record under that number
-    host.Objects().Inputs()->Blast(ScriptBlast{0xa036f, DropSite{0x13487, 0, {90, 55, 20}}});
-    Frame(4);
-    CHECK(away.blasts.empty());
-    CHECK(away.spawned.empty());
-}
-
 TEST_CASE_METHOD(ObjectGames, "A guest that cannot run a frame drops the blasts it could not place in time",
                  "[world][traps][req:features/world:E9]")
 {

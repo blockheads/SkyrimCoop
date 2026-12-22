@@ -18,9 +18,6 @@ struct FakeCopies final : CopyPort
         const SceneQuery query{guest, created.at(aId) == CopyKind::Player};
         return query.FromReport() ? actors.at(aId).state.scene : localScene[aId];
     }
-    // Model a conditional/closest-match alias fill (25063 -> 25160) casting the first eligible living actor
-    // into aScene: 25160 skips g_thePlayer; our detour applies AliasFillCandidate to exclude player copies too.
-    SubjectId FillConditionalScene(uint32_t aScene, SubjectId aLocalPlayer, std::span<const SubjectId> aCandidates);
     bool busyBody{}, knocked{};
     unsigned seatCalls{};
     bool CanSavePackage(SubjectId aActor) const
@@ -172,8 +169,6 @@ struct FakeCopies final : CopyPort
         });
         for (const auto& [id, actor] : actors)
         {
-            if (actor.state.dead && m_heldBleedout.contains(id))
-                HoldBleedout(id, actor.key.form, true, true, 0);
             if (!saving && m_waitingForSave.erase(actor.key.registration))
                 changes.push_back({actor.key, actor.key});
             if (!readingItems && m_waitingForMenu.erase(actor.key.registration))

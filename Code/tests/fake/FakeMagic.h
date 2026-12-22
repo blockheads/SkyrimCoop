@@ -15,7 +15,7 @@ struct FakeMagic final : MagicPort
     std::vector<SpellFlight> launches;
     std::set<uint32_t> exploding;
     std::function<void(const SpellFlight&)> onLaunch;
-    std::vector<SpellLanding> attempts, applied, applyEvents;
+    std::vector<SpellLanding> attempts, applied;
     std::vector<PerkRanks> ranks;
     std::map<SubjectId, PerkRanks> trained;
     std::map<SubjectId, decltype(PlayerTraining::skills)> skills;
@@ -125,11 +125,6 @@ struct FakeMagic final : MagicPort
     {
         practice.push_back(aUse);
     }
-    void AddTarget(const SpellLanding& aEffect)
-    {
-        // 34526 announces the entry even if magichit subsequently refuses it.
-        applyEvents.push_back(aEffect);
-    }
     SpellResult Apply(const SpellLanding& aEffect) override
     {
         attempts.push_back(aEffect);
@@ -142,8 +137,6 @@ struct FakeMagic final : MagicPort
             (caster == trained.end() || !hitSpells.contains(aEffect.spell) ||
              !caster->second.contains(hitSpells.at(aEffect.spell))))
             return SpellResult::Refused;
-        if (aEffect.kind != LandingKind::HitSpell)
-            AddTarget(aEffect);
         if (conditions && !conditions(aEffect))
             return SpellResult::Refused;
         if (outcome == SpellResult::Applied || outcome == SpellResult::Attacked)
