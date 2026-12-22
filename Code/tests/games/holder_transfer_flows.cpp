@@ -1863,6 +1863,23 @@ TEST_CASE_METHOD(ShopFloor, "A paid book waits for any other item menu and then 
     CHECK(Lying(book) == 0);
 }
 
+TEST_CASE_METHOD(ShopFloor, "Another chest's roll that arrives during a purchase leaves the shop's stock alone",
+                 "[barter][container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    constexpr HolderMenu barrel{0x1A002, 72};
+    for (auto* player : {&host, &one, &two})
+        player->menus.objects[barrel.form].handle = barrel.handle;
+    const auto stock = host.Contents();
+    REQUIRE(one.Contents() == stock);
+    host.menus.objects.at(barrel.form).items = {{prince, 2}};
+    host.game.Holders().Rolled(barrel.form);
+    Settle();
+    CHECK(host.Contents() == stock);
+    CHECK(one.Contents() == stock);
+    CHECK(two.Contents() == stock);
+    CHECK(one.menus.objects.at(barrel.form).items == Bag{{prince, 2}});
+}
+
 TEST_CASE_METHOD(ShopFloor, "An ordinary pickup still waits for the open shop to close",
                  "[barter][loose][req:general/once:R1]")
 {

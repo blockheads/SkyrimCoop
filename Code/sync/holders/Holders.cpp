@@ -233,16 +233,9 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
     {
         if (!Visible(id, aView))
             continue;
-        // The chest pressed on after its menu closed: only the same reference takes its result.
-        const bool placed = id.Placed() && !m_chest && !(m_open && m_open->id == id);
-        const bool took = placed && m_took && m_took->id == id;
-        // The host's roll of a placed chest this game shows closed: its own reference, by form.
-        const bool rolled = placed && !took && m_rolled.contains(id);
-        auto target = id.life == LifeId{} ? (m_chest ? m_chest : (took ? m_took : m_open)) : LocalTarget(id, aView);
-        if (rolled)
-            target = LocalTarget(id, aView);
-        if (id.birth != ActionId{})
-            target = aCreated.Resolve(id);
+        const auto [target, pressed] = id.birth == ActionId{}
+                                           ? TakesContents(id, aView, m_chest, m_open, m_took, m_rolled.contains(id))
+                                           : ContentsTarget{aCreated.Resolve(id)};
         if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
             continue;
         const bool listed = m_list && m_open && m_open->id == id;
@@ -258,7 +251,7 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             continue;
         }
         row.binding = target->copy;
-        Reconcile(row, *target, listed, took);
+        Reconcile(row, *target, listed, pressed);
         if (!row.dirty) // Contents installed by any route answer the roll.
             m_rolled.erase(id);
     }

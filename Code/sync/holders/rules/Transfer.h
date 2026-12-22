@@ -22,6 +22,17 @@ namespace Coop
 [[nodiscard]] std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole,
                                                      std::span<const ActorSource> aSources);
 [[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
+// Where a holder's shared contents go on this game, if anywhere yet. Pressed: the menu closed on it after a press, so
+// only the same reference takes the result.
+struct ContentsTarget
+{
+    std::optional<HolderTarget> target;
+    bool pressed{};
+};
+[[nodiscard]] ContentsTarget TakesContents(HolderId aId, const CopyView& aView,
+                                           const std::optional<HolderTarget>& aShopChest,
+                                           const std::optional<HolderTarget>& aOpen,
+                                           const std::optional<HolderTarget>& aTook, bool aRolled);
 [[nodiscard]] std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
                                                             std::span<const ActorSource> aSources);
 // A chest's shared contents apply while it is open here, or after its menu closed to the chest this game pressed on.

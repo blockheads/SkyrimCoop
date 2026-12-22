@@ -51,6 +51,21 @@ std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
     return HolderTarget{aId, key->form, 0, key};
 }
 
+ContentsTarget TakesContents(HolderId aId, const CopyView& aView, const std::optional<HolderTarget>& aShopChest,
+                             const std::optional<HolderTarget>& aOpen, const std::optional<HolderTarget>& aTook,
+                             bool aRolled)
+{
+    if (!aId.Placed())
+        return {LocalTarget(aId, aView)};
+    if (aShopChest && aShopChest->id == aId)
+        return {aShopChest};
+    if (aOpen && aOpen->id == aId)
+        return {aOpen};
+    if (aTook && aTook->id == aId)
+        return {aTook, true};
+    return {aRolled ? LocalTarget(aId, aView) : std::nullopt};
+}
+
 std::optional<HolderTarget> GiftTarget(const GiftOffer& aOffer, const CopyView& aView,
                                        std::span<const ActorSource> aSources)
 {

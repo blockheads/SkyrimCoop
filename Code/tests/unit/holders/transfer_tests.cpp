@@ -111,6 +111,22 @@ TEST_CASE("A bound list on either side never becomes ordinary loot or hides a re
     CHECK(edit->before == 2);
 }
 
+TEST_CASE("Each placed holder's contents go to its own reference while a shop's chest is open", "[container-transfer]")
+{
+    const HolderTarget shop{{SubjectId{0x2000}}, 0x2000}, open{{SubjectId{0x3000}}, 0x3000, 7},
+        took{{SubjectId{0x4000}}, 0x4000, 8};
+    const HolderId rolled{SubjectId{0x5000}};
+    const auto form = [&](HolderId aId, bool aRolled = false) {
+        const auto answer = TakesContents(aId, {}, shop, open, took, aRolled);
+        return std::pair{answer.target ? answer.target->form : 0, answer.pressed};
+    };
+    CHECK(form(shop.id) == std::pair{0x2000u, false});
+    CHECK(form(open.id) == std::pair{0x3000u, false});
+    CHECK(form(took.id) == std::pair{0x4000u, true});
+    CHECK(form(rolled, true) == std::pair{0x5000u, false});
+    CHECK(form(rolled) == std::pair{0u, false});
+}
+
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.
