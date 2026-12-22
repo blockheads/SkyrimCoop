@@ -193,6 +193,30 @@ class BucketChecks(unittest.TestCase):
             call("", "FF000010.disable"), call("", "FF000010.markfordelete"),
             call("client", "FF000020.disable"), call("client", "FF000020.markfordelete")])
 
+    def test_a_bucket_asleep_in_the_air_is_woken_until_it_lies_on_the_floor(self):
+        # 20261221-225106: the host's second bucket slept 107 units up where its drop began, and the host grabbed air.
+        bucket = held_bucket.BUCKET
+        row = dict(base=bucket, flags=0, position=[0, 0, 0], collision=[part()])
+        worlds = {"": {}, "client": {}}
+        ctx = context()
+        ctx.wait_for = lambda description, ok, seconds, explain=None: next(
+            (True for _ in range(6) if ok()), None) or (_ for _ in ()).throw(TestFailure(explain()))
+        ctx.world_state.side_effect = lambda game, refs=None: dict(worlds[game])
+        ctx.local_player.return_value = {"grabbed": 0}
+        ctx.load_home.return_value, ctx.stage_spot.return_value = dict(position=[0, 0, 0]), [10, 0, 0]
+        hanging, lying = part(5, position=[5, 0, 106.8]), part(5, position=[5, 0, 7.0])
+        ctx.body_of.side_effect = [hanging, hanging, lying, lying]
+
+        def console(game, line):
+            if "placeatme" in line:
+                worlds[""][0xFF000010], worlds["client"][0xFF000020] = dict(row), dict(row)
+
+        ctx.console_on.side_effect = console
+        with patch.object(held_bucket.time, "monotonic", side_effect=[0, 2, 4, 6, 8, 10]), \
+                held_bucket.shared_bucket(ctx):
+            pass
+        self.assertIn(call("", {"cmd": "wake", "ref": 0xFF000010}), ctx.player_command.call_args_list)
+
     def test_both_players_swing_and_press_with_their_own_bucket(self):
         done = dict(status="done", frame=2, series=[[1, 40, 60], [2, 30, 60]])
         hold = dict(status="done", frame=2, series=[[10, 30, 60, 90], [20, 30, 60, 90]])
