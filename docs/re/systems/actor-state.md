@@ -34,6 +34,22 @@ They run on the events a streamed copy's graph raises (graph-input-stream.md):
 killer's handle at `+0x108` (`Actor::killerHandle`). Its only caller in 1.7.104 is 39004 (xrefs): no graph handler
 enters a kill move. `EndKillMove` 38614 clears the flag and kills an actor with a recorded killer.
 
+## Flying, and a kill in the air
+
+Read in IDA 1.7.104.
+
+- Fly state (flags1 bits 18-20) is written by `Actor::SetFlyState` 37947. Leaving 0 starts a non-scripted deferred
+  kill (38616) and coming back to 0 ends it (38618), as `FlightLandEndHandler` 42848 does on landing.
+- So `Actor.Kill` on a flying dragon only counts: `KillImpl` 37896 sees the hold (38619) and returns through
+  `DeferKill` 38617. The dragon keeps its health and dies when it lands. Where it cannot land, it never dies.
+- Take-off asks `Actor::IsAllowedToFly` 37220: a race that flies, `allowFlying` (flags2 0x1000) set, `flightBlocked`
+  (0x200) clear. A loaded actor's orbit (28887), patrol (28922) and combat flight (48854) all ask it. An unloaded
+  actor's orbit (28890) does not.
+- `allowFlying` is set as the actor is made (37972). After that only `SetAllowFlying` changes it (console 22656, Papyrus
+  54744 and 54745). The console form needs no 3D, so an actor placed disabled can be grounded before its AI runs.
+- As the hold ends, `ActorProcess::EndDeferredKill` 40036 queues the counted kill for `g_thePlayer`, whoever dealt it
+  ([kill moves](kill-moves.md)). On the host that names the host's player for a dragon a guest killed in the air.
+
 ## So: one writer per bit
 
 ```text

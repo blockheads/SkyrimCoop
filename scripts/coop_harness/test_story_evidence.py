@@ -10,8 +10,8 @@ from .checks import Missing, crafting, quests, rewards, story
 from .checks.inventory import after_payment, balances
 from .common import (
     CR03_QUEST,
-    ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST,
-    SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
+    ACTIVATE_KEY, ALL_CONTROLS, CREATED_ID, CREATE_YES, DOWN_KEY, EMBERSHARD_REFS, ENC_DRAGON,
+    FADE_TO_BLACK_IMOD, GOLD, LUTE_QUEST, SHRINES, STONE_CANCEL, STORY_NODE_PASSED, VILKAS, VOLUNRUUD_AXE,
 )
 from .errors import Inconclusive, TestFailure as Failure
 from .registrations import register_flows
@@ -740,13 +740,17 @@ class PartyDeeds(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
                 self.relief(**changes)
 
-    def dragon(self, gains=(1, 1), stream=True):
+    def dragon(self, gains=(1, 1), stream=True, dies=True):
         ctx = self.ctx
         souls = {"host": 2, "guest": 0}
+        body = dict(session_id=5, dead=False)
         ctx.client_on_host.return_value = 42
         ctx.copy_of.return_value = 99
+        ctx.script_answer.return_value = {"form": 77}
+        ctx.host_npc_state.return_value = body
+        ctx.actor_snapshot.side_effect = lambda *_: {"state": {"dead": body["dead"]}}
+        ctx.script_call.side_effect = lambda *_, **__: body.update(dead=dies)
         ctx.dragon_souls.side_effect = souls.__getitem__
-        frames = iter([["dragonActorSCRIPT.OnDeath"], []])
         light = dict(shader=False, form=15, target=0x14, aim_target=99)
 
         def effects(who, request):
@@ -756,10 +760,9 @@ class PartyDeeds(unittest.TestCase):
             return dict(effects=[light] if who == "host" or stream else [])
 
         ctx.player_command.side_effect = effects
-        beast = dragon_souls.Dragon(ctx, 77)
-        with patch.object(dragon_souls, "script_frames", side_effect=lambda *_: next(frames)), \
-                patch.object(dragon_souls, "spawn_session", return_value=5):
-            beast.killed_by("guest")
+        with patch.object(dragon_souls, "script_frames", return_value=[]), \
+                dragon_souls.grounded_dragon(ctx, "guest") as beast:
+            beast.is_killed()
             beast.expect_soul_for_both()
 
     def test_the_guests_dragon_gives_both_one_soul_and_shows_the_streams(self):
@@ -771,6 +774,19 @@ class PartyDeeds(unittest.TestCase):
             self.setUp()
             with self.subTest(changes=changes), self.assertRaisesRegex(Failure, detail):
                 self.dragon(**changes)
+
+    def test_a_dragon_cannot_take_off_from_the_moment_it_appears(self):
+        self.dragon()
+        self.ctx.script_answer.assert_called_once_with(
+            "host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
+        self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list][:2],
+                         ["0000004D.setallowflying 0", "0000004D.enable"])
+
+    def test_a_dragon_that_never_dies_fails_at_its_death_and_is_cleared_away(self):
+        with self.assertRaisesRegex(Failure, "the dragon dies.*4D dead False"):
+            self.dragon(dies=False)
+        self.ctx.place_before.assert_not_called()
+        self.assertEqual(self.ctx.console_on.call_args.args[1], "0000004D.markfordelete")
 
     def test_the_recorded_barrow_and_letter_calls_keep_their_order(self):
         ctx = self.ctx

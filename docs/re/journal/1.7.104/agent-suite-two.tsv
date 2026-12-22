@@ -333,3 +333,26 @@ time	op	id	rva	item
 2026-12-21T09:35:06Z	comment		0x807a59	{"addr": "0x140807a59", "comment": "The kill cam ends early (elapsed set past its length) once its target is neither in a synchronized animation instance nor dead: started before a pair is registered, it ends at once."}
 2026-12-21T10:59:27Z	read	47272	0x866260	{"name": "Actor::sub_47272"}
 2026-12-21T10:59:57Z	comment	47272	0x866260	{"addr": "0x140866260", "comment": "Attack target pick (s_pickAttackTarget): with a combat target (Actor+0x104) only that one, if in the cone (47297) and within reach (47273); else the closest actor in the cone and reach from ProcessLists, then a LOS check for the player. 42350 passes it as an attack action's target, so a kill move pick needs it."}
+2026-12-22T16:10:06Z	read	37947	0x6ae9c0	{"name": "Character::sub_37947"}
+2026-12-22T16:10:06Z	read	40036	0x728620	{"name": "ActorProcess__EndDeferredKill"}
+2026-12-22T16:10:19Z	read	37220	0x673bb0	{"name": "Actor::IsAllowedToFly"}
+2026-12-22T16:10:20Z	read	54744	0xa02070	{"name": "papyrus::Actor::SetAllowFlying"}
+2026-12-22T16:10:24Z	read	22656	0x368d50	{"name": "GameFunc::handler::SetAllowFlying"}
+2026-12-22T16:10:24Z	read	42842	0x7cd5d0	{"name": "FlightTakeOffHandler::Handle"}
+2026-12-22T16:10:46Z	read		0x6af70b	{"name": "Actor::sub_37972"}
+2026-12-22T16:10:48Z	read	29149	0x4871b0	{"name": "sub_1404871B0"}
+2026-12-22T16:11:32Z	read		0x478890	{"name": "BGSProcedureOrbit::sub_28890"}
+2026-12-22T16:11:43Z	read	28889	0x478170	{"name": "sub_140478170"}
+2026-12-22T16:11:46Z	read	28887	0x477f70	{"name": "BGSProcedureOrbit::Func12_28887"}
+2026-12-22T16:11:49Z	read		0x8ad204	{"name": "CombatBehaviorTreeFlight::Func0_48854"}
+2026-12-22T16:13:51Z	name	37947	0x6ae9c0	{"addr": "0x1406ae9c0", "name": "Actor::SetFlyState"}
+2026-12-22T16:13:51Z	name	37217	0x673b40	{"addr": "0x140673b40", "name": "Actor::RaceCanFly"}
+2026-12-22T16:13:51Z	name	28889	0x478170	{"addr": "0x140478170", "name": "BGSProcedureOrbit::UpdateLoaded"}
+2026-12-22T16:13:51Z	comment	37947	0x6ae9c0	{"addr": "0x1406ae9c0", "comment": "AddressLib ID 37947. Writes ActorState flyState (Actor+0xC8 bits 18-20). 0 -> nonzero starts a non-scripted deferred kill (38616), back to 0 ends it (38618) unless the old state was 4. Checks no permission: its callers ask 37220 first."}
+2026-12-22T16:13:51Z	comment	37220	0x673bb0	{"addr": "0x140673bb0", "comment": "AddressLib ID 37220. True when the race flies (+0x108 & 0x80), one graph bool is false, allowFlying (Actor+0xCC & 0x1000) is set, flightBlocked (0x200) is not, and actor value 24 is above 0. Asked before a loaded actor takes off by orbit, patrol, the fly-to-seat path 1404871B0 and the combat flight tree 48854."}
+2026-12-22T16:13:51Z	comment	22656	0x368d50	{"addr": "0x140368d50", "comment": "AddressLib ID 22656. Console SetAllowFlying <0|1> on the reference: writes allowFlying (Actor+0xCC & 0x1000). Needs no 3D or process, so it works on a disabled actor. 0 also asks an actor already flying near the player to land, out of combat only."}
+2026-12-22T16:13:51Z	comment	37972	0x6af650	{"addr": "0x1406af650", "comment": "AddressLib ID 37972. Actor field reset, called by 140670C60. The only engine code besides the SetAllowFlying natives (22656, 54744, 54745) found setting allowFlying (Actor+0xCC |= 0x1000)."}
+2026-12-22T16:13:51Z	comment	28887	0x477f70	{"addr": "0x140477f70", "comment": "AddressLib ID 28887. Process level 0-1: UpdateLoaded (takes off only if 37220 allows). 2-3: UpdateUnloaded, which sets fly state 2 for any race that flies."}
+2026-12-22T16:13:51Z	comment	40036	0x728620	{"addr": "0x140728620", "comment": "AddressLib ID 40036. Ends a hold of the matching kind (scripted or not). A counted kill (+0x2F8 > 1) is queued for g_thePlayer whoever dealt it: right for a kill move's victim on a guest's own game, wrong on the host for a flying dragon a guest killed (42848 ends its hold on landing)."}
+2026-12-22T16:14:07Z	name	28890	0x4786a0	{"addr": "0x1404786a0", "name": "BGSProcedureOrbit::UpdateUnloaded"}
+2026-12-22T16:16:30Z	comment		0x68990a	{"addr": "0x14068990a", "comment": "Sit state 0 only, and controller flag 0x20000 clear: a layer 30 capsule with 0x8000 gets its collision back here, in the same call as CharacterStep. The seated branch below never clears it: StepOrStop with no step, 78292 turns the capsule, then the controller is placed."}
