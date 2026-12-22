@@ -2,13 +2,11 @@
 import argparse
 import contextlib
 import os
-import uuid
 from ..checks import join, session, visits
 from ..checks.session import differences
 from ..evidence import check, sample, until
 from ..common import BOOT_TIMEOUT, CLIENT_NETNS, KILLED_GAME_DROP, MOD_PLUGINS, PEER, PEER_BUILD, WINDOWS, WORLD_TIMEOUT
 from ..game import LOCAL_APP_DATA, between_visits, known_folder, main_menu_ready, playing_as
-from ..utilities import atomic_write
 
 
 def _party_row(ctx, instance):
@@ -123,15 +121,6 @@ class SessionActions:
         if not PEER.exists():
             raise ctx.failure(f"{PEER} missing: {PEER_BUILD}")
         return [*ctx.peer_namespace(), str(PEER), *map(str, args)]
-
-
-    def client_joins(ctx, port):
-        """The client asks the game on port to join (its answer decides what follows)."""
-        _game = ctx.game('client')
-        request = f"{uuid.uuid4().hex} join {port}"
-        atomic_write(_game.control / "session.txt", request + "\n")
-        _game.controls.file("session.txt")
-        return request
 
 
     def ui_element(ctx, instance, element_id):

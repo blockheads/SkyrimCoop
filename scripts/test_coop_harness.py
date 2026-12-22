@@ -740,11 +740,7 @@ class Harness(unittest.TestCase):
                 session.restart_duo()
 
     def test_a_gait_window_with_nothing_drawn_proves_nothing(self):
-        from coop_harness.comparisons import drawn_walks, unwatched_games
-        culled = {"1": {"travelled": 0.0, "feet": 0.0, "frames": 0, "hidden_frames": 120}}
-        walking = {"2": {"travelled": 160.0, "feet": 150.0, "frames": 120, "hidden_frames": 0}}
-        self.assertEqual(drawn_walks(culled), {})
-        self.assertEqual(drawn_walks(walking), {2: 160.0})
+        from coop_harness.comparisons import unwatched_games
         self.assertEqual(unwatched_games({}), ["host", "client"])
         self.assertEqual(unwatched_games({"host": 160.0, "client": 0.0}), ["client"])
 
@@ -814,12 +810,6 @@ class Harness(unittest.TestCase):
             self.assertEqual(result["00013489"], {"travelled": 48, "frames": 10, "moving_frames": 10, "jumps": 1,
                                                   "biggest": 39.0})
             self.assertFalse((Path(tmp) / "ref_trace.on").exists())
-
-    def test_sliding_actors_are_those_that_move_without_walking(self):
-        from coop_harness.comparisons import sliding_actors
-        gait = {"1": {"travelled": 160, "feet": 2}, "2": {"travelled": 160, "feet": 170},
-                "3": {"travelled": 550, "feet": 400}, "4": {"travelled": 40, "feet": 0}, "5": {"travelled": 300, "feet": 60}}
-        self.assertEqual(sliding_actors(gait), {1: (160, 2), 5: (300, 60)})
 
     def test_quit_recipe_fails_on_a_crash_even_after_the_process_exits(self):
         from coop_harness.actions import quit

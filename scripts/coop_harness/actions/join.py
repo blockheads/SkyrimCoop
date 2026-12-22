@@ -923,11 +923,6 @@ class JoinActions:
         return appearance
 
 
-    def picker_rows(ctx, instance="client"):
-        """The join panel's character picker: [{"kind": kept|mine|bring|new, "key", "name", "level"}]."""
-        return ctx.join_status(instance).get("characters") or []
-
-
     def joins_picking(ctx, what, kind, name=None, timeout=240, key=None):
         """Pick a row through the game's input dispatch, then verify the installed character."""
         attempt = _begin_join(ctx, choose=True)
@@ -1084,19 +1079,6 @@ class JoinActions:
         return join.tint_key(tint)
 
 
-    def copy_face_differences(ctx, copy):
-        return " | ".join(join.face_problems(face_view(ctx, copy)))
-
-
-    def waits_until_same(ctx, what, differences, timeout):
-        until(ctx, what, differences, lambda text: [text] if text else [], timeout)
-
-
-    def copy_looks_differences(ctx, copy):
-        """Where the host's copy of the client's player looks otherwise: its base's save bytes and its head's tints."""
-        return "; ".join(filter(None, [ctx.copy_base_differences(copy), ctx.copy_face_differences(copy)]))
-
-
     def clicks_box_button(ctx, what, button):
         ctx.wait_for(f"[client] {what}: the box is up", lambda: "MessageBoxMenu" in ctx.menus("client"), 30)
         ctx.move_cursor("client", (button[0], button[1] + 80))
@@ -1148,10 +1130,6 @@ class JoinActions:
         return join.unpadded_skills(data)
 
 
-    def copy_base_differences(ctx, copy):
-        return ", ".join(join.base_problems(base_view(ctx, copy)))
-
-
     def factions_of(ctx, instance, actor):
         """The actor's factions as the engine reads them (harness `factions`): its base's list overridden by its
         reference's changes, a rank of -1 leaving one. {faction: rank}."""
@@ -1164,11 +1142,3 @@ class JoinActions:
 
     def input_state(ctx, instance):
         return ctx.player_command(instance, {"cmd": "input_state"})
-
-
-    def client_copy_looks_differences(ctx):
-        """copy_looks_differences of the host's copy of the client's player, once the host shows one."""
-        _game = ctx.game('')
-        copy = next(iter(ctx.other_players(_game=_game)), None)
-        return ctx.copy_looks_differences(copy) if copy else "the host shows no copy of the client"
-

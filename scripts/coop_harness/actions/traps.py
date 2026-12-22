@@ -1,5 +1,4 @@
 """Traps (docs/re/systems/traps.md): who a trap touched and hurt, in each game."""
-import math
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -8,9 +7,8 @@ from types import SimpleNamespace
 from ..checks import Missing, traps
 from ..checks.inventory import number, point
 from ..common import BASELINE_SAVE, INSTANCE
-from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
-from ..evidence import check, sample, until
+from ..evidence import check, sample
 from .physics import event_cursors, events_since
 
 TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
@@ -256,15 +254,6 @@ def trap_warehouse(ctx):
                      gas_plate=GAS_PLATE)
 
 
-def body_views(ctx, game, ids):
-    refs = ctx.world_state(game, [int(i, 16) for i in ids])
-    result = {}
-    for ref in ids:
-        body = first_body(refs.get(int(ref, 16)))
-        result[ref] = None if body is None else dict(motion=body.get("motion"), position=body.get("position"))
-    return result
-
-
 def horse_health(ctx, game, actor):
     return (ctx.actor_state(game, actor).get("values") or {}).get("health")
 
@@ -320,68 +309,6 @@ class TrapActions:
         time.sleep(0.5)
         where = (ctx.actor_place(instance, 0x14) or {}).get("position")
         check(ctx, f"[{instance or 'host'}] on floor at {at}", dict(where=where, floor=floor), traps.standing, setup=True)
-
-    def body_readings(ctx, ids, motion=None):
-        """Host motion and place before a reload."""
-        return check(ctx, "host bodies before load", body_views(ctx, "", ids), lambda row: traps.motion_readings(row, motion))
-
-    def expect_bodies_as_host(ctx, ids, seconds=5.0, within=20.0, like=None):
-        """Every observation must match, even if a falling rock later snaps back."""
-        start = time.monotonic()
-        while True:
-            row = dict(host=body_views(ctx, "", ids), guest=body_views(ctx, "client", ids),
-                       seconds=time.monotonic() - start)
-            check(ctx, f"bodies as host at {row['seconds']:.1f}s", row, lambda pair: traps.as_host(pair, within, like))
-            if time.monotonic() - start >= seconds:
-                return {ref: body["motion"] for ref, body in row["host"].items()}
-            time.sleep(0.5)
-
-    def rider_meets_trap(ctx, instance, horse, base="7144D", ahead=400.0, aside=500.0, seconds=4.0):
-        """The guest's player, riding `horse`, rides onto a trap (`base`: a bear trap, which fires on OnTriggerEnter) the
-        host placed `ahead` units before it (the host's player then `aside` units to the right): the guest's game takes
-        exactly one hit with no actor cause on the horse (TESHitEvent) and its health drops, and the host's copy shows it; else fails naming
-        each game's trap contacts and hits. Returns the health before and after."""
-        if instance not in ("client", "guest"):
-            raise ctx.failure(f"rider_meets_trap: the rider is the guest's player (the host's stages the trap), not {instance!r}")
-        placement = ctx.player_snapshot("client").get("placement") or {}
-        try:
-            at = point(placement.get("position"), "rider position")
-            heading = point(placement.get("rotation"), "rider rotation")[2]
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
-        # Skyrim's heading: 0 north (+y), clockwise.
-        spot = [at[0] + ahead * math.sin(heading), at[1] + ahead * math.cos(heading), at[2]]
-        ctx.put_player("", spot)
-        trap = ctx.place_object(base)
-        ctx.put_player("", [spot[0] + aside * math.cos(heading), spot[1] - aside * math.sin(heading), spot[2]])
-        owner, copy = ctx.resolve(horse, "client"), ctx.resolve(horse, "")
-
-        before = check(ctx, "horse health before ride", horse_health(ctx, "client", owner), traps.initial_health, setup=True)
-        since = event_cursors(ctx)
-        ctx.hold_key("client", "w", seconds)
-
-        def read_hit():
-            guest = events_since(ctx, "client", since["client"])
-            row = dict(before=before, health=horse_health(ctx, "client", owner), trap=trap,
-                       causes=traps.causes(guest, owner))
-            if row["causes"] and row["causes"] != [0]:
-                check(ctx, "horse hit count and cause", row, traps.horse_hit)
-            host = events_since(ctx, "", since[""])
-            row["contacts"] = {"host": traps.contacts(host, 6, names=True),
-                               "guest": traps.contacts(guest, 6, names=True)}
-            return row
-
-        hurt = until(ctx, "[guest] the trap hurts the horse", read_hit, traps.horse_hurt, 5)
-        after = hurt["health"]
-        until(ctx, "[host] its copy of the horse shows the hit",
-              lambda: dict(copy=horse_health(ctx, "", copy), owner=after), traps.horse_copy, 5)
-        # A second hit can land while the copy catches up.
-        try:
-            final = read_hit()
-        except Missing as error:
-            raise Inconclusive(str(error)) from error
-        check(ctx, "horse took one hit through copy agreement", final, traps.horse_hit)
-        return {"before": before, "after": after}
 
     def other_player_form(ctx, instance):
         """That game's copy of the other player (0: none)."""

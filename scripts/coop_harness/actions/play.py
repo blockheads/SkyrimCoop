@@ -1,6 +1,5 @@
 """Checked actions (docs/design/checked-actions.md): the player acts frame by frame inside the game, which checks
 the action's conditions every frame and reports how it ended. The verbs scenarios and the MCP layer play with."""
-import bisect
 import math
 import time
 
@@ -62,22 +61,6 @@ class PlayActions:
     def describe_watched(ctx, outcome):
         return ", ".join(f"{name} {value['min']:.1f} to {value['max']:.1f}" for name, value in outcome["watched"].items()
                          if value.get("min") is not None)
-
-    def series_at(ctx, outcome, column, wall_ms):
-        """A watched value (its column in the series, 0 the first watch) at that wall-clock time, the nearest sample."""
-        rows = outcome.get("series") or []
-        if not rows:
-            return None
-        times = [row[0] for row in rows]
-        i = min(bisect.bisect_left(times, wall_ms), len(rows) - 1)
-        if i and abs(times[i - 1] - wall_ms) < abs(times[i] - wall_ms):
-            i -= 1
-        return rows[i][1 + column]
-
-    def bearing_of(ctx, instance, target):
-        """Which side of `target` that game's player stands on (degrees, 0 north, 90 east), as `place_before` takes it."""
-        me, at = ctx.my_position(instance), ctx.body_of(instance, target)["position"]
-        return math.degrees(math.atan2(me[0] - at[0], me[1] - at[1])) % 360
 
     def wait_until_settled(ctx, target, player, still=0.3, timeout=5):
         """Ready to act on `target`: asleep in both games, and `player`'s copy in the other game where its player
@@ -149,13 +132,6 @@ class PlayActions:
         ctx.wait_for(f"[host] {npc:X} has finished dying and lies still", ctx.comes_true_for(resting, 0.5), 20)
         ctx.console_on("", f"player.cast {spell} {npc:08X} left")
         ctx.wait_for(f"[host] {npc:X} gets up reanimated", lambda: life() == 4, 15)
-
-    def comes_near(ctx, target, to="player", within=200.0, seconds=15):
-        """Waits until the host's `target` has walked up within `within` units of `to` there on its own (a follower
-        catching up with its leader)."""
-        npc, other = ctx.resolve(target, ""), ctx.resolve(to, "")
-        ctx.wait_for(f"[host] {npc:X} comes within {within:.0f} of {other:X}",
-                     lambda: math.dist(ctx.place_of("", npc)[:2], ctx.place_of("", other)[:2]) < within, seconds)
 
     def grab(ctx, instance, target):
         """The player, standing and looking at it, holds Activate until it holds `target` (a grab), then lets go of

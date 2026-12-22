@@ -382,14 +382,6 @@ class ActorsActions:
         return reply["loads"]
 
 
-    def wait_clip_load(ctx, instance, kind=47, timeout=30, more_than=0):
-        """Waits for more than `more_than` live clip loads of that set kind queued in that game (hold_clip_loads
-        first); returns them."""
-        return until(ctx, f"[{instance or 'host'}] a new queued clip load into set {kind}",
-                     lambda: actors.live_loads(ctx.queued_clip_loads(instance), kind),
-                     lambda loads: [] if len(loads) > more_than else [f"{len(loads)} live, expected over {more_than}"],
-                     timeout)
-
     def copy_goes_while_turn_loads(ctx, base="000A2C8E"):
         """The host's NPC turns to walk and goes the moment the guest's copy queued that turn's clips through our held
         reader (an action set, kind 3, or a movement idle's, 47): spawned facing away from the host's player,
@@ -534,18 +526,6 @@ class ActorsActions:
         names["npcs"] = npcs
         return names
 
-
-    def party_names_wrong(ctx, names, *, panels=("host", "guest")):
-        return actors.names_wrong(names, panels=panels)
-
-    def expect_names_agree(ctx, seconds=5.0, *, panels=("host", "guest")):
-        """Every visible row must agree even on a quiet HUD."""
-        def problems(names):
-            return actors.names_wrong(names, panels=panels)
-
-        if seconds <= 0:
-            return check(ctx, "names disagree", ctx.party_names(), problems)
-        return until(ctx, "party names agree", ctx.party_names, problems, seconds)
 
     def disconnect_client(ctx):
         """The client leaves the session like a player quitting."""

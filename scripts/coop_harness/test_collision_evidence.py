@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, Mock, call, patch
 
 from .actions import collisions as actions
 from .actions import physics
-from .actions.traps import DARTS, Trap, TrapActions, trap_round
+from .actions.traps import DARTS, Trap, trap_round
 from .checks import Missing, collisions, traps
 from .errors import GameCrash, Inconclusive, TestFailure
 from .offline import offline, polls
@@ -337,22 +337,7 @@ class TrapEvidence(unittest.TestCase):
         for line in ("player.modav healrate 0.7", "player.setav health 100"):
             self.assertIn(call("client", line), ctx.console_on.call_args_list)
 
-    def test_horse_keeps_first_health_and_rejects_a_second_hit_during_copy_wait(self):
-        for causes in ([0], [0, 0]):
-            ctx = offline(1)
-            ctx.player_snapshot.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, 0]))
-            ctx.resolve.side_effect = [17, 27]
-            ctx.place_object.return_value = dict(host=8, guest=9)
-            ctx.actor_state.side_effect = [dict(values=dict(health=h)) for h in (100, 95, 95.9, 94)]
-            events = [dict(kind="hit", target=17, cause=c) for c in causes]
-            ctx.engine_events.side_effect = [([], 0), ([], 0), (events[:1], 1), ([], 0),
-                                             (events, len(events)), ([], 0)]
-            if len(causes) == 1:
-                self.assertEqual(TrapActions.rider_meets_trap(ctx, "client", "horse"), dict(before=100, after=95))
-            else:
-                with self.assertRaisesRegex(TestFailure, "exactly one"):
-                    TrapActions.rider_meets_trap(ctx, "client", "horse")
-            ctx.hold_key.assert_called_once_with("client", "w", 4.0)
+    def test_a_trap_hurts_the_horse_once_and_its_copy_loses_the_same_health(self):
         self.assertTrue(traps.horse_copy(dict(owner=95, copy=96)))
         self.assertEqual(len(traps.horse_hurt(dict(before=100, health=99.5, causes=[7]))), 2)
 
@@ -361,19 +346,6 @@ class TrapEvidence(unittest.TestCase):
         ctx.engine_events.return_value = ([dict(kind="hit", target=1, cause=0)], 17)
         with self.assertRaisesRegex(Inconclusive, "incomplete engine events"):
             physics.events_since(ctx, "client", 15)
-
-    def test_rocks_match_motion_and_place_on_guest_and_against_preload(self):
-        host = {"1A": dict(motion=4, position=[0, 0, 0])}
-        pair = dict(host=host, guest={"1A": dict(motion=4, position=[0, 0, 20])})
-        self.assertFalse(traps.as_host(pair, 20, host))
-        self.assertIn("no body in the guest", traps.as_host(dict(pair, guest={"1A": None}), 20)[0])
-        with self.assertRaises(Missing):
-            traps.as_host(dict(pair, host={"1A": None}), 20)
-        pair["guest"]["1A"].update(motion=2, position=[0, 0, 21])
-        self.assertEqual(len(traps.as_host(pair, 20, pair["guest"])), 4)
-        with self.assertRaises(Missing):
-            traps.as_host(dict(host={}, guest={}), 20)
-
 
 class FloorKeptApart(unittest.TestCase):
     def test_a_kept_floor_leaves_the_baseline_alone(self):

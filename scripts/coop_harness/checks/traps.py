@@ -2,8 +2,7 @@
 import math
 
 from . import Missing
-from .bodies import position
-from .inventory import equals, integer, number, point
+from .inventory import integer, number, point
 
 
 def same_hanging_mace(host, guest, tolerance, turn):
@@ -151,33 +150,3 @@ def horse_hurt(row):
 def horse_copy(row):
     expected, actual = number(row["owner"], "owner health"), number(row["copy"], "copy health")
     return [] if abs(actual - expected) < 1 else [f"copy health {actual}, owner {expected}, expected gap < 1"]
-
-
-def motion_readings(rows, motion):
-    if not rows:
-        raise Missing("no bodies to compare")
-    problems = []
-    for ref, body in rows.items():
-        position(body, ref)
-        actual = integer(body.get("motion"), f"{ref} motion")
-        if motion is not None:
-            problems += equals(actual, motion, f"{ref} motion")
-    return problems
-
-
-def as_host(row, within, like=None):
-    host, guest = row["host"], row["guest"]
-    problems = motion_readings(host, None)
-    for ref, body in host.items():
-        for label, other in (("guest", guest), ("before", like)):
-            if other is None and label == "before":
-                continue
-            view = other.get(ref)
-            if view is None and label == "guest":
-                problems.append(f"{ref} has no body in the guest's game")
-                continue
-            gap = math.dist(position(body), position(view, f"{label} {ref}"))
-            problems += equals(view.get("motion"), body["motion"], f"{ref} {label} motion")
-            if gap > within:
-                problems.append(f"{ref} {label} {gap:.2f} from host, expected within {within}")
-    return problems

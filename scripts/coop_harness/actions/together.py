@@ -133,10 +133,6 @@ class TogetherActions:
         """That game's menu shows its list (TOPIC_LIST_SHOWN): W and S do nothing while it slides in (DialogueMenu.as)."""
         ctx.wait_for(f"[{instance or 'host'}] its dialogue list is shown", lambda: ctx.list_shown(instance), seconds)
 
-    def wait_takes_pick(ctx, instance, seconds=15):
-        """That game's menu takes a pick: its list shown and the SWF's 750 ms after voice ready over."""
-        ctx.wait_for(f"[{instance or 'host'}] its menu takes a pick", lambda: ctx.menu_takes_pick(instance), seconds)
-
     def wait_npc_quiet(ctx, seconds=90):
         """The NPC's line is over on every game in the conversation (a guest's copy ends it on its own timer) and each
         menu has taken a pick for a moment: a line's end re-arms the SWF's 750 ms gate (35285 sends voice ready, 52858),
@@ -261,24 +257,6 @@ class TogetherActions:
             raise ctx.failure(f"a voice line started over one still playing ({found[0]['before_left']:.1f} s left): {result['rows']}")
         return result
 
-    def guest_replays_mark(ctx):
-        """Where the guest's log is now: expect_no_line_replayed looks at what its menus replayed after it."""
-        ctx.REPLAY_MARK = ctx.log_trail("client", 1 << 62)[1]
-        return {"mark": ctx.REPLAY_MARK}
-
-    def expect_no_line_replayed(ctx, seconds=3.0):
-        """The guest's menu, opening since guest_replays_mark, never starts the NPC's line again over its copy's (a join
-        mid-line: Actor::SpeakSound 37542 stops nothing, the two overlap). Watched for `seconds`."""
-        deadline = time.monotonic() + seconds
-        while True:
-            lines, _ = ctx.log_trail("client", getattr(ctx, "REPLAY_MARK", 0))
-            replayed = [row["text"] for row in lines if "the NPC's last line again" in row["text"]]
-            if replayed:
-                raise ctx.failure(f"the guest's menu said the NPC's line again over its copy's: {replayed[0]}")
-            if time.monotonic() >= deadline:
-                return {"replayed": 0}
-            time.sleep(0.2)
-
     def lines_said(ctx):
         """Keep each observed host answer once. A missed step cannot be reconstructed from a later menu."""
         mark = ctx.DIALOGUE_MARK
@@ -373,14 +351,3 @@ class TogetherActions:
         name = "client" if instance in ("client", "guest") else ""
         reply = ctx.player_command(name, {"cmd": "flush_log", "voices_since": ctx.VOICE_LOG_MARK[name]})
         return collections.Counter((row["file"], bool(row["replay"])) for row in reply["voices"] if row["actor"] == form)
-
-    def expect_same_voice_starts(ctx, name):
-        """Every voice file the host's engine started on the NPC since voice_log_mark reached the guest's copy as often,
-        no more and no less (a replay adds one, a missed line drops one), and at least one did."""
-        host = ctx.voice_starts("", ctx.resolve(name, "host"))
-        guest = ctx.voice_starts("client", ctx.resolve(name, "guest"))
-        if not host:
-            raise ctx.failure(f"[host] its engine voiced nothing on {name} since the mark: nothing to compare")
-        if host != guest:
-            raise ctx.failure(f"{name}'s lines: host's engine {dict(host - guest)} more, the guest's copy {dict(guest - host)} more")
-        return {"lines": sum(host.values())}

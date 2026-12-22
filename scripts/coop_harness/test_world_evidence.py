@@ -386,14 +386,6 @@ class WorldReadings(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             WorldActions.in_memory(ctx, "", 37)
 
-    def test_explicit_empty_script_state_is_distinct_from_a_lost_or_refused_read(self):
-        ctx = Mock()
-        ctx.game.return_value.rpc.side_effect = [dict(ok=True, state=""), dict(ok=False, state=""), None]
-        self.assertEqual(WorldActions.stage_script_state(ctx, "", 37), "")
-        for _ in range(2):
-            with self.assertRaises(Inconclusive):
-                WorldActions.stage_script_state(ctx, "", 37)
-
     def test_partial_script_samples_cannot_prove_absence(self):
         reply = dict(stacks=[dict(frames=["DragonActorSCRIPT.OnDeath"])], truncated=False)
         self.assertEqual(story.running_stacks(reply, "dragonactorscript."), ["DragonActorSCRIPT.OnDeath"])

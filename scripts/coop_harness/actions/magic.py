@@ -115,12 +115,6 @@ class MagicActions:
             raise Inconclusive(f"[{instance or 'host'}] missing {script}.{name}")
         return response["value"]
 
-    def copy_race_on_host(ctx):
-        """The copy may be recreated. Resolve it and read its race in one observation."""
-        row = status(ctx, "")
-        copy = ctx.other_player(row.get("actors") or {})
-        return ((row.get("world") or {}).get(str(copy), {}).get("identity") or {}).get("race")
-
     def prepare_beast_form(ctx, instance):
         # QA characters bypass the Companions' original-race setup.
         race = check(ctx, "original human race", ctx.race_of(instance, 0x14),

@@ -753,31 +753,6 @@ class ReproActions:
                 return {"swings": len(healths), "healths": healths}
         raise ctx.failure(f"[{mine}] {swings} swings did not cut {name}: health after each {healths}, now {state}")
 
-    def guest_gets_rest(ctx, name, seconds=10):
-        """The host's moving object stops; within 2 s the guest places the host's rest of it (its `BodyService: placed
-        the owner's rest` line: no readout tells a placed rest from frames still played) and shows it at the host's
-        place, though Havok may keep the host's island awake (physics-sync.md, "One rule": rest from a body's own
-        motion). Returns whether the host's stayed awake."""
-        refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        body = lambda game, who: ctx.body_of(game, refs[who])
-        log = ctx.plugin_log("client")
-        logged = log.stat().st_size
-        ctx.settled(refs["host"], still_for=0.5, timeout=seconds)
-        rest_line = re.compile(rf"BodyService: placed the owner's rest of 0*{refs['guest']:X} body")
-        seen = {}
-        def rested():
-            host, guest = body("", "host"), body("client", "guest")
-            with log.open("rb") as file:
-                file.seek(logged)
-                seen["rest"] = bool(rest_line.search(file.read().decode(errors="replace")))
-            seen.update(host_awake=host["awake"], motion=guest["motion"], apart=round(math.dist(host["position"], guest["position"]), 2))
-            return seen["rest"] and guest["motion"] != 4 and seen["apart"] < 1.0
-        try:
-            ctx.wait_for(f"[guest] {name} has the host's rest", rested, 2)
-        except TestFailure as failure:
-            raise ctx.failure(f"{failure}: {seen}") from None
-        return {"host_awake": seen["host_awake"]}
-
     def unstage(ctx):
         """Removes what stage made (objects, spawned NPCs, out of the follower slot first) in both games and thaws the world."""
         held = getattr(ctx, "CLIP_LOADS_HELD", None)
@@ -984,23 +959,6 @@ class ReproActions:
         return {"scenario": str(path)}
 
     # --- observe and expect ---
-
-    def reference_follows(ctx, name, field, seconds=300.0, within=5.0):
-        """Observe a real change, then require the guest to show that exact value."""
-        def read(instance, game):
-            ref = ctx.resolve(name, game)
-            value = ctx.world_state(instance, [ref]).get(ref)
-            for key in field.split("."):
-                value = value.get(key) if isinstance(value, dict) else None
-            if value is None:
-                raise Missing(f"[{game}] {name} has no {field}")
-            return value
-
-        start = settled(ctx, f"[host] initial {name} {field}", lambda: read("", "host"), lambda _: [], 0)
-        change = until(ctx, f"[host] {name} {field} changes from {start}", lambda: read("", "host"),
-                       lambda current: [f"still {start!r}"] if recorded.equal(current, start) else [], seconds)
-        until(ctx, f"[guest] {name} {field} follows the change to {change!r}", lambda: read("client", "guest"),
-              lambda current: recorded.values({"guest": current}, change, field), within)
 
     def sky(ctx, instance, region=0):
         """That game's sky (the harness's sky command): weather, last (fading out), pct, override, default, region,

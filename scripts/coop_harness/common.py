@@ -386,7 +386,6 @@ CRAFTING_LISTS = "_root.Menu.InventoryLists"
 CRAFTING_LIST = "_root.Menu.ItemList"
 CREATE_YES = 0
 VALDR = 0x411BA
-STAGE_ON_DEATH = "defaultSetStageOnDeath"
 QUICKSAVE_KEY = 0x3F
 SAVE_REFUSAL = "Only the host saves: your game can't save while you're in a co-op session."
 QUICKLOAD_KEY = 0x43

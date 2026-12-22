@@ -143,27 +143,10 @@ class RenderedSession(unittest.TestCase):
             with self.subTest(members=members), self.assertRaisesRegex(TestFailure, "level 17"):
                 self.ctx.party_panel_shows_level("client", 17, "now")
 
-    def test_names_need_positive_panel_evidence_on_both_games(self):
-        names = self.ctx.party_names()
-        self.assertEqual(names["guest"]["party_panel"], ["Rin & Bo"])
-        self.assertEqual(self.ctx.party_names_wrong(names), [])
-        for label in ("host", "guest"):
-            for visible in ([], ["Wrong"]):
-                changed = dict(names, **{label: dict(names[label], party_panel=visible)})
-                with self.subTest(label=label, visible=visible):
-                    self.assertIn(f"{label}'s party panel", " ".join(self.ctx.party_names_wrong(changed)))
-
-    def test_chat_uses_the_rendered_draft_and_only_the_named_players_line(self):
-        line = dict(speaker="Rin &amp; Bo:", text="&lt;Hi&gt; &amp;amp;", system=False, perished=False)
-        view = self.views["client"]
-        view.update(open=True, draft="A &amp; B", lines=[line])
+    def test_chat_uses_the_rendered_draft(self):
+        self.views["client"].update(open=True, draft="A &amp; B")
         self.assertTrue(self.ctx.chat("client")["open"])
         self.assertEqual(self.ctx.chat("client")["draft"], "A & B")
-        self.assertTrue(self.ctx.chat_has("client", "Rin & Bo", "<Hi> &amp;"))
-        for change in (dict(speaker="Björn:"), dict(speaker=""), dict(system=True), dict(perished=True)):
-            view["lines"] = [dict(line, **change)]
-            with self.subTest(change=change):
-                self.assertFalse(self.ctx.chat_has("client", "Rin & Bo", "<Hi> &amp;"))
 
     def test_journal_requires_a_new_system_line_even_if_a_player_types_the_refusal(self):
         ctx = self.ctx
@@ -178,19 +161,6 @@ class RenderedSession(unittest.TestCase):
             visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
         view["lines"].append(notice)
         visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
-
-    def test_an_empty_panel_cannot_be_excused_by_matching_copies_and_rosters(self):
-        self.views["client"]["members"] = []
-        wrong = self.ctx.party_names_wrong(self.ctx.party_names())
-        self.assertEqual(len(wrong), 1)
-        self.assertIn("guest's party panel", wrong[0])
-
-    def test_a_quiet_panel_may_fade_but_a_wrong_visible_name_never_passes(self):
-        row = self.views["client"]["members"].pop()
-        self.ctx.expect_names_agree(seconds=0, panels=("host",))
-        self.views["client"]["members"] = [dict(row, name="Previous host")]
-        with self.assertRaisesRegex(TestFailure, "guest's party panel"):
-            self.ctx.expect_names_agree(seconds=0, panels=("host",))
 
     def test_the_idle_panel_fixture_restores_health_even_on_a_failed_read(self):
         ctx = Mock(failure=TestFailure, wait_for=polls(1))

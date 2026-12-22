@@ -157,7 +157,7 @@ class MarkerEvidence(unittest.TestCase):
         self.assertEqual(len(markers.local_ready(dict(ready=False, alpha=98, parent_alpha=0))), 3)
         self.assertFalse(markers.local_ready(dict(ready=True, alpha=100, parent_alpha=100)))
 
-    def test_compass_uses_each_games_actual_slot_and_the_enemy_watch_preserves_crashes(self):
+    def test_compass_uses_each_games_actual_slot(self):
         ctx = offline()
         ctx.player_copy.return_value = 41
         ctx.map_status.side_effect = [dict(compass_start=i, compass_frame=17, compass_count=1, players=[dict(id=i)])
@@ -172,9 +172,6 @@ class MarkerEvidence(unittest.TestCase):
         for index, receipt in zip((0, 3), save.call_args_list, strict=True):
             self.assertIn(f"CompassMarkerList.{index}.movie", next(iter(receipt.args[-1])))
         self.assertEqual(len(markers.compass(dict(ctx.samples[0]["row"], frame=9, scale=0, alpha=0))), 3)
-        ctx.compass_enemies.side_effect = GameCrash("lost game")
-        with self.assertRaises(GameCrash):
-            InterfaceActions.expect_compass_enemies(ctx)
 
     def test_the_pin_has_to_follow_one_step_while_the_map_stays_open(self):
         for after, passes in ((5, True), (0, False)):

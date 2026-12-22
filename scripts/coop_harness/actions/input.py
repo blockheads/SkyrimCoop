@@ -392,16 +392,6 @@ class InputActions:
         return bool((ctx.player_snapshot(instance).get("state") or {}).get("sneaking"))
 
 
-    def copy_sneaking(ctx, observer):
-        """The observer's copy of the other player: its sneaking flag (what detection reads), or None."""
-        _game = ctx.game(observer)
-        status = _game.read_status() or {}
-        target = ctx.other_player(status.get("actors", {}))
-        if target is None:
-            return None
-        return bool((((status.get("world") or {}).get(str(target)) or {}).get("state") or {}).get("sneaking"))
-
-
     def sneak(ctx, instance, down):
         """The player presses Sneak (a toggle) until it is sneaking (`down`) or standing."""
         if ctx.sneaking(instance) != down:
@@ -413,13 +403,6 @@ class InputActions:
         _game = ctx.game(instance)
         world = (_game.read_status() or {}).get("world") or {}
         return (((world.get(str(form_id)) or {}).get("state")) or {}).get("sit_sleep")
-
-
-    def copy_casting(ctx, spell, expected):
-        def check(actors):
-            target = ctx.other_player(actors)
-            return target is not None and (actors[str(target)]["casting"][RIGHT_HAND] == spell) == expected
-        return check
 
 
     def game_window(ctx, instance):
