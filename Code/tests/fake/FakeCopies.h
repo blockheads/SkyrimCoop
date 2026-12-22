@@ -18,9 +18,6 @@ struct FakeCopies final : CopyPort
         const SceneQuery query{guest, created.at(aId) == CopyKind::Player};
         return query.FromReport() ? actors.at(aId).state.scene : localScene[aId];
     }
-    // Model a conditional/closest-match alias fill (25063 -> 25160) casting the first eligible living actor
-    // into aScene: 25160 skips g_thePlayer; our detour applies AliasFillCandidate to exclude player copies too.
-    SubjectId FillConditionalScene(uint32_t aScene, SubjectId aLocalPlayer, std::span<const SubjectId> aCandidates);
     bool busyBody{}, knocked{};
     unsigned seatCalls{};
     bool CanSavePackage(SubjectId aActor) const
@@ -172,8 +169,6 @@ struct FakeCopies final : CopyPort
         });
         for (const auto& [id, actor] : actors)
         {
-            if (actor.state.dead && m_heldBleedout.contains(id))
-                HoldBleedout(id, actor.key.form, true, true, 0);
             if (!saving && m_waitingForSave.erase(actor.key.registration))
                 changes.push_back({actor.key, actor.key});
             if (!readingItems && m_waitingForMenu.erase(actor.key.registration))
@@ -210,8 +205,7 @@ struct FakeCopies final : CopyPort
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
-    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
-                       AppearanceUpdate (*aDecide)(bool, bool)) override;
+    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     [[nodiscard]] std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
                                                                 ObjectAddress aFurniture) const override;
     bool Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture) override;
@@ -233,10 +227,12 @@ struct FakeCopies final : CopyPort
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
                  std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) override;
     void Rebuild(SubjectId aId);
+    // Its model was built again and the game says so. Returns the key it had.
+    ActorKey Reload(SubjectId aId);
 
   private:
     std::set<SubjectId> m_heldBleedout;
-    void HoldBleedout(SubjectId aId, uint32_t aForm, bool aCopy, bool aDead, uint8_t aDown);
+    void HoldBleedout(SubjectId aId, uint32_t aForm, bool aHold);
     std::set<SubjectId> m_corpses;
     struct Outfit
     {

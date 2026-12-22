@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <core/rules/NpcSubject.h>
 #include <inventory/DropTypes.h>
 #include <inventory/rules/Drops.h>
@@ -172,7 +172,7 @@ TEST_CASE("A disabled, deleted or form-reused drop retires without touching unlo
     CHECK(DropImage(drop, form) == 0);
     CHECK_FALSE(ReusedDropImage(first, drop, form, second, form));
 
-    LooseItem placed{SubjectId{0x00012345}, StackKey{ItemId{0x747fb}}, true, {}, {SubjectId{0x00012345}}, 1};
+    const LooseItem placed{SubjectId{0x00012345}, StackKey{ItemId{0x747fb}}, true, {}, {SubjectId{0x00012345}}, 1};
     CHECK_FALSE(DropGone(placed, true, false));
     CHECK(DropImage(placed, form) == 0);
     CHECK_FALSE(ReusedDropImage(placed.object, placed, form, second, form));

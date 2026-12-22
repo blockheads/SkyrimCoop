@@ -421,6 +421,7 @@ harness enter through [LocalPlay](../Code/harness/TestHarness/Play/LocalPlay.cpp
 The [Windows plugin](../Code/plugin/xmake.lua) links all hook and adapter sources. Keep one intercept
 per address and retire its old callbacks with it. The [sync build](../Code/sync/xmake.lua) picks up new
 sources by folder. Put decisions in `sync/<feature>/rules/` to compile them in `SkyrimCoopRules`.
+A rule an adapter needs is declared in the feature's `*Types.h` and defined in `rules/`; the adapter calls it.
 The save codec has its own library. The other sync sources compile together. The
 [Windows build check](design/lint.md#dead-code) catches a forgotten source and a rule compiled
 outside its library. Put `*_tests.cpp` and `*_flows.cpp` under `Code/tests/`.

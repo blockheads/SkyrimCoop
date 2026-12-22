@@ -13,6 +13,11 @@ struct HolderId
     {
         a(object, life, birth);
     }
+    // A container the game's data placed, not a body or one created while playing.
+    [[nodiscard]] bool Placed() const
+    {
+        return life == LifeId{} && birth == ActionId{};
+    }
     auto operator<=>(const HolderId&) const = default;
 };
 

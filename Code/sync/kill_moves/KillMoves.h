@@ -90,8 +90,6 @@ class KillMoves
     void Start(Run& aRun, const PlaybackClock& aClock);
     void Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout = {});
     void Finish(Run& aRun);
-    [[nodiscard]] bool HasPendingDeath(ActorLife aVictim) const;
-    [[nodiscard]] PairFinish FinishStep(const Run& aRun) const;
     void Release(Run& aRun);
     void Restore(Run& aRun, bool aFailed);
     void RevokePermission(const Run& aRun);
@@ -99,7 +97,15 @@ class KillMoves
     void Process(const QueuedKill& aTask);
     void Process(const KillDelivery& aDelivery);
     void Process(const CancelKill& aCancel);
-    void ApplyDeaths();
+    struct PendingDeath
+    {
+        ActorLife attacker;
+        ActorLife victim;
+        bool submitted{};
+    };
+    // Whether the victim is dead in this game.
+    [[nodiscard]] bool ApplyDeath(PendingDeath& aDeath);
+    void ApplyDeaths(std::optional<ActorLife> aOnly);
     Session& m_session;
     ActorLife m_local;
     KillMovePort* m_pPort;
@@ -111,12 +117,6 @@ class KillMoves
     std::vector<ActorLife> m_paired;
     std::vector<ActorLife> m_sliding;
     std::map<TaskId, QueuedKill> m_jobs;
-    struct PendingDeath
-    {
-        ActorLife attacker;
-        ActorLife victim;
-        bool submitted{};
-    };
     std::vector<PendingDeath> m_deaths;
     std::vector<Fatality> m_awards;
     std::set<std::pair<SubjectId, LifeId>> m_applied;

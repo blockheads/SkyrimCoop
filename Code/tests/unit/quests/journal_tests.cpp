@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <limits>
 #include <quests/rules/Journal.h>
 #include <quests/rules/Story.h>

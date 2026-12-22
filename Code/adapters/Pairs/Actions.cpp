@@ -9,6 +9,7 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Pairs/Pairs.h>
+#include <copy/CopyTypes.h>
 #include <cstring>
 #if COOP_TEST_HARNESS
 #include <adapters/Pairs/ActionObserver.h>
@@ -53,7 +54,7 @@ uint8_t Pairs::Action(ActorMediator* apMediator, TESActionData* apData, Engine::
         Actor* actor = *apData->actor;
         if (const auto row = Identify(actor))
         {
-            if (apData->action && PairCallbacks::Refuses(row->binding.copy, apData->action->formID))
+            if (apData->action && RefusesOwnAction(row->binding.copy, apData->action->formID))
                 return 0;
             selection = {apData, row->binding.key, row->input, actor->GetGraphRandom(),
                          apData->unkInput | (apData->someFlag ? 4U : 0U)};

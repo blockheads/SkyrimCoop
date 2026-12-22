@@ -16,6 +16,10 @@ SpellLandingStep MagicCallbacks::Landing(const LandingFacts& aFacts)
 {
     return JudgeLanding(aFacts);
 }
+bool MagicCallbacks::MayLand(const LandingFacts& aFacts, bool aCrafted)
+{
+    return Coop::MayLand(aFacts, aCrafted);
+}
 CastingStep MagicCallbacks::Casting(const CastFacts& aCast)
 {
     return ShowCast(aCast);

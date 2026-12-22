@@ -174,7 +174,7 @@ The journal records 37896 at +0xA78 building an ActorKill event with the killer 
 the local player as killer and reads the victim's keywords to select the miscellaneous statistic.
 
 The starter retains the original killer before clearing local native credit, unless the starter's game owns the
-victim (`StarterCredit`): an NPC of its own (the host's player on a host NPC) dies by its native kill with its killer,
+victim (`KillCredit`): its own NPC or its own player dies by its native kill with its killer,
 so +0x108, OnDeath's akKiller, the story kill event, the statistics callback and murder follow as in Skyrim
 (journey-dungeon-trip 20261220-043016 read no killer before; not journaled: IDA closed). Only a copy victim's
 starter clears it. After host confirmation of a local player killing an NPC it does not own,
@@ -189,13 +189,13 @@ passes the attacker into `PlayerCharacter::KillImpl` (`40733`), which sends `BGS
 on `PlayerCharacter+0x338` (`41035`) with that killer handle and forwards to `Actor::KillImpl`
 (`37896`). At `0x1406aa981`..`0x1406aa99c`, a null killer overwrites `Actor+0x108` (`killerHandle`)
 with `g_invalidRefHandle`, erasing the handle `38613` recorded on entering the pair. Passing the
-confirmed attacker copy on the fallen player's own game (`PlaybackCredit` in `Perform.cpp` only)
+confirmed attacker copy on the fallen player's own game (`KillCredit`)
 preserves `Actor+0x108`, `BGSActorDeathEvent`, and both `TESDeathEvent` notifications (`37896` and
 `37735` at `0x1406a126f`) without side effects: `37011` (`0x14066cfcf`) and `37896`'s perk/VATS
 branch (`0x1406aa6cd`) require `killer == gPlayerCharacter3`, `PlayerCharacter` has no crime faction
 (`37380` before setting `flags1` bit 2 at `0x1406aa80c`), `Justice::Murder` (`37426`) ignores
 player-on-player kills on both host and guest, and `AcceptBlow` emits no `reward` for a player
-victim. Starter tasks (`PairCallbacks::Queued`) and witness copies keep null credit.
+victim. A starter that does not own the victim and a witness of a player's death keep null credit.
 
 ## Wiring and order
 

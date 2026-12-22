@@ -30,5 +30,7 @@ namespace Coop
 [[nodiscard]] bool AwaitsFreshPoint(bool aBehind, bool aLoading, const GraphPoint& aPoint);
 // The next graph job stops at a file load or the first operation beyond the presentation clock.
 [[nodiscard]] size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame);
-[[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint);
+// aRequested: this game asked for the point, and this is the newest tick already on its way to the hidden graph.
+[[nodiscard]] bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint,
+                              std::optional<uint64_t> aRequested);
 } // namespace Coop

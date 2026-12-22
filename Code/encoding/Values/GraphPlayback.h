@@ -20,6 +20,9 @@ struct GraphStreamId
     bool operator==(const GraphStreamId&) const = default;
 };
 
+// Skyrim's idle slots whose files a point names: an action, an interaction's instant idle, a movement idle.
+inline constexpr uint8_t kActionSlot = 3, kInstantSlot = 4, kMovementSlot = 47;
+
 struct ClipSet
 {
     uint8_t slot{};

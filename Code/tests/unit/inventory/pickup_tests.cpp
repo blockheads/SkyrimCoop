@@ -75,21 +75,21 @@ TEST_CASE("A stationary grip refreshes after packet loss and rejects invalid ori
     const ActionId action{33};
     const LooseItem item{id, StackKey{ItemId{5}}, true, Grip{writer, action}, Pose{id, action, 4}};
     Pose read{id, {}, 0, 1, 2, 3};
-    const auto first = NextSample(&item, writer, read, {});
+    const auto first = NextSample(&item, writer, read, {}, 0, 0);
     REQUIRE(first);
     CHECK(first->action == action);
     CHECK(first->tick == 5);
-    CHECK_FALSE(NextSample(&item, writer, read, first, 249));
-    CHECK(NextSample(&item, writer, read, first, 250));
+    CHECK_FALSE(NextSample(&item, writer, read, first, 249, 0));
+    CHECK(NextSample(&item, writer, read, first, 250, 0));
     read.rotation = {1, 0, 0, 0};
-    const auto turned = NextSample(&item, writer, read, first);
+    const auto turned = NextSample(&item, writer, read, first, 0, 0);
     REQUIRE(turned);
     CHECK(turned->tick == 6);
-    CHECK_FALSE(NextSample(&item, PlayerId{3}, read, first));
+    CHECK_FALSE(NextSample(&item, PlayerId{3}, read, first, 0, 0));
     read.rotation = {0, 0, 0, 0};
-    CHECK_FALSE(NextSample(&item, writer, read, first));
+    CHECK_FALSE(NextSample(&item, writer, read, first, 0, 0));
     read.rotation = {0, 0, 0, 2};
-    CHECK_FALSE(NextSample(&item, writer, read, first));
+    CHECK_FALSE(NextSample(&item, writer, read, first, 0, 0));
 }
 
 TEST_CASE("A hand remembers the last press even when it is empty", "[physics][req:general/once:R1]")
@@ -400,8 +400,7 @@ TEST_CASE("A released hold's last steps end at the rest or within the release wa
     HeldPlay play{Grip{PlayerId{2}, ActionId{33}}};
     play.points = {{Pose{id, {}, 1, 0}, 100}, {Pose{id, {}, 2, 10}, 116}};
     CHECK_FALSE(TailDone(play, true, 5000)); // Still held.
-    play.released = true;
-    play.releasedAt = 1000;
+    play.released = 1000;
     CHECK_FALSE(TailDone(play, true, 1010));
     // A writer time far ahead keeps nothing held past the watch.
     play.points.back().at = UINT64_MAX;
@@ -409,28 +408,6 @@ TEST_CASE("A released hold's last steps end at the rest or within the release wa
     CHECK(TailDone(play, false, 1500));
     play.points.pop_back();
     CHECK(TailDone(play, true, 1010)); // At the rest.
-}
-
-TEST_CASE("A drain sends each object's poses oldest first, once a tick, at most the newest 66",
-          "[physics][held][req:features/physics:R1]")
-{
-    const SubjectId cup{2}, plate{3};
-    const std::vector<Pose> moved{{cup, {}, 8}, {plate, {}, 5}, {cup, {}, 7}, {cup, {}, 8, 1}};
-    const auto sent = OrderPoses(moved);
-    REQUIRE(sent.size() == 3);
-    CHECK(sent[0].object == cup);
-    CHECK(sent[0].tick == 7);
-    CHECK(sent[1].tick == 8);
-    CHECK(sent[2].object == plate);
-
-    std::vector<Pose> rapid;
-    for (uint64_t tick = 100; tick > 0; --tick)
-        rapid.push_back({cup, {}, tick});
-    const auto bounded = OrderPoses(rapid);
-    REQUIRE(bounded.size() == 66);
-    CHECK(bounded.front().tick == 35);
-    CHECK(bounded.back().tick == 100);
-    CHECK(std::ranges::is_sorted(bounded, {}, &Pose::tick));
 }
 
 TEST_CASE("A release's rest follows a hand held still until the frame before it",

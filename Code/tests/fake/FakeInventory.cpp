@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/ReferenceTypes.h>
 #include <fake/FakeInventory.h>
 #include <utility>
 
@@ -76,12 +77,12 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
     return {DropState::Bound, aOriginal->form};
 }
 
-size_t FakeInventory::NameImage(SubjectId (*aName)(uint32_t aForm))
+size_t FakeInventory::NameImage()
 {
     size_t named{};
     for (const auto& [ref, ground] : loose)
     {
-        const auto name = aName(ref.form);
+        const auto name = ImageId(ref.form);
         if (name == SubjectId{} || std::ranges::any_of(twins, [&](const auto& aRow) { return aRow.second == ref; }) ||
             twins.contains(name))
             continue;
@@ -153,13 +154,14 @@ bool FakeInventory::TryGrab(SubjectId aObject)
 
 LocalObject FakeInventory::Observe(SubjectId aObject)
 {
+    LocalObject seen{held};
+    seen.removed = removed.contains(aObject);
     if (!objects.contains(aObject))
-        return {held, {}};
-    LocalObject seen{held, objects.at(aObject)};
+        return seen;
+    seen.inWorld = objects.at(aObject);
     if (stacks.contains(aObject))
         seen.stack = stacks.at(aObject);
     seen.leveled = leveled.contains(aObject);
-    seen.removed = removed.contains(aObject);
     return seen;
 }
 
@@ -195,16 +197,12 @@ void FakeInventory::DeleteDrop(SubjectId aObject, bool aCollected)
         if (aCollected)
             freeForms.push_back(it->second.form);
     }
+    // Deleted or collected, never unloaded: the adapter tells them apart by the change record (35593).
+    removed.insert(aObject);
     if (aCollected)
-    {
         objects.erase(aObject);
-        removed.erase(aObject);
-    }
     else if (objects.contains(aObject))
-    {
         objects.at(aObject) = false;
-        removed.insert(aObject);
-    }
 }
 
 void FakeInventory::RemoveFromWorld(SubjectId aObject)
@@ -241,11 +239,11 @@ std::optional<Bag> FakeInventory::ReadStacks(ItemId aBase)
 
 bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought)
 {
+    if (!CanCollect(menu, aBought))
+        return false;
     ++pickupAttempts;
     if (const auto callback = std::exchange(beforePickup, {}))
         callback();
-    if (menu == OpenBag::Other || (menu == OpenBag::Barter && !aBought))
-        return false;
     auto seen = Observe(aObject);
     if (aBought && seen.stack) // 0x1401c29d9: the buyer owns it before the pickup
         seen.stack->item.owner = {};

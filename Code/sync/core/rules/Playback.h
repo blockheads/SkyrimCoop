@@ -24,14 +24,13 @@ struct ClockOrigin
 [[nodiscard]] ClockOrigin ObserveStamp(ClockOrigin aOrigin, LocalTick aReceipt, WriterTick aStamp);
 
 // A stationary actor can have a fresh idle and a much older inherited position.
-// Keep their time estimates independent until a live movement sample arrives.
+// Keep their time estimates independent.
 struct WriterClock
 {
     ClockOrigin movement;
     ClockOrigin graph;
-    bool sampled{};
     void Graph(LocalTick aPresentation, WriterTick aStamp);
-    [[nodiscard]] LocalTick Observe(LocalTick aReceipt, WriterTick aStamp, bool aSample);
+    [[nodiscard]] LocalTick Observe(LocalTick aReceipt, WriterTick aStamp);
     [[nodiscard]] ClockOrigin Presentation() const;
 };
 

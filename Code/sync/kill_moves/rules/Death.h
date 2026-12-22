@@ -21,11 +21,7 @@ enum class DeathStep : uint8_t
                                             const std::optional<PairActor>& aSeen);
 [[nodiscard]] std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const ActorFacts& aAttacker,
                                                  const ActorFacts& aVictim, const Blow& aBlow);
-[[nodiscard]] std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
-                                                    bool aVictimPlayer);
-// The starter game's credit for its queued kill: its own NPC victim keeps the killer.
-[[nodiscard]] std::optional<ActorLife> StarterCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
-                                                     bool aVictimPlayer, bool aVictimCopy);
-[[nodiscard]] std::optional<ActorLife> PlaybackCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,
-                                                      bool aVictimPlayer);
+// The killer a native kill names (37896 writes it to +0x108). The game that owns the victim always names it. Another
+// game names it on an NPC's copy, unless the killer is its own player: that would count the kill again.
+[[nodiscard]] std::optional<ActorLife> KillCredit(ActorLife aKiller, ActorLife aLocal, bool aVictimPlayer, bool aOwned);
 } // namespace Coop

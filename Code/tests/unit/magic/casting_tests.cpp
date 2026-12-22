@@ -303,6 +303,39 @@ TEST_CASE("Only a host's direct object cast may ask the living player to run its
     CHECK_FALSE(AcceptLanding(host, host, effect, {}, target, {}, {}));
 }
 
+TEST_CASE("A game applies another player's landing, a placed object's on its own player, and the host's scripts on a guest",
+          "[EffectRules][req:features/magic:R1][req:features/magic:E1]")
+{
+    using enum SpellSide;
+    CHECK(MayLand({.from = OtherPlayer, .to = Player}, false));
+    CHECK(MayLand({.from = OtherPlayer, .to = Npc, .kind = LandingKind::Raise}, true));
+    CHECK_FALSE(MayLand({.from = OtherPlayer, .to = Npc, .together = true}, false));
+
+    CHECK(MayLand({.from = World, .to = Player}, false));
+    CHECK_FALSE(MayLand({.from = World, .to = Npc}, false));
+    CHECK_FALSE(MayLand({.from = World, .to = Player, .kind = LandingKind::HitSpell}, false));
+
+    // A guest's player cast on itself by a script, or by the host's NPC.
+    const LandingFacts itself{.from = Player, .to = Player, .same = true, .guest = true};
+    const LandingFacts npc{.from = NpcCopy, .to = Player, .guest = true};
+    for (const auto& script : {itself, npc})
+    {
+        CHECK(MayLand(script, false));
+        CHECK_FALSE(MayLand(script, true)); // a crafted item's effect is never a script's
+        auto other = script;
+        other.guest = false;
+        CHECK_FALSE(MayLand(other, false));
+        other = script;
+        other.kind = LandingKind::HitSpell;
+        CHECK_FALSE(MayLand(other, false));
+        other = script;
+        other.together = true;
+        CHECK_FALSE(MayLand(other, false));
+    }
+    CHECK_FALSE(MayLand({.from = NpcCopy, .to = OtherPlayer, .guest = true}, false));
+    CHECK_FALSE(MayLand({.from = Npc, .to = Player}, false));
+}
+
 TEST_CASE("Host script direct casts from a guest copy on itself or a host NPC reach the guest once",
           "[EffectRules][req:features/magic:E1]")
 {

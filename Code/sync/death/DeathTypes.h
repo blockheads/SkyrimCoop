@@ -36,6 +36,15 @@ struct RecoveryClock
     std::optional<uint64_t> previous;
 };
 
+// This player's fall, from its report until the ragdoll is gone.
+enum class FallStage : uint8_t
+{
+    None,
+    Down,
+    Landed,   // The host's return order has moved it.
+    Returning // The host gave it its next life.
+};
+
 enum class LifeStage : uint8_t
 {
     Alive,

@@ -85,6 +85,17 @@ TEST_CASE("A graph point accepts only one set of each native clip kind", "[anima
     CHECK_FALSE(AcceptPoint(nullptr, point));
 }
 
+TEST_CASE("A requested point at the received cursor counts only ahead of what already reaches the graph", "[animation]")
+{
+    GraphPoint point;
+    point.next.stream.generation = 1;
+    point.tick = 40;
+    const StreamPosition here{point.next, 40, GraphPhase::Playing};
+    CHECK_FALSE(NeedsPoint(&here, point, {}));
+    CHECK(NeedsPoint(&here, point, 39));
+    CHECK_FALSE(NeedsPoint(&here, point, 40));
+}
+
 TEST_CASE("Only an action's clips stay with the process: its interaction's end would release an instant set",
           "[animation][clip-lifetime][walk-to-furniture]")
 {
@@ -219,7 +230,9 @@ TEST_CASE("Only a passing action's files wait for a fresh point", "[replay][arri
     CHECK_FALSE(AwaitsFreshPoint(true, false, point));
     point.clips = {{4, "Lean"}};
     CHECK_FALSE(AwaitsFreshPoint(true, false, point));
-    point.clips = {{4, "Lean"}, {3, "TurnLeft"}};
+    point.clips = {{4, "Lean"}, {3, "attackStart"}};
+    CHECK(AwaitsFreshPoint(true, false, point));
+    point.clips = {{4, "Lean"}, {47, "TurnLeft"}};
     CHECK(AwaitsFreshPoint(true, false, point));
     // A read already under way is used. A copy that is shown or keeps up never waits.
     CHECK_FALSE(AwaitsFreshPoint(true, true, point));

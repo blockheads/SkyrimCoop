@@ -119,10 +119,8 @@ struct TimedPose
 struct HeldPlay
 {
     Grip grip;
-    std::vector<Pose> arrived; // Received since the last frame, still to be timed.
     std::vector<TimedPose> points;
-    bool released{};           // The reliable rest is the last point.
-    uint64_t releasedAt{};     // This game's time the release arrived.
+    std::optional<uint64_t> released; // This game's time the release arrived. The rest is then the last point.
 };
 
 struct HeldShow
@@ -171,6 +169,9 @@ enum class OpenBag : uint8_t
     Barter,
     Other
 };
+
+// Whether a pickup may run with this menu open.
+[[nodiscard]] bool CanCollect(OpenBag aMenu, bool aBought);
 enum class PickupStep : uint8_t
 {
     Wait,

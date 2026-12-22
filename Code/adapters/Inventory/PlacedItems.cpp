@@ -12,7 +12,6 @@
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Inventory/PlacedOwnership.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Equipment.h>
 #include <adapters/World/Loaded.h>
@@ -237,7 +236,8 @@ bool PlacedItems::WouldSteal(SubjectId aObject) const
 {
     const auto* object = ResolvePlacedItem(aObject);
     const auto* player = PlayerCharacter::Get();
-    return object && player && Present(*object) && PickupTheft(*object, player);
+    // The host's alarm names the same owner (40533).
+    return object && player && Present(*object) && object->ResolvedOwner() && !object->IsAnOwner(player, true, false);
 }
 
 LocalObject PlacedItems::Observe(SubjectId aObject)
@@ -259,6 +259,8 @@ LocalObject InspectPlaced(SubjectId aObject)
             seen.stack = Stack(*object->baseForm, list);
         }
     }
+    else
+        seen.removed = DropCollected(aObject);
     return seen;
 }
 
@@ -362,19 +364,14 @@ std::optional<int32_t> PlacedItems::CountStack(const StackKey& aItem)
     return found == bag->end() ? 0 : found->second;
 }
 
-OpenBag PlacedItems::OpenMenu() const
-{
-    return OpenItemMenu();
-}
-
 bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought)
 {
+    if (!CanCollect(OpenItemMenu(), aBought))
+        return false;
     auto* player = PlayerCharacter::Get();
     // An open shop lists this bag. Its UI pass finishes first and the list is rebuilt after (51031).
     const ItemMenuWatch::Change listed(player);
-    const auto menu = OpenItemMenu();
-    if (menu == OpenBag::Other || (menu == OpenBag::Barter && !aBought) || CountStack(aStack.item) != aObserved ||
-        Held() == aObject)
+    if (CountStack(aStack.item) != aObserved || Held() == aObject)
         return false;
     auto* object = ResolvePlacedItem(aObject);
     // 40533 adds even a deleted item. Do the last check at the call and retain no pointers past it.

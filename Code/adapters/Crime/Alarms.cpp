@@ -9,7 +9,6 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Crime/Justice.h>
 #include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Inventory/PlacedOwnership.h>
 #include <adapters/Inventory/Stacks.h>
 
 namespace Coop::Native
@@ -112,7 +111,7 @@ void Justice::Steal(const Theft& aDeed)
         return;
     }
 
-    auto* owner = TheftOwner(*target);
+    auto* owner = target->ResolvedOwner();
     if (!owner || !target->baseForm || ItemId{target->baseForm->formID} != aDeed.stack.item.base)
         return;
     const bool created = !target->GetDefiningFile() && !(target->formFlags & 1u) &&

@@ -111,6 +111,22 @@ TEST_CASE("A bound list on either side never becomes ordinary loot or hides a re
     CHECK(edit->before == 2);
 }
 
+TEST_CASE("Each placed holder's contents go to its own reference while a shop's chest is open", "[container-transfer]")
+{
+    const HolderTarget shop{{SubjectId{0x2000}}, 0x2000}, open{{SubjectId{0x3000}}, 0x3000, 7},
+        took{{SubjectId{0x4000}}, 0x4000, 8};
+    const HolderId rolled{SubjectId{0x5000}};
+    const auto form = [&](HolderId aId, bool aRolled = false) {
+        const auto answer = TakesContents(aId, {}, shop, open, took, aRolled);
+        return std::pair{answer.target ? answer.target->form : 0, answer.pressed};
+    };
+    CHECK(form(shop.id) == std::pair{0x2000u, false});
+    CHECK(form(open.id) == std::pair{0x3000u, false});
+    CHECK(form(took.id) == std::pair{0x4000u, true});
+    CHECK(form(rolled, true) == std::pair{0x5000u, false});
+    CHECK(form(rolled) == std::pair{0u, false});
+}
+
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.
@@ -570,24 +586,18 @@ TEST_CASE("Advancing a planned transfer tracks partial stores, gifts, late refus
     CHECK(finished.moved == 34);
 }
 
-TEST_CASE("A closed chest takes the result of this game's own press, and the host sends it only that",
+TEST_CASE("A closed chest takes the result of this game's own press",
           "[container-transfer][req:features/items:R1]")
 {
     const CopyView view;
     const HolderTarget open{{SubjectId{0xC2CE4}}, 0xC2CE4, 40};
     const HolderTarget took{{SubjectId{0xC2CE8}}, 0xC2CE8, 41};
-    CHECK(ShowContents(open.id, open, view));
-    CHECK_FALSE(ShowContents(took.id, open, view));
+    CHECK(ShowContents(open.id, open, view, {}));
+    CHECK_FALSE(ShowContents(took.id, open, view, {}));
     // journey-dungeon-trip 20261220-054700: Take All closed the menu before the host's result arrived.
     CHECK(ShowContents(took.id, std::nullopt, view, took));
     CHECK(ShowContents(took.id, open, view, took));
     CHECK_FALSE(ShowContents(open.id, std::nullopt, view, took));
-
-    CHECK(SendsContents(true, false, true, false));
-    CHECK(SendsContents(true, false, false, true));
-    CHECK_FALSE(SendsContents(true, false, false, false));
-    CHECK(SendsContents(false, true, false, false));
-    CHECK_FALSE(SendsContents(false, false, true, true));
 }
 
 TEST_CASE("Only the host's own roll of a placed container is published to every game",

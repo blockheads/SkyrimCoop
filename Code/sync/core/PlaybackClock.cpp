@@ -21,7 +21,7 @@ LocalTick PlaybackClock::Observe(SubjectId aActor, PlayerId aWriter, WriterTick 
     else if (const auto* writer = Find(m_writers, aWriter); writer && writer->writer.value)
         stamp = writer->Local(aStamp);
     else
-        stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp, false);
+        stamp = m_origins[aActor][aWriter].Observe({aNow}, aStamp);
     // A frame draining a local stall measures time in our queue. Otherwise keep the worst age per frame.
     if (live && aStamp.value && stamp.value < aNow)
     {

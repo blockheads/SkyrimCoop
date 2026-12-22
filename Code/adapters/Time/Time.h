@@ -27,7 +27,7 @@ struct TimeCalls
     void (*start)(const FxDelegateArgs&);
     float (*own)(float);
     float (*limit)(float, float);
-    RateAnswer (*answer)(float, bool, float);
+    float (*answer)(float, bool, float);
     uint32_t (*flags)(std::string_view, uint32_t, bool, bool);
     bool (*menus)();
     bool (*sliders)(bool, bool, bool);

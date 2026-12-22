@@ -38,7 +38,7 @@ struct DropPort
     // Withdraw only the exact original. A refused binding returns by pickup with its real list.
     virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
     // After a world replacement: name each save-created item reference no drop holds. Returns how many.
-    virtual size_t NameImage(SubjectId (*aName)(uint32_t aForm)) = 0;
+    virtual size_t NameImage() = 0;
 };
 
 enum class ItemNames : uint8_t
@@ -84,7 +84,6 @@ struct InventoryPort
     // Every stack of this base, including changed ownership and worn flags. An unavailable read is not an empty bag.
     // An empty base requests a whole bag at admission or menu close.
     virtual std::optional<Bag> ReadStacks(ItemId aBase = {}) = 0;
-    [[nodiscard]] virtual OpenBag OpenMenu() const = 0;
     // Recheck the menu, the live reference, its stack and the bag. True means 40533 was called, even on native refusal.
     virtual bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought) = 0;
     // Return the signed amount sent to Skyrim, zero when no write ran. A script can use the item inside the call.

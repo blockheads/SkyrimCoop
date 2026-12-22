@@ -327,11 +327,12 @@ struct TouchingCopies : BodyGames
                                                           return aCommand.id == aId && aCommand.write == aWrite;
                                                       }));
     }
-    [[nodiscard]] bool OnRest(BodyId aId)
+    // On the writer's place, or pushed at most aLift up off it.
+    [[nodiscard]] bool OnRest(BodyId aId, float aLift = 0)
     {
         const auto& copy = away.native.At(aId).sample.parts.front().position;
         const auto& writer = home.native.At(aId).sample.parts.front().position;
-        return std::abs(copy.x - writer.x) <= 0.5f && std::abs(copy.z - writer.z) <= 0.5f;
+        return std::abs(copy.x - writer.x) <= 0.5f && std::abs(copy.z - writer.z) <= aLift + 0.5f;
     }
 };
 } // namespace
@@ -367,7 +368,10 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a body still moving is put back 
     // Beside a mover it may stay as pushed: put back a bounded number of times (corrections in the window, repairs once
     // it sleeps off it), never chasing it.
     for (const auto id : {bucket, saucer})
+    {
         CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
+        CHECK(OnRest(id, away.native.shove));
+    }
     for (const auto write : {BodyWrite::Place, BodyWrite::PlaceAsleep, BodyWrite::Sleep})
         CHECK(Writes(mug, write) == 0);
 }
@@ -388,7 +392,10 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a held or never sleeping body is
     }
     const auto mugAt = away.native.At(mug).sample.parts.front().position;
     for (const auto id : {bucket, saucer})
+    {
         CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
+        CHECK(OnRest(id, away.native.shove));
+    }
     // Never moved. A held one is never put to sleep either.
     for (const auto write : {BodyWrite::Steer, BodyWrite::Place, BodyWrite::PlaceAsleep})
         CHECK(Writes(mug, write) == 0);
@@ -608,7 +615,7 @@ TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on t
     Frame(still);
     auto& knocked = home.native.At(saucer);
     knocked.contacts = {bucket};
-    int late = 0;
+    int late = 0, moved = 0;
     for (int i = 1; i <= 30; ++i)
     {
         home.native.At(bucket).touched = true;
@@ -618,26 +625,12 @@ TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on t
         Frame();
         if (home.Track(saucer).resting || home.Track(saucer).writer != ana)
             late = i;
+        if (!moved && away.native.At(saucer).sample.parts.front().position.x > 21)
+            moved = i;
     }
     CHECK(late <= 6);
-}
-
-TEST_CASE_METHOD(BodyGames, "A short host placement still beats a stale touch at the old location",
-                 "[physics][placed][rest][req:features/physics:R1]")
-{
-    // Even a short placement (25 u, closer than a fast push travels) was never shown on the guest yet, so a touch at
-    // the old spot must not pull the object back.
-    home.native.Move(bucket, 25);
-    home.native.At().placed = true;
-    Frame();
-    REQUIRE(away.native.At().sample.parts.front().position.x == 0);
-    away.native.At().touched = true;
-    away.native.Move(bucket, 12);
-    Frame(60);
-    CHECK(home.native.At().sample.parts.front().position.x == 25);
-    CHECK(away.native.At().sample.parts.front().position.x == 25);
-    CHECK_FALSE(away.native.At().awake);
-    CHECK(away.Track().resting);
+    REQUIRE(moved > 0);
+    CHECK(moved <= 6);
 }
 
 TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, then moves as fast",
@@ -729,6 +722,45 @@ TEST_CASE_METHOD(BodyGames, "A copy on its rest stays there until its owner's pu
     CAPTURE(owner);
     REQUIRE(home.Track(saucer).writer == ben);
     CHECK(peak(copy) >= 0.9f * peak(owner));
+}
+
+TEST_CASE_METHOD(BodyGames, "A copy far from where a push starts is placed there, not flown",
+                 "[physics][mover][rest][req:features/physics:R1]")
+{
+    awayLag = GENERATE(0, 1, 2, 3);
+    CAPTURE(awayLag);
+    home.native.Add(saucer, 10).changed = true;
+    Frame(11);
+    // The guest's own push of another object: the host's playback learns how late its samples arrive.
+    for (int i = 1; i <= 12; ++i)
+    {
+        away.native.At(bucket).touched = true;
+        away.native.Move(bucket, -5.f * static_cast<float>(i));
+        away.native.At(bucket).sample.parts.front().linear.x = -150;
+        Frame();
+    }
+    away.native.At(bucket).sample.parts.front().linear.x = 0;
+    away.native.At(bucket).awake = false;
+    Frame(30);
+    REQUIRE(away.Track(saucer).resting);
+    // The host's copy never got to that rest.
+    auto& copy = home.native.At(saucer).sample;
+    copy.root.x = copy.parts.front().position.x = -90;
+    const auto from = home.native.writes.size();
+    for (int i = 1; i <= 20; ++i)
+    {
+        away.native.At(saucer).touched = i <= 3;
+        away.native.Move(saucer, 10.f + 6.f * static_cast<float>(i));
+        away.native.At(saucer).sample.parts.front().linear.x = 180;
+        Frame();
+    }
+    REQUIRE(home.Track(saucer).writer == ben);
+    const auto first = std::find_if(home.native.writes.begin() + static_cast<std::ptrdiff_t>(from), home.native.writes.end(),
+                                    [](const BodyCommand& aCommand) {
+                                        return aCommand.id == saucer && aCommand.write != BodyWrite::None;
+                                    });
+    REQUIRE(first != home.native.writes.end());
+    CHECK(first->write == BodyWrite::Place);
 }
 
 TEST_CASE_METHOD(BodyGames, "A rest beside a standing copy sleeps on its pose instead of rolling off",

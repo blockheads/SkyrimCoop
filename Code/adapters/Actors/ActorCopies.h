@@ -135,8 +135,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
-    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
-                       AppearanceUpdate (*aDecide)(bool, bool)) override;
+    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     [[nodiscard]] std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
                                                                 ObjectAddress aFurniture) const override;
     bool Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture) override;
@@ -283,7 +282,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool warned{};
         bool placed{};
         bool heldBleedout{};
-        void HoldBleedout(Actor& aActor, bool aCopy, bool aDead, uint8_t aDown);
+        void HoldBleedout(Actor& aActor, bool aHold);
         void RestoreState(Actor& aActor, const ActorCondition& aState);
         bool forcedPose{};
         bool waiting{};

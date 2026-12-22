@@ -14,31 +14,34 @@ from ..evidence import check, until
 
 
 @contextmanager
-def grounded_dragon(ctx, killer):
-    """One dragon on the host for `killer`, gone again afterwards. Skyrim puts off a flying dragon's death until it
+def grounded_dragon(ctx):
+    """One dragon on the host, gone again afterwards. Skyrim puts off a flying dragon's death until it
     lands, so this one is placed disabled and grounded before its AI first runs."""
-    beast = Dragon(ctx, killer)
-    beast.npc = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True],
-                                  on=0x14)["form"]
+    placed = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
+    if not placed:
+        raise Inconclusive("PlaceAtMe placed no dragon")
+    npc = placed["form"]
     try:
+        beast = Dragon(ctx, npc)
         for order in ("setallowflying 0", "enable"):
-            ctx.console_on("host", f"{beast.npc:08X}.{order}")
+            ctx.console_on("host", f"{npc:08X}.{order}")
         yield beast
     finally:
-        discard(ctx, "", beast.npc)
+        discard(ctx, "", npc)
 
 
 class Dragon:
-    def __init__(self, ctx, killer):
-        self.ctx, self.killer = ctx, player_on_host(ctx, killer)
-        self.npc = self.copy = None
+    def __init__(self, ctx, npc):
+        self.ctx, self.npc = ctx, npc
+        self.killer = self.copy = None
         self.before = self.souls()
 
     def souls(self):
         return {who: self.ctx.dragon_souls(who) for who in PLAYERS}
 
-    def is_killed(self):
+    def killed_by(self, who):
         """The kill names the player. Both then stand where its soul reaches."""
+        self.killer = player_on_host(self.ctx, who)
         session = spawn_session(self.ctx, self.npc)
         self.ctx.script_call("host", "Actor", "Kill", [{"form": self.killer}], on=self.npc)
         actor_dead(self.ctx, "host", self.npc, "the dragon dies", 10)
@@ -59,7 +62,7 @@ class Dragon:
         until(self.ctx, "the dragon's death sequence ends",
               lambda: script_frames(self.ctx, "MQKillDragonScript.DeathSequence"),
               lambda frames: expected(frames, [], "death sequence frames"), 30)
-        check(self.ctx, "each gained one soul and the guest saw the streams", dict(art=gained["art"], souls=self.souls()),
+        check(self.ctx, "each gained one soul and both screens showed the streams", dict(art=gained["art"], souls=self.souls()),
               lambda row: story.absorption(row, self.before, self.copy))
 
 

@@ -87,12 +87,12 @@ TEST_CASE("Recovery requires the same body, its landing and a living anchor", "[
 
 TEST_CASE("One authorization cannot issue two revives while waiting for native readback", "[death][physics]")
 {
-    CHECK(DecideBody(LifeStage::Dying, false, false, false) == BodyStep::Report);
-    CHECK(DecideBody(LifeStage::Dead, true, false, false) == BodyStep::None);
-    CHECK(DecideBody(LifeStage::Dying, true, true, false) == BodyStep::None);
-    CHECK(DecideBody(LifeStage::Dead, true, true, false) == BodyStep::Revive);
-    CHECK(DecideBody(LifeStage::Dead, true, true, true) == BodyStep::None);
-    CHECK(DecideBody(LifeStage::Alive, true, true, true) == BodyStep::RemoveRagdoll);
+    CHECK(DecideBody(LifeStage::Dying, FallStage::None, false) == BodyStep::Report);
+    CHECK(DecideBody(LifeStage::Dead, FallStage::Down, false) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Dying, FallStage::Returning, false) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Dead, FallStage::Returning, false) == BodyStep::Revive);
+    CHECK(DecideBody(LifeStage::Dead, FallStage::Returning, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Alive, FallStage::Returning, true) == BodyStep::RemoveRagdoll);
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Waiting, false));
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Wiped, false));
 }
@@ -100,11 +100,11 @@ TEST_CASE("One authorization cannot issue two revives while waiting for native r
 TEST_CASE("A return stands up on its own landing, before the host's next life", "[death][travel][physics]")
 {
     // 37996 keeps a dead reference on its ragdoll each animation step: the landing's own update revives.
-    CHECK(DecideBody(LifeStage::Dead, true, false, false, true) == BodyStep::Revive);
-    CHECK(DecideBody(LifeStage::Dead, true, false, true, true) == BodyStep::None);
-    CHECK(DecideBody(LifeStage::Alive, true, false, true, true) == BodyStep::None);
-    CHECK(DecideBody(LifeStage::Alive, true, true, true, true) == BodyStep::RemoveRagdoll);
-    CHECK(DecideBody(LifeStage::Dying, true, false, false, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Dead, FallStage::Landed, false) == BodyStep::Revive);
+    CHECK(DecideBody(LifeStage::Dead, FallStage::Landed, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Alive, FallStage::Landed, true) == BodyStep::None);
+    CHECK(DecideBody(LifeStage::Alive, FallStage::Returning, true) == BodyStep::RemoveRagdoll);
+    CHECK(DecideBody(LifeStage::Dying, FallStage::Landed, false) == BodyStep::None);
 }
 
 TEST_CASE("A landed return ends a wipe the host saw first; otherwise a wipe lasts until the world is replaced",
@@ -137,15 +137,6 @@ TEST_CASE("Only a session player's weapon stays out of death drops and the corps
     CHECK(DecidePlayerUse(true, true) == PlayerUse::Drag);
     CHECK(DecidePlayerUse(true, false) == PlayerUse::None);
     CHECK(DecidePlayerUse(false, true) == PlayerUse::Native);
-}
-
-TEST_CASE("Only a kill is refused to empty a session player's spells and shout",
-          "[death][magic][req:features/respawn:R2]")
-{
-    CHECK(KeepMagic(true, true, true));
-    CHECK_FALSE(KeepMagic(false, true, true));
-    CHECK_FALSE(KeepMagic(true, false, true));
-    CHECK_FALSE(KeepMagic(true, true, false));
 }
 
 TEST_CASE("Only death and the co-op return spare a player's summon", "[death][summon][req:features/magic:R2]")

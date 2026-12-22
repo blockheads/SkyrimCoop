@@ -260,11 +260,11 @@ the victim's `PairEnd`) and ran the starter's death (`KillImpl` 37896, whose dea
     on host in `162032`, 0 of 7 on client in `165910`). When the host owned the giant (`162032`), its character
     controller stayed in the world inside the 20-body dynamic ragdoll, keeping all 20 bodies awake on the host and
     streamed awake to the guest.
-  - Now `DecidePairFinish` keeps the non-attacking game's synchronized instance live while the starter is still
-    `Finishing` (until `NotifyPairDeath` or `NotifyPair(Retired)`) and orders `ApplyDeaths` (`PairFinish::Kill`) ahead
+  - Now `HoldsFinish` keeps the non-attacking game's synchronized instance live while the starter is still
+    `Finishing` (until `NotifyPairDeath` or `NotifyPair(Retired)`) and `ApplyDeaths` runs ahead
     of `Restore` (`StopHalf`) once both the clip's blow and the starter's blow have landed, matching the attacker's
     `KillImpl` -> `Deactivate` -> `Restore` order. Tested in `GameTests` `[giant-ragdoll]` and `UnitTests`
-    `DecidePairFinish`.
+    `HoldsFinish`.
 
 ## Every kill move (2026-11-23, `kill-moves-every`)
 

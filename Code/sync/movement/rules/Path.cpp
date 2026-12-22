@@ -47,8 +47,7 @@ GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const 
     if (aLast.still)
         return {aGoal, false, aTick, std::hypot(x, y)};
 
-    // A frame with no step can be followed by a short step (20261220-202626, frames 732-733).
-    // Recover only the unfinished stride along the path. A shove or a new turn is a different move.
+    // A frame with no step can be followed by a short step: recover only the unfinished stride along the path.
     auto recovery = aLast.recovery;
     if (aLast.first && aTick > aLast.first)
     {

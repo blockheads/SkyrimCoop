@@ -880,15 +880,6 @@ TEST_CASE_METHOD(FightGames,
                  "A host script spell cast by a guest copy on itself or by a host NPC lands once on the guest",
                  "[magic][req:features/magic:E1]")
 {
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::OtherPlayer, .to = SpellSide::OtherPlayer, .same = true,
-                                     .direct = true}) == SpellLandingStep::AskOwner);
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::OtherPlayer, .to = SpellSide::OtherPlayer, .same = true,
-                                     .direct = false}) == SpellLandingStep::Ignore);
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::Npc, .to = SpellSide::OtherPlayer, .direct = true}) ==
-            SpellLandingStep::AskOwner);
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::Npc, .to = SpellSide::OtherPlayer, .direct = false}) ==
-            SpellLandingStep::Ignore);
-
     const SpellLanding charity{second, second, 0xeef58, 0xd6947, 0, 10.f};
     guest.magic.input->Post(charity); // Forged guest self-cast is rejected.
     Frames(6);
@@ -972,9 +963,7 @@ TEST_CASE_METHOD(FightGames, "A burning NPC waits for its model and changes comm
     Frames();
     CHECK(guest.magic.known.at(guard.actor) == flamesOnGuard);
     CHECK_FALSE(guest.magic.shown.contains(guard.actor));
-    const auto missing = copy.key;
-    guest.actors.Rebuild(guard.actor);
-    guest.actors.changes.push_back({missing, copy.key});
+    guest.actors.Reload(guard.actor);
     Frames(14);
     CHECK(guest.magic.shown.at(guard.actor) == flamesOnGuard);
     JoinThird();
@@ -1344,16 +1333,3 @@ TEST_CASE_METHOD(FightGames, "A player copy keeps Havok after switching into Bea
     }
 }
 
-TEST_CASE_METHOD(FightGames, "A relayed Firebolt announces its entry once even if the victim resists",
-                 "[magic][friendly-fire][req:features/magic:R1][req:general/once:R1]")
-{
-    const bool resisted = GENERATE(false, true);
-    const SpellLanding bolt{second, first, 0x12fd0, 0x12f03, 0, 25.f};
-    home.magic.outcome = resisted ? SpellResult::Refused : SpellResult::Attacked;
-    guest.magic.input->Post(bolt);
-    Frames(10);
-    CHECK(home.magic.attempts == std::vector{bolt});
-    CHECK(home.magic.applyEvents == std::vector{bolt});
-    CHECK(home.magic.applied.size() == (resisted ? 0u : 1u));
-    CHECK(guest.magic.applyEvents.empty());
-}

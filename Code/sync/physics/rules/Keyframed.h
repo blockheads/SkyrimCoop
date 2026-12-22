@@ -5,9 +5,8 @@
 
 namespace Coop
 {
-// A world script keyframed a loose item (SetMotionType 4) and holds it where it put it (a weapon rack's MoveToNode).
-// The host's game sends that place, and its parts' node places, with the setting: a keyframed body has no dynamic
-// part to read or track, and a part that fell before the keyframe keeps its node where it fell (a hive's bottom).
+// A script's keyframed item (SetMotionType 4) has no dynamic part to track, so the host sends its place and its parts'
+// node places with the setting.
 [[nodiscard]] bool SamePlace(const ObjectPose& aA, const ObjectPose& aB);
 // Parts are compared when both games list the same number; another model's parts are not.
 [[nodiscard]] bool SamePose(const KeyframedPose& aA, const KeyframedPose& aB);

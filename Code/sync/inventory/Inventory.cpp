@@ -25,7 +25,19 @@ void Inventory::Publish(GameLoop)
     m_published.store(std::make_shared<const InventoryView>(m_view));
 }
 
-void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
+void Inventory::SetCount(const Quantity& aStack)
+{
+    if (!aStack.item.WellFormed() || aStack.count < 0)
+        return;
+    m_view.amounts[aStack.item] = aStack.count;
+    if (!aStack.item.HasBinding())
+        m_adjustments[aStack.item] = {};
+    else if (aStack.count)
+        m_marks.insert(aStack.item);
+    m_dirty = true;
+}
+
+void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
@@ -91,22 +103,13 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
             auto& play = m_held[pose->object];
             if (play.grip != *item->grip)
                 play = {*item->grip};
-            play.arrived.push_back(*pose);
+            // Mapped onto the writer's clock only: an early pose is late by design and must not slow its other copies.
+            play.points.push_back(
+                {*pose, m_clock.Observe(pose->object, play.grip.writer, {pose->tick}, aNow, false).value});
         }
     }
     else if (const auto* count = MessageAs<NotifyQuantity>(aNotice))
-    {
-        if (!count->item.WellFormed() || count->count < 0)
-            return;
-        m_view.amounts[count->item] = count->count;
-        if (count->item.HasBinding())
-        {
-            if (count->count)
-                m_marks.insert(count->item);
-        }
-        else
-            m_adjustments[count->item] = {};
-    }
+        return SetCount(*count);
     else if (const auto* amount = MessageAs<NotifyAmount>(aNotice))
     {
         if (!amount->item.WellFormed() || amount->item.HasBinding())
@@ -192,7 +195,6 @@ std::vector<Taken> Inventory::Complete(GameLoop, HostInventory* apHost)
         if ((mirror.step == AliasStep::WaitForReaders && readersFinished) ||
             (mirror.step == AliasStep::WaitForHolders && HoldersChanged(mirror.move, m_changed, appeared)))
             mirror.step = AliasStep::Ready;
-    SendMotion();
     WakeObjects(readersFinished, cellLoaded, appeared);
     if (readersFinished)
         for (auto& [key, adjustment] : m_adjustments)

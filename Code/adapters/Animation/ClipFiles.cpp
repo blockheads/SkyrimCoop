@@ -128,7 +128,7 @@ std::optional<uint64_t> ActorAnimation::QueueClips(const ActorKey& aActor, const
     void* request{};
     {
         const BSScopedLock guard(reader->engineLock);
-        request = queue(&event, actor, aClip.slot, aClip.slot == 4 ? 5 : 1, reader->engineCallback, &reader->engineLock,
+        request = queue(&event, actor, aClip.slot, aClip.slot == kInstantSlot ? 5 : 1, reader->engineCallback, &reader->engineLock,
                         true);
     }
     event.Release();

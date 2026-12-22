@@ -121,7 +121,7 @@ Now:
 - From its grab press, the holding game keeps its hand's poses for that claim (`EarlyHold`, at most 64,
   a second's frames). A refusal of that very press (`RefusesEarly`: object and claim number), a release or a
   new claim drops them, and so does a world switch (a new `Live`). On the grant it sends them in order under
-  the granted action, ahead of the live ones. `SendMotion` sends every pose of a drain in tick order.
+  the granted action, ahead of the live ones.
 - A hand that moves after a still spell first sends its last pose again at the previous frame (`StillUntil`).
   Otherwise the copy blends the start of the motion from the last refresh, up to 250 ms earlier.
 - The copy's record (`InventoryView::objects`) keeps the newest pose and the reliable rest. It maps each pose

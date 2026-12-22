@@ -144,7 +144,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
             m_pendingList = 0;
     }
     const auto* roll = MessageAs<NotifyHolderRoll>(aNotice);
-    if (roll && ValidContents(*roll) && roll->holder.life == LifeId{} && roll->holder.birth == ActionId{})
+    if (roll && ValidContents(*roll) && roll->holder.Placed())
         m_rolled.insert(roll->holder);
     else
         roll = nullptr;
@@ -198,7 +198,7 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
             else
             {
                 HolderRequest press{aView.local, target->id, ++m_press, input.move, input.barter};
-                if (!press.barter && target->id.life == LifeId{} && target->id.birth == ActionId{})
+                if (!press.barter && target->id.Placed())
                     m_took = *target;
                 if (press.barter)
                 {
@@ -233,24 +233,9 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
     {
         if (!Visible(id, aView))
             continue;
-        // The chest pressed on after its menu closed: only the same reference takes its result.
-        const bool placed = id.life == LifeId{} && id.birth == ActionId{} && !m_chest && !(m_open && m_open->id == id);
-        const bool took = placed && m_took && m_took->id == id;
-        // The host's roll of a placed chest this game shows closed: its own reference, by form.
-        const bool rolled = placed && !took && m_rolled.contains(id);
-        auto target = id.life == LifeId{} ? (m_chest ? m_chest : (took ? m_took : m_open)) : LocalTarget(id, aView);
-        if (rolled)
-        {
-            target = LocalTarget(id, aView);
-            const auto here = target ? m_pPort->Read(*target) : std::nullopt;
-            if (!here || !here->handle)
-            {
-                row.dirty = true; // Its cell is not loaded here yet.
-                continue;
-            }
-        }
-        if (id.birth != ActionId{})
-            target = aCreated.Resolve(id);
+        const auto [target, pressed] = id.birth == ActionId{}
+                                           ? TakesContents(id, aView, m_chest, m_open, m_took, m_rolled.contains(id))
+                                           : ContentsTarget{aCreated.Resolve(id)};
         if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
             continue;
         const bool listed = m_list && m_open && m_open->id == id;
@@ -266,14 +251,14 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             continue;
         }
         row.binding = target->copy;
-        Reconcile(row, *target, listed, took);
-        if (rolled && !row.dirty)
+        Reconcile(row, *target, listed, pressed);
+        if (!row.dirty) // Contents installed by any route answer the roll.
             m_rolled.erase(id);
     }
     // Keep an open menu current. A bystander's copy needs only the pending native edit.
     std::erase_if(m_replicas, [&](const auto& aRow) {
         return !Visible(aRow.first, aView) ||
-               (!aRow.second.dirty && (aRow.first.life != LifeId{} || aRow.first.birth != ActionId{}) &&
+               (!aRow.second.dirty && !aRow.first.Placed() &&
                 (!m_open || m_open->id != aRow.first));
     });
 }
@@ -281,7 +266,8 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
 void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed, bool aSameReference)
 {
     auto seen = aTarget.id.birth == ActionId{} ? m_pPort->Read(aTarget) : m_pPort->PrepareHolder(aTarget);
-    aRow.dirty = !seen;
+    // A roll waits for its chest's cell to load here.
+    aRow.dirty = !seen || (!seen->handle && m_rolled.contains(aTarget.id));
     if (!seen)
         return;
     if (aSameReference && seen->handle != aTarget.handle)

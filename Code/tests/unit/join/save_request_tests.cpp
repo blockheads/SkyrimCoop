@@ -64,7 +64,7 @@ TEST_CASE("Solo forwards every save and load, and guests refuse direct and queue
 {
     for (const auto request :
          {SaveRequest::Save, SaveRequest::Autosave, SaveRequest::Quicksave, SaveRequest::QueueAutosave,
-          SaveRequest::QueueQuicksave, SaveRequest::Load, SaveRequest::QueuedLoad})
+          SaveRequest::QueueQuicksave, SaveRequest::Load, SaveRequest::QueuedLoad, SaveRequest::Journal})
     {
         CHECK(DecideSaveRequest(request, {}) == SaveAction::Forward);
         CHECK(DecideSaveRequest(request, {SaveMode::Guest, 1}) == SaveAction::Refuse);

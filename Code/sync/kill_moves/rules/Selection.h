@@ -9,8 +9,6 @@ namespace Coop
 [[nodiscard]] PickRefusal RequestRefusal(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
-// A copy's stance is its owner's. Its own upkeep (37348) finds no reason to sneak and would stand it up.
-[[nodiscard]] bool RefusesOwnAction(bool aCopy, uint32_t aAction);
 [[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
 [[nodiscard]] bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow);
 [[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
@@ -30,8 +28,8 @@ namespace Coop
 [[nodiscard]] bool StillPaired(const NativeInstance& aInstance, const PairObservation& aSeen);
 [[nodiscard]] bool CanRestore(const PairActor& aBefore, const std::optional<PairActor>& aCurrent);
 [[nodiscard]] PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& aSeen);
-// A game that follows the starter keeps its synchronized instance until its victim clip reaches its blow,
-// and kills a confirmed victim while IsInInstance is still set (GetPairedAnimation cond 313) before restoring.
-[[nodiscard]] PairFinish DecidePairFinish(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired,
-                                          bool aBlowLanded, bool aDeathPending);
+// A game that follows the starter keeps the pair together until its victim clip's blow and the starter's. A due death is
+// applied first, while IsInInstance is still set (GetPairedAnimation cond 313).
+[[nodiscard]] bool HoldsFinish(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired,
+                               bool aBlowLanded);
 } // namespace Coop

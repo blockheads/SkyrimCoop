@@ -220,7 +220,11 @@ TEST_CASE_METHOD(HeldGames, "A writer time far ahead cannot keep a released cup 
     REQUIRE(Grabbed());
     Lift(5);
     const auto action = authority.Object(cup)->grip.value_or(Grip{}).action;
-    guest.Items().Moved(world, {cup, action, UINT64_MAX / 2, 15});
+    Wire::Buffer bytes;
+    Wire::Buffer::Writer writer(&bytes);
+    Wire::Write(writer, world);
+    MessageFrom<RequestPose>({cup, action, UINT64_MAX / 2, 15}).Serialize(writer);
+    host.Bind(ben).Receive(bytes.ToString(writer.Size()));
     Wait(2);
     away.held.reset();
     Wait(36); // About 580 ms: past the 500 ms release watch.

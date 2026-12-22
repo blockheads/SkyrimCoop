@@ -46,7 +46,7 @@ struct BodyFrameFacts
     BodyContact contact;
     uint8_t repairs{}; // places of this rest after it had settled
     bool reached{};    // this game's current 3D model has already shown this track's pose
-    bool fresh{true};  // first observation of this body (no prior anchor or dropped rest)
+    bool fresh{};      // first observation of this body (no prior anchor or dropped rest)
 };
 
 // How often one rest may place a jointed group again after a wake left it asleep off the rest; then it lies as left.

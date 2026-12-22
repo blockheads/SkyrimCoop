@@ -234,7 +234,7 @@ void ActorCopies::RenewPlayer(const ActorKey& aKey, ActorLife aNext)
         return;
     auto& entry = m_entries.at(aKey.body.actor);
     entry.Furniture();
-    entry.HoldBleedout(*actor, false, false, 0);
+    entry.HoldBleedout(*actor, false);
     entry.body.scene = nullptr;
     entry.body.package = nullptr;
     if (entry.graph)
@@ -384,7 +384,7 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         if (finalDeath)
             entry.awaitingDeath = false;
         if (entry.heldBleedout && actor->IsDead())
-            entry.HoldBleedout(*actor, true, true, 0);
+            entry.HoldBleedout(*actor, false);
         const bool lostName = !entry.name.empty() && entry.name != actor->GetDisplayFullName();
         if (resume || resumeAppearance || changed || finalDeath || rerolled || lostName || before != entry.key ||
             hadProcess != entry.process || hadMaterial != entry.material ||
@@ -623,8 +623,7 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     m_jobs.Reset();
 }
 
-void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
-                                AppearanceUpdate (*aDecide)(bool, bool))
+void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
@@ -648,7 +647,7 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
         next->actorData.flags &= ~TESActorBaseData::PC_LEVEL_MULT;
         next->actorData.level = entry->body.level;
     }
-    const auto update = aDecide(actor->race != next->raceForm.race, aActor.Key().model != 0);
+    const auto update = DecideAppearance(actor->race != next->raceForm.race, aActor.Key().model != 0);
     ClearPerks(entry->key.body, *actor);
     actor->SetBaseForm(next);
     if (actor->baseForm != next)

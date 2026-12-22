@@ -17,8 +17,8 @@ enum class HandStep : uint8_t
                                                bool aDragging = false);
 // A held pose's tick is the writer's frame time (aNow), strictly increasing in one grip. A grant starts at 0.
 [[nodiscard]] std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPosition,
-                                             const std::optional<Pose>& aLast, uint64_t aElapsedMs = 0,
-                                             uint64_t aNow = 0);
+                                             const std::optional<Pose>& aLast, uint64_t aElapsedMs,
+                                             uint64_t aNow);
 [[nodiscard]] bool AcceptPose(const LooseItem* apItem, PlayerId aWriter, const Pose& aPose);
 // A pose of the hand while its claim waits for the grant, if it moved or a refresh is due.
 [[nodiscard]] bool KeepEarly(const EarlyHold& aEarly, const Pose& aPosition, uint64_t aNow);
@@ -27,9 +27,6 @@ enum class HandStep : uint8_t
 // The hand's last pose again at the previous frame, when it starts to move after a still spell. The copy
 // otherwise blends the start of the motion from the last refresh, up to 250 ms before.
 [[nodiscard]] std::optional<Pose> StillUntil(std::span<const Pose> aSent, const Pose& aNext, uint64_t aBefore);
-// One drain's poses to send: each object's in tick order, once a tick, at most the newest 66 (an early
-// hold's 64, its still point and the live one). Acceptance (AcceptPose) is the caller's.
-[[nodiscard]] std::vector<Pose> OrderPoses(std::vector<Pose> aMoved);
 // The early poses in order under the granted action. Their ticks stay the writer's times.
 [[nodiscard]] std::vector<Pose> GrantEarly(const EarlyHold& aEarly, const LooseItem& aGranted);
 // The same place and turn, whatever the tick.

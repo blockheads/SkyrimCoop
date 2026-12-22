@@ -56,9 +56,9 @@ CopyLifeAction MaintainCopyLife(CopyVitality aSeen)
     return CopyLifeAction::None;
 }
 
-BleedoutHold DecideBleedoutHold(bool aCopy, bool aDead, uint8_t aDown, bool aFlagSet, bool aHolding) noexcept
+BleedoutHold DecideBleedoutHold(bool aHold, bool aFlagSet, bool aHolding) noexcept
 {
-    if (aCopy && !aDead && aDown == 8)
+    if (aHold)
         return aFlagSet ? BleedoutHold{BleedoutAction::Keep, aHolding} : BleedoutHold{BleedoutAction::Set, true};
     if (aHolding)
         return {aFlagSet ? BleedoutAction::Clear : BleedoutAction::Keep, false};
@@ -209,6 +209,12 @@ uint8_t AppearanceEquipFlags(AppearanceUpdate aUpdate) noexcept
     return aUpdate == AppearanceUpdate::SwitchRaceAndRebuild ? 0x34 : 0;
 }
 
+bool RefusesOwnAction(bool aCopy, uint32_t aAction)
+{
+    constexpr uint32_t kActionSneak = 0x13007;
+    return aCopy && aAction == kActionSneak;
+}
+
 bool CanRender(BuildStep aStep)
 {
     // The body, its equipment and the graph are usable while a value write or trim settles.
@@ -230,12 +236,6 @@ const GraphTime* PlayedBy(const ActorKey& aKey, std::span<const GraphTime> aPlay
     const auto pose = std::ranges::lower_bound(aPlayed, aKey.body.actor, {},
                                                [](const GraphTime& aTime) { return aTime.actor.body.actor; });
     return pose == aPlayed.end() || pose->actor != aKey ? nullptr : &*pose;
-}
-
-std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
-{
-    const auto* pose = PlayedBy(aKey, aPlayed);
-    return pose ? std::optional(pose->tick) : std::nullopt;
 }
 
 uint64_t ShowFrom(uint64_t aReceived, uint64_t aDue, bool aLevel)

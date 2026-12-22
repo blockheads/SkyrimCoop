@@ -360,7 +360,7 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
         for (auto& [player, menu] : row.viewers)
         {
             const bool asked = menu.opening || menu.resend;
-            if (player != m_host && !told && SendsContents(true, row.takers.contains(player), row.changed, asked))
+            if (player != m_host && !told && (row.takers.contains(player) || row.changed || asked))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
             if (player != m_host && menu.opening)
                 m_out.SendTo(player, MessageFrom<NotifyHolderOpened>({menu.opening, row.contents.revision}));
@@ -368,7 +368,7 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
             menu.resend = false;
         }
         for (const auto player : row.takers)
-            if (!told && !row.viewers.contains(player) && SendsContents(false, true, row.changed, false))
+            if (!told && !row.viewers.contains(player))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
         row.takers.clear();
         row.changed = false;

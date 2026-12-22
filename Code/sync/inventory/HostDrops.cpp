@@ -99,7 +99,7 @@ void HostInventory::RetireMissingDrops(Inventory& aLocal)
             gone.push_back(id);
     }
     for (const auto id : gone)
-        if (auto* item = Find(m_objects, id); item && DropGone(*item, true, PendingPickup(id)))
+        if (auto* item = Find(m_objects, id))
             RetireDrop(*item);
 }
 
@@ -118,14 +118,7 @@ void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
         {
             auto& old = m_objects.at(id);
             if (PendingPickup(id))
-            {
-                if (old.drop && old.drop->image)
-                    m_loadedDropsIntact = false;
-                if (old.drop)
-                    old.drop->image = {};
-                m_images.erase(id);
-                ++m_dropVersion;
-            }
+                ForgetImage(old);
             else
                 RetireDrop(old);
         }
@@ -141,12 +134,15 @@ void HostInventory::Consume(LooseItem& aItem)
 {
     aItem.present = false;
     aItem.grip.reset();
-    if (!aItem.drop)
-        return;
+    if (aItem.drop)
+        ForgetImage(aItem);
+}
+
+void HostInventory::ForgetImage(LooseItem& aItem)
+{
     // The loaded file still contains that floor reference. A fresh capture must replace it.
-    if (aItem.drop->image)
+    if (aItem.drop && std::exchange(aItem.drop->image, {}))
         m_loadedDropsIntact = false;
-    aItem.drop->image = {};
     m_images.erase(aItem.object);
     ++m_dropVersion;
 }

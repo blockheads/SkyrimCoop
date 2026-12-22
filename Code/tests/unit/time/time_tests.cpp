@@ -179,13 +179,11 @@ TEST_CASE("A game's own clock rate comes back when the others' slowdown ends", "
     }
 }
 
-TEST_CASE("Every rate Skyrim asks for is noted, and the others' slowdown holds only while playing",
+TEST_CASE("The others' slowdown holds only while playing",
           "[time][req:features/time:R3]")
 {
     const auto answers = [](float aRequested, bool aPlaying, float aOthers, float aApplied) {
-        const auto answer = AnswerRate(aRequested, aPlaying, aOthers);
-        CHECK(answer.noted == aRequested);
-        CHECK(answer.applied == aApplied);
+        CHECK(AnswerRate(aRequested, aPlaying, aOthers) == aApplied);
     };
     answers(1, true, 1, 1);
     answers(1, true, .8f, .8f);

@@ -187,3 +187,6 @@ time	op	id	rva	item
 2026-12-22T17:30:10Z	name	62447	0xb985e0	{"addr": "0x140B985E0", "name": "hkpCharacterRigidBody__ctor"}
 2026-12-22T18:04:17Z	comment		0x7dd711	{"addr": "0x1407DD711", "comment": "Tilts the capsule: the graph's foot IK rotation, as pitch and roll, into the controller's pitchAngle and rollAngle (+0x24C, +0x250). Only with the controller on the ground (state 0), in the raycast table (32741) and without kNoSim (0x20000). The other per-frame writer is CharacterStep's 80138. So a horse that is only placed through the air, never stepped, keeps state 0 and is bent to the ground it left."}
 2026-12-22T18:04:17Z	comment		0x67d142	{"addr": "0x14067D142", "comment": "The movement job's Actor::Move (37507). A step in the air (state 2) keeps the tilt, then turns the capsule to the ground once it is within 2.5 Havok units (175) of the capsule's ends (80143)."}
+2026-12-22T18:23:38Z	read	37864	0x6a77c0	{"name": "Character::sub_37864"}
+2026-12-22T18:23:39Z	read	37905	0x6abe40	{"name": "Actor::sub_37905"}
+2026-12-22T18:23:39Z	read	38706	0x6d3720	{"name": "Character::sub_38706"}

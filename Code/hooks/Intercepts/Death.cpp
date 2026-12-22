@@ -17,9 +17,10 @@ namespace
 DeathCallbacks s_calls{};
 thread_local const Actor* s_dying{};
 
+// A kill empties the magic slots by selecting nothing. Any other change of spell or shout is the player's own.
 bool KeepsMagic(Actor* apActor, const TESForm* apForm)
 {
-    return s_calls.keepMagic && s_calls.keepMagic(apActor, s_dying == apActor, !apForm);
+    return s_dying == apActor && !apForm && s_calls.keepHands && s_calls.keepHands(apActor);
 }
 
 struct DropHands : Detour<37320>

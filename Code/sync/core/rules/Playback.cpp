@@ -25,7 +25,7 @@ ClockOrigin ObserveStamp(ClockOrigin aOrigin, LocalTick aReceipt, WriterTick aSt
 
 void WriterClock::Graph(LocalTick aPresentation, WriterTick aStamp)
 {
-    if (sampled || !aStamp.value)
+    if (!aStamp.value)
         return;
     // A late graph point may already be due on the inherited timeline. Keep that
     // head start, but never project a fresh idle into the future using an old position.
@@ -34,17 +34,15 @@ void WriterClock::Graph(LocalTick aPresentation, WriterTick aStamp)
     graph = ObserveStamp(graph, aPresentation, aStamp);
 }
 
-LocalTick WriterClock::Observe(LocalTick aReceipt, WriterTick aStamp, bool aSample)
+LocalTick WriterClock::Observe(LocalTick aReceipt, WriterTick aStamp)
 {
     movement = ObserveStamp(movement, aReceipt, aStamp);
-    if (aSample && aStamp.value)
-        sampled = true;
     return movement.Local(aStamp);
 }
 
 ClockOrigin WriterClock::Presentation() const
 {
-    return sampled || !graph.writer.value ? movement : graph;
+    return graph.writer.value ? graph : movement;
 }
 
 bool PlaybackGap(uint64_t aPrevious, uint64_t aNow)

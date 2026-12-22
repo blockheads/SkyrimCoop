@@ -6,7 +6,6 @@
 
 namespace Coop
 {
-[[nodiscard]] AppearanceUpdate DecideAppearance(bool aRaceChanged, bool aHasModel);
 [[nodiscard]] CopyLifeAction MaintainCopyLife(CopyVitality aSeen);
 [[nodiscard]] FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen);
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
@@ -19,7 +18,6 @@ namespace Coop
                                               const uint64_t* apDue, uint64_t aNow);
 [[nodiscard]] bool CanRender(BuildStep aStep);
 [[nodiscard]] bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget);
-[[nodiscard]] std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
 [[nodiscard]] const GraphTime* PlayedBy(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
 // The tick a copy must have played to be shown. One that keeps up needs no more than was due at its first job.
 [[nodiscard]] uint64_t ShowFrom(uint64_t aReceived, uint64_t aDue, bool aLevel);
@@ -74,11 +72,11 @@ enum class BuildWork : uint8_t
 [[nodiscard]] NpcChoice ChooseNpc(const NativeActor& aSeen, const Appearance& aTarget);
 [[nodiscard]] BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
                                     const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen,
-                                    bool aStartingNpc = false, CopyKind aKind = CopyKind::Player);
+                                    bool aStartingNpc, CopyKind aKind);
 
 // Player copies exist only to show worn and held gear. Non-player copies own lootable inventories.
 [[nodiscard]] std::vector<CopyDrop> ExcessCopyItems(CopyKind aKind, const std::map<ItemId, int32_t>& aCarried,
                                                     std::span<const Garment> aWorn, const Hands& aHands,
-                                                    std::span<const Garment> aTargetWorn = {},
-                                                    const Hands& aTargetHands = {});
+                                                    std::span<const Garment> aTargetWorn,
+                                                    const Hands& aTargetHands);
 } // namespace Coop

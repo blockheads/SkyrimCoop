@@ -1,6 +1,4 @@
 #pragma once
-#include <adapters/Inventory/PlacedOwnership.h>
-#include <fake/FakePlacedItem.h>
 #include <crime/CrimePort.h>
 #include <fake/ConversationGames.h>
 #include <fake/FakeCombat.h>
@@ -38,7 +36,7 @@ struct FakeJustice final : CrimePort
     };
     std::map<SubjectId, Loose> drops;
     // The placed items' owners, shared with this game's FakeInventory (CrimeGame binds it).
-    const std::map<SubjectId, FakePlacedItem>* placed{};
+    const std::map<SubjectId, ItemId>* placed{};
     uint32_t cell{};
     std::vector<TheftTarget> targets;
     std::vector<uint32_t> caught;
@@ -134,12 +132,7 @@ struct FakeJustice final : CrimePort
     {
         if (placed && !aDeed.container)
             if (const auto found = placed->find(aDeed.object); found != placed->end())
-            {
-                const auto* owner = Native::TheftOwner(found->second);
-                if (!owner)
-                    return;
-                targets.push_back({static_cast<uint32_t>(aDeed.object), *owner});
-            }
+                targets.push_back({static_cast<uint32_t>(aDeed.object), found->second});
         if (const auto found = drops.find(aDeed.object); found != drops.end())
         {
             const auto& drop = found->second;

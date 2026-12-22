@@ -22,7 +22,7 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     const BarterPrice quote{stock.revision, 7, 10};
     const HolderMove buy{HolderActions::Take, {named, 2}};
     const Bag purse{{gold, 9}, {otherGold, 5}};
-    const auto order = PlanBarter(stock, quote, buy, purse);
+    const auto order = PlanBarter(stock, quote, buy, purse, nullptr);
     REQUIRE(std::holds_alternative<Sale>(order));
     const auto& sale = std::get<Sale>(order);
     CHECK(sale.player == std::vector<Amount>{{gold, -9}, {otherGold, -5}, {named, 2}});
@@ -34,11 +34,13 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     CHECK(sale.writes[2].edit.item == otherGold);
     CHECK(sale.writes[2].edit.delta == 5);
 
-    CHECK(std::get<Reason>(PlanBarter(stock, quote, buy, {{gold, 13}})) == Reason::Insufficient);
-    CHECK(std::get<Reason>(PlanBarter(stock, {ActionId{1}, 7, 10}, buy, purse)) == Reason::StaleOffer);
-    CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, 7, 11}, buy, purse)) == Reason::StaleOffer);
-    CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, INT32_MAX, 10}, buy, purse)) == Reason::Overflow);
-    CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderActions::Take, {knife, 2}}, purse)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(stock, quote, buy, {{gold, 13}}, nullptr)) == Reason::Insufficient);
+    CHECK(std::get<Reason>(PlanBarter(stock, {ActionId{1}, 7, 10}, buy, purse, nullptr)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, 7, 11}, buy, purse, nullptr)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, INT32_MAX, 10}, buy, purse, nullptr)) ==
+          Reason::Overflow);
+    CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderActions::Take, {knife, 2}}, purse, nullptr)) ==
+          Reason::StaleOffer);
 }
 
 TEST_CASE("A loose shop item passes every check of an ordinary sale and is never withdrawn from stock",
@@ -76,7 +78,7 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
 {
     const ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{gold, 2}}};
     const BarterPrice price{shop.revision, 7, 5};
-    const auto result = PlanBarter(shop, price, {HolderActions::Store, {knife, 1}}, {{knife, 1}});
+    const auto result = PlanBarter(shop, price, {HolderActions::Store, {knife, 1}}, {{knife, 1}}, nullptr);
     REQUIRE(std::holds_alternative<Sale>(result));
     const auto& sale = std::get<Sale>(result);
     CHECK(sale.player == std::vector<Amount>{{knife, -1}, {gold, 5}});
@@ -89,7 +91,7 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
         item.worn = i == 0;
         item.quest = i == 1;
         item.cannotWear = i == 2;
-        const auto refused = PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}});
+        const auto refused = PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}}, nullptr);
         REQUIRE(std::holds_alternative<Reason>(refused));
         if (item.worn)
         {
@@ -109,13 +111,13 @@ TEST_CASE("A sale from a worn row can use identical spare lists only",
     named.name = "Kept";
     const Bag bag{{knife, 2}, {worn, 1}, {named, 1}};
     const auto offer = [&](int count) {
-        return PlanBarter(shop, price, {HolderActions::Store, {worn, count}}, bag);
+        return PlanBarter(shop, price, {HolderActions::Store, {worn, count}}, bag, nullptr);
     };
     const auto two = offer(2);
     REQUIRE(std::holds_alternative<Sale>(two));
     CHECK(std::get<Sale>(two).player == std::vector<Amount>{{knife, -2}, {gold, 14}});
     CHECK(std::get<Reason>(offer(3)) == Reason::Equipped);
-    CHECK(std::get<Reason>(PlanBarter(shop, price, {HolderActions::Store, {worn, 1}}, {{knife, 1}})) ==
+    CHECK(std::get<Reason>(PlanBarter(shop, price, {HolderActions::Store, {worn, 1}}, {{knife, 1}}, nullptr)) ==
           Reason::StaleOffer);
 }
 
@@ -129,20 +131,21 @@ TEST_CASE("The merchant never splits a quest list or pays a second time for a mi
     const HolderMove sell{HolderActions::Store, {book, 1}};
     const HolderMove buy{HolderActions::Take, {book, 1}};
     const Bag carried{{book, 1}};
-    const auto sale = std::get<Sale>(PlanBarter(shop, price, sell, carried));
+    const auto sale = std::get<Sale>(PlanBarter(shop, price, sell, carried, nullptr));
     REQUIRE(sale.binding);
     CHECK(sale.binding->chest);
     CHECK(sale.player == std::vector<Amount>{{gold, 1}});
-    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, sell, {{book, 2}})));
+    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, sell, {{book, 2}}, nullptr)));
     shop.stored = carried;
-    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, sell, carried)));
-    const auto purchase = std::get<Sale>(PlanBarter(shop, price, buy, {{gold, 1}}));
+    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, sell, carried, nullptr)));
+    const auto purchase = std::get<Sale>(PlanBarter(shop, price, buy, {{gold, 1}}, nullptr));
     REQUIRE(purchase.binding);
     CHECK(purchase.binding->chest);
     CHECK(purchase.player == std::vector<Amount>{{gold, -1}});
     CHECK_FALSE(NextHolderEdit({1}, shop.stored));
     book.quest = true;
-    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {book, 1}}, {{book, 1}})));
+    CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {book, 1}},
+                                                     {{book, 1}}, nullptr)));
 }
 
 TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch protected gold",
@@ -155,11 +158,11 @@ TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch p
     ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{marked, 2}}};
     const HolderMove sell{HolderActions::Store, {knife, 1}};
     const Bag owned{{knife, 1}};
-    const auto plan = PlanBarter(shop, {shop.revision, 5, 5}, sell, owned);
+    const auto plan = PlanBarter(shop, {shop.revision, 5, 5}, sell, owned, nullptr);
     REQUIRE(std::holds_alternative<Sale>(plan));
     CHECK(std::get<Sale>(plan).player == std::vector<Amount>{{knife, -1}, {gold, 3}, {marked, 2}});
     shop.carried[bound] = 5;
-    CHECK(std::get<Reason>(PlanBarter(shop, {shop.revision, 6, 10}, sell, owned)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(shop, {shop.revision, 6, 10}, sell, owned, nullptr)) == Reason::StaleOffer);
 }
 
 TEST_CASE("A rollback may continue only after an exact short change to the original stack", "[barter]")

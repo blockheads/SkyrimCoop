@@ -49,7 +49,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         auto& pose = m_poses[stream.body.actor];
         if (pose.stream != stream)
             pose = {stream};
-        if (!pose.installed)
+        if (!pose.due)
             for (auto it = run->inputs.rbegin(); it != run->inputs.rend(); ++it)
                 if (it->kind == GraphOperation::Update)
                 {
@@ -433,8 +433,9 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
             // Wait through the updates received during installation. Freeze that cutoff
             // on the first completed job so a continuously walking actor can catch it.
             const auto* played = PlayedBy(key, aPlayed);
-            through = PlayedThrough(key, aPlayed);
-            if (played && !std::exchange(pose->installed, true))
+            if (played)
+                through = played->tick;
+            if (played && !pose->due)
                 pose->due = played->due;
             // Playback runs behind what is received. A copy level with it plays as every visible one does.
             point = ShowFrom(pose->tick, pose->due.value_or(pose->tick), played && played->level);
@@ -486,7 +487,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             if (seen->npcBase)
                 m_pPort->Choose(actor, ChooseNpc(*seen, apTarget->looks));
             else
-                m_pPort->SetAppearance(actor, apTarget->looks, &DecideAppearance);
+                m_pPort->SetAppearance(actor, apTarget->looks);
             break;
         case BuildStep::Paint:
             m_pPort->Paint(actor, apTarget->looks.tints);

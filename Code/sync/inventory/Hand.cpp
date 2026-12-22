@@ -9,18 +9,10 @@
 
 namespace Coop
 {
-void Inventory::Moved(WorldId aWorld, const Pose& aPose)
+void Inventory::SendHeld(const Pose& aPose)
 {
-    if (aWorld == m_view.world)
-        m_moved.Post(aPose);
-}
-
-void Inventory::SendMotion()
-{
-    // Every pose of a drain goes out in order, not only the newest: a copy plays each.
-    for (const auto& pose : OrderPoses(m_moved.Drain()))
-        if (AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
-            m_session.SendPose(MessageFrom<RequestPose>(pose));
+    if (AcceptPose(Find(m_view.objects, aPose.object), m_view.player, aPose))
+        m_session.SendPose(MessageFrom<RequestPose>(aPose));
 }
 
 void Inventory::SendEarly(const LooseItem& aGranted)
@@ -30,7 +22,7 @@ void Inventory::SendEarly(const LooseItem& aGranted)
         return;
     const auto poses = GrantEarly(*early, aGranted);
     for (const auto& pose : poses)
-        Moved(m_view.world, pose);
+        SendHeld(pose);
     if (!poses.empty())
     {
         m_sample = poses.back();
@@ -47,14 +39,10 @@ void Inventory::PlayHeld(GameLoop, uint64_t aNow)
         auto& [id, play] = *it;
         const auto* item = Find(m_view.objects, id);
         const auto end = item ? EndHeld(play, *item) : HeldEnd::Drop;
-        for (const auto& pose : std::exchange(play.arrived, {}))
-            // Mapped onto the writer's clock only: an early pose is late by design and must not slow its other copies.
-            play.points.push_back({pose, m_clock.Observe(id, play.grip.writer, {pose.tick}, aNow, false).value});
         if (end == HeldEnd::Rest && !play.released)
         {
             // The reliable rest follows the last pose the hand sent.
-            play.released = true;
-            play.releasedAt = aNow;
+            play.released = aNow;
             const auto at = m_clock.Observe(id, play.grip.writer, {item->pose.tick}, aNow, false).value;
             for (const auto& point : RestPoints(play.points.back(), item->pose, at))
                 play.points.push_back(point);
@@ -113,10 +101,10 @@ void Inventory::Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow)
     {
         if (m_sample)
             if (const auto still = StillUntil(std::span(&*m_sample, 1), *next, before); still && still->tick < next->tick)
-                Moved(m_view.world, *still);
+                SendHeld(*still);
         m_sentAt = aNow;
         m_sample = *next;
-        Moved(m_view.world, *next);
+        SendHeld(*next);
     }
 }
 
@@ -145,26 +133,6 @@ void Inventory::Released(SubjectId aObject, GripPort& aPort, uint64_t aNow)
 void Inventory::LetGo(const Pose& aRest)
 {
     m_session.Send(MessageFrom<RequestRelease>({m_actor, aRest}));
-}
-
-void Inventory::PlacedPicked(SubjectId aObject)
-{
-    if (aObject != SubjectId{})
-        m_picks.insert(aObject);
-}
-
-void Inventory::ArmHostPick(SubjectId aObject)
-{
-    // A tracked item (moved, dropped, held) has the host's record instead. A pending tap keeps its own step.
-    const auto pick = m_hostPicks.find(aObject);
-    if (pick == m_hostPicks.end() || m_view.objects.contains(aObject))
-        return;
-    auto& work = m_objects[aObject];
-    if (std::holds_alternative<std::monostate>(work.step) || std::holds_alternative<HostPick>(work.step))
-    {
-        work.step = HostPick{pick->second};
-        work.waiting = false;
-    }
 }
 
 void Inventory::OnObject(const LooseItem& aItem)

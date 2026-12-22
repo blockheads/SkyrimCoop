@@ -4,6 +4,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <core/rules/Body.h>
 #include <core/rules/Location.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
@@ -48,7 +49,7 @@ void Bodies::OnItem(const LooseItem& aItem, uint64_t aNow)
         // Inventory has already freed the mouse springs. The former carrier now
         // samples the real flight, including any impulse delivered on release.
         const auto side = prior->writer == m_session.Local() ? BodyStage::ReleasedHere : BodyStage::ReleasedAway;
-        m_bodies[id].watch = {side, {}, aNow + 500};
+        m_bodies[id].watch = {side, {}, aNow + kReleaseTailMs};
     }
     if (aItem.grip)
         m_items[id.subject] = *aItem.grip;
@@ -155,10 +156,7 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             if (setting->motion == 4)
                 Forget({setting->object});
             auto& known = m_settings[setting->object];
-            // A new place for the same command moves the item; it does not repeat SetMotionType.
-            const bool same = known.value.object == setting->object && known.value.motion == setting->motion &&
-                              known.value.activate == setting->activate;
-            known = {*setting, same ? known.model : 0};
+            known = {*setting, SameCommand(known.value, *setting) ? known.model : 0};
             m_newSetting = true;
         }
     }
@@ -277,7 +275,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         return;
     const bool here = apItem && apItem->grip && apItem->grip->writer == aActors.here;
     const auto* played = Find(m_bodies, id);
-    if (apItem && (apItem->grip || apShown) && PlaysHold(here, apShown, played && played->play))
+    if (apItem && PlaysHold(apItem->grip.has_value(), here, apShown, played && played->play))
     {
         // Another game's hold plays on its writer's clock, a release's last steps included.
         if (played)
@@ -309,14 +307,9 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{},
                                body.play ? body.play->repairs : uint8_t{}, reached, fresh};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
-    // A wake recovered on the rest it was put exactly on stays in that rest's window and count (CorrectRest).
-    const bool sameRest = body.play && body.play->final && track && track->latest.action == body.play->finalAction;
-    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed && !sameRest)
-    {
+    // A wake recovered on the rest it was put exactly on stays in that rest's window and count (KeepRest).
+    if (body.play && !body.play->final && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
         body.play->started = aNow;
-        body.play->final = false;
-        body.play->corrections = 0;
-    }
     body.watch = plan.next;
     switch (plan.task)
     {
@@ -370,6 +363,13 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         return;
     auto& play = *aBody.play;
     const auto& track = play.track;
+    auto& points = play.points;
+    while (points.size() >= 2 && points[1].tick <= m_clock.Tick())
+        points.pop_front();
+    // A copy at rest waits for the push's first point, which is still its first when that comes.
+    if (track.latest.id.life == LifeId{} &&
+        AwaitFirstPoint(aRead.sample, track.resting, points.front().tick, m_clock.Tick()))
+        return;
     const bool first = !play.model || aRead.model != play.model;
     if (first)
     {
@@ -396,33 +396,18 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     }
     if (phase == BodyPhase::Standing || (phase == BodyPhase::Dead) != (track.latest.phase == BodyPhase::Dead))
         return;
-    auto& points = play.points;
-    while (points.size() >= 2 && points[1].tick <= m_clock.Tick())
-        points.pop_front();
-    // push_mixed 20261221-151756: a copy at rest crept to a push's first point 0.1 s early, then stalled.
-    if (track.latest.id.life == LifeId{} &&
-        AwaitFirstPoint(aRead.sample, track.resting, points.front().tick, m_clock.Tick()))
-        return;
     const auto goal = points.size() == 1 ? points.front() : BodyAt(points[0], points[1], m_clock.Tick());
     if (!Adjoins(aRead.sample.root, goal.root) || aRead.sample.parts.size() != goal.parts.size())
         return;
     const auto elapsed = aNow - std::min(aNow, play.started);
     const auto stage = aBody.watch.stage;
     const bool placed = stage == BodyStage::Placed || stage == BodyStage::Confirmed;
-    aCommand.write = FollowGroup(aRead, goal, first, track.resting, placed, elapsed, play.final);
-    // Shoved off its exact rest by a touching body it woke: put back once still, in the same window.
-    const bool correction = track.resting && play.final && aCommand.write != BodyWrite::PlaceAsleep &&
-                            CorrectRest(aRead, goal, play.finalAction, elapsed, play.corrections);
-    if (correction)
-    {
-        aCommand.write = BodyWrite::PlaceAsleep;
-        ++play.corrections;
-    }
-    // Past the window a final body only sleeps: its repair puts it back on the rest.
-    const bool repaired =
-        aRepair && track.resting && aCommand.write != BodyWrite::PlaceAsleep && RepairRest(aRead, goal);
-    if (repaired)
-        aCommand.write = BodyWrite::PlaceAsleep;
+    if (!track.resting)
+        aCommand.write = FollowMotion(aRead, goal, first);
+    else if (play.final || (aRepair && SingleBody(aRead.sample)))
+        aCommand.write = KeepRest(aRead, goal, aRepair, play.corrections, elapsed);
+    else
+        aCommand.write = FollowRest(aRead, goal, placed, elapsed);
     if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
         play.reached = aRead.model;
     if (!track.resting)
@@ -432,12 +417,12 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
         aBody.watch = {AfterWrite(stage, aCommand.write)};
         if (aBody.watch.stage == BodyStage::Settled)
             aBody.anchor = aRead.sample;
-        // One loose body's single exact place: from it, its sleep is tried for kSettleMs, and a push puts it back
-        // (CorrectRest). A correction or a repair keeps the window and its count.
-        if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample) && !correction && !repaired)
+        // A loose body's exact place opens its window. A later one counts in it (KeepRest).
+        if (aCommand.write == BodyWrite::PlaceAsleep && play.final)
+            ++play.corrections;
+        else if (aCommand.write == BodyWrite::PlaceAsleep && SingleBody(aRead.sample))
         {
             play.final = true;
-            play.finalAction = goal.action;
             play.started = aNow;
             play.corrections = 0;
         }

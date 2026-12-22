@@ -135,12 +135,12 @@ In the rewrite (read 2026-12-17) the noise travels one way, to the host, where d
 - A guest sends its player's noise in `RequestExposure`; the host's `Senses` writes it into that player's copy with
   an endless timer. The host's NPCs detect the copy there.
 - The 37711 hook refuses noise on another player's copy on every game (`AcceptNoise`). An NPC copy takes its replayed
-  swing's noise and counts it down as UpdateAI would (`CountDownNoise`, Upkeep).
+  swing's noise and counts it down as UpdateAI would (`KeepCopy`, Upkeep).
 - On a guest the host's player's copy therefore holds 0. Only head tracking asks for a detection there (a tracker
   the game owns: the guest's own player, judging another player's copy), and 42704's hook installs "unseen" for a
   player judging a player (`HideDetection`). The guest's eye and sneak input are the host's (41408, 46877 hooks).
   So the duo compares a player copy's `state.noise` on the host only.
-- An NPC copy's noise is also its own game's timer (`CountDownNoise`), so the duo compares noise only where the copy is on
+- An NPC copy's noise is also its own game's timer (`KeepCopy`), so the duo compares noise only where the copy is on
   the host (a guest player's). Caveat (2026-12-19): on a guest, a detection with its own player as detector and an
   NPC copy as target is not hidden (`HideDetection` hides only player-on-player and copy-on-local-target), so 37774
   reads that copy's noise there. Only the guest's own head tracking uses that detection. What the NPC looks at

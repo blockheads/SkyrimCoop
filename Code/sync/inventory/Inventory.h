@@ -31,7 +31,6 @@ class Inventory
     // The character is already in the world. Reconcile changes made during admission once readers leave.
     void ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent);
     // Worker callbacks only post observations. Commands run on the gameplay thread.
-    void Moved(WorldId aWorld, const Pose& aPose);
     void Appeared(WorldId aWorld, SubjectId aObject);
     // This game picked a placed leveled item's base (PickLeveledBase 20232 marks CHANGE_REFR_BASEOBJECT).
     void PlacedPicked(SubjectId aObject);
@@ -49,7 +48,7 @@ class Inventory
 
     void InstallBag(GameLoop, const Bag& aSelected, const Bag& aLoaded);
     [[nodiscard]] bool Settled(GameLoop) const;
-    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Publish(GameLoop);
     // Another game's held items, on its writer's clock (PlaybackClock).
     void PlayHeld(GameLoop, uint64_t aNow);
@@ -71,7 +70,8 @@ class Inventory
     [[nodiscard]] AliasObservation PickUpAlias(const AliasWork& aWork);
     void MirrorAliases();
     void EditAliases();
-    void SendMotion();
+    void SetCount(const Quantity& aStack);
+    void SendHeld(const Pose& aPose);
     void SendEarly(const LooseItem& aGranted);
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
@@ -143,6 +143,5 @@ class Inventory
     std::atomic<bool> m_readersFinished;
     std::atomic<bool> m_cellLoaded;
     Posted<SubjectId> m_appeared;
-    Posted<Pose> m_moved;
 };
 } // namespace Coop

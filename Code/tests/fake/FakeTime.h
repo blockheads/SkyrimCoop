@@ -43,9 +43,8 @@ struct FakeTime final : TimePort
     // Skyrim asks for a rate (68245): a kill cam, Slow Time, the player's death.
     void Ask(float aRate, bool aPlaying = true)
     {
-        const auto answer = AnswerRate(aRate, aPlaying, limit);
-        local.rate = answer.noted;
-        Run(answer.applied);
+        local.rate = aRate;
+        Run(AnswerRate(aRate, aPlaying, limit));
     }
     void Run(float aRate)
     {

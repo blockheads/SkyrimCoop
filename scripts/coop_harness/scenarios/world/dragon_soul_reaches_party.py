@@ -12,6 +12,6 @@ TESTS = ("test_story_evidence",)
 
 def run(ctx):
     for killer in ("host", "guest"):
-        with grounded_dragon(ctx, killer) as beast:
-            beast.is_killed()
+        with grounded_dragon(ctx) as beast:
+            beast.killed_by(killer)
             beast.expect_soul_for_both()

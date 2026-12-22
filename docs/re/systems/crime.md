@@ -232,8 +232,8 @@ permission with `IsAnOwner(player, true, false)` at 0x14074C71D.
 The Sleeping Giant's 33288 and Vilemyr Inn's 9E63D, 9E63A, 9E5C2 and 9E572 lack XOWN. Their cells 133C6
 and 13A5C belong to the inns' factions. Our `GetOwner` reads only the reference's own ExtraOwnership, which
 world edits need. Using that read for theft skipped the guest's request flag and the host's alarm. Both
-now use `ResolvedOwner` (20194). GameTests `[cell-owner]` exercises the two reads on Vilemyr gold with and
-without faction permission. The picked stack itself still has no explicit owner at the request.
+now use `ResolvedOwner` (20194). GameTests `[cell-owner]` checks that the guest's flag raises the
+host's alarm with that owner. The two reads have no fast test. The picked stack itself still has no explicit owner at the request.
 
 ## A created item's theft names its owner (2026-11-07)
 

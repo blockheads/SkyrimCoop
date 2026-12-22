@@ -18,15 +18,15 @@ class Deaths
     }
     [[nodiscard]] DeathScreen Screen() const
     {
-        return {m_down, m_shown ? m_watching : PlayerId{}, m_status.stage, m_status.seconds};
+        return {m_fall != FallStage::None, m_shown ? m_watching : PlayerId{}, m_status.stage, m_status.seconds};
     }
     [[nodiscard]] bool Waiting() const
     {
-        return m_down && m_status.stage == RecoveryStage::Waiting;
+        return m_fall != FallStage::None && m_status.stage == RecoveryStage::Waiting;
     }
     [[nodiscard]] bool Returning() const
     {
-        return m_returning || m_landed;
+        return m_fall == FallStage::Landed || m_fall == FallStage::Returning;
     }
     void Landed(GameLoop, const Journey& aTrip);
     [[nodiscard]] std::shared_ptr<DeathControls> Controls() const
@@ -63,12 +63,10 @@ class Deaths
     std::vector<ActorKey> m_dismiss;
     bool m_hidden{};
     bool m_started{};
-    bool m_down{};
+    FallStage m_fall{};
     bool m_held{};
     bool m_restoring{};
-    bool m_returning{};
-    bool m_landed{};
-    bool m_ragdoll{};
+    bool m_ragdoll{}; // The revive ran.
     Recovery m_status{{}, RecoveryStage::Counting};
     std::optional<DeathObservation> m_seen;
     PlayerId m_watching{};

@@ -6,7 +6,7 @@ namespace
 {
 std::optional<HolderTarget> Placed(HolderId aId)
 {
-    if (aId.birth != ActionId{} || aId.life != LifeId{} || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
+    if (!aId.Placed() || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
         aId.object >= SubjectId{0xff000000})
         return {};
     return HolderTarget{aId, static_cast<uint32_t>(aId.object)};
@@ -49,6 +49,21 @@ std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
         key->body != actor.record.actor.body)
         return {};
     return HolderTarget{aId, key->form, 0, key};
+}
+
+ContentsTarget TakesContents(HolderId aId, const CopyView& aView, const std::optional<HolderTarget>& aShopChest,
+                             const std::optional<HolderTarget>& aOpen, const std::optional<HolderTarget>& aTook,
+                             bool aRolled)
+{
+    if (!aId.Placed())
+        return {LocalTarget(aId, aView)};
+    if (aShopChest && aShopChest->id == aId)
+        return {aShopChest};
+    if (aOpen && aOpen->id == aId)
+        return {aOpen};
+    if (aTook && aTook->id == aId)
+        return {aTook, true};
+    return {aRolled ? LocalTarget(aId, aView) : std::nullopt};
 }
 
 std::optional<HolderTarget> GiftTarget(const GiftOffer& aOffer, const CopyView& aView,
@@ -102,11 +117,6 @@ bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const 
     const auto row = aView.actors.find(aId.object);
     return row != aView.actors.end() && !row->second.record.player &&
            row->second.record.actor.body == ActorLife{aId.object, aId.life};
-}
-
-bool SendsContents(bool aViewer, bool aTaker, bool aChanged, bool aAsked)
-{
-    return aTaker || (aViewer && (aChanged || aAsked));
 }
 
 bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen)

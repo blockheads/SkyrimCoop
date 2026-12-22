@@ -440,9 +440,7 @@ TEST_CASE_METHOD(Village, "An enchanted NPC spends and regains fortified magicka
     Resident().actor->state.health = {300, 0, 250};
     Frames();
     CHECK(Copy().state.magicka.current == 140);
-    const auto absent = Copy().key;
-    guest.actors.Rebuild(kActor);
-    guest.actors.changes.push_back({absent, Copy().key});
+    guest.actors.Reload(kActor);
     Frames(12);
     CHECK(Copy().state.health == ActorPool{300, 0, 250});
     CHECK(Copy().state.magicka == magicka);

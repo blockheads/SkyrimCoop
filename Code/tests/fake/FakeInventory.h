@@ -1,7 +1,5 @@
 #pragma once
-#include <adapters/Inventory/PlacedOwnership.h>
 #include <inventory/DropTypes.h>
-#include <fake/FakePlacedItem.h>
 #include <functional>
 #include <map>
 #include <inventory/InventoryPort.h>
@@ -39,7 +37,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) override;
     bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) override;
     std::set<SubjectId> imageNames;
-    size_t NameImage(SubjectId (*aName)(uint32_t aForm)) override;
+    size_t NameImage() override;
 
     bool grips{true}, aliases{true}, telekinesis{};
     GripPort* Grips() override
@@ -78,13 +76,13 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
         return {key, name != names.end() ? name->second : std::string{}};
     }
     std::set<SubjectId> forbidden;
-    // Placed items with owners, and the player's faction: the production rule (PlacedOwnership.h) decides.
-    std::map<SubjectId, FakePlacedItem> placed;
+    // The faction that owns a placed item, and the player's own, as 40533 judges a take.
+    std::map<SubjectId, ItemId> placed;
     ItemId faction{};
     [[nodiscard]] bool WouldSteal(SubjectId aObject) const override
     {
         if (const auto found = placed.find(aObject); found != placed.end())
-            return Native::PickupTheft(found->second, &faction);
+            return found->second != faction;
         return forbidden.contains(aObject);
     }
     std::function<void(ItemId)> dressed;
@@ -190,10 +188,6 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     std::optional<int32_t> CountStack(const StackKey& aItem) override;
     std::optional<Bag> ReadStacks(ItemId aBase) override;
     OpenBag menu{};
-    [[nodiscard]] OpenBag OpenMenu() const override
-    {
-        return menu;
-    }
     bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved, bool aBought) override;
     int32_t Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
 };

@@ -68,6 +68,12 @@ bool BGSSaveLoadGame::HasChange(const TESForm& acForm, uint32_t aFlags) const no
     return s_getChange(this, &acForm, aFlags);
 }
 
+bool BGSSaveLoadGame::IsFormIdInUse(uint32_t aFormId) const noexcept
+{
+    ENGINE_FUNCTION(s_inUse, 35593);
+    return s_inUse(this, aFormId);
+}
+
 uint32_t BGSSaveLoadGame::ChangeFlags(const TESForm& acForm, uint32_t aMask) const noexcept
 {
     uint32_t flags = 0;

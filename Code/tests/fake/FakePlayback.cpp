@@ -1,7 +1,5 @@
 #include <algorithm>
 #include <animation/ReplayTypes.h>
-#include <copy/rules/Noise.h>
-#include <copy/rules/Population.h>
 #include <fake/FakePlayback.h>
 #include <ranges>
 #include <utility>
@@ -243,32 +241,10 @@ void FakePlayback::EndInterrupt(SubjectId aActor)
     }
 }
 
-void FakePlayback::UpdateAI(SubjectId aActor, float aSeconds)
-{
-    auto& held = noise[aActor];
-    const auto mode = local.contains(aActor) ? ActorMode::Local : ActorMode::Copy;
-    switch (DecideActorStep(ActorJob::Update, mode, false, false))
-    {
-    case ActorStep::Native: // 37347 at 0x14067A046
-        if (held.timer > 0.f)
-            held.timer -= aSeconds;
-        else
-            held.value = 0;
-        break;
-    case ActorStep::MaintainCopy:
-        held = KeepCopy({}, held, aSeconds).noise;
-        break;
-    default:
-        break;
-    }
-}
-
 GraphEvent FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables)
 {
     if (!Live(aActor))
         return GraphEvent::Missing;
-    if (aEvent == kSwing)
-        Swing(aActor.body.actor);
     operations.push_back(GraphOperation::Event);
     events.emplace_back(aEvent, aVariables);
     if (const auto idle = idles.find(aEvent); idle != idles.end())

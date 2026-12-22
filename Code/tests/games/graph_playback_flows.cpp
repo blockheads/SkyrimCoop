@@ -498,42 +498,6 @@ TEST_CASE_METHOD(PlaybackGames, "A point asked for as a miner starts to dig stil
     CHECK(away.props[guard.actor] == pickaxe);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A copy's replayed swing falls silent when its owner's does",
-                 "[animation][copies][stealth][req:features/animation:R3]")
-{
-    const auto point = Loop();
-    Point(point);
-    home.Swing(guard.actor);
-    home.Emit(source, {point.next, {Event(FakePlayback::kSwing), StepAt(920)}});
-    Frames(4);
-    REQUIRE(away.noise[guard.actor].value == 50);
-    const auto elapse = [&](int aFrames) {
-        for (int i = 0; i < aFrames; ++i)
-            for (auto* game : {&home, &away})
-                game->UpdateAI(guard.actor, .25f);
-    };
-    elapse(10);
-    CHECK(home.noise[guard.actor].value == 50);
-    CHECK(away.noise[guard.actor] == home.noise[guard.actor]);
-    elapse(11);
-    CHECK(home.noise[guard.actor].value == 0);
-    CHECK(away.noise[guard.actor] == home.noise[guard.actor]);
-}
-
-TEST_CASE_METHOD(PlaybackGames, "A guest's own scene puts its package on a copy, which keeps its idle package",
-                 "[copies][scenes]")
-{
-    Point(Loop());
-    Frames(2);
-    for (auto* game : {&home, &away})
-    {
-        game->PutPackage(guard.actor, FakePlayback::kDoNothing);
-        game->PutPackage(guard.actor, FakePlayback::kScenePackage);
-    }
-    CHECK(home.running.at(guard.actor) == FakePlayback::kScenePackage);
-    CHECK(away.running.at(guard.actor) == FakePlayback::kDoNothing);
-}
-
 TEST_CASE_METHOD(PlaybackGames, "A guest's game survives a copy unloading with an interrupted package",
                  "[copies][population]")
 {

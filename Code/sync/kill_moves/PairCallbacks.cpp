@@ -5,11 +5,6 @@
 
 namespace Coop
 {
-bool PairCallbacks::Refuses(bool aCopy, uint32_t aAction)
-{
-    return RefusesOwnAction(aCopy, aAction);
-}
-
 bool PairCallbacks::Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct)
 {
     const auto view = Read();
@@ -79,7 +74,7 @@ KillPermission PairCallbacks::Queued(const QueuedKill& aTask)
     const auto view = Read();
     if (!view || !Post(aTask))
         return {};
-    return {true, StarterCredit(aTask.killer, aTask.victim, view->local, aTask.victimPlayer, aTask.victimCopy)};
+    return {true, KillCredit(aTask.killer, view->local, aTask.victimPlayer, !aTask.victimCopy)};
 }
 
 bool PairCallbacks::Permitted(const QueuedKill& aTask) const

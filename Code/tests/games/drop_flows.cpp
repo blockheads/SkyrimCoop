@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <array>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <fake/ChestGames.h>
 #include <fake/FakeWorld.h>
 #include <fake/SaveGames.h>
@@ -290,6 +290,30 @@ TEST_CASE_METHOD(SaveGames, "An unplaced drop keeps the guest's last offset with
     CHECK(awayBag.pickups == std::vector{stack});
     CHECK(awayBag.loose.empty());
     CHECK_FALSE(host.HostItems()->Object(id));
+}
+
+TEST_CASE_METHOD(SaveGames, "A placed drop whose cell unloads on the host stays in its save",
+                 "[drops][drop-save][req:features/session:R3][req:features/items:R2]")
+{
+    const Quantity stack{Flask(), 2};
+    brought.bag[stack.item] = 3;
+    Arrive();
+    Drop(guest, awayBag, stack);
+    Frame(8);
+    REQUIRE(homeBag.twins.size() == 1);
+    const auto [id, ref] = *homeBag.twins.begin();
+    homeBag.objects.erase(id);
+    homeBag.stacks.erase(id);
+    Frame(8);
+    PartyArchive archive;
+    const auto records = ReadRecords(OrdinarySave(*this, archive));
+    REQUIRE(records);
+    REQUIRE(records->inventory.objects.size() == 1);
+    const auto& item = records->inventory.objects.front();
+    CHECK(item.object == id);
+    CHECK(item.present);
+    REQUIRE(item.drop);
+    CHECK(item.drop->image == ref.form);
 }
 
 TEST_CASE_METHOD(SaveGames, "An ordinary load reuses the same dropped stack on both games",
@@ -827,7 +851,7 @@ TEST_CASE("Console deletion of a released bucket keeps the host's save gate and 
     const auto place = ConsoleEdit("PlaceAtMe", "player.placeatme 747FB 1", 0x14);
     REQUIRE(place);
 
-    auto runRound = [&](bool deleteGuestTwin) {
+    const auto runRound = [&](bool deleteGuestTwin) {
         std::set<SubjectId> before;
         for (const auto& [id, _] : games.homeBag.twins)
             before.insert(id);
@@ -878,10 +902,7 @@ TEST_CASE("Console deletion of a released bucket keeps the host's save gate and 
     REQUIRE(published);
     const auto opened = archive.Open();
     REQUIRE(opened);
-    if (!collected)
-        CHECK(opened->inventory.objects.empty());
-    else
-        CHECK(opened->inventory.objects.size() <= 1);
+    CHECK(opened->inventory.objects.empty());
     const auto guestRow = std::ranges::find(opened->characters, guestId, &Character::id);
     REQUIRE(guestRow != opened->characters.end());
     CHECK(guestRow->bag.contains(stolenItem));

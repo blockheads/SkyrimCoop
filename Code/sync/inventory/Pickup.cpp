@@ -107,8 +107,6 @@ FollowUp Inventory::Collect(SubjectId aObject, const CollectStack& aPickup, Loca
     case PickupStep::Collect:
         break;
     }
-    if (!CanCollect(m_port.OpenMenu(), aPickup.bought))
-        return FollowUp::Next;
 
     auto& expected = m_readbacks[base];
     expected = std::move(*before);
@@ -118,6 +116,26 @@ FollowUp Inventory::Collect(SubjectId aObject, const CollectStack& aPickup, Loca
     ReadBack(base);
     // Only a refusal before the original call is safe to retry.
     return called ? FollowUp::Done : FollowUp::Next;
+}
+
+void Inventory::PlacedPicked(SubjectId aObject)
+{
+    if (aObject != SubjectId{})
+        m_picks.insert(aObject);
+}
+
+void Inventory::ArmHostPick(SubjectId aObject)
+{
+    // A tracked item (moved, dropped, held) has the host's record instead. A pending tap keeps its own step.
+    const auto pick = m_hostPicks.find(aObject);
+    if (pick == m_hostPicks.end() || m_view.objects.contains(aObject))
+        return;
+    auto& work = m_objects[aObject];
+    if (std::holds_alternative<std::monostate>(work.step) || std::holds_alternative<HostPick>(work.step))
+    {
+        work.step = HostPick{pick->second};
+        work.waiting = false;
+    }
 }
 
 void Inventory::ReadBack(ItemId aBase)

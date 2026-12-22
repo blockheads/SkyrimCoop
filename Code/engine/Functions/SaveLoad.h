@@ -29,6 +29,7 @@ ENGINE_SIGNATURE(19378, bool(BGSSaveLoadGame*, bool)); // BGSSaveLoadGame::SetTh
 ENGINE_SIGNATURE(35511, bool(void*, uint32_t, uint32_t)); // BGSSaveLoadGame::RemoveChangeFlags
 ENGINE_SIGNATURE(35533, bool(GameplaySaveEntry*)); // Journal overwrite, including conditional deletion
 ENGINE_SIGNATURE(35577, bool(const BGSSaveLoadGame*, const TESForm*, uint32_t)); // BGSSaveLoadGame::GetChange
+ENGINE_SIGNATURE(35593, bool(const BGSSaveLoadGame*, uint32_t)); // BGSSaveLoadGame::IsFormIDInUse
 ENGINE_SIGNATURE(35639, bool(uint32_t, BGSSaveFormBuffer*)); // BGSSaveLoadManager::SaveGlobalData
 ENGINE_SIGNATURE(35642, bool(uint32_t, BGSLoadFormBuffer*)); // BGSSaveLoadManager::LoadGlobalData
 ENGINE_SIGNATURE(35724, BGSSaveLoadFile**(BGSSaveLoadManager*, BGSSaveLoadFile**, const char*, bool, int32_t)); // BGSSaveLoadManager::CreateSaveFile

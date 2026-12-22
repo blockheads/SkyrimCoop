@@ -3,6 +3,8 @@
 
 namespace Coop
 {
+namespace
+{
 ActionNoise CountDownNoise(ActionNoise aNoise, float aSeconds)
 {
     if (aNoise.timer > 0.f)
@@ -11,6 +13,7 @@ ActionNoise CountDownNoise(ActionNoise aNoise, float aSeconds)
         aNoise.value = 0;
     return aNoise;
 }
+} // namespace
 
 CopyUpkeep KeepCopy(CopyVitality aSeen, ActionNoise aNoise, float aSeconds)
 {

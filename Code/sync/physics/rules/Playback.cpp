@@ -19,11 +19,6 @@ BodyVector Difference(BodyVector aLeft, BodyVector aRight)
     return {aLeft.x - aRight.x, aLeft.y - aRight.y, aLeft.z - aRight.z};
 }
 
-float Dot(BodyRotation aLeft, BodyRotation aRight)
-{
-    return aLeft.x * aRight.x + aLeft.y * aRight.y + aLeft.z * aRight.z + aLeft.w * aRight.w;
-}
-
 BodyVector Blend(BodyVector a, BodyVector b, float t)
 {
     return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};
@@ -105,6 +100,12 @@ bool QuietBody(const BodySample& aAnchor, const BodySample& aNow)
     return aNow.tick >= aAnchor.tick && aNow.tick - aAnchor.tick >= 1000 && SamePose(aAnchor, aNow);
 }
 
+namespace
+{
+constexpr uint64_t kFrameMs = 16;
+constexpr uint64_t kSendGapMs = 45; // A moving body is sent this often.
+} // namespace
+
 bool SendBody(const BodySample& aLast, const BodySample& aNow)
 {
     if (aNow.tick <= aLast.tick)
@@ -112,9 +113,9 @@ bool SendBody(const BodySample& aLast, const BodySample& aNow)
     const auto elapsed = aNow.tick - aLast.tick;
     if (elapsed >= 250)
         return true;
-    if (elapsed < 16)
+    if (elapsed < kFrameMs)
         return false;
-    if (elapsed >= 45 && !SamePose(aLast, aNow, 0.05f, 0.002f))
+    if (elapsed >= kSendGapMs && !SamePose(aLast, aNow, 0.05f, 0.002f))
         return true;
     for (size_t i = 0; i < std::min(aLast.parts.size(), aNow.parts.size()); ++i)
         if (Squared(Difference(aLast.parts[i].linear, aNow.parts[i].linear)) >= 30.f * 30.f)
@@ -124,8 +125,6 @@ bool SendBody(const BodySample& aLast, const BodySample& aNow)
 
 std::optional<BodySample> HoldStill(const BodySample& aLast, const BodySample& aNext)
 {
-    constexpr uint64_t kSendGapMs = 45; // SendBody's interval for a moving body
-    constexpr uint64_t kFrameMs = 16;
     if (aNext.tick <= aLast.tick || aNext.tick - aLast.tick <= kSendGapMs || InMotion(aLast) || !InMotion(aNext) ||
         aLast.parts.size() != aNext.parts.size())
         return {};
@@ -220,67 +219,62 @@ bool JointedGroup(const BodySample& aSample)
     return aSample.phase == BodyPhase::Dead || (aSample.phase == BodyPhase::Loose && aSample.parts.size() > 1);
 }
 
-BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst, bool aRest, bool aPlaced,
-                      uint64_t aElapsed, bool aFinal)
+BodyWrite FollowMotion(const BodyRead& aSeen, const BodySample& aGoal, bool aFirst)
 {
-    const auto& seen = aSeen.sample;
-    if (seen.parts.empty() || !Adjoins(seen.root, aGoal.root) || seen.parts.size() != aGoal.parts.size() ||
-        aSeen.held)
-        return {};
-    const bool near = SamePose(seen, aGoal, 1.f, 0.05f);
-    if (!aRest)
-        return aFirst && !SamePose(seen, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
+    if (aSeen.held)
+        return BodyWrite::None;
+    return aFirst && !SamePose(aSeen.sample, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
+}
 
-    // A place clears contacts. Give clutter a collide step before sleeping it. A jointed group needs its entire pose
-    // and sleep in one step: its joints move it off the pose otherwise.
-    // Within 2 s of the rest it is placed again; then it settles as it lies.
+BodyWrite FollowRest(const BodyRead& aSeen, const BodySample& aGoal, bool aPlaced, uint64_t aElapsed)
+{
+    if (aSeen.held)
+        return BodyWrite::None;
+    // A place clears contacts: clutter needs a collide step before it sleeps. A jointed group needs its pose and sleep
+    // in one step, or its joints move it off.
+    const auto& seen = aSeen.sample;
+    const bool on = SamePose(seen, aGoal);
     const bool jointed = JointedGroup(seen);
-    // One loose body: steered within the window, then put exactly on its rest asleep, once (dc4d621a2's RestPlacer
-    // held it there for 2 s). Exactly on it and asleep, nothing more.
+    const bool settling = aElapsed < kSettleMs;
     if (SingleBody(seen))
     {
-        // On it (or after that one place, aElapsed counted from it): its sleep, tried within the window. A push off
-        // it is CorrectRest's.
-        if (aFinal || SamePose(seen, aGoal, kExactDistance, kExactAngle))
-            return aSeen.awake && (!(aPlaced || aFinal) || aElapsed < kSettleMs) ? BodyWrite::Sleep : BodyWrite::None;
-        if (aPlaced)
-            return SamePose(seen, aGoal) || aElapsed >= kSettleMs ? BodyWrite::PlaceAsleep : BodyWrite::Steer;
-        if (SamePose(seen, aGoal))
+        if (SamePose(seen, aGoal, kExactDistance, kExactAngle))
+            return aSeen.awake && (!aPlaced || settling) ? BodyWrite::Sleep : BodyWrite::None;
+        if (on || (aPlaced && !settling))
             return BodyWrite::PlaceAsleep;
+        if (aPlaced)
+            return BodyWrite::Steer;
     }
-    if (aPlaced)
+    else if (aPlaced)
     {
-        if (!SamePose(seen, aGoal))
-            return !jointed ? BodyWrite::Steer : aElapsed < kSettleMs ? BodyWrite::PlaceAsleep : BodyWrite::None;
-        return aSeen.awake && aElapsed < kSettleMs ? BodyWrite::Sleep : BodyWrite::None;
+        if (!on)
+            return !jointed ? BodyWrite::Steer : settling ? BodyWrite::PlaceAsleep : BodyWrite::None;
+        return aSeen.awake && settling ? BodyWrite::Sleep : BodyWrite::None;
     }
-    if (!aSeen.awake && SamePose(seen, aGoal))
-        return {};
-    if (!near && aElapsed < 300 && SamePose(seen, aGoal, 64.f, 4.f))
+    if (!aSeen.awake && on)
+        return BodyWrite::None;
+    if (aElapsed < 300 && !SamePose(seen, aGoal, 1.f, 0.05f) && SamePose(seen, aGoal, 64.f, 4.f))
         return BodyWrite::Steer;
     if (jointed)
         return BodyWrite::PlaceAsleep;
-    return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
+    return on ? BodyWrite::Sleep : BodyWrite::Place;
 }
 
-bool PlaysHold(bool aHeldHere, bool aShown, bool aPlaying) noexcept
+BodyWrite KeepRest(const BodyRead& aSeen, const BodySample& aGoal, bool aRepair, uint8_t aCorrections,
+                   uint64_t aElapsed)
 {
-    return aHeldHere || aShown || !aPlaying;
+    if (aSeen.held)
+        return BodyWrite::None;
+    const bool settling = aElapsed < kSettleMs;
+    const bool off = !InMotion(aSeen.sample) && !SamePose(aSeen.sample, aGoal);
+    if (off && (aRepair || (settling && aCorrections < kRestCorrections)))
+        return BodyWrite::PlaceAsleep;
+    return aSeen.awake && settling ? BodyWrite::Sleep : BodyWrite::None;
 }
 
-bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, ActionId aRestAction, uint64_t aElapsed,
-                 uint8_t aCorrections)
+bool PlaysHold(bool aHeld, bool aHeldHere, bool aShown, bool aPlaying) noexcept
 {
-    const auto& seen = aSeen.sample;
-    return aCorrections < kRestCorrections && aElapsed < kSettleMs && aGoal.action == aRestAction && !aSeen.held &&
-           SingleBody(seen) && seen.parts.size() == aGoal.parts.size() && !InMotion(seen) && !SamePose(seen, aGoal);
-}
-
-bool RepairRest(const BodyRead& aSeen, const BodySample& aGoal)
-{
-    const auto& seen = aSeen.sample;
-    return !aSeen.held && SingleBody(seen) && seen.parts.size() == aGoal.parts.size() && !InMotion(seen) &&
-           !SamePose(seen, aGoal);
+    return aHeldHere || aShown || (aHeld && !aPlaying);
 }
 
 BodySample TakeUp(const FlightStart& aStart, const BodySample& aGoal, uint64_t aNow)

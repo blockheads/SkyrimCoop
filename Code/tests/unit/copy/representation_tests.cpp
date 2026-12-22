@@ -8,6 +8,14 @@
 #include <tuple>
 using namespace Coop;
 
+TEST_CASE("Only a copy's own sneak action is refused", "[copies][req:general/arriving-later:R6]")
+{
+    constexpr uint32_t kSneak = 0x13007, kDraw = 0x132af;
+    CHECK(RefusesOwnAction(true, kSneak));
+    CHECK_FALSE(RefusesOwnAction(false, kSneak));
+    CHECK_FALSE(RefusesOwnAction(true, kDraw));
+}
+
 TEST_CASE("Only a race change with an attached model needs a new skeleton", "[copies][copy-looks]")
 {
     CHECK(DecideAppearance(false, true) == AppearanceUpdate::Parts);
@@ -89,14 +97,14 @@ TEST_CASE("The registration, model and graph have separate lifetimes", "[copies]
     NativeActor seen{key, true};
     ++seen.key.graph;
     CHECK_FALSE(CurrentCallback(&row, seen.key));
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Ready);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
     seen.weaponChanging = true;
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::State);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::State);
     seen.key.model = 0;
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Wait);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Wait);
     ++seen.key.registration;
-    CHECK(DecideBuild(key.world, life, nullptr, key, seen) == BuildStep::Stale);
-    CHECK(DecideBuild(WorldId{2}, life, &target, {}, seen) == BuildStep::Stale);
+    CHECK(DecideBuild(key.world, life, nullptr, key, seen, false, CopyKind::Player) == BuildStep::Stale);
+    CHECK(DecideBuild(WorldId{2}, life, &target, {}, seen, false, CopyKind::Player) == BuildStep::Stale);
 }
 
 TEST_CASE("An NPC copy whose face its game generated still takes its owner's package", "[copies][lifetime]")
@@ -114,23 +122,23 @@ TEST_CASE("An NPC copy whose face its game generated still takes its owner's pac
     seen.npcBase = 0x829b3;
     seen.looks = target.looks;
     seen.looks.face.sliders.fill(0.5F);
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::State);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::State);
     seen.state.package = target.state.package;
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Ready);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
 
     seen.looks.name = "Wolf"; // A name is still chosen.
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Appearance);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Appearance);
     CHECK(ChooseNpc(seen, target.looks).name == "Fox");
     seen.looks.name = "Fox";
     seen.npcBase = 0xff000801; // So is another template's base for a leveled one.
     seen.looks.base = 0x23ab7;
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Appearance);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Appearance);
     CHECK(ChooseNpc(seen, target.looks).pick == 0x829b3);
 
     seen = {key, true}; // A player's copy takes the whole face.
     seen.looks = target.looks;
     seen.looks.face.sliders.fill(0.5F);
-    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Appearance);
+    CHECK(DecideBuild(key.world, life, &target, key, seen, false, CopyKind::Player) == BuildStep::Appearance);
 }
 
 TEST_CASE("A registered copy never runs local AI or damage while its serial view catches up", "[copies]")
@@ -205,13 +213,13 @@ TEST_CASE("A missing face material never blocks equipment and paint resumes when
     target.looks.tints.push_back({"skin.dds", 1.f, 12, 1});
     target.inventory = {{ItemId{0x05000800}, 1, true}};
     NativeActor seen{key, true};
-    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Paint);
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen, false, CopyKind::Player) == BuildStep::Paint);
     seen.faceMaterial = false;
-    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Inventory);
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen, false, CopyKind::Player) == BuildStep::Inventory);
     seen.inventory = target.inventory;
-    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Ready);
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen, false, CopyKind::Player) == BuildStep::Ready);
     seen.faceMaterial = true;
-    CHECK(DecideBuild(key.world, key.body, &target, key, seen) == BuildStep::Paint);
+    CHECK(DecideBuild(key.world, key.body, &target, key, seen, false, CopyKind::Player) == BuildStep::Paint);
 }
 
 TEST_CASE("Only unannounced NPCs on a guest lose AI and 3D", "[copies][guest-own-npc]")
@@ -289,12 +297,12 @@ TEST_CASE("An unfinished player copy can retire before the first published bindi
 {
     const ActorKey key{WorldId{7}, {PlayerSubject(PlayerId{2}), LifeId{1}}, 0xff000812, 1};
     const NativeActor copy{key, false};
-    CHECK(DecideBuild(key.world, key.body, nullptr, {}, copy) == BuildStep::Retire);
+    CHECK(DecideBuild(key.world, key.body, nullptr, {}, copy, false, CopyKind::Player) == BuildStep::Retire);
     CHECK(RemovalBlocked(key.body, copy));
     CHECK_FALSE(RemovalBlocked(key.body, {}));
     const ActorLife replacement{key.body.actor, LifeId{2}};
     CHECK_FALSE(RemovalBlocked(replacement, copy));
-    CHECK(DecideBuild(key.world, replacement, nullptr, {}, copy) == BuildStep::Stale);
+    CHECK(DecideBuild(key.world, replacement, nullptr, {}, copy, false, CopyKind::Player) == BuildStep::Stale);
 }
 
 TEST_CASE("Only actor pools allow engine rounding in the state readback", "[actor-state]")
@@ -355,7 +363,9 @@ TEST_CASE("Only the initial installation of a living NPC can stand up a placed c
     ActorReport target{key.body};
     NativeActor seen{key, true};
     seen.state.dead = true;
-    const auto next = [&](bool starting) { return DecideBuild(key.world, key.body, &target, key, seen, starting); };
+    const auto next = [&](bool starting) {
+        return DecideBuild(key.world, key.body, &target, key, seen, starting, CopyKind::Player);
+    };
     CHECK(next(true) == BuildStep::Revive);
     CHECK(next(false) == BuildStep::State);
     seen.awaitingDeath = true;
@@ -484,31 +494,19 @@ TEST_CASE("Only a different temporary roll can change a placed base", "[copies][
     CHECK_FALSE(ChooseNpc(actor, {.base = 0xff000123}).pick);
 }
 
-TEST_CASE("A kneeling copy holds kNoBleedoutRecovery only for life state 8 and preserves a record-owned flag",
+TEST_CASE("A kneeling copy holds kNoBleedoutRecovery until it is let go, and never clears a flag from its own record",
           "[copies][actor-state]")
 {
     using Action = BleedoutAction;
-    // Normal copy (flag initially clear): set on life 8, keep while kneeling, clear on stand-up, death or release.
-    CHECK(DecideBleedoutHold(true, false, 0, false, false) == BleedoutHold{Action::Keep, false});
-    CHECK(DecideBleedoutHold(true, false, 8, false, false) == BleedoutHold{Action::Set, true});
-    CHECK(DecideBleedoutHold(true, false, 8, true, true) == BleedoutHold{Action::Keep, true});
-    CHECK(DecideBleedoutHold(true, false, 8, false, true) == BleedoutHold{Action::Set, true});
-    CHECK(DecideBleedoutHold(true, false, 0, true, true) == BleedoutHold{Action::Clear, false});
-    CHECK(DecideBleedoutHold(true, true, 8, true, true) == BleedoutHold{Action::Clear, false});
-    CHECK(DecideBleedoutHold(true, true, 0, true, true) == BleedoutHold{Action::Clear, false});
-    CHECK(DecideBleedoutHold(false, false, 8, true, true) == BleedoutHold{Action::Clear, false});
-    CHECK(DecideBleedoutHold(false, false, 8, false, true) == BleedoutHold{Action::Keep, false});
-
-    // Essential down (life 7) is not widened; transitioning 8 -> 7 releases the life-8 hold.
-    CHECK(DecideBleedoutHold(true, false, 7, false, false) == BleedoutHold{Action::Keep, false});
-    CHECK(DecideBleedoutHold(true, false, 7, true, true) == BleedoutHold{Action::Clear, false});
-
-    // An NPC that already had kNoBleedoutRecovery from its own record keeps it through every transition.
-    CHECK(DecideBleedoutHold(true, false, 0, true, false) == BleedoutHold{Action::Keep, false});
-    CHECK(DecideBleedoutHold(true, false, 8, true, false) == BleedoutHold{Action::Keep, false});
-    CHECK(DecideBleedoutHold(true, false, 0, true, false) == BleedoutHold{Action::Keep, false});
-    CHECK(DecideBleedoutHold(true, true, 0, true, false) == BleedoutHold{Action::Keep, false});
-    CHECK(DecideBleedoutHold(false, false, 8, true, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(true, false, false) == BleedoutHold{Action::Set, true});
+    CHECK(DecideBleedoutHold(true, true, true) == BleedoutHold{Action::Keep, true});
+    CHECK(DecideBleedoutHold(true, false, true) == BleedoutHold{Action::Set, true}); // cleared here meanwhile
+    CHECK(DecideBleedoutHold(false, true, true) == BleedoutHold{Action::Clear, false});
+    CHECK(DecideBleedoutHold(false, false, true) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(false, false, false) == BleedoutHold{Action::Keep, false});
+    // Its record's own flag was never ours.
+    CHECK(DecideBleedoutHold(true, true, false) == BleedoutHold{Action::Keep, false});
+    CHECK(DecideBleedoutHold(false, true, false) == BleedoutHold{Action::Keep, false});
 }
 
 TEST_CASE("A leveled base change defers Reload3D until an in-flight queued 3D load finishes",
@@ -630,19 +628,20 @@ TEST_CASE("A player copy drops items its owner took off while NPC copies keep th
     const std::vector<Garment> worn{{helmet, 1, true}, {shield, 1, true}};
     const Hands hands{.left = shield, .right = sword};
 
-    CHECK(ExcessCopyItems(CopyKind::Placed, carried, worn, hands).empty());
-    CHECK(ExcessCopyItems(CopyKind::Created, carried, worn, hands).empty());
-    CHECK(ExcessCopyItems(CopyKind::Player, carried, worn, hands) ==
+    CHECK(ExcessCopyItems(CopyKind::Placed, carried, worn, hands, {}, {}).empty());
+    CHECK(ExcessCopyItems(CopyKind::Created, carried, worn, hands, {}, {}).empty());
+    CHECK(ExcessCopyItems(CopyKind::Player, carried, worn, hands, {}, {}) ==
           std::vector<CopyDrop>{{sword, 1}, {arrow, 1}, {bow, 1}});
 
     // Dual-wielding two of the same weapon keeps both; taking one off drops one; taking both off drops both.
     const std::map<ItemId, int32_t> dual{{sword, 2}};
-    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {.left = sword, .right = sword}).empty());
-    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {.right = sword}) == std::vector<CopyDrop>{{sword, 1}});
-    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {}) == std::vector<CopyDrop>{{sword, 2}});
+    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {.left = sword, .right = sword}, {}, {}).empty());
+    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {.right = sword}, {}, {}) == std::vector<CopyDrop>{{sword, 1}});
+    CHECK(ExcessCopyItems(CopyKind::Player, dual, {}, {}, {}, {}) == std::vector<CopyDrop>{{sword, 2}});
 
     // Two-handed weapon fills both hand fields on Hands while needing one carried item.
-    CHECK(ExcessCopyItems(CopyKind::Player, {{bow, 1}, {sword, 1}}, {}, {.left = bow, .right = bow, .both = true}) ==
+    CHECK(ExcessCopyItems(CopyKind::Player, {{bow, 1}, {sword, 1}}, {}, {.left = bow, .right = bow, .both = true}, {},
+                          {}) ==
           std::vector<CopyDrop>{{sword, 1}});
 
     // Target garments and hands stay even while 38894 refuses to equip them.

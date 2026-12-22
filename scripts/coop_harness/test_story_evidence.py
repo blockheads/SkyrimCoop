@@ -456,6 +456,10 @@ class StoryManager(unittest.TestCase):
         with self.assertRaises(Missing):
             story.souls(dict(host=3, guest=None), before)
 
+    def test_a_host_screen_without_absorb_art_is_a_problem(self):
+        row = dict(art=dict(host=[], guest=[[15, 20, 99]]), souls=dict(host=3, guest=1))
+        self.assertEqual(story.absorption(row, dict(host=2, guest=0), 99), ["host showed no absorb art"])
+
     def test_empty_effects_are_distinct_from_an_unreadable_blessing_list(self):
         ctx = Mock()
         ctx.player_snapshot.side_effect = [{"effects": []}, {}]
@@ -749,8 +753,8 @@ class PartyDeeds(unittest.TestCase):
 
         ctx.player_command.side_effect = effects
         with patch.object(dragon_souls, "script_frames", return_value=[]), \
-                dragon_souls.grounded_dragon(ctx, "guest") as beast:
-            beast.is_killed()
+                dragon_souls.grounded_dragon(ctx) as beast:
+            beast.killed_by("guest")
             beast.expect_soul_for_both()
 
     def test_the_guests_dragon_gives_both_one_soul_and_shows_the_streams(self):
@@ -769,6 +773,11 @@ class PartyDeeds(unittest.TestCase):
             "host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True], on=0x14)
         self.assertEqual([c.args[1] for c in self.ctx.console_on.call_args_list][:2],
                          ["0000004D.setallowflying 0", "0000004D.enable"])
+
+    def test_a_dragon_that_was_not_placed_is_inconclusive(self):
+        self.ctx.script_answer.return_value = None
+        with self.assertRaisesRegex(Inconclusive, "PlaceAtMe placed no dragon"), dragon_souls.grounded_dragon(self.ctx):
+            pass
 
     def test_a_dragon_that_never_dies_fails_at_its_death_and_is_cleared_away(self):
         with self.assertRaisesRegex(Failure, "the dragon dies.*4D dead False"):

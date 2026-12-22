@@ -636,11 +636,11 @@ TEST_CASE_METHOD(ActorGames, "A copy repairs health after a value write or model
     Settle();
     auto& copy = away.actors.at(guard.actor);
     REQUIRE(copy.state.health == owner.state.health);
-    const auto before = copy.key;
     if (GENERATE(false, true))
-        away.Rebuild(guard.actor);
+        away.Reload(guard.actor);
+    else
+        away.changes.push_back({copy.key, copy.key});
     copy.state.health = {100, 0, 50};
-    away.changes.push_back({before, copy.key});
     for (int i = 0; i < 12; ++i)
     {
         guest.UpdateAt(0);
@@ -808,7 +808,9 @@ TEST_CASE_METHOD(ActorGames, "A copy's name, magicka and mid-sheathe faults are 
     Settle();
     auto& copy = away.actors.at(guard.actor);
     const auto key = copy.key;
-    const auto compare = [&] { return DecideBuild(world, guard, &target, key, away.Observe(world, guard.actor)); };
+    const auto compare = [&] {
+        return DecideBuild(world, guard, &target, key, away.Observe(world, guard.actor), false, CopyKind::Player);
+    };
     REQUIRE(compare() == BuildStep::Ready);
     SECTION("A name from a different roll")
     {

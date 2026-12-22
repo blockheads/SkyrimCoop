@@ -1,6 +1,6 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <fake/ActorGames.h>
 #include <fake/ChestGames.h>
 #include <party/rules/Ownership.h>
@@ -153,7 +153,7 @@ TEST_CASE_METHOD(Party, "The host takes an image name only for a reference its o
     const NativeDrop there{0xff000f99, 7788}, here{0xff000f99, 3344};
     const auto name = ImageId(there.form);
     away.loose[there] = {spoon, inn};
-    REQUIRE(away.NameImage(&ImageId) == 1);
+    REQUIRE(away.NameImage() == 1);
     guest.Items().PickUp(name);
     Settle();
     CHECK(authority.CountStack(ben, spoon.item) == 0);
@@ -161,7 +161,7 @@ TEST_CASE_METHOD(Party, "The host takes an image name only for a reference its o
     CHECK(away.loose.contains(there));
 
     home.loose[here] = {spoon, inn};
-    REQUIRE(home.NameImage(&ImageId) == 1);
+    REQUIRE(home.NameImage() == 1);
     guest.Items().PickUp(name);
     Settle();
     CHECK(authority.CountStack(ben, spoon.item) == 1);

@@ -12,7 +12,7 @@ constexpr unsigned kUpdatesPerJob = 4;
 
 bool ValidClip(const ClipSet& aClip)
 {
-    return (aClip.slot == 3 || aClip.slot == 4 || aClip.slot == 47) && !aClip.event.empty() &&
+    return (aClip.slot == kActionSlot || aClip.slot == kInstantSlot || aClip.slot == kMovementSlot) && !aClip.event.empty() &&
            aClip.event.size() <= 512 && aClip.event.find('\0') == std::string::npos;
 }
 } // namespace
@@ -74,7 +74,7 @@ ClipHolder HolderOf(const ClipSet& aClip)
 {
     // An interaction's end (39798) releases the process's instant set, and moving a copy to another cell ends one.
     // A movement idle (47) has no place in the process.
-    return aClip.slot == 3 ? ClipHolder::Process : ClipHolder::Copy;
+    return aClip.slot == kActionSlot ? ClipHolder::Process : ClipHolder::Copy;
 }
 
 bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, GraphStreamId aStream)
@@ -116,9 +116,10 @@ bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
            aPoint.tick >= apPosition->tick;
 }
 
-bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint)
+bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint, std::optional<uint64_t> aRequested)
 {
-    return !apCurrent || apCurrent->state != GraphPhase::Playing || apCurrent->next != aPoint.next ||
+    return (aRequested && aPoint.tick > *aRequested) || !apCurrent || apCurrent->state != GraphPhase::Playing ||
+           apCurrent->next != aPoint.next ||
            (!apCurrent->tick && aPoint.tick);
 }
 
@@ -182,9 +183,9 @@ bool NeedsArrivalPoint(const std::deque<TimedInput>& aInputs, uint64_t aLatest)
 
 bool AwaitsFreshPoint(bool aBehind, bool aLoading, const GraphPoint& aPoint)
 {
-    return aBehind && !aLoading && std::ranges::any_of(aPoint.clips, [](const ClipSet& aClip) {
-        return HolderOf(aClip) == ClipHolder::Process;
-    });
+    // An attack or a turn is over by then. An interaction's idle usually still plays.
+    return aBehind && !aLoading &&
+           std::ranges::any_of(aPoint.clips, [](const ClipSet& aClip) { return aClip.slot != kInstantSlot; });
 }
 
 size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)

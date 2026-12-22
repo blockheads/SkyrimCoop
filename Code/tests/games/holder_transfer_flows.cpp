@@ -628,6 +628,38 @@ TEST_CASE("The host's roll of a placed chest reaches every closed copy; a late j
     CHECK(p.one.Contents() == p.host.Contents());
 }
 
+TEST_CASE("A roll that arrives while its chest is open is answered by the contents the menu took",
+          "[container-transfer][req:features/items:E1][req:general/once:R1]")
+{
+    Players p;
+    constexpr HolderMenu other{0x1A002, 72};
+    for (auto* side : {&p.host, &p.one, &p.two})
+        side->menus.objects[other.form].handle = other.handle;
+    p.host.Contents() = {{sword, 1}, {goldStack, 12}};
+    p.one.Open();
+    p.Settle();
+    p.host.game.Holders().Rolled(chest.form);
+    p.Settle();
+    // Take All: the menu closes before the host's answer.
+    p.one.Move(HolderActions::Take, 1);
+    p.one.Move(HolderActions::Take, 12, goldStack);
+    p.one.game.Holders().Use({});
+    p.Settle();
+    REQUIRE(p.one.Contents().empty());
+
+    p.one.Open(other);
+    p.Settle();
+    p.one.game.Holders().Use({});
+    p.Settle();
+    const auto reads = p.one.menus.reads;
+    p.Settle();
+    CHECK(p.one.menus.reads == reads);
+    p.one.Contents()[sword] = 1; // A change of this game alone.
+    p.one.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.one.Contents() == Bag{{sword, 1}});
+}
+
 TEST_CASE("A store rereads the remaining poison doses before sending the selection",
           "[potions][container-transfer][req:features/items:R2]")
 {
@@ -1803,6 +1835,7 @@ TEST_CASE_METHOD(ShopFloor, "A paid book is in the buyer's bag while the shop is
     CHECK(buyer.items.bag == paid);
     CHECK(Lying(book) == 0);
     CHECK(host.game.HostItems()->CountStack(player, prince) == 1);
+    CHECK(host.game.HostItems()->CountStack(player, coins) == 5);
     buyer.items.menu = OpenBag::None;
     buyer.game.Items().ReadersFinished();
     Settle();
@@ -1828,6 +1861,23 @@ TEST_CASE_METHOD(ShopFloor, "A paid book waits for any other item menu and then 
     CHECK(one.items.bag == Bag{{coins, 5}, {prince, 1}});
     CHECK(one.items.pickups.size() == 1);
     CHECK(Lying(book) == 0);
+}
+
+TEST_CASE_METHOD(ShopFloor, "Another chest's roll that arrives during a purchase leaves the shop's stock alone",
+                 "[barter][container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    constexpr HolderMenu barrel{0x1A002, 72};
+    for (auto* player : {&host, &one, &two})
+        player->menus.objects[barrel.form].handle = barrel.handle;
+    const auto stock = host.Contents();
+    REQUIRE(one.Contents() == stock);
+    host.menus.objects.at(barrel.form).items = {{prince, 2}};
+    host.game.Holders().Rolled(barrel.form);
+    Settle();
+    CHECK(host.Contents() == stock);
+    CHECK(one.Contents() == stock);
+    CHECK(two.Contents() == stock);
+    CHECK(one.menus.objects.at(barrel.form).items == Bag{{prince, 2}});
 }
 
 TEST_CASE_METHOD(ShopFloor, "An ordinary pickup still waits for the open shop to close",
@@ -1865,19 +1915,6 @@ TEST_CASE_METHOD(ShopFloor, "Two guests press Buy on one book and only the first
     CHECK(Lying(otherBook) == 3);
     CHECK(host.Contents().at(coins) == 22);
     CHECK(one.menus.notices.size() + two.menus.notices.size() == 1);
-}
-
-TEST_CASE_METHOD(ShopFloor, "The host buys a book off the shelf with its own gold, credited once",
-                 "[barter][loose][req:party/each-players-own:R4]")
-{
-    Buy(host);
-    Settle();
-    CHECK(host.items.bag == Bag{{coins, 5}, {prince, 1}});
-    CHECK(host.game.HostItems()->CountStack(ana, prince) == 1);
-    CHECK(host.game.HostItems()->CountStack(ana, coins) == 5);
-    CHECK(Lying(book) == 0);
-    CHECK(Lying(otherBook) == 3);
-    CHECK(host.Contents().at(coins) == 22);
 }
 
 TEST_CASE_METHOD(ShopFloor, "A buyer whose own game lost the paid book still receives it once",

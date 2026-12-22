@@ -73,6 +73,8 @@ struct BGSSaveLoadGame
     void EndLoading(bool aWasClear) noexcept;
     // Which of aFlags the form's change record holds (35577): what a save, or its cell's unload, keeps of it.
     [[nodiscard]] bool HasChange(const TESForm& acForm, uint32_t aFlags) const noexcept;
+    // Whether a change record has this number (35593). An unloaded created reference keeps one, a deleted one does not.
+    [[nodiscard]] bool IsFormIdInUse(uint32_t aFormId) const noexcept;
     // The flags of aMask its record holds, one GetChange each.
     [[nodiscard]] uint32_t ChangeFlags(const TESForm& acForm, uint32_t aMask) const noexcept;
 
