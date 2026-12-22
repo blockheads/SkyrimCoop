@@ -1,7 +1,6 @@
 """A named guest lies dead beside the host, who tries to loot it."""
 from contextlib import contextmanager
 
-from .combat import party_held_in_combat
 from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
@@ -67,11 +66,9 @@ class Guest:
 
     @contextmanager
     def lies_dead(self):
-        """Combat holds the recovery timer while the host tries to loot it."""
         ctx = self.ctx
         try:
-            with party_held_in_combat(ctx, ""):
-                yield Body(ctx)
+            yield Body(ctx)
         finally:
             with cleanup(ctx):
                 close(ctx, "", CONTAINER)

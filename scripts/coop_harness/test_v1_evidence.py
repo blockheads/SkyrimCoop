@@ -160,7 +160,6 @@ class Loot(unittest.TestCase):
         self.ctx = offline()
         self.ctx.item_count.side_effect = lambda game, holder, item: 2 if game else 1
         self.ctx.player_command.return_value = dict(count=2)
-        self.ctx.ragdoll_of.return_value = [dict(awake=False)]
         self.ctx.menus.return_value = set()
 
     def body(self):
@@ -253,26 +252,19 @@ class Loot(unittest.TestCase):
             with self.subTest(why=why), self.assertRaisesRegex(Failed, why):
                 body.expect_nothing_taken()
 
-    def test_crash_during_activation_keeps_combat_cleanup_restart_and_original_failure(self):
+    def test_a_crash_at_the_press_outlives_a_failed_cleanup_and_the_guest_still_restarts(self):
         ctx = self.ctx
         ctx.game_state.return_value = dict(online=True)
         ctx.race_panel.return_value = 0
-        ctx.spawn_host_npc.return_value = 71, 1, 2
-        ctx.stage_spot.return_value = [0, 0, 0]
-        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14), ai_state=dict(combat=1, in_combat=True),
-                                           placement=dict(position=[0, 0, 0]))
-        failures = {"00000047.disable": RuntimeError("disable")}
-        ctx.console_on.side_effect = lambda game, line: (_ for _ in ()).throw(failures[line]) if line in failures else None
         ctx.activate_ref.side_effect = GameCrash("activation")
         activation(ctx)
         ctx.game.return_value.read_status.return_value = dict(world=guest())
         with (patch.object(player_body, "input_state", return_value={}), patch.object(player_body, "input_problems", return_value=[]),
               patch.object(player_body.Guest, "expect_press_opens_npc_loot"),
+              patch.object(player_body, "close", side_effect=RuntimeError("menu")),
               self.assertRaisesRegex(GameCrash, "activation")):
             host_cannot_loot_guest.run(ctx)
-        self.assertEqual(ctx.console_on.call_args_list[-3:], [call("", line) for line in
-                         ("00000047.disable", "00000047.markfordelete", "player.stopcombat")])
-        self.assertEqual(str(ctx.cleanup_errors[0]), "disable")
+        self.assertEqual([str(error) for error in ctx.cleanup_errors], ["menu"])
         ctx.restart_client.assert_called_once()
         ctx.rejoin_client.assert_called_once()
 
