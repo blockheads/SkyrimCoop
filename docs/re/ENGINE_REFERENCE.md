@@ -385,26 +385,26 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 20528 | `0x310820` | `TESWorldSpace::sub_20528` | meh | call | `persistent` | [Departure.cpp:39](../../Code/adapters/Actors/Departure.cpp#L39) |  |
 | 23605 | `0x38f910` | `BGSEquipSlot::Covers` | IDA | call | `covers` | [Outfit.cpp:54](../../Code/adapters/Actors/Outfit.cpp#L54) |  |
 | 27040 | `0x43c530` | `ApplyMasksToRenderTarget` | SKSE PL | call | `CreateTints` | [FacePaint.cpp:95](../../Code/adapters/Actors/FacePaint.cpp#L95) |  |
-| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `createPackage` | [Movement.cpp:483](../../Code/adapters/Actors/Movement.cpp#L483) |  |
-| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `fillProcedure` | [Movement.cpp:484](../../Code/adapters/Actors/Movement.cpp#L484) |  |
+| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `createPackage` | [Movement.cpp:474](../../Code/adapters/Actors/Movement.cpp#L474) |  |
+| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `fillProcedure` | [Movement.cpp:475](../../Code/adapters/Actors/Movement.cpp#L475) |  |
 | 36922 | `0x6683f0` | `TaskQueueInterface::QueueAddToWorld` | IDA | call | `add` | [Furniture.cpp:76](../../Code/adapters/Actors/Furniture.cpp#L76) |  |
 | 36925 | `0x6684c0` | `TaskQueueInterface::QueueSetMotionType` | IDA | call | `motion` | [Furniture.cpp:77](../../Code/adapters/Actors/Furniture.cpp#L77) |  |
 | 36929 | `0x6685c0` | `TaskQueueInterface::QueueSetCollisionLayerAndGroup` | IDA | call | `layer` | [Furniture.cpp:78](../../Code/adapters/Actors/Furniture.cpp#L78) |  |
-| 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `protectedFlags` | [Movement.cpp:501](../../Code/adapters/Actors/Movement.cpp#L501) |  |
+| 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `protectedFlags` | [Movement.cpp:492](../../Code/adapters/Actors/Movement.cpp#L492) |  |
 | 37247 | `0x674b70` | `Actor::GetCurrentScene` | meh | call | `currentScene` | [Outfit.cpp:234](../../Code/adapters/Actors/Outfit.cpp#L234) |  |
-| 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `attachment` | [Movement.cpp:502](../../Code/adapters/Actors/Movement.cpp#L502) |  |
-| 37474 | `0x687080` | `Actor::EndInterruptPackage` | IDA CL meh | call | `endPackage` | [FirstFrame.cpp:70](../../Code/adapters/Actors/FirstFrame.cpp#L70) |  |
+| 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `attachment` | [Movement.cpp:493](../../Code/adapters/Actors/Movement.cpp#L493) |  |
+| 37474 | `0x687080` | `Actor::EndInterruptPackage` | IDA CL meh | call | `endPackage` | [FirstFrame.cpp:59](../../Code/adapters/Actors/FirstFrame.cpp#L59) |  |
 | 37688 | `0x69df90` | `Actor::RemoveFromFaction` | CL meh | call | `remove` | [Factions.cpp:81](../../Code/adapters/Actors/Factions.cpp#L81) |  |
-| 37735 | `0x6a1170` | `Actor::KillImmediate` | CL meh | call | `finish` | [Movement.cpp:524](../../Code/adapters/Actors/Movement.cpp#L524) |  |
-| 37752 | `0x6a2010` | `Character::UpdateVoiceTimer` | IDA meh | call | `voice` | [Movement.cpp:500](../../Code/adapters/Actors/Movement.cpp#L500) |  |
+| 37735 | `0x6a1170` | `Actor::KillImmediate` | CL meh | call | `finish` | [Movement.cpp:515](../../Code/adapters/Actors/Movement.cpp#L515) |  |
+| 37752 | `0x6a2010` | `Character::UpdateVoiceTimer` | IDA meh | call | `voice` | [Movement.cpp:491](../../Code/adapters/Actors/Movement.cpp#L491) |  |
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | call | `equip` | [Outfit.cpp:66](../../Code/adapters/Actors/Outfit.cpp#L66) |  |
 | 38896 | `0x6dc560` | `ActorEquipManager::EquipSpellBySlot` | IDA | call | `select` | [Outfit.cpp:128](../../Code/adapters/Actors/Outfit.cpp#L128) |  |
 | 38897 | `0x6dc5d0` | `ActorEquipManager::EquipShout` | CL meh | call | `equipVoice` | [Outfit.cpp:115](../../Code/adapters/Actors/Outfit.cpp#L115) |  |
 | 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `unequip` | [Outfit.cpp:86](../../Code/adapters/Actors/Outfit.cpp#L86) |  |
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `clear` | [Outfit.cpp:129](../../Code/adapters/Actors/Outfit.cpp#L129) |  |
 | 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `clearVoice` | [Outfit.cpp:116](../../Code/adapters/Actors/Outfit.cpp#L116) |  |
-| 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:531](../../Code/adapters/Actors/Movement.cpp#L531) |  |
-| 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:532](../../Code/adapters/Actors/Movement.cpp#L532) |  |
+| 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:522](../../Code/adapters/Actors/Movement.cpp#L522) |  |
+| 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:523](../../Code/adapters/Actors/Movement.cpp#L523) |  |
 | 39907 | `0x724600` | `ActorProcessManager::SetEquipFlag` | IDA SKSE meh | call | `setEquipFlag` | [ActorCopies.cpp:668](../../Code/adapters/Actors/ActorCopies.cpp#L668) |  |
 | 40022 | `0x728120` | `?` | - | call | `add` | [Perks.cpp:28](../../Code/adapters/Actors/Perks.cpp#L28) | **undocumented** |
 | 40023 | `0x7282d0` | `?` | - | call | `remove` | [Perks.cpp:29](../../Code/adapters/Actors/Perks.cpp#L29) | **undocumented** |
@@ -599,19 +599,19 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 12952 | `0x190b00` | `TESFullName::sub_12952` | meh | call | `visible` | [Map.cpp:25](../../Code/adapters/Maps/Map.cpp#L25) |  |
-| 12953 | `0x190b10` | `TESFullName::sub_12953` | meh | call | `visible` | [Map.cpp:59](../../Code/adapters/Maps/Map.cpp#L59) |  |
-| 12954 | `0x190b40` | `TESFullName::sub_12954` | meh | call | `travel` | [Map.cpp:26](../../Code/adapters/Maps/Map.cpp#L26) |  |
-| 12955 | `0x190b50` | `?` | - | call | `travel` | [Map.cpp:60](../../Code/adapters/Maps/Map.cpp#L60) | **undocumented** |
-| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `lookup` | [Map.cpp:76](../../Code/adapters/Maps/Map.cpp#L76) |  |
+| 12952 | `0x190b00` | `TESFullName::sub_12952` | meh | call | `visible` | [Map.cpp:24](../../Code/adapters/Maps/Map.cpp#L24) |  |
+| 12953 | `0x190b10` | `TESFullName::sub_12953` | meh | call | `visible` | [Map.cpp:58](../../Code/adapters/Maps/Map.cpp#L58) |  |
+| 12954 | `0x190b40` | `TESFullName::sub_12954` | meh | call | `travel` | [Map.cpp:25](../../Code/adapters/Maps/Map.cpp#L25) |  |
+| 12955 | `0x190b50` | `?` | - | call | `travel` | [Map.cpp:59](../../Code/adapters/Maps/Map.cpp#L59) | **undocumented** |
+| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `lookup` | [Map.cpp:75](../../Code/adapters/Maps/Map.cpp#L75) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `lookup` | [Markers.cpp:52](../../Code/adapters/Maps/Markers.cpp#L52) |  |
 | 18905 | `0x2bb180` | `TESObjectCELL::GetLocation` | CL PL meh | call | `location` | [Markers.cpp:51](../../Code/adapters/Maps/Markers.cpp#L51) |  |
-| 20219 | `0x301120` | `TESObjectREFR::GetMapMarkerData` | meh | call | `data` | [Map.cpp:41](../../Code/adapters/Maps/Map.cpp#L41) |  |
-| 20219 | `0x301120` | `TESObjectREFR::GetMapMarkerData` | meh | call | `data` | [Map.cpp:50](../../Code/adapters/Maps/Map.cpp#L50) |  |
+| 20219 | `0x301120` | `TESObjectREFR::GetMapMarkerData` | meh | call | `data` | [Map.cpp:40](../../Code/adapters/Maps/Map.cpp#L40) |  |
+| 20219 | `0x301120` | `TESObjectREFR::GetMapMarkerData` | meh | call | `data` | [Map.cpp:49](../../Code/adapters/Maps/Map.cpp#L49) |  |
 | 20496 | `0x30e1b0` | `TESWorldSpace::AdjustWorldMapPosition` | IDA meh | call | `adjust` | [Markers.cpp:89](../../Code/adapters/Maps/Markers.cpp#L89) |  |
-| 20528 | `0x310820` | `TESWorldSpace::sub_20528` | meh | call | `persistent` | [Map.cpp:103](../../Code/adapters/Maps/Map.cpp#L103) |  |
-| 40535 | `0x74cc30` | `PlayerCharacter::SetPlayerMapMarker` | IDA | call | `place` | [Map.cpp:108](../../Code/adapters/Maps/Map.cpp#L108) |  |
-| 40536 | `0x74cd90` | `PlayerCharacter::ClearPlayerMapMarker` | IDA meh | call | `remove` | [Map.cpp:95](../../Code/adapters/Maps/Map.cpp#L95) |  |
+| 20528 | `0x310820` | `TESWorldSpace::sub_20528` | meh | call | `persistent` | [Map.cpp:102](../../Code/adapters/Maps/Map.cpp#L102) |  |
+| 40535 | `0x74cc30` | `PlayerCharacter::SetPlayerMapMarker` | IDA | call | `place` | [Map.cpp:107](../../Code/adapters/Maps/Map.cpp#L107) |  |
+| 40536 | `0x74cd90` | `PlayerCharacter::ClearPlayerMapMarker` | IDA meh | call | `remove` | [Map.cpp:94](../../Code/adapters/Maps/Map.cpp#L94) |  |
 | 406118 | `0x32566a8` | `Compass::MarkerFrames` | IDA | data | `frames` | [Compass.cpp:40](../../Code/adapters/Maps/Compass.cpp#L40) |  |
 
 ## adapters/Mounts
@@ -649,7 +649,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19750 | `0x2eece0` | `TESObjectREFR::FindReferenceFor3D` | CL meh | call | `referenceFor3D` | [Jobs.cpp:82](../../Code/adapters/Physics/Jobs.cpp#L82) |  |
 | 40150 | `0x735c20` | `?` | IDA | call | `beginGetUp` | [Simulation.cpp:157](../../Code/adapters/Physics/Simulation.cpp#L157) |  |
 | 40553 | `0x751a30` | `PlayerCharacter::ReleaseGrab` | IDA | call | `releaseGrab` | [Simulation.cpp:229](../../Code/adapters/Physics/Simulation.cpp#L229) |  |
-| 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | call | `collision` | [Observe.cpp:258](../../Code/adapters/Physics/Observe.cpp#L258) |  |
+| 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | call | `collision` | [Observe.cpp:247](../../Code/adapters/Physics/Observe.cpp#L247) |  |
 
 ## adapters/Quests
 
@@ -2169,8 +2169,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | call | `removeAll` | [TestHarness.cpp:493](../../Code/harness/TestHarness/TestHarness.cpp#L493) |  |
-| 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `clearVoice` | [TestHarness.cpp:503](../../Code/harness/TestHarness/TestHarness.cpp#L503) |  |
+| 38899 | `0x6dc8a0` | `ActorEquipManager::UnequipAll` | IDA PL | call | `removeAll` | [TestHarness.cpp:491](../../Code/harness/TestHarness/TestHarness.cpp#L491) |  |
+| 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `clearVoice` | [TestHarness.cpp:501](../../Code/harness/TestHarness/TestHarness.cpp#L501) |  |
 
 ## harness/TestHarness/Play
 
