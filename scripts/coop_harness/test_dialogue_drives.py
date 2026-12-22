@@ -3,6 +3,7 @@ import unittest
 from contextlib import contextmanager
 from unittest.mock import Mock, call, create_autospec, patch
 
+from .offline import Failed, polls
 from .actions.together import TogetherActions
 from .game import WRITES_WITH
 from .common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, LUCAN, NO_CLAW_LINE
@@ -16,13 +17,6 @@ from .scenarios.dialogue import (
 from .scenarios.world import story_box_host_answers
 from .actions.dialogue_witness import Witnessed
 from .checks import dialogue as rules
-
-
-def once(description, check, timeout, **kwargs):
-    result = check()
-    if not result:
-        raise AssertionError(description)
-    return result
 
 
 def speaker(kind):
@@ -168,7 +162,7 @@ class GuestChoice(unittest.TestCase):
                 self.problems(dict(self.host, choices=unreadable), self.guest)
 
     def test_one_key_press_then_needs_the_guests_answer_and_the_follower_slot(self):
-        ctx = Mock(wait_for=once, failure=AssertionError)
+        ctx = Mock(wait_for=polls(1), failure=Failed)
         ctx.player_record.return_value = {"name": "Rin"}
         accepted = dict(self.host, current_info=91, shared=dict(self.host["shared"], step=3))
         follower = dict(ready=True, member=True, leader=4006)
@@ -259,7 +253,7 @@ class CompetingClicks(unittest.TestCase):
 
 class RecordedPress(unittest.TestCase):
     def test_background_host_counts_the_answer_once_and_detects_a_missed_second_pick(self):
-        ctx = Mock(failure=AssertionError)
+        ctx = Mock(failure=Failed)
         turn = dict(id=91, step=1, list=2, picked="", target=6)
         host = dict(menu=False, shared=turn, current_info=0)
         menu = dict(menu=True, shared=turn, options=[dict(topic=70, info=71)])
@@ -271,13 +265,13 @@ class RecordedPress(unittest.TestCase):
         self.assertEqual(TogetherActions.lines_said(ctx), [])
         for _ in range(3):
             self.assertEqual(TogetherActions.lines_said(ctx), [dict(player=6, topic=70, info=71)])
-        with self.assertRaisesRegex(AssertionError, "Missed"):
+        with self.assertRaisesRegex(Failed, "Missed"):
             TogetherActions.lines_said(ctx)
 
 
 class JudgedLine(unittest.TestCase):
     def test_counts_are_local_but_the_host_judges_each_character(self):
-        ctx = Mock(wait_for=once)
+        ctx = Mock(wait_for=polls(1))
         ctx.client_on_host.return_value = 301
         ctx.item_count.side_effect = [0, 1]
         ctx.judged_line.side_effect = [NO_CLAW_LINE, next(iter(CLAW_FOUND_LINES))]
@@ -289,10 +283,10 @@ class JudgedLine(unittest.TestCase):
 
     def test_missing_or_wrong_info_does_not_prove_the_guest_has_a_turn_in(self):
         for line in (0, NO_CLAW_LINE, 123):
-            ctx = Mock(wait_for=once)
+            ctx = Mock(wait_for=polls(1))
             ctx.item_count.side_effect = [0, 1]
             ctx.judged_line.side_effect = [NO_CLAW_LINE, line]
-            with self.assertRaisesRegex(AssertionError, "claw holder"):
+            with self.assertRaisesRegex(Failed, "claw holder"):
                 claw_talk.expect_claw_lines(ctx, "guest")
 
 
@@ -307,12 +301,12 @@ class ScriptQuestion(unittest.TestCase):
             self.assertTrue(story.stone_question(dict(host=dict(host, waiting_for=waiting), guest=guest), 1, 1))
 
     def test_closed_boxes_do_not_prove_which_button_the_script_received(self):
-        ctx = Mock(wait_for=once, failure=AssertionError)
+        ctx = Mock(wait_for=polls(1), failure=Failed)
         clear = dict(open=False, waiting_for=None)
         host = dict(open=True, text="Take the sign?", buttons=[0, 1], waiting_for=1)
         ctx.player_command.side_effect = [dict(player_id=1), clear, clear, dict(id=27), host,
                                          dict(host, waiting_for=None), clear, clear, dict(done=True, value=-1)]
-        with self.assertRaisesRegex(AssertionError, "expected Cancel"):
+        with self.assertRaisesRegex(Failed, "expected Cancel"):
             story_box_host_answers.run(ctx)
         ctx.presses_box_button.assert_called_once_with("host", 1)
         ctx.player_command.assert_called_with("host", {"cmd": "papyrus_result", "id": 27})

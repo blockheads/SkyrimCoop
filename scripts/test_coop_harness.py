@@ -853,11 +853,7 @@ class Harness(unittest.TestCase):
         session.stop_game = Mock(return_value=True)
         session.collect_logs = Mock()
 
-        def wait(description, predicate, *args, **kwargs):
-            if not (value := predicate()):
-                raise session.failure(f"Timed out: {description}")
-            return value
-        session.wait_for = Mock(side_effect=wait)
+        session.wait_for = Mock(side_effect=polls(1))
         return session
 
     def test_quit_recipe_preserves_games_already_running(self):
@@ -1468,14 +1464,11 @@ class LoadMenu(unittest.TestCase):
             if path.endswith("entryList.length"):
                 return 1
             return "$LOAD"
-        def wait_for(what, check, *_, explain=None):
-            if not check():
-                raise TestFailure(explain() if explain else what)
         ctx = MagicMock()
         ctx.failure = Failed
         ctx.game.return_value.my_games = saves.parent
         ctx.menus.return_value = ["Journal Menu"]
-        ctx.menu_var.side_effect, ctx.tap_key.side_effect, ctx.wait_for.side_effect = menu_var, tap, wait_for
+        ctx.menu_var.side_effect, ctx.tap_key.side_effect, ctx.wait_for.side_effect = menu_var, tap, polls(1)
         JoinActions.load_latest_from_menu(ctx, "")
         return state["now"]
 
@@ -1519,14 +1512,9 @@ class RaceTab(unittest.TestCase):
                 menu["unread"] -= 1
                 return None
             return menu["arrow"]
-        def wait_for(what, check, *_, **__):
-            for _ in range(5):
-                if result := check():
-                    return result
-            raise TestFailure(what)
         ctx = MagicMock()
         ctx.failure = Failed
-        ctx.player_command.side_effect, ctx.menu_var.side_effect, ctx.wait_for.side_effect = command, menu_var, wait_for
+        ctx.player_command.side_effect, ctx.menu_var.side_effect, ctx.wait_for.side_effect = command, menu_var, polls(5)
         ctx.race_pointer.side_effect = lambda: JoinActions.race_pointer(ctx)
         try:
             JoinActions.clicks_race_tab(ctx)
@@ -2319,11 +2307,7 @@ class Repro(unittest.TestCase):
         ctx.dialogue.side_effect = lambda instance: next(menus)
         ctx.menus.return_value = {"Dialogue Menu"}
         ctx.player_command.return_value = {"ok": True}
-        def wait_for(what, check, seconds):
-            while not (result := check()):
-                pass
-            return result
-        ctx.wait_for.side_effect = wait_for
+        ctx.wait_for.side_effect = polls(3)
         self.assertEqual(PlayerVerbs.pick(ctx, "", "b"), {"picked": "b", "options": ["a", "b"]})
         ctx.pick_line_with_keys.assert_called_with("", 1)  # real input, as a player
 
@@ -5090,35 +5074,27 @@ class TestAuditScenarioFixes(unittest.TestCase):
         self.assertEqual(placed()[1:], [("", "AB.setpos x -100"), ("", "AB.setpos y 0")])
 
     def test_crime_guard_arrest_stocks_the_chest_it_steals_from(self):
-        from unittest.mock import call
-        from coop_harness.actions import theft as crime
+        from coop_harness.actions import theft
         from coop_harness.scenarios.items import guest_guard_arrest_fine
-        ctx = Mock(cleanup_errors=[])
-        ctx.player_cell.return_value = 0x123
-        ctx.container_items.return_value = {}
-        ctx.item_count.return_value = 0
-        ctx.player_golds.return_value = {"": 100, "client": 100}
-        ctx.player_command.side_effect = lambda game, req: (
-            {"references": [{"id": crime.SMALL_CHEST, "owner": 0}]} if req["cmd"] == "world_state" else {"level": 0})
-        ctx.crime_command.return_value = {"warnings": 0, "sentence": 0, "bounty": []}
-        ctx.local_player.return_value = {"position": [0, 0, 0], "local_actors": {}}
-        ctx.host_npc_state.return_value = {"session_id": 1, "position": [0, 100, 0]}
-        def wait_for(what, fn, *_args, **_kw):
-            if what == "the guest's container menu lists the chest":
-                raise TestFailure("stop before the theft")
-            return True
-        ctx.wait_for.side_effect = wait_for
-        with patch.object(crime, "spawn_npc", return_value=0x999):
-            with self.assertRaisesRegex(TestFailure, "stop before the theft"):
-                guest_guard_arrest_fine.run(ctx)
-        # An emptied chest's take-all steals nothing (2026-12-05): the flow stocks it before the guest opens it.
-        stocked = call.console_on("", f"{crime.SMALL_CHEST:X}.additem {crime.SWEETROLL:X} 3")
-        opened = call.activate_ref("client", crime.SMALL_CHEST, "chest")
-        self.assertIn(stocked, ctx.mock_calls)
-        self.assertEqual(ctx.mock_calls.count(opened), 1)
-        self.assertLess(ctx.mock_calls.index(stocked), ctx.mock_calls.index(opened))
+        ctx, chest = Mock(cleanup_errors=[], failure=Failed), {}
+        ctx.wait_for.side_effect = polls(1)
+        ctx.item_count.side_effect = lambda game, holder, item: chest.get(item)
+        ctx.game.return_value.read_status.return_value = dict(menus=[])
+
+        def console(game, line):
+            _, item, count = line.split()
+            chest[int(item, 16)] = int(count)
+
+        ctx.console_on.side_effect = console
+        # The chest never opens. An emptied one's take-all steals nothing: the flow stocks it before the guest opens it.
+        ctx.activate_ref.side_effect = lambda *_: self.assertEqual(chest, {theft.SWEETROLL: theft.ROLLS, theft.GOLD: theft.COINS})
+        with patch.object(guest_guard_arrest_fine, "guards_chest") as staged, \
+                patch.object(theft.Arrest, "guest_steps_into_view"), self.assertRaisesRegex(Failed, "lists the chest"):
+            staged.return_value.__enter__.return_value = theft.Arrest(ctx, 0x999, 0x998, 7, 0, 0x123)
+            staged.return_value.__exit__.return_value = False
+            guest_guard_arrest_fine.run(ctx)
+        ctx.activate_ref.assert_called_once_with("client", theft.SMALL_CHEST, "chest")
         ctx.tap_key.assert_not_called()
-        self.assertEqual(ctx.cleanup_errors, [])
 
     def test_guest_cannot_load_checks_empty_load_list_and_closes_journal_on_error(self):
         from coop_harness.actions.join import JoinActions

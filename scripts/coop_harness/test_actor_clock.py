@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from .offline import Failed
 from .actions import blessings
 from .checks import travel
 from .errors import Inconclusive
@@ -16,7 +17,7 @@ def sample(hour, host_clock, host_elapsed, guest_clock, guest_elapsed):
 
 class ActorClock(unittest.TestCase):
     def test_reads_the_player_from_the_same_status_as_the_clock(self):
-        ctx = Mock(failure=AssertionError)
+        ctx = Mock(failure=Failed)
         effect = dict(spell=0xFB99A, effect=7, flags=0, elapsed=3, duration=1440)
         game = dict(time=dict(raw_days=1, hour=2, scale=20), process_seconds=19)
         ctx.game.return_value.read_status.return_value = dict(game=game, world={"20": dict(effects=[effect])})
@@ -66,12 +67,12 @@ class ActorClock(unittest.TestCase):
         for timer in step.values():
             timer["remaining"] = 3600
         drift = dict(step, guest=dict(step["guest"], elapsed=188.25))
-        ctx = Mock(failure=AssertionError)
+        ctx = Mock(failure=Failed)
 
         def observe(label, still, timeout, **kwargs):
             self.assertFalse(still())
             self.assertFalse(still())
-            with self.assertRaisesRegex(AssertionError, "changed while paused"):
+            with self.assertRaisesRegex(Failed, "changed while paused"):
                 still()
 
         ctx.wait_for.side_effect = observe

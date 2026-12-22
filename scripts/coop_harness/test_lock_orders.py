@@ -5,6 +5,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import MagicMock, Mock, patch
 
+from .offline import Failed
 from .commands import Commands
 from .registry import Registry
 from .errors import Inconclusive
@@ -29,7 +30,7 @@ class LockOrderTests(unittest.TestCase):
     def setUp(self):
         self.host, self.guest = Mock(), Mock()
         self.host.read_status.return_value = self.guest.read_status.return_value = status()
-        self.ctx = Mock(failure=AssertionError)
+        self.ctx = Mock(failure=Failed)
         self.ctx.game.side_effect = lambda name="": self.guest if name == "client" else self.host
         self.ctx.known_lock_patterns.return_value = set()
         self.ctx.lock_order_reports.side_effect = lambda: Observations.lock_order_reports(self.ctx)
@@ -91,7 +92,7 @@ class LockOrderTests(unittest.TestCase):
         self.ctx.registry.add("visit", [], Mock(), doc="visit")
         self.ctx.KNOWN_CRASHES = {}
         attempt = Attempt(self.ctx, "visit", False)
-        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(AssertionError, "overlapped live: host"):
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(Failed, "overlapped live: host"):
             attempt.locks("", status(ORDER, LIVE))
 
     def test_an_absent_or_partial_tracker_is_not_a_clean_sample(self):
@@ -104,7 +105,7 @@ class LockOrderTests(unittest.TestCase):
 
     def test_a_tracker_that_failed_to_start_is_a_measured_failure(self):
         self.guest.read_status.return_value = status(enabled=False)
-        with self.assertRaisesRegex(AssertionError, "client.*lock tracker unavailable"):
+        with self.assertRaisesRegex(Failed, "client.*lock tracker unavailable"):
             self.ctx.lock_order_reports()
 
     def test_deliberately_disabled_tracking_is_visible_and_does_not_skip_the_other_game(self):

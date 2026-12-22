@@ -221,7 +221,7 @@ class WatchedPair(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.ctx = Mock(run_dir=Path(temp.name), failure=Failure, cleanup_errors=[])
-        self.ctx.wait_for.side_effect = self.once
+        self.ctx.wait_for.side_effect = polls(1)
         self.before, self.after = observations()
         self.after["guest"]["position"] = [600, 2048, 6978]
         copy = self.after["host"]["attacker"]
@@ -230,11 +230,6 @@ class WatchedPair(unittest.TestCase):
         self.end = deepcopy(self.after)
         self.end["guest"]["attacker"]["weapon_state"] = pairs.WEAPON_SHEATHED
         self.stopped = []
-
-    def once(self, label, poll, timeout, *, explain):
-        if rows := poll():
-            return rows
-        raise Failure(f"{label} ({explain()})")
 
     def status(self, ctx, who, op, **subjects):
         if op == "arm":
@@ -439,7 +434,7 @@ class WatchedPair(unittest.TestCase):
 
         def transient(label, poll, timeout, *, explain):
             if not self.ctx.key_on.called:
-                return self.once(label, poll, timeout, explain=explain)
+                return polls(1)(label, poll, timeout, explain=explain)
             result = poll()
             self.end["host"]["victim"]["lying"] = True
             return result or poll()
