@@ -78,6 +78,7 @@ ENGINE_SIGNATURE(25054, void(TESQuest*, uint32_t, BGSLocation*)); // TESQuest::F
 ENGINE_SIGNATURE(25066, BSPointerHandle<TESObjectREFR>*(TESQuest*, BSPointerHandle<TESObjectREFR>*, uint32_t)); // TESQuest::sub_25066
 ENGINE_SIGNATURE(25067, BGSLocation*(TESQuest*, uint32_t)); // TESQuest::GetAliasedLocation
 ENGINE_SIGNATURE(25086, bool(TESQuest*)); // TESQuest::sub_25086
+ENGINE_SIGNATURE(25160, uint32_t(void*, TESObjectREFR*)); // BGSRefAlias conditional fill candidate visitor (1 continue, 0 timeout)
 ENGINE_SIGNATURE(25615, bool(TESTopicInfo*, bool* apDeferred, TESObjectREFR* apSpeaker, TESObjectREFR* apPlayer)); // TESTopicInfo::Passes: say-once, its quest's dialogue conditions, its own
 ENGINE_SIGNATURE(25544, TESTopicInfo*(TESTopic*, bool* apOut, TESObjectREFR* apSpeaker, TESObjectREFR* apPlayer, bool aUnk, TESTopicInfo* apParentInfo, void* apHistory)); // TESTopic::sub_25544
 ENGINE_SIGNATURE(25587, void(TESTopicInfo::ResponseData** appList));

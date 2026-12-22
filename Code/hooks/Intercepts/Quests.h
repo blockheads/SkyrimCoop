@@ -12,6 +12,7 @@ struct QuestCallbacks
     void (*objective)(const ObjectiveEvent&);
     bool (*stage)(const TESQuestStageEvent&);
     bool (*refuseWrite)(uint32_t);
+    bool (*aliasCandidate)(const TESObjectREFR*);
     std::optional<uint32_t> (*reference)(uint32_t, uint32_t);
     std::optional<BGSLocation*> (*location)(uint32_t, uint32_t);
     void (*queued)(const BGSStoryEvent&);

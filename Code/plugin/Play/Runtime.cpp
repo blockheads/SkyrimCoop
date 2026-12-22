@@ -577,7 +577,7 @@ void ConnectHooks()
     ConnectMaps(&Input);
     ConnectItems(live.actors, &Input);
     ConnectObjects(live.actors, live.physics);
-    ConnectQuests();
+    ConnectQuests(live.actors);
     ConnectPairs();
     ConnectCombat();
     ConnectDialogue();

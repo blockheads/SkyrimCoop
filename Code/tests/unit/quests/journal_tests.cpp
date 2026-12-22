@@ -290,3 +290,11 @@ TEST_CASE("Arrivals count once until the last player leaves", "[story][arrivals]
     CHECK(places.Enter(PlayerId{3}, 0));
     CHECK(places.Enter(PlayerId{1}, 1));
 }
+
+TEST_CASE("A conditional alias fill skips both the local player and any player copy", "[world][quests]")
+{
+    CHECK(AliasFillCandidate(false, false));
+    CHECK_FALSE(AliasFillCandidate(true, false));
+    CHECK_FALSE(AliasFillCandidate(false, true));
+    CHECK_FALSE(AliasFillCandidate(true, true));
+}

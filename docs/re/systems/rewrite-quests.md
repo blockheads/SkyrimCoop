@@ -185,3 +185,23 @@ the unpacked image. The site retains its own previous target at runtime.
 | 21689 + 0x35 | `0x14033bde5` | 25067 |
 | 21690 + 0x3D | `0x14033be7d` | 25067 |
 | 21691 + 0x3D | `0x14033bf3d` | 25067 |
+
+## Conditional alias-fill candidates (Steam 1.7.104, 2026-12-21)
+
+`TESQuest::FillAliases` (25048, `0x1403d3d10`) calls `TESQuest::sub_25063` (25063, `0x1403d5ef0`) per
+`BGSRefAlias`. For fill type `0` (conditional / closest-match / in-loaded-area) it does not scan
+`ProcessLists`; it walks loaded cells (`TES+0xC0` interior via `25105` `0x1403db3d0`, exterior grid
+`TES+0x78` via `25114` `0x1403dbcf0` and sky cell), and unless `flags & 0x20` (in loaded area) all
+interior cells (`TESDataHandler+0xD10` via `25105`), worldspaces (`25116` -> `25112`/`25115`), and
+unloaded location special refs (`25117` -> `0x1403dd210`, ESM persistent refs only). Fill type `7`
+(linked-ref children) also feeds each child through the same visitor at `0x1403d6a19`.
+
+Every live-reference scanner calls `25160` (`0x1403deaf0`, `uint32_t(void* visitor, TESObjectREFR* candidate)`,
+returning `BSContainer::ForEachResult`: `1` continue, `0` time-slice stop). `25160` explicitly checks
+`candidate && candidate != g_thePlayer && !(candidate->formFlags & 0x20) && !(candidate->inGameFormFlags & 1)`
+before running `TESCondition_IsTrueParams` and appending to the candidate array; when `candidate == g_thePlayer`
+it returns `1` without touching the array or timer. A guest player's copy is an `Actor` in the cell with
+`candidate != g_thePlayer`, so `WIDragonKilled` (`0x50CE3`) cast it into `WIDragonKilledScene` (`0x50CE6`).
+`Hooks::AliasCandidate` (`Detour<25160>`) returns `1` when `AliasFillCandidate` rejects a player copy
+(`ActorCopies::PlayerCopy`). Forced (type `1`), story-event (type `3`), external (type `5`), unique-actor
+(type `6`), and `ForceRefIntoAlias` (25052) never call `25160`.
