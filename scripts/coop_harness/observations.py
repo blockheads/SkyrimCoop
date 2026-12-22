@@ -15,7 +15,6 @@ from .common import (
     DESYNC_WINDOW,
     FORM_TYPE_NAMES,
     KEPT_APART,
-    UNMEASURED_HOOKS,
     KNOWN_LOCK_PATTERNS,
     LOCK_PATTERN,
     ROOT,
@@ -39,9 +38,8 @@ def lock_audit_problem(sample):
         return "lock audit disabled by SKYRIMCOOP_LOCKORDER=0"
     if sample.get("enabled") is not True:
         return "lock tracker unavailable, check hook installation in the plugin log"
-    for field in ("report_count", "unmeasured_hooks"):
-        if type(sample.get(field)) is not int or sample[field] < 0:
-            return f"missing or invalid lock_order.{field}"
+    if type(sample.get("report_count")) is not int or sample["report_count"] < 0:
+        return "missing or invalid lock_order.report_count"
     if type(sample.get("stretches_overlapped")) is not bool:
         return "missing or invalid lock_order.stretches_overlapped"
     reports = sample.get("reports")
@@ -53,9 +51,9 @@ def lock_audit_problem(sample):
 
 
 def fresh_orders(reports, known):
-    """A missed hook is a failure throughout. A newly attributable order is also new."""
+    """A newly attributable order is also new."""
     return [row for key, row in reports.items()
-            if key not in known or key == UNMEASURED_HOOKS or (row[2] and not known[key][2])]
+            if key not in known or (row[2] and not known[key][2])]
 
 
 def check_lock_orders(ctx, new_locks):
@@ -326,9 +324,6 @@ class Observations:
                 raise Inconclusive(f"[{name or 'host'}] {issue}")
             # Kept apart stands only while the two stretches never ran at once in that game (lock-order.md).
             overlapped = sample["stretches_overlapped"]
-            if unmeasured := sample["unmeasured_hooks"]:
-                found.setdefault(UNMEASURED_HOOKS, (name or "host", f"{unmeasured} pass-through hooks not measured "
-                                                      "(LockOrder::IgnoreFrames: no unwind entry of their own)", True))
             for report in sample["reports"]:
                 match = LOCK_PATTERN.match(report)
                 sites = match.group(3)
@@ -347,7 +342,7 @@ class Observations:
         return found
 
     def new_lock_orders(ctx, known):
-        """lock_order_reports' (game, report, ours) since a baseline of them; an unmeasured hook stays a failure throughout."""
+        """lock_order_reports' (game, report, ours) since a baseline of them."""
         return fresh_orders(ctx.lock_order_reports(), known)
 
     def save_file(ctx, instance, name):

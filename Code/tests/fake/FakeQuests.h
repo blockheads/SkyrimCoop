@@ -24,13 +24,13 @@ struct StoredAliases
     void Load()
     {
         AliasArrayWalks<Array, StoredAliases> walks;
-        decltype(walks)::Frame walk;
-        walks.Begin(walk, &entries);
-        --entries.remaining; // 12719
-        if (!walks.Defer(&entries, this) && !entries.remaining)
-            freed = true; // 12047
-        readAfterFree = freed; // 12728, before it releases the array's lock
-        if (auto* after = walks.End(walk); after && !after->entries.remaining)
+        auto* after = walks.Visit(&entries, [&] {
+            --entries.remaining; // 12719
+            if (!walks.Defer(&entries, this) && !entries.remaining)
+                freed = true; // 12047
+            readAfterFree = freed; // 12728, before it releases the array's lock
+        });
+        if (after && !after->entries.remaining)
             after->freed = true;
     }
 };

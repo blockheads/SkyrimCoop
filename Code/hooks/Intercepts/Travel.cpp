@@ -1,4 +1,3 @@
-#include <BSCore/LockOrder.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Travel.h>
@@ -24,19 +23,11 @@ struct ProcessQueuedTravel : Detour<40438>
 {
     static uintptr_t Hook(PlayerCharacter* apPlayer)
     {
-        TravelScope scope;
-        const auto step = s_travel.before ? s_travel.before(apPlayer, scope) : TravelStep::Run;
-        if (step == TravelStep::Skip)
-            return 0;
-        const auto moved = Real(apPlayer);
-        if (step == TravelStep::Track && s_travel.after)
-            s_travel.after(moved, scope);
-        return moved;
+        return s_travel.process ? s_travel.process(apPlayer, &Real) : Real(apPlayer);
     }
 };
 
 Initializer s_travelHooks([] {
-    LockOrder::IgnoreFrames(EntryOf<ProcessQueuedTravel>());
     Install<ProcessQueuedTravel>();
     Install<CanFastTravel>();
 });

@@ -1,4 +1,5 @@
 #pragma once
+#include <ScopedSet.h>
 
 namespace Coop
 {
@@ -7,25 +8,14 @@ namespace Coop
 template <class Array, class List> class AliasArrayWalks
 {
   public:
-    struct Frame
-    {
-        Array* array{};
-        List* list{};
-        Frame* previous{};
-    };
-
     [[nodiscard]] bool Active() const { return m_head != nullptr; }
 
-    void Begin(Frame& aFrame, Array* apArray)
+    template <class Read> [[nodiscard]] List* Visit(Array* apArray, Read aRead)
     {
-        aFrame = {apArray, nullptr, m_head};
-        m_head = &aFrame;
-    }
-
-    [[nodiscard]] List* End(Frame& aFrame)
-    {
-        m_head = aFrame.previous;
-        return aFrame.list;
+        Frame here{apArray, nullptr, m_head};
+        const ScopedSet hold(m_head, &here);
+        aRead();
+        return here.list;
     }
 
     [[nodiscard]] bool Defer(Array* apArray, List* apList)
@@ -41,6 +31,12 @@ template <class Array, class List> class AliasArrayWalks
     }
 
   private:
+    struct Frame
+    {
+        Array* array;
+        List* list;
+        Frame* previous;
+    };
     Frame* m_head{};
 };
 } // namespace Coop

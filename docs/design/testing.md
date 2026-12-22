@@ -212,8 +212,7 @@ arrives and samples overlap counters on new text or after 250 ms.
 
 [Batch comparison](../../scripts/coop_harness/observations.py) fails on missing or incomplete audit
 evidence, retrying once when text trails the count. Only the first 64 patterns have text.
-`SKYRIMCOOP_LOCKORDER=0` is a visible opt-out. An unmeasured pass-through hook fails even if
-present at baseline. New live inversions fail regardless of attribution or reviewed sites.
+`SKYRIMCOOP_LOCKORDER=0` is a visible opt-out. New live inversions fail regardless of attribution or reviewed sites.
 Other unreviewed `[ours]` reports fail unless the frame still keeps the stretches apart.
 The tag describes the reporting stack. Inspect both stacks in the plugin log when available.
 

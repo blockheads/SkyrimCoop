@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BSCore/LockOrder.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/HookName.h>
 #include <Hooks/SkseBranchPatch.h>
@@ -9,7 +10,8 @@
 
 namespace Hooks
 {
-// The address library ID determines both signatures. Only the intercept can invoke the original.
+// The address library ID determines both signatures. Only the intercept can invoke the original. A hook whose engine
+// function ends in jumps to others names them in kRunsIn: their frames stand for it on a stack.
 template <uint32_t Id, class Signature = Engine::SignatureOf<Id>> struct Detour;
 
 template <uint32_t Id, class R, class... A> struct Detour<Id, R(A...)>
@@ -23,8 +25,7 @@ template <uint32_t Id, class R, class... A> struct Detour<Id, R(A...)>
     }
 
   protected:
-    // Keep the hook frame next to its caller for LockOrder::IgnoreFrames.
-    __forceinline static R Real(A... aArgs)
+    static R Real(A... aArgs)
     {
         return s_real(std::forward<A>(aArgs)...);
     }
@@ -50,11 +51,11 @@ template <class T> void Install() noexcept
         return;
     }
     Site::s_installed = &T::Hook;
+    const auto* hook = reinterpret_cast<const void*>(&T::Hook);
+    LockOrder::Forwards(hook, reinterpret_cast<const void*>(Engine::Function<T::kId>{}.Get()));
+    if constexpr (requires { T::kRunsIn; })
+        for (const auto id : T::kRunsIn)
+            LockOrder::Forwards(hook, VersionDb::Get().FindAddressById(id));
     Hook<T::kId>(Site::s_real, &T::Hook, Detail::NameOf<T>());
-}
-
-template <class T> const void* EntryOf() noexcept
-{
-    return reinterpret_cast<const void*>(&T::Hook);
 }
 } // namespace Hooks

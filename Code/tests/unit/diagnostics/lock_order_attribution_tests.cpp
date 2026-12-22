@@ -2,60 +2,54 @@
 #include <catch2/catch.hpp>
 
 #include <array>
+#include <initializer_list>
+#include <span>
 
-TEST_CASE("Pass-through travel frames do not hide a real engine callback", "[locks]")
+namespace
 {
-    using namespace LockOrderAttribution;
-    constexpr Range module{0x1000, 0x3000};
-    constexpr std::array passThrough{Range{0x2000, 0x2358}};
-    // Checker -> engine locks -> travel wrapper -> engine main loop.
-    constexpr std::array<uintptr_t, 4> native{0x1100, 0x5000, 0x2200, 0x6000};
-    CHECK(IntroducedByUs(native, module, {}));
-    CHECK_FALSE(IntroducedByUs(native, module, passThrough));
-    // A service called by the engine still introduces its own order, inside or below that wrapper.
-    constexpr std::array<uintptr_t, 5> callback{0x1100, 0x5000, 0x1800, 0x2200, 0x6000};
-    constexpr std::array<uintptr_t, 5> outer{0x1100, 0x5000, 0x2200, 0x1800, 0x6000};
-    CHECK(IntroducedByUs(callback, module, passThrough));
-    CHECK(IntroducedByUs(outer, module, passThrough));
-    constexpr std::array<uintptr_t, 3> boundary{0x1100, 0x5000, 0x2358};
-    CHECK(IntroducedByUs(boundary, module, passThrough));
+using LockOrderAttribution::Forward;
+using LockOrderAttribution::Frame;
+
+// Our DLL is 0x1000 to 0x3000. The checker's own frame is always innermost.
+constexpr LockOrderAttribution::Range kOurs{0x1000, 0x3000};
+constexpr Frame kChecker{0x1110, 0x1100}, kLocks{0x5010, 0x5000};
+constexpr Frame kTravel{0x6010, 0x6000}, kMainLoop{0x7010, 0x7000}; // engine functions
+constexpr Frame kTravelHook{0x2010, 0x2000}, kLoopHook{0x2110, 0x2100}, kService{0x1810, 0x1800};
+constexpr std::array kForwards{Forward{0x2000, 0x6000}, Forward{0x2100, 0x7000}};
+
+int OurFrameOf(std::initializer_list<Frame> aFrames)
+{
+    return LockOrderAttribution::OurFrame(std::span(aFrames.begin(), aFrames.size()), kOurs, kForwards);
+}
+} // namespace
+
+TEST_CASE("A call the engine made through our hook is the engine's own", "[locks]")
+{
+    CHECK(OurFrameOf({kChecker, kLocks, kTravel, kTravelHook, kMainLoop, kLoopHook}) == -1);
+    // Our callback may sit between the hook and the engine's function.
+    CHECK(OurFrameOf({kChecker, kLocks, kTravel, kService, kTravelHook, kMainLoop}) == -1);
+    CHECK(OurFrameOf({kChecker, kLocks, kMainLoop}) == -1);
 }
 
-TEST_CASE("A report names the frame that made it ours", "[locks]")
+TEST_CASE("Engine work our code started is ours and names its frame", "[locks]")
 {
-    using namespace LockOrderAttribution;
-    constexpr Range module{0x1000, 0x3000};
-    constexpr std::array passThrough{Range{0x2000, 0x2100}};
-    // Checker -> engine -> pass-through hook -> engine -> our service.
-    constexpr std::array<uintptr_t, 5> frames{0x1100, 0x5000, 0x2050, 0x6000, 0x1800};
-    CHECK(OurFrame(frames, module, passThrough) == 4);
-    CHECK(OurFrame(frames, module, {}) == 2);
-    constexpr std::array<uintptr_t, 3> engineOnly{0x1100, 0x5000, 0x2050};
-    CHECK(OurFrame(engineOnly, module, passThrough) == -1);
-    // Passing &Real to a callback puts Detour::Real (0x1900) and the callback (0x1800) above the ignored Hook (0x2050).
-    constexpr std::array<uintptr_t, 6> viaCallback{0x1100, 0x5000, 0x1900, 0x1800, 0x2050, 0x6000};
-    CHECK(OurFrame(viaCallback, module, passThrough) == 2);
-    // Calling Real directly from Hook leaves only the ignored Hook frame during the engine call,
-    // while an after-callback running outside Real still reads as ours.
-    constexpr std::array<uintptr_t, 4> directReal{0x1100, 0x5000, 0x2050, 0x6000};
-    CHECK(OurFrame(directReal, module, passThrough) == -1);
-    constexpr std::array<uintptr_t, 5> afterCallback{0x1100, 0x5000, 0x1800, 0x2050, 0x6000};
-    CHECK(OurFrame(afterCallback, module, passThrough) == 2);
+    // The hook's callback called another engine function than the hook's own.
+    CHECK(OurFrameOf({kChecker, kLocks, kService, kTravelHook, kMainLoop}) == 2);
+    CHECK(OurFrameOf({kChecker, kLocks, kMainLoop, kService, kTravelHook, kMainLoop}) == 3);
+    // The outermost frame of ours is no hook, or another function's.
+    CHECK(OurFrameOf({kChecker, kLocks, kTravel, kTravelHook, kService, kMainLoop}) == 3);
+    CHECK(OurFrameOf({kChecker, kLocks, kTravel, kLoopHook}) == 3);
+    // A forwarded call inside does not clear our service further out.
+    CHECK(OurFrameOf({kChecker, kLocks, kTravel, kTravelHook, kMainLoop, kService}) == 5);
 }
 
-TEST_CASE("A pass-through hook's code is its own unwind entry", "[locks]")
+TEST_CASE("A chained unwind entry leads to its function's first", "[locks]")
 {
-    using namespace LockOrderAttribution;
-    // HookUpdateAI in the 2026-11-16 build: written as 0x50, its entry 0x5F long, its call returning at +0x59.
-    constexpr uintptr_t cBase = 0x180000000;
-    const auto cRange = PassThroughRange(0x180BDA8E0, cBase, 0xBDA8E0, 0xBDA93F);
-    REQUIRE(cRange);
-    CHECK(cRange->second - cRange->first == 0x5F);
-    constexpr std::array<uintptr_t, 3> frames{0x180001100, 0x140005000, 0x180BDA8E0 + 0x59};
-    CHECK_FALSE(IntroducedByUs(frames, {cBase, 0x182000000}, std::array{*cRange}));
-    // An entry that is not the hook's own (a leaf hook inside its caller's entry), or empty: none.
-    CHECK_FALSE(PassThroughRange(0x180BDA8E0, cBase, 0xBDA800, 0xBDA93F));
-    CHECK_FALSE(PassThroughRange(0x180BDA8E0, cBase, 0xBDA8E0, 0xBDA8E0));
+    // UNWIND_INFO: version and flags, prolog size, code count, frame register, then the codes in pairs.
+    alignas(4) constexpr uint8_t first[]{0x01, 0, 0, 0};
+    alignas(4) constexpr uint8_t chained[4 + 4 + 12]{0x21, 0, 1, 0};
+    CHECK(LockOrderAttribution::ChainedEntry(first) == nullptr);
+    CHECK(LockOrderAttribution::ChainedEntry(chained) == chained + 8);
 }
 
 TEST_CASE("An inversion between the main loop's tasks and our update is kept apart by the frame", "[locks]")

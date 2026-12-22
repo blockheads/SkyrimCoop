@@ -5,6 +5,7 @@
 #include <mem/mem.h>
 #include <mem/module.h>
 
+#include <BSCore/LockOrder.h>
 #include <NoCopyMove.h>
 
 #include <Hooks/MemoryVP.h>
@@ -151,6 +152,7 @@ namespace Hooks
         if (IsVAOnly(aEa)) TuneBase(aEa);
 
         old_fn = GetCall<TFunc>(aEa);
+        LockOrder::Forwards(reinterpret_cast<const void*>(new_fn), reinterpret_cast<const void*>(old_fn));
 #ifdef _WIN32
         detail::WriteSkseBranch(aEa.as<void*>(), reinterpret_cast<const void*>(*new_fn), 0xE8);
 #else

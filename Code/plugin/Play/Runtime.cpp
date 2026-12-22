@@ -209,25 +209,9 @@ void ConnectScripts()
         const auto* cause = Native::ActiveScript();
         return cause && cause->quiet;
     });
-    static_assert(sizeof(Hooks::EventScope) >= Native::Dispatch::kEventBytes &&
-                  alignof(Hooks::EventScope) >= alignof(void*));
-    static_assert(sizeof(Hooks::ConditionWalk) >= Native::Dispatch::kWalkBytes &&
-                  alignof(Hooks::ConditionWalk) >= alignof(void*));
     static constexpr Hooks::ScriptCalls callbacks{
-        .beforeEvent =
-            [](uint64_t aHandle, const BSFixedString& aName, const void* apSender, Hooks::EventScope& aScope) {
-                switch (s_live->scripts.BeforeEvent(aHandle, aName, apSender, aScope.bytes))
-                {
-                case Native::Dispatch::EventAction::Skip:
-                    return Hooks::EventStep::Skip;
-                case Native::Dispatch::EventAction::Run:
-                    return Hooks::EventStep::Run;
-                case Native::Dispatch::EventAction::Scoped:
-                    return Hooks::EventStep::Scoped;
-                }
-                return Hooks::EventStep::Run;
-            },
-        .afterEvent = [](Hooks::EventScope& aScope) { Native::Dispatch::AfterEvent(aScope.bytes); },
+        .event = [](void* vm, uint64_t handle, const BSFixedString& name, void* args, const void* sender,
+                    Engine::SignatureOf<104800>* real) { s_live->scripts.Event(vm, handle, name, args, sender, real); },
         .query = [](auto... args) { s_live->scripts.Query(args...); },
         .discard = [](const void* apQuery) { s_live->scripts.Discard(apQuery); },
         .start = [](auto... args) { s_live->scripts.Start(args...); },
@@ -246,18 +230,8 @@ void ConnectScripts()
         .condition =
             [](const TESConditionItem* apItem, ConditionCheckParams& aParams,
                Engine::SignatureOf<29924>* apReal) -> std::optional<bool> {
-                switch (Native::Spells::CasterCondition(apItem, aParams, apReal))
-                {
-                case Native::Spells::ConditionResult::Delegate:
-                    return s_live->scripts.Condition(apItem, aParams, apReal);
-                case Native::Spells::ConditionResult::Native:
-                    return {};
-                case Native::Spells::ConditionResult::False:
-                    return false;
-                case Native::Spells::ConditionResult::True:
-                    return true;
-                }
-                return {};
+                return Native::Spells::Evaluating() ? Native::Spells::CasterCondition(apItem, aParams, apReal)
+                                                    : s_live->scripts.Condition(apItem, aParams, apReal);
             },
     };
     static constexpr Hooks::ScreenCalls screen{.box = &Native::Dispatch::Box, .hud = &Native::Dispatch::Notice};
@@ -265,11 +239,8 @@ void ConnectScripts()
     Hooks::SetScriptCalls(&callbacks);
     static constexpr Hooks::SpatialCalls spatial{
         .phase = [](auto... args) { return s_live->scripts.Phase(args...); },
-        .beginList = [](const TESCondition* list, const ConditionCheckParams& params, Hooks::ConditionWalk& walk) {
-            return s_live->scripts.BeginList(list, params, walk.bytes);
-        },
-        .endList = [](const TESCondition* list, bool passed, Hooks::ConditionWalk& walk) {
-            return Native::Dispatch::EndList(list, passed, walk.bytes);
+        .list = [](const TESCondition* list, ConditionCheckParams& params, Engine::SignatureOf<29889>* real) {
+            return s_live->scripts.List(list, params, real);
         },
         .command = [](auto... args) { return s_live->scripts.Command(args...); },
         .location = [](auto... args) { return s_live->scripts.Location(args...); },
