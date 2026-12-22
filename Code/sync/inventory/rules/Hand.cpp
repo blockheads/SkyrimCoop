@@ -199,7 +199,7 @@ bool TailDone(const HeldPlay& aPlay, bool aShown, uint64_t aNow)
     constexpr uint64_t kTailMs = 500;
     if (!aPlay.released)
         return false;
-    return (aShown && aPlay.points.size() == 1) || aNow >= aPlay.releasedAt + kTailMs;
+    return (aShown && aPlay.points.size() == 1) || aNow >= *aPlay.released + kTailMs;
 }
 
 HeldEnd EndHeld(const HeldPlay& aPlay, const LooseItem& aItem)
@@ -209,8 +209,7 @@ HeldEnd EndHeld(const HeldPlay& aPlay, const LooseItem& aItem)
     if (aItem.grip == aPlay.grip)
         return HeldEnd::Keep;
     // Only a release of this grip ends in its rest. A new grip starts its own playback.
-    const bool rest = !aItem.grip && aItem.pose.action == aPlay.grip.action &&
-                      (!aPlay.points.empty() || !aPlay.arrived.empty());
+    const bool rest = !aItem.grip && aItem.pose.action == aPlay.grip.action && !aPlay.points.empty();
     return rest ? HeldEnd::Rest : HeldEnd::Drop;
 }
 } // namespace Coop

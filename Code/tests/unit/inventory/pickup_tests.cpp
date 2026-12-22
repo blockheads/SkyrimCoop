@@ -400,8 +400,7 @@ TEST_CASE("A released hold's last steps end at the rest or within the release wa
     HeldPlay play{Grip{PlayerId{2}, ActionId{33}}};
     play.points = {{Pose{id, {}, 1, 0}, 100}, {Pose{id, {}, 2, 10}, 116}};
     CHECK_FALSE(TailDone(play, true, 5000)); // Still held.
-    play.released = true;
-    play.releasedAt = 1000;
+    play.released = 1000;
     CHECK_FALSE(TailDone(play, true, 1010));
     // A writer time far ahead keeps nothing held past the watch.
     play.points.back().at = UINT64_MAX;

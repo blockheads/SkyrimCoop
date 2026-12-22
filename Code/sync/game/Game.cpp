@@ -365,7 +365,7 @@ void Game::Notice(const NotifyMessage& aNotice)
         m_live->crime.OnNotice(loop, aNotice);
     m_live->maps.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
-    m_live->inventory.OnNotice(loop, aNotice);
+    m_live->inventory.OnNotice(loop, aNotice, m_now);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->copies.OnNotice(loop, aNotice);
     m_live->stealth.OnNotice(loop, aNotice, m_live->copies.View(loop).local);

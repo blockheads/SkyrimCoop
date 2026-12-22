@@ -47,14 +47,10 @@ void Inventory::PlayHeld(GameLoop, uint64_t aNow)
         auto& [id, play] = *it;
         const auto* item = Find(m_view.objects, id);
         const auto end = item ? EndHeld(play, *item) : HeldEnd::Drop;
-        for (const auto& pose : std::exchange(play.arrived, {}))
-            // Mapped onto the writer's clock only: an early pose is late by design and must not slow its other copies.
-            play.points.push_back({pose, m_clock.Observe(id, play.grip.writer, {pose.tick}, aNow, false).value});
         if (end == HeldEnd::Rest && !play.released)
         {
             // The reliable rest follows the last pose the hand sent.
-            play.released = true;
-            play.releasedAt = aNow;
+            play.released = aNow;
             const auto at = m_clock.Observe(id, play.grip.writer, {item->pose.tick}, aNow, false).value;
             for (const auto& point : RestPoints(play.points.back(), item->pose, at))
                 play.points.push_back(point);

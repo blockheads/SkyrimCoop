@@ -49,7 +49,7 @@ class Inventory
 
     void InstallBag(GameLoop, const Bag& aSelected, const Bag& aLoaded);
     [[nodiscard]] bool Settled(GameLoop) const;
-    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Publish(GameLoop);
     // Another game's held items, on its writer's clock (PlaybackClock).
     void PlayHeld(GameLoop, uint64_t aNow);
@@ -71,6 +71,7 @@ class Inventory
     [[nodiscard]] AliasObservation PickUpAlias(const AliasWork& aWork);
     void MirrorAliases();
     void EditAliases();
+    void SetCount(const Quantity& aStack);
     void SendMotion();
     void SendEarly(const LooseItem& aGranted);
     void ObserveHand(uint64_t aNow);

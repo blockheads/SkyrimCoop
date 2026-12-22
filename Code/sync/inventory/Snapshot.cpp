@@ -21,14 +21,14 @@ void Inventory::ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent)
     m_dirty = true;
 }
 
-void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoaded)
+void Inventory::InstallBag(GameLoop, const Bag& aSelected, const Bag& aLoaded)
 {
     // Native load installs the host's bag. Missing rows are also authoritative.
     for (const auto& [item, count] : aLoaded)
         if (count && !aSelected.contains(item))
-            OnNotice(aLoop, MessageFrom<NotifyQuantity>({item, 0}));
+            SetCount({item, 0});
     for (const auto& [item, count] : aSelected)
-        OnNotice(aLoop, MessageFrom<NotifyQuantity>({item, count}));
+        SetCount({item, count});
 }
 
 bool Inventory::Settled(GameLoop) const
