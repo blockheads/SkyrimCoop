@@ -683,6 +683,13 @@ class SharedWorld(unittest.TestCase):
         self.assertIn("test", actions.host_change("disable", before, moved))
         self.assertFalse(actions.host_change("disable", before, dict(moved, flags=actions.FORM_DISABLED)))
 
+    def test_gold_added_to_a_full_closed_chest_is_a_change_and_left_gold_is_not_restored(self):
+        # world-changes-reach-guest 20261221-190855: closed chests compare only empty or not (a797baa42).
+        chest = dict(type=28, id=0x10DA00, flags=0, items={f"{0x1AFBF + i:X}": 1 for i in range(90)})
+        richer = dict(chest, items={**chest["items"], "F": 7})
+        self.assertEqual(actions.host_change("add items", chest, richer), {})
+        self.assertIn("items", actions.restored_fields(chest, richer))
+
     def test_host_undo_with_a_stale_count_is_not_issued_twice(self):
         ctx = context()
         ctx.world_state.return_value = {10: dict(items={"F": 14})}

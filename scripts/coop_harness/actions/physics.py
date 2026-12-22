@@ -281,12 +281,13 @@ def host_change(name, before, now):
     elif name == "open":
         changed = now.get("open_state") == DOOR_OPEN  # not while it still swings
     else:
-        changed = field in reference_differences(before, now)
+        changed = field in reference_differences(before, now, chests_open=True)
     return {} if changed else {"test": f"host {field} unchanged at {now.get(field)}"}
 
 
 def restored_fields(before, row):
-    return {k: v for k, v in reference_differences(before, row).items() if k != "changes"}
+    # The host's own chest before and after: every item counts, open or not.
+    return {k: v for k, v in reference_differences(before, row, chests_open=True).items() if k != "changes"}
 
 
 def compare_worlds(ctx, label):
