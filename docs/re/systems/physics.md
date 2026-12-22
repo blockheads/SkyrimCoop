@@ -1584,3 +1584,8 @@ The graph lock alone gives no world write protection. No additional plugin lock 
 - **Fix:** `PlanBody` requires `!SamePose(aAnchor, sample, 1.f, 0.05f)` for `Wake` even without a track, passes
   `fresh = body.anchor.id != id` (`DropRest` refreshes `body.anchor.tick = aNow`), and `ObserveBody` requires
   `!aRead.followed` on the new-asleep `Place` branch. `GameTests "[woken-still]"`, `UnitTests "[woken-still]"`.
+
+## The push behind the gap rule
+
+`push_mixed` 20261221-045233: the first moving sample followed a still keepalive by 234 ms. The copy spread the push's first
+step over that gap (54 to 85 u/s, then catching up). Its peak over 10 frames was 290 u/s against the owner's 339.

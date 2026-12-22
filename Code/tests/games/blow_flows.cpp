@@ -66,8 +66,8 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
 TEST_CASE_METHOD(PairGames, "The host's own kill move on its NPC names the host player as killer, counted once",
                  "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
 {
-    // journey-dungeon-trip 20261220-043016: no killer after the host's kill move on its wolf. KillImpl 37896 writes a
-    // null killer over +0x108 (rewrite-pairs.md): no akKiller, no killer in the story event, no murder.
+    // KillImpl (37896) writes a null killer over +0x108 (rewrite-pairs.md): no akKiller, no killer in the story event,
+    // no murder.
     const auto active = Begin(home, Swing(first, guard));
     const auto job = home.Queue(active);
     REQUIRE(job.allowed);
@@ -525,7 +525,7 @@ TEST_CASE_METHOD(PairGames, "Movement reads the starter's falling copy and gives
 TEST_CASE_METHOD(PairGames, "The attacker's copies slide to the mark with their owner while the pair plays",
                  "[combat][kill-move][req:features/kill-moves:R3][req:general/close-enough:R3]")
 {
-    // 20261218-092107: the host's copy stood 35 units off until PairEnd, then moved there in one frame.
+    // The host's copy must reach its place during the pair, not in one frame at PairEnd.
     const auto active = Begin(guest, Swing());
     auto& own = guest.playback.positions.at(second.actor);
     const auto before = own.x;

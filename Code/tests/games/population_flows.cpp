@@ -1042,7 +1042,7 @@ TEST_CASE_METHOD(Inn, "A host disable or deletion hides the placed actor without
 TEST_CASE_METHOD(Inn, "An NPC whose face the guest's game made differently still runs its owner's package",
                  "[ai][copies][req:general/same-on-every-game:R1]")
 {
-    // A fox's base on the guest held generated face values, the host's the unset ones (golden-claw, 2026-12-17).
+    // A fox's base on the guest held generated face values, the host's the unset ones.
     constexpr uint32_t package = 0x10d485;
     auto& source = *homeActors.population->front().actor;
     source.state.package = package;

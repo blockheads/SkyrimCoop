@@ -546,8 +546,7 @@ TEST_CASE("New and returning guests land at the host with its player, placed com
 TEST_CASE("A guest that comes back twice in a row is with the party as soon as it stands by the host",
           "[join][travel][session][req:features/travel:R3]")
 {
-    // The host's file puts the guest where the host stood, so the join's recall can find it already there
-    // (dialogue-guest-leaves-mid-line 20261220-122157: still travelling 11 s after the second return, cause open).
+    // The host's file puts the guest where the host stood, so the join's recall can find it already there.
     const float off = GENERATE(0.f, 0.5f, 40.f);
     CAPTURE(off);
     TravelingGame home{ana, first, inn, true};

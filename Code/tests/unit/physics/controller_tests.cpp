@@ -77,7 +77,7 @@ TEST_CASE("A stopped horse can stand on the rock with its feet below the capsule
 
 TEST_CASE("A ridden copy is placed on this game's ground, never under it", "[movement][mounts][airborne-ride]")
 {
-    // 035449-W1-host f139: the driver's goal 9 units under the slope at the horse's front end.
+    // The driver's goal 9 units under the slope at the horse's front end.
     Location goal{{}, 18340.8f, -46654.3f, -142.8f};
     goal.grounded = false;
     CHECK(PlaceHeight(goal, -134.f).z == -134.f);

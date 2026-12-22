@@ -56,8 +56,8 @@ TEST_CASE_METHOD(PlaybackGames, "A walk keeps its pace between independent frame
 TEST_CASE_METHOD(PlaybackGames, "A steady strafe keeps its speed when either game's frame callbacks jitter",
                  "[copies][copy-clock][strafe][req:general/close-enough:R2]")
 {
-    // copy-poses-every-frame-guest 20261220-160933. The controller advances by the engine's smoothed
-    // frame length. A late callback and the short one following it are not a sprint and a stop.
+    // The controller advances by the engine's smoothed frame length. A late callback and the short one following it are
+    // not a sprint and a stop.
     const bool lateOwner = GENERATE(false, true);
     homeActors.player = Dressed(first);
     home.player = Location{hall};

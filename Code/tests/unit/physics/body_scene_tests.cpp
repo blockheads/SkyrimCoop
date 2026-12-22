@@ -336,7 +336,7 @@ TEST_CASE("A reference following its own node is not placed; a real mark or the 
 TEST_CASE_METHOD(BodyView, "A settling rest accepts a push off it only once this game's model has reached it",
                  "[physics][rest][req:features/physics:R1]")
 {
-    // push_mixed 20261221-032028, 045212 (38.4 u), 071704 (14.6 u): a rest closing a pose this game was already on.
+    // A rest closes a pose this game was already on.
     const auto rest = track.latest;
     auto away = rest;
     away.parts.front().position.x += 50.f;

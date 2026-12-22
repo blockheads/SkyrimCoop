@@ -362,3 +362,10 @@ kMountPointClear: Actor::UpdateMovement (37350) on the mount, only while unset: 
   (`ride_out`: 300 units along a bearing its rays clear at the horse's knee and chest height, then off): when its two flows merged (2026-12-02) the guest's get-off
   moved into the stall and failed 2 of 3 runs of the 2026-12-06 audit, the guest seated at (18600, -11157). Harness `actor_place` and verb
   `mount_readout` show `mount_point_clear`.
+
+## Runs behind the mounted join tests
+
+- 20261220-161903: the join's follow ran natively with the input open and no gate on it. Its completion was lost and the guest
+  stood until the next follow, 15 s later.
+- 192117: replay's 0 came before 42835, which found no sit. The bones stayed on the horse's layer, and the copy was pushed off
+  its owner and back for 12 s.

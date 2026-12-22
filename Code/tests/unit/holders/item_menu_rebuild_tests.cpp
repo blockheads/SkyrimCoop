@@ -63,7 +63,7 @@ TEST_CASE("A noted change rebuilds its menu once at the UI's message pass, and n
 
 TEST_CASE("A queued whole rebuild starts from no named forms when its menu answers it", "[inventory][item-menu]")
 {
-    // guest pickpocket probe 2026-12-19: three named updates (the copy's writes) came before the whole one.
+    // A guest's pickpocketing: three named updates (the copy's writes) come before the whole one.
     constexpr uint32_t cPlayer = 0x100000, cTarget = 0x101E54, cOther = 0x2A0F0;
     constexpr size_t cContainer = 0;
     int menu{}, replacement{};

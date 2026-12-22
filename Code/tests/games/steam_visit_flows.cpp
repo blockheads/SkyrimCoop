@@ -911,8 +911,7 @@ TEST_CASE_METHOD(SteamVisit, "Only the congested guest yields its background sav
 TEST_CASE("A player's input that can act always carries the travel gate the plugin's hook reads",
           "[play][steam][join][travel][req:features/travel:R3]")
 {
-    // native-mounted-join 20261220-161903: the join's follow ran natively with the input open and no gate on it,
-    // so its completion was lost and the guest stood until the next follow 15 s later.
+    // A follow that runs natively with the input open and no gate on it loses its completion.
     constexpr Destination hall{0, {SubjectId{0x101}, 10, 2, 1, 0.6f}};
     constexpr Destination field{0, {SubjectId{0x103}, 110, -20, 94, 1.8f}};
     SteamHub hub;

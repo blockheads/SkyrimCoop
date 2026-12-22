@@ -72,8 +72,8 @@ struct CopyExitGames : RideGames
 TEST_CASE_METHOD(CopyExitGames, "A copy whose owner stands before its exit clip ends still gets its bones back",
                  "[mounts][copy-exit][leave-saddle][req:features/mounts:R1]")
 {
-    // native-mounted-join 192117: replay's 0 came first, 42835 found no sit, and the bones stayed on the horse's
-    // layer: the copy was pushed off its owner and back for 12 s.
+    // When replay's 0 comes first, 42835 finds no sit and the bones stay on the horse's layer, which pushes the copy
+    // off its owner.
     const bool clipEnds = GENERATE(true, false);
     LeaveSaddle();
     // Its owner's exit clip still plays: the same 4 for a few frames, then 0.

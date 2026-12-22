@@ -100,7 +100,7 @@ TEST_CASE("A game puts its keyframed item at the host's place only when it is el
 
 TEST_CASE("A keyframed item's parts go where the host's are, compared only within one model", "[physics][placed]")
 {
-    // A beehive's bottom fell on the guest before the keyframe (race 20261220-140939).
+    // A beehive's bottom fell on the guest before the keyframe.
     const ObjectPose hive{0x1A, {10, 20, 30}, {0, 0, 1}};
     const PartPlace top{{0, 0, 261}, {}}, hung{{0, 0, 216}, {}}, fallen{{11, 350, -134}, {0, 0.7071068f, 0, 0.7071068f}};
     const BodySetting held{plate.id.subject, 4, true, hive, {top, hung}};
@@ -497,7 +497,7 @@ TEST_CASE("A copy's ragdoll takes up its owner's flight over 0.2 s", "[physics][
 TEST_CASE("A body shoved off its exact rest is put back within its rest's window and a count",
           "[physics][rest][req:features/physics:R1]")
 {
-    // drop_on_bottles 20261220-230407: a bottle placed exactly on its rest was shoved 4 units by the bottles it woke.
+    // A bottle placed exactly on its rest was shoved 4 units by the bottles it woke.
     BodyRead seen{plate, 1, true};
     seen.sample.parts.front().position.z += 4;
     CHECK(KeepRest(seen, plate, false, 0, 600) == BodyWrite::PlaceAsleep);
@@ -538,7 +538,7 @@ TEST_CASE("Another game's hold takes a copy from its record only once its first 
 
 TEST_CASE("A still copy waits for a moving track's first point to be due", "[physics][mover]")
 {
-    // push_mixed 20261221-151756: the push's first point, 8.5 units off the rest, arrived 0.13 s before it was due.
+    // The push's first point is 8.5 units off the rest and arrives 0.13 s before it is due.
     const BodySample seen{{SubjectId{0x40}}, ActionId{3}, 1000, BodyPhase::Loose, {}, {{{-243, 2035, 6976}}}};
     CHECK(AwaitFirstPoint(seen, false, 1500, 1370));
     CHECK_FALSE(AwaitFirstPoint(seen, false, 1500, 1500)); // due
@@ -550,7 +550,7 @@ TEST_CASE("A still copy waits for a moving track's first point to be due", "[phy
 
 TEST_CASE("A still body's copy stays on its last point until a frame before its first move", "[physics][mover]")
 {
-    // push_mixed 20261221-045233: a keepalive 234 ms before the first moving sample spread its 8.5-unit step.
+    // A keepalive 234 ms before the first moving sample must not spread its 8.5-unit step.
     const BodySample still{{SubjectId{0x40}}, ActionId{3}, 1000, BodyPhase::Loose, {}, {{{-243, 2035, 6976}}}};
     auto moving = still;
     moving.tick = 1234;

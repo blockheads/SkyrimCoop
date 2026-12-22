@@ -594,7 +594,7 @@ TEST_CASE("A closed chest takes the result of this game's own press",
     const HolderTarget took{{SubjectId{0xC2CE8}}, 0xC2CE8, 41};
     CHECK(ShowContents(open.id, open, view, {}));
     CHECK_FALSE(ShowContents(took.id, open, view, {}));
-    // journey-dungeon-trip 20261220-054700: Take All closed the menu before the host's result arrived.
+    // Take All closes the menu before the host's result arrives.
     CHECK(ShowContents(took.id, std::nullopt, view, took));
     CHECK(ShowContents(took.id, open, view, took));
     CHECK_FALSE(ShowContents(open.id, std::nullopt, view, took));
@@ -603,7 +603,7 @@ TEST_CASE("A closed chest takes the result of this game's own press",
 TEST_CASE("Only the host's own roll of a placed container is published to every game",
           "[container-transfer][req:features/items:E1]")
 {
-    // two-players-race-for-horse 20261219-192204: barrel 13092 rolled on the host only.
+    // A placed barrel is rolled on the host only.
     CHECK(PublishRoll(LootWorld::Home, LootOwner::Container, LootStep::Initialize));
     // A guest never rolls one (AllowLoot); joining is still the solo world.
     CHECK_FALSE(PublishRoll(LootWorld::Guest, LootOwner::Container, LootStep::Initialize));

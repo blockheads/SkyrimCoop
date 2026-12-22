@@ -487,7 +487,7 @@ TEST_CASE("Only a supported passenger still in the old riding pose needs a reset
     }
     SECTION("Sliding down from the seat with its controller supported")
     {
-        // native-mounted-join 20261220-141431: 129 units in 2.7 s, on the horse and its driver all the way.
+        // 129 units in 2.7 s, on the horse and its driver all the way.
         auto slide = FollowLanding(landing, 130, 520);
         CHECK(slide.from == 130.f);
         CHECK(slide.stillSince == 500);

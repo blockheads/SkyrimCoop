@@ -36,7 +36,7 @@ TEST_CASE("A burst of reversals across a frame boundary survives the rest of the
 TEST_CASE("A reversal measures how far it stepped back: a wiggle is short, a one-frame pop is its length",
           "[harness][jitter]")
 {
-    // chair-both-evidence 20261221-010420: copies' turns backed up 0.25 to 0.5 units, Embry's copy popped 47 and back.
+    // Seen in a trace: turns that back up 0.25 to 0.5 units, and one copy that pops 47 and back.
     TestHarness::Bodies::JitterPath wiggle;
     wiggle.Add({0, 0, 0});
     wiggle.Add({0.5f, 0, 0});

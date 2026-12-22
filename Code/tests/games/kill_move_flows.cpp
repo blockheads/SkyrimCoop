@@ -752,7 +752,7 @@ TEST_CASE_METHOD(PairGames, "A closed guest input cannot turn a native selection
 TEST_CASE_METHOD(PairGames, "A player's granted kill move plays the kill cam on that player's game alone",
                  "[combat][kill-move][req:features/kill-moves:R2]")
 {
-    // kill-moves-every 20261219-182152: no granted kill move ever reached the kill cam (41233, VATS mode 4).
+    // The kill cam is 41233, VATS mode 4.
     const bool host = GENERATE(false, true);
     auto& starter = host ? home : guest;
     const auto active = Begin(starter, Swing(host ? first : second));

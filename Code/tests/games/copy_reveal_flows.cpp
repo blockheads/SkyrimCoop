@@ -182,7 +182,7 @@ TEST_CASE_METHOD(Reveal, "A long frame after a load does not use up the second a
     Point(Loop());
     Start();
     REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
-    // Skyrim's own work after a load can fill one frame of over a second (dialogue-mouse-picks-fine, 060231).
+    // Skyrim's own work after a load can fill one frame of over a second.
     now += 1133;
     Frame();
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
@@ -364,8 +364,7 @@ TEST_CASE_METHOD(Reveal, "A player arriving on this player's spot is first drawn
 TEST_CASE_METHOD(Reveal, "A landed copy whose cell this game detaches is shown without waiting for a fit",
                  "[copies][spawn-loading][cells][req:general/arriving-later:R6][req:features/movement:R1]")
 {
-    // npc-copies 20261221-013011 inn round: five NPC copies outside got their models as the guest went inside. Only an
-    // attached cell builds a controller (37171), so no fit can come: each was shown only by the one-second deadline.
+    // Only an attached cell builds a controller (37171), so no fit can come for a copy left outside.
     constexpr SubjectId yard{347};
     away.player = Location{hall, 888, 42, 6};
     away.fitClear = 84;

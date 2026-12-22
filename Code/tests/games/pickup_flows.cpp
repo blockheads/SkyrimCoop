@@ -413,7 +413,7 @@ TEST_CASE_METHOD(Party, "A refused hand takes priority over a leveled correction
 
 namespace
 {
-// guest-loots-hosts-roll 20261220-064127: each game rolled a placed leveled potion itself (PickLeveledBase 20232).
+// PickLeveledBase (20232) rolls a placed leveled item in each game.
 constexpr ItemId guestPick{71}, hostPick{72};
 
 struct LeveledParty : Party
@@ -500,9 +500,8 @@ TEST_CASE_METHOD(LeveledParty,
                  "An unscripted placed leveled item whose guest roll came up empty takes the host's pick when its cell loads",
                  "[physics][placed-roll][req:features/items:E1][req:general/same-on-every-game:R5]")
 {
-    // guest-loots-hosts-roll 20261221-185915: E95CB/E95CD (XLIB LItemPoisonAll -> empty LItemPoisonDrainAllSkills)
-    // kept DummyPotion01 (0x6A07E) on the guest: PickLeveledBase 20232 did not mark 0x80 (no PlacedPicked) and
-    // 19731 never sends TESObjectLoadedEvent (no Appeared) for an unscripted, unaliased reference.
+    // An empty leveled list keeps DummyPotion01: PickLeveledBase (20232) does not mark 0x80, and 19731 sends no
+    // TESObjectLoadedEvent for an unscripted, unaliased reference.
     constexpr ItemId dummyPotion{0x6A07E};
     away.objects.erase(plate);
     away.stacks[plate] = {StackKey{dummyPotion}, 1};

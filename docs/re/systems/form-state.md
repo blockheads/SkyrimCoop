@@ -354,3 +354,8 @@ between frames, with retries while a save/load holds FormState. The actor and ba
 GameTests models the main-loop restriction and deferred loads. Skyrim's RaceMenu/vampire scenario compares the
 same actor's base sections and painted tints; Beast Form checks the different graph and return to human. Findings
 and validation: [small-bugs.md](../../design/small-bugs.md).
+
+## The run behind the leveled item test
+
+`guest-loots-hosts-roll` 20261220-064127: each game rolled reference 64FEC itself (`PickLeveledBase` 20232). The host had
+PotionStaminaLesser, the guest PotionHealthLesser.

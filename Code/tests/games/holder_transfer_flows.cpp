@@ -562,7 +562,7 @@ TEST_CASE("A player opens, stores one named sword and closes before the next fra
 TEST_CASE("A guest's take-all that closes its menu still empties its own chest, once",
           "[container-transfer][item-menu][req:features/items:R1][req:general/once:R1]")
 {
-    // journey-dungeon-trip 20261220-054700: the guest's closed chest kept the 2 rolls and 50 gold it had just taken.
+    // What the guest has just taken must not stay in its own copy of the closed chest.
     Players p;
     p.host.Contents() = {{sword, 1}, {goldStack, 50}};
     p.one.Open();
@@ -592,8 +592,7 @@ TEST_CASE("A guest's take-all that closes its menu still empties its own chest, 
 TEST_CASE("The host's roll of a placed chest reaches every closed copy; a late joiner keeps the image's",
           "[container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
 {
-    // two-players-race-for-horse 20261219-192204: barrel 13092 rolled on the host after the join; the guest never
-    // rolls a placed container (AllowLoot), so its copy stayed empty and its prompt said Empty.
+    // A guest never rolls a placed container (AllowLoot), so one the host rolls after the join must reach it.
     Players p({}, false);
     p.host.Contents() = {{sword, 1}, {goldStack, 12}};
     p.host.game.Holders().Rolled(chest.form);

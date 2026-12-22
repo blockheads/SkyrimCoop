@@ -477,8 +477,7 @@ TEST_CASE_METHOD(BodyGames, "A body a contact holds off its rest lets the island
         CHECK_FALSE(away.native.At(id).awake);
 }
 
-// two-players-race-for-horse 20261220-113051: WeaponRackMidACTIVATOR's script keyframed the forge's sword and moved it
-// onto the rack on the host; the guest kept its keyframed sword where it was placed, 110 units under the rack.
+// A weapon rack's script (WeaponRackMidACTIVATOR) keyframes the sword and moves it onto the rack, 110 units up.
 TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where the host's script put it",
                  "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {
@@ -529,7 +528,7 @@ TEST_CASE_METHOD(BodyGames, "An item a script keyframes and moves shows where th
 TEST_CASE_METHOD(BodyGames, "A script's keyframe holds every part where the host holds it, wherever a part fell first",
                  "[physics][placed][traps][req:features/physics:R1][req:general/same-on-every-game:R1]")
 {
-    // A beehive (F50EE): its bottom part fell on the guest before the host's keyframe reached it (race 20261220-140939).
+    // A beehive (F50EE): its bottom part fell on the guest before the host's keyframe reached it.
     const PartPlace top{{0, 0, 261}, {}}, hung{{0, 0, 216}, {}}, fallen{{11, 350, -134}, {0, 0.7071068f, 0, 0.7071068f}};
     home.native.partNodes[saucer] = {top, hung};
     away.native.partNodes[saucer] = {top, fallen};

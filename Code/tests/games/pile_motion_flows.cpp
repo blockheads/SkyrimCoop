@@ -268,8 +268,7 @@ TEST_CASE_METHOD(BodyGames, "A bumped bucket passes its motion to a plate and th
 TEST_CASE_METHOD(BodyGames, "A fresh pile settle on the host does not preempt a guest's knock",
                  "[physics][pile][woken-still][req:features/physics:E2][req:features/physics:R1]")
 {
-    // carry_into_pile 20261221-155838 (obj 6, kettle 318FB): the host's pile woke with v=5 u/s, w=0.35 rad/s while
-    // settling 0.2 u; claiming Wake there made the guest's kettle copy hold the host's pose against the guest's bucket.
+    // A pile settling 0.2 units wakes at 5 u/s and 0.35 rad/s. That is no claim against the guest's bucket.
     home.native.Move(saucer, 0.2f);
     auto& kettle = home.native.At(saucer);
     kettle.sample.parts.front().linear.x = 5.0f;
@@ -379,10 +378,8 @@ TEST_CASE_METHOD(JointedContainers, "Two jointed containers in one island: a pla
 
 namespace
 {
-// drop_on_bottles 20261220-230407: bodies the host moves apart touch on the guest. Their rests reach the guest 50 to
-// 90 ms apart; each place wakes what it touches, and a body placed among awake ones is shoved 4 units.
-// A place made while a touching body is awake off a placed pose (steered, moving, held or pushed) overlaps it: in the
-// steps after, the solver pushes the placed body up, refusing its sleep until it stops.
+// A place wakes the bodies it touches. One placed against a body awake off its own place is pushed up 4 units in the
+// steps after, and refuses its sleep until it stops.
 struct TouchingCopies : BodyGames
 {
     static constexpr float kShove = 4;
@@ -623,8 +620,8 @@ TEST_CASE_METHOD(TouchingCopies, "A guest's rest shoved after its window is put 
 TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose instead of rolling off",
                  "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
 {
-    // drop_on_bottles 20261221-072551: a bottle caught mid-rock on the host shared its island on the guest with a
-    // standing copy's kCharacter (7) rigid body. Refusing to sleep it left the bottle awake to roll 2.6 units off.
+    // A standing copy's kCharacter (7) rigid body shares the bottle's island. Left awake, a bottle caught mid-rock
+    // rolls off.
     struct Neighbor
     {
         uint8_t motion{};
@@ -672,8 +669,7 @@ TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose
 TEST_CASE_METHOD(PushedBodies, "The host's own push just after its rest is granted moves the object on both games",
                  "[physics][pile][rest][req:features/physics:R1]")
 {
-    // push_mixed 20261221-032028: the host's pile rest was granted the frame its walker began pushing a barrel.
-    // Its own motion first, then still for some frames: one of them is the frame its rest is sent.
+    // The rest is granted in a frame in which the host's player begins the push: one of these still frames.
     RestSaucer(10);
     MoveAndStop(saucer, 20);
     REQUIRE_FALSE(home.Track(saucer).resting);
@@ -698,9 +694,7 @@ TEST_CASE_METHOD(PushedBodies, "The host's own push just after its rest is grant
 TEST_CASE_METHOD(PushedBodies, "A guest's push as the host's rest arrives moves the object on both games",
                  "[physics][pile][rest][req:features/physics:R1]")
 {
-    // push_mixed 20261221-071704 (walk, 14.6 u off rest when it landed) and 045212 (38.4 u): the guest's player pushed
-    // an object already on the host's flight pose as the host's rest arrived; settling ignored the push, steered it
-    // back and placed it on the rest (a 63.6 jump).
+    // The guest's player pushes an object, already on the host's flight pose, as the host's rest arrives.
     RestSaucer(10);
     MoveAndStop(saucer, 20);
     REQUIRE(home.Track(saucer).writer == ana);
@@ -726,8 +720,7 @@ TEST_CASE_METHOD(PushedBodies, "A guest's push as the host's rest arrives moves 
 TEST_CASE_METHOD(PushedBodies, "An object knocked as its rest is granted moves on the other game at once",
                  "[physics][pile][rest][req:features/physics:R1]")
 {
-    // push_mixed 20261221-143758: the host pushed one object into the next in the frames its rest was granted. The
-    // knocked one's motion was sent 0.3 s late, 77 units on, and the guest's copy sprinted after it.
+    // The host pushes one object into the next in the frames in which the next one's rest is granted.
     RestSaucer(10);
     MoveAndStop(saucer, 20);
     const int still = GENERATE(range(1, 40));
@@ -756,8 +749,7 @@ TEST_CASE_METHOD(PushedBodies, "An object knocked as its rest is granted moves o
 TEST_CASE_METHOD(PushedBodies, "A copy stays still until its owner's body moves, then moves as fast",
                  "[physics][mover][req:features/physics:R1]")
 {
-    // push_mixed 20261221-045233: the first moving sample followed a still keepalive by 234 ms; the copy spread the
-    // push's first step over that gap (54-85 u/s, then catching up), its 10-frame peak 290 against the owner's 339.
+    // The first moving sample follows a still keepalive. The copy must not spread the push's first step over that gap.
     RestSaucer(10);
     MoveAndStop(saucer, 12);
     REQUIRE(home.Track(saucer).writer == ana);
@@ -772,9 +764,7 @@ TEST_CASE_METHOD(PushedBodies, "A copy stays still until its owner's body moves,
 TEST_CASE_METHOD(PushedBodies, "A copy on its rest stays there until its owner's push from it, then moves as fast",
                  "[physics][mover][rest][req:features/physics:R1]")
 {
-    // push_mixed 20261221-151756: the guest's push from a granted rest opened a new track whose first point was
-    // already 8.5 units off the rest; the host's copy crept there at once, 0.1 s early, and its 10-frame peak ran 271
-    // against the owner's 377.
+    // The push opens a new track whose first point is already off the rest. The copy must not creep there early.
     awayLag = GENERATE(0, 1, 2, 3);
     CAPTURE(awayLag);
     RestSaucer(10);
@@ -819,7 +809,7 @@ TEST_CASE_METHOD(PushedBodies, "A copy far from where a push starts is placed th
 TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on the body under it until the hand's first pose",
                  "[physics][pile][held][req:features/physics:R1]")
 {
-    // pile_carry_release 20261221-001421: the grip reached the copy two frames before its first held pose.
+    // The grip reaches the copy some frames before its first held pose.
     for (auto* game : {&home, &away})
     {
         auto& top = game->native.At(bucket);
@@ -886,8 +876,8 @@ TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on 
 TEST_CASE_METHOD(BodyGames, "A jittering body on a dropped rest opens no new track on the host",
                  "[physics][pile][rest][woken-still][req:features/physics:E2][req:features/physics:R1]")
 {
-    // carry_into_pile 20261221-161239 (obj 3, 64B3F): Havok's island wakes every ~0.35 s after DropRest with
-    // 0.2-1.7 u/s and up to 0.14 rad/s while staying within 0.2 u of its rest, then blinks asleep via 19826 followNode.
+    // After DropRest Havok's island wakes about every 0.35 s, within 0.2 units of its rest, at up to 1.7 u/s and 0.14
+    // rad/s. It then blinks asleep through followNode (19826).
     home.native.neighborMoving = true;
     home.native.At(bucket).touched = true;
     home.native.Move(bucket, 20.f);

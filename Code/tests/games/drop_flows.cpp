@@ -716,7 +716,7 @@ TEST_CASE_METHOD(ChestGames, "A quest item found again and dropped again lies on
     StackKey bucket{ItemId{0x747fb}};
     bucket.alias = SubjectId{0x123400000005};
     const Quantity one{bucket, 1};
-    home.aliasKeeps = true; // The host's quest holds the reference (the bucket, 2026-12-20).
+    home.aliasKeeps = true; // The host's quest holds the reference.
     PutList(bucket);
     OpenChest();
     guest.Holders().Use({there, HolderMove{HolderActions::Take, one}});

@@ -11,7 +11,7 @@ constexpr uint32_t road{9}, inn{10};
 
 TEST_CASE("Replay keeps a copy's sit only while it waits for its exit clip's end", "[mounts][copy-exit]")
 {
-    // native-mounted-join 192117: replay's 0 before 42835 left the bones on the horse's layer for 12 s.
+    // Replay's 0 before 42835 leaves the bones on the horse's layer.
     CHECK(DecideSitWrite({}, 4, 0, true, road) == SitWrite::Write);
     CHECK(DecideSitWrite(road, 4, 0, true, road) == SitWrite::Defer);
     CHECK(DecideSitWrite(road, 3, 0, true, road) == SitWrite::Defer);

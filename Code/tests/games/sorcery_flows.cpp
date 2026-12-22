@@ -724,7 +724,7 @@ TEST_CASE_METHOD(FightGames, "A missing, late, or unrelated heal cannot award pr
 TEST_CASE_METHOD(FightGames, "A copy knows the spells on its player's base, which its own base lacks",
                  "[magic][copies][req:party/who-the-player-is:R4]")
 {
-    // A new Khajiit (journey-first-session, 2026-12-17): Flames and Healing on its base, one learned spell added.
+    // A new Khajiit: Flames and Healing on its base, one learned spell added.
     constexpr uint32_t kFlames = 0x12fcd, kHealing = 0x12fcc, kBolt = 0x12fd0;
     AuraState owner{second};
     owner.training.emplace().spells = {kBolt};

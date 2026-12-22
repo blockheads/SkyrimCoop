@@ -28,7 +28,7 @@ std::deque<GaitSample> Walk(int aFrames, bool (*apDrawn)(int))
 
 TEST_CASE("A culled actor's steps are left out of its gait", "[gait]")
 {
-    // Measured 2026-11-05 (owners-walk-slide): Dorthe in cull state 5 ran 1234 units with her foot bones still.
+    // An actor in cull state 5 ran 1234 units with her foot bones still.
     const auto cCulled = Walk(120, [](int aFrame) { return aFrame < 60; });
     const GaitReading cReading = MeasureGait(cCulled, {});
     CHECK(cReading.Frames == 59);

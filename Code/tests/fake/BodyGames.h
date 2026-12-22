@@ -51,7 +51,7 @@ struct FakeBodies final : BodyPort
     float stray{};
     std::map<SubjectId, uint32_t> exteriors;
     // Outdoors in this worldspace: a lying actor's reference follows its first body, and its cell changes in the same
-    // frame (ragdoll-lies-as-host-hillside, 2026-12-20).
+    // frame.
     uint32_t outdoors{};
     void FollowCell(BodyRead& aRead) const
     {

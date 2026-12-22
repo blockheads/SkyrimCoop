@@ -285,3 +285,8 @@ Trace 36993 to 36991 for inline and pooled work, a discarded node and a counted 
 a frozen wolf, crossed attacks, a player victim, blocked layout, contact at a wall, partial registration,
 PairEnd before KillActor, departure during dispatch, handle reuse, graph replacement and camera recovery.
 Check the ordinary NPC fallback and unconnected solo play separately.
+
+## Runs behind the pair tests
+
+- 20261218-092107: the host's copy stood 35 units off until `PairEnd`, then moved there in one frame.
+- `kill-moves-every` 20261219-182152: no granted kill move reached the kill cam (41233, VATS mode 4).

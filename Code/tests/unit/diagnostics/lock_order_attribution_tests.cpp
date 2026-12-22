@@ -46,7 +46,7 @@ TEST_CASE("A report names the frame that made it ours", "[locks]")
 TEST_CASE("A pass-through hook's code is its own unwind entry", "[locks]")
 {
     using namespace LockOrderAttribution;
-    // HookUpdateAI in the 2026-11-16 build: written as 0x50, its entry 0x5F long, its call returning at +0x59.
+    // HookUpdateAI in one build: written as 0x50, its entry 0x5F long, its call returning at +0x59.
     constexpr uintptr_t cBase = 0x180000000;
     const auto cRange = PassThroughRange(0x180BDA8E0, cBase, 0xBDA8E0, 0xBDA93F);
     REQUIRE(cRange);
@@ -64,7 +64,7 @@ TEST_CASE("An inversion between the main loop's tasks and our update is kept apa
     // ClearFills in MainLoopTasks against a respawn's cast in World::Update: never at once.
     CHECK(KeptApartByFrame(kMainLoopTasks, kOurUpdate));
     CHECK(KeptApartByFrame(kOurUpdate, kMainLoopTasks));
-    // Our update on two worker threads: one job a frame, never two at once (a drop and the pickup it undoes, 2026-11-23).
+    // Our update on two worker threads: one job a frame, never two at once (a drop and the pickup it undoes).
     CHECK(KeptApartByFrame(kOurUpdate, kOurUpdate));
     // Main loop tasks run on the main thread only: the same stretch on two threads is not theirs. Anywhere else can overlap.
     CHECK_FALSE(KeptApartByFrame(kMainLoopTasks, kMainLoopTasks));
@@ -215,7 +215,7 @@ TEST_CASE("A status read before delayed lock hooks commit cannot disable the aud
 TEST_CASE("A task dispatch hook that only forwards leaves the engine's order the engine's", "[locks]")
 {
     using namespace LockOrderAttribution;
-    // copies_follow_owners_graphs_in_town 20261219-173018, the host: Set3D on a post-process task against the Havok step.
+    // On the host: Set3D on a post-process task against the Havok step.
     constexpr Range module{0x1000, 0x3000};
     constexpr std::array passThrough{Range{0x2000, 0x2100}}; // Dispatch::Hook on 36991
     // Checker -> bhkWorldObject::SetProperty -> Set3D -> HandleTask -> Dispatch::Hook -> task queue -> Job_Post_process.

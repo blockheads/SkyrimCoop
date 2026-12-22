@@ -222,7 +222,7 @@ TEST_CASE("A correction cannot displace the cleanup for a refused hand", "[physi
 
 TEST_CASE("The host's pick writes only a loaded, free, leveled item that shows another pick", "[physics]")
 {
-    // guest-loots-hosts-roll 20261220-064127: 64FEC host PotionStaminaLesser, guest PotionHealthLesser.
+    // Each game rolled its own potion for one reference (64FEC).
     const SubjectId id{2};
     const ItemId host{5};
     CHECK(DecideHostPick(id, host, {}) == RollStep::Wait); // the cell is not loaded here yet

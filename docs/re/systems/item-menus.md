@@ -230,3 +230,10 @@ After arrest travel the party arrives at the cell entrance. Moving the guest bac
 restored the menu in both jail runs that reached cleanup, but the host still reported state 4
 (Close active) for the full lid check. The fixture brings both players back to the chest for
 the inspection so both games play the animation in view.
+
+## Runs behind the container tests
+
+- `journey-dungeon-trip` 20261220-054700: Take All closed the menu before the host's result arrived. The guest's chest kept
+  the 2 rolls and 50 gold it had just taken.
+- `two-players-race-for-horse` 20261219-192204: barrel 13092 rolled on the host after the join. A guest never rolls a placed
+  container (`AllowLoot`), so its copy stayed empty and its prompt said Empty.
