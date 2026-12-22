@@ -54,8 +54,7 @@ void AppendHandles(std::vector<uint32_t>& aHandles, const GameArray<uint32_t>& a
 bool IsQueuedLoad(uint32_t aHandle)
 {
     // Finish (13022) can leave the queued byte set. Use QueueReference's duplicate check.
-    POINTER_SKYRIMSE(TESQueuedHandles*, queuedHandles, 400332);
-    auto* queue = queuedHandles.Get() ? *queuedHandles.Get() : nullptr;
+    auto* queue = TESQueuedHandles::Get();
     if (!queue)
         return false;
     ENGINE_FUNCTION(crc, 68220);
@@ -412,11 +411,10 @@ void ActorCopies::UpdateModel(Actor& aActor)
     ENGINE_FUNCTION(loaded, 13308);
     ENGINE_FUNCTION(priority, 13321);
     ENGINE_FUNCTION(queue, 13057);
-    POINTER_SKYRIMSE(void*, queuedHandles, 400332);
     auto* tes = TES::Get();
     auto* cell = aActor.parentCell;
     if (tes && cell && !aActor.IsDeleted() && !aActor.IsDisabled() && loaded(tes, cell, false))
-        queue(*queuedHandles.Get(), &aActor, priority(tes, cell, false), false);
+        queue(TESQueuedHandles::Get(), &aActor, priority(tes, cell, false), false);
 }
 
 void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)

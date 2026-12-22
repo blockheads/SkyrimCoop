@@ -73,8 +73,6 @@ enum Stretch : uint8_t
     kHavokStep = 8,     // bhkWorld::Step (77851), inside Main::Update / Job_Cell_animations
 };
 
-// An inversion whose reverse order was only ever seen in a stretch that never runs alongside this one. Elsewhere on
-// either side, or the reverse also seen elsewhere, is a risk.
 // The stretches named, for a report: "our update+elsewhere".
 inline std::string StretchNames(uint8_t aStretches)
 {
@@ -87,6 +85,8 @@ inline std::string StretchNames(uint8_t aStretches)
     return names.empty() ? "none" : names;
 }
 
+// An inversion whose reverse order was only ever seen in a stretch that never runs alongside this one. Elsewhere on
+// either side, or the reverse also seen elsewhere, is a risk.
 inline bool KeptApartByFrame(uint8_t aStretch, uint8_t aReverseStretches) noexcept
 {
     // Our update is one job a frame, finished before the next starts (lock-order.md): two of its orders never overlap,

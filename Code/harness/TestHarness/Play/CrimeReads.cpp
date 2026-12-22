@@ -200,10 +200,9 @@ Json Knowledge(const Actor& aWitness, Actor& aTarget)
 Json Meter(Actor& aTarget)
 {
     auto* lists = ProcessLists::Get();
-    POINTER_SKYRIMSE(CombatManager*, manager, 405246);
-    ENGINE_FUNCTION(lowest, 46877);
+    auto* manager = CombatManager::Get();
     ENGINE_FUNCTION(fresh, 37758);
-    if (!lists || !*manager.Get() || (lists->highActorHandleArray.length && !lists->highActorHandleArray.data))
+    if (!lists || !manager || (lists->highActorHandleArray.length && !lists->highActorHandleArray.data))
         return {{"ok", false}, {"error", "stealth meter unavailable"}};
     const bool local = &aTarget == PlayerCharacter::Get();
     uint32_t seeing{};
@@ -237,7 +236,7 @@ Json Meter(Actor& aTarget)
     return {{"ok", true},
             {"level", level},
             {"seeing", seeing},
-            {"stealth", lowest(*manager.Get(), &aTarget)},
+            {"stealth", manager->GetLowestStealthPoints(&aTarget)},
             {"in_combat", aTarget.IsInCombat()},
             {"sources", std::move(sources)}};
 }

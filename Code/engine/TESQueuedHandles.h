@@ -8,6 +8,7 @@ struct QueuedReference;
 // QueueReference (13057) and RemoveHandle (13067) index jobs by reference handle.
 struct TESQueuedHandles
 {
+    [[nodiscard]] static TESQueuedHandles* Get() noexcept; // 400332
     uint64_t pad00;
     creation::BSTHashMap<uint32_t, QueuedReference*> jobs;
     uint8_t pad38[0x60];

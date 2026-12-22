@@ -361,11 +361,7 @@ bool Fighting::Award(ActorLife aVictim)
     auto* player = PlayerCharacter::Get();
     if (!victim || !victim->IsDead() || !player)
         return false;
-    POINTER_SKYRIMSE(ActorKillStats, stats, 381142);
-    ENGINE_FUNCTION(source, 38338);
-    ENGINE_FUNCTION(record, 37011);
-    const ActorKillCredit event{player, victim};
-    record(stats.Get(), &event, source());
+    player->CountKill(*victim);
     return true;
 }
 

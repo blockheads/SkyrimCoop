@@ -5,6 +5,7 @@
 #include <Misc/GameVM.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
+#include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Saves/Profile.h>
 #include <adapters/Saves/Scratch.h>
@@ -117,17 +118,17 @@ std::optional<NativeSave> Scratch::Take()
     auto* manager = ReadyToSave();
     if (!manager || !ReserveSlot(m_files, PrivateUse::Capture))
         return {};
-    m_submitting = true;
     const auto character = manager->currentCharacterId;
     const auto modded = manager->currentCharacterModded;
     NativeSave files;
-    const bool saved = manager->Save(m_files.Name()) && m_files.ReadCapture(files.game, files.coSave);
-    if (manager->currentCharacterId != character || manager->currentCharacterModded != modded)
-        manager->SetCurrentCharacter(character, modded != 0);
-
-    const bool ready = saved && HasHeaders(files.game, files.coSave);
-    m_submitting = false;
-    if (!Clear() || !ready)
+    bool saved{};
+    {
+        const ScopedSet submitting(m_submitting, true);
+        saved = manager->Save(m_files.Name()) && m_files.ReadCapture(files.game, files.coSave);
+        if (manager->currentCharacterId != character || manager->currentCharacterModded != modded)
+            manager->SetCurrentCharacter(character, modded != 0);
+    }
+    if (!Clear() || !saved || !HasHeaders(files.game, files.coSave))
         return {};
     return files;
 }
@@ -148,11 +149,13 @@ bool Scratch::Load(std::string_view aGame, std::string_view aCoSave)
         spdlog::warn("Private load refused: no free slot");
         return false;
     }
-    m_submitting = true;
-    ENGINE_FUNCTION(load, 35728);
-    const bool staged = m_files.StageLoad(aGame, aCoSave);
-    const bool submitted = staged && load(manager, m_files.Name(), -1, 0, true);
-    m_submitting = false;
+    bool staged{}, submitted{};
+    {
+        const ScopedSet submitting(m_submitting, true);
+        ENGINE_FUNCTION(load, 35728);
+        staged = m_files.StageLoad(aGame, aCoSave);
+        submitted = staged && load(manager, m_files.Name(), -1, 0, true);
+    }
     if (!submitted)
     {
         spdlog::warn("Private load refused: staged {}, then the engine refused the load", staged);

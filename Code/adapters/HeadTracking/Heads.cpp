@@ -53,11 +53,7 @@ bool Distant(Actor* apActor)
 {
     ENGINE_FUNCTION(controller, 39856);
     const auto* body = controller(apActor->currentProcess);
-    POINTER_SKYRIMSE(float, normal, 370871);
-    POINTER_SKYRIMSE(float, large, 370879);
-    const bool big = apActor->race && apActor->race->size == TESRace::kSizeExtraLarge;
-    const auto* limit = big ? large.Get() : normal.Get();
-    return body && (body->lodDistance < 0 || (limit && body->lodDistance > *limit));
+    return body && (body->lodDistance < 0 || body->lodDistance > apActor->HeadTrackRange());
 }
 
 } // namespace

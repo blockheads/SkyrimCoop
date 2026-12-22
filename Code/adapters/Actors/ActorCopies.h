@@ -80,8 +80,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool (*passes)(const PlayerOverlaps&, uint32_t, uint32_t);
         bool (*landingChanged)(const PlayerOverlaps*, const PlayerOverlaps*, uint64_t);
     };
-    explicit ActorCopies(ChooseMode aChooseMode, OverlapRules aOverlaps = OverlapRules{nullptr, nullptr, nullptr})
-        : m_chooseMode(aChooseMode), m_chooseOverlaps(aOverlaps.choose), m_overlapRules(aOverlaps)
+    ActorCopies(ChooseMode aChooseMode, OverlapRules aOverlaps) : m_chooseMode(aChooseMode), m_overlapRules(aOverlaps)
     {
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
@@ -339,7 +338,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         [[nodiscard]] const Body* MovementBody(const Actor* apActor) const;
     };
     ChooseMode m_chooseMode;
-    ChooseOverlaps m_chooseOverlaps;
     OverlapRules m_overlapRules;
     std::atomic<bool> m_sharing;
     std::atomic<std::shared_ptr<const PlayerOverlaps>> m_overlaps;

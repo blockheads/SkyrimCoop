@@ -1,4 +1,5 @@
 #include <Forms/TESObjectCELL.h>
+#include <Havok/bhkCollision.h>
 #include <Havok/Raycast.h>
 #include <Havok/bhkCharacterController.h>
 #include <PlayerCharacter.h>
@@ -53,7 +54,7 @@ Json Capsule(const Actor& aPlayer)
     const auto* capsule = Controller(aPlayer);
     if (!capsule)
         return {{"found", false}};
-    constexpr float scale = bhkCharacterController::kHavokToGame;
+    constexpr float scale = cHavokToGame;
     // The player's proxy slope reads zero on 1.7.104. terrain.py supplies its documented estimate.
     return {{"found", true}, {"radius", capsule->radius * scale}, {"height", capsule->height * scale},
             {"actor_height", capsule->actorHeight * scale}, {"scale", capsule->scale}};

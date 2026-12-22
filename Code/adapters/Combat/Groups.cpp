@@ -197,8 +197,7 @@ bool Fighting::Present(PlayerId aOwner, const Fight& aFight)
         m_held.erase(id);
         return true;
     }
-    POINTER_SKYRIMSE(CombatManager*, manager, 405246);
-    auto* service = *manager.Get();
+    auto* service = CombatManager::Get();
     if (!service)
         return false;
     const auto key = aFight.group ? (static_cast<uint64_t>(aOwner) << 32) | *aFight.group : 0;

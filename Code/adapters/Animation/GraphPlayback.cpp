@@ -88,19 +88,6 @@ const BSFixedString* EventName(const BShkbAnimationGraph& acGraph, uint16_t aEve
     return nullptr;
 }
 
-// The events raised since the graph's last update, for the log.
-std::string EventNames(const BShkbAnimationGraph& acGraph, const hkbEventQueue& acQueue)
-{
-    std::string names;
-    for (int32_t i = 0; acQueue.data && i < acQueue.count && acQueue.capacity > 0; ++i)
-    {
-        const int32_t id = acQueue.data[(acQueue.head + i) % acQueue.capacity].id;
-        const auto* name = id >= 0 && id <= UINT16_MAX ? EventName(acGraph, uint16_t(id)) : nullptr;
-        names += std::format("{}{}", i ? ", " : "", name && name->data ? name->data : std::to_string(id));
-    }
-    return names;
-}
-
 // Its behaviour project ("WolfProject"), hashed: never 0.
 uint32_t Project(const BShkbAnimationGraph& acGraph)
 {
@@ -328,8 +315,7 @@ void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, 
         auto& actor = *owner->graph.holder;
         // Query bIsSynced only after the native pair and kill flags have both cleared.
         const auto* queue = owner->graph.character.eventQueue;
-        const int32_t waiting = queue ? queue->count : 0;
-        if (owner->recorder.WantsPoint() && CanTakePoint(actor.InPair(), actor.IsInKillMove(), waiting) &&
+        if (owner->recorder.WantsPoint() && CanTakePoint(actor.InPair(), actor.IsInKillMove(), queue ? queue->count : 0) &&
             !actor.InPairClip())
         {
             point.emplace();
@@ -339,9 +325,6 @@ void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, 
             point->clips = owner->source.m_clips.Held(owner->manager);
             point->props = ReadProps(actor);
         }
-        else if (owner->recorder.WantsPoint() && waiting)
-            spdlog::debug("Graph stream: {:X}'s sync point waits for {} raised events: {}", actor.formID, waiting,
-                          EventNames(owner->graph, *queue));
         owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
         choices.emplace(g_picks, GraphPicks{&owner->graph.character, &picks});
     }

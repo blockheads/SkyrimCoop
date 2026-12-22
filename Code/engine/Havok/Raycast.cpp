@@ -26,8 +26,8 @@ std::optional<RayHit> CastRayOnce(const float acFrom[3], const float acTo[3], ui
     bhkPickData pick{};
     for (int axis = 0; axis < 3; ++axis)
     {
-        pick.From[axis] = acFrom[axis] * 0.0142875f;
-        pick.To[axis] = acTo[axis] * 0.0142875f;
+        pick.From[axis] = acFrom[axis] / cHavokToGame;
+        pick.To[axis] = acTo[axis] / cHavokToGame;
     }
     pick.FilterInfo = aLayer & 0x7F;
     pick.HitFraction = 1.f;

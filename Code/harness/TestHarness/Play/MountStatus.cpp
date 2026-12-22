@@ -2,6 +2,7 @@
 #include <Forms/TESNPC.h>
 #include <Functions/Forms.h>
 #include <Havok/bhkCharacterController.h>
+#include <Havok/bhkCollision.h>
 #include <Interface/CrosshairPickData.h>
 #include <Memory.h>
 #include <Misc/BSFixedString.h>
@@ -125,7 +126,7 @@ Json Rider(const Coop::MountPort& aPort, Coop::WorldId aWorld, Coop::ActorLife a
         mount->GetCollisionFilterInfo(second);
         const auto* copies = static_cast<const Coop::Native::ActorCopies*>(Coop::Runtime::Ports().copies);
         row["passes_horse"] = copies && copies->PassThrough(first, second);
-        row["combined_radii"] = (capsule->radius + mount->radius) * bhkCharacterController::kHavokToGame;
+        row["combined_radii"] = (capsule->radius + mount->radius) * cHavokToGame;
     }
     row["pose"] = seen.seatedPose;
     row["pending"] = seen.pending;

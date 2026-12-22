@@ -2,6 +2,7 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Havok/bhkCharacterController.h>
+#include <Havok/bhkCollision.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -41,7 +42,7 @@ PlayerCapsule Capsule(const Actor& aActor)
         uint32_t filter{};
         controller->GetCollisionFilterInfo(filter);
         result.group = CapsuleGroup(filter);
-        result.radius = controller->radius * bhkCharacterController::kHavokToGame;
+        result.radius = controller->radius * cHavokToGame;
     }
     return result;
 }
@@ -55,7 +56,7 @@ bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
     if (!CapsuleGroup(aFirst) && !CapsuleGroup(aSecond))
         return false;
     const auto pairs = m_overlaps.load();
-    return pairs && m_overlapRules.passes && m_overlapRules.passes(*pairs, aFirst, aSecond);
+    return pairs && m_overlapRules.passes(*pairs, aFirst, aSecond);
 }
 
 void ActorCopies::PlayerArrived(const Location& aPlace)
@@ -109,7 +110,7 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget,
                                   const std::optional<RiderContact>& aLanding)
 {
     const auto previous = m_overlaps.load();
-    if (!m_chooseOverlaps || (!previous && !aArriving && !aLanding))
+    if (!previous && !aArriving && !aLanding)
         return;
     const PlayerOverlaps empty;
     const auto& current = previous ? *previous : empty;
@@ -159,8 +160,8 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget,
             players.emplace(Original(handle), capsule);
         }
     }
-    auto next = m_chooseOverlaps(current, players, aArriving, contacts);
-    const bool refilter = m_overlapRules.landingChanged && m_overlapRules.landingChanged(previous.get(), &next, 0);
+    auto next = m_overlapRules.choose(current, players, aArriving, contacts);
+    const bool refilter = m_overlapRules.landingChanged(previous.get(), &next, 0);
     if (next.spots.empty() && next.landings.empty())
         ClearOverlaps();
     else if (!previous || *previous != next)

@@ -39,8 +39,6 @@ struct bhkCharacterController
     [[nodiscard]] virtual void* GetHavokWorld() const = 0;                                       // 0F
     [[nodiscard]] virtual struct hkpRigidBody* GetRigidBody() const = 0;                         // 10: its capsule
 
-    // Havok units: game units / 69.99.
-    static constexpr float kHavokToGame = 69.991249f;
 
     uint8_t pad08[0x90 - 0x8]{};
     float outVelocity[4]{}; // 090, the last step's velocity

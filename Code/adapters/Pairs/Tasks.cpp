@@ -326,11 +326,7 @@ bool Pairs::Award(const Fatality& aDeath)
     auto* victim = ref.Get();
     if (!victim || !victim->IsDead() || !row->input->Read())
         return false;
-    POINTER_SKYRIMSE(ActorKillStats, stats, 381142);
-    ENGINE_FUNCTION(source, 38338);
-    ENGINE_FUNCTION(record, 37011);
-    const ActorKillCredit event{player, victim};
-    record(stats.Get(), &event, source());
+    player->CountKill(*victim);
     return true;
 }
 } // namespace Coop::Native

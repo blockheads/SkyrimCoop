@@ -89,6 +89,14 @@ uint16_t Actor::GetLevel() const noexcept
     return s_getLevel(this);
 }
 
+float Actor::HeadTrackRange() const noexcept
+{
+    POINTER_SKYRIMSE(float, normal, 370871);
+    POINTER_SKYRIMSE(float, large, 370879);
+    const auto* range = race && race->size == TESRace::kSizeExtraLarge ? large.Get() : normal.Get();
+    return range ? *range : 0.f;
+}
+
 bool Actor::CapsuleCollides() const noexcept
 {
     const auto* pProcess = currentProcess;

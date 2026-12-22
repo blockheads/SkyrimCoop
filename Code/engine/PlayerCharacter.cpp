@@ -28,6 +28,7 @@
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
+#include <Functions/Pairs.h>
 
 PlayerCharacter* PlayerCharacter::Get() noexcept
 {
@@ -48,6 +49,15 @@ bool PlayerCharacter::CenterOnCell(const char* acpEditorId, TESObjectCELL* apCel
 {
     ENGINE_FUNCTION(s_centerOnCell, 40437);
     return s_centerOnCell(this, acpEditorId, apCell);
+}
+
+void PlayerCharacter::CountKill(Actor& aVictim) noexcept
+{
+    POINTER_SKYRIMSE(ActorKillStats, stats, 381142);
+    ENGINE_FUNCTION(source, 38338);
+    ENGINE_FUNCTION(record, 37011);
+    const ActorKillCredit event{this, &aVictim};
+    record(stats.Get(), &event, source());
 }
 
 void PlayerCharacter::RebuildTintMasks() noexcept
