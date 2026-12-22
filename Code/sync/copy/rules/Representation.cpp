@@ -232,12 +232,6 @@ const GraphTime* PlayedBy(const ActorKey& aKey, std::span<const GraphTime> aPlay
     return pose == aPlayed.end() || pose->actor != aKey ? nullptr : &*pose;
 }
 
-std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
-{
-    const auto* pose = PlayedBy(aKey, aPlayed);
-    return pose ? std::optional(pose->tick) : std::nullopt;
-}
-
 uint64_t ShowFrom(uint64_t aReceived, uint64_t aDue, bool aLevel)
 {
     return aLevel ? std::min(aReceived, aDue) : aReceived;

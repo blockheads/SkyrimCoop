@@ -146,9 +146,8 @@ float Time::Requested(float aRate, bool aPlaying)
 {
     if (aPlaying)
         static_cast<void>(Own(aRate));
-    const auto answer = m_calls.answer(aRate, aPlaying, m_limit);
-    m_wanted = answer.noted;
-    return answer.applied;
+    m_wanted = aRate;
+    return m_calls.answer(aRate, aPlaying, m_limit);
 }
 
 void Time::LimitRate(float aOtherPlayers)

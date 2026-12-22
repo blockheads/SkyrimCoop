@@ -183,14 +183,18 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     const ActorLife body{SubjectId{7}, LifeId{1}};
     const ActorKey key{WorldId{2}, body, 13, 14, 15, 16};
     GraphTime pose{key, 99};
+    const auto through = [&]() -> std::optional<uint64_t> {
+        const auto* played = PlayedBy(key, {&pose, 1});
+        return played ? std::optional(played->tick) : std::nullopt;
+    };
     CHECK_FALSE(ReadyToShow(key, false, {}, {}));
     CHECK(ReadyToShow(key, true, {}, {}));
-    CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+    CHECK_FALSE(ReadyToShow(key, true, 100, through()));
     pose.tick = 101;
-    CHECK(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+    CHECK(ReadyToShow(key, true, 100, through()));
     --pose.actor.model;
     CHECK_FALSE(PlayedBy(key, {&pose, 1}));
-    CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
+    CHECK_FALSE(ReadyToShow(key, true, 100, through()));
 
     // Received through 500, due through 100 at its first job.
     CHECK(ShowFrom(500, 100, true) == 100);

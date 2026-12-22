@@ -19,7 +19,6 @@ namespace Coop
                                               const uint64_t* apDue, uint64_t aNow);
 [[nodiscard]] bool CanRender(BuildStep aStep);
 [[nodiscard]] bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget);
-[[nodiscard]] std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
 [[nodiscard]] const GraphTime* PlayedBy(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
 // The tick a copy must have played to be shown. One that keeps up needs no more than was due at its first job.
 [[nodiscard]] uint64_t ShowFrom(uint64_t aReceived, uint64_t aDue, bool aLevel);

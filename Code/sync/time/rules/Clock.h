@@ -13,7 +13,8 @@ namespace Coop
 [[nodiscard]] float OwnRate(float aRequested);
 [[nodiscard]] float ClockRate(float aLocal, float aOthers);
 // A load asks too, with input closed. The other players' slowdown holds only while playing.
-[[nodiscard]] RateAnswer AnswerRate(float aRequested, bool aPlaying, float aOthers);
+// What the clock runs at when Skyrim asks for a rate (68245).
+[[nodiscard]] float AnswerRate(float aRequested, bool aPlaying, float aOthers);
 [[nodiscard]] TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate);
 [[nodiscard]] bool SendClock(const std::optional<ClockAnchor>& aLast, const TimeModel& aCurrent, uint64_t aNow,
                              float aRate);

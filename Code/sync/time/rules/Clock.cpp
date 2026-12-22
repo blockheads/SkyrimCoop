@@ -55,9 +55,9 @@ float ClockRate(float aLocal, float aOthers)
     return aOthers < 1.f ? std::min(aLocal, aOthers) : aLocal;
 }
 
-RateAnswer AnswerRate(float aRequested, bool aPlaying, float aOthers)
+float AnswerRate(float aRequested, bool aPlaying, float aOthers)
 {
-    return {aRequested, aPlaying ? ClockRate(aRequested, aOthers) : aRequested};
+    return aPlaying ? ClockRate(aRequested, aOthers) : aRequested;
 }
 
 TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate)
