@@ -1141,7 +1141,8 @@ class ExitCapture(unittest.TestCase):
         self.ride.agreed = self.ride.last
         for who, number in checks.PLAYERS.items():
             other = self.ride.last[who]["riders"]["2" if number == "1" else "1"]["form"]
-            self.bodies[who] = [dict(t=16000 * i, id=form, world=11, subject=form, actor_life=5, pelvis=[x, 0, 100])
+            self.bodies[who] = [dict(t=16000 * i, playback=16 * i, id=form, world=11, subject=form, actor_life=5,
+                                     pelvis=[x, 0, 100])
                                 for i, x in enumerate(paths[who]) for form in (0x14, other)]
             self.events[who] = [dict(kind="clips", actor=form, t=0, clips=["HorseRun"],
                                      detail={"HorseRun": dict(loaded=True)}) for form in (0x14, other)]

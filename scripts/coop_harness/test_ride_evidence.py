@@ -511,7 +511,7 @@ class StagedRide(unittest.TestCase):
 class RiderTraces(unittest.TestCase):
     def setUp(self):
         self.forms = dict(host=[20, 31], guest=[20, 31])
-        self.bodies = {who: [dict(id=form, t=i*16000, pelvis=[0, 0, z], world=9, actor_life=4,
+        self.bodies = {who: [dict(id=form, t=i*16000, playback=i*16, pelvis=[0, 0, z], world=9, actor_life=4,
                                   subject=form, position_3d=[0, 0, 0])
                              for i, z in enumerate([10, 20, 30, 40]) for form in forms]
                        for who, forms in self.forms.items()}
@@ -534,46 +534,23 @@ class RiderTraces(unittest.TestCase):
         track[-1]["pelvis"][2] += 70
         self.assertIn("guest 1F", self.review(snap=220, pop=0.05).failures[0])
 
-    def test_the_step_after_a_stalled_frame_counts_with_it_but_a_jump_there_still_fails(self):
-        # 93 ms showed 10 units, the next 29 ms the other 49. At a border, 46 ms then 71 units.
-        def ridden(stall, gap, step):
-            for row, t, z in zip(self.bodies["guest"][1::2], (0, stall, stall + gap, stall + gap + 16), (0, 10, 10 + step, 20 + step)):
-                row.update(t=t * 1000, pelvis=[0, 0, z])
-            for row, other in zip(self.bodies["guest"][::2], self.bodies["guest"][1::2]):
-                row["t"] = other["t"]
-            return self.review()
-
-        report = ridden(93, 29, 49)
-        self.assertFalse(report.failures or report.missing)
-        self.assertIn("after a stalled frame", report.notes[0])
-        self.assertIn("jumped 120.0", ridden(93, 29, 120).failures[0])
-        self.assertIn("jumped 71.0", ridden(46, 5, 71).failures[0])
-        self.assertIn("jumped 49.0", ridden(17, 29, 49).failures[0])
-
-    def test_slow_frames_in_a_row_count_together_until_the_game_recovers(self):
-        def steps(*frames):
-            """(ms, units along z) a frame, after one even frame."""
-            t, z, track = 0, 0.0, [(0, [0, 0, 0.0])]
-            for ms, units in ((16, 8), *frames):
-                t, z = t + ms * 1000, z + units
-                track.append((t, [0, 0, z]))
+    def test_a_step_is_judged_over_its_games_own_clock(self):
+        def jumps(*frames):
+            """(ms of film, ms of the game's clock, units) a frame."""
+            track = [(0, [0, 0, 0.0], 0)]
+            for film, clock, units in frames:
+                t, (_, _, z), at = track[-1]
+                track.append((t + film * 1000, [0, 0, z + units], at + clock))
             report = rides.RideReport()
             rides.check_steps(report, "horse", track, 0, 40.0, 0.0, 0.0)
-            return report
+            return report.failures
 
-        # Four frames fall behind, the fifth shows the rest, 507 units/s in all.
-        hitch = ((60, 12.9), (54, 16.4), (18, 17), (49, 14))
-        report = steps(*hitch, (28, 45.7))
-        self.assertFalse(report.failures)
-        self.assertIn("after a stalled frame", report.notes[0])
-        for label, frames in dict(
-                border=((24, 11), (18, 10), (19, 11), (17, 9), (31, 70)),
-                one_slow_frame=((16, 8), (49, 14), (28, 45.7)),
-                too_far=(*hitch, (28, 95)),
-                recovered=(*hitch, (28, 30), (16, 45.7)),
-                there_and_back=((60, 60), (54, -60), (18, 17), (49, 14), (28, 45.7))).items():
+        stall = (52, 91, 11.2)  # the host's game, with the guest's horse at a gallop
+        self.assertFalse(jumps(stall, (24, 21, 41.1)))
+        for label, frames in dict(border=((16, 17, 6.7), (18, 16, 63.7)), too_far=(stall, (24, 21, 140)),
+                                  recovered=(stall, (24, 21, 41.1), (18, 22, 45))).items():
             with self.subTest(label):
-                self.assertTrue(steps(*frames).failures)
+                self.assertEqual(len(jumps(*frames)), 1)
 
     def test_clip_gap_and_taken_entry_event_survive_missing_samples_on_the_other_game(self):
         self.events["host"] += [dict(kind="input", actor=20, t=11, event="HorseEnter", taken=False),
