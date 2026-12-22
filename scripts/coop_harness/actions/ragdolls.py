@@ -131,7 +131,7 @@ class Body:
         self.trace.take()
 
     def expect_lies_the_same(self):
-        """Both bodies at rest, bone by bone, with the visible skeleton on its body."""
+        """Both bodies at rest, bone by bone, with the visible bones near the owner's."""
         self.ctx.ragdoll_lies_as_owner(*self.pair, trace=self.trace)
 
     def turn_to_host(self, side):

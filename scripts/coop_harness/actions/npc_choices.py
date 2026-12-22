@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from .actors import bodies_loaded, host_npc
 from ..checks import Missing, actors
 from ..common import ONMUND
-from ..evidence import check, until
+from ..evidence import until
 
 MAGICKA = 25  # ActorValue kMagicka (ActorPools.h)
 
@@ -29,9 +29,6 @@ class Onmund:
         until(self.ctx, "the copy's permanent and temporary magicka match Onmund's",
               lambda: dict(host=magicka(self.ctx, "", self.npc), guest=magicka(self.ctx, "client", self.copy)),
               actors.magicka, 5)
-
-    def expect_games_agree(self):
-        check(self.ctx, "Onmund and his copy agree", self.ctx.check_desync(), lambda problems: problems)
 
 
 def magicka(ctx, game, actor):

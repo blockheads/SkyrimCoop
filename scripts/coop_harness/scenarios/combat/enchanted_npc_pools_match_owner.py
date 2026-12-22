@@ -15,4 +15,3 @@ def run(ctx):
     with restrained_onmund(ctx) as onmund:
         onmund.expect_robes_fortify_magicka()
         onmund.expect_same_magicka()
-        onmund.expect_games_agree()

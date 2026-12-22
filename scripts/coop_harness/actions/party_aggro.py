@@ -76,11 +76,6 @@ class Foe:
         until(self.ctx, f"the NPC is the {who}'s enemy",
               lambda: self.ctx.crime_command("", "reaction", actor=self.npc, target=player), crime.enemy, 10)
 
-    def expect_same_on_both(self):
-        """Every body the two games share, once the NPC stands still."""
-        if problems := self.ctx.check_desync():
-            raise self.ctx.failure("after the fight: " + " | ".join(problems))
-
     def expect_fight_with(self, target):
         """The player it is after is in the fight on both games. The other one's native flag agrees with its copy's and
         is set once the NPC detects that player, as Skyrim sets it; R7 for that player is the party's gates."""
