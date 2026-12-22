@@ -1,5 +1,6 @@
 """Small, replayable samples of loose bodies, ragdolls and shared references."""
 import contextlib
+import io
 import json
 import math
 from pathlib import Path
@@ -12,6 +13,7 @@ from .checks import Missing, bodies
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import held_bucket, leveled_loot, native_physics, ragdolls, world_changes
 from .common import FIREBOLT, WORLD_CHANGES
+from .commands import Commands
 from .comparisons import collision_difference
 from .scenarios.combat import ragdoll_lies_as_host
 from .scenarios.items import guest_loots_hosts_roll, world_changes_reach_guest
@@ -480,6 +482,17 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["persistent"], result)
         ctx.shared_world_differences.side_effect = [{}]
         self.assertEqual(actions.PhysicsActions.check_world(ctx), {})
+
+    def test_world_diff_compares_only_the_cells_both_games_have_loaded(self):
+        ctx = context()
+        near = dict(id=0x20, base=0x30, cell=1, type=34, flags=0, has_3d=True)
+        far = dict(near, id=0x21, cell=2)  # around the host's player only
+        ctx.sample_worlds.return_value = ({0x20: near, 0x21: far}, {0x20: dict(near)}, [], [])
+        ctx.game.return_value.read_status.return_value = {}
+        ctx.shared_world_differences = lambda: actions.PhysicsActions.shared_world_differences(ctx)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            Commands.command_world_diff(ctx, Mock(details=0))
+        self.assertIn("in sync", output.getvalue())
 
     def readings(self, ctx, rows):
         """Each reading: (differences, {ref: (host awake, guest awake)}[, references compared loosely])."""
