@@ -27,6 +27,15 @@ def bags(ctx, item):
                 record=guest_record(ctx, item))
 
 
+def restore_items(ctx, game, holder, before):
+    """The bag or chest holds what it did before, by the console."""
+    ref = "player" if holder == 0x14 else f"{holder:X}"
+    current = ctx.container_items(game, holder)
+    for item in set(current) | set(before):
+        if difference := before.get(item, 0) - current.get(item, 0):
+            ctx.console_on(game, f"{ref}.{'additem' if difference > 0 else 'removeitem'} {item:X} {abs(difference)}")
+
+
 def open_menus(ctx, game):
     # An unreadable status must not look like a closed menu.
     return (ctx.game(game).read_status(live=True) or {}).get("menus")

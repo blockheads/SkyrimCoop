@@ -27,17 +27,12 @@ DOOR = [-1356.0, 218.0, 64.0]
 
 
 @contextmanager
-def wedding_day(ctx):
-    """A single Ysolda beside both players, with the wedding announced by the story event her courtship ends in."""
-    population.fresh(ctx, HOME_CELL)
-    copy = native_quests.guest_speaker(ctx, YSOLDA)
-    wedding = Wedding(ctx, {"host": YSOLDA, "guest": copy})
+def announced(ctx):
+    """The wedding announced for Ysolda by the story event her courtship ends in."""
+    native_quests.read(ctx, WEDDING, arm=True)
     try:
-        check(ctx, "she is nobody's lover yet", wedding.ranks(), quests.unmarried, setup=True)
-        native_quests.read(ctx, WEDDING, arm=True)
         ctx.script_call("host", "Keyword", "SendStoryEvent", [None, {"form": YSOLDA}, None, 0, 0], on=WEDDING_STORY)
-        wedding.ceremony.expect("the wedding is hers", lambda rows: quests.about(rows, SPOUSE, wedding.ysolda), setup=True)
-        yield wedding
+        yield
     finally:
         with cleanup(ctx):
             native_followers.close(ctx)
@@ -45,22 +40,28 @@ def wedding_day(ctx):
 
 
 @contextmanager
+def wedding_day(ctx):
+    """A single Ysolda beside both players, with her wedding announced."""
+    population.fresh(ctx, HOME_CELL)
+    copy = native_quests.guest_speaker(ctx, YSOLDA)
+    wedding = Wedding(ctx, {"host": YSOLDA, "guest": copy})
+    check(ctx, "she is nobody's lover yet", wedding.ranks(), quests.unmarried, setup=True)
+    with announced(ctx):
+        wedding.ceremony.expect("the wedding is hers", lambda rows: quests.about(rows, SPOUSE, wedding.ysolda), setup=True)
+        yield wedding
+
+
+@contextmanager
 def ceremony_at_the_temple(ctx):
-    """The wedding announced for Ysolda with the party standing in the Temple of Mara. Of every scene in the game's
-    data only this one and the cart ride give the player a package (the walk to the altar, FF7F0)."""
+    """The wedding announced with the party standing in the Temple of Mara. Of every scene in the game's data only
+    this one and the cart ride give the player a package (the walk to the altar, FF7F0)."""
     population.fresh(ctx, TEMPLE)
     pickup.connect(ctx)
     population.census(ctx, "both players stand in the temple", lambda h, g: players(h, g, 1, 2), timeout=20, setup=True)
     ceremony = Ceremony(ctx)
-    native_quests.read(ctx, WEDDING, arm=True)
-    try:
-        ctx.script_call("host", "Keyword", "SendStoryEvent", [None, {"form": YSOLDA}, None, 0, 0], on=WEDDING_STORY)
+    with announced(ctx):
         ceremony.quest.expect("the wedding is announced", lambda rows: quests.settled(rows, 0), setup=True)
         yield ceremony
-    finally:
-        with cleanup(ctx):
-            native_followers.close(ctx)
-        native_quests.read(ctx, WEDDING, stop=True)
 
 
 class Ceremony:

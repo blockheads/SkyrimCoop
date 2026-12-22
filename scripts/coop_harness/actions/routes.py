@@ -44,6 +44,10 @@ class PartyTrip:
     def go_to(self, cell, command=None):
         self.ctx.both_go(cell, command)
 
+    def go_where_fast_travel_works(self):
+        """No predator lives at this farm: the map refuses the whole party's trip while one player fights."""
+        self.go_to("Chillfurrow Farm", "cow Tamriel 6 -3")
+
     def look_apart(self):
         self.ctx.look_apart()
 

@@ -169,7 +169,7 @@ class GuestChoice(unittest.TestCase):
 
     def test_one_key_press_then_needs_the_guests_answer_and_the_follower_slot(self):
         ctx = Mock(wait_for=once, failure=AssertionError)
-        ctx.session_players.return_value = {"Rin": False}
+        ctx.player_record.return_value = {"name": "Rin"}
         accepted = dict(self.host, current_info=91, shared=dict(self.host["shared"], step=3))
         follower = dict(ready=True, member=True, leader=4006)
         lines = dict(ok=True, topic_flags=0, lines=[dict(info=91, flags=0, said_once=False, reset=0, said_recently=False, passes=True)])

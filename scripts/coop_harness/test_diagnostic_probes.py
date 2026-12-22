@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock, call
 
+from functools import partial
 from . import probes, smoothness
 from .actions.combat import CombatActions
 from .actions.together import TogetherActions
@@ -74,6 +75,7 @@ class DiagnosticProbes(unittest.TestCase):
             {"next_voice": 70}, {"next_voice": 32},
             {"voices": [dict(heard, actor=7, replay=False), heard]},
             {"voices": [heard, heard, dict(heard, replay=False), dict(heard, actor=7)]}]
+        self.ctx.voice_calls = partial(TogetherActions.voice_calls, self.ctx)
         TogetherActions.voice_log_mark(self.ctx)
         self.assertEqual(TogetherActions.voice_starts(self.ctx, "", 7), {"lucan.fuz": 1})
         self.assertEqual(TogetherActions.voice_starts(self.ctx, "guest", 13), {"lucan.fuz": 2})

@@ -532,18 +532,18 @@ class ReproActions:
             if ctx.load_home("").get("cell_name"):
                 return spot
             x, y, z = spot  # A story save's home is no flat hall: the stage lies on the ground there.
-            ground = (ctx.player_command("", {"cmd": "ray", "from": [x, y, z + 200.0], "to": [x, y, z - 500.0]}) or {}).get("ray") or {}
-            if not ground.get("hit"):
+            floor = ctx.floor_beneath("", x, y, z - 150, span=350)
+            if floor is None:
                 raise ctx.failure(f"no floor under the stage at {[round(v) for v in spot]}")
-            return [x, y, ground["point"][2]]
+            return [x, y, floor]
         heading = ctx.player_snapshot("")["placement"]["rotation"][2]
         reach = gap + 100.0 * index
         x, y = here[0] + math.sin(heading) * reach, here[1] + math.cos(heading) * reach
         chest = [here[0], here[1], here[2] + 100.0]
-        floor = (ctx.player_command("", {"cmd": "ray", "from": [x, y, here[2] + 200.0], "to": [x, y, here[2] - 500.0]}) or {}).get("ray") or {}
-        if not floor.get("hit"):
+        floor = ctx.floor_beneath("", x, y, here[2] - 150, span=350)
+        if floor is None:
             raise ctx.failure(f"no floor {reach:.0f} units ahead of the host at {[round(v) for v in here]}: turn, or stage elsewhere")
-        goal = [x, y, floor["point"][2]]
+        goal = [x, y, floor]
         sight = (ctx.player_command("", {"cmd": "ray", "from": chest, "to": [x, y, goal[2] + 100.0]}) or {}).get("ray") or {}
         if sight.get("hit"):
             raise ctx.failure(f"something stands between the host and the spot {reach:.0f} units ahead: {sight}")

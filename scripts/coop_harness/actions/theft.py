@@ -9,7 +9,7 @@ from .actors import host_actors, matches_spawn
 from .chest import Chest
 from .crime import setup, targets
 from .expectations import GAMES
-from .inventory import count_now, guest_record, open_menus, wait_count, wait_menu
+from .inventory import count_now, guest_record, open_menus, restore_items, wait_count, wait_menu
 from .magic import reading
 from .menus import item_list
 from .physics import discard
@@ -376,9 +376,8 @@ def crime_scene(ctx):
     with setup("original warning count"):
         warnings = talk.field(ctx.crime_command("", "read"), "warnings")
     contents = ctx.container_items("", SMALL_CHEST)
-    items = (set(contents) | {SWEETROLL, LOCKPICK, *PRISON_CLOTHES}) - {GOLD}
-    bags = {game: carried(ctx, game, items) for _, game in GAMES}
-    scene = Scene(home, bags["client"][SWEETROLL])
+    bags = {game: ctx.container_items(game, 0x14) for _, game in GAMES}
+    scene = Scene(home, bags["client"].get(SWEETROLL, 0))
     try:
         restore(ctx, {})
         ctx.crime_command("", "set_warnings", warnings=2)
@@ -409,7 +408,8 @@ def crime_scene(ctx):
             restore(ctx, *record)
         with cleanup(ctx):
             ctx.console_on("", f"player.setav invisibility {invisible}")
-        restore_items(ctx, "", contents, container=True)
+        with cleanup(ctx):
+            restore_items(ctx, "", SMALL_CHEST, contents)
         with cleanup(ctx):
             # Take All can close the menu before the final contents reach the guest.
             if chest.item_differences(contents, ctx.container_items("client", SMALL_CHEST)):
@@ -422,7 +422,8 @@ def crime_scene(ctx):
                           lambda rows: chest.agreement(rows) + chest.item_differences(
                               contents, rows["host"], "original", "host"), 10)
         for game, bag in bags.items():
-            restore_items(ctx, game, bag)
+            with cleanup(ctx):
+                restore_items(ctx, game, 0x14, bag)
         with cleanup(ctx):
             ctx.set_golds(golds, wait=False)
 
@@ -488,22 +489,6 @@ def remove_npcs(ctx, spawned):
         with cleanup(ctx):
             ctx.crime_command("", "reset_alarm", actor=actor)
         discard(ctx, "", actor)
-
-
-def carried(ctx, game, items):
-    return {item: count_now(ctx, game, 0x14, item) for item in items}
-
-
-def restore_items(ctx, game, before, *, container=False):
-    with cleanup(ctx):
-        now = ctx.container_items(game, SMALL_CHEST) if container else carried(ctx, game, before)
-        holder = f"{SMALL_CHEST:X}" if container else "player"
-        for item in set(now) | set(before):
-            diff = before.get(item, 0) - now.get(item, 0)
-            if diff:
-                action = "additem" if diff > 0 else "removeitem"
-                with cleanup(ctx):
-                    ctx.console_on(game, f"{holder}.{action} {item:X} {abs(diff)}")
 
 
 def chest_owner(ctx):

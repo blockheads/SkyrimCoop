@@ -1998,20 +1998,21 @@ class Scenes(unittest.TestCase):
         ctx.my_position.return_value = [75000.0, 0.0, 100.0]
         ctx.stage_spot.return_value = [0.0, 0.0, 0.0]
         ctx.player_snapshot.return_value = {"placement": {"rotation": [0, 0, 0.0]}}
-        ctx.player_command.side_effect = [{"ray": floor}, {"ray": sight or {"hit": False}}]
+        ctx.player_command.side_effect = [{"ray": sight or {"hit": False}}]
+        ctx.floor_beneath.return_value = floor
         return ctx
 
     def test_stage_stands_ahead_of_the_host_when_the_party_left_home(self):
         from coop_harness.actions.repro import ReproActions
-        ctx = self.spot_ctx({"hit": True, "point": [75000, 250, 90]})
+        ctx = self.spot_ctx(90)
         self.assertEqual(ReproActions.scene_spot(ctx), [75000.0, 250.0, 90])
 
     def test_stage_refuses_a_spot_with_no_floor_or_out_of_sight(self):
         from coop_harness.actions.repro import ReproActions
         with self.assertRaisesRegex(TestFailure, "no floor"):
-            ReproActions.scene_spot(self.spot_ctx({"hit": False}))
+            ReproActions.scene_spot(self.spot_ctx(None))
         with self.assertRaisesRegex(TestFailure, "between"):
-            ReproActions.scene_spot(self.spot_ctx({"hit": True, "point": [0, 0, 0]}, {"hit": True}))
+            ReproActions.scene_spot(self.spot_ctx(0, {"hit": True}))
 
     def test_stage_keeps_the_home_stage_at_home(self):
         from coop_harness.actions.repro import ReproActions
@@ -2023,11 +2024,11 @@ class Scenes(unittest.TestCase):
 
     def test_a_story_saves_home_has_its_stage_on_the_hill_not_at_the_hosts_height(self):
         from coop_harness.actions.repro import ReproActions
-        ctx = self.spot_ctx({"hit": True, "point": [300, 0, 181]})
+        ctx = self.spot_ctx(181)
         ctx.my_position.return_value, ctx.stage_spot.return_value = [100.0, 0.0, 100.0], [300.0, 0.0, 100.0]
         ctx.load_home.return_value = {"cell_name": None}
         self.assertEqual(ReproActions.scene_spot(ctx), [300.0, 0.0, 181])
-        bare = self.spot_ctx({"hit": False})
+        bare = self.spot_ctx(None)
         bare.my_position.return_value, bare.stage_spot.return_value = [100.0, 0.0, 100.0], [300.0, 0.0, 100.0]
         bare.load_home.return_value = {"cell_name": None}
         with self.assertRaisesRegex(TestFailure, "no floor"):

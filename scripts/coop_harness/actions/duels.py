@@ -2,11 +2,12 @@
 from contextlib import contextmanager
 from time import monotonic
 
+from .native_tools import character_name
 from . import combat as play
 from .magic import reading, status
 from ..checks import OTHER, combat, death
 from ..common import FIRE_DAMAGE, FIREBOLT, INSTANCE, IRON_ARROW, MELEE_GAP, SPELL_GAP
-from ..errors import Inconclusive, cleanup
+from ..errors import cleanup
 from ..evidence import check, until
 from ..objects import AnimTrace, RagdollTrace
 
@@ -126,9 +127,7 @@ class Duel:
 
     def expect_killer_named(self):
         """Both chats and the victim's own game name the attacker."""
-        names = {who: self.ctx.player_record(who).get("name") for who in OTHER}
-        if any(not isinstance(name, str) or not name for name in names.values()):
-            raise Inconclusive(f"missing player names {names}")
+        names = {who: character_name(self.ctx, who) for who in OTHER}
         line = f"{names[self.victim]} was killed by {names[self.attacker]}."
         for who in OTHER:
             until(self.ctx, f"[{who}] the chat names the killer", lambda: self.ctx.system_chat(who),

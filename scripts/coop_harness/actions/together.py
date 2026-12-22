@@ -341,10 +341,9 @@ class TogetherActions:
 
     def voice_starts(ctx, instance, form):
         """Each allowed Speak call on this actor, including repeats between polls."""
-        name = "client" if instance in ("client", "guest") else ""
-        reply = ctx.player_command(name, {"cmd": "flush_log", "voices_since": ctx.VOICE_LOG_MARK[name]})
-        return collections.Counter(row["file"] for row in reply["voices"]
-                                   if row["actor"] == form and row["replay"] is bool(name))
+        own = instance not in ("client", "guest")
+        return collections.Counter({file: n for (file, replayed), n in ctx.voice_calls(instance, form).items()
+                                    if replayed is not own})
 
     def voice_calls(ctx, instance, form):
         """Every Speak call on this actor since the mark, replayed or its own: {(file, replayed): n}."""

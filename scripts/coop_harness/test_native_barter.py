@@ -8,7 +8,7 @@ from .checks import Missing
 from .checks.barter import (
     Counter, Menu, Purse, Stock, carries, higher_speech, listed, named, price_problems, purchase, ready,
 )
-from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, SWEETROLL, TAB_KEY
+from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, QUANTITY_PROMPT, SWEETROLL, TAB_KEY
 from .errors import GameCrash, Inconclusive, TestFailure as Failure
 from .offline import polls
 from .scenarios.items import native_barter
@@ -137,6 +137,10 @@ class Games:
             self.menus[name].remove(barter.MENU)
 
     def menu_var(self, name, menu, path):
+        if path == QUANTITY_PROMPT:
+            if "menu_var" in self.refuse:
+                raise Inconclusive("menu_var unavailable")
+            return self.prompt
         fields = {"currentState": self.panels[name], "name": "Sweet Roll", "value": self.prices[name]}
         return fields[path.split(".")[-1]]
 
@@ -157,7 +161,7 @@ class Games:
             return dict(ok=True, count=self.item_count("guest", 0x14, request["item"]))
         if cmd == "item_count":
             return dict(ok=True, count=self.rolls, gold=5, chest=642, stored=0, stored_gold=self.till - 5)
-        return dict(ok=True, value=self.prompt) if cmd == "menu_var" else dict(ok=True, name="Sweet Roll")
+        return dict(ok=True, name="Sweet Roll")
 
 
 class BarterActions(unittest.TestCase):
@@ -273,7 +277,7 @@ class BarterActions(unittest.TestCase):
     def test_waits_for_the_right_card_before_pressing(self):
         self.open()
         self.games.keys.clear()
-        cards = iter(["Tomato", 6, "Sweet Roll", 6])
+        cards = iter(["Tomato", 6, "Sweet Roll", 6, 0.0])
         self.ctx.menu_var.side_effect = lambda *_: next(cards)
         self.assertEqual(self.shop.guest.buy_one(SWEETROLL), 6)
         self.assertEqual(self.presses(), ["guest"])

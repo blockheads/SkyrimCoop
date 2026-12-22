@@ -2,15 +2,14 @@
 from contextlib import contextmanager
 from time import monotonic
 
-from .inventory import open_menus, wait_count, wait_menu
+from .inventory import open_menus, quantity_asked, wait_count, wait_menu
 from .menus import close
 from .native_quests import guest_speaker
 from ..checks import barter as rules, chest, items
 from ..checks.barter import Counter, Menu, Purse, Stock
 from ..checks.inventory import menu_state
-from ..checks.menus import asks_how_many
 from ..common import (
-    ACTIVATE_KEY, ENTER_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, QUANTITY_PROMPT, SPEECH_SKILL, SWEETROLL,
+    ACTIVATE_KEY, ENTER_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, SPEECH_SKILL, SWEETROLL,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -117,14 +116,7 @@ class Customer:
         price = self.offer(name)
         self.pressed = monotonic()
         ctx.tap_key(self.game, ACTIVATE_KEY)
-        ctx.held_a_frame(self.game)
-        def readable(reply):
-            asks_how_many(reply.get("value"))
-            return []
-
-        prompt = until(ctx, f"[{self.game}] quantity prompt",
-                       lambda: probe(ctx, self.game, "menu_var", menu=MENU, path=QUANTITY_PROMPT), readable, REFRESH_SECONDS)
-        if asks_how_many(prompt.get("value")):
+        if quantity_asked(ctx, self.game, MENU):
             ctx.tap_key(self.game, ENTER_KEY)
         return price
 

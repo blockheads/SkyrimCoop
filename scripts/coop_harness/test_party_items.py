@@ -7,7 +7,7 @@ from .actions import bystander, party_items as party, rewards as story
 from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
 from .checks import PLAYERS, inventory, items, Missing, rewards
-from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE
+from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, QUANTITY_PROMPT
 from .errors import Inconclusive, TestFailure as Failure
 from .offline import polls
 from .scenarios.dialogue import quest_gold_turn_in_guest
@@ -279,6 +279,8 @@ class Shop(unittest.TestCase):
                 return "[Q] Iron Sword"
             if path.endswith("itemInfo.value"):
                 return 8.0
+            if path == QUANTITY_PROMPT:
+                return 0.0
             return ctx.tap_key.call_args_list.count(call("guest", DOWN_KEY))
 
         ctx.menu_var.side_effect = menu

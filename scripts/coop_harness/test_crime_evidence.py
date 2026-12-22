@@ -656,8 +656,7 @@ class Room(Story):
         ctx = self.ctx
         ctx.player_cell.return_value = 111
         ctx.crime_command.side_effect = lambda game, action, **_: dict(warnings=1, sentence=0, bounty=[])
-        ctx.container_items.return_value = {}
-        ctx.item_count.return_value = 2
+        ctx.container_items.side_effect = lambda game, ref: {story.SWEETROLL: 2} if ref == 0x14 else {}
         ctx.player_golds.return_value = {"": 10, "client": 20}
 
         def command(game, request):

@@ -44,7 +44,7 @@ def dungeon_trip(ctx):
             if ctx.player_cell("host") != home:
                 ctx.both_go(HOME_CELL)
         with cleanup(ctx):
-            restore_items(ctx, "host", SMALL_CHEST, f"{SMALL_CHEST:X}", stock)
+            restore_items(ctx, "host", SMALL_CHEST, stock)
         read(ctx, LUTE_QUEST, stop=True)
         with cleanup(ctx):
             ctx.console_on("host", "resetquest BardsCollegeLute")

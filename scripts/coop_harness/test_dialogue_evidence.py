@@ -48,7 +48,7 @@ class GuestPick(unittest.TestCase):
 
     def lydia(self, *readings):
         ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
-        ctx.session_players.return_value = {"Rin": False}
+        ctx.player_record.return_value = {"name": "Rin"}
         lines = dict(ok=True, topic_flags=0, lines=[dict(info=42, flags=0, said_once=False, reset=0, said_recently=False, passes=True)])
         ctx.player_command.side_effect = lambda game, request: lines if request["cmd"] == "judged_line" else dict(
             player_id=9)
@@ -276,7 +276,7 @@ class SharedTurn(unittest.TestCase):
             rules.visible_choices(rows, choices, "Rin")
 
     def witnessed(self, ctx):
-        ctx.session_players.return_value = {"Rin": False}
+        ctx.player_record.return_value = {"name": "Rin"}
         ctx.player_command.return_value = dict(player_id=9)
         lydia = Witnessed(ctx, dict(form=71, subject=120, position=[0, 75, 1]), 72)
         lydia.turn, lydia.start = self.turn, self.host["viewer"]
@@ -401,7 +401,7 @@ class SharedTurn(unittest.TestCase):
         """Menu.cpp's Answer writes HostDialogue::Reply's plain text over the clicked row."""
         ctx = Mock(wait_for=polls(2), failure=Failure)
         ctx.dialogue.return_value = self.guest
-        ctx.session_players.return_value = {"Rin": False, "Ana": True}
+        ctx.player_record.return_value = {"name": "Rin"}
         guest = talks.Speaker(ctx, 71, 72).guest
         with patch.object(talks.mouse, "calibrate"), patch.object(talks.mouse, "hover"), \
                 patch.object(talks.mouse, "value", return_value="Trade [Rin]"):

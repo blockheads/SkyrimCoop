@@ -14,8 +14,7 @@ TESTS = ("test_travel_evidence",)
 def run(ctx):
     with party_trip(ctx) as trip:
         for leader in ("host", "guest"):
-            # No predators live here: the map refuses the whole party's trip while one player fights.
-            trip.go_to("Chillfurrow Farm", "cow Tamriel 6 -3")
+            trip.go_where_fast_travel_works()
             trip.fast_travel_to_riverwood(leader)
             trip.expect_shown_on_arrival(leader)
             trip.expect_hours_pass(leader)

@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cached_property
 
+from .native_tools import character_name
 from .actors import host_npc
 from . import dialogue as talk, dialogue_mouse as mouse
 from ..checks import dialogue as rules
@@ -74,14 +75,8 @@ class Talker:
     def clicks_and_says(self, info):
         """Click this player's own line. The host's answer (HostDialogue::Reply) is the said line's plain text, and
         Menu.cpp's Answer writes it over the clicked row, so the player's name leaves it."""
-        name = self.name()
+        name = character_name(self.ctx, self.who)
         self._click_shows(info, lambda text: text.removesuffix(f" [{name}]"))
-
-    def name(self):
-        """This player's character name, as the host's game has it."""
-        return check(self.ctx, f"[{self.who}] one character in the party",
-                     [name for name, host in self.ctx.session_players("host").items() if host == (self.who == "host")],
-                     lambda found: rules.expect("characters", len(found), 1), setup=True)[0]
 
     def _click_shows(self, info, settled):
         """Point at one line, see its own text highlighted, then click once and wait for the text the menu ends with."""
@@ -210,10 +205,7 @@ class Speaker:
         number = check(self.ctx, "the guest's player number",
                        self.ctx.player_command("guest", {"cmd": "status"}).get("player_id"), rules.guest_number,
                        setup=True)
-        names = check(self.ctx, "one guest in the party",
-                      [name for name, host in self.ctx.session_players("host").items() if not host],
-                      lambda found: rules.expect("guests", len(found), 1), setup=True)
-        return number, names[0]
+        return number, character_name(self.ctx, "guest")
 
 
 def click_together(choices):
