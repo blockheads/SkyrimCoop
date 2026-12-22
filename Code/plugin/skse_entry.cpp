@@ -160,7 +160,7 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     InstallAbortLogging(pluginDirectory);
     const std::filesystem::path gamePath = pluginDirectory.parent_path().parent_path().parent_path();
 #if COOP_TEST_HARNESS
-    TestHarness::Configure(pluginDirectory, apSkse->QueryInterface);
+    TestHarness::Configure(pluginDirectory);
 #endif
 
     const auto handoff = CoopReload::TakeHandoff("skse_plugin_handle");

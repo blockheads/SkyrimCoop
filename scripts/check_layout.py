@@ -34,7 +34,6 @@ TEST_HELPERS = {
     "engine/AddressLibrary.h",
     "engine/Animation/GraphModel.h",
     "engine/BSCore/LockOrderHistory.h",
-    "harness/TestHarness/ConsoleTickets.h",
     "harness/TestHarness/GaitMeasure.h",
     "harness/TestHarness/JsonReply.h",
     "harness/TestHarness/ReplyQueue.h",

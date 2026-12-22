@@ -77,7 +77,7 @@ namespace TestHarness
 
     // Positive list so a new command cannot silently pass as a read. Trace settings only affect observation.
     if (oneOf(command, {
-            "status", "perf", "sample", "sample_result", "heap", "log_trail", "console_result", "hud_messages",
+            "status", "perf", "sample", "sample_result", "heap", "log_trail", "hud_messages",
             "screen", "sky", "dialogue", "package_condition", "follower_status", "dialogue_trace",
             "save_folder", "save_records", "character", "retirement", "mount_status", "death_status",
             "quest_status", "pair_status", "population", "gait", "pickup_status", "carry_status", "holder_status",

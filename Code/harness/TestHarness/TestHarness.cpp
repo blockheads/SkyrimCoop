@@ -36,7 +36,6 @@
 #include <TestHarness/HudMessages.h>
 #include <TestHarness/JsonReply.h>
 #include <TestHarness/Play/Carry.h>
-#include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/ClipProbe.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/MenuProbe.h>
@@ -255,8 +254,7 @@ Json Status()
             {"arrivals", ArrivalJournal()},
             {"clock_speed", ClockSpeed()},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
-            {"boot", {{"command", s_files.BootCommand()}, {"state", s_files.BootState()}}},
-            {"console_id", s_files.ConsoleId()},
+            {"boot", {{"command", s_files.BootCommand()}}},
             {"session",
              {{"request", s_session.request},
               {"state", s_session.state},
@@ -427,14 +425,7 @@ Json Command(const Json& aRequest)
         const auto line = aRequest.value("line", "");
         if (line.empty())
             return Error("expected a console line");
-        const auto ticket = ConsoleOutput::Expect(line, aRequest.value("target", 0u));
-        EngineCalls::RunConsoleCommand(line);
-        return {{"ok", true}, {"ticket", ticket}};
-    }
-    if (command == "console_result")
-    {
-        const auto output = ConsoleOutput::Result(aRequest.value("ticket", uint64_t{}));
-        return {{"ok", true}, {"ran", output.has_value()}, {"output", output ? Json(*output) : Json::array()}};
+        return {{"ok", true}, {"output", ConsoleOutput::Run(line, aRequest.value("target", 0u))}};
     }
     if (command == "join_world")
         return s_session.JoinWorld(aRequest);
@@ -649,21 +640,12 @@ CommandServer::Reply Dispatch(const std::string& aLine)
 }
 } // namespace
 
-void Configure(const std::filesystem::path& acPluginDirectory, void* (*apQueryInterface)(uint32_t))
+void Configure(const std::filesystem::path& acPluginDirectory)
 {
-    // SKSETaskInterface (kTask = 4): { version, AddTask, AddUITask }.
-    struct TaskInterface
-    {
-        uint32_t Version;
-        void (*AddTask)(void*);
-        void (*AddUITask)(void*);
-    };
-    const auto* pTasks = static_cast<const TaskInterface*>(apQueryInterface(4));
     s_files.Configure(acPluginDirectory);
     ConsoleOutput::Connect();
     Ui::g_layoutObserver.store(&ObserveControlUi);
     Hooks::g_hudObserver.store(&HudMessages::Shown);
-    EngineCalls::SetUITaskQueue(pTasks ? pTasks->AddUITask : nullptr);
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff, &CoopReload::ReleaseHookSpace);
 }
 
@@ -699,7 +681,6 @@ void Poll()
     PollBodyFixture(Play::CurrentMotion());
     s_gait.Poll();
     ObserveDialogue();
-    EngineCalls::EndConsolePauses();
     if (!s_started)
     {
         s_started = true;
@@ -712,8 +693,6 @@ void Poll()
         return;
     s_nextPoll = now + std::chrono::milliseconds(250);
     s_files.PollBootCommand();
-    if (s_files.InWorld())
-        s_files.PollConsoleCommand();
     s_session.Poll(s_files.Directory(), now);
     s_files.WriteStatus(Status().dump(-1, ' ', false, Json::error_handler_t::replace));
 }
@@ -748,6 +727,5 @@ void Shutdown()
 #if COOP_PROFILER
     Profiling::StopSampler();
 #endif
-    EngineCalls::EndConsolePauses();
 }
 } // namespace TestHarness

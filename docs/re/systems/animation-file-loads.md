@@ -48,6 +48,10 @@ entry's lock pointer, or taken the lock, before the cancel clears `+0x60`. It st
 unlock because the entry is no longer live. Freeing the lock after the cancel is a use after free; keeping it leaves it
 held forever. The engine's own cancels share this window. We stay out of it by never cancelling.
 
+An equip by console line cancelled one this way (63971, from `player.equipitem`) while a job ran the load, and the game
+hung. Console lines now run between frames ([console.md](console.md#lines-run-between-frames)). An equip in an item menu
+goes through the actor's process and was never exposed (`inventory-changes.md`, "Queued equips").
+
 `HeldClipLoads` (`sync/animation/HeldClipLoads.h`) holds a copy's movement sets:
 
 - **Its own lock**, which outlives the copy.

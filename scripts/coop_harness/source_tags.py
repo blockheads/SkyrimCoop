@@ -534,7 +534,6 @@ FILE_TAGS = {
     "Code/harness/TestHarness/Play/ChangeCounts": WORLD,
     "Code/harness/TestHarness/Play/ClipLine": ANIMATION,
     "Code/harness/TestHarness/Play/ClipProbe": ANIMATION,
-    "Code/harness/TestHarness/Play/Console": WORLD | {"console"},
     "Code/harness/TestHarness/Play/ControlActors": {"copies", "input", "movement"},
     "Code/harness/TestHarness/Play/ControlFixture": MENUS | {"combat", "input", "movement"},
     "Code/harness/TestHarness/Play/ControlStage": {"core", "input", "inventory"},

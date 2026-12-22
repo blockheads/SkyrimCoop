@@ -73,6 +73,12 @@ python3 scripts/coop_test.py repro --vanilla --cell Riverwood --runs 10 --wait 1
 Adding `--probe 47364,47362` puts the main thread's `Abort` and the workers' controller `Update`
 into the breadcrumbs with their threads, so a crashing run shows the overlap directly.
 
+## Removed for every line (2026-12-22)
+
+Every console line now runs between frames, where no job runs
+([console.md](../systems/console.md#lines-run-between-frames)). That covers a line typed in a session too: the menu does
+not pause there. The harness no longer pauses for a cell change. The two plans below are history.
+
 ## First plan (superseded by the fix below)
 
 Not built: the pause below does the same with less. Run harness console lines as a typed line runs: with the console open. The harness's `console`

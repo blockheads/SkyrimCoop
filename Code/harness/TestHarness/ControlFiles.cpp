@@ -1,6 +1,8 @@
 #include "TestHarness/ControlFiles.h"
-#include "TestHarness/Play/Console.h"
 
+#include <Interface/ConsoleLines.h>
+#include <Interface/UI.h>
+#include <PlayerCharacter.h>
 #include <PluginPaths.h>
 #include <Play/Runtime.h>
 
@@ -15,51 +17,26 @@ void ControlFiles::Configure(const std::filesystem::path& acPluginDirectory)
 
 void ControlFiles::PollBootCommand()
 {
-    if (m_bootState == "none")
+    if (m_booted)
+        return;
+    if (m_bootCommand.empty())
     {
-        std::ifstream bootFile(m_directory / "boot.txt");
-        if (!bootFile || !std::getline(bootFile, m_bootCommand) || m_bootCommand.empty())
-        {
-            // Booted to the main menu: in the world once a save loads (a join from there).
-            if (Coop::Runtime::Ready() && !EngineCalls::IsMenuOpen("Main Menu"))
-                m_bootState = "executed";
-            return;
-        }
-        m_bootState = "waiting_for_main_menu";
+        std::ifstream file(m_directory / "boot.txt");
+        std::getline(file, m_bootCommand);
     }
-    if (m_bootState != "waiting_for_main_menu")
+    // Loaded from the main menu, or hot reloaded: an earlier load ran the command.
+    m_booted = Coop::Runtime::Ready();
+    const auto* ui = UI::Get();
+    if (m_booted || m_bootCommand.empty() || !ui || !ui->GetMenuOpen("Main Menu"))
         return;
 
-    // Hot reloaded into a running game: the boot command ran in an earlier load.
-    if (Coop::Runtime::Ready())
-    {
-        m_bootState = "executed";
-        return;
-    }
-
-    if (!EngineCalls::IsMenuOpen("Main Menu"))
-        return;
-
+    m_booted = true;
     spdlog::info("Boot command: {}", m_bootCommand);
+    // Not through the console, where every condition the new game checks would print (docs/re/systems/console.md).
     if (_strnicmp(m_bootCommand.c_str(), "coc ", 4) == 0)
-        EngineCalls::CenterOnCell(m_bootCommand.c_str() + 4);
+        PlayerCharacter::Get()->CenterOnCell(m_bootCommand.c_str() + 4, nullptr);
     else
-        EngineCalls::ExecuteConsoleCommand(m_bootCommand.c_str());
-    m_bootState = "executed";
-}
-
-void ControlFiles::PollConsoleCommand()
-{
-    std::ifstream consoleFile(m_directory / "console.txt");
-    std::string line;
-    if (!consoleFile || !std::getline(consoleFile, line))
-        return;
-    const auto cSeparator = line.find(' ');
-    if (cSeparator == std::string::npos || line.compare(0, cSeparator, m_consoleId) == 0)
-        return;
-    m_consoleId = line.substr(0, cSeparator);
-    spdlog::info("Console command {}: {}", m_consoleId, line.substr(cSeparator + 1));
-    EngineCalls::RunConsoleCommand(line.substr(cSeparator + 1));
+        ConsoleLines::Execute(m_bootCommand.c_str());
 }
 
 void ControlFiles::WriteStatus(const std::string& acStatus)

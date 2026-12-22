@@ -1196,43 +1196,33 @@ class Runtime:
                 run_dir = run_dir.with_name(f"{stem}-{index}")
 
     def run_console(ctx, command, timeout=10, *, _game=None):
-        """Runs a console command in the test game (after the boot command) and waits until the console ran it; returns
-        what it printed. A line the console could not run fails the scenario with the console's own error."""
+        """Runs a console command in the test game and returns what it printed. A line the console could not run fails
+        the scenario with the console's own error."""
         _game = ctx.game(_game)
-        request = {"cmd": "console", "line": command}
-        if on_reference := CONSOLE_ON_REFERENCE.match(command):
-            request.update(line=on_reference.group(2), target=int(on_reference.group(1), 16))
-        response = _game.rpc(request, timeout=timeout)
-        if response and response.get("ok"):
-            ticket, deadline = response.get("ticket"), time.monotonic() + timeout
-            while ticket is not None:
-                result = _game.rpc({"cmd": "console_result", "ticket": ticket}) or {}
-                if result.get("ran"):
-                    output = result.get("output") or []
-                    log(f"Console: {command}" + (f"  -> {' | '.join(output)}" if output else ""))
-                    if errors := [line for line in output if CONSOLE_ERRORS.search(line)]:
-                        raise ctx.failure(f"console could not run `{command}`: {' | '.join(errors)}")
-                    return output
-                # A game that crashed running the line never answers: say so, not "still queued".
-                ctx.check_for_crash()
-                if time.monotonic() > deadline:
-                    raise ctx.failure(f"console line `{command}` never ran (still queued after {timeout}s)")
-                time.sleep(0.01)
-            log(f"Console: {command}")
-            return []
-        request_id = uuid.uuid4().hex[:12]
-        atomic_write(_game.control / "console.txt", f"{request_id} {command}\n")
-        _game.controls.file("console.txt")
-        ctx.wait_for(f"Console: {command}", lambda: (_game.read_status() or {}).get("console_id") == request_id, timeout, _game=_game)
-        # The vanilla stand-in's capture (VanillaHarness.cpp); results can print a few frames after the line ran.
-        printed, lines, deadline = _game.control / "console_out.txt", [], time.monotonic() + 0.3
-        while time.monotonic() < deadline:
-            lines = printed.read_text(errors="replace").splitlines() if printed.exists() else []
-            time.sleep(0.05)
-        output = [line for line in lines[1:] if line.strip()] if lines and lines[0] == request_id else []
+        served = (_game.control / "rpc.json").exists()
+        output = (ctx.console_served if served else ctx.console_from_file)(command, timeout, _game)
+        log(f"Console: {command}" + (f"  -> {' | '.join(output)}" if output else ""))
         if errors := [line for line in output if CONSOLE_ERRORS.search(line)]:
             raise ctx.failure(f"console could not run `{command}`: {' | '.join(errors)}")
         return output
+
+    def console_served(ctx, command, timeout, game):
+        request = {"cmd": "console", "line": command}
+        if on_reference := CONSOLE_ON_REFERENCE.match(command):
+            request.update(line=on_reference.group(2), target=int(on_reference.group(1), 16))
+        reply = game.rpc(request, timeout=timeout) or {}
+        if not reply.get("ok"):
+            raise ctx.failure(f"console could not run `{command}`: {reply.get('error', 'no answer')}")
+        return reply["output"]
+
+    def console_from_file(ctx, command, timeout, game):
+        """The vanilla stand-in's answer (VanillaHarness.cpp). It serves no commands."""
+        request_id = uuid.uuid4().hex[:12]
+        atomic_write(game.control / "console.txt", f"{request_id} {command}\n")
+        game.controls.file("console.txt")
+        ctx.wait_for(f"the console to run {command}",
+                     lambda: (game.read_status() or {}).get("console_id") == request_id, timeout, _game=game)
+        return [line for line in (game.control / "console_out.txt").read_text(errors="replace").splitlines()[1:] if line.strip()]
 
     def face_actor(ctx, actor_id, *, _game=None):
         """Turns the player toward an actor so it is on screen (for screenshots / `watch`)."""

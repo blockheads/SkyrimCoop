@@ -9,7 +9,7 @@ from contextlib import ExitStack, redirect_stderr
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from . import controls, runner, runtime
+from . import controls, runner
 from .actions import Actions, repro
 from .actions.join import JoinActions
 from .common import ENTER_KEY, SAVE_REFUSAL
@@ -554,6 +554,7 @@ class HarnessControls(unittest.TestCase):
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(redirect_stderr(self.log))
+        self.folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
 
     def test_health_bar_distinguishes_no_target_from_no_hud_read(self):
         def once(label, predicate, timeout, *, explain=None):
@@ -636,18 +637,42 @@ class HarnessControls(unittest.TestCase):
 
     def test_missing_or_old_replies_do_not_claim_a_read_and_a_file_write_only_claims_submission(self):
         game = self.ctx.guest
-        game._rpc.side_effect = [None, {"ok": True}, {"ok": False, "harness": {"route": "unclassified"}}]
+        game.control = self.folder
+        game._rpc.side_effect = [{"ok": True}, {"ok": False, "harness": {"route": "unclassified"}}]
         self.ctx.wait_for = Mock(side_effect=TimeoutError)
-        with patch.object(runtime, "atomic_write") as write, self.assertRaises(TimeoutError):
+        with self.assertRaises(TimeoutError):
             self.ctx.run_console("private", _game=game)
-        self.assertEqual(write.call_args.args[0], game.control / "console.txt")
+        self.assertRegex((self.folder / "console.txt").read_text(), r"^\w{12} private\n$")
         game.rpc({"cmd": "old"})
         game.rpc({"cmd": "future"})
         used = controls.evidence(self.ctx, self.start)
         self.assertEqual(used["observation"], 0)
         self.assertEqual(used["staging"], [dict(game="client", cmd="console.txt", route="file", count=1, result="written")])
-        self.assertCountEqual([row["cmd"] for row in used["unclassified"]], ["console", "old", "future"])
+        self.assertCountEqual([row["cmd"] for row in used["unclassified"]], ["old", "future"])
         self.assertNotIn("private", self.log.getvalue() + json.dumps(used))
+
+    def test_a_console_line_without_an_answer_fails_and_is_never_sent_twice(self):
+        game = self.ctx.guest
+        game.control = self.folder
+        (self.folder / "rpc.json").touch()
+        for reply, reason in ((None, "no answer"), ({"ok": False, "error": "busy"}, "busy")):
+            game._rpc.reset_mock()
+            game._rpc.return_value = reply
+            with self.subTest(reason), self.assertRaisesRegex(TestFailure, reason):
+                self.ctx.run_console("player.additem f 1", _game=game)
+            game._rpc.assert_called_once_with({"cmd": "console", "line": "player.additem f 1"}, 10)
+        self.assertFalse((self.folder / "console.txt").exists())
+
+    def test_a_console_line_returns_what_it_printed_and_fails_on_an_error_of_its_own(self):
+        game = self.ctx.guest
+        game.control = self.folder
+        (self.folder / "rpc.json").touch()
+        game._rpc.return_value = {"ok": True, "output": ["GetItemCount >> 1.00"]}
+        self.assertEqual(self.ctx.run_console("C2CE8.getitemcount f", _game=game), ["GetItemCount >> 1.00"])
+        game._rpc.assert_called_once_with({"cmd": "console", "line": "getitemcount f", "target": 0xC2CE8}, 10)
+        game._rpc.return_value = {"ok": True, "output": ["Syntax error."]}
+        with self.assertRaisesRegex(TestFailure, "Syntax error"):
+            self.ctx.run_console("C2CE8.getitemcount", _game=game)
 
     def test_failure_evidence_precedes_cleanup_and_flow_history_includes_it(self):
         ctx = self.ctx

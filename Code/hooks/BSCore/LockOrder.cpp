@@ -748,8 +748,14 @@ Hooks::Initializer s_lockOrderHooks([] {
     Hooks::Install<ListDestroyed>();
     LockOrder::IgnoreFrames(Hooks::EntryOf<ListDestroyed>());
     s_enabled = true;
-    if (const auto setDump = HookDiagnostics::Get().SetHangDiagnostic; setDump && !Hooks::PatchesSuppressed())
-        setDump(&LogHeldLocks);
+    if (const auto& services = HookDiagnostics::Get(); services.SetHangDiagnostic && !Hooks::PatchesSuppressed())
+    {
+        services.SetHangDiagnostic(&LogHeldLocks);
+        // It keeps the lock in rdi while it sleeps.
+        ENGINE_FUNCTION(lockSpinLock, 13663);
+        services.SetSpinLockWait(reinterpret_cast<uint64_t>(lockSpinLock.Get()),
+                                 [](const CONTEXT& acFrame) -> uint64_t { return acFrame.Rdi; });
+    }
     spdlog::info("LockOrder: tracking BSReadWriteLock at SkyrimSE.exe+{:#x}",
                  reinterpret_cast<uintptr_t>(Engine::Function<68233>{}.Get()) - s_engineBase);
 });

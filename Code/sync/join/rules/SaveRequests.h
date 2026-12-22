@@ -31,7 +31,6 @@ struct SaveAccess
 enum class SaveRequest : uint8_t
 {
     Save,
-    Console,
     Journal, // UI callback, before a new save or the entire overwrite operation.
     Autosave,
     Quicksave,

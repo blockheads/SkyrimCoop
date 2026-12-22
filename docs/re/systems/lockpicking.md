@@ -26,7 +26,7 @@ An NPC with a lockpick unlocks the door outright (17922, after the player branch
 ## Who sends kUpdate on which thread
 
 - Read: `Main::Update` (36564 at +0xA9C) calls `UI::ProcessMessages` (82082) itself only when `coop_menuMode(0)`
-  (35406) is false; `Job_UI` (39042) also runs `ProcessMessages`, `AdvanceMovies` and the console's queued commands.
+  (35406) is false; `Job_UI` (39042) also runs `ProcessMessages`, `AdvanceMovies` and the lines typed in the console.
   51950 builds the lock only when `GetCurrentThreadId() == Main+0x28` (`cmp [rdi+11Ch]`; 51960 sets it).
 - Inferred: an unpaused game (our cleared pause flags, `MenuPauseRules`) is the nonzero job mode, so the menu's
   kUpdate comes from `Job_UI` on a job thread. `lock-order.md` ties the render step's event-2 wait to job mode 1 only;

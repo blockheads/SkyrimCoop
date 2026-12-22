@@ -975,7 +975,6 @@ TEST_CASE_METHOD(TransportGames, "Guest save and load requests stay closed throu
     CHECK(refused(SaveRequest::Autosave).notice.empty());
     CHECK(refused(SaveRequest::QueueAutosave).notice.empty());
     CHECK(refused(SaveRequest::Save).notice.contains("Only the host saves"));
-    CHECK(refused(SaveRequest::Console).notice.contains("Only the host saves"));
     CHECK(refused(SaveRequest::QueuedLoad).notice.contains("Only the host loads"));
     CHECK(refused(SaveRequest::Load).clearFade);
     CHECK(visitor.files.saves == 0);

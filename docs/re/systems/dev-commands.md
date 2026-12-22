@@ -75,7 +75,7 @@ instead: high actors hostile to this game's player (`Actor::IsHostileToActor` 37
 
 ## The console (read before: console.md)
 
-`ConsoleLines::Execute` is `Console::ExecuteCommand` (442672): it queues, and the lines run later in the frame.
+`ConsoleLines::Execute` is `Console::ExecuteCommand` (442672): it queues, and the lines run between frames.
 Measured: the 141 lines of `/shouts` queued in one frame all ran (the last, `shoutrecoverymult 0`, read back 0).
 `player.additem` of a leveled item list rolls it (LootBanditChestBossMagicItem100 E88: three enchanted items for 3).
 

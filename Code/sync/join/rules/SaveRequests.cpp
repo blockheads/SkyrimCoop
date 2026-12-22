@@ -20,8 +20,8 @@ bool CanRestoreIdentity(SaveIdentity aCurrent, SaveIdentity aBackup, bool aGameM
 SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
                              std::optional<uint64_t> aDeferredWorld) noexcept
 {
-    const bool fromMenu = aRequest == SaveRequest::Console || aRequest == SaveRequest::Journal;
-    if (aDeferredWorld && (!fromMenu || aAccess.mode != SaveMode::Host || *aDeferredWorld != aAccess.world))
+    if (aDeferredWorld && (aRequest != SaveRequest::Journal || aAccess.mode != SaveMode::Host ||
+                           *aDeferredWorld != aAccess.world))
         return SaveAction::Cancel;
     if (aRequest == SaveRequest::Private)
         return aAccess.mode == SaveMode::Guest ? SaveAction::Cancel : SaveAction::Write;
@@ -33,7 +33,7 @@ SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
     if (aRequest == SaveRequest::Load || aRequest == SaveRequest::QueuedLoad ||
         aRequest == SaveRequest::QueueAutosave || aRequest == SaveRequest::QueueQuicksave)
         return SaveAction::Forward;
-    if (fromMenu && !aDeferredWorld)
+    if (aRequest == SaveRequest::Journal && !aDeferredWorld)
         return SaveAction::Defer;
     if (!aAccess.records || aAccess.records->empty() || aAccess.records->size() > kMaxCoSaveRecordSize)
         return SaveAction::Refuse;
@@ -62,8 +62,7 @@ SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bo
 
 bool MayCloseGift(std::optional<SaveRequest> aRequest) noexcept
 {
-    return aRequest == SaveRequest::Save || aRequest == SaveRequest::Console || aRequest == SaveRequest::Journal ||
-           aRequest == SaveRequest::Quicksave;
+    return aRequest == SaveRequest::Save || aRequest == SaveRequest::Journal || aRequest == SaveRequest::Quicksave;
 }
 
 bool IsAutosave(SaveRequest aRequest) noexcept

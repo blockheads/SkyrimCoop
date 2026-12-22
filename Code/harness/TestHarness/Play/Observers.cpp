@@ -18,7 +18,7 @@ std::atomic<GraphObserver> g_eventObserver{};
 std::atomic<HudObserver> g_hudObserver{};
 std::atomic<InputObserver> g_inputObserver{};
 std::atomic<const QuestTrace*> g_questObserver{};
-std::atomic<const ConsoleTrace*> g_consoleObserver{};
+std::atomic<ConsoleObserver> g_consoleObserver{};
 } // namespace Hooks
 
 namespace Coop::Runtime
