@@ -78,7 +78,7 @@ class LateBaseline(unittest.TestCase):
         self.assertIn(0x32DB7, host['copies'])
         self.assertEqual(guest['copies'], [0x1A67F, 0x1A680])
         self.home = guest
-        self.assertIn("client: no longer shows NPC copies ['0001A67F']", self.guest_shows({0x1A680: 0x1A680}))
+        self.assertIn("client: no longer shows NPC copies ['0001A67F']", ' | '.join(self.guest_shows({0x1A680: 0x1A680})))
 
     def test_a_far_npc_made_before_the_recording_is_not_new_later(self):
         functions = self.fixture()
@@ -457,9 +457,9 @@ class LateBaseline(unittest.TestCase):
         self.home['world']['live'] = True
         self.home['copies'] = [0x1A67F, lydia]
         self.assertIn("client: no longer shows NPC copies ['80000000FF000CC1']",
-                      self.guest_shows({0x1A67F: 0x1A67F}))
+                      ' | '.join(self.guest_shows({0x1A67F: 0x1A67F})))
         self.assertIn("client: no longer shows NPC copies ['0001A67F']",
-                      self.guest_shows({0xFF001132: lydia}))
+                      ' | '.join(self.guest_shows({0xFF001132: lydia})))
 
 
     def test_a_story_npc_the_host_has_out_of_range_may_leave(self):
@@ -472,11 +472,11 @@ class LateBaseline(unittest.TestCase):
         for off, excused in ((28000, True), (9000, False), (None, False)):
             row = {} if off is None else {'208311': dict(session_id=0x32DB7, position=[here[0], here[1] + off, here[2]])}
             with self.subTest(off=off):
-                problems = self.guest_shows({0x1A67F: 0x1A67F}, host_actors=row)
+                problems = ' | '.join(self.guest_shows({0x1A67F: 0x1A67F}, host_actors=row))
                 self.assertEqual(gone not in problems, excused, problems)
         self.home['world']['live'] = False
         far = {'208311': dict(session_id=0x32DB7, position=[here[0], here[1] + 28000, here[2]])}
-        self.assertIn(gone, self.guest_shows({0x1A67F: 0x1A67F}, host_actors=far))
+        self.assertIn(gone, ' | '.join(self.guest_shows({0x1A67F: 0x1A67F}, host_actors=far)))
 
     def test_two_copies_of_one_npc_still_fail(self):
         # The old check caught a second copy by its new local form; the subjects alone would not.
