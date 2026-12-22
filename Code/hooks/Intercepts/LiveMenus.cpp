@@ -29,38 +29,21 @@ bool OnStack(UI* apUi, IMenu* apMenu, IMenu*** apFound)
 
 using Mode = bool (*)(uint32_t);
 template <uint32_t Id> Mode s_mode{};
-template <uint32_t Id> bool MenuMode(uint32_t aMode)
+template <uint32_t Id, auto Live> bool MenuMode(uint32_t aMode)
 {
-    if (s_callbacks.playing && s_callbacks.playing())
+    if (s_callbacks.*Live && (s_callbacks.*Live)())
         return false;
     return s_mode<Id>(aMode);
 }
 
-template <uint32_t Id> void ModeCall(ptrdiff_t aOffset)
+// The menu's own test of the job mode (35406): not asked while the callback says the menu is live.
+template <uint32_t Id, auto Live = &LiveMenuCallbacks::playing> void ModeCall(ptrdiff_t aOffset)
 {
     const VersionDbPtr<uint8_t> function(Id);
     const VersionDbPtr<uint8_t> mode(35406);
     auto* site = function.Get();
     if (site && DirectCall::Target(site + aOffset) == reinterpret_cast<uintptr_t>(mode.Get()))
-        SwapCall(site + aOffset, s_mode<Id>, &MenuMode<Id>);
-}
-
-// 52345 fills the race menu's sliders only outside job mode 1. Our own update between frames may.
-Mode s_sliderMode{};
-bool SliderMode(uint32_t aMode)
-{
-    if (s_callbacks.sliders && s_callbacks.sliders())
-        return false;
-    return s_sliderMode(aMode);
-}
-
-void InstallSliders()
-{
-    const VersionDbPtr<uint8_t> race(52345);
-    const VersionDbPtr<uint8_t> mode(35406);
-    auto* site = race.Get();
-    if (site && DirectCall::Target(site + SkyrimRuntime::RaceModeCall) == reinterpret_cast<uintptr_t>(mode.Get()))
-        SwapCall(site + SkyrimRuntime::RaceModeCall, s_sliderMode, &SliderMode);
+        SwapCall(site + aOffset, s_mode<Id>, &MenuMode<Id, Live>);
 }
 
 uintptr_t PlayerModel(PlayerCharacter* apPlayer)
@@ -148,7 +131,8 @@ Initializer s_menus([] {
     ModeCall<51049>(SkyrimRuntime::BookModeCall);
     ModeCall<51538>(SkyrimRuntime::FavoritesModeCall);
     ModeCall<52518>(SkyrimRuntime::StatsModeCall);
-    InstallSliders();
+    // 52345 fills the race menu's sliders only outside job mode 1. Our own update between frames may.
+    ModeCall<52345, &LiveMenuCallbacks::sliders>(SkyrimRuntime::RaceModeCall);
 
     InstallPlayerModel();
     InstallMap(image);

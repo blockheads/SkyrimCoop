@@ -139,7 +139,7 @@ void ConnectTime()
                 return Playing() && !aMenu.PausesGame() && aMessage.eType == UIMessage::kUpdate &&
                        aMessage.menu != "MapMenu";
             },
-        .sliders = [] { return s_time.FillingSliders(); },
+        .sliders = &Native::Time::FillingSliders,
     });
 }
 } // namespace Coop::Runtime

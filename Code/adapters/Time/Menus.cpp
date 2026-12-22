@@ -7,6 +7,7 @@
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <ScopedSet.h>
 #include <adapters/Time/Time.h>
 #include <cmath>
 
@@ -16,6 +17,7 @@ namespace
 {
 constexpr auto kRest = "Sleep/Wait Menu";
 constexpr uint32_t kPause = IMenu::kPausesGame | IMenu::kFreezeFrameBackground | IMenu::kFreezeFramePause;
+thread_local bool t_fillingSliders{};
 
 const char* Name(ItemWindow aWindow)
 {
@@ -155,11 +157,15 @@ void Time::Menus(bool aPlaying)
         if (race && m_calls.sliders(!race->PausesGame(), race->slidersPending, race->slidersHeld))
         {
             // The frame's jobs are not running here, which is all 52345's test of the job mode asks for.
-            m_fillingSliders = true;
+            const ScopedSet filling(t_fillingSliders, true);
             Update(*race, "RaceSex Menu");
-            m_fillingSliders = false;
         }
     }
+}
+
+bool Time::FillingSliders()
+{
+    return t_fillingSliders;
 }
 
 bool Time::MapOpen() const
