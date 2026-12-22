@@ -1,5 +1,4 @@
 #pragma once
-#include <adapters/Inventory/PlacedOwnership.h>
 #include <fake/FakePlacedItem.h>
 #include <crime/CrimePort.h>
 #include <fake/ConversationGames.h>
@@ -135,7 +134,7 @@ struct FakeJustice final : CrimePort
         if (placed && !aDeed.container)
             if (const auto found = placed->find(aDeed.object); found != placed->end())
             {
-                const auto* owner = Native::TheftOwner(found->second);
+                const auto* owner = found->second.ResolvedOwner();
                 if (!owner)
                     return;
                 targets.push_back({static_cast<uint32_t>(aDeed.object), *owner});

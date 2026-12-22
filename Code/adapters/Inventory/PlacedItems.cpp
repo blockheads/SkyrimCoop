@@ -12,7 +12,6 @@
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Inventory/PlacedOwnership.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Equipment.h>
 #include <adapters/World/Loaded.h>
@@ -237,7 +236,8 @@ bool PlacedItems::WouldSteal(SubjectId aObject) const
 {
     const auto* object = ResolvePlacedItem(aObject);
     const auto* player = PlayerCharacter::Get();
-    return object && player && Present(*object) && PickupTheft(*object, player);
+    // The host's alarm names the same owner (40533).
+    return object && player && Present(*object) && object->ResolvedOwner() && !object->IsAnOwner(player, true, false);
 }
 
 LocalObject PlacedItems::Observe(SubjectId aObject)
