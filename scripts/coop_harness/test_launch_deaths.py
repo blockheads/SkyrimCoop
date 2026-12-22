@@ -256,9 +256,12 @@ class LaunchDeaths(unittest.TestCase):
         ctx = Mock(launch_deaths=[dict(record, time="earlier")])
         ctx.command_duo = Mock(side_effect=lambda args: ctx.launch_deaths.append(record))
         ctx.duo_games_running = Mock(return_value=False)
-        flow = SimpleNamespace(name="elder-scroll", fixture="loaded")
+        ctx.duo_lock.return_value.role = "holder"
+        ctx.duo_lock.return_value.take_kept.return_value = False
+        ctx.games, ctx.host.control = (), self.root
+        flow = SimpleNamespace(name="elder-scroll", fixture="loaded", tags=(), rounds=None, cell="", save="")
         with patch.object(suite, "loaded_result", return_value=FlowResult("elder-scroll", 0, [], None, {})):
-            result = suite.play(ctx, flow, argparse.Namespace(run_dir=self.root))
+            result = suite.play_shared(ctx, flow, self.root, None, last=True)[0]
         self.assertEqual(result.launch_deaths, [record])
         printed = io.StringIO()
         with redirect_stdout(printed):

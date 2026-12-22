@@ -186,8 +186,10 @@ class Suite(unittest.TestCase):
 
     def test_a_joined_command_cannot_take_an_existing_reservation(self):
         self.ctx.duo_lock.return_value.role = "joined"
-        with self.assertRaisesRegex(Inconclusive, "another command"):
-            self.execute("run", "take")
+        with self.assertRaises(SystemExit):
+            self.execute("run", "vision")
+        self.assertEqual(self.history()[0]["status"], "INCONCLUSIVE")
+        self.assertIn("another command", self.history()[0]["result"])
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
 
@@ -431,8 +433,9 @@ class Suite(unittest.TestCase):
 
     def test_an_existing_pair_is_never_taken_over(self):
         self.ctx.duo_games_running.return_value = True
-        with self.assertRaises(Inconclusive):
-            self.execute("run", "take")
+        with self.assertRaises(SystemExit):
+            self.execute("run", "vision")
+        self.assertEqual(self.history()[0]["status"], "INCONCLUSIVE")
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
 

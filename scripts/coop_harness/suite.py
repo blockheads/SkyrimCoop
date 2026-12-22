@@ -4,20 +4,19 @@ from collections import Counter
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 import json
 import random
-import sys
 import time
 import traceback
 import unittest
 import uuid
 
 from .attempt import launch_record
-from .common import BOOT_TIMEOUT, CLIENT_USER, HOME_CELL, ROOT, WORLD_TIMEOUT
+from .common import BOOT_TIMEOUT, CLIENT_USER, HOME_CELL, WORLD_TIMEOUT
 from .comparisons import world_pairs
 from .duo_lock import waited_minutes
 from .errors import GameCrash, Inconclusive, TestFailure
 from .loaded import loaded_result
-from .pair_reuse import (FLOWS_PER_PAIR, KEPT_FILE, Decision, adoption_problem, decide, describe, game_readings,
-                         rebase, source_hashes)
+from .pair_reuse import (FLOWS_PER_PAIR, KEEPER, KEPT_FILE, Decision, adoption_problem, decide, describe,
+                         game_readings, rebase, source_hashes)
 from .reporting import FlowResult
 from .save_folders import EMPTY, launch_saves
 from .utilities import atomic_write, log, machine_reading
@@ -76,71 +75,6 @@ def launch_args(flow, folder):
                               seconds=30, visible=False, run_dir=folder)
 
 
-def launch(ctx, flow, folder):
-    """Let other checkouts take their turn between fresh pairs, even within one scenario."""
-    if "two-accounts" in flow.tags and not CLIENT_USER:
-        error = Inconclusive("this scenario needs a second Steam account (COOP_CLIENT_USER)")
-        return FlowResult(flow.name, 0, [("setup", error)], None, {}, directory=folder)
-    args = launch_args(flow, folder)
-    ctx.hold_duo_for(args)
-    try:
-        if (lock := ctx.duo_lock()) and lock.role == "joined" and lock.take_kept():
-            forget_kept(ctx)  # this checkout's kept pair: a fresh pair of its own instead
-            try:
-                ctx.stop_duo()
-            except Exception as error:
-                return FlowResult(flow.name, 0, [("setup", error)], None, {}, directory=folder)
-        if lock and lock.role != "holder":
-            raise Inconclusive("another command in this checkout owns the duo")
-        if ctx.duo_games_running():
-            raise Inconclusive("a pair is already running in this checkout")
-        result = None
-        try:
-            with launch_saves(ctx, flow.name):
-                result = play(ctx, flow, args)
-        except Exception as error:
-            if result is None:
-                return FlowResult(flow.name, 0, [("setup", error)], None, {}, directory=folder)
-            result.failures.append(("cleanup", error))
-            traceback.print_exc()
-        return result
-    finally:
-        ctx.duo_finish()
-
-
-def play(ctx, flow, args):
-    """Only the owner of a fresh launch may stop its games."""
-    folder = args.run_dir
-    result = FlowResult(flow.name, 0, [], None, {}, directory=folder)
-    phase = "launch"
-    started = time.monotonic()
-    deaths = len(ctx.launch_deaths)
-    try:
-        ctx.command_duo(args)
-        if flow.fixture == "loaded":
-            phase = "action"
-            result = loaded_result(ctx, flow.name, {}, None, False)
-        else:
-            phase = "baseline"
-            baseline = ctx.prepare_baseline(argparse.Namespace(no_restart=True), [flow.name])
-            phase = "action"
-            result = ctx.run_flow(flow.name, baseline)
-    except Exception as error:
-        result.failures.append((phase, error))
-        traceback.print_exc()
-    finally:
-        try:
-            ctx.stop_duo()
-            if ctx.duo_games_running():
-                raise RuntimeError("Skyrim did not exit")
-        except Exception as error:
-            result.failures.append(("shutdown", error))
-            traceback.print_exc()
-        result.seconds = time.monotonic() - started
-        result.launch_deaths = ctx.launch_deaths[deaths:]
-    return result
-
-
 def shareable(flow):
     """A scenario that may follow another on the same running pair: one connected launch at the baseline."""
     return flow.fixture == "baseline" and not flow.rounds and "two-accounts" not in flow.tags and flow.name not in EMPTY
@@ -162,7 +96,7 @@ def batches(order):
 
 
 class SharedPair:
-    """One booted pair that consecutive scenarios share, and the runs after this one adopt (kept between runs):
+    """One booted pair: a scenario's own, or one that consecutive scenarios share and the runs after this one adopt:
     its hold, its save folders, its baseline world, how many flows it played and each game's reading after the
     first settle."""
 
@@ -180,8 +114,8 @@ class SharedPair:
         self.id = uuid.uuid4().hex[:8]
 
     def open(self, flow, args):
-        """Holds the duo, then adopts this checkout's kept pair or boots, settles and saves the baseline: None, or
-        the failure as (phase, error)."""
+        """Holds the duo, then adopts this checkout's kept pair or boots, settles and saves the baseline (a loaded
+        scenario has none): None, or the failure as (phase, error)."""
         ctx = self.ctx
         ctx.hold_duo_for(args)
         self.since, self.held = time.time(), time.monotonic()
@@ -190,7 +124,7 @@ class SharedPair:
             lock = ctx.duo_lock()
             if lock and lock.role == "joined" and lock.take_kept():
                 self.booted = True  # the running games are this run's to stop, adopted or not
-                if self.adopt(flow):
+                if shareable(flow) and self.adopt(flow):
                     return None
                 ctx.stop_duo()
                 self.booted = False
@@ -203,6 +137,8 @@ class SharedPair:
             phase, self.booted = "launch", True
             self.sources = source_hashes()
             ctx.command_duo(args)
+            if flow.fixture == "loaded":
+                return None
             phase = "baseline"
             self.known = ctx.prepare_baseline(argparse.Namespace(no_restart=True), [flow.name])
             games, machine = game_readings(ctx), machine_reading()
@@ -266,7 +202,7 @@ class SharedPair:
         except Exception as error:
             log(f"the save folders were not put back: {error}")
         lock.mark_kept()
-        if lock.park([sys.executable, str(ROOT / "scripts/duo.py"), "keep"]) is True:
+        if lock.park(KEEPER):
             log(f"the pair {self.id} is kept for this checkout's next run")
             return True
         forget_kept(ctx)
@@ -359,7 +295,8 @@ def play_shared(ctx, flow, folder, pair, last, final=False):
         if decision is None:
             pair.uses += 1
             try:
-                result = ctx.run_flow(flow.name, pair.known, first=fresh and not pair.adopted)
+                result = loaded_result(ctx, flow.name, {}, None, False) if flow.fixture == "loaded" else \
+                    ctx.run_flow(flow.name, pair.known, first=fresh and not pair.adopted)
             except Exception as error:
                 result.failures.append(("action", error))
                 traceback.print_exc()
@@ -454,7 +391,11 @@ def run_one(ctx, flow, seed):
         boot = folder / part.name
         boot.mkdir()
         with (boot / "run.log").open("w", buffering=1) as log, redirect_stdout(log), redirect_stderr(log):
-            result = launch(ctx, part, boot)
+            if "two-accounts" in part.tags and not CLIENT_USER:
+                error = Inconclusive("this scenario needs a second Steam account (COOP_CLIENT_USER)")
+                result = FlowResult(part.name, 0, [("setup", error)], None, {}, directory=boot)
+            else:
+                result, _ = play_shared(ctx, part, boot, None, last=True)
         if flow.rounds:
             report(result)
             atomic_write(result.directory / "result.json", json.dumps(

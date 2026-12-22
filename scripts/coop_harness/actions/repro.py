@@ -16,6 +16,7 @@ from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WIN
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
 from ..duo_lock import DuoBusy, DuoLock, home_of
+from ..pair_reuse import KEEPER, KEPT_FILE
 from ..evidence import check as verify, sample, until
 from . import expectations
 from .expectations import screens, settled
@@ -161,7 +162,6 @@ class ReproActions:
 
     def stop_kept_pair(ctx):
         """Stops the pair a `run` of this checkout kept (suite.SharedPair.keep), once its hold is this process's."""
-        from ..pair_reuse import KEPT_FILE
         (ctx.host.control / KEPT_FILE).unlink(missing_ok=True)
         ctx.stop_duo()
 
@@ -203,7 +203,7 @@ class ReproActions:
         if not lock or not lock.role:
             return
         if lock.role == "holder" and ctx.duo_games_running():
-            if lock.park([sys.executable, str(ROOT / "scripts/duo.py"), "keep"]):
+            if lock.park(KEEPER):
                 print(f"{pair_label(PAIR)}: games left running; a keeper holds it until `coop_test.py stop` "
                       f"(or {IDLE_MINUTES:.0f} idle minutes)", file=sys.stderr)
                 return

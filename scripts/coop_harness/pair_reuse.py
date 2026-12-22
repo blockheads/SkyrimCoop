@@ -3,6 +3,7 @@ consecutive scenarios). The decision is pure: readings in, (go, reason) out."""
 from dataclasses import dataclass
 import hashlib
 import json
+import sys
 
 from .common import BUNDLED_START, DLL, LOADER, ROOT, UI_SOURCE
 from .duo_lock import CAP_MINUTES
@@ -101,6 +102,7 @@ def adoption_problem(record, key, sources, boot):
     return None
 
 
+KEEPER = [sys.executable, str(ROOT / "scripts/duo.py"), "keep"]  # holds the duo for games left running
 KEPT_FILE = "kept-pair.json"  # beside the host's boot.json: what the next run needs to adopt the pair
 
 

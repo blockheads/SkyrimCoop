@@ -18,6 +18,7 @@ class SaveFolders(unittest.TestCase):
         self.ctx.duo_lock.return_value.role = "holder"
         self.ctx.duo_games_running.return_value = False
         self.ctx.games = []
+        self.ctx.host.control = self.root
         self.folders = []
         for side in ("host", "client"):
             prefix = self.root / side
@@ -33,7 +34,7 @@ class SaveFolders(unittest.TestCase):
         flow = Mock(tags=(), fixture="loaded", save="", cell="")
         flow.name = name
         with patch.object(suite, "loaded_result", return_value=FlowResult(name, 0, [], True, {})):
-            return suite.launch(self.ctx, flow, self.root)
+            return suite.play_shared(self.ctx, flow, self.root, None, last=True)[0]
 
     @staticmethod
     def write(folder, stem, *, receipt=True):
