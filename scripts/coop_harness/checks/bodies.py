@@ -377,6 +377,7 @@ def ragdoll_rest(row, dynamic):
         position(part, f"body {i}")
         rotation(part.get("rotation"))
         motions.append(integer(part.get("motion"), f"motion {i}"))
+        awake += equals(part.get("in_world"), True, f"body {i} in the physics world")  # a standing actor's are out of it
         if not row.get("still"):
             awake += equals(part.get("awake"), False, f"body {i} awake")
     if not any(m in dynamic for m in motions):

@@ -22,7 +22,7 @@ from .scenarios.physics import guest_holds_into_npc, native_physics as native_ph
 
 
 def part(x=0, **changes):
-    return dict(dict(position=[x, 0, 0], rotation=[0, 0, 0, 1], bone=[x, 0, 0], awake=False, motion=2), **changes)
+    return dict(dict(position=[x, 0, 0], rotation=[0, 0, 0, 1], bone=[x, 0, 0], awake=False, motion=2, in_world=True), **changes)
 
 
 def tankard(**changes):
@@ -244,6 +244,7 @@ class RagdollChecks(unittest.TestCase):
         rest = dict(dead=True, parts=[part()])
         self.assertFalse(bodies.ragdoll_rest(rest, {2}))
         self.assertEqual(len(bodies.ragdoll_rest(dict(rest, parts=[part(awake=True, motion=4)]), {2})), 2)
+        self.assertRegex(str(bodies.ragdoll_rest(dict(dead=False, parts=[part(in_world=False)]), {2})), "in the physics world")
         row = dict(rest=rest, copy=dict(dead=True, parts=[part(2, bone=[10, 0, 0])]))
         self.assertEqual(bodies.lying(row, 10), [])
         row["copy"] = dict(dead=False, parts=[part(3, rotation=[1, 0, 0, 0], bone=[19, 0, 0])])
