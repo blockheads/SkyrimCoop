@@ -485,7 +485,7 @@ void ActorCopies::KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) cons
 
 // Character::UpdateAI also owns cell attachment, voice and flags. Keep those updates on
 // a copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
-void Upkeep(Actor& aActor, bool aClipDeath, CopyUpkeep (*aStep)(CopyVitality, ActionNoise, float))
+void Upkeep(Actor& aActor, bool aClipDeath)
 {
     ENGINE_FUNCTION(voice, 37752);
     ENGINE_FUNCTION(protectedFlags, 37227);
@@ -501,7 +501,7 @@ void Upkeep(Actor& aActor, bool aClipDeath, CopyUpkeep (*aStep)(CopyVitality, Ac
         seen.lying = seen.dying && aActor.LiesInRagdoll();
         seen.paired = seen.dying && aActor.IsInKillMove();
     }
-    const auto [action, noise] = aStep(seen, {aActor.iActionValue, aActor.fTimerOnAction}, FrameTimer::Seconds());
+    const auto [action, noise] = KeepCopy(seen, {aActor.iActionValue, aActor.fTimerOnAction}, FrameTimer::Seconds());
     aActor.iActionValue = noise.value;
     aActor.fTimerOnAction = noise.timer;
     if (action == CopyLifeAction::DeferKill)

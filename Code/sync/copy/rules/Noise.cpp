@@ -1,4 +1,4 @@
-#include <copy/rules/Noise.h>
+#include <copy/CopyTypes.h>
 #include <copy/rules/Representation.h>
 
 namespace Coop

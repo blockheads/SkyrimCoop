@@ -159,6 +159,8 @@ struct CopyUpkeep
     CopyLifeAction life{};
     ActionNoise noise;
 };
+// Character::UpdateAI (37347) counts the noise down each frame. A copy does not run it.
+[[nodiscard]] CopyUpkeep KeepCopy(CopyVitality aSeen, ActionNoise aNoise, float aSeconds);
 
 struct FurnitureReading
 {

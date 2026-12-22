@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include <copy/rules/Noise.h>
+#include <copy/CopyTypes.h>
 #include <limits>
 using namespace Coop;
 
