@@ -345,6 +345,12 @@ class SleptMoving(unittest.TestCase):
         frames[2]["bodies"][0]["sleep"] = {"counts": [1, 6], "fastest": [0.54, 0.64]}
         self.assertEqual(metrics.slept_moving(frames, 7), 0)
 
+    def test_a_body_that_landed_in_the_sleeps_frame_does_not(self):
+        # guest-push-mixed 20261221-221334 drop_on_pile: a neighbour's placed rest woke a bucket, it dropped 0.33 units
+        # (22 units/s a frame) and bounced; its island slept a frame later with it at 0.81.
+        self.assertEqual(metrics.slept_moving(self.frames((True, 11.0), (True, 22.2), (False, 0.81)), 7), 0)
+        self.assertEqual(metrics.slept_moving(self.frames((True, 11.0), (True, 22.2), (False, 5.35)), 7), 1)
+
     def test_a_deactivate_counts_whatever_the_counts(self):
         frames = self.frames((True, 0.0), (True, 21.0), (False, 0.0))
         frames[2]["bodies"][0]["sleep"] = {"counts": [0, 6], "fastest": [3.4e38, 3.4e38]}

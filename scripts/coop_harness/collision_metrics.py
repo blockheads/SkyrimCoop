@@ -249,16 +249,22 @@ def slept_moving(entries, ref, speed=20.0):
     """How often a reference's first body went from awake to asleep while it moved faster than `speed` units/s: our
     island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"). Havok's own sleep
     (counts over 5, references never HK_REAL_MAX as 60850 leaves them) can catch a rocking body near that speed and
-    is not counted."""
+    is not counted, nor a body that landed within the sleep's frame."""
     count, before = 0, None
     for entry in entries:
         if entry.get("id") != ref or not entry.get("bodies") or not entry["bodies"][0]:
             continue
         body = entry["bodies"][0]
         if before and before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > speed:
-            count += not havok_slept(body)
+            count += not havok_slept(body) and not read_still(body)
         before = body
     return count
+
+
+def read_still(body):
+    """Whether the sleep's frame keeps a speed under StillToSleep's 2 units/s (Playback.cpp): DeactivateIsland
+    sleeps no neighbour that fast, so the body had landed within the frame. A zero may be a cleared speed instead."""
+    return 0 < math.hypot(*body["velocity"]) < 2.0
 
 
 def havok_slept(body):
