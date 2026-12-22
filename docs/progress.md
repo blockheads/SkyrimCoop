@@ -21,6 +21,30 @@ a guest's world script cannot set a shared stage, the ring's state after a rejoi
 both Python suites (738, 1505) passed. Pair 1 runs the two quest item pickups, then the late copies after a
 new pose. Pair 2 runs world changes, quests, the dungeon trip, the ring and the pillar.
 
+**2026-12-21 at 22:10.** A sweep of the 153 single-account scenarios (17:37 to 20:32 on `ab5547393` to `713cc3d44`,
+batches of ten) passed 128; the 25 others ran again (20:32 to 21:04), and 13 failed twice. Fixed since, each with a
+test that fails first, and passed live:
+
+- Harness: `native-followers` waits while the guest's menu rebuilds its list (`ad6913772`); `kill-moves-every`
+  swings a one-move row again when the game picked no kill move (`598ed5bac`); `native-physics` lets go of the
+  bucket by its id (`d06b6b7dc`); `world-changes-reach-guest` compares the host's own chest in full
+  (`2fbb0e6c5`); `greybeards-scene-casts-party` starts both players at the door, a coc can land at the altar
+  (`d149bc3b2`); `guest-theft-warned` waits for Orgnar to see the guest clearly, a glimpse (level 1) is charged
+  instead of warned (`9ae8e1721`); `guest-pickpockets-lucan` reads a record row at 0 as absent (`4f385660a`);
+  `golden-claw-party-tag` waits for the copy's ragdoll to fall and sleep, its death clip held it still
+  (`f9d7d58c8`); the mill cut's right log and saw sash are a copy's lag apart (`713cc3d44`, changed expectation).
+- Mod (helpers): the giant's corpse stayed awake after a guest's kill move, the other game killed it after the pair
+  ended (`7b3b31033`, suite-two); two placed leveled items kept the placeholder on a guest that loaded the cell after
+  the host's pick (`aa9cad636`, suite-two); the host claimed bodies that only jittered on their rest (`7f04e22ea`,
+  suite-two); after Beast Form a player's copy had no collision, so arrows passed through it (`4d840030e`,
+  suite-one); the carried bucket alone is levelled again in staging (`64a2d26c2`, suite-one).
+- `guest-push-mixed-like-vanilla` passed at 22:06 with both fixes (one of three).
+- Open: `death-spectate-guest` (the guest's own corpse vibrates awake for 9 s, the respawn replaces the copy before
+  the check), `guest-drags-dead-host` (the respawn hold), `guest-hidden-theft-host-seen` (the chest's second open),
+  `guest-holds-into-npc` (Skyrim's let-go, docs/bugs.md), `copy-unloads-with-stored-package` (its staging is refused
+  since `1f1a554b8`), `npc-copies` (Frodnar's one-frame pop; Hod's 12.1-unit step), `native-mounts` (a 10.6 bump). Task files in
+  `build/coop-test/tasks/*-1221.md`.
+
 **2026-12-21 at 15:45.** Latest across revisions: 153 of 158 pass, two fail, three need a second Steam account.
 
 - `guest-push-mixed-like-vanilla`, four runs since 14:37, each failing on new, smaller things; the last (15:29) on one
