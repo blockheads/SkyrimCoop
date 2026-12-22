@@ -8,7 +8,7 @@ available; powerof3's fork, else alandtse's NG), **SKSE** = SKSE source, **PL** 
 SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 AddressLibraryDatabase name only,
 **IDA** = our own IDA work (`docs/re/ida_notes.tsv`).
 
-- **1034** distinct engine addresses used; **291** have code in CommonLib or SKSE; **156** have no community name at all.
+- **1033** distinct engine addresses used; **291** have code in CommonLib or SKSE; **155** have no community name at all.
 - **351** hooks (these replace engine code, so check them first when the game crashes).
 
 ## Hooks
@@ -343,7 +343,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 68655 | `0xcfa650` | `BSTEventSource_InputEvent__SendEvent` | IDA | hook → `SendInputChain` | `Real (Detour)` | [Ui.cpp:104](../../Code/hooks/Intercepts/Ui.cpp#L104) |  |
 | 75940 | `0xfd0c20` | `INISettingCollection::WriteSetting` | meh | hook → `WriteSetting` | `Real (Detour)` | [Difficulty.cpp:28](../../Code/hooks/Intercepts/Difficulty.cpp#L28) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:37](../../Code/hooks/Intercepts/Ui.cpp#L37) |  |
-| 77850 | `0x104ab70` | `?` | - | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) | **undocumented** |
+| 77850 | `0x104ab70` | `?` | IDA | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) |  |
 | 77851 | `0x104ac30` | `bhkWorld::Step` | IDA PL meh | hook → `HavokStep` | `Real (Detour)` | [Frames.cpp:48](../../Code/hooks/Intercepts/Frames.cpp#L48) |  |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:88](../../Code/hooks/Intercepts/Pairs.cpp#L88) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:95](../../Code/hooks/Intercepts/Actors.cpp#L95) |  |
@@ -859,18 +859,17 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 37509 | `0x68a650` | `Actor::DoTrap1` | IDA meh | call | `hit` | [Interactions.cpp:130](../../Code/adapters/World/Interactions.cpp#L130) |  |
 | 56626 | `0xa5d370` | `TESObjectREFR::MoveTo_Impl` | IDA CL SKSE meh | call | `move` | [Placement.cpp:58](../../Code/adapters/World/Placement.cpp#L58) |  |
 | 63372 | `0xbc1600` | `BSAnimationGraphManager__NotifyAttachedManagers` | IDA meh | call | `notify` | [DrawEffects.cpp:181](../../Code/adapters/World/DrawEffects.cpp#L181) |  |
-| 76117 | `0xfd9540` | `BSPortalGraphEntry::sub_76117` | meh | call | `clearRooms` | [FrameGuards.cpp:81](../../Code/adapters/World/FrameGuards.cpp#L81) |  |
-| 76119 | `0xfd96a0` | `BSPortalGraphEntry::ClearVisibility` | CL meh | call | `clearVisibility` | [FrameGuards.cpp:80](../../Code/adapters/World/FrameGuards.cpp#L80) |  |
-| 76120 | `0xfd9760` | `BSPortalGraphEntry::sub_76120` | meh | call | `replaceGraph` | [FrameGuards.cpp:82](../../Code/adapters/World/FrameGuards.cpp#L82) |  |
+| 76117 | `0xfd9540` | `BSPortalGraphEntry::sub_76117` | meh | call | `clearRooms` | [FrameGuards.cpp:75](../../Code/adapters/World/FrameGuards.cpp#L75) |  |
+| 76119 | `0xfd96a0` | `BSPortalGraphEntry::ClearVisibility` | CL meh | call | `clearVisibility` | [FrameGuards.cpp:74](../../Code/adapters/World/FrameGuards.cpp#L74) |  |
+| 76120 | `0xfd9760` | `BSPortalGraphEntry::sub_76120` | meh | call | `replaceGraph` | [FrameGuards.cpp:76](../../Code/adapters/World/FrameGuards.cpp#L76) |  |
 | 78383 | `0x106b550` | `BSFadeNode::UpdateCollisionObject` | IDA meh | call | `collision` | [Edits.cpp:201](../../Code/adapters/World/Edits.cpp#L201) |  |
 | 190289 | `0x1828c28` | `?` | CL | data | `camera` | [DrawEffects.cpp:38](../../Code/adapters/World/DrawEffects.cpp#L38) |  |
-| 238263 | `0x1a6ba60` | `?` | CL | data | `portalEntryTable` | [FrameGuards.cpp:64](../../Code/adapters/World/FrameGuards.cpp#L64) |  |
-| 389102 | `0x20d1778` | `gIni_fMaxTime_HAVOK` | meh | data | `ordinary` | [FrameGuards.cpp:37](../../Code/adapters/World/FrameGuards.cpp#L37) |  |
-| 389138 | `0x20d18e0` | `gIni_uMaxNumPhysicsStepsPerUpdate_HAVOK` | meh | data | `count` | [FrameGuards.cpp:31](../../Code/adapters/World/FrameGuards.cpp#L31) |  |
-| 389144 | `0x20d1910` | `gIni_fMaxTimeComplex_HAVOK` | meh | data | `complexTime` | [FrameGuards.cpp:38](../../Code/adapters/World/FrameGuards.cpp#L38) |  |
-| 390951 | `0x20d68b0` | `BSShaderManager::singleton` | CL meh | data | `scene` | [FrameGuards.cpp:59](../../Code/adapters/World/FrameGuards.cpp#L59) |  |
+| 238263 | `0x1a6ba60` | `?` | CL | data | `portalEntryTable` | [FrameGuards.cpp:58](../../Code/adapters/World/FrameGuards.cpp#L58) |  |
+| 389102 | `0x20d1778` | `gIni_fMaxTime_HAVOK` | meh | data | `ordinary` | [FrameGuards.cpp:31](../../Code/adapters/World/FrameGuards.cpp#L31) |  |
+| 389144 | `0x20d1910` | `gIni_fMaxTimeComplex_HAVOK` | meh | data | `complexTime` | [FrameGuards.cpp:32](../../Code/adapters/World/FrameGuards.cpp#L32) |  |
+| 390951 | `0x20d68b0` | `BSShaderManager::singleton` | CL meh | data | `scene` | [FrameGuards.cpp:53](../../Code/adapters/World/FrameGuards.cpp#L53) |  |
 | 406271 | `0x3257ff0` | `LockpickingMenu::refptr` | CL meh | data | `target` | [WorldRefs.cpp:218](../../Code/adapters/World/WorldRefs.cpp#L218) |  |
-| 415022 | `0x34362a0` | `?` | - | data | `current` | [FrameGuards.cpp:63](../../Code/adapters/World/FrameGuards.cpp#L63) | **undocumented** |
+| 415022 | `0x34362a0` | `?` | - | data | `current` | [FrameGuards.cpp:57](../../Code/adapters/World/FrameGuards.cpp#L57) | **undocumented** |
 
 ## engine
 
@@ -1985,7 +1984,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | signature | `void(BSGraphics::Renderer*, BSGraphics::RendererInitOSData*, const BSGraphics::ApplicationWindowProperties*, BSGraphics::RendererInitReturn*)` | [Graphics.h:40](../../Code/engine/Functions/Graphics.h#L40) |  |
 | 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | signature | `Ni2DBuffer*(BSGraphics::Renderer*, uint32_t, uint32_t)` | [Graphics.h:41](../../Code/engine/Functions/Graphics.h#L41) |  |
 | 77794 | `0x1047ba0` | `bhkWorldObject::UpdateCollisionFilter` | IDA meh | signature | `void(bhkWorldObject*)` | [Havok.h:71](../../Code/engine/Functions/Havok.h#L71) |  |
-| 77850 | `0x104ab70` | `?` | - | signature | `void(float aSeconds, bool aComplex, bool aVats)` | [Core.h:197](../../Code/engine/Functions/Core.h#L197) | **undocumented** |
+| 77850 | `0x104ab70` | `?` | IDA | signature | `void(float aSeconds, bool aComplex, bool aVats)` | [Core.h:197](../../Code/engine/Functions/Core.h#L197) |  |
 | 77851 | `0x104ac30` | `bhkWorld::Step` | IDA PL meh | signature | `bool(bhkWorld*, bool)` | [Havok.h:72](../../Code/engine/Functions/Havok.h#L72) |  |
 | 77866 | `0x104cb90` | `NiAVObject::SetMotionType` | CL meh | signature | `bool(NiAVObject*, uint32_t, bool aRecurse, bool aForce, bool aAllowActivate)` | [Graphics.h:42](../../Code/engine/Functions/Graphics.h#L42) |  |
 | 77924 | `0x104fa60` | `bhkWorldM::AddStepListener_77924` | IDA meh | signature | `int64_t(bhkWorldM*, void* apListener)` | [Havok.h:73](../../Code/engine/Functions/Havok.h#L73) |  |
@@ -2707,7 +2706,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | hook → `InitRenderer` | `Real (Detour)` | [Ui.cpp:37](../../Code/hooks/Intercepts/Ui.cpp#L37) |  |
 | 77226 | `0x1007b70` | `Renderer::Init` | CL PL | data | `initWindow` | [Ui.cpp:126](../../Code/hooks/Intercepts/Ui.cpp#L126) |  |
 | 77246 | `0x1009f70` | `?` | IDA CL PL | data | `end` | [Ui.cpp:144](../../Code/hooks/Intercepts/Ui.cpp#L144) |  |
-| 77850 | `0x104ab70` | `?` | - | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) | **undocumented** |
+| 77850 | `0x104ab70` | `?` | IDA | hook → `UpdatePhysicsTimes` | `Real (Detour)` | [FrameGuards.cpp:23](../../Code/hooks/Intercepts/FrameGuards.cpp#L23) |  |
 | 77851 | `0x104ac30` | `bhkWorld::Step` | IDA PL meh | hook → `HavokStep` | `Real (Detour)` | [Frames.cpp:48](../../Code/hooks/Intercepts/Frames.cpp#L48) |  |
 | 78260 | `0x1063e80` | `bhkCharacterController::TryMoveTo` | IDA CL meh | hook → `TryMoveTo` | `Real (Detour)` | [Pairs.cpp:88](../../Code/hooks/Intercepts/Pairs.cpp#L88) |  |
 | 78553 | `0x107c870` | `bhkCollisionFilter::CompareFilterInfo` | IDA meh | hook → `CompareFilterInfo` | `Real (Detour)` | [Actors.cpp:95](../../Code/hooks/Intercepts/Actors.cpp#L95) |  |
@@ -2740,7 +2739,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 380768 | `0x20b58c0` | `?` | - | data | `bAlwaysActive` | [Plugin.cpp:88](../../Code/plugin/Plugin.cpp#L88) | **undocumented** |
+| 380768 | `0x20b58c0` | `?` | - | data | `bAlwaysActive` | [Plugin.cpp:89](../../Code/plugin/Plugin.cpp#L89) | **undocumented** |
 
 ## plugin/Diagnostics
 

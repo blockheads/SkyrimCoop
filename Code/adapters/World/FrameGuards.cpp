@@ -26,12 +26,6 @@ void PositionEmitter(BSXAudio2GameSound* apSound, const NiPoint3* apPosition, En
                      apSound ? apSound->resourceFile : 0);
 }
 
-uint32_t MaxPhysicsSteps()
-{
-    POINTER_SKYRIMSE(Setting, count, 389138);
-    return static_cast<uint32_t>(count->data);
-}
-
 void SetPhysicsStep(float aSeconds)
 {
     POINTER_SKYRIMSE(Setting, ordinary, 389102);

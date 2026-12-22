@@ -1551,7 +1551,7 @@ S4 (the playtest's creeping inn clutter at 144 fps) is checked only by `UnitTest
 nothing of this; the gap is the missing Skyrim check.
 
 Agent task: reproduce S4 on the duo first (the frame rate it needs: the playtest's 144 fps, a step shorter than the
-fixed 1/60), then write a flow that measures what crept, and check it fails with `SKYRIMCOOP_DISABLE_HOOKS=HavokStepFix`.
+fixed 1/60), then write a flow that measures what crept, and check it fails with `SKYRIMCOOP_DISABLE_HOOKS=FrameGuards`.
 
 Size: small. Needs: the duo.
 

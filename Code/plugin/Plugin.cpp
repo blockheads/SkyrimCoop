@@ -1,3 +1,4 @@
+#include <BSTimer.h>
 #include <Breadcrumbs.h>
 #include <CrashHandler.h>
 #include <Diagnostics/Folders.h>
@@ -133,8 +134,9 @@ void ConnectHooks() noexcept
     Coop::Runtime::InstallOnline();
     Hooks::SetFrameGuards({
         &Coop::Native::PositionEmitter,
-        [](float aSeconds) {
-            if (const auto step = Coop::HavokStep(aSeconds, Coop::Native::MaxPhysicsSteps()))
+        [] {
+            // 77850 applies the slow motion factor to the step itself.
+            if (const auto step = Coop::HavokStep(BSTimer::Get()->RealTimeDelta))
                 Coop::Native::SetPhysicsStep(*step);
         },
         &Coop::Native::ClearStaleRooms,

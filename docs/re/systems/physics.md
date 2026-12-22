@@ -369,16 +369,34 @@ placed at its pose before the frame's step, and its node is drawn there (keyfram
 
 `UpdateTimeManager` calls `0x14104AB70` (77850 on Steam 1.7.104) each frame with the frame's seconds: the step is
 `fMaxTime:HAVOK` (389102, default 1/60; `fMaxTimeComplex` 389144 while a complex scene runs) times the clock's
-multiplier, and the time to simulate is `min(leftover + frame, uMaxNumPhysicsStepsPerUpdate (389138) × step)`, the
-rest carried to the next frame. So vanilla steps by 1/60 whatever the frame rate. Above 60 fps the step is longer
-than the frame and resting clutter wakes and creeps: the playtest's "objects float across the room", seen in single
-player at 144 Hz and with Skyrim Together. At 60 fps with `fMaxTime` 0.04 (2.4 frames, as 1/60 is at 144 fps) 26
+multiplier, and the time to simulate is `min(leftover + frame, uMaxNumPhysicsStepsPerUpdate (389138, 3) × step)`, the
+rest carried to the next frame. `bhkWorld::Step` 77851 puts Havok's frame marker that far ahead (61414) and takes whole
+steps until the simulation is there (61415), so vanilla steps by 1/60 whatever the frame rate. Above 60 fps the step is
+longer than the frame and resting clutter wakes and creeps: the playtest's "objects float across the room", seen in
+single player at 144 Hz and with Skyrim Together. At 60 fps with `fMaxTime` 0.04 (2.4 frames, as 1/60 is at 144 fps) 26
 more objects in the Sleeping Giant Inn stayed awake, one moved 114 units in a minute.
 
-The community fix (HIGGS `UpdatePhysicsTimesHook`, HavokFix, SSE Display Tweaks' Havok option): before that call, set
-`fMaxTime` to the frame, split into equal steps no longer than 1/60 when the frame is long. Ours is
-`Code/adapters/World/FrameGuards.cpp` with `Coop::HavokStep`. On Steam 1.7.104, 36577 calls 77850
-at 0x140659DB6 with the frame seconds and a complex flag. The callee reads the setting data at +8
+Before that call we set `fMaxTime` to the frame when it is shorter than 1/60 (`Coop::HavokStep`,
+`Code/adapters/World/FrameGuards.cpp`), as HIGGS `UpdatePhysicsTimesHook`, HavokFix and SSE Display Tweaks do. A longer
+frame keeps Skyrim's step. Until 2026-12-22 ours split it into equal steps, as HIGGS does. The game's clock counts whole
+milliseconds, so at 60 fps the step went between one of 16 ms and two of 8.5 ms from frame to frame, and settling
+ragdolls kept being kicked up. Measured on 30 bandits killed in one game (kicks: 6 bodies or more
+gain 5 units/s upward in one frame, more than 1.5 s after the death):
+
+| Step | Kicks per awake second | Asleep after, median |
+|---|---|---|
+| Split (ours until then) | 4.9 | 4.9 s |
+| Skyrim's (hook left out) | 1.3 | 3.9 s |
+| The shorter of the frame and 1/60 | 1.1 | 3.3 s |
+
+One body in 30 can stay awake far longer (7 s with Skyrim's step, 16 s with ours): wait for a corpse to lie still, never
+for its bodies to sleep.
+
+The frame has to be the unscaled one (`BSTimer` +0x1C). 77850 gets +0x18, already times the clock's multiplier, and
+multiplies the step again. With the step taken from +0x18, physics at speed 0.2 ran at 0.6 to 0.8 of game time (measured:
+3 steps of frame × 0.04) and the rest is carried over (read). From +0x1C it keeps up (measured).
+
+On Steam 1.7.104, 36577 calls 77850 at 0x140659DB6 with the frame seconds and a complex flag. The callee reads the setting data at +8
 from 389102 or 389144 and stores the scaled result in the frame timer. At 0x140659DA8 the caller
 sets R8B, then sets DL and calls at 0x140659DB6. The current callee tests only DL and consumes
 the frame's seconds in XMM0. Preserve all three arguments for the original and any wrapper.

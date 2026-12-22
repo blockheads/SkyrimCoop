@@ -6,7 +6,7 @@ namespace Hooks
 struct FrameGuards
 {
     void (*emitter)(BSXAudio2GameSound*, const NiPoint3*, Engine::SignatureOf<68007>*);
-    void (*step)(float);
+    void (*step)();
     void (*beforeDraw)();
 };
 

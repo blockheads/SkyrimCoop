@@ -26,7 +26,7 @@ struct UpdatePhysicsTimes : Detour<77850>
     static void Hook(float aSeconds, bool aComplex, bool aVats)
     {
         if (s_calls.step)
-            s_calls.step(aSeconds);
+            s_calls.step();
         Real(aSeconds, aComplex, aVats);
     }
 };
