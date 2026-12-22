@@ -101,10 +101,3 @@ TEST_CASE("A watch keeps a value's lowest and highest with their frames", "[acti
     CHECK(*seen.Max == 9.f);
     CHECK(seen.MaxFrame == 3);
 }
-
-TEST_CASE("A player is placed on the world, never on another actor", "[action-steer]")
-{
-    CHECK(IsFloor(true, false));
-    CHECK_FALSE(IsFloor(true, true));
-    CHECK_FALSE(IsFloor(false, false));
-}

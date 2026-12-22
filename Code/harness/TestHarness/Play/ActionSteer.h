@@ -27,12 +27,6 @@ struct Aim
     return angle < 0.f ? angle + 360.f : angle;
 }
 
-// A player is placed on the world. An actor's body holds one up only until they slide off.
-[[nodiscard]] constexpr bool IsFloor(bool aHit, bool aActor) noexcept
-{
-    return aHit && !aActor;
-}
-
 // goal - at in degrees, the short way round (-180..180].
 [[nodiscard]] inline float AngleError(float aGoal, float aAt) noexcept
 {
