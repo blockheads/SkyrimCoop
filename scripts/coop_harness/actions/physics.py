@@ -89,15 +89,6 @@ def player_position(ctx, game):
         return point(ctx.my_position(game), f"[{game or 'host'}] player position")
 
 
-def place_before(ctx, game, target, gap, **options):
-    try:
-        return ctx.place_before(game, target, gap, **options)
-    except GameCrash:
-        raise
-    except TestFailure as error:
-        raise Inconclusive(f"[{game or 'host'}] blocked approach to {target}: {error}") from error
-
-
 @contextlib.contextmanager
 def record_bodies(ctx, name, refs, samples, *, filename="bodies.json", **metadata):
     """One reader for each draining buffer. Preserve partial recordings even when a start fails."""
@@ -811,7 +802,7 @@ class PhysicsActions:
         else:
             target = ctx.resolve(target, instance)
         ctx.staged().append(("put_back", ctx.where_now([target])))
-        place_before(ctx, instance, target, 90 if how == "throw" else 140)
+        ctx.place_before(instance, target, 90 if how == "throw" else 140)
         ctx.face(instance, target)
         ctx.wait_until_settled(target, instance, timeout=15)
         me = player_position(ctx, instance)

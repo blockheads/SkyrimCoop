@@ -7,7 +7,6 @@ from .native_followers import RECRUIT
 from .actors import bodies_loaded, spawn_actor
 from .combat import stillness
 from .dialogue import activate, option
-from .physics import place_before
 from ..checks import Missing, actors, followers
 from ..checks.inventory import equals, point
 from ..common import FOLLOWER_QUEST, HOME_CELL, INN_DOOR_INSIDE, LYDIA
@@ -66,7 +65,7 @@ def guest_leads_party_outside(ctx):
 
 def recruit(ctx, game, target):
     ctx.close_dialogues()
-    place_before(ctx, game, target, 110)
+    ctx.place_before(game, target, 110)
     activate(ctx, game, target)
     option(ctx, game, RECRUIT)
     ctx.pick_with_keys(game, RECRUIT)

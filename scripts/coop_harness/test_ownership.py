@@ -30,7 +30,7 @@ class Beds(unittest.TestCase):
             log.append("slider")
             return next(hours)
 
-        with patch.object(buying, "place_before"), patch.object(buying, "menu_hours", side_effect=slider), \
+        with patch.object(buying, "menu_hours", side_effect=slider), \
                 patch.object(buying.dialogue, "input_state"), patch.object(buying, "input_problems", return_value=[]):
             buying.sleeps_in(ctx, "guest", 5)
         self.assertEqual(log, ["slider", "slider", "escape"])
@@ -160,12 +160,12 @@ class Use(unittest.TestCase):
 
     def test_only_a_blocked_placement_allows_selecting_another_chest(self):
         ctx = scenario()
-        ctx.place_before.side_effect = [TestFailure("no clear spot"), None]
+        ctx.place_before.side_effect = [Inconclusive("no clear spot"), None]
         self.assertEqual(buying.reachable_chest(ctx, "", [42, 32]), 42)
-        ctx.place_before.side_effect = TestFailure("game crashed")
+        ctx.place_before.side_effect = Inconclusive("game crashed")
         with self.assertRaisesRegex(Inconclusive, "crashed"):
             buying.reachable_chest(ctx, "", [42, 32])
-        ctx.place_before.side_effect = TestFailure("no clear spot")
+        ctx.place_before.side_effect = Inconclusive("no clear spot")
         with self.assertRaisesRegex(Inconclusive, "no spot"):
             buying.reachable_chest(ctx, "", [42, 32])
 

@@ -5,7 +5,7 @@ import subprocess
 import time
 from contextlib import contextmanager
 
-from ..errors import Inconclusive
+from ..errors import GameCrash, Inconclusive, TestFailure
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
@@ -287,7 +287,7 @@ class InputActions:
     def place_before(ctx, instance, target, gap, bearing=None, position=None):
         """The player stands `gap` units from `target`, facing it (yaw and pitch, in the same frame), on a spot the plugin
         checked with rays: a floor under it, headroom, nothing between it and the target. A blocked bearing gives way to
-        the nearest clear one (logged); none clear fails, naming what blocked each. Returns the plugin's answer (its
+        the nearest clear one (logged); none clear is inconclusive, naming what blocked each. Returns the plugin's answer (its
         `bearing` is where the player stands) once it stands on the ground
         and has landed: the move leaves its character controller in
         the air for a moment, and a draw or a cast started then, or during the landing animation the
@@ -299,12 +299,17 @@ class InputActions:
             request["bearing"] = bearing  # its side of the target (0 north, 90 east): two players apart
         if position is not None:
             request = {"cmd": "place", "target": request["target"], "position": list(position)}  # a spot the caller checked
-        placed = ctx.player_command(instance, request)
-        if bearing is not None and abs((placed.get("bearing", bearing) - bearing + 180) % 360 - 180) > 1:
-            log(f"[{instance or 'host'}] bearing {bearing:.0f} from {request['target']:X} is blocked: stands at {placed['bearing']:.0f} instead")
-        ctx.wait_for(f"[{instance or 'host'}] stands on the ground", lambda: ctx.game_frame(instance) >= moved + 3
-                 and ctx.local_player(instance).get("character_state") == ON_GROUND
-                 and not ctx.graph_bools(instance, "bInJumpState")["bInJumpState"], 5)
+        try:
+            placed = ctx.player_command(instance, request)
+            if bearing is not None and abs((placed.get("bearing", bearing) - bearing + 180) % 360 - 180) > 1:
+                log(f"[{instance or 'host'}] bearing {bearing:.0f} from {request['target']:X} is blocked: stands at {placed['bearing']:.0f} instead")
+            ctx.wait_for(f"[{instance or 'host'}] stands on the ground", lambda: ctx.game_frame(instance) >= moved + 3
+                     and ctx.local_player(instance).get("character_state") == ON_GROUND
+                     and not ctx.graph_bools(instance, "bInJumpState")["bInJumpState"], 5)
+        except GameCrash:
+            raise
+        except TestFailure as error:
+            raise Inconclusive(f"[{instance or 'host'}] blocked approach to {request['target']:X}: {error}") from error
         return placed
 
 

@@ -12,7 +12,7 @@ from .expectations import GAMES
 from .inventory import count_now, guest_record, open_menus, wait_count, wait_menu
 from .magic import reading
 from .menus import item_list
-from .physics import discard, place_before
+from .physics import discard
 from .travel import arrived_party
 from ..checks import Missing, actors, arrest, chest, crime as rules, dialogue as talk, menus, travel
 from ..checks.inventory import after_payment, balances, counts, equals, number, point
@@ -69,9 +69,9 @@ class PartyCrime:
         guard = spawn_npc(ctx, GUARD, self.spawned)
         copy = npc_copy(ctx, guard)
         if away_from_fight:
-            place_before(ctx, "", guard, 120, bearing=20)
+            ctx.place_before("", guard, 120, bearing=20)
         else:
-            place_before(ctx, "client", copy, 120, bearing=20)
+            ctx.place_before("client", copy, 120, bearing=20)
         ctx.console_on("", f"{guard:X}.setangle z 0")
         # This guard arrived after the crime and received no witness alarm (40076).
         check(ctx, "the guard greets the party", ctx.force_greet("", guard),
@@ -120,7 +120,7 @@ class WatchedChest(PartyCrime):
         wait_count(ctx, "the owner's gold lies in the chest", "", SMALL_CHEST, GOLD, COINS, 5, setup=True)
 
     def return_to_chest(self):
-        place_before(self.ctx, "client", SMALL_CHEST, 100)
+        self.ctx.place_before("client", SMALL_CHEST, 100)
 
     def guest_steps_into_view(self):
         """The guest stands at the chest and the witness turns to it."""
@@ -240,7 +240,7 @@ class Arrest(WatchedChest):
     def host_watches_from(self, distance):
         """The host stands behind the guest's side of the chest, farther from the guard and in its sight."""
         ctx = self.ctx
-        place_before(ctx, "", self.witness, distance, bearing=round(face_guest(ctx, self.witness) + 40) % 360)
+        ctx.place_before("", self.witness, distance, bearing=round(face_guest(ctx, self.witness) + 40) % 360)
         detection(ctx, "the guard sees the host too", self.witness, 0x14)
 
     def expect_dialogue_on_both(self):
@@ -326,7 +326,7 @@ def guards_chest(ctx, *, host_in_sight=False):
         ctx.console_on("", f"player.setav invisibility {0 if host_in_sight else 1}")
         guard = spawn_npc(ctx, GUARD, scene.spawned)
         copy = npc_copy(ctx, guard)
-        place_before(ctx, "client", copy, 120, bearing=20)
+        ctx.place_before("client", copy, 120, bearing=20)
         ctx.console_on("", f"{guard:X}.setangle z 0")
         guest = guest_body(ctx)
         detection(ctx, "the guard sees the guest", guard, guest)
@@ -371,7 +371,7 @@ def crime_scene(ctx):
     if not home or home != guest:
         raise Inconclusive(f"the party must start together, host cell {home}, guest cell {guest}")
     owner = chest_owner(ctx)
-    place_before(ctx, "", SMALL_CHEST, 160)
+    ctx.place_before("", SMALL_CHEST, 160)
     record, invisible, golds = original_crime(ctx), invisibility(ctx), ctx.player_golds()
     with setup("original warning count"):
         warnings = talk.field(ctx.crime_command("", "read"), "warnings")
@@ -414,8 +414,8 @@ def crime_scene(ctx):
             # Take All can close the menu before the final contents reach the guest.
             if chest.item_differences(contents, ctx.container_items("client", SMALL_CHEST)):
                 # Both games animate the lid. Arrest travel leaves both players at the cell entrance.
-                place_before(ctx, "host", SMALL_CHEST, 130, bearing=90)
-                place_before(ctx, "guest", SMALL_CHEST, 130, bearing=270)
+                ctx.place_before("host", SMALL_CHEST, 130, bearing=90)
+                ctx.place_before("guest", SMALL_CHEST, 130, bearing=270)
                 with Chest(ctx).open("guest"):
                     until(ctx, "both games show the restored chest",
                           lambda: {who: ctx.container_items(game, SMALL_CHEST) for who, game in GAMES},
@@ -430,10 +430,10 @@ def crime_scene(ctx):
 def isolate_guest(ctx, spawned):
     """Orgnar charges a theft of the host's. Then another Orgnar takes his place and sees only the guest."""
     first = spawn_npc(ctx, ORGNAR, spawned)
-    place_before(ctx, "", first, 100, bearing=0)
+    ctx.place_before("", first, 100, bearing=0)
     bearing = face_guest(ctx, first, "")
     # At 20 degrees the players bump. At 45 they stand ~86 units apart, both in sight.
-    place_before(ctx, "client", npc_copy(ctx, first), 120, bearing=round(bearing + 45) % 360)
+    ctx.place_before("client", npc_copy(ctx, first), 120, bearing=round(bearing + 45) % 360)
     until(ctx, "the players stand apart, out of bump range", lambda: positions(ctx), rules.apart, 5, setup=True)
     detection(ctx, "Orgnar sees the host", first, 0x14)
     steal_gold(ctx, "")

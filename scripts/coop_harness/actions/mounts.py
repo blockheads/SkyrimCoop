@@ -5,7 +5,6 @@ import time
 from .actors import host_actors, spawn_session
 from .expectations import GAMES, worlds
 from .magic import reading, status
-from .physics import place_before
 from ..checks import actors, rides
 from ..checks.inventory import equals, has_ref, number, point
 from ..checks.session import field
@@ -343,7 +342,7 @@ class MountsActions:
 
     def ride_once(ctx, instance, horse, gap=130, settle=0.0):
         """Mount with Activate and measure the pose after a dismount at a chosen delay."""
-        place_before(ctx, instance, horse, gap)
+        ctx.place_before(instance, horse, gap)
         ctx.use(instance, horse)
         ctx.wait_seated(instance)
         time.sleep(settle)  # Measure how soon a dismount plays its exit clip.

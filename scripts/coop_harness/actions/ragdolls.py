@@ -4,7 +4,7 @@ import math
 
 from .actors import host_npc
 from . import combat as play
-from .physics import follow_fall, knock, place_before, record_bodies
+from .physics import follow_fall, knock, record_bodies
 from ..checks import Missing, bodies
 from ..checks.inventory import point
 from ..common import FIREBALL, FIREBOLT, INSTANCE, LYDIA, SPELL_GAP, WOLF
@@ -64,7 +64,7 @@ def other_player(ctx, killer):
             bearing = None
             if killer == "guest":
                 # Thrown west, the host hits the hall's wall and can slide into the pit. East is open floor.
-                place_before(ctx, owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
+                ctx.place_before(owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
                 bearing = 270
             # A blast could also kill the wolf.
             with victim.faced_by(killer, FIREBOLT, SPELL_GAP, bearing):
@@ -99,7 +99,7 @@ class Body:
     def faced_by(self, killer, spell, gap, bearing=None):
         ctx, self.killer, self.spell = self.ctx, INSTANCE[killer], spell
         ctx.give_spell(self.killer, spell)
-        place_before(ctx, self.killer, self.forms[self.killer], gap, bearing=bearing)
+        ctx.place_before(self.killer, self.forms[self.killer], gap, bearing=bearing)
         ctx.draw(self.killer)
         try:
             yield
@@ -137,8 +137,8 @@ class Body:
     def turn_to_host(self, side):
         """The host and the guest stand clear, the NPC shows the host its front or its back."""
         ctx, (_, npc, _, copy) = self.ctx, self.pair
-        place_before(ctx, "", npc, 250, bearing=0)
-        place_before(ctx, "client", copy, 300, bearing=90)
+        ctx.place_before("", npc, 250, bearing=0)
+        ctx.place_before("client", copy, 300, bearing=90)
         with require_reading():
             yaw = point(ctx.local_player("").get("rotation"), "host facing")[2] + (math.pi if side == "front" else 0)
         ctx.console_on("", f"{npc:X}.setangle z {math.degrees(yaw) % 360:.3f}")

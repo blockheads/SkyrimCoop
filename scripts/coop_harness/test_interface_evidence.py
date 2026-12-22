@@ -22,6 +22,10 @@ class InputEvidence(unittest.TestCase):
         self.assertEqual(InputActions.place_before(ctx, "client", "horse", 90, bearing=90), dict(bearing=180))
         ctx.player_command.assert_called_once_with(
             "client", {"cmd": "place", "target": 0xFF001234, "distance": 90, "bearing": 90})
+        for blocked, verdict in ((TestFailure("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
+            ctx.player_command.side_effect = blocked
+            with self.assertRaises(verdict):
+                InputActions.place_before(ctx, "client", "horse", 90)
 
     def test_r_waits_for_the_last_draw_to_play_out_and_is_pressed_once(self):
         ctx = offline()

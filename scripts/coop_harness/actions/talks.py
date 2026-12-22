@@ -5,7 +5,6 @@ from functools import cached_property
 
 from .actors import host_npc
 from . import dialogue as talk, dialogue_mouse as mouse
-from .physics import place_before
 from ..checks import dialogue as rules
 from ..common import ACTIVATE_KEY, TAB_KEY
 from ..errors import cleanup
@@ -22,10 +21,10 @@ class Talker:
         self.ctx, self.who, self.body, self.speaker = ctx, who, body, speaker
 
     def stands_beside(self):
-        place_before(self.ctx, self.who, self.body, BESIDE, bearing=90 if self.who == "host" else 270)
+        self.ctx.place_before(self.who, self.body, BESIDE, bearing=90 if self.who == "host" else 270)
 
     def stands_far(self):
-        place_before(self.ctx, self.who, self.body, FAR, bearing=90)
+        self.ctx.place_before(self.who, self.body, FAR, bearing=90)
 
     def activates(self):
         self.ctx.activate_on(self.who, self.body)

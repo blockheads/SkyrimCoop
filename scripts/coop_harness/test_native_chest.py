@@ -112,7 +112,7 @@ class NativeChest(unittest.TestCase):
         self.ctx.menu_var.assert_not_called()
 
     def test_a_blocked_approach_stops_before_pressing_activate(self):
-        self.ctx.place_before.side_effect = [None, Failure("no floor")]
+        self.ctx.place_before.side_effect = [None, Inconclusive("no floor")]
         with self.assertRaisesRegex(Inconclusive, "no floor"):
             native_chest.run(self.ctx)
         self.assertEqual([c.args[:2] for c in self.ctx.place_before.call_args_list],

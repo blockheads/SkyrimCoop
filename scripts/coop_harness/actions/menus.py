@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from .actors import host_npc
 from .inventory import chest_list, list_texts, open_menus, wait_menu
-from .physics import discard, place_before
+from .physics import discard
 from ..checks import Missing, dialogue, menus as rules
 from ..checks.actors import positioned
 from ..checks.inventory import equals, menu_state, ready
@@ -177,7 +177,7 @@ def reading(ctx, player):
     book = ctx.place_object(BOOK)
     try:
         ref = book[player]
-        place_before(ctx, player, ref, 100)
+        ctx.place_before(player, ref, 100)
         ctx.activate_on(player, ref)
         with opened(ctx, player, "Book Menu") as menu:
             yield menu
@@ -203,7 +203,7 @@ def trading(ctx, player):
 @contextmanager
 def cooking(ctx, player):
     try:
-        place_before(ctx, player, COOKING_SPIT, 100)
+        ctx.place_before(player, COOKING_SPIT, 100)
         ctx.activate_on(player, COOKING_SPIT)
         until(ctx, f"[{player}] reaches the spit", lambda: ctx.sit_state(player, 0x14),
               lambda value: equals(value, IN_FURNITURE, "sit state"), 15)
@@ -229,7 +229,7 @@ class Merchant:
 
     @contextmanager
     def shop(self, player):
-        place_before(self.ctx, player, self.forms[player], 110)
+        self.ctx.place_before(player, self.forms[player], 110)
         self.ctx.player_script_call(player, "Actor", "ShowBarterMenu", on=self.forms[player])
         with opened(self.ctx, player, BARTER) as menu:
             yield menu

@@ -139,7 +139,7 @@ class CrimeEvidence(unittest.TestCase):
         bounty = dict(bounty=[dict(faction=inn.RIFT, violent=0, nonviolent=25)])
         ctx.crime_command = Mock(side_effect=lambda game, action, **_: (
             bounty if ctx.activate_on.call_count else dict(bounty=[])) if action == "read" else {})
-        with patch.object(inn, "place_before"), patch.object(inn, "watch_guest") as watched, \
+        with patch.object(inn, "watch_guest") as watched, \
                 patch.object(inn, "count_now", return_value=0), patch.object(inn, "until"), patch.object(inn, "capture"):
             inn.steal_until_arrest(ctx, None, 1)
         self.assertEqual(ctx.activate_on.call_count, 1)

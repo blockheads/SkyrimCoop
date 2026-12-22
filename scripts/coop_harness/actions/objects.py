@@ -1,7 +1,6 @@
 """The guest operates scripted objects in the host's world."""
 from contextlib import contextmanager
 
-from .physics import place_before
 from .inventory import count_now, guest_record
 from ..checks import Missing, ownership as objects, world
 from ..checks.actors import guest_copy
@@ -33,7 +32,7 @@ def sword_door(ctx):
     try:
         ctx.both_go(REBELS_CAIRN_CELL)
         for who in PLAYERS:
-            place_before(ctx, who, SECRET_DOOR, 400)
+            ctx.place_before(who, SECRET_DOOR, 400)
         door = SwordDoor(ctx)
         check(ctx, "the secret door starts closed and nobody has the sword", door.read_start(),
               lambda row: objects.starting_door(row, DOOR_CLOSED), setup=True)
@@ -143,7 +142,7 @@ def fire_statue(ctx):
     try:
         ctx.both_go(SOLJUND_CELL)
         statue = FireStatue(ctx)
-        place_before(ctx, "guest", SOLJUND_TRIGGER, 200)
+        ctx.place_before("guest", SOLJUND_TRIGGER, 200)
         yield statue
     finally:
         for who in PLAYERS:

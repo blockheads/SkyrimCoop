@@ -193,7 +193,7 @@ class BucketChecks(unittest.TestCase):
             shown = dict(status="done", frame=2, series=[[10, 90], [20, 90]] if fault is None else fault)
             ctx.act_both.side_effect = lambda specs, **kw: {
                 game: shown if "watches" in spec["name"] else hold for game, spec in specs.items()}
-            with (patch.object(held_bucket, "shared_bucket") as bucket, patch.object(held_bucket, "place_before"),
+            with (patch.object(held_bucket, "shared_bucket") as bucket,
                   patch.object(held_bucket.bodies, "stood", return_value=[])):
                 bucket.return_value.__enter__.return_value = {"": 5, "client": 6}
                 bucket.return_value.__exit__.return_value = False
@@ -360,7 +360,7 @@ class RagdollChecks(unittest.TestCase):
             ctx = offline(1)
             ctx.other_player.return_value = 9
             with (patch.object(ragdolls.play, "wound_player") as wound, patch.object(ragdolls.play, "copy_near_death"),
-                  patch.object(ragdolls.play, "wait_down") as up, patch.object(ragdolls, "place_before"),
+                  patch.object(ragdolls.play, "wait_down") as up,
                   patch.object(ragdolls.play, "party_held_in_combat") as fight):
                 with ragdolls.other_player(ctx, killer) as victim:
                     victim.trace = Mock()

@@ -6,7 +6,6 @@ from . import dialogue as talk, menus as shop, solo_save
 from .actors import spawn_session
 from .inventory import guest_record, wait_count, wait_menu
 from .journeys import PLAYER, carried, close_menu, expect_host_menu_closed, expect_kept, faded_in, restore_carried
-from .physics import place_before
 from .travel import starting_cell
 from ..checks import dialogue, inventory, join, menus, travel
 from ..checks.inventory import equals
@@ -67,7 +66,7 @@ class TownVisit:
               lambda row: travel.funded(row, SPENDING_MONEY), 10, setup=True)
 
     def guest_talks_to_belethor(self):
-        place_before(self.ctx, "guest", self.belethor, 110)
+        self.ctx.place_before("guest", self.belethor, 110)
         faded_in(self.ctx, self.belethor, "Belethor")
         self.ctx.activate_on("guest", self.belethor)
         talk.background(self.ctx, BELETHOR)

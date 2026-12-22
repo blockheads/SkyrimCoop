@@ -7,7 +7,6 @@ from .inventory import wait_count
 from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host_menu_closed, faded_in, restore_carried, restore_items
 from .magic import reading
 from .native_quests import SharedQuest, read
-from .physics import place_before
 from .routes import PartyTrip
 from .travel import forward, starting_cell
 from ..checks import chest, inventory, travel
@@ -68,7 +67,7 @@ class DungeonTrip(PartyTrip):
 
     def guest_crosses_plate(self):
         """The guest holds Forward while the host's plate goes down and comes up again."""
-        place_before(self.ctx, "guest", KOLBJORN_PLATE, 150)
+        self.ctx.place_before("guest", KOLBJORN_PLATE, 150)
         with forward(self.ctx, "guest"):
             for phase in ("intrigger", "waiting"):
                 until(self.ctx, f"the host's plate enters {phase} as the guest crosses", lambda: self.ctx.plate_state("host"),
@@ -153,7 +152,7 @@ class DungeonWolf:
         seen = actor_copy(ctx, "guest", self.copy) if attacker else ctx.host_world(self.npc).get("placement") or {}
         with GodMode(ctx):
             arm()
-            place_before(ctx, attacker, target, gap, bearing=heading(seen))
+            ctx.place_before(attacker, target, gap, bearing=heading(seen))
             ctx.draw(attacker)
             strike_until_down(ctx, attacker, target, self.npc, weapon)
 

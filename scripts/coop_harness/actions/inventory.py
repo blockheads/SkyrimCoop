@@ -1,5 +1,5 @@
 """Actions for the co-op harness."""
-from .physics import discard, place_before
+from .physics import discard
 from ..checks import Missing, chest, inventory, menus
 from ..checks.inventory import equals, menu_state, ready
 from ..errors import Inconclusive
@@ -141,7 +141,7 @@ class InventoryActions:
 
     def take_all(ctx, instance, chest):
         """The player opens the chest (activates it) and takes everything (R), which closes it."""
-        place_before(ctx, instance, chest, 100)
+        ctx.place_before(instance, chest, 100)
         ctx.activate_on(instance, chest)
         ctx.take_from_open_container(instance)
 

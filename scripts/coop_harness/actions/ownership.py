@@ -7,7 +7,6 @@ from .actors import host_npc
 from . import dialogue, expectations
 from .inventory import bags, count_now, wait_menu
 from .mounts import body, world
-from .physics import place_before
 from .world import menu_hours
 from ..checks import chest, inventory, items, ownership
 from ..checks.dialogue import input_problems
@@ -289,7 +288,7 @@ class Stables(Purchase):
 
     def guest_aims_at_horse(self):
         """Standing at the horse, the guest's crosshair takes it."""
-        place_before(self.ctx, "client", self.copy, 130)
+        self.ctx.place_before("client", self.copy, 130)
         self.ctx.expect_crosshair("horse", "client")
 
     def guest_gets_on(self):
@@ -320,7 +319,7 @@ def talk(ctx, who, npc):
     """Approach the host's NPC or the guest's copy, then open the topic list."""
     game = INSTANCE[who]
     target = npc if who == "host" else guest_copy(ctx, npc)
-    place_before(ctx, game, target, 110)
+    ctx.place_before(game, target, 110)
     until(ctx, f"[{who}] takes input", lambda: dialogue.input_state(ctx, game), input_problems, 10, setup=True)
     dialogue.activate(ctx, game, target)
     dialogue.wait_list(ctx, game)
@@ -334,7 +333,7 @@ def owner(ctx, who, form):
 def sleeps_in(ctx, who, bed):
     """Activate the bed and see the real sleep menu open before getting up."""
     game = INSTANCE[who]
-    place_before(ctx, game, bed, 90)
+    ctx.place_before(game, bed, 90)
     ctx.activate_on(game, bed)
     try:
         wait_menu(ctx, game, SLEEP_MENU, True, 10, description=f"[{who}] sleeping in {bed:X} opens the sleep menu")
@@ -401,7 +400,7 @@ def reachable_chest(ctx, game, chests):
     refused = []
     for ref in sorted(chests):
         try:
-            place_before(ctx, game, ref, 130)
+            ctx.place_before(game, ref, 130)
             return ref
         except Inconclusive as error:
             if "no clear spot" not in str(error):

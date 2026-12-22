@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from .journeys import PLAYER, Bags, actor_copy, close_menu, expect_kept
 from .join import face_view
-from .physics import place_before, player_position
+from .physics import player_position
 from .session import host_alone
 from .visits import poses_end_as_hosts
 from ..checks import Missing, join, travel
@@ -89,7 +89,7 @@ class NewFriend:
         ctx = self.ctx
         spots = [ctx.stage_spot(), ctx.load_home("host")["position"]]
         away = max(spots, key=lambda spot: math.dist(spot, self.left_at))
-        place_before(ctx, "host", SMALL_CHEST, None, position=away)
+        ctx.place_before("host", SMALL_CHEST, None, position=away)
         check(ctx, "the host stands clear of the guest's departure point",
               dict(player=player_position(ctx, "host"), other=self.left_at), lambda row: travel.clear(row, 200), setup=True)
 
@@ -166,7 +166,7 @@ class NewFriend:
     # The sweet roll
 
     def stands_at_chest(self):
-        place_before(self.ctx, "guest", SMALL_CHEST, 100)
+        self.ctx.place_before("guest", SMALL_CHEST, 100)
 
     def takes_one_sweet_roll(self):
         """Select the entry in the open chest and press Take once."""

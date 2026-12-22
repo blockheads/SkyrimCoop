@@ -400,14 +400,14 @@ class GrabAndStackAim(unittest.TestCase):
             count = len(actions.TRIALS[kind]["items"])
             objects = [{"": 10 + i, "client": 7 + i} for i in range(count)]
             ctx.collision_objects.return_value = objects
-            with patch.object(actions, "stage_level"), patch.object(actions, "place_before") as placed, \
+            with patch.object(actions, "stage_level"), \
                  patch.object(actions, "record_bodies") as rec, patch.object(actions, "walk_trial", return_value={}), \
                  patch.object(actions, "wait_for_pile", return_value={"client": [[0, 0, 0]] * count}), \
                  patch.object(actions, "measure_trial", return_value={"ok": True}):
                 rec.return_value.__enter__.return_value = ("trace", lambda: None)
                 actions.CollisionActions.collision_trial(ctx, "client", kind)
-            placed.assert_called_once()
-            self.assertEqual(placed.call_args.args[:3], (ctx, "client", 7))
+            ctx.place_before.assert_called_once()
+            self.assertEqual(ctx.place_before.call_args.args[:2], ("client", 7))
             if expected_face is not None:
                 ctx.face.assert_called_once_with("client", expected_face)
             else:

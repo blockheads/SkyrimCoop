@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from . import pickup, population
 from .inventory import chest_list, open_menus
 from .menus import CONTAINER, opened
-from .physics import place_before
 from ..checks import Missing, actors as bodies, followers, population as actors
 from ..checks.combat import moved, together
 from ..checks.dialogue import cursor, pick_ready, talking
@@ -70,7 +69,7 @@ class Companion:
 
     def guest_walks_away(self):
         """From in front of the companion: QASmoke's hall has no navmesh, so it finds no way to a player across it."""
-        place_before(self.ctx, "guest", self.forms["guest"], 110)
+        self.ctx.place_before("guest", self.forms["guest"], 110)
         self.start = judge(self.ctx, "the companion's place before the walk", self.position("host"),
                            bodies.positioned, setup=True)
         walk_away(self.ctx)
@@ -85,7 +84,7 @@ class Companion:
 
     def guest_returns_to_host(self):
         """Everyone is in talking distance again."""
-        place_before(self.ctx, "guest", self.ctx.player_copy("guest"), 110)
+        self.ctx.place_before("guest", self.ctx.player_copy("guest"), 110)
 
     def position(self, who):
         return (self.ctx.actor_state(who, self.forms[who]).get("placement") or {}).get("position")

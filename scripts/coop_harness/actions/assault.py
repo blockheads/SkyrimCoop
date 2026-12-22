@@ -3,7 +3,6 @@ from contextlib import contextmanager
 
 from .crime import setup, targets
 from .expectations import GAMES
-from .physics import place_before
 from .theft import (
     ORGNAR, WHITERUN, PartyCrime, crime_scene, detection, guest_body, npc_copy, spawn_npc, unhurt_party, watch,
 )
@@ -20,7 +19,7 @@ def orgnar_and_guest(ctx):
     with crime_scene(ctx) as scene, unhurt_party(ctx):
         ctx.console_on("", "player.setav invisibility 1")
         victim = spawn_npc(ctx, ORGNAR, scene.spawned)
-        place_before(ctx, "client", npc_copy(ctx, victim), 120, bearing=20)
+        ctx.place_before("client", npc_copy(ctx, victim), 120, bearing=20)
         ctx.console_on("", f"{victim:X}.setangle z 0")
         guest = guest_body(ctx)
         detection(ctx, "Orgnar sees the guest", victim, guest)

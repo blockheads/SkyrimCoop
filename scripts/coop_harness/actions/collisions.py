@@ -14,7 +14,7 @@ from ..duo_lock import home_of
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
-from .physics import dropping, place_before, record_bodies
+from .physics import dropping, record_bodies
 from ..utilities import log
 
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
@@ -383,7 +383,7 @@ class CollisionActions:
             raise Inconclusive(f"{kind} missing or duplicate staged objects: {objects}")
         stage_level(ctx, kind, objects, games, mine)
         first = objects[0][mine]
-        place_before(ctx, walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
+        ctx.place_before(walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
         if trial.get("grab"):
             ctx.face(walker, objects[trial["grab"]][mine])
         if not trial.get("carry") and "grab" not in trial:

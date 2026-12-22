@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 from .actors import spawn_actor, spawn_session
 from .mounts import FLANK_GAP, body, fade, forward, player_copy, position, screen, world
-from .physics import discard, place_before
+from .physics import discard
 from .travel import starting_cell
 from ..checks import rides
 from ..checks.inventory import equals, point
@@ -73,7 +73,7 @@ class PartyHorse:
         ctx, game = self.ctx, INSTANCE[who]
         with observing(f"[{who}] horse's heading"):
             yaw = math.degrees(point(self.seen_by(who)["rotation"], "horse rotation")[2])
-        place_before(ctx, game, "horse", FLANK_GAP, bearing=(yaw + (90 if who == "host" else -90)) % 360)
+        ctx.place_before(game, "horse", FLANK_GAP, bearing=(yaw + (90 if who == "host" else -90)) % 360)
         ctx.use(game, "horse")
         ctx.wait_seated(game)
         ctx.passenger_seated(game, "horse")

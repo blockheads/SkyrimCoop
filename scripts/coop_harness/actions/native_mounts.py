@@ -5,7 +5,6 @@ from time import monotonic
 
 from .input import aim_angles, key
 from .mounts import FLANK_GAP, body, forward, world
-from .physics import place_before
 from ..checks import mounted_join as joining, rides
 from ..checks.inventory import equals
 from ..checks.mounts import (
@@ -481,7 +480,7 @@ def flank(ctx, who, horse, partner=None):
     # Dismount can leave the previous driver on the next player's usual approach.
     if partner and not partner["interaction"] and math.dist(near, partner["position"][:2]) < 100:
         bearing += 180
-    place_before(ctx, who, horse["form"], FLANK_GAP, bearing=bearing % 360)
+    ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360)
 
 
 def approach(ctx, subject, who):

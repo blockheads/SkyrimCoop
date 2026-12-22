@@ -3,7 +3,7 @@ from contextlib import contextmanager
 import math
 
 from .actors import host_npc
-from .physics import GAMES, discard, dropping, place_before, player_position, ref_row
+from .physics import GAMES, discard, dropping, player_position, ref_row
 from ..checks import Missing, bodies
 from ..common import LYDIA
 from ..errors import Inconclusive, cleanup
@@ -46,7 +46,7 @@ def on_floor(body, floor):
 
 
 def grab(ctx, game, ref):
-    place_before(ctx, game, ref, 90)
+    ctx.place_before(game, ref, 90)
     ctx.face(game, ref)
     ctx.grab(game, ref)
 

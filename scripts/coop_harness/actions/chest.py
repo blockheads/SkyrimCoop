@@ -10,7 +10,6 @@ from ..common import DOOR_CLOSED, SMALL_CHEST, SWEETROLL
 from ..errors import cleanup
 from ..evidence import check, sample, until
 from .menus import assert_live, damage_stamina, item_list, opened_container
-from .physics import place_before
 from .pickup import connect
 
 MENU = "ContainerMenu"
@@ -24,8 +23,8 @@ def shared_chest(ctx):
     connect(ctx)
     for who in PLAYERS:
         until(ctx, f"[{who}] ready for the chest", lambda: ctx.takes_input(who), ready, 10, setup=True)
-    place_before(ctx, "host", SMALL_CHEST, 130, bearing=90)
-    place_before(ctx, "guest", SMALL_CHEST, 130, bearing=270)
+    ctx.place_before("host", SMALL_CHEST, 130, bearing=90)
+    ctx.place_before("guest", SMALL_CHEST, 130, bearing=270)
     chest = Chest(ctx)
     for item, name in ITEMS.items():
         until(ctx, f"no {name} in either chest", lambda: chest.read(item),

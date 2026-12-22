@@ -58,7 +58,7 @@ class GuestPick(unittest.TestCase):
         return ctx, Witnessed(ctx, dict(form=71, subject=120, position=[0, 75, 1]), 72)
 
     def test_blocked_approach_and_game_crash_do_not_start_a_conversation(self):
-        for blocked, verdict in ((Failure("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
+        for blocked, verdict in ((Inconclusive("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
             ctx, _ = self.lydia()
             ctx.spawn_host_npc.return_value = (71, 120, 72)
             ctx.place_before.side_effect = blocked
