@@ -256,6 +256,14 @@ Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its b
   `19084` returns at once during a save load (`BGSSaveLoadGame` +0x340 bit 2), so a joiner keeps the image's picks.
   The `0x80` mark goes through vfunc +0x50, `TESForm::AddChange` 14607. Coop: the host's pick travels as
   `NotifyPlacedRoll`, and a guest's own later pick (a reset the host's world has not had) re-applies the host's last.
+  **Empty leveled rolls and `TESObjectLoadedEvent` (2026-12-21, `guest-loots-hosts-roll` 20261221-185915):** when
+  `TESLeveledList` 14752 returns empty (`v7[0] == 0` at `0x1403017f6` in 20232 — e.g. `E95CB`/`E95CD` in Soljund's
+  Sinkhole use `XLIB 0x65A8A LItemPoisonAll`, whose 1/3 branch `0x65A7F LItemPoisonDrainAllSkills` has 7 empty leaf
+  lists `0x65A73..0x65A7B` in `Skyrim.esm`), 20232 leaves the placeholder (`DummyPotion 0x6A07E`) and never marks
+  `0x80`. And `TESObjectREFR::sub_19731` (`0x1402ebb20`, `0x1402ebbe0`) sends `TESObjectLoadedEvent` (`+0x840`) only
+  when `(ref->flags & 0x400000) || (base->flags & 0x400000) || ExtraAliasInstanceArray (136)` — never for an unscripted,
+  unaliased placed item. A waiting `NotifyPlacedRoll` (or unloaded `RemoveReference` / placement) therefore wakes on
+  `TESCellFullyLoadedEvent` (19146, interior or exterior, `Inventory::CellLoaded` -> `AfterCellLoad`).
 
 
 ## Animation, activating children, created references (2026-10-21)

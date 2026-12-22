@@ -130,6 +130,11 @@ void Inventory::Appeared(WorldId aWorld, SubjectId aObject)
         m_appeared.Post(aObject);
 }
 
+void Inventory::CellLoaded()
+{
+    m_cellLoaded = true;
+}
+
 void Inventory::ReadersFinished()
 {
     m_readersFinished = true;
@@ -177,6 +182,7 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
 std::vector<Taken> Inventory::Complete(GameLoop, HostInventory* apHost)
 {
     const bool readersFinished = m_readersFinished.exchange(false);
+    const bool cellLoaded = m_cellLoaded.exchange(false);
     // A source may appear inside the same native call that found a holder unavailable.
     const auto appeared = m_appeared.Drain();
     std::vector<Taken> committed;
@@ -187,7 +193,7 @@ std::vector<Taken> Inventory::Complete(GameLoop, HostInventory* apHost)
             (mirror.step == AliasStep::WaitForHolders && HoldersChanged(mirror.move, m_changed, appeared)))
             mirror.step = AliasStep::Ready;
     SendMotion();
-    WakeObjects(readersFinished, appeared);
+    WakeObjects(readersFinished, cellLoaded, appeared);
     if (readersFinished)
         for (auto& [key, adjustment] : m_adjustments)
             adjustment.waiting = false;

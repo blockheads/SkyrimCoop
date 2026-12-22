@@ -558,6 +558,44 @@ TEST_CASE_METHOD(LeveledParty, "A host's pick waits for the guest to load the it
     CHECK(Shown() == hostPick);
 }
 
+TEST_CASE_METHOD(LeveledParty,
+                 "An unscripted placed leveled item whose guest roll came up empty takes the host's pick when its cell loads",
+                 "[physics][placed-roll][req:features/items:E1][req:general/same-on-every-game:R5]")
+{
+    // guest-loots-hosts-roll 20261221-185915: E95CB/E95CD (XLIB LItemPoisonAll -> empty LItemPoisonDrainAllSkills)
+    // kept DummyPotion01 (0x6A07E) on the guest: PickLeveledBase 20232 did not mark 0x80 (no PlacedPicked) and
+    // 19731 never sends TESObjectLoadedEvent (no Appeared) for an unscripted, unaliased reference.
+    constexpr ItemId dummyPotion{0x6A07E};
+    away.objects.erase(plate);
+    away.stacks[plate] = {StackKey{dummyPotion}, 1};
+
+    SECTION("Waiting host pick wakes on TESCellFullyLoadedEvent")
+    {
+        host.Items().PlacedPicked(plate);
+        Settle();
+        CHECK(Shown() == dummyPotion);
+        CHECK(away.rolled == 0);
+        // The guest enters the cell; its roll came up empty, so only TESCellFullyLoadedEvent fires.
+        away.objects[plate] = true;
+        guest.Items().CellLoaded();
+        Settle();
+        CHECK(Shown() == hostPick);
+        CHECK(away.rolled == 1);
+        CHECK(away.pickups.empty());
+    }
+
+    SECTION("Waiting removal of an unscripted item also wakes on TESCellFullyLoadedEvent")
+    {
+        REQUIRE(host.Items().PickUp(plate));
+        Settle();
+        REQUIRE(home.pickups.size() == 1);
+        away.objects[plate] = true;
+        guest.Items().CellLoaded();
+        Settle();
+        CHECK_FALSE(away.objects.at(plate));
+    }
+}
+
 TEST_CASE_METHOD(LeveledParty, "A guest who joins after the host's pick has it from the host's image",
                  "[physics][req:features/items:E1][req:general/arriving-later:R1]")
 {
