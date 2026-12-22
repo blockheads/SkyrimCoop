@@ -124,6 +124,9 @@ establish that the original actor returned.
 - Deleted: `TESObjectREFR::SetDelete` (19565) erases its row from the change map (35583) unless the row holds a buffer.
 - Unloaded: 35570 stores its changes in the row's buffer, and its cell brings it back from there.
 - `IsFormIDInUse` (35593) asks for the row. No form and no row means it is gone for good (`DropCollected`).
+- While Skyrim loads a save or clears its data for the main menu, 35570 stores nothing, so every drop can look deleted.
+  The host does not look then: a load is `HostStep::Wait`, and 36601 opens the main menu inside the reset, so
+  `LeftForMenu` disconnects before the next look.
 - The deleted flag alone can be missed. `ObjectReference.Delete` (56154) sets it from a script, and its functor (56116)
   collects the reference after the same frame's rendering. The console's `MarkForDelete` (22510) queues the reference
   for 21919 the same way. The host looks once a frame.
