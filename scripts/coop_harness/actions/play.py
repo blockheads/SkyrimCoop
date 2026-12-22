@@ -125,6 +125,15 @@ class PlayActions:
         ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.host_npc_state(npc).get("dead"), 5)
         copy = ctx.resolve(target, "client")
         ctx.wait_on("client", f"its copy {copy:08X} dies", lambda actors: actors.get(str(copy), {}).get("dead"))
+        # Its reference stands still through the death clip; the ragdoll falls after it (golden-claw 20261221-185222).
+        fell = []
+
+        def ragdoll_slept():
+            parts = ctx.ragdoll_of("client", copy)
+            awake = any(part.get("awake") for part in parts)
+            fell.extend([True] if awake else [])
+            return bool(parts) and bool(fell) and not awake
+        ctx.wait_for(f"[client] its copy {copy:08X}'s ragdoll falls and sleeps", ragdoll_slept, 15)
         # A body on a slope rolls on for seconds: a player reaches for it where it lies.
         lies = ctx.comes_to_rest(lambda: (ctx.actors_on("client").get(str(copy)) or {}).get("actual"))
         ctx.wait_for(f"[client] its copy {copy:08X}'s body comes to rest", lies, 15)

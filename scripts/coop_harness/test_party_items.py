@@ -357,6 +357,7 @@ class ArvelsPockets(unittest.TestCase):
         ctx.resolve.return_value = party.ARVEL
         ctx.host_npc_state.return_value = dict(dead=True)
         path = iter([[12104, -71508, 6040], [12050, -71300, 5900], [11958, -71090, 5785]] + [[11958, -71090, 5785]] * 9)
+        ctx.ragdoll_of.side_effect = [[dict(awake=True)], [dict(awake=False)]]
         ctx.actors_on.side_effect = lambda game: {str(party.ARVEL): dict(dead=True, actual=next(path))}
         ctx.comes_to_rest = InputActions.comes_to_rest.__get__(ctx)
         waits = []
@@ -371,6 +372,35 @@ class ArvelsPockets(unittest.TestCase):
         with patch.object(input_actions.time, "monotonic", side_effect=lambda: next(clock)):
             PlayActions.kill.__get__(ctx)("arvel")
         self.assertEqual(waits[-1], ("[client] its copy 00039655's body comes to rest", [11958, -71090, 5785]))
+
+    def test_the_kill_waits_for_the_copys_ragdoll_after_its_death_clip(self):
+        # 20261221-185222, -203949: the copy stood still through DeathAnimA (1.17 s), the take started, and only then
+        # did the ragdoll slide the body 235 units off the stage.
+        ctx = Mock(cleanup_errors=[])
+        ctx.resolve.return_value = party.ARVEL
+        ctx.host_npc_state.return_value = dict(dead=True)
+        stage, slid = [12156, -71543, 6156], [12022, -71453, 6024]
+        tick = [0]
+        falls = [[]] * 3 + [[dict(awake=True)] * 20] * 3 + [[dict(awake=False)] * 20]
+
+        def ragdoll_of(game, actor):
+            tick[0] += 1
+            return falls[min(tick[0] - 1, len(falls) - 1)]
+        ctx.ragdoll_of.side_effect = ragdoll_of
+        ctx.actors_on.side_effect = lambda game: {str(party.ARVEL): dict(dead=True, actual=stage if tick[0] < 6 else slid)}
+        ctx.comes_to_rest = InputActions.comes_to_rest.__get__(ctx)
+        waits = []
+
+        def wait_for(description, predicate, timeout):
+            while not (value := predicate()):
+                pass
+            waits.append((description, value))
+            return value
+        ctx.wait_for.side_effect = wait_for
+        clock = iter(x * 0.2 for x in range(100))
+        with patch.object(input_actions.time, "monotonic", side_effect=lambda: next(clock)):
+            PlayActions.kill.__get__(ctx)("arvel")
+        self.assertEqual(waits[-1], ("[client] its copy 00039655's body comes to rest", slid))
 
     def test_a_late_journal_or_an_unmarked_item_fails(self):
         for faults, message in ((dict(guest_stage=30), "guest 30, expected 40"), (dict(plain="host"), "host stacks"),
