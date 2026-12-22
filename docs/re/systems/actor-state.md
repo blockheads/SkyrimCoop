@@ -106,7 +106,8 @@ Their own parts (rare changes; one part would resend them with every crouch).
   would hit whatever it names. Not used.
 - Else `Actor_PickSwingTarget` 47272 with `GetAttackReach` 38538: with `currentCombatTarget` (`+0x104`) set, only that
   actor, in the swing cone (47297) and within reach after both bodies (47273), or none. With none, the nearest live
-  actor in the cone, the player included.
+  actor in the cone, the player included. This holds for the player's own swing too: a wolf that fights them and stands
+  in the cone takes the blow, even when somebody else stands nearer.
 - 38603's second chance (`CalculateCurrentHitTargetForWeaponSwing` 38628) keeps a target for an NPC only if it is its
   `+0x104`.
 
