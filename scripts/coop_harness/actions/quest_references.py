@@ -30,6 +30,18 @@ def companions_job(ctx):
             ctx.console_on("host", "stopquest CR03")
 
 
+def quest_lets_go(ctx, who, ref, quest):
+    demoted = ctx.player_command(who, {"cmd": "demote_reference", "ref": ref, "owner": quest})
+    check(ctx, f"[{who}] the quest releases {ref:X}", demoted,
+          lambda row: expected(row.get("let_go"), True, "let_go"), setup=True)
+
+
+def wait_forgotten(ctx, who, ref):
+    """Skyrim saves and collects a reference that nothing holds outside the loaded cells."""
+    until(ctx, f"[{who}] {ref:X} is forgotten", lambda: ctx.in_memory(who, ref),
+          lambda loaded: expected(loaded, False, "in memory"), 10, setup=True)
+
+
 class UnvisitedTarget:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -46,11 +58,8 @@ class UnvisitedTarget:
 
     def job_drops_it(self):
         """The host's engine forgets the reference, which keeps its saved note of the job."""
-        demoted = self.ctx.player_command("host", {"cmd": "demote_reference", "ref": self.ref, "owner": CR03_QUEST})
-        check(self.ctx, f"the job releases {self.ref:X}", demoted,
-              lambda row: expected(row.get("let_go"), True, "let_go"), setup=True)
-        until(self.ctx, f"the host forgets {self.ref:X}", lambda: self.ctx.in_memory("host", self.ref),
-              lambda loaded: expected(loaded, False, "in memory"), 10, setup=True)
+        quest_lets_go(self.ctx, "host", self.ref, CR03_QUEST)
+        wait_forgotten(self.ctx, "host", self.ref)
 
     def expect_loaded_on_both(self):
         """Each game reads it from its own plugin, and the journals agree on every role."""

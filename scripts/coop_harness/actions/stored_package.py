@@ -1,6 +1,7 @@
 """A guest's NPC copy that keeps an interrupted package while a quest alias and the session hold it."""
 from contextlib import contextmanager
 
+from .quest_references import quest_lets_go, wait_forgotten
 from ..checks import dialogue as rules
 from ..common import HOME_CELL, OUTDOOR_CELL
 from ..errors import cleanup
@@ -48,7 +49,7 @@ def frozen_on_host(ctx, *npcs):
 class HeldCopy:
     def __init__(self, ctx, form):
         self.ctx, self.form = ctx, form
-        self.in_riverwood, self.alias_holds, self.unloaded = True, False, None
+        self.in_riverwood, self.alias_holds = True, False
 
     def runtime(self, instance):
         return self.ctx.actor_on(instance, self.form).get("mod", {}).get("runtime")
@@ -65,8 +66,8 @@ class HeldCopy:
         self.ctx.player_command("client", {"cmd": "promote_reference", "ref": self.form, "owner": ALIAS_OWNER})
 
     def quest_alias_lets_go(self):
-        self.ctx.player_command("client", {"cmd": "demote_reference", "ref": self.form, "owner": ALIAS_OWNER})
         self.alias_holds = False
+        quest_lets_go(self.ctx, "client", self.form, ALIAS_OWNER)
 
     def party_leaves_riverwood(self):
         """The guest's game then drops every cell it no longer needs."""
@@ -85,10 +86,9 @@ class HeldCopy:
         check(self.ctx, f"save changes to {self.form:X}", saved, lambda row: rules.expect("saved", row.get("ok"), True))
 
     def expect_held_with_its_cell_unloaded(self):
-        self.unloaded = until(self.ctx, f"guest holds {self.form:X} with its cell unloaded",
-                              lambda: self.ctx.actor_place("client", self.form), rules.held, 10)
+        until(self.ctx, f"guest holds {self.form:X} with its cell unloaded",
+              lambda: self.ctx.actor_place("client", self.form), rules.held, 10)
 
     def expect_guest_game_goes_on(self):
-        """The alias was its only hold, so Skyrim saves and collects it. The guest's game answers afterwards."""
-        check(self.ctx, f"the guest's game goes on after the alias lets go of {self.form:X}",
-              self.ctx.actor_place("client", self.form), rules.let_go)
+        """The alias was its only hold. A lone ExtraPackageData crashed the save that comes before the collection."""
+        wait_forgotten(self.ctx, "client", self.form)

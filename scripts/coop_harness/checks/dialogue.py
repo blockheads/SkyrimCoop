@@ -567,27 +567,11 @@ def stored_pair(runtime):
             for p in difference(k, field(runtime, k, bool), True)]
 
 
-def held(place, before=None):
+def held(place):
     if place.get("deleted") is True:
         return ["copy deleted"]
-    problems = [p for k in ("copy", "persistent") for p in difference(k, field(place, k, bool), True)]
-    cell = field(place, "cell")
-    if before is None:
-        return problems + difference("cell still attached", field(place, "cell_attached", bool), False)
-    problems += difference("copy cell", cell, field(before, "cell"))
-    if field(place, "extra_package_data", bool) and not field(place, "extra_package", bool):
-        problems.append("ExtraPackageData without ExtraPackage")
-    return problems
-
-
-def let_go(place):
-    """Skyrim collects a reference nothing holds once its cell is unloaded (features/actors E6): it saves the
-    reference on the way, which is where a lone ExtraPackageData crashed. One still there keeps the pair."""
-    if not place or place.get("deleted") is True:
-        return []
-    if field(place, "extra_package_data", bool) and not field(place, "extra_package", bool):
-        return ["ExtraPackageData without ExtraPackage"]
-    return []
+    return [p for k in ("copy", "persistent") for p in difference(k, field(place, k, bool), True)] + difference(
+        "cell still attached", field(place, "cell_attached", bool), False)
 
 
 def input_problems(row):

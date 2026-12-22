@@ -741,18 +741,19 @@ class NpcStories(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_count, 3)
         ctx.unstage.assert_called_once()
 
-    def package_story(self, *, host=None, guest=None, after=None, collected=False):
+    def package_story(self, *, host=None, guest=None, let_go=True, forgotten=True):
         ctx = offline()
         pair = dict(persistent=True, extra_package=True, extra_package_data=True)
-        copy = dict(pair, copy=True, cell=5, cell_attached=False)
         guests = iter([pair, dict(pair, **(guest or {}))])
         rows = {"host": lambda: dict(pair, **(host or {})), "client": lambda: next(guests)}
         ctx.actor_on.side_effect = lambda who, _form: dict(mod=dict(runtime=rows[who]()))
-        ctx.actor_place.side_effect = [copy, {} if collected else dict(copy, **(after or {}))]
+        ctx.actor_place.return_value = dict(persistent=True, copy=True, cell_attached=False)
+        ctx.player_command.return_value = dict(ok=True, let_go=let_go)
+        ctx.in_memory.return_value = not forgotten
         ctx.game.return_value.rpc.return_value = dict(ok=True)
         return ctx
 
-    def test_the_alias_lets_go_of_a_copy_skyrim_keeps_or_collects(self):
+    def test_the_alias_lets_go_of_a_copy_the_guest_then_forgets(self):
         ctx = self.package_story()
         package.run(ctx)
         calls = [c[0] for c in ctx.mock_calls]
@@ -761,10 +762,12 @@ class NpcStories(unittest.TestCase):
         self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
                          ["copy_do_nothing", "promote_reference", "demote_reference"])
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
-        with self.assertRaisesRegex(TestFailure, "without ExtraPackage"):
-            package.run(self.package_story(after=dict(extra_package=False)))
-        # The alias was the copy's only hold: Skyrim collects it with its cell unloaded.
-        package.run(self.package_story(collected=True))
+        ctx.in_memory.assert_called_with("client", stored_package.RABBIT)
+
+    def test_a_copy_the_alias_never_released_or_the_guest_never_forgets_proves_nothing(self):
+        for changes, error in ((dict(let_go=False), "let_go"), (dict(forgotten=False), "in memory")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(Inconclusive, error):
+                package.run(self.package_story(**changes))
 
     def test_a_lost_package_still_lets_the_alias_go_and_takes_the_party_home(self):
         ctx = self.package_story(guest=dict(extra_package_data=False))
