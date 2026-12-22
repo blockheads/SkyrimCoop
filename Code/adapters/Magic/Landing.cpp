@@ -186,23 +186,21 @@ SpellResult Spells::Apply(const SpellLanding& e)
     if (e.object)
     {
         source = ::Cast<TESObjectREFR>(TESForm::GetById(e.object));
-        if (!source || source->IsDeleted() || source->IsTemporary() || source->formType == Actor::Type ||
-            e.kind != LandingKind::Ordinary || caster || target != PlayerCharacter::Get())
+        if (!source || source->IsDeleted() || source->IsTemporary() || source->formType == Actor::Type || caster)
             return SpellResult::Refused;
     }
-    else
-    {
-        if (!caster)
-            return SpellResult::Missing;
-        const auto casterSide = Side(*view, caster);
-        const bool hostScript = view->guest && target == PlayerCharacter::Get() && e.kind == LandingKind::Ordinary &&
-                                !e.crafted && (caster == target || casterSide == SpellSide::NpcCopy);
-        if (caster->IsDead() || (!hostScript && casterSide != SpellSide::OtherPlayer) ||
-            (caster != target && m_combat.Together(caster, target)))
-            return SpellResult::Refused;
-        if (casterSide == SpellSide::OtherPlayer && !m_copies.Trained(e.caster, *caster))
-            return SpellResult::Missing;
-    }
+    else if (!caster)
+        return SpellResult::Missing;
+    else if (caster->IsDead())
+        return SpellResult::Refused;
+    const auto casterSide = e.object ? SpellSide::World : Side(*view, caster);
+    if (!MagicCallbacks::MayLand({.from = casterSide, .to = Side(*view, target), .same = caster == target,
+                                  .guest = view->guest,
+                                  .together = caster && caster != target && m_combat.Together(caster, target),
+                                  .kind = e.kind}, e.crafted.has_value()))
+        return SpellResult::Refused;
+    if (casterSide == SpellSide::OtherPlayer && !m_copies.Trained(e.caster, *caster))
+        return SpellResult::Missing;
     if (e.kind == LandingKind::HitSpell)
     {
         auto* selected = HitSpellFor(*caster, e.spell);

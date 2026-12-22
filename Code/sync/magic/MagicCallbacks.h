@@ -19,6 +19,7 @@ struct MagicCallbacks
     virtual void Changed(ActorLife aBody) = 0;
     static bool CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl);
     static SpellLandingStep Landing(const LandingFacts& aFacts);
+    static bool MayLand(const LandingFacts& aFacts, bool aCrafted);
     static CastingStep Casting(const CastFacts& aCast);
     static ShotStep Shot(SpellSide aSide, bool aChannel, bool aGuest, bool aRemote, bool aScripted = false);
     static bool CanLaunch(const SpellFlight& aShot, bool aChannel, bool aExplodes);

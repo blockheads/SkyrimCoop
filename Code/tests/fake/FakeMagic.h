@@ -1,4 +1,7 @@
 #pragma once
+#include <algorithm>
+#include <array>
+#include <fake/ActorGames.h>
 #include <functional>
 #include <magic/MagicPort.h>
 #include <map>
@@ -32,9 +35,19 @@ struct FakeMagic final : MagicPort
     std::function<void(const SpellLanding&)> onApply;
     SpellResult outcome{SpellResult::Applied};
     bool waiting{};
-    void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId, bool,
+    bool guest{};
+    [[nodiscard]] SpellSide Side(ActorLife aBody) const
+    {
+        if (aBody == player)
+            return SpellSide::Player;
+        if (std::ranges::contains(std::array{first, second, third}, aBody))
+            return SpellSide::OtherPlayer;
+        return guest ? SpellSide::NpcCopy : SpellSide::Npc;
+    }
+    void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId, bool aGuest,
                  std::shared_ptr<const SpellBook> aCopies) override
     {
+        guest = aGuest;
         input = std::move(aInput);
         known = *aCopies;
     }
@@ -128,9 +141,12 @@ struct FakeMagic final : MagicPort
     SpellResult Apply(const SpellLanding& aEffect) override
     {
         attempts.push_back(aEffect);
-        const auto target = aEffect.target == player ? SpellSide::Player : SpellSide::Npc;
+        const auto from = aEffect.object ? SpellSide::World : Side(aEffect.caster), target = Side(aEffect.target);
+        if (!MagicCallbacks::MayLand({.from = from, .to = target, .same = aEffect.caster == aEffect.target,
+                                      .guest = guest, .kind = aEffect.kind}, aEffect.crafted.has_value()))
+            return SpellResult::Refused;
         if (const auto it = control.find(aEffect.effect); it != control.end() &&
-            !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer, target, it->second))
+            !MagicCallbacks::CanInfluence(from, target, it->second))
             return SpellResult::Refused;
         const auto caster = trained.find(aEffect.caster.actor);
         if (aEffect.kind == LandingKind::HitSpell &&

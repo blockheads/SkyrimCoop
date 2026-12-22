@@ -86,6 +86,18 @@ SpellLandingStep JudgeLanding(const LandingFacts& aFacts)
     return SpellLandingStep::Native;
 }
 
+bool MayLand(const LandingFacts& aFacts, bool aCrafted)
+{
+    using enum SpellSide;
+    const bool ownPlayer = aFacts.to == Player && aFacts.kind == LandingKind::Ordinary;
+    // A placed object's.
+    if (aFacts.from == World)
+        return ownPlayer;
+    // The host's script casts directly from this guest's player on itself, or from an NPC.
+    const bool script = aFacts.guest && ownPlayer && !aCrafted && (aFacts.same || aFacts.from == NpcCopy);
+    return !aFacts.together && (aFacts.from == OtherPlayer || script);
+}
+
 CastingStep ShowCast(const CastFacts& aCast)
 {
     if (aCast.personal)

@@ -8,6 +8,8 @@ namespace Coop
 {
 [[nodiscard]] bool CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl);
 [[nodiscard]] SpellLandingStep JudgeLanding(const LandingFacts& aFacts);
+// Whether this game applies another game's landing.
+[[nodiscard]] bool MayLand(const LandingFacts& aFacts, bool aCrafted);
 [[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
 [[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote, bool aScripted = false);
 [[nodiscard]] bool CanReplayShot(const SpellFlight& aShot, bool aChannel, bool aExplodes);
