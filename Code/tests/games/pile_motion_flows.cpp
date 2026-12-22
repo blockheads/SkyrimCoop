@@ -5,9 +5,124 @@
 #include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
 #include <physics/rules/Watch.h>
+#include <vector>
 
 using namespace Coop;
 using namespace Coop::Tests;
+
+namespace
+{
+float X(BodyGame& aGame, BodyId aId)
+{
+    return aGame.native.At(aId).sample.parts.front().position.x;
+}
+
+struct PushedBodies : BodyGames
+{
+    void RestSaucer(float aX)
+    {
+        home.native.Add(saucer, aX).changed = true;
+        Frame(11);
+        REQUIRE(away.Track(saucer).resting);
+    }
+    // The host moves it and it stops there, its rest not yet granted.
+    void MoveAndStop(BodyId aId, float aTo)
+    {
+        home.native.At(aId).touched = true;
+        home.native.Move(aId, aTo);
+        Frame(3);
+        home.native.At(aId).awake = false;
+    }
+    // The guest pushes another object: the host's playback learns how late its samples arrive.
+    void GuestPushesBucket()
+    {
+        auto& read = away.native.At(bucket);
+        for (int i = 1; i <= 12; ++i)
+        {
+            read.touched = true;
+            away.native.Move(bucket, -5.f * static_cast<float>(i));
+            read.sample.parts.front().linear.x = -150;
+            Frame();
+        }
+        read.sample.parts.front().linear.x = 0;
+        read.awake = false;
+        Frame(30);
+    }
+    struct Paths
+    {
+        std::vector<float> owner, copy;
+    };
+    // About 480 u/s at its first step, slowing to rest.
+    Paths Shove(BodyGame& aWriter, BodyGame& aCopy, BodyId aId)
+    {
+        Paths paths{{X(aWriter, aId)}, {X(aCopy, aId)}};
+        for (int i = 1; i <= 24; ++i)
+        {
+            auto& read = aWriter.native.At(aId);
+            const float step = std::max(0.f, 18.f - 2.f * static_cast<float>(i - 1));
+            read.touched = i <= 3;
+            if (step > 0)
+                aWriter.native.Move(aId, X(aWriter, aId) + step);
+            read.sample.parts.front().linear.x = step / 0.033f;
+            Frame();
+            paths.owner.push_back(X(aWriter, aId));
+            paths.copy.push_back(X(aCopy, aId));
+        }
+        return paths;
+    }
+};
+
+float Peak(const std::vector<float>& aPath)
+{
+    float best = 0;
+    for (size_t n = 0; n + 5 < aPath.size(); ++n) // about Skyrim's 10 frames
+        best = std::max(best, (aPath[n + 5] - aPath[n]) / (5 * 0.033f));
+    return best;
+}
+
+struct JointedContainers : BodyGames
+{
+    JointedContainers()
+    {
+        for (auto* game : {&home, &away})
+            for (const auto id : {saucer, bucket})
+                game->native.At(id).sample.parts.resize(3);
+    }
+    void Fly(BodyId aId, float aFrom)
+    {
+        home.native.At(aId).touched = true;
+        for (int i = 1; i <= 6; ++i)
+        {
+            home.native.Move(aId, aFrom + 10.f * static_cast<float>(i));
+            Frame();
+        }
+        home.native.At(aId).awake = false;
+    }
+    void FlyToRest(BodyId aId, float aFrom)
+    {
+        Fly(aId, aFrom);
+        Frame(60);
+        REQUIRE(away.Track(aId).resting);
+    }
+    [[nodiscard]] bool OnRest(BodyId aId)
+    {
+        const auto& rest = home.native.At(aId).sample.parts;
+        const auto& held = away.native.At(aId).sample.parts;
+        REQUIRE(held.size() == rest.size());
+        return std::ranges::equal(held, rest, [](const RigidPose& aHeld, const RigidPose& aRest) {
+            const auto &a = aHeld.rotation, &b = aRest.rotation;
+            return std::abs(aHeld.position.x - aRest.position.x) <= 2 &&
+                   std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2);
+        });
+    }
+    [[nodiscard]] bool Settled()
+    {
+        const auto writes = away.native.writes.size();
+        Frame(30);
+        return away.native.writes.size() == writes;
+    }
+};
+} // namespace
 
 TEST_CASE_METHOD(BodyGames, "A touching pile waits for the last moving piece while a separate cup rests",
                  "[physics][pile][req:features/physics:E1][req:general/close-enough:R6]")
@@ -68,12 +183,10 @@ TEST_CASE_METHOD(BodyGames, "A slight capsule push remains the guest's while it 
     CHECK(home.native.At().sample.parts.front().position.x == Approx(1.6f).margin(0.01));
 }
 
-TEST_CASE_METHOD(BodyGames, "A released bucket shifts a resting plate before or after the next read",
+TEST_CASE_METHOD(PushedBodies, "A released bucket shifts a resting plate before or after the next read",
                  "[physics][pile][held-knock-rest][req:features/physics:E1][req:features/physics:R1]")
 {
-    home.native.Add(saucer, 8).changed = true;
-    Frame(11);
-    REQUIRE(away.Track(saucer).resting);
+    RestSaucer(8);
     REQUIRE(away.items.TryGrab(bucket.subject));
     away.items.positions[bucket.subject] = {bucket.subject, {}, 0, 2, 0, 90};
     away.native.At().held = true;
@@ -119,8 +232,7 @@ TEST_CASE_METHOD(BodyGames, "A played bucket passes an untouched plate and retur
     Frame(6);
     REQUIRE(home.native.groups.at(bucket) == BodyGroup::Played);
     REQUIRE(away.native.groups.at(bucket) == BodyGroup::Moving);
-    if (Decide((uint32_t{kPlayed} << 16) | 4, 4) != Meet::kPass)
-        home.native.Move(saucer, 16);
+    CHECK(Decide((uint32_t{kPlayed} << 16) | 4, 4) == Meet::kPass); // It cannot push the plate.
     Frame(45);
     for (auto* side : {&home, &away})
     {
@@ -151,139 +263,98 @@ TEST_CASE_METHOD(BodyGames, "A bumped bucket passes its motion to a plate and th
     CHECK(away.native.Count(BodyWrite::Place) == 0);
 }
 
-TEST_CASE_METHOD(BodyGames, "A jointed container's rest is placed whole and asleep instead of being steered forever",
+TEST_CASE_METHOD(BodyGames, "A fresh pile settle on the host does not preempt a guest's knock",
+                 "[physics][pile][woken-still][req:features/physics:E2][req:features/physics:R1]")
+{
+    // carry_into_pile 20261221-155838 (obj 6, kettle 318FB): the host's pile woke with v=5 u/s, w=0.35 rad/s while
+    // settling 0.2 u; claiming Wake there made the guest's kettle copy hold the host's pose against the guest's bucket.
+    home.native.Move(saucer, 0.2f);
+    auto& kettle = home.native.At(saucer);
+    kettle.sample.parts.front().linear.x = 5.0f;
+    kettle.sample.parts.front().angular.y = 0.35f;
+    Frame(6);
+    CHECK_FALSE(host.Physics().Current(saucer));
+
+    // The guest's pushed bucket knocks the kettle: the guest claims it cleanly.
+    away.native.At(bucket).touched = true;
+    away.native.Move(bucket, 14.f);
+    Frame(6);
+    auto& awayKettle = away.native.At(saucer);
+    awayKettle.contacts = {bucket};
+    away.native.Move(saucer, 8.f);
+    awayKettle.sample.parts.front().linear.x = 25.f;
+    Frame(7);
+    CHECK(home.Track(saucer).writer == ben);
+}
+
+TEST_CASE_METHOD(JointedContainers, "A jointed container's rest is placed whole and asleep instead of being steered forever",
                  "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
 {
     // MQ206's DesecratedStormCloak (CONT EBE06): an 11-part ragdoll the guest steered every frame after the rest.
-    for (auto* game : {&home, &away})
-        game->native.At(saucer).sample.parts.resize(3);
     away.native.jointSettle[saucer] = 0.012f;
-    const auto flight = [&](float aFrom) {
-        home.native.At(saucer).touched = true;
-        for (int i = 1; i <= 6; ++i)
-        {
-            home.native.Move(saucer, aFrom + 10.f * static_cast<float>(i));
-            Frame();
-        }
-        home.native.At(saucer).awake = false;
-    };
-    const auto onRest = [&] {
-        const auto& rest = home.native.At(saucer).sample.parts;
-        const auto& held = away.native.At(saucer).sample.parts;
-        REQUIRE(held.size() == rest.size());
-        for (size_t i = 0; i < rest.size(); ++i)
-        {
-            CHECK(held[i].position.x == Approx(rest[i].position.x).margin(2));
-            const auto& a = held[i].rotation;
-            const auto& b = rest[i].rotation;
-            CHECK(std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2));
-        }
-    };
-    const auto settled = [&] {
-        const auto writes = away.native.writes.size();
-        Frame(30);
-        CHECK(away.native.writes.size() == writes);
-    };
-
     SECTION("It sleeps exactly on the rest")
     {
-        flight(0);
-        Frame(60);
-        REQUIRE(away.Track(saucer).resting);
-        settled();
+        FlyToRest(saucer, 0);
+        CHECK(Settled());
         CHECK_FALSE(away.native.At(saucer).awake);
         CHECK(away.native.Count(BodyWrite::PlaceAsleep) >= 1);
-        onRest();
+        CHECK(OnRest(saucer));
     }
     SECTION("The guest's own player standing on it refuses the sleep: placed again for 2 s, then left as it lies")
     {
         away.native.neighborMoving = true;
-        flight(0);
+        Fly(saucer, 0);
         Frame(100);
         REQUIRE(away.Track(saucer).resting);
-        settled();
+        CHECK(Settled());
         // Placed asleep each frame of the settle window only (Skyrim's window is wall time; frames here are 33 ms).
         CHECK(away.native.Count(BodyWrite::PlaceAsleep) <= kSettleMs / 33 + 2);
         away.native.neighborMoving = false;
-        settled();
-        onRest();
+        CHECK(Settled());
+        CHECK(OnRest(saucer));
     }
     SECTION("A later flight wakes it, it follows, and the next rest places it asleep again")
     {
-        flight(0);
-        Frame(60);
+        FlyToRest(saucer, 0);
         REQUIRE_FALSE(away.native.At(saucer).awake);
         const auto steers = away.native.Count(BodyWrite::Steer);
-        flight(60);
+        Fly(saucer, 60);
         CHECK(away.native.Count(BodyWrite::Steer) > steers);
         Frame(60);
         REQUIRE(away.Track(saucer).resting);
         CHECK(away.Track(saucer).latest.parts.front().position.x == 120);
-        settled();
+        CHECK(Settled());
         CHECK_FALSE(away.native.At(saucer).awake);
-        onRest();
+        CHECK(OnRest(saucer));
     }
 }
 
-TEST_CASE_METHOD(BodyGames, "Two jointed containers in one island: a place that wakes the other is repaired and ends",
+TEST_CASE_METHOD(JointedContainers, "Two jointed containers in one island: a place that wakes the other is repaired and ends",
                  "[physics][rest][req:features/physics:R1][req:general/close-enough:R1]")
 {
     // MQ206: a new rest for 1019DE placed it against 1019A9, whose island slept with it 2.35 degrees off its rest.
-    for (auto* game : {&home, &away})
-        for (const auto id : {saucer, bucket})
-            game->native.At(id).sample.parts.resize(3);
     away.native.islands = {{saucer, 1}, {bucket, 1}};
-    const auto flight = [&](BodyId aId, float aFrom) {
-        home.native.At(aId).touched = true;
-        for (int i = 1; i <= 6; ++i)
-        {
-            home.native.Move(aId, aFrom + 10.f * static_cast<float>(i));
-            Frame();
-        }
-        home.native.At(aId).awake = false;
-        Frame(60);
-        REQUIRE(away.Track(aId).resting);
-    };
-    const auto onRest = [&](BodyId aId) {
-        const auto& rest = home.native.At(aId).sample.parts;
-        const auto& held = away.native.At(aId).sample.parts;
-        REQUIRE(held.size() == rest.size());
-        bool on = true;
-        for (size_t i = 0; i < rest.size(); ++i)
-        {
-            const auto& a = held[i].rotation;
-            const auto& b = rest[i].rotation;
-            on = on && std::abs(held[i].position.x - rest[i].position.x) <= 2 &&
-                 std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > std::cos(0.02f / 2);
-        }
-        return on;
-    };
-    const auto settled = [&] {
-        const auto writes = away.native.writes.size();
-        Frame(30);
-        return away.native.writes.size() == writes;
-    };
-    flight(bucket, 200);
-    flight(saucer, 0);
-    REQUIRE(onRest(bucket));
+    FlyToRest(bucket, 200);
+    FlyToRest(saucer, 0);
+    REQUIRE(OnRest(bucket));
 
     SECTION("The woken mate is placed back once and both end on their rests")
     {
         away.native.mateDrifts = 1;
-        flight(saucer, 60);
+        FlyToRest(saucer, 60);
         Frame(90);
-        CHECK(settled());
-        CHECK(onRest(saucer));
-        CHECK(onRest(bucket));
+        CHECK(Settled());
+        CHECK(OnRest(saucer));
+        CHECK(OnRest(bucket));
     }
     SECTION("Each place waking the other: the chase ends at the bound, each left as it lies")
     {
         away.native.mateDrifts = -1;
-        flight(saucer, 60);
+        FlyToRest(saucer, 60);
         // 20 s of frames: without the bound the two would still be placing each other.
         const auto placed = away.native.Count(BodyWrite::PlaceAsleep);
         Frame(600);
-        CHECK(settled());
+        CHECK(Settled());
         const uint64_t window = kSettleMs / 33 + 2;
         CHECK(away.native.Count(BodyWrite::PlaceAsleep) - placed <= 2 * (kRestRepairs + 1ull) * window);
         CHECK_FALSE(away.native.At(saucer).awake);
@@ -484,6 +555,185 @@ TEST_CASE_METHOD(TouchingCopies, "A guest's rest shoved after its window is put 
     CHECK(Writes(bucket, BodyWrite::PlaceAsleep) <= kRestRepairs + kRestCorrections);
 }
 
+TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose instead of rolling off",
+                 "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
+{
+    // drop_on_bottles 20261221-072551: a bottle caught mid-rock on the host shared its island on the guest with a
+    // standing copy's kCharacter (7) rigid body. Refusing to sleep it left the bottle awake to roll 2.6 units off.
+    away.native.islandNeighbors[bucket] = {{7, 0.f, 0.f}};
+    away.native.rollValley[bucket] = 150.f - 2.6f;
+
+    MoveAndStop(bucket, 150.f);
+    Frame(100);
+
+    REQUIRE(away.Track(bucket).resting);
+    CHECK(home.native.At(bucket).sample.parts.front().position.x == Approx(150.f));
+    CHECK_FALSE(away.native.At(bucket).awake);
+    CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(150.f).margin(0.01f));
+
+    // A walking copy (kCharacter moving) and a keyframed body (4) still keep the island awake.
+    away.native.islandNeighbors[saucer] = {{7, 10.f, 0.f}};
+    MoveAndStop(saucer, 60.f);
+    Frame(45);
+    REQUIRE(away.Track(saucer).resting);
+    CHECK(away.native.At(saucer).awake);
+
+    away.native.islandNeighbors[saucer] = {{4, 0.f, 0.f}};
+    Frame(5);
+    CHECK(away.native.At(saucer).awake);
+
+    away.native.islandNeighbors[saucer] = {{7, 0.f, 0.f}};
+    Frame(5);
+    CHECK_FALSE(away.native.At(saucer).awake);
+}
+
+TEST_CASE_METHOD(PushedBodies, "The host's own push just after its rest is granted moves the object on both games",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-032028: the host's pile rest was granted the frame its walker began pushing a barrel.
+    // Its own motion first, then still for some frames: one of them is the frame its rest is sent.
+    RestSaucer(10);
+    MoveAndStop(saucer, 20);
+    REQUIRE_FALSE(home.Track(saucer).resting);
+    REQUIRE(home.Track(saucer).writer == ana);
+    const int still = GENERATE(range(20, 45));
+    CAPTURE(still);
+    Frame(still);
+    const auto places = home.native.Count(BodyWrite::Place) + home.native.Count(BodyWrite::PlaceAsleep);
+    for (int i = 1; i <= 20; ++i)
+    {
+        home.native.At(saucer).touched = true;
+        home.native.Move(saucer, 20.f + 6.f * static_cast<float>(i));
+        Frame();
+    }
+    home.native.At(saucer).awake = false;
+    Frame(45);
+    CHECK(home.native.Count(BodyWrite::Place) + home.native.Count(BodyWrite::PlaceAsleep) == places);
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(140));
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(140).margin(0.5));
+}
+
+TEST_CASE_METHOD(PushedBodies, "A guest's push as the host's rest arrives moves the object on both games",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-071704 (walk, 14.6 u off rest when it landed) and 045212 (38.4 u): the guest's player pushed
+    // an object already on the host's flight pose as the host's rest arrived; settling ignored the push, steered it
+    // back and placed it on the rest (a 63.6 jump).
+    RestSaucer(10);
+    MoveAndStop(saucer, 20);
+    REQUIRE(home.Track(saucer).writer == ana);
+    const int still = GENERATE(range(20, 45));
+    const float step = GENERATE(6.f, 25.f);
+    CAPTURE(still, step);
+    Frame(still);
+    const auto places = away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep);
+    for (int i = 1; i <= 20; ++i)
+    {
+        away.native.At(saucer).touched = true;
+        away.native.Move(saucer, 20.f + step * static_cast<float>(i));
+        Frame();
+    }
+    away.native.At(saucer).awake = false;
+    Frame(45);
+    const float end = 20.f + step * 20.f;
+    CHECK(away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep) == places);
+    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(end));
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(end).margin(0.5));
+}
+
+TEST_CASE_METHOD(PushedBodies, "An object knocked as its rest is granted moves on the other game at once",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-143758: the host pushed one object into the next in the frames its rest was granted. The
+    // knocked one's motion was sent 0.3 s late, 77 units on, and the guest's copy sprinted after it.
+    RestSaucer(10);
+    MoveAndStop(saucer, 20);
+    const int still = GENERATE(range(1, 40));
+    CAPTURE(still);
+    Frame(still);
+    auto& knocked = home.native.At(saucer);
+    knocked.contacts = {bucket};
+    int late = 0, moved = 0;
+    for (int i = 1; i <= 30; ++i)
+    {
+        home.native.At(bucket).touched = true;
+        home.native.Move(bucket, 4.f * static_cast<float>(i));
+        home.native.Move(saucer, 20.f + 4.f * static_cast<float>(i));
+        home.native.At(saucer).sample.parts.front().linear.x = 240;
+        Frame();
+        if (home.Track(saucer).resting || home.Track(saucer).writer != ana)
+            late = i;
+        if (!moved && away.native.At(saucer).sample.parts.front().position.x > 21)
+            moved = i;
+    }
+    CHECK(late <= 6);
+    REQUIRE(moved > 0);
+    CHECK(moved <= 6);
+}
+
+TEST_CASE_METHOD(PushedBodies, "A copy stays still until its owner's body moves, then moves as fast",
+                 "[physics][mover][req:features/physics:R1]")
+{
+    // push_mixed 20261221-045233: the first moving sample followed a still keepalive by 234 ms; the copy spread the
+    // push's first step over that gap (54-85 u/s, then catching up), its 10-frame peak 290 against the owner's 339.
+    RestSaucer(10);
+    MoveAndStop(saucer, 12);
+    REQUIRE(home.Track(saucer).writer == ana);
+    REQUIRE_FALSE(home.Track(saucer).resting);
+    Frame(GENERATE(9, 12, 15)); // still; the owner sends only its keepalive
+    const auto [owner, copy] = Shove(home, away, saucer);
+    CAPTURE(copy);
+    CAPTURE(owner);
+    CHECK(Peak(copy) >= 0.9f * Peak(owner));
+}
+
+TEST_CASE_METHOD(PushedBodies, "A copy on its rest stays there until its owner's push from it, then moves as fast",
+                 "[physics][mover][rest][req:features/physics:R1]")
+{
+    // push_mixed 20261221-151756: the guest's push from a granted rest opened a new track whose first point was
+    // already 8.5 units off the rest; the host's copy crept there at once, 0.1 s early, and its 10-frame peak ran 271
+    // against the owner's 377.
+    awayLag = GENERATE(0, 1, 2, 3);
+    CAPTURE(awayLag);
+    RestSaucer(10);
+    MoveAndStop(saucer, 20);
+    GuestPushesBucket();
+    REQUIRE(away.Track(saucer).resting);
+    const auto [owner, copy] = Shove(away, home, saucer);
+    CAPTURE(copy);
+    CAPTURE(owner);
+    REQUIRE(home.Track(saucer).writer == ben);
+    CHECK(Peak(copy) >= 0.9f * Peak(owner));
+}
+
+TEST_CASE_METHOD(PushedBodies, "A copy far from where a push starts is placed there, not flown",
+                 "[physics][mover][rest][req:features/physics:R1]")
+{
+    awayLag = GENERATE(0, 1, 2, 3);
+    CAPTURE(awayLag);
+    RestSaucer(10);
+    GuestPushesBucket();
+    REQUIRE(away.Track(saucer).resting);
+    // The host's copy never got to that rest.
+    auto& copy = home.native.At(saucer).sample;
+    copy.root.x = copy.parts.front().position.x = -90;
+    const auto from = home.native.writes.size();
+    for (int i = 1; i <= 20; ++i)
+    {
+        away.native.At(saucer).touched = i <= 3;
+        away.native.Move(saucer, 10.f + 6.f * static_cast<float>(i));
+        away.native.At(saucer).sample.parts.front().linear.x = 180;
+        Frame();
+    }
+    REQUIRE(home.Track(saucer).writer == ben);
+    const auto first = std::find_if(home.native.writes.begin() + static_cast<std::ptrdiff_t>(from), home.native.writes.end(),
+                                    [](const BodyCommand& aCommand) {
+                                        return aCommand.id == saucer && aCommand.write != BodyWrite::None;
+                                    });
+    REQUIRE(first != home.native.writes.end());
+    CHECK(first->write == BodyWrite::Place);
+}
+
 TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on the body under it until the hand's first pose",
                  "[physics][pile][held][req:features/physics:R1]")
 {
@@ -534,271 +784,6 @@ TEST_CASE_METHOD(BodyGames, "A copy grabbed while its pile still plays stays on 
     CHECK(sleptMoving == 0);
     CAPTURE(twice);
     CHECK(unwritten == 0); // Its record holds it up every frame until the hand shows.
-}
-
-TEST_CASE_METHOD(BodyGames, "The host's own push just after its rest is granted moves the object on both games",
-                 "[physics][pile][rest][req:features/physics:R1]")
-{
-    // push_mixed 20261221-032028: the host's pile rest was granted the frame its walker began pushing a barrel.
-    // Its own motion first, then still for some frames: one of them is the frame its rest is sent.
-    home.native.Add(saucer, 10).changed = true;
-    Frame(11);
-    REQUIRE(home.Track(saucer).resting);
-    home.native.At(saucer).touched = true;
-    home.native.Move(saucer, 20);
-    Frame(3);
-    home.native.At(saucer).awake = false;
-    REQUIRE_FALSE(home.Track(saucer).resting);
-    REQUIRE(home.Track(saucer).writer == ana);
-    const int still = GENERATE(range(20, 45));
-    CAPTURE(still);
-    Frame(still);
-    const auto places = home.native.Count(BodyWrite::Place) + home.native.Count(BodyWrite::PlaceAsleep);
-    for (int i = 1; i <= 20; ++i)
-    {
-        home.native.At(saucer).touched = true;
-        home.native.Move(saucer, 20.f + 6.f * static_cast<float>(i));
-        Frame();
-    }
-    home.native.At(saucer).awake = false;
-    Frame(45);
-    CHECK(home.native.Count(BodyWrite::Place) + home.native.Count(BodyWrite::PlaceAsleep) == places);
-    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(140));
-    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(140).margin(0.5));
-}
-
-TEST_CASE_METHOD(BodyGames, "A guest's push as the host's rest arrives moves the object on both games",
-                 "[physics][pile][rest][req:features/physics:R1]")
-{
-    // push_mixed 20261221-071704 (walk, 14.6 u off rest when it landed) and 045212 (38.4 u): the guest's player pushed
-    // an object already on the host's flight pose as the host's rest arrived; settling ignored the push, steered it
-    // back and placed it on the rest (a 63.6 jump).
-    home.native.Add(saucer, 10).changed = true;
-    Frame(11);
-    home.native.At(saucer).touched = true;
-    home.native.Move(saucer, 20);
-    Frame(3);
-    home.native.At(saucer).awake = false;
-    REQUIRE(home.Track(saucer).writer == ana);
-    const int still = GENERATE(range(20, 45));
-    const float step = GENERATE(6.f, 25.f);
-    CAPTURE(still, step);
-    Frame(still);
-    const auto places = away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep);
-    for (int i = 1; i <= 20; ++i)
-    {
-        away.native.At(saucer).touched = true;
-        away.native.Move(saucer, 20.f + step * static_cast<float>(i));
-        Frame();
-    }
-    away.native.At(saucer).awake = false;
-    Frame(45);
-    const float end = 20.f + step * 20.f;
-    CHECK(away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep) == places);
-    CHECK(away.native.At(saucer).sample.parts.front().position.x == Approx(end));
-    CHECK(home.native.At(saucer).sample.parts.front().position.x == Approx(end).margin(0.5));
-}
-
-TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on the other game at once",
-                 "[physics][pile][rest][req:features/physics:R1]")
-{
-    // push_mixed 20261221-143758: the host pushed one object into the next in the frames its rest was granted. The
-    // knocked one's motion was sent 0.3 s late, 77 units on, and the guest's copy sprinted after it.
-    home.native.Add(saucer, 10).changed = true;
-    Frame(11);
-    home.native.At(saucer).touched = true;
-    home.native.Move(saucer, 20);
-    Frame(3);
-    home.native.At(saucer).awake = false;
-    const int still = GENERATE(range(1, 40));
-    CAPTURE(still);
-    Frame(still);
-    auto& knocked = home.native.At(saucer);
-    knocked.contacts = {bucket};
-    int late = 0, moved = 0;
-    for (int i = 1; i <= 30; ++i)
-    {
-        home.native.At(bucket).touched = true;
-        home.native.Move(bucket, 4.f * static_cast<float>(i));
-        home.native.Move(saucer, 20.f + 4.f * static_cast<float>(i));
-        home.native.At(saucer).sample.parts.front().linear.x = 240;
-        Frame();
-        if (home.Track(saucer).resting || home.Track(saucer).writer != ana)
-            late = i;
-        if (!moved && away.native.At(saucer).sample.parts.front().position.x > 21)
-            moved = i;
-    }
-    CHECK(late <= 6);
-    REQUIRE(moved > 0);
-    CHECK(moved <= 6);
-}
-
-TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, then moves as fast",
-                 "[physics][mover][req:features/physics:R1]")
-{
-    // push_mixed 20261221-045233: the first moving sample followed a still keepalive by 234 ms; the copy spread the
-    // push's first step over that gap (54-85 u/s, then catching up), its 10-frame peak 290 against the owner's 339.
-    home.native.Add(saucer, 10).changed = true;
-    Frame(11);
-    home.native.At(saucer).touched = true;
-    home.native.Move(saucer, 12);
-    Frame(3);
-    REQUIRE(home.Track(saucer).writer == ana);
-    REQUIRE_FALSE(home.Track(saucer).resting);
-    home.native.At(saucer).awake = false;
-    Frame(GENERATE(9, 12, 15)); // still; the owner sends only its keepalive
-    const auto x = [](BodyGame& aGame) { return aGame.native.At(saucer).sample.parts.front().position.x; };
-    std::vector<float> owner{x(home)}, copy{x(away)};
-    for (int i = 1; i <= 24; ++i)
-    {
-        auto& read = home.native.At(saucer);
-        // A shove: about 480 u/s at its first step, slowing to rest.
-        const float step = std::max(0.f, 18.f - 2.f * static_cast<float>(i - 1));
-        if (step > 0)
-            home.native.Move(saucer, read.sample.parts.front().position.x + step);
-        read.sample.parts.front().linear.x = step / 0.033f;
-        Frame();
-        owner.push_back(x(home));
-        copy.push_back(x(away));
-    }
-    const auto peak = [](const std::vector<float>& aPath) {
-        float best = 0;
-        for (size_t n = 0; n + 5 < aPath.size(); ++n) // about Skyrim's 10 frames
-            best = std::max(best, (aPath[n + 5] - aPath[n]) / (5 * 0.033f));
-        return best;
-    };
-    CAPTURE(copy);
-    CAPTURE(owner);
-    CHECK(peak(copy) >= 0.9f * peak(owner));
-}
-
-TEST_CASE_METHOD(BodyGames, "A copy on its rest stays there until its owner's push from it, then moves as fast",
-                 "[physics][mover][rest][req:features/physics:R1]")
-{
-    // push_mixed 20261221-151756: the guest's push from a granted rest opened a new track whose first point was
-    // already 8.5 units off the rest; the host's copy crept there at once, 0.1 s early, and its 10-frame peak ran 271
-    // against the owner's 377.
-    awayLag = GENERATE(0, 1, 2, 3);
-    CAPTURE(awayLag);
-    home.native.Add(saucer, 10).changed = true;
-    Frame(11);
-    home.native.At(saucer).touched = true;
-    home.native.Move(saucer, 20);
-    Frame(3);
-    home.native.At(saucer).awake = false;
-    // The guest's own push of another object: the host's playback learns how late its samples arrive.
-    for (int i = 1; i <= 12; ++i)
-    {
-        away.native.At(bucket).touched = true;
-        away.native.Move(bucket, -5.f * static_cast<float>(i));
-        away.native.At(bucket).sample.parts.front().linear.x = -150;
-        Frame();
-    }
-    away.native.At(bucket).sample.parts.front().linear.x = 0;
-    away.native.At(bucket).awake = false;
-    Frame(30);
-    REQUIRE(away.Track(saucer).resting);
-    const auto x = [](BodyGame& aGame) { return aGame.native.At(saucer).sample.parts.front().position.x; };
-    std::vector<float> owner{x(away)}, copy{x(home)};
-    for (int i = 1; i <= 24; ++i)
-    {
-        auto& read = away.native.At(saucer);
-        const float step = std::max(0.f, 18.f - 2.f * static_cast<float>(i - 1));
-        read.touched = i <= 3;
-        if (step > 0)
-            away.native.Move(saucer, read.sample.parts.front().position.x + step);
-        read.sample.parts.front().linear.x = step / 0.033f;
-        Frame();
-        owner.push_back(x(away));
-        copy.push_back(x(home));
-    }
-    const auto peak = [](const std::vector<float>& aPath) {
-        float best = 0;
-        for (size_t n = 0; n + 5 < aPath.size(); ++n) // about Skyrim's 10 frames
-            best = std::max(best, (aPath[n + 5] - aPath[n]) / (5 * 0.033f));
-        return best;
-    };
-    CAPTURE(copy);
-    CAPTURE(owner);
-    REQUIRE(home.Track(saucer).writer == ben);
-    CHECK(peak(copy) >= 0.9f * peak(owner));
-}
-
-TEST_CASE_METHOD(BodyGames, "A copy far from where a push starts is placed there, not flown",
-                 "[physics][mover][rest][req:features/physics:R1]")
-{
-    awayLag = GENERATE(0, 1, 2, 3);
-    CAPTURE(awayLag);
-    home.native.Add(saucer, 10).changed = true;
-    Frame(11);
-    // The guest's own push of another object: the host's playback learns how late its samples arrive.
-    for (int i = 1; i <= 12; ++i)
-    {
-        away.native.At(bucket).touched = true;
-        away.native.Move(bucket, -5.f * static_cast<float>(i));
-        away.native.At(bucket).sample.parts.front().linear.x = -150;
-        Frame();
-    }
-    away.native.At(bucket).sample.parts.front().linear.x = 0;
-    away.native.At(bucket).awake = false;
-    Frame(30);
-    REQUIRE(away.Track(saucer).resting);
-    // The host's copy never got to that rest.
-    auto& copy = home.native.At(saucer).sample;
-    copy.root.x = copy.parts.front().position.x = -90;
-    const auto from = home.native.writes.size();
-    for (int i = 1; i <= 20; ++i)
-    {
-        away.native.At(saucer).touched = i <= 3;
-        away.native.Move(saucer, 10.f + 6.f * static_cast<float>(i));
-        away.native.At(saucer).sample.parts.front().linear.x = 180;
-        Frame();
-    }
-    REQUIRE(home.Track(saucer).writer == ben);
-    const auto first = std::find_if(home.native.writes.begin() + static_cast<std::ptrdiff_t>(from), home.native.writes.end(),
-                                    [](const BodyCommand& aCommand) {
-                                        return aCommand.id == saucer && aCommand.write != BodyWrite::None;
-                                    });
-    REQUIRE(first != home.native.writes.end());
-    CHECK(first->write == BodyWrite::Place);
-}
-
-TEST_CASE_METHOD(BodyGames, "A rest beside a standing copy sleeps on its pose instead of rolling off",
-                 "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
-{
-    // drop_on_bottles 20261221-072551: a bottle caught mid-rock on the host shared its island on the guest with a
-    // standing copy's kCharacter (7) rigid body. Refusing to sleep it left the bottle awake to roll 2.6 units off.
-    away.native.islandNeighbors[bucket] = {{7, 0.f, 0.f}};
-    away.native.rollValley[bucket] = 150.f - 2.6f;
-
-    home.native.At(bucket).touched = true;
-    home.native.Move(bucket, 150.f);
-    Frame(3);
-    home.native.At(bucket).awake = false;
-    Frame(100);
-
-    REQUIRE(away.Track(bucket).resting);
-    CHECK(home.native.At(bucket).sample.parts.front().position.x == Approx(150.f));
-    CHECK_FALSE(away.native.At(bucket).awake);
-    CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(150.f).margin(0.01f));
-
-    // A walking copy (kCharacter moving) and a keyframed body (4) still keep the island awake.
-    away.native.islandNeighbors[saucer] = {{7, 10.f, 0.f}};
-    home.native.At(saucer).touched = true;
-    home.native.Move(saucer, 60.f);
-    Frame(3);
-    home.native.At(saucer).awake = false;
-    Frame(45);
-    REQUIRE(away.Track(saucer).resting);
-    CHECK(away.native.At(saucer).awake);
-
-    away.native.islandNeighbors[saucer] = {{4, 0.f, 0.f}};
-    Frame(5);
-    CHECK(away.native.At(saucer).awake);
-
-    away.native.islandNeighbors[saucer] = {{7, 0.f, 0.f}};
-    Frame(5);
-    CHECK_FALSE(away.native.At(saucer).awake);
 }
 
 TEST_CASE_METHOD(BodyGames, "A jittering body on a dropped rest opens no new track on the host",
@@ -853,28 +838,4 @@ TEST_CASE_METHOD(BodyGames, "A jittering body on a dropped rest opens no new tra
     Frame(45);
     CHECK(away.Track(bucket).resting);
     CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(25.f).margin(0.01f));
-}
-
-TEST_CASE_METHOD(BodyGames, "A fresh pile settle on the host does not preempt a guest's knock",
-                 "[physics][pile][woken-still][req:features/physics:E2][req:features/physics:R1]")
-{
-    // carry_into_pile 20261221-155838 (obj 6, kettle 318FB): the host's pile woke with v=5 u/s, w=0.35 rad/s while
-    // settling 0.2 u; claiming Wake there made the guest's kettle copy hold the host's pose against the guest's bucket.
-    home.native.Move(saucer, 0.2f);
-    auto& kettle = home.native.At(saucer);
-    kettle.sample.parts.front().linear.x = 5.0f;
-    kettle.sample.parts.front().angular.y = 0.35f;
-    Frame(6);
-    CHECK_FALSE(host.Physics().Current(saucer));
-
-    // The guest's pushed bucket knocks the kettle: the guest claims it cleanly.
-    away.native.At(bucket).touched = true;
-    away.native.Move(bucket, 14.f);
-    Frame(6);
-    auto& awayKettle = away.native.At(saucer);
-    awayKettle.contacts = {bucket};
-    away.native.Move(saucer, 8.f);
-    awayKettle.sample.parts.front().linear.x = 25.f;
-    Frame(7);
-    CHECK(home.Track(saucer).writer == ben);
 }
