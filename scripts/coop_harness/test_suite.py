@@ -364,6 +364,16 @@ class Suite(unittest.TestCase):
         self.assertIn("host +0.25 GiB", rows[3]["pair"]["next"]["reason"])  # growth from the first settle
         self.assertEqual(self.kept()["uses"], 4)
 
+    def test_an_interrupt_while_a_kept_pair_is_adopted_stops_its_games(self):
+        self.share("a", "b")
+        lock = self.keeping()
+        self.execute("run", "a")
+        self.next_run(lock)
+        self.ctx.prepare_baseline.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.execute("run", "b")
+        self.ctx.stop_duo.assert_called_once()
+
     def test_a_changed_build_other_arguments_or_a_full_pair_boot_fresh(self):
         from .pair_reuse import FLOWS_PER_PAIR
         self.share("a", "b")

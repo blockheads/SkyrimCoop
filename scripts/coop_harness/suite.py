@@ -189,9 +189,11 @@ class SharedPair:
         try:
             lock = ctx.duo_lock()
             if lock and lock.role == "joined" and lock.take_kept():
+                self.booted = True  # the running games are this run's to stop, adopted or not
                 if self.adopt(flow):
                     return None
                 ctx.stop_duo()
+                self.booted = False
             if lock and lock.role != "holder":
                 raise Inconclusive("another command in this checkout owns the duo")
             if ctx.duo_games_running():
@@ -241,7 +243,7 @@ class SharedPair:
             log(f"the kept pair is not adopted: {problem}; booting a fresh one")
             return False
         self.saves.enter_context(launch_saves(ctx, flow.name))
-        self.booted = self.adopted = True
+        self.adopted = True
         self.id, self.uses, self.known, self.reference = record["id"], record["uses"], known, reference
         self.settled, self.sources = record["settled"], record["sources"]
         log(f"adopted the kept pair {self.id} after {self.uses} flows: {describe(games, machine)}")
