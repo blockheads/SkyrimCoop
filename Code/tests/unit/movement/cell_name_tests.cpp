@@ -1,5 +1,5 @@
-#include <Values/ActorMotion.h>
 #include <catch2/catch.hpp>
+#include <movement/MovementTypes.h>
 using namespace Coop;
 
 namespace

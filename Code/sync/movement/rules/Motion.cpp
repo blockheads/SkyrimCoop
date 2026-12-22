@@ -12,6 +12,23 @@ constexpr float kPlaceDistance = 64.f;
 constexpr float kBankSway = 16.f;
 }
 
+SubjectId NameCell(const CellName& aCell)
+{
+    if (aCell.form < 0xff000000)
+        return SubjectId{aCell.form};
+    return aCell.grid ? GeneratedCell(aCell.world, aCell.grid->x, aCell.grid->y) : SubjectId{};
+}
+
+SubjectId NamePlace(const CellName& aCell, bool aSky, const CellName* apUnder, float aX, float aY)
+{
+    if (!aSky)
+        return NameCell(aCell);
+    if (const auto under = apUnder ? NameCell(*apUnder) : SubjectId{}; under != SubjectId{})
+        return under;
+    const auto grid = GridOf(aX, aY);
+    return grid ? GeneratedCell(aCell.world, grid->x, grid->y) : SubjectId{};
+}
+
 LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading, bool aShortStep)
 {
     if (!aShortStep && aX * aX + aY * aY + aZ * aZ < 0.25f)
@@ -275,6 +292,16 @@ bool LeavingSeat(const PassengerSeat& aSeat, ActorLife aRider, const Location& a
         aNow - aSeat.tick >= 2000)
         return false;
     return !aPlace.grounded || !ArrivesAt(aSeat.place, aPlace);
+}
+
+std::optional<MotionState> StandUp(const MotionState* apTrack, PlayerId aHere, const BodySample& aStanding)
+{
+    if (!apTrack || apTrack->writer == aHere || apTrack->latest.body != ActorLife{aStanding.id.subject, aStanding.id.life})
+        return {};
+    auto state = *apTrack;
+    state.latest.place = aStanding.root;
+    state.latest.place.lying = false;
+    return state;
 }
 
 bool Reached(const Location& aSeen, const Location& aGoal)

@@ -34,33 +34,6 @@ struct Grid
     return Grid{static_cast<int32_t>(x), static_cast<int32_t>(y)};
 }
 
-// A cell as its game reads it.
-struct CellName
-{
-    uint32_t form{};
-    uint32_t world{};
-    std::optional<Grid> grid;
-};
-
-[[nodiscard]] constexpr SubjectId NameCell(const CellName& aCell)
-{
-    if (aCell.form < 0xff000000)
-        return SubjectId{aCell.form};
-    return aCell.grid ? GeneratedCell(aCell.world, aCell.grid->x, aCell.grid->y) : SubjectId{};
-}
-
-// Where a body is, the same on every game. A worldspace's sky cell (20543) holds that game's high flyers only.
-// apUnder is the cell this game has at the position's grid, if any.
-[[nodiscard]] inline SubjectId NamePlace(const CellName& aCell, bool aSky, const CellName* apUnder, float aX, float aY)
-{
-    if (!aSky)
-        return NameCell(aCell);
-    if (const auto under = apUnder ? NameCell(*apUnder) : SubjectId{}; under != SubjectId{})
-        return under;
-    const auto grid = GridOf(aX, aY);
-    return grid ? GeneratedCell(aCell.world, grid->x, grid->y) : SubjectId{};
-}
-
 struct Location
 {
     SubjectId cell{};

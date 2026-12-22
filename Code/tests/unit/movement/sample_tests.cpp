@@ -476,3 +476,20 @@ TEST_CASE("A walking goal from before a pair never moves its body, only an attac
     CHECK_FALSE(KeepsToClip(true, true));
     CHECK_FALSE(KeepsToClip(false, false));
 }
+
+TEST_CASE("Only another game's copy, in the same life, stands up where it lay", "[movement][knock]")
+{
+    const ActorLife body{SubjectId{7}, LifeId{2}};
+    const MotionState walk{{body, ActionId{4}, 100, {SubjectId{17}, 10, 20}}, PlayerId{1}};
+    BodySample standing{{body.actor, body.life}, ActionId{9}, 400, BodyPhase::Standing, {SubjectId{17}, 90, 80}};
+    standing.root.lying = true;
+    const auto up = StandUp(&walk, PlayerId{2}, standing);
+    REQUIRE(up);
+    CHECK(up->latest.place == Location{SubjectId{17}, 90, 80});
+    CHECK(up->latest.action == walk.latest.action);
+    CHECK(up->writer == walk.writer);
+    CHECK_FALSE(StandUp(&walk, PlayerId{1}, standing));
+    CHECK_FALSE(StandUp(nullptr, PlayerId{2}, standing));
+    standing.id.life = LifeId{3};
+    CHECK_FALSE(StandUp(&walk, PlayerId{2}, standing));
+}

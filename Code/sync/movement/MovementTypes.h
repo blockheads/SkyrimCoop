@@ -29,6 +29,18 @@ struct PassengerSeat
 
 using FallenActor = std::variant<ActorSource, ActorKey>;
 
+// A cell as its game reads it.
+struct CellName
+{
+    uint32_t form{};
+    uint32_t world{};
+    std::optional<Grid> grid;
+};
+[[nodiscard]] SubjectId NameCell(const CellName& aCell);
+// Where a body is, the same on every game. A worldspace's sky cell (20543) holds that game's high flyers only.
+// apUnder is the cell this game has at the position's grid, if any.
+[[nodiscard]] SubjectId NamePlace(const CellName& aCell, bool aSky, const CellName* apUnder, float aX, float aY);
+
 struct LocalStep
 {
     float x{}, y{}, z{};

@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/BodyMotion.h>
 #include <Values/ActorMotion.h>
 #include <copy/CopyTypes.h>
 #include <movement/MovementTypes.h>
@@ -38,6 +39,8 @@ namespace Coop
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
 // aBorder: the two cells are outdoor neighbours here (MovementPort::Borders).
 [[nodiscard]] bool ArrivesAt(const Location& aFrom, const Location& aTo, bool aBorder = false);
+// A fallen copy stands where it lay. The walk before its fall ended somewhere else.
+[[nodiscard]] std::optional<MotionState> StandUp(const MotionState* apTrack, PlayerId aHere, const BodySample& aStanding);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
 [[nodiscard]] bool StoppedRide(const Location& aPrevious, const Location& aGoal);
 // A copy is drawn where Skyrim has it now, which 37618 changes on entering high process after our placement: it
