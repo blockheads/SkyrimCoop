@@ -100,6 +100,12 @@ bool QuietBody(const BodySample& aAnchor, const BodySample& aNow)
     return aNow.tick >= aAnchor.tick && aNow.tick - aAnchor.tick >= 1000 && SamePose(aAnchor, aNow);
 }
 
+namespace
+{
+constexpr uint64_t kFrameMs = 16;
+constexpr uint64_t kSendGapMs = 45; // A moving body is sent this often.
+} // namespace
+
 bool SendBody(const BodySample& aLast, const BodySample& aNow)
 {
     if (aNow.tick <= aLast.tick)
@@ -107,9 +113,9 @@ bool SendBody(const BodySample& aLast, const BodySample& aNow)
     const auto elapsed = aNow.tick - aLast.tick;
     if (elapsed >= 250)
         return true;
-    if (elapsed < 16)
+    if (elapsed < kFrameMs)
         return false;
-    if (elapsed >= 45 && !SamePose(aLast, aNow, 0.05f, 0.002f))
+    if (elapsed >= kSendGapMs && !SamePose(aLast, aNow, 0.05f, 0.002f))
         return true;
     for (size_t i = 0; i < std::min(aLast.parts.size(), aNow.parts.size()); ++i)
         if (Squared(Difference(aLast.parts[i].linear, aNow.parts[i].linear)) >= 30.f * 30.f)
@@ -119,8 +125,6 @@ bool SendBody(const BodySample& aLast, const BodySample& aNow)
 
 std::optional<BodySample> HoldStill(const BodySample& aLast, const BodySample& aNext)
 {
-    constexpr uint64_t kSendGapMs = 45; // SendBody's interval for a moving body
-    constexpr uint64_t kFrameMs = 16;
     if (aNext.tick <= aLast.tick || aNext.tick - aLast.tick <= kSendGapMs || InMotion(aLast) || !InMotion(aNext) ||
         aLast.parts.size() != aNext.parts.size())
         return {};
