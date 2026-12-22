@@ -58,10 +58,8 @@ void FakeCopies::FinishModel(uint32_t aForm)
         const auto it = actors.find(SubjectId{aForm});
         if (it != actors.end())
         {
-            const auto before = it->second.key;
-            Rebuild(before.body.actor);
-            havokDetached.erase(before.body.actor);
-            changes.push_back({before, it->second.key});
+            Reload(it->first);
+            havokDetached.erase(it->first);
         }
     }
     m_finished.insert(aForm);
@@ -264,6 +262,14 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
                 questTargets[form] = *aDeparture.place;
         }
     }
+}
+
+ActorKey FakeCopies::Reload(SubjectId aId)
+{
+    const auto old = actors.at(aId).key;
+    Rebuild(aId);
+    changes.push_back({old, actors.at(aId).key});
+    return old;
 }
 
 void FakeCopies::Rebuild(SubjectId aId)

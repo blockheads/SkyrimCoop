@@ -529,10 +529,8 @@ TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while
     CHECK(arriving.state == Dressed(first).state);
     CHECK(awayActors.visible.size() == 2);
 
-    const auto old = arriving.key;
-    awayActors.Rebuild(first.actor);
+    const auto old = awayActors.Reload(first.actor);
     away.positions[first.actor] = {hall, 885, 42, 6};
-    awayActors.changes.push_back({old, arriving.key});
     Frame();
     CHECK_FALSE(awayActors.visible.contains(first.actor));
     CHECK(awayActors.visible.contains(guard.actor));
@@ -562,9 +560,7 @@ TEST_CASE_METHOD(PlaybackGames, "An incoming graph and position must belong to t
     REQUIRE(awayActors.visible.contains(guard.actor));
     CHECK(awayActors.visible.at(guard.actor) == key);
     CHECK(away.graphs.at(guard.actor) == point);
-    const auto old = awayActors.actors.at(guard.actor).key;
-    awayActors.Rebuild(guard.actor);
-    awayActors.changes.push_back({old, awayActors.actors.at(guard.actor).key});
+    awayActors.Reload(guard.actor);
     Frames(10);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     host.Actors().RetireNpc(guard);
@@ -753,9 +749,7 @@ TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the s
     }
     // A copy that never gets its pose is still shown after a second of play. A new model has its own second.
     PlayFor(800);
-    const auto old = awayActors.actors.at(guard.actor).key;
-    awayActors.Rebuild(guard.actor);
-    awayActors.changes.push_back({old, awayActors.actors.at(guard.actor).key});
+    awayActors.Reload(guard.actor);
     PlayFor(900);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     PlayFor(200);
@@ -798,10 +792,7 @@ TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an
     if (reason == "state" || reason == "build")
     {
         awayActors.refuse = reason == "state" ? BuildStep::State : BuildStep::Hands;
-        auto& actor = awayActors.actors.at(guard.actor);
-        const auto old = actor.key;
-        awayActors.Rebuild(guard.actor);
-        awayActors.changes.push_back({old, actor.key});
+        awayActors.Reload(guard.actor);
         Frames(10);
     }
     const auto& copies = guest.Actors();

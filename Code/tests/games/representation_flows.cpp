@@ -636,11 +636,11 @@ TEST_CASE_METHOD(ActorGames, "A copy repairs health after a value write or model
     Settle();
     auto& copy = away.actors.at(guard.actor);
     REQUIRE(copy.state.health == owner.state.health);
-    const auto before = copy.key;
     if (GENERATE(false, true))
-        away.Rebuild(guard.actor);
+        away.Reload(guard.actor);
+    else
+        away.changes.push_back({copy.key, copy.key});
     copy.state.health = {100, 0, 50};
-    away.changes.push_back({before, copy.key});
     for (int i = 0; i < 12; ++i)
     {
         guest.UpdateAt(0);

@@ -734,9 +734,7 @@ TEST_CASE_METHOD(
     REQUIRE(home.actors.contains(other.actor));
     CHECK(home.actors.at(other.actor).key.registration != gone.registration);
     CHECK(host.Playing()->Actors().Status()->actors.at(other.actor).ready);
-    const auto previous = home.actors.at(other.actor).key;
-    home.Rebuild(other.actor);
-    home.changes.push_back({previous, home.actors.at(other.actor).key});
+    home.Reload(other.actor);
     advance(30);
     CHECK(home.actors.at(other.actor).looks == away.player->looks);
     guest.Close();

@@ -228,6 +228,8 @@ struct FakeCopies final : CopyPort
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
                  std::span<const PoolWrite> aWrites, std::optional<bool> aDraw) override;
     void Rebuild(SubjectId aId);
+    // Its model was built again and the game says so. Returns the key it had.
+    ActorKey Reload(SubjectId aId);
 
   private:
     std::set<SubjectId> m_heldBleedout;

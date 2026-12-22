@@ -963,9 +963,7 @@ TEST_CASE_METHOD(FightGames, "A burning NPC waits for its model and changes comm
     Frames();
     CHECK(guest.magic.known.at(guard.actor) == flamesOnGuard);
     CHECK_FALSE(guest.magic.shown.contains(guard.actor));
-    const auto missing = copy.key;
-    guest.actors.Rebuild(guard.actor);
-    guest.actors.changes.push_back({missing, copy.key});
+    guest.actors.Reload(guard.actor);
     Frames(14);
     CHECK(guest.magic.shown.at(guard.actor) == flamesOnGuard);
     JoinThird();
