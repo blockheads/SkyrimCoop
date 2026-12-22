@@ -769,7 +769,7 @@ def exit_samples(before, paths):
                        for i, b in enumerate(bodies[who])]
         horse = row["horse"]
         events[who].extend(dict(kind="pos", actor=horse["form"], f=i, t=b["t"], pos=horse["position"],
-                                controller={"filter": 30})
+                                controller={"filter": 30, "at": horse["position"]})
                            for i, b in enumerate(bodies[who]))
         events[who].append(dict(kind="clips", actor=form, t=26000, clips=["HorseExit"]))
     return bodies, events
@@ -1041,6 +1041,27 @@ class DismountChecks(unittest.TestCase):
             self.assertIn("height +71", " ".join(board().failures))
         self.bodies["host"][4].update(pelvis=[193, 0, 72], position_3d=[193, 0, 0])
         self.assertEqual(len(board().failures), 2)
+
+    def test_sitting_down_lifts_the_driver_onto_the_horses_controller_once(self):
+        horse = self.before["guest"]["horse"]
+        for entries in self.events.values():
+            for entry in entries[:-1]:
+                entry["sit"] = 0 if entry["f"] == 0 else 2 if entry["f"] < 5 else 3
+            entries[-1]["clips"] = ["HorseEnter"]
+
+        def board(seated=5, lift=45, screen="guest"):
+            for who, frames in self.bodies.items():
+                for i, frame in enumerate(frames):
+                    frame["pelvis"] = [10, 20, 72 + 47 * (who == screen and i >= seated)]
+            for entry in self.events["guest"]:
+                if entry.get("actor") == horse["form"]:
+                    entry["controller"]["at"] = [10, 20, lift]
+            return " ".join(rider_motion(self.before, ["guest"], self.bodies, self.events, 20000, boarding="driver").failures)
+
+        self.assertEqual(board(), "")
+        self.assertIn("[guest] guest pelvis step 47.0", board(lift=30))
+        self.assertIn("[guest] guest pelvis step 47.0", board(seated=4))
+        self.assertIn("[host] guest pelvis step 47.0", board(screen="host"))
 
     def test_instant_seat_allowance_is_only_for_a_passenger_getting_on(self):
         for screen in checks.PLAYERS:

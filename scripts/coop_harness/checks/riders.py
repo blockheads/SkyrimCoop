@@ -61,19 +61,28 @@ def climb_mark(frames, events, form, pressed):
     return None
 
 
+def seat_lift(events, horse, pressed):
+    """Skyrim starts a climb at the height of the horse's feet and ends it at its controller's. A slope parts the two."""
+    before = [e for e in events if e.get("actor") == horse and e["kind"] == "pos" and e["t"] <= pressed]
+    return before[-1]["controller"]["at"][2] - before[-1]["pos"][2] if before else 0.0
+
+
 def matches_mark(mark, previous, current):
     # Use the same 12-unit root agreement as the approach. A vertical jump is a separate fault.
     return all("position_3d" in row and math.dist(point, row["position_3d"]) < 12
                for point, row in zip(mark, (previous, current)))
 
 
-def check_steps(report, label, frames, pressed, *, passenger_boarding=False, mark=None):
-    """Keep each jump in order. On a clean track show the step closest to its limit."""
+def check_steps(report, label, frames, pressed, *, passenger_boarding=False, mark=None, seat=None):
+    """Keep each jump in order. On a clean track show the step closest to its limit. seat: when the driver sits, and how
+    far that one step lifts them."""
     worst, snaps = None, []
     for previous, current in pairwise(frames):
         seconds = (current["t"] - previous["t"]) / 1e6
         moved = math.dist(previous["pelvis"], current["pelvis"])
         limit = step_limit(seconds)
+        if seat and previous["t"] < seat[0] <= current["t"]:
+            limit = max(limit, seat[1] + 12)
         at = (current["t"] - pressed) / 1e6
         dz = current["pelvis"][2] - previous["pelvis"][2]
         detail = (f"{label} pelvis step {moved:.1f} (height {dz:+.1f}) in "
@@ -239,7 +248,8 @@ def check_passenger_landing(report, label, track, standing, owner):
         report.notes.append(f"{label} camera returned {(restored-standing)/1e6:.3f}s after standing")
 
 
-def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None, both_exit=False):
+def rider_track(report, screen, player, before, frames, pressed, *, end=None, boarding=None, mark=None, lift=None,
+                both_exit=False):
     label = f"[{screen}] {player}"
     rider = before["riders"][PLAYERS[player]]
     track = [row for row in frames if row["id"] == rider["form"]]
@@ -259,7 +269,8 @@ def rider_track(report, screen, player, before, frames, pressed, *, end=None, bo
         report.missing.append(f"{label} incomplete pelvis track")
         return None
     check_visibility(report, label, track, pressed, end, boarding=boarding, owner=screen == player, both_exit=both_exit)
-    check_steps(report, label, track, pressed, passenger_boarding=boarding == "passenger", mark=mark)
+    check_steps(report, label, track, pressed, passenger_boarding=boarding == "passenger", mark=mark,
+                seat=(end, lift) if end and lift and screen == player else None)
     if not boarding and rider["handle"] != before["horse"]["driver"]:
         check_passenger_rise(report, label, track, pressed)
         check_passenger_landing(report, label, track, end, screen == player)
@@ -414,10 +425,11 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
     both_exit = not boarding and len(riders) == 2
     for player in riders:
         tracks = {}
-        mark = None
+        mark = lift = None
         if boarding == "driver":
             form = before[player]["riders"][PLAYERS[player]]["form"]
             mark = climb_mark(bodies[player], events[player], form, pressed)
+            lift = seat_lift(events[player], before[player]["horse"]["form"], pressed)
         for screen in PLAYERS:
             rider = before[screen]["riders"][PLAYERS[player]]
             driver = rider["handle"] == before[screen]["horse"]["driver"]
@@ -427,7 +439,7 @@ def rider_motion(before, riders, bodies, events, pressed, *, boarding=None):
                 check_passenger_exit(report, screen, player, before[screen]["horse"], events[screen], entries,
                                      pressed, standing=end if both_exit else None)
             tracks[screen] = rider_track(report, screen, player, before[screen], bodies[screen], pressed, end=end,
-                                         boarding=boarding, mark=mark, both_exit=both_exit)
+                                         boarding=boarding, mark=mark, lift=lift, both_exit=both_exit)
         if boarding != "passenger" and all(tracks.values()):
             compare_paths(report, player, tracks, pressed, boarding=boarding)
     return report
