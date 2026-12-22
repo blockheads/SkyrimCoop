@@ -319,3 +319,33 @@ class ScriptQuestion(unittest.TestCase):
 
     def test_resetting_a_said_line_is_a_write(self):
         self.assertEqual(WRITES_WITH["info_said"], "said")
+
+
+class PickLine(unittest.TestCase):
+    TOPIC = native_followers.RECRUIT
+
+    def menu(self, progress):
+        option = dict(topic=self.TOPIC, info=91, text="Follow me")
+        return dict(speaker=7, menu=True, speaker_talking=False, options=[option],
+                    swf=dict(state=1, allow_progress=progress, cursor=self.TOPIC, cursor_index=0))
+
+    def pick(self, progress):
+        ctx = Mock()
+        ctx.dialogue.side_effect = [self.menu(value) for value in progress]
+
+        def wait_for(description, agrees, seconds, explain):
+            # One read a second, as many as `seconds` allows.
+            if not any(agrees() for _ in range(seconds + 1)):
+                raise AssertionError(f"{description}: {explain()}")
+        ctx.wait_for.side_effect = wait_for
+        native_followers.pick_line(ctx, "guest", 7, self.TOPIC)
+        return ctx
+
+    def test_the_pick_waits_while_the_menu_rebuilds_its_list(self):
+        # native-followers 20261221-184707: the guest's list rebuilt as the highlight reached the topic.
+        ctx = self.pick([1, 0, 0, 1])
+        ctx.tap_key.assert_called_once_with("guest", native_followers.ACTIVATE_KEY)
+
+    def test_a_menu_that_never_takes_the_pick_fails(self):
+        with self.assertRaisesRegex(AssertionError, "confirms topic B0EE6: allow progress 0"):
+            self.pick([1] + [0] * 10)

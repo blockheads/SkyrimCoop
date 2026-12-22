@@ -199,8 +199,9 @@ def pick_line(ctx, who, speaker, topic, info=None):
         except Missing as error:
             raise Inconclusive(f"[{who}] highlight unreadable: {error}") from error
         if selected == topic and (info is None or old == index):
-            judge(ctx, f"[{who}] confirms topic {topic:X}", state,
-                  lambda row: followers.highlighted(row, speaker, topic, info))
+            # A menu rebuilding its list takes no pick for a moment (allow_progress 0): a player waits for it.
+            until(ctx, f"[{who}] confirms topic {topic:X}", lambda: ctx.dialogue(who),
+                  lambda row: followers.highlighted(row, speaker, topic, info), 3)
             ctx.tap_key(who, ACTIVATE_KEY)
             return
         ctx.tap_key(who, DOWN_KEY if old < index else UP_KEY)
