@@ -52,10 +52,10 @@ ActorStep DecideActorStep(ActorJob aJob, ActorMode aMode, bool aDriving, bool aF
     return aJob == ActorJob::Update ? ActorStep::MaintainCopy : ActorStep::KeepIdle;
 }
 
-bool TakesPackage(ActorStep aChoose, bool aIdle)
+bool TakesPackage(ActorStep aChoose, bool aEmptySlot, bool aIdle)
 {
-    // A copy runs no package of its own (actor-ai-and-copies.md).
-    return aChoose != ActorStep::KeepIdle || aIdle;
+    // Nothing replaces a copy's idle package. Skyrim reads a slot it has just filled unchecked (39187).
+    return aChoose != ActorStep::KeepIdle || aEmptySlot || aIdle;
 }
 
 bool ReadDeparture(const ActorSource& aSource, bool aReplaced)

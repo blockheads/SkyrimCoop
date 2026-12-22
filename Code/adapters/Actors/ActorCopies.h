@@ -194,7 +194,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     [[nodiscard]] Simulation ReadSimulation(const Actor* apActor) const;
     void KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) const;
-    void LogRefusedPackage(const Actor& aActor, const TESPackage& aPackage) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
@@ -247,8 +246,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::shared_ptr<std::atomic<bool>> changed = std::make_shared<std::atomic<bool>>();
         // Identity only. Only a matching live running slot can be ended.
         std::shared_ptr<std::atomic<const TESPackage*>> idle = std::make_shared<std::atomic<const TESPackage*>>();
-        // The last package refused, for the log alone.
-        std::shared_ptr<std::atomic<uint32_t>> refused = std::make_shared<std::atomic<uint32_t>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
     struct Spawn

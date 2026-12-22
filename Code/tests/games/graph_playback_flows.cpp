@@ -534,6 +534,21 @@ TEST_CASE_METHOD(PlaybackGames, "A guest's own scene puts its package on a copy,
     CHECK(away.running.at(guard.actor) == FakePlayback::kDoNothing);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A guest's game survives a copy unloading with an interrupted package",
+                 "[copies][population]")
+{
+    Point(Loop());
+    Frames(2);
+    // The guest joined while the NPC talked. The host's save carried its own package.
+    for (auto* game : {&home, &away})
+    {
+        game->PutPackage(guard.actor, FakePlayback::kDoNothing);
+        game->stored[guard.actor] = FakePlayback::kScenePackage;
+        game->EndInterrupt(guard.actor);
+        CHECK_FALSE(game->crashed);
+    }
+}
+
 TEST_CASE_METHOD(PlaybackGames, "A distant NPC keeps moving when its owner stops animating the graph",
                  "[animation][replay-start][req:features/animation:R1][req:features/animation:R4]")
 {

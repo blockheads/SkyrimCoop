@@ -461,10 +461,7 @@ bool RefusePackage(const Actor* apActor, const ActorPackage* apSlot, const TESPa
         return false;
     const auto seen = s_live->actors.ReadSimulation(apActor);
     const auto step = DecideActorStep(ActorJob::ChoosePackage, seen.mode, Riding::Driving(apActor), seen.following);
-    if (TakesPackage(step, apPackage->packType == TESPackage::kDoNothing))
-        return false;
-    s_live->actors.LogRefusedPackage(*apActor, *apPackage);
-    return true;
+    return !TakesPackage(step, !apSlot->package, apPackage->packType == TESPackage::kDoNothing);
 }
 
 bool InterceptActorJob(Actor* apActor, ActorJob aJob)

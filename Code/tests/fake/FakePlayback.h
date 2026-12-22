@@ -128,6 +128,11 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     }
     void UpdateAI(SubjectId aActor, float aSeconds);
     // The type of the package in an actor's running slot. A scene's package action (24244) puts its own there
+    // The package an interruption put aside in the actor's extra data. A save carries it.
+    std::map<SubjectId, uint8_t> stored;
+    bool crashed{};
+    // An unloading actor's interrupt ends (37474). 39187 puts the stored package back and reads the slot unchecked.
+    void EndInterrupt(SubjectId aActor);
     // through 38959, without the package pick (39114).
     static constexpr uint8_t kDoNothing = 27, kScenePackage = 18;
     std::map<SubjectId, uint8_t> running;

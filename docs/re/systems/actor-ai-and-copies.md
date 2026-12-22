@@ -209,9 +209,9 @@ scenes run from the host's loaded image, so the guest's MS13 `MS13LucanCamillaSc
 a copy's `UpdateAI` is our upkeep. Nothing a player sees follows from it. The procedure never runs on a copy, and 37753
 only records the copy's place (20280). The action also sends `OnPackageStart` on the guest and ends an interrupt
 package unless the copy talks to the player (37199). The scene's end (24247) clears the slot.
-The `PutPackage` detour on 38959 now refuses any package but a do-nothing one in a copy's running slot
-(`TakesPackage`), whichever path puts it: the scene's action, or the follower alias's combat override above. A clear
-(no package) passes. The guest's scene still runs; its lines on a copy are already silenced by `Speak` (37542:
+The `PutPackage` detour on 38959 now keeps a copy's do-nothing package in its running slot (`TakesPackage`), whichever
+path brings another: the scene's action, or the follower alias's combat override above. A clear (no package) passes, and
+an empty slot takes any package (below). The guest's scene still runs; its lines on a copy are already silenced by `Speak` (37542:
 `Conversations::Capture` holds every line of an actor that is not local, unless it replays the owner's).
 `PutCreatedPackage` (37570) also skips its "stop interacting" step for types 26-28, so it does not stand a
 seated copy up. Checked: every copy holds type 27 (`copy-ends-voice-line` asserts it), and the full suite
@@ -1136,13 +1136,16 @@ Measured: the scenario's copy crashed the guest at the playtest's address before
 packages"), which made the removal redundant. The removal predates that mask (2026-10-28). A held copy is kept as one more owner since 2026-12-05, so an alias's let-go no longer saves it at all while
 held (copy-lifecycle.md, "A held copy and a quest alias"); the pair stays whole for the save when it is let go.
 
-**Since the rewrite.** A copy runs no package of its own and its running slot refuses one (38959), so a copy cannot get
-a stored package in its own game. It gets one from the host's image. *Read in IDA, 1.7.104, 2026-12-22:*
+**Since the rewrite.** A copy runs no package of its own, and nothing replaces the idle one in its slot (38959), so a
+copy cannot get a stored package in its own game. It gets one from the host's image. *Read in IDA, 1.7.104, 2026-12-22:*
 
 - `ExtraDataList::LoadGame` (12095) rebuilds both extras from a save: case 25 `ExtraPackage`, case 108
   `ExtraPackageData` with the data's own load. `SaveGame` (12094) writes them from an actor interrupted at that moment.
-- Nothing on the copy's path removes them. `RestorePackageFromExtra` (39187) runs from the AI update, the end of
-  dialogue (37552) and `EndInterruptPackage` (37474). A copy's AI update is cut, and 37474 runs at its release.
+- `RestorePackageFromExtra` (39187) removes them. It runs from the AI update, the end of dialogue (37552) and
+  `EndInterruptPackage` (37474). A copy's AI update is cut. 37474 runs at its release and as its cell unloads
+  (`UpdateProcessLevel` 37501, `MoveToLow` 37622). It empties the slot, 39187 puts the stored package in through 38959
+  and then reads `slot.package + 0xD8` (0x1406EAD20) without a null check. So an empty slot takes what Skyrim puts in it.
+  While a copy refused that package, the guest crashed there (20261222-105925-copy-unloads-with-stored-package).
 - Seen in 20261221-180334-personal-scripts after a rejoin: the guest's copy `13486` held both extras above its
   do-nothing package. The inn's NPCs talked to each other on the host. The host's own pair at the save was not recorded.
 - The host cannot save while its player talks or fights. The console's `StartConversation` (22200) between two NPCs calls

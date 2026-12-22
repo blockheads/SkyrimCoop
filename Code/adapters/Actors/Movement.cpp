@@ -535,15 +535,6 @@ void ActorCopies::KeepIdlePackage(Actor& aActor, const ActorKey& aExpected) cons
     }
 }
 
-// The engine can put the same package every frame. Log it when it changes.
-void ActorCopies::LogRefusedPackage(const Actor& aActor, const TESPackage& aPackage) const
-{
-    const auto jobs = m_jobs.Pin();
-    const auto* body = jobs ? jobs->Find(&aActor) : nullptr;
-    if (body && body->refused->exchange(aPackage.formID) != aPackage.formID)
-        spdlog::info("Copy {:X} keeps its idle package, not {:X}", aActor.formID, aPackage.formID);
-}
-
 // Character::UpdateAI also owns cell attachment, voice and flags. Keep those updates on
 // a copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
 void Upkeep(Actor& aActor, bool aClipDeath, CopyUpkeep (*aStep)(CopyVitality, ActionNoise, float))

@@ -232,7 +232,19 @@ void FakePlayback::FollowBodyEvent(const PlaybackActor& aActor, GraphEvent aEven
 void FakePlayback::PutPackage(SubjectId aActor, uint8_t aType)
 {
     const auto mode = local.contains(aActor) ? ActorMode::Local : ActorMode::Copy;
-    if (TakesPackage(DecideActorStep(ActorJob::ChoosePackage, mode, false, false), aType == kDoNothing))
+void FakePlayback::EndInterrupt(SubjectId aActor)
+{
+    running.erase(aActor);
+    if (const auto it = stored.find(aActor); it != stored.end())
+    {
+        PutPackage(aActor, it->second);
+        crashed |= !running.contains(aActor);
+        stored.erase(it);
+    }
+}
+
+    const auto step = DecideActorStep(ActorJob::ChoosePackage, mode, false, false);
+    if (TakesPackage(step, !running.contains(aActor), aType == kDoNothing))
         running[aActor] = aType;
 }
 
