@@ -88,6 +88,16 @@ TEST_CASE_METHOD(PairGames, "The host's own kill move on its NPC names the host 
     }
 }
 
+TEST_CASE_METHOD(PairGames, "A kill move of the host's NPC on the host's player names the NPC as killer",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
+{
+    // The host's game owns the victim too: its KillImpl (37896) is the real death and writes the killer to +0x108.
+    const auto active = Begin(home, Swing(guard, first));
+    const auto job = home.Queue(active);
+    REQUIRE(job.allowed);
+    CHECK(job.credit == guard);
+}
+
 TEST_CASE_METHOD(PairGames, "A host ActorKill before or after pair death never issues ordinary kill credit",
                  "[combat][kill-move][req:features/kill-moves:E6][req:general/once:R1]")
 {

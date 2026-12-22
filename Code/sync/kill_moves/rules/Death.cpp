@@ -86,28 +86,8 @@ std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const Ac
     return event;
 }
 
-std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer)
+std::optional<ActorLife> KillCredit(ActorLife aKiller, ActorLife aLocal, bool aVictimPlayer, bool aOwned)
 {
-    if (aKiller == aLocal || aVictim == aLocal || aVictimPlayer)
-        return {};
-    return aKiller;
-}
-
-std::optional<ActorLife> StarterCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer,
-                                       bool aVictimCopy)
-{
-    // This game owns the victim: its native kill is the real death, killer included (37896 writes it to +0x108).
-    if (!aVictimCopy && !aVictimPlayer && aKiller != ActorLife{} && aKiller != aVictim)
-        return aKiller;
-    return NativeCredit(aKiller, aVictim, aLocal, aVictimPlayer);
-}
-
-std::optional<ActorLife> PlaybackCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer)
-{
-    if (aKiller == ActorLife{} || aKiller == aLocal || aKiller == aVictim)
-        return {};
-    if (aVictimPlayer && aLocal != ActorLife{} && aVictim == aLocal)
-        return aKiller;
-    return NativeCredit(aKiller, aVictim, aLocal, aVictimPlayer);
+    return aOwned || (aKiller != aLocal && !aVictimPlayer) ? std::optional(aKiller) : std::nullopt;
 }
 } // namespace Coop

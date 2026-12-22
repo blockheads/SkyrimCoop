@@ -110,16 +110,6 @@ TEST_CASE("Death needs a transition on the original native job, even when local 
     QueuedKill job{TaskId{45}, action, started, lead, partner, Origin::ClipKill};
     KillDelivery done{world, job.task, partner, true, false, {cell}, 155};
     REQUIRE(ResolveBlow(pair, started, job, done));
-    CHECK_FALSE(NativeCredit(lead, partner, lead, false));
-    CHECK_FALSE(NativeCredit(lead, partner, partner, false));
-    CHECK_FALSE(NativeCredit(lead, partner, {}, true));
-    CHECK(NativeCredit(lead, partner, {}, false) == lead);
-    // The starter's own victim (journey-dungeon-trip 20261220-043016): its native kill is the real one, with its killer.
-    CHECK(StarterCredit(lead, partner, lead, false, false) == lead);
-    // A copy's death is its owner's, a player's its own game's: the starter keeps null local credit.
-    CHECK_FALSE(StarterCredit(lead, partner, lead, false, true));
-    CHECK_FALSE(StarterCredit(lead, partner, lead, true, false));
-    CHECK(StarterCredit(lead, partner, {}, false, true) == lead);
     SECTION("A contact or unrelated deferred kill")
     {
         job.origin = GENERATE(Origin::Contact, Origin::PairEnd, Origin::Script);
@@ -446,21 +436,19 @@ TEST_CASE("Swing admission ends at interruption or the grant deadline without wa
     CHECK_FALSE(KeepSwing(window, SwingState{}, 130));
 }
 
-TEST_CASE("Confirmed playback names the killer on the fallen player's own game without crediting starter or witness",
+TEST_CASE("The victim's own game names the killer, and another game only on an NPC its player did not kill",
           "[kill-move][friendly-fire]")
 {
     const ActorLife witness{SubjectId{5}, LifeId{6}};
-    const ActorLife stale{partner.actor, LifeId{99}};
-    CHECK(PlaybackCredit(lead, partner, partner, true) == lead);
-    CHECK_FALSE(PlaybackCredit(lead, stale, partner, true));
-    CHECK_FALSE(PlaybackCredit(lead, partner, lead, true));
-    CHECK_FALSE(PlaybackCredit(lead, partner, lead, false));
-    CHECK_FALSE(PlaybackCredit(lead, partner, witness, true));
-    CHECK_FALSE(PlaybackCredit(lead, partner, {}, true));
-    CHECK(PlaybackCredit(lead, partner, witness, false) == lead);
-    CHECK_FALSE(PlaybackCredit({}, partner, partner, true));
-    CHECK_FALSE(PlaybackCredit(partner, partner, partner, true));
-    CHECK_FALSE(PlaybackCredit(lead, {}, {}, true));
+    for (const auto local : {lead, partner, witness})
+        for (const bool player : {false, true})
+            CHECK(KillCredit(lead, local, player, true) == lead);
+    CHECK(KillCredit(lead, witness, false, false) == lead);
+    CHECK(KillCredit(lead, {}, false, false) == lead);
+    CHECK_FALSE(KillCredit(lead, lead, false, false));
+    CHECK_FALSE(KillCredit(lead, lead, true, false));
+    CHECK_FALSE(KillCredit(lead, witness, true, false));
+    CHECK_FALSE(KillCredit(lead, {}, true, false));
 }
 
 TEST_CASE("Only the attacking player's own game plays the kill cam", "[kill-move][req:features/kill-moves:R2]")
