@@ -1,4 +1,5 @@
 #include <cmath>
+#include <core/rules/Body.h>
 #include <physics/rules/Keyframed.h>
 
 namespace Coop
@@ -31,10 +32,8 @@ bool SamePose(const KeyframedPose& aA, const KeyframedPose& aB)
     {
         const auto& a = aA.parts[i];
         const auto& b = aB.parts[i];
-        const float dot = a.rotation.x * b.rotation.x + a.rotation.y * b.rotation.y + a.rotation.z * b.rotation.z +
-                          a.rotation.w * b.rotation.w;
         if (std::abs(a.position.x - b.position.x) > cUnits || std::abs(a.position.y - b.position.y) > cUnits ||
-            std::abs(a.position.z - b.position.z) > cUnits || std::abs(dot) < cTurn)
+            std::abs(a.position.z - b.position.z) > cUnits || std::abs(Dot(a.rotation, b.rotation)) < cTurn)
             return false;
     }
     return true;

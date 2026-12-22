@@ -19,11 +19,6 @@ BodyVector Difference(BodyVector aLeft, BodyVector aRight)
     return {aLeft.x - aRight.x, aLeft.y - aRight.y, aLeft.z - aRight.z};
 }
 
-float Dot(BodyRotation aLeft, BodyRotation aRight)
-{
-    return aLeft.x * aRight.x + aLeft.y * aRight.y + aLeft.z * aRight.z + aLeft.w * aRight.w;
-}
-
 BodyVector Blend(BodyVector a, BodyVector b, float t)
 {
     return {std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t), std::lerp(a.z, b.z, t)};

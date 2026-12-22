@@ -16,13 +16,26 @@ bool PlacedBody(SubjectId aObject)
             (quest ? quest < 0xFF000000 : aObject < SubjectId{0xFF000000}));
 }
 
+float Dot(BodyRotation aLeft, BodyRotation aRight)
+{
+    return aLeft.x * aRight.x + aLeft.y * aRight.y + aLeft.z * aRight.z + aLeft.w * aRight.w;
+}
+
 namespace
 {
-bool Finite(BodyVector aVector);
+bool Finite(BodyVector aVector)
+{
+    return std::abs(aVector.x) < 1e7f && std::abs(aVector.y) < 1e7f && std::abs(aVector.z) < 1e7f;
+}
+
 bool UnitTurn(const BodyRotation& aTurn)
 {
-    const float norm = std::sqrt(aTurn.x * aTurn.x + aTurn.y * aTurn.y + aTurn.z * aTurn.z + aTurn.w * aTurn.w);
-    return std::isfinite(norm) && std::abs(norm - 1) < 0.001f;
+    return std::abs(std::sqrt(Dot(aTurn, aTurn)) - 1) < 0.001f;
+}
+
+bool ValidPart(const RigidPose& aPose)
+{
+    return Finite(aPose.position) && Finite(aPose.linear) && Finite(aPose.angular) && UnitTurn(aPose.rotation);
 }
 } // namespace
 
@@ -41,20 +54,10 @@ bool ValidSetting(const BodySetting& aSetting)
     return PlacedBody(aSetting.object) && ((type >= 1 && type <= 4) || type == 6);
 }
 
-namespace
+bool SameCommand(const BodySetting& aLeft, const BodySetting& aRight)
 {
-bool Finite(BodyVector aVector)
-{
-    return std::abs(aVector.x) < 1e7f && std::abs(aVector.y) < 1e7f && std::abs(aVector.z) < 1e7f;
+    return aLeft.object == aRight.object && aLeft.motion == aRight.motion && aLeft.activate == aRight.activate;
 }
-
-bool ValidPart(const RigidPose& aPose)
-{
-    const auto& q = aPose.rotation;
-    const auto norm = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
-    return Finite(aPose.position) && Finite(aPose.linear) && Finite(aPose.angular) && std::abs(norm - 1) < 0.001f;
-}
-} // namespace
 
 bool ValidBody(const BodySample& aSample)
 {
@@ -69,11 +72,10 @@ bool ValidBody(const BodySample& aSample)
 }
 BodyRotation Blend(BodyRotation a, BodyRotation b, float t)
 {
-    const auto dot = [](BodyRotation l, BodyRotation r) { return l.x * r.x + l.y * r.y + l.z * r.z + l.w * r.w; };
-    const float sign = dot(a, b) < 0 ? -1.f : 1.f;
+    const float sign = Dot(a, b) < 0 ? -1.f : 1.f;
     const BodyRotation q{std::lerp(a.x, sign * b.x, t), std::lerp(a.y, sign * b.y, t),
                          std::lerp(a.z, sign * b.z, t), std::lerp(a.w, sign * b.w, t)};
-    const float length = std::sqrt(dot(q, q));
+    const float length = std::sqrt(Dot(q, q));
     return {q.x / length, q.y / length, q.z / length, q.w / length};
 }
 } // namespace Coop

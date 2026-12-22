@@ -6,6 +6,11 @@
 
 namespace Coop
 {
+namespace
+{
+constexpr uint64_t kRefreshMs = 250; // A held pose is sent again this often, moved or not.
+}
+
 HandStep DecideHand(PlayerId aHere, const LooseItem* apItem, bool aPending)
 {
     if (apItem && (!apItem->present || (apItem->grip && apItem->grip->writer != aHere)))
@@ -57,9 +62,7 @@ std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPo
     if (aLast && aLast->object == aPosition.object && aLast->action == aPosition.action)
     {
         // Motion is unreliable. Refresh even a motionless hand so one loss cannot strand the cup.
-        constexpr uint64_t kRefreshMs = 250;
-        if (aElapsedMs < kRefreshMs && aLast->x == aPosition.x && aLast->y == aPosition.y && aLast->z == aPosition.z &&
-            aLast->rotation == aPosition.rotation)
+        if (aElapsedMs < kRefreshMs && SamePlace(*aLast, aPosition))
             return {};
         aPosition.tick = std::max(aPosition.tick, aLast->tick);
     }
@@ -88,7 +91,6 @@ bool KeepEarly(const EarlyHold& aEarly, const Pose& aPosition, uint64_t aNow)
 {
     // About a second of frames. A grant still missing then is held up, not a hand in motion.
     constexpr size_t kEarlyPoses = 64;
-    constexpr uint64_t kRefreshMs = 250;
     if (!aNow || !aPosition.WellFormed())
         return false;
     if (aEarly.poses.empty())
@@ -97,9 +99,7 @@ bool KeepEarly(const EarlyHold& aEarly, const Pose& aPosition, uint64_t aNow)
     // A move after a still spell adds two (StillUntil).
     if (aEarly.poses.size() + 2 > kEarlyPoses || aNow <= last.tick)
         return false;
-    const bool still =
-        last.x == aPosition.x && last.y == aPosition.y && last.z == aPosition.z && last.rotation == aPosition.rotation;
-    return !still || aNow - last.tick >= kRefreshMs;
+    return !SamePlace(last, aPosition) || aNow - last.tick >= kRefreshMs;
 }
 
 bool RefusesEarly(const EarlyHold& aEarly, const Unavailable& aRefusal)
@@ -112,8 +112,7 @@ std::optional<Pose> StillUntil(std::span<const Pose> aSent, const Pose& aNext, u
     if (aSent.empty())
         return {};
     auto last = aSent.back();
-    const bool moved = last.x != aNext.x || last.y != aNext.y || last.z != aNext.z || last.rotation != aNext.rotation;
-    if (!moved || aBefore <= last.tick)
+    if (SamePlace(last, aNext) || aBefore <= last.tick)
         return {};
     last.tick = aBefore;
     return last;
@@ -195,11 +194,9 @@ HeldShow ShowHeld(std::span<const TimedPose> aPoints, uint64_t aTick)
 
 bool TailDone(const HeldPlay& aPlay, bool aShown, uint64_t aNow)
 {
-    // Bodies watches a released item this long (BodyStage::ReleasedAway) before its own samples move it.
-    constexpr uint64_t kTailMs = 500;
     if (!aPlay.released)
         return false;
-    return (aShown && aPlay.points.size() == 1) || aNow >= *aPlay.released + kTailMs;
+    return (aShown && aPlay.points.size() == 1) || aNow >= *aPlay.released + kReleaseTailMs;
 }
 
 HeldEnd EndHeld(const HeldPlay& aPlay, const LooseItem& aItem)

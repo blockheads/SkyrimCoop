@@ -2,6 +2,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <core/rules/Body.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
 #include <physics/rules/Keyframed.h>
@@ -386,13 +387,18 @@ void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 
 void HostBodies::Settings(std::span<const ModelSetting> aSettings)
 {
+    // A script's keyframe stays with the item through a new 3D that is still keyframed.
+    const auto keeps = [&](const ModelSetting& aSetting, uint64_t aModel) {
+        return aModel && KeepsKeyframe(aSetting.value.motion,
+                                       m_pPort->KeyframedPlace(aSetting.value.object).has_value());
+    };
     // Only 56332 changes the host's model. A replacement gets whatever the
     // engine restored or the cell's scripts set on that new 3D.
     std::erase_if(m_settings, [&](auto& aRow) {
         const auto model = m_pPort->ModelOf(aRow.first);
         if (model == aRow.second.model)
             return false;
-        if (model && KeepsKeyframe(aRow.second.value.motion, m_pPort->KeyframedPlace(aRow.first).has_value()))
+        if (keeps(aRow.second, model))
         {
             aRow.second.model = model;
             return false;
@@ -404,15 +410,13 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
     {
         const auto id = setting.value.object;
         const auto model = m_pPort->ModelOf(id);
-        if (setting.model && model && model != setting.model &&
-            KeepsKeyframe(setting.value.motion, m_pPort->KeyframedPlace(id).has_value()))
+        if (setting.model && model != setting.model && keeps(setting, model))
             setting.model = model;
         if (!ValidSetting(setting.value) || !setting.model || model != setting.model)
             continue;
         // The script's command again: keep the place already sent with it.
-        if (const auto* known = Find(m_settings, id); known && known->model == setting.model &&
-                                                       known->value.motion == setting.value.motion &&
-                                                       known->value.activate == setting.value.activate)
+        if (const auto* known = Find(m_settings, id);
+            known && known->model == setting.model && SameCommand(known->value, setting.value))
             continue;
         m_settings[id] = setting;
         if (setting.value.motion == 4)

@@ -4,6 +4,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <core/rules/Body.h>
 #include <core/rules/Location.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
@@ -48,7 +49,7 @@ void Bodies::OnItem(const LooseItem& aItem, uint64_t aNow)
         // Inventory has already freed the mouse springs. The former carrier now
         // samples the real flight, including any impulse delivered on release.
         const auto side = prior->writer == m_session.Local() ? BodyStage::ReleasedHere : BodyStage::ReleasedAway;
-        m_bodies[id].watch = {side, {}, aNow + 500};
+        m_bodies[id].watch = {side, {}, aNow + kReleaseTailMs};
     }
     if (aItem.grip)
         m_items[id.subject] = *aItem.grip;
@@ -155,10 +156,7 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             if (setting->motion == 4)
                 Forget({setting->object});
             auto& known = m_settings[setting->object];
-            // A new place for the same command moves the item; it does not repeat SetMotionType.
-            const bool same = known.value.object == setting->object && known.value.motion == setting->motion &&
-                              known.value.activate == setting->activate;
-            known = {*setting, same ? known.model : 0};
+            known = {*setting, SameCommand(known.value, *setting) ? known.model : 0};
             m_newSetting = true;
         }
     }
