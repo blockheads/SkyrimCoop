@@ -509,12 +509,26 @@ class SharedWorld(unittest.TestCase):
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
 
+    def test_a_scene_skyrim_keeps_moving_notes_what_is_still_awake_on_the_host(self):
+        fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),
+                "bucket": dict(pose="tipped"), "cup": dict(collision="moved")}
+        state = {"corpse": (True, True), "pot": (False, True), "bucket": (True, False)}
+        ctx = offline(1)
+        self.readings(ctx, [(fall, dict(state, cup=(True, True))), (fall, state), (fall, state)])
+        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
+            result = actions.PhysicsActions.check_world(ctx, host_moving=True, notes=(notes := []))
+        self.assertEqual(notes, ["2 not compared, still moving on the host: bucket, corpse"])
+        self.assertEqual(result["corpse"], dict(flags="1 vs 2"))  # what has nothing to do with its motion still counts
+        self.assertNotIn("bucket", result)
+        self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
+        self.assertEqual(result["cup"], dict(collision="moved"))  # asleep in both and apart
+
     def test_the_last_reading_names_what_it_compared_loosely(self):
         # An unmoved body (world_state's 'moved' False on both games) passes within UNMOVED_TOLERANCE: counted, not hidden.
         ctx = offline(1)
         door = {"door": dict(lock="closed")}
         self.readings(ctx, [(door, {}, {"C9FE7": ["unmoved"], "CA00F": ["both asleep"]}), (door, {}, {"C9FE7": ["unmoved"]})])
-        with patch.object(actions.time, "monotonic", side_effect=[0, 4]), patch.object(actions, "log"):
+        with patch.object(actions.time, "monotonic", side_effect=[0, 4]):
             self.assertEqual(actions.PhysicsActions.check_world(ctx, notes=(notes := [])), door)
         self.assertEqual(notes, ["1 compared loosely: C9FE7 unmoved"])
         self.assertEqual(ctx.observe.call_args.kwargs["row"]["loosened"], ["C9FE7 unmoved"])

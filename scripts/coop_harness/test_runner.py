@@ -109,10 +109,9 @@ class ScenarioRunner(unittest.TestCase):
     def test_refusals_are_reported_when_an_action_fails(self):
         session = self.runner_fixture(lambda ctx: (_ for _ in ()).throw(ctx.failure("failed action")))
         session.replay_refusals_line = Mock(return_value="client FF001234 IdleStopInstant x1")
-        with patch("coop_harness.runner.log") as output:
-            result = session.run_flow("first", {})
+        result = session.run_flow("first", {})
         self.assertTrue(result.failures)
-        output.assert_any_call("copies refused replayed animations: client FF001234 IdleStopInstant x1")
+        self.assertEqual(result.notes, ["copies refused replayed animations: client FF001234 IdleStopInstant x1"])
 
     def test_differences_outside_a_scenarios_own_checks_are_noted_not_lost(self):
         from coop_harness.runner import Runner
@@ -126,12 +125,17 @@ class ScenarioRunner(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "a wolf differs"):
             Runner.comparison_checks(ctx, frozenset(), [])
 
-    def test_the_result_takes_the_comparisons_notes(self):
+    def test_the_result_and_the_screen_take_the_comparisons_notes(self):
         session = self.runner_fixture()
+        session.registry.add("vision", ["quests", "host-moving-bodies"], lambda session: None)
         session.comparison_checks = Mock(side_effect=lambda known, notes, **_: notes.append("2 compared loosely"))
-        result = session.run_flow("first", {})
-        self.assertFalse(result.failures)
-        self.assertEqual(result.notes, ["2 compared loosely"])
+        for name, host_moving in (("vision", True), ("first", False)):
+            with patch("coop_harness.attempt.log") as output:
+                result = session.run_flow(name, {})
+            self.assertFalse(result.failures)
+            self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], host_moving)
+            self.assertEqual(result.notes, ["2 compared loosely"])
+            output.assert_any_call("note  2 compared loosely")
 
     def test_a_timeout_says_what_was_seen_and_a_crash_stays_as_it_is(self):
         session = self.session

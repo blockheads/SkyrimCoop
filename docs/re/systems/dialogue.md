@@ -665,8 +665,8 @@ Found by the 2026-11-08 playtest: the guest's crosshair never took Lucan's copy 
 
 A seated actor is picked only through its layer 33 bodies: 40063 turns its capsule's collision off (0x8000), which keeps
 the capsule out of the pick's cast (78553), and puts the bodies in instead. Measured on the duo (Lucan leaning, `ragdoll` readout): the
-host's Lucan had 18 keyframed bodies in the world; his copy on the guest had none, and no copy has any (they run no AI,
-so never 39912). Copies mirrored only the capsule's 0x8000 (`actor-movement.md`, "A copy in furniture"). Now a copy's
+host's Lucan had 18 keyframed bodies in the world; his copy on the guest had none (no AI, so 39912 never ran the
+entry). Copies mirrored only the capsule's 0x8000 (`actor-movement.md`, "A copy in furniture"). Now a copy's
 bodies and graphs mirror its owner's the same way: each movement snapshot carries `BodiesLayer` (the layer the owner's own
 bodies are on in the world, 0 when out of it: `Actor::BodiesLayer`) and `GraphsStepPhysics` (a graph of the owner's has a
 physics world: `GraphsStepPhysics` in `Havok/Ragdoll.h`), and the copy's are set to match in the engine's order (detach
@@ -679,6 +679,14 @@ graphs detached too: 18 bodies keyframed (motion 4) within 1.6 units of the host
 games' bodies left the world and both crosshairs still took him, now by his capsule. The harness `controller` readout shows the
 controller's `size`; with the fix both games' crosshairs took the leaning Lucan, both controllers at `size` 0. GameTests "A guest's crosshair takes an NPC copy seated in its furniture" (the fake's `BodiesLayer`, `GraphsStepPhysics`, `BodiesDriven`,
 `CrosshairTakes`), scenario `guest-crosshair-skips-leaning-npc`.
+
+## A still crosshair can miss the actor it points at (1.7.104, measured 2026-12-22)
+
+The host stood 130 units from a horse's flank with nothing moving. The ray through 90.6 units above the horse's root
+read no reference for 12 s (614 reads). The rays through 85 and 95 took the horse every time (over 300 reads each), and
+so did 55 to 115. The eye had just settled by 0.016 units, and the first two reads were still on the horse. Which part
+of `Pick` misses is not read. A player's hand never holds one ray, so the harness looks elsewhere on the body and presses
+only once the crosshair has stayed (`activate_ref`).
 
 ## No talking to players (1.7.104, 2026-11-23)
 

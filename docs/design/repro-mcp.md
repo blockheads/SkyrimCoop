@@ -27,7 +27,7 @@ clients this order (`INSTRUCTIONS`, `coop_mcp.py`):
   - A flow tagged `scene` (fixture `scene`, `registry.py`) has no world baseline: run by name. It goes home when it
     ends and the runner settles the baseline before the next (2026-11-23), booting again by itself only if the games
     cannot get there; several run in one command. Tagged `own-checks` too, its own expects judge it: what else
-    differs in a live place at its end (walking animals, what each game created) is logged, not failed.
+    differs in a live place at its end (walking animals, what each game created) is noted in the result, not failed.
   - `stage` spots (`scene_spot`): the home stage while the party is near it, else ahead of the host on a floor it can
     see by rays, refused otherwise.
   - `stage` NPCs are frozen (no AI, restrained) unless `frozen: false`, a placed one (`ref`) too since 2026-11-23,

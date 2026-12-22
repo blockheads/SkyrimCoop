@@ -310,7 +310,7 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
                 if form not in tracks:
                     continue
                 at = row.get("pelvis") or row.get("position_3d")
-                tracks[form].append((field(row, "t", int), point(at, f"{form:X} body")))
+                tracks[form].append((field(row, "t", int), point(at, f"{form:X} body"), field(row, "playback", int)))
                 identity = tuple(field(row, key, int) for key in ("world", "subject", "actor_life"))
                 if identities.setdefault(form, identity) != identity:
                     report.failures.append(f"[{who} {form:X}] rider replaced: {identities[form]} -> {identity}")
@@ -346,50 +346,29 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
             if len(track) < 2:
                 report.missing.append(f"{label} fewer than two body samples")
             check_steps(report, label, track, began, most, snap, pop)
-        if len({tuple(t for t, _ in track) for track in tracks.values()}) > 1:
+        if len({tuple(frame[0] for frame in track) for track in tracks.values()}) > 1:
             report.missing.append(f"[{who}] a body is missing from a frame")
     report.missing = list(dict.fromkeys(report.missing))
     return report
 
 
-STALL = 0.06  # seconds: a frame this long shows the place it began with, and the next frame shows the rest
-SLOW = 0.045  # two of these within STALLED_FRAMES fall behind like one stall (60, 54, 18 and 49 ms)
-STALLED_FRAMES = 4
-GALLOP = 700.0  # units a second, for a stalled frame and the next together (measured: 479 and 595, the driver's 600)
-
-
-def after_stall(track, index):
-    """This step only catches up with a game still stalled in the frame before: the whole way since the stall began, or
-    since the first of several slow frames, is an ordinary gallop. An even frame in between ends the excuse."""
-    def seconds(frame):
-        return (track[frame][0] - track[frame - 1][0]) / 1e6
-
-    if index < 2 or seconds(index - 1) <= SLOW:
-        return False
-    slow = [frame for frame in range(max(1, index - STALLED_FRAMES), index) if seconds(frame) > SLOW]
-    if len(slow) < 2 and seconds(index - 1) <= STALL:
-        return False
-    began = slow[0]
-    way = sum(math.dist(track[frame - 1][1], track[frame][1]) for frame in range(began, index + 1))
-    return way <= GALLOP * (track[index][0] - track[began - 1][0]) / 1e6
-
-
 def check_steps(report, label, track, began, most, snap, pop):
-    snaps = []
-    for index, ((previous, start), (now, end)) in enumerate(zip(track, track[1:]), 1):
+    """track: time, place and the game's clock in ms, a frame. A body shows what its game made of the frame before, so the
+    way of a stalled frame comes in the next one."""
+    snaps, last = [], 0.0
+    for (previous, start, before), (now, end, clock) in zip(track, track[1:]):
         if now <= previous:
             report.missing.append(f"{label} body time did not advance")
             continue
-        seconds = (now - previous) / 1e6
+        ticked = (clock - before) / 1e3
+        seconds, last = max((now - previous) / 1e6, ticked, last), ticked
         moved = math.dist(start, end)
         limit = step_limit(seconds, most)
         if moved <= limit:
             continue
         detail = (f"{label} jumped {moved:.1f} units (height {end[2]-start[2]:+.1f}) in "
                   f"{seconds*1000:.1f} ms at {(now-began)/1e6:.3f} s, limit {limit:.1f}")
-        if after_stall(track, index):
-            report.notes.append(f"after a stalled frame: {detail}")
-        elif moved <= snap and (not snaps or (pop and len(snaps) == 1 and now - snaps[0] <= pop * 1e6)):
+        if moved <= snap and (not snaps or (pop and len(snaps) == 1 and now - snaps[0] <= pop * 1e6)):
             snaps.append(now)
             report.notes.append(f"allowed snap: {detail}")
         else:

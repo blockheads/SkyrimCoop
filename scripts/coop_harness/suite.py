@@ -379,8 +379,6 @@ def report(result):
     for death in result.launch_deaths:
         print(f"    relaunched  {death['time']} {death['game']} died in Wine's start-up: {death['signature']} "
               f"(logs {death['logs']})")
-    for note in result.notes:
-        print(f"    note  {note}")
     if result.failures:
         for phase, error in result.failures:
             print(f"    {phase}  {error}")

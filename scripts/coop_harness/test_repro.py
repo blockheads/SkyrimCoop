@@ -1,6 +1,7 @@
 """The repro MCP: follow, goal verbs, scenes and the recorder, without Skyrim."""
 import argparse
 import contextlib
+import itertools
 import json
 import time
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 from coop_harness import Session
+from coop_harness.actions import play_verbs
 from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.offline import Failed, polls
 
@@ -339,6 +341,51 @@ class GoalVerbs(unittest.TestCase):
             PlayerVerbs.fight(ctx, "", "wolf")
         self.assertEqual(caught.exception.outcome["why"], "player_down")
         ctx.attack.assert_not_called()
+
+
+class ActivateAims(unittest.TestCase):
+    """activate_ref on reference 7 at (100, 0, 0). Each aim scripts what the crosshair then reads, 50 ms apart."""
+
+    def activate(self, *aims, dead=False):
+        now, crosshair, did = 0, itertools.repeat(0), []
+        scripted = iter(aims)
+
+        def act(_, spec):
+            nonlocal crosshair
+            did.append(spec["turn"]["face"] if "turn" in spec else "press")
+            if "turn" in spec:
+                reads = next(scripted, [0])
+                crosshair = itertools.chain(reads, itertools.repeat(reads[-1]))
+
+        def camera(_):
+            nonlocal now
+            now += 0.05
+            return dict(state=0, crosshair=next(crosshair))
+
+        ctx = Mock(failure=Failed, act=act, camera=camera, wait_for=polls(10))
+        ctx.actor_row.return_value = dict(state=dict(dead=dead))
+        ctx.place_of.return_value, ctx.my_position.return_value = [100, 0, 0], [0, 0, 0]
+        ctx.body_of.return_value = dict(position=[110, 5, 10])
+        ctx.crosshair_stays = lambda *args: play_verbs.PlayerVerbs.crosshair_stays(ctx, *args)
+        with patch.object(play_verbs, "time", Mock(monotonic=lambda: now)):
+            try:
+                play_verbs.PlayerVerbs.activate_ref(ctx, "", 7, "horse")
+            except Failed as error:
+                did.append((str(error), error.outcome["why"]))
+        return did
+
+    def test_a_crosshair_that_slips_off_is_not_pressed_on(self):
+        self.assertEqual(self.activate([7, 7, 0], [7]), [7, [100, 0, 100], "press"])
+
+    def test_a_corpse_is_looked_for_where_its_body_lies(self):
+        self.assertEqual(self.activate([0], [7], dead=True), [7, [110, 5, 10], "press"])
+
+    def test_nothing_is_pressed_when_no_aim_holds(self):
+        *looked, (text, why) = self.activate()
+        self.assertEqual(len(looked), 5)
+        self.assertNotIn("press", looked)
+        self.assertEqual((text, why), ("[host] the crosshair does not stay on horse: 100 units off", "out_of_reach"))
+        self.assertEqual(self.activate(*[[9]] * 5)[-1], ("[host] 9 is between the player and horse", "blocked"))
 
 
 class McpDuo(unittest.TestCase):

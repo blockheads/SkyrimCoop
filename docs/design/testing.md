@@ -135,10 +135,10 @@ The check pins the reviewed observer headers and slots to their files and reject
   `OnlineFrame` as a player build, then serves commands. The harness-only
   [unload path](../../Code/harness/HotReload/PluginUnload.cpp) calls `Shutdown`. There is no
   separate harness update in production.
-- [NativeProbes](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs seven
+- [NativeProbes](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs its
   [trace detours](../../Code/hooks/Intercepts/TraceDetours.h) in harness builds. They cover fragment
-  lookup (53429), story outcomes (32374), console output (51110),
-  Havok activation (60849 and 61525) and animation file jobs (63980). The last can hold a job
+  lookup (53429), story outcomes (32374), console output (51110), Havok activation (60849 and 61525),
+  a grab's end (40557) and animation file jobs (63980). The last can hold a job
   at a scenario's request. Shutdown and world loss release it. Check actual installation before
   claiming an observation is available.
 

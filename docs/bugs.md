@@ -575,10 +575,12 @@ contact-mass rule. That site has four conditions (`docs/re/systems/physics.md`, 
 reference is gone, the grab spring is null, the spring's body or its wrapper is gone, or the player's controller
 stands on the held body alone. Which one fires is not measured.
 
-Agent task: add the spring's body and wrapper and the player's controller's support body and count (+0x2B0, +0x2A8)
-to the harness's `body_trace` rows, hold a bucket against a copy on the guest until the hand opens, and read which
-condition changed in that frame. Then the fake learns it and `GameTests` gets the case
-(`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand").
+Every let-go now logs those four values: "Grab let go from <address>: held, springs, entity, wrapper, support" in the
+plugin's log (`NativeProbes.cpp`). A line from `+0x754095` answers it; none has come yet (178 lines read 2026-12-22).
+
+Agent task: read that line from the next run where the hand opens. Then the fake learns it and `GameTests` gets the
+case (`body_hand_flows.cpp`, "A controller on a copy stops a plate in the local hand"), and the probe goes with its
+types (`Trace::DestroySprings`, `PlayerCharacter::GrabSprings`).
 
 Size: small. Needs: the duo (`guest-holds-into-npc`), then GameTests.
 

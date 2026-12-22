@@ -219,10 +219,15 @@ def loosened(rows):
     return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
 
 
-def comparison_notes(loose):
-    """What the end comparison compared loosely, for the run's result."""
-    more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
-    return [f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more] if loose else []
+def comparison_notes(not_compared, loose):
+    """What the end comparison left out or compared loosely, for the run's result."""
+    notes = []
+    if not_compared:
+        notes.append(f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared))
+    if loose:
+        more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
+        notes.append(f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more)
+    return notes
 
 
 def still_moving(held, seen, seconds):

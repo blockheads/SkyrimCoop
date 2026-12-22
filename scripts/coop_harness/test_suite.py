@@ -139,7 +139,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(self.ctx.stop_duo.call_count, 2)
         self.assertIn("drop missing", self.output.getvalue())
 
-    def test_a_rounds_notes_reach_the_total_its_own_result_and_the_screen(self):
+    def test_a_rounds_notes_reach_the_total_and_its_own_result(self):
         self.ctx.run_flow.return_value = self.result("take")
         self.ctx.run_flow.return_value.notes.append("2 compared loosely")
         self.loaded.return_value = self.result("placed")
@@ -149,7 +149,6 @@ class Suite(unittest.TestCase):
         self.assertEqual([row["notes"] for row in entry["rounds"]], [["2 compared loosely"], []])
         self.assertEqual(json.loads((Path(entry["rounds"][0]["evidence"]) / "result.json").read_text())["notes"],
                          ["2 compared loosely"])
-        self.assertIn("note  take: 2 compared loosely", self.output.getvalue())
 
     def test_partial_manual_round_never_credits_the_canonical_name(self):
         self.ctx.record_flow_history(self.result("take"), shuffled=True)
