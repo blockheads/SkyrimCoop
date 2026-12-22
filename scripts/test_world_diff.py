@@ -519,6 +519,18 @@ class CurrentActorLinks(unittest.TestCase):
             self.worlds["client"]["4278193596"] = npc | {"role": "copy", "ai_state": {"combat": shown}}
             self.assertEqual("ai_state.combat" in self.problems(), reported)
 
+    def test_a_dead_body_may_keep_its_weapon_drawn_on_one_game(self):
+        for dead in (True, False):
+            npc = {"player": False, "identity": {"name": "Wolf"}, "mod": {"session_id": (1 << 63) + 9, "life": 2}}
+            for game, role, state, drawn in (("host", "own", 0, False), ("client", "copy", 3, True)):
+                self.worlds[game]["4278193624"] = npc | {
+                    "role": role, "state": {"dead": dead, "weapon_state": state, "weapon_drawn": drawn, "hands": state}}
+            with self.subTest(dead=dead):
+                problems = self.problems()
+                self.assertEqual("state.weapon_state" in problems, not dead)
+                self.assertEqual("state.weapon_drawn" in problems, not dead)
+                self.assertIn("state.hands", problems)  # the rest stays compared
+
     def test_a_regen_delay_is_compared_while_its_owner_s_regen_runs(self):
         # save-load-gate 2026-12-17: a wolf dead in the loaded game, owner 1.97, copy 0. 38785 runs no regen for the dead.
         # party-aggro-host-first 2026-12-17: a living wolf the harness froze (kProcessMe cleared), owner 2.64, copy 0.

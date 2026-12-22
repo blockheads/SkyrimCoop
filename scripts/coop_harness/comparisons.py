@@ -884,6 +884,9 @@ def compare_actors(worlds, trails=None):
                 if field.startswith("values.") and field.endswith("_regen.delay") and (
                         mine.get("state.dead") or owned["mod"].get("process_me") is False):
                     continue
+                # The mod leaves a dead body's hands as they are: NeedsDraw (sync/copy/rules/Representation.cpp).
+                if field in ("state.weapon_drawn", "state.weapon_state") and mine.get("state.dead"):
+                    continue
                 # An ordinary NPC copy's stamina delay is its own game's: only 38461 counts it down, for 38459, which no
                 # copy runs, and 42350 flashes it for the player's controlling actor (a player or a mount: compared).
                 if field == "values.stamina_regen.delay" and ordinary_npc(owned) and ordinary_npc(copy):
