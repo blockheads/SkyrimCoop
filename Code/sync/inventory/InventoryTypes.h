@@ -90,6 +90,7 @@ struct LocalObject
     std::optional<bool> inWorld;
     std::optional<Quantity> stack;
     bool leveled{};
+    bool removed{};
 };
 
 struct HostHand

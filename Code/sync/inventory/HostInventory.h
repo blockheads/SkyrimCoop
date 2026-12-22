@@ -148,6 +148,8 @@ class HostInventory
     void Drop(PlayerId aPlayer, bool aReleased = false);
     void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
     void PublishDrops(Inventory& aLocal);
+    void RetireMissingDrops(Inventory& aLocal);
+    void RetireDrop(LooseItem& aItem);
     void RememberImage(SubjectId aObject, uint32_t aForm);
     void Consume(LooseItem& aItem);
     [[nodiscard]] bool HasUnplacedPose(const LooseItem& aItem) const;

@@ -45,6 +45,7 @@ bool HostInventory::EligibleMove(const AliasMove& aMove) const
 
 void HostInventory::BetweenFrames(Inventory& aLocal)
 {
+    RetireMissingDrops(aLocal);
     for (auto& [id, transfer] : m_pending)
     {
         if (transfer.step != AliasStep::Ready)

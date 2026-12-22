@@ -80,8 +80,56 @@ void HostInventory::PublishDrops(Inventory& aLocal)
     });
 }
 
+void HostInventory::RetireDrop(LooseItem& aItem)
+{
+    if (aItem.grip)
+        if (auto* hand = Find(m_hands, aItem.grip->writer); hand && hand->holding == aItem.object)
+            hand->holding = {};
+    Consume(aItem);
+    m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
+}
+
+void HostInventory::RetireMissingDrops(Inventory& aLocal)
+{
+    std::vector<SubjectId> gone;
+    for (const auto& [id, _] : m_images)
+    {
+        const auto* item = Find(m_objects, id);
+        if (item && DropGone(*item, aLocal.m_port.Observe(id).removed, PendingPickup(id)))
+            gone.push_back(id);
+    }
+    for (const auto id : gone)
+        if (auto* item = Find(m_objects, id); item && DropGone(*item, true, PendingPickup(id)))
+            RetireDrop(*item);
+}
+
 void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
 {
+    if (aForm)
+    {
+        std::vector<SubjectId> reused;
+        for (const auto& [id, item] : m_objects)
+        {
+            const auto* bound = Find(m_images, id);
+            if (ReusedDropImage(id, item, bound ? *bound : 0, aObject, aForm))
+                reused.push_back(id);
+        }
+        for (const auto id : reused)
+        {
+            auto& old = m_objects.at(id);
+            if (PendingPickup(id))
+            {
+                if (old.drop && old.drop->image)
+                    m_loadedDropsIntact = false;
+                if (old.drop)
+                    old.drop->image = {};
+                m_images.erase(id);
+                ++m_dropVersion;
+            }
+            else
+                RetireDrop(old);
+        }
+    }
     m_images[aObject] = aForm;
     // Place publishes new drops. Only a later creation changes an existing record.
     const auto* item = Object(aObject);
