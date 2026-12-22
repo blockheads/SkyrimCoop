@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .actors import host_npc
-from .combat import comes_to_rest, heading, strike_until_down
+from .combat import dead_on_both, heading, lies_with_owner, strike_until_down
 from .inventory import wait_count
 from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host_menu_closed, faded_in, restore_carried, restore_items
 from .magic import reading
@@ -10,12 +10,11 @@ from .native_quests import SharedQuest, read
 from .physics import place_before
 from .routes import PartyTrip
 from .travel import forward, starting_cell
-from ..checks import chest, combat, inventory, travel
+from ..checks import chest, inventory, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..common import (
-    FIREBOLT, GOLD, HOME_CELL, KOLBJORN_CELL, KOLBJORN_PLATE, LUTE_QUEST, MELEE_GAP, POSITION_TOLERANCE,
-    RIGHT_HAND, SMALL_CHEST, SPELL_GAP, SWEETROLL, WOLF,
+    FIREBOLT, GOLD, HOME_CELL, KOLBJORN_CELL, KOLBJORN_PLATE, LUTE_QUEST, MELEE_GAP, RIGHT_HAND, SMALL_CHEST, SPELL_GAP, SWEETROLL, WOLF,
 )
 from ..errors import cleanup
 from ..evidence import check, until
@@ -157,8 +156,6 @@ class DungeonWolf:
             place_before(ctx, attacker, target, gap, bearing=heading(seen))
             ctx.draw(attacker)
             strike_until_down(ctx, attacker, target, self.npc, weapon)
-            until(ctx, "the wolf dies on the host", lambda: (ctx.host_world(self.npc).get("state") or {}).get("dead"),
-                  lambda dead: equals(dead, True, "wolf dead"), 8)
 
     def expect_kill_credited(self):
         recorded = until(self.ctx, "the host records a killer",
@@ -167,13 +164,8 @@ class DungeonWolf:
 
     def expect_same_body(self):
         """The copy dies too, and both bodies come to rest in one place."""
-        ctx = self.ctx
-        until(ctx, "the wolf's copy dies too", lambda: actor_copy(ctx, "guest", self.copy).get("dead"),
-              lambda dead: equals(dead, True, "copy dead"), 5)
-        rest = comes_to_rest(ctx, "the wolf's body comes to rest",
-                             lambda: (ctx.host_world(self.npc).get("placement") or {}).get("position"), 0.5)
-        until(ctx, "the copy's body lies with it", lambda: dict(owner=rest, copy=actor_copy(ctx, "guest", self.copy).get("actual")),
-              lambda row: combat.together(row, POSITION_TOLERANCE), 5)
+        dead_on_both(self.ctx, self.npc, self.copy)
+        lies_with_owner(self.ctx, self.npc, self.copy)
 
     def attacker_sheathes(self):
         attack_finished(self.ctx, self.attacker, self.weapon)

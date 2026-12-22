@@ -1,8 +1,8 @@
 """Bodies the players loot, raise and drag. The host owns an NPC's, each player its own."""
 from contextlib import contextmanager
 
-from .actors import discard_spawn, host_npc, wait_copy
-from .combat import party_held_in_combat, pelvis, player_copy, wait_down
+from .actors import discard_spawn, host_npc
+from .combat import dead_on_both, party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
 from .menus import CONTAINER, close
@@ -27,9 +27,7 @@ class Corpse:
         self.ctx.console_on("host", f"{self.npc:X}.kill")
 
     def expect_dead_on_both(self):
-        until(self.ctx, "the host's NPC is dead", lambda: self.ctx.host_npc_state(self.npc).get("dead"),
-              lambda dead: expected(dead, True, "dead"), 5)
-        wait_copy(self.ctx, "its copy dies too", self.copy, "dead", lambda dead: expected(dead, True, "copy dead"), 8)
+        dead_on_both(self.ctx, self.npc, self.copy)
 
 
 @contextmanager

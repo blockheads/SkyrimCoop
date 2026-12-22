@@ -195,8 +195,8 @@ class Hits(unittest.TestCase):
             ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
             # A dead body lies still (life state 2, ragdoll asleep); the revived NPC stands (knock 0).
             ctx.actor_snapshot.side_effect = lambda who, actor: dict(
-                state=dict(dead=dead[-1], knock=0), mod=dict(runtime=dict(life_state=2 if dead[-1] else 0)),
-                ragdoll=dict(awake=False))
+                state=dict(dead=dead[-1], knock=0), mod=dict(runtime=dict(life_state=2 if dead[-1] else 0)))
+            ctx.game.return_value.rpc.return_value = dict(ok=True, bodies=[dict(awake=False, position=[0, 0, 0])])
             # The revived NPC's new life has a new copy on the guest (34); the dead body's (33) is gone.
             ctx.actors_on.side_effect = lambda who, **options: {("34" if dead[-1] is False else "33"): dict(
                 dead=dead[-1], equipped=worn, session_id=2, has_3d=True)}
@@ -216,15 +216,11 @@ class Hits(unittest.TestCase):
 
     def test_the_resurrect_waits_for_the_death_to_play_out(self):
         # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too (2026-12-20).
-        for row, error in ((dict(mod=dict(runtime=dict(life_state=1)), ragdoll=dict(awake=True)), "life state"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=True)), "ragdoll awake"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=3)), "ragdoll awake"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=False)), None),
-                           # death-host-npc 20261220-112619: the reading counts awake bodies, 0 once it sleeps.
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=0)), None)):
+        for life_state, awake, error in ((1, False, "life state"), (2, True, "awake"), (2, False, None)):
             ctx = context()
-            ctx.actor_snapshot.return_value = row
-            with self.subTest(row=row):
+            ctx.actor_snapshot.return_value = dict(mod=dict(runtime=dict(life_state=life_state)))
+            ctx.game.return_value.rpc.return_value = dict(ok=True, bodies=[dict(awake=awake, position=[0, 0, 0])])
+            with self.subTest(life_state=life_state, awake=awake):
                 bandit = fights.Opponent(ctx, 11, 33, "fighter")
                 if error:
                     with self.assertRaisesRegex(Failure, error):

@@ -4,6 +4,7 @@ import math
 import time
 from contextlib import contextmanager
 
+from .combat import comes_to_rest
 from ..checks import Missing, join
 from ..checks.session import field
 from ..common import TRACES
@@ -132,6 +133,5 @@ class WatchedHost:
     def expect_guest_on_spot(self):
         """The guest comes to rest where the host stands, not beside it."""
         ctx = self.ctx
-        guest = ctx.wait_for("[guest] comes to rest after arriving",
-                             ctx.comes_to_rest(lambda: ctx.my_position("client"), still=1), 10)
+        guest = comes_to_rest(ctx, "[guest] comes to rest after arriving", lambda: ctx.my_position("client"), 1)
         check(ctx, "the guest stands on the host's spot", dict(host=ctx.my_position(""), guest=guest), join.shared_spot)

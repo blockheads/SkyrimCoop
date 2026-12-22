@@ -4,8 +4,6 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions import bystander, party_items as party, rewards as story
-from .actions import input as input_actions
-from .actions.input import InputActions
 from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
 from .checks import Missing, inventory, items, rewards
@@ -348,57 +346,6 @@ class ArvelsPockets(unittest.TestCase):
         games.ctx.unstage.assert_called_once()
         self.assertFalse(games.ctx.cleanup_errors)
 
-    def test_the_kill_returns_once_the_guests_copy_of_the_body_lies_still(self):
-        # Arvel's body rolled 235 units down the stage's slope after the kill (2026-12-17): a take aimed where it had been.
-        ctx = Mock(cleanup_errors=[])
-        ctx.resolve.return_value = party.ARVEL
-        ctx.host_npc_state.return_value = dict(dead=True)
-        path = iter([[12104, -71508, 6040], [12050, -71300, 5900], [11958, -71090, 5785]] + [[11958, -71090, 5785]] * 9)
-        ctx.ragdoll_of.side_effect = [[dict(awake=True)], [dict(awake=False)]]
-        ctx.actors_on.side_effect = lambda game: {str(party.ARVEL): dict(dead=True, actual=next(path))}
-        ctx.comes_to_rest = InputActions.comes_to_rest.__get__(ctx)
-        waits = []
-
-        def wait_for(description, predicate, timeout):
-            while not (value := predicate()):
-                pass
-            waits.append((description, value))
-            return value
-        ctx.wait_for.side_effect = wait_for
-        clock = iter(x * 0.2 for x in range(100))
-        with patch.object(input_actions.time, "monotonic", side_effect=lambda: next(clock)):
-            PlayActions.kill.__get__(ctx)("arvel")
-        self.assertEqual(waits[-1], ("[client] its copy 00039655's body comes to rest", [11958, -71090, 5785]))
-
-    def test_the_kill_waits_for_the_copys_ragdoll_after_its_death_clip(self):
-        # 20261221-185222, -203949: the copy stood still through DeathAnimA (1.17 s), the take started, and only then
-        # did the ragdoll slide the body 235 units off the stage.
-        ctx = Mock(cleanup_errors=[])
-        ctx.resolve.return_value = party.ARVEL
-        ctx.host_npc_state.return_value = dict(dead=True)
-        stage, slid = [12156, -71543, 6156], [12022, -71453, 6024]
-        tick = [0]
-        falls = [[]] * 3 + [[dict(awake=True)] * 20] * 3 + [[dict(awake=False)] * 20]
-
-        def ragdoll_of(game, actor):
-            tick[0] += 1
-            return falls[min(tick[0] - 1, len(falls) - 1)]
-        ctx.ragdoll_of.side_effect = ragdoll_of
-        ctx.actors_on.side_effect = lambda game: {str(party.ARVEL): dict(dead=True, actual=stage if tick[0] < 6 else slid)}
-        ctx.comes_to_rest = InputActions.comes_to_rest.__get__(ctx)
-        waits = []
-
-        def wait_for(description, predicate, timeout):
-            while not (value := predicate()):
-                pass
-            waits.append((description, value))
-            return value
-        ctx.wait_for.side_effect = wait_for
-        clock = iter(x * 0.2 for x in range(100))
-        with patch.object(input_actions.time, "monotonic", side_effect=lambda: next(clock)):
-            PlayActions.kill.__get__(ctx)("arvel")
-        self.assertEqual(waits[-1], ("[client] its copy 00039655's body comes to rest", slid))
-
     def test_a_late_journal_or_an_unmarked_item_fails(self):
         for faults, message in ((dict(guest_stage=30), "guest 30, expected 40"), (dict(plain="host"), "host stacks"),
                                 (dict(plain="guest"), "guest stacks")):
@@ -416,6 +363,23 @@ class ArvelsPockets(unittest.TestCase):
                 golden_claw_party_tag.run(games.ctx)
             games.ctx.take.assert_not_called()
         carried.ctx.console_on.assert_not_called()
+
+    def test_the_kill_waits_for_the_copys_ragdoll_to_fall_after_its_death_clip(self):
+        clip, falling, asleep = None, [True, False], [False, False]
+        for shown, error in (([clip, falling, asleep], None), ([clip, falling, falling], "awake"),
+                             ([asleep] * 3, "not fallen yet")):
+            ctx = Mock(cleanup_errors=[], failure=Failure, wait_for=polls(3))
+            ctx.resolve.return_value = party.ARVEL
+            ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+            ctx.game.return_value.rpc.side_effect = [
+                dict(ok=True, bodies=awake and [dict(awake=value, position=[0, 0, 0]) for value in awake]) for awake in shown]
+            with self.subTest(shown=shown):
+                if error:
+                    with self.assertRaisesRegex(Failure, error):
+                        PlayActions.kill(ctx, "arvel")
+                else:
+                    PlayActions.kill(ctx, "arvel")
+
 
 
 class DroppedDagger(unittest.TestCase):

@@ -3,7 +3,7 @@ import unittest
 from contextlib import nullcontext
 from unittest.mock import Mock, call, patch
 
-from .actions import corpses, player_body, quit, reloads
+from .actions import player_body, quit, reloads
 from .checks import Missing, player_body as loot, reloads as rules, v1 as saving
 from .common import ACTIVATE_KEY, DOWN_KEY, ESCAPE_KEY, HEIRLOOM, IRON_SWORD, SMALL_CHEST, TAB_KEY, UP_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
@@ -223,14 +223,13 @@ class Loot(unittest.TestCase):
     def control(self, *menus):
         ctx = self.ctx
         ctx.spawn_host_npc.return_value = (51, 9, 52)
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.copy_state.return_value = dict(dead=True)
         ctx.menu_var.return_value = 2
         ctx.menus.side_effect = lambda *_, **__: {"ContainerMenu"} if any(menus) else set()
         ctx.game.return_value.rpc.side_effect = [dict(ok=True, next=6)]
         ctx.game.return_value.read_status.side_effect = [heartbeat(n, *names) for n, names in enumerate(menus)]
-        with patch.object(corpses, "wait_copy"):
-            player_body.Guest(ctx).expect_press_opens_npc_loot()
+        player_body.Guest(ctx).expect_press_opens_npc_loot()
 
     def test_the_press_must_open_a_dead_npcs_loot_first(self):
         self.control((), ("ContainerMenu",), ("ContainerMenu",), ())

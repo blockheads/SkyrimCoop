@@ -536,7 +536,7 @@ class Bodies(unittest.TestCase):
     def test_clothes_go_to_the_guest_alone_and_the_menu_is_closed_after(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.menus.return_value = {"ContainerMenu"}
         ctx.game.return_value.read_status.return_value = dict(menus=[])
@@ -599,7 +599,7 @@ class Bodies(unittest.TestCase):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
         ctx.copy_of.return_value = 44
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True), "44": dict(dead=True)}
         body = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=4)), placement=dict(position=[0, 0, 0]))
         world = {form: body for form in ("20", "11", "44")}
@@ -624,7 +624,7 @@ class Bodies(unittest.TestCase):
     def test_the_wolf_is_let_go_when_the_hold_breaks(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.carry.side_effect = Failure("holding broke")
         with patch.object(dead, "pelvis", return_value=[0, 0, 0]), self.assertRaisesRegex(Failure, "holding broke"):
@@ -636,7 +636,7 @@ class Bodies(unittest.TestCase):
     def test_each_player_drags_the_other_and_the_victim_comes_back(self):
         ctx = context()
         ctx.spawn_host_npc.return_value = 11, 2, 12
-        ctx.host_npc_state.return_value = dict(dead=True)
+        ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"12": dict(dead=True)}
         ctx.kill_player.side_effect = [91, 92]
         ctx.death_state.return_value = dict(down=True)

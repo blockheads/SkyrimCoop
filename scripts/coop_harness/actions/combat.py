@@ -16,6 +16,7 @@ from .physics import GAMES, dead_flag, pressing
 from ..checks.actors import staged
 from ..checks.pairs import KILL_MOVE_APART
 from ..common import (
+    POSITION_TOLERANCE,
     CAMERA_STATES,
     CHARACTER_LAYER,
     FIREBOLT,
@@ -832,7 +833,21 @@ def camera(ctx, game, label, *, third=False):
                  lambda view: death.camera(view, CHARACTER_LAYER, mode))
 
 
-def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
+def dead_on_both(ctx, npc, copy):
+    actor_dead(ctx, "", npc, f"[host] {npc:X} dies", 5)
+    actor_dead(ctx, "client", copy, f"[guest] its copy {copy:X} dies too", 8)
+
+
+def lies_with_owner(ctx, npc, copy):
+    """The host's body comes to rest and the guest's copy lies in the same place."""
+    rest = comes_to_rest(ctx, f"[host] {npc:X} comes to rest",
+                         lambda: (ctx.host_world(npc).get("placement") or {}).get("position"), 0.5)
+    until(ctx, "[guest] the copy's body lies with it", lambda: copy_reading(ctx, "client", copy, "actual", owner=rest),
+          lambda row: combat.together(row, POSITION_TOLERANCE), 5)
+
+
+def stillness(position_of):
+    """A reader of the position and how long it has held within 2 units."""
     anchor = None
     since = None
 
@@ -844,7 +859,12 @@ def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
             anchor, since = at, now
         return dict(position=at, anchor=anchor, still=now - since)
 
-    return until(ctx, label, read, lambda row: combat.elapsed(row["still"], seconds), 10, setup=setup)["position"]
+    return read
+
+
+def comes_to_rest(ctx, label, position_of, seconds, *, setup=False):
+    return until(ctx, label, stillness(position_of), lambda row: combat.elapsed(row["still"], seconds), 10,
+                 setup=setup)["position"]
 
 
 def kill_opportunity(ctx, game, victim):
@@ -1472,6 +1492,23 @@ def pelvis_travel(frames):
         return math.dist(*(combat.point((frame["bodies"][0] or {}).get("position")) for frame in (frames[0], frames[-1])))
 
 
-def body_asleep(ctx, game, form, seconds):
-    until(ctx, f"[{game or 'host'}] {form:X} lies still",
-          lambda: {game: [body.get("awake") for body in body_parts(ctx, game, form)]}, death.asleep, seconds)
+def body_asleep(ctx, game, form, seconds, after_fall=False):
+    """`after_fall`: a death clip plays before the ragdoll falls, so it must be seen awake first."""
+    fell = not after_fall
+
+    def read():
+        nonlocal fell
+        awake = [body.get("awake") for body in body_parts(ctx, game, form)]
+        fell = fell or any(awake)
+        return {game: awake}
+
+    until(ctx, f"[{game or 'host'}] {form:X} lies still", read,
+          lambda rows: death.asleep(rows) or ([] if fell else ["it has not fallen yet"]), seconds)
+
+
+def finished_dying(ctx, npc):
+    """Life state 2 and its ragdoll asleep. Until then the engine refuses to raise it."""
+    until(ctx, f"[host] {npc:X} has finished dying",
+          lambda: ((ctx.actor_snapshot("", npc).get("mod") or {}).get("runtime") or {}).get("life_state"),
+          lambda state: combat.expected(state, 2, "life state"), 20)
+    body_asleep(ctx, "", npc, 20)

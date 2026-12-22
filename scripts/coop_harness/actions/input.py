@@ -18,7 +18,6 @@ from ..common import (
     WEAPON_DRAWN,
     WEAPON_SHEATHED,
 )
-from ..comparisons import distance
 from ..game import player_loaded
 from ..utilities import log
 
@@ -122,18 +121,6 @@ class InputActions:
 
     def copy_subjects(ctx, actors):
         return set(ctx.shown_copy_subjects(actors))
-
-
-    def comes_to_rest(ctx, read, still=0.5, within=2.0):
-        """A wait_for predicate: the position `read()` returns, once it has moved less than `within`
-        units for `still` seconds."""
-        seen = {"since": time.monotonic(), "at": None}
-        def rested():
-            at = read()
-            if seen["at"] is None or distance(at, seen["at"]) > within:
-                seen.update(since=time.monotonic(), at=at)
-            return time.monotonic() - seen["since"] >= still and at
-        return rested
 
 
     def show(ctx, observer, observed):

@@ -3,6 +3,7 @@ the action's conditions every frame and reports how it ended. The verbs scenario
 import math
 import time
 
+from .combat import body_asleep, dead_on_both, finished_dying
 from ..errors import GameCrash, TestFailure, cleanup
 from ..utilities import log
 
@@ -105,31 +106,16 @@ class PlayActions:
         other game's copy is dead too: its ragdoll falls where it stood."""
         npc = ctx.resolve(target, "")
         ctx.console_on("", f"{npc:08X}.kill")
-        ctx.wait_for(f"[host] {npc:X} dies", lambda: ctx.host_npc_state(npc).get("dead"), 5)
         copy = ctx.resolve(target, "client")
-        ctx.wait_on("client", f"its copy {copy:08X} dies", lambda actors: actors.get(str(copy), {}).get("dead"))
-        # Its reference stands still through the death clip; the ragdoll falls after it (golden-claw 20261221-185222).
-        fell = []
-
-        def ragdoll_slept():
-            parts = ctx.ragdoll_of("client", copy)
-            awake = any(part.get("awake") for part in parts)
-            fell.extend([True] if awake else [])
-            return bool(parts) and bool(fell) and not awake
-        ctx.wait_for(f"[client] its copy {copy:08X}'s ragdoll falls and sleeps", ragdoll_slept, 15)
-        # A body on a slope rolls on for seconds: a player reaches for it where it lies.
-        lies = ctx.comes_to_rest(lambda: (ctx.actors_on("client").get(str(copy)) or {}).get("actual"))
-        ctx.wait_for(f"[client] its copy {copy:08X}'s body comes to rest", lies, 15)
+        dead_on_both(ctx, npc, copy)
+        body_asleep(ctx, "client", copy, 15, after_fall=True)
 
     def reanimate(ctx, target, spell="16C3F"):
         """The host's player casts a target-actor Reanimate spell (default Dread Zombie, 16C3F) on dead `target` and
         waits until the host's NPC is up and alive (life state 4 at its GetUpEnd, docs/re/systems/reanimate.md)."""
         npc = ctx.resolve(target, "")
         life = lambda: ctx.actor_snapshot("", npc).get("mod", {}).get("runtime", {}).get("life_state")
-        resting = lambda: life() == 2 and not (ctx.actor_snapshot("", npc).get("ragdoll") or {}).get("awake")
-        # 34750 needs life state 2 (a cast on a body still dying does nothing); its kActionGetUp was refused while the
-        # ragdoll still moved (the effect held, the body never got up; duo 2026-12-03).
-        ctx.wait_for(f"[host] {npc:X} has finished dying and lies still", ctx.comes_true_for(resting, 0.5), 20)
+        finished_dying(ctx, npc)
         ctx.console_on("", f"player.cast {spell} {npc:08X} left")
         ctx.wait_for(f"[host] {npc:X} gets up reanimated", lambda: life() == 4, 15)
 

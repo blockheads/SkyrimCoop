@@ -189,7 +189,8 @@ class SharedStories(unittest.TestCase):
     def test_valdr_dies_once_and_his_probe_is_always_released(self):
         ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(session=dict(world_ready=True))
-        ctx.actors_on.return_value = {"91": dict(dead=True)}
+        copy = dict(state=dict(dead=True))
+        ctx.actor_snapshot.side_effect = lambda who, actor: dict(state=dict(dead=True)) if who == "" else copy
         rows = dict(host=journal(105, flags=0x40, stages=1, fragments=1),
                     guest=journal(105, flags=0x40, stages=1, skipped=1))
         ctx.player_command.side_effect = lambda who, request: rows[who]
@@ -201,8 +202,8 @@ class SharedStories(unittest.TestCase):
             rows["guest"] = dict(rows["guest"], fragments=1, skipped=0)
             with self.assertRaisesRegex(Failure, "fails the quest once.*guest fragments"):
                 flow.run(ctx)
-            ctx.actors_on.return_value = {"91": dict(dead=False)}
-            with self.assertRaisesRegex(Failure, "sees Valdr die"):
+            copy["state"] = dict(dead=False)
+            with self.assertRaisesRegex(Failure, "its copy 5B dies too"):
                 flow.run(ctx)
         self.assertEqual(ctx.player_command.call_args_list[-1],
                          call("guest", dict(cmd="quest_status", quest=valdr.MOSS_MOTHER, stop=True)))
