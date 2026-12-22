@@ -116,7 +116,7 @@ class ClipLoads(unittest.TestCase):
         first = dict(ambient, owner=0, copy=30, reader=7)
         second = dict(first, reader=8)
         ctx.queued_clip_loads.side_effect = [[ambient, first], [first, second], [second], []]
-        ctx.game_frame.side_effect = [0, 15, 30, 45]
+        ctx.game.return_value.read_status.side_effect = [dict(frames=dict(frames=n)) for n in (0, 15, 30, 45)]
         ctx.wait_for.side_effect = polls(2)
         result = ActorsActions.expect_instant_callbacks_held(ctx, "client", seconds=0)
         self.assertEqual(result, {"instant_loads": 2})

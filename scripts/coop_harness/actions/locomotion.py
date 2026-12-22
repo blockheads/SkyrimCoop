@@ -3,10 +3,9 @@ import math
 import time
 from contextlib import contextmanager
 
-from .magic import frame
+from .magic import wait_frames
 from .. import smoothness
 from ..checks import combat, movement
-from ..checks.dialogue import after_frames
 from ..checks.movement import compare_strafe, height_path, strafe_path
 from ..common import INSTANCE, ON_GROUND
 from ..errors import Inconclusive, cleanup
@@ -30,11 +29,6 @@ def installed_copy(ctx, viewer):
     if copy is None:
         raise Inconclusive(f"[{viewer}] no copy of the other player")
     return copy
-
-
-def wait_frames(ctx, game, description, count, seconds):
-    start = frame(ctx, game)
-    until(ctx, description, lambda: frame(ctx, game), lambda now: after_frames(now, start, count), seconds)
 
 
 @contextmanager

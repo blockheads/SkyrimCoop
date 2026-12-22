@@ -6,7 +6,10 @@ import time
 from contextlib import contextmanager
 
 from .magic import frame
+from ..checks.dialogue import after_frames
+from ..checks.session import differences
 from ..errors import GameCrash, Inconclusive, TestFailure
+from ..evidence import until
 from ..objects import AnimTrace
 from ..common import (
     CASTER_CHARGED,
@@ -280,10 +283,6 @@ class InputActions:
         raise ctx.failure(f"[{instance or 'host'}] none of {bearings} clear for {distance} units (knee hits by bearing: {blocked})")
 
 
-    def game_frame(ctx, instance):
-        return frame(ctx, instance)
-
-
     def place_before(ctx, instance, target, gap, bearing=None, position=None, rise=None):
         """The player stands `gap` units from `target`, facing it (yaw and pitch, in the same frame), on a spot the plugin
         checked with rays: a floor under it, headroom, nothing between it and the target. A blocked bearing gives way to
@@ -293,7 +292,7 @@ class InputActions:
         the air for a moment, and a draw or a cast started then, or during the landing animation the
         graph plays after the controller is down (bInJumpState), goes wrong. The controller notices the
         move a frame later, so the ground is checked from a few frames on."""
-        moved = ctx.game_frame(instance)
+        moved = frame(ctx, instance)
         request = {"cmd": "place", "target": ctx.resolve(target, instance), "distance": gap}  # a handle replays, a form id may not
         if bearing is not None:
             request["bearing"] = bearing  # its side of the target (0 north, 90 east): two players apart
@@ -305,9 +304,11 @@ class InputActions:
             placed = ctx.player_command(instance, request)
             if bearing is not None and abs((placed.get("bearing", bearing) - bearing + 180) % 360 - 180) > 1:
                 log(f"[{instance or 'host'}] bearing {bearing:.0f} from {request['target']:X} is blocked: stands at {placed['bearing']:.0f} instead")
-            ctx.wait_for(f"[{instance or 'host'}] stands on the ground", lambda: ctx.game_frame(instance) >= moved + 3
-                     and ctx.local_player(instance).get("character_state") == ON_GROUND
-                     and not ctx.graph_bools(instance, "bInJumpState")["bInJumpState"], 5)
+            until(ctx, f"[{instance or 'host'}] stands on the ground", lambda: dict(
+                frame=frame(ctx, instance), footing=ctx.local_player(instance).get("character_state"),
+                jumping=ctx.graph_bools(instance, "bInJumpState")["bInJumpState"]),
+                lambda row: after_frames(row["frame"], moved, 2)
+                + differences(row, dict(footing=ON_GROUND, jumping=False)), 5)
         except GameCrash:
             raise
         except TestFailure as error:

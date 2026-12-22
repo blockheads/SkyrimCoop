@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from .magic import wait_frames
 from .physics import discard
 from .. import controls, duo_lock
 from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
@@ -1499,10 +1500,8 @@ class PressTiming:
         else:
             from ..objects import AnimTrace
             with AnimTrace(ctx, f"press-{instance or 'host'}", {instance: {0x14: "me"}}, video=False) as recorded:
-                press_all(lambda: (f := ctx.game_frame(instance)) and ctx.wait_for(
-                    "standing still", lambda: ctx.game_frame(instance) > f + 50, 5))
-                frame = ctx.game_frame(instance)
-                ctx.wait_for("a last second", lambda: ctx.game_frame(instance) > frame + 60, 5)
+                press_all(lambda: wait_frames(ctx, instance, "standing still", 50, 5))
+                wait_frames(ctx, instance, "a last second", 60, 5)
             points = [(e["time"], tuple(e["pos"][:2])) for e in recorded.entries if e["kind"] == "pos" and e["who"] == "me"]
         rows = []
         for pressed in pressed_at:

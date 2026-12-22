@@ -7,8 +7,8 @@ from ..checks.dialogue import after_frames
 from ..checks.inventory import equals
 from ..errors import cleanup
 from ..evidence import check, sample, until
-from .locomotion import installed_copy, other_player, wait_frames
-from .magic import frame, reading
+from .locomotion import installed_copy, other_player
+from .magic import frame, reading, wait_frames
 
 
 @contextmanager

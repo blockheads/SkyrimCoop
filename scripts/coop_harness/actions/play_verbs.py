@@ -7,6 +7,7 @@ import math
 import time
 
 from .inventory import container_lists, list_texts, quantity_asked
+from .magic import wait_frames
 from .menus import CONTAINER, close
 from ..checks import Missing
 from ..checks.movement import RUN_SPEED
@@ -494,15 +495,13 @@ class PlayerVerbs:
     def press_jump(ctx, instance):
         """Space pressed and released through the game's input dispatch (Jump)."""
         ctx.player_command(instance, {"cmd": "key", "scan": SPACE, "down": True})
-        frame = ctx.game_frame(instance)
-        ctx.wait_for(f"[{instance or 'host'}] a frame for the jump", lambda: ctx.game_frame(instance) > frame + 1, 3)
+        wait_frames(ctx, instance, f"[{instance or 'host'}] a frame for the jump", 1, 3)
         ctx.player_command(instance, {"cmd": "key", "scan": SPACE, "down": False})
 
     def toggle_always_run(ctx, instance):
         """Caps Lock pressed and released through the game's input dispatch (Toggle Always Run)."""
         ctx.player_command(instance, {"cmd": "key", "scan": CAPS_LOCK, "down": True})
-        frame = ctx.game_frame(instance)
-        ctx.wait_for(f"[{instance or 'host'}] a frame for the key", lambda: ctx.game_frame(instance) > frame, 3)
+        wait_frames(ctx, instance, f"[{instance or 'host'}] a frame for the key", 0, 3)
         ctx.player_command(instance, {"cmd": "key", "scan": CAPS_LOCK, "down": False})
 
     def sprint_key(ctx, instance, down):
