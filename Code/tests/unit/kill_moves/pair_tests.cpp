@@ -383,40 +383,35 @@ TEST_CASE("A victim's blow is its own pair's KillActor only", "[kill-move]")
     CHECK_FALSE(ReachesBlow(signal));
 }
 
-TEST_CASE("A following game holds its synchronized instance until its clip's blow and kills before restoring",
-          "[kill-move]")
+TEST_CASE("A following game holds its synchronized instance until its clip's blow and the starter's", "[kill-move]")
 {
     auto seen = ReadyPair();
     seen.victim->instance = started;
+    const auto holds = [&](bool aRetired, bool aLanded) { return HoldsFinish(started, seen, aRetired, aLanded); };
+    // The clip is still before its blow.
     seen.victim->killFlag = true;
-    // Clip still before its blow: hold unless retired without a blow.
-    CHECK(DecidePairFinish(started, seen, false, false, false) == PairFinish::Hold);
-    CHECK(DecidePairFinish(started, seen, true, true, true) == PairFinish::Hold);
-    CHECK(DecidePairFinish(started, seen, true, false, false) == PairFinish::Restore);
+    CHECK(holds(false, false));
+    CHECK(holds(false, true));
+    CHECK(holds(true, true));
+    CHECK_FALSE(holds(true, false));
 
-    // Clip struck (KillActor) while still in the instance: wait for blow or retirement, then kill before restore.
-    seen.victim->struck = true;
-    CHECK(DecidePairFinish(started, seen, false, false, false) == PairFinish::Hold);
-    CHECK(DecidePairFinish(started, seen, true, false, false) == PairFinish::Restore);
-    CHECK(DecidePairFinish(started, seen, false, true, true) == PairFinish::Kill);
-    CHECK(DecidePairFinish(started, seen, true, true, true) == PairFinish::Kill);
-    CHECK(DecidePairFinish(started, seen, false, true, false) == PairFinish::Restore);
+    // The clip struck (KillActor), or cleared the kill flag (KillMoveEnd) as a giant's does.
+    const bool cleared = GENERATE(false, true);
+    seen.victim->struck = !cleared;
+    seen.victim->killFlag = !cleared;
+    CHECK(holds(false, false));
+    CHECK_FALSE(holds(true, false));
+    CHECK_FALSE(holds(false, true));
+    CHECK_FALSE(holds(true, true));
 
-    // Clip cleared killFlag (KillMoveEnd) while still in the instance (e.g. giant).
+    // Dead, or no longer in this instance.
+    seen.victim->killFlag = true;
     seen.victim->struck = false;
-    seen.victim->killFlag = false;
-    CHECK(DecidePairFinish(started, seen, false, false, false) == PairFinish::Hold);
-    CHECK(DecidePairFinish(started, seen, true, false, false) == PairFinish::Restore);
-    CHECK(DecidePairFinish(started, seen, false, true, true) == PairFinish::Kill);
-    CHECK(DecidePairFinish(started, seen, false, true, false) == PairFinish::Restore);
-
-    // Already dead or no longer in our synchronized instance: restore immediately.
     seen.victim->dead = true;
-    CHECK(DecidePairFinish(started, seen, false, true, true) == PairFinish::Restore);
+    CHECK_FALSE(holds(false, true));
     seen.victim->dead = false;
-    seen.victim->killFlag = true;
     seen.victim->instance = NativeInstance{};
-    CHECK(DecidePairFinish(started, seen, false, true, true) == PairFinish::Restore);
+    CHECK_FALSE(holds(false, true));
 }
 
 TEST_CASE("Swing admission ends at interruption or the grant deadline without waiting for a hit", "[kill-move]")

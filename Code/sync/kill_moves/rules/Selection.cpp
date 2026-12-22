@@ -219,21 +219,15 @@ PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& 
     return PairExit::Done;
 }
 
-PairFinish DecidePairFinish(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired,
-                            bool aBlowLanded, bool aDeathPending)
+bool HoldsFinish(const NativeInstance& aInstance, const PairObservation& aSeen, bool aRetired, bool aBlowLanded)
 {
     if (!aSeen.victim || !InInstance(aSeen.victim, aInstance.actors.victim, aInstance) || aSeen.victim->dead)
-        return PairFinish::Restore;
-    if (aRetired && !aBlowLanded)
-        return PairFinish::Restore;
-    // The blow is the clip's KillActor, or its KillMoveEnd (38614, clears the kill flag) when it has none.
-    if (aSeen.victim->killFlag && !aSeen.victim->struck)
-        return PairFinish::Hold;
-    // Wait for the starter's confirmed blow or retirement before tearing down the synchronized instance.
+        return false;
+    // Wait for the starter's confirmed blow or its retirement.
     if (!aBlowLanded)
-        return PairFinish::Hold;
-    // ActionDeath (5DD59) evaluates GetPairedAnimation (cond 313 -> IsInInstance): kill before StopHalf.
-    return aDeathPending ? PairFinish::Kill : PairFinish::Restore;
+        return !aRetired;
+    // The blow is the clip's KillActor, or its KillMoveEnd (38614, clears the kill flag) when it has none.
+    return aSeen.victim->killFlag && !aSeen.victim->struck;
 }
 bool PlaysKillCam(bool aStarter, bool aLocalAttacker)
 {

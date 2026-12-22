@@ -114,37 +114,27 @@ void KillMoves::RevokePermission(const Run& aRun)
         m_pPort->AllowClipDeath(victim->key, victim->clipDeath);
 }
 
-bool KillMoves::HasPendingDeath(ActorLife aVictim) const
+bool KillMoves::ApplyDeath(PendingDeath& aDeath)
 {
-    return std::ranges::any_of(m_deaths, [aVictim](const PendingDeath& aDeath) {
-        return aDeath.victim == aVictim && !aDeath.submitted;
-    });
+    const auto seen = m_pPort->Observe({aDeath.attacker, aDeath.victim});
+    const auto step = DecideDeathPlayback(m_session.World(), aDeath.victim, aDeath.submitted, seen.victim);
+    if (step == DeathStep::Die && seen.victim && m_input->Read())
+    {
+        const auto credit = KillCredit(aDeath.attacker, m_local, seen.victim->player, aDeath.victim == m_local);
+        aDeath.submitted = m_pPort->Die(seen.victim->key, credit);
+    }
+    return step == DeathStep::Done;
 }
 
-PairFinish KillMoves::FinishStep(const Run& aRun) const
-{
-    if (!m_pPort || !aRun.instance || aRun.ended || aRun.pair.starter == m_session.Local())
-        return PairFinish::Restore;
-    return DecidePairFinish(*aRun.instance, m_pPort->Observe(aRun.pair.attack), aRun.pair.phase == PairPhase::Retired,
-                            aRun.blowLanded, HasPendingDeath(aRun.pair.attack.victim));
-}
-
-void KillMoves::ApplyDeaths()
+void KillMoves::ApplyDeaths(std::optional<ActorLife> aOnly)
 {
     for (auto& death : std::exchange(m_deaths, {}))
     {
-        const auto seen = m_pPort->Observe({death.attacker, death.victim});
+        const bool done = (!aOnly || death.victim == *aOnly) && ApplyDeath(death);
         if (!m_input->Read())
             return;
-        const auto step = DecideDeathPlayback(m_session.World(), death.victim, death.submitted, seen.victim);
-        if (step == DeathStep::Done)
-            continue;
-        if (step == DeathStep::Die && seen.victim)
-        {
-            const auto credit = KillCredit(death.attacker, m_local, seen.victim->player, death.victim == m_local);
-            death.submitted = m_pPort->Die(seen.victim->key, credit);
-        }
-        m_deaths.push_back(death);
+        if (!done)
+            m_deaths.push_back(death);
     }
     // Keep the confirmed credit while the statistics sink waits for the same dead victim.
     for (const auto& event : std::exchange(m_awards, {}))
@@ -179,15 +169,15 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
         bool held{};
         if (run.playback == PairPlayback::Finishing)
         {
-            auto step = FinishStep(run);
-            if (step == PairFinish::Kill)
-            {
-                ApplyDeaths();
-                if (!m_input->Read())
-                    return;
-                step = FinishStep(run);
-            }
-            held = step != PairFinish::Restore;
+            const auto& attack = run.pair.attack;
+            const bool follows = run.instance && !run.ended && run.pair.starter != m_session.Local();
+            // ActionDeath (5DD59) evaluates GetPairedAnimation (cond 313 -> IsInInstance): kill before StopHalf.
+            if (follows && run.blowLanded)
+                ApplyDeaths(attack.victim);
+            if (!m_input->Read())
+                return;
+            held = follows && HoldsFinish(*run.instance, m_pPort->Observe(attack), run.pair.phase == PairPhase::Retired,
+                                          run.blowLanded);
             if (!held)
                 Restore(run, false);
         }
@@ -208,7 +198,7 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
     std::erase_if(m_runs, [](const auto& aRow) {
         return aRow.second.pair.phase == PairPhase::Retired && aRow.second.playback != PairPlayback::Finishing;
     });
-    ApplyDeaths();
+    ApplyDeaths({});
     Publish();
 }
 
