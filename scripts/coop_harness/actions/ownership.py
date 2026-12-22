@@ -3,10 +3,10 @@
 A player buys each the way a player does, from the seller's list. The other player then uses it as its own."""
 from contextlib import contextmanager
 
+from .actors import host_npc
 from . import dialogue, expectations
 from .inventory import bags, count_now, wait_menu
 from .mounts import body, world
-from .physics import place_before
 from .world import menu_hours
 from ..checks import chest, inventory, items, ownership
 from ..checks.dialogue import input_problems
@@ -36,28 +36,26 @@ BUY_HORSE_TOPIC, BUY_HORSE_YES_TOPIC = 0x68CBA, 0x68CB6
 def room_to_rent(ctx):
     """Hulda beside the party at home, and her real room at the Bannered Mare unrented."""
     purses = ctx.player_golds()
-    npc, _, _ = ctx.spawn_host_npc(HULDA, restrained=True)
-    bed = bed_owner = None
-    try:
-        bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
-        bed_owner = owner(ctx, "host", bed) if type(bed) is int and bed else None
-        check(ctx, "Hulda has a room nobody rents", dict(bed=bed, owner=bed_owner),
-              lambda row: ownership.for_sale(row["owner"], PLAYER_BASE), setup=True)
-        ctx.set_party_gold(max(purses[""], ROOM_PRICE))
-        yield Room(ctx, npc, bed)
-    finally:
-        with cleanup(ctx):
-            ctx.close_dialogues()
-        with cleanup(ctx):
-            if type(bed_owner) is int and bed_owner != PLAYER_BASE:
-                ctx.crime_command("", "set_owner", target=bed, owner=bed_owner)
-        with cleanup(ctx):
-            if ctx.player_cell("") != ctx.load_home("")["cell"]:
-                ctx.both_go(HOME_CELL)
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
-        with cleanup(ctx):
-            ctx.set_golds(purses, wait=False)
+    with host_npc(ctx, HULDA, restrained=True) as (npc, _, _):
+        bed = bed_owner = None
+        try:
+            bed = ctx.script_var("", npc, "RentRoomScript", "Bed")
+            bed_owner = owner(ctx, "host", bed) if type(bed) is int and bed else None
+            check(ctx, "Hulda has a room nobody rents", dict(bed=bed, owner=bed_owner),
+                  lambda row: ownership.for_sale(row["owner"], PLAYER_BASE), setup=True)
+            ctx.set_party_gold(max(purses[""], ROOM_PRICE))
+            yield Room(ctx, npc, bed)
+        finally:
+            with cleanup(ctx):
+                ctx.close_dialogues()
+            with cleanup(ctx):
+                if type(bed_owner) is int and bed_owner != PLAYER_BASE:
+                    ctx.crime_command("", "set_owner", target=bed, owner=bed_owner)
+            with cleanup(ctx):
+                if ctx.player_cell("") != ctx.load_home("")["cell"]:
+                    ctx.both_go(HOME_CELL)
+            with cleanup(ctx):
+                ctx.set_golds(purses, wait=False)
 
 
 @contextmanager
@@ -290,7 +288,7 @@ class Stables(Purchase):
 
     def guest_aims_at_horse(self):
         """Standing at the horse, the guest's crosshair takes it."""
-        place_before(self.ctx, "client", self.copy, 130)
+        self.ctx.place_before("client", self.copy, 130)
         self.ctx.expect_crosshair("horse", "client")
 
     def guest_gets_on(self):
@@ -321,7 +319,7 @@ def talk(ctx, who, npc):
     """Approach the host's NPC or the guest's copy, then open the topic list."""
     game = INSTANCE[who]
     target = npc if who == "host" else guest_copy(ctx, npc)
-    place_before(ctx, game, target, 110)
+    ctx.place_before(game, target, 110)
     until(ctx, f"[{who}] takes input", lambda: dialogue.input_state(ctx, game), input_problems, 10, setup=True)
     dialogue.activate(ctx, game, target)
     dialogue.wait_list(ctx, game)
@@ -335,7 +333,7 @@ def owner(ctx, who, form):
 def sleeps_in(ctx, who, bed):
     """Activate the bed and see the real sleep menu open before getting up."""
     game = INSTANCE[who]
-    place_before(ctx, game, bed, 90)
+    ctx.place_before(game, bed, 90)
     ctx.activate_on(game, bed)
     try:
         wait_menu(ctx, game, SLEEP_MENU, True, 10, description=f"[{who}] sleeping in {bed:X} opens the sleep menu")
@@ -402,7 +400,7 @@ def reachable_chest(ctx, game, chests):
     refused = []
     for ref in sorted(chests):
         try:
-            place_before(ctx, game, ref, 130)
+            ctx.place_before(game, ref, 130)
             return ref
         except Inconclusive as error:
             if "no clear spot" not in str(error):

@@ -4,8 +4,9 @@ import math
 import time
 from contextlib import contextmanager
 
+from ..checks.population import follows, one, rendered, representative
 from . import arrival, native_save, pickup, population
-from ..checks import pairs
+from ..checks import PLAYERS, pairs
 from ..common import (
     CREATED_ID, HOME_CELL, IRON_SWORD, KILL_MOVE_BLOW_WINDOW, MELEE_GAP, WEAPON_DRAWN, WEAPON_SHEATHED, WOLF,
 )
@@ -15,7 +16,6 @@ from ..utilities import atomic_write, log
 
 HALL = 0x32AE7
 WOLF_SPOT = (700, 2048, 6978)  # Clear floor, facing west along the hall.
-PLAYERS = pickup.PLAYERS
 
 
 @contextmanager
@@ -218,8 +218,8 @@ def spawn(ctx):
 
     def created():
         fresh = [a for a in actors() if a["form"] >= CREATED_ID and a["form"] not in previous]
-        wolf = population.one(fresh, "base", int(WOLF, 16))
-        return population.rendered(wolf, "local") and wolf["form"]
+        wolf = one(fresh, "base", int(WOLF, 16))
+        return rendered(wolf, "local") and wolf["form"]
 
     form = ctx.wait_for("[host] one new local wolf", created, 10)
     ref = f"{form:08X}"
@@ -227,13 +227,13 @@ def spawn(ctx):
     place(ctx, "host", ref, WOLF_SPOT, 270)
 
     def copied(host, guest):
-        owner = population.one(host, "form", form)
-        copy = population.representative(host, guest, owner)
-        return population.follows(owner, copy)
+        owner = one(host, "form", form)
+        copy = representative(host, guest, owner)
+        return follows(owner, copy)
 
     rows = population.observe(ctx, "guest sees the host wolf on the hall floor", copied)
-    owner = population.one(rows["host"]["actors"], "form", form)
-    copy = population.one(rows["guest"]["actors"], "subject", owner["subject"])
+    owner = one(rows["host"]["actors"], "form", form)
+    copy = one(rows["guest"]["actors"], "subject", owner["subject"])
     return owner, copy
 
 

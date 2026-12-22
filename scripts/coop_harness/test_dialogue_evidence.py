@@ -11,24 +11,12 @@ from .actions import dialogue as talk
 from .checks import Missing, dialogue as rules
 from .common import (ACTIVATE_KEY, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY, GIFT_OF_CHARITY, GIVE_COIN_TOPIC,
                      NO_CLAW_LINE, TAB_KEY)
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive
 from .actions import claw_talk, inn_visit, lessons, lucan_counter, party_dialogue, talks
 from .actions.alms import Beggar
 from .actions.dialogue_witness import Witnessed
 from .actions.native_followers import RECRUIT
-
-
-def wait(description, poll, seconds, *, explain=None):
-    if result := poll():
-        return result
-    raise Failure(f"Timed out after {seconds}s: {description} ({explain() if explain else ''})")
-
-
-def wait_twice(description, poll, seconds, *, explain=None):
-    """The deadline falls after the second reading."""
-    if result := poll() or poll():
-        return result
-    raise Failure(f"Timed out after {seconds}s: {description} ({explain() if explain else ''})")
+from .offline import Failed as Failure, polls
 
 
 def state(speaker, menu=True):
@@ -59,8 +47,8 @@ class GuestPick(unittest.TestCase):
         self.answer = dict(self.host, current_info=42, shared=dict(self.guest["shared"], step=5, picked="Trade"))
 
     def lydia(self, *readings):
-        ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
-        ctx.session_players.return_value = {"Rin": False}
+        ctx = Mock(wait_for=polls(1), failure=Failure, cleanup_errors=[])
+        ctx.player_record.return_value = {"name": "Rin"}
         lines = dict(ok=True, topic_flags=0, lines=[dict(info=42, flags=0, said_once=False, reset=0, said_recently=False, passes=True)])
         ctx.player_command.side_effect = lambda game, request: lines if request["cmd"] == "judged_line" else dict(
             player_id=9)
@@ -70,7 +58,7 @@ class GuestPick(unittest.TestCase):
         return ctx, Witnessed(ctx, dict(form=71, subject=120, position=[0, 75, 1]), 72)
 
     def test_blocked_approach_and_game_crash_do_not_start_a_conversation(self):
-        for blocked, verdict in ((Failure("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
+        for blocked, verdict in ((Inconclusive("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
             ctx, _ = self.lydia()
             ctx.spawn_host_npc.return_value = (71, 120, 72)
             ctx.place_before.side_effect = blocked
@@ -78,10 +66,9 @@ class GuestPick(unittest.TestCase):
                 npc.guest.talks()
             ctx.activate_on.assert_not_called()
             ctx.tap_key.assert_not_called()
-            ctx.remove_host_npc.assert_called_once_with(71)
 
     def test_the_guest_shows_the_shared_lines_though_the_hosts_closed_menu_found_another(self):
-        # Belethor, 2026-12-18: the same three texts, the first by line 525988 in the shared list and 693822 on the host.
+        # The same three texts, the first by line 525988 in the shared list and 693822 on the host.
         def rows(guest, host=(1, 2), shared=(9, 2), texts=("Sell?", "Business?")):
             def listed(infos):
                 return [dict(topic=40 + i, info=info, text=text) for i, (info, text) in enumerate(zip(infos, texts))]
@@ -108,17 +95,17 @@ class GuestPick(unittest.TestCase):
         ctx.tap_key.assert_not_called()
 
     def test_a_guests_pick_waits_for_the_list_the_hosts_line_ends_with(self):
-        # Belethor, 20261219-173712: the guest pressed on list 1 (INFO 806A4) as the host's line ended in list 2 (7F6BC).
+        # The guest pressed on list 1 (INFO 806A4) as the host's line ended in list 2 (7F6BC).
         def rows(number, info, saying, *, shown=None):
             def state(listed):
-                return dict(speaker=0x1A672, menu=True, speaker_talking=False, current_info=saying, swf=dict(state=1, allow_progress=1),
+                return dict(speaker=0x1A672, menu=True, speaker_talking=False, current_info=saying, swf=dict(state=1, allow_progress=1, cursor_index=0),
                             options=[dict(topic=0x7F6BB, info=info, text="Sell?")], shared=dict(id=347, step=1, list=listed))
             return dict(host=state(number), guest=state(shown or number))
 
         early, crossing, final = rows(1, 0x806A4, 0x28494), rows(2, 0x806A4, 0, shown=1), rows(2, 0x7F6BC, 0)
         moments = iter((early, crossing))
         ctx = Mock(failure=Failure, cleanup_errors=[], FAILING=False)
-        ctx.wait_for.side_effect = lambda what, poll, seconds, explain=None: next(filter(None, (poll() for _ in range(5))))
+        ctx.wait_for.side_effect = polls(5)
         ctx.check_desync.return_value = []
         now = [early]
 
@@ -128,11 +115,36 @@ class GuestPick(unittest.TestCase):
             return now[0]["host" if who in ("", "host") else "guest"]
         ctx.dialogue.side_effect = dialogue
         talk.DialogueActions.pick_with_keys(ctx, "guest", 0x7F6BB)
-        ctx.pick_line_with_keys.assert_called_once()
-        self.assertEqual(ctx.pick_line_with_keys.call_args.kwargs["state"]["shared"]["list"], 2)
+        self.assertIs(now[0], final)
+        ctx.tap_key.assert_called_once_with("guest", ACTIVATE_KEY)
         self.assertIn("host's line", " ".join(rules.final_list(early)))
         self.assertIn("list", " ".join(rules.final_list(crossing)))
         self.assertFalse(rules.final_list(final))
+
+    def picks(self, *readings, info=None):
+        """The host picks topic 7 from these readings of its menu. The last one stays."""
+        ctx = Mock(failure=Failure, wait_for=polls(5), FAILING=True)
+        readings = list(readings)
+        ctx.dialogue.side_effect = lambda _: readings.pop(0) if len(readings) > 1 else readings[0]
+        talk.DialogueActions.pick_with_keys(ctx, "host", 7, info)
+        return ctx
+
+    @staticmethod
+    def listed(*infos, progress=1):
+        return dict(speaker=31, speaker_talking=False, options=[dict(topic=7, info=info, text="") for info in infos],
+                    swf=dict(state=1, allow_progress=progress, cursor_index=0))
+
+    def test_a_pick_waits_for_its_line_and_for_a_menu_that_rebuilds_its_list(self):
+        old, new = self.listed(11), self.listed(12)
+        ctx = self.picks(old, new, new, self.listed(12, progress=0), new, info=12)
+        ctx.tap_key.assert_called_once_with("host", ACTIVATE_KEY)
+
+    def test_a_menu_that_never_takes_the_pick_or_moves_its_row_is_not_pressed(self):
+        listed = self.listed(8, 9)
+        for later, reason in ((self.listed(8, 9, progress=0), "confirms topic 7.*allow progress"),
+                              (self.listed(9, 8), "highlighted info")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(Failure, reason):
+                self.picks(listed, listed, later, info=8)
 
     def test_the_ready_list_needs_one_press_and_both_voices(self):
         ctx, lydia = self.lydia(self.host, self.guest, self.answer)
@@ -160,7 +172,6 @@ class GuestPick(unittest.TestCase):
         last = ctx.observe.call_args.kwargs
         self.assertEqual(last["row"], answer)
         self.assertEqual(len(last["differences"]), 4)
-        ctx.remove_host_npc.assert_called_once_with(71)
         self.assertEqual([str(e) for e in ctx.cleanup_errors], ["close"])
 
     def test_valid_turn_with_wrong_info_times_out_on_that_exact_reading(self):
@@ -174,17 +185,10 @@ class GuestPick(unittest.TestCase):
         self.assertEqual(len(last["differences"]), 1)
         self.assertEqual(last["polls"], 1)
 
-    def test_gate_requires_a_goodbye_on_both_games_or_the_entire_ordered_next_list(self):
-        rows = dict(host=self.host, guest=self.guest)
-        self.assertEqual(rules.followed(rows, 71, 72), [])
-        for change in (dict(menu=False), dict(speaker=999), dict(swf=dict(state=1, allow_progress=0)),
-                       dict(options=list(reversed(self.guest["options"])))):
-            with self.subTest(change=change):
-                self.assertTrue(rules.followed(dict(rows, guest=dict(self.guest, **change)), 71, 72))
+    def test_a_conversation_has_ended_only_when_both_games_let_go_of_it(self):
         closed = dict(menu=False, speaker=0, shared=dict(id=0))
-        self.assertEqual(rules.followed(dict(host=closed, guest=closed), 71, 72), [])
-        self.assertEqual(len(rules.followed(dict(host=closed, guest=self.guest), 71, 72)), 2)
-        self.assertTrue(rules.ended(dict(host=closed, guest=dict(closed, shared=dict(id=1))), released=True))
+        self.assertEqual(rules.ended(dict(host=closed, guest=closed)), [])
+        self.assertTrue(rules.ended(dict(host=closed, guest=dict(closed, shared=dict(id=1)))))
         with self.assertRaises(Missing):
             rules.ended(dict(host=closed, guest=dict(menu=False)))
 
@@ -201,8 +205,8 @@ class GuestPick(unittest.TestCase):
         self.assertEqual(len(rules.voice(dict(callback=3, seconds=0), playing=True)), 2)
 
     def test_each_arrow_waits_for_its_own_highlight_before_e(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
-        ctx.dialogue.side_effect = [dict(self.guest, swf=dict(cursor_index=i)) for i in (-1, 0, 1)]
+        ctx = Mock(wait_for=polls(1), failure=Failure)
+        ctx.dialogue.side_effect = [dict(self.guest, swf=dict(state=1, cursor_index=i)) for i in (-1, 0, 1)]
         talk.DialogueActions.pick_line_with_keys(ctx, "client", 1)
         self.assertEqual(ctx.tap_key.call_args_list,
                          [call("client", key) for key in (DOWN_KEY, DOWN_KEY, ACTIVATE_KEY)])
@@ -212,7 +216,7 @@ class GuestPick(unittest.TestCase):
         speaking = dict(self.guest, current_info=42)
         closed = dict(menu=False)
         for sequence, taps in (([closed], 0), ([self.guest, closed], 1), ([speaking, speaking, closed], 2)):
-            ctx = Mock(wait_for=wait, failure=Failure)
+            ctx = Mock(wait_for=polls(1), failure=Failure)
             ctx.dialogue.side_effect = sequence
             talk.DialogueActions.leave_dialogue(ctx, "client")
             self.assertEqual(ctx.tap_key.call_args_list, [call("client", TAB_KEY)] * taps)
@@ -261,7 +265,7 @@ class SharedTurn(unittest.TestCase):
             rules.together(dict(rows, guest=dict(self.guest, viewer={})), 71, 72, 120, 9, False)
 
     def test_rebuilding_the_same_lines_keeps_the_step_but_changing_a_line_does_not(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         lydia = self.witnessed(ctx)
         rows = dict(host=state(71, False), guest=self.guest)
         ctx.dialogue.side_effect = rows.get
@@ -297,7 +301,7 @@ class SharedTurn(unittest.TestCase):
             rules.visible_choices(rows, choices, "Rin")
 
     def witnessed(self, ctx):
-        ctx.session_players.return_value = {"Rin": False}
+        ctx.player_record.return_value = {"name": "Rin"}
         ctx.player_command.return_value = dict(player_id=9)
         lydia = Witnessed(ctx, dict(form=71, subject=120, position=[0, 75, 1]), 72)
         lydia.turn, lydia.start = self.turn, self.host["viewer"]
@@ -305,14 +309,14 @@ class SharedTurn(unittest.TestCase):
         return lydia
 
     def test_witness_stops_on_lost_look_before_more_mouse_input(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = self.host
         with self.assertRaisesRegex(Failure, "free look"):
             self.witnessed(ctx).host_turns_away()
         ctx.player_command.assert_not_called()
 
     def test_a_missing_camera_stops_the_turn_without_a_verdict(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = dict(state(71, False), viewer={})
         with self.assertRaisesRegex(Inconclusive, "look_limited"):
             self.witnessed(ctx).host_turns_away()
@@ -328,7 +332,7 @@ class SharedTurn(unittest.TestCase):
             self.assertTrue(rules.out_of_conversation(dict(rows, **change)))
         with self.assertRaises(Missing):
             rules.out_of_conversation(dict(rows, input={}))
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = self.host
         with self.assertRaisesRegex(Failure, "host joined"):
             self.witnessed(ctx).expect_guest_out()
@@ -359,10 +363,7 @@ class SharedTurn(unittest.TestCase):
         self.assertFalse(rules.restored(dict(host=self.host, guest=self.guest), self.turn, 0))
 
     def test_a_second_answer_or_replacement_is_terminal(self):
-        def twice(description, poll, seconds, **kwargs):
-            return poll() or poll()
-
-        ctx = Mock(wait_for=twice, failure=Failure)
+        ctx = Mock(wait_for=polls(2), failure=Failure)
         npc = talks.Speaker(ctx, 71, 72)
         request = {9: self.guest["options"][1]}
         right = dict(self.host, current_info=42, shared=dict(self.turn, picked="Trade", step=5))
@@ -381,7 +382,7 @@ class SharedTurn(unittest.TestCase):
         self.assertEqual(npc.expect_winner(self.turn, request), right["shared"])
 
     def refused_pick(self, chats, after):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.side_effect = [self.host, self.guest, self.host, self.guest, self.host, *after]
         ctx.chat.side_effect = chats
         npc = talks.Speaker(ctx, 71, 72)
@@ -402,7 +403,7 @@ class SharedTurn(unittest.TestCase):
             self.refused_pick([refusal(), refusal(), told, refusal()], [moved, self.guest] * 2)
 
     def test_a_click_needs_its_own_row_and_registers_once(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.dialogue.return_value = self.guest
         guest = talks.Speaker(ctx, 71, 72).guest
         with patch.object(talks.mouse, "calibrate"), patch.object(talks.mouse, "hover"), \
@@ -423,9 +424,9 @@ class SharedTurn(unittest.TestCase):
 
     def test_a_said_click_settles_on_the_line_without_its_players_name(self):
         """Menu.cpp's Answer writes HostDialogue::Reply's plain text over the clicked row."""
-        ctx = Mock(wait_for=wait_twice, failure=Failure)
+        ctx = Mock(wait_for=polls(2), failure=Failure)
         ctx.dialogue.return_value = self.guest
-        ctx.session_players.return_value = {"Rin": False, "Ana": True}
+        ctx.player_record.return_value = {"name": "Rin"}
         guest = talks.Speaker(ctx, 71, 72).guest
         with patch.object(talks.mouse, "calibrate"), patch.object(talks.mouse, "hover"), \
                 patch.object(talks.mouse, "value", return_value="Trade [Rin]"):
@@ -442,7 +443,7 @@ class SharedTurn(unittest.TestCase):
                 guest.clicks(42)
 
     def test_missing_start_frame_cannot_shorten_a_highlight_hold(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.return_value = dict(frames={})
         with self.assertRaises(Inconclusive):
             party_dialogue.Conversation(ctx, 110).expect_highlight_stays(60, host=0, guest=1)
@@ -455,7 +456,7 @@ class SharedTurn(unittest.TestCase):
                                            call.click("guest"), call.click("guest")])
 
     def test_a_highlight_hold_stops_on_a_single_wrong_highlight(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.return_value = {"frames": {"frames": 1}}
         ctx.dialogue.side_effect = [dict(self.host, frame=62), dict(self.guest, frame=62)]
         party = party_dialogue.Conversation(ctx, 110)
@@ -480,7 +481,7 @@ class PlayerEffects(unittest.TestCase):
         self.assertFalse(rules.claw_offers(choices, CLAW_TOPIC, CLAW_FOUND_LINES))
 
     def test_a_resting_cursor_leaves_the_row_before_it_hovers_it(self):
-        # dialogue-hover-while-guest-picks, 2026-12-18 09:34: the guest's keys recentred the host's list under its resting
+        # The guest's keys recentred the host's list under its resting
         # cursor, so option 1 sat under it; move_cursor made no move and no rollover highlighted it.
         from .actions import dialogue_mouse as mouse
         for cursor, moves in (([500, 400], [[440, 400], [500, 400]]), ([200, 100], [[500, 400]])):
@@ -493,7 +494,7 @@ class PlayerEffects(unittest.TestCase):
                 self.assertEqual([c.args[1] for c in ctx.move_cursor.call_args_list], moves)
 
     def test_a_character_unavailable_for_now_is_a_reading_to_wait_for(self):
-        # dialogue-guest-leaves-mid-line, 2026-12-18 09:33: right after the guest rejoined, the host refused to judge
+        # Right after the guest rejoined, the host refused to judge
         # Lucan's line for the guest's character and the refusal ended the run.
         game = Mock()
         ctx = Mock(failure=Failure, game=Mock(return_value=game))
@@ -574,14 +575,14 @@ class PlayerEffects(unittest.TestCase):
             rules.trained(dict(after, gold=dict(host=500, guest=380, record=None)), before)
 
     def test_a_held_reading_fails_at_its_first_difference(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.game.return_value.read_status.side_effect = [{"frames": {"frames": n}} for n in (10, 71, 10, 12)]
         lessons.hold(ctx, "no training", lambda: 0, lambda n: rules.expect("menus", n, 0), frames=60)
         with self.assertRaisesRegex(Failure, "no training: menus 1"):
             lessons.hold(ctx, "no training", lambda: 1, lambda n: rules.expect("menus", n, 0), frames=60)
 
     def test_the_coin_blesses_its_giver_and_the_party_drops_the_odd_coin(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         blessing = {"effects": [dict(spell=GIFT_OF_CHARITY)]}
         brenuin = Beggar(ctx, 71, 72)
         coin, other = dict(topic=GIVE_COIN_TOPIC), dict(topic=40)
@@ -604,7 +605,7 @@ class PlayerEffects(unittest.TestCase):
         self.assertEqual(len(rules.named_for(dict(host=named, guest=named), "Sam")), 2)
 
     def test_ai_staging_happens_only_once_even_when_setup_is_blocked(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         ctx.actor_on.return_value = dict(mod={"package_type": 2})
         rows = dict(host=dict(actors=[]), guest=dict(actors=[]))
         with patch.object(inn_visit.population, "census", return_value=rows), self.assertRaises(Inconclusive):
@@ -612,21 +613,16 @@ class PlayerEffects(unittest.TestCase):
         # The guest never reaches its disconnect.
         ctx.player_command.assert_called_once_with("guest", {"cmd": "copy_do_nothing", "actor": inn_visit.ORGNAR})
 
-    def test_a_held_copy_must_retain_its_cell_and_never_keep_orphan_package_data(self):
-        row = dict(copy=True, cell_attached=False, persistent=True, cell=9, extra_package=True, extra_package_data=True)
+    def test_a_held_copy_stays_persistent_once_its_cell_is_unloaded(self):
+        row = dict(copy=True, cell_attached=False, persistent=True)
         self.assertFalse(rules.held(row))
-        self.assertFalse(rules.held(row, row))
-        self.assertEqual(len(rules.held(dict(row, cell=4, persistent=False, extra_package=False), row)), 3)
+        self.assertEqual(len(rules.held(dict(row, cell_attached=True, persistent=False))), 2)
+        self.assertEqual(rules.held(dict(deleted=True)), ["copy deleted"])
         with self.assertRaises(Missing):
             rules.held(dict(row, cell_attached=None))
-        # Let go by its alias, Skyrim keeps it or collects it. A lone ExtraPackageData is what crashed its save.
-        self.assertFalse(rules.let_go({}))
-        self.assertFalse(rules.let_go(dict(deleted=True)))
-        self.assertFalse(rules.let_go(dict(row, persistent=False)))
-        self.assertEqual(rules.let_go(dict(row, extra_package=False)), ["ExtraPackageData without ExtraPackage"])
 
     def test_a_missing_clip_track_blocks_a_pass_but_does_not_erase_a_skipped_file(self):
-        ctx = Mock(wait_for=wait, failure=Failure)
+        ctx = Mock(wait_for=polls(1), failure=Failure)
         lucan = lucan_counter.Lucan(ctx)
         lucan.crossings = (0, 1)
         lucan.film = Mock(dir=Path("counter"), actors={"": {71: "Lucan"}, "client": {72: "Lucan"}},

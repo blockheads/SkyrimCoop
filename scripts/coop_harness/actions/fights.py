@@ -2,11 +2,11 @@
 from contextlib import contextmanager
 
 from . import combat as play
-from .actors import copy_reading, wait_copy, wait_session_copy
+from .actors import copy_reading, host_npc, wait_copy, wait_session_copy
 from .native_tools import guest_chat_marker
 from .physics import GAMES, dead_flag
-from ..checks import Missing, combat, magic
-from ..common import FLAMES, IRON_SWORD, LYDIA, MELEE_GAP, POSITION_TOLERANCE, RIGHT_HAND, SPELL_GAP, WEAPON_DRAWN, WOLF
+from ..checks import combat, magic
+from ..common import FLAMES, IRON_SWORD, LYDIA, MELEE_GAP, RIGHT_HAND, SPELL_GAP, WEAPON_DRAWN, WOLF
 from ..errors import cleanup
 from ..evidence import check, until
 from ..objects import AnimTrace, GodMode
@@ -15,22 +15,11 @@ ONE_HANDED = 6
 FIGHTER = "00039CF4"  # a humanoid who can hold the sword
 
 
-def still(awake):
-    """A ragdoll's awake reading (a flag or a count of awake bodies): nothing while it sleeps."""
-    if not isinstance(awake, (bool, int)):
-        raise Missing(f"ragdoll awake unreadable ({awake!r})")
-    return [f"ragdoll awake ({awake})"] if awake else []
-
-
 @contextmanager
 def opponent(ctx, base, name):
     """A restrained NPC on the stage, owned by the host and shown to the guest."""
-    npc, session, copy = ctx.spawn_host_npc(base, restrained=True)
-    try:
-        yield Opponent(ctx, npc, copy, name, session)
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
+    with host_npc(ctx, base, restrained=True) as (npc, session, copy):
+        yield Opponent(ctx, npc, session, copy, name)
 
 
 @contextmanager
@@ -72,7 +61,7 @@ def fighter(ctx):
 
 
 class Opponent:
-    def __init__(self, ctx, npc, copy, name, session=None):
+    def __init__(self, ctx, npc, session, copy, name):
         self.ctx, self.npc, self.copy, self.name, self.session = ctx, npc, copy, name, session
         self.shown = (("host", npc), ("guest", copy))
 
@@ -81,14 +70,12 @@ class Opponent:
 
     # The guest's sword
 
-    def guest_strikes(self, swing=1):
+    def guest_strikes(self):
         """True when the swing killed it or began a kill move."""
-        return play.strike_wolf(self.ctx, self.npc, self.copy, play.player_copy(self.ctx, "host"), "melee", swing)
+        return play.strike_npc(self.ctx, "client", self.copy, self.npc, "melee")
 
     def guest_fights_to_the_end(self):
-        for swing in range(2, 16):  # the first was the hit both games showed
-            if self.guest_strikes(swing):
-                break
+        play.strike_until_down(self.ctx, "client", self.copy, self.npc, "melee")
         self.expect_dead()
 
     def expect_hit_shown(self):
@@ -103,11 +90,7 @@ class Opponent:
               lambda killer: combat.expected(killer, guest, "killer"), 5)
 
     def expect_same_resting_place(self):
-        rest = play.comes_to_rest(self.ctx, "[host] the wolf's body comes to rest",
-                                  lambda: (self.ctx.host_world(self.npc).get("placement") or {}).get("position"), 0.5)
-        until(self.ctx, "[guest] the copy's body lies with it",
-              lambda: copy_reading(self.ctx, "client", self.copy, "actual", owner=rest),
-              lambda row: combat.together(row, POSITION_TOLERANCE), 3)
+        play.lies_with_owner(self.ctx, self.npc, self.copy)
 
     # The host's kill move
 
@@ -187,12 +170,7 @@ class Opponent:
 
     def lies_still(self):
         """Its death has played out, as a player sees the body fall and lie (life state 2, the ragdoll asleep)."""
-        def read():
-            actor = self.ctx.actor_snapshot("", self.npc)
-            return dict(life_state=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),
-                        awake=(actor.get("ragdoll") or {}).get("awake"))
-        until(self.ctx, f"[host] the {self.name} has finished dying and lies still", read,
-              lambda row: combat.expected(row["life_state"], 2, "life state") + still(row["awake"]), 20)
+        play.finished_dying(self.ctx, self.npc)
 
     def stands_up(self):
         """Back on its feet after the revive, as a player sees it get up."""
@@ -204,13 +182,13 @@ class Opponent:
               lambda value: combat.expected(value, dead, "dead"), 10)
         description = f"[guest] its copy is {'dead' if dead else 'alive'}"
         problems = lambda value: combat.expected(value, dead, "copy dead")  # noqa: E731
-        if not dead and self.session is not None:
+        if not dead:
             # A revived NPC is a new life: the guest retires the dead body's copy and shows a new one (ComparePopulation);
             # its session finds the current one through the change.
             self.copy = wait_session_copy(self.ctx, description, self.session, "dead", problems, 15)
             self.shown = (("host", self.npc), ("guest", self.copy))
             return
-        wait_copy(self.ctx, description, self.copy, "dead", problems, 5 if dead else 15)
+        wait_copy(self.ctx, description, self.copy, "dead", problems, 5)
 
     def expect_alive(self):
         self.expect_dead(False)

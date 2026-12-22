@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 from . import suite
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import own_history
 from .registry import Registry, Round
 from .reporting import FlowResult
 from .session import Session
@@ -52,19 +53,19 @@ class Suite(unittest.TestCase):
         placed = Round("placed", Mock(), "loaded", cell="FortGreenwall01")
         ctx.registry.add("take", ["gate"], Mock(), doc="A pickup", feature="items", rounds=(placed,))
         ctx.registry.add("vision", ["late-save"], Mock(), doc="A story", feature="world", save="LateSave")
-        for method in ("command_duo", "prepare_baseline", "run_flow", "stop_duo", "hold_duo_for", "duo_finish",
-                       "fold_local_history"):
+        for method in ("command_duo", "prepare_baseline", "run_flow", "stop_duo", "hold_duo_for", "duo_finish"):
             setattr(ctx, method, Mock())
         ctx.duo_lock = Mock(return_value=Mock(role="holder", **{"take_kept.return_value": False,
                                                                 "park.return_value": False}))
         ctx.duo_games_running = Mock(return_value=False)
         for side, game in (("host", ctx.host), ("client", ctx.guest)):
-            game.prefix = self.root / side
+            game.prefix, game.control = self.root / side, self.root / side / "control"
             game.my_games = game.prefix / "pfx/drive_c/Documents/My Games/Skyrim Special Edition"
+            game.control.mkdir(parents=True)
             (game.my_games / "Saves").mkdir(parents=True)
             (game.my_games / "SKSE").mkdir(parents=True)
         ctx.git_head = Mock(return_value="main")
-        ctx.history_path = Mock(return_value=self.root / "history.jsonl")
+        own_history(self)
         ctx.run_flow.return_value = self.result("take")
         self.loaded.return_value = self.result("placed")
 
@@ -96,7 +97,7 @@ class Suite(unittest.TestCase):
         self.ctx.stop_duo.assert_not_called()
 
     def test_a_crash_of_another_run_while_this_one_queues_is_not_its_own(self):
-        # 20261220-120114: native-physics waited in the queue and failed on the crash of the run before it.
+        # native-physics waited in the queue and failed on the crash of the run before it.
         own, other = Path("crash-2026-12-20-12-00-00.log"), Path("crash-2026-12-20-12-05-59.log")
         logs = {"": [], "client": [own]}  # own: as the scenario before this one shut down
         self.ctx.crash_logs = lambda name: list(logs[name])
@@ -137,6 +138,18 @@ class Suite(unittest.TestCase):
         self.assertFalse(entry["gate_eligible"])
         self.assertEqual(self.ctx.stop_duo.call_count, 2)
         self.assertIn("drop missing", self.output.getvalue())
+
+    def test_a_rounds_notes_reach_the_total_its_own_result_and_the_screen(self):
+        self.ctx.run_flow.return_value = self.result("take")
+        self.ctx.run_flow.return_value.notes.append("2 compared loosely")
+        self.loaded.return_value = self.result("placed")
+        self.execute("run", "take")
+        entry, = self.history()
+        self.assertEqual(entry["notes"], ["take: 2 compared loosely"])
+        self.assertEqual([row["notes"] for row in entry["rounds"]], [["2 compared loosely"], []])
+        self.assertEqual(json.loads((Path(entry["rounds"][0]["evidence"]) / "result.json").read_text())["notes"],
+                         ["2 compared loosely"])
+        self.assertIn("note  take: 2 compared loosely", self.output.getvalue())
 
     def test_partial_manual_round_never_credits_the_canonical_name(self):
         self.ctx.record_flow_history(self.result("take"), shuffled=True)
@@ -185,8 +198,10 @@ class Suite(unittest.TestCase):
 
     def test_a_joined_command_cannot_take_an_existing_reservation(self):
         self.ctx.duo_lock.return_value.role = "joined"
-        with self.assertRaisesRegex(Inconclusive, "another command"):
-            self.execute("run", "take")
+        with self.assertRaises(SystemExit):
+            self.execute("run", "vision")
+        self.assertEqual(self.history()[0]["status"], "INCONCLUSIVE")
+        self.assertIn("another command", self.history()[0]["result"])
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
 
@@ -314,15 +329,16 @@ class Suite(unittest.TestCase):
 
     def test_queue_time_is_not_the_first_scenarios(self):
         self.share("a", "b")
-        self.ctx.hold_duo_for.side_effect = lambda *_: time.sleep(0.3)  # waiting in the duo's queue
-        self.execute("run", "a", "b")
-        self.assertLess(self.history()[0]["seconds"], 0.3)
+        now = [0.0]
+        self.ctx.hold_duo_for.side_effect = lambda *_: now.__setitem__(0, now[0] + 600)  # waiting in the duo's queue
+        with patch.object(suite.time, "monotonic", side_effect=lambda: now[0]):
+            self.execute("run", "a", "b")
+        self.assertLess(self.history()[0]["seconds"], 600)
 
     def keeping(self):
         """A lock whose keeper takes a parked pair, the running games' boot record and fixed sources."""
         lock = self.ctx.duo_lock.return_value
         lock.park.return_value = True
-        self.ctx.host.control.mkdir(parents=True, exist_ok=True)
         (self.ctx.host.control / "boot.json").write_text(json.dumps({"started": 123.0}))
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -363,6 +379,16 @@ class Suite(unittest.TestCase):
         self.assertTrue(rows[2]["pair"]["adopted"])
         self.assertIn("host +0.25 GiB", rows[3]["pair"]["next"]["reason"])  # growth from the first settle
         self.assertEqual(self.kept()["uses"], 4)
+
+    def test_an_interrupt_while_a_kept_pair_is_adopted_stops_its_games(self):
+        self.share("a", "b")
+        lock = self.keeping()
+        self.execute("run", "a")
+        self.next_run(lock)
+        self.ctx.prepare_baseline.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.execute("run", "b")
+        self.ctx.stop_duo.assert_called_once()
 
     def test_a_changed_build_other_arguments_or_a_full_pair_boot_fresh(self):
         from .pair_reuse import FLOWS_PER_PAIR
@@ -421,8 +447,9 @@ class Suite(unittest.TestCase):
 
     def test_an_existing_pair_is_never_taken_over(self):
         self.ctx.duo_games_running.return_value = True
-        with self.assertRaises(Inconclusive):
-            self.execute("run", "take")
+        with self.assertRaises(SystemExit):
+            self.execute("run", "vision")
+        self.assertEqual(self.history()[0]["status"], "INCONCLUSIVE")
         self.ctx.command_duo.assert_not_called()
         self.ctx.stop_duo.assert_not_called()
 

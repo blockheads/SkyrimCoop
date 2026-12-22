@@ -90,6 +90,7 @@ Json PlaceBefore(PlayerCharacter& aPlayer, PlayerCamera& aCamera, TESObjectREFR&
     const float distance = aRequest.value("distance", 120.f);
     if (!std::isfinite(first) || !std::isfinite(distance) || distance <= 0.f)
         return Failure("need a finite bearing and a positive distance");
+    const auto rise = aRequest.contains("rise") ? std::optional(aRequest["rise"].get<float>()) : std::nullopt;
 
     constexpr auto unavailable = "no clear spot: physics world or ray unavailable";
     std::string blocked;
@@ -101,10 +102,12 @@ Json PlaceBefore(PlayerCharacter& aPlayer, PlayerCamera& aCamera, TESObjectREFR&
         if (!floor)
             return Failure(unavailable);
         const Vec feet(spot.x, spot.y, floor->Point[2]);
-        const bool actor = Cast<Actor>(TESForm::GetById(floor->Reference)) != nullptr;
-        const auto why = ActionSteer::IsFloor(floor->Hit, actor)
-                             ? Clearance(feet, aim, aTarget.formID)
-                             : std::optional(floor->Hit ? "standing on " + Obstacle(*floor) : "no floor");
+        // An actor's body holds a player up only until they slide off.
+        const auto why = !floor->Hit                     ? std::optional<std::string>("no floor")
+                         : GameRaycast::ActorHit(*floor) ? std::optional("standing on " + Obstacle(*floor))
+                         : !ActionSteer::WithinRise(feet.z, target.z, rise)
+                             ? std::optional(std::format("{:.0f} above the target", feet.z - target.z))
+                             : Clearance(feet, aim, aTarget.formID);
         if (!why)
             return Failure(unavailable);
         if (!why->empty())

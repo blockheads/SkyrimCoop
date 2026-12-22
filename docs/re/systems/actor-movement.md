@@ -300,7 +300,7 @@ Actor::ProcessTracking (38009): kWasInFrustum (+0xE8 bit 21) = (nibble == 7)
 Measured 2026-11-05 (duo, animation trace with root, feet, cull and movement state): host owners in cull state 5 move
 their feet 0.01-0.26 units per unit travelled, drawn ones (2 or 7) 0.74-1.17. Dorthe ran 1,234 units culled with her
 foot bones still, while `kWasInFrustum` read true. Copies on the guest stay posed when culled (0.51-1.42): we set
-`kForceAnimGraphUpdate` on them. The gait check (`GaitWatch`, `check_gait`) now counts drawn steps only, and the
+`kForceAnimGraphUpdate` on them. The gait check (`GaitWatch`, `watch_walks`) now counts drawn steps only, and the
 observer's pose comparison reads `pose_visibility.drawn` (the 3D's `kNotVisible`) instead of `was_in_frustum`
 (`culled-npc-pose-readings.md`). Vanilla control (`ref_steps vanilla=true`, the stand-in started in Riverwood): the
 same NPCs walk with steady steps.

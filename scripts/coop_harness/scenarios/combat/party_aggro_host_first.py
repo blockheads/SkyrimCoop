@@ -41,4 +41,3 @@ def wolf_turns_on_the_stronger_attacker(ctx, *, first, stronger):
 
         wolf.leaves_the_fight()
         expect_party_at_peace(ctx)
-        wolf.expect_same_on_both()

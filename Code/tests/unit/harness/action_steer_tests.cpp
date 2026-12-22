@@ -102,9 +102,10 @@ TEST_CASE("A watch keeps a value's lowest and highest with their frames", "[acti
     CHECK(seen.MaxFrame == 3);
 }
 
-TEST_CASE("A player is placed on the world, never on another actor", "[action-steer]")
+TEST_CASE("A spot's floor may stand only so far above the target, when the caller sets how far", "[action-steer]")
 {
-    CHECK(IsFloor(true, false));
-    CHECK_FALSE(IsFloor(true, true));
-    CHECK_FALSE(IsFloor(false, false));
+    CHECK(WithinRise(143.f, 100.f, 50.f));
+    CHECK(WithinRise(-60.f, 100.f, 50.f));
+    CHECK_FALSE(WithinRise(158.f, 100.f, 50.f));
+    CHECK(WithinRise(240.f, 100.f, std::nullopt));
 }

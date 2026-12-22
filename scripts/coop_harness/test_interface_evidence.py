@@ -1,19 +1,34 @@
 """Replay native keyboard and map readings without input devices or a display."""
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from .actions.dialogue import DialogueActions
+from .actions.input import InputActions
 from .actions.interface import InterfaceActions, wait_pin
 from .actions.inventory import wait_menu
 from .actions.menus import OpenMenu
 from .checks import Missing, markers
 from .common import QUICK_MAP_KEY, SHIFT_KEY, TWEEN_MENU_KEY
 from .errors import GameCrash, Inconclusive, TestFailure
+from .offline import Failed, offline
 from .actions import hud, interface, keyboard, party_markers
-from .test_join_evidence import offline
 
 
 class InputEvidence(unittest.TestCase):
+    def test_a_blocked_side_of_a_named_reference_gives_way_to_a_clear_one(self):
+        ctx = Mock()
+        ctx.resolve.return_value = 0xFF001234
+        ctx.player_command.return_value = dict(bearing=180)
+        self.assertEqual(InputActions.place_before(ctx, "client", "horse", 90, bearing=90), dict(bearing=180))
+        ctx.player_command.assert_called_once_with(
+            "client", {"cmd": "place", "target": 0xFF001234, "distance": 90, "bearing": 90})
+        InputActions.place_before(ctx, "client", "horse", 90, bearing=180, rise=50)
+        self.assertEqual(ctx.player_command.call_args.args[1]["rise"], 50)
+        for blocked, verdict in ((TestFailure("no clear spot"), Inconclusive), (GameCrash("crash"), GameCrash)):
+            ctx.player_command.side_effect = blocked
+            with self.assertRaises(verdict):
+                InputActions.place_before(ctx, "client", "horse", 90)
+
     def test_r_waits_for_the_last_draw_to_play_out_and_is_pressed_once(self):
         ctx = offline()
         ctx.local_player.side_effect = [dict(equipping=True, unequipping=False), {},
@@ -120,14 +135,14 @@ class MarkerEvidence(unittest.TestCase):
             wait_pin(ctx, "", False)
         ctx.map_status.return_value = dict(players=[dict(id=2)])
         wait_pin(ctx, "", False)
-        with self.assertRaisesRegex(TestFailure, "no marker"):
+        with self.assertRaisesRegex(Failed, "no marker"):
             wait_pin(ctx, "", True, pin)
 
     def test_world_label_failure_saves_the_last_sample_without_a_fourth_movie_read(self):
         ctx = offline()
         values = {".textField.text": "Wrong", "._visible": False, ".TextClip._visible": 0, ".TextClip._alpha": 50}
         ctx.menu_var.side_effect = lambda game, menu, path: values.get(path.removeprefix("pin"), 0)
-        with patch.object(party_markers, "evidence") as capture, self.assertRaisesRegex(TestFailure, "Wrong"):
+        with patch.object(party_markers, "evidence") as capture, self.assertRaisesRegex(Failed, "Wrong"):
             party_markers._label(ctx, "host", "Ana", "pin", "world-map", local=False)
         captured = capture.call_args.args[-1]
         self.assertEqual(ctx.menu_var.call_count, 3 * len(captured))
@@ -148,7 +163,7 @@ class MarkerEvidence(unittest.TestCase):
         self.assertEqual(len(markers.local_ready(dict(ready=False, alpha=98, parent_alpha=0))), 3)
         self.assertFalse(markers.local_ready(dict(ready=True, alpha=100, parent_alpha=100)))
 
-    def test_compass_uses_each_games_actual_slot_and_the_enemy_watch_preserves_crashes(self):
+    def test_compass_uses_each_games_actual_slot(self):
         ctx = offline()
         ctx.player_copy.return_value = 41
         ctx.map_status.side_effect = [dict(compass_start=i, compass_frame=17, compass_count=1, players=[dict(id=i)])
@@ -163,9 +178,6 @@ class MarkerEvidence(unittest.TestCase):
         for index, receipt in zip((0, 3), save.call_args_list, strict=True):
             self.assertIn(f"CompassMarkerList.{index}.movie", next(iter(receipt.args[-1])))
         self.assertEqual(len(markers.compass(dict(ctx.samples[0]["row"], frame=9, scale=0, alpha=0))), 3)
-        ctx.compass_enemies.side_effect = GameCrash("lost game")
-        with self.assertRaises(GameCrash):
-            InterfaceActions.expect_compass_enemies(ctx)
 
     def test_the_pin_has_to_follow_one_step_while_the_map_stays_open(self):
         for after, passes in ((5, True), (0, False)):
@@ -176,7 +188,7 @@ class MarkerEvidence(unittest.TestCase):
                 if passes:
                     world.expect_pin_follows("guest")
                 else:
-                    with self.assertRaisesRegex(TestFailure, "map pin movement"):
+                    with self.assertRaisesRegex(Failed, "map pin movement"):
                         world.expect_pin_follows("guest")
             ctx.hold_key.assert_called_once_with("guest", "d", 0.6)
             ctx.tap_key.assert_not_called()
@@ -225,7 +237,7 @@ class MarkerEvidence(unittest.TestCase):
         players = [dict(id=2)]
         ctx.map_status.side_effect = [dict(players=players, pin=here), *[dict(players=players, pin=elsewhere)] * 3,
                                       dict(players=players), dict(players=players)]
-        with self.assertRaisesRegex(TestFailure, "50.000 units from placement"), hud.shared_map_pin(ctx) as pin:
+        with self.assertRaisesRegex(Failed, "50.000 units from placement"), hud.shared_map_pin(ctx) as pin:
             pin.place("guest")
             pin.expect_shown("host")
             pin.expect_shown("host")

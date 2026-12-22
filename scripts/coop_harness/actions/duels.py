@@ -2,12 +2,12 @@
 from contextlib import contextmanager
 from time import monotonic
 
+from .native_tools import character_name
 from . import combat as play
-from .fallen import OTHER
-from .magic import status
-from ..checks import combat, death
-from ..common import FIREBOLT, INSTANCE, IRON_ARROW, MELEE_GAP, SPELL_GAP
-from ..errors import Inconclusive, cleanup
+from .magic import reading, status
+from ..checks import OTHER, combat, death
+from ..common import FIRE_DAMAGE, FIREBOLT, INSTANCE, IRON_ARROW, MELEE_GAP, SPELL_GAP
+from ..errors import cleanup
 from ..evidence import check, until
 from ..objects import AnimTrace, RagdollTrace
 
@@ -55,7 +55,8 @@ class Duel:
 
     def hits_with_firebolt(self):
         self._readies("firebolt", SPELL_GAP, self.ctx.give_spell, FIREBOLT)
-        self.hit.update(play.firebolt_start(self.ctx, self.attacker, self.victim))
+        self.effect = reading(self.ctx, self.victim, "spell_effect", spell=FIREBOLT, effect=FIRE_DAMAGE)
+        self.since = self.ctx.engine_events(self.victim)[1]
         self.ctx.cast_spell(self.attacker, self.copy, FIREBOLT)
 
     def _readies(self, weapon, gap, give, *item):
@@ -64,13 +65,26 @@ class Duel:
         give(self.attacker, *item)
         self.ctx.place_before(self.attacker, self.copy, gap)
         self.ctx.draw(self.attacker)
-        self.hit = dict(weapon=weapon, before=play.player_health(self.ctx, self.victim),
-                        initial=play.asked_damage(self.ctx, self.attacker),
-                        cursors={g: self.ctx.engine_events(g)[1] for g in (self.attacker, self.victim)})
+        self.weapon, self.before = weapon, play.player_health(self.ctx, self.victim)
+        self.asked = play.asked_damage(self.ctx, self.attacker)
 
     def expect_one_hit(self):
         """The damage the attacker's game asked for, once, on both games. The victim takes up no fight."""
-        play.observe_hit(self.ctx, self.attacker, self.victim, self.copy, **self.hit)
+        row = self._after_hit()
+        asked = (play.asked_damage(self.ctx, self.attacker) - self.asked) / 100
+        check(self.ctx, f"one {self.weapon} hit", dict(row, asked=asked), combat.single_hit)
+
+    def expect_one_firebolt(self):
+        """One application of the spell, its damage within the burn it can do. The victim takes up no fight."""
+        row = self._after_hit()
+        events, _ = self.ctx.engine_events(self.victim, self.since, strict=True)
+        casters = [e.get("caster") for e in events if e["kind"] == "magic_effect_apply"
+                   and e.get("effect") == FIRE_DAMAGE and e.get("target") == 0x14]
+        check(self.ctx, "one Firebolt", dict(row, effect=self.effect, applications=len(casters), sources=casters,
+                                             caster=play.player_copy(self.ctx, self.victim)), combat.firebolt_hit)
+
+    def _after_hit(self):
+        return play.observe_hit(self.ctx, self.attacker, self.victim, self.copy, self.weapon, self.before)
 
     # A killing blow
 
@@ -113,9 +127,7 @@ class Duel:
 
     def expect_killer_named(self):
         """Both chats and the victim's own game name the attacker."""
-        names = {who: self.ctx.player_record(who).get("name") for who in OTHER}
-        if any(not isinstance(name, str) or not name for name in names.values()):
-            raise Inconclusive(f"missing player names {names}")
+        names = {who: character_name(self.ctx, who) for who in OTHER}
         line = f"{names[self.victim]} was killed by {names[self.attacker]}."
         for who in OTHER:
             until(self.ctx, f"[{who}] the chat names the killer", lambda: self.ctx.system_chat(who),
@@ -225,7 +237,7 @@ class CrossedSwings:
     def both_swing_at_once(self):
         """Both swing at once. Each game starting its own pair before it hears of the other (crossed, R1) and one
         game's pair reaching the other first, whose swing then stays plain (R2), are both Skyrim's rules played out."""
-        self.exchange = self.ctx.kill_move_exchange(self.copies)
+        self.ctx.kill_move_exchange(self.copies)
 
     def expect_one_winner(self):
         down = check(self.ctx, "one player survives the exchange", play.down_states(self.ctx), death.one_winner)

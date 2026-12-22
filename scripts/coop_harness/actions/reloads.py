@@ -3,10 +3,9 @@ import time
 from contextlib import contextmanager
 
 from . import followers
-from .dialogue import frame
-from .magic import status
+from .magic import frame, status
 from .travel import starting_cell
-from ..checks import death, reloads as rules
+from ..checks import PLAYERS, death, reloads as rules
 from ..checks.actors import guest_copy
 from ..checks.followers import same_cell
 from ..checks.session import differences
@@ -59,7 +58,7 @@ class Party:
         for game in ("client", ""):
             ctx.console_on(game, "player.kill")
         until(ctx, "both players see the wipe",
-              lambda: {who: ctx.game(who).rpc({"cmd": "death_status"}) for who in rules.PLAYERS}, death.wiped, 15)
+              lambda: {who: ctx.game(who).rpc({"cmd": "death_status"}) for who in PLAYERS}, death.wiped, 15)
         ctx.load_latest_from_menu("")
         ctx.party_restored(level)
 
@@ -137,7 +136,7 @@ class Party:
 
     def inventories(self):
         """Each player's bag on its own game."""
-        return {who: self.ctx.player_record(who).get("items") for who in rules.PLAYERS}
+        return {who: self.ctx.player_record(who).get("items") for who in PLAYERS}
 
     def expect_inventories(self, before):
         check(self.ctx, f"players kept their items after the {self.last}", dict(before=before, after=self.inventories()),

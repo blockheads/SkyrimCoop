@@ -1,8 +1,8 @@
 """The party's one custom map marker, placed and removed on the real map."""
 from contextlib import contextmanager
 
+from ..checks import PLAYERS
 from .interface import wait_pin
-from ..checks.pickup import PLAYERS
 from ..common import HOME_CELL, LEAVE_IT_BUTTON, OUTDOOR_CELL
 from ..errors import cleanup
 

@@ -1,7 +1,6 @@
 """riverwood-day-one: a party's first stretch in Riverwood, from the Dragonslayer late save. A Lovely Letter from start to
 reward (Faendal, Camilla in the Riverwood Trader, Faendal again), then Embershard Mine: the lookout outside, in through
-the door, the first bandit, his loot, and out. Ids and lines from the MCP play of 2026-11-05
-(docs/design/playthrough-flows.md)."""
+the door, the first bandit, his loot, and out (docs/design/playthrough-flows.md)."""
 from .flow import Step, carries, quest_at, same_items, together
 
 NAME = "riverwood-day-one"

@@ -2,8 +2,7 @@
 import math
 
 from . import Missing
-from .bodies import position
-from .inventory import equals, integer, number, point
+from .inventory import integer, number, point
 
 
 def same_hanging_mace(host, guest, tolerance, turn):
@@ -70,21 +69,6 @@ def damage(round_):
     return hits
 
 
-def armed(lying, hanging, within=25.0):
-    """Each of a trap's falling parts still hangs where the cell put it."""
-    problems = []
-    for ref, expected in hanging.items():
-        key = f"{ref:X}" if isinstance(ref, int) else ref
-        at = lying.get(key)
-        if at is None:
-            problems.append(f"{key} missing (expected {list(expected)})")
-            continue
-        gap = math.dist(point(at, key), expected)
-        if gap > within:
-            problems.append(f"{key} at {list(at)}, {gap:.0f} from {list(expected)}")
-    return problems
-
-
 def hurt(row):
     rounds, least = row["rounds"], row["least"]
     results = row["results"]
@@ -98,8 +82,7 @@ def hurt(row):
         except Missing as error:
             gaps.append(f"round {n}: {error}")
     if rounds - len(misses) < least:
-        label = "armed trap" if misses and all(results[n - 1].get("armed") for n in misses) else "trap"
-        return [f"{label} missed rounds {misses}, needed damage in {least} of {rounds}"] + gaps
+        return [f"trap missed rounds {misses}, needed damage in {least} of {rounds}"] + gaps
     if rounds - len(misses) - len(gaps) < least:
         raise Missing(" | ".join(gaps))
     return []
@@ -151,33 +134,3 @@ def horse_hurt(row):
 def horse_copy(row):
     expected, actual = number(row["owner"], "owner health"), number(row["copy"], "copy health")
     return [] if abs(actual - expected) < 1 else [f"copy health {actual}, owner {expected}, expected gap < 1"]
-
-
-def motion_readings(rows, motion):
-    if not rows:
-        raise Missing("no bodies to compare")
-    problems = []
-    for ref, body in rows.items():
-        position(body, ref)
-        actual = integer(body.get("motion"), f"{ref} motion")
-        if motion is not None:
-            problems += equals(actual, motion, f"{ref} motion")
-    return problems
-
-
-def as_host(row, within, like=None):
-    host, guest = row["host"], row["guest"]
-    problems = motion_readings(host, None)
-    for ref, body in host.items():
-        for label, other in (("guest", guest), ("before", like)):
-            if other is None and label == "before":
-                continue
-            view = other.get(ref)
-            if view is None and label == "guest":
-                problems.append(f"{ref} has no body in the guest's game")
-                continue
-            gap = math.dist(position(body), position(view, f"{label} {ref}"))
-            problems += equals(view.get("motion"), body["motion"], f"{ref} {label} motion")
-            if gap > within:
-                problems.append(f"{ref} {label} {gap:.2f} from host, expected within {within}")
-    return problems

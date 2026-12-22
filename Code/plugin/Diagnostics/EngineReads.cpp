@@ -155,7 +155,7 @@ nlohmann::json BodyPose(Actor& aActor)
         if (!hit || !hit->Hit)
             return nullptr;
         const float floor = hit->Point[2];
-        const bool actor = Cast<Actor>(TESForm::GetById(hit->Reference)) != nullptr;
+        const bool actor = GameRaycast::ActorHit(*hit);
         if (hit->Layer != 12 && !hit->Simulated && !actor)
             return {{"floor_gap", p.z - floor}, {"root", root->world.translate.z - floor},
                     {"skeleton", (skeleton ? skeleton : root)->world.translate.z - floor},

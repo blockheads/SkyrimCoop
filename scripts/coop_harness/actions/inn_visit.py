@@ -5,7 +5,7 @@ from time import monotonic
 from . import pickup, population
 from .actors import bodies_loaded
 from .travel import through_door, watch_walks
-from ..checks import actors as bodies, npcs, population as rules
+from ..checks import PLAYERS, actors as bodies, npcs, population as rules
 from ..checks.population import CHICKEN, CREATED_ID, ORGNAR, one
 from ..checks.session import field
 from ..common import BANNERED_MARE, DO_NOTHING_PACKAGE, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE, LUCAN, OUTDOOR_CELL
@@ -47,7 +47,7 @@ class Visit:
         pickup.connect(self.ctx)
         with observing("player numbers"):
             self.seats = {who: field(self.ctx.player_command(who, {"cmd": "status"}), "player_id", int)
-                          for who in pickup.PLAYERS}
+                          for who in PLAYERS}
 
     def host_spawns_a_chicken(self):
         self.ctx.console_on("host", f"player.placeatme {CHICKEN:08X} 1")
@@ -83,7 +83,7 @@ class Visit:
         try:
             yield
         except BaseException:
-            for who in pickup.PLAYERS:
+            for who in PLAYERS:
                 with cleanup(self.ctx):
                     self.ctx.player_command(who, {"cmd": "jitter", "stop": True})
             raise
@@ -95,26 +95,18 @@ class Visit:
     def guest_leads_back_inside(self):
         through_door(self.ctx, "client", "", INN_DOOR_OUTSIDE, "back in the inn")
 
-    def expect_embry_seated(self):
+    def expect_embry_sits_down(self):
+        """He may still be on his way to his table when the party comes through the door."""
+        until(self.ctx, "[host] Embry sits at his table", self.worlds, lambda row: npcs.host_seated(row, EMBRY), 20, setup=True)
         until(self.ctx, "Embry sits at his table on both games", self.worlds, lambda row: npcs.seated(row, EMBRY), 5)
 
-    def expect_only_the_hosts_npcs_for_15_seconds(self, *, watch_embry=False):
+    def expect_only_the_hosts_npcs_for_15_seconds(self):
         def town(host, guest, seconds=0):
             return self.players(host, guest) + rules.placed_npcs(host, guest)
 
-        def watch(rows):
-            nonlocal watch_embry
-            # Embry may still be sitting down when the party comes through the door.
-            if watch_embry and (owner := one(rows["host"]["actors"], "form", EMBRY)) and owner["sit"] == npcs.SEATED:
-                self.expect_embry_seated()
-                watch_embry = False
-
         start = population.census(self.ctx, "the guest shows each of the host's NPCs once", town, timeout=20)
         self.sample = population.sample_interval(self.ctx, start)
-        watch(start)
-        self.next_15_seconds("the guest keeps the host's NPCs", town, on_sample=watch)
-        if watch_embry:
-            raise Inconclusive("[host] Embry was never seen seated during the Riverwood visit")
+        self.next_15_seconds("the guest keeps the host's NPCs", town)
 
     def expect_same_names_levels_and_races(self):
         until(self.ctx, "each NPC has the host's name, level and race", self.worlds, npcs.same_npcs, 20)
@@ -139,7 +131,7 @@ class Visit:
     def expect_npcs_get_up_without_shaking(self):
         """Both players stand by Embry as the host's game restarts three NPCs' day."""
         ctx = self.ctx
-        for who in pickup.PLAYERS:
+        for who in PLAYERS:
             ctx.console_on(who, f"player.moveto {EMBRY:X}")
         ctx.player_command("guest", {"cmd": "jitter", "start": True})
         try:
@@ -221,15 +213,13 @@ class Visit:
         until(self.ctx, f"released {name} chooses his own package", lambda: self.package_type(npc),
               lambda kind: npcs.chose_package(kind, DO_NOTHING_PACKAGE), 10)
 
-    def next_15_seconds(self, label, problems, first=None, *, on_sample=None):
+    def next_15_seconds(self, label, problems, first=None):
         for seconds in (5, 10, 15):
             rows = population.census(self.ctx, f"{label}, {seconds} s", lambda host, guest: problems(host, guest, seconds),
                                      after=monotonic() + 5, first=first)
             if first is not None:
                 inn_model(self.ctx, rows, self.model)
             self.sample = population.sample_interval(self.ctx, rows, self.sample)
-            if on_sample:
-                on_sample(rows)
         return rows
 
 
@@ -238,7 +228,7 @@ class MarketVisit(Visit):
 
     def start_at_noon(self):
         population.fresh(self.ctx, MARKET)
-        for who in pickup.PLAYERS:
+        for who in PLAYERS:
             self.ctx.console_on(who, "set gamehour to 12")
         before = population.census(self.ctx, "twenty shared placed NPCs before joining", rules.busy, timeout=20, setup=True)
         start = population.sample_interval(self.ctx, before, solo=True)
@@ -277,7 +267,7 @@ class MarketVisit(Visit):
         """Leaving restores the guest's solo cell. Put Lucan there before the guest joins."""
         ctx = self.ctx
         ctx.disconnect_client()
-        for who in pickup.PLAYERS:
+        for who in PLAYERS:
             ctx.go_far(who, f"player.moveto {LUCAN:X}")
         ctx.rejoin_client()
         until(ctx, "Lucan is a guest copy", lambda: ctx.actor_on("guest", LUCAN).get("role"),

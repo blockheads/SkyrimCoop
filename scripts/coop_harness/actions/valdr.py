@@ -2,10 +2,9 @@
 from contextlib import contextmanager
 
 from . import native_quests
-from .actors import wait_copy
+from .combat import dead_on_both
 from .native_quests import MOSS_MOTHER, VALDR, SharedQuest
 from ..checks import quests
-from ..checks.story import expected
 
 DEATH_STAGE = 105  # the stage his own death script sets
 
@@ -30,7 +29,7 @@ class WoundedValdr:
         self.ctx.console_on("host", f"{VALDR:X}.kill")
 
     def expect_dead_on_both(self):
-        wait_copy(self.ctx, "the guest sees Valdr die", self.copy, "dead", lambda dead: expected(dead, True, "dead"), 15)
+        dead_on_both(self.ctx, VALDR, self.copy)
 
     def expect_quest_failed_once(self):
         self.quest.expect("his death fails the quest once, in both journals",

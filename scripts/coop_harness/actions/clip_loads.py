@@ -7,7 +7,7 @@ from ..errors import cleanup
 from ..evidence import until
 from .locomotion import wait_frames
 
-# After a 45 s hold, Riverwood's copies agreed again 5.4 s after the release (clips-evidence 20261221-004043).
+# After a 45 s hold, Riverwood's copies agreed again 5.4 s after the release.
 CATCH_UP_SECONDS = 15
 
 

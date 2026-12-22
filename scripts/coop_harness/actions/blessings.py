@@ -3,9 +3,9 @@ from contextlib import contextmanager
 from time import monotonic
 
 from .magic import status
-from .travel import forward
-from ..checks import Missing, actors, travel
-from ..checks.travel import BLESSING, PLAYERS
+from .physics import pressing
+from ..checks import PLAYERS, actors, Missing, travel
+from ..checks.travel import BLESSING
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, observing, until
 from ..utilities import log
@@ -64,7 +64,7 @@ class Blessings:
             now, position = self.read()
             return dict(start=start, position=position, before=self.before, now=now)
 
-        with forward(ctx, "guest"):
+        with pressing(ctx, "guest", "forward"):
             until(ctx, "the guest walks with its blessing", walk, travel.walking, 5)
 
     def expect_aged_with_play(self):

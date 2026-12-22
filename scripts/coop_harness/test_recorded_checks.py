@@ -5,12 +5,8 @@ from unittest.mock import Mock
 from .actions.repro import ReproActions
 from .checks import Missing, recorded
 from .errors import Inconclusive, TestFailure
+from .offline import Failed, polls
 from .session import Session
-
-
-def twice(description, read, timeout, *, explain):
-    if not read() and not read():
-        raise TestFailure(f"{description} after {timeout}s: {explain()}")
 
 
 class RecordedChecks(unittest.TestCase):
@@ -18,7 +14,7 @@ class RecordedChecks(unittest.TestCase):
         self.ctx = Session()
         self.addCleanup(self.ctx.close)
         self.ctx.observe = Mock()
-        self.ctx.wait_for = twice
+        self.ctx.wait_for = polls(2)
         self.ctx.resolve = Mock(return_value=42)
         self.ctx.refresh_handles = Mock()
         self.here, self.there = {"20": {}}, {"20": {}}
@@ -44,7 +40,7 @@ class RecordedChecks(unittest.TestCase):
     def test_absent_copy_fails_but_no_reply_is_inconclusive(self):
         self.here["42"] = {"state": {"dead": False}}
         self.ctx.handles.return_value = {"wolf": {"host": 42}}
-        with self.assertRaisesRegex(TestFailure, "guest.*wolf absent") as problem:
+        with self.assertRaisesRegex(Failed, "guest.*wolf absent") as problem:
             self.ctx.expect("wolf", "actor", field="state.dead", seconds=5)
         self.assertEqual(problem.exception.verdict, "FAIL")
         self.there.clear()
@@ -60,20 +56,11 @@ class RecordedChecks(unittest.TestCase):
         self.here["40"] = self.there["41"] = {"placement": {"position": [1, 2, 3]}}
         self.assertEqual(self.ctx.expect("cup", "same_place"), {"apart": 0.0})
 
-    def test_mill_is_a_reference_and_its_change_survives_the_host_moving_on(self):
+    def test_a_value_can_name_the_reference_an_actor_uses(self):
         self.ctx.handles.return_value = {"mill": {"host": 72, "guest": 72}}
         self.ctx.resolve.side_effect = lambda name, game: {"hod": 42, "mill": 72}[name]
         self.here["42"] = {"ai": {"furniture": 72}}
         self.ctx.expect("hod", "actor", game="host", field="ai.furniture", value="mill")
-        self.ctx.world_state = Mock(side_effect=[
-            {72: {"graph": {"loaded": False}}}, {72: {"graph": {"loaded": True}}},
-            {}, {72: {"graph": {"loaded": True}}},
-        ])
-        self.ctx.reference_follows("mill", "graph.loaded")
-        self.assertEqual([c.args[0] for c in self.ctx.world_state.call_args_list], ["", "", "client", "client"])
-        self.ctx.world_state = Mock(return_value={})
-        with self.assertRaisesRegex(Inconclusive, "mill has no"):
-            self.ctx.reference_follows("mill", "graph.loaded")
 
     def test_newly_loaded_target_and_actor_come_from_the_same_snapshot(self):
         self.ctx.resolve.side_effect = lambda name, game: {"wolf": 42, "deer": 43}[name]
@@ -108,7 +95,7 @@ class RecordedChecks(unittest.TestCase):
                          [("host", 0x14, 0x747FB), ("guest", 0x14, 0x747FB)])
         self.ctx.player_command.assert_called_once_with("host", {"cmd": "guest_item_count", "item": 0x747FB})
         self.ctx.player_command.return_value = {"count": 1}
-        with self.assertRaisesRegex(TestFailure, "record"):
+        with self.assertRaisesRegex(Failed, "record"):
             self.ctx.expect("747fb", "party_carry", value=[0])
         self.ctx.player_command.return_value = {}
         with self.assertRaises(Inconclusive):
@@ -121,7 +108,7 @@ class RecordedChecks(unittest.TestCase):
         self.ctx.item_count = Mock(return_value=2)
         self.assertEqual(self.ctx.expect("29", "party_tag")["party_tag"]["guest"], ["[Q] Claw"])
         self.ctx.item_count.return_value = 3
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             self.ctx.expect("29", "party_tag")
         self.ctx.item_count.return_value = None
         with self.assertRaises(Inconclusive):

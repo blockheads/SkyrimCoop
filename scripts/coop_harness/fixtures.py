@@ -2,6 +2,7 @@
 import json
 import math
 import time
+from .actions.physics import discard
 from .errors import Inconclusive, TestFailure
 from .comparisons import distance, is_close, near
 from .common import (
@@ -55,7 +56,7 @@ class Fixtures:
 
     def record_world_home(ctx, preserve_current=False):
         # Saved stories keep their weather and hour; empty test worlds use clear noon. The guest follows normal sync.
-        # A status read just after a load can have no calendar yet (20261220-101122).
+        # A status read just after a load can have no calendar yet.
         fields = ("year", "month", "day", "hour", "scale")
         ctx.wait_for("baseline: the host's calendar can be read", lambda: all(f in ctx.calendar("") for f in fields), 10)
         time_ = ctx.calendar("")
@@ -87,6 +88,11 @@ class Fixtures:
     def save_home(ctx, cell_name=HOME_CELL):
         """Records the world fixture and each player's placement, equipment, level and maximum values."""
         populated = cell_name is None
+
+        def resident(actors):
+            """Every actor of a populated place, and a pack QASmoke's placed ones without the created."""
+            return sorted(a for a in actors if populated or PACK and a < CREATED_ID)
+
         world = ctx.record_world_home(preserve_current=populated)
         for name in ("", "client"):
             ctx.apply_session_inis(name)
@@ -99,12 +105,9 @@ class Fixtures:
                     "level": ctx.game_state(name).get("level"), "cell": placement.get("cell"), "cell_name": cell_name,
                     "values": {value: me.get("values", {}).get(f"max_{value}") for value in PLAYER_VALUES},
                     "world": world,
-                    # Keep placed plugin residents (< CREATED_ID) in pack QASmoke; drop spawned FF actors.
-                    "npcs": (sorted(ctx.owned_npcs(name)) if populated
-                             else sorted(a for a in ctx.owned_npcs(name) if a < CREATED_ID) if PACK else []),
+                    "npcs": resident(ctx.owned_npcs(name)),
                     # The copies' shared subjects (a created NPC's has the high bit): a load renumbers the copies.
-                    "copies": (sorted(ctx.copy_subjects(ctx.actors_on(name))) if populated
-                               else sorted(a for a in ctx.copy_subjects(ctx.actors_on(name)) if a < CREATED_ID) if PACK else []),
+                    "copies": resident(ctx.copy_subjects(ctx.actors_on(name))),
                     "items": ctx.carried_items(name),
                     # The voice slot (a shout or power), which unequip_all (38899) leaves alone: reset_player clears it.
                     "voice": ctx.player_record(name)["magic"]["shout"]}
@@ -165,12 +168,15 @@ class Fixtures:
         return sorted(actor for actor in set(actors) - set(home.get(field, []))
                       if not allow_placed or actor >= CREATED_ID)
 
+    def places_on_host(ctx):
+        rows = (ctx.local_player("") or {}).get("local_actors") or {}
+        return {row.get("session_id"): row.get("position") for row in rows.values()}
+
     def story_copies_in_reach(ctx, subjects, position):
         """Alduin can fly out of reach and unload between recording and checking. Keep every unknown place."""
         if not subjects or not position:
             return subjects
-        rows = (ctx.local_player("") or {}).get("local_actors") or {}
-        places = {row.get("session_id"): row.get("position") for row in rows.values()}
+        places = ctx.places_on_host()
 
         def left_the_area(there):
             return there and max(abs(a - b) for a, b in zip(there[:2], position[:2])) > LOADED_REACH
@@ -298,8 +304,8 @@ class Fixtures:
                 log(f"a player left the late save's cell: the party loads {save}")
                 ctx.load_party(save)
         home = ctx.load_home("")
-        # A conversation still running on an NPC about to go would be removed under it (the guest crash in 37541,
-        # 2026-10-29): the play path for that is placed-speaker-deleted-mid-conversation, not the baseline.
+        # A conversation still running on an NPC about to go would be removed under it (the guest crash in
+        # 37541): the play path for that is placed-speaker-deleted-mid-conversation, not the baseline.
         if any(ctx.dialogue(name).get("speaker") for name in ("", "client")):
             ctx.close_dialogues()
         ctx.dismiss_pack_popups()
@@ -317,8 +323,7 @@ class Fixtures:
         for name in ("", "client"):
             for npc in ctx.baseline_npc_additions(ctx.owned_npcs(name), ctx.load_home(name), "npcs"):
                 if npc >= CREATED_ID:
-                    ctx.console_on(name, f"{npc:08X}.disable")
-                    ctx.console_on(name, f"{npc:08X}.markfordelete")
+                    discard(ctx, name, npc)
                 else:  # a plugin's NPC (staged, or one that walked in) goes back where the game placed it, never deleted
                     ctx.player_command(name, {"cmd": "move_actor", "actor": npc, "home": True})
         ctx.await_respawns()
@@ -416,10 +421,9 @@ class Fixtures:
             if world.get("live") and name:
                 gone = ctx.story_copies_in_reach(gone, position)
             if gone:
-                problems.append(f"{game}: no longer shows NPC copies {[f'{n:08X}' for n in gone]}")
-                rows = (ctx.local_player("") or {}).get("local_actors") or {}
-                has = {row.get("session_id"): row.get("position") for row in rows.values()}
-                log(f"  the host has them at {[has.get(n, 'not loaded') for n in gone]}, the {game} stands at {position}")
+                places = ctx.places_on_host()
+                problems.append(f"{game}: no longer shows NPC copies {[f'{n:08X}' for n in gone]}, which the host has at "
+                                f"{[places.get(n, 'not loaded') for n in gone]}")
             shown = ctx.shown_copy_subjects(actors)
             if twice := sorted({n for n in shown if shown.count(n) > 1}):
                 problems.append(f"{game}: shows more than one copy of NPC {[f'{n:08X}' for n in twice]}")

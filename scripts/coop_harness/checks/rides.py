@@ -18,12 +18,10 @@ def party_horse(row, owner):
     return differences(row, {"owner": owner}) + unranked
 
 
-def prompt(text, word, *, offered=True):
+def prompt_lacks(text, word):
     if not isinstance(text, str):
         raise Missing("no activation text")
-    if (word in text) == offered:
-        return []
-    return [f"prompt {text!r} should {'offer' if offered else 'omit'} {word!r}"]
+    return [f"prompt {text!r} should omit {word!r}"] if word in text else []
 
 
 def clear_target(row):
@@ -146,24 +144,6 @@ def copies_ready(rows):
     return problems
 
 
-def with_horse(rows, within):
-    problems = []
-    aboard = False
-    for who in SCREENS:
-        copy, horse = rows[who]["copy"], rows[who]["horse"]
-        if copy is None:
-            problems.append(f"[{who}] rider copy absent")
-        elif field(copy, "riding", bool):
-            aboard = True
-            if horse is None:
-                problems.append(f"[{who}] horse absent")
-                continue
-            gap = math.dist(position(copy, "rider")[:2], position(horse, "horse")[:2])
-            if gap > within:
-                problems.append(f"[{who} {copy['form']:X}] {gap:.1f} units from its horse, expected at most {within}")
-    return problems if aboard else problems + ["neither copy rides the horse"]
-
-
 def identity(actor):
     result = {name: field(actor, name, int) for name in ("form", "subject", "life")}
     if result["subject"] == -1:
@@ -236,13 +216,6 @@ def nearby(rows, limit):
     return [] if gap < limit else [f"{gap:.1f} units apart, expected under {limit}"]
 
 
-def followed(row):
-    if row["horse"] is None:
-        return ["observer's horse absent"]
-    gap = math.dist(position(row["horse"], "horse")[:2], point(row["rider"], "rider")[:2])
-    return [] if gap < 200 else [f"observer's horse {gap:.1f} units from rider, expected under 200"]
-
-
 def distance_ridden(row, start, least):
     gap = math.dist(point(row, "current position")[:2], point(start, "start")[:2])
     return [] if gap >= least else [f"rode {gap:.1f} units, expected at least {least}"]
@@ -277,8 +250,8 @@ def horse_moved(first, rows, *, horizontal=False):
 
 def beside(row, number, gap):
     """The checked placement can choose another clear bearing at the same distance. A guest that joined inside the
-    host's horse leaves it sliding up to 17 units as it steps out (native-mounted-join 20261220-125814: 119.5 for 130,
-    20261217: 146.1). The crosshair's own check says whether it stands close enough to ride."""
+    host's horse leaves it sliding up to 17 units as it steps out (119.5 and 146.1
+    units for 130). The crosshair's own check says whether it stands close enough to ride."""
     player = field(field(row, "riders", dict), number, dict)
     off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
     problems = [] if abs(off - gap) < 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
@@ -380,7 +353,7 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
 
 
 STALL = 0.06  # seconds: a frame this long shows the place it began with, and the next frame shows the rest
-SLOW = 0.045  # two of these within STALLED_FRAMES fall behind like one stall (60, 54, 18 and 49 ms, 2026-12-18)
+SLOW = 0.045  # two of these within STALLED_FRAMES fall behind like one stall (60, 54, 18 and 49 ms)
 STALLED_FRAMES = 4
 GALLOP = 700.0  # units a second, for a stalled frame and the next together (measured: 479 and 595, the driver's 600)
 

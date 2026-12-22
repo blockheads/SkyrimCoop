@@ -10,9 +10,10 @@ from .actions.world import WorldActions
 from .checks import Missing, names, story, world
 from .checks.travel import BLESSING
 from .common import HOME_CELL, INN, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, WAIT_KEY
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive
 from .actions import blessings, rest
 from .actions import kill_moves, objects, traps
+from .offline import Failed as Failure, offline, polls
 from .reporting import Reporting
 from .scenarios.combat import (
     kill_moves_every, names_in_every_case, scythes_hurt_both, spike_wall_hurts_both, warehouse_traps_hurt_both,
@@ -21,7 +22,6 @@ from .scenarios.items import sword_box_asks_client
 from .scenarios.world import (
     guest_sleep_fires_host_script as shared_sleep, ring_turns_for_client, shared_wait_guest as shared_wait,
 )
-from .test_live_oracles import wait
 
 
 COPY = 0xFF000042
@@ -32,7 +32,7 @@ class RestControls(unittest.TestCase):
     """Real slider and prompt handling under the scenarios, with one scripted clock for both games."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         ctx.game.return_value.read_status.return_value = dict(
             player_id=1, session=dict(world_ready=True), player=dict(has_3d=True), menus=["HUD Menu"], kill_camera=False)
         ctx.shared_wait_menu.side_effect = lambda game: WorldActions.shared_wait_menu(ctx, game)
@@ -117,7 +117,7 @@ class SharedSleep(unittest.TestCase):
     """The whole sleep scenario against a scripted quest that rests the players each sleep names."""
 
     def setUp(self):
-        self.ctx = ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         self.spells = dict(host=["0:2", "0:F0"], guest=["0:F1"])
         self.rewards = dict(wait=(), sleep=("host", "guest"))
         self.truncated, self.owner, self.day, self.health = False, 0, 8, 95
@@ -221,7 +221,7 @@ def blessing_frame(clock, elapsed, *, hour=2, x=0, pauses=0, left=None):
 
 class BlessingTimers(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=Failure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(), failure=Failure, cleanup_errors=[])
         self.frames = dict(host=blessing_frame(200, 5), guest=blessing_frame(100, 8))
         self.ctx.game.side_effect = lambda who: Mock(read_status=lambda live: self.frames[who])
         self.timers = blessings.Blessings(self.ctx)
@@ -378,14 +378,6 @@ class WorldReadings(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(Missing):
                 world.package_problems(row | change, "host")
 
-    def test_critters_need_a_whole_matching_round_after_four_seconds(self):
-        host = {"A": 1, "B": 2}
-        self.assertFalse(world.critters(dict(host=host, guest=dict(host, C=1))))
-        row = dict(host=host, guest={"A": 1, "B": 2}, elapsed=4)
-        self.assertFalse(world.critters(row, exact=True))
-        self.assertTrue(world.critters(dict(row, elapsed=3.99), exact=True))
-        self.assertEqual(len(world.critters(dict(row, guest={"A": 2, "C": 1}), exact=True)), 3)
-
     def test_a_lost_form_reply_is_not_a_collected_reference(self):
         ctx = Mock()
         ctx.game.return_value.rpc.side_effect = [dict(ok=True), dict(ok=False, error="no such form"), None]
@@ -394,24 +386,11 @@ class WorldReadings(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             WorldActions.in_memory(ctx, "", 37)
 
-    def test_explicit_empty_script_state_is_distinct_from_a_lost_or_refused_read(self):
-        ctx = Mock()
-        ctx.game.return_value.rpc.side_effect = [dict(ok=True, state=""), dict(ok=False, state=""), None]
-        self.assertEqual(WorldActions.stage_script_state(ctx, "", 37), "")
-        for _ in range(2):
-            with self.assertRaises(Inconclusive):
-                WorldActions.stage_script_state(ctx, "", 37)
-
     def test_partial_script_samples_cannot_prove_absence(self):
         reply = dict(stacks=[dict(frames=["DragonActorSCRIPT.OnDeath"])], truncated=False)
         self.assertEqual(story.running_stacks(reply, "dragonactorscript."), ["DragonActorSCRIPT.OnDeath"])
         with self.assertRaises(Missing):
             story.running_stacks(dict(reply, truncated=True), "MQKillDragonScript.")
-
-
-def quiet(**extra):
-    """The test doubles share one polling wait and keep cleanup errors apart from the result."""
-    return Mock(wait_for=wait, failure=Failure, cleanup_errors=[], **extra)
 
 
 class CairnDuo:
@@ -420,7 +399,7 @@ class CairnDuo:
     def __init__(self, fault=None):
         self.fault, self.bag, self.events = fault, {}, []
         self.inserted = False
-        self.ctx = ctx = quiet()
+        self.ctx = ctx = offline()
         ctx.client_on_host.return_value = COPY
         ctx.door_state.side_effect = lambda who, ref: common.DOOR_OPEN if self.inserted else common.DOOR_CLOSED
         ctx.ref_enabled.side_effect = self.enabled
@@ -495,10 +474,10 @@ class ScriptedObjects(unittest.TestCase):
             with self.subTest(fault=fault), self.assertRaises(Inconclusive):
                 sword_box_asks_client.run(CairnDuo(fault).ctx)
 
-    BURN = dict(target=0x14, effect=common.SOLJUND_FIRE_DAMAGE)
+    BURN = dict(target=0x14, effect=common.FIRE_DAMAGE)
 
     def statue(self, *, hits=((COPY,),), guest_state="", effects=(BURN,), late_host=False, truncated=False):
-        ctx = quiet()
+        ctx = offline()
         ctx.client_on_host.return_value = COPY
         ctx.game.side_effect = lambda who: Mock(rpc=Mock(return_value=dict(
             ok=True, state="polling" if who == "host" else guest_state)))
@@ -545,7 +524,7 @@ class ScriptedObjects(unittest.TestCase):
         """The host's script turns the ring. A guest in the session shows it, and gets its pose on joining."""
         state = dict(host=1, guest=1, joined=True)
         script = dict(guest=guest_script)
-        ctx = quiet()
+        ctx = offline()
 
         def turn(*_):
             state["host"] = state["host"] % 3 + 1
@@ -554,7 +533,7 @@ class ScriptedObjects(unittest.TestCase):
 
         def rejoin():
             state.update(joined=True, guest=state["host"] if rejoin_pose else state["guest"])
-            if script["guest"] == "":  # the host's image brings its ring script's state (20261217-142600)
+            if script["guest"] == "":  # the host's image brings its ring script's state
                 script["guest"] = f"Position0{state['host']}"
 
         def reference(who, ids):
@@ -595,7 +574,7 @@ class ScriptedObjects(unittest.TestCase):
             ring_turns_for_client.run(ctx)
 
     def test_after_a_rejoin_the_guest_s_ring_script_holds_the_host_s_state(self):
-        # 20261217-142600: "position03" after the rejoin was the host's image, not a run of the guest's script.
+        # "position03" after the rejoin was the host's image, not a run of the guest's script.
         ctx, state = self.ring()
         ring_turns_for_client.run(ctx)
         # Equal but wrong: both scripts still "" or both at an earlier turn, while the host turned to position03.
@@ -629,7 +608,7 @@ class TrapRounds(unittest.TestCase):
         for plate in (None, traps.BLADES.trigger):
             with self.subTest(plate=plate), patch.object(traps, "time") as clock:
                 clock.monotonic.side_effect = [0, 1, 7]
-                ctx = quiet()
+                ctx = offline()
                 health = 100
 
                 def place(game, *args):
@@ -644,28 +623,9 @@ class TrapRounds(unittest.TestCase):
                 self.assertEqual(result["before"], 90 if plate else 100)
                 self.assertEqual(result["hits"], [10])
 
-    def armed_warehouse(self, **moved):
-        rocks = {
-            0x7996F: [4991, -2668, 134], 0x79970: [5114, -2537, 143], 0x79971: [5185, -2510, 122],
-            0x79972: [5199, -2607, 133], 0x79973: [5164, -2455, 129], 0x79974: [5087, -2459, 132],
-            0x79975: [5044, -2635, 141], 0x79977: [4993, -2615, 133], 0x79978: [5112, -2626, 136],
-            0x79979: [5031, -2578, 136], 0x7997A: [5231, -2487, 129],
-            0x7997E: [5054, -3021, 143], 0x7997F: [5050, -3100, 143], 0x79980: [5064, -3040, 203],
-            0x79981: [5125, -3054, 158], 0x79982: [5108, -3105, 208], 0x79983: [5043, -3082, 255],
-            0x79984: [5070, -3062, 292], 0x79985: [5074, -3019, 272],
-        }
-        for ref, pos in moved.items():
-            rocks[int(ref, 16)] = pos
-        large = {0x79970, 0x7997F, 0x79980}
-        return {**{ref: dict(base=0x79923 if ref in large else 0x79922, position_3d=pos)
-                   for ref, pos in rocks.items()}, 0x1: dict(base=0x2)}
-
-    def play(self, scenario, miss=(), *, world_state=None):
-        ctx = quiet()
-        if callable(world_state):
-            ctx.world_state.side_effect = world_state
-        else:
-            ctx.world_state.return_value = self.armed_warehouse() if world_state is None else world_state
+    def play(self, scenario, miss=()):
+        ctx = offline()
+        ctx.world_state.return_value = {0x7997E: dict(base=0x79922, position_3d=[5054, -3021, 143]), 0x1: dict(base=0x2)}
         rounds = []
 
         def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds):
@@ -691,89 +651,9 @@ class TrapRounds(unittest.TestCase):
         with patch.object(traps, "sample") as kept:
             self.play(warehouse_traps_hurt_both.run)
         parts = {c.args[1]: c.args[2].get("parts") for c in kept.call_args_list}
-        lying = {f"{ref:X}": row["position_3d"] for ref, row in self.armed_warehouse().items() if ref != 0x1}
-        self.assertEqual([v for k, v in parts.items() if "falling rocks" in k], [dict(before=lying, after=lying)] * 2)
+        lying = {"7997E": [5054, -3021, 143]}
+        self.assertEqual([v for k, v in parts.items() if "falling rocks" in k], [dict(before=lying, after=lying)])
         self.assertEqual([v for k, v in parts.items() if "falling rocks" not in k and v], [])
-
-    def test_spent_rocks_reload_once_and_play_armed(self):
-        reloads = 0
-        spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103], "79981": [5265, -2893, -99]})
-        armed = self.armed_warehouse()
-
-        def state(game):
-            return spent if game == "" and reloads == 0 else armed
-
-        ctx = quiet()
-        ctx.world_state.side_effect = state
-
-        def on_retry(save):
-            nonlocal reloads
-            reloads += 1
-
-        ctx.retry.side_effect = on_retry
-        rounds = []
-
-        def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds):
-            rounds.append(dict(victim="guest" if game else "host", at=at, reload=reloads))
-            return dict(before=100, actions=[], watch=[60])
-
-        with patch.object(traps, "trap_round", side_effect=measure), patch.object(traps, "time"):
-            warehouse_traps_hurt_both.run(ctx)
-        self.assertEqual(ctx.retry.call_args_list, [call(common.BASELINE_SAVE)])
-        self.assertEqual(ctx.scene.call_args_list, [call(at="coc WarehouseTraps")] * 2)
-        self.assertEqual(len(rounds), 10)
-        self.assertEqual(rounds[2], dict(victim="host", at=traps.ROCKS.at["host"], reload=1))
-
-    def test_spent_rocks_reload_twice_then_play_armed(self):
-        reloads = 0
-        spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103]})
-        armed = self.armed_warehouse()
-        ctx = quiet()
-        ctx.world_state.side_effect = lambda game: spent if game == "" and reloads < 2 else armed
-
-        def on_retry(save):
-            nonlocal reloads
-            reloads += 1
-
-        ctx.retry.side_effect = on_retry
-        rounds = []
-        with patch.object(traps, "trap_round",
-                          side_effect=lambda *a: (rounds.append(a[1]), dict(before=100, actions=[], watch=[60]))[1]), \
-                patch.object(traps, "time"):
-            warehouse_traps_hurt_both.run(ctx)
-        self.assertEqual(ctx.retry.call_args_list, [call(common.BASELINE_SAVE)] * 2)
-        self.assertEqual(ctx.scene.call_args_list, [call(at="coc WarehouseTraps")] * 3)
-        self.assertEqual(len(rounds), 10)
-
-    def test_spent_rocks_reload_at_most_twice_then_inconclusive(self):
-        spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103]})
-        armed = self.armed_warehouse()
-        ctx = quiet()
-        ctx.world_state.side_effect = lambda game: spent if game == "" else armed
-        rounds = []
-        with self.assertRaisesRegex(Inconclusive, r"host.*falling rocks.*spent.*7997E.*5016.*-3095.*-103"), \
-                patch.object(traps, "trap_round",
-                             side_effect=lambda *a: (rounds.append(a[1]), dict(before=100, actions=[], watch=[60]))[1]), \
-                patch.object(traps, "time"):
-            warehouse_traps_hurt_both.run(ctx)
-        self.assertEqual(ctx.retry.call_args_list, [call(common.BASELINE_SAVE)] * 2)
-        self.assertEqual(ctx.scene.call_args_list, [call(at="coc WarehouseTraps")] * 3)
-        self.assertEqual(rounds, ["client", "client"])
-
-    def test_armed_rocks_that_miss_still_fail_naming_armed(self):
-        with self.assertRaisesRegex(Failure, r"host.*falling rocks.*armed trap missed rounds \[1\]") as caught:
-            self.play(warehouse_traps_hurt_both.run, miss=(3,))
-        self.assertNotIsInstance(caught.exception, Inconclusive)
-
-    def test_armed_check_reports_fallen_and_missing_parts(self):
-        hanging = {0x7997E: (5054, -3021, 143), 0x79981: (5125, -3054, 158)}
-        self.assertEqual(traps.traps.armed({"7997E": [5054, -3021, 140], "79981": [5125, -3054, 158]}, hanging), [])
-        problems = traps.traps.armed({"7997E": [5016, -3095, -103]}, hanging)
-        self.assertEqual(len(problems), 2)
-        self.assertIn("7997E at [5016, -3095, -103]", problems[0])
-        self.assertIn("79981 missing", problems[1])
-        with self.assertRaises(Missing):
-            traps.traps.armed({"7997E": [5054, -3021]}, {0x7997E: (5054, -3021, 143)})
 
     def test_the_wall_hurts_each_player_four_times_with_the_host_sent_far_first(self):
         ctx, rounds = self.play(spike_wall_hurts_both.run)
@@ -820,9 +700,14 @@ class TrapRounds(unittest.TestCase):
     def test_every_warehouse_trap_catches_its_player_once_per_load(self):
         _, rounds = self.play(warehouse_traps_hurt_both.run)
         self.assertEqual([row["victim"] for row in rounds],
-                         ["guest", "guest", "host", "guest", "host", "guest", "guest", "guest", "host", "host"])
+                         ["guest", "guest", "guest", "host", "guest", "guest", "guest", "host", "host"])
         self.assertEqual([row["walk"] for row in rounds if row["walk"]], ["2464D"] + ["FDA6B"] * 4)
         self.assertEqual([row["pull"] for row in rounds if row["pull"]], ["78EE0"])
+
+    def test_the_hosts_rocks_fall_in_a_launch_of_their_own(self):
+        own, = warehouse_traps_hurt_both.ROUNDS
+        _, rounds = self.play(own.run)
+        self.assertEqual([row["victim"] for row in rounds], ["host"])
 
     def test_the_mages_ai_is_toggled_back_after_a_failed_burn(self):
         def scenario(ctx):
@@ -833,7 +718,7 @@ class TrapRounds(unittest.TestCase):
         commands = []
         with self.assertRaisesRegex(Failure, "flame jets"), patch.object(traps, "trap_round", return_value=dict(
                 before=100, actions=[], watch=[99.8])), patch.object(traps, "time"):
-            ctx = quiet()
+            ctx = offline()
             ctx.console_on.side_effect = lambda who, line: commands.append(line)
             scenario(ctx)
         self.assertEqual(commands.count("tcai"), 2)
@@ -849,7 +734,7 @@ class Names(unittest.TestCase):
         return row | changes
 
     def context(self):
-        ctx = quiet()
+        ctx = offline()
         shown = dict(name="Prisoner")
         down = iter([True, False])
         ctx.party_names.side_effect = lambda: self.names(shown["name"])
@@ -920,7 +805,7 @@ class KillMoves(unittest.TestCase):
 
     def play(self, swings, clocks=(1, 0.2), guest_clocks=(1, 0.2), down=(), dead=(), swing=kill_moves_every.run, **selection):
         """`swings` are the reports or errors the attacker's swings get, in order. One player swings in each launch."""
-        ctx = self.ctx = quiet()
+        ctx = self.ctx = offline()
         ctx.kill_move_on.side_effect = [dict(action=swing, problems=[]) if isinstance(swing, str) else swing
                                         for swing in swings]
         downs, deads = iter(down), iter(dead)
@@ -954,7 +839,6 @@ class KillMoves(unittest.TestCase):
             self.assertEqual([c.kwargs["attacker"] for c in ctx.kill_move_on.call_args_list], [attacker] * 4)
             self.assertEqual(ctx.kill_move_on.call_args_list[0].kwargs["base"], "2")
             self.assertEqual(ctx.cleanup_errors, [])
-            ctx.unstage.assert_called_once_with()
 
     def test_the_hosts_swings_are_a_required_launch_of_the_same_scenario(self):
         host, = kill_moves_every.ROUNDS
@@ -965,12 +849,12 @@ class KillMoves(unittest.TestCase):
         with self.assertRaises(Failure) as caught:
             self.play(["stab", bad, Failure("the wolf never stood still")])
         self.assertNotIsInstance(caught.exception, Inconclusive)
-        for text in ("[guest] bandit, sword from behind, throw: stood 0.90s",
-                     "[guest] wolf, sword, no kill move: the wolf never stood still", "[guest] wolf, sword: no kill move"):
+        for text in ("bandit, sword from behind, throw: stood 0.90s",
+                     "wolf, sword, no kill move: the wolf never stood still", "wolf, sword: no kill move"):
             self.assertIn(text, str(caught.exception))
 
     def test_a_swing_the_game_did_not_pick_is_swung_again(self):
-        # kill-moves-every 20261221-165910: three one-move rows ended after one swing without a kill move.
+        # Three one-move rows ended after one swing without a kill move.
         no_move = dict(action=None, problems=[])
         self.play(["stab", "throw", no_move, "slash"])
         wolf = [c for c in self.ctx.kill_move_on.call_args_list if c.kwargs["base"] == "1"]
@@ -1016,8 +900,8 @@ class KillMoves(unittest.TestCase):
             self.assertNotIsInstance(caught.exception, Inconclusive)
             self.ctx.kill_move_on.assert_called_once()
             self.assertEqual(self.ctx.console_on.call_count, 2)  # nobody is healed after a death
-            for text in (f"the {who} died", "[guest] bandit, sword from behind: cut short before ['throw']",
-                         "[guest] wolf, sword: cut short before ['slash']"):
+            for text in (f"the {who} died", "bandit, sword from behind: cut short before ['throw']",
+                         "wolf, sword: cut short before ['slash']"):
                 self.assertIn(text, str(caught.exception))
 
     def test_a_player_dead_after_the_last_swing_still_fails(self):
@@ -1032,12 +916,11 @@ class KillMoves(unittest.TestCase):
         self.assertNotIsInstance(caught.exception, Inconclusive)
         self.assertEqual(self.ctx.kill_move_on.call_count, 3)
         for text in ("stood 0.90s", "could not stage 1", "two swings in a row could not be staged",
-                     "[guest] wolf, sword: cut short before ['slash']"):
+                     "wolf, sword: cut short before ['slash']"):
             self.assertIn(text, str(caught.exception))
 
     def test_a_pair_that_could_not_be_measured_does_not_count_as_staging(self):
-        unmeasured = Inconclusive("no pose")
-        unmeasured.action = "stab"
+        unmeasured = dict(action="stab", problems=[], gap="no pose")
         with self.assertRaises(Inconclusive) as caught:
             self.play([unmeasured, unmeasured])
         self.assertEqual(self.ctx.kill_move_on.call_count, 2)

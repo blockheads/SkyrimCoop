@@ -8,11 +8,10 @@ from unittest.mock import Mock, call, patch
 from .actions import chest as actions
 from .actions.inventory import InventoryActions
 from .checks import Missing, chest
-from .common import DOOR_CLOSED, DOOR_CLOSING, ITEM_LISTS, SMALL_CHEST, SWEETROLL, TAB_KEY, TAKE_ALL_KEY
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .common import DOOR_CLOSED, DOOR_CLOSING, SMALL_CHEST, SWEETROLL, TAB_KEY, TAKE_ALL_KEY
+from .errors import GameCrash, Inconclusive
 from .scenarios.items import native_chest
-from .actions.menus import ITEM_NAMES
-from .test_live_oracles import wait
+from .offline import Failed as Failure, polls
 
 MENU = actions.MENU
 
@@ -23,6 +22,8 @@ class Game:
         self.held, self.listed, self.open, self.stamina = 0, 0, False, 100
 
     def rpc(self, request):
+        if request["cmd"] == "menu_texts":
+            return dict(ok=True, value=self.duo.names(self))
         assert request == {"cmd": "holder_status", "object": SMALL_CHEST, "item": SWEETROLL}
         return dict(ok=True, held=self.held, expected=self.rolls, carried=None if self.open else self.rolls)
 
@@ -41,16 +42,16 @@ class Duo:
         self.hour = 12.0
         self.host, self.guest = Game(self, "host", 4), Game(self, "guest", 1)
         self.games = dict(host=self.host, guest=self.guest)
-        self.ctx = ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        self.ctx = ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.game.side_effect = lambda who: self.games[who or "host"]
-        ctx.menus.side_effect = lambda who: {MENU} if self.games[who].open else set()
+        ctx.menus.side_effect = lambda who, **_: {MENU} if self.games[who].open else set()
         ctx.takes_input.side_effect = lambda who: not self.games[who].open
         ctx.world_state.return_value = {SMALL_CHEST: {"open_state": DOOR_CLOSED}}
         ctx.activate_on.side_effect = self.activate
         ctx.console_on.side_effect = self.console
         ctx.item_count.side_effect = lambda who, holder, item: (
             self.games[who].rolls if holder == 0x14 else self.games[who].held)
-        ctx.menu_var.side_effect = self.menu_var
+        ctx.menu_var.return_value = 2  # the lists shown
         ctx.menu_flags.return_value = dict(flags=0, pauses=0)
         ctx.tap_key.side_effect = self.tap
         ctx.take_from_open_container.side_effect = lambda who: InventoryActions.take_from_open_container(ctx, who)
@@ -74,13 +75,8 @@ class Duo:
             self.host.held += count if ".additem " in line else -count
             self.refresh()
 
-    def menu_var(self, who, menu, path):
-        game = self.games[who]
-        if path == ITEM_LISTS + ".currentState":
-            return 2
-        if path == ITEM_NAMES + ".length":
-            return int(game.rolls > 0) + int(game.listed > 0)
-        return "Sweet Roll"
+    def names(self, game):
+        return ["Sweet Roll"] * ((game.rolls > 0) + (game.listed > 0))
 
     def tap(self, who, key):
         game = self.games[who]
@@ -116,7 +112,7 @@ class NativeChest(unittest.TestCase):
         self.ctx.menu_var.assert_not_called()
 
     def test_a_blocked_approach_stops_before_pressing_activate(self):
-        self.ctx.place_before.side_effect = [None, Failure("no floor")]
+        self.ctx.place_before.side_effect = [None, Inconclusive("no floor")]
         with self.assertRaisesRegex(Inconclusive, "no floor"):
             native_chest.run(self.ctx)
         self.assertEqual([c.args[:2] for c in self.ctx.place_before.call_args_list],
@@ -157,13 +153,7 @@ class NativeChest(unittest.TestCase):
         self.assertNotIn("removeitem", str(self.ctx.console_on.call_args_list))
 
     def test_a_list_that_keeps_a_taken_item_fails(self):
-        real = self.duo.menu_var
-
-        def stale(who, menu, path):
-            return real(who, menu, path) if path.endswith("currentState") else (
-                2 if path.endswith("length") else "Sweet Roll")
-
-        self.ctx.menu_var.side_effect = stale
+        self.duo.names = lambda game: ["Sweet Roll"] * 2
         with self.assertRaisesRegex(Failure, "no longer lists Sweet Roll.*listed"):
             native_chest.run(self.ctx)
 
@@ -200,7 +190,7 @@ class NativeChest(unittest.TestCase):
             with self.assertRaisesRegex(Failure, "Sweet Roll listed"):
                 menu.expect_listed(SWEETROLL)
             chest.add(SWEETROLL, 1)
-            self.ctx.menu_var.side_effect = lambda who, menu, path: 1 if path.endswith("length") else None
+            self.duo.names = lambda game: [None]
             with self.assertRaises(Inconclusive):
                 menu.expect_listed(SWEETROLL)
 
@@ -272,7 +262,7 @@ class NativeChest(unittest.TestCase):
         self.assertEqual(len(self.ctx.cleanup_errors), 2)
 
     def test_take_all_presses_r_once_after_the_state_changes(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.menu_var.side_effect = [None, 0, 1.0]
         ctx.takes_input.side_effect = [False, True]
         InventoryActions.take_from_open_container(ctx, "guest")

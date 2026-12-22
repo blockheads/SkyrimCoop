@@ -9,7 +9,7 @@ NEARBY = 4000
 FURNITURE_FRAMES = 10
 # Shaking is how far a copy steps back and forth, not how often: an owner's own turns backed up at most 1.05 units in
 # any 60 frames, ordinary copies' 2.9 (sub-unit wiggles), a shaking copy 29 times 0.6 to 1.8 units after getting up,
-# a one-frame pop 47 (chair-both-evidence 20261221-010420, docs/re/systems/actor-movement.md).
+# a one-frame pop 47 (docs/re/systems/actor-movement.md).
 MOST_BACKTRACK = 10.0
 SEATED = 3
 
@@ -68,20 +68,25 @@ def same_npc(row, form):
     return problems
 
 
+def sit_state(world, form, who):
+    if "20" not in world:
+        raise Missing(f"[{who}] no world reading")
+    actor = world.get(str(form))
+    return actor and field(field(actor, "state", dict), "sit_sleep", int)
+
+
+def host_seated(row, form):
+    state = sit_state(row["host"], form, "host")
+    return [] if state == SEATED else [f"[host] {form:08X} sit state {state}"]
+
+
 def seated(row, form):
     """The copy of an NPC that already sits on the host sits too."""
-    sits = {}
-    for who in ("host", "guest"):
-        if "20" not in row[who]:
-            raise Missing(f"[{who}] no world reading")
-        actor = row[who].get(str(form))
-        if actor is None:
-            if who == "guest":
-                return [f"no guest copy of {form:08X}"]
-            raise Missing(f"[host] {form:08X} is not loaded")
-        sits[who] = field(field(actor, "state", dict), "sit_sleep", int)
-        if who == "host" and sits["host"] != SEATED:
-            raise Missing(f"[host] {form:08X} is not seated, sit state {sits['host']}")
+    if problems := host_seated(row, form):
+        raise Missing(problems[0])
+    if (state := sit_state(row["guest"], form, "guest")) is None:
+        return [f"no guest copy of {form:08X}"]
+    sits = {"guest": state}
     return (differences(sits, {"guest": SEATED}, "sit state ")
             + differences(row["guest"][str(form)], {"role": "copy"}, "seated guest "))
 

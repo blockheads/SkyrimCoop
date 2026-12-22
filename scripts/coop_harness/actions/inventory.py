@@ -1,8 +1,7 @@
 """Actions for the co-op harness."""
-from .physics import place_before
-from ..checks import chest, inventory
+from .physics import discard
+from ..checks import Missing, chest, inventory, menus
 from ..checks.inventory import equals, menu_state, ready
-from ..checks.menus import asks_how_many
 from ..errors import Inconclusive
 from ..evidence import require_reading, sample, until
 from ..common import (
@@ -28,6 +27,15 @@ def bags(ctx, item):
                 record=guest_record(ctx, item))
 
 
+def restore_items(ctx, game, holder, before):
+    """The bag or chest holds what it did before, by the console."""
+    ref = "player" if holder == 0x14 else f"{holder:X}"
+    current = ctx.container_items(game, holder)
+    for item in set(current) | set(before):
+        if difference := before.get(item, 0) - current.get(item, 0):
+            ctx.console_on(game, f"{ref}.{'additem' if difference > 0 else 'removeitem'} {item:X} {abs(difference)}")
+
+
 def open_menus(ctx, game):
     # An unreadable status must not look like a closed menu.
     return (ctx.game(game).read_status(live=True) or {}).get("menus")
@@ -47,14 +55,32 @@ def chest_list(ctx, game, seconds=5, menu="ContainerMenu"):
           lambda state: chest.lists(state, LISTS_SHOWN), seconds)
 
 
+def list_texts(ctx, game, menu, listing=ITEM_LISTS + ".ItemsList"):
+    """An open menu's entry texts, in one request: one request an entry outlasts a check's deadline."""
+    reply = ctx.game(game).rpc({"cmd": "menu_texts", "menu": menu, "path": listing + ".entryList"}) or {}
+    if reply.get("ok") is not True or not isinstance(reply.get("value"), list):
+        raise Missing(f"[{game or 'host'}] {menu} entries unreadable ({reply.get('error', reply.get('value'))!r})")
+    return reply["value"]
+
+
+def container_lists(ctx, game, wanted):
+    """Wait until the open container's item list has the keys and names `wanted`."""
+    def read():
+        state = ctx.menu_var(game, "ContainerMenu", ITEM_LISTS + ".currentState")
+        return dict(state=state, names=list_texts(ctx, game, "ContainerMenu") if state == 2 else [])
+
+    until(ctx, f"[{game or 'host'}] the container lists {wanted}", read,
+          lambda row: chest.lists(row["state"], (2,)) or menus.names_entry(row["names"], wanted), 5)
+
+
 def quantity_asked(ctx, game, menu, seconds=2):
     """Whether the item card asks how many, read a frame after the press. No number is no answer, never a no."""
     def readable(alpha):
-        asks_how_many(alpha)
+        menus.asks_how_many(alpha)
         return []
 
     ctx.held_a_frame(game)
-    return asks_how_many(until(ctx, f"[{game or 'host'}] quantity prompt",
+    return menus.asks_how_many(until(ctx, f"[{game or 'host'}] quantity prompt",
                                lambda: ctx.menu_var(game, menu, QUANTITY_PROMPT), readable, seconds))
 
 
@@ -124,7 +150,7 @@ class InventoryActions:
 
     def take_all(ctx, instance, chest):
         """The player opens the chest (activates it) and takes everything (R), which closes it."""
-        place_before(ctx, instance, chest, 100)
+        ctx.place_before(instance, chest, 100)
         ctx.activate_on(instance, chest)
         ctx.take_from_open_container(instance)
 
@@ -207,8 +233,7 @@ class InventoryActions:
                 ctx.player_command(name, {"cmd": "store", "item": IRON_SWORD, "count": extra, "container": 0})
             remove_surplus(ctx, name, IRON_SWORD, held[name])
             for ref in set(ctx.loose_swords(name)) - swords_before[name]:
-                ctx.console_on(name, f"{ref:X}.disable")
-                ctx.console_on(name, f"{ref:X}.markfordelete")
+                discard(ctx, name, ref)
 
 
     def heirloom_start(ctx):

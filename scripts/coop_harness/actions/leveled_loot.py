@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .inventory import chest_list, guest_record
-from .physics import GAMES, place_before
+from .physics import GAMES
 from ..checks import bodies, chest
 from ..common import BASE_PICKED, CREATED_ID, FORM_DISABLED, HOME_CELL, INN, SINKHOLE
 from ..errors import Inconclusive, cleanup
@@ -43,7 +43,7 @@ def reachable_roll(ctx):
     unreachable = []
     for container in sorted(rolled, key=lambda r: (-r["leveled"], r["id"])):
         try:
-            place_before(ctx, "client", container["id"], 100)
+            ctx.place_before("client", container["id"], 100)
             return container["id"]
         except Inconclusive as error:
             unreachable.append(str(error))

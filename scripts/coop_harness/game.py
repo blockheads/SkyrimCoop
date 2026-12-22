@@ -6,10 +6,12 @@ import socket
 import threading
 import time
 from pathlib import Path
+from . import duo_lock
 from .common import (
     PREFIX_STEM,
     GAME,
     PAIR,
+    ROOT,
     TEST_HOME,
     WINDOWS,
 )
@@ -22,7 +24,7 @@ FREE_ENV = "COOP_HARNESS_FREE"  # set: drive the games without holding the duo (
 READ_COMMANDS = frozenset("""act_state actor_pools anim_trace body_trace camera change_log clipboard combat_targets
     clock container_items controller counters dialogue dialogue_trace engine_events faction_rank form form_known form_save
     gait global graph_bool graph_machines graph_state hud_messages info_conditions info_responses
-    info_said input_state is_current_package item_count item_stacks judged_line knowledge log_trail menu_var npc_templates objects
+    info_said input_state item_count item_stacks judged_line knowledge log_trail menu_var npc_templates objects
     papyrus_result path_probe perf pickup_status player_record quest quest_fragments question ray records ref_enabled
     reference_effects relationship_rank scheduled screen script_stacks script_state script_var skill stack_extras status
     story_trace surroundings terrain terrain_result trainings ui_element world_clock world_state""".split())
@@ -76,16 +78,13 @@ def check_duo_held(request):
     command = request.get("cmd")
     if FRONTS or os.environ.get(FREE_ENV) or (command in READ_COMMANDS and WRITES_WITH.get(command) not in request):
         return
-    from .actions.repro import duo_home
-    if WINDOWS:  # no shared queue: only another process's live hold refuses (repro.windows_holder)
-        from .actions.repro import windows_refuse_other
-        return windows_refuse_other(duo_home(), command)
-    from . import duo_lock  # a module, not names: mcp_reload keeps a running server's, which may predate the cap
-    # Pair 1 as an older running server's module takes it (mcp_reload keeps that module).
-    if not duo_lock.holds_duo(duo_home(), **({} if PAIR == 1 else {"pair": PAIR})):
+    home = duo_lock.home_of(ROOT, TEST_HOME)
+    if WINDOWS:  # no shared queue: only another process's live hold refuses
+        return duo_lock.windows_refuse_other(home, command)
+    if not duo_lock.holds_duo(home, pair=PAIR):
         raise TestFailure(f"{request.get('cmd')}: this process holds no {label(PAIR)}. Drive the games through the skyrim-coop MCP "
                           f"(extend it if it lacks something), coop_test.py, or `scripts/duo.py run -- <command>`; "
-                          f"{FREE_ENV}=1 bypasses on purpose. A hold ends at duo_stop, or after {getattr(duo_lock, 'CAP_MINUTES', 15):.0f} min held while others wait "
+                          f"{FREE_ENV}=1 bypasses on purpose. A hold ends at duo_stop, or after {duo_lock.CAP_MINUTES:.0f} min held while others wait "
                           "(duo_start queues again)")
 
 

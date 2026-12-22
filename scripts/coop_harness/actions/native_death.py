@@ -4,7 +4,7 @@ from time import monotonic
 
 from . import native_save, reloads
 from .party_save import PartySaves
-from ..checks import Missing, death
+from ..checks import PLAYERS, death, Missing
 from ..checks.combat import elapsed, expected
 from ..common import FIREBOLT, INN_DOOR_INSIDE
 from ..evidence import check, until
@@ -80,7 +80,7 @@ class InnParty(PartySaves):
 
 
 def read_deaths(ctx):
-    return {who: ctx.game(who).rpc({"cmd": "death_status"}) for who in native_save.PLAYERS}
+    return {who: ctx.game(who).rpc({"cmd": "death_status"}) for who in PLAYERS}
 
 
 def observe(ctx, label, problems, timeout=15, *, setup=False):

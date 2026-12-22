@@ -1,14 +1,15 @@
 """Bodies the players loot, raise and drag. The host owns an NPC's, each player its own."""
 from contextlib import contextmanager
 
-from .actors import discard_spawn, wait_copy
-from .combat import pelvis, player_copy, wait_down
+from .actors import host_npc, session_copy_reading
+from .combat import dead_on_both, party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
+from .menus import CONTAINER, close
 from ..checks import corpses, fights
 from ..checks.combat import expected
 from ..checks.inventory import counts
-from ..common import INSTANCE, SWEETROLL, TAB_KEY, WOLF
+from ..common import INSTANCE, SWEETROLL, WOLF
 from ..errors import cleanup
 from ..evidence import until
 
@@ -26,18 +27,13 @@ class Corpse:
         self.ctx.console_on("host", f"{self.npc:X}.kill")
 
     def expect_dead_on_both(self):
-        until(self.ctx, "the host's NPC is dead", lambda: self.ctx.host_npc_state(self.npc).get("dead"),
-              lambda dead: expected(dead, True, "dead"), 5)
-        wait_copy(self.ctx, "its copy dies too", self.copy, "dead", lambda dead: expected(dead, True, "copy dead"), 8)
+        dead_on_both(self.ctx, self.npc, self.copy)
 
 
 @contextmanager
 def slain(ctx, base, **options):
-    corpse = Corpse(ctx, *ctx.spawn_host_npc(base, **options))
-    try:
-        yield corpse
-    finally:
-        discard_spawn(ctx, corpse.npc)
+    with host_npc(ctx, base, **options) as forms:
+        yield Corpse(ctx, *forms)
 
 
 class Loot:
@@ -83,8 +79,7 @@ def slain_merchant(ctx):
             yield Loot(ctx, corpse)
         finally:
             with cleanup(ctx):
-                if "ContainerMenu" in ctx.menus("client", required=True):
-                    ctx.tap_key("client", TAB_KEY)
+                close(ctx, "client", CONTAINER)
 
 
 class Zombie(Corpse):
@@ -113,17 +108,11 @@ class Zombie(Corpse):
         for who in ("host", "guest"):
             state, form = status(self.ctx, INSTANCE[who]), self.npc
             if who == "guest":
-                # The copy its session has now: a raise retires the dead body's copy for a new one.
-                current = {int(f): row.get("has_3d") for f, row in (state.get("actors") or {}).items()
-                           if isinstance(row, dict) and row.get("session_id") == self.session}
-                if len(current) != 1:
-                    rows[who] = dict(problem=f"shows {len(current)} copies of the zombie, expected 1")
+                current = session_copy_reading(self.ctx, "client", self.session, "has_3d")
+                if current["problems"]:
+                    rows[who] = dict(problem="zombie: " + ", ".join(current["problems"]))
                     continue
-                (form, shown), = current.items()
-                if shown is not True:  # an absent flag is not a loaded copy
-                    rows[who] = dict(problem=f"copy {form:X} of the zombie not loaded (has_3d {shown!r})")
-                    continue
-                self.copy = form
+                self.copy = form = current["form"]
             actor = (state.get("world") or {}).get(str(form)) or {}
             rows[who] = dict(dead=(actor.get("state") or {}).get("dead"),
                              life=((actor.get("mod") or {}).get("runtime") or {}).get("life_state"),
@@ -149,14 +138,12 @@ class Zombie(Corpse):
 @contextmanager
 def slain_draugr(ctx):
     """A dead draugr on the stage. The guest stands south of the host and both can see it."""
-    corpse = Zombie(ctx, *ctx.spawn_host_npc(DRAUGR))
-    try:
+    with host_npc(ctx, DRAUGR) as forms:
+        corpse = Zombie(ctx, *forms)
         ctx.place_before("client", player_copy(ctx, "client"), 200, bearing=180)
         corpse.kill()
         corpse.expect_dead_on_both()
         yield corpse
-    finally:
-        discard_spawn(ctx, corpse.npc)
 
 
 class DraggedCorpse:
@@ -213,14 +200,11 @@ def slain_wolf(ctx):
 
 @contextmanager
 def slain_player(ctx, *, victim, killer):
-    """The killer's sword fells the other player. A frozen wolf keeps the party fighting, so nobody comes back."""
-    wolf = ctx.hold_respawn(standing=INSTANCE[killer])
+    """The killer's sword fells the other player, who stays down while the party fights."""
     try:
-        ctx.kill_player(attacker=INSTANCE[killer], behind=wolf)
-        yield DeadPlayer(ctx, victim=victim, dragger=killer)
+        with party_held_in_combat(ctx, INSTANCE[killer]):
+            ctx.kill_player(attacker=INSTANCE[killer])
+            yield DeadPlayer(ctx, victim=victim, dragger=killer)
     finally:
-        discard_spawn(ctx, wolf)
-        with cleanup(ctx):
-            ctx.console_on("host", "player.stopcombat")
         with cleanup(ctx):
             wait_down(ctx, INSTANCE[victim], f"the {victim} comes back once the fight is over", 30, False)

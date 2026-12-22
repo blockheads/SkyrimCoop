@@ -3,7 +3,8 @@ from contextlib import contextmanager
 
 from .crime import setup, targets
 from .inventory import chest_list, count_now
-from .theft import CONTAINER_MENU, PartyCrime, original_crime, restore, watch
+from .menus import CONTAINER, opened
+from .theft import PartyCrime, original_crime, restore, watch
 from ..checks import crime as rules
 from ..checks.inventory import counts, equals
 from ..common import GOLD
@@ -20,8 +21,8 @@ INN_MERCHANT_CHEST = 0x78C0F
 INN_HOLDERS = ("orgnar", "delphine", "chest")
 BAR_SCENE = "BCF05"  # Orgnar and Delphine's. It replaces the package a steal warning runs.
 COINS = 100
-# StealAlarm (37422) warns only when the owner actor it picks sees the thief then (crime.md): a glimpse (level 1,
-# 20261221-190201 and -204804) was charged instead; the warned runs read 17 to 34.
+# StealAlarm (37422) warns only when the owner actor it picks sees the thief then (crime.md): a glimpse (level 1)
+# is charged instead; warned thieves read 17 to 34.
 CLEAR_SIGHT = 10
 
 
@@ -97,14 +98,10 @@ class OrgnarsRoom(InnTheft):
 
     @contextmanager
     def _open_chest(self):
-        ctx = self.ctx
-        try:
-            ctx.use("client", "chest")
-            chest_list(ctx, "client")  # before its lists show, the menu drops the closing Tab
+        self.ctx.use("client", "chest")
+        with opened(self.ctx, "client", CONTAINER):
+            chest_list(self.ctx, "client")  # before its lists show, the menu drops the closing Tab
             yield
-        finally:
-            with cleanup(ctx):
-                ctx.menu("client", CONTAINER_MENU, show=False)
 
     def _gold(self, game, who):
         return self.ctx.container_items(game, self.ctx.resolve("chest", who)).get(GOLD, 0)
@@ -157,12 +154,7 @@ class OrgnarsBar(InnTheft):
         """`inn`: the bottles the inn gained. The bottle is the inn faction's (its cell's owner), so whichever of its
         two people judged the theft takes it: into Orgnar's vendor chest or Orgnar, or into Delphine, as Skyrim picks."""
         wanted = {"guest": self.before["guest"] + guest, "inn": sum(self.before[k] for k in INN_HOLDERS) + inn}
-
-        def problems(row):
-            parts = [row[k] for k in INN_HOLDERS]
-            return counts({"guest": row["guest"], "inn": None if None in parts else sum(parts)}, wanted)
-
-        until(self.ctx, description, self._bottles, problems, seconds)
+        until(self.ctx, description, self._bottles, lambda row: rules.bottles(row, INN_HOLDERS, wanted), seconds)
 
     def guest_takes_bottle(self):
         self.ctx.hold_key("client", "e", 0.05)  # A longer press grabs it.

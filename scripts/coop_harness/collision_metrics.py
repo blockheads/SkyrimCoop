@@ -149,31 +149,29 @@ def measure_group(each):
     }
 
 
-def envelope(runs, widen=0.25, floors=None, margin=0.10):
+def envelope(runs):
     """The range of each metric over a vanilla game's runs, widened each way by a quarter of its spread, at least the
     metric's floor, and (how far, how long, how fast) at least a share of the bound: Havok is not repeatable, so a
     co-op game is held to the range, not to a number. The share is a tenth (two samples of 20 rounds of one game with
     no session differ from each other by more than that: 3 to 13 of 20 rounds of one outside the other's ranges), and
     MARGINS' quarter for how fast and how long."""
-    floors = {"moved": 5.0, "path": 5.0, "seconds": QUIET, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0, **(floors or {})}
+    floors = {"moved": 5.0, "path": 5.0, "seconds": QUIET, "peak": 15.0, "jump": 1.0, "turns": 2, "fell": 5.0}
     ranges = {}
     for metric, floor in floors.items():
         values = [run[metric] for run in runs if run and metric in run]
         if not values:
             continue
         low, high = min(values), max(values)
-        slack = max((high - low) * widen, floor)
-        relative = 0.0 if metric in EVERY_ROUND else MARGINS.get(metric, margin)
+        slack = max((high - low) * 0.25, floor)
+        relative = 0.0 if metric in EVERY_ROUND else MARGINS.get(metric, 0.10)
         ranges[metric] = [max(0.0, low - max(slack, low * relative)), high + max(slack, high * relative)]
     return ranges
 
 
-def outside(metrics, ranges, only=None):
+def outside(metrics, ranges):
     """The metrics outside the vanilla range, as text; none: []."""
     off = []
     for metric, (low, high) in ranges.items():
-        if only and metric not in only:
-            continue
         value = metrics[metric]
         if not low <= value <= high:
             off.append(f"{metric} {value:.1f} (vanilla {low:.1f} to {high:.1f})")
@@ -181,12 +179,12 @@ def outside(metrics, ranges, only=None):
 
 
 
-def limits(ranges, baseline=None):
+def limits(ranges, baseline):
     """The highest jump and turns of any object of any trial in `baseline` (a frame's excess and a body rocking as it
     settles are the engine's, whatever the objects): what vanilla does to any of them, not to one. A jump is also
     allowed up to VISIBLE_JUMP: under it nobody sees one."""
     limit = {metric: max(r[metric][1] for r in ranges.values() if metric in r) for metric in EVERY_ROUND}
-    for trial in (baseline or {}).values():
+    for trial in baseline.values():
         for metric in EVERY_ROUND:
             limit[metric] = max([limit[metric]] + [r[metric][1] for r in trial["ranges"].values() if metric in r])
     limit["jump"] = max(limit["jump"], VISIBLE_JUMP)
@@ -220,33 +218,30 @@ def compare(rounds, ranges, limit):
     return off
 
 
-# A copy plays its owner's samples, so how fast it moved is its owner's game's, not a vanilla game's. Its speed is what a
-# player sees over a few frames: its highest over ten (about 160 ms), not five.
-OWNER_JUDGED = {"peak": "peak10"}
 # A copy's time starts on local contact about 0.1 s after its owner's and ends easing into the rest 0.2 s behind it
-# (push_mixed 20261221-145744: 0.12 to 0.24 s longer): its middle round may run this much past vanilla's longest.
+# (push_mixed: 0.12 to 0.24 s longer): its middle round may run this much past vanilla's longest.
 COPY_LAG = 0.3
 MOVED_FLOOR = 5.0  # envelope's floor for moved: an owner's object that went less did not move
 
 
-def against_owner(copies, owners, group=False, margin=0.25):
-    """A copy's rounds against its owner's game's same rounds (OWNER_JUDGED), as text; none: []. A quarter either way,
-    at least the peak's floor (envelope's). A round its owner's object did not move in (a blip that came back) is not
+def against_owner(copies, owners, group=False):
+    """How fast a copy moved in each round against its owner's game's same round, as text; none: []: it plays its
+    owner's samples, not vanilla's. Its speed is what a player sees over a few frames: its highest over ten (about
+    160 ms), not five. A quarter either way, at least the peak's floor (envelope's). A round its owner's object did not move in (a blip that came back) is not
     judged: `moved` is how many moved in a group."""
     off = []
     for n, (copy, owner) in enumerate(zip(copies, owners), 1):
         if (owner["moved"] == 0) if group else owner["moved"] < MOVED_FLOOR:
             continue
-        for metric in OWNER_JUDGED.values():
-            slack = max(owner[metric] * margin, 15.0)
-            if abs(copy[metric] - owner[metric]) > slack:
-                off.append(f"peak over ten frames {copy[metric]:.1f} in round {n} (its owner's game {owner[metric]:.1f}, "
-                           f"{slack:.1f} either way)")
+        slack = max(owner["peak10"] * 0.25, 15.0)
+        if abs(copy["peak10"] - owner["peak10"]) > slack:
+            off.append(f"peak over ten frames {copy['peak10']:.1f} in round {n} (its owner's game {owner['peak10']:.1f}, "
+                       f"{slack:.1f} either way)")
     return off
 
 
-def slept_moving(entries, ref, speed=20.0):
-    """How often a reference's first body went from awake to asleep while it moved faster than `speed` units/s: our
+def slept_moving(entries, ref):
+    """How often a reference's first body went from awake to asleep while it moved faster than 20 units/s: our
     island sleeps once took a carried or falling wheel along (physics.md, "When an island sleeps"). Havok's own sleep
     (counts over 5, references never HK_REAL_MAX as 60850 leaves them) can catch a rocking body near that speed and
     is not counted, nor a body that landed within the sleep's frame."""
@@ -255,7 +250,7 @@ def slept_moving(entries, ref, speed=20.0):
         if entry.get("id") != ref or not entry.get("bodies") or not entry["bodies"][0]:
             continue
         body = entry["bodies"][0]
-        if before and before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > speed:
+        if before and before["awake"] and not body["awake"] and math.hypot(*before["velocity"]) > 20.0:
             count += not havok_slept(body) and not read_still(body)
         before = body
     return count
@@ -280,3 +275,33 @@ def object_name(key, objects):
     """A trial's metrics key as words: a group, the carried or let go object, or an object by its place in the trial."""
     named = {"all": "the objects", "carried": "the carried object", "released": "the let go object"}
     return named.get(key) or (f"object {key} ({objects[int(key)]})" if key.isdigit() else key)
+
+
+LEVEL_TILT = 0.1
+STACK_HORIZ = 6.0
+STACK_TILT = 15.0
+
+
+def staging_problem(trial, body_of):
+    """Why a trial's objects, read one by one, do not lie as it stages them, else None."""
+    tilt = None
+    if trial.get("carry"):
+        tilt = tilt_degrees(body_of(0)["rotation"])
+    items = trial["items"]
+    for index, (_, along, side, *above) in enumerate(items):
+        height = sum(above)
+        if height <= 0:
+            continue
+        base_index = next((i for i, (_, a, s, *up) in enumerate(items) if not sum(up) and (a, s) == (along, side)), 0)
+        body = body_of(index)
+        below = body_of(base_index)
+        pos, under = body["position"], below["position"]
+        horiz = math.hypot(pos[0] - under[0], pos[1] - under[1])
+        dz = pos[2] - under[2]
+        stack_tilt = tilt_degrees(body["rotation"])
+        if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > STACK_TILT:
+            at = [round(x, 1) for x in pos]
+            return f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)"
+    if tilt is not None and tilt >= LEVEL_TILT:
+        return f"the carried object rests tilted {tilt:.2f} degrees"
+    return None

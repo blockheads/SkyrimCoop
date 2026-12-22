@@ -121,7 +121,6 @@ Observation order matters on Steam 1.7.104.
 | Graph copy | Bracket 63587 and nested 58329 calls. Sample the first matching outer return before 63587 continues. Report a missing step if 63587 skipped it. Clear history on stream changes and rewinds. Key each track by its channel so late workers cannot update its replacement. |
 | Quests | Record the substituted marker handle, stage decision, story visit request and actual visit separately. A suppressed visit has only the request. |
 | Input, combat and UI | Keep the input and graph routing decisions, swing result, completed action and HUD text after filtering. Inspect the live UI on the rendering thread after layout. |
-| Body writes | Report each body write `Simulation::Apply` carried out (form, steer, place, sleep or place asleep). body_trace counts them for a traced reference's next row; only the harness filters. A place at a rest already placed, after the body slept, is a repair. |
 | Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
 
 The [layout check](../../scripts/check_layout.py) currently counts **55 production
@@ -293,7 +292,7 @@ each drawn frame. It checks that the same registration, model and graph advanced
 The short walk needs at least five visible steps between frames, 40 units of visible travel
 and average foot motion of at least 35% of that travel. A teleport or a culled step cannot add
 travel. See [the gait measurement](../../Code/harness/TestHarness/GaitMeasure.h) and
-[the independent sliding-copy check](../../scripts/test_coop_harness.py).
+[the independent sliding-copy check](../../scripts/coop_harness/test_scenario_checks.py).
 
 Steam 1.7.104 on `db8b0f3c8`, run `20261212-033203-duo`. The guest used first person. The host's
 copy travelled 43.65 units in the sampled window. Its feet moved 18.00 units relative to the
@@ -530,10 +529,7 @@ a populated favourites list, active effects or cooldowns.
 
 #### Solo save routes on Steam 1.7.104
 
-`solo-save` needs an empty Saves directory inside the isolated host prefix, a fresh Sleeping
-Giant Inn start and no network session. The scenario checks both file headers and rechecks the
-original pair before confirming an overwrite. It removes only the files it created and still
-recognises. Do not point this at a player's directory.
+The `solo-save` scenario was cut, and nothing covers a solo Continue now. Its last evidence:
 
 Run `20261212-073315-duo` passed on `5f58c2d75`. Journal New restored 140 gold, Overwrite
 replaced the first pair and restored 157, F5 then F9 restored 174, and Continue from the
@@ -662,7 +658,6 @@ selection. First establish Valdr in alias 3 at stage 10 before connecting a gues
 | `native-mounts` | The [watched ride](duo-investigations.md#watched-ride) passed both driver turns, both passenger releases and horse playback in `20261214-060231-review`. The horse hides part of the slide. A ledge, swimming and a delayed landing still have only offline coverage. |
 | `native-mounts-bank` | Both drives on the [original Riverwood route](duo-investigations.md#the-riverbank) passed in `20261214-055606-review`. Look for a logged capsule reset on a future early climb. The guest's drawn horse dipped 39.2 and 26.6 units below its reference for one frame each. |
 | `native-mounted-join` | Check a host who is already seated before opening a party, including the original interaction and ride pose. |
-| `native-images` | Join during a 165-second sequence, change a held fade's strength during transfer, check both clocks and strengths, exclude a three-second fade that ended, and clear each remaining form once. |
 | `join-wait` | Keep the host in dialogue while the guest selects a solo character. Check Tab during the wait, Escape, solo inventory and controls. |
 | `native-tools` | Release W with a chat draft open and check the player stops. Count two wolves from the host's command and a third from the guest's command. Compare rendered copies, template ancestry, time and weather notices on both games. |
 | `guest-quicksaves-after-loading-unflagged-save` | Join with a solo character from an unflagged filename. Return, check inventory and Journal identity, then press F5 and check the new file. |
@@ -972,7 +967,7 @@ command ends
 - `scripts/duo.py status` shows the holder, the queue, ages and each place's last poll and id;
   `scripts/duo.py leave <name or id>` drops a stuck place by hand (sessions sharing a name need the id);
   `scripts/duo.py run -- <command>` waits, holds for the command, stops its games and frees the duo.
-- Tests: `DuoLockTests` in `scripts/test_coop_harness.py` (contending processes, FIFO, a killed holder, a stale
+- Tests: `DuoLockTests` in `scripts/coop_harness/test_duo_lock.py` (contending processes, FIFO, a killed holder, a stale
   takeover, the MCP's hold, the keeper, leaving the queue, a stale head skipped, a live waiter kept, the cap) and
   `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge), `DuoPairTests` (two pairs side by side, and beside the
   lock code from before there were two).
@@ -1026,7 +1021,8 @@ python3 scripts/coop_test.py stop
 `duo` deploys the current harness DLL and loader and records each player's home. Use `duo --save NAME --level N`
 for a saved story. `reload` swaps a rebuilt DLL into a running duo and reconnects it; it needs the resident loader.
 On Linux each game has its own saves in a separate Proton prefix under `build/coop-test`. After each launch
-`run` removes a new save only if SKSE's log and the folder's events show that this game wrote it. Older, changed
+`run` removes a new save only if SKSE's log and the folder's events show that this game wrote it. The saves of a
+pair kept for the next run stay. Older, changed
 or unclear files stay. `party-save` and `native-death` need empty folders: `run` renames both `Saves` folders
 to `Saves.coop-prior` and puts them back once the games have stopped, or before the next launch if the harness
 was killed. Leftovers it cannot attribute move to `coop-unclaimed-*` beside `Saves`
@@ -1062,7 +1058,7 @@ standing within 350, facing off by 25+ degrees (at most every 1.5 s) -> face it 
 The engine paths and paces it, so it walks round tables and through doorways as an NPC follower would; placement is
 the last resort. Tried on the duo (2026-11-13, the Sleeping Giant, each player walking to three NPCs in turn): the
 host's follower stayed within 245 units, standing 140 off and facing; the guest's, before the set-off rule, took two
-path legs and a placement because each leg restarted a follow that had not set off yet. `decide` is the pure part (Python units `test_coop_harness.PlayFollow`). Ctrl+C (or `!stay`) clears
+path legs and a placement because each leg restarted a follow that had not set off yet. `decide` is the pure part (Python units `coop_harness.test_repro.PlayFollow`). Ctrl+C (or `!stay`) clears
 the follow and gives the player back.
 
 `play --vanilla [--cell CELL]` is the same window and cell for one solo game without our plugin, to compare by hand

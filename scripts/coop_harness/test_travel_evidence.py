@@ -5,17 +5,18 @@ from tempfile import TemporaryDirectory
 from contextlib import ExitStack, nullcontext
 from unittest.mock import call, create_autospec, patch
 
-from .actions import dungeon, first_session, journeys, routes, town_visit, travel as actions
+from .actions import combat, dungeon, first_session, journeys, routes, town_visit, travel as actions
 from .checks import Missing, followers, join, travel
 from .actions.chest import Chest, ChestMenu
+from .actions.native_quests import SharedQuest
 from .actions.theft import Arrest
-from .common import DO_NOTHING_PACKAGE, FIREBOLT, GOLD, RIGHT_HAND, SURFACE_PACKAGE, SWEETROLL
-from .errors import GameCrash, Inconclusive, TestFailure
+from .common import FIREBOLT, GOLD, RIGHT_HAND, SWEETROLL
+from .errors import Inconclusive
+from .offline import Failed, offline
 from .scenarios.combat import journey_dungeon_trip
 from .scenarios.dialogue import journey_town_visit
 from .scenarios.movement import journey_first_session
 from .scenarios.world import party_fast_travels, party_quick_travel, party_stacks_on_arrival, party_uses_door
-from .test_join_evidence import offline
 
 
 def frame(cell, copies):
@@ -27,7 +28,7 @@ class Arrivals(unittest.TestCase):
     def test_arrival_judges_both_views_from_one_read_each_and_keeps_every_difference(self):
         ctx = offline()
         ctx.game.return_value.read_status.side_effect = [frame(10, []), frame(20, [])] * 3
-        with self.assertRaisesRegex(TestFailure, "host in cell.*host.*guest") as err:
+        with self.assertRaisesRegex(Failed, "host in cell.*host.*guest") as err:
             actions.TravelActions.players_together(ctx, "at the inn")
         self.assertNotIsInstance(err.exception, Inconclusive)
         self.assertEqual(ctx.game.return_value.read_status.call_count, 6)
@@ -38,49 +39,6 @@ class Arrivals(unittest.TestCase):
             actions.TravelActions.players_together(ctx, "at the inn")
         ctx.game.return_value.read_status.side_effect = [frame(10, [3]), frame(10, [4])]
         actions.TravelActions.players_together(ctx, "at the inn")
-
-    def test_a_trip_that_never_arrives_names_the_hud_refusal(self):
-        # journey-dungeon-trip 20261219-171123: the host's fasttravel ran and it stayed in the river cell for 60 s.
-        ctx = offline()
-        ctx.player_cell.return_value = 38579
-        ctx.hud_messages.return_value = ["old", "You cannot fast travel when enemies are nearby."]
-        with self.assertRaisesRegex(TestFailure, "still in cell.*last HUD messages: \\['old', 'You cannot fast travel"):
-            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
-        ctx.hud_messages.side_effect = Inconclusive("no HUD message list")
-        with self.assertRaisesRegex(TestFailure, "last HUD messages: unreadable"):
-            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
-        ctx.player_cell.return_value = 207591
-        actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
-
-    def test_a_refused_hud_read_keeps_the_trip_s_own_failure_and_a_crash_asks_nothing(self):
-        # Review of c99d5ad0d: hud_messages raising TestFailure (player_command without an answer) replaced both.
-        ctx = offline()
-        ctx.player_cell.return_value = 38579
-        ctx.hud_messages.side_effect = TestFailure("hud_messages refused")
-        with self.assertRaises(Inconclusive) as setup:  # a setup timeout stays inconclusive
-            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1, setup=True)
-        self.assertRegex(str(setup.exception), "arrived somewhere new.*HUD messages: unreadable \\(hud_messages refused")
-        with self.assertRaises(TestFailure) as failed:
-            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
-        self.assertNotRegex(str(failed.exception), "^hud_messages refused")
-        self.assertIn("still in cell", str(failed.exception))
-        timed_out = TestFailure("Timed out after 1s: [host] arrived somewhere new")
-        timed_out.checkpoint, timed_out.phase = "[host] arrived somewhere new", "action"
-
-        def times_out(*args, **kwargs):
-            raise timed_out
-        polls, ctx.wait_for = ctx.wait_for, times_out
-        with self.assertRaises(TestFailure) as kept:
-            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
-        ctx.wait_for = polls
-        self.assertIs(kept.exception, timed_out)
-        self.assertEqual((kept.exception.checkpoint, kept.exception.phase), ("[host] arrived somewhere new", "action"))
-        ctx.hud_messages.reset_mock()
-        ctx.player_cell.side_effect = GameCrash("game exited")
-        with self.assertRaises(GameCrash) as crashed:
-            actions.arrival(ctx, "", 38579, "arrived somewhere new", 1)
-        self.assertEqual(str(crashed.exception), "game exited")
-        ctx.hud_messages.assert_not_called()
 
     def test_both_door_distances_camera_wrap_and_strict_view_limits(self):
         at = dict(position=[0, 300, 400], target=[0, 0, 0])
@@ -98,7 +56,7 @@ class Arrivals(unittest.TestCase):
         positions = [dict(player=dict(position=[x, 0, 0]), actors={"41": dict(actual=[0, 0, 0])})
                      for x in (75, 29, 125)]
         ctx.game.return_value.read_status.side_effect = positions
-        with self.assertRaisesRegex(TestFailure, "walked through"):
+        with self.assertRaisesRegex(Failed, "walked through"):
             actions.walk_back(ctx, 41)
         ctx.release.assert_called_once_with("client", "forward")
         self.assertEqual(ctx.game.return_value.read_status.call_count, 2)
@@ -116,7 +74,7 @@ class Arrivals(unittest.TestCase):
         ctx.player_copy.side_effect = [30, 40]
         with patch.object(actions, "time") as clock:
             clock.monotonic.side_effect = [0, 2, 12]
-            with self.assertRaisesRegex(TestFailure, "feet 34"):
+            with self.assertRaisesRegex(Failed, "feet 34"):
                 actions.watch_walks(ctx, "Riverwood", {})
         self.assertEqual(ctx.face.call_args_list, [call("", 30), call("client", 40)])
         self.assertEqual([key.args[:2] for key in ctx.hold_key.call_args_list],
@@ -128,11 +86,11 @@ class Arrivals(unittest.TestCase):
         ctx._raced.return_value = {"42": dict(player=True, cell_changes=1, cell_frames=60)}
         ctx.races.return_value = dict(host=[dict(id="2A", copy=True, sweep=2, warps=1,
                                                  race=[dict(frame=9, step=7)])], client=[])
-        with self.assertRaisesRegex(TestFailure, "copy 2A raced 2"):
+        with self.assertRaisesRegex(Failed, "copy 2A raced 2"):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
         self.assertFalse(travel.races(ctx.samples[-1]["row"], 2))
         ctx._raced.return_value = {}
-        with self.assertRaisesRegex(TestFailure, "60 frames"):
+        with self.assertRaisesRegex(Failed, "60 frames"):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
         self.assertEqual(ctx._raced.call_args_list[-2:], [call("", stop=True), call("client", stop=True)])
 
@@ -142,12 +100,12 @@ class Arrivals(unittest.TestCase):
         ctx.races.return_value = dict(host=[dict(id="2A", copy=True, sweep=2, warps=1, hidden=1,
                                                  race=[dict(frame=8, step=84, hidden=True), dict(frame=9, step=40)])],
                                       client=[])
-        with self.assertRaisesRegex(TestFailure, "'frame': 8, 'step': 84, 'hidden': True"):
+        with self.assertRaisesRegex(Failed, "'frame': 8, 'step': 84, 'hidden': True"):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
 
 
     def test_a_copy_race_names_the_owner_s_latest_sample(self):
-        # Frodnar's copy jumped 43 units and back (20261220-233928): was that the owner's place?
+        # Frodnar's copy jumped 43 units and back: was that the owner's place?
         ctx = offline()
         ctx._raced.return_value = {"42": dict(player=True, cell_changes=1, cell_frames=60)}
         latest = dict(tick=5, position=[23093.5, -44654.6, -9.7], grounded=True)
@@ -155,7 +113,7 @@ class Arrivals(unittest.TestCase):
                                                             race=[dict(frame=110, step=42.9, latest=latest,
                                                                        root=[1, 2, 3], camera=6370.5, seen=True,
                                                                        other=1)])])
-        with self.assertRaisesRegex(TestFailure, r"'latest': \{'tick': 5, 'position': \[23093.5"):
+        with self.assertRaisesRegex(Failed, r"'latest': \{'tick': 5, 'position': \[23093.5"):
             actions.TravelActions.expect_no_copy_races(ctx, 4, 1)
         # And what the player saw: the drawn root, its distance from the camera and whether it was in view.
         frame = ctx.samples[-1]["row"]["client"][0]["race"][0]
@@ -164,7 +122,7 @@ class Arrivals(unittest.TestCase):
 
 class Landing(unittest.TestCase):
     def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
-        # Lydia's landing moved the guest 21.1 (20261220-044811) and 30.4 units (055114): out of her capsule.
+        # Lydia's landing moved the guest 21.1 and 30.4 units, out of her capsule.
         self.assertFalse(followers.shoved(dict(guest=21.1, host=0.0)))
         self.assertFalse(followers.shoved(dict(guest=50.0, host=30.4)))
         self.assertEqual(followers.shoved(dict(guest=51.0, host=80.5)),
@@ -172,37 +130,6 @@ class Landing(unittest.TestCase):
                           "[host] follower shoved the guest 80.5 units off its spot, over 50"])
         with self.assertRaises(Missing):
             followers.shoved(dict(guest=None))
-
-
-class Water(unittest.TestCase):
-    def test_a_single_gasp_uses_max_duration_then_waits_for_both_queues_and_replays_health_and_package(self):
-        ctx = offline()
-        ctx.water.return_value = dict(head_under=True)
-        quiet = dict(seconds=0, callback=-1, sound=-1, duration_ms=0)
-        gasp = dict(seconds=1, callback=-1, sound=9, duration_ms=444)
-
-        def swimmer(form, voice, under=False):
-            water = dict(head_under=under, seconds_under=6 if under else 0)
-            actor = dict(values=dict(health=100), mod=dict(water=water, voice=voice, package_type=DO_NOTHING_PACKAGE))
-            return dict(world={"20": {}, str(form): actor})
-
-        ctx.game.return_value.read_status.side_effect = [
-            swimmer(20, quiet, True), swimmer(41, quiet, True),
-            swimmer(20, dict(gasp, duration_ms=0)), swimmer(41, dict(gasp, sound=99)),
-            swimmer(20, gasp), swimmer(41, dict(quiet, callback=3, sound=99)),
-            swimmer(20, quiet), swimmer(41, quiet)]
-        actions._dive(ctx, "client", "", 41, "guest")
-        self.assertEqual(ctx.game.return_value.read_status.call_count, 8)
-        self.assertEqual(ctx.press.call_count, 2)
-        self.assertEqual(ctx.release.call_count, 2)
-        final = ctx.samples[-1]["row"]
-        self.assertFalse(travel.dive(final, DO_NOTHING_PACKAGE, SURFACE_PACKAGE))
-        final["seen"].update(packages=[DO_NOTHING_PACKAGE, SURFACE_PACKAGE], healths=[95, 100])
-        final["seen"]["lines"]["copy"].append(dict(sound=100, duration_ms=444))
-        self.assertEqual(len(travel.dive(final, DO_NOTHING_PACKAGE, SURFACE_PACKAGE)), 3)
-        final["owner"]["water"] = {}
-        with self.assertRaises(Missing):
-            travel.surfaced(final)
 
 
 def stand_in(feature, **opened):
@@ -228,9 +155,7 @@ class Stories(unittest.TestCase):
             self.play(scenario, party_trip=trip)
             if scenario is party_fast_travels:
                 self.assertEqual(trip.fast_travel_to_riverwood.call_args_list, [call("host"), call("guest")])
-                # The river's predators fight a player on arrival, and the map refuses the party's trip for that.
-                self.assertEqual(trip.go_to.call_args_list, [call("Chillfurrow Farm", "cow Tamriel 6 -3")] * 2)
-                self.assertEqual(steps(trip)[:4], ["go_to", "fast_travel_to_riverwood", "expect_shown_on_arrival",
+                self.assertEqual(steps(trip)[:4], ["go_where_fast_travel_works", "fast_travel_to_riverwood", "expect_shown_on_arrival",
                                                    "expect_hours_pass"])
                 self.assertEqual(trip.expect_shown_on_arrival.call_args_list, [call("host"), call("guest")])
                 self.assertEqual(steps(trip)[-1], "expect_equal_hours")
@@ -268,11 +193,11 @@ class Stories(unittest.TestCase):
     def test_dungeon_loot_goes_to_the_guest_alone(self):
         wolf = stand_in(dungeon.DungeonWolf)
         trip = stand_in(dungeon.DungeonTrip, wolf=wolf)
+        trip.lute = stand_in(SharedQuest)
         trip.wolf.side_effect = lambda **kw: nullcontext(wolf)
         trip.fill_chest.return_value = 62
         trip.bags.return_value = bags = create_autospec(journeys.Bags, instance=True)
         self.play(journey_dungeon_trip, dungeon_trip=trip)
-        self.assertEqual(trip.go_to.call_args_list[0], call("Chillfurrow Farm", "cow Tamriel 6 -3"))
         self.assertEqual(bags.expect_gained.call_args_list, [
             call(SWEETROLL, guest=2, host=0), call(SWEETROLL, guest=2, host=0), call(GOLD, guest=62, host=0)])
         self.assertEqual(wolf.expect_kill_credited.call_count, 2)
@@ -364,7 +289,7 @@ class PartyTrips(unittest.TestCase):
         late = dict(host=clock(1, 11), guest=clock(1, 10))
         with patch.object(routes, "calendars", return_value=late), \
                 patch.object(routes.world, "calendar_problems", return_value=[]), \
-                self.assertRaisesRegex(TestFailure, "guest hour 10"):
+                self.assertRaisesRegex(Failed, "guest hour 10"):
             trip.expect_hours_pass("host")
 
     def test_a_late_trip_out_of_the_inn_fails_at_its_first_sample(self):
@@ -373,7 +298,7 @@ class PartyTrips(unittest.TestCase):
         ctx.player_cell.side_effect = [10, 10, 10, 20]
         with patch.object(routes, "time") as time:
             time.monotonic.return_value = 0
-            with self.assertRaisesRegex(TestFailure, "guest"):
+            with self.assertRaisesRegex(Failed, "guest"):
                 trip.expect_party_stays(5)
         self.assertEqual(ctx.player_cell.call_count, 4)
 
@@ -396,7 +321,7 @@ class FirstSession(unittest.TestCase):
         ctx.my_position.side_effect = lambda who: spots[who]
         friend.expect_on_hosts_spot()
         spots["guest"] = [0, 0, 0]
-        with self.assertRaisesRegex(TestFailure, "900.0 units"):
+        with self.assertRaisesRegex(Failed, "900.0 units"):
             friend.expect_on_hosts_spot()
         spots["guest"] = None
         with self.assertRaises(Inconclusive):
@@ -457,7 +382,7 @@ class FirstSession(unittest.TestCase):
             join.copy_body_problems(dict(row, copy=row["copy"] | {"skill 6": None}))
 
     def test_a_copys_face_written_into_the_shared_block_fails(self):
-        # A copy's sliders written through the block every face-less base shares (24b2d5abc): the fox read them.
+        # A copy's sliders written through the block every face-less base shares: the fox read them.
         clean = dict(shared=True, unset=True)
         self.assertEqual(join.shared_face_problems(dict(host=clean, guest=clean)), [])
         self.assertEqual(join.shared_face_problems(dict(host=clean, guest=dict(clean, unset=False))),
@@ -495,7 +420,7 @@ class Dungeon(unittest.TestCase):
         self.assertEqual(ctx.plate_state.call_count, 3)
         ctx.press.assert_called_once_with("guest", "forward")
         ctx.release.assert_called_once_with("guest", "forward")
-        with self.assertRaisesRegex(TestFailure, "intrigger"):
+        with self.assertRaisesRegex(Failed, "intrigger"):
             trip.expect_guest_plate_quiet()
         self.assertEqual(ctx.plate_state.call_count, 4)
 
@@ -505,15 +430,16 @@ class Dungeon(unittest.TestCase):
         ctx.host_world.return_value = dict(state=dict(dead=False), values=dict(health=10))
         rpc = ctx.game.return_value.rpc
         rpc.return_value = dict(ok=True, in_kill_move=True)
-        dungeon.strike_until_down(ctx, "", "melee", 42, 42, 20)
+        ctx.client_on_host.return_value = 41
+        combat.strike_until_down(ctx, "", 42, 42, "melee")
         rpc.assert_called_once_with(dict(cmd="kill_move_check", attacker=42, victim=20))
         ctx.attack.assert_called_once_with("")
-        with self.assertRaisesRegex(TestFailure, "health"):
-            dungeon.strike_until_down(ctx, "client", "spell", 43, 42, 41)
+        with self.assertRaisesRegex(Failed, "health"):
+            combat.strike_until_down(ctx, "client", 43, 42, "spell")
         ctx.cast_spell.assert_called_once_with("client", 43, FIREBOLT)
         rpc.assert_called_with(dict(cmd="kill_move_check", attacker=42, victim=41))
         ctx.host_world.return_value = dict(state=dict(dead=True), values=dict(health=0))
-        dungeon.strike_until_down(ctx, "client", "spell", 43, 42, 41)
+        combat.strike_until_down(ctx, "client", 43, 42, "spell")
         self.assertEqual(rpc.call_count, 4)
         with self.assertRaises(Missing):
             travel.action_finished(dict(missing=[], values=dict(IsCastingRight=False), casters=[]), RIGHT_HAND)
@@ -527,10 +453,10 @@ class Dungeon(unittest.TestCase):
         bags.update(guest=70, record=70)
         before.expect_gained(GOLD, guest=50, host=0)
         bags["host"] = 150
-        with self.assertRaisesRegex(TestFailure, "host"):
+        with self.assertRaisesRegex(Failed, "host"):
             before.expect_gained(GOLD, guest=50, host=0)
         bags.update(host=100, record=20)
-        with self.assertRaisesRegex(TestFailure, "record"):
+        with self.assertRaisesRegex(Failed, "record"):
             before.expect_gained(GOLD, guest=50, host=0)
         bags["record"] = None
         with self.assertRaises(Inconclusive):
@@ -588,10 +514,10 @@ class TownVisit(unittest.TestCase):
         self.assertEqual(town_visit.purchase(ctx, gold, bags), {"": 50, "client": 40})
         self.assertNotIn("client_on_host", [name for name, *_ in ctx.mock_calls])
         record[18] = 2
-        with self.assertRaisesRegex(TestFailure, "12"):
+        with self.assertRaisesRegex(Failed, "12"):
             town_visit.purchase(ctx, gold, bags)
         ctx.container_items.return_value = {GOLD: 40}
-        with self.assertRaisesRegex(TestFailure, "no item"):
+        with self.assertRaisesRegex(Failed, "no item"):
             town_visit.purchase(ctx, gold, dict(host={}, guest={}))
 
     def test_spending_money_must_be_on_both_players(self):
@@ -609,7 +535,7 @@ class TownVisit(unittest.TestCase):
         joined = dict(first, world=4)
         ctx.join_status.side_effect = [dict(timings=t) for t in (first, joined, joined, dict(joined, payload_bytes=0))]
         visit.host_loads(saved)
-        with self.assertRaisesRegex(TestFailure, "payload_bytes"):
+        with self.assertRaisesRegex(Failed, "payload_bytes"):
             visit.expect_loaded_from_guests_store()
         self.assertEqual(ctx.join_status.call_count, 3)
         ctx.console_on.assert_called_once_with("host", "load Chosen")

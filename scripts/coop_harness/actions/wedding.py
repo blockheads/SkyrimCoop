@@ -1,10 +1,9 @@
 """A wedding with Ysolda, from the ceremony's quest to the first conversation as a spouse."""
 from contextlib import contextmanager
 
-from . import native_followers, native_quests, pickup, population
+from . import native_quests, pickup, population
 from .native_quests import SharedQuest
-from .pickup import PLAYERS
-from ..checks import followers, quests, story
+from ..checks import PLAYERS, dialogue, followers, quests, story
 from ..checks.population import players
 from ..checks.story import expected
 from ..common import HOME_CELL, INSTANCE
@@ -22,46 +21,47 @@ TEMPLE = "RiftenTempleofMara"
 EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment starts the ceremony's scene (74791)
 ALTAR_WALK = 0xFF7F0  # MarriageWeddingPlayerTraveltoAltarPackage, the scene's package for its player
 MARAMAL, I_DO = 0x19DD5, 0x75C9D  # the priest and the vow he asks for in his forced conversation
-WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple (20261220-111212)
-# Where both players entered in the passing runs (20261220-112856, -113828); a coc can land at the altar instead.
+WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple
+# Where both players enter; a coc can land at the altar instead.
 DOOR = [-1356.0, 218.0, 64.0]
 
 
 @contextmanager
-def wedding_day(ctx):
-    """A single Ysolda beside both players, with the wedding announced by the story event her courtship ends in."""
-    population.fresh(ctx, HOME_CELL)
-    copy = native_quests.guest_speaker(ctx, YSOLDA)
-    wedding = Wedding(ctx, {"host": YSOLDA, "guest": copy})
+def announced(ctx):
+    """The wedding announced for Ysolda by the story event her courtship ends in."""
+    native_quests.read(ctx, WEDDING, arm=True)
     try:
-        check(ctx, "she is nobody's lover yet", wedding.ranks(), quests.unmarried, setup=True)
-        native_quests.read(ctx, WEDDING, arm=True)
         ctx.script_call("host", "Keyword", "SendStoryEvent", [None, {"form": YSOLDA}, None, 0, 0], on=WEDDING_STORY)
-        wedding.ceremony.expect("the wedding is hers", lambda rows: quests.about(rows, SPOUSE, wedding.ysolda), setup=True)
-        yield wedding
+        yield
     finally:
         with cleanup(ctx):
-            native_followers.close(ctx)
+            ctx.close_dialogues()
         native_quests.read(ctx, WEDDING, stop=True)
 
 
 @contextmanager
+def wedding_day(ctx):
+    """A single Ysolda beside both players, with her wedding announced."""
+    population.fresh(ctx, HOME_CELL)
+    copy = native_quests.guest_speaker(ctx, YSOLDA)
+    wedding = Wedding(ctx, {"host": YSOLDA, "guest": copy})
+    check(ctx, "she is nobody's lover yet", wedding.ranks(), quests.unmarried, setup=True)
+    with announced(ctx):
+        wedding.ceremony.expect("the wedding is hers", lambda rows: quests.about(rows, SPOUSE, wedding.ysolda), setup=True)
+        yield wedding
+
+
+@contextmanager
 def ceremony_at_the_temple(ctx):
-    """The wedding announced for Ysolda with the party standing in the Temple of Mara. Of every scene in the game's
-    data only this one and the cart ride give the player a package (the walk to the altar, FF7F0)."""
+    """The wedding announced with the party standing in the Temple of Mara. Of every scene in the game's data only
+    this one and the cart ride give the player a package (the walk to the altar, FF7F0)."""
     population.fresh(ctx, TEMPLE)
     pickup.connect(ctx)
     population.census(ctx, "both players stand in the temple", lambda h, g: players(h, g, 1, 2), timeout=20, setup=True)
     ceremony = Ceremony(ctx)
-    native_quests.read(ctx, WEDDING, arm=True)
-    try:
-        ctx.script_call("host", "Keyword", "SendStoryEvent", [None, {"form": YSOLDA}, None, 0, 0], on=WEDDING_STORY)
+    with announced(ctx):
         ceremony.quest.expect("the wedding is announced", lambda rows: quests.settled(rows, 0), setup=True)
         yield ceremony
-    finally:
-        with cleanup(ctx):
-            native_followers.close(ctx)
-        native_quests.read(ctx, WEDDING, stop=True)
 
 
 class Ceremony:
@@ -100,7 +100,7 @@ class Ceremony:
 
     def host_says_the_vows(self):
         """The priest's question holds both players in his conversation until one of them answers."""
-        native_followers.pick_line(self.ctx, "host", MARAMAL, I_DO)
+        self.ctx.pick_with_keys("host", I_DO)
         until(self.ctx, "the priest lets both players go after the vow",
               lambda: {who: self.ctx.dialogue(who) for who in PLAYERS}, followers.closed, 60)
 
@@ -130,15 +130,15 @@ class Wedding:
     def guest_moves_in_with_her(self):
         """She first asks where to live, and the conversation ends on the answer."""
         self.ctx.activate_on("guest", self.ysolda["guest"])
-        native_followers.pick_line(self.ctx, "guest", self.ysolda["guest"], LIVE_AT_HERS)
+        self.ctx.pick_with_keys("guest", LIVE_AT_HERS)
         self.marriage.expect("both journals have the home settled",
                              lambda rows: quests.settled(rows, HOME_CHOSEN))
-        native_followers.close(self.ctx)
+        self.ctx.close_dialogues()
 
     def expect_spouse_lines(self, who):
         """Only a spouse can be asked to cook."""
         speaker = self.ysolda[who]
         self.ctx.activate_on(who, speaker)
         until(self.ctx, f"[{who}] can ask her to cook", lambda: self.ctx.dialogue(who),
-              lambda state: followers.offers(state, speaker, COOK_FOR_ME, None), 15)
-        native_followers.close(self.ctx)
+              lambda state: dialogue.talking(state, speaker) + dialogue.pick_ready(state) + dialogue.offered(state, COOK_FOR_ME), 15)
+        self.ctx.close_dialogues()

@@ -92,6 +92,12 @@ std::optional<RayHit> CastRay(const float acFrom[3], const float acTo[3], uint32
     return std::nullopt;
 }
 
+bool ActorHit(const RayHit& acHit) noexcept
+{
+    const auto* pForm = acHit.Reference ? TESForm::GetById(acHit.Reference) : nullptr;
+    return pForm && pForm->formType == Actor::Type;
+}
+
 bool HasClearPath(const Actor* apFrom, const Actor* apTo) noexcept
 {
     if (!apFrom || !apTo)

@@ -1,6 +1,7 @@
 """What the long journeys share: each player's own items, the character the host keeps and the clean-up."""
-from .inventory import bags, open_menus
+from .inventory import bags, open_menus, restore_items
 from .magic import reading, status
+from .menus import close
 from ..checks import Missing, inventory, travel
 from ..checks.inventory import equals, menu_state
 from ..common import GOLD, SWEETROLL
@@ -62,8 +63,7 @@ def expect_host_menu_closed(ctx, menu):
 def close_menu(ctx, menu):
     for game in ("host", "guest"):
         with cleanup(ctx):
-            if menu in ctx.menus(game):
-                ctx.menu(game, menu, show=False)
+            close(ctx, game, menu)
 
 
 def carried(ctx):
@@ -73,11 +73,4 @@ def carried(ctx):
 def restore_carried(ctx, bags):
     for game, before in bags.items():
         with cleanup(ctx):
-            restore_items(ctx, game, PLAYER, "player", before)
-
-
-def restore_items(ctx, game, holder, ref, before):
-    current = ctx.container_items(game, holder)
-    for item in set(current) | set(before):
-        if difference := before.get(item, 0) - current.get(item, 0):
-            ctx.console_on(game, f"{ref}.{'additem' if difference > 0 else 'removeitem'} {item:X} {abs(difference)}")
+            restore_items(ctx, game, PLAYER, before)

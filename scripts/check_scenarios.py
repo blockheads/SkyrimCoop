@@ -13,6 +13,9 @@ HARNESS = ROOT / "scripts/coop_harness"
 AUDIT = ROOT / "docs/audit/duo-scenario-review-2026-12-15.md"
 LEDGER = ROOT / "scripts/duo_scenarios.tsv"
 ORIGIN = re.compile(r"^# (?:recorded: \S+\.jsonl, \d+ calls?|hand-written: \S.+)", re.M)
+# Renamed since the review: the scenario and the feature it is under now.
+RENAMED = {"guest-crosshair-skips-leaning-npc": ("guest-crosshair-finds-leaning-npc", "dialogue"),
+           "greybeards-scene-casts-party": ("wedding-walks-both-players", "world")}
 LOW_LEVEL = {"rpc", "sleep", "wait_for", "wait_on", "until", "tap_key", "console_on", "run_console",
              "player_command", "menu_var", "item_count", "read_status", "script_call", "player_script_call"}
 
@@ -20,7 +23,7 @@ LOW_LEVEL = {"rpc", "sleep", "wait_for", "wait_on", "until", "tap_key", "console
 def decisions(review):
     """Extract the signed-off names and merge targets independently of the implementation."""
     for section in review.split("### ")[1:]:
-        feature = section.split()[0].lower()
+        section_feature = section.split()[0].lower()
         for bullet in section.split("\n- ")[1:]:
             title = re.match(r"(\*\*)?`([^`]+)`", bullet)
             name = title[2]
@@ -29,7 +32,7 @@ def decisions(review):
                 continue
             summary = " ".join(bullet.split())
             action = "rewrite" if summary.split(": ", 1)[1].startswith("rewrite") else "keep"
-            target = "guest-crosshair-finds-leaning-npc" if name == "guest-crosshair-skips-leaning-npc" else name
+            target, feature = RENAMED.get(name, (name, section_feature))
             tiers = set()
             decision = summary.partition("Today:")[0]
             if "matrix suite" in decision:

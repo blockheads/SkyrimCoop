@@ -26,7 +26,7 @@ def every_weapon_lands_once(ctx, *, attacker, victim):
         fight.hits_with_arrow()
         fight.expect_one_hit()
         fight.hits_with_firebolt()
-        fight.expect_one_hit()
+        fight.expect_one_firebolt()
 
 
 def plain_swing_kills(ctx, *, attacker, victim):

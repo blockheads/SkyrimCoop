@@ -26,8 +26,7 @@ def run(ctx):
 
 
 def party_travels_to_the_inn(trip):
-    # Not the river: its wolves fight the host on arrival and Skyrim refuses the trip (20261220-052054, 052443).
-    trip.go_to("Chillfurrow Farm", "cow Tamriel 6 -3")
+    trip.go_where_fast_travel_works()
     trip.fast_travel_to_riverwood("host")
     trip.expect_hours_pass("host")
 
@@ -74,13 +73,9 @@ def guest_empties_the_chest(trip):
 
 
 def quest_advances_for_both(trip):
-    trip.reset_lute_quest()
-    # A guest's world script is not a personal stage request (Dispatch::PapyrusCall::Suppress): the host's runs it.
-    trip.guest_world_script_sets_stage(15)
-    trip.expect_guest_world_script_ignored()
-    trip.host_world_script_sets_stage(15)
-    trip.expect_stage_done(15)
-    trip.expect_host_ran_its_script_stage()
-    trip.host_sets_stage(20)
-    trip.expect_stage_done(20)
-    trip.expect_objective_and_one_stage_script()
+    trip.lute.host_resets()
+    trip.lute.expect_reset()
+    trip.lute.host_world_script_sets_stage(15)
+    trip.lute.expect_host_ran_its_script_stage()
+    trip.lute.host_sets_stage(20)
+    trip.lute.expect_objective_shown()

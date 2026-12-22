@@ -1,8 +1,9 @@
 """Rest menus, clock changes, sleep spells and spatial conditions."""
-from . import Missing, compare_each, findings, ownership
+from . import PLAYERS, compare_each, findings, Missing, ownership
+from .inventory import equals
 from .session import field
 from .story import expected, integer, number, values
-from .travel import PLAYERS, hour_agreement
+from .travel import hour_agreement
 
 
 def slider(hours, previous=None):
@@ -145,12 +146,10 @@ def package_problems(row, nearby):
     return expected(row.get("near"), near, "near") + expected(row.get("far"), not near, "far")
 
 
-def critters(row, *, exact=False):
+def ring_scripts(states, position):
     problems = []
-    for base in sorted(row["host"].keys() | row["guest"].keys()):
-        host, guest = row["host"].get(base, 0), row["guest"].get(base, 0)
-        if guest < host or (exact and guest != host):
-            problems.append(f"base {base} host +{host}, guest +{guest}")
-    if exact and row["elapsed"] < 4:
-        problems.append(f"only {row['elapsed']:.2f}s of 4s observed")
+    for who, state in states.items():
+        if state is None:
+            raise Missing(f"{who} ring script state unreadable")
+        problems += equals(state, position, f"{who} ring script state")
     return problems

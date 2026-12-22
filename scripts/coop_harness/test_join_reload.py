@@ -11,24 +11,18 @@ from .checks import Missing, join as checks
 from .common import (
     ESCAPE_KEY, FLAMES, JOURNAL_SYSTEM, LOAD_REFUSAL, QUICKLOAD_KEY, QUICKSAVE_KEY, SAVE_REFUSAL, TAB_KEY, UNRELENTING_FORCE,
 )
-from .errors import Inconclusive
+from .errors import Inconclusive, TestFailure
+from .offline import Failed, polls
 from .scenarios.session import (
     guest_cannot_save, guest_quicksaves_after_loading_unflagged_save as guest_f5,
     host_quicksaves_after_loading_unflagged_save as host_f5,
 )
 
 
-def observe(label, predicate, timeout, **kwargs):
-    for _ in range(8):
-        if result := predicate():
-            return result
-    raise AssertionError(label)
-
-
 class JournalExit(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=AssertionError)
-        self.ctx.wait_for.side_effect = observe
+        self.ctx = Mock(failure=Failed)
+        self.ctx.wait_for.side_effect = polls(8)
 
     def test_each_key_waits_for_a_page_change_or_the_journal_to_close(self):
         ctx = self.ctx
@@ -49,7 +43,7 @@ class JournalExit(unittest.TestCase):
         ctx = self.ctx
         ctx.menus.return_value = {"Journal Menu"}
         ctx.menu_var.return_value = 1
-        with self.assertRaisesRegex(AssertionError, "backs out"):
+        with self.assertRaisesRegex(Failed, "backs out"):
             _close_journal(ctx, "")
         ctx.tap_key.assert_called_once_with("", ESCAPE_KEY)
 
@@ -78,8 +72,8 @@ class HostReload(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
-        ctx = self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
-        ctx.wait_for.side_effect = observe
+        ctx = self.ctx = Mock(failure=Failed, cleanup_errors=[])
+        ctx.wait_for.side_effect = polls(8)
         ctx.host.rpc.return_value = status(seat=1)
         ctx.guest.rpc.return_value = status()
         ctx.save_file.side_effect = lambda who, name: self.folder / f"{name}.ess"
@@ -98,7 +92,7 @@ class HostReload(unittest.TestCase):
         for bad in (status(world=42), status(seat=8), status(ahead=False), status(ahead_bytes=-1),
                     status(world_bytes=False), status(reused=1), status(prefix=None), status(retried=0),
                     dict(status(), game={}), dict(status(), game=dict(join=None)), dict(status(), player=None)):
-            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+            with self.subTest(bad=bad), self.assertRaises(Failed):
                 self.ctx.player_command.return_value = bad
                 _save_sync(self.ctx, (41, 7))
 
@@ -162,13 +156,13 @@ class HostReload(unittest.TestCase):
 
     def test_rejects_a_retry_prefix_or_retransmission_even_after_joined(self):
         for change in (dict(retried=True), dict(prefix=True), dict(world_bytes=1), dict(reused=False)):
-            with self.subTest(change=change), self.assertRaisesRegex(AssertionError, "did not reuse"):
+            with self.subTest(change=change), self.assertRaisesRegex(Failed, "did not reuse"):
                 self.reload(**change)
         self.ctx.party_restored.assert_not_called()
         self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_same_name_does_not_hide_a_changed_character_key(self):
-        with self.assertRaisesRegex(AssertionError, "restored key"):
+        with self.assertRaisesRegex(Failed, "restored key"):
             self.reload(guest_key="0000000000000003")
 
 
@@ -180,8 +174,8 @@ class GuestCannotSave(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         (self.folder / "Own.ess").write_bytes(b"own")
-        ctx = self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
-        ctx.wait_for.side_effect = observe
+        ctx = self.ctx = Mock(failure=Failed, cleanup_errors=[])
+        ctx.wait_for.side_effect = polls(8)
         ctx.host_folder = self.folder / "host"
         ctx.host_folder.mkdir()
         ctx.make_host_quicksave.side_effect = lambda: write_pair(ctx.host_folder / "Quicksave0.ess")
@@ -234,7 +228,7 @@ class GuestCannotSave(unittest.TestCase):
         self.assertFalse(self.ctx.cleanup_errors)
 
     def rejected(self, error):
-        with self.assertRaisesRegex(AssertionError, error):
+        with self.assertRaisesRegex(Failed, error):
             guest_cannot_save.run(self.ctx)
         self.host_save.assert_not_called()
         self.assertEqual(self.ctx.both_go.call_args, call(save_refusals.HOME_CELL))
@@ -284,7 +278,7 @@ class GuestCannotSave(unittest.TestCase):
     def test_host_must_actually_save_in_the_journal(self):
         self.ctx.journal_new_save.side_effect = None
         self.ctx.journal_new_save.return_value = None
-        with self.assertRaisesRegex(AssertionError, "host Journal"):
+        with self.assertRaisesRegex(Failed, "host Journal"):
             guest_cannot_save.run(self.ctx)
         self.ctx.make_host_quicksave.assert_not_called()
 
@@ -313,8 +307,8 @@ class UnflaggedSaves(unittest.TestCase):
         self.folder = Path(temp.name)
         self.unrelated = self.folder / "Save22_0000002A_1_Other.ess"
         self.unrelated.write_bytes(b"keep")
-        ctx = self.ctx = Mock(failure=AssertionError, cleanup_errors=[])
-        ctx.wait_for.side_effect = observe
+        ctx = self.ctx = Mock(failure=Failed, cleanup_errors=[])
+        ctx.wait_for.side_effect = polls(8)
         ctx.saves_written.side_effect = lambda path: path.exists
         ctx.takes_input.return_value = True
         ctx.save_files.side_effect = lambda who: {p.name for p in self.folder.glob("*.ess")}
@@ -365,7 +359,7 @@ class UnflaggedSaves(unittest.TestCase):
         rows = ["0BADF00D", "0C0FFEE0", "FFFFFFFF"]
         for listing in (dict(saves=0, rows=rows), dict(saves=1, rows=rows[:2]), dict(saves=1, rows=[rows[0], rows[2]])):
             self.ctx.reset_mock(side_effect=False)
-            with self.subTest(listing=listing), self.assertRaisesRegex(AssertionError, "Host Load"):
+            with self.subTest(listing=listing), self.assertRaisesRegex(Failed, "Host Load"):
                 self.host(listing=listing)
 
     def test_an_unsafe_character_or_a_second_transfer_restores_before_any_f5(self):
@@ -375,7 +369,7 @@ class UnflaggedSaves(unittest.TestCase):
                                        (SAFE, dict(payload_bytes=10), "verified save"),
                                        (SAFE, dict(retried=True), "verified save")):
             self.ctx.reset_mock(side_effect=False)
-            with self.subTest(error=error, timings=timings), self.assertRaisesRegex(AssertionError, error):
+            with self.subTest(error=error, timings=timings), self.assertRaisesRegex(Failed, error):
                 self.host(loaded, **timings)
             self.ctx.make_host_quicksave.assert_not_called()
 
@@ -413,13 +407,13 @@ class UnflaggedSaves(unittest.TestCase):
                                       (None, dict(SAFE, character="00000000"), "Unsafe save character"),
                                       (None, dict(SAFE, character="0000002A"), "Unsafe save character")):
             self.ctx.reset_mock(side_effect=False)
-            with self.subTest(restored=restored), self.assertRaisesRegex(AssertionError, error):
+            with self.subTest(restored=restored), self.assertRaisesRegex(Failed, error):
                 self.guest(back, restored)
             self.ctx.make_quicksave.assert_not_called()
 
     def test_a_failure_during_the_visit_leaves_it_before_quitting_to_the_menu(self):
-        self.ctx.joins_picking.side_effect = [AssertionError("refused"), None]
-        with self.assertRaisesRegex(AssertionError, "refused"):
+        self.ctx.joins_picking.side_effect = [TestFailure("refused"), None]
+        with self.assertRaisesRegex(TestFailure, "refused"):
             self.guest()
         told = [c[0] for c in self.ctx.method_calls if c[0] in ("disconnect_client", "quit_to_main_menu", "joins_picking")]
         self.assertEqual(told, ["joins_picking", "disconnect_client", "quit_to_main_menu", "joins_picking"])
@@ -427,7 +421,7 @@ class UnflaggedSaves(unittest.TestCase):
     def test_guest_never_borrows_an_existing_playthrough(self):
         orphan = self.folder / "Quicksave0_0badf00d_1_QASmoke.skse"
         orphan.write_bytes(b"keep")
-        with self.assertRaisesRegex(AssertionError, "already has files"):
+        with self.assertRaisesRegex(Failed, "already has files"):
             guest_f5.run(self.ctx)
         self.ctx.guest_leaves_to_main_menu.assert_not_called()
         self.ctx.console_on.assert_not_called()
@@ -439,4 +433,4 @@ class UnflaggedSaves(unittest.TestCase):
         for stem in ("Quicksave0_0000002A_1_QASmoke", "Quicksave0_0BADF00D_0_QASmoke", "Autosave1_0BADF00D_1_QASmoke"):
             self.assertTrue(checks.quicksave_problems(dict(row, stem=stem)))
         with self.assertRaises(Missing):
-            checks.loaded_character({}, "0BADF00D", modded=True)
+            checks.loaded_character({}, "0BADF00D")

@@ -76,4 +76,4 @@ the button does not help.
 The harness clicks the category arrows with `clicks_race_tab`: press, wait for the movie's pointer on the arrow, read
 the arrow's CLIK `state`, release; when the press only brought the pointer ("down" not reached), it clicks once more
 and fails if that press is not taken either. Scenario `race-menu-tab-after-race-change`; fast test `RaceTab`
-(`scripts/test_coop_harness.py`).
+(`scripts/coop_harness/test_commands.py`).

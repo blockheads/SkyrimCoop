@@ -370,7 +370,7 @@ REFUSED_REPLAY = re.compile(r"Copy ([0-9A-F]+) refused replayed action ([0-9A-F]
 # A copy's menu may trail its host's this long (the line's arrival, the list sent after it).
 DIALOGUE_GRACE = 1.0
 # Not the line said: a guest's copy voices it through the relay, its own manager says none (always 0 there). Not the
-# cursor: a mouse hover moves only its own menu (since 2026-11-17, GameTests dialogue_races.cpp), so it is not shared.
+# cursor: a mouse hover moves only its own menu (GameTests dialogue_races.cpp), so it is not shared.
 DIALOGUE_FIELDS = ("shown", "options")
 
 
@@ -381,14 +381,11 @@ TEST_PLUGIN = "SkyrimCoopTest.esp"
 LUTE_QUEST, CR03_QUEST = 0xD93FA, 0x25230
 SYNCED_QUEST_FLAGS = 0xC3
 BANNERED_MARE = "WhiterunBanneredMare"
-STORY_NODE_PASSED, STORY_QUEST_STARTED = 3, 8
-SALT_PILE, RAW_BEEF, COOKED_BEEF = 0x34CDF, 0x65C99, 0x721E8
+STORY_NODE_PASSED = 3
 CRAFTING_LISTS = "_root.Menu.InventoryLists"
 CRAFTING_LIST = "_root.Menu.ItemList"
 CREATE_YES = 0
-CRITTER_SPAWNER = 0x6B45C
-VALDR, VALDR_QUEST = 0x411BA, 0x376EE
-STAGE_ON_DEATH = "defaultSetStageOnDeath"
+VALDR = 0x411BA
 QUICKSAVE_KEY = 0x3F
 SAVE_REFUSAL = "Only the host saves: your game can't save while you're in a co-op session."
 QUICKLOAD_KEY = 0x43
@@ -396,7 +393,7 @@ LOAD_REFUSAL = "Only the host loads saves: your game can't load while you're in 
 JOURNAL_ROOT = "_root.QuestJournalFader.Menu_mc"
 JOURNAL_QUESTS = JOURNAL_ROOT + ".QuestsFader.Page_mc."
 JOURNAL_SYSTEM = JOURNAL_ROOT + ".SystemFader.Page_mc."
-GOLD_ITEM, ARMSMAN, FIREBOLT_SPELL = "0:F", "0:BABE4", "0:12FD0"
+ARMSMAN, FIREBOLT_SPELL = "0:BABE4", "0:12FD0"
 MAIN_LIST = "_root.MenuHolder.Menu_mc.MainList"
 MAIN_MENU_STATE = "_root.MenuHolder.Menu_mc.strCurrentState"
 RACE_MENU, RACE_BASE = "RaceSex Menu", "_root.RaceSexMenuBaseInstance"
@@ -437,16 +434,13 @@ GOLDEN_CLAW = 0x39647
 CLAW_TOPIC = 0x5D46F
 NO_CLAW_LINE = 0x8AFA2
 GOLDEN_CLAW_QUEST = 0x39645
-STEED_ABILITY, CARRY_WEIGHT = 0xE5F5E, 32
 CLAW_FOUND_LINES = {0x5D471, 0x8AFA3, 0x8AFA4, 0x8AFA5, 0x8AFA6}
 LUCAN_TROUBLE_TOPIC = 0x39621
-BEGGARS_QUEST = "FavorJobsBeggars"
 GIFT_OF_CHARITY = 0xEEF58
 SPEECH_SKILL = 17
 UNGRIEN = "0001337E"
 UNGRIEN_TOPIC = 0x369D2
 UNGRIEN_PERSUADE_TOPIC = 0x369D1
-PERSUADE_ACHIEVEMENT_STATS = ("Bribes", "Intimidations")
 HULDA_COLLEGE_TOPIC = 0x1F80E
 HULDA_COLLEGE_LINES = (0x8EC38, 0x8EC39)
 ONMUND = "0001C194"
@@ -458,11 +452,9 @@ AMREN = "00013BAA"
 TRAINING_TOPIC = 0xE3A35
 ONE_HANDED_SKILL = 6
 TRAINING_MENU = "Training Menu"
-CLEAR_WEATHER, OTHER_WEATHER = 0x81A, 0x10E1F1
+CLEAR_WEATHER = 0x81A
 OUTDOOR_CELL, HOME_CELL = "Riverwood", "QASmoke"
 INN = "RiverwoodSleepingGiantInn"
-DIVE_SECONDS = 6
-SURFACE_PACKAGE = 29
 INN_DOOR_INSIDE, INN_DOOR_OUTSIDE = 0x13419, 0x13424
 HORSE = "00109E3D"
 HORSE_RACE = 0x131FD  # HorseRace (Skyrim.esm)
@@ -480,28 +472,25 @@ TRUNK_BONES = (1, 2, 3, 0)  # a humanoid ragdoll's spine, then its pelvis: by th
 KILL_MOVE_BLOW_WINDOW = 5.0  # past every crossed clip's blow (HitFrame) and KillActor
 KILL_MOVE_SETTLE_S = 0.4  # s of the slide to the mark (0.3 measured), left out unless the blow comes inside it
 KILL_MOVE_ALIGN_S = 2.0  # s of each game's clip compared (the pair's start to its blow, most kill moves)
-CHARITY_SHADER = 0x4E220
+KILL_MOVES_VICTIMS = "KILL_MOVES_VICTIMS"  # names victims for a partial run, which never counts for the gate
 DOOR_OPEN, DOOR_OPENING, DOOR_CLOSED, DOOR_CLOSING = 1, 2, 3, 4
 KOLBJORN_CELL, KOLBJORN_PLATE, PLATE_SCRIPT = "DLC2KolbjornBarrow01", 0x0401DC12, "DLC2dunKolbjornPressureTileScript"
 REBELS_CAIRN_CELL, SWORD_BOX, SWORD_IN_STONE, SECRET_DOOR, RED_EAGLE_SWORD = "RebelsCairn01", 0xA05C0, 0xA05AC, 0xC149D, 0x9FD50
 HALLDIR_STAFF = 0xAB704
 SOLJUND_CELL, SOLJUND_TRIGGER, SOLJUND_SCRIPT = "SoljundsSinkhole01", 0x6AEBE, "dunSoljundsBossSCRIPT"
-SOLJUND_FIRE, SOLJUND_FIRE_DAMAGE = 0x12FD0, 0x12F03
+SOLJUND_FIRE, FIRE_DAMAGE = 0x12FD0, 0x12F03
 CLAW_DOOR_CELL, CLAW_KEYHOLE = "E3demoBleakFallsBarrow", 0x847D6
 CLAW_RINGS = {0x847D3: "position01", 0x847D4: "position03", 0x847D5: "position02"}
 VOLUNRUUD_CELL, VOLUNRUUD_DOOR, VOLUNRUUD_SCRIPT = "Volunruud01", 0xCDDA4, "dunVolunruudDoorSCRIPT"
 VOLUNRUUD_QUEST, VOLUNRUUD_QUEST_ID = "dunVolunruudQST", 0x8ADFA
 VOLUNRUUD_AXE, VOLUNRUUD_AXE_SHOWN = 0x8ADFB, 0x8FFDB
 MESSAGE_BOX_OK = (636, 389)
-QA_SHOUT_BUTTON, QA_SHOUT_SCRIPT = 0x0402A891, "DLC2QALearnShouts"
-WORD_FUS, WORD_RO = 0x13E22, 0x13E23
+WORD_FUS = 0x13E22
 DRAGON_SOULS = 133
 ENC_DRAGON = 0x1CA03
 PLAYER_WEREWOLF_FACTION = 0x91822
 SANGUINARE_VAMPIRIS = 0x020037E9
-PLAYER_VAMPIRE_QUEST = 0xEAFD5
 AB_VAMPIRE_01 = 0x2E1C3
-PLAYER_IS_VAMPIRE = 0xED06D
 VC01 = 0x5C625
 ALL_CONTROLS = 0xFFFFFFFF
 FADE_TO_BLACK_IMOD = 0xF756D
@@ -514,8 +503,6 @@ STONE_MESSAGE, STONE_CANCEL = 0x16869, 1
 SHRINE_CELL = "SolitudeTempleoftheDivines"
 SHRINES = {"": (0xD9880, 0xFB995), "client": (0xD9882, 0xFB988)}
 VILKAS, C00_QUEST, VILKAS_TRAINING, VILKAS_HATE = 0x1A695, 0x4B2D9, 0xA3EBC, 0x10F5A0
-SANDBOX_256, SANDBOX_1024 = 0x956B8, 0xBFB6B
-POTENTIAL_MARRIAGE = 0x19809
 SMALL_CHEST, SWEETROLL, TAKE_ALL_KEY = 0xC2CE8, 0x64B3D, 0x13
 ITEM_LISTS = "_root.Menu_mc.InventoryLists_mc"
 # ItemCard.as keeps this clip and shows it by its alpha: 100 while it asks how many, else 0.
@@ -524,8 +511,7 @@ LISTS_SHOWN = (1, 2)
 HEIRLOOM = {"item": IRON_SWORD, "count": 1, "health": 1.4, "enchantment": FIRE_DAMAGE_ENCHANTMENT,
             "enchant_charge": 1000, "charge": 800.0, "name": "Old Friend"}
 BLUE_MOUNTAIN_FLOWER, WHEAT = 0x77E1C, 0x4B0BA
-DEATHBELL, NIGHTSHADE = 0x516C8, 0x2F44C
-REFR_LOCK = 1 << 12
+NIGHTSHADE = 0x2F44C
 BEAST_FORM, WEREWOLF_CHANGE_EFFECT, WEREWOLF_BEAST_RACE, PLAYER_WEREWOLF_QUEST = 0x92C48, 0x92C45, 0xCDD84, 0x2BA16
 # Storm Call's bolt (PROJ ShockBoltAimStorm): StormCallLightningBolt0N, cast by magicProjectileStormScript from an activator.
 STORM_CALL_BOLT = 0xE4CB5
@@ -585,7 +571,7 @@ WORLD_CHANGES = [
     # Opened and shut as a player's E would: the console's SetOpenState re-sets a lock the door has (form-state.md).
     ("open", ("DOOR", 0), [], "{r}.activate player", ["{r}.activate player"]),
     # A chest the guest views: QASmoke's 10DA00, about 90 kinds of item. Its other chests hold up to 2138, a list
-    # longer than the harness reads (menu_texts: 1024; C2CE4 listed 2158, 20261220-0455).
+    # longer than the harness reads (menu_texts: 1024; C2CE4 listed 2158).
     ("add items", ("CONT", 0, lambda r: r.get("base") == VIEWED_CHEST_BASE), [], f"{{r}}.additem {GOLD:X} 7",
      [f"{{r}}.removeitem {GOLD:X} 7"]),
     # No console line clears an owner: left owned (the client follows), each run takes the next unowned container.
@@ -593,7 +579,6 @@ WORLD_CHANGES = [
 ]
 OBJECT_EVENTS = {"activate", "lock_changed", "open", "close", "cell_attach", "cell_detach", "loaded", "unloaded"}
 DYNAMIC_MOTIONS = {1, 2, 3, 6}
-BONE_ON_BODY = 15.0
 BONE_APART = 10.0
 SINKHOLE = "SoljundsSinkhole01"
 BASE_PICKED = 0x80

@@ -177,7 +177,7 @@ All five now call `Real` directly from `Hook` on pass-through paths, using stack
 slots on `Hook`'s stack (keeping the existing intrusive `thread_local` pointers with zero heap
 allocation), or returning `std::nullopt` from `CheckItem`'s callback so `&Real` is only invoked
 when our callback actually rewrites the condition (where the callback frame intentionally keeps the
-stack `[ours]`). `test_coop_harness.py` (`LockOrderPassThroughTests`) enforces this invariant.
+stack `[ours]`). `test_lock_orders.py` (`LockOrderPassThroughTests`) enforces this invariant.
 
 Lock audit — none of our locks can be held when `Real` runs in any of the five changed hooks or the
 four newly-listed pass-through hooks:

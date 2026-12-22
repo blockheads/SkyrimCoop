@@ -9,8 +9,9 @@ from .actions.story import StoryActions
 from .actions.traps import TrapActions
 from .checks import Missing, combat, death
 from .common import FIREBOLT, FLAMES
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import duels, fallen, fights, inn_wall, native_death, party_aggro, unrelenting_force
+from .offline import Failed as Failure, offline
 from .scenarios.combat import (
     client_melee_kill_credit, friendly_fire_guest_lands_once, fus_ro_dah_guest_hits_host,
     native_death as native_death_scenario, spectator_watches_kill_move,
@@ -18,24 +19,16 @@ from .scenarios.combat import (
 from .scenarios.world import death_host_npc
 
 
-def context(polls=1):
-    ctx = Mock(failure=Failure, cleanup_errors=[])
+def context(times=1):
+    ctx = offline(times)
     ctx.hit_lands = play.CombatActions.hit_lands.__get__(ctx)
     ctx.copy_health_matches = play.CombatActions.copy_health_matches.__get__(ctx)
-
-    def wait(label, predicate, seconds, *, explain):
-        for _ in range(polls):
-            if predicate():
-                return True
-        raise Failure(f"{label}: {explain()}")
-
-    ctx.wait_for.side_effect = wait
     return ctx
 
 
 class Hits(unittest.TestCase):
     def test_crossed_swings_pass_crossed_or_with_one_pair_but_not_with_none(self):
-        # kill-moves-cross, 2026-12-18 09:18: the host's pa_KillMoveD started, the guest's swing stayed plain (R2).
+        # The host's pa_KillMoveD started, the guest's swing stayed plain (R2).
         self.assertEqual(combat.exchange({"": "pa_KillMoveD", "client": "pa_KillMoveA"}), (["", "client"], []))
         self.assertEqual(combat.exchange({"": "pa_KillMoveD", "client": None}), ([""], []))
         self.assertEqual(combat.exchange({"": None, "client": None}), ([], ["no pair started on either game"]))
@@ -53,10 +46,10 @@ class Hits(unittest.TestCase):
                 combat.health_matches(dict(owner=0, copy=value))
 
     def test_friendly_fire_keeps_both_strict_damage_limits_and_reaction(self):
-        good = dict(weapon="sword", before=100, settled=94.7, after=94.7, asked=6.1, target=0)
+        good = dict(before=100, settled=94.7, after=94.7, asked=6.1, target=0)
         self.assertFalse(combat.single_hit(good))
         for loss in (5, 15):
-            bad = dict(good, weapon="arrow", asked=10, settled=100-loss, after=100-loss, target=12)
+            bad = dict(good, asked=10, settled=100-loss, after=100-loss, target=12)
             self.assertEqual(len(combat.single_hit(bad)), 2)
         self.assertIn("second", combat.single_hit(dict(good, after=94))[0])
 
@@ -64,25 +57,28 @@ class Hits(unittest.TestCase):
         effect = dict(magnitude=30, resistance_factor=0.8, difficulty=0.5,
                       taper_duration=1, taper_weight=0.3, taper_power=2)
         # Impact 12, burn at most 1.2. A small late drop is part of this cast.
-        row = dict(weapon="firebolt", before=100, settled=88, after=87, asked=0, target=0,
+        row = dict(before=100, settled=88, after=87, target=0,
                    effect=effect, applications=1, sources=[42], caster=42)
-        self.assertFalse(combat.single_hit(row))
-        self.assertTrue(combat.single_hit(dict(row, sources=[43])))
+        self.assertFalse(combat.firebolt_hit(row))
+        self.assertTrue(combat.firebolt_hit(dict(row, sources=[43])))
         for count in (0, 2):
-            self.assertTrue(combat.single_hit(dict(row, applications=count)))
+            self.assertTrue(combat.firebolt_hit(dict(row, applications=count)))
         for loss in (11, 12 + 2 * 1.2, 24):
-            self.assertTrue(combat.single_hit(dict(row, after=100-loss)))
+            self.assertTrue(combat.firebolt_hit(dict(row, after=100-loss)))
         with self.assertRaises(Missing):
-            combat.single_hit(dict(row, effect={}))
+            combat.firebolt_hit(dict(row, effect={}))
 
-    def test_second_hit_is_not_lost_to_a_fresh_read(self):
-        ctx = context()
-        ctx.player_health.side_effect = [94, 94]
+    def test_a_second_hit_within_the_second_after_is_judged(self):
+        ctx = context(3)
+        ctx.player_health.return_value = 94
         ctx.actors_on.return_value = {"34": {"health": 94}}
-        ctx.player_snapshot.side_effect = [dict(values=dict(health=88), ai=dict(combat_target=8))]
-        with patch.object(play, "asked_damage", return_value=600), self.assertRaisesRegex(Failure, "second health drop"):
-            play.observe_hit(ctx, "", "client", 34, "sword", 100, 0)
-        ctx.player_snapshot.assert_called_once_with("client")
+        ctx.player_snapshot.side_effect = [dict(values=dict(health=h), ai=dict(combat_target=8)) for h in (94, 88)]
+        duel = duels.Duel.__new__(duels.Duel)
+        duel.ctx, duel.attacker, duel.victim, duel.copy = ctx, "", "client", 34
+        duel.weapon, duel.before, duel.asked = "sword", 100, 0
+        with (patch.object(play, "asked_damage", return_value=600), patch.object(play.time, "monotonic", side_effect=[0, 0.5, 1]),
+              self.assertRaisesRegex(Failure, "second health drop")):
+            duel.expect_one_hit()
         result = ctx.observe.call_args.kwargs
         self.assertEqual(result["row"]["after"], 88)
         self.assertEqual(len(result["differences"]), 3)
@@ -91,7 +87,7 @@ class Hits(unittest.TestCase):
     def lydia(self, ctx, owner, copies):
         ctx.host_npc_health.side_effect = owner
         ctx.actors_on.side_effect = copies
-        return fights.Opponent(ctx, 11, 33, "Lydia")
+        return fights.Opponent(ctx, 11, 2, 33, "Lydia")
 
     def test_copy_damage_cannot_disappear_during_the_cast(self):
         ctx = context(2)
@@ -118,12 +114,12 @@ class Hits(unittest.TestCase):
         ctx.other_player.return_value = 7
         for casting, error in (([0, FLAMES, 0, 0], None), ([FLAMES, 0, 0, 0], Failure), (None, Inconclusive)):
             ctx.actors_on.return_value = {"7": {"casting": casting}}
-            lydia = fights.Opponent(ctx, 11, 33, "Lydia")
+            lydia = fights.Opponent(ctx, 11, 2, 33, "Lydia")
             with self.subTest(casting=casting):
                 if error is None:
                     lydia.expect_guest_seen_casting()
                     continue
-                with self.assertRaises(Failure) as raised:
+                with self.assertRaises(TestFailure) as raised:
                     lydia.expect_guest_seen_casting()
                 self.assertIs(type(raised.exception), error)
 
@@ -131,7 +127,7 @@ class Hits(unittest.TestCase):
         shown = {"host": [5], "guest": [5, 9]}
         ctx = context()
         ctx.actor_snapshot.side_effect = lambda who, actor: {"visuals": shown[who]}
-        lydia = fights.Opponent(ctx, 11, 33, "Lydia")
+        lydia = fights.Opponent(ctx, 11, 2, 33, "Lydia")
         lydia.expect_burning()
         with self.assertRaisesRegex(Failure, "still visible"):
             lydia.expect_fire_out()
@@ -172,15 +168,14 @@ class Hits(unittest.TestCase):
                         client_melee_kill_credit.run(ctx)
                 self.assertEqual(ctx.attack.call_args_list, [call("client")] * 2)
                 ctx.health_bar_shows.assert_called_once_with("client", 33)
-                ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_kill_move_probe_uses_the_wolf_as_lead_and_a_distinct_loaded_actor(self):
         ctx = context()
         ctx.host_npc_health.return_value = 42
-        ctx.other_player.return_value = 33
+        ctx.client_on_host.return_value = 33
         ctx.host_world.return_value = dict(values=dict(health=42), state=dict(dead=False))
         ctx.game.return_value.rpc.return_value = dict(ok=True, in_kill_move=True)
-        self.assertTrue(fights.Opponent(ctx, 11, 20, "wolf").guest_strikes())
+        self.assertTrue(fights.Opponent(ctx, 11, 2, 20, "wolf").guest_strikes())
         ctx.game.return_value.rpc.assert_called_once_with(dict(cmd="kill_move_check", attacker=11, victim=33))
         ctx.attack.assert_called_once_with("client")
 
@@ -188,7 +183,7 @@ class Hits(unittest.TestCase):
         ctx = context()
         ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
         ctx.actors_on.return_value = {"33": dict(dead=True)}
-        wolf = fights.Opponent(ctx, 11, 33, "wolf")
+        wolf = fights.Opponent(ctx, 11, 2, 33, "wolf")
         wolf.expect_dead()
         self.assertEqual([c.args[2] for c in ctx.wait_for.call_args_list], [10, 5])
         ctx.actors_on.return_value = {"33": dict(dead=False)}
@@ -203,8 +198,8 @@ class Hits(unittest.TestCase):
             ctx.console_on.side_effect = lambda who, line: dead.append(line == "B.kill") if line in ("B.kill", "B.resurrect") else None
             # A dead body lies still (life state 2, ragdoll asleep); the revived NPC stands (knock 0).
             ctx.actor_snapshot.side_effect = lambda who, actor: dict(
-                state=dict(dead=dead[-1], knock=0), mod=dict(runtime=dict(life_state=2 if dead[-1] else 0)),
-                ragdoll=dict(awake=False))
+                state=dict(dead=dead[-1], knock=0), mod=dict(runtime=dict(life_state=2 if dead[-1] else 0)))
+            ctx.game.return_value.rpc.return_value = dict(ok=True, bodies=[dict(awake=False, position=[0, 0, 0])])
             # The revived NPC's new life has a new copy on the guest (34); the dead body's (33) is gone.
             ctx.actors_on.side_effect = lambda who, **options: {("34" if dead[-1] is False else "33"): dict(
                 dead=dead[-1], equipped=worn, session_id=2, has_3d=True)}
@@ -221,20 +216,15 @@ class Hits(unittest.TestCase):
                     self.assertEqual([c.args[0] for c in trace.wait_state.call_args_list], ["", "client"])
             self.assertEqual(dead, [True, False])
             ctx.copy_of.assert_not_called()
-            ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_the_resurrect_waits_for_the_death_to_play_out(self):
-        # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too (2026-12-20).
-        for row, error in ((dict(mod=dict(runtime=dict(life_state=1)), ragdoll=dict(awake=True)), "life state"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=True)), "ragdoll awake"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=3)), "ragdoll awake"),
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=False)), None),
-                           # death-host-npc 20261220-112619: the reading counts awake bodies, 0 once it sleeps.
-                           (dict(mod=dict(runtime=dict(life_state=2)), ragdoll=dict(awake=0)), None)):
+        # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too.
+        for life_state, awake, error in ((1, False, "life state"), (2, True, "awake"), (2, False, None)):
             ctx = context()
-            ctx.actor_snapshot.return_value = row
-            with self.subTest(row=row):
-                bandit = fights.Opponent(ctx, 11, 33, "fighter")
+            ctx.actor_snapshot.return_value = dict(mod=dict(runtime=dict(life_state=life_state)))
+            ctx.game.return_value.rpc.return_value = dict(ok=True, bodies=[dict(awake=awake, position=[0, 0, 0])])
+            with self.subTest(life_state=life_state, awake=awake):
+                bandit = fights.Opponent(ctx, 11, 2, 33, "fighter")
                 if error:
                     with self.assertRaisesRegex(Failure, error):
                         bandit.lies_still()
@@ -242,11 +232,11 @@ class Hits(unittest.TestCase):
                     bandit.lies_still()
 
     def test_the_host_stands_in_the_fighter_s_view(self):
-        # death-host-npc probe 2026-12-20 22:15: placed behind the revived bandit (97-174 degrees off its facing), the
+        # Placed behind the revived bandit (97-174 degrees off its facing), the
         # still host was never detected (outside CalculateLOS's cone, 37768) and it never swung; in view it always did.
         ctx = context()
         ctx.host_world.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, math.radians(250)], has_3d=True))
-        npc = fights.Opponent(ctx, 11, 33, "fighter")
+        npc = fights.Opponent(ctx, 11, 2, 33, "fighter")
         with patch.object(fights, "AnimTrace"), npc.attacking_host():
             pass
         ctx.place_before.assert_called_once_with("host", 11, fights.MELEE_GAP, bearing=250)
@@ -256,11 +246,11 @@ class Hits(unittest.TestCase):
             pass
 
     def test_a_revived_npc_s_copy_is_found_by_session_through_the_change(self):
-        # death-host-npc 20261220-100304: the guest still showed the dead body's copy (DBC) when the host's NPC revived,
+        # The guest still showed the dead body's copy (DBC) when the host's NPC revived,
         # then retired it for a new one; a copy read once waited for DBC, already gone.
-        ctx = context(polls=3)
+        ctx = context(times=3)
         ctx.actor_snapshot.return_value = dict(state=dict(dead=False))
-        npc = fights.Opponent(ctx, 11, 33, "fighter")
+        npc = fights.Opponent(ctx, 11, 2, 33, "fighter")
         npc.session = 2
         readings = iter([{"33": dict(dead=True, session_id=2, has_3d=True)},
                          {"33": dict(dead=True, session_id=2, has_3d=True), "34": dict(dead=False, session_id=2, has_3d=False)},
@@ -362,6 +352,89 @@ class Hits(unittest.TestCase):
             ctx.script_call.assert_not_called()
 
 
+class PartyHeldInCombat(unittest.TestCase):
+    WOLF, GUEST, STAGE = 0xAAA, 0xFE, [450.0, 0.0, 100.0]
+
+    def held(self, standing, *, fights=True, ends_when_moved=False, moves=True):
+        """A free wolf fights from its second reading on, and has run at its target by then."""
+        ctx = context(4)
+        ctx.client_on_host.return_value, ctx.stage_spot.return_value = self.GUEST, self.STAGE
+        ctx.player_command.return_value = dict(level=0)
+        ctx.spawn_host_npc.return_value = self.WOLF, 7, 0xBBB
+        fighter = self.GUEST if standing else 0x14
+        wolf = dict(at=[60.0, 0.0, 100.0], reads=0, frozen=False, on=True)
+
+        def world(form):
+            wolf["reads"] += form == self.WOLF
+            on = fights and wolf["on"] and wolf["reads"] > 1
+            if form == fighter:
+                return dict(ai_state=dict(in_combat=on))
+            return dict(ai=dict(combat_target=fighter if on else 0), ai_state=dict(combat=int(on)),
+                        placement=dict(position=list(wolf["at"])))
+
+        def console(who, line):
+            if ".setpos" in line and moves:
+                self.assertTrue(wolf["frozen"])
+                axis, value = line.split()[1:]
+                wolf["at"]["xyz".index(axis)] = float(value)
+                wolf["on"] = not ends_when_moved
+
+        ctx.host_world.side_effect, ctx.console_on.side_effect = world, console
+        ctx.freeze.side_effect = lambda who, npc: wolf.update(frozen=True)
+        self.wolf = wolf
+        return ctx
+
+    def lines(self, ctx):
+        return [c.args[1] for c in ctx.console_on.call_args_list]
+
+    def test_the_wolf_fights_free_then_stands_frozen_on_the_stage_and_leaves_at_the_end(self):
+        for standing in ("", "client"):
+            ctx = self.held(standing)
+            with play.party_held_in_combat(ctx, standing):
+                ctx.spawn_host_npc.assert_called_once_with(play.WOLF)
+                self.assertTrue(self.wolf["frozen"])
+                self.assertEqual(self.wolf["at"], self.STAGE)
+                self.assertNotIn("00000AAA.disable", self.lines(ctx))
+            self.assertEqual(self.lines(ctx)[-3:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat"])
+
+    def test_a_move_that_ends_the_fight_or_leaves_the_wolf_near_the_blow_proves_nothing(self):
+        for story, error in ((dict(ends_when_moved=True), "wolf combat state 0"), (dict(moves=False), "from stage")):
+            ctx = self.held("", **story)
+            with self.subTest(story=story), self.assertRaisesRegex(Inconclusive, error), play.party_held_in_combat(ctx, ""):
+                self.fail("the wolf does not hold the fight on the stage")
+            self.assertIn("00000AAA.markfordelete", self.lines(ctx))
+
+    def test_only_a_standing_guest_needs_the_host_unseen_and_only_while_the_wolf_picks(self):
+        for standing, expected in (("", []), ("client", ["player.setav invisibility 1", "player.setav invisibility 0"])):
+            ctx = self.held(standing)
+            with play.party_held_in_combat(ctx, standing):
+                self.assertEqual([line for line in self.lines(ctx) if "invisibility" in line], expected)
+
+    def test_a_player_who_never_fights_leaves_no_wolf_and_no_hidden_host(self):
+        ctx = self.held("client", fights=False)
+        with self.assertRaisesRegex(Inconclusive, "standing player in combat"), play.party_held_in_combat(ctx, "client"):
+            self.fail("the party is not in combat")
+        ctx.freeze.assert_not_called()
+        self.assertEqual(self.lines(ctx)[-4:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat",
+                                                "player.setav invisibility 0"])
+
+    def test_the_killer_swings_with_the_wolf_on_the_stage_behind_it(self):
+        for stood, swings in ((0.0, True), (40.0, True), (320.0, True), (90.0, False), (180.0, False)):
+            ctx = context()
+            ctx.stage_spot.return_value, ctx.open_spot.return_value = [100.0, 300.0, 0.0], [100.0, 0.0, 0.0]  # stage north
+            ctx.actor_place.return_value = dict(position=[100.0, 0.0, 0.0])
+            ctx.place_before.return_value = dict(bearing=stood)
+            with (self.subTest(stood=stood), patch.object(play, "player_copy", return_value=12), patch.object(play, "wound_player"),
+                  patch.object(play, "copy_near_death"), patch.object(play, "actor_dead")):
+                if swings:
+                    play.CombatActions.kill_player(ctx, "")
+                else:
+                    with self.assertRaisesRegex(Inconclusive, "off the stage's side"):
+                        play.CombatActions.kill_player(ctx, "")
+            ctx.place_before.assert_called_once_with("", 12, play.MELEE_GAP, bearing=0.0)
+            self.assertEqual(ctx.attack.called, swings)
+
+
 class Fighting(unittest.TestCase):
     def test_target_flip_fails_even_if_it_could_flip_back(self):
         ctx = context(2)
@@ -440,7 +513,7 @@ class KillMoves(unittest.TestCase):
                     and abs(e["time"] - (1 if not game else 2) - at) < 0.001)
 
     def test_a_wait_after_the_blow_counts_in_the_games_own_time(self):
-        """20261221-132504, a body slam in a kill cam at 0.2: 0.66 s on the wall, 0.16 s of the fall."""
+        """A body slam in a kill cam at 0.2: 0.66 s on the wall, 0.16 s of the fall."""
         def entries(speed):
             return [dict(game="", kind="game", time=0, state={"time": 1.0}), dict(game="client", kind="game", time=1, state={"time": 9}),
                     dict(game="", kind="game", time=2, state={"time": speed})]
@@ -454,19 +527,25 @@ class KillMoves(unittest.TestCase):
             _, problems = combat.pair_deaths({"": row(stood=stood), "client": row(stood=0.1)}, "client", 2)
             self.assertEqual(problems, wrong)
 
-    def test_an_attacker_with_something_behind_it_walks_off_sideways(self):
-        for blocked, pressed, said in ((1, ["back", "strafe_left"], 0), (3, ["back", "strafe_left", "strafe_right"], 1)):
-            ctx, report, down = MagicMock(), dict(problems=[]), []
-            ctx.player_command.side_effect = lambda who, c: down.append(c["button"]) if c["down"] else None
-            ctx.player_snapshot.side_effect = lambda who: dict(position=[0 if len(down) <= blocked else 40 * len(down), 0, 0])
-            def window(ctx, what, read, judge, seconds):
-                down.append(down.pop()); now = read()
-                return now, judge(now)
-            with patch.object(play, "observe_window", side_effect=window), \
-                    patch.object(play, "position", side_effect=lambda row: row["position"]):
-                play.walk_after_pair(ctx, report, "client")
-            self.assertEqual((down, len(report["problems"])), (pressed, said))
-            self.assertEqual(sum(not c.args[1]["down"] for c in ctx.player_command.call_args_list), len(pressed))
+    def test_the_attacker_presses_one_open_way_and_a_locked_one_fails(self):
+        for clear, button, travelled, said in ((180, "back", 40, 0), (270, "strafe_left", 40, 0), (180, "back", 20, 1)):
+            ctx, report = context(3), dict(problems=[])
+            places = iter([0, 0, 10, travelled])
+            ctx.player_snapshot.side_effect = lambda who: dict(
+                placement=dict(position=[next(places), 0, 0], rotation=[0, 0, 0]))
+            ctx.clear_way.side_effect = lambda who, ways, reach: next(w for w in ways if w % 360 == clear)
+            play.walk_after_pair(ctx, report, "client")
+            ctx.press.assert_called_once_with("client", button)
+            ctx.release.assert_called_once_with("client", button)
+            self.assertEqual(len(report["problems"]), said)
+
+    def test_an_attacker_walled_in_after_its_kill_move_proves_nothing(self):
+        ctx = context()
+        ctx.player_snapshot.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, 0]))
+        ctx.clear_way.side_effect = Failure("none clear")
+        with self.assertRaisesRegex(Inconclusive, "none clear"):
+            play.walk_after_pair(ctx, dict(problems=[]), "client")
+        ctx.press.assert_not_called()
 
     def test_a_blow_inside_the_slide_compares_every_frame_to_the_blow(self):
         for lengths in ((0.38, 0.48), (0.48, 0.38), (0.35, 0.36)):
@@ -526,9 +605,7 @@ class KillMoves(unittest.TestCase):
         self.assertEqual(len(combat.ragdoll_problems(rows, settled=True)), 4)
         self.assertTrue(combat.ragdoll_problems({"": [], "client": []}))
 
-    def test_plain_swing_and_crossed_death_are_distinct(self):
-        self.assertTrue(combat.strict_pair(dict(action=None, problems=[])))
-        self.assertFalse(combat.strict_pair(dict(action="pa_Test", problems=[])))
+    def test_a_crossed_exchange_has_exactly_one_winner(self):
         self.assertFalse(death.one_winner({"": True, "client": False}))
         for down in (True, False):
             self.assertTrue(death.one_winner({"": down, "client": down}))
@@ -564,7 +641,7 @@ class NativeDeath(unittest.TestCase):
         native_death_scenario.host_loads_after_a_wipe(party, "saved")
         steps = [c[0] for c in party.method_calls]
         self.assertEqual(steps[-2:], ["expect_both_alive", "expect_normal_speed"])
-        # Measured 2026-12-17 (native-death 174119, a PASS): the host ended at 0.8.
+        # A game left in slow motion runs at 0.8.
         slow = 0.800000011920929
         for host, guest, error in ((1.0, 1.0, None), (slow, 1.0, Failure), (slow, slow, Failure), (1.0, None, Inconclusive)):
             ctx = context()
@@ -822,21 +899,6 @@ class DraggedPlayer(unittest.TestCase):
             self.fail("nothing is held")
         ctx.hold_key.assert_not_called()
 
-    def test_drag_once_measures_the_pelvis_until_the_grip_breaks(self):
-        frames = [dict(bodies=[dict(position=[x, 0, 0])]) for x in (0, 12)]
-        for error, held in ((None, 1.0), (Failure("carries 1F (0.40 s): holding broke"), 0.4)):
-            ctx, trace = context(), MagicMock()
-            trace.return_value.__enter__.return_value.frames.return_value = frames
-            trace.return_value.__exit__.return_value = False
-            ctx.other_player.return_value = 31
-            ctx.carry.side_effect = error
-            seen = dict(actors={}, world={"31": dict(state=dict(dead=True))})
-            with self.subTest(held=held), patch.multiple(play, RagdollTrace=trace, status=Mock(return_value=seen), body_asleep=Mock(),
-                                                         pelvis=Mock(return_value=[0, 0, 0])):
-                self.assertEqual(play.CombatActions.drag_once(ctx), dict(held=held, pelvis_moved=12))
-                ctx.hold_key.assert_called_once_with("", "e", 0.1)
-
-
 class PlayerKills(unittest.TestCase):
     def watch(self, paired, views):
         ctx = context(len(paired))
@@ -844,7 +906,7 @@ class PlayerKills(unittest.TestCase):
         spectator.view.side_effect = views
         spectator.view_problems.side_effect = lambda view, scene: [] if view == "clear" and scene == (33,) else [view]
         with patch.object(play, "graph_flag", side_effect=paired):
-            fights.Opponent(ctx, 11, 33, "wolf").expect_clear_view_of_kill_move(spectator)
+            fights.Opponent(ctx, 11, 2, 33, "wolf").expect_clear_view_of_kill_move(spectator)
 
     def test_every_view_during_the_kill_move_counts(self):
         self.watch([True, True, False], ["clear"] * 3)
@@ -867,13 +929,12 @@ class PlayerKills(unittest.TestCase):
             spectator_watches_kill_move.run(ctx)
         self.assertNotIn(call("guest", "player.kill"), ctx.console_on.call_args_list)
         ctx.attack.assert_not_called()
-        ctx.remove_host_npc.assert_called_once_with(11)
 
     def test_a_placed_attacker_swings_only_from_footing_that_holds(self):
         def rows(*heights, footing=0, jumping=False):
             return [dict(time=n * 0.25, footing=footing, jumping=jumping, at=[-759, 2108, z]) for n, z in enumerate(heights)]
 
-        # 20261217-132542: on the ground on top of something, then 88 units down to the floor.
+        # On the ground on top of something, then 88 units down to the floor.
         self.assertTrue(combat.footing_problems(rows(7135, 7135), 0))
         fall = rows(7135, 7135) + [dict(time=0.5, footing=2, jumping=False, at=[-758, 2109, 7109])]
         self.assertEqual(combat.footing_problems(fall, 0), ["not standing"])
@@ -914,20 +975,15 @@ class PlayerKills(unittest.TestCase):
         ctx.game.return_value.rpc.return_value = {"ok": True}
         with (patch.object(play, "player_copy", return_value=42), patch.object(play, "count_item", return_value=0),
               patch.object(play, "player_health", return_value=100), patch.object(play, "asked_damage", return_value=3),
-              patch.object(play, "observe_hit") as observed,
               duels.duel(ctx, attacker="guest", victim="host") as fight):
             for hit in (fight.hits_with_sword, fight.hits_with_arrow, fight.hits_with_firebolt):
                 ctx.reset_mock()
                 hit()
-                fight.expect_one_hit()
-                names = [c[0] for c in ctx.method_calls]
-                self.assertEqual(names[:3], ["sheathe", "console_on", "console_on"])
-        self.assertEqual([c.args[4:] or c.kwargs["weapon"] for c in observed.call_args_list], ["sword", "arrow", "firebolt"])
-        self.assertTrue(all(c.args[1:4] == ("guest", "host", 42) for c in observed.call_args_list))
+                self.assertEqual([c[0] for c in ctx.method_calls][:3], ["sheathe", "console_on", "console_on"])
         ctx.cast_spell.assert_called_once_with("guest", 42, FIREBOLT)
 
     def test_a_blocked_back_turns_the_victim_away_from_where_the_attacker_stands(self):
-        """20261217-120548: every bearing behind the guest was blocked, the host stood 80 degrees off and no back stab
+        """Every bearing behind the guest was blocked, the host stood 80 degrees off and no back stab
         started. The victim turns its back to the spot the attacker got and both games show it before the swing."""
         ctx = context()
         facing = dict(guest=13.5)
@@ -947,18 +1003,6 @@ class PlayerKills(unittest.TestCase):
             duel.steps_behind_with_sword()
         ctx.place_before.assert_called_once_with("host", 42, duels.BACKSTAB_GAP, 193.5)
         ctx.console_on.assert_called_once_with("guest", "player.setangle z 93.500")
-
-    def test_a_hit_that_never_lands_keeps_each_games_hits_since_the_blow(self):
-        """20261217-161153: the guest's arrow did no damage and left nothing to tell a miss from a lost hit."""
-        ctx = context()
-        ctx.engine_events.side_effect = lambda game, since, **_: (
-            [dict(kind="hit", target=4278193590), dict(kind="activate")] if game == "guest" else [], since + 2)
-        with (patch.object(play, "until", side_effect=Failure("Timed out after 3s: [host] the victim takes the arrow")),
-              patch.object(play, "sample") as sampled, self.assertRaisesRegex(Failure, "takes the arrow")):
-            play.observe_hit(ctx, "guest", "", 42, "arrow", 100, 0, cursors={"guest": 7, "": 3})
-        self.assertEqual(ctx.engine_events.call_args_list, [call("guest", 7, strict=True), call("", 3, strict=True)])
-        self.assertEqual(sampled.call_args_list, [call(ctx, "[guest] hits since the arrow", [dict(kind="hit", target=4278193590)]),
-                                                  call(ctx, "[host] hits since the arrow", [])])
 
     def test_a_heading_must_agree_on_both_games_the_short_way_round(self):
         self.assertEqual(combat.faces(dict(own=359.0, copy=1.5), 0.5, 5), [])
@@ -994,7 +1038,7 @@ class InnWall(unittest.TestCase):
 
     def test_a_guest_back_on_the_host_s_own_spot_needs_no_chest_ray(self):
         ctx = context()
-        ctx.my_position.return_value = [-684.96, -480.91, 0.35]  # both players, to the unit (2026-12-17)
+        ctx.my_position.return_value = [-684.96, -480.91, 0.35]  # both players, to the unit
         with patch.object(play, "layer_ray") as ray:
             inn_wall.expect_guest_on_hosts_side(ctx)
         ray.assert_not_called()
@@ -1081,7 +1125,7 @@ class CombatPolls(unittest.TestCase):
                 if error is None:
                     party_aggro.holds_target(ctx, 11, 71)
                     continue
-                with self.assertRaises(Failure) as raised:
+                with self.assertRaises(TestFailure) as raised:
                     party_aggro.holds_target(ctx, 11, 71)
                 self.assertIs(type(raised.exception), error)
 

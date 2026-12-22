@@ -3,7 +3,6 @@ from contextlib import contextmanager
 
 from .inventory import purses
 from .menus import BARTER, buy_first, close, expect_speech, shop_menus, speech
-from .physics import place_before
 from ..checks import actors, dialogue, menus as rules
 from ..checks.inventory import equals, menu_state
 from ..common import HOME_CELL, TAB_KEY
@@ -26,7 +25,7 @@ def belethors_counter(ctx):
         copy = ctx.copy_of("guest", subject)
         gold = purses(ctx, setup=True)
         ctx.set_party_gold(max(gold[""], 10000))
-        place_before(ctx, "guest", copy, 110)
+        ctx.place_before("guest", copy, 110)
         until(ctx, "Belethor has faded in", lambda: ctx.actor_state("guest", copy).get("mod", {}).get("fade_state"),
               lambda value: equals(value, 0, "fade state"), 10, setup=True)
         yield Counter(ctx, copy)

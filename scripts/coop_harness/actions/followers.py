@@ -5,8 +5,8 @@ from functools import partial
 
 from .native_followers import RECRUIT
 from .actors import bodies_loaded, spawn_actor
+from .combat import stillness
 from .dialogue import activate, option
-from .physics import place_before
 from ..checks import Missing, actors, followers
 from ..checks.inventory import equals, point
 from ..common import FOLLOWER_QUEST, HOME_CELL, INN_DOOR_INSIDE, LYDIA
@@ -65,7 +65,7 @@ def guest_leads_party_outside(ctx):
 
 def recruit(ctx, game, target):
     ctx.close_dialogues()
-    place_before(ctx, game, target, 110)
+    ctx.place_before(game, target, 110)
     activate(ctx, game, target)
     option(ctx, game, RECRUIT)
     ctx.pick_with_keys(game, RECRUIT)
@@ -185,7 +185,7 @@ def watch_arrival(ctx, npc, other, before, onto_guest):
         until(ctx, "the follower's copy lands on the guest", landing, lambda row: followers.landed(row["copy"], spot), 10)
 
     places = {}
-    resting = {name: ctx.comes_to_rest(lambda name=name: places[name], still=1.5) for name in ("copy", "npc", "guest")}
+    resting = {name: stillness(lambda name=name: places[name]) for name in ("copy", "npc", "guest")}
 
     def settling():
         host = ctx.game("").read_status(live=True) or {}
@@ -195,7 +195,7 @@ def watch_arrival(ctx, npc, other, before, onto_guest):
         places.update(landing(), npc=actor_position(host, npc), host=at)
         for name, value in places.items():
             point(value, name)
-        return dict(positions=places.copy(), peak=peak.copy(), rested={name: bool(rest()) for name, rest in resting.items()})
+        return dict(positions=places.copy(), peak=peak.copy(), rested={name: rest()["still"] >= 1.5 for name, rest in resting.items()})
 
     row = until(ctx, "everyone settles on both games", settling, followers.settled, 20)
     for who, member in (("guest", "copy"), ("host", "npc")):

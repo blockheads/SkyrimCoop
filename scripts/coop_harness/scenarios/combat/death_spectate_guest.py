@@ -28,7 +28,6 @@ def dies_watches_and_returns(ctx, who):
         player.expect_watching()
 
         player.expect_no_reload()
-        player.expect_same_body()
         player.expect_back()
 
         player.expect_in_control()

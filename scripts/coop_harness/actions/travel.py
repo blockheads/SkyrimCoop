@@ -1,13 +1,13 @@
 """Travel, staging and native water observations."""
 import math
 import time
-from contextlib import contextmanager
 
-from ..checks import Missing, dialogue, travel
+from .physics import pressing
+from ..checks import PLAYERS, dialogue, Missing, travel
 from ..checks.inventory import equals
-from ..common import DIVE_SECONDS, DO_NOTHING_PACKAGE, ON_GROUND, OUTDOOR_CELL, SURFACE_PACKAGE
+from ..common import ON_GROUND, OUTDOOR_CELL
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
-from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from .dialogue import input_state
 from .magic import reading, status
@@ -21,24 +21,8 @@ def starting_cell(ctx, game):
 
 
 def arrival(ctx, game, before, description, seconds=60, *, setup=False):
-    try:
-        until(ctx, f"[{game or 'host'}] {description}", lambda: ctx.player_cell(game),
-              lambda current: travel.changed(current, before), seconds, setup=setup)
-    except GameCrash:
-        raise  # a crashed game has no HUD to ask
-    except (TestFailure, Inconclusive) as error:
-        # A refused trip says why on the HUD (CanFastTravel 40444: enemies near, encumbered, damage, midair...).
-        error.args = (f"{error.args[0] if error.args else ''}; last HUD messages: {recent_hud(ctx, game)}", *error.args[1:])
-        raise
-
-
-def recent_hud(ctx, game, count=3):
-    try:
-        return ctx.hud_messages(game)[-count:]
-    except GameCrash:
-        raise  # the game died while asked: that is the stronger fact
-    except (TestFailure, Inconclusive, OSError, TimeoutError) as error:
-        return f"unreadable ({error})"  # the trip's own failure stays the one raised
+    until(ctx, f"[{game or 'host'}] {description}", lambda: ctx.player_cell(game),
+          lambda current: travel.changed(current, before), seconds, setup=setup)
 
 
 def _arrivals(ctx, game):
@@ -67,7 +51,7 @@ def fade(ctx, game, seconds=15):
 
 
 def arrived_party(ctx):
-    return {who: input_state(ctx, who, world=True) for who in travel.PLAYERS}
+    return {who: input_state(ctx, who, world=True) for who in PLAYERS}
 
 
 def arrival_view(ctx, where):
@@ -75,72 +59,18 @@ def arrival_view(ctx, where):
         view = reading(ctx, game, "camera", target=0)
         return {k: view.get(k) for k in ("state", "yaw", "pitch", "position")}
 
-    until(ctx, f"{where}, both games show the same view", lambda: {g: camera(g) for g in travel.PLAYERS},
+    until(ctx, f"{where}, both games show the same view", lambda: {g: camera(g) for g in PLAYERS},
           travel.same_view, 5)
 
 
-def through_door(ctx, leader, follower, door, where, *, wait_fade=True):
+def through_door(ctx, leader, follower, door, where):
     before = starting_cell(ctx, follower)
     ctx.look_apart()
     ctx.travel(leader, lambda: ctx.activate_on(leader, door), starting_cell(ctx, leader))
     ctx.follows(follower, before)
     ctx.players_together(where)
-    if wait_fade:
-        fade(ctx, follower)
+    fade(ctx, follower)
     arrival_view(ctx, where)
-
-
-@contextmanager
-def forward(ctx, game):
-    """Always let go. A failed key-up ends the action even if the observation succeeded."""
-    ctx.press(game, "forward")
-    try:
-        yield
-    except BaseException:
-        with cleanup(ctx):
-            ctx.release(game, "forward")
-        raise
-    ctx.release(game, "forward")
-
-
-def _swimmer(ctx, game, form):
-    world = status(ctx, game).get("world")
-    if not isinstance(world, dict) or not isinstance(world.get("20"), dict):
-        raise Inconclusive(f"[{game or 'host'}] no player snapshot")
-    if str(form) not in world:
-        raise ctx.failure(f"[{game or 'host'}] lost swimmer {form:X}")
-    actor = world[str(form)]
-    mod = actor.get("mod") or {}
-    return dict(water=mod.get("water") or {}, voice=mod.get("voice"), package=mod.get("package_type"),
-                position=(actor.get("placement") or {}).get("position"), health=(actor.get("values") or {}).get("health"))
-
-
-def _dive(ctx, diver, observer, copy, label):
-    seen = dict(lines=dict(owner=[], copy=[]), packages=[], healths=[])
-
-    def watch():
-        nonlocal seen
-        row = dict(owner=_swimmer(ctx, diver, 0x14), copy=_swimmer(ctx, observer, copy))
-        seen = travel.dive_sample(seen, row)
-        return dict(row, seen=seen)
-
-    # Face south, where the bed is deepest. Hold Forward first down and then up.
-    ctx.console_on(diver, "player.setangle z 180")
-    ctx.console_on(diver, "player.setangle x 80")
-    with forward(ctx, diver):
-        for game, form, who in ((diver, None, "player"), (observer, copy, label)):
-            until(ctx, f"[{game or 'host'}] {who}'s head under water", lambda: ctx.water(game, form),
-                  lambda water: equals(water.get("head_under"), True, "head under"), 5)
-        until(ctx, f"[{diver or 'host'}] under for {DIVE_SECONDS}s", watch,
-              lambda row: travel.submerged(row, DIVE_SECONDS), DIVE_SECONDS + 5)
-
-    ctx.console_on(diver, "player.setangle x -80")
-    with forward(ctx, diver):
-        until(ctx, f"[{diver or 'host'}] surfaces and gasps", watch, travel.surfaced, 10)
-    ctx.console_on(diver, "player.setangle x 0")
-    final = until(ctx, f"[{observer or 'host'}] {label} surfaced and both lines ended", watch, travel.lines_over, 10)
-    check(ctx, "one shared gasp, no independent package or damage", final,
-          lambda row: travel.dive(row, DO_NOTHING_PACKAGE, SURFACE_PACKAGE))
 
 
 def _watched(ctx, game):
@@ -244,9 +174,6 @@ class TravelActions:
         ctx.console_on(instance, "tgm")
         return {"at": [x, y, z], "cell": ctx.player_cell(instance)}
 
-    def water(ctx, instance, form_id=None):
-        return _swimmer(ctx, instance, 0x14 if form_id is None else form_id)["water"]
-
     def travel(ctx, instance, how, cell_before):
         if type(cell_before) is not int or cell_before <= 0:
             raise Inconclusive(f"[{instance or 'host'}] no starting cell")
@@ -288,15 +215,15 @@ def walk_off_stack(ctx, cell):
     if not isinstance(rotation, list) or len(rotation) != 3 or type(rotation[2]) not in (int, float):
         raise Inconclusive(f"guest arrival rotation unavailable: {rotation}")
     ctx.console_on("client", f"player.setangle z {math.degrees(rotation[2]) % 360:.0f}")
-    cells = {who: starting_cell(ctx, who) for who in travel.PLAYERS}
-    with forward(ctx, "client"):
+    cells = {who: starting_cell(ctx, who) for who in PLAYERS}
+    with pressing(ctx, "client", "forward"):
         until(ctx, "guest walks off the stack", lambda: _positions(ctx, "client", copy),
               lambda row: travel.clear(row, 100), 10)
     # DecideOverlaps drops the exemption once the two actors are no longer within 60 units.
     until(ctx, "guest stays off the arrival spot after key-up", lambda: _positions(ctx, "client", copy),
           lambda row: travel.clear(row, 60), 5)
     check(ctx, "walking off opened no menu and took neither player elsewhere", arrived_party(ctx),
-          lambda pair: dialogue.input_both(pair) + [p for who in travel.PLAYERS
+          lambda pair: dialogue.input_both(pair) + [p for who in PLAYERS
                       for p in equals(pair[who].get("cell"), cells[who], f"{who} cell")])
     return copy
 
@@ -319,7 +246,7 @@ def walk_back(ctx, copy):
             raise ctx.failure(" | ".join(problems))
         return row
 
-    with forward(ctx, "client"):
+    with pressing(ctx, "client", "forward"):
         until(ctx, "guest walks back and stops or passes beside the host", read, travel.walk_back, 10)
 
 

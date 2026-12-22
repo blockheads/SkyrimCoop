@@ -6,9 +6,9 @@ from unittest.mock import call, patch
 from .actions import knowledge
 from .checks import Missing, knowledge as rules
 from .common import ITEM_LISTS, WHEAT
-from .errors import Inconclusive, TestFailure
+from .errors import Inconclusive
+from .offline import Failed, offline
 from .scenarios.items import host_enchantment_knowledge_control as scenario
-from .test_join_evidence import offline
 
 FIRE = 42
 
@@ -105,9 +105,8 @@ class HostDiscoveries(unittest.TestCase):
                                  ("joins_with_world", dict(known=False), "after the guest rejoins: Fire Damage")):
             self.setUp()
             self.forget(step, self.host, **facts)
-            with self.subTest(step=step, facts=facts), self.assertRaisesRegex(TestFailure, why) as failure:
+            with self.subTest(step=step, facts=facts), self.assertRaisesRegex(Failed, why):
                 scenario.run(self.ctx)
-            self.assertIs(type(failure.exception), TestFailure)
 
     def test_closing_a_menu_cannot_lose_what_it_taught(self):
         def stand(*_):
@@ -115,7 +114,7 @@ class HostDiscoveries(unittest.TestCase):
             return 0
 
         self.ctx.sit_state.side_effect = stand
-        with self.assertRaisesRegex(TestFailure, "after closing both menus"):
+        with self.assertRaisesRegex(Failed, "after closing both menus"):
             scenario.run(self.ctx)
         self.checkpoint.assert_not_called()
 
@@ -127,7 +126,7 @@ class HostDiscoveries(unittest.TestCase):
             if step == "sit_state":
                 forget = self.ctx.sit_state.side_effect
                 self.ctx.sit_state.side_effect = lambda *_: forget() or 0
-            with self.subTest(step=step), self.assertRaisesRegex(TestFailure, why):
+            with self.subTest(step=step), self.assertRaisesRegex(Failed, why):
                 scenario.run(self.ctx)
 
     def test_an_unreadable_player_or_known_discovery_stops_before_either_menu(self):
@@ -160,7 +159,7 @@ class HostDiscoveries(unittest.TestCase):
 
     def test_a_failure_in_the_inventory_closes_it(self):
         self.learned = 0
-        with self.assertRaisesRegex(TestFailure, "eating teaches"):
+        with self.assertRaisesRegex(Failed, "eating teaches"):
             scenario.run(self.ctx)
         self.assertEqual(self.menus, [])
 

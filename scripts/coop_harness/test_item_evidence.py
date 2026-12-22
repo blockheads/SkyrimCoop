@@ -3,26 +3,22 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions.inventory import InventoryActions
-from .checks import Missing, equipment as outfits, inventory, items, ownership
+from .checks import PLAYERS, equipment as outfits, inventory, items, Missing, ownership
 from .common import (
     ACTIVATE_KEY, FIREBOLT, HEIRLOOM, HOME_CELL, IRON_SWORD, MENU_RIGHT_KEY, TAB_KEY,
     WEAPON_DRAWN, WEAPON_SHEATHED,
 )
-from .errors import Inconclusive, TestFailure as Failure
+from .errors import Inconclusive, TestFailure
 from .reporting import Reporting
 from .actions import dropped_sword, dungeon, equipment, inventory as bags, objects, pickup
 from .actions.story import StoryActions
+from .offline import Failed as Failure, offline
 from .scenarios.items import guest_swaps_armor_after_join as armor_swap, sword_box_asks_client as sword_box
 from .scenarios.physics import guest_drop_reaches_host as drops, player_equipment_guest as worn
-from .test_live_oracles import wait
 
 
 def gold(host, guest):
     return dict(host=host, guest=guest, record=guest)
-
-
-def scenario():
-    return Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
 
 
 class Wardrobe:
@@ -35,7 +31,7 @@ class Wardrobe:
         self.worn = {key: [7] for key in self.COPIES}
         self.drawn = dict.fromkeys(self.COPIES, False)
         self.frame, self.menus, self.joined = 0, [], True
-        self.ctx = ctx = scenario()
+        self.ctx = ctx = offline()
         ctx.game.side_effect = lambda who: Mock(read_status=lambda live: self.status(who))
         ctx.console_on.side_effect = self.console
         ctx.give_sword.side_effect = self.give_sword
@@ -129,7 +125,7 @@ class EquipmentEvidence(unittest.TestCase):
                 (dict(weapon_drawn=None), raised, None)):
             duo = Wardrobe(fault, moment)
             with (self.subTest(fault=fault, problem=problem),
-                  self.assertRaisesRegex(Failure, problem or "unreadable") as error):
+                  self.assertRaisesRegex(TestFailure, problem or "unreadable") as error):
                 worn.run(duo.ctx)
             self.assertEqual(isinstance(error.exception, Inconclusive), problem is None)
             self.assertLessEqual(duo.ctx.draw.call_count, 1)
@@ -214,7 +210,7 @@ class Floor:
     def __init__(self, fault=""):
         self.fault = fault
         self.holder, self.lying, self.taker, self.reads = None, False, None, 0
-        self.ctx = ctx = scenario()
+        self.ctx = ctx = offline()
         ctx.heirloom_start.side_effect = lambda: ({"": {9}, "client": {8}}, {"": 0, "client": 2}, {"": 0, "client": 1})
         ctx.heirlooms.side_effect = self.bag
         ctx.player_command.side_effect = self.command
@@ -335,9 +331,9 @@ class PlacedEvidence(unittest.TestCase):
                                               native_quantity=None, item=35, quantity=1), **changes))
 
     def test_one_activation_gives_a_placed_item_to_its_taker_alone(self):
-        for taker in pickup.PLAYERS:
-            ctx = scenario()
-            after = [self.taken(3 + (who == taker)) for who in pickup.PLAYERS]
+        for taker in PLAYERS:
+            ctx = offline()
+            after = [self.taken(3 + (who == taker)) for who in PLAYERS]
             ctx.player_command.side_effect = [self.placed(3)] * 2 + after
             with self.subTest(taker=taker), patch.object(pickup, "connect") as connect:
                 drops.placed_pickup(ctx, taker=taker)
@@ -348,7 +344,7 @@ class PlacedEvidence(unittest.TestCase):
         for rows, kind, presses in (([self.placed(3, native_quantity=3)] * 6, Inconclusive, 0),
                                     ([self.placed(3)] * 2 + [self.taken(4)] * 6, Failure, 1),
                                     ([self.placed(3)] * 2 + [self.taken(3, carried=None)] * 6, Inconclusive, 1)):
-            ctx = scenario()
+            ctx = offline()
             ctx.player_command.side_effect = rows
             with self.subTest(kind=kind), patch.object(pickup, "connect"), self.assertRaises(kind) as error:
                 drops.placed_pickup(ctx)
@@ -390,13 +386,13 @@ class InventoryEvidence(unittest.TestCase):
     def test_a_menu_wait_tells_a_wrong_menu_from_an_unreadable_one(self):
         for opened, menus, verdict in ((True, ["BarterMenu"], None), (False, [], None), (True, [], "FAIL"),
                                        (False, ["BarterMenu"], "FAIL"), (False, None, "INCONCLUSIVE")):
-            ctx = scenario()
+            ctx = offline()
             ctx.game.return_value.read_status.return_value = dict(menus=menus)
             with self.subTest(opened=opened, menus=menus):
                 if verdict is None:
                     bags.wait_menu(ctx, "guest", "BarterMenu", opened, 5, description="barter")
                     continue
-                with self.assertRaises(Failure) as caught:
+                with self.assertRaises(TestFailure) as caught:
                     bags.wait_menu(ctx, "guest", "BarterMenu", opened, 5, description="barter")
                 self.assertEqual(caught.exception.verdict, verdict)
 
@@ -407,7 +403,7 @@ class InventoryEvidence(unittest.TestCase):
         self.assertTrue(inventory.dropped([], HEIRLOOM))
         with self.assertRaises(Missing):
             inventory.heirloom(dict(HEIRLOOM, health=None), HEIRLOOM)
-        ctx = scenario()
+        ctx = offline()
         ctx.loose_swords.return_value = {8: {}, 9: {}, 10: {}}
         with self.assertRaisesRegex(Failure, "2 new"):
             InventoryActions.new_loose_sword(ctx, "", {8})
@@ -504,7 +500,7 @@ class OwnershipEvidence(unittest.TestCase):
         copy, staff, sword = 0xFF000042, objects.HALLDIR_STAFF, objects.RED_EAGLE_SWORD
         actor = dict(player=True, state=dict(hands=[0, 7]))
         for case in ("clean", "no staff", "truncated", "insertion", "return"):
-            ctx = scenario()
+            ctx = offline()
             ctx.client_on_host.return_value = copy
             ctx.worlds.return_value = ({"20": {}, str(copy): actor}, {"20": actor})
             inserted = lambda: ctx.activate_on.call_count == 1
@@ -564,7 +560,7 @@ class OwnershipEvidence(unittest.TestCase):
                 self.assertEqual(ctx.both_go.call_args, call(HOME_CELL))
 
     def test_negative_event_checks_require_the_whole_window_even_from_cursor_zero(self):
-        ctx = scenario()
+        ctx = offline()
         event = dict(seq=0, kind="activate")
         good = dict(next=1, truncated=False, events=[event])
         ctx.player_command.return_value = good
@@ -579,7 +575,7 @@ class OwnershipEvidence(unittest.TestCase):
                 Reporting.engine_events(ctx, "", 0, strict=True)
 
     def test_a_host_hit_is_fatal_even_if_the_guest_is_also_hit(self):
-        ctx = scenario()
+        ctx = offline()
         ctx.fire_hits.side_effect = [{0x14, 42}, {42}]
         with self.assertRaisesRegex(Failure, "host player"):
             objects.watch_statue(ctx, 99, 42)
@@ -589,11 +585,12 @@ class OwnershipEvidence(unittest.TestCase):
         self.assertEqual(ownership.burns([dict(effect=77, target=0x14)], 77), [])
 
     def test_bound_empty_state_is_distinct_from_no_script_reply(self):
-        ctx = scenario()
+        ctx = offline()
         ctx.game.return_value.rpc.side_effect = [dict(ok=True, state=""), dict(ok=False), None]
         self.assertEqual(objects.script_state(ctx, "", 5, "test"), "")
-        self.assertIsNone(objects.script_state(ctx, "", 5, "test"))
-        self.assertIsNone(objects.script_state(ctx, "", 5, "test"))
+        for _ in range(2):
+            with self.assertRaises(Inconclusive):
+                objects.script_state(ctx, "", 5, "test")
         self.assertEqual(ownership.turned("position03"), "position01")
 
     def test_ring_requires_a_readable_matching_pose_before_and_after_its_graph_changes(self):
@@ -615,9 +612,9 @@ class OwnershipEvidence(unittest.TestCase):
                 compare(ref, dict(pose={"Ring": {}}))
 
     def test_the_trip_removes_firebolt_only_if_it_taught_it(self):
-        # journey-dungeon-trip, 2026-12-18 09:19: stopped before the spell step, the cleanup's removespell failed.
+        # Stopped before the spell step, the cleanup's removespell failed.
         for knew, knows, removed in ((False, False, False), (False, True, True), (True, True, False)):
-            ctx = scenario()
+            ctx = offline()
             ctx.player_cell.return_value = 1
             ctx.container_items.return_value, ctx.menus.return_value = {}, set()
             ctx.player_snapshot.return_value = {}
@@ -634,7 +631,7 @@ class OwnershipEvidence(unittest.TestCase):
                 trip.expect_guest_plate_quiet()
 
         for final in ("Waiting", "inTrigger"):
-            ctx = scenario()
+            ctx = offline()
             ctx.player_cell.side_effect = lambda game: 2 if ctx.both_go.called else 1
             ctx.container_items.return_value, ctx.menus.return_value = {}, set()
             ctx.player_snapshot.return_value = {}

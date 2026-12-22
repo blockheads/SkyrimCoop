@@ -88,7 +88,7 @@ def main():
     ct.ensure_virtual_display()
     env = {key: value for key, value in ct.game_env().items()
            if key not in ("SKYRIMCOOP_UI_DIR", "SKYRIMCOOP_LOG_LEVEL", "SKYRIMCOOP_NO_CRASH_REPORTS")}
-    plugin_log = game / "Data/SKSE/Plugins/logs/tp_client.log"
+    plugin_log = ct.plugin_log("")
     log(f"Booting {package.name} from {game} through skse64_loader.exe")
     command = [str(RUNTIME / "run"), "--", str(PROTON / "proton"), "waitforexitandrun", str(game / "skse64_loader.exe")]
     with (home / "proton.log").open("w") as output:

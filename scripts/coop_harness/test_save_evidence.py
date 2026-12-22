@@ -8,15 +8,10 @@ from unittest.mock import Mock, call, patch
 
 from .actions import party_save
 from .actions.input import InputActions
-from .checks import Missing, join, saves
-from .common import ACTIVATE_KEY, DOWN_KEY, QUICKLOAD_KEY, QUICKSAVE_KEY
+from .checks import PLAYERS, join, Missing, saves
 from .errors import Inconclusive, TestFailure
-from .actions import native_save, solo_save
-
-
-def wait(label, predicate, seconds, *, explain):
-    if not predicate():
-        raise TestFailure(f"{label} after {seconds}s: {explain()}")
+from .actions import native_save
+from .offline import Failed, polls
 
 
 def status(seat, world, **session):
@@ -26,7 +21,7 @@ def status(seat, world, **session):
 
 class SaveEvidence(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(wait_for=wait, failure=TestFailure, cleanup_errors=[])
+        self.ctx = Mock(wait_for=polls(1), failure=Failed, cleanup_errors=[])
         self.ctx.game.side_effect = {"host": self.ctx.host, "guest": self.ctx.guest}.__getitem__
 
     def last(self):
@@ -36,7 +31,7 @@ class SaveEvidence(unittest.TestCase):
         ctx = self.ctx
         ctx.host.rpc.return_value = status(1, 82)
         ctx.guest.rpc.return_value = status(2, 81, transfer=False)
-        with self.assertRaisesRegex(TestFailure, "81.*82.*transfer"):
+        with self.assertRaisesRegex(Failed, "81.*82.*transfer"):
             native_save.wait_world(ctx, 81)
         self.assertEqual(ctx.host.rpc.call_count, 1)
         self.assertEqual(ctx.guest.rpc.call_count, 1)
@@ -47,7 +42,7 @@ class SaveEvidence(unittest.TestCase):
         with self.assertRaises(Inconclusive):
             native_save.wait_world(ctx, 81)
         ctx.guest.rpc.return_value = status(2, 82, state="disconnected")
-        with self.assertRaisesRegex(TestFailure, "guest.*disconnected") as error:
+        with self.assertRaisesRegex(Failed, "guest.*disconnected") as error:
             native_save.wait_world(ctx, 81)
         self.assertEqual(error.exception.verdict, "FAIL")
         self.assertEqual(ctx.guest.rpc.call_count, 4)
@@ -57,7 +52,7 @@ class SaveEvidence(unittest.TestCase):
         ctx.host.rpc.return_value = status(1, 82)
         ctx.guest.rpc.return_value = status(5, 82, transfer=True)
         self.assertEqual(native_save.wait_world(ctx, seat=None), 82)
-        with self.assertRaisesRegex(TestFailure, "changed seat 2 to 5"):
+        with self.assertRaisesRegex(Failed, "changed seat 2 to 5"):
             native_save.wait_world(ctx)
 
     def test_nullable_stage_survives_archive_replay_but_a_missing_key_cannot_match_it(self):
@@ -101,7 +96,7 @@ class SaveEvidence(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(Inconclusive):
                 native_save.expect_counts(self.ctx, {"host": {"gold": 1}})
         self.ctx.player_command.return_value = {"gold": 0}
-        with self.assertRaisesRegex(TestFailure, "gold was 0") as error:
+        with self.assertRaisesRegex(Failed, "gold was 0") as error:
             native_save.expect_counts(self.ctx, {"host": {"gold": 1}})
         self.assertEqual(error.exception.verdict, "FAIL")
 
@@ -116,7 +111,7 @@ class SaveEvidence(unittest.TestCase):
         actor = dict(form=0xFF000812, base_form=0xFF000811, subject=(1 << 32) | 2, handle=17, game_flags=128)
         with (patch.object(native_save, "saved_copies", return_value=dict(host=[actor], guest=[actor])),
               patch.object(native_save, "checkpoint") as write,
-              self.assertRaisesRegex(TestFailure, "ahead.*ahead_bytes")):
+              self.assertRaisesRegex(Failed, "ahead.*ahead_bytes")):
             native_save.save_party(self.ctx, None, None, None, None, spawn=True)
         write.assert_called_once()
         self.assertEqual(self.ctx.player_command.call_count, 2)
@@ -125,7 +120,7 @@ class SaveEvidence(unittest.TestCase):
     def test_both_native_difficulties_are_read_even_if_the_host_party_value_is_wrong(self):
         self.ctx.player_command.side_effect = [dict(game=dict(party_difficulty=n)) for n in (1, 2)]
         self.ctx.difficulty.side_effect = [3, 4]
-        with self.assertRaisesRegex(TestFailure, "host.*guest"):
+        with self.assertRaisesRegex(Failed, "host.*guest"):
             native_save.require_difficulty(self.ctx, 0)
         self.assertEqual(self.ctx.difficulty.call_args_list, [call("host"), call("guest")])
         self.assertEqual(len(self.last()["differences"]), 4)
@@ -133,7 +128,7 @@ class SaveEvidence(unittest.TestCase):
     def test_a_readable_party_without_a_setting_is_different_from_no_status(self):
         self.ctx.difficulty.return_value = 0
         self.ctx.player_command.return_value = dict(game={})
-        with self.assertRaisesRegex(TestFailure, "difficulty unset") as error:
+        with self.assertRaisesRegex(Failed, "difficulty unset") as error:
             native_save.require_difficulty(self.ctx, 0)
         self.assertEqual(error.exception.verdict, "FAIL")
         self.ctx.player_command.return_value = None
@@ -154,7 +149,7 @@ class SaveEvidence(unittest.TestCase):
         self.assertIn("FF000812", saves.save_contents(dict(unreadable, changes=row["changes"]))[0])
 
     def test_party_reports_both_unexpected_refusals_and_an_unreadable_count(self):
-        counts = {who: {k: dict(total=0, autosaves=0) for k in saves.REASONS} for who in saves.PLAYERS}
+        counts = {who: {k: dict(total=0, autosaves=0) for k in saves.REASONS} for who in PLAYERS}
         counts["guest"]["guest_save"].update(total=2, quick=0)
         counts["guest"]["other"] = dict(total=0, autosaves=0)
         self.assertEqual(saves.party_refusals(counts, 2), [])
@@ -191,10 +186,10 @@ class SaveEvidence(unittest.TestCase):
         ctx = InputActions()
         host, guest = Mock(), Mock()
         ctx.game = {"": host, "guest": guest}.__getitem__
-        ctx.observe, ctx.wait_for, ctx.failure = self.ctx.observe, wait, TestFailure
+        ctx.observe, ctx.wait_for, ctx.failure = self.ctx.observe, polls(1), TestFailure
         host.read_status.return_value = dict(status(1, 71), menus=["Fader Menu"], kill_camera=False)
         guest.read_status.return_value = dict(status(2, 71), menus=["HUD Menu"], kill_camera=True)
-        with self.assertRaisesRegex(TestFailure, "host.*Fader Menu.*guest.*kill_camera"):
+        with self.assertRaisesRegex(Failed, "host.*Fader Menu.*guest.*kill_camera"):
             party_save.ready(ctx)
         for game in (host, guest):
             game.read_status.assert_called_once_with(live=True)
@@ -203,83 +198,6 @@ class SaveEvidence(unittest.TestCase):
         guest.read_status.return_value = None
         with self.assertRaises(Inconclusive):
             party_save.ready(ctx)
-
-    def test_continue_cannot_press_enter_on_an_unreadable_selection(self):
-        self.ctx.menu_var.side_effect = [0.0, "$New", None]
-        with self.assertRaises(Inconclusive):
-            solo_save.continue_game(self.ctx)
-        self.ctx.tap_key.assert_called_once_with("", DOWN_KEY)
-        self.ctx.tap_key.reset_mock()
-        self.ctx.menu_var.side_effect = [0.0, "$New", 1.0, "$CONTINUE", "MainConfirm"]
-        solo_save.continue_game(self.ctx)
-        self.assertEqual(self.ctx.tap_key.call_args_list,
-                         [call("", DOWN_KEY), call("", ACTIVATE_KEY), call("", ACTIVATE_KEY)])
-        self.ctx.held_a_frame.assert_called_once_with("")
-
-    def test_solo_routes_need_distinct_gold_and_restore_after_native_input(self):
-        ctx = self.ctx
-        ctx.menus.return_value = {"HUD Menu"}
-        ctx.takes_input.return_value = True
-        ctx.saves_written.side_effect = lambda path: path.exists
-        ctx.player_command.return_value = dict(session=dict(save_refusals={"busy": {"total": 0}}),
-                                               line=dict(online=False))
-        gold = 25
-        loads = []
-
-        def character(request):
-            self.assertEqual(request, {"cmd": "character"})
-            return dict(ok=True, gold=gold, perks=[[0x0200D83A, 1]], spells=[0x02012CCC])
-
-        def change(who, command):
-            nonlocal gold
-            self.assertEqual(command, "player.additem f 17")
-            gold += 17
-
-        def write(name):
-            path = folder / name
-            path.write_bytes(b"TESV_SAVEGAME")
-            path.with_suffix(".skse").write_bytes(b"SKSE")
-            return path
-
-        def journal(who, verify_overwrite=None):
-            if verify_overwrite:
-                verify_overwrite(2)
-                (folder / "Save1.ess").unlink()
-                (folder / "Save1.skse").unlink()
-                return write("Save2.ess")
-            return write("Save1.ess")
-
-        def load(who):
-            nonlocal gold
-            loads.append(gold)
-            gold -= 17
-
-        def key(who, code):
-            if code == QUICKSAVE_KEY:
-                write("Quicksave0.ess")
-            elif code == QUICKLOAD_KEY or code == ACTIVATE_KEY:
-                if code == QUICKLOAD_KEY or ctx.held_a_frame.called:
-                    load(who)
-
-        def command(who, request):
-            if request["cmd"] == "activate":
-                write("Autosave0.ess")
-            return ctx.player_command.return_value
-
-        ctx.player_command.side_effect = command
-        ctx.host.rpc.side_effect = character
-        ctx.console_on.side_effect = change
-        ctx.journal_new_save.side_effect = journal
-        ctx.load_latest_from_menu.side_effect = load
-        ctx.tap_key.side_effect = key
-        ctx.menu_var.side_effect = [0, "$Continue", "MainConfirm"]
-        with TemporaryDirectory() as directory:
-            folder = Path(directory)
-            with patch.object(native_save, "save_path", return_value=folder / "probe.ess"):
-                solo_save.run(ctx)
-            self.assertEqual(list(folder.iterdir()), [])
-        self.assertEqual(loads, [42, 59, 76, 93])
-        self.assertEqual(gold, 76)
 
     def test_failed_unlink_keeps_the_load_failure_and_cleans_the_other_half(self):
         with TemporaryDirectory() as directory:

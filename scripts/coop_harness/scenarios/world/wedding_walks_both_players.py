@@ -1,12 +1,9 @@
-"""A scene that walks its player walks both. The Greybeards' greeting never does that in Skyrim (stage 270 of The Way of
-the Voice only takes the controls, and none of its scenes has the player among its actors), so this plays the scene that
-does: the wedding at the Temple of Mara walks its player to the altar. Both players are walked there, and both are let
-go when the priest asks for the vows, which the host says."""
+"""The wedding at the Temple of Mara walks both players to the altar and lets both go for the vows."""
 from ...actions.wedding import TEMPLE, ceremony_at_the_temple
 
 
 # hand-written: the scene's package is only readable in each game's AI state
-NAME = "greybeards-scene-casts-party"
+NAME = "wedding-walks-both-players"
 TAGS = ("ai", "quests", "scripts")
 FIXTURE = "loaded"
 CELL = TEMPLE

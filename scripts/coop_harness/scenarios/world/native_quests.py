@@ -1,6 +1,6 @@
 """Quest stages, completion and random targets reach the guest's journal when it joins and during play.
 
-Only the host runs a stage's script, even for a stage that a guest's own script sets.
+Only the host runs a stage's script, and a guest's own script cannot set a shared stage.
 """
 from ...actions.pickup import connect
 from ...actions.native_quests import fresh_quests

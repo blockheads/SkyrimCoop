@@ -1,6 +1,6 @@
 """The players talk in the chat, then change the hour and the weather and spawn wolves from it, for both games. The guest's
 console teaches its own player a word, and places and removes things in the world they share."""
-from ...actions.dialogue import frame
+from ...actions.magic import frame
 from ...actions.native_tools import (
     NewActors, command, connect_in_qasmoke, expect_draft_gone, expect_worlds_agree, guest_console_disables_chest,
     guest_console_places_cheese, guest_console_places_npc, guest_console_teaches, make_it_rain, release_in_chat,

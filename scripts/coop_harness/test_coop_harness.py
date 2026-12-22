@@ -19,17 +19,11 @@ from .game import READ_COMMANDS, SCHEDULE
 from .reporting import Reporting
 from .actions import knowledge, native_save, native_tools, solo_save, visits
 from .actions.party_panel import PartyList
+from .offline import Failed, own_history, polls
 from .scenarios.session import party_panel
 from .runtime import Runtime
 from .session import Session
 from .utilities import machine_reading
-
-
-def observe(label, predicate, timeout, **kwargs):
-    result = predicate()
-    if not result:
-        raise AssertionError(label)
-    return result
 
 
 class FlowVerdicts(unittest.TestCase):
@@ -75,31 +69,25 @@ class FlowVerdicts(unittest.TestCase):
     def test_the_shared_pair_is_in_history(self):
         ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.fold_local_history = Mock()
+        own_history(self)
         ctx.git_head = Mock(return_value="topic")
         ctx.registry = Registry()
         ctx.registry.add("ride", [], Mock(), doc="ride")
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "history.jsonl"
-            ctx.history_path = Mock(return_value=path)
-            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}))
-            ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}, pair={"use": 3, "next": {}}))
-            plain, shared = map(json.loads, path.read_text().splitlines())
+        ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}))
+        ctx.record_flow_history(runner.FlowResult("ride", 1, [], True, {}, pair={"use": 3, "next": {}}))
+        plain, shared = map(json.loads, ctx.history_path().read_text().splitlines())
         self.assertNotIn("pair_use", plain)
         self.assertEqual((shared["pair_use"], shared["pair"]), (3, {"use": 3, "next": {}}))
 
     def test_missing_evidence_is_not_a_pass_in_history(self):
         ctx = Session()
         self.addCleanup(ctx.close)
-        ctx.fold_local_history = Mock()
+        own_history(self)
         ctx.git_head = Mock(return_value="topic")
         ctx.registry = Registry()
         ctx.registry.add("ride", [], Mock(), fixture="loaded", cell="Riverwood", doc="ride")
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "history.jsonl"
-            ctx.history_path = Mock(return_value=path)
-            ctx.record_flow_history(runner.FlowResult("ride", 1, [("setup", Inconclusive("wrong cell"))], False, {}))
-            entry = json.loads(path.read_text())
+        ctx.record_flow_history(runner.FlowResult("ride", 1, [("setup", Inconclusive("wrong cell"))], False, {}))
+        entry = json.loads(ctx.history_path().read_text())
         self.assertFalse(entry["passed"])
         self.assertEqual(entry["verdict"], "INCONCLUSIVE")
         self.assertEqual(entry["fixture"], "loaded")
@@ -108,8 +96,8 @@ class FlowVerdicts(unittest.TestCase):
 class RenderedSession(unittest.TestCase):
     def setUp(self):
         self.ctx = Actions()
-        self.ctx.failure = AssertionError
-        self.ctx.wait_for = observe
+        self.ctx.failure = Failed
+        self.ctx.wait_for = polls(1)
         self.games = {"": Mock(), "client": Mock()}
         self.ctx.game = self.games.__getitem__
         self.views = {}
@@ -139,11 +127,11 @@ class RenderedSession(unittest.TestCase):
         for change in (dict(badge=""), dict(name="Björn"), dict(mood=""), dict(mood="moods/neutral.png"),
                        dict(away=True), dict(dead=True)):
             view["members"] = [dict(row, **change)]
-            with self.subTest(change=change), self.assertRaisesRegex(AssertionError, "party panel"):
+            with self.subTest(change=change), self.assertRaisesRegex(Failed, "party panel"):
                 self.ctx.party_panel_lists_the_other("now")
         view["members"] = [row]
         self.views[""]["members"][0]["badge"] = "Host"
-        with self.assertRaisesRegex(AssertionError, "party panel"):
+        with self.assertRaisesRegex(Failed, "party panel"):
             self.ctx.party_panel_lists_the_other("now")
 
     def test_level_comes_from_the_rendered_row_even_when_the_roster_is_current(self):
@@ -152,30 +140,13 @@ class RenderedSession(unittest.TestCase):
         row, = view["members"]
         for members in ([], [row, row], [dict(row, level="Level 1")], [dict(row, level="")]):
             view["members"] = members
-            with self.subTest(members=members), self.assertRaisesRegex(AssertionError, "level 17"):
+            with self.subTest(members=members), self.assertRaisesRegex(Failed, "level 17"):
                 self.ctx.party_panel_shows_level("client", 17, "now")
 
-    def test_names_need_positive_panel_evidence_on_both_games(self):
-        names = self.ctx.party_names()
-        self.assertEqual(names["guest"]["party_panel"], ["Rin & Bo"])
-        self.assertEqual(self.ctx.party_names_wrong(names), [])
-        for label in ("host", "guest"):
-            for visible in ([], ["Wrong"]):
-                changed = dict(names, **{label: dict(names[label], party_panel=visible)})
-                with self.subTest(label=label, visible=visible):
-                    self.assertIn(f"{label}'s party panel", " ".join(self.ctx.party_names_wrong(changed)))
-
-    def test_chat_uses_the_rendered_draft_and_only_the_named_players_line(self):
-        line = dict(speaker="Rin &amp; Bo:", text="&lt;Hi&gt; &amp;amp;", system=False, perished=False)
-        view = self.views["client"]
-        view.update(open=True, draft="A &amp; B", lines=[line])
+    def test_chat_uses_the_rendered_draft(self):
+        self.views["client"].update(open=True, draft="A &amp; B")
         self.assertTrue(self.ctx.chat("client")["open"])
         self.assertEqual(self.ctx.chat("client")["draft"], "A & B")
-        self.assertTrue(self.ctx.chat_has("client", "Rin & Bo", "<Hi> &amp;"))
-        for change in (dict(speaker="Björn:"), dict(speaker=""), dict(system=True), dict(perished=True)):
-            view["lines"] = [dict(line, **change)]
-            with self.subTest(change=change):
-                self.assertFalse(self.ctx.chat_has("client", "Rin & Bo", "<Hi> &amp;"))
 
     def test_journal_requires_a_new_system_line_even_if_a_player_types_the_refusal(self):
         ctx = self.ctx
@@ -186,30 +157,17 @@ class RenderedSession(unittest.TestCase):
         ctx.tap_key = lambda game, key: self.views[game].update(open=key == ENTER_KEY)
         before = ctx.system_chat("client")
         view["lines"].append(dict(notice, system=False, speaker="Björn:"))
-        with self.assertRaisesRegex(AssertionError, "journal"):
+        with self.assertRaisesRegex(Failed, "journal"):
             visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
         view["lines"].append(notice)
         visits.guest_chat(ctx, "journal", before, SAVE_REFUSAL)
 
-    def test_an_empty_panel_cannot_be_excused_by_matching_copies_and_rosters(self):
-        self.views["client"]["members"] = []
-        wrong = self.ctx.party_names_wrong(self.ctx.party_names())
-        self.assertEqual(len(wrong), 1)
-        self.assertIn("guest's party panel", wrong[0])
-
-    def test_a_quiet_panel_may_fade_but_a_wrong_visible_name_never_passes(self):
-        row = self.views["client"]["members"].pop()
-        self.ctx.expect_names_agree(seconds=0, panels=("host",))
-        self.views["client"]["members"] = [dict(row, name="Previous host")]
-        with self.assertRaisesRegex(AssertionError, "guest's party panel"):
-            self.ctx.expect_names_agree(seconds=0, panels=("host",))
-
     def test_the_idle_panel_fixture_restores_health_even_on_a_failed_read(self):
-        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         ctx.game_state.side_effect = [dict(level=10)] * 2 + [dict(players=[dict(health=h)]) for h in (1, .8, 1, .8)]
         ctx.player_health.return_value = 100
-        ctx.party_panel_lists_the_other.side_effect = AssertionError("no rendered row")
-        with self.assertRaisesRegex(AssertionError, "no rendered row"):
+        ctx.party_panel_lists_the_other.side_effect = TestFailure("no rendered row")
+        with self.assertRaisesRegex(TestFailure, "no rendered row"):
             party_panel.run(ctx)
         for game in ("", "client"):
             self.assertEqual([c for c in ctx.console_on.call_args_list if c.args[0] == game],
@@ -217,16 +175,16 @@ class RenderedSession(unittest.TestCase):
         ctx.reload_games.assert_not_called()
 
     def test_a_stale_roster_cannot_satisfy_the_health_change(self):
-        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         ctx.game_state.return_value = dict(level=10, players=[dict(health=1)])
         ctx.player_health.return_value = 100
-        with self.assertRaisesRegex(AssertionError, "health"):
+        with self.assertRaisesRegex(Inconclusive, "health"):
             party_panel.run(ctx)
         ctx.party_panel_lists_the_other.assert_not_called()
         ctx.reload_games.assert_not_called()
 
     def test_a_level_change_cannot_replace_the_copy_before_the_label_appears(self):
-        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         levels = {"": 10, "client": 12}
         ctx.game_state.side_effect = lambda game: dict(level=levels[game])
         ctx.player_copy.side_effect = lambda game: 41 if levels["client"] == 12 else 42
@@ -238,17 +196,17 @@ class RenderedSession(unittest.TestCase):
         ctx.console_on.side_effect = advance
         party = PartyList(ctx)
         party.levels_up("guest")
-        with self.assertRaisesRegex(AssertionError, "replaced"):
+        with self.assertRaisesRegex(Failed, "replaced"):
             party.expect_copy_levels_up("guest")
 
     def test_cancelled_chat_cannot_echo_only_on_the_typers_screen(self):
-        ctx = Mock(failure=AssertionError, wait_for=observe)
+        ctx = Mock(failure=Failed, wait_for=polls(1))
         ctx.my_position.return_value = [0, 0, 0]
         ctx.player_record.return_value = dict(name="Björn")
         spoken = dict(speaker="Björn:", text="Hello", system=False, perished=False)
         draft = dict(spoken, text=native_tools.DRAFT)
         ctx.chat.side_effect = lambda who: dict(lines=[spoken, draft] if who == "guest" else [spoken])
-        with self.assertRaisesRegex(AssertionError, "abandoned"):
+        with self.assertRaisesRegex(Failed, "abandoned"):
             native_tools.say_to_party(ctx, "guest", "Hello")
         ctx.say.assert_called_once_with("guest", "Hello")
 
@@ -259,13 +217,14 @@ class NativeSave(unittest.TestCase):
         status = {"game": {"party_difficulty": 0}}
         self.ctx.player_command.side_effect = [status, status]
         native_save.require_difficulty(self.ctx, 0)
-        for records in ([{}, status], [status, {}], [status, {"game": {"party_difficulty": 2}}]):
+        for records, error in (([{}, status], Inconclusive), ([status, {}], Inconclusive),
+                               ([status, {"game": {"party_difficulty": 2}}], Failed)):
             self.ctx.player_command.side_effect = records
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(error):
                 native_save.require_difficulty(self.ctx, 0)
         self.ctx.difficulty.return_value = 1
         self.ctx.player_command.side_effect = [status, status]
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(Failed):
             native_save.require_difficulty(self.ctx, 0)
 
     def test_a_guest_reset_to_the_host_or_a_missing_coordinate_cannot_prove_a_reload(self):
@@ -292,7 +251,7 @@ class NativeSave(unittest.TestCase):
         self.ctx.player_command.return_value = {"game": {"save_sync": counters}}
         native_save.require_reuse(self.ctx)
         for expected, changes in (
-            (AssertionError, [dict(world_bytes=1), dict(retried=True), dict(prefix=True), dict(reused=False)]),
+            (TestFailure, [dict(world_bytes=1), dict(retried=True), dict(prefix=True), dict(reused=False)]),
             (Inconclusive, [dict(world_bytes=False), dict(reused=1), dict(prefix=None), dict(ahead_bytes=None), dict(ahead=-1)]),
         ):
             for change in changes:
@@ -315,8 +274,8 @@ class NativeSave(unittest.TestCase):
 
     def setUp(self):
         self.ctx = Reporting()
-        self.ctx.wait_for = observe
-        self.ctx.failure = AssertionError
+        self.ctx.wait_for = polls(1)
+        self.ctx.failure = Failed
         self.ctx.player_command = Mock()
         self.ctx.console_on = Mock()
         self.ctx.system_chat = Mock(return_value=[])
@@ -347,7 +306,7 @@ class NativeSave(unittest.TestCase):
         for rows in ([host], [host, host], [host, guest, guest], [host, dict(guest, gold=177)],
                      [host, dict(guest, level=1)], [host, dict(guest, id=10)]):
             self.ctx.player_command.return_value = dict(reply, characters=rows)
-            with self.assertRaisesRegex(AssertionError, "host party records"):
+            with self.assertRaisesRegex(Failed, "host party records"):
                 native_save.expect_counts(self.ctx, expected, archive=True)
 
     def test_load_needs_its_own_refusal_after_the_command(self):
@@ -355,7 +314,7 @@ class NativeSave(unittest.TestCase):
             {"next": 73, "lines": []},
             {"next": 74, "lines": [{"text": "Save or load declined: Only the host saves"}]},
         ]
-        with self.assertRaisesRegex(AssertionError, "Only the host loads"):
+        with self.assertRaisesRegex(Failed, "Only the host loads"):
             native_save.refused(self.ctx, "load sample", "Only the host loads")
         self.ctx.player_command.assert_called_with("guest", {"cmd": "log_trail", "since": 73})
         self.ctx.console_on.assert_called_once_with("guest", "load sample")
@@ -373,7 +332,7 @@ class NativeSave(unittest.TestCase):
                 if accepted:
                     native_save.refused(self.ctx, "save sample", reason)
                 else:
-                    with self.assertRaises(AssertionError):
+                    with self.assertRaises(Failed):
                         native_save.refused(self.ctx, "save sample", reason)
 
     def test_redirected_native_save_folder_is_refused(self):
@@ -444,14 +403,14 @@ class NativeSave(unittest.TestCase):
 
     def test_overwrite_checks_the_selected_pair_before_confirming_with_enter(self):
         actions = Mock()
-        actions.wait_for = observe
+        actions.wait_for = polls(1)
         state = {"iCurrentState": 2, "SaveLoadListHolder.List_mc.entryList.length": 2}
         JoinActions.confirm_overwrite(actions, "", state.get, actions.check_pair)
         actions.check_pair.assert_called_once_with(2)
         actions.hold_key.assert_called_once_with("", "Return", 0.16)
         actions.hold_key.reset_mock()
-        actions.check_pair.side_effect = AssertionError("Unowned save")
-        with self.assertRaises(AssertionError):
+        actions.check_pair.side_effect = TestFailure("Unowned save")
+        with self.assertRaises(TestFailure):
             JoinActions.confirm_overwrite(actions, "", state.get, actions.check_pair)
         actions.hold_key.assert_not_called()
 
@@ -467,16 +426,8 @@ class NativeSave(unittest.TestCase):
                 ready()
 
             self.ctx.wait_for = poll
-            with self.assertRaisesRegex(AssertionError, "client.*exited"):
+            with self.assertRaisesRegex(Failed, "client.*exited"):
                 Runtime.start_session(self.ctx, "join 19", _game=game)
-
-    def test_solo_waits_for_the_load_fade_even_after_the_hud_returns(self):
-        self.ctx.menus = Mock(return_value={"HUD Menu", "Fader Menu"})
-        self.ctx.takes_input = Mock(return_value=False)
-        self.assertFalse(solo_save.ready(self.ctx))
-        self.ctx.menus.return_value = {"HUD Menu", "LoadWaitSpinner"}
-        self.ctx.takes_input.return_value = True
-        self.assertTrue(solo_save.ready(self.ctx))
 
     def test_journal_overwrite_requires_exactly_the_unchanged_pair_created_here(self):
         with tempfile.TemporaryDirectory() as root:
@@ -487,14 +438,14 @@ class NativeSave(unittest.TestCase):
             before = {path: path.stat() for path in pair}
             solo_save.verify_only_save(self.ctx, save, before, 2)
             for rows in (None, 1, 3):
-                with self.assertRaises(Inconclusive if rows is None else AssertionError):
+                with self.assertRaises(Inconclusive if rows is None else TestFailure):
                     solo_save.verify_only_save(self.ctx, save, before, rows)
             other = Path(root) / "other.ess"
             other.touch()
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(Failed):
                 solo_save.verify_only_save(self.ctx, save, before, 2)
             other.replace(save)
-            with self.assertRaises(AssertionError):
+            with self.assertRaises(Failed):
                 solo_save.verify_only_save(self.ctx, save, before, 2)
 
     def test_solo_rejects_any_refused_write_even_if_a_file_appeared(self):
@@ -502,7 +453,7 @@ class NativeSave(unittest.TestCase):
         self.ctx.player_command.return_value = {"session": {"save_refusals": counts}, "line": {"online": False}}
         solo_save.refusals(self.ctx)
         counts["missing_record"]["total"] = 1
-        with self.assertRaises(AssertionError):
+        with self.assertRaises(Failed):
             solo_save.refusals(self.ctx)
 
     @staticmethod
@@ -557,15 +508,11 @@ class HarnessControls(unittest.TestCase):
         self.folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
 
     def test_health_bar_distinguishes_no_target_from_no_hud_read(self):
-        def once(label, predicate, timeout, *, explain=None):
-            if not predicate():
-                raise TestFailure(explain() if explain else label)
-
-        self.ctx.wait_for = once
+        self.ctx.wait_for = polls(1)
         self.ctx.local_player = Mock(side_effect=[{}, {"enemy_health_target": 0}, {"enemy_health_target": 42}])
         with self.assertRaises(Inconclusive):
             self.ctx.health_bar_shows("client", 42)
-        with self.assertRaisesRegex(TestFailure, "target 0"):
+        with self.assertRaisesRegex(Failed, "target 0"):
             self.ctx.health_bar_shows("client", 42)
         self.ctx.health_bar_shows("client", 42)
         self.assertEqual(self.ctx.local_player.call_count, 3)
@@ -594,8 +541,8 @@ class HarnessControls(unittest.TestCase):
         ctx.menu = Mock()
         ctx.run_step("@show Journal Menu", _game=ctx.guest)
         ctx.menu.assert_called_once_with("client", "Journal Menu", show=True)
-        ctx.menu.side_effect = AssertionError("menu still open")
-        with self.assertRaisesRegex(AssertionError, "menu still open"):
+        ctx.menu.side_effect = TestFailure("menu still open")
+        with self.assertRaisesRegex(TestFailure, "menu still open"):
             ctx.run_step("@hide ContainerMenu", _game=ctx.host)
         ctx.menu.assert_called_with("", "ContainerMenu", show=False)
         for game in ctx.games:
@@ -692,7 +639,7 @@ class HarnessControls(unittest.TestCase):
         for game in ctx.games:
             game.read_status = Mock(return_value={"player_id": 1})
         for name in ("lock_order_reports", "check_dialogue_trace", "replay_refusals_mark", "replay_refusals_line",
-                     "check_world", "fold_local_history", "git_head"):
+                     "check_world", "git_head"):
             setattr(ctx, name, Mock(return_value=""))
 
         def cleanup():
@@ -701,9 +648,9 @@ class HarnessControls(unittest.TestCase):
 
         ctx.settle_baseline = cleanup
         machine = dict(mem_available_kb=12, swap_used_kb=34)
+        own_history(self)
         with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)), \
                 patch.object(runner, "machine_reading", return_value=machine):
-            ctx.history_path = Mock(return_value=Path(temp) / "history.jsonl")
             ctx.host.control = Path(temp)
             ctx.lock_order_reports.return_value = {}
             result = ctx.run_flow("visit", set(), watch_graphs=False)

@@ -1,12 +1,5 @@
 """One placed reference in two independently loaded games."""
-from ..checks import pickup
-from ..checks.pickup import (
-    PLAYERS as PLAYERS,
-    available as available,
-    matches_stack as matches_stack,
-    readable as readable,
-    taken as taken,
-)
+from ..checks import PLAYERS, pickup
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..game import player_loaded, playing_as

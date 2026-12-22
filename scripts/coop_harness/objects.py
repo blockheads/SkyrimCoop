@@ -671,7 +671,7 @@ class RagdollTrace:
         delay = (c["delay"] if c else 300) * 1000
         owners = [s["wall"] for s in self.snaps(owner_game, owner)]
         # A getting-up owner's forearm and hand shake for some 150 ms (a bone back and forth 8-12 units a frame on the
-        # host's own Lydia, its copy's 6-12, 2026-11-11: either side of SNAP), and its copy's do after it. A copy's
+        # host's own Lydia, its copy's 6-12: either side of SNAP), and its copy's do after it. A copy's
         # snap is its owner's when the owner's bones jumped nearly as far in a frame around then, at any of its delays.
         lo, hi = self.DELAY_RANGE
         frames = [f for f in self.frames(owner_game, owner) if f["bodies"] and any(f["bodies"])]
@@ -683,39 +683,6 @@ class RagdollTrace:
         return [s for s in self.snaps(copy_game, copy)
                 if not any(abs(s["wall"] - delay - w) < 60_000 for w in owners)
                 and owners_jump(s["wall"]) < self.SNAP_SHARE * s["jump"]]
-
-    def snaps_report(self, owner_game, owner, copy_game, copy):
-        ctx = self.session
-        _game = ctx.host
-        snaps = self.copy_snaps(owner_game, owner, copy_game, copy)
-        return f"{len(snaps)} snaps the owner does not have" + "".join(
-            f"\n  {s['t']:6.2f} s: bones jump {s['jump']:.0f} units for {s['frames']} frame(s); that frame the copy moved "
-            f"{s['ref']:.1f}, turned {s['heading']:.1f} deg, its bodies moved {s['bodies']:.1f}, knock {s['knock'][0]}->{s['knock'][1]}"
-            for s in snaps)
-
-    def compare_report(self, owner_game, owner, copy_game, copy):
-        ctx = self.session
-        _game = ctx.host
-        c = self.compare(owner_game, owner, copy_game, copy)
-        if not c:
-            return "not traced on both games"
-        spins = "; ".join(f"{s['start']:.2f} s for {(s['end'] - s['start']) * 1000 + 17:.0f} ms ({s['worst']:.0f} deg, knock "
-                          f"copy {s['knock'][0]} owner {s['knock'][1]})" for s in c["spins"])
-        ups = "; ".join(f"owner {o:.2f} s, copy {'never' if u is None else f'{u:.2f} s ({u - o:+.2f})'}" for o, u in c["getups"])
-        return (f"the copy {c['delay']:.0f} ms behind its owner; it turned away from the owner's facing "
-                f"{len(c['spins'])} times{': ' + spins if spins else ''}; got up: {ups or 'never, nor the owner'}")
-
-    def check_copy(self, owner_game, owner, copy_game, copy):
-        """Fails when the copy spins away from its owner or gets up apart from it."""
-        ctx = self.session
-        _game = ctx.host
-        c = self.compare(owner_game, owner, copy_game, copy)
-        if not c:
-            return
-        apart = [(o, u) for o, u in c["getups"] if u is None or abs(u - o) > self.GETUP_APART]
-        if c["spins"] or apart:
-            raise ctx.failure("the copy does not move as its owner: " + self.compare_report(owner_game, owner, copy_game, copy) +
-                              f" (samples: {self.folder.name})")
 
     def report(self):
         ctx = self.session
@@ -746,15 +713,13 @@ class RagdollTrace:
     def drawn(frame):
         """Its 3D was drawn that frame (NiAVObject kNotVisible, 1 << 20, is the last frame's culling). Skyrim leaves a
         culled actor's skeleton where it was while its ragdoll's bodies move on: nobody sees those bones
-        (knockdown-front-and-back, 2026-11-11: a copy pushed out of the guest's view, its head node still for 3 s)."""
+        (knockdown-front-and-back: a copy pushed out of the guest's view, its head node still for 3 s)."""
         return not frame.get("flags_3d", 0) & (1 << 20)
 
     def owner_step(self, frames):
-        """Its owner's: of its simulated bodies when that game never drew it, whose skeleton then says nothing."""
-        return self.drawn_step(frames, undrawn=not any(self.drawn(f) for f in frames))
-
-    def drawn_step(self, frames, undrawn=False):
-        """The furthest any bone, the pelvis or the head moved in one frame."""
+        """The furthest any bone, the pelvis or the head of its owner's moved in one frame: any simulated body when that
+        game never drew it, whose skeleton then says nothing."""
+        undrawn = not any(self.drawn(f) for f in frames)
         return max((step for path in self.drawn_steps(frames, undrawn) for step in path), default=0.0)
 
     def drawn_jump(self, frames, limit):
@@ -796,9 +761,9 @@ class RagdollTrace:
 
     def beyond_owner(self, owner_game, owner, copy_game, copy):
         """What the copy's bodies do that its owner's do not, as text, or None: a getting-up owner's own bones shake and
-        flicker in Skyrim (2026-11-11: 8 to 55 flickers a run on the host's own Lydia, its copy's count within one or
+        flicker in Skyrim (8 to 55 flickers a run on the host's own Lydia, its copy's count within one or
         two), so the copy is held to its owner's, with a margin. Flickers and jumps are judged on what is drawn: on the
-        frame it dies a copy's bodies drift up to 40 units and return while no bone moves (2026-12-18)."""
+        frame it dies a copy's bodies drift up to 40 units and return while no bone moves."""
         own, cop = self.measure(owner_game, owner), self.measure(copy_game, copy)
         if not cop:
             return None
@@ -823,46 +788,8 @@ class RagdollTrace:
             found.append(f"NEVER came to rest, its owner's did {own['seconds'] - own['rest']:.1f} s before the trace's end")
         return "; ".join(found) or None
 
-    def check_as_owner(self, owner_game, owner, copy_game, copy):
-        ctx = self.session
-        _game = ctx.host
-        found = self.beyond_owner(owner_game, owner, copy_game, copy)
-        if found:
-            raise ctx.failure(f"the copy's bodies did not move as its owner's: {found} | "
-                              f"{self.describe(copy_game, copy, 'the copy')} (samples: {self.folder.name})")
-
-    # A copy shows its owner this long ago: its playback delay (measured 150 to 310 ms through a knockdown, 2026-11-11).
+    # A copy shows its owner this long ago: its playback delay (measured 150 to 310 ms through a knockdown).
     DELAY_RANGE = (100_000, 360_000)
-
-    def check_copy_skeleton(self, owner_game, owner, copy_game, copy):
-        """Compare visible bones; getting-up animation can depart from rigid bodies on the owner too."""
-        ctx = self.session
-        _game = ctx.host
-        own = self.frames(owner_game, owner)
-        cop = self.frames(copy_game, copy)
-        times = [f["t"] for f in own]
-        worst, compared = 0.0, 0
-        for frame in cop:
-            if not 1 <= frame["knock"] <= 6 or not self.drawn(frame):
-                continue
-            candidates = own[bisect.bisect_left(times, frame["t"] - self.DELAY_RANGE[1]):
-                             bisect.bisect_right(times, frame["t"] - self.DELAY_RANGE[0])]
-            gaps = []
-            for source in candidates:
-                if not 1 <= source["knock"] <= 6 or not self.drawn(source):
-                    continue
-                bones = [math.dist(a["bone"], b["bone"]) for a, b in zip(frame["bodies"], source["bodies"])
-                         if a and b and a.get("bone") and b.get("bone")]
-                if bones:
-                    gaps.append(max(bones))
-            if gaps:
-                worst = max(worst, min(gaps))
-                compared += 1
-        jitter = self.beyond_owner(owner_game, owner, copy_game, copy)
-        if not compared or worst > self.MAX_STRAY or jitter:
-            raise ctx.failure(f"the copy's visible skeleton differs from its owner by up to {worst:.1f} units; "
-                              f"{compared} frames compared; beyond its owner: {jitter or 'nothing'} (samples: {self.folder.name})")
-
 
 # What a brief trace leaves out besides TRACE_NOISE: steps, swings and idles that fire every few frames.
 BRIEF_NOISE = re.compile(r"^(sound|foot|anim|weaponswing|tail|picknewidle|disablebumper|enablebumper|interruptcast|idleoffset|"

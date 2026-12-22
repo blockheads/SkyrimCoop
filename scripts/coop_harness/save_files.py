@@ -1,10 +1,11 @@
-"""Observe a Journal overwrite in the Linux duo prefix without polling between writes."""
+"""What changes in a save folder: its events, its entries and one file."""
 import ctypes
 import os
+import stat
 import struct
 from contextlib import contextmanager
 
-from ..errors import Inconclusive
+from .errors import Inconclusive
 
 CLOSE_WRITE, MOVED_FROM, MOVED_TO, DELETE, OVERFLOW = 8, 0x40, 0x80, 0x200, 0x4000
 EVENT = struct.Struct("iIII")
@@ -38,3 +39,24 @@ def watch(folder):
                 offset += size
     finally:
         os.close(fd)
+
+
+def save_entries(folder):
+    """An ordinary empty capture directory can outlive a visit. Other entries block a write."""
+    entries = set(folder.iterdir())
+    private = folder / "SkyrimCoop"
+    if private in entries:
+        info = private.lstat()
+        linked = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        if stat.S_ISDIR(info.st_mode) and not linked and not any(private.iterdir()):
+            entries.remove(private)
+    return entries
+
+
+def unchanged(path, created):
+    """A different file may now occupy the same save slot."""
+    try:
+        now = path.lstat()
+    except FileNotFoundError:
+        return False
+    return os.path.samestat(now, created) and now.st_mtime_ns == created.st_mtime_ns and now.st_size == created.st_size

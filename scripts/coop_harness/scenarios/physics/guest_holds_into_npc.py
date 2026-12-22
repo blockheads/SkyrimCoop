@@ -4,7 +4,7 @@ game shows it held up the whole time.
 from ...actions.held_bucket import lydia_and_bucket
 
 
-# hand-written: the bucket sank into her slowly (the 2026-11-02 playtest), so every frame of the press is measured
+# hand-written: the bucket sank into her slowly in a playtest, so every frame of the press is measured
 NAME = "guest-holds-into-npc"
 TAGS = ("objects", "physics")
 FIXTURE = "baseline"

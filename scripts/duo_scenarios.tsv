@@ -100,7 +100,7 @@ furniture-client-player	keep	furniture-client-player	movement	gate	gate		Both gu
 fus-ro-dah-guest-hits-host	keep	fus-ro-dah-guest-hits-host	combat				Native 3-word shout casts, host and guest copy enter knock 1-4, host displaces >30 units, both get up alive (knock 0), and host walks >30 units.
 fus-ro-dah-host-hits-guest	merge	fus-ro-dah-guest-hits-host	combat	gate			Native 3-word shout casts, guest and host copy enter knock 1-4, guest displaces >30 units, both get up alive (knock 0), and guest walks >30 units.
 golden-claw-party-tag	keep	golden-claw-party-tag	items			20261127-184708-golden-claw-party-tag.jsonl	MS13 advances to stage 40 and both players carry the Golden Claw with every stack named "[Q] ..." as shown in item menus.
-greybeards-scene-casts-party	keep	greybeards-scene-casts-party	movement				Host player enters a scene (scene != 0), guest player runs the same running_package as host during the scene, and releases the package when host scene ends.
+greybeards-scene-casts-party	keep	wedding-walks-both-players	world				Host player enters a scene (scene != 0), guest player runs the same running_package as host during the scene, and releases the package when host scene ends.
 guest-angers-ally-party-enemy	keep	guest-angers-ally-party-enemy	combat			20261117-081523-guest-angers-ally.jsonl	Checks Lydia's ai.combat_target is guest_player on host, and expect_enemy checks Lydia's reaction toward host_player is 1 and IsHostileToActor is True.
 guest-arrival-leaves-host-in-place	merge	guest-joins-elsewhere	session				Checks host's XY position moved at most 10 units from start through 2 s after guest arrival.
 guest-barter-follows-merchant-stock	merge	native-barter	items			20261123-094323-guest-barter-follows-merchant-stock.jsonl	Guest's open BarterMenu lists "Merchant's Blade" once before removal and 0 times after copy reconcile.
@@ -343,7 +343,7 @@ shared-wait-guest	keep	shared-wait-guest	world	gate	gate		Checks both games open
 shout-disintegrates-lying-host	keep	shout-disintegrates-lying-host	combat				Checks host plays TurnUnDisintegrate01FXS shader, dies, sets body_hidden, advances 120+ frames without freezing, and respawns alive with has_3d, alpha >= 0.99, and body_hidden restored.
 shrine-blesses-client	keep	shrine-blesses-client	combat				Checks each player's active blessings set equals only its own shrine's blessing and not the other player's.
 sneak-client-player	keep	sneak-client-player	movement	gate			Host copy of guest enters sneaking state, stays sneaking across 1s of Actor::Update ticks, and stands up when guest stands up.
-solo-save	cut						Astra: No session starts here. Keep solo Continue coverage outside the duo.
+solo-save	cut						Astra: No session starts here. A solo Continue is not covered anywhere.
 spectator-watches-kill-move	keep	spectator-watches-kill-move	combat				Guest enters spectating, camera stays third-person with unobstructed view of host throughout host bIsSynced kill move, wolf dies, and guest respawns.
 spike_wall_hurts_both	keep	spike_wall_hurts_both	combat			20261123-134158-spike-wall-hurts-guest.jsonl	expect_trap_hurts checks the stepping player loses > 0.5 health on its own game in all 4 of 4 rounds for both guest and host.
 stack-walk-stops-at-stub	cut			gate			Astra: This checks the crash reporter through a harness command.

@@ -1,9 +1,8 @@
 """Turn-in events and what each player gains from them."""
 import math
 
-from . import Missing, compare_each, findings
+from . import PLAYERS, compare_each, findings, Missing
 from .inventory import lines_since, message
-from .items import PLAYERS
 from .story import expected, integer, number, point, present
 
 

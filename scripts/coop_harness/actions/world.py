@@ -3,7 +3,7 @@ from ..checks import Missing, dialogue, world
 from ..checks.story import expected
 from .dialogue import input_state
 from ..common import (
-    ESCAPE_KEY, HOME_CELL, INN, INSTANCE, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, STAGE_ON_DEATH, WAIT_KEY,
+    ESCAPE_KEY, HOME_CELL, INN, INSTANCE, MENU_ACCEPT_KEY, MENU_RIGHT_KEY, WAIT_KEY,
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
@@ -109,9 +109,6 @@ def across_midnight(ctx, instance, sleeping):
 
 
 class WorldActions:
-    def stage_script_state(ctx, instance, actor):
-        return script_state(ctx, instance, actor, STAGE_ON_DEATH)
-
     def in_memory(ctx, instance, form_id):
         response = ctx.game(instance).rpc({"cmd": "form", "form": form_id}) or {}
         if response.get("ok") is True:

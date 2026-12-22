@@ -3,7 +3,6 @@ from contextlib import contextmanager
 import math
 
 from . import visit_exit
-from .physics import place_before
 from ..checks import Missing, counter, dialogue as rules, visits
 from ..checks.session import field
 from ..common import HOME_CELL, LUCAN
@@ -103,8 +102,8 @@ class Lucan:
         with self.filmed("npc-counter", self.forms()):
             yaw = until(self.ctx, "Lucan's current heading", self.heading, counter.readable_heading, 10, setup=True)
             heading = math.degrees(yaw) % 360
-            place_before(self.ctx, "", LUCAN, 170, bearing=heading)
-            place_before(self.ctx, "client", self.copy, 170, bearing=heading)
+            self.ctx.place_before("", LUCAN, 170, bearing=heading)
+            self.ctx.place_before("client", self.copy, 170, bearing=heading)
             yield
 
     def expect_every_update_matches(self, seconds):

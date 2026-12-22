@@ -4,12 +4,13 @@ from contextlib import contextmanager
 from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
-from .magic import event_mark, events_since, status
-from ..checks import death, player_body as rules
+from .magic import events_of, status
+from .menus import CONTAINER, close, opened
+from ..checks import player_body as rules
 from ..checks.actors import guest_copy
 from ..checks.dialogue import input_problems
-from ..checks.inventory import counts, equals, menu_state
-from ..common import IRON_SWORD, TAB_KEY
+from ..checks.inventory import counts, equals
+from ..common import IRON_SWORD
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
@@ -38,16 +39,10 @@ def named_guest(ctx):
             ctx.rejoin_client()
 
 
-def comes_to_rest(ctx, body, label):
-    """TESNPC::Activate 24715 needs a dead actor whose ragdoll has settled."""
-    until(ctx, f"[host] {label} comes to rest",
-          lambda: {"host": [part.get("awake") for part in ctx.ragdoll_of("", body)]}, death.asleep, 9.5)
-
-
 def press_activate(ctx, body, label):
     """The host stands over the body, aims until the crosshair is on it and presses the real key once."""
     ctx.place_before("", body, 100)
-    mark = event_mark(ctx, "")
+    mark = ctx.engine_events("")[1]
     ctx.activate_ref("", body, label)
     return mark
 
@@ -62,32 +57,21 @@ class Guest:
     def expect_press_opens_npc_loot(self):
         """The control: this press loots a dead NPC. A menu that stays shut over the guest was refused, not missed."""
         ctx = self.ctx
-        loot = lambda: status(ctx, "").get("menus")
         with slain(ctx, BELETHOR, restrained=True) as corpse:
             corpse.kill()
             corpse.expect_dead_on_both()
-            comes_to_rest(ctx, corpse.npc, "the dead NPC")
             press_activate(ctx, corpse.npc, "the dead NPC")
-            until(ctx, "[host] the press opens the dead NPC's loot", loot,
-                  lambda menus: menu_state(menus, "ContainerMenu", True), 5)
-            chest_list(ctx, "")  # an opening menu drops the key
-            ctx.tap_key("", TAB_KEY)
-            until(ctx, "[host] the NPC's loot closes", loot, lambda menus: menu_state(menus, "ContainerMenu", False), 5)
+            with opened(ctx, "", CONTAINER, seconds=5):
+                chest_list(ctx, "")  # an opening menu drops the closing Tab
 
     @contextmanager
     def lies_dead(self):
-        """Combat holds the recovery timer while the ragdoll settles and the host tries to loot it."""
         ctx = self.ctx
-        holder = ctx.hold_respawn(standing="")
         try:
             yield Body(ctx)
         finally:
-            for command in (f"{holder:X}.disable", f"{holder:X}.markfordelete", "player.stopcombat"):
-                with cleanup(ctx):
-                    ctx.console_on("", command)
             with cleanup(ctx):
-                if "ContainerMenu" in ctx.menus("", required=True):
-                    ctx.tap_key("", TAB_KEY)
+                close(ctx, "", CONTAINER)
 
     def expect_respawned(self):
         until(self.ctx, "[guest] respawns beside the host", lambda: self.ctx.death_state("client").get("down"),
@@ -95,7 +79,7 @@ class Guest:
 
 
 class Body:
-    """The host's copy of the dead guest, at rest."""
+    """The host's copy of the dead guest."""
 
     def __init__(self, ctx):
         self.ctx = ctx
@@ -105,7 +89,6 @@ class Body:
         ctx.console_on("client", "player.kill")
         self.copy = until(ctx, "[host] the guest's body is dead, past dying", lambda: guest_on_host(ctx),
                           lambda row: rules.copy_has(row, life_state=2), 10)["copy"]
-        comes_to_rest(ctx, self.copy, "the guest's body")
 
     def host_activates(self):
         self.activated = press_activate(self.ctx, self.copy, "the guest's body")
@@ -125,7 +108,7 @@ class Body:
         if type(first["frame"]) is not int or not isinstance(first["menus"], list):
             raise Inconclusive("missing host frame or menus at body activation")
         until(ctx, "[host] no loot menu opens", lambda: watch(first["frame"]), rules.no_loot, 10)
-        check(ctx, "[host] the guest's body was never activated", events_since(ctx, "", self.activated, "activate", "object"),
+        check(ctx, "[host] the guest's body was never activated", events_of(ctx, "", self.activated, "activate"),
               lambda row: rules.never_activated(row, self.copy))
 
     def expect_nothing_taken(self):

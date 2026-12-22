@@ -7,15 +7,8 @@ from .checks import Missing, furniture, movement, stealth
 from .common import IN_FURNITURE, LYDIA, ON_GROUND
 from .errors import GameCrash, Inconclusive, TestFailure
 from .actions import clip_loads, furniture as work, locomotion, stealth as sneaks, town
+from .offline import Failed, offline, polls
 from .scenarios.movement import copy_poses_every_frame_guest, sneak_client_player
-from .test_join_evidence import offline
-
-
-def wait(label, observe, timeout, *, explain=None):
-    for _ in range(3):
-        if result := observe():
-            return result
-    raise TestFailure(f"{label} after {timeout}s: {explain() if explain else ''}")
 
 
 def sneaking(form, state, frame):
@@ -75,7 +68,7 @@ class MovementEvidence(unittest.TestCase):
         guest.expect_copy_stands()
         for wrong in (sneaking(42, True, 1), dict(sneaking(41, True, 1), actors={}), sneaking(41, False, 1)):
             ctx, guest = self.sneaker(*[wrong] * 3)
-            with self.subTest(wrong=wrong), self.assertRaises(TestFailure) as failure:
+            with self.subTest(wrong=wrong), self.assertRaises(Failed) as failure:
                 guest.expect_copy_sneaks()
             self.assertNotIsInstance(failure.exception, Inconclusive)
         ctx, guest = self.sneaker(*[sneaking(41, None, 1)] * 3)
@@ -87,14 +80,14 @@ class MovementEvidence(unittest.TestCase):
         with patch.object(sneaks, "monotonic", side_effect=[0, 0.2, 1.1]):
             guest.expect_copy_keeps_sneaking()
         ctx, guest = self.sneaker(sneaking(41, True, 10), sneaking(41, False, 30), sneaking(41, True, 71))
-        with self.assertRaisesRegex(TestFailure, "stopped sneaking") as failure:
+        with self.assertRaisesRegex(Failed, "stopped sneaking") as failure:
             guest.expect_copy_keeps_sneaking()
         self.assertNotIsInstance(failure.exception, Inconclusive)
 
     def test_fast_frames_do_not_shorten_the_sneak_or_prevent_cleanup_on_failure(self):
         readings = [sneaking(41, True, f) for f in (1, 2, 70)] + [sneaking(41, False, 75)]
         ctx, _ = self.sneaker(*readings)
-        with patch.object(sneaks, "monotonic", side_effect=[0, 0.5, 0.6]), self.assertRaisesRegex(TestFailure, "stopped sneaking"):
+        with patch.object(sneaks, "monotonic", side_effect=[0, 0.5, 0.6]), self.assertRaisesRegex(Failed, "stopped sneaking"):
             sneak_client_player.run(ctx)
         self.assertEqual(ctx.sneak.call_args_list, [call("guest", True), call("guest", False)])
 
@@ -137,7 +130,7 @@ class MovementEvidence(unittest.TestCase):
         self.assertEqual(len(movement.poses(dict(row, copy=dict(frames=200, held=0.016)))), 1)
 
     def test_a_blocked_run_cannot_make_ordinary_movement_count_as_a_sprint(self):
-        # 205222 hit the scenery in both legs. Even the fastest frame was a run.
+        # Both legs hit the scenery. Even the fastest frame was a run.
         legs = {name: dict(speed=350) for name in movement.COURSE}
         legs["run"] = dict(speed=207)
         for speed in (294, 353):
@@ -157,7 +150,7 @@ class MovementEvidence(unittest.TestCase):
         self.assertFalse(movement.landed(dict(row, character_state=ON_GROUND, in_jump=False), ON_GROUND))
 
     def test_missing_graph_placeholder_never_completes_a_jump_or_reissues_space(self):
-        ctx, trace = Mock(wait_for=wait, failure=TestFailure), Mock()
+        ctx, trace = Mock(wait_for=polls(), failure=Failed), Mock()
         trace.entries = [dict(kind="pos", game="client", who="owner", time=i, pos=[0, 0, z])
                          for i, z in enumerate([0, 30, 0])]
         ctx.local_player.return_value = dict(character_state=ON_GROUND)
@@ -217,7 +210,7 @@ class Course(unittest.TestCase):
 
     def test_sprint_holds_forward_and_sprint_across_frames(self):
         ctx, course, keyboard, keys = self.sprint_setup()
-        # 202109 took one step from a single W. In 205928 dispatching Alt separately stopped Forward.
+        # A single W takes one step. Dispatching Alt separately stopped Forward.
         ctx.my_position.side_effect = lambda who: (60 if keys == [("keydown", "w")] else 5.84, 0, 0)
 
         def sprinting(*args):
@@ -235,7 +228,7 @@ class Course(unittest.TestCase):
         with (keyboard, patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")),
               self.assertRaises(GameCrash)):
             course.sprint_back()
-        # 210531 aimed at the host's new spot after its strafe and hit scenery on the way back.
+        # Aimed at the host's new spot after its strafe, the guest hits scenery on the way back.
         ctx.console_on.assert_called_once_with("guest", "player.setangle z 265")
         self.assertEqual(ctx.my_position.call_count, 2)
         self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])
@@ -309,9 +302,9 @@ class Furniture(unittest.TestCase):
             return work.Sawmill(ctx)
 
         mill(0, 0, 3, 0, 3).expect_log_moves_on_both()
-        with self.assertRaisesRegex(TestFailure, "host.*still 0"):
+        with self.assertRaisesRegex(Failed, "host.*still 0"):
             mill(0, 0, 0, 0).expect_log_moves_on_both()
-        with self.assertRaisesRegex(TestFailure, "guest.*follows"):
+        with self.assertRaisesRegex(Failed, "guest.*follows"):
             mill(0, 3, 0, 0, 0).expect_log_moves_on_both()
         with self.assertRaises(Inconclusive):
             mill(None, None, None).expect_log_moves_on_both()
@@ -343,7 +336,7 @@ class Town(unittest.TestCase):
             guest = dict(open_state=3, has_3d=True, hidden=False) | change
             ctx = self.gate_visit({0x1A704: guest})
             with self.subTest(change=change):
-                with self.assertRaises(TestFailure) as failure:
+                with self.assertRaises(Failed) as failure:
                     town.Market(ctx).watch_city_doors_close()
                 self.assertNotIsInstance(failure.exception, Inconclusive)
                 self.assertEqual(ctx.player_command.call_count, 2)
@@ -354,7 +347,7 @@ class Town(unittest.TestCase):
         ctx = self.gate_visit({})
         ctx.world_state.side_effect = None
         ctx.world_state.return_value = {0x1A704: dict(open_state=2, has_3d=True, hidden=False)}
-        with self.assertRaisesRegex(TestFailure, "open_state"):
+        with self.assertRaisesRegex(Failed, "open_state"):
             town.Market(ctx).watch_city_doors_close()
 
     def test_players_also_see_each_moving_load_door_once_and_leave_its_lock_alone(self):
@@ -372,7 +365,7 @@ class Town(unittest.TestCase):
             ctx.world_state.side_effect = read
             with self.subTest(stuck=stuck):
                 if stuck:
-                    with self.assertRaisesRegex(TestFailure, "open_state"):
+                    with self.assertRaisesRegex(Failed, "open_state"):
                         town.Market(ctx).watch_city_doors_close()
                 else:
                     town.Market(ctx).watch_city_doors_close()
@@ -417,7 +410,7 @@ class Town(unittest.TestCase):
         market.expect_copies_follow_graphs()
         for wrong in (dict(by_owner={7: 440}), dict(coverage={"1": [480, 500]})):
             ctx.graph_stream_check.return_value = dict(watched, **wrong)
-            with self.subTest(wrong=wrong), self.assertRaises(TestFailure):
+            with self.subTest(wrong=wrong), self.assertRaises(Failed):
                 market.expect_copies_follow_graphs()
 
     def test_the_clock_runs_again_and_the_scene_is_cleared_after_a_failure(self):
@@ -443,7 +436,7 @@ class ClipLoads(unittest.TestCase):
                     clips.expect_loads_finish()
                     frames.assert_called_once()
                 else:
-                    with self.assertRaisesRegex(TestFailure, "still queued"):
+                    with self.assertRaisesRegex(Failed, "still queued"):
                         clips.expect_loads_finish()
             ctx.copy_goes_while_turn_loads.assert_called_once_with(LYDIA)
             self.assertEqual(ctx.hold_clip_loads.call_args_list, [call("client"), call("client", False)])

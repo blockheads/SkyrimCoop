@@ -8,8 +8,9 @@ from .checks import Missing
 from .checks.barter import (
     Counter, Menu, Purse, Stock, carries, higher_speech, listed, named, price_problems, purchase, ready,
 )
-from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, SWEETROLL, TAB_KEY
-from .errors import GameCrash, Inconclusive, TestFailure as Failure
+from .common import ACTIVATE_KEY, ENTER_KEY, IRON_SWORD, MENU_RIGHT_KEY, QUANTITY_PROMPT, SWEETROLL, TAB_KEY
+from .errors import GameCrash, Inconclusive
+from .offline import Failed as Failure, polls
 from .scenarios.items import native_barter
 
 
@@ -116,15 +117,8 @@ class Games:
         ctx.player_script_call.side_effect = lambda name, *_, **__: self.menus[name].append(barter.MENU)
         ctx.script_call.side_effect = self.take_blade
         ctx.observe.side_effect = lambda event, **data: self.samples.append(data)
-        ctx.wait_for.side_effect = self.wait_for
+        ctx.wait_for.side_effect = polls()
         return ctx
-
-    @staticmethod
-    def wait_for(label, observe, timeout, *, explain=None):
-        for _ in range(3):
-            if result := observe():
-                return result
-        raise Failure(explain() if explain else label)
 
     def take_blade(self, *_, **__):
         self.blade = False
@@ -143,6 +137,10 @@ class Games:
             self.menus[name].remove(barter.MENU)
 
     def menu_var(self, name, menu, path):
+        if path == QUANTITY_PROMPT:
+            if "menu_var" in self.refuse:
+                raise Inconclusive("menu_var unavailable")
+            return self.prompt
         fields = {"currentState": self.panels[name], "name": "Sweet Roll", "value": self.prices[name]}
         return fields[path.split(".")[-1]]
 
@@ -163,7 +161,7 @@ class Games:
             return dict(ok=True, count=self.item_count("guest", 0x14, request["item"]))
         if cmd == "item_count":
             return dict(ok=True, count=self.rolls, gold=5, chest=642, stored=0, stored_gold=self.till - 5)
-        return dict(ok=True, value=self.prompt) if cmd == "menu_var" else dict(ok=True, name="Sweet Roll")
+        return dict(ok=True, name="Sweet Roll")
 
 
 class BarterActions(unittest.TestCase):
@@ -279,13 +277,13 @@ class BarterActions(unittest.TestCase):
     def test_waits_for_the_right_card_before_pressing(self):
         self.open()
         self.games.keys.clear()
-        cards = iter(["Tomato", 6, "Sweet Roll", 6])
+        cards = iter(["Tomato", 6, "Sweet Roll", 6, 0.0])
         self.ctx.menu_var.side_effect = lambda *_: next(cards)
         self.assertEqual(self.shop.guest.buy_one(SWEETROLL), 6)
         self.assertEqual(self.presses(), ["guest"])
         self.games.keys.clear()
         self.ctx.menu_var.side_effect = lambda *_: "Tomato"
-        with self.assertRaises(Failure):
+        with self.assertRaises(Inconclusive):
             self.shop.guest.buy_one(SWEETROLL)
         self.assertFalse(self.games.keys)
 
@@ -297,7 +295,7 @@ class BarterActions(unittest.TestCase):
                 self.games.keys.clear()
                 self.shop.guest.buy_one(SWEETROLL)
                 self.assertEqual(self.games.keys, [("guest", key) for key in keys])
-        # A wrong path reads null. It hid an open prompt until 2026-12-19, so it is no reading, like a refused one.
+        # A wrong path reads null: no reading, like a refused one.
         for prompt, refuse in ((None, set()), (0.0, {"menu_var"})):
             self.games.prompt, self.games.refuse = prompt, refuse
             self.games.keys.clear()
@@ -324,7 +322,7 @@ class BarterActions(unittest.TestCase):
 
 class ShopStock(unittest.TestCase):
     def setUp(self):
-        self.ctx = Mock(failure=Failure, wait_for=Games.wait_for, cleanup_errors=[])
+        self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         self.speech = dict(host=(100, 0), guest=(15, 0))
         self.ctx.skill.side_effect = lambda game, _: self.speech[game]
         self.ctx.item_stacks.return_value = [dict(item=IRON_SWORD, name=barter.BLADE, count=1)]

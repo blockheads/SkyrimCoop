@@ -27,10 +27,10 @@ struct Aim
     return angle < 0.f ? angle + 360.f : angle;
 }
 
-// A player is placed on the world. An actor's body holds one up only until they slide off.
-[[nodiscard]] constexpr bool IsFloor(bool aHit, bool aActor) noexcept
+// A caller that needs the target in reach says how far above it the floor may be.
+[[nodiscard]] constexpr bool WithinRise(float aFloor, float aTarget, std::optional<float> aRise) noexcept
 {
-    return aHit && !aActor;
+    return !aRise || aFloor - aTarget <= *aRise;
 }
 
 // goal - at in degrees, the short way round (-180..180].

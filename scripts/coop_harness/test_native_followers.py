@@ -1,7 +1,7 @@
 """Followers, shared conversations, gifts, arrests and prompts as their scenarios drive and judge them."""
 from contextlib import contextmanager, nullcontext
 import unittest
-from unittest.mock import Mock, call, create_autospec, patch
+from unittest.mock import call, create_autospec, patch
 
 from .actions import (arrest_repro, claw_talk, crosshairs, followers as anchored, native_followers, native_quests,
                       party_dialogue, talks)
@@ -9,15 +9,11 @@ from .checks import Missing, followers
 from .checks.arrest import drawing
 from .common import TAB_KEY
 from .errors import Inconclusive, TestFailure
+from .offline import Failed, offline
 from .scenarios.dialogue import (
     dialogue_guest_leaves_mid_line, dialogue_hover_while_guest_picks, follower_anchor_dies, follower_travels_with_anchor,
     guest_crosshair_finds_leaning_npc, native_followers as companions, native_gift, no_prompt_over_players,
     npc_looks_at_guest_talker)
-from .test_live_oracles import wait
-
-
-def offline():
-    return Mock(wait_for=wait, failure=TestFailure, cleanup_errors=[])
 
 
 def steps(feature):
@@ -116,16 +112,6 @@ class FollowerStatus(unittest.TestCase):
         self.rows["host"].update(teammate=False, human=0)
         self.assertEqual(self.problems(None, None, dismissed=True), [])
 
-    def test_idle_requires_the_actual_live_leader_beside_the_host_original(self):
-        owner = dict(subject=234, position=[1, 2, 3], model=True, root=[1, 2, 3], dead=False, mode="local")
-        guest = dict(owner, subject=91, mode="copy")
-        self.assertTrue(followers.beside([owner, guest], 234, 91))
-        self.assertFalse(followers.beside([owner, guest], 234, 90))
-        self.assertFalse(followers.beside([owner, guest, guest], 234, 91))
-        guest["position"] = [900, 2, 3]
-        self.assertFalse(followers.beside([owner, guest], 234, 91))
-
-
 class CompanionActions(unittest.TestCase):
     def setUp(self):
         self.ctx = offline()
@@ -143,7 +129,7 @@ class CompanionActions(unittest.TestCase):
         self.lydia.expect_walks_after_guest()
         for owner, copy, detail in (([100, 0, 0], [100, 0, 0], "moved 100.00"), ([200, 0, 0], [90, 0, 0], "copy 110.00")):
             self.places(owner, copy)
-            with self.subTest(detail), self.assertRaisesRegex(TestFailure, detail):
+            with self.subTest(detail), self.assertRaisesRegex(Failed, detail):
                 self.lydia.expect_walks_after_guest()
         self.places(None, [200, 0, 0])
         with self.assertRaises(Inconclusive):
@@ -159,7 +145,7 @@ class CompanionActions(unittest.TestCase):
             self.ctx.my_position.return_value = [0, 0, 0]
             self.lydia.start = [start, 0, 0]
             self.places([0, at, 0], [0, at, 0])
-            with self.subTest(detail), self.assertRaisesRegex(TestFailure, detail):
+            with self.subTest(detail), self.assertRaisesRegex(Failed, detail):
                 self.lydia.expect_walks_after_guest()
         self.ctx.my_position.return_value = None
         with self.assertRaises(Inconclusive):
@@ -167,18 +153,18 @@ class CompanionActions(unittest.TestCase):
 
     def test_the_pack_closes_once_even_when_the_host_sees_it_too(self):
         row = dict(ready=True, trade=60)
-        menus = [{"ContainerMenu"}, {"ContainerMenu"}]
-        self.ctx.menus.side_effect = lambda *_, **__: menus.pop(0) if menus else set()
+        self.ctx.menus.return_value = {"ContainerMenu"}
         resumed = dict(speaker=self.lydia.forms["guest"], menu=True, speaker_talking=False,
                        swf=dict(state=1, allow_progress=1))
         self.ctx.dialogue.side_effect = [dict(resumed, menu=False), resumed]
         lists = [0, 2]
         self.ctx.menu_var.side_effect = lambda *_: lists.pop(0)
         self.ctx.tap_key.side_effect = lambda *_: self.assertEqual(lists, [], "Tab before the lists show")
-        self.ctx.game.return_value.read_status.side_effect = [dict(menus=["ContainerMenu"]), dict(menus=[])]
+        self.ctx.game.return_value.read_status.side_effect = [
+            dict(menus=["ContainerMenu"]), dict(menus=["ContainerMenu"]), dict(menus=[])]
         with patch.object(self.lydia, "tell") as tell, patch.object(self.lydia, "read", return_value=dict(
                 host=dict(player=90, leader=90), guest=dict(row, leader=90))):
-            with self.assertRaisesRegex(TestFailure, "ContainerMenu"):
+            with self.assertRaisesRegex(Failed, "ContainerMenu"):
                 with self.lydia.guest_trades():
                     self.lydia.expect_pack_private_to_guest()
         tell.assert_called_once_with("guest", native_followers.TRADE)
@@ -205,7 +191,7 @@ class AnchoredFollower(unittest.TestCase):
         ctx.is_dead.return_value = False
         anchored.expect_guest_recovers(ctx)
         ctx.is_dead.return_value = True
-        with self.assertRaisesRegex(TestFailure, "guest dead"):
+        with self.assertRaisesRegex(Failed, "guest dead"):
             anchored.expect_guest_recovers(ctx)
         ctx.is_dead.return_value = None
         with self.assertRaises(Inconclusive):
@@ -215,7 +201,7 @@ class AnchoredFollower(unittest.TestCase):
         lydia = anchored.GuestsFollower(offline(), 50)
         with patch.object(anchored, "alias", return_value=50):
             lydia.expect_still_recruited()
-        with patch.object(anchored, "alias", return_value=0), self.assertRaisesRegex(TestFailure, "alias"):
+        with patch.object(anchored, "alias", return_value=0), self.assertRaisesRegex(Failed, "alias"):
             lydia.expect_still_recruited()
 
 
@@ -250,7 +236,7 @@ class SharedConversation(unittest.TestCase):
         row = lambda index: dict(menu=True, swf=dict(cursor_index=index))
         with patch.object(party_dialogue.dialogue, "pair", return_value=dict(host=row(0), guest=row(1))):
             self.talk.expect_highlight(host=0, guest=1)
-            with self.assertRaisesRegex(TestFailure, "host highlight"):
+            with self.assertRaisesRegex(Failed, "host highlight"):
                 self.talk.expect_highlight(host=1, guest=1)
         with patch.object(party_dialogue.dialogue, "pair", return_value=dict(host=row(None), guest=row(1))), \
                 self.assertRaises(Inconclusive):
@@ -261,9 +247,9 @@ class SharedConversation(unittest.TestCase):
         with patch.object(party_dialogue.mouse, "value", return_value="Rumors") as value:
             self.talk.expect_rendered("guest", 1)
             value.assert_called_once_with(self.ctx, "client", "selectedEntry.text")
-            with self.assertRaisesRegex(TestFailure, "highlighted text"):
+            with self.assertRaisesRegex(Failed, "highlighted text"):
                 self.talk.expect_rendered("guest", 0)
-            with self.assertRaisesRegex(TestFailure, "only 2 options"):
+            with self.assertRaisesRegex(Failed, "only 2 options"):
                 self.talk.expect_rendered("guest", 2)
             value.return_value = None
             with self.assertRaises(Inconclusive):
@@ -273,7 +259,7 @@ class SharedConversation(unittest.TestCase):
         self.ctx.check_dialogue_trace.return_value = []
         self.talk.expect_lists_agreed()
         self.ctx.check_dialogue_trace.return_value = ["options at +2.0s"]
-        with self.assertRaisesRegex(TestFailure, "options at"):
+        with self.assertRaisesRegex(Failed, "options at"):
             self.talk.expect_lists_agreed()
 
     def test_the_voice_watch_starts_before_the_guest_leaves(self):
@@ -287,10 +273,10 @@ class SharedConversation(unittest.TestCase):
         with patch.object(claw_talk, "wait_claw_options"):
             lucan.expect_lines_voiced_once()
             starts["guest"] = {"a.fuz": 2}
-            with self.assertRaisesRegex(TestFailure, "guest starts of a.fuz"):
+            with self.assertRaisesRegex(Failed, "guest starts of a.fuz"):
                 lucan.expect_lines_voiced_once()
             starts.update(host={}, guest={})
-            with self.assertRaisesRegex(TestFailure, "host voiced no lines"):
+            with self.assertRaisesRegex(Failed, "host voiced no lines"):
                 lucan.expect_lines_voiced_once()
 
     def test_the_claws_quest_advances_alike_on_both_games(self):
@@ -301,7 +287,7 @@ class SharedConversation(unittest.TestCase):
                 if passes:
                     lucan.expect_quest_advanced()
                 else:
-                    with self.assertRaises(TestFailure):
+                    with self.assertRaises(Failed):
                         lucan.expect_quest_advanced()
 
 
@@ -318,7 +304,7 @@ class IvarsteadMouse(unittest.TestCase):
         self.arrive("jail", sentence=3, faction=arrest_repro.RIFT)
         for outcome, wrong in (("fine", dict(sentence=1)), ("fine", dict(cell=7)),
                                ("jail", dict(faction=arrest_repro.RIFT)), ("jail", dict(sentence=3, faction=4))):
-            with self.subTest(outcome, **wrong), self.assertRaises(TestFailure) as failure:
+            with self.subTest(outcome, **wrong), self.assertRaises(Failed) as failure:
                 self.arrive(outcome, **wrong)
             self.assertNotIsInstance(failure.exception, Inconclusive)
 
@@ -342,12 +328,12 @@ class Gifts(unittest.TestCase):
             valdr.expect_healed_by_one_potion()
             for counts, recorded in (((3, 2), 2), ((4, 1), 2), ((4, 2), 2)):
                 stock.return_value = dict(counts=counts, recorded=recorded)
-                with self.subTest(counts=counts, recorded=recorded), self.assertRaises(TestFailure):
+                with self.subTest(counts=counts, recorded=recorded), self.assertRaises(Failed):
                     valdr.expect_healed_by_one_potion()
 
     def test_valdr_cannot_heal_before_the_choice(self):
         valdr = native_quests.PotionForValdr(self.ctx, 60, (4, 2))
-        with patch.object(native_quests, "read", return_value=self.quest), self.assertRaises(TestFailure):
+        with patch.object(native_quests, "read", return_value=self.quest), self.assertRaises(Failed):
             valdr.expect_still_wounded()
 
     def test_alvors_stock_stays_put_until_the_guest_takes_one(self):
@@ -355,7 +341,7 @@ class Gifts(unittest.TestCase):
         with patch.object(native_quests, "shop_stock", return_value=dict(counts=(2, 5, 3), copied=3)) as stock:
             alvor.expect_stock_unchanged()
             stock.return_value = dict(counts=(2, 5, 3), copied=2)
-            with self.assertRaises(TestFailure):
+            with self.assertRaises(Failed):
                 alvor.expect_stock_unchanged()
             stock.return_value = dict(counts=(2, 5, 3), copied=None)
             with self.assertRaises(Inconclusive):

@@ -74,11 +74,11 @@ player, camera). The animation trace's `pos` entries also carry `sit`, `goal` an
 
 Kill moves (2026-11-04): `equip` (hex item, "0" bare hands), `kill_move_check`, `kill_move_exchange` (both players swing
 at once, moving). They appear once the server restarts; the scenario `kill-moves-cross` runs the same code.
-2026-11-22: the verb `kill_move_on(attacker, base, weapon, behind, watch, strict)` (through `verb`, or `rounds`): one
+2026-11-22: the verb `kill_move_on(attacker, base, weapon, behind)` (through `verb`, or `rounds`): one
 player kills a restrained host NPC of `base`, one hit from death, with any weapon; it returns the pair that played, each
 game's blow-to-death time and `problems` (someone left in the kill move, a held kill, a victim standing after its
-blow, a ragdoll out of the world, keyframed or awake, bodies apart, an attacker that cannot walk). `strict` fails on
-any. The scenarios `kill-move-drops-at-blow` and `kill-moves-by-weapon` run it.
+blow, a ragdoll out of the world, keyframed or awake, bodies apart, an attacker that cannot walk).
+The scenario `kill-moves-every` runs it.
 
 Not built: a fast retry on a save (reload a checkpoint, the guest rejoining; loads froze guests in the 2026-10-31
 playtest), `equip`, `cast` (`together`: built 2026-11-09, below). Open: these runs called the tool functions from a scratch process, not through
@@ -472,7 +472,7 @@ record_export(bug)
 
 ## Verification
 
-- **Python units** (`scripts/test_coop_harness.py`): the recorder turns a recorded call list into scenario code;
+- **Python units** (`scripts/coop_harness/test_repro.py`): the recorder turns a recorded call list into scenario code;
   handle resolution; refusal when the duo is held by someone else.
 - **UnitTests:** the pure half of the frame step (counting requested against advanced frames), if any logic
   ends up outside the engine call.

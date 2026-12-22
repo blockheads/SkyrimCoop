@@ -17,18 +17,18 @@ def slowest(entries, game):
 
 
 def label(swing):
-    return f"[{swing['attacker']}] {swing['row']}, {swing.get('action') or 'no kill move'}"
+    return f"{swing['row']}, {swing.get('action') or 'no kill move'}"
 
 
 def every_move_played(table):
-    """Each player's swings picked every kill move of the table."""
+    """The player's swings picked every kill move of the table."""
     if not table["rows"]:
         raise Missing("no table row was swung")
-    played = {(swing["attacker"], swing["action"]) for swing in table["swings"]}
+    played = {swing["action"] for swing in table["swings"]}
 
     def row_problems(row):
-        what = f"[{row['attacker']}] {row['row']}"
-        missed = [event for event in row["events"] if (row["attacker"], event) not in played]
+        what = row["row"]
+        missed = [event for event in row["events"] if event not in played]
         if row["gap"]:
             raise Missing(f"{what}: cut short before {missed}")
         if not row["paired"]:

@@ -137,6 +137,9 @@ if [[ " ${FAILED[*]-} " != *" build UiWorkbench "* ]]; then
     step "check UI fixtures" "$BIN/UiWorkbench$EXE" --check
 fi
 
+# The script tests' own duo home: never the machine's lock or run history.
+export COOP_DUO_HOME="$LOGS/duo-home"
+rm -rf "$COOP_DUO_HOME" && mkdir "$COOP_DUO_HOME"
 # Some tests in test_skyrim_runtime explicitly switch to the other runtime.
 script_tests() {
     local path

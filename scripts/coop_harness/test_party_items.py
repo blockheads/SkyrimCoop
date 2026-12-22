@@ -4,17 +4,15 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions import bystander, party_items as party, rewards as story
-from .actions import input as input_actions
-from .actions.input import InputActions
 from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
-from .checks import Missing, inventory, items, rewards
-from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE
-from .errors import Inconclusive, TestFailure as Failure
+from .checks import PLAYERS, inventory, items, Missing, rewards
+from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, QUANTITY_PROMPT
+from .errors import Inconclusive
+from .offline import Failed as Failure, polls
 from .scenarios.dialogue import quest_gold_turn_in_guest
 from .scenarios.items import golden_claw_party_tag, guest_items_reach_quest_count, quest_dresses_every_player
 from .scenarios.physics import alias_item_guest_drops, dropped_item_handed_back
-from .test_live_oracles import wait
 
 
 def bag(host, guest, record=None):
@@ -32,7 +30,7 @@ class Party:
         self.marked = set()
         self.stages = {"host": 0, "guest": 0}
         self.log = []
-        ctx = self.ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = self.ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.player_copy.side_effect = AssertionError("a copy wears an outfit, it carries no bag")
         ctx.item_count.side_effect = self.count
         ctx.item_stacks.side_effect = self.stacks
@@ -162,7 +160,7 @@ class QuestItems(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "loose items 2"):
             loose.pick_up("guest")
         games.ctx.player_command.assert_not_called()
-        for game in party.PLAYERS:
+        for game in PLAYERS:
             with self.subTest(game=game), self.assertRaisesRegex(Failure, "loose items .*999"):
                 self.drop_and_find(left_loose=game)
 
@@ -217,7 +215,7 @@ class Shop(unittest.TestCase):
         ctx.carried_gold.side_effect = lambda: dict(gold, record=gold["guest"])
         carried = 1 + duplicate
 
-        # Away from his shop Belethor has no vendor faction, so no chest (080033). He sells what he carries.
+        # Away from his shop Belethor has no vendor faction, so no chest. He sells what he carries.
         ctx.item_count.side_effect = lambda who, holder, item: (
             carried if (who, holder) == ("host", 40) else games.count(who, holder, item))
 
@@ -257,7 +255,7 @@ class Shop(unittest.TestCase):
             self.trade(duplicate=1)
 
     def test_each_player_leaves_with_its_own_gold(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.carried_gold.return_value = bag(100, 250)
         ctx.item_count.side_effect = [175, 250]
         with self.assertRaisesRegex(Failure, "the trade"), party.own_gold_kept(ctx):
@@ -272,7 +270,7 @@ class Shop(unittest.TestCase):
             self.assertEqual(caught.exception.verdict, "FAIL")
 
     def test_a_trade_walks_to_the_right_owners_category_and_presses_once(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         names = ["Belethor", "WEAPONS", "Ana", "WEAPONS"]
         trader = party.SwordTrader(ctx, "guest", 41, 90)
 
@@ -281,14 +279,13 @@ class Shop(unittest.TestCase):
                 return "[Q] Iron Sword"
             if path.endswith("itemInfo.value"):
                 return 8.0
-            if path.endswith(".selectedIndex"):
-                return ctx.tap_key.call_args_list.count(call("guest", DOWN_KEY))
-            if path.endswith(".length"):
-                return len(names)
-            return names[int(path.split(".")[-2])]
+            if path == QUANTITY_PROMPT:
+                return 0.0
+            return ctx.tap_key.call_args_list.count(call("guest", DOWN_KEY))
 
         ctx.menu_var.side_effect = menu
-        ctx.game.return_value.rpc.return_value = dict(ok=True, value=0.0)
+        ctx.game.return_value.rpc.side_effect = lambda request: dict(
+            ok=True, value=names if request["cmd"] == "menu_texts" else 0.0)
         with patch.object(trader, "wait_for_panel"):
             self.assertEqual(trader.trade("Ana"), 8)
         keys = [DOWN_KEY] * 3 + [MENU_RIGHT_KEY, ACTIVATE_KEY]
@@ -351,57 +348,6 @@ class ArvelsPockets(unittest.TestCase):
         games.ctx.unstage.assert_called_once()
         self.assertFalse(games.ctx.cleanup_errors)
 
-    def test_the_kill_returns_once_the_guests_copy_of_the_body_lies_still(self):
-        # Arvel's body rolled 235 units down the stage's slope after the kill (2026-12-17): a take aimed where it had been.
-        ctx = Mock(cleanup_errors=[])
-        ctx.resolve.return_value = party.ARVEL
-        ctx.host_npc_state.return_value = dict(dead=True)
-        path = iter([[12104, -71508, 6040], [12050, -71300, 5900], [11958, -71090, 5785]] + [[11958, -71090, 5785]] * 9)
-        ctx.ragdoll_of.side_effect = [[dict(awake=True)], [dict(awake=False)]]
-        ctx.actors_on.side_effect = lambda game: {str(party.ARVEL): dict(dead=True, actual=next(path))}
-        ctx.comes_to_rest = InputActions.comes_to_rest.__get__(ctx)
-        waits = []
-
-        def wait_for(description, predicate, timeout):
-            while not (value := predicate()):
-                pass
-            waits.append((description, value))
-            return value
-        ctx.wait_for.side_effect = wait_for
-        clock = iter(x * 0.2 for x in range(100))
-        with patch.object(input_actions.time, "monotonic", side_effect=lambda: next(clock)):
-            PlayActions.kill.__get__(ctx)("arvel")
-        self.assertEqual(waits[-1], ("[client] its copy 00039655's body comes to rest", [11958, -71090, 5785]))
-
-    def test_the_kill_waits_for_the_copys_ragdoll_after_its_death_clip(self):
-        # 20261221-185222, -203949: the copy stood still through DeathAnimA (1.17 s), the take started, and only then
-        # did the ragdoll slide the body 235 units off the stage.
-        ctx = Mock(cleanup_errors=[])
-        ctx.resolve.return_value = party.ARVEL
-        ctx.host_npc_state.return_value = dict(dead=True)
-        stage, slid = [12156, -71543, 6156], [12022, -71453, 6024]
-        tick = [0]
-        falls = [[]] * 3 + [[dict(awake=True)] * 20] * 3 + [[dict(awake=False)] * 20]
-
-        def ragdoll_of(game, actor):
-            tick[0] += 1
-            return falls[min(tick[0] - 1, len(falls) - 1)]
-        ctx.ragdoll_of.side_effect = ragdoll_of
-        ctx.actors_on.side_effect = lambda game: {str(party.ARVEL): dict(dead=True, actual=stage if tick[0] < 6 else slid)}
-        ctx.comes_to_rest = InputActions.comes_to_rest.__get__(ctx)
-        waits = []
-
-        def wait_for(description, predicate, timeout):
-            while not (value := predicate()):
-                pass
-            waits.append((description, value))
-            return value
-        ctx.wait_for.side_effect = wait_for
-        clock = iter(x * 0.2 for x in range(100))
-        with patch.object(input_actions.time, "monotonic", side_effect=lambda: next(clock)):
-            PlayActions.kill.__get__(ctx)("arvel")
-        self.assertEqual(waits[-1], ("[client] its copy 00039655's body comes to rest", slid))
-
     def test_a_late_journal_or_an_unmarked_item_fails(self):
         for faults, message in ((dict(guest_stage=30), "guest 30, expected 40"), (dict(plain="host"), "host stacks"),
                                 (dict(plain="guest"), "guest stacks")):
@@ -420,11 +366,28 @@ class ArvelsPockets(unittest.TestCase):
             games.ctx.take.assert_not_called()
         carried.ctx.console_on.assert_not_called()
 
+    def test_the_kill_waits_for_the_copys_ragdoll_to_fall_after_its_death_clip(self):
+        clip, falling, asleep = None, [True, False], [False, False]
+        for shown, error in (([clip, falling, asleep], None), ([clip, falling, falling], "awake"),
+                             ([asleep] * 3, "not fallen yet")):
+            ctx = Mock(cleanup_errors=[], failure=Failure, wait_for=polls(3))
+            ctx.resolve.return_value = party.ARVEL
+            ctx.actor_snapshot.return_value = dict(state=dict(dead=True))
+            ctx.game.return_value.rpc.side_effect = [
+                dict(ok=True, bodies=awake and [dict(awake=value, position=[0, 0, 0]) for value in awake]) for awake in shown]
+            with self.subTest(shown=shown):
+                if error:
+                    with self.assertRaisesRegex(Failure, error):
+                        PlayActions.kill(ctx, "arvel")
+                else:
+                    PlayActions.kill(ctx, "arvel")
+
+
 
 class DroppedDagger(unittest.TestCase):
     def play(self, scenario, owner, *, gift=0, gift_late=False, mark="", quest=bystander.HAND_BACK):
         """The dagger goes back to the host or to the guest. `gift` is what the other player gets as well."""
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.drop_item.return_value = dict(host=51, guest=61)
         ctx.quest_snapshot.side_effect = lambda who, form: dict(aliases={0: (51, "Item")} if form == quest else {})
 
@@ -483,7 +446,7 @@ class StoryRewards(unittest.TestCase):
             self.assertIsNone(story.has_perk(ctx, "host", 9, story.MARA_PERK))
 
     def test_failed_mara_setup_restores_the_players_original_perks(self):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         with (patch.object(story, "giver_on_stage", return_value=nullcontext(41)),
               patch.object(story, "perks", side_effect=[dict(host=[story.MARA_KEY], guest=[]), dict(host=[], guest=[])]),
               patch.object(story, "prepare", side_effect=Failure("quest")),
@@ -521,7 +484,7 @@ class StoryRewards(unittest.TestCase):
             self.assertEqual(caught.exception.verdict, "FAIL")
 
     def present(self, gains=(1, 1), mark="", line="The party received Skooma"):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         given = []
         ctx.console_on.side_effect = lambda who, command: given.append(command) if command.startswith("setstage") else None
         ctx.quest_snapshot.return_value = dict(flags=1)
@@ -541,7 +504,7 @@ class StoryRewards(unittest.TestCase):
 
     def finish(self, scenario, outcome):
         """One perk or skill round with a scripted giver. `outcome` runs as the guest picks the line."""
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.quest_stage.side_effect = lambda who, quest: stage[0]
         ctx.item_count.side_effect = lambda who, holder, item: int(who == "guest" and lute[0])
         ctx.player_copy.return_value = 9
@@ -607,7 +570,7 @@ class StoryRewards(unittest.TestCase):
             rewards.perk_everywhere(dict(host=[story.MARA_KEY], guest=None), story.MARA_KEY)
 
     def dress(self, wearers=("host", "guest"), owned=1):
-        ctx = Mock(failure=Failure, wait_for=wait, cleanup_errors=[])
+        ctx = Mock(failure=Failure, wait_for=polls(), cleanup_errors=[])
         ctx.loads_mods.side_effect = nullcontext
         ctx.item_stacks.side_effect = lambda who: [dict(item=piece, name="", count=1, worn=who in wearers)
                                                    for piece in story.FINE_CLOTHES]

@@ -1,12 +1,12 @@
 """A dragon the party kills, whose soul goes to each of them."""
 from contextlib import contextmanager
 
-from .actors import discard_spawn, spawn_session
+from .actors import spawn_session
 from .combat import actor_dead
 from .party_aggro import player_on_host
-from .pickup import PLAYERS
 from .story import script_frames
-from ..checks import story
+from .physics import discard
+from ..checks import PLAYERS, story
 from ..checks.story import expected
 from ..common import ENC_DRAGON
 from ..errors import Inconclusive
@@ -25,7 +25,7 @@ def grounded_dragon(ctx, killer):
             ctx.console_on("host", f"{beast.npc:08X}.{order}")
         yield beast
     finally:
-        discard_spawn(ctx, beast.npc)
+        discard(ctx, "", beast.npc)
 
 
 class Dragon:

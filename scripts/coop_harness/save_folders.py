@@ -5,10 +5,9 @@ from pathlib import Path
 import stat
 import tempfile
 
-from .actions import native_save, save_watch
-from .actions.solo_save import save_entries
 from .common import WINDOWS
 from .errors import Inconclusive
+from .save_files import save_entries, unchanged, watch
 
 EMPTY = {"party-save", "native-death"}
 
@@ -62,7 +61,7 @@ def _remove_new_pairs(folder, before, log, old_bytes, events):
                 continue
             if any(not _header(p, magic) for p, magic in zip(pair, (b"TESV_SAVEGAME", b"SKSE"))):
                 continue
-            if all(native_save.unchanged(p, info) for p, info in zip(pair, saved)):
+            if all(unchanged(p, info) for p, info in zip(pair, saved)):
                 for p in pair:
                     p.unlink()
         except FileNotFoundError:
@@ -133,7 +132,7 @@ def _tracked(ctx, folder):
     old_bytes = _read_log(log)
     directory = folder.stat()
     watches = ExitStack()
-    events = watches.enter_context(save_watch.watch(folder))
+    events = watches.enter_context(watch(folder))
     try:
         yield
     finally:

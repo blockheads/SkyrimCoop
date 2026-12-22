@@ -1,6 +1,5 @@
 #include <Events.h>
 #include <TESObjectREFR.h>
-#include <TestHarness/Play/ScreenStatus.h>
 #include <TestHarness/Play/ScriptVM.h>
 #include <deque>
 #include <mutex>
@@ -151,7 +150,6 @@ struct Sinks final : BSTEventSink<TESSpellCastEvent>,
     BSTEventResult OnEvent(const TESLoadGameEvent*, const EventDispatcher<TESLoadGameEvent>*) override
     {
         ForgetCalls();
-        LoadedScreen();
         Record({{"kind", "game_loaded"}});
         return BSTEventResult::kOk;
     }

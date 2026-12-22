@@ -2290,12 +2290,11 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 388442 | `0x20ccac8` | `BSTimer::value` | CL PL meh | data | `current` | [Time.cpp:21](../../Code/harness/TestHarness/Play/Time.cpp#L21) |  |
 | 400442 | `0x21a05a8` | `?` | - | data | `obstacles` | [BodyNavmesh.cpp:141](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L141) | **undocumented** |
 | 400442 | `0x21a05a8` | `?` | - | data | `s_obstacles` | [PathProbe.cpp:297](../../Code/harness/TestHarness/Play/PathProbe.cpp#L297) | **undocumented** |
-| 400912 | `0x31a5810` | `?` | IDA | data | `clock` | [ScreenStatus.cpp:39](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L39) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [BodyNavmesh.cpp:178](../../Code/harness/TestHarness/Play/BodyNavmesh.cpp#L178) |  |
 | 401037 | `0x31df208` | `Pathing::singleton` | CL PL | data | `pathing` | [PathProbe.cpp:465](../../Code/harness/TestHarness/Play/PathProbe.cpp#L465) |  |
 | 401950 | `0x31ec8d8` | `?` | - | data | `builder` | [PathProbe.cpp:466](../../Code/harness/TestHarness/Play/PathProbe.cpp#L466) | **undocumented** |
-| 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:37](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L37) | **undocumented** |
-| 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:38](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L38) | **undocumented** |
+| 402622 | `0x3204860` | `?` | PL | data | `strength` | [ScreenStatus.cpp:13](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L13) | **undocumented** |
+| 402623 | `0x3204864` | `?` | PL | data | `seconds` | [ScreenStatus.cpp:14](../../Code/harness/TestHarness/Play/ScreenStatus.cpp#L14) | **undocumented** |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `s_inputDeviceManager` | [Menus.cpp:72](../../Code/harness/TestHarness/Play/Menus.cpp#L72) |  |
 | 402776 | `0x3204b30` | `BSInputDeviceManager::singleton` | CL SKSE meh | data | `source` | [PlayerInput.cpp:155](../../Code/harness/TestHarness/Play/PlayerInput.cpp#L155) |  |
 | 406118 | `0x32566a8` | `Compass::MarkerFrames` | IDA | data | `frames` | [Menus.cpp:203](../../Code/harness/TestHarness/Play/Menus.cpp#L203) |  |

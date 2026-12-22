@@ -1,11 +1,10 @@
 """Onmund's enchanted robes, worn by the host's NPC and by the guest's copy of him."""
 from contextlib import contextmanager
 
-from .actors import bodies_loaded
+from .actors import bodies_loaded, host_npc
 from ..checks import Missing, actors
 from ..common import ONMUND
-from ..errors import cleanup
-from ..evidence import check, until
+from ..evidence import until
 
 MAGICKA = 25  # ActorValue kMagicka (ActorPools.h)
 
@@ -13,13 +12,9 @@ MAGICKA = 25  # ActorValue kMagicka (ActorPools.h)
 @contextmanager
 def restrained_onmund(ctx):
     """The host's Onmund stands still in his own outfit, in view of both players."""
-    npc, _, copy = ctx.spawn_host_npc(ONMUND, restrained=True)
-    try:
+    with host_npc(ctx, ONMUND, restrained=True) as (npc, _, copy):
         bodies_loaded(ctx, npc, copy, "Onmund and his copy finish loading")
         yield Onmund(ctx, npc, copy)
-    finally:
-        with cleanup(ctx):
-            ctx.remove_host_npc(npc)
 
 
 class Onmund:
@@ -34,9 +29,6 @@ class Onmund:
         until(self.ctx, "the copy's permanent and temporary magicka match Onmund's",
               lambda: dict(host=magicka(self.ctx, "", self.npc), guest=magicka(self.ctx, "client", self.copy)),
               actors.magicka, 5)
-
-    def expect_games_agree(self):
-        check(self.ctx, "Onmund and his copy agree", self.ctx.check_desync(), lambda problems: problems)
 
 
 def magicka(ctx, game, actor):

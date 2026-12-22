@@ -1,21 +1,16 @@
 """What one player buys belongs to the party: the sale, the split price and the other player's use of it."""
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from .actions import ownership as buying
 from .checks import Missing, inventory, ownership
 from .common import PLAYER_BASE, PLAYER_FACTION
 from .errors import Inconclusive, TestFailure
-
-
-def poll(label, read, seconds, *, explain=None):
-    if result := read():
-        return result
-    raise TestFailure(f"{label}: {explain() if explain else 'not ready'}")
+from .offline import Failed, polls
 
 
 def scenario():
-    ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=poll)
+    ctx = Mock(failure=Failed, cleanup_errors=[], wait_for=polls(1))
     ctx.player_golds.return_value = {"": 500, "client": 300}
     ctx.party_bounty.return_value = dict(host={}, guest={})
     return ctx
@@ -23,10 +18,10 @@ def scenario():
 
 class Beds(unittest.TestCase):
     def test_escape_waits_for_the_sleep_menus_slider(self):
-        # party-buys-house-guest, 2026-12-18: pressed 40 ms after the menu opened, and it stayed open.
+        # Pressed 40 ms after the menu opened, and it stayed open.
         log, hours = [], iter([None, 1.0])
         ctx = scenario()
-        ctx.wait_for = lambda label, read, seconds, *, explain=None: read() or poll(label, read, seconds, explain=explain)
+        ctx.wait_for = polls(2)
         ctx.menus.side_effect = lambda game, **options: ["HUD Menu"] + ([] if "escape" in log else [buying.SLEEP_MENU])
         ctx.game.return_value.read_status.side_effect = lambda **options: dict(menus=ctx.menus("client"))
         ctx.tap_key.side_effect = lambda *args: log.append("escape")
@@ -35,7 +30,7 @@ class Beds(unittest.TestCase):
             log.append("slider")
             return next(hours)
 
-        with patch.object(buying, "place_before"), patch.object(buying, "menu_hours", side_effect=slider), \
+        with patch.object(buying, "menu_hours", side_effect=slider), \
                 patch.object(buying.dialogue, "input_state"), patch.object(buying, "input_problems", return_value=[]):
             buying.sleeps_in(ctx, "guest", 5)
         self.assertEqual(log, ["slider", "slider", "escape"])
@@ -111,7 +106,7 @@ class Use(unittest.TestCase):
         ctx = scenario()
         room = buying.Room(ctx, 40, 5)
         ctx.player_command.side_effect = lambda game, request: dict(owner=0 if game else PLAYER_BASE)
-        with self.assertRaisesRegex(TestFailure, "guest") as failed:
+        with self.assertRaisesRegex(Failed, "guest") as failed:
             room.expect_partys_bed()
         self.assertEqual(failed.exception.verdict, "FAIL")
 
@@ -122,7 +117,7 @@ class Use(unittest.TestCase):
         ctx.player_command.return_value = dict(count=1)
         house.expect_key_for_everyone()
         ctx.player_command.return_value = dict(count=0)
-        with self.assertRaisesRegex(TestFailure, "record"):
+        with self.assertRaisesRegex(Failed, "record"):
             house.expect_key_for_everyone()
 
     def test_a_decorating_upgrade_not_bought_yet_offers_no_chest_or_bed(self):
@@ -139,7 +134,7 @@ class Use(unittest.TestCase):
         self.assertEqual(buying.furniture(ctx), dict(beds=[4], chests=[2, 6]))
 
     def test_taking_all_credits_the_hosts_bag_and_leaves_both_chests_empty(self):
-        # 20261219-162429: a guest's closed chest shows nothing of the host's change until it opens.
+        # A guest's closed chest shows nothing of the host's change until it opens.
         def visit(*, stocked=1, gained=1, guest=None, bag=4):
             ctx, taken = scenario(), []
             self.take_all = ctx.tap_key
@@ -159,18 +154,18 @@ class Use(unittest.TestCase):
                 visit(**unread)
             self.take_all.assert_not_called()
         for label, wrong in dict(not_credited=dict(gained=0), guest_keeps_it=dict(guest={0x64B3D: 1})).items():
-            with self.subTest(label), self.assertRaises(TestFailure) as failed:
+            with self.subTest(label), self.assertRaises(Failed) as failed:
                 visit(**wrong)
             self.assertEqual(failed.exception.verdict, "FAIL")
 
     def test_only_a_blocked_placement_allows_selecting_another_chest(self):
         ctx = scenario()
-        ctx.place_before.side_effect = [TestFailure("no clear spot"), None]
+        ctx.place_before.side_effect = [Inconclusive("no clear spot"), None]
         self.assertEqual(buying.reachable_chest(ctx, "", [42, 32]), 42)
-        ctx.place_before.side_effect = TestFailure("game crashed")
+        ctx.place_before.side_effect = Inconclusive("game crashed")
         with self.assertRaisesRegex(Inconclusive, "crashed"):
             buying.reachable_chest(ctx, "", [42, 32])
-        ctx.place_before.side_effect = TestFailure("no clear spot")
+        ctx.place_before.side_effect = Inconclusive("no clear spot")
         with self.assertRaisesRegex(Inconclusive, "no spot"):
             buying.reachable_chest(ctx, "", [42, 32])
 
@@ -205,7 +200,7 @@ class Restoration(unittest.TestCase):
         with self.assertRaisesRegex(TestFailure, "refused"), buying.room_to_rent(ctx):
             raise TestFailure("refused")
         ctx.crime_command.assert_called_once_with("", "set_owner", target=5, owner=8)
-        ctx.remove_host_npc.assert_called_once_with(40)
+        self.assertIn(call("", "00000028.markfordelete"), ctx.console_on.call_args_list)
 
 
 if __name__ == "__main__":

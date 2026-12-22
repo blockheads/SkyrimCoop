@@ -1,4 +1,5 @@
 """Lydia in Riverwood, with the installed WIAdditem03Say package's distance to the player judged for the party."""
+from ..checks.population import one
 from . import native_followers, pickup, population
 from ..checks.world import package_problems
 from ..common import LYDIA, OUTDOOR_CELL
@@ -21,7 +22,7 @@ class PackageSubject:
 
     def put_player(self, who, distance):
         actors = self.ctx.player_command("host", {"cmd": "population"})["actors"]
-        anchor = population.one(actors, "form", self.npc)
+        anchor = one(actors, "form", self.npc)
         if not anchor or not anchor.get("position"):
             raise Inconclusive(f"Lost the package subject {self.npc:X}")
         self.ctx.console_on(who, f"player.setpos x {anchor['position'][0] + distance:.0f}")

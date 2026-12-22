@@ -4,9 +4,8 @@ import math
 import time
 
 from .inventory import guest_record
-from ..checks import Missing, compare_each, inventory as rules
+from ..checks import PLAYERS, compare_each, inventory as rules, Missing
 from ..checks.inventory import counts, equals
-from ..checks.pickup import PLAYERS
 from ..common import HEIRLOOM, INSTANCE, IRON_SWORD
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until

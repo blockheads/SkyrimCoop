@@ -5,8 +5,7 @@ from contextlib import contextmanager
 
 from .inventory import wait_menu
 from .locomotion import installed_copy
-from ..checks import markers
-from ..checks.pickup import PLAYERS
+from ..checks import PLAYERS, markers
 from ..common import HOME_CELL, ROOT, TAB_KEY, WINDOWS
 from ..errors import cleanup
 from ..evidence import check, until

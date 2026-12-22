@@ -14,13 +14,13 @@ from ..duo_lock import home_of
 from ..comparisons import first_body
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check, observing, sample, until
-from .physics import place_before, record_bodies
+from .physics import dropping, record_bodies
 from ..utilities import log
 
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
 # What the baseline is: our plugin with no session (its physics intercepts do nothing there; a game without the plugin
 # cannot run a trial), the second game running beside it (vanilla_start beside=true) as on the duo: alone, a frame never
-# hitches and the hold's spring lets go another way (drop_on_bottles 20261221, physics.md). The sample is called beside.
+# hitches and the hold's spring lets go another way (drop_on_bottles, physics.md). The sample is called beside.
 FLOOR = "with the plugin, no session, the second game running beside"
 
 
@@ -55,13 +55,14 @@ TRIALS = {
                                 CAST_IRON_POT, SWEET_ROLL, TOMATO, ALTO_WINE, CHEESE_WHEEL, APPLE], columns=4),
                "lift": 14, "walk": 3.0, "group": True},
     # The player picks up a bucket (Activate held), carries it into a pile of clutter and lets go in it.
-    "carry_into_pile": {"items": [(BUCKET, 90, 0)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
+    # Dropped from the pile's height it can land tilted, and is then grabbed at another point and hangs higher.
+    "carry_into_pile": {"items": [(BUCKET, 90, 0, -12)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
                                                             NORD_MEAD, POTATO, SWEET_ROLL, TOMATO], columns=4, first=210, spacing=26),
                         "lift": 14, "walk": 3.0, "group": True, "carry": True},
     # A cheese wheel stacked on another (the fourth number: dropped that much higher), the top one grabbed, held still
-    # for `hold` seconds against the one under it and let go: it falls back (docs/bugs.md, "A released wheel freezes").
+    # for `hold` seconds against the one under it and let go: it falls back.
     "stack_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)], "lift": 8, "walk": 0, "grab": 1, "hold": 1.5},
-    # As the playtest's (2026-11-16): the top wheel of a stack in a pile of wheels, carried forward through the pile and
+    # The top wheel of a stack in a pile of wheels, carried forward through the pile and
     # back (`moves`), lifted, held still over the stack and let go.
     "pile_carry_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)] + _grid([CHEESE_WHEEL] * 4, columns=2, first=135, spacing=34),
                            "lift": 8, "walk": 0, "grab": 1, "moves": [(["forward"], 0.5), (["back"], 0.4)], "hold": 1.5, "group": True},
@@ -116,70 +117,15 @@ def walk_trial(ctx, walker, kind, objects, mine):
     return {}
 
 
-# A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
-# higher (carry_into_pile, 20261221); a stacked wheel knocked off its base during staging cannot be grabbed over the
-# stack (pile_carry_release, 20261221-072731). When a carry object lands slightly off level (LEVEL_TILT..RELEVEL_MAX_TILT),
-# re-level only objects[0] from RELEVEL_LIFT without disturbing the rest; otherwise stage all objects again.
-LEVEL_TILT = 0.1
-RELEVEL_MAX_TILT = 5.0
-RELEVEL_LIFT = 2
-STACK_HORIZ = 6.0
-STACK_TILT = 15.0
+# A carried object resting off level is grabbed at another point, and a stacked wheel knocked off its base cannot be
+# grabbed over the stack: every object is then staged again.
 LEVEL_TRIES = 8
 
 
-def _staging_problem(ctx, kind, objects, mine):
-    trial = TRIALS[kind]
-    tilt = None
-    if trial.get("carry"):
-        tilt = collision_metrics.tilt_degrees(ctx.body_of(mine, objects[0][mine])["rotation"])
-    items = trial["items"]
-    for index, (_, along, side, *above) in enumerate(items):
-        height = sum(above)
-        if height <= 0:
-            continue
-        base_index = next((i for i, (_, a, s, *up) in enumerate(items) if not sum(up) and (a, s) == (along, side)), 0)
-        body = ctx.body_of(mine, objects[index][mine])
-        below = ctx.body_of(mine, objects[base_index][mine])
-        pos, under = body["position"], below["position"]
-        horiz = math.hypot(pos[0] - under[0], pos[1] - under[1])
-        dz = pos[2] - under[2]
-        stack_tilt = collision_metrics.tilt_degrees(body["rotation"])
-        if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > STACK_TILT:
-            at = [round(x, 1) for x in pos]
-            return (f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)",
-                    False)
-    if tilt is not None and tilt >= LEVEL_TILT:
-        return f"the carried object rests tilted {tilt:.2f} degrees", tilt <= RELEVEL_MAX_TILT
-    return None, False
-
-
-def dropping(ctx, ref, spot):
-    """Reads the dropped object, waking it again each second it still sleeps in the air at the drop point: a wake before
-    its last setpos landed does nothing (20261221-143717)."""
-    woken = [time.monotonic()]
-
-    def read():
-        body = ctx.body_of("", ref)
-        if (body and body.get("awake") is False and math.dist(body["position"], spot) <= 0.05
-                and time.monotonic() > woken[0] + 1):
-            log(f"[host] {ref:X} still sleeps at the drop point: woken again")
-            ctx.player_command("", {"cmd": "wake", "ref": ref})
-            woken[0] = time.monotonic()
-        return body
-    return read
-
-
 def stage_level(ctx, kind, objects, games, mine):
-    """Stages the trial's objects; a carried object slightly off level re-levels only objects[0] from RELEVEL_LIFT,
-    while a tipped carry or fallen stack stages all objects again, at most LEVEL_TRIES stagings, else Inconclusive."""
-    relevel = False
     for attempt in range(1, LEVEL_TRIES + 1):
-        if relevel:
-            ctx.stage_objects(kind, objects, games, only=(0,), lift=RELEVEL_LIFT)
-        else:
-            ctx.stage_objects(kind, objects, games)
-        problem, relevel = _staging_problem(ctx, kind, objects, mine)
+        ctx.stage_objects(kind, objects, games)
+        problem = collision_metrics.staging_problem(TRIALS[kind], lambda index: ctx.body_of(mine, objects[index][mine]))
         if not problem:
             return
         log(f"[{mine or 'host'}] {kind}: {problem} (staging {attempt} of {LEVEL_TRIES})")
@@ -195,7 +141,7 @@ TAKEN_TRIES = 3
 
 def release(ctx, walker, held):
     """Taps Activate to let go. 42420 acts on the key's release: a grab still going lets go, else the pending activation
-    takes the object; a hand that let go in the tap's frames took the bucket (carry_into_pile 20261221-150030)."""
+    takes the object; a hand that let go in the tap's frames took the bucket (carry_into_pile)."""
     who = walker or "host"
     if not ctx.local_player(walker).get("grabbed"):
         log(f"[{who}] the hand already let go of {held:X}: no tap")
@@ -211,10 +157,8 @@ def wait_for_pile(ctx, games, objects, drain):
     # A body leaning on the player can stay awake. Compare half-unit bins for a full second.
     anchor = since = None
 
-    moved, last = [], None
-
     def read():
-        nonlocal anchor, since, moved, last
+        nonlocal anchor, since
         drain()
         positions = {}
         try:
@@ -228,13 +172,8 @@ def wait_for_pile(ctx, games, objects, drain):
         bins = [[round(x * 2) for x in p] for group in positions.values() for p in group]
         now = time.monotonic()
         if bins != anchor:
-            if last:
-                moved = [f"[{game or 'host'}] {o[game]:X} by {math.dist(p, last[game][i]):.2f}"
-                         for game, group in positions.items() for i, (o, p) in enumerate(zip(objects, group))
-                         if p != last[game][i]]
             anchor, since = bins, now
-        last = positions
-        return dict(positions=positions, seconds=now - since, moved=moved)
+        return dict(positions=positions, seconds=now - since)
 
     return until(ctx, "every object rests in every game", read, collisions.still, 45)["positions"]
 
@@ -261,30 +200,6 @@ def compact_path(path):
 def compact_pose(poses):
     """A pose path as kept with the baseline: [seconds, x, y, z, w, spin x, spin y, spin z] a frame."""
     return [[round(t, 6), *(round(q, 6) for q in rotation), *(round(w, 4) for w in spin)] for t, rotation, spin in poses]
-
-
-def baseline_runs(kind, rounds):
-    """A baseline sample's runs from its kept rounds ({"paths", "held_z"}): what collisions.json keeps for each."""
-    trial = TRIALS[kind]
-    runs = []
-    for kept in rounds:
-        paths = [[(t, [x, y, z], speed) for t, x, y, z, speed in path] for path in kept["paths"]]
-        keys, _ = round_metrics(trial, paths, kept.get("held_z"))
-        runs.append({i: {k: v for k, v in m.items() if k != "rest"} if m else None for i, m in keys.items()})
-    return runs
-
-
-def baseline_from_paths(baseline):
-    """collisions.json again from the kept paths of every sample that has them: runs and ranges."""
-    for kind, entry in baseline.items():
-        for name in entry["runs"]:
-            kept = baseline_paths() / f"{kind}-{name}.json.gz"
-            if kept.exists():
-                entry["runs"][name] = baseline_runs(kind, json.loads(gzip.decompress(kept.read_bytes())))
-        every = [run for each in entry["runs"].values() for run in each]
-        entry["rounds"] = len(every)
-        entry["ranges"] = {i: collision_metrics.envelope([run[i] for run in every]) for i in every[0]}
-    return baseline
 
 
 def measure_trial(ctx, kind, walker, objects, samples, folder, action, rest):
@@ -333,8 +248,7 @@ def vanilla_problems(row):
             off = []
             if game != owner and owner in ("host", "client"):
                 # The copy: how fast against its owner's game, round by round.
-                ranges = {metric: span for metric, span in ranges.items()
-                          if metric not in collision_metrics.OWNER_JUDGED}
+                ranges = {metric: span for metric, span in ranges.items() if metric != "peak"}
                 if "seconds" in ranges:
                     low, high = ranges["seconds"]
                     ranges["seconds"] = [low, high + collision_metrics.COPY_LAG]
@@ -400,20 +314,16 @@ class CollisionActions:
         made[kind] = objects
         return objects
 
-    def stage_objects(ctx, kind, objects, games, *, only=None, lift=None):
-        """The host sets the trial's objects (or only the indices in `only`) upright over their spots on the lane and
-        lets them drop; returns once each rests there in every game."""
+    def stage_objects(ctx, kind, objects, games):
+        """The host sets the trial's objects upright over their spots on the lane and lets them drop; returns once each
+        rests there in every game."""
         trial, me, away = TRIALS[kind], LANE["from"], LANE["along"]
         across = [-away[1], away[0]]
-        drop_lift = trial["lift"] if lift is None else lift
-        indices = range(len(objects)) if only is None else only
         staged = []
-        for index in indices:
-            ids = objects[index]
-            _, along, side, *above = trial["items"][index]
+        for ids, (_, along, side, *above) in zip(objects, trial["items"]):
             ref = ids[""]
             spot = [me[0] + away[0] * along + across[0] * side, me[1] + away[1] * along + across[1] * side,
-                    me[2] + drop_lift + sum(above)]
+                    me[2] + trial["lift"] + sum(above)]
             staged.append((ids, spot))
             for axis in "xyz":
                 ctx.console_on("", f"{ref:X}.setangle {axis} 0")
@@ -425,14 +335,11 @@ class CollisionActions:
             ctx.player_command("", {"cmd": "wake", "ref": ids[""]})
         for ids, spot in staged:
             ref = ids[""]
-            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, spot),
+            rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, lambda body: math.dist(body["position"], spot) <= 0.05),
                          lambda body: bodies.on_floor(body, spot, 120, dropped=True), 20, setup=True)
             for game in games[1:]:
-                def shown(body, rest=rest):
-                    problems = bodies.at_rest(body) if only is not None else []
-                    return problems + bodies.nearby(body.get("position"), rest["position"], 2)
                 until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
-                      shown, 8, setup=True)
+                      lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 8, setup=True)
 
     def collision_trial(ctx, walker="", kind="push_line", alone=False):
         """Stage one lane, perform the recorded input once and follow every item to rest."""
@@ -448,7 +355,7 @@ class CollisionActions:
             raise Inconclusive(f"{kind} missing or duplicate staged objects: {objects}")
         stage_level(ctx, kind, objects, games, mine)
         first = objects[0][mine]
-        place_before(ctx, walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
+        ctx.place_before(walker, first, trial["items"][0][1], bearing=math.degrees(math.atan2(-away[0], -away[1])) % 360)
         if trial.get("grab"):
             ctx.face(walker, objects[trial["grab"]][mine])
         if not trial.get("carry") and "grab" not in trial:

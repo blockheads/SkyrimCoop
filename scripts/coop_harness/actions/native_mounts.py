@@ -5,14 +5,13 @@ from time import monotonic
 
 from .input import aim_angles, key
 from .mounts import FLANK_GAP, body, forward, world
-from .physics import place_before
 from ..checks import mounted_join as joining, rides
 from ..checks.inventory import equals
 from ..checks.mounts import (
     PLAYERS, approach_problems, contact_problems, guest_can_turn, identities, release_problems, replacements,
     screen_problems, seat_problems, stop_problems, strides, walk_clear_problems,
 )
-from ..checks.population import players
+from ..checks.population import one, players
 from ..checks.session import field
 from ..checks.terrain import STOP_SECONDS
 from ..common import CREATED_ID, OUTDOOR_CELL
@@ -456,7 +455,7 @@ def place_horse(ctx, heading=ROAD_HEADING):
     ctx.console_on("host", f"player.placeatme {HORSE:X} 1")
 
     def created(host):
-        return population.one([row for row in host if row["form"] >= CREATED_ID and row["form"] not in existing],
+        return one([row for row in host if row["form"] >= CREATED_ID and row["form"] not in existing],
                               "base", HORSE)
 
     return created
@@ -481,7 +480,8 @@ def flank(ctx, who, horse, partner=None):
     # Dismount can leave the previous driver on the next player's usual approach.
     if partner and not partner["interaction"] and math.dist(near, partner["position"][:2]) < 100:
         bearing += 180
-    place_before(ctx, who, horse["form"], FLANK_GAP, bearing=bearing % 360)
+    # Skyrim offers no Ride from the rocks of the Riverwood bank, 58 to 140 units above the horse.
+    ctx.place_before(who, horse["form"], FLANK_GAP, bearing=bearing % 360, rise=50)
 
 
 def approach(ctx, subject, who):

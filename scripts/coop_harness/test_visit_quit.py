@@ -5,21 +5,15 @@ import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from .common import ACTIVATE_KEY, ESCAPE_KEY
 from .errors import TestFailure
 from .registry import Registry
 from .actions import quit, visit_quit
+from .offline import Failed, polls
 from .session import Session
 from .test_lock_orders import status
-
-
-def poll(label, predicate, timeout, **kwargs):
-    for _ in range(5):
-        if result := predicate():
-            return result
-    raise TestFailure(label)
 
 
 def playing(guest):
@@ -44,7 +38,7 @@ class VisitQuit(unittest.TestCase):
             game.rpc = Mock()
         ctx.game_process = Mock(side_effect={"guest": 33, "host": 11}.__getitem__)
         ctx.game_exited = Mock(side_effect=[False, True])
-        ctx.wait_for = poll
+        ctx.wait_for = polls(5)
         ctx.menus = Mock(return_value={"HUD Menu"})
         ctx.takes_input = Mock(return_value=True)
         ctx.held_a_frame = Mock()
@@ -102,13 +96,13 @@ class VisitQuit(unittest.TestCase):
 
     def test_host_needs_a_new_departure_line_and_the_same_world(self):
         self.ctx.host.rpc.return_value = dict(self.alone, session=dict(self.alone["session"], world=9))
-        with self.assertRaisesRegex(TestFailure, "still hosting"):
+        with self.assertRaisesRegex(Failed, "still hosting"):
             visit_quit.host_continues(self.ctx, self.host, [])
         self.ctx.system_chat.assert_not_called()
         self.ctx.host.rpc.return_value = self.alone
         old = ["Rin left the party."]
         self.ctx.system_chat = Mock(return_value=old)
-        with self.assertRaisesRegex(TestFailure, "chat shows"):
+        with self.assertRaisesRegex(Failed, "chat shows"):
             visit_quit.host_continues(self.ctx, self.host, old)
 
     def test_guest_needs_the_lost_connection_notice_in_the_panel_and_on_screen(self):
@@ -118,7 +112,7 @@ class VisitQuit(unittest.TestCase):
             visit_quit.guest_returns(self.ctx, self.guest, self.original)
         self.ctx.guest.rpc.return_value = self.ended
         self.ctx.ui_element.return_value = dict(shown=True, text="Something else")
-        with self.assertRaisesRegex(TestFailure, "Lost connection"):
+        with self.assertRaisesRegex(Failed, "Lost connection"):
             visit_quit.guest_returns(self.ctx, self.guest, self.original)
         self.ctx.tap_key.assert_not_called()
 
@@ -140,7 +134,7 @@ class VisitQuit(unittest.TestCase):
 
     def test_quit_list_without_a_desktop_prompt_never_gets_the_click(self):
         self.ctx.menu_var.side_effect = [1, 1] + [8] * 5
-        with self.assertRaisesRegex(TestFailure, "desktop quit confirmation"):
+        with self.assertRaisesRegex(Failed, "desktop quit confirmation"):
             self.guest_quit(self.confirmed)
         self.ctx.guest.rpc.assert_called_once_with(dict(cmd="status"))
         self.ctx.game_exited.assert_not_called()
@@ -148,7 +142,7 @@ class VisitQuit(unittest.TestCase):
     def test_a_stuck_exit_never_repeats_the_click_or_stops_a_game(self):
         self.ctx.stop_game = Mock()
         self.ctx.game_exited = Mock(return_value=False)
-        with self.assertRaisesRegex(TestFailure, "exits"):
+        with self.assertRaisesRegex(Failed, "exits"):
             self.guest_quit(self.confirmed)
         self.assertEqual(self.ctx.guest.rpc.call_count, 4)
         self.ctx.stop_game.assert_not_called()
@@ -187,9 +181,9 @@ class VisitQuit(unittest.TestCase):
         args = SimpleNamespace(names=["guest-brings-character-into-hosts-world"], tag=None, hold=0, repeat=1, quit_to_desktop="guest")
         with patch.object(visit_quit, "run", steps.quit):
             ctx.command_scenario(args)
-            self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}),
+            self.assertEqual(steps.method_calls, [call.enter(ctx), call.counters({"": status(), "client": status()}, ANY),
                                                  call.quit(ctx, "guest", steps.enter.return_value),
-                                                 call.counters({"": status()}),
+                                                 call.counters({"": status()}, ANY),
                                                  call.logs(ctx.host.my_games, _game=ctx.host),
                                                  call.logs(ctx.host.my_games, _game=ctx.guest)])
             steps.reset_mock()

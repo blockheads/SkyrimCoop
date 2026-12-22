@@ -87,7 +87,3 @@ def local_ready(row):
     for prop in ("alpha", "parent_alpha"):
         problems += difference(prop, number(row.get(prop), prop), 100)
     return problems
-
-
-def enemy_count(row, expected):
-    return difference("compass enemies", field(row, "enemies", int), expected)

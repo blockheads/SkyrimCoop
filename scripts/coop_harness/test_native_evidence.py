@@ -4,9 +4,8 @@ from unittest.mock import call, patch
 
 from .checks import Missing, tools
 from .common import ESCAPE_KEY, UP_KEY, WOLF
-from .errors import TestFailure
+from .offline import Failed, offline
 from .actions import native_tools
-from .test_join_evidence import offline
 
 
 def actor(form, subject, copy=False, base=0x23ABE):
@@ -41,7 +40,7 @@ class Commands(unittest.TestCase):
         ctx.player_record.return_value = dict(name="Ria")
         line = "Ria used /weather rain."
         ctx.system_chat.side_effect = [[], [line], [], ["Ana used /weather rain."], [line, line]]
-        with self.assertRaisesRegex(TestFailure, "guest.*2 system"):
+        with self.assertRaisesRegex(Failed, "guest.*2 system"):
             native_tools.command(ctx, "guest", "/weather rain")
         ctx.say.assert_called_once_with("guest", "/weather rain")
         self.assertEqual(ctx.system_chat.call_args_list, [call("host")] * 2 + [call("guest")] * 3)

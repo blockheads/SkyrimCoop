@@ -4,7 +4,7 @@ import time
 
 from . import pickup
 from .input import aim_angles, key
-from ..checks import bodies, carry
+from ..checks import PLAYERS, bodies, carry
 from ..checks.inventory import counts, ready
 from ..errors import Inconclusive
 from ..evidence import check, observing, sample, until
@@ -13,7 +13,7 @@ TANKARD = 0x00060185
 INN = 0x000133C6
 HOLD, TAP = 1.0, 0.12
 TRY_SECONDS = 3
-SKYRIM_GRABS = 0.22  # fZKeyDelay: the press became a hold at 0.21, 0.21 and 0.22 s (2026-12-17 and 18)
+SKYRIM_GRABS = 0.22  # fZKeyDelay: the press became a hold at 0.21, 0.21 and 0.22 s
 GIVE_BACK = 0.1  # the limit for the mod to take it from the host's hand again
 RELEASE_SECONDS = 0.6  # a refused hold's release could still pick it up
 
@@ -41,7 +41,7 @@ class Tankard:
 
     def read(self):
         with observing("tankard reading"):
-            return {who: read(self.ctx, who) for who in pickup.PLAYERS}
+            return {who: read(self.ctx, who) for who in PLAYERS}
 
     def read_carried(self):
         """The pose can catch up. A lost grip or replacement copy cannot recover on a later poll."""
@@ -169,7 +169,7 @@ def aim(ctx, who):
 
 
 def place_at_tankard(ctx):
-    cells = {who: read(ctx, who).get("cell") for who in pickup.PLAYERS}
+    cells = {who: read(ctx, who).get("cell") for who in PLAYERS}
     check(ctx, "load both games with --cell RiverwoodSleepingGiantInn", cells,
           lambda row: counts(row, dict(host=INN, guest=INN)), setup=True)
     for who, x, y in (("host", -290, -232), ("guest", -340, -337)):

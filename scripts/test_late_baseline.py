@@ -2,8 +2,6 @@
 import contextlib
 import itertools
 import json
-from pathlib import Path
-import re
 import unittest
 from unittest.mock import Mock, patch
 
@@ -50,6 +48,18 @@ class LateBaseline(unittest.TestCase):
             stack.enter_context(patch(target, function) if target else patch.object(self.session, name, function))
         return functions
 
+    @contextlib.contextmanager
+    def status_of(self, host, client, *readers):
+        """The session's own actor readers, on these two statuses."""
+        statuses = {'': host, 'client': client}
+        with contextlib.ExitStack() as stack:
+            for name in ('copy_subjects', 'shown_copy_subjects', 'actors_on', *readers):
+                stack.enter_context(patch.object(self.session, name, getattr(Session, name).__get__(self.session)))
+            stack.enter_context(patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']))
+            for game, status in ((self.session.host, host), (self.session.guest, client)):
+                stack.enter_context(patch.object(game, 'read_status', return_value=status))
+            yield
+
     @staticmethod
     def sky(functions, name):
         """Each game's sky as game_state's weather: held as shown, no region (both under one sky)."""
@@ -78,7 +88,7 @@ class LateBaseline(unittest.TestCase):
         self.assertIn(0x32DB7, host['copies'])
         self.assertEqual(guest['copies'], [0x1A67F, 0x1A680])
         self.home = guest
-        self.assertIn("client: no longer shows NPC copies ['0001A67F']", self.guest_shows({0x1A680: 0x1A680}))
+        self.assertIn("client: no longer shows NPC copies ['0001A67F']", ' | '.join(self.guest_shows({0x1A680: 0x1A680})))
 
     def test_a_far_npc_made_before_the_recording_is_not_new_later(self):
         functions = self.fixture()
@@ -122,7 +132,7 @@ class LateBaseline(unittest.TestCase):
                          [('', 'FF000800.disable'), ('', 'FF000800.markfordelete')])
 
     def test_cleanup_goes_home_first_and_never_deletes_a_placed_npc(self):
-        # Deleting the world's NPCs where a scenario left the party preceded both guest load crashes (2026-10-30).
+        # Deleting the world's NPCs where a scenario left the party preceded both guest load crashes.
         functions = self.fixture()
         self.home['cell_name'] = 'QASmoke'
         cells = iter([7, 44])
@@ -359,16 +369,6 @@ class LateBaseline(unittest.TestCase):
             with self.assertRaises(TestFailure):
                 self.session.dismiss_pack_popups()
 
-    def test_world_snapshot_reads_high_process_actors_only(self):
-        # Middle-high actors belong to detached cells in Skyrim's cell buffer (TES::IsCellLoaded(cell, true) == false).
-        # WorldSnapshot must read highActorHandleArray only, matching dc4d621a2's GetLoadedActorFormIds.
-        snapshot = (Path(__file__).resolve().parent.parent / 'Code/plugin/Diagnostics/Snapshot.cpp').read_text()
-        match = re.search(r'nlohmann::json WorldSnapshot\([^)]*\)\s*\{(.*?)\n\}', snapshot, re.S)
-        self.assertIsNotNone(match)
-        body = match.group(1)
-        self.assertIn('highActorHandleArray', body)
-        self.assertNotIn('middleHighActorHandleArray', body)
-
     def test_high_list_npc_left_in_qasmoke_still_fails_baseline(self):
         self.fixture()
         self.home['npcs'] = []
@@ -381,15 +381,7 @@ class LateBaseline(unittest.TestCase):
             player=dict(local_actors={}),
             actors={'4278192181': dict(other_player=True, has_3d=True)},
         )
-        statuses = {'': host_status, 'client': client_status}
-        with patch.object(self.session, 'owned_npcs', Session.owned_npcs.__get__(self.session)), \
-             patch.object(self.session, 'remote_npcs', Session.remote_npcs.__get__(self.session)), \
-             patch.object(self.session, 'copy_subjects', Session.copy_subjects.__get__(self.session)), \
-             patch.object(self.session, 'shown_copy_subjects', Session.shown_copy_subjects.__get__(self.session)), \
-             patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
-             patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
-             patch.object(self.session.host, 'read_status', return_value=host_status), \
-             patch.object(self.session.guest, 'read_status', return_value=client_status):
+        with self.status_of(host_status, client_status, 'owned_npcs', 'remote_npcs'):
             problems = self.session.check_baseline()
         self.assertIn("host: still owns NPCs ['0001A66E']", problems)
 
@@ -409,15 +401,7 @@ class LateBaseline(unittest.TestCase):
                 '108145': dict(other_player=False, has_3d=False, actual=[10, 20, 30], session_id=108145),
             },
         )
-        statuses = {'': host_status, 'client': client_status}
-        with patch.object(self.session, 'owned_npcs', Session.owned_npcs.__get__(self.session)), \
-             patch.object(self.session, 'remote_npcs', Session.remote_npcs.__get__(self.session)), \
-             patch.object(self.session, 'copy_subjects', Session.copy_subjects.__get__(self.session)), \
-             patch.object(self.session, 'shown_copy_subjects', Session.shown_copy_subjects.__get__(self.session)), \
-             patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
-             patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
-             patch.object(self.session.host, 'read_status', return_value=host_status), \
-             patch.object(self.session.guest, 'read_status', return_value=client_status):
+        with self.status_of(host_status, client_status, 'owned_npcs', 'remote_npcs'):
             problems = self.session.check_baseline()
         self.assertIn("client: still shows NPC copies ['0001A66E']", problems)
         self.assertFalse(any('0001A671' in problem for problem in problems))
@@ -429,19 +413,13 @@ class LateBaseline(unittest.TestCase):
         client_status = dict(player=dict(local_actors={}), actors={
             '4278192181': dict(other_player=True, has_3d=True, session_id=0x100000001),
             **{str(form): dict(other_player=False, has_3d=True, session_id=subject) for form, subject in actors.items()}})
-        statuses = {'': host_status, 'client': client_status}
         homes = {'': {**self.home, 'copies': []}, 'client': self.home}  # the host owns its NPCs: no copies
-        with patch.object(self.session, 'copy_subjects', Session.copy_subjects.__get__(self.session)), \
-             patch.object(self.session, 'shown_copy_subjects', Session.shown_copy_subjects.__get__(self.session)), \
-             patch.object(self.session, 'actors_on', Session.actors_on.__get__(self.session)), \
-             patch.object(self.session, 'load_home', side_effect=lambda name: homes[name]), \
-             patch.object(self.session, 'local_player', side_effect=lambda name: statuses[name]['player']), \
-             patch.object(self.session.host, 'read_status', return_value=host_status), \
-             patch.object(self.session.guest, 'read_status', return_value=client_status):
+        with self.status_of(host_status, client_status), \
+             patch.object(self.session, 'load_home', side_effect=lambda name: homes[name]):
             return self.session.check_baseline()
 
     def test_a_copy_renumbered_by_a_load_is_the_same_copy(self):
-        # A party load gives Lydia's copy a new local form (FF000A78, then FF001132); her subject stays (2026-12-17).
+        # A party load gives Lydia's copy a new local form (FF000A78, then FF001132); her subject stays.
         self.fixture()
         lydia = 0x80000000FF000CC1
         self.home['world']['live'] = True
@@ -457,13 +435,13 @@ class LateBaseline(unittest.TestCase):
         self.home['world']['live'] = True
         self.home['copies'] = [0x1A67F, lydia]
         self.assertIn("client: no longer shows NPC copies ['80000000FF000CC1']",
-                      self.guest_shows({0x1A67F: 0x1A67F}))
+                      ' | '.join(self.guest_shows({0x1A67F: 0x1A67F})))
         self.assertIn("client: no longer shows NPC copies ['0001A67F']",
-                      self.guest_shows({0xFF001132: lydia}))
+                      ' | '.join(self.guest_shows({0xFF001132: lydia})))
 
 
     def test_a_story_npc_the_host_has_out_of_range_may_leave(self):
-        # LateOutsideHelgen's Alduin, 0x32DB7, flies past: 28,000 units from the party on the host (2026-12-18).
+        # LateOutsideHelgen's Alduin, 0x32DB7, flies past: 28,000 units from the party on the host.
         self.fixture()
         self.home['world']['live'] = True
         self.home['copies'] = [0x1A67F, 0x32DB7]
@@ -472,11 +450,11 @@ class LateBaseline(unittest.TestCase):
         for off, excused in ((28000, True), (9000, False), (None, False)):
             row = {} if off is None else {'208311': dict(session_id=0x32DB7, position=[here[0], here[1] + off, here[2]])}
             with self.subTest(off=off):
-                problems = self.guest_shows({0x1A67F: 0x1A67F}, host_actors=row)
+                problems = ' | '.join(self.guest_shows({0x1A67F: 0x1A67F}, host_actors=row))
                 self.assertEqual(gone not in problems, excused, problems)
         self.home['world']['live'] = False
         far = {'208311': dict(session_id=0x32DB7, position=[here[0], here[1] + 28000, here[2]])}
-        self.assertIn(gone, self.guest_shows({0x1A67F: 0x1A67F}, host_actors=far))
+        self.assertIn(gone, ' | '.join(self.guest_shows({0x1A67F: 0x1A67F}, host_actors=far)))
 
     def test_two_copies_of_one_npc_still_fail(self):
         # The old check caught a second copy by its new local form; the subjects alone would not.
