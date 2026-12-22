@@ -61,6 +61,7 @@ every other section needs the duo.
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
 - [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
 - [A guest that came back stays travelling for the host](#a-guest-that-came-back-stays-travelling-for-the-host): small
+- [An arriving guest pushes the horse the host sits on](#an-arriving-guest-pushes-the-horse-the-host-sits-on): small
 
 **Plugin compatibility**
 
@@ -729,6 +730,17 @@ Agent task: read 42774 and its caller in IDA (an animation graph's load from a s
 player, still seated or half on, the load reads freed.
 
 Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
+
+### An arriving guest pushes the horse the host sits on
+
+A guest arrives on the host's spot. The two players pass through one another until they part (`DecideOverlaps`), but the
+host's horse does not, so the guest walks out of it and pushes it: 27 units on both games in `native-mounted-join`
+(2026-12-22), 10 to 16 in earlier runs. [Arriving later](requirements/general/arriving-later.md) R4 says nobody is pushed.
+
+Agent task: give an arriving player the pass a rider has after getting off (`PlayerOverlaps::landings`), for the horse of
+a player on the same spot. Then `rides.beside` can ask for the exact distance again.
+
+Size: small. Needs: GameTests, then the duo (`native-mounted-join`).
 
 ### A guest that came back stays travelling for the host
 

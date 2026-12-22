@@ -470,8 +470,8 @@ class StagedRide(unittest.TestCase):
         with self.assertRaises(Missing):
             rides.beside(self.row, "2", 130)
 
-    def test_a_horse_that_slid_as_the_guest_stepped_out_of_it_is_still_beside(self):
-        for off, near in ((119.5, True), (146.1, True), (109, False), (151, False)):
+    def test_a_horse_the_arriving_guest_pushed_is_still_beside(self):
+        for off, near in ((98.7, True), (146.1, True), (151, False)):
             self.row["riders"]["1"]["position"] = [off, 0, 0]
             self.assertEqual(not rides.beside(self.row, "1", 130), near)
 

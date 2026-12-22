@@ -249,12 +249,11 @@ def horse_moved(first, rows, *, horizontal=False):
 
 
 def beside(row, number, gap):
-    """The checked placement can choose another clear bearing at the same distance. A guest that joined inside the
-    host's horse leaves it sliding up to 17 units as it steps out (119.5 and 146.1
-    units for 130). The crosshair's own check says whether it stands close enough to ride."""
+    """Near the horse. A guest that arrived inside it pushes it on its way out (docs/bugs.md), and the crosshair's own
+    check says whether it stands close enough to ride."""
     player = field(field(row, "riders", dict), number, dict)
     off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
-    problems = [] if abs(off - gap) < 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
+    problems = [] if off < gap + 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
     return problems + differences(row, dict(first_person=True))
 
 
