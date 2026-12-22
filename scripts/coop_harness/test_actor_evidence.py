@@ -741,64 +741,76 @@ class NpcStories(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_count, 3)
         ctx.unstage.assert_called_once()
 
-    def package_story(self, *, host=None, guest=None, let_go=True, forgotten=True):
+    def package_story(self, *, talks=True, ends_after_join=False, copy=(), runtime=(), let_go=True, forgotten=True):
+        """The host's talk lasts while both animals are frozen. A join gives the guest what the host has at that moment."""
         ctx = offline()
-        pair = dict(persistent=True, extra_package=True, extra_package_data=True)
-        guests = iter([pair, dict(pair, **(guest or {}))])
-        rows = {"host": lambda: dict(pair, **(host or {})), "client": lambda: next(guests)}
-        ctx.actor_on.side_effect = lambda who, _form: dict(mod=dict(runtime=rows[who]()))
-        ctx.actor_place.return_value = dict(persistent=True, copy=True, cell_attached=False)
-        ctx.player_command.return_value = dict(ok=True, let_go=let_go)
-        ctx.in_memory.return_value = not forgotten
+        frozen, both = set(), {stored_package.RABBIT, stored_package.OTHER_RABBIT}
+        state = SimpleNamespace(talking=False, guest={}, held=False)
+
+        def pair(on):
+            return dict(persistent=False, extra_package=on, extra_package_data=on)
+
+        def freeze(who, npc, on=True):
+            (frozen.add if on else frozen.discard)(npc)
+
+        def console(who, line):
+            state.talking = state.talking or talks and "StartConversation" in line
+
+        def join():
+            state.guest = dict(pair(state.talking and frozen == both), **dict(runtime))
+            state.talking = state.talking and not ends_after_join
+
+        def row(who, form):
+            state.talking = state.talking and frozen == both
+            if who == "host":
+                return dict(mod=dict(runtime=pair(state.talking)))
+            held = dict(state.guest, persistent=state.held or state.guest["persistent"])
+            return dict(dict(role="copy", mod=dict(process_me=True, runtime=held)), **dict(copy))
+
+        def command(who, request):
+            if request["cmd"] in ("promote_reference", "demote_reference"):
+                state.held = request["cmd"] == "promote_reference"
+            return dict(ok=True, let_go=let_go)
+
+        ctx.freeze, ctx.console_on.side_effect, ctx.rejoin_client.side_effect = freeze, console, join
+        ctx.actor_on.side_effect, ctx.player_command.side_effect = row, command
+        ctx.actor_place.side_effect = lambda who, form: dict(persistent=state.held, copy=True, cell_attached=False)
         ctx.game.return_value.rpc.return_value = dict(ok=True)
+        ctx.in_memory.return_value = not forgotten
+        self.frozen = frozen
         return ctx
 
-    def test_the_alias_lets_go_of_a_copy_the_guest_then_forgets(self):
+    def test_a_guest_joins_during_the_talk_and_its_game_forgets_the_copy_the_alias_let_go(self):
         ctx = self.package_story()
         package.run(ctx)
-        calls = [c[0] for c in ctx.mock_calls]
-        self.assertEqual([c for c in calls if c in ("freeze", "console_on", "rejoin_client")][:6],
-                         ["freeze", "freeze", "console_on", "rejoin_client", "freeze", "freeze"])
-        self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
-                         ["copy_do_nothing", "promote_reference", "demote_reference"])
+        ctx.in_memory.assert_called_with("guest", stored_package.RABBIT)
+        self.assertFalse(self.frozen or ctx.cleanup_errors)
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
-        ctx.in_memory.assert_called_with("client", stored_package.RABBIT)
 
-    def test_a_copy_the_alias_never_released_or_the_guest_never_forgets_proves_nothing(self):
-        for changes, error in ((dict(let_go=False), "let_go"), (dict(forgotten=False), "in memory")):
-            with self.subTest(changes=changes), self.assertRaisesRegex(Inconclusive, error):
-                package.run(self.package_story(**changes))
-
-    def test_a_lost_package_still_lets_the_alias_go_and_takes_the_party_home(self):
-        ctx = self.package_story(guest=dict(extra_package_data=False))
-        with self.assertRaisesRegex(TestFailure, "extra_package_data"):
+    def test_half_the_pair_on_the_guest_is_a_failure_and_the_party_still_goes_home(self):
+        ctx = self.package_story(runtime=dict(extra_package=False))
+        with self.assertRaisesRegex(TestFailure, "extra_package False") as failure:
             package.run(ctx)
+        self.assertNotIsInstance(failure.exception, Inconclusive)
         self.assertEqual(ctx.player_command.call_args.args[1]["cmd"], "demote_reference")
         self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
         self.assertFalse(ctx.cleanup_errors)
 
-    def test_the_guest_joins_only_once_the_hosts_animal_is_interrupted(self):
-        ctx = self.package_story(host=dict(extra_package=False, extra_package_data=False))
-        with self.assertRaisesRegex(Inconclusive, "interrupted package stored"):
-            package.run(ctx)
-        ctx.rejoin_client.assert_not_called()
-        ctx.player_command.assert_not_called()
-        self.assertEqual(ctx.both_go.call_args_list, [call(stored_package.OUTDOOR_CELL), call(stored_package.HOME_CELL)])
-
-    def test_a_talk_that_ends_before_the_guest_has_joined_is_the_hosts(self):
-        ctx = self.package_story()
-        lasting = iter([True, False])
-        def runtime(who, _form):
-            self.assertEqual(who, "host")
-            pair = next(lasting, False)
-            return dict(mod=dict(runtime=dict(persistent=False, extra_package=pair, extra_package_data=pair)))
-        ctx.actor_on.side_effect = runtime
-        with self.assertRaisesRegex(Inconclusive, "interrupted package stored"):
-            package.run(ctx)
-        ctx.rejoin_client.assert_called_once()
-        rabbits = (stored_package.RABBIT, stored_package.OTHER_RABBIT)
-        self.assertEqual(ctx.freeze.call_args_list, [call("", r) for r in rabbits] + [call("", r, False) for r in rabbits])
-        self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
+    def test_a_copy_that_proves_nothing_is_no_verdict(self):
+        for changes, error in ((dict(talks=False), "host.*extra_package False"),
+                             (dict(ends_after_join=True), "host.*extra_package False"),
+                             (dict(runtime=dict(extra_package_data=False)), "extra_package_data False"),
+                             (dict(runtime=dict(persistent=True)), "persistent True"),
+                             (dict(copy=dict(role="local")), "role local"),
+                             (dict(copy=dict(mod=dict(process_me=False, runtime=dict(persistent=False, extra_package_data=True)))),
+                              "process_me False"),
+                             (dict(let_go=False), "let_go"), (dict(forgotten=False), "in memory")):
+            ctx = self.package_story(**changes)
+            with self.subTest(changes=changes), self.assertRaisesRegex(Inconclusive, error):
+                package.run(ctx)
+            self.assertFalse(self.frozen)
+            self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
+            self.assertEqual(ctx.rejoin_client.called, "talks" not in changes)
 
     def test_the_counter_films_compare_clips_coverage_and_the_second_crossing(self):
         def clips(game, at, *names):
