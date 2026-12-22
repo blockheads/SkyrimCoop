@@ -204,6 +204,11 @@ AppearanceUpdate DecideAppearance(bool aRaceChanged, bool aHasModel)
     return aHasModel ? AppearanceUpdate::SwitchRaceAndRebuild : AppearanceUpdate::SwitchRace;
 }
 
+uint8_t AppearanceEquipFlags(AppearanceUpdate aUpdate) noexcept
+{
+    return aUpdate == AppearanceUpdate::SwitchRaceAndRebuild ? 0x34 : 0;
+}
+
 bool CanRender(BuildStep aStep)
 {
     // The body, its equipment and the graph are usable while a value write or trim settles.

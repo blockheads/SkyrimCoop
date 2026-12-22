@@ -1322,6 +1322,28 @@ TEST_CASE_METHOD(FightGames, "A werewolf's howl follows its script after each ra
     CHECK_FALSE(home.magic.shouts.contains(second.actor));
 }
 
+TEST_CASE_METHOD(FightGames, "A player copy keeps Havok after switching into Beast Form and back",
+                 "[copies][copy-looks][req:features/actors:E16]")
+{
+    auto guestOwner = Dressed(second);
+    auto hostOwner = Dressed(first);
+    REQUIRE(home.actors.HasHavok(second.actor));
+    REQUIRE(guest.actors.HasHavok(first.actor));
+
+    for (const auto race : {0xcdd84u, 0x13746u})
+    {
+        guestOwner.looks.race = race;
+        guest.game.Actors().Report(guestOwner);
+        hostOwner.looks.race = race;
+        home.game.Actors().Report(hostOwner);
+        Frames(15);
+        CHECK(home.actors.actors.at(second.actor).looks.race == race);
+        CHECK(guest.actors.actors.at(first.actor).looks.race == race);
+        CHECK(home.actors.HasHavok(second.actor));
+        CHECK(guest.actors.HasHavok(first.actor));
+    }
+}
+
 TEST_CASE_METHOD(FightGames, "A relayed Firebolt announces its entry once even if the victim resists",
                  "[magic][friendly-fire][req:features/magic:R1][req:general/once:R1]")
 {

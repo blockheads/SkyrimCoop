@@ -14,6 +14,10 @@ TEST_CASE("Only a race change with an attached model needs a new skeleton", "[co
     CHECK(DecideAppearance(false, false) == AppearanceUpdate::Parts);
     CHECK(DecideAppearance(true, false) == AppearanceUpdate::SwitchRace);
     CHECK(DecideAppearance(true, true) == AppearanceUpdate::SwitchRaceAndRebuild);
+    CHECK(AppearanceEquipFlags(AppearanceUpdate::Parts) == 0);
+    CHECK(AppearanceEquipFlags(AppearanceUpdate::SwitchRace) == 0);
+    // Bit 0x20 reloads 3D (detaching Havok on NPC copies), bit 0x04 rebuilds the head, bit 0x10 reattaches Havok.
+    CHECK(AppearanceEquipFlags(AppearanceUpdate::SwitchRaceAndRebuild) == 0x34);
 }
 
 TEST_CASE("The same life can fall once and can never stand up again", "[copies][death]")

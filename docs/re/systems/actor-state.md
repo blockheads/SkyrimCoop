@@ -188,9 +188,24 @@ A point from another animation project cannot be replayed on this graph.
   recomputes values and resets caches.
 - `SetEquipFlag` (39907) ORs a byte into middle-high +0x311. The reader (39911) returns zero when
   there is no middle-high data. `AIProcess::Update3DModel_Impl` (39395) waits for queued work and
-  takes the full replacement path for bit 0x20. It clears the reference's 3D at 0x1406F681D and
-  asks its cell to attach 3D again at 0x1406F6862. `Actor::DoReset3D` (40255) uses 0x17 on the
-  immediate path and does not request that bit.
+  takes the full replacement path for bit 0x20. It clears the reference's 3D at 0x1406F681D
+  (`TESObjectREFR::Set3DLocked(0)` -> `Actor::Set3D(0)` 37178 -> `TESObjectREFR::sub_19730` ->
+  `Actor::DetachHavok` 37307, removing the layer-30 capsule and layer-8 biped bodies from `bhkWorld`
+  and clearing `loadedData->flags &= ~1`), reloads 3D via `a2->Load3D(0)` at 0x1406F682A, and
+  asks its cell to attach 3D again at 0x1406F6862 (`TESObjectCELL::AttachReference3D` 19413).
+  `PlayerCharacter::Load3D` (40458, 0x140747949) calls `InitHavok` itself, so `0x14` keeps Havok,
+  whereas `Actor::Load3D` (37177, 0x1406713E0) never calls `InitHavok` on an NPC copy — leaving a
+  copy in an interior cell (`Character::UpdateCellAttachment` 37352 returns immediately on interior
+  cells) permanently detached from `bhkWorld` (arrows/shouts pass through, ragdolls freeze
+  `in_world: false`) if only `0x24` is requested.
+- Setting bit `0x10` as well (`0x34`, matching `papyrus::Actor::SetRace` 54758 which adds `0x17`
+  over `SwitchRace`'s `0x24`) causes `Update3DModel_Impl` at 0x1406F6AC0 to run
+  `TESObjectREFR::SetScale(a2, refScale * 0.01f)` (19665, 0x1402E6F80) after the new 3D attaches.
+  Because `refScale` is unchanged, `SetScale` skips `AddChange(16)`, destroys the old race's
+  controller (`Actor::Func168_37306` at vfunc +0x540), and calls `Actor::InitHavok` (37308 ->
+  `Character::sub_37171` -> `Actor::MoveHavok` 37551), rebuilding the race-sized capsule and
+  reattaching both capsule (layer 30) and biped bodies (layer 8) to `bhkWorld`. `Actor::DoReset3D`
+  (40255) uses `0x17` on the immediate path and does not request bit `0x20`.
 
 ## A copy's sheathe (2026-12-06, dialogue-refused-start)
 

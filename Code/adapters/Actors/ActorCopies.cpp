@@ -664,11 +664,13 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
         return;
     }
     actor->SwitchRace(next->raceForm.race, false);
-    // SwitchRace skips its 0x24 when the new base already has the race. Bit 0x20 replaces the old 3D (39395).
-    if (update == AppearanceUpdate::SwitchRaceAndRebuild && actor->currentProcess)
+    // SwitchRace skips its 0x24 when the new base already has the race. Update3DModel_Impl (39395) on bit 0x20
+    // detaches Havok (19730 -> 37307) and calls Actor::Load3D (37177, which omits InitHavok on NPCs); bit 0x10
+    // runs SetScale (19665) -> Func168_37306 + InitHavok (37308 -> 37551), matching papyrus::Actor::SetRace (54758).
+    if (const auto flags = AppearanceEquipFlags(update); flags && actor->currentProcess)
     {
         ENGINE_FUNCTION(setEquipFlag, 39907);
-        setEquipFlag(actor->currentProcess, 0x24);
+        setEquipFlag(actor->currentProcess, flags);
     }
 }
 
