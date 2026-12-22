@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .. import probes
 from ..checks import Missing, combat, death, magic
-from ..evidence import check, require_reading, sample, until
+from ..evidence import check, observing, require_reading, sample, until
 from ..game import player_loaded
 from .actors import copy_reading, discard_spawn
 from .magic import counters, frame, reading, status
@@ -1328,19 +1328,15 @@ def survey_ragdolls(ctx, report, victims):
 
 
 def walk_after_pair(ctx, report, attacker):
-    """The attacker is free: it walks off, another way when the room or the body is in its first."""
-    for button in ("back", "strafe_left", "strafe_right"):
-        at = position(ctx.player_snapshot(attacker))
-        ctx.player_command(attacker, {"cmd": "input", "button": button, "down": True})
-        try:
-            _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks {button}",
-                                         lambda at=at: position(ctx.player_snapshot(attacker)),
-                                         lambda now, at=at: combat.moved(now, at, 30), 3)
-        finally:
-            with cleanup(ctx):
-                ctx.player_command(attacker, {"cmd": "input", "button": button, "down": False})
-        if not problems:
-            return
+    """The attacker is free: it walks off, along the first way with no wall in it."""
+    before = ctx.player_snapshot(attacker)
+    at, facing = position(before), heading(before.get("placement") or {})
+    ways = {facing + 180: "back", facing - 90: "strafe_left", facing + 90: "strafe_right"}
+    with observing("a way off for the attacker"):
+        way = ways[ctx.clear_way(attacker, list(ways), 100)]
+    with pressing(ctx, attacker, way):
+        _, problems = observe_window(ctx, f"[{attacker or 'host'}] the attacker walks ({way})",
+                                     lambda: position(ctx.player_snapshot(attacker)), lambda now: combat.moved(now, at, 30), 3)
     report["problems"].extend(f"[{attacker or 'host'}] attacker after kill move: {p}" for p in problems)
 
 

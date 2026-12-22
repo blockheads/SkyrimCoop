@@ -510,19 +510,25 @@ class KillMoves(unittest.TestCase):
             _, problems = combat.pair_deaths({"": row(stood=stood), "client": row(stood=0.1)}, "client", 2)
             self.assertEqual(problems, wrong)
 
-    def test_an_attacker_with_something_behind_it_walks_off_sideways(self):
-        for blocked, pressed, said in ((1, ["back", "strafe_left"], 0), (3, ["back", "strafe_left", "strafe_right"], 1)):
-            ctx, report, down = MagicMock(), dict(problems=[]), []
-            ctx.player_command.side_effect = lambda who, c: down.append(c["button"]) if c["down"] else None
-            ctx.player_snapshot.side_effect = lambda who: dict(position=[0 if len(down) <= blocked else 40 * len(down), 0, 0])
-            def window(ctx, what, read, judge, seconds):
-                down.append(down.pop()); now = read()
-                return now, judge(now)
-            with patch.object(play, "observe_window", side_effect=window), \
-                    patch.object(play, "position", side_effect=lambda row: row["position"]):
-                play.walk_after_pair(ctx, report, "client")
-            self.assertEqual((down, len(report["problems"])), (pressed, said))
-            self.assertEqual(sum(not c.args[1]["down"] for c in ctx.player_command.call_args_list), len(pressed))
+    def test_the_attacker_presses_one_open_way_and_a_locked_one_fails(self):
+        for clear, button, travelled, said in ((180, "back", 40, 0), (270, "strafe_left", 40, 0), (180, "back", 20, 1)):
+            ctx, report = context(3), dict(problems=[])
+            places = iter([0, 0, 10, travelled])
+            ctx.player_snapshot.side_effect = lambda who: dict(
+                placement=dict(position=[next(places), 0, 0], rotation=[0, 0, 0]))
+            ctx.clear_way.side_effect = lambda who, ways, reach: next(w for w in ways if w % 360 == clear)
+            play.walk_after_pair(ctx, report, "client")
+            ctx.press.assert_called_once_with("client", button)
+            ctx.release.assert_called_once_with("client", button)
+            self.assertEqual(len(report["problems"]), said)
+
+    def test_an_attacker_walled_in_after_its_kill_move_proves_nothing(self):
+        ctx = context()
+        ctx.player_snapshot.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, 0]))
+        ctx.clear_way.side_effect = Failure("none clear")
+        with self.assertRaisesRegex(Inconclusive, "none clear"):
+            play.walk_after_pair(ctx, dict(problems=[]), "client")
+        ctx.press.assert_not_called()
 
     def test_a_blow_inside_the_slide_compares_every_frame_to_the_blow(self):
         for lengths in ((0.38, 0.48), (0.48, 0.38), (0.35, 0.36)):
