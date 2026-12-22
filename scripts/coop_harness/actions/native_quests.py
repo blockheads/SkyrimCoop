@@ -1,6 +1,7 @@
 """Shared quests and gifts to NPCs, from the journals of two freshly loaded games."""
 from contextlib import contextmanager
 
+from ..checks.population import one, representative
 from .native_tools import guest_chat_marker
 from .inventory import chest_list, list_texts, guest_record, open_menus
 from ..checks import PLAYERS, inventory, Missing, quests
@@ -158,7 +159,7 @@ def guest_speaker(ctx, form):
           lambda ready: expected(ready, True, "takes input"), 15, setup=True)
 
     def ready(host, guest):
-        return population.representative(host, guest, population.one(host, "form", form))
+        return representative(host, guest, one(host, "form", form))
 
     actors = population.observe(ctx, f"{form:X} is alive with one ready copy", ready, timeout=20)
     return ready(actors["host"]["actors"], actors["guest"]["actors"])["form"]

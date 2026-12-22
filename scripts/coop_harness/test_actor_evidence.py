@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
+from .checks.population import CHICKEN
 from .actions.actors import ActorsActions, host_npc, wait_copy
 from .actions.combat import CombatActions
 from .actions.input import InputActions
@@ -418,7 +419,7 @@ class PopulationEvidence(unittest.TestCase):
     def test_installed_inn_can_replace_both_solo_models_and_reuse_the_chicken_form(self):
         keeper = dict(form=population.ORGNAR, base=15, mode="local", subject=18, model=True, root=[0, 0, 0],
                       dead=False, position=[0, 0, 0], sit=0, yaw=0, graph_tick=0, registration=0, ready=False)
-        bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=19)
+        bird = dict(keeper, form=0xFF000001, base=CHICKEN, subject=19)
         original = dict(keeper, subject=0)
         solo = dict(bird, subject=0, handle=30)
         copy = dict(keeper, mode="copy", ready=True, registration=51, graph_tick=200, model_changed=True)
@@ -595,7 +596,7 @@ def inn_games(case):
                                       most_backtrack_60=1.2))
     keeper = dict(form=population.ORGNAR, base=5, mode="local", subject=40, model=True, dead=False, ready=False,
                   registration=0, sit=0, yaw=0.0, handle=3)
-    bird = dict(keeper, form=0xFF000001, base=population.CHICKEN, subject=41, handle=8)
+    bird = dict(keeper, form=0xFF000001, base=CHICKEN, subject=41, handle=8)
     person = dict(keeper, base=7, mode="copy", ready=True, registration=9, handle=4,
                   **dict.fromkeys(("looks", "outfit", "hands", "state", "process"), True))
 

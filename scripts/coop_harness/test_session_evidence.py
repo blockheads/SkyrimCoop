@@ -6,6 +6,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
+from .checks.population import CHICKEN
 from .actions import join as actions
 from .actions.join import JoinActions
 from .actions.session import SessionActions
@@ -381,7 +382,7 @@ class InnVisits(unittest.TestCase):
 
         ctx.player_command.side_effect = [dict(actors=[actor(7)]), dict(actors=[actor(1)])]
         arrival.healthy(ctx, 7, no_chicken=True)
-        bird = dict(base=arrival.population.CHICKEN, model=True, form=10, subject=30)
+        bird = dict(base=CHICKEN, model=True, form=10, subject=30)
         ctx.player_command.side_effect = [dict(actors=[dict(actor(7), graph_tick=0), bird]),
                                          dict(actors=[dict(actor(1), hands=False, process=False)])] * 3
         with self.assertRaisesRegex(TestFailure, "playback.*chicken.*hands.*process"):

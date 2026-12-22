@@ -9,7 +9,7 @@ from ..checks.inventory import number, point
 from ..common import INSTANCE
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample
-from .physics import event_cursors, events_since
+from .physics import event_cursors
 
 TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with nobody on them.
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
@@ -96,7 +96,7 @@ def trap_round(ctx, game, at, gap, holder_at, use, pull, walk_on, walk_within, s
         row["hits"] = traps.damage(row)
         row["samples"] = [before, *actions, min(before, *actions, *watch, number(final, "final health"))]
         for label, side in INSTANCE.items():
-            events = events_since(ctx, side, since[side])
+            events, _ = ctx.engine_events(side, since[side], strict=True)
             row[label] = traps.contacts(events, 12)
             targets = (0x14, ctx.other_player_form(side))
             row["struck"][label] = [f"{target:X} by {cause:X}" for target, cause in traps.hits(events, targets)][:8]

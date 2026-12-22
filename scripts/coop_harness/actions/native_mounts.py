@@ -11,7 +11,7 @@ from ..checks.mounts import (
     PLAYERS, approach_problems, contact_problems, guest_can_turn, identities, release_problems, replacements,
     screen_problems, seat_problems, stop_problems, strides, walk_clear_problems,
 )
-from ..checks.population import players
+from ..checks.population import one, players
 from ..checks.session import field
 from ..checks.terrain import STOP_SECONDS
 from ..common import CREATED_ID, OUTDOOR_CELL
@@ -455,7 +455,7 @@ def place_horse(ctx, heading=ROAD_HEADING):
     ctx.console_on("host", f"player.placeatme {HORSE:X} 1")
 
     def created(host):
-        return population.one([row for row in host if row["form"] >= CREATED_ID and row["form"] not in existing],
+        return one([row for row in host if row["form"] >= CREATED_ID and row["form"] not in existing],
                               "base", HORSE)
 
     return created

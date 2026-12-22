@@ -59,29 +59,8 @@ def pressing(ctx, game, button):
             ctx.release(game, button)
 
 
-def engine_history(ctx, game, since):
-    try:
-        events, end = ctx.engine_events(game, since)
-    except GameCrash:
-        raise
-    except (TestFailure, KeyError, TypeError, ValueError) as error:
-        raise Inconclusive(f"[{game or 'host'}] engine events unavailable: {error}") from error
-    if type(end) is not int or not isinstance(events, list):
-        raise Inconclusive(f"[{game or 'host'}] unreadable engine event cursor")
-    return events, end
-
-
 def event_cursors(ctx):
-    return {game: engine_history(ctx, game, 0)[1] for game in GAMES}
-
-
-def events_since(ctx, game, since):
-    # ScriptEvents keeps consecutive sequence numbers even when it evicts old entries.
-    events, end = engine_history(ctx, game, since)
-    if (type(since) is not int or len(events) != end - since
-            or any(not isinstance(e, dict) or not e.get("kind") for e in events)):
-        raise Inconclusive(f"[{game or 'host'}] incomplete engine events from {since} to {end}")
-    return events
+    return {game: ctx.engine_events(game)[1] for game in GAMES}
 
 
 def player_position(ctx, game):
@@ -607,7 +586,7 @@ class PhysicsActions:
 
     def object_events(ctx, instance, since, ref):
         """The object events since that number, by kind in order."""
-        events = events_since(ctx, instance, since)
+        events, _ = ctx.engine_events(instance, since, strict=True)
         return [e["kind"] for e in events if (e["kind"] in OBJECT_EVENTS and e.get("object") == ref)
                 or (e["kind"] == "container_changed" and ref in (e.get("from"), e.get("to")))]
 

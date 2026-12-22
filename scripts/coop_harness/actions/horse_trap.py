@@ -2,7 +2,7 @@
 import math
 
 from .mounts import clear_bearing, forward
-from .physics import event_cursors, events_since
+from .physics import event_cursors
 from .traps import horse_health
 from ..checks import rides, traps
 from ..common import INSTANCE
@@ -34,7 +34,7 @@ def host_lays_bear_trap_ahead(horse):
     with observing("the laid trap"):
         laid = dict(spot=spot, trap={who: (ctx.world_state(game, [refs[who]]).get(refs[who]) or {}).get("position")
                                      for who, game in INSTANCE.items()},
-                    host_hits=list(traps.hits(events_since(ctx, "", before[""]), (0x14,))))
+                    host_hits=list(traps.hits(ctx.engine_events("", before[""], strict=True)[0], (0x14,))))
     check(ctx, "the bear trap waits on the horse's path in both games", laid,
           lambda row: rides.trap_laid(row, 60), setup=True)
     return BearTrap(ctx, refs, bearing)
@@ -66,7 +66,7 @@ class BearTrap:
         check(self.ctx, "the horse took one hit in all", final, traps.horse_hit)
 
     def hits(self):
-        seen = {who: events_since(self.ctx, game, self.since[game]) for who, game in INSTANCE.items()}
+        seen = {who: self.ctx.engine_events(game, self.since[game], strict=True)[0] for who, game in INSTANCE.items()}
         return dict(before=self.before, health=horse_health(self.ctx, "", self.owner), trap=self.refs,
                     causes=traps.causes(seen["host"], self.owner) + traps.causes(seen["guest"], self.copy),
                     contacts={who: traps.contacts(events, 6, names=True) for who, events in seen.items()})

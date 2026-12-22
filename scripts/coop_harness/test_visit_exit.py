@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock, call, patch
 
+from .checks.population import CHICKEN
 from .common import ENTER_KEY, INN
 from .checks import Missing, visits
 from .errors import Inconclusive, TestFailure
@@ -127,7 +128,7 @@ class VisitExit(unittest.TestCase):
 
 
 ID = 2**60 + 17
-CHICKEN = 0xFF000003
+BIRD = 0xFF000003
 
 
 class InnVisits(unittest.TestCase):
@@ -190,7 +191,7 @@ class InnVisits(unittest.TestCase):
             inn = [dict(form=visit_exit.population.ORGNAR, base=1, model=True, mode="local", dead=False, root=[1, 2, 3])]
             placed = any("placeatme" in c.args[1] for c in self.ctx.console_on.call_args_list)
             if who == "guest" and placed:
-                inn.append(dict(form=CHICKEN, base=visit_exit.population.CHICKEN, model=True, mode="local", dead=False,
+                inn.append(dict(form=BIRD, base=CHICKEN, model=True, mode="local", dead=False,
                                 root=[1, 2, 3]))
             return dict(actors=[dict(a, subject=0) for a in inn])
         return dict(session=dict(self.host, request="join", transfer=True))
@@ -225,9 +226,9 @@ class InnVisits(unittest.TestCase):
 
     def test_another_chicken_or_a_leftover_copy_is_not_the_own_inn(self):
         guest = visit_exit.inn_guest(self.ctx)
-        bird = dict(form=CHICKEN + 1, base=visit_exit.population.CHICKEN, model=True, mode="local", dead=False,
+        bird = dict(form=BIRD + 1, base=CHICKEN, model=True, mode="local", dead=False,
                     root=[1, 2, 3])
-        for actors in ([bird], [dict(bird, form=CHICKEN), dict(bird, form=5, base=7, mode="copy")]):
+        for actors in ([bird], [dict(bird, form=BIRD), dict(bird, form=5, base=7, mode="copy")]):
             with self.subTest(actors=actors), patch.object(visit_exit, "_actors", return_value=actors), \
                     self.assertRaisesRegex(TestFailure, "returns without copies"):
                 guest._local_chicken()

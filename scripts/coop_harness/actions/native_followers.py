@@ -1,6 +1,8 @@
 """Companions recruited in fresh QASmoke games, through the same dialogue lines a player picks."""
 from contextlib import contextmanager
 
+from .physics import pressing
+from ..checks.population import one, representative
 from . import pickup, population
 from .inventory import chest_list, open_menus
 from .menus import CONTAINER, opened
@@ -9,7 +11,7 @@ from ..checks.combat import moved, together
 from ..checks.dialogue import cursor, pick_ready, talking
 from ..checks.session import differences, field
 from ..common import ACTIVATE_KEY, CREATED_ID, DOWN_KEY, HOME_CELL, LYDIA, TAB_KEY, UP_KEY
-from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..errors import GameCrash, Inconclusive, TestFailure
 from ..evidence import check as judge, observing, until
 
 RECRUIT, FOLLOW, WAIT, DISMISS, TRADE = 0xB0EE6, 0x75083, 0x75084, 0x5C80C, 0x60020
@@ -118,13 +120,9 @@ def walk_away(ctx):
     except TestFailure as error:
         raise Inconclusive(f"blocked guest walk: {error}") from error
     ctx.console_on("guest", f"player.setangle z {way}")
-    ctx.press("guest", "forward")
-    try:
+    with pressing(ctx, "guest", "forward"):
         until(ctx, "the followed guest walks away", lambda: ctx.my_position("guest"),
               lambda at: moved(at, start, 450), 15, setup=True)
-    finally:
-        with cleanup(ctx):
-            ctx.release("guest", "forward")
 
 
 def spawn(ctx, base):
@@ -133,16 +131,16 @@ def spawn(ctx, base):
     ctx.console_on("host", f"player.placeatme {base:X} 1")
 
     def added(actors):
-        return population.one([a for a in actors if a["form"] >= CREATED_ID and a["form"] not in before],
+        return one([a for a in actors if a["form"] >= CREATED_ID and a["form"] not in before],
                               "base", base)
 
     def problems(host, guest):
         actor = added(host)
-        return actors.tracking(actor, population.representative(host, guest, actor), f"{base:X}")
+        return actors.tracking(actor, representative(host, guest, actor), f"{base:X}")
 
     rows = population.census(ctx, f"{base:X} has one live guest copy", problems, timeout=20, setup=True)
     npc = added(rows["host"]["actors"])
-    copy = population.one(rows["guest"]["actors"], "subject", npc["subject"])
+    copy = one(rows["guest"]["actors"], "subject", npc["subject"])
     return {"host": npc["form"], "guest": copy["form"]}
 
 

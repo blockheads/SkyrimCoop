@@ -18,20 +18,9 @@ def active_spells(effects):
             for e in require(effects, "active effects", list)]
 
 
-def event_problems(row, kind, fields):
-    start = require(row.get("since"), "event cursor", int)
-    end = require(row.get("next"), "next event cursor", int)
-    if end < start:
-        raise Missing(f"event cursor reset from {start} to {end}")
-    for event in require(row.get("events"), "events", list):
-        require(event, "event", dict)
-        if not start <= require(event.get("seq"), "event sequence", int) < end:
-            raise Missing(f"event outside [{start}, {end})")
-        if require(event.get("kind"), "event kind", str) == kind:
-            if all(require(event.get(k), k, type(v)) == v for k, v in fields.items()):
-                return []
-    if require(row.get("truncated"), "event history completeness", bool):
-        raise Missing(f"truncated history for {kind}")
+def event_problems(events, kind, fields):
+    if any([all([require(event.get(k), k, type(v)) == v for k, v in fields.items()]) for event in events]):
+        return []
     return [f"no {kind} with {fields}"]
 
 

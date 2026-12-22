@@ -6,7 +6,7 @@ from .actors import host_npc
 from .combat import npc_health, player_copy, wait_down
 from .crime import hud
 from .magic import frame, reading, status
-from .population import DELPHINE, ORGNAR
+from ..checks.population import DELPHINE, ORGNAR
 from .world import menu_hours, open_rest, pick_hours
 from ..checks import OTHER, crime, fights
 from ..checks.combat import expected, frames

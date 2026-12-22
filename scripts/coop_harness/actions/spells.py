@@ -1,7 +1,7 @@
 """A player's change into a werewolf and back."""
 from contextlib import contextmanager
 
-from .magic import event, event_mark, frame, reading, script_frames, selected, status
+from .magic import event, frame, reading, script_frames, selected, status
 from ..checks import magic as spells
 from ..checks.combat import expected, frames, require
 from ..common import (
@@ -21,7 +21,7 @@ class BeastForm:
         self.since = None
 
     def uses_power(self):
-        self.since = event_mark(self.ctx, INSTANCE[self.who])
+        self.since = self.ctx.engine_events(INSTANCE[self.who])[1]
         self.ctx.tap(INSTANCE[self.who], "shout")
 
     def expect_werewolf_on_both(self):

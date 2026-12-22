@@ -320,12 +320,6 @@ class TrapEvidence(unittest.TestCase):
         self.assertTrue(traps.horse_copy(dict(owner=95, copy=96)))
         self.assertEqual(len(traps.horse_hurt(dict(before=100, health=99.5, causes=[7]))), 2)
 
-    def test_lost_events_cannot_prove_a_single_hit(self):
-        ctx = offline(1)
-        ctx.engine_events.return_value = ([dict(kind="hit", target=1, cause=0)], 17)
-        with self.assertRaisesRegex(Inconclusive, "incomplete engine events"):
-            physics.events_since(ctx, "client", 15)
-
 class FloorKeptApart(unittest.TestCase):
     def test_a_kept_floor_leaves_the_baseline_alone(self):
         import gzip

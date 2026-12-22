@@ -447,12 +447,6 @@ class StoryManager(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "no guest arrival"):
             run(ctx, "guest-location-change-starts-story")
 
-    def test_a_truncated_event_history_cannot_show_a_processed_ticket(self):
-        ctx = Mock()
-        ctx.player_command.return_value = dict(events=[], truncated=True)
-        with self.assertRaisesRegex(Inconclusive, "incomplete"):
-            StoryActions.story_processing_order(ctx, "", {9}, 5)
-
     def test_first_and_second_arrival_each_report_their_own_violation(self):
         self.assertEqual(len(story.arrival_order([[3, False], [5, True]])), 2)
         self.assertTrue(story.processed([[3, True], [3, False]], [3, 5]))

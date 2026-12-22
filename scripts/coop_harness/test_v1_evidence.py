@@ -145,11 +145,10 @@ def guest(life=2):
                                                 mod=dict(runtime=dict(life_state=life)))}
 
 
-def activation(ctx, *targets, truncated=False):
+def activation(ctx, *targets):
     """The cursor before the press, then what the engine activated after it."""
-    ctx.game.return_value.rpc.side_effect = [dict(ok=True, next=6),
-        dict(ok=True, next=6 + len(targets), truncated=truncated,
-             events=[dict(seq=6 + i, kind="activate", object=target) for i, target in enumerate(targets)])]
+    ctx.engine_events.side_effect = [([], 6), ([dict(seq=6 + i, kind="activate", object=target)
+                                               for i, target in enumerate(targets)], 6 + len(targets))]
 
 
 def heartbeat(frame, *menus):
@@ -170,9 +169,9 @@ class Loot(unittest.TestCase):
         activation(self.ctx)
         return body
 
-    def looted(self, *frames, activated=(), truncated=False):
+    def looted(self, *frames, activated=()):
         body = self.body()
-        activation(self.ctx, *activated, truncated=truncated)
+        activation(self.ctx, *activated)
         self.ctx.game.return_value.read_status.side_effect = frames
         body.host_activates()
         body.expect_no_loot_menu()
@@ -210,15 +209,12 @@ class Loot(unittest.TestCase):
         self.assertEqual(fatal["differences"], loot.no_loot(fatal["row"]))
         self.assertEqual(fatal["row"]["frame"], 69)
 
-    def test_an_activate_event_for_the_body_fails_and_a_lost_history_cannot_prove_there_was_none(self):
+    def test_an_activate_event_for_the_body_fails(self):
         closed = heartbeat(9), heartbeat(70)
         self.looted(*closed, activated=(44,))
         self.setUp()
         with self.assertRaisesRegex(TestFailure, "body was activated"):
             self.looted(*closed, activated=(44, 43))
-        self.setUp()
-        with self.assertRaisesRegex(Inconclusive, "truncated"):
-            self.looted(*closed, truncated=True)
 
     def control(self, *menus):
         ctx = self.ctx
@@ -227,7 +223,7 @@ class Loot(unittest.TestCase):
         ctx.copy_state.return_value = dict(dead=True)
         ctx.menu_var.return_value = 2
         ctx.menus.side_effect = lambda *_, **__: {"ContainerMenu"} if any(menus) else set()
-        ctx.game.return_value.rpc.side_effect = [dict(ok=True, next=6)]
+        ctx.engine_events.return_value = [], 6
         ctx.game.return_value.read_status.side_effect = [heartbeat(n, *names) for n, names in enumerate(menus)]
         player_body.Guest(ctx).expect_press_opens_npc_loot()
 

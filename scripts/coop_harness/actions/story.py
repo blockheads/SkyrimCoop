@@ -135,13 +135,8 @@ class StoryActions:
 
     def story_processing_order(ctx, instance, event_ids, since):
         """Ordered native finishes for this game's event IDs."""
-        trace = ctx.player_command(instance, {"cmd": "engine_events", "since": since})
-        if trace.get("truncated") is not False or not isinstance(trace.get("events"), list):
-            raise Inconclusive(f"[{instance or 'host'}] incomplete engine events since {since}")
         order = []
-        for event in trace["events"]:
-            if not isinstance(event, dict) or not event.get("kind"):
-                raise Inconclusive("unreadable engine event")
+        for event in ctx.engine_events(instance, since, strict=True)[0]:
             if event["kind"] != "story_event_processed":
                 continue
             if type(event.get("event")) is not int:

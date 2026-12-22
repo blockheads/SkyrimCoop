@@ -5,7 +5,7 @@ from .combat import party_held_in_combat
 from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
-from .magic import event_mark, events_since, status
+from .magic import events_of, status
 from .menus import CONTAINER, close, opened
 from ..checks import player_body as rules
 from ..checks.actors import guest_copy
@@ -43,7 +43,7 @@ def named_guest(ctx):
 def press_activate(ctx, body, label):
     """The host stands over the body, aims until the crosshair is on it and presses the real key once."""
     ctx.place_before("", body, 100)
-    mark = event_mark(ctx, "")
+    mark = ctx.engine_events("")[1]
     ctx.activate_ref("", body, label)
     return mark
 
@@ -111,7 +111,7 @@ class Body:
         if type(first["frame"]) is not int or not isinstance(first["menus"], list):
             raise Inconclusive("missing host frame or menus at body activation")
         until(ctx, "[host] no loot menu opens", lambda: watch(first["frame"]), rules.no_loot, 10)
-        check(ctx, "[host] the guest's body was never activated", events_since(ctx, "", self.activated, "activate", "object"),
+        check(ctx, "[host] the guest's body was never activated", events_of(ctx, "", self.activated, "activate"),
               lambda row: rules.never_activated(row, self.copy))
 
     def expect_nothing_taken(self):

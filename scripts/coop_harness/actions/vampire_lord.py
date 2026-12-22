@@ -7,7 +7,7 @@ from . import arrival, native_pairs, native_save, pickup, population
 from .magic import reading, script_frames, selected, status
 from ..checks import PLAYERS, magic as spells, visits
 from ..checks.combat import expected
-from ..checks.magic import GARMENT as GARMENT, GROUND, HOVER, LORD, OBSERVER, STAGE
+from ..checks.magic import GROUND, HOVER, LORD, OBSERVER, STAGE
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from ..common import HOME_CELL, SKYRIM_VERSION, WINDOWS

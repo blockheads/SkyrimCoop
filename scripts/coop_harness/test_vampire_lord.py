@@ -5,6 +5,7 @@ from unittest.mock import Mock, call, patch
 from .actions import personal_scripts as curse, vampire_lord as lord, visit_exit
 from .actions.magic import script_frames
 from .checks import Missing, magic
+from .checks.magic import GARMENT
 from .errors import Inconclusive, TestFailure as Failure
 from .offline import polls
 from .scenarios.combat import guest_vampire_lord, personal_scripts
@@ -24,7 +25,7 @@ def sample(state=None):
         hover = state == lord.HOVER
         guest.update(stage=10, levitation=2 if hover else 1)
         for row in (guest, copy):
-            row.update(race=lord.LORD, worn=[lord.GARMENT], states=[state], foot=7002 if hover else 6984)
+            row.update(race=lord.LORD, worn=[GARMENT], states=[state], foot=7002 if hover else 6984)
     return dict(host=host, guest=guest, copy=copy)
 
 
@@ -99,7 +100,7 @@ class VampireLord(unittest.TestCase):
     def test_both_return_to_the_original_guest_race_without_the_garment(self):
         self.assertFalse(problems(sample()))
         for who, change in (("guest", dict(stage=100)), ("copy", dict(race=ORIGINAL["host"])),
-                            ("copy", dict(worn=[lord.GARMENT])), ("host", dict(levitation=2))):
+                            ("copy", dict(worn=[GARMENT])), ("host", dict(levitation=2))):
             with self.subTest(who=who, change=change):
                 rows = sample()
                 rows[who].update(change)

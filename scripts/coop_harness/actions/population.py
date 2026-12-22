@@ -2,10 +2,7 @@
 from time import monotonic
 
 from ..checks import PLAYERS, compare_each, population as rules
-from ..checks.population import (
-    CHICKEN as CHICKEN, CREATED_ID as CREATED_ID, DELPHINE as DELPHINE, ORGNAR, describe, follows as follows, innkeeper as innkeeper, one,
-    rendered as rendered, representative as representative,
-)
+from ..checks.population import ORGNAR, describe, one
 from ..checks.session import differences, field
 from ..evidence import check as judge, observing, until
 from ..game import player_loaded, playing_as

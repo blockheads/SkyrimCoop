@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import math
 
+from .physics import pressing
 from .magic import frame
 from . import combat, dialogue as talk, dialogue_mouse, native_followers, pickup, population
 from .talks import Speaker
@@ -128,13 +129,9 @@ class Witnessed(Speaker):
         until(self.ctx, "the guest is out of the conversation", read, rules.out_of_conversation, 12)
         start = check(self.ctx, "where the guest left the conversation", self.ctx.my_position("guest"),
                       rules.readable_position, setup=True)
-        self.ctx.press("guest", "back")
-        try:
+        with pressing(self.ctx, "guest", "back"):
             until(self.ctx, "the guest can walk again", lambda: self.ctx.my_position("guest"),
                   lambda end: rules.walked_after_exit(end, start), 5)
-        finally:
-            with cleanup(self.ctx):
-                self.ctx.release("guest", "back")
 
     def expect_over(self):
         self.ctx.expect_conversation_over(20)

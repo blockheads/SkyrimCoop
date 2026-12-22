@@ -1,8 +1,8 @@
 """Travel, staging and native water observations."""
 import math
 import time
-from contextlib import contextmanager
 
+from .physics import pressing
 from ..checks import PLAYERS, dialogue, Missing, travel
 from ..checks.inventory import equals
 from ..common import ON_GROUND, OUTDOOR_CELL
@@ -71,19 +71,6 @@ def through_door(ctx, leader, follower, door, where):
     ctx.players_together(where)
     fade(ctx, follower)
     arrival_view(ctx, where)
-
-
-@contextmanager
-def forward(ctx, game):
-    """Always let go. A failed key-up ends the action even if the observation succeeded."""
-    ctx.press(game, "forward")
-    try:
-        yield
-    except BaseException:
-        with cleanup(ctx):
-            ctx.release(game, "forward")
-        raise
-    ctx.release(game, "forward")
 
 
 def _watched(ctx, game):
@@ -229,7 +216,7 @@ def walk_off_stack(ctx, cell):
         raise Inconclusive(f"guest arrival rotation unavailable: {rotation}")
     ctx.console_on("client", f"player.setangle z {math.degrees(rotation[2]) % 360:.0f}")
     cells = {who: starting_cell(ctx, who) for who in PLAYERS}
-    with forward(ctx, "client"):
+    with pressing(ctx, "client", "forward"):
         until(ctx, "guest walks off the stack", lambda: _positions(ctx, "client", copy),
               lambda row: travel.clear(row, 100), 10)
     # DecideOverlaps drops the exemption once the two actors are no longer within 60 units.
@@ -259,7 +246,7 @@ def walk_back(ctx, copy):
             raise ctx.failure(" | ".join(problems))
         return row
 
-    with forward(ctx, "client"):
+    with pressing(ctx, "client", "forward"):
         until(ctx, "guest walks back and stops or passes beside the host", read, travel.walk_back, 10)
 
 

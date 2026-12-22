@@ -1,4 +1,5 @@
 """Return to a running solo inn after /leave and after the host goes to the main menu."""
+from ..checks.population import CHICKEN
 from . import arrival, native_save, population
 from ..common import CREATED_ID, ENTER_KEY, ESCAPE_KEY, INN
 from ..checks import PLAYERS, Missing, visits
@@ -106,7 +107,7 @@ class InnGuest:
     def __init__(self, ctx):
         self.ctx = ctx
         self.ended = None  # the host's log when it quit: until then the guest leaves by itself
-        ctx.console_on("guest", f"player.placeatme {population.CHICKEN:08X} 1")
+        ctx.console_on("guest", f"player.placeatme {CHICKEN:08X} 1")
         self.chicken = None
         self.chicken = self._local_chicken()
         self.host_character = ctx.player_command("host", {"cmd": "character"})
@@ -210,7 +211,7 @@ class InnGuest:
     def _local_chicken(self):
         def read():
             actors = _actors(self.ctx, "guest")
-            return dict(birds=[a for a in actors if field(a, "base", int) == population.CHICKEN],
+            return dict(birds=[a for a in actors if field(a, "base", int) == CHICKEN],
                         others=[field(a, "form", int) for a in actors if field(a, "mode", str) != "local"])
 
         fresh = self.chicken is None
@@ -226,4 +227,4 @@ def _actors(ctx, who):
 def _inn(ctx, who):
     actors = _actors(ctx, who)
     return dict(innkeeper=[a for a in actors if field(a, "form", int) == population.ORGNAR],
-                birds=[a for a in actors if field(a, "base", int) == population.CHICKEN])
+                birds=[a for a in actors if field(a, "base", int) == CHICKEN])

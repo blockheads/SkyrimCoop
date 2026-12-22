@@ -8,6 +8,7 @@ import zlib
 from contextlib import ExitStack
 from pathlib import PureWindowsPath
 
+from ..checks.population import CHICKEN, CREATED_ID, innkeeper, one
 from . import arrival, population
 from .session import party_visit
 from ..checks import PLAYERS, join, Missing, saves
@@ -56,7 +57,7 @@ def save_party(ctx, files, host, guest, blocked, *, spawn):
     checkpoint(ctx, files, host, guest)
     until(ctx, "guest verifies an ordinary save during play",
           lambda: dict(before=initial, after=_transfer(ctx)), join.ahead_problems, 60)
-    inspect_save(ctx, host, population.one(before["host"], "subject", (1 << 32) | 2))
+    inspect_save(ctx, host, one(before["host"], "subject", (1 << 32) | 2))
     unused(ctx, blocked, setup=True)
     refused(ctx, f"save {blocked.stem}", "Only the host saves")
     unused(ctx, blocked)
@@ -227,7 +228,7 @@ def separate_players(ctx, *, away_from=None):
         raise Inconclusive(f"Could not move the guest away from {origin} in the inn: {positions}")
 
     def ready(host, guest):
-        copies = (population.one(guest, "subject", (1 << 32) | 1), population.one(host, "subject", (1 << 32) | 2))
+        copies = (one(guest, "subject", (1 << 32) | 1), one(host, "subject", (1 << 32) | 2))
         return all(copies) and at_saved_places(positions, {who: row["position"] for who, row in zip(PLAYERS, copies)})
 
     population.observe(ctx, "each copy reaches its player's position", ready)
@@ -241,21 +242,21 @@ def same_spawn(first, actors):
 
 def saved_copies(ctx, *, spawn):
     if spawn:
-        ctx.console_on("host", f"player.placeatme {population.CHICKEN:08X} 1")
+        ctx.console_on("host", f"player.placeatme {CHICKEN:08X} 1")
 
     pair = population.census(ctx, "both players and a temporary NPC before the load", saves.before_save)
     for who in PLAYERS:
         log(f"[{who}] private bases before saving: {pair[who]['registered_private_bases']}")
     keys = ("form", "base_form", "handle", "subject", "game_flags", "mode")
     return {who: [{k: actor.get(k) for k in keys} for actor in pair[who]["actors"]
-                  if actor["mode"] == "copy" and actor["form"] >= population.CREATED_ID]
+                  if actor["mode"] == "copy" and actor["form"] >= CREATED_ID]
             for who in PLAYERS}
 
 
 def check_copies(ctx, before):
     arrival.healthy(ctx)
-    start = population.observe(ctx, "the host's innkeeper has an animated copy", population.innkeeper)
-    first = population.innkeeper(start["host"]["actors"], start["guest"]["actors"])
+    start = population.observe(ctx, "the host's innkeeper has an animated copy", innkeeper)
+    first = innkeeper(start["host"]["actors"], start["guest"]["actors"])
     end = population.census(ctx, "the same innkeeper keeps playing after the load",
                             lambda h, g: saves.innkeeper_playback(h, g, first), first=first)
     log(population.describe(end))

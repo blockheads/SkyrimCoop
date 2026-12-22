@@ -1,6 +1,7 @@
 """The guest operates scripted objects in the host's world."""
 from contextlib import contextmanager
 
+from .physics import pressing
 from .world import script_state
 from .inventory import count_now, guest_record
 from ..checks import PLAYERS, Missing, ownership as objects, world
@@ -153,14 +154,10 @@ class FireStatue:
 
     def guest_walks_into_trigger(self):
         ctx = self.ctx
-        ctx.press("guest", "forward")
-        try:
+        with pressing(ctx, "guest", "forward"):
             until(ctx, "[host] the trigger is polling",
                   lambda: script_state(ctx, "host", SOLJUND_TRIGGER, SOLJUND_SCRIPT),
                   lambda state: equals(state, "polling", "trigger"), 10)
-        finally:
-            with cleanup(ctx):
-                ctx.release("guest", "forward")
 
     def expect_only_the_guest_hit(self):
         watch_statue(self.ctx, self.events_from["host"], self.copy)

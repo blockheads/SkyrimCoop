@@ -83,26 +83,19 @@ class BeastForm(unittest.TestCase):
 
     def test_event_kind_spell_and_caster_are_checked_on_the_same_event(self):
         fields = dict(caster=20, spell=33)
-        first = dict(seq=1, kind="spell_cast", caster=21, spell=33)
-        second = dict(seq=2, kind="spell_cast", caster=20, spell=34)
-        row = dict(since=1, next=4, events=[first, second], truncated=False)
-        self.assertTrue(magic.event_problems(row, "spell_cast", fields))
-        with self.assertRaises(Missing):
-            magic.event_problems(dict(row, truncated=True), "spell_cast", fields)
-        row["events"].append(dict(seq=3, kind="spell_cast", **fields))
-        self.assertFalse(magic.event_problems(row, "spell_cast", fields))
-        with self.assertRaises(Missing):
-            magic.event_problems(dict(row, since=4), "spell_cast", fields)
+        others = [dict(caster=21, spell=33), dict(caster=20, spell=34)]
+        self.assertTrue(magic.event_problems(others, "spell_cast", fields))
+        self.assertFalse(magic.event_problems([*others, fields], "spell_cast", fields))
 
     def test_quest_sequence_retains_the_prepress_cursor_including_zero(self):
         ctx = context()
         events = [dict(seq=0, kind="magic_effect_apply", effect=story.WEREWOLF_CHANGE_EFFECT, target=20),
                   dict(seq=1, kind="quest_start", quest=story.PLAYER_WEREWOLF_QUEST),
                   dict(seq=2, kind="magic_effect_apply", effect=story.WEREWOLF_TRANSFORM_VISUAL, target=20)]
-        rpc = ctx.game.return_value.rpc
-        rpc.side_effect = [dict(ok=True, events=events, next=3, truncated=False)] * 3 + [dict(ok=True, current_stage=1)]
+        ctx.engine_events.return_value = events, 3
+        ctx.game.return_value.rpc.return_value = dict(ok=True, current_stage=1)
         story.watch_change(ctx, "client", 0)
-        self.assertEqual(rpc.call_args_list[:3], [call(dict(cmd="engine_events", since=0))] * 3)
+        self.assertEqual(ctx.engine_events.call_args_list, [call("client", 0, strict=True)] * 3)
 
     def test_copy_replacement_is_resolved_in_one_snapshot(self):
         ctx = context(2)
@@ -124,9 +117,10 @@ class BeastForm(unittest.TestCase):
         for who, game, other in (("guest", "client", ""), ("host", "", "client")):
             ctx = context()
             ctx.race_of.return_value = 2
+            ctx.engine_events.return_value = [], 5
             ranks = {game: 0, other: 0}
             with self.subTest(who=who), patch.object(story, "prepare_change"), patch.object(story, "selected"), \
-                    patch.object(story, "event_mark", return_value=5), patch.object(story, "watch_change") as watch, \
+                    patch.object(story, "watch_change") as watch, \
                     patch.object(story, "wait_for_race") as race, patch.object(story, "advance"), \
                     patch.object(story, "quest_running", return_value=False), \
                     patch.object(story, "werewolf_rank", side_effect=lambda ctx, g: ranks[g]), \
@@ -243,7 +237,8 @@ class Shouts(unittest.TestCase):
 
     def test_full_charge_releases_on_missing_frames(self):
         ctx = context()
-        with patch.object(play, "event_mark", return_value=1), patch.object(play, "frame", side_effect=[1, 100]), \
+        ctx.engine_events.return_value = [], 1
+        with patch.object(play, "frame", side_effect=[1, 100]), \
                 self.assertRaisesRegex(Failure, "120"):
             play.three_words(ctx, "client", 35, "cast")
         ctx.press.assert_called_once_with("client", "shout")
@@ -253,10 +248,9 @@ class Shouts(unittest.TestCase):
         ctx = context()
         game = ctx.game.return_value
         game.read_status.side_effect = [dict(frames=dict(frames=frame)) for frame in (88, 208)]
-        game.rpc.side_effect = [dict(ok=True, next=7), dict(ok=True, next=8, truncated=False, events=[
-            dict(kind="spell_cast", seq=7, caster=20, spell=35)])]
+        ctx.engine_events.side_effect = [([], 7), ([dict(kind="spell_cast", seq=7, caster=20, spell=35)], 8)]
         play.three_words(ctx, "client", 35, "cast")
-        self.assertEqual(game.rpc.call_args_list, [call(dict(cmd="engine_events", since=v)) for v in (0, 7)])
+        self.assertEqual(ctx.engine_events.call_args_list, [call("client"), call("client", 7, strict=True)])
         ctx.press.assert_called_once_with("client", "shout")
         ctx.release.assert_called_once_with("client", "shout")
 

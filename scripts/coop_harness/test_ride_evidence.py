@@ -453,8 +453,8 @@ class SharedHorse(unittest.TestCase):
                     events.update(late)
                 return health[game]
 
+            self.ctx.engine_events.side_effect = lambda game, since, strict: (events[game], len(events[game]))
             with (patch.object(horse_trap, "event_cursors", return_value={"": 0, "client": 0}),
-                  patch.object(horse_trap, "events_since", side_effect=lambda ctx, game, since: events[game]),
                   patch.object(horse_trap, "horse_health", side_effect=copy_reads)):
                 trap = horse_trap.BearTrap(self.ctx, dict(host=1, guest=2), 210)
                 health.update({"client": 95.4, "": 95.0})

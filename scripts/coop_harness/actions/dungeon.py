@@ -1,6 +1,7 @@
 """One trip through a dungeon's dangers: a plate, two wolves, a chest and a quest, each done by one player."""
 from contextlib import contextmanager
 
+from .physics import pressing
 from .actors import host_npc
 from .combat import dead_on_both, heading, lies_with_owner, strike_until_down
 from .inventory import wait_count
@@ -8,7 +9,7 @@ from .journeys import PLAYER, Bags, actor_copy, carried, close_menu, expect_host
 from .magic import reading
 from .native_quests import SharedQuest, read
 from .routes import PartyTrip
-from .travel import forward, starting_cell
+from .travel import starting_cell
 from ..checks import PLAYERS, chest, inventory, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
@@ -68,7 +69,7 @@ class DungeonTrip(PartyTrip):
     def guest_crosses_plate(self):
         """The guest holds Forward while the host's plate goes down and comes up again."""
         self.ctx.place_before("guest", KOLBJORN_PLATE, 150)
-        with forward(self.ctx, "guest"):
+        with pressing(self.ctx, "guest", "forward"):
             for phase in ("intrigger", "waiting"):
                 until(self.ctx, f"the host's plate enters {phase} as the guest crosses", lambda: self.ctx.plate_state("host"),
                       lambda state: equals(state, phase, "plate state"), 10)
