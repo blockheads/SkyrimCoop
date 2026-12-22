@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <animation/ReplayTypes.h>
+#include <copy/rules/Population.h>
 #include <fake/FakePlayback.h>
 #include <ranges>
 #include <utility>
