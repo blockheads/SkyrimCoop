@@ -446,12 +446,6 @@ class StoryActions:
     def blessings(ctx, instance):
         return active_spells(ctx, instance) & {blessing for _, blessing in SHRINES.values()}
 
-    def is_current_package(ctx, instance, actor, package):
-        """The condition GetIsCurrentPackage on the actor in that game, as a dialogue line reads it."""
-        _game = ctx.game(instance)
-        return (_game.rpc({"cmd": "is_current_package", "actor": actor, "package": package}) or {}).get("result")
-
-
     def actor_on(ctx, instance, actor):
         """That game's world row of the actor, {} if it has none."""
         return ((ctx.game(instance).read_status() or {}).get("world") or {}).get(str(actor)) or {}

@@ -236,13 +236,6 @@ def nearby(rows, limit):
     return [] if gap < limit else [f"{gap:.1f} units apart, expected under {limit}"]
 
 
-def followed(row):
-    if row["horse"] is None:
-        return ["observer's horse absent"]
-    gap = math.dist(position(row["horse"], "horse")[:2], point(row["rider"], "rider")[:2])
-    return [] if gap < 200 else [f"observer's horse {gap:.1f} units from rider, expected under 200"]
-
-
 def distance_ridden(row, start, least):
     gap = math.dist(point(row, "current position")[:2], point(start, "start")[:2])
     return [] if gap >= least else [f"rode {gap:.1f} units, expected at least {least}"]

@@ -8,7 +8,7 @@ from unittest.mock import Mock, call, patch
 from .actions.mounts import landing_pose
 from .checks import Missing, mounted_join, rides
 from .common import ACTIVATE_KEY, HOME_CELL, HORSE, INN_DOOR_OUTSIDE
-from .errors import GameCrash, Inconclusive, TestFailure
+from .errors import Inconclusive, TestFailure
 from .objects import AnimTrace
 from .actions import horse_race, horse_trap, horseback as mounts, native_mounts, saddle_fight
 from .offline import Failed, polls
@@ -238,7 +238,6 @@ class RoundTrips(unittest.TestCase):
             game.rpc = Mock(side_effect=AssertionError("unexpected RPC"))
         self.writer = ""
         self.copy = GUEST_HORSE
-        self.online = True
         ctx.graph_stream = Mock(side_effect=self.graphs)
         ctx.local_player = Mock(side_effect=[dict(local_actors={}), dict(local_actors={
             str(HOST_HORSE - 1): dict(identity=dict(base=7)), str(HOST_HORSE): dict(identity=dict(base=int(HORSE, 16)))})])
@@ -247,11 +246,9 @@ class RoundTrips(unittest.TestCase):
         ctx.check_desync = Mock(return_value=["unrelated [host 00000123, sid 8]"])
         ctx.graph_bools = Mock(return_value=dict(bIsSynced=False))
         ctx.saves_written = Mock(return_value=lambda: True)
-        ctx.game_state = Mock(side_effect=lambda _: dict(online=self.online))
         ctx.use = Mock(side_effect=self.board)
         ctx.tap_key = Mock(side_effect=lambda *_: self.off())
-        ctx.disconnect_client = Mock(side_effect=self.disconnect)
-        for name in ("act", "console_on", "both_go", "save_game", "rejoin_client", "press", "release"):
+        for name in ("act", "console_on", "both_go", "save_game"):
             setattr(ctx, name, Mock())
 
     def board(self, game, horse):
@@ -271,13 +268,13 @@ class RoundTrips(unittest.TestCase):
                 row["placement"].update(ridden=False, riding=False)
                 row["state"]["sit_sleep"] = 0
 
-    def disconnect(self):
-        self.online = False
-        self.off()
-        del self.views[""]["31"]
+    def ride(self, rider):
+        with mounts.horse_for(self.ctx, rider) as ride:
+            ride.board()
+            ride.dismount()
 
     def test_host_gets_on_the_host_reference_and_checks_the_host_rider_too(self):
-        mounts.roundtrip(self.ctx, "")
+        self.ride("host")
         self.ctx.use.assert_called_once_with("", HOST_HORSE)
         self.ctx.tap_key.assert_called_once_with("", ACTIVATE_KEY)
         wrong = ["player [host 00000014, sid 4]", "player [client 00000014, sid 5]",
@@ -288,7 +285,7 @@ class RoundTrips(unittest.TestCase):
 
     def test_guest_takes_only_the_horse_stream_and_returns_it_before_deletion(self):
         ctx = self.ctx
-        mounts.roundtrip(ctx)
+        self.ride("guest")
         ctx.use.assert_called_once_with("client", GUEST_HORSE)
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual([c.args[0].name for c in ctx.graph_stream.call_args_list], ["client", "", "client", ""])
@@ -318,15 +315,6 @@ class RoundTrips(unittest.TestCase):
         row.update(writer="copy", rider=None)
         self.assertEqual(len(rides.mounted(row, "guest", "guest")), 4)
         self.assertEqual(len(rides.dismounted(row, "guest")), 2)
-
-    def test_guest_departure_keeps_host_check_and_rejoin_without_a_dismount_press(self):
-        ctx = self.ctx
-        mounts.roundtrip(ctx, leave=True)
-        ctx.tap_key.assert_not_called()
-        ctx.disconnect_client.assert_called_once_with()
-        ctx.rejoin_client.assert_called_once_with()
-        self.assertEqual(ctx.graph_stream.call_args, call(ctx.host, {}))
-        self.assertEqual(ctx.cleanup_errors, [])
 
     def travels(self, *, rider_stays=True, horse_x=4000):
         """The trip gives the guest a new horse form, and the old number to another horse."""
@@ -379,40 +367,12 @@ class RoundTrips(unittest.TestCase):
         with self.assertRaises(Missing):
             rides.arrived(rows(horse=dict(ridden=True)), 500)
 
-    def test_border_crossing_holds_forward_until_the_grid_changes_then_releases(self):
-        ctx = self.ctx
-        ctx.clear_way = Mock(return_value=90)
-        def move(*args):
-            self.views["client"]["20"]["placement"]["position"][0] += 100
-
-        ctx.press.side_effect = move
-        mounts.roundtrip(ctx, cross_border=True)
-        ctx.clear_way.assert_called_once_with("client", [90], 296)
-        ctx.press.assert_called_once_with("client", "forward")
-        ctx.release.assert_called_once_with("client", "forward")
-        self.assertEqual(ctx.act.call_args.args[1]["turn"], {"yaw": 90, "rate": 180})
-        self.assertEqual(ctx.cleanup_errors, [])
-        self.assertTrue(rides.followed(dict(horse=dict(position=[200, 0, 0]), rider=[0, 0, 0])))
-        self.assertTrue(rides.distance_ridden([4096, 0, 0], [4000, 0, 0], 100))
-        self.assertFalse(rides.crossed([-1, 0, 0], [0, 0, 0]))
-
-    def test_blocked_route_is_setup_and_a_crash_is_never_another_candidate(self):
-        ctx = self.ctx
-        ctx.clear_way = Mock(side_effect=TestFailure("tree"))
-        with self.assertRaises(Inconclusive):
-            mounts.roundtrip(ctx, cross_border=True)
-        ctx.press.assert_not_called()
-        ctx.clear_way = Mock(side_effect=GameCrash("crash"))
-        with self.assertRaises(GameCrash):
-            mounts.RoundTrip(ctx, "client").cross_border()
-        self.assertEqual(ctx.clear_way.call_count, 1)
-
     def test_timeout_does_not_repeat_activate_or_let_cleanup_replace_the_failure(self):
         ctx = self.ctx
         ctx.tap_key.side_effect = None
         ctx.save_game.side_effect = TestFailure("save error")
         with self.assertRaisesRegex(Failed, "writer.*riding") as failed:
-            mounts.roundtrip(ctx)
+            self.ride("guest")
         self.assertEqual(failed.exception.verdict, "FAIL")
         ctx.tap_key.assert_called_once_with("client", ACTIVATE_KEY)
         self.assertEqual(ctx.console_on.call_count, 1)

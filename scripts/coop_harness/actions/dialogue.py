@@ -416,11 +416,6 @@ class DialogueActions:
         return actors[str(other)]["actual"] if other is not None else None
 
 
-    def subtitle_on_screen(ctx, instance):
-        """Whose subtitle that game's HUD shows now (SubtitleManager's current speaker), 0 for none."""
-        return (ctx.game(instance).read_status() or {}).get("subtitle_on_screen") or 0
-
-
     def follower_in_slot(ctx, slot=0):
         """The reference in the host's shared follower (0) or animal (1) slot (0: none)."""
         rows = ctx.player_command("", {"cmd": "quest", "quest": FOLLOWER_QUEST})["aliases"]

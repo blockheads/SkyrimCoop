@@ -203,11 +203,6 @@ class MountsActions:
         ctx.name_handle(handle, {"host": horse, "guest": copy})
         return handle
 
-    def mount_roundtrip(ctx, riding_game="client", cross_border=False, leave=False, follow=False):
-        """Ride the host's horse and return it after a dismount or disconnect."""
-        from .horseback import roundtrip
-        roundtrip(ctx, riding_game, cross_border=cross_border, leave=leave, follow=follow)
-
     def seated_on_mount(ctx, game):
         """The seat is ready after the rider and every ridden horse finish the entry pair."""
         with observing("rider seat"):
