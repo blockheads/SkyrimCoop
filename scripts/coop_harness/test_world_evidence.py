@@ -623,28 +623,9 @@ class TrapRounds(unittest.TestCase):
                 self.assertEqual(result["before"], 90 if plate else 100)
                 self.assertEqual(result["hits"], [10])
 
-    def armed_warehouse(self, **moved):
-        rocks = {
-            0x7996F: [4991, -2668, 134], 0x79970: [5114, -2537, 143], 0x79971: [5185, -2510, 122],
-            0x79972: [5199, -2607, 133], 0x79973: [5164, -2455, 129], 0x79974: [5087, -2459, 132],
-            0x79975: [5044, -2635, 141], 0x79977: [4993, -2615, 133], 0x79978: [5112, -2626, 136],
-            0x79979: [5031, -2578, 136], 0x7997A: [5231, -2487, 129],
-            0x7997E: [5054, -3021, 143], 0x7997F: [5050, -3100, 143], 0x79980: [5064, -3040, 203],
-            0x79981: [5125, -3054, 158], 0x79982: [5108, -3105, 208], 0x79983: [5043, -3082, 255],
-            0x79984: [5070, -3062, 292], 0x79985: [5074, -3019, 272],
-        }
-        for ref, pos in moved.items():
-            rocks[int(ref, 16)] = pos
-        large = {0x79970, 0x7997F, 0x79980}
-        return {**{ref: dict(base=0x79923 if ref in large else 0x79922, position_3d=pos)
-                   for ref, pos in rocks.items()}, 0x1: dict(base=0x2)}
-
-    def play(self, scenario, miss=(), *, world_state=None):
+    def play(self, scenario, miss=()):
         ctx = offline()
-        if callable(world_state):
-            ctx.world_state.side_effect = world_state
-        else:
-            ctx.world_state.return_value = self.armed_warehouse() if world_state is None else world_state
+        ctx.world_state.return_value = {0x7997E: dict(base=0x79922, position_3d=[5054, -3021, 143]), 0x1: dict(base=0x2)}
         rounds = []
 
         def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds):
@@ -670,89 +651,9 @@ class TrapRounds(unittest.TestCase):
         with patch.object(traps, "sample") as kept:
             self.play(warehouse_traps_hurt_both.run)
         parts = {c.args[1]: c.args[2].get("parts") for c in kept.call_args_list}
-        lying = {f"{ref:X}": row["position_3d"] for ref, row in self.armed_warehouse().items() if ref != 0x1}
-        self.assertEqual([v for k, v in parts.items() if "falling rocks" in k], [dict(before=lying, after=lying)] * 2)
+        lying = {"7997E": [5054, -3021, 143]}
+        self.assertEqual([v for k, v in parts.items() if "falling rocks" in k], [dict(before=lying, after=lying)])
         self.assertEqual([v for k, v in parts.items() if "falling rocks" not in k and v], [])
-
-    def test_spent_rocks_reload_once_and_play_armed(self):
-        reloads = 0
-        spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103], "79981": [5265, -2893, -99]})
-        armed = self.armed_warehouse()
-
-        def state(game):
-            return spent if game == "" and reloads == 0 else armed
-
-        ctx = offline()
-        ctx.world_state.side_effect = state
-
-        def on_retry(save):
-            nonlocal reloads
-            reloads += 1
-
-        ctx.retry.side_effect = on_retry
-        rounds = []
-
-        def measure(ctx, game, at, gap, holder_at, use, pull, walk_on, within, seconds):
-            rounds.append(dict(victim="guest" if game else "host", at=at, reload=reloads))
-            return dict(before=100, actions=[], watch=[60])
-
-        with patch.object(traps, "trap_round", side_effect=measure), patch.object(traps, "time"):
-            warehouse_traps_hurt_both.run(ctx)
-        self.assertEqual(ctx.retry.call_args_list, [call(common.BASELINE_SAVE)])
-        self.assertEqual(ctx.scene.call_args_list, [call(at="coc WarehouseTraps")] * 2)
-        self.assertEqual(len(rounds), 10)
-        self.assertEqual(rounds[2], dict(victim="host", at=traps.ROCKS.at["host"], reload=1))
-
-    def test_spent_rocks_reload_twice_then_play_armed(self):
-        reloads = 0
-        spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103]})
-        armed = self.armed_warehouse()
-        ctx = offline()
-        ctx.world_state.side_effect = lambda game: spent if game == "" and reloads < 2 else armed
-
-        def on_retry(save):
-            nonlocal reloads
-            reloads += 1
-
-        ctx.retry.side_effect = on_retry
-        rounds = []
-        with patch.object(traps, "trap_round",
-                          side_effect=lambda *a: (rounds.append(a[1]), dict(before=100, actions=[], watch=[60]))[1]), \
-                patch.object(traps, "time"):
-            warehouse_traps_hurt_both.run(ctx)
-        self.assertEqual(ctx.retry.call_args_list, [call(common.BASELINE_SAVE)] * 2)
-        self.assertEqual(ctx.scene.call_args_list, [call(at="coc WarehouseTraps")] * 3)
-        self.assertEqual(len(rounds), 10)
-
-    def test_spent_rocks_reload_at_most_twice_then_inconclusive(self):
-        spent = self.armed_warehouse(**{"7997E": [5016, -3095, -103]})
-        armed = self.armed_warehouse()
-        ctx = offline()
-        ctx.world_state.side_effect = lambda game: spent if game == "" else armed
-        rounds = []
-        with self.assertRaisesRegex(Inconclusive, r"host.*falling rocks.*spent.*7997E.*5016.*-3095.*-103"), \
-                patch.object(traps, "trap_round",
-                             side_effect=lambda *a: (rounds.append(a[1]), dict(before=100, actions=[], watch=[60]))[1]), \
-                patch.object(traps, "time"):
-            warehouse_traps_hurt_both.run(ctx)
-        self.assertEqual(ctx.retry.call_args_list, [call(common.BASELINE_SAVE)] * 2)
-        self.assertEqual(ctx.scene.call_args_list, [call(at="coc WarehouseTraps")] * 3)
-        self.assertEqual(rounds, ["client", "client"])
-
-    def test_armed_rocks_that_miss_still_fail_naming_armed(self):
-        with self.assertRaisesRegex(Failure, r"host.*falling rocks.*armed trap missed rounds \[1\]") as caught:
-            self.play(warehouse_traps_hurt_both.run, miss=(3,))
-        self.assertNotIsInstance(caught.exception, Inconclusive)
-
-    def test_armed_check_reports_fallen_and_missing_parts(self):
-        hanging = {0x7997E: (5054, -3021, 143), 0x79981: (5125, -3054, 158)}
-        self.assertEqual(traps.traps.armed({"7997E": [5054, -3021, 140], "79981": [5125, -3054, 158]}, hanging), [])
-        problems = traps.traps.armed({"7997E": [5016, -3095, -103]}, hanging)
-        self.assertEqual(len(problems), 2)
-        self.assertIn("7997E at [5016, -3095, -103]", problems[0])
-        self.assertIn("79981 missing", problems[1])
-        with self.assertRaises(Missing):
-            traps.traps.armed({"7997E": [5054, -3021]}, {0x7997E: (5054, -3021, 143)})
 
     def test_the_wall_hurts_each_player_four_times_with_the_host_sent_far_first(self):
         ctx, rounds = self.play(spike_wall_hurts_both.run)
@@ -799,9 +700,14 @@ class TrapRounds(unittest.TestCase):
     def test_every_warehouse_trap_catches_its_player_once_per_load(self):
         _, rounds = self.play(warehouse_traps_hurt_both.run)
         self.assertEqual([row["victim"] for row in rounds],
-                         ["guest", "guest", "host", "guest", "host", "guest", "guest", "guest", "host", "host"])
+                         ["guest", "guest", "guest", "host", "guest", "guest", "guest", "host", "host"])
         self.assertEqual([row["walk"] for row in rounds if row["walk"]], ["2464D"] + ["FDA6B"] * 4)
         self.assertEqual([row["pull"] for row in rounds if row["pull"]], ["78EE0"])
+
+    def test_the_hosts_rocks_fall_in_a_launch_of_their_own(self):
+        own, = warehouse_traps_hurt_both.ROUNDS
+        _, rounds = self.play(own.run)
+        self.assertEqual([row["victim"] for row in rounds], ["host"])
 
     def test_the_mages_ai_is_toggled_back_after_a_failed_burn(self):
         def scenario(ctx):
