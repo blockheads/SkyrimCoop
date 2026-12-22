@@ -11,7 +11,8 @@ FIRST_FRAME_US = 100_000  # the copy's track may begin up to one recorded frame 
 
 
 def height_steps(rows):
-    """A climb can be spread over consecutive frames. Never fold a reversal into the climb."""
+    """When each climb or drop ended, how far it went and where. A climb can be spread over consecutive frames. Never
+    fold a reversal into it."""
     jumps = []
     for first, last in pairwise(rows):
         dz = last["position_3d"][2] - first["position_3d"][2]
@@ -19,16 +20,17 @@ def height_steps(rows):
             continue
         if jumps and jumps[-1][0] == first["t"] and jumps[-1][1] * dz > 0:
             dz += jumps.pop()[1]
-        jumps.append((last["t"], dz))
+        jumps.append((last["t"], dz, last["position_3d"][2]))
     return jumps
 
 
 def check_climb(report, driver, other, tracks):
-    # The height range alone cannot see an extra bounce during the driver's climb.
+    # The height range alone cannot see an extra bounce during the driver's climb. The copy may still be on its way
+    # down from the last climb, so compare where they end.
     climbs = height_steps(tracks[driver])
-    for at, dz in height_steps(tracks[other]):
-        match = next((n for n, (when, rise) in enumerate(climbs)
-                      if 0 <= at - when <= SHOWN_LATE_US and abs(rise - dz) <= STEP_FLOOR), None)
+    for at, dz, top in height_steps(tracks[other]):
+        match = next((n for n, (when, rise, end) in enumerate(climbs)
+                      if 0 <= at - when <= SHOWN_LATE_US and rise * dz > 0 and abs(end - top) <= STEP_FLOOR), None)
         if match is None:
             elapsed = (at - tracks[other][0]["t"]) / 1e6
             report.failures.append(f"[{other}] extra horse height step {dz:+.1f} at +{elapsed:.3f}s")
