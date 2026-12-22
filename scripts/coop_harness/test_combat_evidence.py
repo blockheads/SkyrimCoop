@@ -362,6 +362,64 @@ class Hits(unittest.TestCase):
             ctx.script_call.assert_not_called()
 
 
+class PartyHeldInCombat(unittest.TestCase):
+    WOLF, GUEST = 0xAAA, 0xFE
+
+    def held(self, standing, *readings):
+        """A session whose wolf and standing player read `readings` (wolf's state, player in combat) in turn."""
+        ctx = context(polls=len(readings))
+        ctx.client_on_host.return_value = self.GUEST
+        ctx.player_command.return_value = dict(level=0)
+        ctx.spawn_host_npc.return_value = self.WOLF, 7, 0xBBB
+        fighter = self.GUEST if standing else 0x14
+        ctx.host_world.side_effect = [row for wolf, player in readings for row in (
+            dict(ai=dict(combat_target=fighter), ai_state=dict(combat=wolf)), dict(ai_state=dict(in_combat=player)))]
+        return ctx
+
+    def lines(self, ctx):
+        return [c.args[1] for c in ctx.console_on.call_args_list]
+
+    def test_the_wolf_is_frozen_on_the_stage_once_the_standing_player_fights_and_leaves_at_the_end(self):
+        for standing in ("", "client"):
+            ctx = self.held(standing, (0, False), (1, False), (1, True))
+            with play.party_held_in_combat(ctx, standing):
+                self.assertEqual(ctx.host_world.call_count, 6)
+                ctx.spawn_host_npc.assert_called_once_with(play.WOLF, restrained=True)
+                ctx.freeze.assert_called_once_with("", self.WOLF)
+                self.assertNotIn("00000AAA.disable", self.lines(ctx))
+            self.assertEqual(self.lines(ctx)[-3:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat"])
+
+    def test_only_a_standing_guest_needs_the_host_unseen_and_only_while_the_wolf_picks(self):
+        for standing, expected in (("", []), ("client", ["player.setav invisibility 1", "player.setav invisibility 0"])):
+            ctx = self.held(standing, (1, True))
+            with play.party_held_in_combat(ctx, standing):
+                self.assertEqual([line for line in self.lines(ctx) if "invisibility" in line], expected)
+
+    def test_a_player_who_never_fights_leaves_no_wolf_and_no_hidden_host(self):
+        ctx = self.held("client", (1, False), (1, False))
+        with self.assertRaisesRegex(Inconclusive, "standing player in combat"), play.party_held_in_combat(ctx, "client"):
+            self.fail("the party is not in combat")
+        ctx.freeze.assert_not_called()
+        self.assertEqual(self.lines(ctx)[-4:], ["00000AAA.disable", "00000AAA.markfordelete", "player.stopcombat",
+                                                "player.setav invisibility 0"])
+
+    def test_the_killer_swings_with_the_wolf_on_the_stage_behind_it(self):
+        for stood, swings in ((0.0, True), (40.0, True), (320.0, True), (90.0, False), (180.0, False)):
+            ctx = context()
+            ctx.stage_spot.return_value, ctx.open_spot.return_value = [100.0, 300.0, 0.0], [100.0, 0.0, 0.0]  # stage north
+            ctx.actor_place.return_value = dict(position=[100.0, 0.0, 0.0])
+            ctx.place_before.return_value = dict(bearing=stood)
+            with (self.subTest(stood=stood), patch.object(play, "player_copy", return_value=12), patch.object(play, "wound_player"),
+                  patch.object(play, "copy_near_death"), patch.object(play, "actor_dead")):
+                if swings:
+                    play.CombatActions.kill_player(ctx, "")
+                else:
+                    with self.assertRaisesRegex(Inconclusive, "off the stage's side"):
+                        play.CombatActions.kill_player(ctx, "")
+            ctx.place_before.assert_called_once_with("", 12, play.MELEE_GAP, bearing=0.0)
+            self.assertEqual(ctx.attack.called, swings)
+
+
 class Fighting(unittest.TestCase):
     def test_target_flip_fails_even_if_it_could_flip_back(self):
         ctx = context(2)

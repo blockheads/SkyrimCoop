@@ -5333,108 +5333,6 @@ class TestAuditScenarioFixes(unittest.TestCase):
         ctx.tap_key.assert_not_called()
         self.assertEqual(ctx.cleanup_errors, [])
 
-    def test_hold_respawn_hides_host_only_when_guest_stands(self):
-        ctx = Mock()
-        ctx.client_on_host.return_value = 0xFE
-        ctx.player_command.return_value = {"level": 0}
-        ctx.spawn_host_npc.return_value = (0xAAA, 7, 0xBBB)
-        ctx.host_world.return_value = {"ai": {"combat_target": 0xFE}}
-        ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: fn() or True
-        CombatActions.hold_respawn(ctx, standing="client")
-        cmds = [c.args for c in ctx.console_on.call_args_list]
-        self.assertEqual(cmds[0], ("", "player.setav invisibility 1"))
-        self.assertEqual(cmds[-1], ("", "player.setav invisibility 0"))
-
-        # Even if waiting fails, invisibility must still be restored.
-        ctx.reset_mock()
-        ctx.wait_for.side_effect = TestFailure("timeout")
-        with self.assertRaises(TestFailure):
-            CombatActions.hold_respawn(ctx, standing="client")
-        self.assertEqual(ctx.console_on.call_args_list[-1].args, ("", "player.setav invisibility 0"))
-
-        # Host standing leaves invisibility untouched.
-        ctx.reset_mock()
-        ctx.host_world.return_value = {"ai": {"combat_target": 0x14}}
-        ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: fn() or True
-        CombatActions.hold_respawn(ctx, standing="")
-        self.assertFalse(any("invisibility" in c.args[1] for c in ctx.console_on.call_args_list))
-
-    def test_kill_player_keeps_the_frozen_wolf_behind_the_copy(self):
-        # 20261222-000634: the wolf ran at the host before it froze and took the blow meant for the guest's copy.
-        from coop_harness.actions import combat as combat_actions
-        ctx = Mock()
-        ctx.stage_spot.return_value = [0.0, 0.0, 0.0]
-        ctx.open_spot.return_value = [100.0, 0.0, 0.0]
-        ctx.actor_place.return_value = {"position": [100.0, 0.0, 0.0]}
-        ctx.host_npc_state.return_value = {"position": [100.0, 300.0, 0.0]}  # north of the copy
-        ctx.wait_for.side_effect = lambda _what, fn, _timeout, explain=None, **_kw: fn()
-        with patch.object(combat_actions, "player_copy", return_value=0xC0), \
-                patch.object(combat_actions, "wound_player"), patch.object(combat_actions, "copy_near_death"), \
-                patch.object(combat_actions, "actor_dead"):
-            CombatActions.kill_player(ctx, "", behind=0xAAA)
-            ctx.place_before.assert_called_once_with("", 0xC0, combat_actions.MELEE_GAP, bearing=180.0)
-            ctx.place_before.reset_mock()
-            CombatActions.kill_player(ctx, "client")
-            ctx.place_before.assert_called_once_with("client", 0xC0, combat_actions.MELEE_GAP)
-
-    def test_hold_respawn_waits_for_standing_player_combat_before_freezing(self):
-        # guest-drags-dead-host 20261221-204213: wolf.combat_target flipped to 0x14 before the host
-        # entered combat; freezing immediately left HostDeaths with fighting=False so the 10 s timer fired.
-        for standing, target in (("", 0x14), ("client", 0xFE)):
-            with self.subTest(standing=standing):
-                ctx = Mock()
-                ctx.client_on_host.return_value = 0xFE
-                ctx.player_command.return_value = {"level": 0}
-                ctx.spawn_host_npc.return_value = (0xAAA, 7, 0xBBB)
-                snapshots = [
-                    {0xAAA: {"ai": {"combat_target": target}, "ai_state": {"combat": 0}},
-                     target: {"ai_state": {"in_combat": False}}},
-                    {0xAAA: {"ai": {"combat_target": target}, "ai_state": {"combat": 1}},
-                     target: {"ai_state": {"in_combat": False}}},
-                    {0xAAA: {"ai": {"combat_target": target}, "ai_state": {"combat": 1}},
-                     target: {"ai_state": {"in_combat": True}}},
-                ]
-                polls = 0
-
-                def host_world(form_id):
-                    return snapshots[min(polls - 1, len(snapshots) - 1)].get(form_id, {})
-
-                def wait_for(_what, fn, _timeout, explain=None, **_kw):
-                    nonlocal polls
-                    for _ in range(len(snapshots)):
-                        polls += 1
-                        if fn():
-                            return True
-                    raise TestFailure(explain() if explain else "timeout")
-
-                ctx.host_world.side_effect = host_world
-                ctx.wait_for.side_effect = wait_for
-                CombatActions.hold_respawn(ctx, standing=standing)
-                self.assertEqual(polls, 3)
-                ctx.freeze.assert_called_once_with("", 0xAAA)
-
-        # If the standing player never enters combat, hold_respawn fails setup and cleans up the wolf.
-        ctx = Mock()
-        ctx.client_on_host.return_value = 0xFE
-        ctx.player_command.return_value = {"level": 0}
-        ctx.spawn_host_npc.return_value = (0xAAA, 7, 0xBBB)
-        ctx.host_world.side_effect = lambda form_id: (
-            {"ai": {"combat_target": 0x14}, "ai_state": {"combat": 1}} if form_id == 0xAAA
-            else {"ai_state": {"in_combat": False}})
-
-        def fail_wait(_what, fn, _timeout, explain=None, **_kw):
-            if fn():
-                return True
-            raise TestFailure(explain() if explain else "timeout")
-
-        ctx.wait_for.side_effect = fail_wait
-        with self.assertRaises(Inconclusive):
-            CombatActions.hold_respawn(ctx, standing="")
-        ctx.freeze.assert_not_called()
-        cmds = [c.args for c in ctx.console_on.call_args_list]
-        self.assertIn(("", "AAA.disable"), cmds)
-        self.assertIn(("", "AAA.markfordelete"), cmds)
-
     def test_guest_cannot_load_checks_empty_load_list_and_closes_journal_on_error(self):
         from coop_harness.actions.join import JoinActions
         from coop_harness.actions.save_refusals import new_guest_visit
@@ -6079,30 +5977,6 @@ class PackDuoTests(unittest.TestCase):
 
         self.assertEqual(run_with_pack(None), 1)
         self.assertEqual(run_with_pack({"name": "pack"}), 0)
-
-    def test_hold_respawn_cleans_up_wolf_if_setup_fails(self):
-        session = Session()
-        self.addCleanup(session.close)
-        commands = []
-        session.client_on_host = lambda: 0xFF300
-        session.player_command = lambda game, req: {"level": 0}
-        session.spawn_host_npc = lambda base: (0xFF500, 12, 0xFF600)
-        session.console_on = lambda game, cmd: commands.append((game, cmd))
-        session.host_world = lambda npc: {}
-        session.wait_for = Mock(side_effect=TestFailure("the wolf never targeted"))
-
-        with self.assertRaises(TestFailure):
-            session.hold_respawn(standing="client")
-
-        self.assertEqual(commands, [
-            ("", "player.setav invisibility 1"),
-            ("", "FF500.stopcombat"),
-            ("", "FF500.startcombat FF300"),
-            ("", "FF500.disable"),
-            ("", "FF500.markfordelete"),
-            ("", "player.stopcombat"),
-            ("", "player.setav invisibility 0"),
-        ])
 
     def test_spawn_host_npc_cleans_up_npc_if_setup_fails(self):
         session = Session()

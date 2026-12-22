@@ -37,21 +37,21 @@ class SpawnStaging(unittest.TestCase):
                 staging.spawn_actor(ctx, base)
             ctx.console_on.assert_called_once_with("", "player.placeatme 0001CA03 1")
 
-    def test_a_spawn_its_ai_walks_off_the_stage_is_placed_again(self):
-        # guest-drags-dead-host, 2026-12-18 09:16: hold_respawn's wolf (unrestrained, to fight) ran 400 units at its
-        # target after the place; the stage wait read it 567 units off for 10 s and never placed it again.
+    def test_a_spawn_stays_restrained_until_its_copy_is_on_the_stage(self):
         from .actions import actors as staging
-        goal, start, off = [0.0, 0.0, 0.0], [-400.0, -70.0, 0.0], [400.0, 70.0, 0.0]
-        ctx = Mock(failure=TestFailure, cleanup_errors=[])
-        ctx.host_npc_state.side_effect = [dict(position=p) for p in (start, off, off, off, goal)]
-        ctx.wait_for.side_effect = lambda label, poll, seconds, explain=None: next(r for r in iter(poll, None) if r)
-        clock = iter([0.0, 1.0, 2.5, 3.0, 3.5, 4.0, 4.5])
-        with patch.object(staging, "spawn_actor", return_value=0xFF000830), \
-             patch.object(staging, "spawn_session", return_value=7), \
-             patch.object(staging, "copy_on_stage", return_value=0xFF000DB0), \
-             patch.object(staging.time, "monotonic", side_effect=lambda: next(clock)):
-            self.assertEqual(ActorsActions.spawn_host_npc(ctx, 0x23AB7, goal=goal), (0xFF000830, 7, 0xFF000DB0))
-        self.assertEqual(ctx.place.call_args_list, [call("", "FF000830", goal, start), call("", "FF000830", goal, off)])
+        for restrained, after in ((True, []), (False, [call.console_on("", "FF000830.setrestrained 0")])):
+            ctx = offline()
+            ctx.host_npc_state.side_effect = [dict(position=[-400.0, -70.0, 0.0]), dict(position=[0.0, 0.0, 0.0])]
+            with patch.object(staging, "spawn_actor", return_value=0xFF000830), \
+                 patch.object(staging, "spawn_session", return_value=7), \
+                 patch.object(staging, "copy_on_stage", side_effect=lambda *args: ctx.copy_seen() and 0xFF000DB0):
+                spawned = ActorsActions.spawn_host_npc(ctx, 0x23AB7, restrained=restrained, goal=[0.0, 0.0, 0.0])
+            self.assertEqual(spawned, (0xFF000830, 7, 0xFF000DB0))
+            steps = [c for c in ctx.mock_calls if c[0] in ("console_on", "place", "copy_seen")]
+            self.assertEqual(steps, [call.console_on("", "FF000830.setrestrained 1"),
+                                     call.place("", "FF000830", [0.0, 0.0, 0.0], [-400.0, -70.0, 0.0]),
+                                     call.copy_seen(), *after])
+
 
 
 class ActorEvidence(unittest.TestCase):

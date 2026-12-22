@@ -163,7 +163,6 @@ class Loot(unittest.TestCase):
         self.ctx.player_command.return_value = dict(count=2)
         self.ctx.ragdoll_of.return_value = [dict(awake=False)]
         self.ctx.menus.return_value = set()
-        self.ctx.hold_respawn.return_value = 71
 
     def body(self):
         self.ctx.game.return_value.read_status.side_effect = [dict(world=guest())]
@@ -265,7 +264,10 @@ class Loot(unittest.TestCase):
         ctx = self.ctx
         ctx.game_state.return_value = dict(online=True)
         ctx.race_panel.return_value = 0
-        ctx.console_on.side_effect = [None, None, RuntimeError("disable"), None, None]
+        ctx.spawn_host_npc.return_value = 71, 1, 2
+        ctx.host_world.return_value = dict(ai=dict(combat_target=0x14), ai_state=dict(combat=1, in_combat=True))
+        failures = {"00000047.disable": RuntimeError("disable")}
+        ctx.console_on.side_effect = lambda game, line: (_ for _ in ()).throw(failures[line]) if line in failures else None
         ctx.activate_ref.side_effect = GameCrash("activation")
         activation(ctx)
         ctx.game.return_value.read_status.return_value = dict(world=guest())
@@ -273,8 +275,8 @@ class Loot(unittest.TestCase):
               patch.object(player_body.Guest, "expect_press_opens_npc_loot"),
               self.assertRaisesRegex(GameCrash, "activation")):
             host_cannot_loot_guest.run(ctx)
-        self.assertEqual(ctx.console_on.call_args_list[2:], [call("", line) for line in
-                         ("47.disable", "47.markfordelete", "player.stopcombat")])
+        self.assertEqual(ctx.console_on.call_args_list[-3:], [call("", line) for line in
+                         ("00000047.disable", "00000047.markfordelete", "player.stopcombat")])
         self.assertEqual(str(ctx.cleanup_errors[0]), "disable")
         ctx.restart_client.assert_called_once()
         ctx.rejoin_client.assert_called_once()

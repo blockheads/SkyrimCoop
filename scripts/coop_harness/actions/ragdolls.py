@@ -3,7 +3,6 @@ from contextlib import contextmanager
 import math
 
 from . import combat as play
-from .actors import discard_spawn
 from .physics import follow_fall, knock, place_before, record_bodies
 from ..checks import Missing, bodies
 from ..checks.inventory import point
@@ -61,22 +60,19 @@ def other_player(ctx, killer):
     survivor, owner = INSTANCE[killer], "client" if killer == "host" else ""
     copy = play.player_copy(ctx, survivor)
     victim = Body(ctx, f"{killer} kills player", {owner: 0x14, survivor: copy}, owner=owner)
-    foe = ctx.hold_respawn(standing=survivor)
     try:
-        play.wound_player(ctx, owner)
-        play.copy_near_death(ctx, survivor, copy, 3.5, 5)
-        bearing = None
-        if killer == "guest":
-            # Thrown west, the host hits the hall's wall and can slide into the pit. East is open floor.
-            place_before(ctx, owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
-            bearing = 270
-        # A blast could also kill the wolf.
-        with victim.faced_by(killer, FIREBOLT, SPELL_GAP, bearing):
-            yield victim
+        with play.party_held_in_combat(ctx, survivor):
+            play.wound_player(ctx, owner)
+            play.copy_near_death(ctx, survivor, copy, 3.5, 5)
+            bearing = None
+            if killer == "guest":
+                # Thrown west, the host hits the hall's wall and can slide into the pit. East is open floor.
+                place_before(ctx, owner, play.player_copy(ctx, owner), SPELL_GAP, bearing=90)
+                bearing = 270
+            # A blast could also kill the wolf.
+            with victim.faced_by(killer, FIREBOLT, SPELL_GAP, bearing):
+                yield victim
     finally:
-        discard_spawn(ctx, foe)
-        with cleanup(ctx):
-            ctx.console_on("", "player.stopcombat")
         with cleanup(ctx):
             play.wait_down(ctx, owner, "the fallen player stands again", 30, False)
         for game in INSTANCE.values():

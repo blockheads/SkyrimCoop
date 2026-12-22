@@ -3,7 +3,7 @@ import json
 import math
 import re
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from .. import probes
@@ -420,9 +420,8 @@ class CombatActions:
         return (ctx.player_snapshot(instance).get("values") or {}).get("health")
 
 
-    def kill_player(ctx, attacker, behind=None):
-        """Stage an open floor for the subsequent drag. Both bodies must die. `behind`: a host NPC (hold_respawn's
-        frozen wolf, which still takes hits) kept behind the copy, which is nearer the swing."""
+    def kill_player(ctx, attacker):
+        """Stage an open floor for the subsequent drag. Both bodies must die."""
         victim = "client" if attacker == "" else ""
         copy = player_copy(ctx, attacker)
         stage = ctx.stage_spot()
@@ -435,58 +434,17 @@ class CombatActions:
         ctx.give_sword(attacker)
         wound_player(ctx, victim)
         copy_near_death(ctx, attacker, copy, 3.5, 5)
-        bearing = None
-        if behind is not None:
-            # 20261222-000634: the wolf ran at the host before it froze, and took the blow meant for the copy.
-            foe, at = ctx.host_npc_state(behind).get("position"), (ctx.actor_place(attacker, copy) or {}).get("position")
-            if foe and at:
-                bearing = math.degrees(math.atan2(at[0] - foe[0], at[1] - foe[1])) % 360
-        ctx.place_before(attacker, copy, MELEE_GAP, **({} if bearing is None else {"bearing": bearing}))
+        # A swing takes the killer's combat target before anyone nearer (47272), so the wolf on the stage stays at its back.
+        to_stage = math.degrees(math.atan2(stage[0] - spot[0], stage[1] - spot[1])) % 360
+        placed = ctx.place_before(attacker, copy, MELEE_GAP, bearing=to_stage)
+        check(ctx, f"[{attacker or 'host'}] stands with its back to the stage", placed.get("bearing"),
+              lambda bearing: combat.back_to_stage(bearing, to_stage), setup=True)
         ctx.draw(attacker)
         ctx.attack(attacker)
         actor_dead(ctx, victim, 0x14, f"[{victim or 'host'}] the blow kills the victim", 5)
         actor_dead(ctx, attacker, copy, f"[{attacker or 'host'}] the copy dies with it", 5)
         ctx.sheathe(attacker)
         return copy
-
-
-    def hold_respawn(ctx, standing=""):
-        """A host wolf fights the `standing` player, then is frozen: the party is in combat, so a downed player stays
-        down (HostDeath's recovery waits for no standing player fighting). Returns the wolf; unstage removes it."""
-        target = 0x14 if standing == "" else ctx.client_on_host()
-        hidden_host = standing != ""
-        invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"] if hidden_host else 0
-        if hidden_host:
-            # Keep the closer host unseen while the wolf takes its target, as death_spectate_respawn does.
-            ctx.console_on("", "player.setav invisibility 1")
-        npc = None
-        try:
-            npc, _, _ = ctx.spawn_host_npc(WOLF)
-            # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
-            ctx.console_on("", f"{npc:X}.stopcombat")
-            ctx.console_on("", f"{npc:X}.startcombat {target:X}")
-            def engagement():
-                wolf = ctx.host_world(npc)
-                fighter = ctx.host_world(target)
-                return dict(target=(wolf.get("ai") or {}).get("combat_target"),
-                            wolf_combat=(wolf.get("ai_state") or {}).get("combat"),
-                            in_combat=(fighter.get("ai_state") or {}).get("in_combat"))
-
-            until(ctx, "the wolf fights the standing player", engagement,
-                  lambda row: combat.respawn_hold(row, target), 5, setup=True)
-            ctx.freeze("", npc)
-            return npc
-
-        except BaseException:
-            if npc is not None:
-                for line in (f"{npc:X}.disable", f"{npc:X}.markfordelete", "player.stopcombat"):
-                    with cleanup(ctx):
-                        ctx.console_on("", line)
-            raise
-        finally:
-            if hidden_host:
-                with cleanup(ctx):
-                    ctx.console_on("", f"player.setav invisibility {invisible}")
 
 
     def floor_beneath(ctx, instance, x, y, near_z, span=150.0):
@@ -792,6 +750,53 @@ def count_item(ctx, game, form):
     if type(count) is not int:
         raise Inconclusive(f"[{game or 'host'}] missing item count for {form:X}")
     return count
+
+
+@contextmanager
+def party_held_in_combat(ctx, standing):
+    """A frozen host wolf on the stage fights `standing`'s player, so a downed player stays down (HostDeath)."""
+    target = 0x14 if standing == "" else ctx.client_on_host()
+    with host_unseen(ctx) if standing else nullcontext():
+        npc, _, _ = ctx.spawn_host_npc(WOLF, restrained=True)
+        try:
+            # It picks its own target first (Lydia, on the stage): a new combat on the standing player.
+            ctx.console_on("", f"{npc:X}.stopcombat")
+            ctx.console_on("", f"{npc:X}.startcombat {target:X}")
+
+            def engagement():
+                wolf, fighter = ctx.host_world(npc), ctx.host_world(target)
+                return dict(target=(wolf.get("ai") or {}).get("combat_target"),
+                            wolf_combat=(wolf.get("ai_state") or {}).get("combat"),
+                            in_combat=(fighter.get("ai_state") or {}).get("in_combat"))
+
+            until(ctx, "the wolf fights the standing player", engagement,
+                  lambda row: combat.respawn_hold(row, target), 5, setup=True)
+            ctx.freeze("", npc)
+        except BaseException:
+            release_combat(ctx, npc)
+            raise
+    try:
+        yield
+    finally:
+        release_combat(ctx, npc)
+
+
+def release_combat(ctx, npc):
+    discard_spawn(ctx, npc)
+    with cleanup(ctx):
+        ctx.console_on("", "player.stopcombat")
+
+
+@contextmanager
+def host_unseen(ctx):
+    """The wolf takes the guest while the closer host is invisible."""
+    invisible = ctx.player_command("", {"cmd": "skill", "actor": 0x14, "index": 54})["level"]
+    ctx.console_on("", "player.setav invisibility 1")
+    try:
+        yield
+    finally:
+        with cleanup(ctx):
+            ctx.console_on("", f"player.setav invisibility {invisible}")
 
 
 def player_copy(ctx, game):

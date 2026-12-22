@@ -1,6 +1,7 @@
 """A named guest lies dead beside the host, who tries to loot it."""
 from contextlib import contextmanager
 
+from .combat import party_held_in_combat
 from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
@@ -78,13 +79,10 @@ class Guest:
     def lies_dead(self):
         """Combat holds the recovery timer while the ragdoll settles and the host tries to loot it."""
         ctx = self.ctx
-        holder = ctx.hold_respawn(standing="")
         try:
-            yield Body(ctx)
+            with party_held_in_combat(ctx, ""):
+                yield Body(ctx)
         finally:
-            for command in (f"{holder:X}.disable", f"{holder:X}.markfordelete", "player.stopcombat"):
-                with cleanup(ctx):
-                    ctx.console_on("", command)
             with cleanup(ctx):
                 if "ContainerMenu" in ctx.menus("", required=True):
                     ctx.tap_key("", TAB_KEY)

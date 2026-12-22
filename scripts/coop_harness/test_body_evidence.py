@@ -399,19 +399,18 @@ class RagdollChecks(unittest.TestCase):
         for killer, survivor, owner in (("host", "", "client"), ("guest", "client", "")):
             ctx = context()
             ctx.other_player.return_value = 9
-            ctx.hold_respawn.return_value = 0x77
             with (patch.object(ragdolls.play, "wound_player") as wound, patch.object(ragdolls.play, "copy_near_death"),
-                  patch.object(ragdolls.play, "wait_down") as up, patch.object(ragdolls, "place_before")):
+                  patch.object(ragdolls.play, "wait_down") as up, patch.object(ragdolls, "place_before"),
+                  patch.object(ragdolls.play, "party_held_in_combat") as fight):
                 with ragdolls.other_player(ctx, killer) as victim:
                     victim.trace = Mock()
                     self.assertEqual(victim.pair, (owner, 0x14, survivor, 9))
                     victim.struck_down()
                     up.assert_not_called()
-            ctx.hold_respawn.assert_called_once_with(standing=survivor)
+            fight.assert_called_once_with(ctx, survivor)
             wound.assert_called_once_with(ctx, owner)
             ctx.cast_spell.assert_called_once_with(survivor, 9, FIREBOLT)
             up.assert_called_once()
-            self.assertIn(call("", "00000077.markfordelete"), ctx.console_on.call_args_list)
 
     def test_long_waits_drain_the_trace_and_a_dropped_frame_is_a_gap(self):
         for dropped in (0, 5):

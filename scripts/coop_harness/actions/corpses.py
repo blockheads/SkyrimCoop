@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .actors import discard_spawn, wait_copy
-from .combat import pelvis, player_copy, wait_down
+from .combat import party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
 from ..checks import corpses, fights
@@ -213,14 +213,11 @@ def slain_wolf(ctx):
 
 @contextmanager
 def slain_player(ctx, *, victim, killer):
-    """The killer's sword fells the other player. A frozen wolf keeps the party fighting, so nobody comes back."""
-    wolf = ctx.hold_respawn(standing=INSTANCE[killer])
+    """The killer's sword fells the other player, who stays down while the party fights."""
     try:
-        ctx.kill_player(attacker=INSTANCE[killer], behind=wolf)
-        yield DeadPlayer(ctx, victim=victim, dragger=killer)
+        with party_held_in_combat(ctx, INSTANCE[killer]):
+            ctx.kill_player(attacker=INSTANCE[killer])
+            yield DeadPlayer(ctx, victim=victim, dragger=killer)
     finally:
-        discard_spawn(ctx, wolf)
-        with cleanup(ctx):
-            ctx.console_on("host", "player.stopcombat")
         with cleanup(ctx):
             wait_down(ctx, INSTANCE[victim], f"the {victim} comes back once the fight is over", 30, False)

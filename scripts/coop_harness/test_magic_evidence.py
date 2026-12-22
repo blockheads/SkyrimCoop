@@ -640,12 +640,13 @@ class Bodies(unittest.TestCase):
         ctx.spawn_host_npc.return_value = 11, 2, 12
         ctx.host_npc_state.return_value = dict(dead=True)
         ctx.actors_on.return_value = {"12": dict(dead=True)}
-        ctx.hold_respawn.return_value = 31
         ctx.kill_player.side_effect = [91, 92]
         ctx.death_state.return_value = dict(down=True)
-        with patch.object(dead, "pelvis", side_effect=[[0, 0, 0], [80, 0, 0]]), patch.object(dead, "wait_down") as back:
+        with patch.object(dead, "pelvis", side_effect=[[0, 0, 0], [80, 0, 0]]), patch.object(dead, "wait_down") as back, \
+                patch.object(dead, "party_held_in_combat") as fight:
             guest_drags_dead_host.run(ctx)
-        self.assertEqual([c.kwargs for c in ctx.kill_player.call_args_list], [dict(attacker="client", behind=31), dict(attacker="", behind=31)])
+        self.assertEqual([c.kwargs for c in ctx.kill_player.call_args_list], [dict(attacker="client"), dict(attacker="")])
+        self.assertEqual(fight.call_args_list, [call(ctx, "client"), call(ctx, "")])
         self.assertEqual(ctx.drags_dead_player.call_args_list, [call("client"), call("")])
         self.assertEqual([(c.args[1], c.args[4]) for c in back.call_args_list], [("", False), ("client", False)])
         # The wolf's only: drags_dead_player compares the players' bodies itself.

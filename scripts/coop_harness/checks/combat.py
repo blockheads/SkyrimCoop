@@ -121,6 +121,12 @@ def respawn_hold(row, target):
             + expected(row.get("in_combat"), True, "standing player in combat"))
 
 
+def back_to_stage(bearing, to_stage):
+    """Between the victim and the stage, give or take a blocked spot: the stage is then behind the killer."""
+    off = abs((number(bearing, "killer's bearing") - to_stage + 180) % 360 - 180)
+    return [] if off <= 45 else [f"stands {off:.0f} degrees off the stage's side of the victim, expected within 45"]
+
+
 def experience(row, gain):
     before = point(row.get("before"), "previous level and XP", 2)
     after = point(row.get("after"), "current level and XP", 2)
