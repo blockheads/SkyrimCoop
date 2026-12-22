@@ -1148,7 +1148,12 @@ a stored package in its own game. It gets one from the host's image. *Read in ID
 - The host cannot save while its player talks or fights. The console's `StartConversation` (22200) between two NPCs calls
   `Actor::InitiateDialogue` (37548) on the speaker, unless either is in a scene. It stores the running package (39186)
   and puts a dialogue package (type 28) with no menu on the host. 39186 stores nothing for a package with flag 0x800,
-  and stores the data only when there is some. How long such a conversation lasts was not read.
+  and stores the data only when there is some.
+- Such a talk ends at the next high AI update of either actor. The package's approach step
+  (`AIProcess::UpdateDialogueApproach`, 0x1407146e0, procedure 48) calls `EndDialogue` (37552) for an actor in no scene,
+  and `EndDialogue` restores the stored package (39187) on both. Only `UpdateAI` (37347) runs the step, and it returns at
+  once without `kProcessMe`: the scenario freezes both rabbits on the host until the guest has joined. Seen in
+  20261222-103939-copy-unloads-with-stored-package: the host had the pair, the guest that joined seconds later did not.
 
 The rewrite places no hold of its own on a copy, so the alias is the only one: its let-go with the cell unloaded saves
 and collects the reference (15331, features/actors E6). Measured in 20261220-061604-copy-unloads-with-stored-package.

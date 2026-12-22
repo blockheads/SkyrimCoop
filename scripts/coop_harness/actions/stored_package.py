@@ -16,10 +16,12 @@ def riverwood_copy_with_stored_package(ctx):
     ctx.both_go(OUTDOOR_CELL)
     npc = HeldCopy(ctx, RABBIT)
     try:
-        # InitiateDialogue (37548) stores the running package. The host's own talk would block the save a join needs.
-        ctx.console_on("host", f"{RABBIT:X}.StartConversation {OTHER_RABBIT:X}")
-        npc.has_stored_package("host")
-        ctx.rejoin_client()
+        with frozen_on_host(ctx, RABBIT, OTHER_RABBIT):  # outside a scene, either one's next AI update ends the talk
+            # InitiateDialogue (37548) stores the running package. The host's own talk would block the save a join needs.
+            ctx.console_on("host", f"{RABBIT:X}.StartConversation {OTHER_RABBIT:X}")
+            npc.has_stored_package("host")
+            ctx.rejoin_client()
+            npc.has_stored_package("host")  # so the save had it too
         npc.has_stored_package("client")
         yield npc
     finally:
@@ -29,6 +31,18 @@ def riverwood_copy_with_stored_package(ctx):
         if npc.in_riverwood:
             with cleanup(ctx):
                 npc.party_leaves_riverwood()
+
+
+@contextmanager
+def frozen_on_host(ctx, *npcs):
+    try:
+        for npc in npcs:
+            ctx.freeze("", npc)
+        yield
+    finally:
+        for npc in npcs:
+            with cleanup(ctx):
+                ctx.freeze("", npc, False)
 
 
 class HeldCopy:

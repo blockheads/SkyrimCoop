@@ -741,7 +741,8 @@ class NpcStories(unittest.TestCase):
         ctx = self.package_story()
         package.run(ctx)
         calls = [c[0] for c in ctx.mock_calls]
-        self.assertLess(calls.index("console_on"), calls.index("rejoin_client"))
+        self.assertEqual([c for c in calls if c in ("freeze", "console_on", "rejoin_client")][:6],
+                         ["freeze", "freeze", "console_on", "rejoin_client", "freeze", "freeze"])
         self.assertEqual([c.args[1]["cmd"] for c in ctx.player_command.call_args_list],
                          ["copy_do_nothing", "promote_reference", "demote_reference"])
         self.assertEqual([c.args[0] for c in ctx.both_go.call_args_list], [stored_package.OUTDOOR_CELL, stored_package.HOME_CELL])
@@ -765,6 +766,21 @@ class NpcStories(unittest.TestCase):
         ctx.rejoin_client.assert_not_called()
         ctx.player_command.assert_not_called()
         self.assertEqual(ctx.both_go.call_args_list, [call(stored_package.OUTDOOR_CELL), call(stored_package.HOME_CELL)])
+
+    def test_a_talk_that_ends_before_the_guest_has_joined_is_the_hosts(self):
+        ctx = self.package_story()
+        lasting = iter([True, False])
+        def runtime(who, _form):
+            self.assertEqual(who, "host")
+            pair = next(lasting, False)
+            return dict(mod=dict(runtime=dict(persistent=False, extra_package=pair, extra_package_data=pair)))
+        ctx.actor_on.side_effect = runtime
+        with self.assertRaisesRegex(Inconclusive, "interrupted package stored"):
+            package.run(ctx)
+        ctx.rejoin_client.assert_called_once()
+        rabbits = (stored_package.RABBIT, stored_package.OTHER_RABBIT)
+        self.assertEqual(ctx.freeze.call_args_list, [call("", r) for r in rabbits] + [call("", r, False) for r in rabbits])
+        self.assertEqual(ctx.both_go.call_args, call(stored_package.HOME_CELL))
 
     def test_the_counter_films_compare_clips_coverage_and_the_second_crossing(self):
         def clips(game, at, *names):

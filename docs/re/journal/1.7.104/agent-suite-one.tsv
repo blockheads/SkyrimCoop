@@ -423,3 +423,11 @@ time	op	id	rva	item
 2026-12-22T16:20:55Z	comment	39130	0x6e9350	{"addr": "0x1406e9350", "comment": "Read for copies' stored packages: a follow package (type 1) put on the process's target, storing that actor's running package inline as 39186 does. Not on the load path."}
 2026-12-22T16:20:55Z	comment	11939	0x16e950	{"addr": "0x14016e950", "comment": "Removes extra 24 (package start location), not the stored package pair (25 and 108). Called where a new package is picked or put with a target."}
 2026-12-22T16:22:52Z	read	22200	0x355e60	{"name": "GameFunc::handler::StartConversation"}
+2026-12-22T16:42:49Z	read		0x2ed280	{"name": "TESObjectREFR::sub_19738"}
+2026-12-22T16:42:57Z	read	37570	0x691590	{"name": "Actor::PutCreatedPackage"}
+2026-12-22T16:43:00Z	read	37734	0x6a1120	{"name": "Character::sub_37734"}
+2026-12-22T16:43:01Z	name	39658	0x7146e0	{"addr": "0x1407146e0", "name": "AIProcess__UpdateDialogueApproach"}
+2026-12-22T16:43:01Z	name	40092	0x732460	{"addr": "0x140732460", "name": "AIProcess__UpdateDialogueWait"}
+2026-12-22T16:43:04Z	comment	39658	0x7146e0	{"addr": "0x1407146e0", "comment": "Procedure 48 of a dialogue package (type 28), run by UpdateHighProcessAI 39637. An actor in no scene (vfunc 0x4A GetCurrentScene null) ends the talk at once: EndDialogue 37552. The console's StartConversation 22200 -> InitiateDialogue 37548 is refused for an actor in a scene, so a console talk lasts until the next high AI update of either actor. In a scene: walks the speaker to the target, then steps the procedure."}
+2026-12-22T16:43:04Z	comment	40092	0x732460	{"addr": "0x140732460", "comment": "Procedure 11 of a dialogue package, run by the high, middle-high and lower AI updates. Ends the talk (EndDialogue 37552) once the other actor's running package is not type 28, or, talking to the player, once no menu is open."}
+2026-12-22T16:43:04Z	comment	37552	0x68f730	{"addr": "0x14068f730", "comment": "Ends a dialogue package (type 28) on both its actors, whichever of them is asked: clears the run-once slot, or restores the package stored in extra data (39187). Virtual 0xDA; an NPC to NPC talk reaches it from the package procedures (48 and 11), which only UpdateAI 37347 runs."}
