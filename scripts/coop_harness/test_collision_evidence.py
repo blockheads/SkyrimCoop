@@ -9,7 +9,7 @@ from .actions import physics
 from .actions.traps import DARTS, Trap, trap_round
 from .checks import Missing, collisions, traps
 from .errors import GameCrash, Inconclusive, TestFailure
-from .offline import offline, polls
+from .offline import offline
 from .scenarios.physics import guest_push_mixed_like_vanilla
 
 
@@ -200,27 +200,6 @@ class VanillaTrials(unittest.TestCase):
         with self.assertRaisesRegex(Inconclusive, "awake"):
             actions.CollisionActions.stage_objects(ctx, "push_line", objects, ["", "client"])
         self.assertEqual(ctx.body_of.call_count, 5)
-
-    def test_relevel_stages_only_object_zero_at_low_lift_and_waits_for_both_rests(self):
-        ctx = Mock(failure=TestFailure, cleanup_errors=[], wait_for=polls())
-        objects = [{"": 0x10 + i, "client": 0x20 + i} for i in range(13)]
-        rest_pos = [-273.0, 2035.0, 6976.35]
-        # Guest is still awake at rest_pos on the first poll, then rests on the second.
-        ctx.body_of.side_effect = [
-            dict(awake=False, position=rest_pos),
-            dict(awake=True, position=rest_pos),
-            dict(awake=False, position=rest_pos),
-        ]
-        actions.CollisionActions.stage_objects(
-            ctx, "carry_into_pile", objects, ["", "client"], only=(0,), lift=actions.RELEVEL_LIFT
-        )
-        console_cmds = [c.args[1] for c in ctx.console_on.call_args_list]
-        self.assertEqual(console_cmds, [
-            "10.setangle x 0", "10.setangle y 0", "10.setangle z 0",
-            "10.setpos x -273", "10.setpos y 2035", f"10.setpos z {int(actions.LANE['from'][2] + actions.RELEVEL_LIFT)}",
-        ])
-        self.assertEqual(ctx.player_command.call_args_list, [call("", {"cmd": "wake", "ref": 0x10})])
-        self.assertEqual(ctx.body_of.call_args_list, [call("", 0x10), call("client", 0x20), call("client", 0x20)])
 
     def test_drop_lifts_before_approach_and_pile_return_lifts_after_walk(self):
         for kind, expected in (("drop_on_pile", ["turn_to", "carry", "carry"]),

@@ -183,38 +183,22 @@ class LevelStaging(unittest.TestCase):
         from coop_harness.actions.collisions import stage_level
         staged = []
         tilt = iter(tilts)
-        ctx = types.SimpleNamespace(stage_objects=lambda *a, **kw: staged.append((a, kw)),
+        ctx = types.SimpleNamespace(stage_objects=lambda *args: staged.append(args),
                                     body_of=lambda game, ref: {"rotation": self.about_y(next(tilt)), "game": game})
         return ctx, staged, stage_level
 
-    def test_a_tilted_rest_relevels_only_the_carried_object_until_level(self):
-        from coop_harness.actions.collisions import RELEVEL_LIFT
-        ctx, staged, stage_level = self.staging([-0.3, -0.25, 0.04])
-        objects = [{"": i, "client": i + 100} for i in range(1, 14)]
-        stage_level(ctx, "carry_into_pile", objects, ["", "client"], "client")
+    def test_a_tilted_rest_stages_every_object_again_until_level(self):
+        ctx, staged, stage_level = self.staging([-0.3, -12.0, 0.04])
+        stage_level(ctx, "carry_into_pile", [{"": i, "client": i + 100} for i in range(1, 14)], ["", "client"], "client")
         self.assertEqual(len(staged), 3)
-        self.assertEqual(staged[0][1], {})
-        for _, kwargs in staged[1:]:
-            self.assertEqual(kwargs, {"only": (0,), "lift": RELEVEL_LIFT})
-
-    def test_a_tipped_carried_object_past_relevel_limit_stages_all_objects_again(self):
-        ctx, staged, stage_level = self.staging([-12.0, 0.04])
-        objects = [{"": 1, "client": 101}, {"": 2, "client": 102}]
-        stage_level(ctx, "carry_into_pile", objects, ["", "client"], "client")
-        self.assertEqual(len(staged), 2)
-        self.assertEqual(staged[0][1], {})
-        self.assertEqual(staged[1][1], {})
 
     def test_still_tilted_after_every_try_is_inconclusive_naming_the_tilt(self):
-        from coop_harness.actions.collisions import LEVEL_TRIES, RELEVEL_LIFT
+        from coop_harness.actions.collisions import LEVEL_TRIES
         from coop_harness.errors import Inconclusive
         ctx, staged, stage_level = self.staging([-0.3] * LEVEL_TRIES)
         with self.assertRaisesRegex(Inconclusive, r"tilted 0\.30 degrees"):
             stage_level(ctx, "carry_into_pile", [{"": 1}], [""], "")
         self.assertEqual(len(staged), LEVEL_TRIES)
-        self.assertEqual(staged[0][1], {})
-        for _, kwargs in staged[1:]:
-            self.assertEqual(kwargs, {"only": (0,), "lift": RELEVEL_LIFT})
 
     def test_a_trial_without_a_carry_stages_once(self):
         ctx, staged, stage_level = self.staging([])

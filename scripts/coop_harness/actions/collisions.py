@@ -55,7 +55,8 @@ TRIALS = {
                                 CAST_IRON_POT, SWEET_ROLL, TOMATO, ALTO_WINE, CHEESE_WHEEL, APPLE], columns=4),
                "lift": 14, "walk": 3.0, "group": True},
     # The player picks up a bucket (Activate held), carries it into a pile of clutter and lets go in it.
-    "carry_into_pile": {"items": [(BUCKET, 90, 0)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
+    # Dropped from the pile's height it can land tilted, and is then grabbed at another point and hangs higher.
+    "carry_into_pile": {"items": [(BUCKET, 90, 0, -12)] + _grid([CHEESE_WHEEL, NORD_MEAD, CABBAGE, ALTO_WINE, BREAD, KETTLE, APPLE, CAST_IRON_POT,
                                                             NORD_MEAD, POTATO, SWEET_ROLL, TOMATO], columns=4, first=210, spacing=26),
                         "lift": 14, "walk": 3.0, "group": True, "carry": True},
     # A cheese wheel stacked on another (the fourth number: dropped that much higher), the top one grabbed, held still
@@ -116,13 +117,9 @@ def walk_trial(ctx, walker, kind, objects, mine):
     return {}
 
 
-# A carried object resting a few tenths of a degree off level is grabbed at another point and hangs about 10 units
-# higher (carry_into_pile, 20261221); a stacked wheel knocked off its base during staging cannot be grabbed over the
-# stack (pile_carry_release, 20261221-072731). When a carry object lands slightly off level (LEVEL_TILT..RELEVEL_MAX_TILT),
-# re-level only objects[0] from RELEVEL_LIFT without disturbing the rest; otherwise stage all objects again.
+# A carried object resting off level is grabbed at another point, and a stacked wheel knocked off its base cannot be
+# grabbed over the stack: every object is then staged again.
 LEVEL_TILT = 0.1
-RELEVEL_MAX_TILT = 5.0
-RELEVEL_LIFT = 2
 STACK_HORIZ = 6.0
 STACK_TILT = 15.0
 LEVEL_TRIES = 8
@@ -147,23 +144,16 @@ def _staging_problem(ctx, kind, objects, mine):
         stack_tilt = collision_metrics.tilt_degrees(body["rotation"])
         if horiz > STACK_HORIZ or dz < height / 2 or stack_tilt > STACK_TILT:
             at = [round(x, 1) for x in pos]
-            return (f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)",
-                    False)
+            return f"stacked object {index} lay at {at} ({horiz:.1f} units off stack, dz {dz:.1f}, tilted {stack_tilt:.1f} degrees)"
     if tilt is not None and tilt >= LEVEL_TILT:
-        return f"the carried object rests tilted {tilt:.2f} degrees", tilt <= RELEVEL_MAX_TILT
-    return None, False
+        return f"the carried object rests tilted {tilt:.2f} degrees"
+    return None
 
 
 def stage_level(ctx, kind, objects, games, mine):
-    """Stages the trial's objects; a carried object slightly off level re-levels only objects[0] from RELEVEL_LIFT,
-    while a tipped carry or fallen stack stages all objects again, at most LEVEL_TRIES stagings, else Inconclusive."""
-    relevel = False
     for attempt in range(1, LEVEL_TRIES + 1):
-        if relevel:
-            ctx.stage_objects(kind, objects, games, only=(0,), lift=RELEVEL_LIFT)
-        else:
-            ctx.stage_objects(kind, objects, games)
-        problem, relevel = _staging_problem(ctx, kind, objects, mine)
+        ctx.stage_objects(kind, objects, games)
+        problem = _staging_problem(ctx, kind, objects, mine)
         if not problem:
             return
         log(f"[{mine or 'host'}] {kind}: {problem} (staging {attempt} of {LEVEL_TRIES})")
@@ -352,20 +342,16 @@ class CollisionActions:
         made[kind] = objects
         return objects
 
-    def stage_objects(ctx, kind, objects, games, *, only=None, lift=None):
-        """The host sets the trial's objects (or only the indices in `only`) upright over their spots on the lane and
-        lets them drop; returns once each rests there in every game."""
+    def stage_objects(ctx, kind, objects, games):
+        """The host sets the trial's objects upright over their spots on the lane and lets them drop; returns once each
+        rests there in every game."""
         trial, me, away = TRIALS[kind], LANE["from"], LANE["along"]
         across = [-away[1], away[0]]
-        drop_lift = trial["lift"] if lift is None else lift
-        indices = range(len(objects)) if only is None else only
         staged = []
-        for index in indices:
-            ids = objects[index]
-            _, along, side, *above = trial["items"][index]
+        for ids, (_, along, side, *above) in zip(objects, trial["items"]):
             ref = ids[""]
             spot = [me[0] + away[0] * along + across[0] * side, me[1] + away[1] * along + across[1] * side,
-                    me[2] + drop_lift + sum(above)]
+                    me[2] + trial["lift"] + sum(above)]
             staged.append((ids, spot))
             for axis in "xyz":
                 ctx.console_on("", f"{ref:X}.setangle {axis} 0")
@@ -380,11 +366,8 @@ class CollisionActions:
             rest = until(ctx, f"[host] {ref:X} rests on the lane", dropping(ctx, ref, lambda body: math.dist(body["position"], spot) <= 0.05),
                          lambda body: bodies.on_floor(body, spot, 120, dropped=True), 20, setup=True)
             for game in games[1:]:
-                def shown(body, rest=rest):
-                    problems = bodies.at_rest(body) if only is not None else []
-                    return problems + bodies.nearby(body.get("position"), rest["position"], 2)
                 until(ctx, f"[guest] shows {ids[game]:X} there", lambda: ctx.body_of(game, ids[game]),
-                      shown, 8, setup=True)
+                      lambda body: bodies.nearby(body.get("position"), rest["position"], 2), 8, setup=True)
 
     def collision_trial(ctx, walker="", kind="push_line", alone=False):
         """Stage one lane, perform the recorded input once and follow every item to rest."""
