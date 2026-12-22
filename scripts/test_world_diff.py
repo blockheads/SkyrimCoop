@@ -874,5 +874,60 @@ class CellCornerActivators(unittest.TestCase):
         self.assertTrue(all(key >= 0xFF000000 for key in refs))
 
 
+class HeadTrackComparisonTests(unittest.TestCase):
+    """ai_state.head_track: compared only where the engine reads the slots (compare_field)."""
+
+    @staticmethod
+    def differs(owner, copy):
+        from coop_harness.comparisons import compare_field
+        return compare_field("ai_state.head_track", owner, copy, {"player": False, "identity": {}})
+
+    def test_unread_on_either_game_is_no_difference(self):
+        # Skyrim: a killed wolf's copy holds each game's own player in slot 0; the engine reads neither.
+        self.assertIsNone(self.differs("unread", ["session 2"]))
+        self.assertIsNone(self.differs(["session 1"], "unread"))
+        self.assertIsNone(self.differs("unread", "unread"))
+
+    def test_read_on_both_compares_the_target(self):
+        self.assertEqual(self.differs(["session 1"], ["session 2"]), "differs")
+        self.assertEqual(self.differs([], ["session 2"]), "differs")
+        self.assertIsNone(self.differs(["session 1"], ["session 1"]))
+
+    def test_alternation_is_each_games_own(self):
+        # Slot 2 alone on the game whose player is spoken to, slots 2 and 0 on the other.
+        self.assertIsNone(self.differs(["session 1"], ["session 1", "session 2"]))
+        # Ralof in Helgen's scene, 2026-12-20: the owner looked at its slot 0 under slot 2, and its copy showed that.
+        self.assertIsNone(self.differs(["session 1", "session 2"], ["session 2"]))
+        self.assertEqual(self.differs(["session 3"], ["session 1", "session 2"]), "differs")
+        self.assertEqual(self.differs(["session 1", "session 3"], ["session 1", "session 2"]), "differs")
+
+    def test_one_side_unread_is_named(self):
+        from coop_harness.comparisons import head_track_one_sided
+        actor = lambda role, shut: {"role": role, "mod": {"session_id": 1}, "ai": {"head_track_shut": shut}, "player": False, "identity": {}}
+        lines = head_track_one_sided({"host": {"7": actor("own", None)}, "client": {"8": actor("copy", "out of range")}})
+        self.assertEqual(len(lines), 1)
+        self.assertIn("unread on client (out of range)", lines[0])
+        self.assertEqual(head_track_one_sided({"host": {"7": actor("own", "knocked")}, "client": {"8": actor("copy", "race")}}), [])
+        # Session -1: a held copy and an unlinked own actor are no pair.
+        unlinked = lambda role, shut: {**actor(role, shut), "mod": {"session_id": -1}}
+        self.assertEqual(head_track_one_sided({"host": {"7": unlinked("own", None)}, "client": {"8": unlinked("copy", "race")}}), [])
+
+
+class UndrawnBodies(unittest.TestCase):
+    """A copy's skeleton is its last drawn pose while its 3D is culled: nobody sees it."""
+
+    LYING = {"player": True, "pose": {"floor_gap": 0.0, "pelvis": 9.0, "head": 16.0}, "state": {}, "placement": {}}
+
+    def test_a_drawn_body_lying_while_it_should_stand_is_a_problem(self):
+        from coop_harness.comparisons import body_problems
+        self.assertEqual(len(body_problems(self.LYING)), 1)
+
+    def test_an_undrawn_bodys_skeleton_is_not_judged_but_its_feet_are(self):
+        from coop_harness.comparisons import body_problems
+        self.assertEqual(body_problems(self.LYING, bones=False), [])
+        sunk = dict(self.LYING, pose={"floor_gap": -30.0, "pelvis": 41.0, "head": 94.0})
+        self.assertEqual(len(body_problems(sunk, bones=False)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

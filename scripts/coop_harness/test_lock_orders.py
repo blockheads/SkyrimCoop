@@ -12,6 +12,8 @@ from .errors import Inconclusive
 from .game import Game
 from .observations import Observations
 from .attempt import Attempt
+import re
+from coop_harness.common import ROOT
 
 SITES = "SkyrimSE.exe+0x1 > SkyrimSE.exe+0x2 vs SkyrimSE.exe+0x3 > SkyrimSE.exe+0x4"
 ORDER = f"lock order inversion [{SITES}]: thread 1 holds"
@@ -146,3 +148,57 @@ class LockOrderTests(unittest.TestCase):
         self.assertEqual(snapshot["host"]["locks"], [OURS])
         self.assertNotIn("lock_audit_problem", snapshot["host"])
         self.assertEqual(snapshot["guest"]["lock_audit_problem"], "missing lock_order status")
+
+
+class LockOrderPassThroughTests(unittest.TestCase):
+    def test_every_pass_through_hook_fits_the_list(self):
+        # A hook past the list reads as ours: the engine's own lock orders then fail flows.
+        root = ROOT
+        header = (root / "Code/hooks/BSCore/LockOrderAttribution.h").read_text()
+        limit = int(re.search(r"kMaxPassThrough = (\d+)", header).group(1))
+        calls = sum(path.read_text(errors="ignore").count("LockOrder::IgnoreFrames(") for layer in ("hooks", "engine", "plugin", "harness") for path in (root / "Code" / layer).rglob("*.cpp"))
+        self.assertGreater(calls, 0)
+        self.assertLessEqual(calls, limit)
+
+    def test_ignored_hooks_never_pass_real_pointer(self):
+        # Passing &Real/Real to a callback emits out-of-line Detour::Real and leaves both
+        # Detour::Real and the callback frame above the ignored Hook, defeating IgnoreFrames.
+        # Only CheckItem and MoveJob may pass &Real, and only because their std::optional
+        # callbacks return std::nullopt on pass-through so Hook calls Real directly; &Real is
+        # only invoked when our callback rewrites the condition or runs the player's own move
+        # (where our callback frame intentionally marks the stack as [ours]). Dispatch (36991) may pass &Real only for
+        # a kill, and must call Real(apTask) itself on every other task: in the c55864885 plugin that call is the
+        # trampoline inlined into Hook (Pairs.cpp:209, no Detour::Real frame); &Real reaches our callback for kills only.
+        allowed = {"Code/hooks/Intercepts/Scripts.cpp:CheckItem", "Code/hooks/Intercepts/Scripts.cpp:MoveJob",
+                   "Code/hooks/Intercepts/Pairs.cpp:Dispatch"}
+        shapes = {"Code/hooks/Intercepts/Pairs.cpp:Dispatch":
+                  r"^\s*static constexpr bool kRecorded = false;\s*static void Hook\(const BSPackedTask\* apTask\)\s*\{\s*"
+                  r"if \(s_callbacks\.dispatch && apTask->type == BSPackedTask::kKill\)\s*"
+                  r"return s_callbacks\.dispatch\(apTask, &Real\);\s*Real\(apTask\);\s*\}\s*$"}
+        root = ROOT
+        broken = []
+        checked_allowed = set()
+        for path in sorted((root / "Code/hooks").rglob("*.cpp")):
+            text = path.read_text(errors="ignore")
+            ignored = {
+                entry.split("<", 1)[0]
+                for entry in re.findall(r"LockOrder::IgnoreFrames\((?:Hooks::)?EntryOf<([^>]+)>\(\)\)", text)
+            }
+            if not ignored:
+                continue
+            for match in re.finditer(r"struct\s+(\w+)\s*:\s*(?:Hooks::)?Detour<[^>]+>\s*\{(.*?)\n\};", text, re.S):
+                name, body = match.group(1), match.group(2)
+                if name not in ignored:
+                    continue
+                if re.search(r"[,(]\s*&?(?:Detour<[^>]+>::|Command::)?Real\b", body):
+                    key = f"{path.relative_to(root)}:{name}"
+                    if key in shapes:
+                        self.assertRegex(body, shapes[key], f"{key} passes Real beyond the proven kill-only shape")
+                        checked_allowed.add(key)
+                    elif key in allowed:
+                        self.assertRegex(body, r"if\s*\(\s*const\s+auto\s+\w+\s*=\s*calls->(?:condition|move)\([^)]*&Real\)\s*\)\s*return\s+\*\w+;\s*return\s+Real\(")
+                        checked_allowed.add(key)
+                    else:
+                        broken.append(key)
+        self.assertEqual(checked_allowed, allowed)
+        self.assertEqual(broken, [], f"Ignored pass-through hooks pass Real to a callback: {broken}")

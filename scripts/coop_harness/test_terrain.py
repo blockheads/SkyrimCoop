@@ -2,6 +2,7 @@
 import unittest
 
 from .checks.terrain import bank_motion
+from unittest.mock import Mock
 
 
 LATE = 180_000  # microseconds a copy shows its driver late: 160 to 220 ms in sixteen recorded rides
@@ -101,3 +102,142 @@ class BankMotion(unittest.TestCase):
         for row in guest:
             row["t"] += 320_000
         self.assertTrue(bank(host, guest).missing)
+
+
+class Terrain(unittest.TestCase):
+    """coop_harness/terrain.py: walking from the player's cell over a scan's columns, and the views."""
+
+    def scan(self, floors, player=(0, 0), toward=None, low=()):
+        """A scan of one row per string: a digit is a floor that many tens of units up, '#' a block 500 up, ' ' nothing
+        hit; 50-unit cells, the west edge at 0. `low`: cells with 60 units of headroom."""
+        rows, cols = len(floors), len(floors[0])
+        columns = []
+        for r, line in enumerate(floors):
+            for c, mark in enumerate(line):
+                if mark == " ":
+                    columns.append([])
+                elif mark == "#":
+                    columns.append([[500, 1.0, 0, 30, -1, False]])
+                else:
+                    headroom = 60 if (r, c) in low else -1
+                    columns.append([[int(mark) * 10, 1.0, 0, 30, headroom, False]])
+        def at(cell, z):
+            return [cell[1] * 50 + 25, (rows - cell[0]) * 50 - 25, z]
+        return {"cell": 50.0, "rows": rows, "cols": cols, "west": 0.0, "north": rows * 50.0, "columns": columns,
+                "capsule": {"max_slope": 45.0, "actor_height": 120.0}, "player": at(player, 0),
+                "toward": {"at": at(toward, 0)} if toward else None, "navmesh": {}, "obstacles": []}
+
+    def test_a_player_walks_a_floor_and_a_ramp_but_not_up_a_wall_or_under_a_low_roof(self):
+        from coop_harness import terrain
+        scan = self.scan(["0000#", "0246#", "0   0", "00000"], low={(3, 4)})
+        reached, blocked = terrain.walk(scan)
+        self.assertIn((1, 3), reached)            # 0 -> 20 -> 40 -> 60: each rise within 50 tan 45 + 10
+        self.assertEqual(blocked[(0, 4)], "wall")
+        self.assertEqual(blocked[(3, 4)], "low")
+        self.assertEqual(blocked[(2, 1)], "nothing")
+        self.assertEqual(terrain.top_view(scan), ["@...#", ".//.#", ".???,", "....^"])  # , cut off by the low roof
+
+    def test_the_walk_starts_on_the_floor_under_the_player_not_a_canopy_over_it(self):
+        from coop_harness import terrain
+        scan = self.scan(["00"], low={(0, 0)})  # the player's floor reads low: something stands over it
+        scan["columns"][0].insert(0, [225, 0.96, 0, 13, -1])  # a tree's flat branches
+        reached, _ = terrain.walk(scan)
+        self.assertEqual(reached, {(0, 0): 0, (0, 1): 0})
+
+    def test_the_floor_under_a_kettle_is_no_place_to_stand(self):
+        from coop_harness import terrain
+        scan = self.scan(["00000"] * 5)
+        scan["cell"], scan["capsule"]["radius"] = 20.0, 18.0
+        scan["west"], scan["north"], scan["player"] = 0.0, 100.0, [10, 90, 0]
+        # The inn's columns (20261218-041954): a ray drops into the open kettle and meets its bottom, then the floor.
+        # The floor's headroom ray starts at the bottom's height and misses it (-1).
+        scan["columns"][2 * 5 + 3] = [[5, 1.0, 0x60209, 4, -1, True], [0, 1.0, 0x600A1, 1, -1, False]]
+        self.assertEqual(terrain.standable(scan, 2, 3, 120.0), [5])
+        self.assertEqual(terrain.standable(scan, 2, 3, 0), [5, 0])  # where a player already stands
+        spots = terrain.open_floors(scan)
+        for cell in ((2, 3), (2, 2), (1, 3), (1, 2)):  # in it, and where the capsule would reach it
+            self.assertNotIn(cell, spots)
+        for cell in ((2, 1), (0, 0), (0, 3)):
+            self.assertIn(cell, spots)
+        scan["columns"][2 * 5 + 3][0][5] = False  # a doorstep of that height is ground
+        self.assertIn((2, 2), terrain.open_floors(scan))
+
+    def test_the_way_to_the_navmesh_goes_round_the_wall_of_a_nook(self):
+        from coop_harness import terrain
+        scan = self.scan(["000", "#00", "0#0"], player=(2, 0))  # the player's nook: a wall north, a wall east
+        scan["columns"][2 * 3 + 0] = [[0, 1.0, 0, 30, -1]]
+        scan["columns"][2 * 3 + 1] = [[500, 1.0, 0, 30, -1]]
+        scan["columns"][1 * 3 + 0] = [[500, 1.0, 0, 30, -1]]
+        self.assertIsNone(terrain.route_to_navmesh(scan))  # walled in: no way out
+        scan = self.scan(["000", "000", "0#0"], player=(2, 0))
+        scan["columns"][2 * 3 + 1] = [[500, 1.0, 0, 30, -1]]
+        scan["navmesh"] = {"piece": [0, 0, 0, -1, 0, 0, -1, -1, -1], "z": [0, 0, 0, None, 0, 0, None, None, None]}
+        route = terrain.route_to_navmesh(scan, inside=0)
+        self.assertEqual([terrain.cell_of(scan, at) for at in route], [(2, 0), (1, 0), (1, 1)])  # up, round the wall, onto it
+
+    def test_a_refused_walk_the_search_paths_runs_its_path_s_start_by_input(self):
+        from coop_harness.actions.play_verbs import PlayerVerbs, path_start
+        path = [[0, 0, 0], [60, 0, 0], [120, 0, 0], [240, 0, 0], [900, 0, 0]]
+        self.assertEqual(path_start({"built": True, "path": path}), {"route": [[60, 0, 0], [120, 0, 0]], "to": [240, 0, 0], "gap": 0.0})
+        self.assertIsNone(path_start({"built": False, "path": path}))
+        ctx = Mock()
+        ctx.resolve.return_value = 0xB6FE4
+        ctx.my_position.side_effect = lambda instance: [3300.0, 0.0, 0.0] if ctx.cross.called and ctx.path_leg.call_count > 1 else [0.0, 0.0, 0.0]
+        ctx.place_of.return_value = [3339.0, 0.0, 0.0]
+        ctx.is_actor.return_value = False
+        ctx.path_leg.side_effect = lambda *a: "arrived" if ctx.cross.called else "refused"  # refused by the door
+        ctx.path_probe.return_value = {"built": True, "path": path, "path_length": 3400}
+        self.assertTrue(PlayerVerbs.walk_to(ctx, "", "enemy_1", 100.0, straight=False)["pathed"])
+        ctx.cross.assert_called_once()
+
+    def test_with_no_search_path_the_triangles_way_gives_the_first_stretch(self):
+        from coop_harness.actions.play_verbs import path_start
+        way = [[0, 0, 0], [100, 0, 0], [250, 0, 0], [900, 0, 0]]
+        self.assertEqual(path_start({"built": False, "linked": True, "way": way})["to"], [250, 0, 0])
+        self.assertIsNone(path_start({"built": False, "linked": False, "way": way}))
+
+    def test_a_way_onto_the_navmesh_runs_corner_to_corner(self):
+        from coop_harness.actions.play_verbs import turning_points
+        route = [[0, 0, 0], [0, 20, 0], [0, 40, 0], [20, 40, 0], [40, 40, 0], [40, 60, 0]]
+        self.assertEqual(turning_points(route), [[0, 40, 0], [40, 40, 0], [40, 60, 0]])
+
+    def test_a_walk_off_the_navmesh_steps_onto_it_before_pathing(self):
+        from coop_harness.actions.play_verbs import PlayerVerbs
+        ctx = Mock()
+        ctx.resolve.return_value = 0xB6CE1
+        ctx.my_position.side_effect = lambda instance: [950.0, 0.0, 0.0] if ctx.path_leg.called else [0.0, 0.0, 0.0]
+        ctx.place_of.return_value = [1000.0, 0.0, 0.0]
+        ctx.is_actor.return_value = False
+        ctx.path_leg.return_value = "arrived"
+        nook = {"resolved": True, "at": [0, 0, 0], "point": [59, 0, 0]}
+        ctx.path_probe.side_effect = lambda *a: {"built": True} if ctx.step_onto_navmesh.called else {"built": False, "start": nook}
+        ctx.step_onto_navmesh.return_value = True
+        self.assertTrue(PlayerVerbs.walk_to(ctx, "", "enemy_1", 100.0, straight=False)["pathed"])
+        ctx.step_onto_navmesh.assert_called_once_with("")
+
+    def test_a_drop_is_not_walked_down(self):
+        from coop_harness import terrain
+        scan = self.scan(["99", "90"], player=(0, 0))
+        reached, blocked = terrain.walk(scan)
+        self.assertNotIn((1, 1), reached)
+        self.assertEqual(blocked[(1, 1)], "drop")
+
+    def test_the_summary_says_how_far_short_of_the_target_the_walk_ends(self):
+        from coop_harness import terrain
+        scan = self.scan(["00#00"], toward=(0, 4))
+        self.assertIn("the target is not: the nearest walkable cell is 150 units from it", terrain.summary(scan))
+        scan = self.scan(["00000"], toward=(0, 4))
+        self.assertIn("the target is walkable from here", terrain.summary(scan))
+
+    def test_a_target_on_a_floor_stacked_over_the_walked_one_is_not_walkable(self):
+        from coop_harness import terrain
+        scan = self.scan(["00"], toward=(0, 1))
+        scan["columns"][1].insert(0, [500, 1.0, 0, 30, -1])  # a ledge 500 up over the floor walked
+        scan["toward"]["at"][2] = 500
+        self.assertIn("the target is not", terrain.summary(scan))
+
+    def test_the_side_view_draws_the_floor_from_the_player_to_the_target(self):
+        from coop_harness import terrain
+        rows = terrain.side_view(self.scan(["00#00"], toward=(0, 4)))
+        self.assertEqual(rows[1], "z    500   x  ")  # the block's top, not walkable
+        self.assertEqual(rows[-2], "z      0 @= xT")  # walked, then floor past the block not reached

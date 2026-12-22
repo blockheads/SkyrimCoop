@@ -292,7 +292,7 @@ each drawn frame. It checks that the same registration, model and graph advanced
 The short walk needs at least five visible steps between frames, 40 units of visible travel
 and average foot motion of at least 35% of that travel. A teleport or a culled step cannot add
 travel. See [the gait measurement](../../Code/harness/TestHarness/GaitMeasure.h) and
-[the independent sliding-copy check](../../scripts/test_coop_harness.py).
+[the independent sliding-copy check](../../scripts/coop_harness/test_scenario_checks.py).
 
 Steam 1.7.104 on `db8b0f3c8`, run `20261212-033203-duo`. The guest used first person. The host's
 copy travelled 43.65 units in the sampled window. Its feet moved 18.00 units relative to the
@@ -967,7 +967,7 @@ command ends
 - `scripts/duo.py status` shows the holder, the queue, ages and each place's last poll and id;
   `scripts/duo.py leave <name or id>` drops a stuck place by hand (sessions sharing a name need the id);
   `scripts/duo.py run -- <command>` waits, holds for the command, stops its games and frees the duo.
-- Tests: `DuoLockTests` in `scripts/test_coop_harness.py` (contending processes, FIFO, a killed holder, a stale
+- Tests: `DuoLockTests` in `scripts/coop_harness/test_duo_lock.py` (contending processes, FIFO, a killed holder, a stale
   takeover, the MCP's hold, the keeper, leaving the queue, a stale head skipped, a live waiter kept, the cap) and
   `DuoHookTests` (the reminder), `DuoNudgeTests` (the nudge), `DuoPairTests` (two pairs side by side, and beside the
   lock code from before there were two).
@@ -1058,7 +1058,7 @@ standing within 350, facing off by 25+ degrees (at most every 1.5 s) -> face it 
 The engine paths and paces it, so it walks round tables and through doorways as an NPC follower would; placement is
 the last resort. Tried on the duo (2026-11-13, the Sleeping Giant, each player walking to three NPCs in turn): the
 host's follower stayed within 245 units, standing 140 off and facing; the guest's, before the set-off rule, took two
-path legs and a placement because each leg restarted a follow that had not set off yet. `decide` is the pure part (Python units `test_coop_harness.PlayFollow`). Ctrl+C (or `!stay`) clears
+path legs and a placement because each leg restarted a follow that had not set off yet. `decide` is the pure part (Python units `coop_harness.test_repro.PlayFollow`). Ctrl+C (or `!stay`) clears
 the follow and gives the player back.
 
 `play --vanilla [--cell CELL]` is the same window and cell for one solo game without our plugin, to compare by hand

@@ -472,7 +472,7 @@ record_export(bug)
 
 ## Verification
 
-- **Python units** (`scripts/test_coop_harness.py`): the recorder turns a recorded call list into scenario code;
+- **Python units** (`scripts/coop_harness/test_repro.py`): the recorder turns a recorded call list into scenario code;
   handle resolution; refusal when the duo is held by someone else.
 - **UnitTests:** the pure half of the frame step (counting requested against advanced frames), if any logic
   ends up outside the engine call.
