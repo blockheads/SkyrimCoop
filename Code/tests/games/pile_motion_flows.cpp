@@ -617,6 +617,30 @@ TEST_CASE_METHOD(TouchingCopies, "A guest's rest shoved after its window is put 
     CHECK(Writes(bucket, BodyWrite::PlaceAsleep) <= kRestRepairs + kRestCorrections);
 }
 
+TEST_CASE_METHOD(TouchingCopies, "A copy that already lay on its rest is put back on it, not steered, once it is shoved",
+                 "[physics][pile][rest][req:features/physics:R1]")
+{
+    touching.clear();
+    away.native.contactTurn.clear();
+    auto& copy = away.native.At(bucket).sample;
+    copy.root.x = copy.parts.front().position.x = 30; // Where the host's bucket comes to rest.
+    RestApart({bucket}, 150);
+    REQUIRE(OnRest(bucket));
+    REQUIRE_FALSE(away.native.At(bucket).awake);
+    REQUIRE(away.native.Count(BodyWrite::Place) + away.native.Count(BodyWrite::PlaceAsleep) == 0);
+    selfSleep.insert(bucket);
+    from = away.native.writes.size();
+    drifting[bucket] = 0.8f; // Too little to steer back: it sleeps there until the repair.
+    for (int i = 0; i < 100 && Writes(bucket, BodyWrite::PlaceAsleep) == 0; ++i)
+        Frame();
+    REQUIRE(OnRest(bucket));
+    drifting[bucket] = kShove; // Harder, inside the window the repair opened.
+    Frame(100); // A sleeping body is read once a second.
+    CHECK(OnRest(bucket));
+    CHECK(Writes(bucket, BodyWrite::PlaceAsleep) == 2);
+    CHECK(Writes(bucket, BodyWrite::Steer) == 0);
+}
+
 TEST_CASE_METHOD(PushedBodies, "A rest beside a standing copy sleeps on its pose instead of rolling off",
                  "[physics][pile][rest][req:features/physics:E1][req:features/physics:R1]")
 {

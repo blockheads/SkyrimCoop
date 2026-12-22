@@ -499,7 +499,7 @@ TEST_CASE_METHOD(PlaybackGames, "A point asked for as a miner starts to dig stil
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A guest's game survives a copy unloading with an interrupted package",
-                 "[copies][population]")
+                 "[copies][population][req:features/actors:E13]")
 {
     Point(Loop());
     Frames(2);

@@ -1862,7 +1862,7 @@ TEST_CASE_METHOD(ShopFloor, "A paid book waits for any other item menu and then 
     CHECK(Lying(book) == 0);
 }
 
-TEST_CASE_METHOD(ShopFloor, "Another chest's roll that arrives during a purchase leaves the shop's stock alone",
+TEST_CASE_METHOD(ShopFloor, "Another chest's roll that arrives while a shop is open leaves its stock alone",
                  "[barter][container-transfer][req:features/items:E1][req:general/same-on-every-game:R5]")
 {
     constexpr HolderMenu barrel{0x1A002, 72};
