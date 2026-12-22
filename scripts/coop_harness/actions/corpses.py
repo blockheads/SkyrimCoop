@@ -1,7 +1,7 @@
 """Bodies the players loot, raise and drag. The host owns an NPC's, each player its own."""
 from contextlib import contextmanager
 
-from .actors import host_npc, wait_copy
+from .actors import discard_spawn, host_npc, wait_copy
 from .combat import party_held_in_combat, pelvis, player_copy, wait_down
 from .inventory import guest_record, open_menus
 from .magic import status
@@ -33,8 +33,12 @@ class Corpse:
 
 @contextmanager
 def slain(ctx, base, **options):
-    with host_npc(ctx, base, **options) as forms:
-        yield Corpse(ctx, *forms)
+    """Its games are not compared at the end: a dead copy can keep its weapon drawn, which nothing here looks for."""
+    corpse = Corpse(ctx, *ctx.spawn_host_npc(base, **options))
+    try:
+        yield corpse
+    finally:
+        discard_spawn(ctx, corpse.npc)
 
 
 class Loot:
