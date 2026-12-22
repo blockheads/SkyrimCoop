@@ -154,6 +154,19 @@ class LaunchDeaths(unittest.TestCase):
         with self.assertRaises(GameCrash):
             attempt.crashes()
 
+    def test_the_hosts_own_death_at_the_heartbeat_is_relaunched_as_the_guests_is(self):
+        for game in self.ctx.games:
+            with self.subTest(game=game.name or "host"):
+                ctx = self.relaunching()
+                del ctx.await_launch  # the real one names the game that died
+                args = argparse.Namespace(main_menu=True, boot_timeout=5, world_timeout=5)
+                game.read_status = lambda: dict(pid=1) if self.relaunched else None
+                launcher = ctx.pending_launches[game.name]["launcher"]
+                launcher.proton_log.write_text("00f4:err:winediag:nodrv_CreateWindow\n")
+                with patch("coop_harness.runtime.main_menu_ready", return_value=True):
+                    ctx.await_or_relaunch(args, launcher, self.run_dir, _game=game)
+                self.assertEqual(self.relaunched, [game])
+
     def test_a_second_death_in_the_same_launch_fails(self):
         ctx = self.relaunching(LaunchDeath("", "a"), LaunchDeath("", "b"))
         with self.assertRaises(LaunchDeath):

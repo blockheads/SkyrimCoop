@@ -1040,7 +1040,7 @@ class Runtime:
             if status := _game.read_status():
                 return status
             if signature := ctx.launch_death(launcher, _game=_game):
-                raise LaunchDeath(_game.name or "host", signature)
+                raise LaunchDeath(_game.name, signature)
             return None
 
         status = ctx.wait_for("Waiting for the plugin heartbeat (SKSE loaded our DLL)", heartbeat,
