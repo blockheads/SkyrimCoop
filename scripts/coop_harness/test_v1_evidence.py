@@ -311,7 +311,7 @@ class HeldCopy(unittest.TestCase):
         # 20261219-191659 read [[142, 22], [142]]: 16059 counts two and frees no list twice, so that cannot pass.
         clean = dict(ok=True, recording=True, double_frees=0)
         for stacks in (([142, 22], [142]), ([142, 22, 61],), ([142, 22, 61], [142, 22])):
-            with self.assertRaisesRegex(Inconclusive, "worn by force beside its twin"):
+            with self.assertRaisesRegex(Inconclusive, "61. beside its twin"):
                 self.play(clean, clean, forced=stacks)
 
     def test_a_double_free_on_either_game_outranks_the_others_missing_history(self):

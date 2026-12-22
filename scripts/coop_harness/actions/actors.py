@@ -161,6 +161,14 @@ def copy_on_stage(ctx, session_id, goal):
     return copy
 
 
+def stack_extras(ctx, game, holder, item):
+    """The extra data types of each of the holder's stacks of that item."""
+    reply = ctx.game(game).rpc({"cmd": "stack_extras", "object": holder, "item": item}, timeout=10) or {}
+    if reply.get("ok") is not True or not isinstance(reply.get("stacks"), list):
+        raise Missing(reply.get("error", "no stack_extras reply"))
+    return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
+
+
 def discard_spawn(ctx, npc):
     for operation in ("disable", "markfordelete"):
         with cleanup(ctx):
@@ -353,15 +361,9 @@ class ActorsActions:
         """Some stack of `item` on `holder` in that game holds extra data of type `extra` (harness stack_extras; 22
         worn, 61 cannot wear, 142 outfit item), within `timeout`; with `beside`, another stack holds exactly
         those types (its twin once un-worn). Its stacks' types."""
-        def held():
-            reply = ctx.game(instance).rpc({"cmd": "stack_extras", "object": holder, "item": item}, timeout=10) or {}
-            if reply.get("ok") is not True or not isinstance(reply.get("stacks"), list):
-                raise Missing(reply.get("error", "no stack_extras reply"))
-            return [stack.get("types") if isinstance(stack, dict) else None for stack in reply["stacks"]]
-
         what = f" beside one of {beside}" if beside is not None else ""
         return until(ctx, f"[{instance or 'host'}] {holder:X}'s {item:X} has a stack with extra {extra}{what}",
-                     held, lambda stacks: actors.stack_extra(stacks, extra, beside), timeout)
+                     lambda: stack_extras(ctx, instance, holder, item), lambda stacks: actors.stack_extra(stacks, extra, beside), timeout)
 
     def expect_no_double_free(ctx, instance):
         """Check the engine's history since boot, including the recording precondition."""
