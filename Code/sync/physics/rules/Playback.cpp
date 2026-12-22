@@ -226,12 +226,10 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     if (!aRest)
         return aFirst && !SamePose(seen, aGoal, 64.f, 4.f) ? BodyWrite::Place : BodyWrite::Steer;
 
-    // A place clears contacts. Give clutter a collide step before sleeping it. A jointed group needs its entire pose
-    // and sleep in one step: its joints move it off the pose otherwise.
-    // Within 2 s of the rest it is placed again; then it settles as it lies.
+    // A place clears contacts: clutter needs a collide step before it sleeps. A jointed group needs its pose and sleep
+    // in one step, or its joints move it off.
     const bool jointed = JointedGroup(seen);
-    // One loose body: steered within the window, then put exactly on its rest asleep, once (dc4d621a2's RestPlacer
-    // held it there for 2 s). Exactly on it and asleep, nothing more.
+    // One loose body: steered within the window, then put exactly on its rest asleep, once.
     if (SingleBody(seen))
     {
         // On it (or after that one place, aElapsed counted from it): its sleep, tried within the window. A push off

@@ -58,9 +58,8 @@ struct ItemMenuUpdate
            (acUpdate.Handle == aPlayer || acUpdate.Handle == aTarget);
 }
 
-// The whole rebuild our watch queued (51031) for one open menu, until that menu handles an update that rebuilds it
-// whole. Form-named updates queued earlier by the change's own writes raise the menu's count again, so the rebuild
-// would only re-read those forms: that first whole update must start from a count of 0.
+// The whole rebuild our watch queued (51031) for an open menu. Earlier form-named updates raise the menu's count again,
+// so the update that rebuilds it whole must start from a count of 0.
 class PendingRebuilds
 {
 public:
