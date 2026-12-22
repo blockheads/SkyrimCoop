@@ -135,17 +135,6 @@ bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject,
     return true;
 }
 
-uint32_t Simulation::Exterior(SubjectId aCell) const
-{
-    if (!m_canAct() || aCell == SubjectId{} || aCell >= SubjectId{0xff000000})
-        return 0;
-    const auto* form = TESForm::GetById(static_cast<uint32_t>(aCell));
-    if (!form || form->formType != FormType::Cell || form->IsDeleted())
-        return 0;
-    const auto* cell = static_cast<const TESObjectCELL*>(form);
-    return !cell->IsInterior() && cell->worldspace ? cell->worldspace->formID : 0;
-}
-
 std::optional<BodyRead> Simulation::Inspect(SubjectId aObject) const
 {
     auto* object = m_canAct() ? Loose(aObject) : nullptr;

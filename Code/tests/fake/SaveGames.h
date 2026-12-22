@@ -13,6 +13,7 @@ constexpr WorldId rewindWorld{240}, nextWorld{241};
 
 struct SaveFeatures
 {
+    const CellPort* cells{};
     TimePort* time{};
     DialoguePort* dialogue{};
     WorldPort* objects{};
@@ -43,6 +44,7 @@ struct SaveGames
                first,
                {.inventory = homeBag,
                 .copies = &homeActors,
+                .cells = aHome.cells,
                 .movement = &home,
                 .animation = &home,
                 .saves = &writer,
@@ -61,6 +63,7 @@ struct SaveGames
                 second,
                 {.inventory = awayBag,
                  .copies = &awayActors,
+                 .cells = aAway.cells,
                  .movement = &away,
                  .animation = &away,
                  .saves = &reader,

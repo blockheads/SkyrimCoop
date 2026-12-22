@@ -48,7 +48,7 @@ TEST_CASE_METHOD(PlaybackGames, "The host refuses a guest's step into another ro
     constexpr SubjectId room{0x165a8}, other{0x1605e};
     const bool known = GENERATE(true, false);
     if (known)
-        home.interiors = {room, other};
+        homeCells.spaces = {{room, 0}, {other, 0}};
     awayActors.player = Dressed(second);
     away.player = {room, 4090, 100};
     Frames(6);

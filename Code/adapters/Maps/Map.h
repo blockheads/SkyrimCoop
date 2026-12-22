@@ -34,7 +34,6 @@ class Map final : public MapPort
     [[nodiscard]] std::optional<Discovery> ReadMarker(uint32_t aReference) const override;
     [[nodiscard]] bool SetPin(const std::optional<MapPoint>& aPin) override;
     [[nodiscard]] bool SetMarker(Discovery aPlace) override;
-    [[nodiscard]] std::optional<uint32_t> Space(SubjectId aCell) const override;
 
     void Show(const PartyMarkers& aMarkers) override;
     void Clear() override;

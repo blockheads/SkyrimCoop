@@ -101,7 +101,8 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     {
         auto* body = Find(m_bodies, sample->id);
         auto* play = body && body->play ? &*body->play : nullptr;
-        if (!play || !AcceptBodySample(&play->track, play->track.writer, *sample))
+        if (!play || !AcceptBodySample(&play->track, play->track.writer, *sample,
+                                       Indoors(m_cells, play->track.latest.root.cell, sample->root.cell)))
             return;
         play->reached = ReachedTrack(play->reached, &play->track.latest, *sample);
         play->track.latest = *sample;
@@ -397,7 +398,8 @@ void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aComm
     if (phase == BodyPhase::Standing || (phase == BodyPhase::Dead) != (track.latest.phase == BodyPhase::Dead))
         return;
     const auto goal = points.size() == 1 ? points.front() : BodyAt(points[0], points[1], m_clock.Tick());
-    if (!Adjoins(aRead.sample.root, goal.root) || aRead.sample.parts.size() != goal.parts.size())
+    if (!Adjoins(aRead.sample.root, goal.root, Indoors(m_cells, aRead.sample.root.cell, goal.root.cell)) ||
+        aRead.sample.parts.size() != goal.parts.size())
         return;
     const auto elapsed = aNow - std::min(aNow, play.started);
     const auto stage = aBody.watch.stage;

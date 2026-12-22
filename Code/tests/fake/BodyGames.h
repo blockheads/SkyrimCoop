@@ -4,6 +4,7 @@
 #include <deque>
 #include <functional>
 #include <core/Lookup.h>
+#include <fake/FakeCells.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
 #include <fake/FixtureGame.h>
@@ -49,7 +50,6 @@ struct FakeBodies final : BodyPort
     // The furthest a body was drawn off its bone. A written position reaches the skeleton a frame later, a body the
     // solver moved reaches it at once (three traces of ragdoll-lies-as-host).
     float stray{};
-    std::map<SubjectId, uint32_t> exteriors;
     // Outdoors in this worldspace: a lying actor's reference follows its first body, and its cell changes in the same
     // frame.
     uint32_t outdoors{};
@@ -61,11 +61,6 @@ struct FakeBodies final : BodyPort
         if (!aRead.sample.parts.empty())
             root.x = aRead.sample.parts.front().position.x;
         root.cell = GeneratedCell(outdoors, static_cast<int32_t>(std::floor(root.x / 4096.f)), 0);
-    }
-    [[nodiscard]] uint32_t Exterior(SubjectId aCell) const override
-    {
-        const auto it = exteriors.find(aCell);
-        return it == exteriors.end() ? 0 : it->second;
     }
     std::vector<BodyCommand> writes;
     std::map<BodyId, BodyGroup> groups;
@@ -365,13 +360,14 @@ struct BodyGame
     FakeInventory items;
     FakeCopies actors;
     FakeBodies native;
+    FakeCells cells;
     FakeWorld objects;
     FakeSave files{items, actors};
     FakePlayback playback{actors};
     FixtureGame game;
     BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false, bool aAnimation = false)
         : player(aPlayer), body(aBody),
-          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors,
+          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .cells = &cells,
                 .movement = aMovement ? &playback : nullptr, .animation = aAnimation ? &playback : nullptr,
                 .saves = &files, .physics = &native, .objects = &objects})
     {

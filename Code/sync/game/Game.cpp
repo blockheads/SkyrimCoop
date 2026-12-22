@@ -21,14 +21,14 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
                  std::optional<uint32_t> aDifficulty)
     : session(aWorld, aLocal, aHost), tools(session, aHost), time(session, aHost, aPorts.time),
       inventory(session, clock, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
-      motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
+      motion(session, clock, aPorts.movement, aPorts.cells), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
       combat(session, aPorts.combat), magic(session, aPorts.magic), stealth(session, aPorts.stealth),
       tracking(aPorts.tracking), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
-      deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects),
+      deaths(session, aPorts.death), physics(session, clock, aPorts.physics, aPorts.cells), objects(session, aHost, aPorts.objects),
       scripts(session, aHost, aActor, aPorts.scripts), crime(session, aPorts.crime),
       followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests),
-      maps(session, aHost, aPorts.maps, aPorts.movement), scenes(session, aLocal == aHost, aPorts.scenes)
+      maps(session, aHost, aPorts.maps, aPorts.cells, aPorts.movement), scenes(session, aLocal == aHost, aPorts.scenes)
 {
     quests.Input()->personalQuest = [calls = scripts.Input()](uint32_t id) { return calls->BodyQuest(id); };
     if (aLocal == aHost)

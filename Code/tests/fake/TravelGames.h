@@ -2,6 +2,7 @@
 #include <fake/ConversationGames.h>
 #include <fake/FakeCombat.h>
 #include <fake/FakeFollowers.h>
+#include <fake/FakeCells.h>
 #include <fake/FakeMap.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeScenes.h>
@@ -32,6 +33,7 @@ struct TravelingGame
     FakeTime clock;
     FakeCombat combat;
     FakeMap map;
+    FakeCells cells;
     FakeScripts scripts;
     FakeScenes scenes;
     FakeWorld objects;
@@ -59,6 +61,7 @@ struct TravelingGame
         : game(world, aPlayer, ana, aBody,
                {.inventory = items,
                 .copies = &copies,
+                .cells = &cells,
                 .movement = &playback,
                 .saves = aTransfer ? &files : nullptr,
                 .time = &clock,
@@ -70,6 +73,7 @@ struct TravelingGame
                 .scripts = &scripts, .followers = &followers,
                 .maps = &map, .scenes = &scenes})
     {
+        cells.others = 0;
         native.Stand(aStart);
         native.onLoaded = [this](const Destination&) { objects.Loaded3D(); };
         playback.onLanding = [this](const ActorKey& aKey) { Refresh(aKey.registration); };

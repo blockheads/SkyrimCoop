@@ -22,9 +22,11 @@ struct BodyFacts
     ActionId joinedAt{};
     bool returning{};
     ActionId latestRest{};
+    bool indoors{}; // Between the track's cell and the edit's there is only a door.
 };
 
-[[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample);
+[[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample,
+                                    bool aIndoors);
 [[nodiscard]] std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* apTrack,
                                                    const BodyEdit& aEdit);
 [[nodiscard]] BodyTrack SetDown(BodySample aSample, PlayerId aHost);

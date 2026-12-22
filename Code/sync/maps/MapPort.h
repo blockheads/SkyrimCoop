@@ -16,8 +16,6 @@ struct MapPort
         return aChange.place ? SetMarker(*aChange.place) : SetPin(aChange.pin);
     }
 
-    // A cell's worldspace, zero indoors. No resolution through old worlds' handles.
-    [[nodiscard]] virtual std::optional<uint32_t> Space(SubjectId aCell) const = 0;
     virtual void Show(const PartyMarkers& aMarkers) = 0;
     virtual void Clear() = 0;
 };

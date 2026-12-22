@@ -1,5 +1,6 @@
 #include <Messages/BodyMessages.h>
 #include <fake/BodyGames.h>
+#include <fake/FakeCells.h>
 #include <physics/HostBodies.h>
 
 using namespace Coop;
@@ -55,10 +56,11 @@ TEST_CASE("A missing subject loses its resting pose and action even without a re
     REQUIRE(session.Admit(ana));
     REQUIRE(session.Admit(ben));
     FakeBodies native;
+    FakeCells cells;
     const ActorRole actor{guard, ana, false, false};
     LooseItem item{bucket.subject, plainMug, true};
     bool present = true;
-    HostBodies bodies(session, &native,
+    HostBodies bodies(session, &native, &cells,
                       {.hand = [](PlayerId) { return BodyHand{first, true}; },
                        .item = [&](SubjectId) { return &item; },
                        .actor = [&](SubjectId aId) { return present && aId == guard.actor ? &actor : nullptr; },
@@ -94,8 +96,9 @@ TEST_CASE("Landing closes the drag and rejects a fresh grab of the dead life bef
     REQUIRE(session.Admit(ana));
     REQUIRE(session.Admit(ben));
     FakeBodies native;
+    FakeCells cells;
     ActorRole player{first, ana, true, false};
-    HostBodies bodies(session, &native,
+    HostBodies bodies(session, &native, &cells,
                       {.hand = [](PlayerId) { return BodyHand{second, true}; },
                        .item = [](SubjectId) -> const LooseItem* { return nullptr; },
                        .actor = [&](SubjectId) { return &player; },
@@ -153,8 +156,9 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     REQUIRE(session.Admit(ben));
     REQUIRE(session.Admit(cy));
     FakeBodies native;
+    FakeCells cells;
     Location visitor{SubjectId{0x17}};
-    HostBodies bodies(session, &native,
+    HostBodies bodies(session, &native, &cells,
                       {.hand = [](PlayerId) { return BodyHand{first, true}; },
                        .item = [](SubjectId) -> const LooseItem* { return nullptr; },
                        .follow = [](const BodyTrack&, bool) {},
@@ -247,7 +251,8 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     REQUIRE(session.Admit(ben));
     REQUIRE(session.Admit(cy));
     FakeBodies native;
-    HostBodies bodies(session, &native,
+    FakeCells cells;
+    HostBodies bodies(session, &native, &cells,
                       {.hand = [](PlayerId) { return BodyHand{second, true}; },
                        .item = [](SubjectId) -> const LooseItem* { return nullptr; },
                        .follow = [](const BodyTrack&, bool) {}});
@@ -288,4 +293,38 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     CHECK(latest->tick == sample.tick);
     REQUIRE(latest->parts.size() == 1);
     CHECK(latest->parts.front().position.x == 300000.125f);
+}
+
+TEST_CASE("The host takes no body's step into another room", "[physics][cells][req:features/physics:R1]")
+{
+    // Two interiors whose positions fall in neighbouring grid squares, then the same two cells outdoors.
+    constexpr SubjectId room{0x165a8}, other{0x1605e};
+    const bool inside = GENERATE(true, false);
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    FakeBodies native;
+    FakeCells cells;
+    cells.spaces = {{room, inside ? 0 : 0x3c}, {other, inside ? 0 : 0x3c}};
+    const ActorRole actor{guard, ana, false, false};
+    HostBodies bodies(session, &native, &cells,
+                      {.hand = [](PlayerId) { return BodyHand{first, true}; },
+                       .item = [](SubjectId) { return nullptr; },
+                       .actor = [&](SubjectId) { return &actor; },
+                       .fallWriter = [](ActorLife, PlayerId aOwner) { return aOwner; },
+                       .follow = [](const BodyTrack&, bool) {}});
+    auto corpse = native.Add(fallen, 4090, BodyPhase::Dead).sample;
+    corpse.root.cell = room;
+    REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Wake, first, corpse}), 1));
+    auto step = bodies.Snapshot().front();
+    step.tick += 16;
+    step.root.cell = other;
+    step.root.x = 4100;
+    for (auto& part : step.parts)
+        part.position.x = 4100;
+    static_cast<void>(bodies.OnRequest(ana, MessageFrom<RequestBodySample>(Coop::BodyPoint{step}), 17));
+    CHECK(bodies.Snapshot().front().root.cell == (inside ? room : other));
+    ++step.tick;
+    static_cast<void>(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Rest, first, step}), 18));
+    CHECK((bodies.LastRest(fallen) == ActionId{}) == inside);
 }

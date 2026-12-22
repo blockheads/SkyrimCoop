@@ -8,9 +8,8 @@ struct FakeMap final : MapPort
 {
     std::map<uint32_t, Discovery> places;
     std::optional<MapPoint> pin;
-    std::map<SubjectId, uint32_t> spaces;
     PartyMarkers shown;
-    mutable unsigned reads{}, lookups{};
+    mutable unsigned reads{};
     unsigned writes{}, refreshes{}, clears{};
 
     std::optional<MapPoint> Pin() const override
@@ -46,13 +45,6 @@ struct FakeMap final : MapPort
             ++writes;
         }
         return true;
-    }
-    std::optional<uint32_t> Space(SubjectId aCell) const override
-    {
-        ++lookups;
-        if (const auto* space = Find(spaces, aCell))
-            return *space;
-        return 0;
     }
     void Show(const PartyMarkers& aMarkers) override
     {

@@ -65,7 +65,7 @@ GroundStride NextStride(const GroundStride& aLast, const Location& aSeen, const 
 
 Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t aTick)
 {
-    if (!Adjoins(aShown, aPath) || aShown.lying || aPath.lying || aShown == aPath)
+    if (!Adjoins(aShown, aPath, false) || aShown.lying || aPath.lying || aShown == aPath)
         return {};
     const float dx = aShown.x - aPath.x;
     const float dy = aShown.y - aPath.y;
@@ -99,7 +99,7 @@ bool FinishesPath(const MotionState& aBefore, const MotionState& aAfter)
     const auto& last = aBefore.latest;
     const auto& end = aAfter.latest;
     return !aBefore.resting && aAfter.resting && aBefore.writer == aAfter.writer && aBefore.driver == aAfter.driver &&
-           last.body == end.body && Adjoins(last.place, end.place) && !last.place.lying && !end.place.lying &&
+           last.body == end.body && Adjoins(last.place, end.place, false) && !last.place.lying && !end.place.lying &&
            end.tick > last.tick;
 }
 } // namespace Coop

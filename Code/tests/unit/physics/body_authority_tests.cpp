@@ -48,10 +48,10 @@ TEST_CASE("Ordered handoffs reject a held reference, forged spread and stale sam
     REQUIRE(grant);
     grant->latest.action = ActionId{22};
     ++edit.sample.tick;
-    CHECK_FALSE(AcceptBodySample(&*grant, guest, edit.sample));
+    CHECK_FALSE(AcceptBodySample(&*grant, guest, edit.sample, false));
     edit.sample.action = grant->latest.action;
-    CHECK_FALSE(AcceptBodySample(&*grant, host, edit.sample));
-    REQUIRE(AcceptBodySample(&*grant, guest, edit.sample));
+    CHECK_FALSE(AcceptBodySample(&*grant, host, edit.sample, false));
+    REQUIRE(AcceptBodySample(&*grant, guest, edit.sample, false));
     edit.change = BodyChange::Rest;
     edit.sample.tick = sample.tick - 1;
     CHECK_FALSE(DecideBody(facts, &*grant, edit));

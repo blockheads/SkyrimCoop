@@ -242,10 +242,10 @@ TEST_CASE_METHOD(TravelGames, "Every other player has one moving named marker an
     CHECK(*marker.bearing == Approx(90));
     CHECK(home.map.pin == west);
     const auto draws = home.map.refreshes;
-    const auto lookups = home.map.lookups;
+    const auto lookups = home.cells.lookups;
     Frames(30);
     CHECK(home.map.refreshes == draws);
-    CHECK(home.map.lookups == lookups);
+    CHECK(home.cells.lookups == lookups);
 }
 
 TEST_CASE_METHOD(TravelGames, "Leaving clears a party marker on three maps and rejoining creates exactly one",
@@ -314,7 +314,7 @@ TEST_CASE("A late guest gets today's pin and discoveries, leaves and returns wit
     uint64_t tick{};
     for (int i = 0; i < 8; ++i)
         home.Frame(tick += 16);
-    CHECK(home.map.lookups == 0);
+    CHECK(home.cells.lookups == 0);
 
     const auto join = [&](PlayerId aId, ActorLife aBody, std::optional<MapPoint> aExpected) {
         TravelingGame visitor(aId, aBody, inn);
@@ -389,7 +389,9 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     FakeMap home, away;
     home.pin = west;
     home.places[discovered.reference] = away.places[discovered.reference] = {discovered.reference};
-    SaveGames games{{.maps = &home}, {.maps = &away}};
+    FakeCells cells;
+    cells.others = 0;
+    SaveGames games{{.cells = &cells, .maps = &home}, {.cells = &cells, .maps = &away}};
     games.home.player = Location{hall, 15};
     const auto before = games.SaveNow();
     games.Arrive();

@@ -12,8 +12,8 @@ namespace Coop
 }
 
 // The same cell, or two whose positions are neighbours on the outdoor grid. Within one action that is a walk.
-// aIndoors: either cell is known to be an interior (MovementPort::Indoors), which only a door leaves.
-[[nodiscard]] inline bool Adjoins(const Location& aFrom, const Location& aTo, bool aIndoors = false)
+// aIndoors: either cell is known to be an interior (core/CellPort.h), which only a door leaves.
+[[nodiscard]] inline bool Adjoins(const Location& aFrom, const Location& aTo, bool aIndoors)
 {
     if (aFrom.cell == aTo.cell)
         return true;

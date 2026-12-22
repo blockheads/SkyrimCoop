@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorMotion.h>
 #include <copy/CopyTypes.h>
+#include <core/CellPort.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
 #include <core/Session.h>
@@ -17,8 +18,8 @@ namespace Coop
 class Motion
 {
   public:
-    Motion(Session& aSession, PlaybackClock& aClock, MovementPort* apPort)
-        : m_session(aSession), m_clock(aClock), m_pPort(apPort)
+    Motion(Session& aSession, PlaybackClock& aClock, MovementPort* apPort, const CellPort* apCells)
+        : m_session(aSession), m_clock(aClock), m_pPort(apPort), m_cells(apCells)
     {
     }
     void Change(const MotionEdit& aEdit);
@@ -28,7 +29,6 @@ class Motion
     [[nodiscard]] bool Positioned(const ActorKey& aKey) const;
     // The owner's latest report comes from a cell this game has not loaded.
     [[nodiscard]] bool Elsewhere(const ActorKey& aKey) const;
-    [[nodiscard]] bool Indoors(const Location& aFrom, const Location& aTo) const;
     [[nodiscard]] uint64_t Stamp() const
     {
         return m_frame.tick;
@@ -66,6 +66,7 @@ class Motion
     Session& m_session;
     PlaybackClock& m_clock;
     MovementPort* m_pPort;
+    const CellPort* m_cells;
     MovementFrame m_frame;
     std::optional<PassengerSeat> m_seat;
     std::map<SubjectId, Track> m_tracks;

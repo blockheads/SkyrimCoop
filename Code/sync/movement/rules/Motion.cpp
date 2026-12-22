@@ -86,7 +86,7 @@ std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, co
     if (aNow <= previous.tick)
         return {};
     const auto& from = previous.place;
-    if (!Adjoins(from, aPlace) || (aJump ? *aJump : ArrivesAt(from, aPlace)))
+    if (!Adjoins(from, aPlace, false) || (aJump ? *aJump : ArrivesAt(from, aPlace)))
         return MovementReport{sample, MotionChange::Teleport};
     if (from == aPlace)
     {
@@ -292,7 +292,7 @@ bool StandsAt(const std::optional<Controller>& aSeen, const ActorKey& aKey, cons
 
 Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick)
 {
-    if (aFirst.tick >= aSecond.tick || !Adjoins(aFirst.place, aSecond.place))
+    if (aFirst.tick >= aSecond.tick || !Adjoins(aFirst.place, aSecond.place, false))
         return aSecond.place;
     if (aTick <= aFirst.tick)
         return aFirst.place;

@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <fake/ActorGames.h>
+#include <fake/FakeCells.h>
 #include <fake/FakePlayback.h>
 #include <fake/FixtureGame.h>
 
@@ -29,6 +30,7 @@ struct PlaybackGames
     FakeInventory homeBag, awayBag;
     FakeCopies homeActors, awayActors;
     FakePlayback home{homeActors}, away{awayActors};
+    FakeCells homeCells, awayCells;
     FixtureGame host;
     Game guest;
     uint64_t now{1000};
@@ -36,10 +38,10 @@ struct PlaybackGames
                   WorldPort* apWorld = nullptr, WorldPort* apReplica = nullptr)
         : host(
               world, ana, ana, first,
-              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .dialogue = apHome, .objects = apWorld}),
+              {.inventory = homeBag, .copies = &homeActors, .cells = &homeCells, .movement = &home, .animation = &home, .dialogue = apHome, .objects = apWorld}),
           guest(
               world, ben, ana, second,
-              {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .dialogue = apAway, .objects = apReplica})
+              {.inventory = awayBag, .copies = &awayActors, .cells = &awayCells, .movement = &away, .animation = &away, .dialogue = apAway, .objects = apReplica})
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));

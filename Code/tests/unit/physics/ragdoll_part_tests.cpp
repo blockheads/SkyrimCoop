@@ -24,7 +24,7 @@ TEST_CASE("A downed actor's reliable pose carries its life, writer and all eight
     CHECK(read == *quiet);
     CHECK(read.writer == owner);
     ++sample.tick;
-    CHECK_FALSE(AcceptBodySample(&read, owner, sample));
+    CHECK_FALSE(AcceptBodySample(&read, owner, sample, false));
     CHECK_FALSE(DecideBody(facts, &read, {BodyChange::Drag, actor, sample}));
     sample.phase = BodyPhase::Rising;
     CHECK(DecideBody(facts, &read, {BodyChange::Wake, actor, sample}));
@@ -58,8 +58,8 @@ TEST_CASE("A living fall follows its owner and a corpse follows its holder acros
     CHECK(held->latest.parts == dead->latest.parts);
     CHECK(held->latest.tick == 15);
     ++sample.tick;
-    CHECK_FALSE(AcceptBodySample(&*held, owner, sample));
-    CHECK(AcceptBodySample(&*held, visitor, sample));
+    CHECK_FALSE(AcceptBodySample(&*held, owner, sample, false));
+    CHECK(AcceptBodySample(&*held, visitor, sample, false));
     CHECK_FALSE(DecideBody(facts, &*held, {BodyChange::Release, {hand.actor, LifeId{8}}, sample}));
     const auto flight = DecideBody(facts, &*held, {BodyChange::Release, hand, sample});
     REQUIRE(flight);
@@ -68,5 +68,5 @@ TEST_CASE("A living fall follows its owner and a corpse follows its holder acros
     REQUIRE(rest);
     CHECK(rest->writer == owner);
     CHECK(rest->latest.parts.front().position.z == 500);
-    CHECK_FALSE(AcceptBodySample(&*rest, visitor, sample));
+    CHECK_FALSE(AcceptBodySample(&*rest, visitor, sample, false));
 }

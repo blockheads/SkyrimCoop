@@ -250,12 +250,6 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         return from != to && from > UINT32_MAX && from >> 32 == to >> 32 && adjacent(from, to) &&
                adjacent(from >> 16, to >> 16) && !unloaded.contains(aFrom) && !unloaded.contains(aTo);
     }
-    // Interior forms stay known when their cell is unloaded.
-    std::set<SubjectId> interiors;
-    [[nodiscard]] bool Indoors(SubjectId aFrom, SubjectId aTo) const override
-    {
-        return aFrom != aTo && (interiors.contains(aFrom) || interiors.contains(aTo));
-    }
     // Cells this game has not loaded: a copy cannot be placed there (CopyDestination finds none).
     std::set<SubjectId> unloaded;
     void SetDriveTargets(std::span<const DriveTarget> aTargets) override;

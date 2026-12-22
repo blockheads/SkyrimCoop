@@ -241,8 +241,8 @@ TEST_CASE_METHOD(BodyGames, "Loose motion crosses an exterior border while an in
     Frame(6);
     constexpr SubjectId shop{0x148a};
     const auto neighbor = GENERATE(SubjectId{0x6677}, GeneratedCell(0x3c, 1, 0));
-    home.native.exteriors[hall] = 0x3c;
-    home.native.exteriors[SubjectId{0x6677}] = 0x3c;
+    home.cells.spaces[hall] = 0x3c;
+    home.cells.spaces[SubjectId{0x6677}] = 0x3c;
     away.game.Movement().Change({MotionChange::Start, {second, {}, now, {shop, 4100}}});
     observer.game.Movement().Change({MotionChange::Start, {third, {}, now, {neighbor, 4100}}});
     Frame(4);

@@ -62,6 +62,7 @@
 #include <adapters/Travel/PlayerTravel.h>
 #include <adapters/World/GlobalForms.h>
 #include <adapters/World/Loaded.h>
+#include <adapters/World/Cells.h>
 #include <atomic>
 #include <chrono>
 #include <copy/rules/Population.h>
@@ -140,6 +141,7 @@ struct Adapters
         actors, [] -> std::shared_ptr<DialogueCallbacks> { return Input(); },
         {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness, &DecideBuild}};
     Native::Simulation physics{actors, &CanAct};
+    Native::Cells cells{&CanAct};
     Native::Fighting combat{
         actors, &CanAct,
         [](const ActorKey& aVictim, std::optional<ActorLife> aKiller) {
@@ -656,6 +658,7 @@ GamePorts Ports()
     static const auto library = std::make_shared<SaveLibrary>();
     return {.inventory = ItemPort(),
             .copies = &live.actors,
+            .cells = &live.cells,
             .movement = &live.actors,
             .animation = &live.animation,
             .saves = &Saves(),

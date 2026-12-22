@@ -1,5 +1,6 @@
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
+#include <fake/FakeCells.h>
 #include <fake/ActorGames.h>
 #include <fake/FakePlayback.h>
 #include <fake/RideGames.h>
@@ -72,15 +73,14 @@ TEST_CASE("The host passes on no step into another room that did not come as a t
     // Two interiors whose positions fall in neighbouring grid squares, then the same two cells outdoors.
     constexpr SubjectId room{0x165a8}, other{0x1605e};
     const bool inside = GENERATE(true, false);
-    FakeCopies copies;
-    FakePlayback port{copies};
+    FakeCells cells;
     if (inside)
-        port.interiors = {room, other};
+        cells.spaces = {{room, 0}, {other, 0}};
     Session session(world, ana, ana);
     REQUIRE(session.Admit(ana));
     REQUIRE(session.Admit(ben));
     REQUIRE(session.Admit(cy));
-    HostMotion motion(session, &port);
+    HostMotion motion(session, &cells);
     const ActorRole player{second, ben, true};
     motion.OnEdit(ben, &player, {MotionChange::Start, {second, {}, 10, {room, 4090, 100}}});
     const auto start = session.Outgoing();

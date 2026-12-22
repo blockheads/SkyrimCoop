@@ -60,6 +60,7 @@ struct GamePorts
 {
     InventoryPort& inventory;
     CopyPort* copies{};
+    const CellPort* cells{};
     MovementPort* movement{};
     AnimationPort* animation{};
     SavePort* saves{};
@@ -318,12 +319,12 @@ class Game
     struct Host
     {
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
-            : session(aSession), inventory(aSession), actors(aSession), motion(aSession, aPorts.movement), graphs(aSession),
+            : session(aSession), inventory(aSession), actors(aSession), motion(aSession, aPorts.cells), graphs(aSession),
               visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders),
               time(aSession), combat(aSession), magic(aSession), stealth(aSession),
               travel(aSession), dialogue(aSession),
-              physics(aSession, aPorts.physics, PhysicsWorld()),
+              physics(aSession, aPorts.physics, aPorts.cells, PhysicsWorld()),
               objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),
               crime(aSession, aPorts.crime),
               followers(aSession, aPorts.followers), quests(aSession), maps(aSession), scenes(aSession, aPorts.scenes)

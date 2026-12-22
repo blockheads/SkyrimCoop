@@ -1,4 +1,5 @@
 #pragma once
+#include <core/CellPort.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
 #include <core/Session.h>
@@ -22,8 +23,8 @@ struct BodyPoint;
 class Bodies
 {
   public:
-    Bodies(Session& aSession, PlaybackClock& aClock, BodyPort* apPort)
-        : m_session(aSession), m_clock(aClock), m_pPort(apPort)
+    Bodies(Session& aSession, PlaybackClock& aClock, BodyPort* apPort, const CellPort* apCells)
+        : m_session(aSession), m_clock(aClock), m_pPort(apPort), m_cells(apCells)
     {
     }
     [[nodiscard]] const BodyTrack* Current(BodyId aId) const;
@@ -68,6 +69,7 @@ class Bodies
     Session& m_session;
     PlaybackClock& m_clock;
     BodyPort* m_pPort;
+    const CellPort* m_cells;
     std::map<BodyId, LocalBody> m_bodies;
     std::map<SubjectId, Grip> m_items;
     ActionId m_lastRest{};

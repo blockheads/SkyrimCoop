@@ -63,7 +63,7 @@ uint32_t HostBodies::Space(SubjectId aCell) const
     const auto world = static_cast<uint32_t>(static_cast<uint64_t>(aCell) >> 32);
     if (world)
         return world < 0xff000000 ? world : 0;
-    return m_pPort->Exterior(aCell);
+    return m_cells ? m_cells->Space(aCell).value_or(0) : 0;
 }
 
 void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
@@ -132,8 +132,11 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
         facts.owner = facts.dead ? m_world.fallWriter(actor->body, actor->owner) : actor->owner;
     }
     if (hand.life != ActorLife{} && hand.life == aEdit.player)
+    {
+        facts.indoors = track && Indoors(m_cells, track->latest.root.cell, aEdit.sample.root.cell);
         if (const auto next = DecideBody(facts, track, aEdit))
             return Install(*next, aNow);
+    }
     m_out.SendTo(aSender, MessageFrom<NotifyBodyRefused>(id));
     if (track && Available(id))
         m_out.SendTo(aSender, MessageFrom<NotifyBodyTrack>(*track));
@@ -173,7 +176,9 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
     else if (const auto* sample = MessageAs<RequestBodySample>(aRequest))
     {
         auto* track = Find(m_tracks, sample->id);
-        if (Available(sample->id) && AcceptBodySample(track, aSender, *sample))
+        if (Available(sample->id) &&
+            AcceptBodySample(track, aSender, *sample,
+                             track && Indoors(m_cells, track->latest.root.cell, sample->root.cell)))
         {
             Relay(*track, *sample, aNow);
             track->latest = *sample;

@@ -16,7 +16,7 @@ void HostMotion::Install(MotionState aState)
 bool HostMotion::Indoors(const ActorSample& aNext) const
 {
     const auto* track = Find(m_tracks, aNext.body.actor);
-    return track && m_pPort && m_pPort->Indoors(track->latest.place.cell, aNext.place.cell);
+    return track && Coop::Indoors(m_cells, track->latest.place.cell, aNext.place.cell);
 }
 
 void HostMotion::OnEdit(PlayerId aSender, const ActorRole* apActor, const MotionEdit& aEdit)

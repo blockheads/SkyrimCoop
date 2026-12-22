@@ -2,9 +2,10 @@
 #include <Values/BodyMotion.h>
 #include <Values/PairedAction.h>
 #include <copy/CopyTypes.h>
+#include <core/CellPort.h>
 #include <core/Session.h>
 #include <map>
-#include <movement/MovementPort.h>
+#include <movement/MovementTypes.h>
 #include <optional>
 
 namespace Coop
@@ -12,8 +13,8 @@ namespace Coop
 class HostMotion
 {
   public:
-    HostMotion(Session& aSession, const MovementPort* apPort)
-        : m_out(aSession), m_host(aSession.Local()), m_pPort(apPort)
+    HostMotion(Session& aSession, const CellPort* apCells)
+        : m_out(aSession), m_host(aSession.Local()), m_cells(apCells)
     {
     }
     void OnEdit(PlayerId aSender, const ActorRole* apActor, const MotionEdit& aEdit);
@@ -37,7 +38,7 @@ class HostMotion
     [[nodiscard]] bool Indoors(const ActorSample& aNext) const;
     HostOutput m_out;
     PlayerId m_host;
-    const MovementPort* m_pPort;
+    const CellPort* m_cells;
     std::map<SubjectId, MotionState> m_tracks;
     std::map<SubjectId, ActorLife> m_bodies;
 };

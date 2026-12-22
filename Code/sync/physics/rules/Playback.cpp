@@ -72,7 +72,7 @@ BodyVector Turn(BodyRotation a, BodyRotation b, float aSeconds)
 
 bool SamePose(const BodySample& aLeft, const BodySample& aRight, float aDistance, float aAngle)
 {
-    if (aLeft.id != aRight.id || aLeft.phase != aRight.phase || !Adjoins(aLeft.root, aRight.root) ||
+    if (aLeft.id != aRight.id || aLeft.phase != aRight.phase || !Adjoins(aLeft.root, aRight.root, false) ||
         aLeft.parts.size() != aRight.parts.size())
         return false;
     const float cosine = std::cos(aAngle * 0.5f);
@@ -149,7 +149,7 @@ BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aT
     result.tick = aTick;
     const auto& from = aFirst.root;
     const auto& to = aNext.root;
-    if (from.cell != to.cell && Adjoins(from, to))
+    if (from.cell != to.cell && Adjoins(from, to, false))
     {
         auto& root = result.root;
         root.x = std::lerp(from.x, to.x, t);

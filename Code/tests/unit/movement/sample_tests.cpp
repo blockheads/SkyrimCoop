@@ -80,13 +80,13 @@ TEST_CASE("A step over an outdoor border is a step, a door or a city gate is an 
 {
     const Location here{GeneratedCell(0x3c, 0, 0), 4090, 100};
     const Location over{GeneratedCell(0x3c, 1, 0), 4100, 100};
-    CHECK(Adjoins(here, over));
+    CHECK(Adjoins(here, over, false));
     CHECK_FALSE(ArrivesAt(here, over, true));
     CHECK(ArrivesAt(here, {over.cell, 4200, 100}, true));
     // A city's worldspace has Tamriel's coordinates: without Skyrim's word its gate is an arrival.
     CHECK(ArrivesAt(here, over));
     CHECK(ArrivesAt(here, {SubjectId{0x1a273}, 4090, 100}));
-    CHECK_FALSE(Adjoins(here, {GeneratedCell(0x3c, 2, 0), 8200, 100}));
+    CHECK_FALSE(Adjoins(here, {GeneratedCell(0x3c, 2, 0), 8200, 100}, false));
 
     const ActorLife body{SubjectId{1}, LifeId{1}};
     const ActorSample first{body, {}, 100, here}, second{body, {}, 200, over};

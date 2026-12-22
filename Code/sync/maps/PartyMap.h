@@ -1,4 +1,5 @@
 #pragma once
+#include <core/CellPort.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <maps/MapPort.h>
@@ -13,8 +14,9 @@ class HostMap;
 class PartyMap
 {
   public:
-    PartyMap(Session& aSession, PlayerId aHost, MapPort* apPort, PlacementPort* apPlacement)
-        : m_session(aSession), m_host(aHost), m_port(apPort), m_placement(apPlacement)
+    PartyMap(Session& aSession, PlayerId aHost, MapPort* apPort, const CellPort* apCells,
+             PlacementPort* apPlacement)
+        : m_session(aSession), m_host(aHost), m_port(apPort), m_cells(apCells), m_placement(apPlacement)
     {
     }
     void Pick(std::optional<MapPoint> aPin, bool aAllowed = true);
@@ -31,6 +33,7 @@ class PartyMap
     Session& m_session;
     PlayerId m_host;
     MapPort* m_port;
+    const CellPort* m_cells;
     PlacementPort* m_placement;
     std::optional<MapChange> m_pick;
     std::optional<MapPoint> m_confirmed;

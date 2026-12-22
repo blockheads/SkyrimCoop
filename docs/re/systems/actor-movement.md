@@ -425,7 +425,7 @@ same controller, so its cell follows its steps too.
   the worldspaces.
 - **What the host accepts** (2026-12-19) is a separate question, because `Borders` needs both cells attached and a guest
   walks over borders far from the host. `Adjoins` compares grid squares, and an interior's positions fall in squares
-  too. `MovementPort::Indoors` says whether either cell is known as an interior, and a change of cell with one of them
+  too. `CellPort` says whether either cell is known as an interior, and a change of cell with one of them
   needs a teleport. An unload keeps the cell's form (13721 frees its references), so this covers cells far from the host.
 - Accepted: two outdoor cells of different worldspaces in neighbouring squares, neither loaded on the host, pass as a
   border. An honest game still sends the teleport there.

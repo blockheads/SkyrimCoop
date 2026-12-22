@@ -148,7 +148,7 @@ TEST_CASE("A moving body may step into the next outdoor cell, never into a far o
     BodyFacts facts{host, guest, true, false, false, guest, true};
     const auto taken = [&](BodySample aNext) {
         aNext.tick = track.latest.tick + 16;
-        const bool sample = AcceptBodySample(&track, guest, aNext);
+        const bool sample = AcceptBodySample(&track, guest, aNext, false);
         CHECK(DecideBody(facts, &track, {BodyChange::Rest, hand, aNext}).has_value() == sample);
         return sample;
     };
@@ -209,15 +209,15 @@ TEST_CASE("Only the moving writer can spread, close or sample a whole group", "[
     edit.change = BodyChange::Rest;
     CHECK_FALSE(DecideBody(facts, &moving, edit));
     ++edit.sample.tick;
-    CHECK_FALSE(AcceptBodySample(&moving, guest, edit.sample));
-    CHECK(AcceptBodySample(&moving, host, edit.sample));
+    CHECK_FALSE(AcceptBodySample(&moving, guest, edit.sample, false));
+    CHECK(AcceptBodySample(&moving, host, edit.sample, false));
     facts.sender = host;
     const auto rest = DecideBody(facts, &moving, edit);
     REQUIRE(rest);
     ++edit.sample.tick;
-    CHECK_FALSE(AcceptBodySample(&*rest, host, edit.sample));
+    CHECK_FALSE(AcceptBodySample(&*rest, host, edit.sample, false));
     edit.sample.parts.push_back({});
-    CHECK_FALSE(AcceptBodySample(&moving, host, edit.sample));
+    CHECK_FALSE(AcceptBodySample(&moving, host, edit.sample, false));
     edit.sample.parts[0].linear.x = std::numeric_limits<float>::infinity();
     CHECK_FALSE(ValidBody(edit.sample));
     edit.sample = plate;

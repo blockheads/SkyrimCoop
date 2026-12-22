@@ -1,4 +1,5 @@
 #pragma once
+#include <core/CellPort.h>
 #include <core/Session.h>
 #include <functional>
 #include <physics/BodyPort.h>
@@ -50,8 +51,9 @@ struct BodyTraffic
 class HostBodies
 {
   public:
-    HostBodies(Session& aSession, BodyPort* apPort, BodyWorld aWorld)
-        : m_out(aSession), m_host(aSession.Local()), m_pPort(apPort), m_world(std::move(aWorld))
+    HostBodies(Session& aSession, BodyPort* apPort, const CellPort* apCells, BodyWorld aWorld)
+        : m_out(aSession), m_host(aSession.Local()), m_pPort(apPort), m_cells(apCells),
+          m_world(std::move(aWorld))
     {
     }
     [[nodiscard]] bool OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow);
@@ -82,6 +84,7 @@ class HostBodies
     HostOutput m_out;
     PlayerId m_host;
     BodyPort* m_pPort;
+    const CellPort* m_cells;
     BodyWorld m_world;
     std::set<BodyId> m_returning;
     std::map<BodyId, BodyTrack> m_tracks;

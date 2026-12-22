@@ -73,7 +73,8 @@ std::optional<Destination> PartyMap::Locate(const Location& aPlace, const Destin
     if (!ValidLocation(aPlace))
         return {};
     const auto space = apLast && apLast->place.cell == aPlace.cell ? std::optional{apLast->space}
-                                                                   : m_port->Space(aPlace.cell);
+                                                                   : m_cells ? m_cells->Space(aPlace.cell)
+                                                                   : std::nullopt;
     if (!space)
         return {};
     return Destination{*space, {aPlace.cell, aPlace.x, aPlace.y, aPlace.z}};
