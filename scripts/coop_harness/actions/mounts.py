@@ -93,12 +93,11 @@ def position(ctx, game, *, riding=False):
         return point(player["position"], "player")
 
 
-def forward(ctx, game, bearing, label, problems, seconds, *, start=None):
+def forward(ctx, game, bearing, label, problems, seconds):
     # Mounted Forward follows the camera, even after a setangle on the horse.
     ctx.act(game, {"name": f"looks along {bearing}", "ready": ["takes_input"],
                    "turn": {"yaw": bearing, "rate": 180}, "until": ["aimed"], "seconds": 4})
-    if start is None:
-        start = position(ctx, game, riding=True)
+    start = position(ctx, game, riding=True)
     ctx.press(game, "forward")
     try:
         until(ctx, label, lambda: dict(start=start, at=position(ctx, game, riding=True)),
@@ -106,7 +105,6 @@ def forward(ctx, game, bearing, label, problems, seconds, *, start=None):
     finally:
         with cleanup(ctx):
             ctx.release(game, "forward")
-    return start
 
 
 def way_blocked(ctx, game, feet, bearing, least):

@@ -472,17 +472,6 @@ class GraphApartTests(unittest.TestCase):
         apart.keep_only([])
         self.assertEqual(apart.finish(99.0), [])
 
-    def test_a_newly_loaded_npc_never_takes_a_watched_ones_place(self):
-        from coop_harness.comparisons import choose_pairs
-        pair = lambda owner: (owner, owner + 100)
-        self.assertEqual(choose_pairs([pair(5), pair(6)], (), 1, set()), {5})
-        # 1 now sorts first, 5 is still read.
-        self.assertEqual(choose_pairs([pair(1), pair(5)], (), 1, {5}), {5})
-        # 5 has gone: the place is free.
-        self.assertEqual(choose_pairs([pair(1)], (), 1, {5}), {1})
-        self.assertEqual(choose_pairs([pair(1), pair(5)], {5}, None, set()), {5})
-        self.assertEqual(choose_pairs([pair(1), pair(5)], (), None, set()), {1, 5})
-
     def test_held_copies_are_not_paired_by_their_empty_session(self):
         from coop_harness.observations import Observations
         ctx = Observations()

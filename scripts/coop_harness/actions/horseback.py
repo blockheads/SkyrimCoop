@@ -5,7 +5,7 @@ import math
 from contextlib import contextmanager
 
 from .actors import spawn_actor, spawn_session
-from .mounts import FLANK_GAP, body, fade, player_copy, screen, world
+from .mounts import FLANK_GAP, body, fade, player_copy, world
 from .physics import discard
 from .travel import starting_cell
 from ..checks import rides
@@ -20,10 +20,10 @@ ARRIVAL_GAP = 500  # Actor::FastTravel 40445 puts the horse beside its rider's d
 
 
 @contextmanager
-def horse_for(ctx, rider):
-    """A free horse beside the host for one player to ride. Afterwards it is gone and the party is home."""
+def horse_for_guest(ctx):
+    """A free horse beside the host for the guest to ride. Afterwards it is gone and the party is home."""
     ctx.both_go(*PLAINS)
-    ride = RoundTrip(ctx, INSTANCE[rider])
+    ride = RoundTrip(ctx)
     try:
         yield ride
     finally:
@@ -75,34 +75,31 @@ class PartyHorse:
 class RoundTrip:
     """Keep the horse subject across cell changes. Form numbers belong to one game."""
 
-    def __init__(self, ctx, game):
+    def __init__(self, ctx):
         self.ctx = ctx
-        self.game = game
-        self.driver = screen(game)
-        self.observer = "host" if self.driver == "guest" else "guest"
         self.horse = self.subject = None
         self.pressed = False
         self.travelled = False
 
     def board(self):
         ctx = self.ctx
-        self.rider_copy = player_copy(world(ctx, self.observer))
+        self.rider_copy = player_copy(world(ctx, "host"))
         if not self.rider_copy:
-            raise Inconclusive(f"[{self.observer}] no rider copy before placement")
+            raise Inconclusive("[host] no rider copy before placement")
         self.horse = spawn_actor(ctx, HORSE)
         self.subject = spawn_session(ctx, self.horse)
         self.copy = ctx.copy_of("client", self.subject)
         fade(ctx, "client", self.copy)
-        ctx.use(self.game, self.copy if self.driver == "guest" else self.horse)
-        until(ctx, f"[{self.driver}] rider takes control of the horse", lambda: self.mount(self.driver),
-              lambda row: rides.mounted(row, self.driver, self.driver), 15)
-        ctx.wait_seated(self.game)
-        until(ctx, f"[{self.observer}] the horse follows the rider's game", lambda: self.mount(self.observer),
-              lambda row: rides.mounted(row, self.observer, self.driver), 10)
+        ctx.use("client", self.copy)
+        until(ctx, "[guest] rider takes control of the horse", lambda: self.mount("guest"),
+              lambda row: rides.mounted(row, "guest", "guest"), 15)
+        ctx.wait_seated("client")
+        until(ctx, "[host] the horse follows the rider's game", lambda: self.mount("host"),
+              lambda row: rides.mounted(row, "host", "guest"), 10)
         check(ctx, "rider and horse agree with their copies", ctx.check_desync(),
-              lambda issues: rides.while_riding(issues, self.subject, self.driver))
+              lambda issues: rides.while_riding(issues, self.subject, "guest"))
 
-    def mount(self, who, *, rider=None, writer=True):
+    def mount(self, who, *, writer=True):
         """One status per required game. Read the current writer without consuming graph hashes."""
         view = world(self.ctx, who)
         form = self.horse if who == "host" else self.copy
@@ -116,11 +113,8 @@ class RoundTrip:
         if horse and horse["subject"] != self.subject:
             check(self.ctx, f"[{who}] horse {form:X} replaced", horse,
                   lambda row: equals(row["subject"], self.subject, "horse subject"))
-        rider = rider or who
-        if rider != who:
-            view = world(self.ctx, rider)
         copy = player_copy(view) if self.travelled else self.rider_copy
-        row = dict(horse=horse, shown=shown, rider=body(view, 0x14 if rider == self.driver else copy))
+        row = dict(horse=horse, shown=shown, rider=body(view, 0x14 if who == "guest" else copy))
         if writer and horse:
             with observing(f"[{who}] horse graph"):
                 graphs = self.ctx.graph_stream(self.ctx.game(who), {})["actors"]
@@ -139,32 +133,31 @@ class RoundTrip:
 
     def expect_horse_beside_rider(self):
         """Skyrim can put the rider on foot for the trip. Both games have to agree, with one horse next to it."""
-        until(self.ctx, f"both games show the {self.driver} with its horse at the destination",
+        until(self.ctx, "both games show the guest with its horse at the destination",
               lambda: {who: self.mount(who, writer=False) for who in rides.SCREENS},
               lambda rows: rides.arrived(rows, ARRIVAL_GAP), 15)
         until(self.ctx, "rider and horse agree with their copies after the trip", self.ctx.check_desync,
-              lambda issues: rides.while_riding(issues, self.subject, self.driver), 10)
+              lambda issues: rides.while_riding(issues, self.subject, "guest"), 10)
 
     def dismount(self):
         ctx = self.ctx
-        player = check(ctx, "before dismount", body(world(ctx, self.game), 0x14), rides.riding)
+        player = check(ctx, "before dismount", body(world(ctx, "client"), 0x14), rides.riding)
         if player["riding"]:
             self.pressed = True
-            ctx.tap_key(self.game, ACTIVATE_KEY)
-        until(ctx, f"{self.driver} got off and the guest horse is a copy again",
-              lambda: self.mount("guest", rider=self.driver), lambda row: rides.dismounted(row, "guest"), 15)
+            ctx.tap_key("client", ACTIVATE_KEY)
+        until(ctx, "the guest got off and the guest horse is a copy again",
+              lambda: self.mount("guest"), lambda row: rides.dismounted(row, "guest"), 15)
         until(ctx, "the host has the free horse and the rider copy is off",
-              lambda: self.mount("host", rider=self.observer),
-              lambda row: rides.dismounted(row, "host", observer=True), 10)
+              lambda: self.mount("host"), lambda row: rides.dismounted(row, "host", observer=True), 10)
 
     def restore(self):
-        ctx, game = self.ctx, self.game
+        ctx = self.ctx
         with cleanup(ctx):
-            player = check(ctx, "rider before cleanup", body(world(ctx, game), 0x14), rides.riding)
+            player = check(ctx, "rider before cleanup", body(world(ctx, "client"), 0x14), rides.riding)
             if player["riding"]:
                 if not self.pressed:
-                    ctx.tap_key(game, ACTIVATE_KEY)
-                until(ctx, f"[{self.driver}] player off for cleanup", lambda: body(world(ctx, game), 0x14),
+                    ctx.tap_key("client", ACTIVATE_KEY)
+                until(ctx, "[guest] player off for cleanup", lambda: body(world(ctx, "client"), 0x14),
                       lambda row: equals(row.get("riding"), False, "riding"), 15, setup=True)
         if self.horse is not None:
             # A reused form number is not ours to disable.

@@ -22,7 +22,7 @@ from .common import (
     SYNCED_QUEST_FLAGS,
 )
 from .errors import Inconclusive, TestFailure
-from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, actor_world, choose_pairs, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, refused_replays,
+from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, actor_world, active_states, compare_actors, add_to_trails, graph_apart_line, head_track_one_sided, dialogue_differences, refused_replays,
                           unwatched_games)
 from .utilities import log
 
@@ -140,9 +140,9 @@ class Observations:
                     pairs[session] = (int(form), copies[session])
         return pairs
 
-    def graph_watch_start(ctx, every=0.25, lasting=2.0, wanted=(), limit=None, entering=None, strict=False, paused=False):
+    def graph_watch_start(ctx, every=0.25, lasting=2.0, wanted=(), entering=None, strict=False, paused=False):
         """Watches NPCs' graphs, owner against copy, on connections of its own until graph_watch_stop: `wanted` owner form ids,
-        else every pair, the first `limit` of them if given. Only a reading of both games counts: `seen`, `changes`, `gaps`
+        else every pair. Only a reading of both games counts: `seen`, `changes`, `gaps`
         (the longest time between two) and `entered` (times the owner entered an active state containing `entering`)."""
         games = [copy.copy(ctx.game("")), copy.copy(ctx.game("client"))]
         for game in games:
@@ -153,7 +153,7 @@ class Observations:
         if paused:
             pause_event.set()
             idle_event.set()
-        apart, started, actors = GraphApart(lasting, strict), time.time(), set()
+        apart, started = GraphApart(lasting, strict), time.time()
         seen, state = {}, {"error": None}  # owner -> [first read, last read, reads]; why it stopped
         changes, last_owner, gaps, entered, failed = {}, {}, {}, {}, {}
 
@@ -161,7 +161,7 @@ class Observations:
             return active_states((game.rpc({"cmd": "graph_state", "actor": form}) or {}).get("state", ""))
 
         def watch():
-            pairs, refreshed, pinned = [], 0.0, set()
+            pairs, refreshed = [], 0.0
             with ThreadPoolExecutor(1) as other:
                 while not stop.is_set():
                     if pause_event.is_set():
@@ -172,13 +172,11 @@ class Observations:
                     idle_event.clear()
                     if reset_event.is_set():
                         reset_event.clear()
-                        pairs, refreshed, pinned = [], 0.0, set()
+                        pairs, refreshed = [], 0.0
                         last_owner.clear()
                     if time.time() - refreshed > GRAPH_PAIRS_REFRESH:
-                        found = list(ctx.copy_pairs(games).values())
-                        pinned = choose_pairs(found, wanted, limit, pinned)
-                        pairs, refreshed = [pair for pair in found if pair[0] in pinned], time.time()
-                        actors.update(owner for owner, _ in pairs)
+                        pairs = [pair for pair in ctx.copy_pairs(games).values() if not wanted or pair[0] in wanted]
+                        refreshed = time.time()
                         watch_state["apart"].keep_only(owner for owner, _ in pairs)
                     for owner, copy_form in pairs:
                         if stop.is_set() or pause_event.is_set():
@@ -217,7 +215,7 @@ class Observations:
                     game.close()
 
         watch_state = {
-            "apart": apart, "started": started, "actors": actors, "seen": seen, "state": state,
+            "apart": apart, "started": started, "seen": seen, "state": state,
             "changes": changes, "gaps": gaps, "entered": entered, "failed": failed,
             "stop": stop, "pause": pause_event, "wake": wake_event, "idle": idle_event, "reset": reset_event,
             "lasting": lasting, "strict": strict,
