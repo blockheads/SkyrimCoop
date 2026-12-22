@@ -195,7 +195,6 @@ std::vector<Taken> Inventory::Complete(GameLoop, HostInventory* apHost)
         if ((mirror.step == AliasStep::WaitForReaders && readersFinished) ||
             (mirror.step == AliasStep::WaitForHolders && HoldersChanged(mirror.move, m_changed, appeared)))
             mirror.step = AliasStep::Ready;
-    SendMotion();
     WakeObjects(readersFinished, cellLoaded, appeared);
     if (readersFinished)
         for (auto& [key, adjustment] : m_adjustments)

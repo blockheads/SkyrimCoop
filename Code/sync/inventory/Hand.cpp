@@ -9,18 +9,10 @@
 
 namespace Coop
 {
-void Inventory::Moved(WorldId aWorld, const Pose& aPose)
+void Inventory::SendHeld(const Pose& aPose)
 {
-    if (aWorld == m_view.world)
-        m_moved.Post(aPose);
-}
-
-void Inventory::SendMotion()
-{
-    // Every pose of a drain goes out in order, not only the newest: a copy plays each.
-    for (const auto& pose : OrderPoses(m_moved.Drain()))
-        if (AcceptPose(Find(m_view.objects, pose.object), m_view.player, pose))
-            m_session.SendPose(MessageFrom<RequestPose>(pose));
+    if (AcceptPose(Find(m_view.objects, aPose.object), m_view.player, aPose))
+        m_session.SendPose(MessageFrom<RequestPose>(aPose));
 }
 
 void Inventory::SendEarly(const LooseItem& aGranted)
@@ -30,7 +22,7 @@ void Inventory::SendEarly(const LooseItem& aGranted)
         return;
     const auto poses = GrantEarly(*early, aGranted);
     for (const auto& pose : poses)
-        Moved(m_view.world, pose);
+        SendHeld(pose);
     if (!poses.empty())
     {
         m_sample = poses.back();
@@ -109,10 +101,10 @@ void Inventory::Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow)
     {
         if (m_sample)
             if (const auto still = StillUntil(std::span(&*m_sample, 1), *next, before); still && still->tick < next->tick)
-                Moved(m_view.world, *still);
+                SendHeld(*still);
         m_sentAt = aNow;
         m_sample = *next;
-        Moved(m_view.world, *next);
+        SendHeld(*next);
     }
 }
 

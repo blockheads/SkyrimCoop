@@ -55,8 +55,10 @@ TEST_CASE("Wakes survive the gap between native work and its completion",
         p.Step();
     p.away.objects[cup] = true;
     p.away.reader = false;
-    p.guest.Items().ReadersFinished();
-    p.guest.Items().Appeared(world, cup);
+    std::jthread([&] {
+        p.guest.Items().ReadersFinished();
+        p.guest.Items().Appeared(world, cup);
+    }).join();
     p.Settle();
     CHECK(p.away.removals == 1);
     CHECK(p.away.writes == 1);
@@ -105,7 +107,6 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     REQUIRE(Hold(p.host, p.home));
     p.Settle();
     const auto pinned = p.host.Items().Status();
-    const auto action = pinned->objects.at(cup).grip.value_or(Grip{}).action;
     p.home.held = plate;
     p.away.reenter = [&] {
         CHECK_FALSE(p.guest.Items().PickUp(cup));
@@ -115,7 +116,6 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     Tap(p.guest);
     Tap(p.guest);
     p.Receive();
-    p.host.Items().Moved(world, {cup, action, 45, 10});
     p.Settle();
     CHECK(p.home.held == plate);
     CHECK(p.home.releases == 0);
@@ -180,10 +180,10 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     p.Settle();
     const auto firstGrip = p.guest.Items().Status()->objects.at(cup).grip.value_or(Grip{});
     REQUIRE(firstGrip.writer == ben);
-    const Pose sample{cup, firstGrip.action, 6, 9, 8, 7};
-    p.guest.Items().Moved(world, sample);
+    p.away.positions[cup] = {cup, {}, 0, 9, 8, 7};
     p.Settle();
-    CHECK(p.host.Items().Status()->objects.at(cup).pose == sample);
+    const auto sample = p.host.Items().Status()->objects.at(cup).pose;
+    CHECK(sample == Pose{cup, firstGrip.action, sample.tick, 9, 8, 7});
     FakeInventory local;
     const ActorLife third{SubjectId{43}, LifeId{88}};
     Game late(world, cy, ana, third, {.inventory = local});
@@ -197,13 +197,14 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     CHECK(p.host.Items().Status()->CountStack(plainMug) == 0);
     p.host.Leave(cy);
 
-    p.guest.Items().Moved(world, {cup, firstGrip.action, 7, 10});
-    p.guest.UpdateAt(0);
+    p.away.positions[cup].x = 10;
+    p.guest.BetweenFrames();
     const auto lost = p.guest.Outgoing();
     REQUIRE(lost.size() == 1);
     CHECK_FALSE(lost.front().reliable);
     p.away.held.reset();
-    const Pose rest{cup, firstGrip.action, 8, 11};
+    const Pose rest{cup, firstGrip.action, sample.tick + 2, 11};
+    p.away.positions[cup] = rest;
     p.guest.Items().LetGo(rest);
     auto reliable = p.guest.Outgoing();
     REQUIRE(reliable.size() == 1);
@@ -244,68 +245,17 @@ TEST_CASE("A second failed grab cannot cancel cleanup of the refused grip", "[ph
     CHECK_FALSE(p.guest.Items().Status()->objects.at(cup).grip);
 }
 
-TEST_CASE("Workers only post motion. The serial update sends each sample of the current grip in order",
-          "[physics][engine-scheduling][req:features/physics:R1]")
-{
-    Party p;
-    REQUIRE(Hold(p.guest, p.away));
-    p.Settle();
-    const auto grip = p.guest.Items().Status()->objects.at(cup).grip.value_or(Grip{});
-    REQUIRE(grip.writer == ben);
-    auto& commands = p.guest.Items();
-    {
-        const std::jthread firstWorker([&] {
-            commands.Moved(world, {cup, grip.action, 8, 8});
-            commands.Moved(WorldId{1}, {cup, grip.action, 10, 10});
-            commands.Moved(world, {cup, ActionId{99}, 15, 15});
-        });
-        const std::jthread secondWorker([&] {
-            commands.Moved(world, {cup, grip.action, 7, 7});
-            commands.Appeared(world, cup);
-            commands.ReadersFinished();
-        });
-    }
-    p.guest.UpdateAt(0, true);
-    CHECK(p.guest.Outgoing().empty());
-    p.guest.UpdateAt(0);
-    auto packets = p.guest.Outgoing();
-    // Another world's and another grip's are dropped. The oldest goes first.
-    REQUIRE(packets.size() == 2);
-    CHECK_FALSE(packets[0].reliable);
-    CHECK_FALSE(packets[1].reliable);
-    p.host.Bind(ben).Receive(std::move(packets[0].bytes));
-    p.host.UpdateAt(0);
-    CHECK(p.authority.Object(cup)->pose.tick == 7);
-    p.host.Bind(ben).Receive(std::move(packets[1].bytes));
-    p.host.UpdateAt(0);
-    CHECK(p.authority.Object(cup)->pose.tick == 8);
-    p.Settle();
-    CHECK(p.host.Items().Status()->objects.at(cup).pose.tick == 8);
-
-    // A burst is bounded to the newest 66 of a drain. A stale one is not sent again.
-    for (uint64_t tick = 9; tick < 200; ++tick)
-        commands.Moved(world, {cup, grip.action, tick, static_cast<float>(tick)});
-    commands.Moved(world, {cup, grip.action, 8, 8});
-    p.guest.UpdateAt(0);
-    auto burst = p.guest.Outgoing();
-    CHECK(burst.size() == 66);
-    for (auto& packet : burst)
-        p.host.Bind(ben).Receive(std::move(packet.bytes));
-    p.host.UpdateAt(0);
-    CHECK(p.authority.Object(cup)->pose.tick == 199);
-}
-
 TEST_CASE_METHOD(Party, "A late release ends its own grip without rewinding a newer pose",
                  "[physics][req:general/once:R4]")
 {
     REQUIRE(Hold(guest, away));
     Settle();
     const auto action = guest.Items().Status()->objects.at(cup).grip.value_or(Grip{}).action;
-    guest.Items().Moved(world, {cup, action, 91, 12, 1, 2});
+    away.positions[cup] = {cup, {}, 0, 12, 1, 2};
     Settle();
     REQUIRE(host.Items().Status()->objects.at(cup).pose.x == 12);
     away.held.reset();
-    guest.Items().LetGo({cup, action, 90, 42, 1, 2});
+    guest.Items().LetGo({cup, action, 0, 42, 1, 2});
     Settle();
     CHECK_FALSE(host.Items().Status()->objects.at(cup).grip);
     CHECK_FALSE(guest.Items().Status()->objects.at(cup).grip);

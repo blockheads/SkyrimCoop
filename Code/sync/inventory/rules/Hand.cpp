@@ -118,26 +118,6 @@ std::optional<Pose> StillUntil(std::span<const Pose> aSent, const Pose& aNext, u
     return last;
 }
 
-std::vector<Pose> OrderPoses(std::vector<Pose> aMoved)
-{
-    constexpr size_t kPerObject = 66;
-    std::ranges::sort(aMoved, [](const Pose& aLeft, const Pose& aRight) {
-        return std::pair{aLeft.object, aLeft.tick} < std::pair{aRight.object, aRight.tick};
-    });
-    const auto [first, last] = std::ranges::unique(
-        aMoved, [](const Pose& aLeft, const Pose& aRight) { return aLeft.object == aRight.object && aLeft.tick == aRight.tick; });
-    aMoved.erase(first, last);
-    std::vector<Pose> result;
-    for (auto it = aMoved.begin(); it != aMoved.end();)
-    {
-        const auto end = std::ranges::find_if(it, aMoved.end(), [&](const Pose& aPose) { return aPose.object != it->object; });
-        const auto count = static_cast<size_t>(end - it);
-        result.insert(result.end(), it + static_cast<std::ptrdiff_t>(count - std::min(count, kPerObject)), end);
-        it = end;
-    }
-    return result;
-}
-
 std::vector<Pose> GrantEarly(const EarlyHold& aEarly, const LooseItem& aGranted)
 {
     std::vector<Pose> result;
