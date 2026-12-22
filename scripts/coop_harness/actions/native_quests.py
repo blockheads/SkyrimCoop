@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from .native_tools import guest_chat_marker
 from .inventory import chest_list, list_texts, guest_record, open_menus
-from ..checks import Missing, inventory, quests
+from ..checks import PLAYERS, inventory, Missing, quests
 from ..checks.story import expected
 from ..common import (
     ACTIVATE_KEY, CR03_QUEST, GOLDEN_CLAW_QUEST, HOME_CELL, ITEM_LISTS, LUTE_QUEST, SWEETROLL,
@@ -133,17 +133,17 @@ def world_script_sets_stage(ctx, who, quest, stage):
 def read(ctx, quest=LUTE_QUEST, **options):
     request = {"cmd": "quest_status", "quest": quest, **options}
     if not options.get("stop"):
-        return {who: ctx.player_command(who, request) for who in pickup.PLAYERS}
+        return {who: ctx.player_command(who, request) for who in PLAYERS}
     # A partial arm or a failed stop on one game must still release the other probe.
     stopped = {}
-    for who in pickup.PLAYERS:
+    for who in PLAYERS:
         with cleanup(ctx):
             stopped[who] = ctx.player_command(who, request)
     return stopped
 
 
 def journals(ctx, quest=LUTE_QUEST):
-    statuses = {who: ctx.game(who).read_status(live=True) or {} for who in pickup.PLAYERS}
+    statuses = {who: ctx.game(who).read_status(live=True) or {} for who in PLAYERS}
     for who, status in statuses.items():
         if (status.get("session") or {}).get("world_ready") is not True:
             raise Missing(f"{who} world unavailable")
@@ -223,7 +223,7 @@ def wait_for_fragment(ctx, stack_id):
 
 
 def potions(ctx):
-    return tuple(ctx.item_count(player, 0x14, HEALING) for player in pickup.PLAYERS)
+    return tuple(ctx.item_count(player, 0x14, HEALING) for player in PLAYERS)
 
 
 def potion_stock(ctx):

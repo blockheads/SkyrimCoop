@@ -5,7 +5,7 @@ from time import monotonic
 from . import pickup, population
 from .actors import bodies_loaded
 from .travel import through_door, watch_walks
-from ..checks import actors as bodies, npcs, population as rules
+from ..checks import PLAYERS, actors as bodies, npcs, population as rules
 from ..checks.population import CHICKEN, CREATED_ID, ORGNAR, one
 from ..checks.session import field
 from ..common import BANNERED_MARE, DO_NOTHING_PACKAGE, INN, INN_DOOR_INSIDE, INN_DOOR_OUTSIDE, LUCAN, OUTDOOR_CELL
@@ -47,7 +47,7 @@ class Visit:
         pickup.connect(self.ctx)
         with observing("player numbers"):
             self.seats = {who: field(self.ctx.player_command(who, {"cmd": "status"}), "player_id", int)
-                          for who in pickup.PLAYERS}
+                          for who in PLAYERS}
 
     def host_spawns_a_chicken(self):
         self.ctx.console_on("host", f"player.placeatme {CHICKEN:08X} 1")
@@ -83,7 +83,7 @@ class Visit:
         try:
             yield
         except BaseException:
-            for who in pickup.PLAYERS:
+            for who in PLAYERS:
                 with cleanup(self.ctx):
                     self.ctx.player_command(who, {"cmd": "jitter", "stop": True})
             raise
@@ -139,7 +139,7 @@ class Visit:
     def expect_npcs_get_up_without_shaking(self):
         """Both players stand by Embry as the host's game restarts three NPCs' day."""
         ctx = self.ctx
-        for who in pickup.PLAYERS:
+        for who in PLAYERS:
             ctx.console_on(who, f"player.moveto {EMBRY:X}")
         ctx.player_command("guest", {"cmd": "jitter", "start": True})
         try:
@@ -238,7 +238,7 @@ class MarketVisit(Visit):
 
     def start_at_noon(self):
         population.fresh(self.ctx, MARKET)
-        for who in pickup.PLAYERS:
+        for who in PLAYERS:
             self.ctx.console_on(who, "set gamehour to 12")
         before = population.census(self.ctx, "twenty shared placed NPCs before joining", rules.busy, timeout=20, setup=True)
         start = population.sample_interval(self.ctx, before, solo=True)
@@ -277,7 +277,7 @@ class MarketVisit(Visit):
         """Leaving restores the guest's solo cell. Put Lucan there before the guest joins."""
         ctx = self.ctx
         ctx.disconnect_client()
-        for who in pickup.PLAYERS:
+        for who in PLAYERS:
             ctx.go_far(who, f"player.moveto {LUCAN:X}")
         ctx.rejoin_client()
         until(ctx, "Lucan is a guest copy", lambda: ctx.actor_on("guest", LUCAN).get("role"),

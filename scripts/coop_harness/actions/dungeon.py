@@ -9,7 +9,7 @@ from .magic import reading
 from .native_quests import SharedQuest, read
 from .routes import PartyTrip
 from .travel import forward, starting_cell
-from ..checks import chest, inventory, travel
+from ..checks import PLAYERS, chest, inventory, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..common import (
@@ -30,7 +30,7 @@ def dungeon_trip(ctx):
         yield DungeonTrip(ctx)
     finally:
         close_menu(ctx, "ContainerMenu")
-        for who in travel.PLAYERS:
+        for who in PLAYERS:
             with cleanup(ctx):
                 if (ctx.player_snapshot(who).get("state") or {}).get("weapon_drawn"):
                     ctx.sheathe(who)
@@ -62,7 +62,7 @@ class DungeonTrip(PartyTrip):
 
     def go_to_barrow(self):
         self.go_to(KOLBJORN_CELL)
-        check(self.ctx, "the plate starts raised", {who: self.ctx.plate_state(who) for who in travel.PLAYERS},
+        check(self.ctx, "the plate starts raised", {who: self.ctx.plate_state(who) for who in PLAYERS},
               lambda row: differences(row, dict(host="waiting", guest="waiting")), setup=True)
 
     def guest_crosses_plate(self):
@@ -122,11 +122,11 @@ class DungeonTrip(PartyTrip):
 
     def expect_chest_empty(self):
         ctx = self.ctx
-        for who in travel.PLAYERS:
+        for who in PLAYERS:
             until(ctx, f"[{who}] the chest has no sweet rolls or gold left", lambda: self._chest(who),
                   lambda row: inventory.counts(row, dict(rolls=0, gold=0)), 5)
         until(ctx, "both games agree on the emptied chest",
-              lambda: {who: ctx.container_items(who, SMALL_CHEST) for who in travel.PLAYERS}, chest.agreement, 5)
+              lambda: {who: ctx.container_items(who, SMALL_CHEST) for who in PLAYERS}, chest.agreement, 5)
 
 
 class DungeonWolf:

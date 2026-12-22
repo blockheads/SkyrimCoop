@@ -8,7 +8,7 @@ from unittest.mock import Mock, call, patch
 
 from .actions import party_save
 from .actions.input import InputActions
-from .checks import Missing, join, saves
+from .checks import PLAYERS, join, Missing, saves
 from .errors import Inconclusive, TestFailure
 from .actions import native_save
 from .offline import polls
@@ -149,7 +149,7 @@ class SaveEvidence(unittest.TestCase):
         self.assertIn("FF000812", saves.save_contents(dict(unreadable, changes=row["changes"]))[0])
 
     def test_party_reports_both_unexpected_refusals_and_an_unreadable_count(self):
-        counts = {who: {k: dict(total=0, autosaves=0) for k in saves.REASONS} for who in saves.PLAYERS}
+        counts = {who: {k: dict(total=0, autosaves=0) for k in saves.REASONS} for who in PLAYERS}
         counts["guest"]["guest_save"].update(total=2, quick=0)
         counts["guest"]["other"] = dict(total=0, autosaves=0)
         self.assertEqual(saves.party_refusals(counts, 2), [])

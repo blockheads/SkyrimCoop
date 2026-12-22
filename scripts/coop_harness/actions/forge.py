@@ -4,9 +4,8 @@ from contextlib import contextmanager
 from . import native_quests
 from .inventory import bags, wait_menu
 from .native_quests import SharedQuest
-from .pickup import PLAYERS
 from .story import crafting_count
-from ..checks import crafting, inventory, quests, story
+from ..checks import PLAYERS, crafting, inventory, quests, story
 from ..checks.story import expected
 from ..common import ACTIVATE_KEY, CRAFTING_LISTS, CREATE_YES, DOWN_KEY
 from ..errors import Inconclusive, cleanup

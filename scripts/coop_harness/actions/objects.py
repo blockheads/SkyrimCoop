@@ -1,8 +1,9 @@
 """The guest operates scripted objects in the host's world."""
 from contextlib import contextmanager
 
+from .world import script_state
 from .inventory import count_now, guest_record
-from ..checks import Missing, ownership as objects, world
+from ..checks import PLAYERS, Missing, ownership as objects, world
 from ..checks.actors import guest_copy
 from ..checks.inventory import counts, equals
 from ..checks.session import field
@@ -14,15 +15,7 @@ from ..comparisons import pose_difference, reference_differences
 from ..errors import cleanup
 from ..evidence import check, observing, sample, until
 
-PLAYERS = ("host", "guest")
 RING_SCRIPT = "HallofStoriesDiskScript"
-
-
-def script_state(ctx, game, ref, script):
-    # An empty state on a bound script is meaningful. An unanswered command is not a state.
-    reply = ctx.game(game).rpc({"cmd": "script_state", "object": ref, "script": script}) or {}
-    state = reply.get("state")
-    return state.lower() if reply.get("ok") is True and isinstance(state, str) else None
 
 
 @contextmanager

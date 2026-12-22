@@ -3,12 +3,11 @@ from time import monotonic
 from uuid import uuid4
 
 from . import expectations, pickup, population
-from .dialogue import frame, input_state
+from .dialogue import input_state
 from .interface import _held, _wait_input, wait_chat
 from .inventory import placed_refs
-from .magic import reading
-from ..checks import combat, dialogue, interface, story, tools
-from ..checks.pickup import PLAYERS
+from .magic import frame, reading
+from ..checks import PLAYERS, combat, dialogue, interface, story, tools
 from ..checks.population import players
 from ..common import ESCAPE_KEY, FORM_DISABLED, HOME_CELL, SMALL_CHEST, UP_KEY, WOLF
 from ..errors import Inconclusive

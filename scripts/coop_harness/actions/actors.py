@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from ..checks import Missing, actors
 from ..checks.inventory import equals
 from ..checks.visits import status_view
-from ..common import CREATED_ID, STAGE_DEPTH
+from ..common import CREATED_ID, INSTANCE, STAGE_DEPTH
 from ..comparisons import distance
 from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
 from ..evidence import check, sample, until
@@ -486,10 +486,9 @@ class ActorsActions:
     def party_names(ctx):
         """Every name a player sees, on both games: each character's own, its copy on the other game, the rosters, the
         party panels, and each NPC copy against its owner (docs/re/systems/names.md)."""
-        games = {"host": "", "guest": "client"}
-        status = {label: ctx.game(instance).read_status(live=True) or {} for label, instance in games.items()}
+        status = {label: ctx.game(instance).read_status(live=True) or {} for label, instance in INSTANCE.items()}
         names = {}
-        for label, instance in games.items():
+        for label, instance in INSTANCE.items():
             actors = status[label].get("actors")
             if not isinstance(actors, dict) or not isinstance((status[label].get("game") or {}).get("players"), list):
                 raise Inconclusive(f"[{label}] missing copy list or roster")

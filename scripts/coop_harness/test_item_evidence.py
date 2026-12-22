@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from .actions.inventory import InventoryActions
-from .checks import Missing, equipment as outfits, inventory, items, ownership
+from .checks import PLAYERS, equipment as outfits, inventory, items, Missing, ownership
 from .common import (
     ACTIVATE_KEY, FIREBOLT, HEIRLOOM, HOME_CELL, IRON_SWORD, MENU_RIGHT_KEY, TAB_KEY,
     WEAPON_DRAWN, WEAPON_SHEATHED,
@@ -331,9 +331,9 @@ class PlacedEvidence(unittest.TestCase):
                                               native_quantity=None, item=35, quantity=1), **changes))
 
     def test_one_activation_gives_a_placed_item_to_its_taker_alone(self):
-        for taker in pickup.PLAYERS:
+        for taker in PLAYERS:
             ctx = offline()
-            after = [self.taken(3 + (who == taker)) for who in pickup.PLAYERS]
+            after = [self.taken(3 + (who == taker)) for who in PLAYERS]
             ctx.player_command.side_effect = [self.placed(3)] * 2 + after
             with self.subTest(taker=taker), patch.object(pickup, "connect") as connect:
                 drops.placed_pickup(ctx, taker=taker)
@@ -588,8 +588,9 @@ class OwnershipEvidence(unittest.TestCase):
         ctx = offline()
         ctx.game.return_value.rpc.side_effect = [dict(ok=True, state=""), dict(ok=False), None]
         self.assertEqual(objects.script_state(ctx, "", 5, "test"), "")
-        self.assertIsNone(objects.script_state(ctx, "", 5, "test"))
-        self.assertIsNone(objects.script_state(ctx, "", 5, "test"))
+        for _ in range(2):
+            with self.assertRaises(Inconclusive):
+                objects.script_state(ctx, "", 5, "test")
         self.assertEqual(ownership.turned("position03"), "position01")
 
     def test_ring_requires_a_readable_matching_pose_before_and_after_its_graph_changes(self):

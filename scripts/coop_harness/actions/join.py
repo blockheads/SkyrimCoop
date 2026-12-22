@@ -778,8 +778,6 @@ class JoinActions:
               lambda pair: join.clock_problems(pair, level=guest_level), 120)
         _show_both(ctx, "both games show their restored characters", 30)
         frames = {who: ctx.game_frame(who) for who in ("", "client")}
-        if any(type(n) is not int or n <= 0 for n in frames.values()):
-            raise Inconclusive(f"unreadable starting frame after reload {frames}")
         until(ctx, "both games keep updating after restoration",
               lambda: dict(before=frames, now={who: ctx.game_frame(who) for who in frames}), join.frame_problems, 15)
         ctx.remove_host_npc(ctx.spawn_beside_host("0001A696"))

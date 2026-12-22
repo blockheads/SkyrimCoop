@@ -5,6 +5,7 @@ import subprocess
 import time
 from contextlib import contextmanager
 
+from .magic import frame
 from ..errors import GameCrash, Inconclusive, TestFailure
 from ..objects import AnimTrace
 from ..common import (
@@ -280,8 +281,7 @@ class InputActions:
 
 
     def game_frame(ctx, instance):
-        _game = ctx.game(instance)
-        return ((_game.read_status() or {}).get("frames") or {}).get("frames", 0)
+        return frame(ctx, instance)
 
 
     def place_before(ctx, instance, target, gap, bearing=None, position=None):

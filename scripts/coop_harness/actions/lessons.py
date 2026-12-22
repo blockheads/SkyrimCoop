@@ -1,7 +1,7 @@
 """What a player earns by talking is its own: Ungrien can be persuaded and Amren sells One-handed lessons."""
 from contextlib import contextmanager
 
-from . import dialogue as talk
+from .magic import frame
 from .inventory import open_menus, purses, wait_menu
 from .talks import Speaker, speaker
 from ..checks import dialogue as rules, inventory
@@ -72,10 +72,10 @@ class Trainer(Speaker):
 
 def hold(ctx, description, read, problems, *, frames):
     """The reading has to stay right for this many host frames. The first wrong one fails."""
-    start = talk.frame(ctx, "host")
+    start = frame(ctx, "host")
 
     def observe():
-        row = dict(read=read(), frame=talk.frame(ctx, "host"))
+        row = dict(read=read(), frame=frame(ctx, "host"))
         if found := problems(row["read"]):
             sample(ctx, description, row, found)
             raise ctx.failure(f"{description}: " + " | ".join(found))

@@ -8,7 +8,7 @@ from .crime import hud
 from .magic import frame, reading, status
 from .population import DELPHINE, ORGNAR
 from .world import menu_hours, open_rest, pick_hours
-from ..checks import crime, fights
+from ..checks import OTHER, crime, fights
 from ..checks.combat import expected, frames
 from ..common import FIREBOLT, HOME_CELL, INN, INN_DOOR_OUTSIDE, INSTANCE, LYDIA, SPELL_GAP, WOLF
 from ..errors import Inconclusive, cleanup
@@ -84,7 +84,7 @@ class Foe:
     def expect_fight_with(self, target):
         """The player it is after is in the fight on both games. The other one's native flag agrees with its copy's and
         is set once the NPC detects that player, as Skyrim sets it; R7 for that player is the party's gates."""
-        bystander = fights.OTHER[target]
+        bystander = OTHER[target]
 
         def read():
             rows = party(self.ctx)

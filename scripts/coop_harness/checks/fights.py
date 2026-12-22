@@ -1,5 +1,5 @@
 """Who a fight holds, what each player's screen shows of it and whether the party is out of it again."""
-from . import Missing, compare_each, difference
+from . import OTHER, compare_each, difference, Missing
 from .combat import elapsed, require
 from .inventory import equals, integer, menu_state, number
 
@@ -11,7 +11,6 @@ def in_combat(rows, active):
 
 # Each player's copy is on the other game (party_aggro.party's rows).
 COPY_OF = {"host": "the guest game's copy", "guest": "the host game's copy"}
-OTHER = {"host": "guest", "guest": "host"}
 
 
 def fight_with(rows, target, detection):

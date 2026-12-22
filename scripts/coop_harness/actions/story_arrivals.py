@@ -1,9 +1,8 @@
 """Both games' story managers while the guest leads the party into a new place."""
 from contextlib import contextmanager
 
-from .pickup import PLAYERS
 from .story import story_trace
-from ..checks import story
+from ..checks import PLAYERS, story
 from ..checks.story import expected
 from ..common import BANNERED_MARE, HOME_CELL, STORY_NODE_PASSED
 from ..errors import cleanup

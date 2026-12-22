@@ -2,8 +2,7 @@
 from contextlib import contextmanager
 
 from .exchanges import exchanges
-from .pickup import PLAYERS
-from ..checks import story
+from ..checks import PLAYERS, story
 from ..checks.exchanges import host_vision
 from ..common import MQ206
 from ..evidence import sample, until

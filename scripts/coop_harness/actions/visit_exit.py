@@ -1,7 +1,7 @@
 """Return to a running solo inn after /leave and after the host goes to the main menu."""
 from . import arrival, native_save, population
 from ..common import CREATED_ID, ENTER_KEY, ESCAPE_KEY, INN
-from ..checks import Missing, visits
+from ..checks import PLAYERS, Missing, visits
 from ..checks.session import differences, field
 from ..errors import Inconclusive
 from ..evidence import check, sample, until
@@ -92,11 +92,11 @@ def finishes_startup(ctx, who):
 def inn_guest(ctx):
     """Two fresh solo games in the inn. The host hosts, and a chicken runs about in the guest's own inn."""
     population.fresh(ctx, INN)
-    for who in native_save.PLAYERS:
+    for who in PLAYERS:
         solo_records(ctx, who)
         finishes_startup(ctx, who)
     until(ctx, "both inns have Orgnar and no chicken",
-          lambda: {who: _inn(ctx, who) for who in native_save.PLAYERS}, visits.inn_problems, 15, setup=True)
+          lambda: {who: _inn(ctx, who) for who in PLAYERS}, visits.inn_problems, 15, setup=True)
     return InnGuest(ctx)
 
 

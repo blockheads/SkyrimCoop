@@ -3,7 +3,7 @@ import math
 import time
 from contextlib import contextmanager
 
-from ..checks import Missing, dialogue, travel
+from ..checks import PLAYERS, dialogue, Missing, travel
 from ..checks.inventory import equals
 from ..common import ON_GROUND, OUTDOOR_CELL
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
@@ -51,7 +51,7 @@ def fade(ctx, game, seconds=15):
 
 
 def arrived_party(ctx):
-    return {who: input_state(ctx, who, world=True) for who in travel.PLAYERS}
+    return {who: input_state(ctx, who, world=True) for who in PLAYERS}
 
 
 def arrival_view(ctx, where):
@@ -59,7 +59,7 @@ def arrival_view(ctx, where):
         view = reading(ctx, game, "camera", target=0)
         return {k: view.get(k) for k in ("state", "yaw", "pitch", "position")}
 
-    until(ctx, f"{where}, both games show the same view", lambda: {g: camera(g) for g in travel.PLAYERS},
+    until(ctx, f"{where}, both games show the same view", lambda: {g: camera(g) for g in PLAYERS},
           travel.same_view, 5)
 
 
@@ -228,7 +228,7 @@ def walk_off_stack(ctx, cell):
     if not isinstance(rotation, list) or len(rotation) != 3 or type(rotation[2]) not in (int, float):
         raise Inconclusive(f"guest arrival rotation unavailable: {rotation}")
     ctx.console_on("client", f"player.setangle z {math.degrees(rotation[2]) % 360:.0f}")
-    cells = {who: starting_cell(ctx, who) for who in travel.PLAYERS}
+    cells = {who: starting_cell(ctx, who) for who in PLAYERS}
     with forward(ctx, "client"):
         until(ctx, "guest walks off the stack", lambda: _positions(ctx, "client", copy),
               lambda row: travel.clear(row, 100), 10)
@@ -236,7 +236,7 @@ def walk_off_stack(ctx, cell):
     until(ctx, "guest stays off the arrival spot after key-up", lambda: _positions(ctx, "client", copy),
           lambda row: travel.clear(row, 60), 5)
     check(ctx, "walking off opened no menu and took neither player elsewhere", arrived_party(ctx),
-          lambda pair: dialogue.input_both(pair) + [p for who in travel.PLAYERS
+          lambda pair: dialogue.input_both(pair) + [p for who in PLAYERS
                       for p in equals(pair[who].get("cell"), cells[who], f"{who} cell")])
     return copy
 

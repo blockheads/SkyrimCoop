@@ -4,7 +4,7 @@ import math
 import unittest
 from unittest.mock import Mock, call, patch
 
-from .checks import Missing, carry as grip, pickup as stack
+from .checks import PLAYERS, carry as grip, Missing, pickup as stack
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import carry, pickup
 from .offline import polls
@@ -37,8 +37,8 @@ class PlacedEvidence(unittest.TestCase):
     def test_both_takers_can_gain_the_base_without_keeping_the_same_stack(self):
         before = dict(host=placed(), guest=placed())
         self.assertEqual(stack.available_problems(before, 1), [])
-        for taker in pickup.PLAYERS:
-            after = {who: removed(3 + (who == taker)) for who in pickup.PLAYERS}
+        for taker in PLAYERS:
+            after = {who: removed(3 + (who == taker)) for who in PLAYERS}
             self.assertEqual(stack.taken_problems(before, after, taker, 1), [])
             after[taker].update(expected=2, carried=2)
             self.assertIn("stack gain", " ".join(stack.taken_problems(before, after, taker, 1)))
@@ -73,7 +73,7 @@ class PlacedEvidence(unittest.TestCase):
         ctx.activate_on.assert_called_once_with("guest", 33)
         self.assertEqual(ctx.player_command.call_count, 8)
         final = ctx.observe.call_args.kwargs
-        self.assertEqual(final["row"], dict(zip(pickup.PLAYERS, wrong)))
+        self.assertEqual(final["row"], dict(zip(PLAYERS, wrong)))
         self.assertEqual(final["polls"], 3)
         json.dumps(final)
 

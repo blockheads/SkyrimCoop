@@ -30,14 +30,6 @@ def pair(ctx):
     return {who: ctx.dialogue(who) for who in ("host", "guest")}
 
 
-def frame(ctx, game):
-    status = ctx.game(game).read_status(live=True) or {}
-    value = (status.get("frames") or {}).get("frames")
-    if type(value) is not int:
-        raise Inconclusive(f"[{game or 'host'}] missing game frame")
-    return value
-
-
 def input_state(ctx, game, *, world=False):
     """Project the same live status used for gameplay input, including callers restoring a save."""
     status = ctx.game(game).read_status(live=True) or {}

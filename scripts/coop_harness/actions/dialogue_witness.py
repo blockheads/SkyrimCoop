@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import math
 
+from .magic import frame
 from . import combat, dialogue as talk, dialogue_mouse, native_followers, pickup, population
 from .talks import Speaker
 from ..checks import Missing, dialogue as rules
@@ -101,7 +102,7 @@ class Witnessed(Speaker):
 
     def expect_waits_for_guest(self):
         """The conversation stays at its step for 600 frames with the host out of talking range."""
-        start = talk.frame(self.ctx, "host")
+        start = frame(self.ctx, "host")
         until(self.ctx, "600 host frames beyond talk range", self.expect_host_free,
               lambda row: rules.elapsed_frames(row.get("frame"), start, 600), 30)
         self.expect_only_guest_talking()

@@ -3,9 +3,8 @@ from contextlib import ExitStack, contextmanager
 
 from . import native_save, solo_save
 from .inventory import count_now, open_menus, remove_surplus
-from ..checks import chest as rules, menus as lists
+from ..checks import PLAYERS, chest as rules, menus as lists
 from ..checks.inventory import equals, menu_state, ready
-from ..checks.pickup import PLAYERS
 from ..common import DOOR_CLOSED, SMALL_CHEST, SWEETROLL
 from ..errors import cleanup
 from ..evidence import check, sample, until

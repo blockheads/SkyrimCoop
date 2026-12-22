@@ -642,13 +642,12 @@ class ReproActions:
     def describe_bodies(ctx, refs, mine):
         """Each game's body of the object (motion, awake, speed), how far apart the games show it, and how near the
         other game's copy of the swinging player stands to it there."""
-        games = {"host": "", "guest": "client"}
-        bodies = {who: ctx.body_of(games[who], ref) for who, ref in refs.items()}
+        bodies = {who: ctx.body_of(INSTANCE[who], ref) for who, ref in refs.items()}
         parts = [f"{who} motion {b['motion']} {'awake' if b['awake'] else 'asleep'} {math.hypot(*b['velocity']):.2f} units/s"
                  for who, b in bodies.items()]
         parts.append(f"{math.dist(bodies['host']['position'], bodies['guest']['position']):.2f} units apart")
         other = "host" if mine == "guest" else "guest"
-        if (copy := ctx.other_player_position(games[other])) is not None:
+        if (copy := ctx.other_player_position(INSTANCE[other])) is not None:
             parts.append(f"the {mine}'s copy {math.dist(copy[:2], bodies[other]['position'][:2]):.0f} units from the {other}'s")
         return ", ".join(parts)
 
@@ -670,8 +669,7 @@ class ReproActions:
         instance = "client" if game in ("guest", "client") else ""
         mine = "guest" if instance else "host"
         refs = {"host": ctx.resolve(name, "host"), "guest": ctx.resolve(name, "guest")}
-        games = {"host": "", "guest": "client"}
-        where = lambda who: ctx.body_of(games[who], refs[who])["position"]
+        where = lambda who: ctx.body_of(INSTANCE[who], refs[who])["position"]
         ctx.draw(instance)
         # Still and agreeing for a second, by place (the host can keep a resting body awake, creeping under 0.1
         # units/s). A placed object settling, or the host's rolling one played on the guest, would pass for a knock.
@@ -692,7 +690,7 @@ class ReproActions:
             ctx.wait_for(f"{name} still lies still with the player before it", still_for(1.0, True), seconds * 3)
             # Keyframed on the other game's frames it is massless: the swing's impulse would be 0 (38628).
             ctx.wait_for(f"[{mine}] {name} is its own to hit (dynamic, not played on the host's frames)",
-                         lambda: ctx.body_of(games[mine], refs[mine])["motion"] not in (4, 5), seconds * 3)
+                         lambda: ctx.body_of(INSTANCE[mine], refs[mine])["motion"] not in (4, 5), seconds * 3)
         except TestFailure as failure:
             raise ctx.failure(f"{failure}: {ctx.describe_bodies(refs, mine)}") from None
         starts = {who: where(who) for who in refs}
@@ -702,7 +700,7 @@ class ReproActions:
         ctx.attack(instance)
         seen = {"woke": False, "speed": 0.0, "velocity": [0.0, 0.0, 0.0], "off": 0.0}
         def knocked():
-            body = ctx.body_of(games[mine], refs[mine])
+            body = ctx.body_of(INSTANCE[mine], refs[mine])
             speed = math.hypot(*body["velocity"])
             seen["woke"] |= body["awake"]
             if speed > seen["speed"]:

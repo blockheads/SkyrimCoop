@@ -1,12 +1,11 @@
 """Arrivals, water, clock intervals and the party's longer journeys."""
 import math
 
-from . import Missing, compare_each, difference
+from . import PLAYERS, compare_each, difference, Missing
 from .chest import item_counts
 from .inventory import balances, equals, equipped, integer, point
 from .session import differences, field
 
-PLAYERS = ("host", "guest")
 BLESSING = 0xFB99A
 DISPELLED = 0x40000
 

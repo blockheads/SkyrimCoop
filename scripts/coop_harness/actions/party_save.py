@@ -4,8 +4,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..checks import saves, v1, visits
-from ..checks.saves import PLAYERS
+from ..checks import PLAYERS, saves, v1, visits
 from ..checks.session import differences, field
 from ..common import INN, INN_DOOR_INSIDE, QUICKLOAD_KEY, QUICKSAVE_KEY
 from ..errors import Inconclusive

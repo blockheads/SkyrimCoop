@@ -2,11 +2,11 @@
 import bisect
 import math
 
-from . import Missing, compare_each, findings
+from . import PLAYERS, compare_each, findings, Missing
 from .carry import carrying_problems
 from .chest import item_differences
 from .inventory import equals, integer, number, point
-from .pickup import PLAYERS, available_problems
+from .pickup import available_problems
 from .session import differences
 
 PLAYED_GROUP = 0xFFEC  # a body another game moves, steered here (BodyGroups::kPlayed, BodyGroupTypes.h)

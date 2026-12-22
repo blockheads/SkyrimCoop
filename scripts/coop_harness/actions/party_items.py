@@ -7,12 +7,11 @@ from .actors import host_npc
 from .barter import CATEGORIES, ITEMS, MENU, Customer
 from .inventory import bags, count_now, list_texts, placed_refs, remove_surplus
 from .physics import discard
-from ..checks import Missing, difference, inventory, items as rules, menus
+from ..checks import PLAYERS, difference, inventory, items as rules, menus, Missing
 from ..common import DOWN_KEY, GOLD, IRON_SWORD, ITEM_LISTS, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE, UP_KEY
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
-PLAYERS = rules.PLAYERS
 GOLDEN_CLAW, ARVELS_JOURNAL, BUCKET = 0x39647, 0x39654, 0x747FB
 NAMES = {GOLDEN_CLAW: "Golden Claw", ARVELS_JOURNAL: "Arvel's Journal", IRON_SWORD: "Iron Sword", BUCKET: "Bucket"}
 

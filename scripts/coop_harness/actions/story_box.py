@@ -1,7 +1,6 @@
 """The Standing Stones' question, shown to the party by a quest script."""
-from .pickup import PLAYERS
 from .story import wait_for_answer
-from ..checks import inventory, story
+from ..checks import PLAYERS, inventory, story
 from ..common import STONE_CANCEL, STONE_MESSAGE
 from ..evidence import check, until
 

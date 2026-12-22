@@ -5,7 +5,7 @@ import time
 from contextlib import contextmanager
 
 from . import arrival, native_save, pickup, population
-from ..checks import pairs
+from ..checks import PLAYERS, pairs
 from ..common import (
     CREATED_ID, HOME_CELL, IRON_SWORD, KILL_MOVE_BLOW_WINDOW, MELEE_GAP, WEAPON_DRAWN, WEAPON_SHEATHED, WOLF,
 )
@@ -15,7 +15,6 @@ from ..utilities import atomic_write, log
 
 HALL = 0x32AE7
 WOLF_SPOT = (700, 2048, 6978)  # Clear floor, facing west along the hall.
-PLAYERS = pickup.PLAYERS
 
 
 @contextmanager

@@ -5,12 +5,11 @@ from time import monotonic
 from . import combat as play
 from .inventory import count_now, guest_record
 from .magic import reading, status
-from ..checks import combat, death
+from ..checks import OTHER, combat, death
 from ..common import CAMERA_STATES, CHARACTER_LAYER, IRON_SWORD, ON_GROUND
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
-OTHER = {"host": "guest", "guest": "host"}
 RIGHT_ARROW = 0xCD  # steps through the living players, as a click does
 THIRD_PERSON = CAMERA_STATES.index("third person")
 

@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from . import pickup, population
 from .inventory import chest_list, open_menus
 from .menus import CONTAINER, opened
-from ..checks import Missing, actors as bodies, followers, population as actors
+from ..checks import PLAYERS, actors as bodies, followers, Missing, population as actors
 from ..checks.combat import moved, together
 from ..checks.dialogue import cursor, pick_ready, talking
 from ..checks.session import differences, field
@@ -168,11 +168,11 @@ def check(ctx, forms, slot, leader=None, **flags):
 
 
 def close(ctx):
-    for who in pickup.PLAYERS:
+    for who in PLAYERS:
         if ctx.dialogue(who).get("menu") is True:
             ctx.tap_key(who, TAB_KEY)
     until(ctx, "both players leave the conversation",
-          lambda: {who: ctx.dialogue(who) for who in pickup.PLAYERS}, followers.closed, 12)
+          lambda: {who: ctx.dialogue(who) for who in PLAYERS}, followers.closed, 12)
 
 
 def choose(ctx, who, forms, topic):

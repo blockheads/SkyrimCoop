@@ -5,9 +5,10 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, call, patch
 
+from .checks import PLAYERS
 from .actions import party_save, solo_save
 from .actions.join import JoinActions
-from .checks.saves import PLAYERS, REASONS
+from .checks.saves import REASONS
 from .common import ACTIVATE_KEY, ESCAPE_KEY, JOURNAL_ROOT, JOURNAL_SYSTEM, QUICKLOAD_KEY, QUICKSAVE_KEY, TAB_KEY
 from .errors import Inconclusive, TestFailure
 from .offline import polls

@@ -3,13 +3,12 @@ from contextlib import contextmanager
 
 from .inventory import count_now
 from .menus import OpenMenu, opened
-from ..checks import menus as rules
+from ..checks import PLAYERS, menus as rules
 from ..common import DOOR_CLOSED
 from ..errors import cleanup
 from ..evidence import observing, until
 
 PICKING, LOCKPICK = "Lockpicking Menu", 0xA
-PLAYERS = ("host", "guest")
 
 
 @contextmanager

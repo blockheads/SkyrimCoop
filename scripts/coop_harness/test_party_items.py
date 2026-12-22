@@ -6,7 +6,7 @@ from unittest.mock import Mock, call, patch
 from .actions import bystander, party_items as party, rewards as story
 from .actions.inventory import InventoryActions, bags
 from .actions.play import PlayActions
-from .checks import Missing, inventory, items, rewards
+from .checks import PLAYERS, inventory, items, Missing, rewards
 from .common import ACTIVATE_KEY, DOWN_KEY, IRON_SWORD, MENU_RIGHT_KEY, NIGHTSHADE, PLAYER_BASE
 from .errors import Inconclusive, TestFailure as Failure
 from .offline import polls
@@ -160,7 +160,7 @@ class QuestItems(unittest.TestCase):
         with self.assertRaisesRegex(Failure, "loose items 2"):
             loose.pick_up("guest")
         games.ctx.player_command.assert_not_called()
-        for game in party.PLAYERS:
+        for game in PLAYERS:
             with self.subTest(game=game), self.assertRaisesRegex(Failure, "loose items .*999"):
                 self.drop_and_find(left_loose=game)
 

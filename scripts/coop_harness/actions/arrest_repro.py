@@ -9,7 +9,7 @@ from . import dialogue, dialogue_mouse as mouse, theft as crime
 from .crime import setup
 from .expectations import GAMES
 from .inventory import count_now
-from .magic import status
+from .magic import frame, status
 from ..checks import Missing, actors, arrest, crime as rules, dialogue as talk
 from ..checks.inventory import equals, ready
 from ..common import TEST_HOME, WINDOWS
@@ -138,7 +138,7 @@ def pick_mouse(ctx, topic, folder, rapid=False):
 
 
 def frame_counts(ctx):
-    return {who: dialogue.frame(ctx, game) for who, game in GAMES}
+    return {who: frame(ctx, game) for who, game in GAMES}
 
 
 @contextlib.contextmanager

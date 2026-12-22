@@ -1,8 +1,7 @@
 """A placed stack, its shared record and the two native bags."""
-from . import Missing
+from . import PLAYERS, Missing
 from .inventory import equals, integer
 
-PLAYERS = ("host", "guest")
 
 
 def bag(row, who):

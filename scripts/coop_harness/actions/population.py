@@ -1,8 +1,7 @@
 """The actors each game shows before, during and after a local session."""
 from time import monotonic
 
-from . import pickup
-from ..checks import compare_each, population as rules
+from ..checks import PLAYERS, compare_each, population as rules
 from ..checks.population import (
     CHICKEN as CHICKEN, CREATED_ID as CREATED_ID, DELPHINE as DELPHINE, ORGNAR, describe, follows as follows, innkeeper as innkeeper, one,
     rendered as rendered, representative as representative,
@@ -21,7 +20,7 @@ def census(ctx, label, problems, *, after=0, timeout=10, setup=False, first=None
         if monotonic() < after:
             return None
         with observing(label):
-            for who in pickup.PLAYERS:
+            for who in PLAYERS:
                 current[who] = ctx.player_command(who, {"cmd": "population"})
             rows = {who: rules.census(row) for who, row in current.items()}
         if first:
@@ -58,7 +57,7 @@ def solo_status(ctx, who):
 
 
 def fresh(ctx, cell):
-    for who in pickup.PLAYERS:
+    for who in PLAYERS:
         judge(ctx, f"[{who}] start fresh games with duo --load-only --keep-running --cell {cell}",
               solo_status(ctx, who), lambda row: rules.solo_state(row, cell=cell), setup=True)
 

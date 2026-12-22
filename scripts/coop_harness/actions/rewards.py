@@ -2,17 +2,17 @@
 from contextlib import contextmanager
 import re
 
+from ..common import INSTANCE
 from . import dialogue, inventory
 from .actors import wait_copy
 from .inventory import bags
-from .party_items import (CLAW_QUEST, GOLDEN_CLAW, PLAYERS, expect_once, golden_claw, leave_behind,
+from .party_items import (CLAW_QUEST, GOLDEN_CLAW, expect_once, golden_claw, leave_behind,
                           own_gold_kept, stacks, start_without)
-from ..checks import inventory as holders, items, quests, rewards
+from ..checks import PLAYERS, inventory as holders, items, quests, rewards
 from ..checks.story import expected, integer
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
-GAMES = ("", "client")
 LUTE_QUEST, INGE, LUTE_TOPIC, LUTE = 0xD93FA, 0x198CD, 0xD93D5, 0xDABAB
 LUTE_SKILLS = {12: "LightArmor", 13: "Pickpocket", 14: "Lockpicking", 15: "Sneak", 16: "Alchemy", 17: "Speechcraft"}
 MARA_QUEST, DINYA, MARA_TOPIC, MARA_PERK = 0x211D5, 0x19DD6, 0x26E79, 0xCC799
@@ -33,7 +33,7 @@ def events(ctx, game, quest):
 
 
 def completed(ctx, quest):
-    for game in GAMES:
+    for game in INSTANCE.values():
         who = game or "host"
         until(ctx, f"[{who}] quest {quest:X} completed", lambda: ctx.quest_snapshot(game, quest),
               lambda row: quests.flags(row, 2, True, who), 15)
@@ -50,7 +50,7 @@ def prepare(ctx, quest, stage):
 
 def ready_at(ctx, quest, stage):
     ctx.console_on("", f"setstage {quest:X} {stage}")
-    for game in GAMES:
+    for game in INSTANCE.values():
         until(ctx, f"[{game or 'host'}] quest {quest:X} ready to turn in at {stage}",
               lambda: ctx.quest_stage(game, quest), lambda current: expected(current, stage, "stage"), 10, setup=True)
     ctx.reset_quest_fragments()

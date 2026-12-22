@@ -1,6 +1,7 @@
 """Wilhelm's copy leaves the guest's view in forced clothes and is shown again by the host's load."""
 from contextlib import contextmanager
 
+from ..common import INSTANCE
 from .actors import stack_extras
 from ..checks import actors, compare_each
 from ..evidence import check, until
@@ -8,7 +9,6 @@ from ..evidence import check, until
 VILEMYR_INN = "IvarsteadVilemyrInn"
 WILHELM, HIS_OUTFIT = 0x19E08, 0x1BE1A
 WORN, WORN_BY_FORCE, OUTFIT_ITEM = 22, 61, 142  # ExtraWorn, ExtraCannotWear, ExtraOutfitItem (0x8E)
-GAMES = dict(host="", guest="client")
 
 
 @contextmanager
@@ -53,6 +53,6 @@ def host_loads_the_party(ctx):
 
 
 def expect_nothing_freed_twice(ctx):
-    heaps = {who: ctx.game(game).rpc({"cmd": "heap"}) or {} for who, game in GAMES.items()}
+    heaps = {who: ctx.game(game).rpc({"cmd": "heap"}) or {} for who, game in INSTANCE.items()}
     check(ctx, "neither game freed a block twice", heaps,
           lambda rows: compare_each(rows, lambda who: [f"[{who}] {p}" for p in actors.heap_history(rows[who])]))

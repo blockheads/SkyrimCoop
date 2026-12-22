@@ -7,7 +7,7 @@ from .join import face_view
 from .physics import player_position
 from .session import host_alone
 from .visits import poses_end_as_hosts
-from ..checks import Missing, join, travel
+from ..checks import PLAYERS, join, Missing, travel
 from ..checks.inventory import equals
 from ..checks.session import differences
 from ..common import ACTIVATE_KEY, ITEM_LISTS, KHAJIIT_RACE, NEW_CHARACTER_NAME, NPC_FACE, SMALL_CHEST, SWEETROLL
@@ -155,7 +155,7 @@ class NewFriend:
 
     def expect_on_hosts_spot(self):
         ctx = self.ctx
-        check(ctx, "the guest is in the host's cell", {who: ctx.player_cell(who) for who in travel.PLAYERS},
+        check(ctx, "the guest is in the host's cell", {who: ctx.player_cell(who) for who in PLAYERS},
               lambda row: equals(travel.cell(row["guest"]), travel.cell(row["host"]), "guest cell"))
         check(ctx, "the guest arrives on the host's spot",
               dict(position=ctx.my_position("guest"), target=ctx.my_position("host")), lambda row: travel.nearby(row, SPOT))

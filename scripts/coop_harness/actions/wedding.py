@@ -3,8 +3,7 @@ from contextlib import contextmanager
 
 from . import native_followers, native_quests, pickup, population
 from .native_quests import SharedQuest
-from .pickup import PLAYERS
-from ..checks import followers, quests, story
+from ..checks import PLAYERS, followers, quests, story
 from ..checks.population import players
 from ..checks.story import expected
 from ..common import HOME_CELL, INSTANCE

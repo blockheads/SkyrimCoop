@@ -1,6 +1,7 @@
 """The party's list on the HUD: each game's row for the other player."""
 from contextlib import ExitStack, contextmanager
 
+from ..common import INSTANCE
 from .session import _party_row
 from ..checks import Missing, session
 from ..checks.inventory import equals
@@ -9,7 +10,6 @@ from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 
 # The game where each player lives, and the one whose list shows it.
-GAME = dict(host="", guest="client")
 VIEWER = dict(host="client", guest="")
 
 
@@ -19,7 +19,7 @@ class PartyList:
     def __init__(self, ctx):
         self.ctx = ctx
         self.copies = {}
-        self.levels = {player: ctx.game_state(game).get("level") for player, game in GAME.items()}
+        self.levels = {player: ctx.game_state(game).get("level") for player, game in INSTANCE.items()}
         if any(type(level) is not int for level in self.levels.values()):
             raise Inconclusive(f"unreadable starting levels {self.levels}")
 
@@ -29,7 +29,7 @@ class PartyList:
         ctx = self.ctx
         with ExitStack() as repairs:
             for player in players:
-                game, viewer = GAME[player], VIEWER[player]
+                game, viewer = INSTANCE[player], VIEWER[player]
                 try:
                     before = session.roster_health(ctx.game_state(viewer).get("players"))
                     health = field({"health": ctx.player_health(game)}, "health", int, float)
@@ -54,7 +54,7 @@ class PartyList:
         self.ctx.reload_games()
 
     def levels_up(self, player):
-        ctx, game = self.ctx, GAME[player]
+        ctx, game = self.ctx, INSTANCE[player]
         self.copies[player] = ctx.player_copy(VIEWER[player])
         if not self.copies[player]:
             raise Inconclusive(f"[{player}] the other game shows no copy of it to level up")
@@ -64,7 +64,7 @@ class PartyList:
               lambda now: equals(now, self.levels[player], "level"), 5)
 
     def dies(self, player):
-        self.ctx.console_on(GAME[player], "player.kill")
+        self.ctx.console_on(INSTANCE[player], "player.kill")
 
     def expect_everyone_listed(self, when):
         """One row for the other player: its name, its health's face and the host's badge."""

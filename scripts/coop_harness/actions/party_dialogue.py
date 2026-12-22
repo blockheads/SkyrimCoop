@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from functools import partial
 
+from .magic import frame
 from . import dialogue, dialogue_mouse as mouse
 from ..checks import dialogue as rules
 from ..common import INSTANCE
@@ -85,7 +86,7 @@ class Conversation:
     def expect_highlight_stays(self, frames, *, host, guest):
         """Every reading has to show these rows until both games have drawn this many frames."""
         rows = dict(host=host, guest=guest)
-        start = {who: dialogue.frame(self.ctx, who) for who in rows}
+        start = {who: frame(self.ctx, who) for who in rows}
         label = f"highlights stay at {rows} for {frames} frames on both games"
 
         def read():

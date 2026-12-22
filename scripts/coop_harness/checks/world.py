@@ -1,8 +1,8 @@
 """Rest menus, clock changes, sleep spells and spatial conditions."""
-from . import Missing, compare_each, findings, ownership
+from . import PLAYERS, compare_each, findings, Missing, ownership
 from .session import field
 from .story import expected, integer, number, values
-from .travel import PLAYERS, hour_agreement
+from .travel import hour_agreement
 
 
 def slider(hours, previous=None):

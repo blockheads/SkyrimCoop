@@ -15,9 +15,9 @@ from ..common import (
 )
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
-from .dialogue import frame, input_state
+from .dialogue import input_state
 from .inventory import open_menus, wait_menu
-from .magic import reading
+from .magic import frame, reading
 
 
 @contextmanager

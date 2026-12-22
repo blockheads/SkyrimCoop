@@ -1,8 +1,7 @@
 """Each player prays at a different shrine in a temple."""
 from contextlib import contextmanager
 
-from .pickup import PLAYERS
-from ..checks import story
+from ..checks import PLAYERS, story
 from ..checks.story import present
 from ..common import HOME_CELL, SHRINE_CELL, SHRINES
 from ..errors import cleanup

@@ -1,10 +1,9 @@
 """Both games play on after a load, with the follower beside its guest and nothing lost."""
-from . import compare_each, findings
+from . import PLAYERS, compare_each, findings
 from .dialogue import after_frames
 from .inventory import equals
 from .session import field
 
-PLAYERS = ("host", "guest")
 
 
 def progress(row):

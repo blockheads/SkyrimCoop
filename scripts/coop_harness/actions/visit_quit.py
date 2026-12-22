@@ -2,9 +2,9 @@
 import time
 from contextlib import ExitStack
 
-from . import native_save, population, quit, visit_exit
+from . import population, quit, visit_exit
 from ..checks.inventory import lines_since
-from ..checks import session, visits
+from ..checks import PLAYERS, session, visits
 from ..checks.session import differences
 from ..evidence import check, until
 from ..common import CREATED_ID, ESCAPE_KEY, WINDOWS
@@ -13,7 +13,7 @@ from ..utilities import log
 
 def current_visit(ctx, previous=None):
     """Check both live admissions again at the confirmation, before sending the final click."""
-    pair = {who: ctx.player_command(who, {"cmd": "status"}) for who in native_save.PLAYERS}
+    pair = {who: ctx.player_command(who, {"cmd": "status"}) for who in PLAYERS}
     views = {who: visits.status_view(status) for who, status in pair.items()}
     check(ctx, "Quit requires both players in the same local visit", views,
           lambda rows: visits.quit_problems(rows, previous), setup=previous is None)

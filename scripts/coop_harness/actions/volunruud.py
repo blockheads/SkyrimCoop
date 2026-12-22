@@ -2,8 +2,7 @@
 from contextlib import contextmanager
 
 from .inventory import bags, count_now, open_menus
-from .pickup import PLAYERS
-from ..checks import inventory, world
+from ..checks import PLAYERS, inventory, world
 from ..checks.story import expected, integer
 from ..common import (
     HOME_CELL, VOLUNRUUD_AXE, VOLUNRUUD_AXE_SHOWN, VOLUNRUUD_CELL, VOLUNRUUD_DOOR, VOLUNRUUD_QUEST, VOLUNRUUD_QUEST_ID,

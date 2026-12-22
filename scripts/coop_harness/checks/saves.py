@@ -1,10 +1,9 @@
 """Native saves, party archives and the two games after loading."""
 import math
 
-from . import Missing, findings, dialogue, join, population
+from . import PLAYERS, dialogue, findings, join, Missing, population
 from .session import differences, field
 
-PLAYERS = ("host", "guest")
 REASONS = ("guest_save", "guest_load", "unsettled", "busy", "native_failure", "record_failure",
            "missing_record", "cleaning_up", "question", "interrupted")
 

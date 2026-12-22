@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from .checks import pairs as checks
+from .checks import PLAYERS, pairs as checks
 from .errors import Inconclusive, TestFailure as Failure
 from .actions import native_pairs as pairs
 from .offline import polls
@@ -25,7 +25,7 @@ def observations():
     before = {}
     x, y, z = pairs.WOLF_SPOT
     lead = (x - pairs.MELEE_GAP, y, z)
-    for n, who in enumerate(pairs.PLAYERS, 1):
+    for n, who in enumerate(PLAYERS, 1):
         before[who] = dict(ok=True, ready=True, world=81, local=(1 << 32) + n, cell=pairs.HALL, controls=127,
                            blocked=False, camera=0, target=n,
                            watch=dict(accepted=1, delivered=1, cancelled=2, awards=1),
@@ -33,7 +33,7 @@ def observations():
                            victim=actor(0xFF000070 + n, 3, n + 8, pairs.WOLF_SPOT))
     before["guest"].update(attack_target=before["guest"]["victim"]["form"], should_attack_kill=True)
     after = deepcopy(before)
-    for n, who in enumerate(pairs.PLAYERS, 1):
+    for n, who in enumerate(PLAYERS, 1):
         row = after[who]
         row["victim"].update(dead=True, lying=True)
         row["watch"] = dict(instance=n, action=50, idle=61, start_us=1_100_000, exit_us=2_800_000,
@@ -144,7 +144,7 @@ class NativePairs(unittest.TestCase):
                 self.assertTrue(checks.problems(before, after))
 
     def test_only_one_death_per_game_with_correct_credit_and_timing(self):
-        for who in pairs.PLAYERS:
+        for who in PLAYERS:
             for change in (dict(dying=0), dict(dying=2), dict(deaths=0), dict(deaths=2),
                            dict(killer=0x14), dict(other_death_events=1), dict(dying_us=2_000_000),
                            dict(death_us=2_000_000), dict(dying_us=2_600_000), dict(start_us=100_000)):
@@ -456,7 +456,7 @@ class WatchedPair(unittest.TestCase):
         self.after[who] = idle
 
     def test_no_observed_response_cannot_prove_a_missing_pair(self):
-        for who in pairs.PLAYERS:
+        for who in PLAYERS:
             self.no_pair(who)
         with self.assertRaisesRegex(Inconclusive, "no.*response"):
             self.play()

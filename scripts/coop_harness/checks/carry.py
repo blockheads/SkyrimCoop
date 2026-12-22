@@ -1,10 +1,10 @@
 """Physical grip, copy identity and motion during a keyboard carry."""
 import math
 
-from . import Missing, findings
+from . import PLAYERS, findings, Missing
 from .gait import walks
 from .inventory import counts, equals, integer, number, point
-from .pickup import PLAYERS, available_problems, taken_problems, view
+from .pickup import available_problems, taken_problems, view
 
 
 def separation(left, right, label):

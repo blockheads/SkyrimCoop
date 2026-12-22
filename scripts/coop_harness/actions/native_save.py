@@ -10,8 +10,8 @@ from pathlib import PureWindowsPath
 
 from . import arrival, population
 from .session import party_visit
-from ..checks import Missing, join, saves
-from ..checks.saves import PLAYERS, party
+from ..checks import PLAYERS, join, Missing, saves
+from ..checks.saves import party
 from ..checks.session import differences
 from ..common import INN_DOOR_INSIDE, ROOT
 from ..comparisons import distance

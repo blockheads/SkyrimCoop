@@ -4,10 +4,9 @@ from contextlib import contextmanager
 from .actors import spawn_session
 from .combat import actor_dead
 from .party_aggro import player_on_host
-from .pickup import PLAYERS
 from .story import script_frames
 from .physics import discard
-from ..checks import story
+from ..checks import PLAYERS, story
 from ..checks.story import expected
 from ..common import ENC_DRAGON
 from ..errors import Inconclusive

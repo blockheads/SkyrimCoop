@@ -4,7 +4,7 @@ import time
 
 from . import pickup
 from .input import aim_angles, key
-from ..checks import bodies, carry
+from ..checks import PLAYERS, bodies, carry
 from ..checks.inventory import counts, ready
 from ..errors import Inconclusive
 from ..evidence import check, observing, sample, until
@@ -41,7 +41,7 @@ class Tankard:
 
     def read(self):
         with observing("tankard reading"):
-            return {who: read(self.ctx, who) for who in pickup.PLAYERS}
+            return {who: read(self.ctx, who) for who in PLAYERS}
 
     def read_carried(self):
         """The pose can catch up. A lost grip or replacement copy cannot recover on a later poll."""
@@ -169,7 +169,7 @@ def aim(ctx, who):
 
 
 def place_at_tankard(ctx):
-    cells = {who: read(ctx, who).get("cell") for who in pickup.PLAYERS}
+    cells = {who: read(ctx, who).get("cell") for who in PLAYERS}
     check(ctx, "load both games with --cell RiverwoodSleepingGiantInn", cells,
           lambda row: counts(row, dict(host=INN, guest=INN)), setup=True)
     for who, x, y in (("host", -290, -232), ("guest", -340, -337)):

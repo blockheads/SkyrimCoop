@@ -3,10 +3,9 @@ from contextlib import contextmanager
 from time import monotonic
 
 from . import combat as play
-from .fallen import OTHER
 from .magic import reading, status
-from ..checks import combat, death
-from ..common import FIREBOLT, FIRE_DAMAGE, INSTANCE, IRON_ARROW, MELEE_GAP, SPELL_GAP
+from ..checks import OTHER, combat, death
+from ..common import FIRE_DAMAGE, FIREBOLT, INSTANCE, IRON_ARROW, MELEE_GAP, SPELL_GAP
 from ..errors import Inconclusive, cleanup
 from ..evidence import check, until
 from ..objects import AnimTrace, RagdollTrace
