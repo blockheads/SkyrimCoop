@@ -486,7 +486,7 @@ class SharedWorld(unittest.TestCase):
         self.readings(ctx, [(first, {"corpse": (True, True)}), (later, {"corpse": (True, True)}),
                             (later, {"corpse": (True, True)})])
         with patch.object(actions.time, "monotonic", side_effect=[0, 2, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+            result = actions.PhysicsActions.check_world(ctx)
         self.assertEqual(result["door"], dict(lock="closed"))
         self.assertEqual(result["corpse"]["flags"], "1 vs 2")
         self.assertNotIn("cart", result)  # appeared after the first reading, as before
@@ -503,37 +503,11 @@ class SharedWorld(unittest.TestCase):
         fall = dict(fall, bucket=dict(pose="tipped"))
         self.readings(ctx, [(fall, state), (fall, state), (fall, dict(state, corpse=(False, True)))])
         with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+            result = actions.PhysicsActions.check_world(ctx)
         self.assertRegex(result["corpse"]["collision"], r"^still moving after 15 s \(awake on the guest\): turned$")
         self.assertRegex(result["pot"]["collision"],
                          r"^still moving after 15 s \(awake on the host only, asleep on the guest, all the wait\): apart$")
         self.assertEqual(result["bucket"]["pose"], "still moving after 15 s (awake in both games): tipped")
-
-    def test_a_scene_skyrim_keeps_moving_lists_what_is_still_awake_on_the_host_without_comparing_it(self):
-        fall = {"corpse": dict(collision="turned", flags="1 vs 2"), "pot": dict(collision="apart"),
-                "bucket": dict(pose="tipped")}
-        state = {"corpse": (True, True), "pot": (False, True), "bucket": (True, False)}
-        rest = {"cup": dict(collision="moved")}
-        readings = [(dict(fall, **rest), dict(state, cup=(True, True))), (dict(fall, **rest), state),
-                    (dict(fall, **rest), state)]
-        # Off (every other scenario): awake anywhere at the deadline fails.
-        ctx = offline(1)
-        self.readings(ctx, list(readings))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]), patch.object(actions, "log"):
-            result = actions.PhysicsActions.check_world(ctx, settle=15, notes=(notes := []))
-        self.assertEqual(set(result), {"corpse", "pot", "bucket", "cup"})
-        self.assertEqual(notes, [])
-        # On: awake on the host at the deadline is listed, not failed; its other rows are still compared.
-        ctx = offline(1)
-        self.readings(ctx, list(readings))
-        with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]), patch.object(actions, "log"):
-            result = actions.PhysicsActions.check_world(ctx, settle=15, host_moving=True, notes=notes)
-        self.assertEqual(notes, ["2 not compared, still moving on the host: bucket, corpse"])
-        self.assertEqual(result["corpse"], dict(flags="1 vs 2"))
-        self.assertNotIn("bucket", result)
-        self.assertRegex(result["pot"]["collision"], r"^still moving after 15 s \(awake on the guest only")
-        self.assertEqual(result["cup"], dict(collision="moved"))  # asleep in both and apart
-        self.assertEqual(ctx.observe.call_args.kwargs["row"]["not_compared"], ["bucket", "corpse"])
 
     def test_the_last_reading_names_what_it_compared_loosely(self):
         # An unmoved body (world_state's 'moved' False on both games) passes within UNMOVED_TOLERANCE: counted, not hidden.
@@ -565,7 +539,7 @@ class SharedWorld(unittest.TestCase):
         # Still opening at the deadline: fails by name.
         self.readings(ctx, [(swing, {"door": (True, False)})] * 3)
         with patch.object(actions.time, "monotonic", side_effect=[0, 8, 16]):
-            result = actions.PhysicsActions.check_world(ctx, settle=15)
+            result = actions.PhysicsActions.check_world(ctx)
         self.assertRegex(result["door"]["open_state"], r"^still moving after 15 s \(awake on the host only")
 
     def test_world_differences_reports_which_game_has_the_reference_awake(self):

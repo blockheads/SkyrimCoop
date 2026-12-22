@@ -439,15 +439,13 @@ class PhysicsActions:
         return world_rows(host, guest, [cut(w) for w in worlds[2]], [cut(w) for w in worlds[3]], chests_open)
 
 
-    def check_world(ctx, known=frozenset(), window=WORLD_WINDOW, settle=WORLD_SETTLE, host_moving=False, notes=None):
+    def check_world(ctx, known=frozenset(), notes=None):
         """Compare shared cells. Ignore known fields and keep only differences lasting the full window. A body or node
         pose of a reference awake in either game says nothing about where it lies: it waits until the reference sleeps
-        in both games, then is compared the same way. One still awake after `settle` seconds fails as still moving.
-        host_moving (a scene Skyrim itself keeps in motion, asked for by the scenario): one still awake on the host
-        then is noted instead; awake on the guest only, or asleep and apart, still fails.
-        notes: takes what was left out and what the last reading compared loosely, each with the reason."""
+        in both games, then is compared the same way. One still awake after WORLD_SETTLE seconds fails as still moving.
+        notes: takes what the last reading compared loosely, each with the reason."""
         quick, readings, persistent, held, seen = None, [], None, {}, collections.defaultdict(list)
-        not_compared, loosened = [], []
+        loosened = []
 
         def read(**options):
             rows = ctx.shared_world_rows(**options)
@@ -465,8 +463,8 @@ class PhysicsActions:
                 readings.append(current)
                 now = time.monotonic()
                 streaks, held = bodies.settling(current, known, awake, streaks, now, was_held=held)
-                lasting = {key: text for key, (since, text) in streaks.items() if now > since + window}
-                if held and now <= start + settle:
+                lasting = {key: text for key, (since, text) in streaks.items() if now > since + WORLD_WINDOW}
+                if held and now <= start + WORLD_SETTLE:
                     continue
                 if held or len(lasting) == len(streaks):
                     for ref in held:
@@ -474,10 +472,7 @@ class PhysicsActions:
                     persistent = collections.defaultdict(dict)
                     for (ref, field), (_, text) in streaks.items():
                         persistent[ref][field] = text
-                    if host_moving:
-                        not_compared = bodies.host_moving(held, seen)
-                    moving = {ref: fields for ref, fields in held.items() if ref not in not_compared}
-                    for ref, fields in bodies.still_moving(moving, seen, settle).items():
+                    for ref, fields in bodies.still_moving(held, seen, WORLD_SETTLE).items():
                         persistent[ref].update(fields)
                     persistent = dict(persistent)
                     return persistent
@@ -486,11 +481,11 @@ class PhysicsActions:
         finally:
             sample(ctx, "lasting shared world differences",
                    dict(quick=quick, readings=readings, known=sorted(known), persistent=persistent,
-                        not_compared=not_compared, loosened=loosened,
+                        loosened=loosened,
                         held={ref: dict(fields=fields, awake=seen.get(ref)) for ref, fields in held.items()}),
                    describe_world_differences(persistent or {}))
             if notes is not None:
-                for note in bodies.comparison_notes(not_compared, loosened):
+                for note in bodies.comparison_notes(loosened):
                     log(note)
                     notes.append(note)
 

@@ -215,24 +215,14 @@ def settling(current, known, awake, streaks, now, was_held=(), first=False):
     return result, held
 
 
-def host_moving(held, seen):
-    """Held references still awake on the host, the game that simulates loose bodies, at the last reading."""
-    return sorted(ref for ref in held if (seen.get(ref) or [(False, False)])[-1][0])
-
-
 def loosened(rows):
     return [f"{row.label} {', '.join(row.loosened)}" for row in rows if row.loosened]
 
 
-def comparison_notes(not_compared, loose):
-    """What the end comparison left out or compared loosely, for the run's result."""
-    notes = []
-    if not_compared:
-        notes.append(f"{len(not_compared)} not compared, still moving on the host: " + ", ".join(not_compared))
-    if loose:
-        more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
-        notes.append(f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more)
-    return notes
+def comparison_notes(loose):
+    """What the end comparison compared loosely, for the run's result."""
+    more = f" (+{len(loose) - 20} more)" if len(loose) > 20 else ""
+    return [f"{len(loose)} compared loosely: " + "; ".join(loose[:20]) + more] if loose else []
 
 
 def still_moving(held, seen, seconds):

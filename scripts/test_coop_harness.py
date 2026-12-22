@@ -409,15 +409,12 @@ class Harness(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "a wolf differs"):
             Runner.comparison_checks(ctx, frozenset(), [])
 
-    def test_the_result_takes_the_comparisons_notes_and_the_scenes_tag(self):
+    def test_the_result_takes_the_comparisons_notes(self):
         session = self.runner_fixture()
-        session.registry.add("vision", ["quests", "host-moving-bodies"], lambda session: None)
         session.comparison_checks = Mock(side_effect=lambda known, notes, **_: notes.append("2 compared loosely"))
-        for name, host_moving in (("vision", True), ("first", False)):
-            result = session.run_flow(name, {})
-            self.assertFalse(result.failures)
-            self.assertEqual(session.comparison_checks.call_args.kwargs["host_moving"], host_moving)
-            self.assertEqual(result.notes, ["2 compared loosely"])
+        result = session.run_flow("first", {})
+        self.assertFalse(result.failures)
+        self.assertEqual(result.notes, ["2 compared loosely"])
 
     @unittest.skipIf(WINDOWS, "game users and ACLs")
     def test_the_games_user_can_write_my_games_this_user_creates(self):
