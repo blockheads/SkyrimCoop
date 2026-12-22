@@ -26,6 +26,10 @@ TEST_CASE("A guest applies only the script motion types accepted by 56232", "[ph
         CHECK(ValidSetting({plate.id.subject, motion, false}) == allowed);
     }
     CHECK_FALSE(ValidSetting({SubjectId{0xFF000001}, 4, true}));
+}
+
+TEST_CASE("A script's motion setting has a place only when keyframed, and a finite one", "[physics][motion]")
+{
     const ObjectPose rack{0x1A, {10, 20, 30}, {0, 0, 1}};
     CHECK(ValidSetting({plate.id.subject, 4, false, rack}));
     CHECK_FALSE(ValidSetting({plate.id.subject, 1, false, rack}));

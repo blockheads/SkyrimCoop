@@ -196,11 +196,6 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     CHECK_FALSE(PlayedBy(key, {&pose, 1}));
     CHECK_FALSE(ReadyToShow(key, true, 100, through()));
 
-    // Received through 500, due through 100 at its first job.
-    CHECK(ShowFrom(500, 100, true) == 100);
-    CHECK(ShowFrom(500, 100, false) == 500);
-    CHECK(ShowFrom(90, 100, true) == 90);
-
     ActorCondition target;
     target.sneaking = true;
     auto seen = target;
@@ -209,6 +204,15 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     CHECK_FALSE(DressedForDisplay(BuildStep::Hands, seen, target));
     seen.sneaking = false;
     CHECK_FALSE(DressedForDisplay(BuildStep::State, seen, target));
+}
+
+TEST_CASE("A copy is shown once it has played what was due when its first pose job ran",
+          "[copies][req:general/arriving-later:R6]")
+{
+    // Received through 500, due through 100 at its first job.
+    CHECK(ShowFrom(500, 100, true) == 100);
+    CHECK(ShowFrom(500, 100, false) == 500);
+    CHECK(ShowFrom(90, 100, true) == 90);
 }
 
 TEST_CASE("An engine-created exterior cell is addressed by worldspace and signed grid", "[copies][movement]")

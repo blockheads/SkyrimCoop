@@ -72,13 +72,6 @@ TEST_CASE("Quest roles never confuse a personal form number with a shared creati
     const QuestRole here{3, RoleKind::Reference, {form}};
     const ActorLife actor{SubjectId{5}, LifeId{3}};
     CHECK(NameRole(here, {}, {form}).kind == RoleKind::Unshared);
-    const RoleAddress at{8}, moved{9};
-    CHECK(NewlyFilled(here, at, nullptr));
-    CHECK(NewlyFilled(here, at, &moved));
-    CHECK_FALSE(NewlyFilled(here, at, &at));
-    CHECK_FALSE(NewlyFilled(here, {}, &moved));
-    CHECK_FALSE(NewlyFilled({3, RoleKind::Actor}, at, nullptr));
-    CHECK_FALSE(NewlyFilled({3, RoleKind::Location}, at, nullptr));
     CHECK(NameRole(here, {}, {form, ActionId{5}}).target.birth == ActionId{5});
     CHECK(NameRole(here, actor, {}).actor == actor);
     CHECK(NameRole(here, actor, {}).target == ObjectId{});
@@ -89,20 +82,41 @@ TEST_CASE("Quest roles never confuse a personal form number with a shared creati
     CHECK(ValidQuest(row));
     row.roles.front().kind = RoleKind::Location;
     CHECK_FALSE(ValidQuest(row));
-    CHECK(DropAction(DropId(ActionId{5})) == ActionId{5});
-    CHECK(DropAction(ImageId(0xff000843)) == ActionId{});
-    CHECK(DropAction(SubjectId{0x39656}) == ActionId{});
     row.roles = {NameRole(here, actor, {}), {4, RoleKind::Location, {5}}};
     CHECK(ValidQuest(row));
     CHECK(ObjectiveIn(row, 20) == 3);
     CHECK(ObjectiveIn(row, 21) == 0);
+    row.roles.push_back(row.roles.front());
+    CHECK_FALSE(ValidQuest(row));
+}
+
+TEST_CASE("A reference role is newly filled when its address changes", "[world][quests]")
+{
+    const QuestRole here{3, RoleKind::Reference, {5}};
+    const RoleAddress at{8}, moved{9};
+    CHECK(NewlyFilled(here, at, nullptr));
+    CHECK(NewlyFilled(here, at, &moved));
+    CHECK_FALSE(NewlyFilled(here, at, &at));
+    CHECK_FALSE(NewlyFilled(here, {}, &moved));
+    CHECK_FALSE(NewlyFilled({3, RoleKind::Actor}, at, nullptr));
+    CHECK_FALSE(NewlyFilled({3, RoleKind::Location}, at, nullptr));
+}
+
+TEST_CASE("Only a drop's id names the action that made it", "[world][quests]")
+{
+    CHECK(DropAction(DropId(ActionId{5})) == ActionId{5});
+    CHECK(DropAction(ImageId(0xff000843)) == ActionId{});
+    CHECK(DropAction(SubjectId{0x39656}) == ActionId{});
+}
+
+TEST_CASE("An objective is announced when its state changes here, but not by a snapshot", "[world][quests]")
+{
+    const QuestRecord row{4, 1, 10, {10}, {{20, 3}}};
     CHECK(StepObjective(row, 20, 1, false, false) == ObjectiveStep{3, true, false});
     CHECK(StepObjective(row, 20, 1, true, false) == ObjectiveStep{3, false, false});
     CHECK(StepObjective(row, 20, 3, true, false) == ObjectiveStep{3, false, false});
     CHECK(StepObjective(row, 20, 3, true, true) == ObjectiveStep{3, false, true}); // the same job again
     CHECK(StepObjective(row, 21, 0, true, true) == ObjectiveStep{0, false, false}); // never shown
-    row.roles.push_back(row.roles.front());
-    CHECK_FALSE(ValidQuest(row));
 }
 
 TEST_CASE("A quest's words are shared without this game's own forms and checked on arrival", "[world][quests][text]")

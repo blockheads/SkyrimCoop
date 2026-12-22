@@ -34,7 +34,11 @@ TEST_CASE("An idle drops obsolete props and replaces a shown prop that should be
     CHECK(StaleProps(held, held).empty());
 }
 
-TEST_CASE("A busy copy presents at most four updates and their poses per graph job", "[animation][replay-time]")
+namespace
+{
+const PlaybackFrame frame{{10}, {{0}, {0}}};
+
+std::deque<TimedInput> FiveUpdates()
 {
     std::deque<TimedInput> queue;
     for (uint64_t i = 1; i <= 5; ++i)
@@ -42,20 +46,37 @@ TEST_CASE("A busy copy presents at most four updates and their poses per graph j
         queue.push_back({{GraphOperation::Update}, i});
         queue.push_back({{GraphOperation::Generate}, i});
     }
-    const PlaybackFrame frame{{10}, {{0}, {0}}};
+    return queue;
+}
+} // namespace
+
+TEST_CASE("A busy copy presents at most four updates and their poses per graph job", "[animation][replay-time]")
+{
+    auto queue = FiveUpdates();
     CHECK(DueInputs(queue, frame) == 8);
+    queue[4].input.kind = GraphOperation::Load;
+    CHECK(DueInputs(queue, frame) == 4);
+    queue[2].due.reset();
+    CHECK(DueInputs(queue, frame) == 2);
+}
+
+TEST_CASE("A copy is level with playback once one job can present all that is due", "[animation][replay-time]")
+{
+    auto queue = FiveUpdates();
     CHECK_FALSE(LevelWithPlayback(queue, frame));
     CHECK(LevelWithPlayback(queue, {{4}, {{0}, {0}}}));
     CHECK(LevelWithPlayback({}, frame));
+    queue[4].input.kind = GraphOperation::Load;
+    CHECK_FALSE(LevelWithPlayback(queue, {{4}, {{0}, {0}}})); // Files to read first.
+}
+
+TEST_CASE("The last input due names the time a copy has to reach", "[animation][replay-time]")
+{
+    auto queue = FiveUpdates();
     for (auto& entry : queue)
         entry.input.tick = *entry.due;
     CHECK(DueThrough(queue, {{3}, {{0}, {0}}}, 0) == 3);
     CHECK(DueThrough({}, frame, 7) == 7);
-    queue[4].input.kind = GraphOperation::Load;
-    CHECK(DueInputs(queue, frame) == 4);
-    CHECK_FALSE(LevelWithPlayback(queue, {{4}, {{0}, {0}}})); // Files to read first.
-    queue[2].due.reset();
-    CHECK(DueInputs(queue, frame) == 2);
 }
 
 TEST_CASE("Only the writer for the current actor life owns the graph", "[animation][copies]")

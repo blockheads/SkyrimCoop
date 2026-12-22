@@ -210,11 +210,6 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
         CHECK(SessionFlags(name, kPauseFlags, true) == kPauseFlags);
     CHECK(SessionFlags("Sleep/Wait Menu", kPauseFlags, true, true) == kPauseFlags);
     CHECK(SessionFlags("RaceSex Menu", kPauseFlags, true, true) == 0);
-    // Skyrim fills a live race menu's sliders only outside the frame's jobs.
-    CHECK(FillSliders(true, true, false));
-    CHECK_FALSE(FillSliders(false, true, false)); // a pausing menu gets them from Skyrim
-    CHECK_FALSE(FillSliders(true, false, false)); // once
-    CHECK_FALSE(FillSliders(true, true, true));   // Skyrim holds them back itself
     CHECK_FALSE(CloseWindow({{1, false, true}, 10}, {1, false, true, 200}));
     CHECK(CloseWindow({{1}, 10}, {1, false, true, 200}));
     CHECK(CloseWindow({{1}, 10}, {1, true}));
@@ -224,6 +219,15 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
     const MenuWatch far{{1, false, false, 600}, 450};
     CHECK_FALSE(CloseWindow(far, {1, false, false, 550}));
     CHECK(CloseWindow(far, {1, false, false, 551}));
+}
+
+TEST_CASE("A live race menu's sliders are filled once, outside the frame's jobs", "[menus]")
+{
+    // Skyrim fills a live race menu's sliders only outside the frame's jobs.
+    CHECK(FillSliders(true, true, false));
+    CHECK_FALSE(FillSliders(false, true, false)); // a pausing menu gets them from Skyrim
+    CHECK_FALSE(FillSliders(true, false, false)); // once
+    CHECK_FALSE(FillSliders(true, true, true));   // Skyrim holds them back itself
 }
 
 TEST_CASE("A player's keys reach the Sleep/Wait menu that does not pause the party",

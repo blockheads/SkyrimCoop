@@ -144,11 +144,25 @@ TEST_CASE("Forced closure precedes the first display only", "[dialogue][force-gr
     screen = {true, true};
     CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Suspend);
     CHECK(DecideMenu(menu, {}, screen, guest) == MenuStep::Hide);
+}
+
+TEST_CASE("A lesson holds the dialogue menu until the talk ends or a new greeting comes", "[dialogue][training]")
+{
+    auto current = Talking();
+    current.forced = true;
+    DialogueMenuState menu;
+    menu.interrupted = menu.opened = current.turn.conversation;
+    DialogueScreen screen{true, true};
     screen.training = true;
     CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Hold);
     CHECK(DecideMenu(menu, {}, screen, guest) == MenuStep::Hide);
     menu.interrupted = {}; // A new forced greeting takes the screen from a lesson too.
     CHECK(DecideMenu(menu, current, screen, guest) == MenuStep::Interrupt);
+}
+
+TEST_CASE("Lines are offered until the player has choices, and again while they are shown",
+          "[dialogue][req:features/dialogue:R8]")
+{
     CHECK(OfferLines({.active = true}));
     CHECK_FALSE(OfferLines({.active = true, .choices = true}));
     CHECK(OfferLines({.active = true, .choices = true, .shown = true}));
