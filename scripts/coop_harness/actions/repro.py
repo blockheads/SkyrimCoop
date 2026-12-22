@@ -2,7 +2,6 @@
 and the recorder that turns a session's calls into a scenario. The MCP server (scripts/coop_mcp.py) calls these;
 scenarios can too."""
 import contextlib
-import inspect
 import json
 import collections
 import math
@@ -11,12 +10,12 @@ import re
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-from .. import controls
+from .. import controls, duo_lock
 from ..common import BOOT_FILE, GAME, INSTANCE, PACK, PAIR, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import actor_world, body_problems, flatten
 from ..checks import Missing, recorded
+from ..duo_lock import DuoBusy, DuoLock, home_of
 from ..evidence import check as verify, sample, until
 from . import expectations
 from .expectations import screens, settled
@@ -126,72 +125,16 @@ def game_differences(host, guest):
     return {key: pair for key, pair in changes(host, guest).items() if not key.startswith(UNCOMPARED)}
 
 
-def duo_home():
-    """The main checkout's build/coop-test, where every worktree's duo lock lives (COOP_DUO_HOME overrides). Kept here, not
-    duo_lock.home_of: mcp_reload keeps a running server's duo_lock module, which may predate it."""
-    if home := os.environ.get("COOP_DUO_HOME"):
-        return Path(home)
-    common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True).stdout.strip()
-    return (Path(common).parent if common else ROOT).joinpath("build/coop-test").resolve()
-
-
-# Windows has no shared queue (duo_lock needs flock): the process that claimed the duo owns it until its duo_stop or
-# its end, and no other process may drive or stop those games.
-WINDOWS_HOLD = "windows-hold.json"
-
-
-def windows_holder(home):
-    """The live process holding the duo on Windows ({pid, created, what}), or None."""
-    import psutil
-    try:
-        holder = json.loads((Path(home) / WINDOWS_HOLD).read_text())
-        if psutil.Process(holder["pid"]).create_time() == holder["created"]:
-            return holder
-    except (OSError, ValueError, KeyError, TypeError, psutil.Error):
-        pass
-    return None
-
-
-def held_here(holder):
-    """Whether this process, or one it descends from, is the holder."""
-    import psutil
-    me = psutil.Process()
-    return holder["pid"] in {me.pid, *(parent.pid for parent in me.parents())}
-
-
-def windows_claim(home, what):
-    """Takes the Windows hold, or keeps this process's (or an ancestor's); refused while another process holds it."""
-    import psutil
-    if holder := windows_holder(home):
-        if not held_here(holder):
-            raise TestFailure(f"the duo is held by process {holder['pid']} ({holder.get('what')}): one duo at a time "
-                              "on Windows, free at its duo_stop or when that process ends")
-        return "holder"
-    Path(home).mkdir(parents=True, exist_ok=True)
-    me = psutil.Process()
-    (Path(home) / WINDOWS_HOLD).write_text(json.dumps({"pid": me.pid, "created": me.create_time(), "what": what}))
-    return "holder"
-
-
-def windows_refuse_other(home, doing):
-    """Refuses `doing` while a process other than this one (or its ancestors) holds the Windows duo."""
-    if (holder := windows_holder(home)) and not held_here(holder):
-        raise TestFailure(f"{doing}: not ours, process {holder['pid']} holds the duo ({holder.get('what')})")
-
-
 class ReproActions:
-    # --- The duo's lock (coop_harness/duo_lock.py); on Windows the hold above (no queue) ---
+    # --- The duo's lock (coop_harness/duo_lock.py); on Windows its hold without a queue ---
 
     def duo_lock(ctx, name=None):
         if WINDOWS:
             return None
         if getattr(ctx, "DUO_LOCK", None) is None:
-            from ..duo_lock import DuoLock
             stop_env = [f"{k}={v}" for k, v in (PACK["pin_env"].items() if PACK else [("COOP_PACK", "0")])]
-            ctx.DUO_LOCK = DuoLock(duo_home(), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
-                                   # A server started before the second pair keeps a lock class that only knows pair 1.
-                                   **({} if PAIR == 1 else {"pair": PAIR}),
+            ctx.DUO_LOCK = DuoLock(home_of(ROOT, TEST_HOME), ROOT, name or os.environ.get("COOP_DUO_NAME") or ROOT.name,
+                                   pair=PAIR,
                                    # COOP_PACK and the pair as this hold's games run: a waiter's stop looks in our prefixes
                                    stop_command=["env", *stop_env, f"{PAIR_ENV}={PAIR}", sys.executable,
                                                  str(ROOT / "scripts/coop_test.py"), "stop"])
@@ -203,18 +146,15 @@ class ReproActions:
     def duo_claim(ctx, owner, what, wait_seconds=0, keep_place=False, capped=False):
         """Holds the shared duo (or joins this checkout's hold), waiting up to wait_seconds in the queue. capped: an
         interactive hold, which the first in line takes after its cap (duo_lock.over_cap)."""
-        from ..duo_lock import DuoBusy
         if WINDOWS:
-            return windows_claim(duo_home(), what)
+            return duo_lock.windows_claim(home_of(ROOT, TEST_HOME), what)
         if not (lock := ctx.duo_lock(owner)):
             return None
         try:
-            # mcp_reload keeps a running server's duo_lock module: one loaded before the cap takes no `capped`.
-            extra = {"capped": capped} if "capped" in inspect.signature(lock.acquire).parameters else {}
-            role = lock.acquire(what, timeout=wait_seconds, keep_place=keep_place, **extra)
+            role = lock.acquire(what, timeout=wait_seconds, keep_place=keep_place, capped=capped)
         except DuoBusy as error:
             raise ctx.failure(str(error)) from None
-        if role == "joined" and getattr(lock, "take_kept", None) and lock.take_kept(capped=capped):
+        if role == "joined" and lock.take_kept(capped=capped):
             ctx.stop_kept_pair()  # the pair `run` kept is not this session's: it boots its own
             role = "holder"
         return role
@@ -230,11 +170,11 @@ class ReproActions:
         leaves the queue. Refused otherwise unless this process holds it: never stop a duo someone else started."""
         if WINDOWS:
             try:
-                windows_refuse_other(duo_home(), "duo_stop")
+                duo_lock.windows_refuse_other(home_of(ROOT, TEST_HOME), "duo_stop")
             except TestFailure as error:
                 raise ctx.failure(str(error)) from None
             ctx.stop_duo()
-            (duo_home() / WINDOWS_HOLD).unlink(missing_ok=True)
+            (home_of(ROOT, TEST_HOME) / duo_lock.WINDOWS_HOLD).unlink(missing_ok=True)
             return "freed"
         lock = ctx.duo_lock(owner)
         if lock and lock.role == "queued":

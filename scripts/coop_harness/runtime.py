@@ -78,6 +78,7 @@ def late_save_sources():
 OLD_DLL_NAME = "SkyrimTogetherClient.dll"
 CGROUP_ROOT = Path("/sys/fs/cgroup/skyrimcoop-pack")
 
+from .duo_lock import home_of
 from .pair_reuse import footprint, game_readings
 from .game import main_menu_ready, player_loaded, playing_as
 from .utilities import (
@@ -97,9 +98,9 @@ class Runtime:
     def shared_setup(ctx, name):
         """What both pairs use (the namespace, its delays, the duo user's Steam) is changed by one of them at a time."""
         import fcntl
-        from .actions.repro import duo_home
-        duo_home().mkdir(parents=True, exist_ok=True)
-        with (duo_home() / f"{name}.lock").open("a") as lock:
+        home = home_of(ROOT, TEST_HOME)
+        home.mkdir(parents=True, exist_ok=True)
+        with (home / f"{name}.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
 

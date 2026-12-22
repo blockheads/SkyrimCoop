@@ -3650,32 +3650,6 @@ class DuoPairTests(unittest.TestCase):
         self.assertTrue(self.lock(2, "k").release_checkout("Stopped"))
         self.assertEqual(self.holders(), ["other", None])
 
-    def test_an_older_checkouts_lock_shares_pair_1_and_never_sees_pair_2(self):
-        """The lock module from before the second pair, from git, beside this one."""
-        root = self.SCRIPTS.parent
-        old = subprocess.run(["git", "-C", str(root), "show", "3d4661d92:scripts/coop_harness/duo_lock.py"],
-                             capture_output=True, text=True)
-        if old.returncode:
-            self.skipTest("a shallow clone without 3d4661d92")
-        (self.home / "old_lock.py").write_text(old.stdout)
-        with patch.object(sys, "path", [str(self.home), *sys.path]):
-            import old_lock
-        self.addCleanup(sys.modules.pop, "old_lock")
-        before = old_lock.DuoLock(self.home, "/wt/old", "old", out=io.StringIO(), stop=lambda *_: self.fail("stopped"))
-        self.addCleanup(before.release)
-        self.lock(2, "new").acquire("y")
-        self.assertEqual(before.acquire("x", wait=False), "holder")
-        from coop_harness.duo_lock import DuoBusy, holds_duo
-        self.assertTrue(old_lock.holds_duo(self.home) and holds_duo(self.home))
-        with self.assertRaisesRegex(DuoBusy, "held by old"):
-            self.lock(1, "new").acquire("x", wait=False)
-        before.release()
-        mine = self.lock(1, "new")
-        self.assertEqual(mine.acquire("x", wait=False), "holder")
-        with self.assertRaises(old_lock.DuoBusy):
-            before.acquire("x", wait=False)
-        self.assertEqual(self.holders(), ["new", "new"])
-
     def test_each_pair_has_its_own_games_displays_and_ports(self):
         script = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom coop_harness import Session\n"
                   "from coop_harness import common, profiling, runner\ns = Session()\n"
@@ -3778,9 +3752,9 @@ class WindowsHold(unittest.TestCase):
 
     def setUp(self):
         import psutil
-        from coop_harness import game as game_module
+        from coop_harness import duo_lock, game as game_module
         from coop_harness.actions import repro
-        self.repro, self.game_module = repro, game_module
+        self.duo_lock, self.game_module = duo_lock, game_module
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name)
@@ -3798,7 +3772,7 @@ class WindowsHold(unittest.TestCase):
         self.other_created = psutil.Process(self.other.pid).create_time()
 
     def held_by_other(self):
-        (self.home / self.repro.WINDOWS_HOLD).write_text(json.dumps(
+        (self.home / self.duo_lock.WINDOWS_HOLD).write_text(json.dumps(
             {"pid": self.other.pid, "created": self.other_created, "what": "repro session in QASmoke"}))
 
     def test_another_sessions_duo_cannot_be_attached_driven_or_stopped(self):
@@ -3819,7 +3793,7 @@ class WindowsHold(unittest.TestCase):
         with patch.object(Session, "stop_duo") as stop:
             self.assertEqual(self.session.duo_free("repro-mcp", "done"), "freed")
         stop.assert_called_once()
-        self.assertFalse((self.home / self.repro.WINDOWS_HOLD).exists())
+        self.assertFalse((self.home / self.duo_lock.WINDOWS_HOLD).exists())
         self.held_by_other()
         self.other.kill()
         self.other.wait()

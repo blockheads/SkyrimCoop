@@ -20,6 +20,7 @@ from .common import (
     TEST_HOME,
     TEST_ITEMS,
 )
+from .duo_lock import home_of
 from .checks import population
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
@@ -142,8 +143,7 @@ class Runner:
 
     def history_path(ctx):
         """The main checkout's, where every worktree's runs land (beside the duo lock)."""
-        from .actions.repro import duo_home
-        return duo_home() / HISTORY_FILE
+        return home_of(ROOT, TEST_HOME) / HISTORY_FILE
 
     def fold_local_history(ctx):
         """This checkout's runs from before the history was shared (its own build/coop-test), into the shared file;

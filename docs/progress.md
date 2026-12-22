@@ -2135,7 +2135,7 @@ Notes: `docs/re/systems/actor-ai-and-copies.md` ("Still open"), `docs/design/cop
   `ANDURS`, `FlightTrace.DELAY`, an unused import). `source_tags.py` rewritten: a file takes its folder's tags unless
   listed (by path without extension), so the 322 files no pattern matched have tags (their feature's, read file by
   file after the review) and every file tagged before keeps the same but unit tests (no duo flow); `affected --check` runs in 0.1 s (was 76 s) and is in `check.sh`. The flow history
-  is the main checkout's (`duo_home()`, beside the duo lock) with each run's branch, `history --branch`, streaks per
+  is the main checkout's (`home_of`, beside the duo lock) with each run's branch, `history --branch`, streaks per
   commit; a checkout's own older file is folded in, rows already there skipped (134 rows so far; one worktree's was
   already gone with it). Docs: `bugs.md` drops
   three entries already fixed (the frozen speaker, the staging spot, the strafe check) and the deleted green-flash

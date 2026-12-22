@@ -17,6 +17,7 @@ import time
 import uuid
 from pathlib import Path
 
+from .errors import TestFailure
 from .pairs import LIMIT, PAIR_ENV, PAIRS, allowed, label, suffix
 
 try:
@@ -209,6 +210,50 @@ def home_of(root, fallback):
     common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                             capture_output=True, text=True).stdout.strip()
     return (Path(common).parent / "build/coop-test").resolve() if common else Path(fallback)
+
+
+# Windows has no shared queue (the lock needs flock): the process that claimed the duo owns it until its duo_stop or
+# its end, and no other process may drive or stop those games.
+WINDOWS_HOLD = "windows-hold.json"
+
+
+def windows_holder(home):
+    """The live process holding the duo on Windows ({pid, created, what}), or None."""
+    import psutil
+    try:
+        holder = json.loads((Path(home) / WINDOWS_HOLD).read_text())
+        if psutil.Process(holder["pid"]).create_time() == holder["created"]:
+            return holder
+    except (OSError, ValueError, KeyError, TypeError, psutil.Error):
+        pass
+    return None
+
+
+def held_here(holder):
+    """Whether this process, or one it descends from, is the holder."""
+    import psutil
+    me = psutil.Process()
+    return holder["pid"] in {me.pid, *(parent.pid for parent in me.parents())}
+
+
+def windows_claim(home, what):
+    """Takes the Windows hold, or keeps this process's (or an ancestor's); refused while another process holds it."""
+    import psutil
+    if holder := windows_holder(home):
+        if not held_here(holder):
+            raise TestFailure(f"the duo is held by process {holder['pid']} ({holder.get('what')}): one duo at a time "
+                              "on Windows, free at its duo_stop or when that process ends")
+        return "holder"
+    Path(home).mkdir(parents=True, exist_ok=True)
+    me = psutil.Process()
+    (Path(home) / WINDOWS_HOLD).write_text(json.dumps({"pid": me.pid, "created": me.create_time(), "what": what}))
+    return "holder"
+
+
+def windows_refuse_other(home, doing):
+    """Refuses `doing` while a process other than this one (or its ancestors) holds the Windows duo."""
+    if (holder := windows_holder(home)) and not held_here(holder):
+        raise TestFailure(f"{doing}: not ours, process {holder['pid']} holds the duo ({holder.get('what')})")
 
 
 def read_state(home, pair=1):

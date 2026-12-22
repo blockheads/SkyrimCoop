@@ -34,7 +34,7 @@ from .common import (
     WINDOWS,
 )
 from .duo_lock import TAKEOVER_ENV
-from . import game as game_module
+from . import duo_lock, game as game_module
 from .errors import Inconclusive, TestFailure
 from .follow import Follower
 from .observations import lock_audit_problem
@@ -1198,8 +1198,7 @@ class Commands:
             return
         from .duo_lock import DuoBusy
         if WINDOWS:  # no queue there: refused while another process (an MCP session's duo) holds it
-            from .actions.repro import duo_home, windows_refuse_other
-            return windows_refuse_other(duo_home(), command)
+            return duo_lock.windows_refuse_other(duo_lock.home_of(ROOT, TEST_HOME), command)
         if not (lock := ctx.duo_lock()):
             return
         if threading.current_thread() is threading.main_thread():

@@ -6,10 +6,12 @@ import socket
 import threading
 import time
 from pathlib import Path
+from . import duo_lock
 from .common import (
     PREFIX_STEM,
     GAME,
     PAIR,
+    ROOT,
     TEST_HOME,
     WINDOWS,
 )
@@ -76,16 +78,13 @@ def check_duo_held(request):
     command = request.get("cmd")
     if FRONTS or os.environ.get(FREE_ENV) or (command in READ_COMMANDS and WRITES_WITH.get(command) not in request):
         return
-    from .actions.repro import duo_home
-    if WINDOWS:  # no shared queue: only another process's live hold refuses (repro.windows_holder)
-        from .actions.repro import windows_refuse_other
-        return windows_refuse_other(duo_home(), command)
-    from . import duo_lock  # a module, not names: mcp_reload keeps a running server's, which may predate the cap
-    # Pair 1 as an older running server's module takes it (mcp_reload keeps that module).
-    if not duo_lock.holds_duo(duo_home(), **({} if PAIR == 1 else {"pair": PAIR})):
+    home = duo_lock.home_of(ROOT, TEST_HOME)
+    if WINDOWS:  # no shared queue: only another process's live hold refuses
+        return duo_lock.windows_refuse_other(home, command)
+    if not duo_lock.holds_duo(home, pair=PAIR):
         raise TestFailure(f"{request.get('cmd')}: this process holds no {label(PAIR)}. Drive the games through the skyrim-coop MCP "
                           f"(extend it if it lacks something), coop_test.py, or `scripts/duo.py run -- <command>`; "
-                          f"{FREE_ENV}=1 bypasses on purpose. A hold ends at duo_stop, or after {getattr(duo_lock, 'CAP_MINUTES', 15):.0f} min held while others wait "
+                          f"{FREE_ENV}=1 bypasses on purpose. A hold ends at duo_stop, or after {duo_lock.CAP_MINUTES:.0f} min held while others wait "
                           "(duo_start queues again)")
 
 
