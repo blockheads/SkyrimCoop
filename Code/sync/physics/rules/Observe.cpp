@@ -66,13 +66,13 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
         const bool off = !aFacts.settling || (aFacts.reached && aFacts.moved);
         if (!ours && ((off && aRead.touched) || aFacts.released))
             return BodyChange::Touch;
-        if (!active && off && aFacts.moved && aFacts.contact)
+        if (!active && off && (aFacts.moved || !apTrack) && aFacts.contact)
             return BodyChange::Spread;
         if (active || aFacts.settling)
             return {};
         if (aFacts.host && aFacts.moved)
             return BodyChange::Wake;
-        if (aFacts.host && aFacts.newObject && aRead.changed && !aRead.awake)
+        if (aFacts.host && aFacts.newObject && aRead.changed && !aRead.awake && !aRead.followed)
             return BodyChange::Place;
         return {};
     }

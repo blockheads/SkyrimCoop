@@ -768,3 +768,81 @@ TEST_CASE_METHOD(BodyGames, "A rest beside a standing copy sleeps on its pose in
     Frame(5);
     CHECK_FALSE(away.native.At(saucer).awake);
 }
+
+TEST_CASE_METHOD(BodyGames, "A jittering body on a dropped rest opens no new track on the host",
+                 "[physics][pile][rest][woken-still][req:features/physics:E2][req:features/physics:R1]")
+{
+    // carry_into_pile 20261221-161239 (obj 3, 64B3F): Havok's island wakes every ~0.35 s after DropRest with
+    // 0.2-1.7 u/s and up to 0.14 rad/s while staying within 0.2 u of its rest, then blinks asleep via 19826 followNode.
+    home.native.neighborMoving = true;
+    home.native.At(bucket).touched = true;
+    home.native.Move(bucket, 20.f);
+    Frame(3);
+    Frame(117);
+    REQUIRE(away.Track(bucket).resting);
+    REQUIRE_FALSE(host.Physics().Current(bucket)); // DropRest dropped the host's rest while awake.
+    const auto restAction = away.Track(bucket).latest.action;
+    const auto guestWrites = away.native.writes.size();
+    const auto hostWrites = home.native.writes.size();
+
+    // Alternate solver jitter (spin >= 0.1 rad/s and linear >= 2 u/s within 0.2 u) and 1-frame followNode sleeps.
+    for (int i = 0; i < 40; ++i)
+    {
+        auto& read = home.native.At(bucket);
+        const bool sleepBlink = (i % 10) == 9;
+        home.native.Move(bucket, 20.f + (i % 2 ? 0.15f : -0.05f));
+        read.sample.parts.front().linear.x = sleepBlink ? 0.15f : (i % 4 == 0 ? 3.0f : 1.2f);
+        read.sample.parts.front().angular.y = sleepBlink ? 0.01f : 0.14f;
+        if (sleepBlink)
+        {
+            read.awake = false;
+            read.placed = read.followed = true;
+        }
+        Frame();
+    }
+
+    CHECK_FALSE(host.Physics().Current(bucket));
+    CHECK(away.Track(bucket).resting);
+    CHECK(away.Track(bucket).latest.action == restAction);
+    CHECK(away.native.writes.size() == guestWrites);
+    CHECK(home.native.writes.size() == hostWrites);
+    CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(20.f).margin(0.01f));
+
+    // A real displacement off the rest still wakes a flight and settles on the guest (even after Forget).
+    home.native.neighborMoving = false;
+    home.native.At(bucket).sample.parts.front().linear = {};
+    home.native.At(bucket).sample.parts.front().angular = {};
+    home.native.Move(bucket, 22.f);
+    Frame();
+    home.native.Move(bucket, 25.f);
+    Frame(7);
+    CHECK_FALSE(away.Track(bucket).resting);
+    home.native.At(bucket).awake = false;
+    Frame(45);
+    CHECK(away.Track(bucket).resting);
+    CHECK(away.native.At(bucket).sample.parts.front().position.x == Approx(25.f).margin(0.01f));
+}
+
+TEST_CASE_METHOD(BodyGames, "A fresh pile settle on the host does not preempt a guest's knock",
+                 "[physics][pile][woken-still][req:features/physics:E2][req:features/physics:R1]")
+{
+    // carry_into_pile 20261221-155838 (obj 6, kettle 318FB): the host's pile woke with v=5 u/s, w=0.35 rad/s while
+    // settling 0.2 u; claiming Wake there made the guest's kettle copy hold the host's pose against the guest's bucket.
+    home.native.Move(saucer, 0.2f);
+    auto& kettle = home.native.At(saucer);
+    kettle.sample.parts.front().linear.x = 5.0f;
+    kettle.sample.parts.front().angular.y = 0.35f;
+    Frame(6);
+    CHECK_FALSE(host.Physics().Current(saucer));
+
+    // The guest's pushed bucket knocks the kettle: the guest claims it cleanly.
+    away.native.At(bucket).touched = true;
+    away.native.Move(bucket, 14.f);
+    Frame(6);
+    auto& awayKettle = away.native.At(saucer);
+    awayKettle.contacts = {bucket};
+    away.native.Move(saucer, 8.f);
+    awayKettle.sample.parts.front().linear.x = 25.f;
+    Frame(7);
+    CHECK(home.Track(saucer).writer == ben);
+}

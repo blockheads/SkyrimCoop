@@ -98,10 +98,12 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
         return {BodyTask::Present};
     const bool resting = apTrack && apTrack->resting;
     const bool localDown = resting && apTrack->writer == aFrame.here && apTrack->latest.phase == BodyPhase::Down;
-    const bool moved = resting ? !SamePose(aAnchor, sample, 1.f, 0.05f)
-                               : InMotion(sample) || !SamePose(aAnchor, sample);
+    // A body woken on a rest (or after DropRest / in a fresh pile) must move off its anchor (1 u or 0.05 rad) before
+    // the host claims Wake; only Spread on an untracked contact with a body this game moves uses InMotion directly.
+    const bool moved = !SamePose(aAnchor, sample, 1.f, 0.05f);
+    const bool spreadMoved = resting ? moved : InMotion(sample) || !SamePose(aAnchor, sample);
     const bool released = aWatch.stage == ReleasedHere;
-    const bool spread = loose && moved && !aRead.held && !aRead.touched && !ReferencePlaced(aRead) && !released &&
+    const bool spread = loose && spreadMoved && !aRead.held && !aRead.touched && !ReferencePlaced(aRead) && !released &&
                         (!apTrack || resting);
     if (spread && aFrame.contact.action == ActionId{})
     {
@@ -123,8 +125,8 @@ BodyPlan PlanBody(BodyWatch aWatch, const BodyRead& aRead, const BodySample& aAn
         stage = Settled; // The real actor's timer owns its get-up.
     const bool settling = resting && stage != Settled && stage != Confirmed;
     const bool reached = resting && (stage == Placed || (aFrame.reached && aWatch.stage != Missing));
-    const BodyObservation facts{aFrame.here, aFrame.host, aFrame.owner, released, moved, !apTrack, settling,
-                                spread && aFrame.contact.action != ActionId{}, reached};
+    const BodyObservation facts{aFrame.here, aFrame.host, aFrame.owner, released, moved, !apTrack && aFrame.fresh,
+                                settling, spread && aFrame.contact.action != ActionId{}, reached};
     if (const auto change = ObserveBody(aRead, apTrack, facts))
     {
         if (released && *change == BodyChange::Touch)
