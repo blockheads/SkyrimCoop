@@ -8,6 +8,8 @@ namespace Coop::Tests
 {
 constexpr SubjectId hall{345};
 constexpr ActorKey source{world, guard, 123, 1, 2, 3};
+constexpr ActorLife citizen{SubjectId{99}, LifeId{1}};
+constexpr ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
 
 inline GraphPoint Loop(uint64_t aGeneration = 1, uint64_t aTick = 900)
 {

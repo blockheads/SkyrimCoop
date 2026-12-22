@@ -7,7 +7,53 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while its neighbour stays visible",
+namespace
+{
+constexpr SubjectId farm{346}; // The guest has not loaded it.
+
+struct Reveal : PlaybackGames
+{
+    void HostArrives(SubjectId aCell)
+    {
+        host.Actors().Report(Dressed(first));
+        host.Movement().Change({MotionChange::Start, {first, {}, 920, {aCell, 1}}});
+        Frames(8);
+        REQUIRE(awayActors.actors.contains(first.actor));
+    }
+    // Its own game shows it there. The action goes on.
+    void HostStandsAt(const Location& aSpot)
+    {
+        const auto action = host.Movement().Current(first.actor)->latest.action;
+        host.Movement().Change({MotionChange::Teleport, {first, action, 980, aSpot}});
+    }
+    void GuardOnFarm()
+    {
+        away.unloaded.insert(farm);
+        host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
+        Frames(2);
+        REQUIRE(guest.Actors().Waiting().count == 1);
+    }
+};
+
+// Three seconds of graph work that reaches the guest late, and the pose at its end.
+struct LateWork
+{
+    GraphRun run;
+    GraphPoint last;
+    explicit LateWork(const GraphPoint& aFrom) : run{aFrom.next}, last{aFrom}
+    {
+        for (int i = 0; i < 100; ++i)
+        {
+            last.tick += 30;
+            run.inputs.push_back(StepAt(last.tick));
+            ++last.next.operation;
+            ++last.next.update;
+        }
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(Reveal, "A dressed model waits for its own landing while its neighbour stays visible",
                  "[copies][spawn-loading][req:general/arriving-later:R6][req:general/close-enough:R5]")
 {
     REQUIRE(awayActors.actors.contains(guard.actor));
@@ -17,16 +63,12 @@ TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while
     CHECK(awayActors.visible.at(guard.actor) == awayActors.actors.at(guard.actor).key);
 
     awayActors.hasProcess = false;
-    host.Actors().Report(Dressed(first));
-    host.Movement().Change({MotionChange::Start, {first, {}, 920, {hall, 1}}});
-    Frames(8);
-    REQUIRE(awayActors.actors.contains(first.actor));
+    HostArrives(hall);
     CHECK_FALSE(awayActors.visible.contains(first.actor));
     CHECK(awayActors.visible.contains(guard.actor));
     auto& arriving = awayActors.actors.at(first.actor);
-    const auto action = host.Movement().Current(first.actor)->latest.action;
     const Location spot{hall, 888, 42, 6, .8f};
-    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    HostStandsAt(spot);
     arriving.process = true;
     guest.Actors().Changed({arriving.key, arriving.key});
     Frames(10);
@@ -47,7 +89,7 @@ TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while
     CHECK(awayActors.visible.at(first.actor) != old);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "An incoming graph and position must belong to the new model before it is seen",
+TEST_CASE_METHOD(Reveal, "An incoming graph and position must belong to the new model before it is seen",
                  "[copies][animation][copy-clock][req:general/arriving-later:R6][req:general/close-enough:R6]")
 {
     away.deferGraph = true;
@@ -76,7 +118,7 @@ TEST_CASE_METHOD(PlaybackGames, "An incoming graph and position must belong to t
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
 }
 
-TEST_CASE_METHOD(PlaybackGames, "Ending an unavailable graph releases only the waiting model",
+TEST_CASE_METHOD(Reveal, "Ending an unavailable graph releases only the waiting model",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
     away.deferGraph = true;
@@ -91,7 +133,7 @@ TEST_CASE_METHOD(PlaybackGames, "Ending an unavailable graph releases only the w
     CHECK(away.restores.empty());
 }
 
-TEST_CASE_METHOD(PlaybackGames, "An already dead placed NPC in the loaded cell has no living movement grant",
+TEST_CASE_METHOD(Reveal, "An already dead placed NPC in the loaded cell has no living movement grant",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
     const ActorLife body{SubjectId{0x10123}, LifeId{1}};
@@ -109,7 +151,7 @@ TEST_CASE_METHOD(PlaybackGames, "An already dead placed NPC in the loaded cell h
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A model catches up work received during its first pose job before showing",
+TEST_CASE_METHOD(Reveal, "A model catches up work received during its first pose job before showing",
                  "[copies][spawn-loading][req:general/arriving-later:R6][req:general/close-enough:R6]")
 {
     away.deferGraph = true;
@@ -133,7 +175,7 @@ TEST_CASE_METHOD(PlaybackGames, "A model catches up work received during its fir
     CHECK(awayActors.visible.at(guard.actor) == key);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the second a copy has to get ready",
+TEST_CASE_METHOD(Reveal, "A long frame after a load does not use up the second a copy has to get ready",
                  "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
 {
     away.deferGraph = true;
@@ -144,8 +186,7 @@ TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the s
     now += 1133;
     Frame();
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
-    const bool stuck = GENERATE(false, true);
-    if (!stuck)
+    SECTION("Its pose comes in the next frame")
     {
         const auto job = away.scheduled.lock();
         REQUIRE(job);
@@ -153,19 +194,21 @@ TEST_CASE_METHOD(PlaybackGames, "A long frame after a load does not use up the s
         Frame();
         CHECK(awayActors.visible.contains(guard.actor));
         CHECK(guest.Actors().Waiting().timeouts == 0);
-        return;
     }
-    // A copy that never gets its pose is still shown after a second of play. A new model has its own second.
-    PlayFor(800);
-    awayActors.Reload(guard.actor);
-    PlayFor(900);
-    CHECK_FALSE(awayActors.visible.contains(guard.actor));
-    PlayFor(200);
-    CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(guest.Actors().Waiting().timeouts == 1);
+    SECTION("It never gets its pose")
+    {
+        // A copy that never gets its pose is still shown after a second of play. A new model has its own second.
+        PlayFor(800);
+        awayActors.Reload(guard.actor);
+        PlayFor(900);
+        CHECK_FALSE(awayActors.visible.contains(guard.actor));
+        PlayFor(200);
+        CHECK(awayActors.visible.contains(guard.actor));
+        CHECK(guest.Actors().Waiting().timeouts == 1);
+    }
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A copy of a sneaking NPC keeps its stance and shows on time",
+TEST_CASE_METHOD(Reveal, "A copy of a sneaking NPC keeps its stance and shows on time",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
     // FE00B880 kneels, which Skyrim counts as sneaking (dialogue-mouse-picks-fine).
@@ -185,7 +228,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy of a sneaking NPC keeps its stance and s
     CHECK_FALSE(awayActors.actors.at(guard.actor).state.sneaking);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an attackable copy invisible",
+TEST_CASE_METHOD(Reveal, "A late position, outfit or pose cannot leave an attackable copy invisible",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
     const auto stuck = GENERATE("position", "pose", "state", "build");
@@ -221,21 +264,22 @@ TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an
     CHECK(awayActors.warnings.size() == 1);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays hidden until its first report here",
+TEST_CASE_METHOD(Reveal, "A player still loading in another place stays hidden until its first report here",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
     // The host's own game still loads: its reports come from a cell the guest has not loaded.
-    constexpr SubjectId farm{346};
-    const bool stuck = GENERATE(false, true);
+    bool stuck{};
+    SECTION("It is ready when its owner arrives") {}
+    SECTION("Its hands are still refused")
+    {
+        stuck = true;
+    }
     Start();
     REQUIRE(awayActors.visible.contains(guard.actor));
     away.unloaded.insert(farm);
     if (stuck)
         awayActors.refuse = BuildStep::Hands;
-    host.Actors().Report(Dressed(first));
-    host.Movement().Change({MotionChange::Start, {first, {}, 920, {farm, 1}}});
-    Frames(8);
-    REQUIRE(awayActors.actors.contains(first.actor));
+    HostArrives(farm);
     const auto& copies = guest.Actors();
     now += 5000;
     Frames(3);
@@ -246,9 +290,8 @@ TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays h
     CHECK(copies.Waiting().ownerAwayLongestMs == 5000);
 
     // Its own game shows it here: the copy appears where its owner stands.
-    const auto action = host.Movement().Current(first.actor)->latest.action;
     const Location spot{hall, 888, 42, 6, .8f};
-    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    HostStandsAt(spot);
     Frames(10);
     if (!stuck)
     {
@@ -295,26 +338,21 @@ void CheckNoHop(const std::vector<Location>& aFilm)
 }
 } // namespace
 
-TEST_CASE_METHOD(PlaybackGames, "A player arriving on this player's spot is first drawn where its owner stands",
+TEST_CASE_METHOD(Reveal, "A player arriving on this player's spot is first drawn where its owner stands",
                  "[copies][spawn-loading][cells][req:general/arriving-later:R6][req:features/movement:R1]")
 {
     // npc-copies-exterior: the host arrives from a place the guest has not loaded, on the spot where the guest stands.
     // Entering high process, 37618 fits the copy clear of the guest's player, 84 units off: in the frame of the move,
     // or frames later when its attach is queued.
-    constexpr SubjectId farm{346};
     away.highDelay = GENERATE(0, 3);
     Start();
     away.unloaded.insert(farm);
-    host.Actors().Report(Dressed(first));
-    host.Movement().Change({MotionChange::Start, {first, {}, 920, {farm, 1}}});
-    Frames(8);
-    REQUIRE(awayActors.actors.contains(first.actor));
+    HostArrives(farm);
     REQUIRE_FALSE(awayActors.visible.contains(first.actor));
     const Location spot{hall, 888, 42, 6, .8f};
     away.player = spot;
     away.fitClear = 84;
-    const auto action = host.Movement().Current(first.actor)->latest.action;
-    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    HostStandsAt(spot);
     const auto film = Film(*this, first.actor, 10);
     REQUIRE_FALSE(film.empty());
     CHECK(film.front() == spot);
@@ -323,7 +361,7 @@ TEST_CASE_METHOD(PlaybackGames, "A player arriving on this player's spot is firs
     CHECK(guest.Actors().Waiting().timeouts == 0);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A landed copy whose cell this game detaches is shown without waiting for a fit",
+TEST_CASE_METHOD(Reveal, "A landed copy whose cell this game detaches is shown without waiting for a fit",
                  "[copies][spawn-loading][cells][req:general/arriving-later:R6][req:features/movement:R1]")
 {
     // npc-copies 20261221-013011 inn round: five NPC copies outside got their models as the guest went inside. Only an
@@ -344,34 +382,27 @@ TEST_CASE_METHOD(PlaybackGames, "A landed copy whose cell this game detaches is 
     CHECK(guest.Actors().Waiting().timeouts == 0);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A drawn copy fitted off this player stays drawn and returns to its owner's spot",
+TEST_CASE_METHOD(Reveal, "A drawn copy fitted off this player stays drawn and returns to its owner's spot",
                  "[copies][cells][req:features/movement:R1]")
 {
     // Already on screen: the first-frame wait never hides it again. Its next placement fits nothing (37309).
     constexpr SubjectId yard{347};
     Start();
-    host.Actors().Report(Dressed(first));
-    host.Movement().Change({MotionChange::Start, {first, {}, 920, {hall, 1}}});
-    Frames(8);
+    HostArrives(hall);
     REQUIRE(awayActors.visible.contains(first.actor));
     const Location spot{yard, 300, 20, 6, .8f};
     away.player = spot;
     away.fitClear = 84;
-    const auto action = host.Movement().Current(first.actor)->latest.action;
-    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    HostStandsAt(spot);
     const auto film = Film(*this, first.actor, 10);
     CHECK(film.size() == 10);
     CHECK(film.back() == spot);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was last looked at",
+TEST_CASE_METHOD(Reveal, "A late copy tells its age now and when it was last looked at",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
-    constexpr SubjectId farm{346};
-    away.unloaded.insert(farm);
-    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
-    Frames(2);
-    REQUIRE(guest.Actors().Waiting().count == 1);
+    GuardOnFarm();
     PlayFor(400);
     // No frame runs while this game loads another place. That counts for 100 ms of its second.
     now += 1000;
@@ -382,15 +413,11 @@ TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was l
     CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{1896, 1900}});
 }
 
-TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps the one-second deadline",
+TEST_CASE_METHOD(Reveal, "An NPC reported from an unloaded place keeps the one-second deadline",
                  "[copies][spawn-loading][req:general/arriving-later:R6]")
 {
-    constexpr SubjectId farm{346};
-    away.unloaded.insert(farm);
-    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {farm}}});
-    Frames(2);
+    GuardOnFarm();
     const auto& copies = guest.Actors();
-    REQUIRE(copies.Waiting().count == 1);
     PlayFor(999);
     CHECK_FALSE(awayActors.visible.contains(guard.actor));
     PlayFor(1);
@@ -399,7 +426,7 @@ TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps th
     CHECK(copies.Waiting().ownerAway == 0);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for the owner's current pose",
+TEST_CASE_METHOD(Reveal, "A city arriving several seconds behind asks for the owner's current pose",
                  "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
 {
     away.deferGraph = true;
@@ -409,19 +436,12 @@ TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for
     const auto& key = awayActors.actors.at(guard.actor).key;
     const auto installing = away.scheduled.lock();
     REQUIRE(installing);
-    GraphRun backlog{point.next};
-    auto current = point;
-    for (uint64_t i = 1; i <= 100; ++i)
-    {
-        current.tick = point.tick + i * 30;
-        backlog.inputs.push_back(StepAt(current.tick));
-        ++current.next.operation;
-        ++current.next.update;
-    }
+    LateWork late{point};
+    auto& current = late.last;
     current.state = "MarketIdle";
     current.clips = {{3, "Pray"}};
     home.captured = current;
-    home.Emit(source, backlog);
+    home.Emit(source, late.run);
     now = 1100;
     Frame();
     REQUIRE(installing->Execute(key, away) == GraphResult::Applied);
@@ -444,31 +464,29 @@ TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for
     CHECK(awayActors.visible.contains(guard.actor));
 }
 
-TEST_CASE_METHOD(PlaybackGames, "An arriving copy waiting for a fresh pose queues only files that pose can use",
+TEST_CASE_METHOD(Reveal, "An arriving copy waiting for a fresh pose queues only files that pose can use",
                  "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R6]")
 {
     // A turn has passed by the time the fresh pose comes. A guard leaning on a wall still leans.
     const bool passing = GENERATE(true, false);
-    const bool answered = GENERATE(true, false);
-    CAPTURE(passing, answered);
+    CAPTURE(passing);
+    bool answered{};
+    SECTION("The fresh pose comes")
+    {
+        answered = true;
+    }
+    SECTION("No answer comes") {}
     const uint8_t slot = passing ? 47 : 4;
     auto old = Loop();
     old.clips = {{slot, passing ? "TurnLeft" : "Lean"}};
-    GraphRun backlog{old.next};
-    auto current = old;
-    for (uint64_t i = 1; i <= 100; ++i)
-    {
-        current.tick = old.tick + i * 30;
-        backlog.inputs.push_back(StepAt(current.tick));
-        ++current.next.operation;
-        ++current.next.update;
-    }
+    LateWork late{old};
+    auto& current = late.last;
     current.state = "MarketIdle";
     current.clips = {{slot, passing ? "TurnRight" : "Lean"}};
     if (answered)
         home.captured = current;
     home.Emit(source, old);
-    home.Emit(source, backlog);
+    home.Emit(source, late.run);
     Frames(2);
     Start();
     REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
@@ -506,8 +524,6 @@ namespace
 // The host player's reports arrive 340 ms old, which holds this guest's playback 400 ms back.
 struct DistantHost : PlaybackGames
 {
-    const ActorLife citizen{SubjectId{99}, LifeId{1}};
-    const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
     GraphPoint pose;
     bool streaming{};
     bool reading{true};
@@ -652,25 +668,20 @@ TEST_CASE_METHOD(DistantHost, "An arriving copy behind playback stays hidden unt
     CHECK(behind() <= 32);
 }
 
-TEST_CASE_METHOD(PlaybackGames, "A visible guard never jumps to a requested point on a new stream",
+TEST_CASE_METHOD(Reveal, "A visible guard never jumps to a requested point on a new stream",
                  "[copies][spawn-loading][arrival-pose][req:general/arriving-later:R4]")
 {
     Point(Loop());
     Start();
     REQUIRE(awayActors.visible.contains(guard.actor));
     away.deferGraph = true;
-    auto point = Loop(2);
+    const auto point = Loop(2);
     Point(point);
     const auto installing = away.scheduled.lock();
     REQUIRE(installing);
-    GraphRun backlog{point.next};
-    for (uint64_t i = 1; i <= 100; ++i)
-        backlog.inputs.push_back(StepAt(point.tick + i * 30));
-    home.Emit(source, backlog);
-    point.next.operation += 100;
-    point.next.update += 100;
-    point.tick += 3000;
-    home.captured = point;
+    const LateWork late{point};
+    home.Emit(source, late.run);
+    home.captured = late.last;
     Frames(10);
     CHECK(away.scheduled.lock() == installing);
 }

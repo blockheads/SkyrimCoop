@@ -662,8 +662,6 @@ TEST_CASE_METHOD(PlaybackGames, "A stationary copy drained after a loading scree
     host.Movement().Report({{first, host.Movement().Current(first.actor)->latest.action, now, {hall, 4}}, {}});
     Frames(2);
 
-    const ActorLife citizen{SubjectId{99}, LifeId{1}};
-    const ActorKey citizenSource{world, citizen, 299, 1, 2, 3};
     home.local[citizen.actor] = citizenSource;
     const uint64_t arrivalStart = now;
     std::vector<std::string> queued;
