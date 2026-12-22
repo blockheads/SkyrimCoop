@@ -114,11 +114,19 @@ void KillMoves::RevokePermission(const Run& aRun)
         m_pPort->AllowClipDeath(victim->key, victim->clipDeath);
 }
 
-bool KillMoves::HoldsClip(const Run& aRun) const
+bool KillMoves::HasPendingDeath(ActorLife aVictim) const
 {
-    return m_pPort && aRun.instance && !aRun.ended && aRun.pair.starter != m_session.Local() &&
-           HoldsForClip(*aRun.instance, m_pPort->Observe(aRun.pair.attack), aRun.pair.phase == PairPhase::Retired,
-                        aRun.blowLanded);
+    return std::ranges::any_of(m_deaths, [aVictim](const PendingDeath& aDeath) {
+        return aDeath.victim == aVictim && !aDeath.submitted;
+    });
+}
+
+PairFinish KillMoves::FinishStep(const Run& aRun) const
+{
+    if (!m_pPort || !aRun.instance || aRun.ended || aRun.pair.starter == m_session.Local())
+        return PairFinish::Restore;
+    return DecidePairFinish(*aRun.instance, m_pPort->Observe(aRun.pair.attack), aRun.pair.phase == PairPhase::Retired,
+                            aRun.blowLanded, HasPendingDeath(aRun.pair.attack.victim));
 }
 
 void KillMoves::ApplyDeaths()
@@ -168,9 +176,21 @@ void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
             if (!StillPaired(*run.instance, seen))
                 Finish(run);
         }
-        const bool held = run.playback == PairPlayback::Finishing && HoldsClip(run);
-        if (run.playback == PairPlayback::Finishing && !held)
-            Restore(run, false);
+        bool held{};
+        if (run.playback == PairPlayback::Finishing)
+        {
+            auto step = FinishStep(run);
+            if (step == PairFinish::Kill)
+            {
+                ApplyDeaths();
+                if (!m_input->Read())
+                    return;
+                step = FinishStep(run);
+            }
+            held = step != PairFinish::Restore;
+            if (!held)
+                Restore(run, false);
+        }
         if (run.playback == PairPlayback::Waiting && !run.awaitingNotice && !run.releasing)
             Start(run, aClock);
         if (!m_input->Read())

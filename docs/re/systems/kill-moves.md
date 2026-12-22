@@ -239,6 +239,32 @@ the victim's `PairEnd`) and ran the starter's death (`KillImpl` 37896, whose dea
   (`PairActor::struck`), and it ends the wait. It counts only while that pair plays and the killer 42838 names is the
   attacker of the same instance (`ReachesBlow`), and a new pair starts unmarked. A clip without `KillActor` still
   ends the wait by its flag.
+- **Kill before teardown so `ActionDeath` sees `IsInInstance` (2026-12-21, `kill-moves-every` giant ragdoll).**
+  In `20261221-162032-kill-moves-every` (guest attacker), 5 of 5 giant kill moves ended with all 20 corpse bodies awake
+  on both games; in `20261221-165910-kill-moves-every-host` (host attacker), 7 of 7 slept cleanly. Read in `Skyrim.esm`
+  and IDA (1.7.104):
+  - Under `ActionDeath` (`0x5DD59`), `GiantDeathWaitRoot` (`0xC868F`) has two children in order:
+    `GiantDeathWait` (`0xC8690`, event `DeathAnimation`, conditions `GetPairedAnimation() == 0` [cond 313,
+    `GameFunc::native::GetPairedAnimation` 21580, calling `BGSSynchronizedAnimationManager::IsInInstance`] and
+    `IsBleedingOut() == 0` [cond 580]) and `GiantBleedOutDeathWait` (`0xD3D5A`, event `Ragdoll`, unconditional).
+    `GiantDeathRoot` (`0x51429` -> `0x5142A` / `0xD3D59`), Bear (`0x452CD` / `0x102076`) and Spriggan
+    (`0xEAA49` / `0xEAA4A`) follow the same pattern.
+  - A giant's victim clip raises `PairEnd`, `KillMoveEnd` and `KillActor` while its `BGSSynchronizedAnimationInstance`
+    is still live. On the attacker's game (12 of 12 traces), `KillActorHandler` (42838) ran `KillImpl` (37896) while
+    `IsInInstance` was 1, so `ActionDeath` skipped `0xC8690` and picked `0xD3D5A` (`Ragdoll`): `GiantProject` accepted
+    `Ragdoll`, raised `RemoveCharacterControllerFromWorld` and deactivated the instance.
+  - On the non-attacking game (12 of 12 traces: host in `162032`, guest in `165910`), `KillMoves::BetweenFrames` ran
+    `Restore` (`StopHalf` -> `EndPairsOf` 32809) 0.5 to 1.1 ms before `ApplyDeaths` (`Pairs::Die` -> `KillImpl`). That
+    flipped `IsInInstance` to 0 first, so `ActionDeath` picked `0xC8690` (`DeathAnimation`), which `GiantProject`
+    refused (`INPUT DeathAnimation (not taken)` in 12 of 12): `RemoveCharacterControllerFromWorld` never fired (0 of 5
+    on host in `162032`, 0 of 7 on client in `165910`). When the host owned the giant (`162032`), its character
+    controller stayed in the world inside the 20-body dynamic ragdoll, keeping all 20 bodies awake on the host and
+    streamed awake to the guest.
+  - Now `DecidePairFinish` keeps the non-attacking game's synchronized instance live while the starter is still
+    `Finishing` (until `NotifyPairDeath` or `NotifyPair(Retired)`) and orders `ApplyDeaths` (`PairFinish::Kill`) ahead
+    of `Restore` (`StopHalf`) once both the clip's blow and the starter's blow have landed, matching the attacker's
+    `KillImpl` -> `Deactivate` -> `Restore` order. Tested in `GameTests` `[giant-ragdoll]` and `UnitTests`
+    `DecidePairFinish`.
 
 ## Every kill move (2026-11-23, `kill-moves-every`)
 

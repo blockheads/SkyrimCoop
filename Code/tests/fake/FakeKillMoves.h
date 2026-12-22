@@ -27,7 +27,15 @@ struct FakeKillMoves final : KillMovePort
     std::vector<PairAction> calls;
     std::vector<ActorKey> stopped;
     std::vector<Fatality> awards;
+    // ActionDeath (5DD59) evaluates GetPairedAnimation (cond 313, 21580 -> IsInInstance):
+    // a giant, bear or spriggan picks Ragdoll while in an instance and DeathAnimation once out.
+    enum class DeathBranch : uint8_t
+    {
+        DeathAnimation,
+        Ragdoll
+    };
     std::vector<ActorKey> deaths;
+    std::map<SubjectId, DeathBranch> deathBranch;
     std::map<SubjectId, FakeDeathEvents> events;
     std::vector<std::optional<ActorLife>> credits;
     std::map<SubjectId, PairEligibility> eligibility;

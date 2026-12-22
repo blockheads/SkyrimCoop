@@ -85,6 +85,12 @@ enum class PairExit : uint8_t
     Partner,
     Done
 };
+enum class PairFinish : uint8_t
+{
+    Hold,
+    Kill,
+    Restore
+};
 enum class StartStep : uint8_t
 {
     Wait,
