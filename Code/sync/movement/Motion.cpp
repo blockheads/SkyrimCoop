@@ -196,19 +196,18 @@ Location Motion::Track::Target(uint64_t aTick) const
 void Motion::Track::Append(const ActorSample& aPoint, uint64_t aTick)
 {
     const auto& last = points.back();
-    if (aPoint.tick <= last.tick)
+    // A stale snapshot's clock origin was replaced by a live one. Never interpolate backwards.
+    const bool stale = aPoint.tick <= last.tick;
+    // With only a start, allow an ordinary first interval to begin immediately. If
+    // opening samples were lost, the copy has instead been standing here for a while.
+    const bool late = last.tick < aTick && (points.size() > 1 || aPoint.tick < aTick || aTick - last.tick > 100);
+    if (!predicted && !jump && (stale || late))
+        predicted = Target(aTick);
+    if (stale)
     {
-        // A stale snapshot's clock origin was replaced by a live one. Never interpolate backwards.
-        if (!predicted && !jump)
-            predicted = Target(aTick);
         points.clear();
         correction = {};
     }
-    // With only a start, allow an ordinary first interval to begin immediately. If
-    // opening samples were lost, the copy has instead been standing here for a while.
-    else if (!predicted && !jump && last.tick < aTick &&
-             (points.size() > 1 || aPoint.tick < aTick || aTick - last.tick > 100))
-        predicted = Target(aTick);
     points.push_back(aPoint);
 }
 
@@ -335,7 +334,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         const bool slides = std::ranges::find(aSliding, latest.body) != aSliding.end() &&
                             FollowsInPair(track.state, aActors.here, dead);
         track.attached = aDriving == latest.body || std::ranges::find(aAttached, latest.body) != aAttached.end() ||
-                         (paired && !slides);
+                         KeepsToClip(paired, slides);
         // Keep the native approach. A grant inherits the host's pre-mount position.
         if (aDriving == latest.body)
         {

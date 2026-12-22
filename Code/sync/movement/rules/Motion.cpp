@@ -362,8 +362,10 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
     if (!aSeen->key.registration)
     {
         // This game's own horse unloaded while a guest rode it away. It has a place to go and no graph.
-        const bool there = (at.cell == SubjectId{} || at.cell == aTarget.cell) &&
-                           std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) < 0.5f;
+        auto named = at;
+        if (named.cell == SubjectId{})
+            named.cell = aTarget.cell;
+        const bool there = Reached(named, aTarget);
         return apRow->record.owner == aHere && !aSeen->key.model && aJump && !there ? TravelStep::Place
                                                                                   : TravelStep::Hold;
     }
