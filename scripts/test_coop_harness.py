@@ -5390,9 +5390,16 @@ class TestAuditScenarioFixes(unittest.TestCase):
 
                 ctx.host_world.side_effect = host_world
                 ctx.wait_for.side_effect = wait_for
+                ctx.stage_spot.return_value = [-813.0, 2033.0, 6976.0]
                 CombatActions.hold_respawn(ctx, standing=standing)
                 self.assertEqual(polls, 3)
                 ctx.freeze.assert_called_once_with("", 0xAAA)
+                # 20261222-000634: frozen where its run stopped, the wolf took the host's blow meant for the copy.
+                moved = [c for c in ctx.player_command.call_args_list if c.args[1].get("cmd") == "move_actor"]
+                self.assertEqual([c.args for c in moved],
+                                 [("", {"cmd": "move_actor", "actor": 0xAAA, "position": [-813.0, 2033.0, 6976.0]})])
+                order = [c[0] for c in ctx.method_calls]
+                self.assertLess(order.index("freeze"), len(order) - 1 - order[::-1].index("player_command"))
 
         # If the standing player never enters combat, hold_respawn fails setup and cleans up the wolf.
         ctx = Mock()

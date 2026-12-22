@@ -468,6 +468,8 @@ class CombatActions:
             until(ctx, "the wolf fights the standing player", engagement,
                   lambda row: combat.respawn_hold(row, target), 5, setup=True)
             ctx.freeze("", npc)
+            # It ran at its target: back on the stage, off the line of a blow at a player (it still takes hits).
+            ctx.player_command("", {"cmd": "move_actor", "actor": npc, "position": ctx.stage_spot()})
             return npc
 
         except BaseException:
