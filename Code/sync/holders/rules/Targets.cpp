@@ -6,7 +6,7 @@ namespace
 {
 std::optional<HolderTarget> Placed(HolderId aId)
 {
-    if (aId.birth != ActionId{} || aId.life != LifeId{} || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
+    if (!aId.Placed() || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
         aId.object >= SubjectId{0xff000000})
         return {};
     return HolderTarget{aId, static_cast<uint32_t>(aId.object)};
@@ -102,11 +102,6 @@ bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const 
     const auto row = aView.actors.find(aId.object);
     return row != aView.actors.end() && !row->second.record.player &&
            row->second.record.actor.body == ActorLife{aId.object, aId.life};
-}
-
-bool SendsContents(bool aViewer, bool aTaker, bool aChanged, bool aAsked)
-{
-    return aTaker || (aViewer && (aChanged || aAsked));
 }
 
 bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen)

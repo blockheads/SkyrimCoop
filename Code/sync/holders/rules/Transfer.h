@@ -29,7 +29,6 @@ namespace Coop
                                 const std::optional<HolderTarget>& aTook = {});
 // The host sends a chest's new contents to a viewer when they changed or it asks, and to the player whose own
 // press changed them even once its menu has closed.
-[[nodiscard]] bool SendsContents(bool aViewer, bool aTaker, bool aChanged, bool aAsked);
 enum class GiftReady : uint8_t
 {
     Missing,

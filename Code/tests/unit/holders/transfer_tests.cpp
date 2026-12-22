@@ -570,7 +570,7 @@ TEST_CASE("Advancing a planned transfer tracks partial stores, gifts, late refus
     CHECK(finished.moved == 34);
 }
 
-TEST_CASE("A closed chest takes the result of this game's own press, and the host sends it only that",
+TEST_CASE("A closed chest takes the result of this game's own press",
           "[container-transfer][req:features/items:R1]")
 {
     const CopyView view;
@@ -582,12 +582,6 @@ TEST_CASE("A closed chest takes the result of this game's own press, and the hos
     CHECK(ShowContents(took.id, std::nullopt, view, took));
     CHECK(ShowContents(took.id, open, view, took));
     CHECK_FALSE(ShowContents(open.id, std::nullopt, view, took));
-
-    CHECK(SendsContents(true, false, true, false));
-    CHECK(SendsContents(true, false, false, true));
-    CHECK_FALSE(SendsContents(true, false, false, false));
-    CHECK(SendsContents(false, true, false, false));
-    CHECK_FALSE(SendsContents(false, false, true, true));
 }
 
 TEST_CASE("Only the host's own roll of a placed container is published to every game",
