@@ -133,10 +133,6 @@ Json Place(Actor& aActor)
     const auto* space = aActor.GetWorldSpace();
     const auto* package = aActor.currentProcess ? aActor.GetCurrentPackage() : nullptr;
     const auto& p = aActor.position;
-    static BSFixedString s_synced("bIsSynced");
-    bool synced{};
-    if (aActor.GetNiNode() && !aActor.IsStillLoading())
-        EngineVirtual(aActor.animationGraphHolder).GetVariableBool(&s_synced, &synced);
     return {{"ok", true},
             {"home", std::move(home)},
             {"cell_attached", cell && cell->IsValid()},
@@ -150,8 +146,6 @@ Json Place(Actor& aActor)
             {"copy", found != index.end() && found->second.copy},
             {"package", package ? package->formID : 0},
             {"process_level", aActor.currentProcess ? int(aActor.currentProcess->processLevel) : -1},
-            {"mount_point_clear", (aActor.flags2 & Actor::MOUNT_POINT_CLEAR) != 0},
-            {"synced", synced},
             {"persistent", aActor.IsPersistent()},
             {"extra_package", aActor.extraData.Contains(ExtraDataType::Package)},
             {"extra_package_data", Diagnostics::HasPackageData(aActor)}};

@@ -530,7 +530,7 @@ A corpse's spring is weaker the heavier the corpse (read in IDA, `CreateMouseSpr
 `fZKeyMaxForce` x a scale falling from `fZKeyMaxForceScaleHigh` (1.0) at `fZKeyMaxForceWeightLow` (0) to
 `fZKeyMaxForceScaleLow` (0.2) at `fZKeyMaxForceWeightHigh` (150 in game), by `NiAVObject::GetTotalMass` (26020, our
 name: every body under its 3D, recursively), then x0.2 for a ragdoll. Armor has no bodies; what the hands hold does.
-Measured (harness `ragdoll`'s `mass`): a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
+Measured: a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
 (`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56.
 The hold (40556) scales its pull by the same mass, lighter pulling harder. What the hands hold is what stalls a drag
 (measured 2026-12-05 in one game with no session, bandits `3DE53`, 1 s pulls): stripped
