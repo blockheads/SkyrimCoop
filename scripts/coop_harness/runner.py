@@ -22,7 +22,7 @@ from .common import (
     TEST_ITEMS,
 )
 from .duo_lock import home_of
-from .checks import population
+from .checks import reveals as late_checks
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
 from .observations import check_lock_orders, clip_waits, finished_loads, late_copies
@@ -273,8 +273,8 @@ class Runner:
                 game = ctx.game(instance)
                 reveals, waits = late_copies(game), clip_waits(game)
                 loads = [when for other in samples for when in finished_loads(ctx.game(other))]
-                excused, late = population.late_reveals(name, count, reveals, loads, host_stop=stop, waits=waits)
-                for line in population.describe_waits(reveals[-count:], waits):
+                excused, late = late_checks.late_reveals(name, count, reveals, loads, host_stop=stop, waits=waits)
+                for line in late_checks.describe_waits(reveals[-count:], waits):
                     log(f"{name} {line}")
                 for note in excused:
                     log(note)

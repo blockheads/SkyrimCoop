@@ -1,7 +1,7 @@
 """A copy shown late is noted when the wait was not ours, and named when it was."""
 import unittest
 
-from .checks import population
+from .checks import reveals as rules
 
 UNSEEN = "(1305 ms after its model, 420 ms when last checked, hidden NPC, outside 9712, the player inside 133C6)"
 INSIDE = "(1010 ms after its model, 960 ms when last checked, hidden NPC, inside 133C6, the player inside 133C6)"
@@ -13,7 +13,7 @@ def reveal(when, reason="pose", told="", copy="FF000D00"):
 
 class LateReveals(unittest.TestCase):
     def judge(self, *reveals, count=None, loads=(), **options):
-        return population.late_reveals("guest", len(reveals) if count is None else count, list(reveals), loads, **options)
+        return rules.late_reveals("guest", len(reveals) if count is None else count, list(reveals), loads, **options)
 
     def test_a_place_that_comes_after_a_load_is_the_loads(self):
         arriving = reveal(11_500, "position"), reveal(12_000, "position", copy="FF000D01")
@@ -70,7 +70,7 @@ class LateReveals(unittest.TestCase):
         late = reveal(11_010, told=INSIDE)
         self.assertEqual(self.judge(late, waits=[good]), (["guest had 1 late copies ready within a second of their own time, "
                                                            "after waiting in Skyrim's file line: FF000D00 1100 ms"], []))
-        self.assertEqual(population.describe_waits([late], [good, dict(good, ready=0)]), [
+        self.assertEqual(rules.describe_waits([late], [good, dict(good, ready=0)]), [
             "FF000D00 shown at 0 waiting for pose, in place -1010: "
             "asked -910, finished +190, ready +240, 14 ahead, 20 served first, 24 updates, passed over 1 | "
             "asked -910, finished +190, not ready, 14 ahead, 20 served first, 24 updates, passed over 1"])
