@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from .crime import setup, targets
-from .inventory import count_now
+from .inventory import chest_list, count_now
 from .theft import CONTAINER_MENU, PartyCrime, original_crime, restore, watch
 from ..checks import crime as rules
 from ..checks.inventory import counts, equals
@@ -100,6 +100,7 @@ class OrgnarsRoom(InnTheft):
         ctx = self.ctx
         try:
             ctx.use("client", "chest")
+            chest_list(ctx, "client")  # before its lists show, the menu drops the closing Tab
             yield
         finally:
             with cleanup(ctx):

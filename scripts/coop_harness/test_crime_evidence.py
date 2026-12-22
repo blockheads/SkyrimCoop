@@ -758,6 +758,29 @@ class InnThefts(Story):
             pass
         self.ctx.wait_seen.assert_called_once_with("orgnar", "guest_player", 20, at_least=inn_theft.CLEAR_SIGHT)
 
+    def test_each_open_shows_its_lists_before_its_close(self):
+        # 20261221-185704, -215217: the Tab on the reopened chest went out while its lists slid in (state 3 to 5),
+        # and the item menu dropped it (docs/re/systems/input.md).
+        room = inn_theft.OrgnarsRoom(self.ctx)
+        self.seen_at_take()
+        self.chest()
+        steps, sliding = [], [0]
+        self.ctx.use.side_effect = lambda game, ref: sliding.__setitem__(0, 1)
+
+        def lists(game, menu, path):
+            state = 5 if sliding[0] else 1
+            sliding[0] = max(0, sliding[0] - 1)
+            steps.append("shown" if state == 1 else "sliding")
+            return state
+
+        self.ctx.menu_var.side_effect = lists
+        self.ctx.menu.side_effect = lambda game, name, show=True: steps.append("close")
+        room.guest_empties_chest()
+        closes = [i for i, step in enumerate(steps) if step == "close"]
+        self.assertEqual(len(closes), 2)
+        self.assertEqual([steps[i - 1] for i in closes], ["shown", "shown"])
+        self.assertEqual(steps.count("sliding"), 2)
+
     def test_an_absent_witness_or_a_charge_is_not_calm(self):
         quiet = dict(host={}, guest={})
         self.assertTrue(crime.calm(dict(targets=dict(orgnar=dict(absent=True)), bounty=quiet)))
@@ -785,6 +808,7 @@ class InnThefts(Story):
             return {} if taken() else {story.GOLD: 100}
 
         ctx.container_items.side_effect = gold
+        ctx.menu_var.return_value = 1  # the menu's lists shown
         ctx.item_count.side_effect = lambda game, holder, item: 5 + (bag_gain if taken() else 0)
 
     def test_the_theft_is_taken_once_and_must_be_judged(self):
