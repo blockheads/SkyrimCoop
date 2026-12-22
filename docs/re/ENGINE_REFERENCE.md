@@ -404,7 +404,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `clearVoice` | [Outfit.cpp:116](../../Code/adapters/Actors/Outfit.cpp#L116) |  |
 | 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:584](../../Code/adapters/Actors/Movement.cpp#L584) |  |
 | 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:585](../../Code/adapters/Actors/Movement.cpp#L585) |  |
-| 39907 | `0x724600` | `ActorProcessManager::SetEquipFlag` | IDA SKSE meh | call | `setEquipFlag` | [ActorCopies.cpp:672](../../Code/adapters/Actors/ActorCopies.cpp#L672) |  |
+| 39907 | `0x724600` | `ActorProcessManager::SetEquipFlag` | IDA SKSE meh | call | `setEquipFlag` | [ActorCopies.cpp:671](../../Code/adapters/Actors/ActorCopies.cpp#L671) |  |
 | 40022 | `0x728120` | `?` | - | call | `add` | [Perks.cpp:28](../../Code/adapters/Actors/Perks.cpp#L28) | **undocumented** |
 | 40023 | `0x7282d0` | `?` | - | call | `remove` | [Perks.cpp:29](../../Code/adapters/Actors/Perks.cpp#L29) | **undocumented** |
 | 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:458](../../Code/adapters/Actors/ActorCopies.cpp#L458) | **undocumented** |
@@ -572,9 +572,9 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Drops.cpp:91](../../Code/adapters/Inventory/Drops.cpp#L91) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `create` | [Drops.cpp:92](../../Code/adapters/Inventory/Drops.cpp#L92) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Aliases.cpp:80](../../Code/adapters/Inventory/Aliases.cpp#L80) |  |
-| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Drops.cpp:40](../../Code/adapters/Inventory/Drops.cpp#L40) |  |
+| 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Drops.cpp:41](../../Code/adapters/Inventory/Drops.cpp#L41) |  |
 | 19652 | `0x2e6810` | `TESObjectREFR__AddAliasInstance` | IDA meh | call | `add` | [Aliases.cpp:106](../../Code/adapters/Inventory/Aliases.cpp#L106) |  |
 | 23607 | `0x38fa30` | `GetLeftHandSlot` | SKSE meh | call | `left` | [Unequip.cpp:45](../../Code/adapters/Inventory/Unequip.cpp#L45) |  |
 | 23608 | `0x38fa40` | `GetRightHandSlot` | SKSE meh | call | `right` | [Unequip.cpp:46](../../Code/adapters/Inventory/Unequip.cpp#L46) |  |
@@ -647,7 +647,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38338 | `0x6c0bd0` | `ActorKill::GetEventSource` | CL | call | `source` | [Tasks.cpp:330](../../Code/adapters/Pairs/Tasks.cpp#L330) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Scenes.cpp:216](../../Code/adapters/Pairs/Scenes.cpp#L216) |  |
 | 38618 | `0x6cc950` | `Actor::EndDeferredKill` | IDA meh | call | `release` | [Tasks.cpp:40](../../Code/adapters/Pairs/Tasks.cpp#L40) |  |
-| 38953 | `0x6dff90` | `?` | - | call | `perform` | [Actions.cpp:254](../../Code/adapters/Pairs/Actions.cpp#L254) | **undocumented** |
+| 38953 | `0x6dff90` | `?` | - | call | `perform` | [Actions.cpp:255](../../Code/adapters/Pairs/Actions.cpp#L255) | **undocumented** |
 | 41233 | `0x7756b0` | `Actor::ProcessVATSAttack` | CL meh | call | `killCam` | [Scenes.cpp:156](../../Code/adapters/Pairs/Scenes.cpp#L156) |  |
 | 68175 | `0xce11f0` | `?` | - | call | `release` | [Pairs.cpp:245](../../Code/adapters/Pairs/Pairs.cpp#L245) | **undocumented** |
 | 381142 | `0x20b6560` | `?` | - | data | `stats` | [Tasks.cpp:329](../../Code/adapters/Pairs/Tasks.cpp#L329) | **undocumented** |
