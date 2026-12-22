@@ -46,7 +46,7 @@ struct HolderCallbacks
     LootCall (*initialize)(const TESObjectREFR*){};
     bool (*leveled)(const TESObjectREFR*){};
     LootCall (*death)(const Actor*){};
-    void (*rolled)(uint32_t aForm, bool aPublish, const std::shared_ptr<const void>& aScope){};
+    void (*rolled)(const LootCall& aCall){};
     bool (*transfer)(uint32_t aHandle){};
 };
 

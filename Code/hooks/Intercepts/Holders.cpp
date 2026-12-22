@@ -14,7 +14,6 @@
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
-#include <ItemRemovalCall.h>
 #include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <intrin.h>
@@ -86,10 +85,24 @@ TESObjectREFR* Observed(TESObjectREFR* apRef)
     return Active() ? apRef : nullptr;
 }
 
-void ReportRemoved(uint32_t aOwner, uint32_t aItem)
+// Items removed with nobody taking them. SendRemovedToNowhereEvents (16065) skips a base container's untouched items.
+struct Vanished
 {
-    if (s_callbacks.removed)
-        s_callbacks.removed(aOwner, aItem);
+    uint32_t owner{};
+    uint32_t item{};
+
+    void Report() const
+    {
+        if (owner && item && s_callbacks.removed)
+            s_callbacks.removed(owner, item);
+    }
+};
+
+// Read before the removal, which can free a temporary form.
+Vanished ObserveVanished(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apItem,
+                         int32_t aCount)
+{
+    return !apTo && apFrom && apItem && aCount > 0 ? Vanished{apFrom->formID, apItem->formID} : Vanished{};
 }
 
 struct RemoveFromChanges : Detour<16059>
@@ -109,10 +122,10 @@ struct RemoveFromChanges : Detour<16059>
         }
         const ScopedSet removing(s_removing, true);
         const ItemMenuWatch::Change change(Observed(owner));
-        return RunItemRemoval(
-            owner, apItem, aCount, apTo,
-            [&] { return Real(apChanges, apResult, apRef, apItem, aCount, aReason, apList, apTo, apDrop, apDropped); },
-            &ReportRemoved);
+        const auto vanished = ObserveVanished(owner, apTo, apItem, aCount);
+        auto* result = Real(apChanges, apResult, apRef, apItem, aCount, aReason, apList, apTo, apDrop, apDropped);
+        vanished.Report();
+        return result;
     }
 };
 
@@ -152,7 +165,7 @@ struct InitLeveledItems : Detour<16129>
             return nullptr;
         auto* result = Real(apChanges);
         if (call.form && s_callbacks.rolled)
-            s_callbacks.rolled(call.form, call.publish, call.scope);
+            s_callbacks.rolled(call);
         return result;
     }
 };
@@ -177,7 +190,7 @@ struct AddDeathItems : Detour<37198>
             return;
         Real(apActor);
         if (call.form && s_callbacks.rolled)
-            s_callbacks.rolled(call.form, call.publish, call.scope);
+            s_callbacks.rolled(call);
     }
 };
 
