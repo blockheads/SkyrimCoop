@@ -69,7 +69,7 @@ namespace TestHarness
     // ItemFixture::Store bypasses ContainerMenu both for a posted holder move and for direct RemoveItem.
     if (oneOf(command, {"store", "give_item", "temper", "favorite", "clear_map_marker",
                         "face", "place", "aim_swing", "first_person", "third_person", "lower_hands", "move_actor",
-                        "put_package", "copy_do_nothing", "store_package_in_extra",
+                        "put_package", "copy_do_nothing",
                         "world_freeze", "step", "freeze", "wake", "body_velocity",
                         "form_load", "lock", "door_open", "form_known", "quest_force_alias", "quest_allow_rerun",
                         "promote_reference", "demote_reference"}))

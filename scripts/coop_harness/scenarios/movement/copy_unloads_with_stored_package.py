@@ -1,9 +1,9 @@
-"""A guest leaves an NPC behind while a quest still holds it and its interrupted package is stored. The guest's game
+"""A guest joins while an animal's routine is interrupted, and leaves it behind while a quest holds it. The guest's game
 can save, keeps the NPC while the quest holds it after its area unloads, and goes on when the quest lets go."""
 from ...actions.stored_package import riverwood_copy_with_stored_package
 
 
-# hand-written: a guest crashed here. Storing a package and the quest's hold need harness controls
+# hand-written: a guest crashed here. The quest's hold needs harness controls
 NAME = "copy-unloads-with-stored-package"
 TAGS = ("ai", "copies", "matrix")
 FIXTURE = "baseline"

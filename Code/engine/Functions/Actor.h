@@ -181,7 +181,6 @@ ENGINE_SIGNATURE(38825, void(Actor*)); // Actor::ClearPowerCooldowns
 ENGINE_SIGNATURE(38949, uint8_t(ActorMediator*, TESActionData* apAction));
 ENGINE_SIGNATURE(38953, uint8_t(ActorMediator*, TESActionData*));
 ENGINE_SIGNATURE(38959, void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*));
-ENGINE_SIGNATURE(39186, void(AIProcess*, Actor*)); // AIProcess::StorePackageInExtra
 ENGINE_SIGNATURE(39347, bool(const AIProcess*)); // AIProcess::IsTalkingToPC
 ENGINE_SIGNATURE(39373, void*(AIProcess*)); // AIProcess::GetLipData
 ENGINE_SIGNATURE(39377, void(AIProcess*, void* apLipData, Actor* apActor)); // AIProcess::UpdateLipSyncGraph
