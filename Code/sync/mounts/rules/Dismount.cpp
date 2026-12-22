@@ -1,5 +1,3 @@
-#include <algorithm>
-#include <cmath>
 #include <mounts/rules/Boarding.h>
 #include <mounts/rules/Dismount.h>
 #include <mounts/rules/Passenger.h>
@@ -51,41 +49,16 @@ bool DropsThroughHorse(const RideLink& aRecord, ActorLife aLocal)
     return aRecord.link.rider != aLocal || aRecord.link.action != ActionId{};
 }
 
-namespace
-{
-// Standing up lifts the pelvis about 85 units over where it sat, and the seat is about 130 over the horse's feet.
-constexpr float kOffTheSeat = 90;
-constexpr uint64_t kLandingRestMs = 1000, kLandingLongestMs = 15000;
-} // namespace
-
-PassengerLanding FollowLanding(PassengerLanding aLanding, float aHeight, uint64_t aNow)
-{
-    if (!aLanding.from)
-    {
-        aLanding.from = aLanding.height = aHeight;
-        aLanding.stillSince = aLanding.detachedAt;
-    }
-    else if (std::abs(aHeight - aLanding.height) > 1.f)
-    {
-        aLanding.height = aHeight;
-        aLanding.stillSince = aNow;
-    }
-    return aLanding;
-}
-
 LandingStep DecideLanding(const PassengerLanding& aLanding, const SeatView& aSeen, uint64_t aNow)
 {
     if (aNow < aLanding.detachedAt || !aSeen.seatedPose || aSeen.mounted || aSeen.sitState != 0 ||
         aSeen.pending || aSeen.gettingOnOff || aSeen.riderPairClip || aSeen.lying)
         return LandingStep::Done;
-    // The controller reports ground on the horse's back too, while the rider slides off it. Standing up there lifts
-    // it over its seat. Stand only what has come down or come to rest (a ledge), and give JumpFall time first.
+    // It drops clear of the horse in under a second (DropsThroughHorse). Give JumpFall that long to end the pose.
     const auto elapsed = aNow - aLanding.detachedAt;
-    const bool still = aNow - std::max(aLanding.stillSince, aLanding.detachedAt) >= kLandingRestMs;
-    const bool down = aLanding.from && *aLanding.from - aSeen.height >= kOffTheSeat;
-    if (elapsed >= kLandingLongestMs || (elapsed >= 3000 && still))
+    if (elapsed >= 3000)
         return LandingStep::Done;
-    if (elapsed >= 1000 && (aSeen.swimming || (aSeen.grounded && (down || still))))
+    if (elapsed >= 1000 && (aSeen.swimming || aSeen.grounded))
         return LandingStep::Stand;
     return LandingStep::Wait;
 }

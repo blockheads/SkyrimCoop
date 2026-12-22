@@ -491,25 +491,6 @@ TEST_CASE_METHOD(RideGames, "A passenger that gets off by its own key stands up 
         CHECK(benGame.native.PushesHorse(second, bay, {hall, 12}));
         CHECK(benGame.native.RestsOnSeatedRider(second, bay, {hall, 12}));
     }
-    SECTION("It is still sliding down from its seat, its controller on the driver's legs")
-    {
-        // The slide takes 1.3 s for its first 46 units. Stood up there, it would hang over its seat.
-        auto& rider = *benGame.playback.player;
-        for (int i = 0; i < 13; ++i)
-        {
-            now += 100;
-            rider.z -= 3.5f;
-            Frame();
-        }
-        CHECK(benGame.native.defaultPoses.empty());
-        for (int i = 0; i < 14; ++i)
-        {
-            now += 100;
-            rider.z -= 3.5f;
-            Frame();
-        }
-        CHECK(benGame.native.defaultPoses == std::vector{second});
-    }
     SECTION("The ground took it without a fall")
     {
         now += 1200;

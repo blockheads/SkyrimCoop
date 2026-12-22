@@ -129,9 +129,8 @@ Now, from the detach until the passenger's footprint is clear of the horse's (`D
 - its capsule passes the horse's capsule and every layer-33 body in the horse's group (`PassesThrough`),
 - its own game filters its capsule again when that starts, changes and ends (`LandingChanged`, `Actor::RefilterCapsule`
   through 77794), and
-- the pose reset (`IdleForceDefaultState`, for a riding pose no `JumpFall` replaced) waits until its feet are 90 units
-  under where they left the seat, or have stood still for a second: a ledge beside the horse (`FollowLanding`,
-  `DecideLanding`). Standing up lifts the pelvis about 85 units over where it sat (20261220-141431: 39 over the seat
+- the pose reset (`IdleForceDefaultState`, for a riding pose no `JumpFall` replaced) waits a second, then for
+  ground or water under it (`DecideLanding`). It has dropped clear of the horse by then. Standing up lifts the pelvis about 85 units over where it sat (20261220-141431: 39 over the seat
   with the feet 46 down; 20261220-131450: 60 over).
 
 With all three (20261220-143157, the guest behind the seated host on flat ground): standing in the graph at +0.18 s,

@@ -266,7 +266,6 @@ SeatView FakeMounts::ObserveLanding(const ActorKey& aRider) const
     auto view = Observe(aRider.world, aRider.body, {});
     view.grounded = playback.player && playback.player->grounded;
     view.lying = playback.player && playback.player->lying;
-    view.height = playback.player ? playback.player->z : 0;
     view.swimming = swimming;
     return view;
 }

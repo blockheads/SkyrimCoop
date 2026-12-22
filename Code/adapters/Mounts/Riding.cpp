@@ -260,7 +260,6 @@ SeatView Riding::ObserveLanding(const ActorKey& aRider) const
     {
         view.grounded = place->grounded;
         view.lying = place->lying;
-        view.height = place->z;
     }
     view.swimming = actor->actorState.IsSwimming();
     return view;

@@ -66,10 +66,6 @@ struct PassengerLanding
 {
     ActorKey rider;
     uint64_t detachedAt{};
-    // Its feet when first seen off the horse, where they last moved from, and since when they have not.
-    std::optional<float> from;
-    float height{};
-    uint64_t stillSince{};
 };
 enum class DriverPhase : uint8_t
 {
@@ -146,7 +142,6 @@ struct SeatView
     bool swimming{};
     bool lying{};
     bool steering{};
-    float height{}; // Its feet, read for a landing only.
     uint64_t tick{};
     [[nodiscard]] bool Exiting() const { return sitState == 4; }
 };

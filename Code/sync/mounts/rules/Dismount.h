@@ -37,8 +37,6 @@ struct LinkCleanup
 // A rider with no exit clip drops where it sat: through this horse, never onto its back. Copies always; of this game's
 // own riders only a passenger.
 [[nodiscard]] bool DropsThroughHorse(const RideLink& aRecord, ActorLife aLocal);
-// A landing keeps how far its rider has come down and how long it has stood still.
-[[nodiscard]] PassengerLanding FollowLanding(PassengerLanding aLanding, float aHeight, uint64_t aNow);
 [[nodiscard]] LandingStep DecideLanding(const PassengerLanding& aLanding, const SeatView& aSeen, uint64_t aNow);
 [[nodiscard]] std::optional<ActionId> DetachedRide(const Horse* apHorse, const Interaction& aLink);
 [[nodiscard]] DriverPhase RefuseDriver(DriverPhase aPhase);

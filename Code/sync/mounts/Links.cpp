@@ -66,9 +66,7 @@ void Mounts::CheckLanding()
     if (!m_landing)
         return;
     const auto rider = m_landing->rider;
-    const auto seen = m_pPort->ObserveLanding(rider);
-    m_landing = FollowLanding(*m_landing, seen.height, m_now);
-    const auto step = DecideLanding(*m_landing, seen, m_now);
+    const auto step = DecideLanding(*m_landing, m_pPort->ObserveLanding(rider), m_now);
     if (step == LandingStep::Stand)
         m_pPort->ResetPassengerPose(rider);
     if (step != LandingStep::Wait)
