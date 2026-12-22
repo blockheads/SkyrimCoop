@@ -7,7 +7,7 @@ from .pickup import PLAYERS
 from ..checks import followers, quests, story
 from ..checks.population import players
 from ..checks.story import expected
-from ..common import HOME_CELL
+from ..common import HOME_CELL, INSTANCE
 from ..errors import cleanup
 from ..evidence import check, until
 
@@ -23,6 +23,8 @@ EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment st
 ALTAR_WALK = 0xFF7F0  # MarriageWeddingPlayerTraveltoAltarPackage, the scene's package for its player
 MARAMAL, I_DO = 0x19DD5, 0x75C9D  # the priest and the vow he asks for in his forced conversation
 WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple (20261220-111212)
+# Where both players entered in the passing runs (20261220-112856, -113828); a coc can land at the altar instead.
+DOOR = [-1356.0, 218.0, 64.0]
 
 
 @contextmanager
@@ -81,6 +83,8 @@ class Ceremony:
 
     def everyone_comes_in(self):
         """The quest's own script brings the wedding party in, as its timer does on the day."""
+        for who in PLAYERS:
+            self.ctx.put_player(INSTANCE[who], DOOR)
         self.entered = self.places()
         native_quests.world_script_sets_stage(self.ctx, "host", WEDDING, EVERYONE_INSIDE)
         until(self.ctx, "the ceremony's scene casts the host's player", self.cast, lambda scene: story.changed(scene, 0), 60)

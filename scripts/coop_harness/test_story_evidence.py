@@ -948,6 +948,11 @@ class PartyScripts(unittest.TestCase):
         ctx.script_answer.assert_called_once_with(
             "host", "Quest", "SetCurrentStageID", [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)
         ctx.console_on.assert_not_called()
+        # 20261221-192922: both entered at the altar and never walked; the walk starts from the door.
+        self.assertEqual(ctx.put_player.call_args_list, [call("", wedding.DOOR), call("client", wedding.DOOR)])
+        self.assertLess(ctx.method_calls.index(call.put_player("client", wedding.DOOR)),
+                        ctx.method_calls.index(call.script_answer("host", "Quest", "SetCurrentStageID",
+                                                                  [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)))
 
     def test_a_wedding_scene_that_leaves_a_player_out_fails(self):
         walk = wedding.ALTAR_WALK
