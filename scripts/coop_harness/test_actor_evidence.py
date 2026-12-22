@@ -328,7 +328,7 @@ class FollowerEvidence(unittest.TestCase):
         options = [dict(topic=7, info=8), dict(topic=7, info=9)]
         offered = dict(menu=True, speaker=42, speaker_talking=False, options=options,
                        swf=dict(state=1, allow_progress=1, cursor=7, cursor_index=0))
-        ctx.dialogue.side_effect = [offered, dict(offered, options=options[::-1])]
+        ctx.dialogue.side_effect = [offered] + [dict(offered, options=options[::-1])] * 10
         with self.assertRaisesRegex(TestFailure, "highlighted info"):
             native_followers.pick_line(ctx, "guest", 42, 7, 8)
         ctx.tap_key.assert_not_called()

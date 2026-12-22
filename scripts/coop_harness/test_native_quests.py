@@ -22,9 +22,9 @@ class NativeQuests(unittest.TestCase):
         def visible(info):
             return dict(menu=True, speaker=31, speaker_talking=False, options=[dict(topic=20, info=info)],
                         swf=dict(state=1, allow_progress=1, cursor=20, cursor_index=0))
-        self.ctx.dialogue.side_effect = [visible(11), visible(12), visible(12)]
+        self.ctx.dialogue.side_effect = [visible(11), visible(12), visible(12), visible(12)]
         native_quests.native_followers.pick_line(self.ctx, "guest", 31, 20, 12)
-        self.assertEqual(self.ctx.dialogue.call_args_list, [call("guest")] * 3)
+        self.assertEqual(self.ctx.dialogue.call_args_list, [call("guest")] * 4)  # the last: the confirm's own read
         self.ctx.tap_key.assert_called_once_with("guest", native_quests.ACTIVATE_KEY)
 
     def test_valdr_must_be_the_host_quest_speaker_before_admission(self):
