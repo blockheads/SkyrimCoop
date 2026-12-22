@@ -15,6 +15,7 @@ from ..utilities import log
 
 BANDIT = "0001A765"
 BLAST_GAP = 400  # outside the caster's own Fireball
+ASIDE = 1200  # from the bandit's spot, past the host: behind every shot, and out of its blast
 
 
 @contextmanager
@@ -27,6 +28,28 @@ def wolf(ctx, killer):
 def bandit(ctx, killer):
     with wounded_npc(ctx, BANDIT, "bandit", killer) as victim:
         yield victim
+
+
+@contextmanager
+def companions_aside(ctx):
+    """The save's own companions stand frozen well behind the host, then rejoin the party on their own."""
+    with observing("a place for the companions"):
+        host, spot = ctx.my_position(""), ctx.scene_spot()
+    away = math.atan2(host[0] - spot[0], host[1] - spot[1])
+    companions = [actor["host"] for actor in ctx.nearby_shared()]
+    try:
+        for index, npc in enumerate(companions):
+            reach = ASIDE + 100 * index
+            x, y = spot[0] + math.sin(away) * reach, spot[1] + math.cos(away) * reach
+            floor = ctx.floor_beneath("", x, y, host[2], span=600)
+            if floor is None:
+                raise Inconclusive(f"no floor {reach} units behind the bandit's spot for {npc:X}")
+            ctx.stage_host_npc(npc, [x, y, floor])
+        yield
+    finally:
+        for npc in companions:
+            with cleanup(ctx):
+                ctx.freeze("", npc, False)
 
 
 @contextmanager
