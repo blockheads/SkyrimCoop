@@ -327,11 +327,12 @@ struct TouchingCopies : BodyGames
                                                           return aCommand.id == aId && aCommand.write == aWrite;
                                                       }));
     }
-    [[nodiscard]] bool OnRest(BodyId aId)
+    // On the writer's place, or pushed at most aLift up off it.
+    [[nodiscard]] bool OnRest(BodyId aId, float aLift = 0)
     {
         const auto& copy = away.native.At(aId).sample.parts.front().position;
         const auto& writer = home.native.At(aId).sample.parts.front().position;
-        return std::abs(copy.x - writer.x) <= 0.5f && std::abs(copy.z - writer.z) <= 0.5f;
+        return std::abs(copy.x - writer.x) <= 0.5f && std::abs(copy.z - writer.z) <= aLift + 0.5f;
     }
 };
 } // namespace
@@ -367,7 +368,10 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a body still moving is put back 
     // Beside a mover it may stay as pushed: put back a bounded number of times (corrections in the window, repairs once
     // it sleeps off it), never chasing it.
     for (const auto id : {bucket, saucer})
+    {
         CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
+        CHECK(OnRest(id, away.native.shove));
+    }
     for (const auto write : {BodyWrite::Place, BodyWrite::PlaceAsleep, BodyWrite::Sleep})
         CHECK(Writes(mug, write) == 0);
 }
@@ -388,7 +392,10 @@ TEST_CASE_METHOD(TouchingCopies, "A rest beside a held or never sleeping body is
     }
     const auto mugAt = away.native.At(mug).sample.parts.front().position;
     for (const auto id : {bucket, saucer})
+    {
         CHECK(Writes(id, BodyWrite::PlaceAsleep) <= 1 + kRestCorrections + kRestRepairs);
+        CHECK(OnRest(id, away.native.shove));
+    }
     // Never moved. A held one is never put to sleep either.
     for (const auto write : {BodyWrite::Steer, BodyWrite::Place, BodyWrite::PlaceAsleep})
         CHECK(Writes(mug, write) == 0);
