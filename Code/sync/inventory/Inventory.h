@@ -141,8 +141,8 @@ class Inventory
     bool m_review{};
     bool m_presenting{};
     bool m_dirty{};
-    std::atomic<bool> m_readersFinished{};
-    std::atomic<bool> m_cellLoaded{};
+    std::atomic<bool> m_readersFinished;
+    std::atomic<bool> m_cellLoaded;
     Posted<SubjectId> m_appeared;
     Posted<Pose> m_moved;
 };

@@ -801,8 +801,8 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `lookup` | [Menus.cpp:198](../../Code/adapters/Time/Menus.cpp#L198) |  |
-| 26241 | `0x415440` | `Sky::SetWeather` | IDA CL meh | call | `set` | [Time.cpp:207](../../Code/adapters/Time/Time.cpp#L207) |  |
-| 26243 | `0x415540` | `Sky::ForceWeather` | IDA CL meh | call | `force` | [Time.cpp:202](../../Code/adapters/Time/Time.cpp#L202) |  |
+| 26241 | `0x415440` | `Sky::SetWeather` | IDA CL meh | call | `set` | [Time.cpp:206](../../Code/adapters/Time/Time.cpp#L206) |  |
+| 26243 | `0x415540` | `Sky::ForceWeather` | IDA CL meh | call | `force` | [Time.cpp:201](../../Code/adapters/Time/Time.cpp#L201) |  |
 | 38785 | `0x6d7850` | `Character::UpdateMagicAndRegen` | IDA meh | call | `update` | [Rest.cpp:154](../../Code/adapters/Time/Rest.cpp#L154) |  |
 | 40414 | `0x741370` | `PlayerCharacter::StartSleep` | IDA CL | call | `startSleep` | [Rest.cpp:114](../../Code/adapters/Time/Rest.cpp#L114) |  |
 | 40415 | `0x7414c0` | `PlayerCharacter::StartWait` | IDA CL | call | `startWait` | [Rest.cpp:115](../../Code/adapters/Time/Rest.cpp#L115) |  |

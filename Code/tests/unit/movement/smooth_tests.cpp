@@ -183,7 +183,7 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     const ActorLife body{SubjectId{7}, LifeId{1}};
     const ActorKey key{WorldId{2}, body, 13, 14, 15, 16};
     GraphTime pose{key, 99};
-    const auto through = [&]() -> std::optional<uint64_t> {
+    const auto through = [&] -> std::optional<uint64_t> {
         const auto* played = PlayedBy(key, {&pose, 1});
         return played ? std::optional(played->tick) : std::nullopt;
     };
