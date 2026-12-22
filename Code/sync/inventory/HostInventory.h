@@ -152,6 +152,7 @@ class HostInventory
     void RetireDrop(LooseItem& aItem);
     void RememberImage(SubjectId aObject, uint32_t aForm);
     void Consume(LooseItem& aItem);
+    void ForgetImage(LooseItem& aItem);
     [[nodiscard]] bool HasUnplacedPose(const LooseItem& aItem) const;
     void ClearPose(LooseItem& aItem);
     [[nodiscard]] std::optional<LooseItem> Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const;
