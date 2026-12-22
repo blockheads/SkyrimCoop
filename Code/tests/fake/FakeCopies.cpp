@@ -686,16 +686,9 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
         valueWrites.push_back(write);
         switch (write.pool)
         {
-        case Vital::Health: {
-            const float before = next.health.current;
+        case Vital::Health:
             Write(next.health, write);
-            // Actor::sub_38492 -> Actor::sub_38633: a positive health delta with bleedoutThreshold 0
-            // clears life state 8 unless kNoBleedoutRecovery (flags2 & 0x20) is set.
-            if (actor->state.down == 8 && next.health.current > before &&
-                !noBleedoutRecovery.contains(actor->key.form))
-                actor->state.down = 0;
             break;
-        }
         case Vital::Magicka:
             Write(next.magicka, write);
             break;
