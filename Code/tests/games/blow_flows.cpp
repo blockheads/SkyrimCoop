@@ -778,23 +778,31 @@ TEST_CASE_METHOD(PairGames, "A wolf dies at its own clip's blow in every game, n
                  "[combat][kill-move][req:features/kill-moves:E6]")
 {
     const auto active = Begin(guest, Swing(second, guard));
-    auto& own = home.native;
-    REQUIRE(own.At(guard).instance);
+    for (auto* game : {&home, &observer})
+        REQUIRE(game->native.At(guard).instance);
     const auto job = guest.Queue(active);
     guest.Input()->Ended(active);
     guest.Execute(job);
     Frame(8);
     REQUIRE(Dead(guard));
-    CHECK(own.deaths.empty());
-    // The clip still runs after KillActor: its kill flag stays until KillMoveEnd.
-    own.Strike(guard);
+    for (auto* game : {&home, &observer})
+    {
+        CHECK(game->native.deaths.empty());
+        // The clip still runs after KillActor: its kill flag stays until KillMoveEnd.
+        game->native.Strike(guard);
+    }
     Frame(4);
-    REQUIRE(own.deaths.size() == 1);
-    CHECK(own.cutByDeath == 0);
-    CHECK(own.At(guard).dead);
-    CHECK_FALSE(own.At(guard).instance);
-    CHECK_FALSE(own.At(second).instance);
-    CHECK_FALSE(own.At(second).killFlag);
+    for (auto* game : {&home, &observer})
+    {
+        CAPTURE(game == &home);
+        auto& own = game->native;
+        REQUIRE(own.deaths.size() == 1);
+        CHECK(own.cutByDeath == 0);
+        CHECK(own.At(guard).dead);
+        CHECK_FALSE(own.At(guard).instance);
+        CHECK_FALSE(own.At(second).instance);
+        CHECK_FALSE(own.At(second).killFlag);
+    }
 }
 
 TEST_CASE_METHOD(PairGames, "A non-attacking game kills a giant while its synchronized instance is still live",
@@ -876,8 +884,8 @@ TEST_CASE_METHOD(PairGames, "A pair cut short without a blow ends on every game 
                  "[combat][kill-move][friendly-fire][req:features/kill-moves:R2]")
 {
     const auto active = Begin(guest, Swing(second, third));
-    auto& own = observer.native;
-    REQUIRE(own.At(third).instance);
+    for (auto* game : {&home, &observer})
+        REQUIRE(game->native.At(third).instance);
     SECTION("The attacker is staggered or dies: its clip ends before the blow")
     {
         guest.Input()->Ended(active);
@@ -888,10 +896,15 @@ TEST_CASE_METHOD(PairGames, "A pair cut short without a blow ends on every game 
         host.Leave(ben);
         Frame(8);
     }
-    CHECK_FALSE(own.At(third).instance);
-    CHECK_FALSE(own.At(third).killFlag);
-    CHECK_FALSE(own.At(third).dead);
-    CHECK(own.deaths.empty());
+    for (auto* game : {&home, &observer})
+    {
+        CAPTURE(game == &home);
+        auto& own = game->native;
+        CHECK_FALSE(own.At(third).instance);
+        CHECK_FALSE(own.At(third).killFlag);
+        CHECK_FALSE(own.At(third).dead);
+        CHECK(own.deaths.empty());
+    }
     CHECK_FALSE(Dead(third));
     CHECK_FALSE(observer.Input()->Protected(third));
 }
