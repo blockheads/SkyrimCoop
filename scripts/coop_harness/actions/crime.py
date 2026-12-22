@@ -181,11 +181,11 @@ class CrimeActions:
         ctx.console_on("", f"{npc:X}.setpos y {round(spot[1])}")
         return bearing
 
-    def wait_seen(ctx, npc, of="guest_player", seconds=30.0):
-        """Request detection (37764), then return the witness's passive knowledge."""
+    def wait_seen(ctx, npc, of="guest_player", seconds=30.0, at_least=1):
+        """Request detection (37764) until it reaches `at_least`, then return the witness's passive knowledge."""
         actor, target = ctx.resolve(npc, "host"), ctx.resolve(of, "host")
         until(ctx, f"{npc} sees {of}", lambda: ctx.crime_command("", "detection", actor=actor, target=target),
-              crime.detected, seconds, setup=True)
+              lambda row: crime.detected(row, at_least=at_least), seconds, setup=True)
         return ctx.witness(npc, of)
 
     def hud_mark(ctx):

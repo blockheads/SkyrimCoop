@@ -111,9 +111,11 @@ def flag_alone(reply, faction, wanted):
         f"{faction:X} bounty", bounties(reply).get(faction, (0, 0)), (0, 0))
 
 
-def detected(row, seen=True):
+def detected(row, seen=True, at_least=1):
     level = field(row, "level")
-    return [] if (level > 0) == seen else [f"detection {level}, expected {'> 0' if seen else '<= 0'}"]
+    if seen:
+        return [] if level >= at_least else [f"detection {level}, expected {at_least} or more"]
+    return [] if level <= 0 else [f"detection {level}, expected <= 0"]
 
 
 def unnoticed(row):

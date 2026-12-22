@@ -1,4 +1,5 @@
 """Replay crime observations and exercise the registered inputs without either game."""
+import contextlib
 import json
 import unittest
 from types import SimpleNamespace
@@ -745,6 +746,17 @@ class InnThefts(Story):
         start = self.clock
         room.expect_nobody_reacts(seconds=8)
         self.assertGreaterEqual(self.clock - start, 8)
+
+    def test_the_bar_waits_for_orgnar_to_see_the_guest_clearly(self):
+        # 20261221-190201, -204804: Orgnar at detection 1 at the take, and the theft was charged, not warned.
+        self.assertTrue(crime.detected(dict(level=1), at_least=inn_theft.CLEAR_SIGHT))
+        self.assertFalse(crime.detected(dict(level=17), at_least=inn_theft.CLEAR_SIGHT))
+        self.assertFalse(crime.detected(dict(level=1)))
+        self.assertTrue(crime.detected(dict(level=1), seen=False))
+        with patch.object(inn_theft, "sleeping_giant", return_value=contextlib.nullcontext()), \
+                patch.object(inn_theft, "OrgnarsBar"), inn_theft.orgnars_bar(self.ctx, warnings_spent=0):
+            pass
+        self.ctx.wait_seen.assert_called_once_with("orgnar", "guest_player", 20, at_least=inn_theft.CLEAR_SIGHT)
 
     def test_an_absent_witness_or_a_charge_is_not_calm(self):
         quiet = dict(host={}, guest={})
