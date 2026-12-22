@@ -1803,6 +1803,7 @@ TEST_CASE_METHOD(ShopFloor, "A paid book is in the buyer's bag while the shop is
     CHECK(buyer.items.bag == paid);
     CHECK(Lying(book) == 0);
     CHECK(host.game.HostItems()->CountStack(player, prince) == 1);
+    CHECK(host.game.HostItems()->CountStack(player, coins) == 5);
     buyer.items.menu = OpenBag::None;
     buyer.game.Items().ReadersFinished();
     Settle();
@@ -1865,19 +1866,6 @@ TEST_CASE_METHOD(ShopFloor, "Two guests press Buy on one book and only the first
     CHECK(Lying(otherBook) == 3);
     CHECK(host.Contents().at(coins) == 22);
     CHECK(one.menus.notices.size() + two.menus.notices.size() == 1);
-}
-
-TEST_CASE_METHOD(ShopFloor, "The host buys a book off the shelf with its own gold, credited once",
-                 "[barter][loose][req:party/each-players-own:R4]")
-{
-    Buy(host);
-    Settle();
-    CHECK(host.items.bag == Bag{{coins, 5}, {prince, 1}});
-    CHECK(host.game.HostItems()->CountStack(ana, prince) == 1);
-    CHECK(host.game.HostItems()->CountStack(ana, coins) == 5);
-    CHECK(Lying(book) == 0);
-    CHECK(Lying(otherBook) == 3);
-    CHECK(host.Contents().at(coins) == 22);
 }
 
 TEST_CASE_METHOD(ShopFloor, "A buyer whose own game lost the paid book still receives it once",

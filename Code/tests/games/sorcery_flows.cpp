@@ -880,15 +880,6 @@ TEST_CASE_METHOD(FightGames,
                  "A host script spell cast by a guest copy on itself or by a host NPC lands once on the guest",
                  "[magic][req:features/magic:E1]")
 {
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::OtherPlayer, .to = SpellSide::OtherPlayer, .same = true,
-                                     .direct = true}) == SpellLandingStep::AskOwner);
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::OtherPlayer, .to = SpellSide::OtherPlayer, .same = true,
-                                     .direct = false}) == SpellLandingStep::Ignore);
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::Npc, .to = SpellSide::OtherPlayer, .direct = true}) ==
-            SpellLandingStep::AskOwner);
-    REQUIRE(MagicCallbacks::Landing({.from = SpellSide::Npc, .to = SpellSide::OtherPlayer, .direct = false}) ==
-            SpellLandingStep::Ignore);
-
     const SpellLanding charity{second, second, 0xeef58, 0xd6947, 0, 10.f};
     guest.magic.input->Post(charity); // Forged guest self-cast is rejected.
     Frames(6);

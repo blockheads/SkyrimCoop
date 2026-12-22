@@ -43,9 +43,11 @@ TEST_CASE_METHOD(BodyGames, "A host placement beats a touch at the old location 
                  "[physics][placed][req:features/physics:R1]")
 {
     auto& source = away.native.At();
+    float to = 800;
     SECTION("A stale touch reaches the host before the replacement is shown")
     {
-        home.native.Move(bucket, 800);
+        to = GENERATE(25.f, 800.f); // Even a place closer than a fast push travels.
+        home.native.Move(bucket, to);
         home.native.At().placed = true;
         Frame();
         REQUIRE(source.sample.parts.front().position.x == 0);
@@ -72,8 +74,8 @@ TEST_CASE_METHOD(BodyGames, "A host placement beats a touch at the old location 
         home.native.At().placed = true;
     }
     Frame(60);
-    CHECK(home.native.At().sample.parts.front().position.x == 800);
-    CHECK(source.sample.parts.front().position.x == 800);
+    CHECK(home.native.At().sample.parts.front().position.x == to);
+    CHECK(source.sample.parts.front().position.x == to);
     CHECK_FALSE(source.awake);
     CHECK(away.Track().resting);
 }

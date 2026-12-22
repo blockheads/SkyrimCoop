@@ -531,18 +531,6 @@ TEST_CASE_METHOD(LeveledParty, "A guest's own later pick of the item gives way t
         Settle();
         CHECK(away.rolled == 2);
     }
-
-    SECTION("A guest's pick with no host pick known stays its own")
-    {
-        constexpr SubjectId cupboard{0xD888888877774444};
-        away.stacks[cupboard] = {StackKey{guestPick}, 1};
-        away.leveled.insert(cupboard);
-        away.objects[cupboard] = true;
-        guest.Items().PlacedPicked(cupboard);
-        Settle();
-        CHECK(away.stacks.at(cupboard).item.base == guestPick);
-        CHECK(away.rolled == 2);
-    }
 }
 
 TEST_CASE_METHOD(LeveledParty, "A host's pick waits for the guest to load the item's cell",

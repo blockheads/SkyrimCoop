@@ -633,24 +633,6 @@ TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on t
     CHECK(moved <= 6);
 }
 
-TEST_CASE_METHOD(BodyGames, "A short host placement still beats a stale touch at the old location",
-                 "[physics][placed][rest][req:features/physics:R1]")
-{
-    // Even a short placement (25 u, closer than a fast push travels) was never shown on the guest yet, so a touch at
-    // the old spot must not pull the object back.
-    home.native.Move(bucket, 25);
-    home.native.At().placed = true;
-    Frame();
-    REQUIRE(away.native.At().sample.parts.front().position.x == 0);
-    away.native.At().touched = true;
-    away.native.Move(bucket, 12);
-    Frame(60);
-    CHECK(home.native.At().sample.parts.front().position.x == 25);
-    CHECK(away.native.At().sample.parts.front().position.x == 25);
-    CHECK_FALSE(away.native.At().awake);
-    CHECK(away.Track().resting);
-}
-
 TEST_CASE_METHOD(BodyGames, "A copy stays still until its owner's body moves, then moves as fast",
                  "[physics][mover][req:features/physics:R1]")
 {
