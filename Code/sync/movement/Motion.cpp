@@ -371,7 +371,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             break;
         case TravelStep::AirborneRide:
             // Skyrim's own step still takes the horse off the ground, turns it to the slope below and lands it.
-            targets.push_back({seen->key, target, true});
+            targets.push_back({seen->key, target, DriveKind::Ride});
             [[fallthrough]];
         case TravelStep::Place:
             // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
@@ -384,8 +384,12 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
                 track.stride = NextStride(prior, seen->place, target, m_clock.Tick());
             else
                 track.stride = {target};
-            targets.push_back({seen->key, track.stride.goal, ridden, slides, track.stride.shortStep,
-                               ridden && StoppedRide(prior.goal, target)});
+            auto kind = track.stride.shortStep ? DriveKind::ShortStep : DriveKind::Walk;
+            if (ridden)
+                kind = StoppedRide(prior.goal, target) ? DriveKind::StoppedRide : DriveKind::Ride;
+            else if (slides)
+                kind = DriveKind::Slide;
+            targets.push_back({seen->key, track.stride.goal, kind});
             break;
         }
         }

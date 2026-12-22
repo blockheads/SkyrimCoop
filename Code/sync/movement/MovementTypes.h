@@ -69,14 +69,24 @@ struct Controller
     bool seated{}; // In furniture or on a horse, by its own sit state.
 };
 
+enum class DriveKind : uint8_t
+{
+    Walk,
+    ShortStep,
+    Slide, // an attacker's copy on the way to its pair's mark
+    Ride,
+    StoppedRide
+};
+[[nodiscard]] constexpr bool Ridden(DriveKind aKind)
+{
+    return aKind == DriveKind::Ride || aKind == DriveKind::StoppedRide;
+}
+
 struct DriveTarget
 {
     ActorKey key;
     Location place;
-    bool hasDriver{};
-    bool slides{}; // an attacker's copy on the way to its pair's mark
-    bool shortStep{};
-    bool stoppedRide{};
+    DriveKind kind{};
 };
 enum class TravelStep : uint8_t
 {

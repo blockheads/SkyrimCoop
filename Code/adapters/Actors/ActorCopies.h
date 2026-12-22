@@ -223,9 +223,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         Location place;
         // Shared only while this horse keeps stepping for a remote driver. A late job cannot wake a new ride.
         std::shared_ptr<RideStep> ride;
-        bool slides{};
-        bool shortStep{};
-        bool stoppedRide{};
+        DriveKind kind{};
         bool operator==(const StepGoal&) const = default;
     };
     struct Body

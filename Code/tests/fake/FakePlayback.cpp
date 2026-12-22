@@ -94,7 +94,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         aAxis += push;
         throws.push_back(push);
     };
-    for (const auto& [key, place, hasDriver, slides, shortStep, stoppedRide] : aTargets)
+    for (const auto& [key, place, kind] : aTargets)
     {
         if (!Live(key))
             continue;
@@ -106,7 +106,7 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
             bent.erase(key.body.actor);
             continue;
         }
-        if (slides)
+        if (kind == DriveKind::Slide)
             sliding.insert(key.body.actor);
         moves.push_back(TravelStep::Drive);
         // Actor::Move (37507) gives a capsule its collision back only out of a seat, before it steps.
@@ -115,7 +115,8 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         if (const auto controller = controllerSteps.find(key.body.actor); controller != controllerSteps.end())
         {
             const auto& at = positions.at(key.body.actor);
-            controller->second = CopyTranslation(place.x - at.x, place.y - at.y, place.z - at.z, place.yaw, shortStep);
+            controller->second = CopyTranslation(place.x - at.x, place.y - at.y, place.z - at.z, place.yaw,
+                                                 kind == DriveKind::ShortStep);
             if (controller->second == LocalStep{})
                 continue;
         }
@@ -131,7 +132,8 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
         // The controller writes back its own floor after a grounded step.
         if (const auto stands = floor.find(key.body.actor); stands != floor.end())
         {
-            const auto step = StepHeight(place.x, place.y, stands->second, place, hasDriver, stoppedRide);
+            const auto step = StepHeight(place.x, place.y, stands->second, place, Ridden(kind),
+                                         kind == DriveKind::StoppedRide);
             positions[key.body.actor].z = step.height;
             if (step.earlyClimb)
                 earlyClimbs.emplace(key.body.actor, key);
@@ -145,7 +147,8 @@ void FakePlayback::SetDriveTargets(std::span<const DriveTarget> aTargets)
             continue;
         const auto goal = std::ranges::find_if(aTargets, [id](const DriveTarget& t) { return t.key.body.actor == id; });
         at.z = goal != aTargets.end() && Resolve(id) == goal->key
-                   ? StepHeight(at.x, at.y, height, goal->place, goal->hasDriver, goal->stoppedRide).height
+                   ? StepHeight(at.x, at.y, height, goal->place, Ridden(goal->kind),
+                                goal->kind == DriveKind::StoppedRide).height
                    : height;
     }
 }

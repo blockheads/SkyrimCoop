@@ -375,8 +375,8 @@ void ActorCopies::SetDriveTargets(std::span<const DriveTarget> aTargets)
             if (auto* actor = ref.Get())
             {
                 entry.placed = true;
-                goal = StepGoal{target->place, {}, target->slides, target->shortStep, target->stoppedRide};
-                if (target->hasDriver)
+                goal = StepGoal{target->place, {}, target->kind};
+                if (Ridden(target->kind))
                     goal->ride = current && current->ride ? current->ride : std::make_shared<RideStep>();
                 if (actor->rotation.z != target->place.yaw || actor->rotation.x != target->place.pitch)
                     Turn(*actor, target->place);
@@ -412,7 +412,8 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
         return false;
     auto at = aPosition;
     const auto& goal = *body->goal;
-    const auto result = StepHeight(at.x, at.y, at.z, goal.place, goal.ride != nullptr, goal.stoppedRide);
+    const auto result = StepHeight(at.x, at.y, at.z, goal.place, goal.ride != nullptr,
+                                   goal.kind == DriveKind::StoppedRide);
     at.z = result.height;
     if (at.z == aPosition.z)
         return false;
@@ -433,7 +434,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
     if (const auto* entry = jobs->MovementBody(apActor))
     {
         const auto& body = *entry;
-        if (KeepsToClip(aPaired(body.key), body.goal && body.goal->slides))
+        if (KeepsToClip(aPaired(body.key), body.goal && body.goal->kind == DriveKind::Slide))
             return false;
         if (!body.goal || aDelta <= 0)
             return true;
@@ -452,7 +453,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const float dx = goal.x - at.x;
         const float dy = goal.y - at.y;
         const float dz = goal.z - at.z;
-        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->shortStep);
+        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z, body.goal->kind == DriveKind::ShortStep);
         apActor->Move(aDelta, NiPoint3(glm::vec3(local.x, local.y, local.z)));
         return true;
     }
