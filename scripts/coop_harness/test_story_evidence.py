@@ -468,6 +468,10 @@ class StoryManager(unittest.TestCase):
         with self.assertRaises(Missing):
             story.souls(dict(host=3, guest=None), before)
 
+    def test_a_host_screen_without_absorb_art_is_a_problem(self):
+        row = dict(art=dict(host=[], guest=[[15, 20, 99]]), souls=dict(host=3, guest=1))
+        self.assertEqual(story.absorption(row, dict(host=2, guest=0), 99), ["host showed no absorb art"])
+
     def test_empty_effects_are_distinct_from_an_unreadable_blessing_list(self):
         ctx = Mock()
         ctx.player_snapshot.side_effect = [{"effects": []}, {}]

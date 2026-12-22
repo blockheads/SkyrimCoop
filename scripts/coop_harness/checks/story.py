@@ -243,6 +243,8 @@ def art_for_player(row, copy):
     guest = values(row, "guest")
     missing = sorted({art for art, _, _ in host} - {art for art, _, _ in guest})
     problems = [f"guest never showed host art {[hex(art) for art in missing]}"] if missing else []
+    if not host:
+        problems.append("host showed no absorb art")
     if not any(target == 0x14 and aimed == copy for _, target, aimed in guest):
         problems.append(f"guest has no absorb stream from the player toward dragon {copy:X}")
     return problems
