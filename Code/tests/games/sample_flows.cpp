@@ -58,19 +58,23 @@ TEST_CASE_METHOD(PlaybackGames, "The host refuses a guest's step into another ro
     auto sample = track->latest;
     sample.tick = now + 1000;
     sample.place = {other, 4100, 100};
-    const auto send = [&](const RequestActorSample& aMessage) {
-        Session forged(world, ben, ana);
-        forged.SendPose(aMessage);
-        for (auto& packet : forged.Outgoing())
-            host.Bind(ben).Receive(std::move(packet.bytes));
-        host.UpdateAt(++now);
-        host.UpdateAt(++now);
-    };
-    send(MessageFrom<RequestActorSample>({sample, {}}));
+    Session forged(world, ben, ana);
+    forged.SendPose(MessageFrom<RequestActorSample>({sample, {}}));
+    for (auto& packet : forged.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    host.UpdateAt(++now);
+    host.UpdateAt(++now);
     track = host.Movement().Current(second.actor);
     REQUIRE(track);
     // The host's own game is what tells two rooms from an outdoor border.
     CHECK(track->latest.place.cell == (known ? room : other));
+
+    away.player = sample.place;
+    guest.Movement().Change({MotionChange::Teleport, sample});
+    Frames(3);
+    track = host.Movement().Current(second.actor);
+    REQUIRE(track);
+    CHECK(track->latest.place.cell == other);
 }
 
 TEST_CASE_METHOD(RideGames, "A stop does not end a ride, even when the host drives",
