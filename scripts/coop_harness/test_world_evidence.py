@@ -533,7 +533,7 @@ class ScriptedObjects(unittest.TestCase):
 
         def rejoin():
             state.update(joined=True, guest=state["host"] if rejoin_pose else state["guest"])
-            if script["guest"] == "":  # the host's image brings its ring script's state (20261217-142600)
+            if script["guest"] == "":  # the host's image brings its ring script's state
                 script["guest"] = f"Position0{state['host']}"
 
         def reference(who, ids):
@@ -574,7 +574,7 @@ class ScriptedObjects(unittest.TestCase):
             ring_turns_for_client.run(ctx)
 
     def test_after_a_rejoin_the_guest_s_ring_script_holds_the_host_s_state(self):
-        # 20261217-142600: "position03" after the rejoin was the host's image, not a run of the guest's script.
+        # "position03" after the rejoin was the host's image, not a run of the guest's script.
         ctx, state = self.ring()
         ring_turns_for_client.run(ctx)
         # Equal but wrong: both scripts still "" or both at an earlier turn, while the host turned to position03.
@@ -854,7 +854,7 @@ class KillMoves(unittest.TestCase):
             self.assertIn(text, str(caught.exception))
 
     def test_a_swing_the_game_did_not_pick_is_swung_again(self):
-        # kill-moves-every 20261221-165910: three one-move rows ended after one swing without a kill move.
+        # Three one-move rows ended after one swing without a kill move.
         no_move = dict(action=None, problems=[])
         self.play(["stab", "throw", no_move, "slash"])
         wolf = [c for c in self.ctx.kill_move_on.call_args_list if c.kwargs["base"] == "1"]

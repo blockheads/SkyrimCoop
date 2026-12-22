@@ -370,7 +370,7 @@ REFUSED_REPLAY = re.compile(r"Copy ([0-9A-F]+) refused replayed action ([0-9A-F]
 # A copy's menu may trail its host's this long (the line's arrival, the list sent after it).
 DIALOGUE_GRACE = 1.0
 # Not the line said: a guest's copy voices it through the relay, its own manager says none (always 0 there). Not the
-# cursor: a mouse hover moves only its own menu (since 2026-11-17, GameTests dialogue_races.cpp), so it is not shared.
+# cursor: a mouse hover moves only its own menu (GameTests dialogue_races.cpp), so it is not shared.
 DIALOGUE_FIELDS = ("shown", "options")
 
 
@@ -571,7 +571,7 @@ WORLD_CHANGES = [
     # Opened and shut as a player's E would: the console's SetOpenState re-sets a lock the door has (form-state.md).
     ("open", ("DOOR", 0), [], "{r}.activate player", ["{r}.activate player"]),
     # A chest the guest views: QASmoke's 10DA00, about 90 kinds of item. Its other chests hold up to 2138, a list
-    # longer than the harness reads (menu_texts: 1024; C2CE4 listed 2158, 20261220-0455).
+    # longer than the harness reads (menu_texts: 1024; C2CE4 listed 2158).
     ("add items", ("CONT", 0, lambda r: r.get("base") == VIEWED_CHEST_BASE), [], f"{{r}}.additem {GOLD:X} 7",
      [f"{{r}}.removeitem {GOLD:X} 7"]),
     # No console line clears an owner: left owned (the client follows), each run takes the next unowned container.

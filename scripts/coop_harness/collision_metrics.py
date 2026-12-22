@@ -219,7 +219,7 @@ def compare(rounds, ranges, limit):
 
 
 # A copy's time starts on local contact about 0.1 s after its owner's and ends easing into the rest 0.2 s behind it
-# (push_mixed 20261221-145744: 0.12 to 0.24 s longer): its middle round may run this much past vanilla's longest.
+# (push_mixed: 0.12 to 0.24 s longer): its middle round may run this much past vanilla's longest.
 COPY_LAG = 0.3
 MOVED_FLOOR = 5.0  # envelope's floor for moved: an owner's object that went less did not move
 

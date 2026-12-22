@@ -15,7 +15,7 @@ TRAP_RESET_S = 3.0  # The blades, the wall and their plates return to rest with 
 BARROW_DRAUGR = 0x39FE1  # It wakes and fights whoever stands by the pillars.
 PILLAR_ROOM = (5000, -500, -754)
 # Where coc arrives. Far from the pillars too: a puzzle pillar plays its start pose on a game once that game's player
-# comes near (AA8CC, 20261220-0445), so a player waiting beside it leaves it turned on that game alone.
+# comes near (AA8CC), so a player waiting beside it leaves it turned on that game alone.
 BARROW_ENTRY = (-7211, 1082, 573)
 
 

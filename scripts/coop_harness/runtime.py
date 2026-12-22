@@ -221,7 +221,7 @@ class Runtime:
                    # A pack's loads are slow under the lock-order checker (1:45 more per coc) and the quarantine
                    # (~0:30): off there unless asked for (testing.md, The pack duo).
                    SKYRIMCOOP_LOCKORDER=env.get("SKYRIMCOOP_LOCKORDER", "0" if PACK else "1"),
-                   # Its late hook hung MinHook's thread freeze once among a pack's threads (2026-11-29).
+                   # Its late hook hung MinHook's thread freeze once among a pack's threads.
                    SKYRIMCOOP_GRAPH_CHECK=env.get("SKYRIMCOOP_GRAPH_CHECK", "0" if PACK else "1"),
                    # `stop` kills the games: no crash report and zip from that at the next boot.
                    SKYRIMCOOP_NO_CRASH_REPORTS="1",

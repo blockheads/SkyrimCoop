@@ -215,7 +215,7 @@ class Shop(unittest.TestCase):
         ctx.carried_gold.side_effect = lambda: dict(gold, record=gold["guest"])
         carried = 1 + duplicate
 
-        # Away from his shop Belethor has no vendor faction, so no chest (080033). He sells what he carries.
+        # Away from his shop Belethor has no vendor faction, so no chest. He sells what he carries.
         ctx.item_count.side_effect = lambda who, holder, item: (
             carried if (who, holder) == ("host", 40) else games.count(who, holder, item))
 

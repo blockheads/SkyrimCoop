@@ -20,7 +20,7 @@ from ..utilities import log
 BASELINE = ROOT / "scripts/coop_harness/baselines/collisions.json"
 # What the baseline is: our plugin with no session (its physics intercepts do nothing there; a game without the plugin
 # cannot run a trial), the second game running beside it (vanilla_start beside=true) as on the duo: alone, a frame never
-# hitches and the hold's spring lets go another way (drop_on_bottles 20261221, physics.md). The sample is called beside.
+# hitches and the hold's spring lets go another way (drop_on_bottles, physics.md). The sample is called beside.
 FLOOR = "with the plugin, no session, the second game running beside"
 
 
@@ -60,9 +60,9 @@ TRIALS = {
                                                             NORD_MEAD, POTATO, SWEET_ROLL, TOMATO], columns=4, first=210, spacing=26),
                         "lift": 14, "walk": 3.0, "group": True, "carry": True},
     # A cheese wheel stacked on another (the fourth number: dropped that much higher), the top one grabbed, held still
-    # for `hold` seconds against the one under it and let go: it falls back (docs/bugs.md, "A released wheel freezes").
+    # for `hold` seconds against the one under it and let go: it falls back.
     "stack_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)], "lift": 8, "walk": 0, "grab": 1, "hold": 1.5},
-    # As the playtest's (2026-11-16): the top wheel of a stack in a pile of wheels, carried forward through the pile and
+    # The top wheel of a stack in a pile of wheels, carried forward through the pile and
     # back (`moves`), lifted, held still over the stack and let go.
     "pile_carry_release": {"items": [(CHEESE_WHEEL, 100, 0), (CHEESE_WHEEL, 100, 0, 16)] + _grid([CHEESE_WHEEL] * 4, columns=2, first=135, spacing=34),
                            "lift": 8, "walk": 0, "grab": 1, "moves": [(["forward"], 0.5), (["back"], 0.4)], "hold": 1.5, "group": True},
@@ -141,7 +141,7 @@ TAKEN_TRIES = 3
 
 def release(ctx, walker, held):
     """Taps Activate to let go. 42420 acts on the key's release: a grab still going lets go, else the pending activation
-    takes the object; a hand that let go in the tap's frames took the bucket (carry_into_pile 20261221-150030)."""
+    takes the object; a hand that let go in the tap's frames took the bucket (carry_into_pile)."""
     who = walker or "host"
     if not ctx.local_player(walker).get("grabbed"):
         log(f"[{who}] the hand already let go of {held:X}: no tap")

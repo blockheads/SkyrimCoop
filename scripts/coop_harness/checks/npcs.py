@@ -9,7 +9,7 @@ NEARBY = 4000
 FURNITURE_FRAMES = 10
 # Shaking is how far a copy steps back and forth, not how often: an owner's own turns backed up at most 1.05 units in
 # any 60 frames, ordinary copies' 2.9 (sub-unit wiggles), a shaking copy 29 times 0.6 to 1.8 units after getting up,
-# a one-frame pop 47 (chair-both-evidence 20261221-010420, docs/re/systems/actor-movement.md).
+# a one-frame pop 47 (docs/re/systems/actor-movement.md).
 MOST_BACKTRACK = 10.0
 SEATED = 3
 

@@ -202,7 +202,7 @@ class NativeSeats(unittest.TestCase):
                 raise GameCrash("guest crashed")
 
     def test_free_horse_uses_the_flank_clear_of_the_recent_driver(self):
-        # 042025, after both seats retired. The old guest spot put the host in the crosshair.
+        # After both seats retired. The old guest spot put the host in the crosshair.
         row = views()["guest"]
         row["horse"].update(yaw=1.025, position=[18273, -46638, -164], form=99)
         row["riders"]["1"]["position"] = [18208, -46564, -178]
@@ -334,7 +334,7 @@ class NativeSeats(unittest.TestCase):
         self.assertIn("still beside the landing spot", " ".join(checks.walk_clear_problems(before, clear, "host")))
 
     def test_guest_driver_exit_reports_both_failures_from_the_last_sample(self):
-        # Riverwood 20261213-160728. Both riders on foot, no guest graph record.
+        # Riverwood. Both riders on foot, no guest graph record.
         rows = views()
         rows["host"]["horse"]["paired"] = True
         rows["guest"]["horse"]["played"] = 0
@@ -617,7 +617,7 @@ class Rides(unittest.TestCase):
             with ride.getting_off("guest"):
                 ride.press_activate("guest")
                 self.ctx.console_on.reset_mock()
-                # M7 in 055344. The passenger is still landing and the camera still behind the horse.
+                # The passenger is still landing and the camera still behind the horse.
                 self.stable.broken = lambda who, row: row["riders"]["1"].update(sit=3)
                 ride.turn_to_saddle("guest")
         self.ctx.console_on.assert_called_once_with("guest", "player.setangle z 270.000")
@@ -816,7 +816,7 @@ class DismountChecks(unittest.TestCase):
         self.assertIn("[host] horse", " ".join(self.review().missing))
 
     def test_a_horse_that_settled_before_the_press_is_measured_from_the_press(self):
-        # M3 in native-mounts-bank 20261220-131850: 8.8 units from the section's view, 0.2 after the press.
+        # 8.8 units from the section's view, 0.2 after the press.
         horse = self.before["host"]["horse"]
         samples = [e for e in self.events["host"] if e["actor"] == horse["form"]]
         settled = dict(samples[0], t=19000, f=-1, pos=[horse["position"][0], horse["position"][1] + 8.8, 0])
@@ -838,7 +838,7 @@ class DismountChecks(unittest.TestCase):
         self.assertIn("capsule", " ".join(self.review().missing))
 
     def test_two_capsules_must_be_solid_on_the_same_frame_to_push_each_other(self):
-        # M7, 20261214-030655. For one frame the horse, instead of the copy, had collision off.
+        # M7. For one frame the horse, instead of the copy, had collision off.
         events = self.events["host"]
         events[1]["controller"]["filter"] = 30
         horse = self.before["host"]["horse"]["form"]

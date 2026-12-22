@@ -105,7 +105,7 @@ class Arrivals(unittest.TestCase):
 
 
     def test_a_copy_race_names_the_owner_s_latest_sample(self):
-        # Frodnar's copy jumped 43 units and back (20261220-233928): was that the owner's place?
+        # Frodnar's copy jumped 43 units and back: was that the owner's place?
         ctx = offline()
         ctx._raced.return_value = {"42": dict(player=True, cell_changes=1, cell_frames=60)}
         latest = dict(tick=5, position=[23093.5, -44654.6, -9.7], grounded=True)
@@ -122,7 +122,7 @@ class Arrivals(unittest.TestCase):
 
 class Landing(unittest.TestCase):
     def test_a_follower_landing_may_nudge_the_guest_but_not_throw_it(self):
-        # Lydia's landing moved the guest 21.1 (20261220-044811) and 30.4 units (055114): out of her capsule.
+        # Lydia's landing moved the guest 21.1 and 30.4 units, out of her capsule.
         self.assertFalse(followers.shoved(dict(guest=21.1, host=0.0)))
         self.assertFalse(followers.shoved(dict(guest=50.0, host=30.4)))
         self.assertEqual(followers.shoved(dict(guest=51.0, host=80.5)),
@@ -382,7 +382,7 @@ class FirstSession(unittest.TestCase):
             join.copy_body_problems(dict(row, copy=row["copy"] | {"skill 6": None}))
 
     def test_a_copys_face_written_into_the_shared_block_fails(self):
-        # A copy's sliders written through the block every face-less base shares (24b2d5abc): the fox read them.
+        # A copy's sliders written through the block every face-less base shares: the fox read them.
         clean = dict(shared=True, unset=True)
         self.assertEqual(join.shared_face_problems(dict(host=clean, guest=clean)), [])
         self.assertEqual(join.shared_face_problems(dict(host=clean, guest=dict(clean, unset=False))),

@@ -170,7 +170,7 @@ def stopped(rows):
 
 
 def radiant(rows, *, joined=False):
-    # Its start done on the host: a stop before it left both games at 0x80 (native-quests 20261220-042909).
+    # Its start done on the host: a stop before it left both games at 0x80.
     problems = (flags(rows["host"], RUNNING, True) + flags(rows["host"], STAGE_WAIT, False) + journal_problems(rows)
                 + quiet(rows["guest"], no_stages=joined))
     if not any(not location and ref != 0x14 for _, location, ref in rows["host"]["roles"]):

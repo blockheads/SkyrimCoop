@@ -497,7 +497,7 @@ class ShopAndChest(unittest.TestCase):
         self.assertEqual(self.ctx.tap_key.call_args_list, [call("host", MENU_RIGHT_KEY), call("host", ACTIVATE_KEY)])
 
     def test_a_press_with_no_prompt_and_no_payment_fails_naming_purse_and_price(self):
-        # dialogue-guest-barter-return-accepts-choice, 2026-12-18 09:31: one read straight after the press got nothing.
+        # One read straight after the press got nothing.
         self.assertFalse(rules.purchase_step(dict(prompt=None, gold=129, before=140, price=11)))
         self.assertFalse(rules.purchase_step(dict(prompt=100.0, gold=140, before=140, price=11)))
         self.assertEqual(rules.purchase_step(dict(prompt=0.0, gold=140, before=140, price=271)),
@@ -522,7 +522,7 @@ class ShopAndChest(unittest.TestCase):
             DialogueActions.select_entry(self.ctx, "client", "ContainerMenu", "items", "sweet roll")
 
     def test_the_pockets_wait_once_for_the_shown_list_to_name_the_item(self):
-        # guest-pickpockets-lucan 20261219-170815: the copy's pockets listed before the host's sweet roll arrived.
+        # The copy's pockets listed before the host's sweet roll arrived.
         self.ctx.wait_for = polls(4)
         wait = lambda: inventory.container_lists(self.ctx, "client", "sweet roll")
         old = texts("Gold", "Iron Dagger")
@@ -544,7 +544,7 @@ class ShopAndChest(unittest.TestCase):
         self.ctx.tap_key.assert_not_called()
 
     def test_a_take_is_measured_from_the_pockets_the_open_menu_shows(self):
-        # guest-pickpockets-lucan 20261219-1909..1910 x3: the copy held its own roll (fewer) before the menu opened; after
+        # The copy held its own roll (fewer) before the menu opened; after
         # the host's arrived and one was taken the sum was still larger, so the wait never ended. The guest had the roll.
         from .actions.play_verbs import PlayerVerbs
         own, filled, taken = {0xF: 5, 0x64B43: 1}, {0xF: 13, 0x64B3D: 2}, {0xF: 13, 0x64B3D: 1}

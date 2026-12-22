@@ -389,7 +389,7 @@ class InnVisits(unittest.TestCase):
             arrival.healthy(ctx, 7, no_chicken=True)
 
     def test_the_copy_checked_is_the_seat_the_guest_holds_now(self):
-        # guest-picks-character-at-join 20261220-100257: the new character rejoined as player 5, not 2.
+        # The new character rejoined as player 5, not 2.
         def actor(seat):
             return dict(subject=(1 << 32) | seat, mode="copy", ready=True, base=10, registration=1,
                         model=True, dead=False, root=[0, 0, 0], graph_tick=1, looks=True, hands=True,

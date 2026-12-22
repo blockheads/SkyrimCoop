@@ -749,7 +749,7 @@ class InnThefts(Story):
         self.assertGreaterEqual(self.clock - start, 8)
 
     def test_the_bar_waits_for_orgnar_to_see_the_guest_clearly(self):
-        # 20261221-190201, -204804: Orgnar at detection 1 at the take, and the theft was charged, not warned.
+        # Orgnar at detection 1 at the take, and the theft was charged, not warned.
         self.assertTrue(crime.detected(dict(level=1), at_least=inn_theft.CLEAR_SIGHT))
         self.assertFalse(crime.detected(dict(level=17), at_least=inn_theft.CLEAR_SIGHT))
         self.assertFalse(crime.detected(dict(level=1)))
@@ -760,7 +760,7 @@ class InnThefts(Story):
         self.ctx.wait_seen.assert_called_once_with("orgnar", "guest_player", 20, at_least=inn_theft.CLEAR_SIGHT)
 
     def test_each_open_shows_its_lists_before_its_close(self):
-        # 20261221-185704, -215217: the Tab on the reopened chest went out while its lists slid in (state 3 to 5),
+        # The Tab on the reopened chest went out while its lists slid in (state 3 to 5),
         # and the item menu dropped it (docs/re/systems/input.md).
         room = inn_theft.OrgnarsRoom(self.ctx)
         self.seen_at_take()
@@ -892,19 +892,19 @@ class InnThefts(Story):
         self.ctx.expect_warnings.assert_called_once_with(1, 5)
 
     def test_a_bottle_given_back_into_orgnar_s_merchant_chest_counts(self):
-        # guest-theft-warned 20261219-180643: guest 0, Orgnar 0; 39673 put it in his vendor faction's chest 78C0F.
+        # Guest 0, Orgnar 0; 39673 put it in his vendor faction's chest 78C0F.
         bar = self.bar((0, 1, 0, 5), (0, 1, 0, 6))
         bar.expect_bottle_given_back()
         self.assertEqual(self.ctx.item_count.call_args_list[-1].args[1:], (inn_theft.INN_MERCHANT_CHEST, inn_theft.BOTTLE_ITEM))
 
     def test_a_bottle_delphine_takes_back_counts(self):
-        # 20261220-105034: Orgnar sat, Delphine got the warning's package, walked up and took it (guest 0, Delphine 1).
+        # Orgnar sat, Delphine got the warning's package, walked up and took it (guest 0, Delphine 1).
         bar = self.bar((0, 0, 0, 0), (0, 0, 1, 0))
         bar.expect_bottle_given_back()
         self.assertEqual(self.ctx.item_count.call_args_list[2].args[1:], (98, inn_theft.BOTTLE_ITEM))
 
     def test_a_lost_bottle_is_not_given_back(self):
-        # 20261220-101057: the bottle left the guest and no one at the inn showed it.
+        # The bottle left the guest and no one at the inn showed it.
         bar = self.bar((0, 1, 0, 0), (0, 1, 0, 0), (0, 1, 0, 0))
         with self.assertRaisesRegex(Failed, "inn 1, expected 2"):
             bar.expect_bottle_given_back()
@@ -934,7 +934,7 @@ class PocketsAndAssault(Story):
         ctx.kept_records.return_value = {"abc": dict(items=bag)}
         pockets = pickpocket.Pockets(ctx)
         pockets.expect_guest_inventory_matches()
-        # 20261221-185914: the record keeps a row at 0 for an item the guest no longer holds.
+        # The record keeps a row at 0 for an item the guest no longer holds.
         ctx.kept_records.return_value = {"abc": dict(items={**bag, "0:2E4E2": 0})}
         pockets.expect_guest_inventory_matches()
         ctx.kept_records.return_value = {"abc": dict(items={"0:64B3D": 1})}

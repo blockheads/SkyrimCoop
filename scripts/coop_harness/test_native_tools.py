@@ -57,7 +57,7 @@ class NativeTools(unittest.TestCase):
                          [("guest", UP_KEY, True), ("guest", UP_KEY, False)])
 
     def test_w_goes_down_only_once_the_joins_fade_is_over(self):
-        # 20261220-050446 (pair 2): W went down under the join's Fader Menu, which stayed 1.86 s, and never walked.
+        # W went down under the join's Fader Menu, which stayed 1.86 s, and never walked.
         ctx = offline()
         clear = dict(player_id=2, session=dict(world_ready=True), player=dict(has_3d=True), kill_camera=False)
         menus = iter([["HUD Menu", "Fader Menu"]] * 2 + [["HUD Menu"]])
@@ -84,7 +84,7 @@ class NativeTools(unittest.TestCase):
         ctx.key.assert_not_called()
 
     def test_the_chest_line_names_the_placed_chest(self):
-        # 20261220-050559 (pair 2): a base id under the same name made the line "10D9FF.disable", refused as no reference.
+        # A base id under the same name made the line "10D9FF.disable", refused as no reference.
         ctx = offline()
         with patch.object(native_tools, "until"):
             native_tools.guest_console_disables_chest(ctx)

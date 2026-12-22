@@ -612,7 +612,7 @@ class OwnershipEvidence(unittest.TestCase):
                 compare(ref, dict(pose={"Ring": {}}))
 
     def test_the_trip_removes_firebolt_only_if_it_taught_it(self):
-        # journey-dungeon-trip, 2026-12-18 09:19: stopped before the spell step, the cleanup's removespell failed.
+        # Stopped before the spell step, the cleanup's removespell failed.
         for knew, knows, removed in ((False, False, False), (False, True, True), (True, True, False)):
             ctx = offline()
             ctx.player_cell.return_value = 1

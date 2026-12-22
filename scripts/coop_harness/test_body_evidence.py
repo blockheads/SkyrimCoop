@@ -67,7 +67,7 @@ class LooseBodies(unittest.TestCase):
         ctx.tap.assert_not_called()
 
     def test_a_thrown_body_is_simulated_again_after_the_thrower_s_body_lies_still(self):
-        # native-physics-throw 20261220-121318: the guest's ladle fell 68 units and slept 2.04 s after the let-go; the
+        # The guest's ladle fell 68 units and slept 2.04 s after the let-go; the
         # host had its rest 0.98 s later, 3.03 s after the let-go, and until then steered it in the played group.
         held = part(motion=3, group=21, awake=True)
         steered = part(motion=3, group=bodies.PLAYED_GROUP, awake=True)
@@ -92,7 +92,7 @@ class LooseBodies(unittest.TestCase):
                 self.assertLess(calls.index(call.release("client", "back")), reads[1])
 
     def test_a_held_copy_is_keyframed_or_steered_by_the_holder_s_game(self):
-        # native-physics-throw 20261220-064459: the host showed the guest's ladle 0.5 units from the hand, asleep,
+        # The host showed the guest's ladle 0.5 units from the hand, asleep,
         # motion 3 in the played group: steered there, as the rewrite holds another game's body.
         held = part(motion=3, group=21, awake=True)
         for shown, error in ((part(0.5, motion=3, group=bodies.PLAYED_GROUP), None), (part(0.5, motion=4, group=8), None),
@@ -131,7 +131,7 @@ class BucketChecks(unittest.TestCase):
             self.assertIs(type(failure.exception), verdict)
 
     def test_the_host_lets_go_of_the_bucket_it_carried(self):
-        # native-physics 20261221-194618: release() takes the held object since 5de1b5504.
+        # release() takes the held object.
         ctx = offline(1)
         bucket = native_physics.Bucket(ctx, {"": 5, "client": 6})
         with patch.object(native_physics, "grab"), patch.object(native_physics, "release") as release:
@@ -254,7 +254,7 @@ class RagdollChecks(unittest.TestCase):
                 bodies.lying(dict(rest=rest, copy=dict(dead=True, parts=parts)), 10)
 
     def test_a_wedged_body_that_never_sleeps_rests_once_it_lies_still(self):
-        # guest-kills-player, 2026-12-20: awake for 30 s, its bones within 2 units, the same on both games.
+        # Awake for 30 s, its bones within 2 units, the same on both games.
         def rests(path):
             history = []
             for i, x in enumerate(path):
@@ -296,7 +296,7 @@ class RagdollChecks(unittest.TestCase):
         actions.PhysicsActions.ragdoll_lies_as_owner(ctx, "", 1, "client", 2)
 
     def test_the_copy_follows_an_owner_moved_after_its_first_rest(self):
-        # The drag's owner, 2026-12-07: moved again once at rest.
+        # The drag's owner: moved again once at rest.
         self.lies_after([[part()], [part(40)]], [[part(20)], [part(40)]])
 
     def test_a_copy_that_reaches_only_the_owners_first_rest_fails(self):
@@ -559,7 +559,7 @@ class SharedWorld(unittest.TestCase):
         self.assertIn("in world vs out of world", collision_difference([host], [guest], places=False))
 
     def compare_wall(self, *, lookup=True, reverse=False, kind=34, **changes):
-        # 212027, two solo games. After loading the other game's plain save the wall was drawn
+        # Two solo games. After loading the other game's plain save the wall was drawn
         # in exactly the same place, but its parent was an unattached exterior cell at grid (0, 0).
         wall = dict(id=0x89F60, base=0x89FE9, cell=0x1A27F, type=kind, flags=0, position=[10, 20, 30],
                     rotation=[0, 0, 0], scale=1, has_3d=True, hidden=False, position_3d=[10, 20, 30])
@@ -651,7 +651,7 @@ class SharedWorld(unittest.TestCase):
         self.assertFalse(actions.host_change("disable", before, dict(moved, flags=actions.FORM_DISABLED)))
 
     def test_gold_added_to_a_full_closed_chest_is_a_change_and_left_gold_is_not_restored(self):
-        # world-changes-reach-guest 20261221-190855: closed chests compare only empty or not (a797baa42).
+        # Closed chests compare only empty or not.
         chest = dict(type=28, id=0x10DA00, flags=0, items={f"{0x1AFBF + i:X}": 1 for i in range(90)})
         richer = dict(chest, items={**chest["items"], "F": 7})
         self.assertEqual(actions.host_change("add items", chest, richer), {})
@@ -690,7 +690,7 @@ class SharedWorld(unittest.TestCase):
             ctx.created_reaches_guest.assert_called_once()
 
     def test_the_guest_watches_the_coins_come_and_go_in_the_open_list(self):
-        # world-changes-reach-guest 20261219-191951: contents reach a guest only while it views the container
+        # Contents reach a guest only while it views the container
         # (HostHolders::Refresh), so the host's 7 coins never reached the closed dresser C2CE4 on the guest.
         def run(lists):
             ctx = offline(1)
@@ -705,7 +705,7 @@ class SharedWorld(unittest.TestCase):
                 return [text for text, _ in lists[now["when"]]]
 
             def count_field(_, menu, path):
-                # entryList.N.count: the menu's own number; the entry text is the bare name (20261220-045743).
+                # entryList.N.count: the menu's own number; the entry text is the bare name.
                 return lists[now["when"]][int(path.split(".")[-2])][1]
 
             ctx.menu_var.side_effect = count_field
@@ -725,12 +725,12 @@ class SharedWorld(unittest.TestCase):
         self.assertEqual(run(shown), [])
         self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0)]})),
                          ["add items: menu after the change Gold stacks listed [14], expected [7, 14]"])
-        # 20261220-045743: both stacks listed, but at another count than their holders'.
+        # Both stacks listed, but at another count than their holders'.
         self.assertEqual(run(dict(shown, **{"after the change": [("Gold", 14.0), ("Gold", 1.0)]})),
                          ["add items: menu after the change Gold stacks listed [1, 14], expected [7, 14]"])
 
     def test_coins_go_into_the_small_chest_not_the_lowest_id(self):
-        # 20261220-0455: C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
+        # C2CE4, the lowest CONT, listed 2158 entries, more than menu_texts reads.
         from .common import VIEWED_CHEST_BASE, WORLD_CHANGES
         from .actions.physics import PhysicsActions as Physics
         spec = next(change for change in WORLD_CHANGES if change[0] == "add items")[1]
@@ -741,7 +741,7 @@ class SharedWorld(unittest.TestCase):
             Physics.pick_reference(offline(1), {0xC2CE4: row(0xC2CDF)}, *spec)
 
     def test_the_list_is_read_once_its_entries_can_be_read(self):
-        # 20261220-042804 and 044312: the list state read 2 a moment before its entries had a length.
+        # The list state read 2 a moment before its entries had a length.
         def run(replies):
             ctx = offline(1)
             ctx.world_state.return_value, ctx.pick_reference.return_value = {10: dict(base=2)}, 10
@@ -774,7 +774,7 @@ class SharedWorld(unittest.TestCase):
         self.assertIn("entries can be read", world.gaps[0])
 
     def test_an_opened_door_must_show_open_then_close_on_both_games(self):
-        # 20261219-193827: a door still swinging read [] vs [], which passed.
+        # A door still swinging read [] vs [], which passed.
         def events(host, guest, expected):
             ctx = offline(1)
             ctx.object_events.side_effect = lambda game, since, ref: host if game == "" else guest
@@ -784,7 +784,7 @@ class SharedWorld(unittest.TestCase):
         opened, restored = actions.OPENED, actions.PUT_BACK
         self.assertEqual(events(["activate", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "open", "activate", "close"], ["open", "close"], restored), {})
-        # 20261220-042804: the host's own opening re-sets the door's lock, unchanged, straight after its activation.
+        # The host's own opening re-sets the door's lock, unchanged, straight after its activation.
         self.assertEqual(events(["activate", "lock_changed", "open"], ["open"], opened), {})
         self.assertEqual(events(["activate", "lock_changed", "open", "activate", "lock_changed", "close"],
                                 ["open", "close"], restored), {})
@@ -803,7 +803,7 @@ class SharedWorld(unittest.TestCase):
 
     def test_the_list_shows_a_stack_for_each_holder_at_its_count(self):
         from .checks import menus as rules
-        # The menu's counts are numbers (menu_var), the entry text the bare name (20261220-045743).
+        # The menu's counts are numbers (menu_var), the entry text the bare name.
         row = dict(counts=[7.0, 14.0], held=dict(player=14, container=7))
         self.assertEqual(rules.stacks_shown(row, "Gold"), [])
         self.assertTrue(rules.stacks_shown(dict(row, held=dict(player=14, container=0)), "Gold"))
@@ -815,8 +815,8 @@ class SharedWorld(unittest.TestCase):
                 rules.stacks_shown(bad, "Gold")
 
     def test_a_door_is_opened_as_a_player_would_and_counts_once_it_stands_open(self):
-        # 20261219-191951: the console's SetOpenState re-set 200CAAC's lock (lock_changed on the host only).
-        # 20261219-193827: 402A1C2, picked instead for having no lock data, still swung, and "changed" accepted it.
+        # The console's SetOpenState re-set 200CAAC's lock (lock_changed on the host only).
+        # 402A1C2, picked instead for having no lock data, still swung, and "changed" accepted it.
         _, _, change, undo = dict((name, rest) for name, *rest in WORLD_CHANGES)["open"]
         self.assertEqual((change, undo), ("{r}.activate player", ["{r}.activate player"]))
         closed = dict(open_state=3)

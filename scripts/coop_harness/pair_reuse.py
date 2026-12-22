@@ -14,7 +14,7 @@ GIB = 1 << 30
 # A hard stop: memory no reading sees (Wine's heaps, the driver's) still ends with the pair.
 FLOWS_PER_PAIR = 10
 # A game's resident and swapped bytes over its reading after the first baseline settle. A connected game settles
-# at about 2.2 GiB and grew 0.25 GiB over a 20-scenario soak round on one pair (2026-10-23).
+# at about 2.2 GiB and grew 0.25 GiB over a 20-scenario soak round on one pair.
 GROWTH_BYTES = 1 * GIB
 # Below this the machine has no room to spare: one pair takes about 5 GiB, a boot more while it loads.
 MIN_AVAILABLE_BYTES = 2 * GIB

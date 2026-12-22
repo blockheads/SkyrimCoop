@@ -132,7 +132,7 @@ class LateBaseline(unittest.TestCase):
                          [('', 'FF000800.disable'), ('', 'FF000800.markfordelete')])
 
     def test_cleanup_goes_home_first_and_never_deletes_a_placed_npc(self):
-        # Deleting the world's NPCs where a scenario left the party preceded both guest load crashes (2026-10-30).
+        # Deleting the world's NPCs where a scenario left the party preceded both guest load crashes.
         functions = self.fixture()
         self.home['cell_name'] = 'QASmoke'
         cells = iter([7, 44])
@@ -419,7 +419,7 @@ class LateBaseline(unittest.TestCase):
             return self.session.check_baseline()
 
     def test_a_copy_renumbered_by_a_load_is_the_same_copy(self):
-        # A party load gives Lydia's copy a new local form (FF000A78, then FF001132); her subject stays (2026-12-17).
+        # A party load gives Lydia's copy a new local form (FF000A78, then FF001132); her subject stays.
         self.fixture()
         lydia = 0x80000000FF000CC1
         self.home['world']['live'] = True
@@ -441,7 +441,7 @@ class LateBaseline(unittest.TestCase):
 
 
     def test_a_story_npc_the_host_has_out_of_range_may_leave(self):
-        # LateOutsideHelgen's Alduin, 0x32DB7, flies past: 28,000 units from the party on the host (2026-12-18).
+        # LateOutsideHelgen's Alduin, 0x32DB7, flies past: 28,000 units from the party on the host.
         self.fixture()
         self.home['world']['live'] = True
         self.home['copies'] = [0x1A67F, 0x32DB7]

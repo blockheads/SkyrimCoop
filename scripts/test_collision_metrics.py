@@ -59,7 +59,7 @@ class Measure(unittest.TestCase):
         self.assertAlmostEqual(metrics.measure(path)["seconds"], 121 / 60)
 
     def test_jitter_through_a_long_pause_then_a_sub_unit_step_is_rest(self):
-        # drop_on_pile 20261221-011344, the guest's bucket: still from 4.95 s, 4.5 s of steps under MOVE adding up to
+        # drop_on_pile, the guest's bucket: still from 4.95 s, 4.5 s of steps under MOVE adding up to
         # 0.7 units (net 0.06), then one 0.142 step at 9.46 s. Its rest began at 4.95 s.
         path = flight()
         original = metrics.measure(path)
@@ -155,7 +155,7 @@ class AgainstOwner(unittest.TestCase):
                          ["peak over ten frames 95.1 in round 1 (its owner's game 128.0, 32.0 either way)"])
 
     def test_a_round_its_owner_did_not_move_in_is_not_judged(self):
-        # push_mixed 20261221-000346: the owner's object went nowhere (a 0.3 s blip), its copy stayed still.
+        # The owner's object went nowhere (a 0.3 s blip), its copy stayed still.
         self.assertEqual(metrics.against_owner([dict(moved=0.0, peak10=0.1)], [dict(moved=0.0, peak10=49.8)]), [])
         self.assertEqual(metrics.against_owner([dict(moved=0, peak10=0.1)], [dict(moved=0, peak10=49.8)], group=True), [])
         self.assertTrue(metrics.against_owner([dict(moved=1, peak10=0.1)], [dict(moved=1, peak10=49.8)], group=True))
@@ -166,7 +166,7 @@ class AgainstOwner(unittest.TestCase):
 
 class LevelStaging(unittest.TestCase):
     """A carried object is staged again until it rests level on the walker's game: a tilt of a few tenths of a degree
-    moves the grab's pivot and the hold hangs about 10 units higher (20261221, carry_into_pile)."""
+    moves the grab's pivot and the hold hangs about 10 units higher (carry_into_pile)."""
 
     @staticmethod
     def about_y(degrees):
@@ -223,7 +223,7 @@ class LevelStaging(unittest.TestCase):
         upside_down = [-0.315, -0.949, 0.013, -0.003]
         base = {"position": [-263.0, 2035.0, 6976.35], "rotation": upright}
         attempts = [
-            {1: base, 2: {"position": [-310.2, 2037.9, 6992.5], "rotation": upside_down}},  # 072731: 47 u off, flipped
+            {1: base, 2: {"position": [-310.2, 2037.9, 6992.5], "rotation": upside_down}},  # 47 u off, flipped
             {1: base, 2: {"position": [-263.0, 2035.0, 6976.4], "rotation": upright}},      # on floor, not stacked
             {1: base, 2: {"position": [-262.8, 2035.1, 6992.1], "rotation": upright}},      # stacked upright
         ]
@@ -304,13 +304,13 @@ class SleptMoving(unittest.TestCase):
         self.assertEqual(metrics.slept_moving(self.frames((True, 40.0), (True, 1.0), (False, 0.0)), 7), 0)
 
     def test_havok_counting_a_rocking_body_still_does_not(self):
-        # pile_carry_release 20261221-050206: a let go wheel rocking at 21 units/s slept on counts 1, 6.
+        # A let go wheel rocking at 21 units/s slept on counts 1, 6.
         frames = self.frames((True, 0.0), (True, 21.0), (False, 0.0))
         frames[2]["bodies"][0]["sleep"] = {"counts": [1, 6], "fastest": [0.54, 0.64]}
         self.assertEqual(metrics.slept_moving(frames, 7), 0)
 
     def test_a_body_that_landed_in_the_sleeps_frame_does_not(self):
-        # guest-push-mixed 20261221-221334 drop_on_pile: a neighbour's placed rest woke a bucket, it dropped 0.33 units
+        # A neighbour's placed rest woke a bucket, it dropped 0.33 units
         # (22 units/s a frame) and bounced; its island slept a frame later with it at 0.81.
         self.assertEqual(metrics.slept_moving(self.frames((True, 11.0), (True, 22.2), (False, 0.81)), 7), 0)
         self.assertEqual(metrics.slept_moving(self.frames((True, 11.0), (True, 22.2), (False, 5.35)), 7), 1)

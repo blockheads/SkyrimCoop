@@ -295,7 +295,7 @@ class BarterActions(unittest.TestCase):
                 self.games.keys.clear()
                 self.shop.guest.buy_one(SWEETROLL)
                 self.assertEqual(self.games.keys, [("guest", key) for key in keys])
-        # A wrong path reads null. It hid an open prompt until 2026-12-19, so it is no reading, like a refused one.
+        # A wrong path reads null: no reading, like a refused one.
         for prompt, refuse in ((None, set()), (0.0, {"menu_var"})):
             self.games.prompt, self.games.refuse = prompt, refuse
             self.games.keys.clear()

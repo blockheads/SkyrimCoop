@@ -537,7 +537,7 @@ class NpcEvidence(unittest.TestCase):
                 npcs.steady_in_furniture({"50": idle} if idle else {}, names, 1200)
 
     def test_shaking_is_how_far_a_copy_steps_back_not_how_often(self):
-        # chair-both-evidence 20261221-010420: 22 sub-unit turns (2.9 units in 60 frames) are not seen; a one-frame
+        # 22 sub-unit turns (2.9 units in 60 frames) are not seen; a one-frame
         # pop of 47 units and back with only 2 turns is; the old shake, 29 turns of about a unit, still fails.
         watched = dict(copy=True, frames=1202, furniture=111, furniture_path=30.0, place=dict(reversals=30),
                        furniture_reversals=3, most_reversals_60=4, furniture_backtrack=0.9, most_backtrack_60=1.2)

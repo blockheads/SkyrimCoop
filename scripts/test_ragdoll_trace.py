@@ -43,7 +43,7 @@ def falling(bones, bodies, owner_bones=None, motion=2, owner_hidden=False):
 
 
 class FallAsDrawn(unittest.TestCase):
-    """ragdoll-lies-as-host, 2026-12-18."""
+    """A fall is judged by what is drawn."""
 
     def test_bodies_that_drift_for_a_frame_under_a_still_skeleton_are_not_seen(self):
         self.assertIsNone(falling([0] * 20, [0] * 5 + [21] + [0] * 14, motion=4))
@@ -62,7 +62,7 @@ class FallAsDrawn(unittest.TestCase):
         self.assertIsNone(falling(path, path, owner_bones=path))
 
     def test_a_copy_that_speeds_up_to_catch_up_is_no_jump(self):
-        # guest-kills-bandit, 2026-12-20: the copy waited 0.12 s for its owner's body, then flew after it.
+        # The copy waited 0.12 s for its owner's body, then flew after it.
         path = [0] * 5
         for step in (5, 14, 18, 27, 34, 39, 29, 20, 13, 10, 7, 0, 0, 0, 0):
             path.append(path[-1] + step)
@@ -70,7 +70,7 @@ class FallAsDrawn(unittest.TestCase):
         self.assertIsNone(falling(path, path, owner_bones=owner))
 
     def test_one_foot_springing_to_its_owners_pose_is_not_the_body_jumping(self):
-        # ragdoll-lies-as-host-hillside, 2026-12-20: a foot 35 units from its owner's at the death, the rest within 11.
+        # A foot 35 units from its owner's at the death, the rest within 11.
         result = trace([0] * 20, [0] * 20, [0] * 20)
         def jumps(moved, far=35):
             frames = [dict(result.samples["client"][0], t=1_000_000 + i * 16_000, flags_3d=0, head=[0, 0, 30], pelvis=[0, 0, 0],
@@ -84,12 +84,12 @@ class FallAsDrawn(unittest.TestCase):
         self.assertEqual(jumps(1, 51), 51)
 
     def test_the_first_frame_of_a_jump_that_goes_on_still_fails(self):
-        # Lydia's copy put back where her fall began, 2026-12-20: 75 units, then 57, from lying still.
+        # Lydia's copy put back where her fall began: 75 units, then 57, from lying still.
         path = [0] * 5 + [75, 132, 60] + [0] * 12
         self.assertRegex(falling(path, path), "jumped 75 units|jumped 132 units")
 
     def test_an_owner_nobody_saw_is_measured_by_its_bodies(self):
-        # guest-kills-bandit, 2026-12-20: behind the host's camera, the owner's thrown body counted as standing still.
+        # Behind the host's camera, the owner's thrown body counted as standing still.
         path = [0] * 5 + [40 * i for i in range(15)]
         self.assertIsNone(falling(path, path, owner_bones=path, owner_hidden=True))
         self.assertRegex(falling([0] * 6 + [95] * 14, [0] * 5 + [95] * 15, owner_hidden=True), "jumped 95 units")
@@ -113,7 +113,7 @@ class GetUpSnaps(unittest.TestCase):
         self.assertEqual(len(snapping((), (30,)).copy_snaps("", 1, "client", 2)), 1)
 
     def test_the_tail_of_its_owners_shake_is_not_the_copys(self):
-        # knockdown-front-and-back, 2026-11-11: the owner's limb shook for 170 ms; its copy's last snaps came after the owner's.
+        # The owner's limb shook for 170 ms; its copy's last snaps came after the owner's.
         self.assertEqual(snapping((20, 22, 24, 26), (22, 24, 26, 28, 34, 36)).copy_snaps("", 1, "client", 2), [])
 
     def test_a_shake_just_under_the_snap_size_on_its_owner_is_still_its_owners(self):

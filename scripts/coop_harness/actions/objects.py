@@ -259,7 +259,7 @@ class Ring:
 
     def expect_guest_script_as_hosts(self):
         """After a rejoin both games' ring scripts hold the last host turn's state: the guest's from the host's save
-        image (20261217-142600: position03, turned while it was away). Equal but wrong states fail too."""
+        image (position03, turned while it was away). Equal but wrong states fail too."""
         check(self.ctx, "[guest] the ring's script holds the host's last turn after the rejoin",
               {who: self._state(who) for who in PLAYERS},
               lambda states: world.ring_scripts(states, self.position))

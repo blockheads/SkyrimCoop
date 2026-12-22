@@ -130,7 +130,7 @@ class MovementEvidence(unittest.TestCase):
         self.assertEqual(len(movement.poses(dict(row, copy=dict(frames=200, held=0.016)))), 1)
 
     def test_a_blocked_run_cannot_make_ordinary_movement_count_as_a_sprint(self):
-        # 205222 hit the scenery in both legs. Even the fastest frame was a run.
+        # Both legs hit the scenery. Even the fastest frame was a run.
         legs = {name: dict(speed=350) for name in movement.COURSE}
         legs["run"] = dict(speed=207)
         for speed in (294, 353):
@@ -210,7 +210,7 @@ class Course(unittest.TestCase):
 
     def test_sprint_holds_forward_and_sprint_across_frames(self):
         ctx, course, keyboard, keys = self.sprint_setup()
-        # 202109 took one step from a single W. In 205928 dispatching Alt separately stopped Forward.
+        # A single W takes one step. Dispatching Alt separately stopped Forward.
         ctx.my_position.side_effect = lambda who: (60 if keys == [("keydown", "w")] else 5.84, 0, 0)
 
         def sprinting(*args):
@@ -228,7 +228,7 @@ class Course(unittest.TestCase):
         with (keyboard, patch.object(locomotion, "wait_frames", side_effect=GameCrash("crash")),
               self.assertRaises(GameCrash)):
             course.sprint_back()
-        # 210531 aimed at the host's new spot after its strafe and hit scenery on the way back.
+        # Aimed at the host's new spot after its strafe, the guest hits scenery on the way back.
         ctx.console_on.assert_called_once_with("guest", "player.setangle z 265")
         self.assertEqual(ctx.my_position.call_count, 2)
         self.assertEqual(keys, [("keydown", "w"), ("keydown", "Alt_L"), ("keyup", "Alt_L"), ("keyup", "w")])

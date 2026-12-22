@@ -13,7 +13,7 @@ TANKARD = 0x00060185
 INN = 0x000133C6
 HOLD, TAP = 1.0, 0.12
 TRY_SECONDS = 3
-SKYRIM_GRABS = 0.22  # fZKeyDelay: the press became a hold at 0.21, 0.21 and 0.22 s (2026-12-17 and 18)
+SKYRIM_GRABS = 0.22  # fZKeyDelay: the press became a hold at 0.21, 0.21 and 0.22 s
 GIVE_BACK = 0.1  # the limit for the mod to take it from the host's hand again
 RELEASE_SECONDS = 0.6  # a refused hold's release could still pick it up
 

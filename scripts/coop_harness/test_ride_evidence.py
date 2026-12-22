@@ -471,7 +471,6 @@ class StagedRide(unittest.TestCase):
             rides.beside(self.row, "2", 130)
 
     def test_a_horse_that_slid_as_the_guest_stepped_out_of_it_is_still_beside(self):
-        # native-mounted-join 20261220-125814 and 20261217-0144.
         for off, near in ((119.5, True), (146.1, True), (109, False), (151, False)):
             self.row["riders"]["1"]["position"] = [off, 0, 0]
             self.assertEqual(not rides.beside(self.row, "1", 130), near)
@@ -536,7 +535,7 @@ class RiderTraces(unittest.TestCase):
         self.assertIn("guest 1F", self.review(snap=220, pop=0.05).failures[0])
 
     def test_the_step_after_a_stalled_frame_counts_with_it_but_a_jump_there_still_fails(self):
-        # native-mounts, 2026-12-18: 93 ms showed 10 units, the next 29 ms the other 49. At a border, 46 ms then 71 units.
+        # 93 ms showed 10 units, the next 29 ms the other 49. At a border, 46 ms then 71 units.
         def ridden(stall, gap, step):
             for row, t, z in zip(self.bodies["guest"][1::2], (0, stall, stall + gap, stall + gap + 16), (0, 10, 10 + step, 20 + step)):
                 row.update(t=t * 1000, pelvis=[0, 0, z])
@@ -562,7 +561,7 @@ class RiderTraces(unittest.TestCase):
             rides.check_steps(report, "horse", track, 0, 40.0, 0.0, 0.0)
             return report
 
-        # native-mounts W2, 20261218-115621: four frames fall behind, the fifth shows the rest, 507 units/s in all.
+        # Four frames fall behind, the fifth shows the rest, 507 units/s in all.
         hitch = ((60, 12.9), (54, 16.4), (18, 17), (49, 14))
         report = steps(*hitch, (28, 45.7))
         self.assertFalse(report.failures)

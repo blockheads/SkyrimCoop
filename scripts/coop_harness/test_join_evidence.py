@@ -544,7 +544,7 @@ class ChangedLooks(unittest.TestCase):
         self.assertEqual(ctx.rejoin_client.call_count, 2)
 
     def test_a_copys_own_stats_are_not_its_looks_and_a_wrong_face_still_fails(self):
-        # 20261220-053448: the race menu marked the guest's base data, AI data and skills changed. The copy's base is
+        # The race menu marked the guest's base data, AI data and skills changed. The copy's base is
         # a fresh NPC with the owner's looks, so those three never match, and the name, face, sex and race did.
         looks = dict(own="aa", copy="aa")
         base = {"0x2": dict(own="30", copy="00"), "0x10": dict(own="0c", copy="00"),

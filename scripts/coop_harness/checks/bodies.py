@@ -97,7 +97,7 @@ def on_floor(body, spot, within, *, dropped=False):
 def follows_hold(row, dynamic):
     shown, held = row["shown"], row["held"]
     problems = nearby(position(shown, "copy"), position(held, "held"), 10)
-    # Held in another game: keyframed (the old design) or steered there in the played group (BodyGroups::kPlayed).
+    # Held in another game: keyframed, or steered there in the played group (BodyGroups::kPlayed).
     steered = integer(shown.get("group"), "copy collision group") == PLAYED_GROUP
     if integer(shown.get("motion"), "copy motion") in dynamic and not steered:
         problems.append(f"held copy still simulated (motion {shown['motion']}, group {shown['group']})")
@@ -618,7 +618,7 @@ def stayed_put(row):
 
 def own_activation_left_out(events):
     """The host's events less its own activations, each with the lock_changed straight after it: opening a door
-    with lock data re-sets the lock, unchanged (form-state.md; 20261220-042804: activate, lock_changed, open)."""
+    with lock data re-sets the lock, unchanged (form-state.md: activate, lock_changed, open)."""
     shared, after = [], False
     for kind in events:
         if kind != "activate" and not (after and kind == "lock_changed"):

@@ -68,7 +68,7 @@ class VanillaTrials(unittest.TestCase):
         self.assertEqual(actions.vanilla_problems(json.loads(json.dumps(event["row"]))), event["differences"])
 
     def test_a_copy_may_run_its_lag_past_vanillas_longest_and_no_further(self):
-        # push_mixed 20261221-145744: the guest's bucket moved 1.37 s in the middle round, its copy on the host 1.61 s.
+        # The guest's bucket moved 1.37 s in the middle round, its copy on the host 1.61 s.
         high = self.vanilla["push_mixed"]["ranges"]["0"]["seconds"][1]
         for extra, wrong in ((0.03, False), (0.29, False), (0.31, True)):
             runs = self.runs("push_mixed")

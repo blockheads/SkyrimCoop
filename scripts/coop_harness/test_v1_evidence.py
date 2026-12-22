@@ -277,7 +277,7 @@ class HeldCopy(unittest.TestCase):
         def rpc(game, request, timeout=None):
             if request["cmd"] != "stack_extras":
                 return heaps[game]
-            # 20261219-191659: the copy's outfit worn [142, 22] beside its twin [142]; the console's locked equip forces it.
+            # The copy's outfit worn [142, 22] beside its twin [142]; the console's locked equip forces it.
             stacks = forced if ctx.console_on.called else ([142, 22], [142])
             return dict(ok=True, stacks=[dict(types=list(types)) for types in stacks])
 
@@ -296,7 +296,7 @@ class HeldCopy(unittest.TestCase):
         self.assertEqual(ctx.console_on.call_args, call("client", "19E08.equipitem 1BE1A 1"))
 
     def test_the_forced_wear_needs_all_three_extras_beside_the_twin(self):
-        # 20261219-191659 read [[142, 22], [142]]: 16059 counts two and frees no list twice, so that cannot pass.
+        # Stacks [142, 22] and [142]: 16059 counts two and frees no list twice, so that cannot pass.
         clean = dict(ok=True, recording=True, double_frees=0)
         for stacks in (([142, 22], [142]), ([142, 22, 61],), ([142, 22, 61], [142, 22])):
             with self.assertRaisesRegex(Inconclusive, "61. beside its twin"):
@@ -345,7 +345,7 @@ class SaveGate(unittest.TestCase):
             if not error:
                 ctx.party_restored.assert_called_once_with(12)
     def test_a_load_that_leaves_both_games_equally_slow_fails(self):
-        # Measured 2026-12-18 (save-load-gate 20261218-030341): both games at 0.8 after the wipe's load.
+        # Both games at 0.8 after the wipe's load.
         slow = 0.800000011920929
         for host, guest, error in ((1.0, 1.0, None), (slow, slow, TestFailure), (1.0, slow, TestFailure),
                                    (1.0, None, Inconclusive)):

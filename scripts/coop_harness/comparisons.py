@@ -80,7 +80,7 @@ def pose_moved(a, b, name):
     return not near(a[name]["position"], b[name]["position"], POSE_TOLERANCE) or not near(a[name]["rotate"], b[name]["rotate"], ROTATE_TOLERANCE)
 
 
-REST_APART, REST_TURN = 2.0, math.radians(10)  # asleep on both games: not seen (a ladle 6-7° apart, 20261220-050021)
+REST_APART, REST_TURN = 2.0, math.radians(10)  # asleep on both games: not seen (a ladle 6-7° apart)
 
 
 def matrix_turn(a, b):
@@ -445,7 +445,7 @@ def world_rows(host, guest, host_again=(), guest_again=(), chests_open=False):
             continue
         fields, loosened = compare_reference(ref, other, [again[ref_id] for again in host_again if ref_id in again],
                                              [again[ref_id] for again in guest_again if ref_id in again], chests_open)
-        # Plain save 215533 recorded an encounter zone only on the static under the persistent cell.
+        # A plain save can record an encounter zone only on the static under the persistent cell.
         if "cell" in fields and persistent_static(ref) != persistent_static(other):
             wall, original = (ref, other) if persistent_static(ref) else (other, ref)
             if fields.keys() == {"cell"} or (fields.keys() == {"cell", "changes"}
@@ -761,7 +761,7 @@ def body_problems(snapshot, bones=True):
     """What looks wrong with a player's body as a person would see it (harness `pose`): floating or sunk feet, a
     skeleton lifted off its feet, or lying while it should stand. Nothing for NPCs, the dead, the knocked down,
     the seated, riders and swimmers. `bones` False: its 3D was not drawn when read, so its skeleton is its last drawn
-    pose, which nobody sees (a copy knocked down out of the host's view read as lying after it stood, 2026-11-11)."""
+    pose, which nobody sees (a copy knocked down out of the host's view read as lying after it stood)."""
     pose, state, placement = snapshot.get("pose"), snapshot.get("state") or {}, snapshot.get("placement") or {}
     water = (snapshot.get("mod") or {}).get("water") or {}
     if not snapshot.get("player") or not pose or state.get("dead") or state.get("knock") or state.get("sit_sleep"):
@@ -820,7 +820,7 @@ def owner_positions(worlds):
             if owned.get("role") == "own" and (owned.get("placement") or {}).get("position")}
 
 
-# How far back a copy may trail its owner's path (measured 2026-12-05: walkers 45-90 units behind, about half a second).
+# How far back a copy may trail its owner's path (walkers 45-90 units behind, about half a second).
 TRAIL_WINDOW = 0.5
 
 

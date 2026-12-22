@@ -28,7 +28,7 @@ def context(times=1):
 
 class Hits(unittest.TestCase):
     def test_crossed_swings_pass_crossed_or_with_one_pair_but_not_with_none(self):
-        # kill-moves-cross, 2026-12-18 09:18: the host's pa_KillMoveD started, the guest's swing stayed plain (R2).
+        # The host's pa_KillMoveD started, the guest's swing stayed plain (R2).
         self.assertEqual(combat.exchange({"": "pa_KillMoveD", "client": "pa_KillMoveA"}), (["", "client"], []))
         self.assertEqual(combat.exchange({"": "pa_KillMoveD", "client": None}), ([""], []))
         self.assertEqual(combat.exchange({"": None, "client": None}), ([], ["no pair started on either game"]))
@@ -218,7 +218,7 @@ class Hits(unittest.TestCase):
             ctx.copy_of.assert_not_called()
 
     def test_the_resurrect_waits_for_the_death_to_play_out(self):
-        # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too (2026-12-20).
+        # death-host-npc: resurrected 0.08 s after its death the bandit never drew, vanilla too.
         for life_state, awake, error in ((1, False, "life state"), (2, True, "awake"), (2, False, None)):
             ctx = context()
             ctx.actor_snapshot.return_value = dict(mod=dict(runtime=dict(life_state=life_state)))
@@ -232,7 +232,7 @@ class Hits(unittest.TestCase):
                     bandit.lies_still()
 
     def test_the_host_stands_in_the_fighter_s_view(self):
-        # death-host-npc probe 2026-12-20 22:15: placed behind the revived bandit (97-174 degrees off its facing), the
+        # Placed behind the revived bandit (97-174 degrees off its facing), the
         # still host was never detected (outside CalculateLOS's cone, 37768) and it never swung; in view it always did.
         ctx = context()
         ctx.host_world.return_value = dict(placement=dict(position=[0, 0, 0], rotation=[0, 0, math.radians(250)], has_3d=True))
@@ -246,7 +246,7 @@ class Hits(unittest.TestCase):
             pass
 
     def test_a_revived_npc_s_copy_is_found_by_session_through_the_change(self):
-        # death-host-npc 20261220-100304: the guest still showed the dead body's copy (DBC) when the host's NPC revived,
+        # The guest still showed the dead body's copy (DBC) when the host's NPC revived,
         # then retired it for a new one; a copy read once waited for DBC, already gone.
         ctx = context(times=3)
         ctx.actor_snapshot.return_value = dict(state=dict(dead=False))
@@ -513,7 +513,7 @@ class KillMoves(unittest.TestCase):
                     and abs(e["time"] - (1 if not game else 2) - at) < 0.001)
 
     def test_a_wait_after_the_blow_counts_in_the_games_own_time(self):
-        """20261221-132504, a body slam in a kill cam at 0.2: 0.66 s on the wall, 0.16 s of the fall."""
+        """A body slam in a kill cam at 0.2: 0.66 s on the wall, 0.16 s of the fall."""
         def entries(speed):
             return [dict(game="", kind="game", time=0, state={"time": 1.0}), dict(game="client", kind="game", time=1, state={"time": 9}),
                     dict(game="", kind="game", time=2, state={"time": speed})]
@@ -641,7 +641,7 @@ class NativeDeath(unittest.TestCase):
         native_death_scenario.host_loads_after_a_wipe(party, "saved")
         steps = [c[0] for c in party.method_calls]
         self.assertEqual(steps[-2:], ["expect_both_alive", "expect_normal_speed"])
-        # Measured 2026-12-17 (native-death 174119, a PASS): the host ended at 0.8.
+        # A game left in slow motion runs at 0.8.
         slow = 0.800000011920929
         for host, guest, error in ((1.0, 1.0, None), (slow, 1.0, Failure), (slow, slow, Failure), (1.0, None, Inconclusive)):
             ctx = context()
@@ -934,7 +934,7 @@ class PlayerKills(unittest.TestCase):
         def rows(*heights, footing=0, jumping=False):
             return [dict(time=n * 0.25, footing=footing, jumping=jumping, at=[-759, 2108, z]) for n, z in enumerate(heights)]
 
-        # 20261217-132542: on the ground on top of something, then 88 units down to the floor.
+        # On the ground on top of something, then 88 units down to the floor.
         self.assertTrue(combat.footing_problems(rows(7135, 7135), 0))
         fall = rows(7135, 7135) + [dict(time=0.5, footing=2, jumping=False, at=[-758, 2109, 7109])]
         self.assertEqual(combat.footing_problems(fall, 0), ["not standing"])
@@ -983,7 +983,7 @@ class PlayerKills(unittest.TestCase):
         ctx.cast_spell.assert_called_once_with("guest", 42, FIREBOLT)
 
     def test_a_blocked_back_turns_the_victim_away_from_where_the_attacker_stands(self):
-        """20261217-120548: every bearing behind the guest was blocked, the host stood 80 degrees off and no back stab
+        """Every bearing behind the guest was blocked, the host stood 80 degrees off and no back stab
         started. The victim turns its back to the spot the attacker got and both games show it before the swing."""
         ctx = context()
         facing = dict(guest=13.5)
@@ -1038,7 +1038,7 @@ class InnWall(unittest.TestCase):
 
     def test_a_guest_back_on_the_host_s_own_spot_needs_no_chest_ray(self):
         ctx = context()
-        ctx.my_position.return_value = [-684.96, -480.91, 0.35]  # both players, to the unit (2026-12-17)
+        ctx.my_position.return_value = [-684.96, -480.91, 0.35]  # both players, to the unit
         with patch.object(play, "layer_ray") as ray:
             inn_wall.expect_guest_on_hosts_side(ctx)
         ray.assert_not_called()

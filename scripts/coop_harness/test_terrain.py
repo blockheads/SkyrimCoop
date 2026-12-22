@@ -21,7 +21,7 @@ def bank(host, guest, driver="host"):
 
 class BankMotion(unittest.TestCase):
     def test_only_the_extra_climbs_fail_even_when_the_horse_finishes_in_place(self):
-        # W1 in 20261214-015843. The owner climbs once. The copy jumps, drops, then climbs again.
+        # The owner climbs once. The copy jumps, drops, then climbs again.
         host = track(101, [0, 0, 0, 134.5] + [134.5] * 25)
         guest = track(202, [0, 106.7, 0.7, 0.7, 112.2, 134.5] + [134.5] * 23, LATE)
         report = bank(host, guest)
@@ -84,7 +84,7 @@ class BankMotion(unittest.TestCase):
                 self.assertTrue(bank(track(101, [0] * 24), guest).missing)
 
     def test_the_copy_track_may_start_one_frame_before_its_driver(self):
-        # W2 in native-mounts-bank 20261220-155453: the host's copy began 33 ms before the guest's own track.
+        # The host's copy began 33 ms before the guest's own track.
         guest = track(202, [0] * 25)
         host = track(101, [0] * 25, -33_000)
         self.assertFalse(bank(host, guest, "guest").missing)
@@ -149,7 +149,7 @@ class Terrain(unittest.TestCase):
         scan = self.scan(["00000"] * 5)
         scan["cell"], scan["capsule"]["radius"] = 20.0, 18.0
         scan["west"], scan["north"], scan["player"] = 0.0, 100.0, [10, 90, 0]
-        # The inn's columns (20261218-041954): a ray drops into the open kettle and meets its bottom, then the floor.
+        # The inn's columns: a ray drops into the open kettle and meets its bottom, then the floor.
         # The floor's headroom ray starts at the bottom's height and misses it (-1).
         scan["columns"][2 * 5 + 3] = [[5, 1.0, 0x60209, 4, -1, True], [0, 1.0, 0x600A1, 1, -1, False]]
         self.assertEqual(terrain.standable(scan, 2, 3, 120.0), [5])

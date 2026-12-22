@@ -287,7 +287,7 @@ class KillMoveTableTests(unittest.TestCase):
 
 
 class LevelWithVictimTests(unittest.TestCase):
-    """20261218-092042: every sabre cat swing left from on the cat's head, the kill move roots' GetTargetHeight refused."""
+    """Every sabre cat swing left from on the cat's head, the kill move roots' GetTargetHeight refused."""
 
     def test_a_player_on_the_cats_head_is_not_level(self):
         for height in (-59.0, -88.0, -38.0):
@@ -302,7 +302,7 @@ class LevelWithVictimTests(unittest.TestCase):
 
 
 class AttackTakenTests(unittest.TestCase):
-    """kill-moves-every 20261218-092042, swing 093907: a press refused while landing, the held press taken 2.1 s later."""
+    """A press refused while landing, the held press taken 2.1 s later."""
 
     def test_the_window_opens_at_the_swing_the_game_took(self):
         from coop_harness.checks.combat import attack_taken
@@ -409,7 +409,7 @@ class GraphApartTests(unittest.TestCase):
         return GraphApart(lasting=2.0)
 
     def test_an_owner_that_moved_on_is_read_where_it_is_now(self):
-        # Skyrim, 2026-11-06: the action's snapshot said 44 s apart; live, the two agree once the transition ends.
+        # The action's snapshot said 44 s apart; live, the two agree once the transition ends.
         apart = self.apart()
         apart.observe(1, {"Idle", "Leaving"}, {"Idle"}, 10.0)
         apart.observe(1, {"Idle"}, {"Idle"}, 10.3)
@@ -642,7 +642,7 @@ class GraphExpectTests(unittest.TestCase):
                 self.run_expect(self.games(replies=lambda name, call, reply=reply: reply))
 
     def test_missing_readings_are_no_owner_changes(self):
-        """Codex on PR #38: one unchanged graph between missing replies counted 7 changes and passed value=3."""
+        """One unchanged graph between missing replies has not changed."""
         state = ActiveStatesTests.saved((("m", "a"),))
         replies = lambda name, call: {"state": state} if call % 2 else None
         with self.assertRaisesRegex(AssertionError, "changed 0 times|read .* times"):
@@ -655,7 +655,7 @@ class GraphExpectTests(unittest.TestCase):
             self.run_expect(self.games(replies=replies), seconds=3.0, within=1.0)
 
     def test_missing_readings_never_end_a_run_apart(self):
-        """Codex on PR #38: a copy apart all along, with every third reply missing, passed: each gap ended the run."""
+        """A copy apart all along, with every third reply missing, is still apart all along."""
         turn, idle = ActiveStatesTests.saved((("m", "CannedTurnState"),)), ActiveStatesTests.saved((("m", "Idle"),))
         wrong = ActiveStatesTests.saved((("m", "LoopingTurnRight"),))
 

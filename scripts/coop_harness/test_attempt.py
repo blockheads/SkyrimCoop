@@ -280,7 +280,7 @@ class Batch(unittest.TestCase):
         self.assertEqual(summarize_history(self.history())["round"]["shuffled_streak"], 1)
 
     def test_a_run_reports_the_harness_its_process_loaded_and_a_checkout_changed_since_is_not_eligible(self):
-        # Section B batch 12-19: loaded a272d718f clean at 17:05:55; a commit at 17:09 tagged its later runs.
+        # The process loaded a clean checkout; a commit made since must not tag its later runs.
         self.path.write_text(json.dumps(self.boot | dict(dirty=False)))
         self.ctx.checkout_dirty = Mock(return_value=False)
         loaded = self.boot["revision"]

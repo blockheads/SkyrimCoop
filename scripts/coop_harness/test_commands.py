@@ -18,7 +18,7 @@ class SessionCommands(unittest.TestCase):
         self.addCleanup(self.session.close)
 
     def test_a_menu_takes_a_pick_only_once_its_speaker_is_quiet_and_the_swf_allows(self):
-        # The guest's menu at the copy's greeting end (2026-11-29, dialogue.md "A press after a line's end").
+        # The guest's menu at the copy's greeting end (dialogue.md "A press after a line's end").
         session = self.session
         states = [({'speaker_talking': True, 'swf': {'state': 1, 'allow_progress': 1}}, False),
                   ({'speaker_talking': False, 'swf': {'state': 1, 'allow_progress': 0}}, False),

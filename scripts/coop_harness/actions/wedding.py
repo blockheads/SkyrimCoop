@@ -21,8 +21,8 @@ TEMPLE = "RiftenTempleofMara"
 EVERYONE_INSIDE = 10  # set by the quest's own timer on the day: its fragment starts the ceremony's scene (74791)
 ALTAR_WALK = 0xFF7F0  # MarriageWeddingPlayerTraveltoAltarPackage, the scene's package for its player
 MARAMAL, I_DO = 0x19DD5, 0x75C9D  # the priest and the vow he asks for in his forced conversation
-WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple (20261220-111212)
-# Where both players entered in the passing runs (20261220-112856, -113828); a coc can land at the altar instead.
+WALKED = 50  # the altar is 90 to 140 units from where a player enters the temple
+# Where both players enter; a coc can land at the altar instead.
 DOOR = [-1356.0, 218.0, 64.0]
 
 

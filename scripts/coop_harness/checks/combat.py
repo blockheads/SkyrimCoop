@@ -291,7 +291,7 @@ KILL_MOVE_HEIGHT = 35.0
 
 
 def level_with_victim(height):
-    """The attacker stands within the kill move roots' height window of its victim (not on its back: 20261218-092042)."""
+    """The attacker stands within the kill move roots' height window of its victim (not on its back)."""
     if height is None:
         return ["no height read"]
     if abs(height) <= KILL_MOVE_HEIGHT:

@@ -21,8 +21,8 @@ INN_MERCHANT_CHEST = 0x78C0F
 INN_HOLDERS = ("orgnar", "delphine", "chest")
 BAR_SCENE = "BCF05"  # Orgnar and Delphine's. It replaces the package a steal warning runs.
 COINS = 100
-# StealAlarm (37422) warns only when the owner actor it picks sees the thief then (crime.md): a glimpse (level 1,
-# 20261221-190201 and -204804) was charged instead; the warned runs read 17 to 34.
+# StealAlarm (37422) warns only when the owner actor it picks sees the thief then (crime.md): a glimpse (level 1)
+# is charged instead; warned thieves read 17 to 34.
 CLEAR_SIGHT = 10
 
 

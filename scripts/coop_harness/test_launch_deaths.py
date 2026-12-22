@@ -124,7 +124,7 @@ class LaunchDeaths(unittest.TestCase):
         ctx.observe.assert_called_once_with("launch_death", **record)
 
     def test_the_scenario_after_a_relaunch_does_not_report_the_deaths_crash_as_new(self):
-        # suite-one 20261218-061722: the guest's explorer death was relaunched, and the run still failed "guest crashed".
+        # The guest's explorer death was relaunched, and the run still failed "guest crashed".
         from .attempt import Attempt
         crash = self.root / "crash-2026-12-18-06-16-56.log"
         crash.write_text("77397+0x31")

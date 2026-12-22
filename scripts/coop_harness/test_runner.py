@@ -99,7 +99,7 @@ class ScenarioRunner(unittest.TestCase):
             session.scenario_names([], "does-not-exist")
 
     def test_a_pass_with_a_note_is_a_pass(self):
-        # PR 109 review: a scene that could not get home passes, the duo booted again after it.
+        # A scene that could not get home passes, the duo booted again after it.
         from coop_harness.runner import passed
         self.assertTrue(passed("PASS"))
         self.assertTrue(passed("PASS [broke the baseline: duo booted again]"))
@@ -420,7 +420,7 @@ class TestSpeedAndTiers(unittest.TestCase):
         session.reset_player("", home)
         game.rpc.assert_any_call({"cmd": "unequip_all"})
         session.run_console.assert_called_with("player.equipitem 00012E46", _game=game)
-        # 38899 (unequip_all) never touches the voice slot: it is cleared as its own step (2026-12-17).
+        # 38899 (unequip_all) never touches the voice slot: it is cleared as its own step.
         game.rpc.assert_any_call({"cmd": "clear_voice"})
         # A baseline with a voice gets it back by equipping it, and a slot that is already right is left alone.
         for now, baseline in (("0:13E07", "0:2F7BA"), ("0:0", "0:0")):
@@ -431,7 +431,7 @@ class TestSpeedAndTiers(unittest.TestCase):
             self.assertNotIn({"cmd": "clear_voice"}, [each.args[0] for each in game.rpc.call_args_list])
 
     def test_reset_makes_an_invisible_player_seen_again(self):
-        # A failed guest-ivarstead-jail-mouse left the host invisible: the next flow's witness never saw it (2026-12-05).
+        # A failed guest-ivarstead-jail-mouse left the host invisible: the next flow's witness never saw it.
         session = self.session
         game = Mock(held_buttons=set(), rpc=Mock(side_effect=lambda r: {"level": 1.0} if r == {"cmd": "skill", "actor": 0x14, "index": 54} else {}))
         session.game, session.run_console, session.put_player = Mock(return_value=game), Mock(), Mock()

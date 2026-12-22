@@ -18,7 +18,7 @@ def scenario():
 
 class Beds(unittest.TestCase):
     def test_escape_waits_for_the_sleep_menus_slider(self):
-        # party-buys-house-guest, 2026-12-18: pressed 40 ms after the menu opened, and it stayed open.
+        # Pressed 40 ms after the menu opened, and it stayed open.
         log, hours = [], iter([None, 1.0])
         ctx = scenario()
         ctx.wait_for = polls(2)
@@ -134,7 +134,7 @@ class Use(unittest.TestCase):
         self.assertEqual(buying.furniture(ctx), dict(beds=[4], chests=[2, 6]))
 
     def test_taking_all_credits_the_hosts_bag_and_leaves_both_chests_empty(self):
-        # 20261219-162429: a guest's closed chest shows nothing of the host's change until it opens.
+        # A guest's closed chest shows nothing of the host's change until it opens.
         def visit(*, stocked=1, gained=1, guest=None, bag=4):
             ctx, taken = scenario(), []
             self.take_all = ctx.tap_key

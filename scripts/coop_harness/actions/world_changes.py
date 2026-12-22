@@ -80,8 +80,8 @@ class SharedWorld:
             return {f"menu {when}": "; ".join(problems)} if problems else {}
 
         with opened_container(ctx, "client", ref):
-            # The list state reads 2 before its entries can be read (20261220-042804, 044312: no length 0.1 s
-            # later). Wait for a readable list, not for any contents; each comparison is still one reading.
+            # The list state reads 2 before its entries can be read (no length for
+            # 0.1 s). Wait for a readable list, not for any contents; each comparison is still one reading.
             until(ctx, "[guest] the chest's entries can be read", lambda: list_texts(ctx, "client", "ContainerMenu"),
                   lambda entries: [], 5)
             yield shown

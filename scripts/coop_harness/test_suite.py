@@ -97,7 +97,7 @@ class Suite(unittest.TestCase):
         self.ctx.stop_duo.assert_not_called()
 
     def test_a_crash_of_another_run_while_this_one_queues_is_not_its_own(self):
-        # 20261220-120114: native-physics waited in the queue and failed on the crash of the run before it.
+        # native-physics waited in the queue and failed on the crash of the run before it.
         own, other = Path("crash-2026-12-20-12-00-00.log"), Path("crash-2026-12-20-12-05-59.log")
         logs = {"": [], "client": [own]}  # own: as the scenario before this one shut down
         self.ctx.crash_logs = lambda name: list(logs[name])

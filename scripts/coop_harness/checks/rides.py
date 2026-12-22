@@ -250,8 +250,8 @@ def horse_moved(first, rows, *, horizontal=False):
 
 def beside(row, number, gap):
     """The checked placement can choose another clear bearing at the same distance. A guest that joined inside the
-    host's horse leaves it sliding up to 17 units as it steps out (native-mounted-join 20261220-125814: 119.5 for 130,
-    20261217: 146.1). The crosshair's own check says whether it stands close enough to ride."""
+    host's horse leaves it sliding up to 17 units as it steps out (119.5 and 146.1
+    units for 130). The crosshair's own check says whether it stands close enough to ride."""
     player = field(field(row, "riders", dict), number, dict)
     off = math.dist(position(player, "player")[:2], position(row["horse"], "horse")[:2])
     problems = [] if abs(off - gap) < 20 else [f"{off:.1f} units from the horse, expected about {gap}"]
@@ -353,7 +353,7 @@ def smooth_riders(forms, bodies, events, most=40.0, snap=0.0, forbid=(), pop=0.0
 
 
 STALL = 0.06  # seconds: a frame this long shows the place it began with, and the next frame shows the rest
-SLOW = 0.045  # two of these within STALLED_FRAMES fall behind like one stall (60, 54, 18 and 49 ms, 2026-12-18)
+SLOW = 0.045  # two of these within STALLED_FRAMES fall behind like one stall (60, 54, 18 and 49 ms)
 STALLED_FRAMES = 4
 GALLOP = 700.0  # units a second, for a stalled frame and the next together (measured: 479 and 595, the driver's 600)
 

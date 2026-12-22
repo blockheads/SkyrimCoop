@@ -68,7 +68,7 @@ class GuestPick(unittest.TestCase):
             ctx.tap_key.assert_not_called()
 
     def test_the_guest_shows_the_shared_lines_though_the_hosts_closed_menu_found_another(self):
-        # Belethor, 2026-12-18: the same three texts, the first by line 525988 in the shared list and 693822 on the host.
+        # The same three texts, the first by line 525988 in the shared list and 693822 on the host.
         def rows(guest, host=(1, 2), shared=(9, 2), texts=("Sell?", "Business?")):
             def listed(infos):
                 return [dict(topic=40 + i, info=info, text=text) for i, (info, text) in enumerate(zip(infos, texts))]
@@ -95,7 +95,7 @@ class GuestPick(unittest.TestCase):
         ctx.tap_key.assert_not_called()
 
     def test_a_guests_pick_waits_for_the_list_the_hosts_line_ends_with(self):
-        # Belethor, 20261219-173712: the guest pressed on list 1 (INFO 806A4) as the host's line ended in list 2 (7F6BC).
+        # The guest pressed on list 1 (INFO 806A4) as the host's line ended in list 2 (7F6BC).
         def rows(number, info, saying, *, shown=None):
             def state(listed):
                 return dict(speaker=0x1A672, menu=True, speaker_talking=False, current_info=saying, swf=dict(state=1, allow_progress=1, cursor_index=0),
@@ -481,7 +481,7 @@ class PlayerEffects(unittest.TestCase):
         self.assertFalse(rules.claw_offers(choices, CLAW_TOPIC, CLAW_FOUND_LINES))
 
     def test_a_resting_cursor_leaves_the_row_before_it_hovers_it(self):
-        # dialogue-hover-while-guest-picks, 2026-12-18 09:34: the guest's keys recentred the host's list under its resting
+        # The guest's keys recentred the host's list under its resting
         # cursor, so option 1 sat under it; move_cursor made no move and no rollover highlighted it.
         from .actions import dialogue_mouse as mouse
         for cursor, moves in (([500, 400], [[440, 400], [500, 400]]), ([200, 100], [[500, 400]])):
@@ -494,7 +494,7 @@ class PlayerEffects(unittest.TestCase):
                 self.assertEqual([c.args[1] for c in ctx.move_cursor.call_args_list], moves)
 
     def test_a_character_unavailable_for_now_is_a_reading_to_wait_for(self):
-        # dialogue-guest-leaves-mid-line, 2026-12-18 09:33: right after the guest rejoined, the host refused to judge
+        # Right after the guest rejoined, the host refused to judge
         # Lucan's line for the guest's character and the refusal ended the run.
         game = Mock()
         ctx = Mock(failure=Failure, game=Mock(return_value=game))

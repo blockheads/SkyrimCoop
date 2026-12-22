@@ -146,7 +146,7 @@ class GuestChoice(unittest.TestCase):
         self.assertTrue(self.problems(self.host, self.guest, visitor=1))
 
     def test_the_guest_waits_for_the_list_the_greeting_ends_with(self):
-        # 20261220-115201: pressed on list 1 while the host's greeting E1561 still ran, refused on list 2 (dialogue R5).
+        # Pressed on list 1 while the host's greeting E1561 still ran, refused on list 2 (dialogue R5).
         early = dict(self.host, current_info=0xE1561, speaker_talking=True)
         self.assertIn("host's line", " ".join(self.problems(early, self.guest)))
         self.assertTrue(self.problems(dict(self.host, speaker_talking=True), self.guest))

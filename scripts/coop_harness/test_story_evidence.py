@@ -58,7 +58,7 @@ class Journals(unittest.TestCase):
         self.assertFalse(quests.stopped(dict(host=reset, guest=reset)))
         self.assertTrue(quests.stopped(dict(host=journal(flags=0x80), guest=journal(flags=0x80))))
         self.assertFalse(quests.radiant(dict(host=journal(), guest=journal())))
-        # 20261220-042909: the host's start still at 0x81, its created pelt not yet in its alias.
+        # The host's start still at 0x81, its created pelt not yet in its alias.
         self.assertTrue(quests.radiant(dict(host=journal(flags=0x81), guest=journal())))
         for roles in ([], [[0, False, 0x14]], [[3, True, 7]]):
             self.assertTrue(quests.radiant(dict(host=journal(roles=roles), guest=journal(roles=roles))))
@@ -311,7 +311,7 @@ class SharedStories(unittest.TestCase):
             if request.get("stop") or request.get("arm"):
                 return {}
             stage = 0 if request["quest"] == wedding.WEDDING or not state["home"] else wedding.HOME_CHOSEN
-            # 20261220-050058: the guest's quest runs with its own alias empty, and shows the host's role.
+            # The guest's quest runs with its own alias empty, and shows the host's role.
             role = [[wedding.SPOUSE, False, her[who]]]
             return journal(stage, roles=role, native_roles=role if who == "host" else [])
 
@@ -545,7 +545,7 @@ class Smithing(unittest.TestCase):
         ctx.turn_to.assert_not_called()
 
     def test_a_station_whose_foot_is_bare_floor_is_found_by_looking_up_its_body(self):
-        # 20261220-051025 (pair 2): the forge's origin is the floor before it, 153 units from the eye at 90 units, and
+        # The forge's origin is the floor before it, 153 units from the eye at 90 units, and
         # the look there met the floor. North and east of it the spot was 57 and 59 units up, on the forge.
         spots = iter([[0, 90, 66.6], [90, 0, 69.2], [0, -90, 10]])
         ctx = self.station(lambda instance: dict(crosshair=forge.FORGE if ctx.turn_to.call_count == 2 else 0, state=0),
@@ -940,7 +940,7 @@ class PartyScripts(unittest.TestCase):
         return ctx
 
     def test_the_wedding_scene_walks_both_players_and_lets_both_go(self):
-        # 20261220-111212: cast at stage 10, both on FF7F0 from stage 20 (+14 s), both let go at stage 30 (+63 s).
+        # Cast at stage 10, both on FF7F0 from stage 20 (+14 s), both let go at stage 30 (+63 s).
         walk = wedding.ALTAR_WALK
         door, altar = ([-1356, 218, 64], [-1356, 218, 64]), ([-1469, 216, 64], [-1425, 209, 64])
         ctx = self.ceremony([(0, 0), (walk, 0), (walk, walk), (walk, walk), (0, walk), (0, 0)], [door, altar])
@@ -951,7 +951,7 @@ class PartyScripts(unittest.TestCase):
         ctx.script_answer.assert_called_once_with(
             "host", "Quest", "SetCurrentStageID", [wedding.EVERYONE_INSIDE], on=wedding.WEDDING)
         ctx.console_on.assert_not_called()
-        # 20261221-192922: both entered at the altar and never walked; the walk starts from the door.
+        # Both entered at the altar and never walked; the walk starts from the door.
         self.assertEqual(ctx.put_player.call_args_list, [call("", wedding.DOOR), call("client", wedding.DOOR)])
         self.assertLess(ctx.method_calls.index(call.put_player("client", wedding.DOOR)),
                         ctx.method_calls.index(call.script_answer("host", "Quest", "SetCurrentStageID",

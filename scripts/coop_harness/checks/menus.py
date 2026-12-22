@@ -231,7 +231,7 @@ def purchase_step(row):
 
 
 def stack_count(count):
-    """An entry's count field (entryList.N.count, a number): its text is the bare name (20261220-045743)."""
+    """An entry's count field (entryList.N.count, a number): its text is the bare name."""
     if not isinstance(count, (int, float)) or isinstance(count, bool) or count < 1 or int(count) != count:
         raise Missing(f"unreadable stack count {count!r}")
     return int(count)

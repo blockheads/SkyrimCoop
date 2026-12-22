@@ -366,7 +366,7 @@ def follow_fall(ctx, owner, actor, other, copy):
 
 
 def persistent_statics(ctx, game, world, other):
-    """A plain save load can leave drawn walls under the world's persistent cell (Whiterun, 20261220-212027)."""
+    """A plain save load can leave drawn walls under the world's persistent cell (Whiterun)."""
     missing = [i for i, ref in other.items() if i < CREATED_ID and i not in world and ref.get("has_3d")
                and FORM_TYPE_NAMES.get(ref["type"]) == "STAT"]
     if not missing:

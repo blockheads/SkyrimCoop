@@ -1,7 +1,5 @@
 """The guest sneaks behind a closed door and empties Orgnar's chest unseen, while the host stands before him at the bar.
 Nobody attacks the host for it and nobody is charged.
-
-In a playtest on 2026-11-22 Orgnar and Delphine judged the host for the guest's theft and attacked.
 """
 from ...actions.inn_theft import orgnars_room
 

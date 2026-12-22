@@ -671,7 +671,7 @@ class RagdollTrace:
         delay = (c["delay"] if c else 300) * 1000
         owners = [s["wall"] for s in self.snaps(owner_game, owner)]
         # A getting-up owner's forearm and hand shake for some 150 ms (a bone back and forth 8-12 units a frame on the
-        # host's own Lydia, its copy's 6-12, 2026-11-11: either side of SNAP), and its copy's do after it. A copy's
+        # host's own Lydia, its copy's 6-12: either side of SNAP), and its copy's do after it. A copy's
         # snap is its owner's when the owner's bones jumped nearly as far in a frame around then, at any of its delays.
         lo, hi = self.DELAY_RANGE
         frames = [f for f in self.frames(owner_game, owner) if f["bodies"] and any(f["bodies"])]
@@ -713,7 +713,7 @@ class RagdollTrace:
     def drawn(frame):
         """Its 3D was drawn that frame (NiAVObject kNotVisible, 1 << 20, is the last frame's culling). Skyrim leaves a
         culled actor's skeleton where it was while its ragdoll's bodies move on: nobody sees those bones
-        (knockdown-front-and-back, 2026-11-11: a copy pushed out of the guest's view, its head node still for 3 s)."""
+        (knockdown-front-and-back: a copy pushed out of the guest's view, its head node still for 3 s)."""
         return not frame.get("flags_3d", 0) & (1 << 20)
 
     def owner_step(self, frames):
@@ -761,9 +761,9 @@ class RagdollTrace:
 
     def beyond_owner(self, owner_game, owner, copy_game, copy):
         """What the copy's bodies do that its owner's do not, as text, or None: a getting-up owner's own bones shake and
-        flicker in Skyrim (2026-11-11: 8 to 55 flickers a run on the host's own Lydia, its copy's count within one or
+        flicker in Skyrim (8 to 55 flickers a run on the host's own Lydia, its copy's count within one or
         two), so the copy is held to its owner's, with a margin. Flickers and jumps are judged on what is drawn: on the
-        frame it dies a copy's bodies drift up to 40 units and return while no bone moves (2026-12-18)."""
+        frame it dies a copy's bodies drift up to 40 units and return while no bone moves."""
         own, cop = self.measure(owner_game, owner), self.measure(copy_game, copy)
         if not cop:
             return None
@@ -788,7 +788,7 @@ class RagdollTrace:
             found.append(f"NEVER came to rest, its owner's did {own['seconds'] - own['rest']:.1f} s before the trace's end")
         return "; ".join(found) or None
 
-    # A copy shows its owner this long ago: its playback delay (measured 150 to 310 ms through a knockdown, 2026-11-11).
+    # A copy shows its owner this long ago: its playback delay (measured 150 to 310 ms through a knockdown).
     DELAY_RANGE = (100_000, 360_000)
 
 # What a brief trace leaves out besides TRACE_NOISE: steps, swings and idles that fire every few frames.

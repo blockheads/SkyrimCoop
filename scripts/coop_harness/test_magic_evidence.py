@@ -301,7 +301,7 @@ class PartyFights(unittest.TestCase):
             return {"host": dict(in_combat=target), "the guest game's copy": dict(in_combat=copy),
                     "guest": dict(in_combat=bystander), "the host game's copy": dict(in_combat=its_copy)}
 
-        # party-aggro-host-first 2026-12-17: the wolf after the host has not detected the guest (level -7).
+        # The wolf after the host has not detected the guest (level -7).
         self.assertFalse(fights.fight_with(rows(True, True, False, False), "host", -7))
         self.assertFalse(fights.fight_with(rows(True, True, True, True), "host", -7))
         self.assertEqual(fights.fight_with(rows(True, True, False, False), "host", 58),
@@ -318,7 +318,7 @@ class PartyFights(unittest.TestCase):
 
     def test_the_bystander_s_wait_meets_skyrim_s_gate_beside_an_owner_or_its_fight_and_the_party_s_otherwise(self):
         native, party = foes.NATIVE_WAIT_REFUSAL, foes.WAIT_REFUSAL
-        # party-aggro-host-first 2026-12-17: the undetected host met 40443's refusal beside the owner wolf; the
+        # The undetected host met 40443's refusal beside the owner wolf; the
         # undetected guest got the menu beside its copy, the detected guest the refusal.
         for who, listed, menu, error in (("host", False, None, None), ("guest", True, None, None),
                                          ("guest", False, 1, None),
@@ -550,7 +550,7 @@ class Bodies(unittest.TestCase):
             guest_loot_menu_follows_corpse.run(ctx)
 
     def test_the_raised_zombie_is_read_through_the_one_copy_its_session_has_now(self):
-        # reanimated-npc-stands-on-copies 20261219-170624, -191849: the raise retires the dead body's copy (DBC) and the
+        # The raise retires the dead body's copy (DBC) and the
         # guest shows a new one (DBD); copy_of right after the raise still found DBC, so every later read was of DBC.
         session, old, new = 0x80000000FF00082A, 0xFF000DBC, 0xFF000DBD
         up = dict(state=dict(dead=False), mod=dict(runtime=dict(life_state=corpses.REANIMATED)), placement={})

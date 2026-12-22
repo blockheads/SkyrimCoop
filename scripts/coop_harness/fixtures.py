@@ -56,7 +56,7 @@ class Fixtures:
 
     def record_world_home(ctx, preserve_current=False):
         # Saved stories keep their weather and hour; empty test worlds use clear noon. The guest follows normal sync.
-        # A status read just after a load can have no calendar yet (20261220-101122).
+        # A status read just after a load can have no calendar yet.
         fields = ("year", "month", "day", "hour", "scale")
         ctx.wait_for("baseline: the host's calendar can be read", lambda: all(f in ctx.calendar("") for f in fields), 10)
         time_ = ctx.calendar("")
@@ -304,8 +304,8 @@ class Fixtures:
                 log(f"a player left the late save's cell: the party loads {save}")
                 ctx.load_party(save)
         home = ctx.load_home("")
-        # A conversation still running on an NPC about to go would be removed under it (the guest crash in 37541,
-        # 2026-10-29): the play path for that is placed-speaker-deleted-mid-conversation, not the baseline.
+        # A conversation still running on an NPC about to go would be removed under it (the guest crash in
+        # 37541): the play path for that is placed-speaker-deleted-mid-conversation, not the baseline.
         if any(ctx.dialogue(name).get("speaker") for name in ("", "client")):
             ctx.close_dialogues()
         ctx.dismiss_pack_popups()
