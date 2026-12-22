@@ -119,6 +119,15 @@ a reference from a stored change buffer and supply its old ID to slot 0x38 (3571
 The later form's type, address and handle are unknown. The report cannot tell which path ran or
 establish that the original actor returned.
 
+**Deleted or only unloaded.** Both leave a created reference with no registered form. Read in IDA (1.7.104, 2026-12-22):
+
+- Deleted: `TESObjectREFR::SetDelete` (19565) erases its row from the change map (35583) unless the row holds a buffer.
+- Unloaded: 35570 stores its changes in the row's buffer, and its cell brings it back from there.
+- `IsFormIDInUse` (35593) asks for the row. No form and no row means it is gone for good (`DropCollected`).
+- The deleted flag alone can be missed. `ObjectReference.Delete` (56154) sets it from a script, and its functor (56116)
+  collects the reference after the same frame's rendering. The console's `MarkForDelete` (22510) queues the reference
+  for 21919 the same way. The host looks once a frame.
+
 **Identity.** Track a creation within its world and retire its mapping on removal. For a reference,
 resolve the original local handle (17201) and verify the registration before acting. A matching number
 and type cannot establish continuity. Keep an item's shared identity independent of its local number.

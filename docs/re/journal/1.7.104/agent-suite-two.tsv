@@ -356,3 +356,19 @@ time	op	id	rva	item
 2026-12-22T16:13:51Z	comment	40036	0x728620	{"addr": "0x140728620", "comment": "AddressLib ID 40036. Ends a hold of the matching kind (scripted or not). A counted kill (+0x2F8 > 1) is queued for g_thePlayer whoever dealt it: right for a kill move's victim on a guest's own game, wrong on the host for a flying dragon a guest killed (42848 ends its hold on landing)."}
 2026-12-22T16:14:07Z	name	28890	0x4786a0	{"addr": "0x1404786a0", "name": "BGSProcedureOrbit::UpdateUnloaded"}
 2026-12-22T16:16:30Z	comment		0x68990a	{"addr": "0x14068990a", "comment": "Sit state 0 only, and controller flag 0x20000 clear: a layer 30 capsule with 0x8000 gets its collision back here, in the same call as CharacterStep. The seated branch below never clears it: StepOrStop with no step, 78292 turns the capsule, then the controller is placed."}
+2026-12-22T16:40:24Z	read	19565	0x2e3de0	{"name": "TESObjectREFR::SetDelete"}
+2026-12-22T16:40:26Z	read	36459	0x64dab0	{"name": "GarbageCollector::Add"}
+2026-12-22T16:40:31Z	read		0xa42d46	{"name": "SkyrimScript__anonymous_namespace__DisableFunctor::Func6_56115"}
+2026-12-22T16:40:31Z	read	22510	0x3629b0	{"name": "GameFunc::handler::MarkForDelete"}
+2026-12-22T16:40:32Z	read	19468	0x2dc620	{"name": "sub_1402DC620"}
+2026-12-22T16:41:56Z	read	35583	0x616ee0	{"name": "sub_140616EE0"}
+2026-12-22T16:41:56Z	read		0x3462e0	{"name": "DrainQueuedReferenceTasks_21919"}
+2026-12-22T16:41:57Z	read	35593	0x618130	{"name": "BGSSaveLoadGame::IsFormIDInUse"}
+2026-12-22T16:42:19Z	name	35583	0x616ee0	{"addr": "0x140616EE0", "name": "BGSSaveLoadGame::DropUnbufferedChange"}
+2026-12-22T16:42:19Z	name	19468	0x2dc620	{"addr": "0x1402DC620", "name": "TESObjectCELL::DtorReleaseReference_19468"}
+2026-12-22T16:42:21Z	comment	35583	0x616ee0	{"addr": "0x140616EE0", "comment": "35583: erases the form's row from the change map unless it holds a stored buffer (+0x10). A deleted created reference loses its row here (19565), an unloaded one keeps its buffered row (35570)."}
+2026-12-22T16:42:21Z	comment	19468	0x2dc620	{"addr": "0x1402DC620", "comment": "19468: a cell's destructor, per reference: SetParentCell(null), then GarbageCollector::Add unless persistent in an exterior."}
+2026-12-22T16:42:21Z	comment		0x362a91	{"addr": "0x140362A91", "comment": "Console MarkForDelete of a non-persistent, fileless reference: queued here after SetDelete; 21919 collects it from the main loop."}
+2026-12-22T16:42:21Z	comment	35593	0x618130	{"addr": "0x140618130", "comment": "35593(this, formId): the change map still has a row for this number. False with no form registered: a created reference is gone for good, not unloaded."}
+2026-12-22T16:42:21Z	comment	29149	0x4871b0	{"addr": "0x1404871B0", "comment": "29149: not on the path of the capsule read (2026-12-22)."}
+2026-12-22T16:42:51Z	read	35502	0x613220	{"name": "sub_140613220"}

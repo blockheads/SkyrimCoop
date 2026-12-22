@@ -153,13 +153,14 @@ bool FakeInventory::TryGrab(SubjectId aObject)
 
 LocalObject FakeInventory::Observe(SubjectId aObject)
 {
+    LocalObject seen{held};
+    seen.removed = removed.contains(aObject);
     if (!objects.contains(aObject))
-        return {held, {}};
-    LocalObject seen{held, objects.at(aObject)};
+        return seen;
+    seen.inWorld = objects.at(aObject);
     if (stacks.contains(aObject))
         seen.stack = stacks.at(aObject);
     seen.leveled = leveled.contains(aObject);
-    seen.removed = removed.contains(aObject);
     return seen;
 }
 
@@ -195,16 +196,12 @@ void FakeInventory::DeleteDrop(SubjectId aObject, bool aCollected)
         if (aCollected)
             freeForms.push_back(it->second.form);
     }
+    // Deleted or collected, never unloaded: the adapter tells them apart by the change record (35593).
+    removed.insert(aObject);
     if (aCollected)
-    {
         objects.erase(aObject);
-        removed.erase(aObject);
-    }
     else if (objects.contains(aObject))
-    {
         objects.at(aObject) = false;
-        removed.insert(aObject);
-    }
 }
 
 void FakeInventory::RemoveFromWorld(SubjectId aObject)

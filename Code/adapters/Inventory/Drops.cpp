@@ -6,6 +6,7 @@
 #include <NoCopyMove.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <SaveLoad.h>
 #include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Inventory/Aliases.h>
@@ -178,6 +179,18 @@ TESObjectREFR* ResolveDrop(SubjectId aObject)
                    ItemBase(ref->baseForm)
                ? ref
                : nullptr;
+}
+
+bool DropCollected(SubjectId aObject)
+{
+    uint32_t form{};
+    {
+        const std::lock_guard lock(s_lock);
+        if (const auto found = s_names.Reference(aObject))
+            form = found->form;
+    }
+    const auto* save = BGSSaveLoadGame::Get();
+    return form && save && !TESForm::GetById(form) && !save->IsFormIdInUse(form);
 }
 
 size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm))

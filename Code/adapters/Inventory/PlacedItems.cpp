@@ -259,6 +259,8 @@ LocalObject InspectPlaced(SubjectId aObject)
             seen.stack = Stack(*object->baseForm, list);
         }
     }
+    else
+        seen.removed = DropCollected(aObject);
     return seen;
 }
 

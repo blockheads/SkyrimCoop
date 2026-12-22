@@ -827,7 +827,7 @@ TEST_CASE("Console deletion of a released bucket keeps the host's save gate and 
     const auto place = ConsoleEdit("PlaceAtMe", "player.placeatme 747FB 1", 0x14);
     REQUIRE(place);
 
-    auto runRound = [&](bool deleteGuestTwin) {
+    const auto runRound = [&](bool deleteGuestTwin) {
         std::set<SubjectId> before;
         for (const auto& [id, _] : games.homeBag.twins)
             before.insert(id);
@@ -878,10 +878,7 @@ TEST_CASE("Console deletion of a released bucket keeps the host's save gate and 
     REQUIRE(published);
     const auto opened = archive.Open();
     REQUIRE(opened);
-    if (!collected)
-        CHECK(opened->inventory.objects.empty());
-    else
-        CHECK(opened->inventory.objects.size() <= 1);
+    CHECK(opened->inventory.objects.empty());
     const auto guestRow = std::ranges::find(opened->characters, guestId, &Character::id);
     REQUIRE(guestRow != opened->characters.end());
     CHECK(guestRow->bag.contains(stolenItem));
