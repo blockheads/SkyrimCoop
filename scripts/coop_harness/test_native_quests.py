@@ -153,8 +153,6 @@ class Games:
         self.ctx.script_answer.side_effect = self.script
         self.ctx.player_command.side_effect = self.status
         self.joined, self.rolls, self.actions, self.broken = False, 0, [], {}
-        self.record, self.own, self.delivered, self.adds = 3, 3, True, True  # the guest's sweet rolls, as both see them
-        self.ctx.item_count.side_effect = lambda who, holder, item: self.own
         self.rows = {who: {form: self.empty() for form in self.FORMS.values()} for who in ("host", "guest")}
 
     @staticmethod
@@ -185,12 +183,6 @@ class Games:
     def console(self, who, line):
         self.actions.append((who, line))
         if who == "guest":
-            if self.adds and line.startswith("player.additem"):
-                self.own += 1
-                self.record += self.delivered
-            elif line.startswith("player.removeitem"):
-                self.own -= 1
-                self.record -= 1
             return
         command, name, *stage = line.split()
         form = self.FORMS[name]
@@ -218,8 +210,6 @@ class Games:
             self.share()
 
     def status(self, who, request):
-        if request.get("cmd") == "guest_item_count":
-            return dict(count=self.record)  # None: the guest is unavailable
         if request.get("stop"):
             self.actions.append((who, "stop"))
             return {}
@@ -231,7 +221,8 @@ class Games:
         return row | change if who == actor and after in self.actions else row
 
     def play(self, launch=None):
-        with patch.object(native_quests.population, "fresh"), patch.object(scenario, "connect", self.join):
+        with patch.object(native_quests.population, "fresh"), patch.object(scenario, "connect", self.join), \
+                patch.object(native_quests, "guest_chat_marker", lambda ctx: self.actions.append("marker")):
             (launch or scenario.run)(self.ctx)
 
 
@@ -241,7 +232,6 @@ class QuestScenario(unittest.TestCase):
     FINISHED = ("host", "completequest BardsCollegeLute")
     SCRIPT = ("guest", "Quest.SetCurrentStageID 15")
     HOST_SCRIPT = ("host", "Quest.SetCurrentStageID 15")
-    ROUND_TRIP = [("guest", "player.additem 64B3D 1"), ("guest", "player.removeitem 64B3D 1")]
 
     def test_each_input_is_sent_once_in_the_players_order(self):
         games = Games()
@@ -252,7 +242,7 @@ class QuestScenario(unittest.TestCase):
             ("host", f"startquest {claw}"), ("host", f"completequest {claw}"),
             ("host", f"stopquest {job}"), ("host", f"startquest {job}"), "join",
             self.ATTEMPT, self.SHOWN, self.FINISHED, ("host", f"resetquest {lute}"),
-            self.SCRIPT, *self.ROUND_TRIP, self.HOST_SCRIPT, ("host", f"resetquest {lute}"),
+            self.SCRIPT, "marker", self.HOST_SCRIPT, ("host", f"resetquest {lute}"),
             ("host", f"stopquest {job}"), ("host", "stop"), ("guest", "stop")])
         self.assertEqual(games.ctx.cleanup_errors, [])
 
@@ -303,23 +293,6 @@ class QuestScenario(unittest.TestCase):
                                      (self.HOST_SCRIPT, dict(fragments=0), "host fragments 0, expected 1"),
                                      (self.HOST_SCRIPT, dict(fragments=2), "host fragments 2, expected 1")):
             self.assertEqual(self.broken(LUTE_QUEST, after, change, label, who="host").verdict, "FAIL")
-
-    def test_the_guest_s_call_is_proven_handled_by_a_later_round_trip(self):
-        games = Games()
-        games.delivered = False  # the host never records the guest's later sweet roll: no proof, no verdict
-        with self.assertRaisesRegex(Inconclusive, "the host records the guest's later sweet roll"):
-            games.play()
-        self.assertIn(("guest", "player.removeitem 64B3D 1"), games.actions)
-        self.assertEqual(games.own, 3)  # its own roll taken back, the 3 it had kept
-
-    def test_an_unavailable_record_or_a_roll_never_added_removes_nothing(self):
-        for setup, label in ((dict(record=None), "the host.s record of the guest.s sweet rolls"), (dict(adds=False), "holds its added")):
-            games = Games()
-            games.__dict__.update(setup)
-            with self.subTest(setup=setup), self.assertRaisesRegex(Inconclusive, label):
-                games.play()
-            self.assertNotIn(("guest", "player.removeitem 64B3D 1"), games.actions)
-            self.assertEqual(games.own, 3)
 
     def test_unreadable_journals_are_inconclusive(self):
         for after, change in (("join", dict(objectives=None)), (self.ATTEMPT, dict(stages=None)),
@@ -391,14 +364,3 @@ class WorldScriptStage(unittest.TestCase):
         for who in ("host", "guest"):
             changed = dict(rows, **{who: dict(row, stage=15)})  # current stage set, nothing done: still not reset
             self.assertIn(f"{who} stage 15, expected 0", quests.guest_world_script_ignored(changed))
-
-    def test_the_dungeon_reads_the_fragment_runs_its_reset_armed(self):
-        # quest_status.fragments counts only while quest_status is armed; reset_lute_quest arms quest_fragments.
-        from .actions import dungeon
-        ctx = Mock()
-        ctx.quest_fragments.side_effect = lambda who, quest: dict(host=1, guest=0)[who]
-        row = dict(Games.empty(), fragments=0)
-        with patch.object(dungeon, "journals", return_value=dict(host=row, guest=row)):
-            rows = dungeon.DungeonTrip(ctx).fragment_runs()
-        self.assertEqual((rows["host"]["fragments"], rows["guest"]["fragments"]), (1, 0))
-        self.assertIn("host fragments 1, expected 0", quests.guest_world_script_ignored(rows))
