@@ -181,7 +181,6 @@ class Commands:
         passed = False
         try:
             # Both games boot at once, then each is waited for.
-            started = {}
             for name in ("", "client"):
                 _game = ctx.game(name)
                 log(f"--- {name or 'host'} ---")
@@ -189,7 +188,7 @@ class Commands:
                 # a save it loaded itself would be its own world, which it hosts (SteamService::HostWorld).
                 join_at_menu = args.save and name and not load_only
                 launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if join_at_menu else args
-                started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
+                ctx.start_launch(launch_args, run_dir, _game=_game)
                 if keep and not name:
                     # Only a replacement duo invalidates restart options. Some flows restart just the host.
                     (ctx.host.control / BOOT_FILE).unlink(missing_ok=True)
@@ -199,9 +198,10 @@ class Commands:
                     keep = False
                     raise Inconclusive("the deployed DLLs changed while the duo was starting")
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
-                    ctx.await_or_relaunch(launch_args, started.pop(name)[1], run_dir, _game=_game)
-            for name, (launch_args, launcher) in started.items():
-                ctx.await_or_relaunch(launch_args, launcher, run_dir, _game=ctx.game(name))
+                    ctx.await_or_relaunch(_game=_game)
+            if not WINDOWS:
+                for game in ctx.games:
+                    ctx.await_or_relaunch(_game=game)
             if load_only:
                 if args.keep_running:
                     ctx.record_boot(args, run_dir, launch)

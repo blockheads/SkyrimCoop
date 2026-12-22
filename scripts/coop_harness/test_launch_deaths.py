@@ -112,7 +112,7 @@ class LaunchDeaths(unittest.TestCase):
         crash.write_text("77397+0x31")
         ctx = self.relaunching(LaunchDeath("", "proton.log: nodrv_CreateWindow"), "alive")
         ctx.crash_logs = Mock(return_value=[crash])
-        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game), "alive")
+        self.assertEqual(ctx.await_or_relaunch(_game=self.game), "alive")
         ctx.stop_game.assert_called_once_with(_game=self.game)
         self.assertEqual(self.relaunched, [self.game])
         self.assertEqual(ctx.await_launch.call_args.args[1], "second host launcher")
@@ -132,7 +132,7 @@ class LaunchDeaths(unittest.TestCase):
                                "alive")
         launch = dict(started=time.time(), prior_crashes={"": [], "client": []})  # listed before the launch
         ctx.crash_logs = Mock(side_effect=lambda name: [crash] if name == "client" else [])
-        ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=ctx.guest)
+        ctx.await_or_relaunch(_game=ctx.guest)
         [record] = ctx.launch_deaths
         self.assertEqual(record["crashes"], [crash.name])
         ctx.git_head = Mock(return_value="abc")
@@ -162,10 +162,10 @@ class LaunchDeaths(unittest.TestCase):
                 del ctx.await_launch  # the real one names the game that died
                 args = argparse.Namespace(main_menu=True, boot_timeout=5, world_timeout=5)
                 game.read_status = lambda: dict(pid=1) if self.relaunched else None
-                launcher = ctx.pending_launches[game.name]["launcher"]
-                launcher.proton_log.write_text("00f4:err:winediag:nodrv_CreateWindow\n")
+                ctx.pending_launches[game.name].update(args=args)
+                ctx.pending_launches[game.name]["launcher"].proton_log.write_text("00f4:err:winediag:nodrv_CreateWindow\n")
                 with patch("coop_harness.runtime.main_menu_ready", return_value=True):
-                    ctx.await_or_relaunch(args, launcher, self.run_dir, _game=game)
+                    ctx.await_or_relaunch(_game=game)
                 self.assertEqual(self.relaunched, [game])
 
     def test_a_games_crash_logs_and_reports_are_read_from_its_own_my_games(self):
@@ -180,16 +180,30 @@ class LaunchDeaths(unittest.TestCase):
     def test_a_second_death_in_the_same_launch_fails(self):
         ctx = self.relaunching(LaunchDeath("", "a"), LaunchDeath("", "b"))
         with self.assertRaises(LaunchDeath):
-            ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game)
+            ctx.await_or_relaunch(_game=self.game)
         self.assertEqual(len(self.relaunched), 1)
         self.assertEqual(len(ctx.launch_deaths), 1)
 
     def test_a_crash_after_our_dll_loaded_is_never_relaunched(self):
         ctx = self.relaunching(GameCrash("host crashed: XAudio2_7"))
         with self.assertRaises(GameCrash):
-            ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game)
+            ctx.await_or_relaunch(_game=self.game)
         self.assertEqual(self.relaunched, [])
         self.assertEqual(ctx.launch_deaths, [])
+
+    def test_the_host_past_its_heartbeat_keeps_its_launcher_when_the_guest_is_relaunched(self):
+        ctx = self.relaunching()
+        waited = []
+
+        def await_launch(args, launcher, *, _game=None):
+            waited.append(launcher)
+            ctx.pending_launches.pop("", None)  # the host's heartbeat
+            if len(waited) == 1:
+                raise LaunchDeath("client", "proton.log: nodrv_CreateWindow")  # while the host's world loads
+        ctx.await_launch = Mock(side_effect=await_launch)
+        ctx.await_or_relaunch(_game=self.game)
+        self.assertEqual(self.relaunched, [ctx.guest])
+        self.assertIs(waited[0], waited[1])
 
     def test_the_guests_windowless_crash_while_the_duo_waits_on_the_host_relaunches_the_guest(self):
         ctx = self.relaunching()
@@ -208,14 +222,13 @@ class LaunchDeaths(unittest.TestCase):
                 ctx.check_for_crash()
             return f"{_game.name or 'host'} alive on {launcher}"
         ctx.await_launch = Mock(side_effect=await_launch)
-        first_guest = ctx.pending_launches["client"]["launcher"]
-        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), Mock(), self.run_dir, _game=self.game),
+        self.assertEqual(ctx.await_or_relaunch(_game=self.game),
                          f"host alive on {ctx.pending_launches['']['launcher']}")
         self.assertEqual(self.relaunched, [guest])
         self.assertEqual([(d["game"], d["signature"]) for d in ctx.launch_deaths],
                          [("client", "proton.log: get_desktop_window failed to start explorer")])
-        # the duo then waits on the guest it started first: the relaunched one is awaited instead
-        self.assertEqual(ctx.await_or_relaunch(argparse.Namespace(), first_guest, self.run_dir, _game=guest),
+        # the duo then waits on the relaunched guest, not on the one it started first
+        self.assertEqual(ctx.await_or_relaunch(_game=guest),
                          "client alive on second client launcher")
 
     def test_a_crash_is_a_launch_death_only_before_the_heartbeat_and_with_the_proton_line(self):

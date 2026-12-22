@@ -1579,7 +1579,9 @@ class PlacedPickup(unittest.TestCase):
         ctx.git_head = Mock(return_value="abcd")
         args.run_dir = ctx.host.control / "run"
         args.run_dir.mkdir()
-        with patch.multiple(ctx, check_prerequisites=Mock(), start_launch=Mock(), collect_logs=Mock(),
+        starts = Mock(side_effect=lambda args, run_dir, *, _game: ctx.pending_launches.update(
+            {_game.name: dict(args=args, launcher=Mock())}))
+        with patch.multiple(ctx, check_prerequisites=Mock(), start_launch=starts, collect_logs=Mock(),
                             run_console=Mock(), start_session=Mock()), contextlib.redirect_stdout(io.StringIO()):
             ctx.command_duo(args)
             self.assertEqual([call.args[0] for call in ctx.start_launch.call_args_list], [args, args])
@@ -5948,8 +5950,8 @@ class PackDuoTests(unittest.TestCase):
             session = Session()
             self.addCleanup(session.close)
             session.check_prerequisites = Mock()
-            session.start_launch = Mock(return_value="launcher")
-            session.await_launch = Mock()
+            session.start_launch = Mock()
+            session.await_or_relaunch = Mock()
             session.wait_cell_startup_animations = Mock()
             session.start_session = Mock(side_effect=StopBeforeSession())
             session.collect_logs = Mock()

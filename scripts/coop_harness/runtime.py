@@ -987,7 +987,8 @@ class Runtime:
         log(f"Copied the late save {save} into {target.parent}")
 
     def launch(ctx, args, run_dir, *, _game=None):
-        launched = ctx.await_or_relaunch(args, ctx.start_launch(args, run_dir, _game=_game), run_dir, _game=_game)
+        ctx.start_launch(args, run_dir, _game=_game)
+        launched = ctx.await_or_relaunch(_game=_game)
         if "run_dir" in vars(ctx):
             ctx.record_restart(ctx.game(_game), run_dir)
         return launched
@@ -1087,8 +1088,8 @@ class Runtime:
             return "skse64_loader.log: Launching SkyrimSE.exe failed (731)"
         if signature := ctx.proton_death(launcher):
             return signature
-        plugin = _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log"
-        if launcher.poll() is not None and not any(fresh(path) for path in (_game.my_games / "SKSE/skse64.log", plugin)):
+        logs = _game.my_games / "SKSE/skse64.log", ctx.plugin_log(_game.name)
+        if launcher.poll() is not None and not any(fresh(path) for path in logs):
             return "the launcher exited with no new SKSE or plugin log"
         return None
 
@@ -1101,16 +1102,17 @@ class Runtime:
         marker = next((marker for marker in ctx.PROTON_DEATHS if marker in text), None)
         return marker and f"proton.log: {marker}"
 
-    def await_or_relaunch(ctx, args, launcher, run_dir, *, _game=None):
+    def await_or_relaunch(ctx, *, _game=None):
         """await_launch; a launch that provably died in Wine's start-up (this game's, or the other game's still
         waiting for its heartbeat) is kept, recorded in launch_deaths and started once more. A second death, or any
         crash after a heartbeat, fails as always (testing.md, Launch deaths)."""
         _game = ctx.game(_game)
+        pending = ctx.pending_launches[_game.name]
         while True:
-            # The other game's wait may have relaunched this one: wait on its newest launcher.
-            launcher = ctx.pending_launches.get(_game.name, {}).get("launcher", launcher)
+            # Either game's wait may have relaunched this one; after its heartbeat it has no record.
+            pending = ctx.pending_launches.get(_game.name, pending)
             try:
-                return ctx.await_launch(args, launcher, _game=_game)
+                return ctx.await_launch(pending["args"], pending["launcher"], _game=_game)
             except LaunchDeath as death:
                 ctx.relaunch_dead(death)
 
@@ -1173,7 +1175,7 @@ class Runtime:
         _game = ctx.game(_game)
         sources = {
             "status.json": _game.control / "status.json",
-            "tp_client.log": _game.install / f"Data/SKSE/Plugins/logs/tp_client{'-' + _game.name if _game.name else ''}.log",
+            "tp_client.log": ctx.plugin_log(_game.name),
             "skse64.log": _game.my_games / "SKSE/skse64.log",
             "skse64_loader.log": _game.my_games / "SKSE/skse64_loader.log",
         }

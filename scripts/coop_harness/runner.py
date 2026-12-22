@@ -663,7 +663,7 @@ class Runner:
                 print(f"{name:28s} {sum(passed(r) for r in mine)}/{len(mine)} passed")
         if restarts:
             print(f"{'baseline broken by':28s} {', '.join(restarts)}")
-        if deaths := getattr(ctx, "launch_deaths", []):
+        if deaths := ctx.launch_deaths:
             print(f"{'launch deaths (relaunched)':28s} {len(deaths)}: "
                   + ", ".join(f"{d['time']} {d['game']} ({d['signature']})" for d in deaths))
         print(f"{'total':28s} {time.monotonic() - suite_start:5.1f}s")

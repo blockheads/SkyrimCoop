@@ -166,6 +166,7 @@ class CharacterPicks(unittest.TestCase):
 class JoinWorld(unittest.TestCase):
     def setUp(self):
         ctx = self.ctx = Mock()
+        ctx.games = ctx.host, ctx.guest
         ctx.failure = TestFailure
         ctx.wait_for.side_effect = polls(16)
         ctx.host.read_status.return_value = dict(heartbeat("hosting", transfer=False), player_id=1)
