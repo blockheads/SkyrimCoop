@@ -1,6 +1,6 @@
 #include <inventory/rules/Drops.h>
 #include <Messages/BodyMessages.h>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <fake/BodyGames.h>
 #include <cmath>
 

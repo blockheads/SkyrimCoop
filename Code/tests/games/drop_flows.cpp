@@ -1,6 +1,6 @@
 #include <algorithm>
 #include <array>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <fake/ChestGames.h>
 #include <fake/FakeWorld.h>
 #include <fake/SaveGames.h>

@@ -205,8 +205,7 @@ struct FakeCopies final : CopyPort
     [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
-    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks,
-                       AppearanceUpdate (*aDecide)(bool, bool)) override;
+    void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     [[nodiscard]] std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
                                                                 ObjectAddress aFurniture) const override;
     bool Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture) override;

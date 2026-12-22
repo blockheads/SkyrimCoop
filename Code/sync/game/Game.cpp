@@ -3,7 +3,7 @@
 #include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <core/Lookup.h>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <game/Game.h>
 #include <inventory/rules/Pickup.h>
 #include <quests/QuestTypes.h>
@@ -412,7 +412,7 @@ bool Game::ClearCopies()
 void Game::NameImage()
 {
     if (auto* drops = m_ports.inventory.Drops())
-        static_cast<void>(drops->NameImage(&ImageId));
+        static_cast<void>(drops->NameImage());
 }
 
 void Game::BetweenFrames()

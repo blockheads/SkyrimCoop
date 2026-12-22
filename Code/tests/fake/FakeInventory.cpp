@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <core/ReferenceTypes.h>
 #include <fake/FakeInventory.h>
 #include <utility>
 
@@ -76,12 +77,12 @@ DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDr
     return {DropState::Bound, aOriginal->form};
 }
 
-size_t FakeInventory::NameImage(SubjectId (*aName)(uint32_t aForm))
+size_t FakeInventory::NameImage()
 {
     size_t named{};
     for (const auto& [ref, ground] : loose)
     {
-        const auto name = aName(ref.form);
+        const auto name = ImageId(ref.form);
         if (name == SubjectId{} || std::ranges::any_of(twins, [&](const auto& aRow) { return aRow.second == ref; }) ||
             twins.contains(name))
             continue;

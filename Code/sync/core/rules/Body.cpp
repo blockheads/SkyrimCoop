@@ -2,7 +2,7 @@
 #include <cmath>
 #include <core/rules/Location.h>
 #include <core/rules/Body.h>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 
 namespace Coop
 {

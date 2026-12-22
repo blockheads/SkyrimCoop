@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <core/rules/NpcSubject.h>
 #include <inventory/DropTypes.h>
 #include <inventory/rules/Drops.h>

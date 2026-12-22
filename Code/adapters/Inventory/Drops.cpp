@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <core/ReferenceTypes.h>
 #include <inventory/DropTypes.h>
 #include <Values/Holdings.h>
 #include <mutex>
@@ -193,7 +194,7 @@ bool DropCollected(SubjectId aObject)
     return form && save && !TESForm::GetById(form) && !save->IsFormIdInUse(form);
 }
 
-size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm))
+size_t NameImageReferences()
 {
     const auto start = std::chrono::steady_clock::now();
     std::vector<uint32_t> created;
@@ -217,7 +218,7 @@ size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm))
             continue;
         const NativeDrop key{id, ref->GetHandle().handle.iBits};
         const std::lock_guard lock(s_lock);
-        if (s_names.NameImage(key, aName(id)))
+        if (s_names.NameImage(key, ImageId(id)))
             ++bound;
     }
     const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -296,9 +297,9 @@ DropRead PlacedItems::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop
     return Bind(local, aItem.object, aOriginal.has_value());
 }
 
-size_t PlacedItems::NameImage(SubjectId (*aName)(uint32_t aForm))
+size_t PlacedItems::NameImage()
 {
-    return NameImageReferences(aName);
+    return NameImageReferences();
 }
 
 bool PlacedItems::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)

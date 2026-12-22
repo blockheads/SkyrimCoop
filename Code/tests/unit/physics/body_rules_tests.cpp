@@ -1,6 +1,6 @@
 #include <cmath>
 #include <catch2/catch.hpp>
-#include <core/rules/ImageSubject.h>
+#include <core/ReferenceTypes.h>
 #include <limits>
 #include <physics/rules/Authority.h>
 #include <physics/rules/Keyframed.h>

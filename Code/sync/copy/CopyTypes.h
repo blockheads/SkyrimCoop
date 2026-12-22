@@ -213,6 +213,7 @@ enum class AppearanceUpdate : uint8_t
     SwitchRace,
     SwitchRaceAndRebuild
 };
+[[nodiscard]] AppearanceUpdate DecideAppearance(bool aRaceChanged, bool aHasModel);
 // AIProcess::Update3DModel_Impl (39395) flags for an in-place race change whose new base already has the race:
 // bit 0x20 detaches Havok (19730 -> 37307) and calls Actor::Load3D (37177, which omits InitHavok for NPCs),
 // bit 0x04 rebuilds the head, and bit 0x10 runs SetScale (19665) -> Func168_37306 + InitHavok (37308 -> 37551),

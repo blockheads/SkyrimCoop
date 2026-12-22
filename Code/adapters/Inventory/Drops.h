@@ -12,5 +12,5 @@ namespace Coop::Native
 [[nodiscard]] bool DropCollected(SubjectId aObject);
 void ForgetDrops();
 // Names every save-created item reference of the loaded image that no drop holds yet. Returns how many it named.
-size_t NameImageReferences(SubjectId (*aName)(uint32_t aForm));
+size_t NameImageReferences();
 } // namespace Coop::Native
