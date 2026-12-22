@@ -23,7 +23,8 @@ namespace TestHarness::Scripts
                aFunction == "DisablePlayerControls" || aFunction == "EnablePlayerControls" ||
                aFunction == "AdvanceSkill" || aFunction == "ShowTrainingMenu";
     if (aClass == "ObjectReference")
-        return aFunction == "AddItem" || aFunction == "RemoveItem" || aFunction == "MoveTo";
+        return aFunction == "AddItem" || aFunction == "RemoveItem" || aFunction == "MoveTo" ||
+               aFunction == "PlaceAtMe";
     if (aClass == "Quest")
         return aFunction == "Start" || aFunction == "SetCurrentStageID";
     if (aClass == "Scene")

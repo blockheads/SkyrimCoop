@@ -351,7 +351,7 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         return TravelStep::AirborneRide;
     // After landing the copy can bounce off a rock. A normal step leaves it falling under its own gravity (78275).
     const bool bounced = ridden && !at.grounded && at.z - aTarget.z > kBankSway;
-    if (aJump || aSeen->earlyClimb || bounced || at.collides != aTarget.collides || ArrivesAt(at, aTarget, aBorder))
+    if (aJump || aSeen->earlyClimb || bounced || (at.collides && !aTarget.collides) || ArrivesAt(at, aTarget, aBorder))
     {
         // It gets up where its owner stands. Placing it now would carry the rising body down to the floor.
         constexpr float kSameSpot = 16.f;

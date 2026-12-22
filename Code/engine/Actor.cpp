@@ -100,25 +100,20 @@ bool Actor::CapsuleCollides() const noexcept
     return (filter & 0x7F) != bhkCharacterController::kCapsuleLayer || !(filter & bhkCharacterController::kFilterNoCollision);
 }
 
-bool Actor::SetCapsuleCollision(bool aCollides) noexcept
+void Actor::StopCapsuleCollision() noexcept
 {
     const auto* pProcess = currentProcess;
     const auto* pController = pProcess && pProcess->middleProcess ? pProcess->middleProcess->charController : nullptr;
     const hkpRigidBody* pBody = pController ? pController->GetRigidBody() : nullptr;
     if (!pBody || !pBody->userData)
-        return false;
+        return;
     uint32_t filter = 0;
     pController->GetCollisionFilterInfo(filter);
-    if ((filter & 0x7F) != bhkCharacterController::kCapsuleLayer)
-        return false;
-    const uint32_t cWanted = aCollides ? filter & ~bhkCharacterController::kFilterNoCollision : filter | bhkCharacterController::kFilterNoCollision;
-    if (cWanted != filter)
-    {
-        // bhkWorldObject::SetCollisionFilterInfo: its filter, re-filtered in the world.
-        ENGINE_FUNCTION(s_setFilter, 37006);
-        s_setFilter(pBody->userData, cWanted);
-    }
-    return true;
+    if ((filter & 0x7F) != bhkCharacterController::kCapsuleLayer || (filter & bhkCharacterController::kFilterNoCollision))
+        return;
+    // bhkWorldObject::SetCollisionFilterInfo: its filter, re-filtered in the world.
+    ENGINE_FUNCTION(s_setFilter, 37006);
+    s_setFilter(pBody->userData, filter | bhkCharacterController::kFilterNoCollision);
 }
 
 void Actor::RefilterCapsule() noexcept

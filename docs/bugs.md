@@ -77,6 +77,7 @@ every other section needs the duo.
 - [A kneeling NPC's copy is not bleeding out](#a-kneeling-npcs-copy-is-not-bleeding-out): small
 - [A trap's hit on a horse handed back](#a-traps-hit-on-a-horse-handed-back): small
 - [A guest's own script explosion stays on its game](#a-guests-own-script-explosion-stays-on-its-game): small
+- [A dragon a guest kills in the air is the host's kill](#a-dragon-a-guest-kills-in-the-air-is-the-hosts-kill): small
 
 **Found by the playthrough flow**
 
@@ -1597,3 +1598,14 @@ not placing it twice). A GameTests flow first: the guest's `Blast` reaches the h
 
 Size: small. Needs: the duo for the staging.
 
+### A dragon a guest kills in the air is the host's kill
+
+A guest deals the last blow to a dragon in flight. Skyrim puts the death off until the dragon lands, then queues it for
+the host's player (`ActorProcess::EndDeferredKill` 40036 passes `g_thePlayer`), so the kill would count as the host's.
+Read in IDA (`docs/re/systems/actor-state.md`, "Flying, and a kill in the air"), not seen in a run.
+
+Agent task: show it outdoors, where the dragon can land: a guest kills a flying dragon and the host reads its recorded
+killer (`Actor+0x108`) after the landing. Then teach the fake the deferred kill, with a GameTests flow that fails, and
+keep the killer who dealt the blow.
+
+Size: small. Needs: the duo.

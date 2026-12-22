@@ -173,6 +173,8 @@ void FakeMounts::PutOnMount(const MountNodes& aNodes, const Boarding& aOffer)
 void FakeMounts::Link(const MountNodes& aNodes, ActionId aAction)
 {
     Attach(aNodes, aAction, 0);
+    // A seated rider's capsule collides with nothing (40063).
+    playback.positions[aNodes.rider.body.actor].collides = false;
 }
 
 void FakeMounts::SeatOnMount(const Saddle& aSeat)

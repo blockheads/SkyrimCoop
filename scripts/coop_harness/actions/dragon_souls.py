@@ -1,7 +1,9 @@
 """A dragon the party kills, whose soul goes to each of them."""
 from contextlib import contextmanager
 
-from .actors import discard_spawn, spawn_actor, spawn_session
+from .actors import discard_spawn, spawn_session
+from .combat import actor_dead
+from .party_aggro import player_on_host
 from .pickup import PLAYERS
 from .story import script_frames
 from ..checks import story
@@ -12,33 +14,35 @@ from ..evidence import check, until
 
 
 @contextmanager
-def dragon(ctx):
-    """One dragon on the host, gone again afterwards. No earlier dragon is still waiting for its killer."""
-    check(ctx, "no earlier dragon waiting for its killer", script_frames(ctx, "dragonActorSCRIPT."),
-          lambda frames: expected(frames, [], "earlier dragon scripts"), setup=True)
-    npc = spawn_actor(ctx, ENC_DRAGON)
+def grounded_dragon(ctx, killer):
+    """One dragon on the host for `killer`, gone again afterwards. Skyrim puts off a flying dragon's death until it
+    lands, so this one is placed disabled and grounded before its AI first runs."""
+    beast = Dragon(ctx, killer)
+    beast.npc = ctx.script_answer("host", "ObjectReference", "PlaceAtMe", [{"form": ENC_DRAGON}, 1, False, True],
+                                  on=0x14)["form"]
     try:
-        yield Dragon(ctx, npc)
+        for order in ("setallowflying 0", "enable"):
+            ctx.console_on("host", f"{beast.npc:08X}.{order}")
+        yield beast
     finally:
-        discard_spawn(ctx, npc)
+        discard_spawn(ctx, beast.npc)
 
 
 class Dragon:
-    def __init__(self, ctx, npc):
-        self.ctx, self.npc = ctx, npc
-        self.copy = self.killer = None
+    def __init__(self, ctx, killer):
+        self.ctx, self.killer = ctx, player_on_host(ctx, killer)
+        self.npc = self.copy = None
         self.before = self.souls()
 
     def souls(self):
         return {who: self.ctx.dragon_souls(who) for who in PLAYERS}
 
-    def killed_by(self, who):
-        """The kill names the player at once, before the dragon fights back. Both then stand where its soul reaches."""
-        self.killer = 0x14 if who == "host" else self.ctx.client_on_host()
+    def is_killed(self):
+        """The kill names the player. Both then stand where its soul reaches."""
+        session = spawn_session(self.ctx, self.npc)
         self.ctx.script_call("host", "Actor", "Kill", [{"form": self.killer}], on=self.npc)
-        until(self.ctx, "the dragon waits for its killer", lambda: script_frames(self.ctx, "dragonActorSCRIPT."),
-              lambda frames: [] if frames else ["no dragonActorSCRIPT stack"], 10)
-        self.copy = self.ctx.copy_of("guest", spawn_session(self.ctx, self.npc))
+        actor_dead(self.ctx, "host", self.npc, "the dragon dies", 10)
+        self.copy = self.ctx.copy_of("guest", session)
         self.ctx.place_before("host", self.npc, 400)
         self.ctx.place_before("guest", self.copy, 400)
 

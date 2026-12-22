@@ -214,8 +214,8 @@ struct Actor : TESObjectREFR
     void SetFactionRank(const TESFaction* apFaction, int8_t aRank) noexcept;
     // Its capsule's collision (filter bit 0x8000 on layer 30, set by the engine in furniture: 40063); true without one.
     [[nodiscard]] bool CapsuleCollides() const noexcept;
-    // Turns its capsule's collision off or on; false without a capsule.
-    bool SetCapsuleCollision(bool aCollides) noexcept;
+    // Turns its capsule's collision off, as furniture does (40063). Actor::Move 37507 turns it on out of a seat.
+    void StopCapsuleCollision() noexcept;
     // Its capsule's collisions decided again by the world's filter (bhkWorldObject::UpdateCollisionFilter 77794).
     void RefilterCapsule() noexcept;
     // The collision layer its own 3D's bodies are on in the physics world, 0 when out of it: its AI puts them there,

@@ -87,6 +87,37 @@ TEST_CASE_METHOD(PlaybackGames,
     CHECK(away.targets.contains(guard.actor));
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A copy whose owner has stood up is not thrown from its seat before it stands itself",
+                 "[copies][copy-step][furniture][req:features/movement:R1][req:features/movement:R2]")
+{
+    auto sample = Start();
+    away.sits[guard.actor] = 3;
+    sample.place.collides = false;
+    sample.tick = now += 15;
+    host.Movement().Change({MotionChange::Rest, sample});
+    Frames(2);
+    REQUIRE_FALSE(away.positions.at(guard.actor).collides);
+
+    away.sits[guard.actor] = 4;
+    sample = guest.Movement().Current(guard.actor)->latest;
+    sample.place.collides = true;
+    sample.tick = now += 15;
+    host.Movement().Change({MotionChange::Start, sample});
+    for (int i = 0; i < 6; ++i)
+    {
+        now += 15;
+        Frame();
+        CHECK(away.throws.empty());
+        CHECK_FALSE(away.positions.at(guard.actor).collides);
+        CHECK(away.positions.at(guard.actor).x == sample.place.x);
+    }
+
+    away.ExitClipEnds(guard.actor);
+    Frames(2);
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    CHECK(away.throws.empty());
+}
+
 TEST_CASE_METHOD(RideGames, "A handoff publishes the last pose and a new writer together",
                  "[copy-step][req:general/once:R4][req:general/close-enough:R4]")
 {

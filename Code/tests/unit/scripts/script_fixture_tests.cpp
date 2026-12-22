@@ -45,6 +45,7 @@ TEST_CASE("The VM fixture accepts only scenario calls and specific setup variabl
 {
     CHECK(Supported("Actor", "PathToReference"));
     CHECK(Supported("ObjectReference", "MoveTo"));
+    CHECK(Supported("ObjectReference", "PlaceAtMe"));
     CHECK(Supported("Scene", "IsPlaying"));
     CHECK(Supported("Keyword", "SendStoryEvent"));
     CHECK_FALSE(Supported("Keyword", "HasKeyword"));
