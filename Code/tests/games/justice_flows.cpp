@@ -5,7 +5,7 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE_METHOD(CrimeGames, "The inn owns a placed item without its own owner when a guest takes it",
+TEST_CASE_METHOD(CrimeGames, "The inn owns a placed item when a guest takes it",
                  "[crime][loose][cell-owner][req:features/crime:R1]")
 {
     constexpr SubjectId coin{0x9e63d};
@@ -17,7 +17,7 @@ TEST_CASE_METHOD(CrimeGames, "The inn owns a placed item without its own owner w
     {
         side->items.objects[coin] = true;
         side->items.stacks[coin] = gold;
-        side->items.placed[coin] = {.cell = innFaction};
+        side->items.placed[coin] = innFaction;
     }
     guest.items.faction = faction;
     home.law.detection[second.actor] = 50;

@@ -1,6 +1,5 @@
 #pragma once
 #include <inventory/DropTypes.h>
-#include <fake/FakePlacedItem.h>
 #include <functional>
 #include <map>
 #include <inventory/InventoryPort.h>
@@ -77,13 +76,13 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
         return {key, name != names.end() ? name->second : std::string{}};
     }
     std::set<SubjectId> forbidden;
-    // Placed items with owners, and the player's faction, as 40533 judges a take.
-    std::map<SubjectId, FakePlacedItem> placed;
+    // The faction that owns a placed item, and the player's own, as 40533 judges a take.
+    std::map<SubjectId, ItemId> placed;
     ItemId faction{};
     [[nodiscard]] bool WouldSteal(SubjectId aObject) const override
     {
         if (const auto found = placed.find(aObject); found != placed.end())
-            return found->second.ResolvedOwner() && !found->second.IsAnOwner(&faction, true, false);
+            return found->second != faction;
         return forbidden.contains(aObject);
     }
     std::function<void(ItemId)> dressed;
