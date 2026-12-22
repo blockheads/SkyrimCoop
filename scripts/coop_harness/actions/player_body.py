@@ -6,7 +6,7 @@ from .corpses import BELETHOR, slain
 from .dialogue import input_state
 from .inventory import chest_list, count_now, guest_record
 from .magic import event_mark, events_since, status
-from ..checks import death, player_body as rules
+from ..checks import player_body as rules
 from ..checks.actors import guest_copy
 from ..checks.dialogue import input_problems
 from ..checks.inventory import counts, equals, menu_state
@@ -39,12 +39,6 @@ def named_guest(ctx):
             ctx.rejoin_client()
 
 
-def comes_to_rest(ctx, body, label):
-    """TESNPC::Activate 24715 needs a dead actor whose ragdoll has settled."""
-    until(ctx, f"[host] {label} comes to rest",
-          lambda: {"host": [part.get("awake") for part in ctx.ragdoll_of("", body)]}, death.asleep, 9.5)
-
-
 def press_activate(ctx, body, label):
     """The host stands over the body, aims until the crosshair is on it and presses the real key once."""
     ctx.place_before("", body, 100)
@@ -67,7 +61,6 @@ class Guest:
         with slain(ctx, BELETHOR, restrained=True) as corpse:
             corpse.kill()
             corpse.expect_dead_on_both()
-            comes_to_rest(ctx, corpse.npc, "the dead NPC")
             press_activate(ctx, corpse.npc, "the dead NPC")
             until(ctx, "[host] the press opens the dead NPC's loot", loot,
                   lambda menus: menu_state(menus, "ContainerMenu", True), 5)
@@ -77,7 +70,7 @@ class Guest:
 
     @contextmanager
     def lies_dead(self):
-        """Combat holds the recovery timer while the ragdoll settles and the host tries to loot it."""
+        """Combat holds the recovery timer while the host tries to loot it."""
         ctx = self.ctx
         try:
             with party_held_in_combat(ctx, ""):
@@ -93,7 +86,7 @@ class Guest:
 
 
 class Body:
-    """The host's copy of the dead guest, at rest."""
+    """The host's copy of the dead guest."""
 
     def __init__(self, ctx):
         self.ctx = ctx
@@ -103,7 +96,6 @@ class Body:
         ctx.console_on("client", "player.kill")
         self.copy = until(ctx, "[host] the guest's body is dead, past dying", lambda: guest_on_host(ctx),
                           lambda row: rules.copy_has(row, life_state=2), 10)["copy"]
-        comes_to_rest(ctx, self.copy, "the guest's body")
 
     def host_activates(self):
         self.activated = press_activate(self.ctx, self.copy, "the guest's body")

@@ -177,12 +177,10 @@ class Loot(unittest.TestCase):
         body.host_activates()
         body.expect_no_loot_menu()
 
-    def test_only_the_dead_copy_is_used_after_the_last_ragdoll_part_stops(self):
+    def test_only_the_copy_past_dying_is_used(self):
         ctx = self.ctx
         ctx.game.return_value.read_status.side_effect = [dict(world=guest(1)), dict(world=guest())]
-        ctx.ragdoll_of.side_effect = [[dict(awake=False), dict(awake=True)], [dict(awake=False)]]
         self.assertEqual(player_body.Body(ctx).copy, 43)
-        self.assertEqual(ctx.ragdoll_of.call_args_list, [call("", 43)] * 2)
         self.assertEqual(ctx.game.return_value.read_status.call_count, 2)
         ctx.console_on.assert_called_once_with("client", "player.kill")
         self.assertEqual(ctx.samples[-1]["polls"], 2)
