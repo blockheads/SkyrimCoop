@@ -533,10 +533,12 @@ TEST_CASE("A settled single body asleep off its rest is put back on it by its re
 
 TEST_CASE("Another game's hold takes a copy from its record only once its first pose shows", "[physics][held]")
 {
-    CHECK(PlaysHold(true, false, true));   // The holder's own: its hand moves it.
-    CHECK(PlaysHold(false, true, true));   // Shown: the hand's pose holds it.
-    CHECK_FALSE(PlaysHold(false, false, true)); // Not yet shown: its record still holds it up.
-    CHECK(PlaysHold(false, false, false)); // No record to play.
+    CHECK(PlaysHold(true, true, false, true));   // The holder's own: its hand moves it.
+    CHECK(PlaysHold(true, false, true, true));   // Shown: the hand's pose holds it.
+    CHECK_FALSE(PlaysHold(true, false, false, true)); // Not yet shown: its record still holds it up.
+    CHECK(PlaysHold(true, false, false, false)); // No record to play.
+    CHECK(PlaysHold(false, false, true, true));  // Let go: the hand's last poses are still shown.
+    CHECK_FALSE(PlaysHold(false, false, false, false));
 }
 
 TEST_CASE("A still copy waits for a moving track's first point to be due", "[physics][mover]")

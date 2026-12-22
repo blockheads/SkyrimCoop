@@ -263,9 +263,9 @@ BodyWrite FollowGroup(const BodyRead& aSeen, const BodySample& aGoal, bool aFirs
     return SamePose(seen, aGoal) ? BodyWrite::Sleep : BodyWrite::Place;
 }
 
-bool PlaysHold(bool aHeldHere, bool aShown, bool aPlaying) noexcept
+bool PlaysHold(bool aHeld, bool aHeldHere, bool aShown, bool aPlaying) noexcept
 {
-    return aHeldHere || aShown || !aPlaying;
+    return aHeldHere || aShown || (aHeld && !aPlaying);
 }
 
 bool CorrectRest(const BodyRead& aSeen, const BodySample& aGoal, uint64_t aElapsed, uint8_t aCorrections)

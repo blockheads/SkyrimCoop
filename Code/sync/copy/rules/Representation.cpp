@@ -209,6 +209,12 @@ uint8_t AppearanceEquipFlags(AppearanceUpdate aUpdate) noexcept
     return aUpdate == AppearanceUpdate::SwitchRaceAndRebuild ? 0x34 : 0;
 }
 
+bool RefusesOwnAction(bool aCopy, uint32_t aAction)
+{
+    constexpr uint32_t kActionSneak = 0x13007;
+    return aCopy && aAction == kActionSneak;
+}
+
 bool CanRender(BuildStep aStep)
 {
     // The body, its equipment and the graph are usable while a value write or trim settles.

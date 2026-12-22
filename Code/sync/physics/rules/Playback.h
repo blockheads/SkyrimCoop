@@ -30,7 +30,7 @@ inline constexpr float kExactAngle = 0.001f;
                                     bool aFinal = false);
 // Whether a grip's hold plays a body now: the holder's own, or another game's from its first pose shown here. Before
 // that a copy keeps playing its body's record: nothing else holds it up (pile_carry_release, physics.md).
-[[nodiscard]] bool PlaysHold(bool aHeldHere, bool aShown, bool aPlaying) noexcept;
+[[nodiscard]] bool PlaysHold(bool aHeld, bool aHeldHere, bool aShown, bool aPlaying) noexcept;
 // A single loose body pushed off its exact rest after it was put there (a touching body it woke shoved it): put on the
 // rest again once it lies still, within the rest's window (never restarted by this), at most kRestCorrections times a
 // rest. Never a held or moving body, never for a rest of another action.

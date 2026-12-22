@@ -136,11 +136,10 @@ void Animation::OnPoint(const GraphPoint& aPoint, bool aHidden)
     const auto id = aPoint.next.stream.body.actor;
     const auto* old = Find(m_streams, id);
     const auto* position = old ? &old->position : nullptr;
-    // A refresh at the received cursor can still be ahead of the job on the worker.
-    const bool ahead = aHidden && old && old->retryAfter && aPoint.tick > old->played &&
-                       (!old->point || aPoint.tick > old->point->tick) &&
-                       (!old->job || aPoint.tick > old->job->tick);
-    if (!AcceptPoint(position, aPoint) || (!ahead && !NeedsPoint(position, aPoint)))
+    std::optional<uint64_t> requested;
+    if (aHidden && old && old->retryAfter)
+        requested = std::max({old->played, old->point ? old->point->tick : 0, old->job ? old->job->tick : 0});
+    if (!AcceptPoint(position, aPoint) || !NeedsPoint(position, aPoint, requested))
         return;
     const auto retry = old && old->position.next.stream == aPoint.next.stream ? old->retryAfter : 0;
     auto& stream = m_streams[id];

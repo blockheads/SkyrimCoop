@@ -220,6 +220,9 @@ enum class AppearanceUpdate : uint8_t
 // matching papyrus::Actor::SetRace (54758).
 [[nodiscard]] uint8_t AppearanceEquipFlags(AppearanceUpdate aUpdate) noexcept;
 
+// A copy's stance is its owner's. Its own upkeep (37348) finds no reason to sneak and would stand it up.
+[[nodiscard]] bool RefusesOwnAction(bool aCopy, uint32_t aAction);
+
 struct NpcChoice
 {
     uint32_t pick{}; // Rebuild from this template. Never attach the template itself.

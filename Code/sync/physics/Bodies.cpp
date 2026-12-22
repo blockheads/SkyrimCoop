@@ -277,7 +277,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
         return;
     const bool here = apItem && apItem->grip && apItem->grip->writer == aActors.here;
     const auto* played = Find(m_bodies, id);
-    if (apItem && (apItem->grip || apShown) && PlaysHold(here, apShown, played && played->play))
+    if (apItem && PlaysHold(apItem->grip.has_value(), here, apShown, played && played->play))
     {
         // Another game's hold plays on its writer's clock, a release's last steps included.
         if (played)

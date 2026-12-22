@@ -116,9 +116,10 @@ bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
            aPoint.tick >= apPosition->tick;
 }
 
-bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint)
+bool NeedsPoint(const StreamPosition* apCurrent, const GraphPoint& aPoint, std::optional<uint64_t> aRequested)
 {
-    return !apCurrent || apCurrent->state != GraphPhase::Playing || apCurrent->next != aPoint.next ||
+    return (aRequested && aPoint.tick > *aRequested) || !apCurrent || apCurrent->state != GraphPhase::Playing ||
+           apCurrent->next != aPoint.next ||
            (!apCurrent->tick && aPoint.tick);
 }
 

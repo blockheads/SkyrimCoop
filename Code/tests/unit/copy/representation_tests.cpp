@@ -8,6 +8,14 @@
 #include <tuple>
 using namespace Coop;
 
+TEST_CASE("Only a copy's own sneak action is refused", "[copies][req:general/arriving-later:R6]")
+{
+    constexpr uint32_t kSneak = 0x13007, kDraw = 0x132af;
+    CHECK(RefusesOwnAction(true, kSneak));
+    CHECK_FALSE(RefusesOwnAction(false, kSneak));
+    CHECK_FALSE(RefusesOwnAction(true, kDraw));
+}
+
 TEST_CASE("Only a race change with an attached model needs a new skeleton", "[copies][copy-looks]")
 {
     CHECK(DecideAppearance(false, true) == AppearanceUpdate::Parts);

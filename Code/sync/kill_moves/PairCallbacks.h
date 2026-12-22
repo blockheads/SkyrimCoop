@@ -14,7 +14,6 @@ struct PairCallbacks
     [[nodiscard]] virtual std::shared_ptr<const PairView> Read() const = 0;
     virtual void Detach() = 0;
 
-    [[nodiscard]] static bool Refuses(bool aCopy, uint32_t aAction);
     [[nodiscard]] bool Select(const SelectedSwing& aPick, PairSource aSource, bool aCanAct);
     // Why Select sent no request for this pick, for the log.
     [[nodiscard]] PickRefusal Refusal(const SelectedSwing& aPick) const;

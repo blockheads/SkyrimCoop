@@ -3,7 +3,6 @@
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <fake/FakeCopies.h>
-#include <kill_moves/PairCallbacks.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -644,7 +643,7 @@ void FakeCopies::UpdateActors()
 {
     for (auto& [id, actor] : actors)
     {
-        if (actor.process && actor.state.sneaking && !PairCallbacks::Refuses(created.contains(id), 0x13007))
+        if (actor.process && actor.state.sneaking && !RefusesOwnAction(created.contains(id), 0x13007))
             actor.state.sneaking = false;
         // Character::UpdateMagicAndRegen (38785) -> Actor::sub_38632: clears life state 8 at once when
         // bleedoutTimer is 0 (38631 never runs on copies) unless kNoBleedoutRecovery (flags2 & 0x20) is set.
