@@ -180,9 +180,6 @@ class CopyAtRest(unittest.TestCase):
         self.lying(copy_awake_until=400, owner_awake_until=390).check_as_owner("", 1, "client", 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class MoverSnaps(unittest.TestCase):
     """moves_and_watches' `steady` check (physics-sync.md, "The mover's until its rest")."""
@@ -196,3 +193,7 @@ class MoverSnaps(unittest.TestCase):
 
     def test_a_placed_rest_after_stopping_is_a_snap(self):
         self.assertEqual(FlightTrace.snaps(self.path([0, 5, 9, 12, 12, 12, 22.1, 22.1, 22.1])), [(0.1, 10.1)])
+
+
+if __name__ == "__main__":
+    unittest.main()

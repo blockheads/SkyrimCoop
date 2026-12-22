@@ -327,9 +327,6 @@ class Rounds(unittest.TestCase):
         self.assertTrue(any(line.startswith("jump") for line in metrics.compare(rounds, self.ranges["0"], self.limit)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class SleptMoving(unittest.TestCase):
     @staticmethod
@@ -360,3 +357,7 @@ class ObjectName(unittest.TestCase):
         self.assertEqual(metrics.object_name("released", objects), "the let go object")
         self.assertEqual(metrics.object_name("1", objects), "object 1 (64B33 FF000813)")
         self.assertEqual(metrics.object_name("later", objects), "later")
+
+
+if __name__ == "__main__":
+    unittest.main()
