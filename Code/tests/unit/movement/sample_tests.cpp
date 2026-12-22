@@ -99,7 +99,7 @@ TEST_CASE("A step over an outdoor border is a step, a door or a city gate is an 
     const Representation row{{PlayerId{1}, true, ActorReport{body}}, key};
     Controller seen{key, here};
     CHECK(DecideStep(key.world, PlayerId{2}, walk, &row, seen, over, false, true) == TravelStep::Drive);
-    CHECK(DecideStep(key.world, PlayerId{2}, walk, &row, seen, over, false) == TravelStep::Place);
+    CHECK(DecideStep(key.world, PlayerId{2}, walk, &row, seen, over, false, false) == TravelStep::Place);
     // A copy without its model walks nowhere. Placing it is what lets Skyrim build one.
     const ActorKey bare{key.world, body, 10, 5};
     const Representation unbuilt{row.record, bare};
@@ -197,12 +197,12 @@ TEST_CASE("Landing tolerates controller rounding and rest still steps the capsul
     seen.place.grounded = false;
     seen.place.x += 0.04f;
     CHECK(Reached(seen.place, target));
-    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Drive);
+    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false, false) == TravelStep::Drive);
     seen.place.x += 65;
     CHECK_FALSE(Reached(seen.place, target));
-    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Place);
+    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false, false) == TravelStep::Place);
     ++seen.key.registration;
-    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false, false) == TravelStep::Hold);
 }
 
 TEST_CASE("A copy in a cell this game has detached stands where it was put", "[copy-step][spawn-loading][cells]")
@@ -232,17 +232,17 @@ TEST_CASE("Only a live copy of another driver's airborne horse keeps its height 
     MotionState ride{{horse, {}, 80, goal}, host, false, rider};
     const Representation row{{host, false, ActorReport{horse}}, key};
     Controller seen{key, goal};
-    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, true) == TravelStep::AirborneRide);
-    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, false) == TravelStep::AirborneRide);
-    CHECK(DecideStep(key.world, host, ride, &row, seen, goal, false) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, true, false) == TravelStep::AirborneRide);
+    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, false, false) == TravelStep::AirborneRide);
+    CHECK(DecideStep(key.world, host, ride, &row, seen, goal, false, false) == TravelStep::Hold);
     seen.ragdolled = true;
-    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, true) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, true, false) == TravelStep::Hold);
     seen.ragdolled = false;
     ++seen.key.registration;
-    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, true) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, true, false) == TravelStep::Hold);
     seen.key = key;
     ride.driver = {};
-    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, false) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, guest, ride, &row, seen, goal, false, false) == TravelStep::Hold);
 }
 
 TEST_CASE("A ride stops on the bank only after two ground targets at the same spot",
@@ -282,23 +282,23 @@ TEST_CASE("A copy waiting to be drawn stands where Skyrim has it now", "[copy-st
     const ActorKey key{WorldId{1}, body, 10, 5, 6};
     const Location target{GeneratedCell(0x3c, 0, 0), 4000, 100, 70};
     // Landed where Motion put it, within the controller's rounding and the walking lead.
-    CHECK(StandsAt(Controller{key, target}, key, target, false));
-    CHECK(StandsAt(Controller{key, {target.cell, 4040, 100, 70}}, key, target, false));
+    CHECK(StandsAt(Controller{key, target}, key, target, false, true));
+    CHECK(StandsAt(Controller{key, {target.cell, 4040, 100, 70}}, key, target, false, true));
     // Fitted clear of this player on entering high process (37618): Motion places it again first.
-    CHECK_FALSE(StandsAt(Controller{key, {target.cell, 4084, 100, 70}}, key, target, false));
+    CHECK_FALSE(StandsAt(Controller{key, {target.cell, 4084, 100, 70}}, key, target, false, true));
     // On foot over an outdoor border, a step into the next cell is where it stands; a door is not.
     const Location edge{target.cell, 4090, 100, 70};
     const Location over{GeneratedCell(0x3c, 1, 0), 4100, 100, 70};
-    CHECK(StandsAt(Controller{key, edge}, key, over, true));
-    CHECK_FALSE(StandsAt(Controller{key, edge}, key, over, false));
+    CHECK(StandsAt(Controller{key, edge}, key, over, true, true));
+    CHECK_FALSE(StandsAt(Controller{key, edge}, key, over, false, true));
     // Nothing to read, no controller yet (37618 has still to fit it), or another model's: nothing has landed yet.
-    CHECK_FALSE(StandsAt(std::nullopt, key, target, false));
-    CHECK_FALSE(StandsAt(Controller{key, target, false, false, false}, key, target, false));
+    CHECK_FALSE(StandsAt(std::nullopt, key, target, false, true));
+    CHECK_FALSE(StandsAt(Controller{key, target, false, false, false}, key, target, false, true));
     auto rebuilt = key;
     ++rebuilt.graph;
-    CHECK(StandsAt(Controller{rebuilt, target}, key, target, false));
+    CHECK(StandsAt(Controller{rebuilt, target}, key, target, false, true));
     ++rebuilt.model;
-    CHECK_FALSE(StandsAt(Controller{rebuilt, target}, key, target, false));
+    CHECK_FALSE(StandsAt(Controller{rebuilt, target}, key, target, false, true));
 }
 
 TEST_CASE("A registered copy without 3D can change cells but cannot step", "[copy-step]")
@@ -310,11 +310,11 @@ TEST_CASE("A registered copy without 3D can change cells but cannot step", "[cop
     const MotionState motion{{body, {}, 80, goal}, PlayerId{1}};
     const Representation row{{PlayerId{1}, true, ActorReport{body}}, key};
     Controller seen{key, goal};
-    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, false) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, false, false) == TravelStep::Hold);
     seen.place.cell = SubjectId{4};
-    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Place);
+    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true, false) == TravelStep::Place);
     ++seen.key.registration;
-    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true, false) == TravelStep::Hold);
 }
 
 TEST_CASE("This game's own actor without 3D is placed once, with no registration", "[copy-step][mounts]")
@@ -326,20 +326,20 @@ TEST_CASE("This game's own actor without 3D is placed once, with no registration
     const MotionState rest{{horse, {}, 0, goal}, here, true};
     Representation row{{here, false, ActorReport{horse}}};
     Controller seen{bare, {SubjectId{4}, 900, 1, 2}};
-    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Place);
-    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, false) == TravelStep::Hold);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true, false) == TravelStep::Place);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, false, false) == TravelStep::Hold);
     // Outdoors off the loaded grid a persistent reference has a position and no cell.
     seen.place = {{}, goal.x, goal.y, goal.z};
-    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Hold);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true, false) == TravelStep::Hold);
     seen.place.x += 40;
-    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Place);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true, false) == TravelStep::Place);
     // A model with no registration is still being set up, and another game's actor needs its copy.
     seen.key.model = 7;
-    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Hold);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true, false) == TravelStep::Hold);
     seen.key = bare;
     row.record.owner = PlayerId{2};
     row.binding = bare;
-    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true) == TravelStep::Hold);
+    CHECK(DecideStep(bare.world, here, rest, &row, seen, goal, true, false) == TravelStep::Hold);
 }
 
 TEST_CASE("An older movement snapshot cannot reopen a closed action", "[movement][travel]")
@@ -391,10 +391,10 @@ TEST_CASE("Placement needs a resolved reference but does not require a temporary
     const MotionState motion{{body, {}, 80, goal}, host};
     Controller seen{{WorldId{1}, body, 0x13486, 5, 1}, {goal.cell}};
     Representation row{{host, false, ActorReport{body}}, seen.key};
-    CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false) == TravelStep::Place);
+    CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false, false) == TravelStep::Place);
     seen.key.form = 0;
     row.binding = seen.key;
-    CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false) == TravelStep::Hold);
+    CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false, false) == TravelStep::Hold);
 }
 
 TEST_CASE("A fall follows the starter's ragdoll until a quiet interval or a drag", "[kill-move][movement]")
@@ -466,7 +466,7 @@ TEST_CASE("Only an unconsumed fall or rest can place a dead actor", "[kill-move]
     Representation row{{host, true, ActorReport{body}}, key};
     row.record.actor.state.dead = true;
     const Controller seen{key, {SubjectId{43}}};
-    CHECK(DecideStep(key.world, writer, fall, &row, seen, fall.latest.place, true) == TravelStep::Hold);
+    CHECK(DecideStep(key.world, writer, fall, &row, seen, fall.latest.place, true, false) == TravelStep::Hold);
 }
 
 TEST_CASE("A walking goal from before a pair never moves its body, only an attacker's slide does",

@@ -53,8 +53,8 @@ struct StepHeightResult
     float height{};
     bool earlyClimb{};
 };
-[[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver = false,
-                                          bool aStopped = false);
+[[nodiscard]] StepHeightResult StepHeight(float aX, float aY, float aZ, const Location& aGoal, bool aHasDriver,
+                                          bool aStopped);
 // A goal published before the pair began never moves a body in it, a victim's above all.
 [[nodiscard]] bool KeepsToClip(bool aPaired, bool aSlides);
 
