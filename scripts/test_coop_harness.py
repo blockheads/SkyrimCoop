@@ -3349,19 +3349,19 @@ class DuoLockTests(unittest.TestCase):
         self.assertEqual(self.line(other), "role holder")
 
     def kept_pair(self):
-        """A `run` of /wt/k that kept its pair: its hold marked kept and parked with a keeper whose stops are recorded."""
+        """A `run` of /wt/k that kept its pair: its hold marked kept and parked with a keeper whose stops are
+        recorded."""
         keeper_script = self.home / "kept.py"
         keeper_script.write_text(
-            "import sys\nsys.path.insert(0, sys.argv[1])\nfrom coop_harness.duo_lock import DuoLock\n"
-            "def stop(command, worktree):\n    open(sys.argv[3], 'a').write('stopped\\n')\n    return True\n"
-            "lock = DuoLock(sys.argv[2], '/wt/k', 'k', stop=stop)\n"
-            "def ready():\n    print('ready', flush=True)\n"
-            "lock.keep(sys.argv[4], lambda: True, check_seconds=0.05, ready=ready)\n")
-        lock = self.lock("/wt/k", "k")
+            "import sys\nsys.path.insert(0, sys.argv[1])\nfrom coop_harness.duo_lock import DuoLock\nfrom duo import ready\n"
+            "lock = DuoLock(sys.argv[2], '/wt/k', 'k')\n"
+            "lock.keep(sys.argv[3], lambda: True, check_seconds=0.05, ready=ready)\n")
+        stop = f"print('Stopped'); open({str(self.stops)!r}, 'a').write('stopped\\n')"  # prints, as coop_test.py stop does
+        lock = self.lock("/wt/k", "k", stop_command=[sys.executable, "-c", stop])
         lock.acquire("run a b", batch=True)
         lock.mark_kept()
         self.assertTrue(lock.park([sys.executable, str(keeper_script), str(Path(__file__).resolve().parent),
-                                   str(self.home), str(self.stops)]))
+                                   str(self.home)]))
         holder = self.lock().status()["holder"]
         self.assertTrue(holder["kept"] and holder["keeper"] and holder["alive"])
         self.addCleanup(self.end_keeper, holder["pid"])
