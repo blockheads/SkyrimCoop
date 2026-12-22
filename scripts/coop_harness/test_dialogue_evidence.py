@@ -187,8 +187,8 @@ class GuestPick(unittest.TestCase):
 
     def test_a_conversation_has_ended_only_when_both_games_let_go_of_it(self):
         closed = dict(menu=False, speaker=0, shared=dict(id=0))
-        self.assertEqual(rules.ended(dict(host=closed, guest=closed), released=True), [])
-        self.assertTrue(rules.ended(dict(host=closed, guest=dict(closed, shared=dict(id=1))), released=True))
+        self.assertEqual(rules.ended(dict(host=closed, guest=closed)), [])
+        self.assertTrue(rules.ended(dict(host=closed, guest=dict(closed, shared=dict(id=1)))))
         with self.assertRaises(Missing):
             rules.ended(dict(host=closed, guest=dict(menu=False)))
 

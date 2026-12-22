@@ -188,9 +188,9 @@ def same_place(host, guest):
                for field in ("position", "rotation"))
 
 
-def reference_differences(host, guest, host_again=(), guest_again=(), chests_open=False):
+def reference_differences(host, guest, chests_open=False):
     """Where the guest's reference differs from the host's: {field: 'host value vs guest value'} (compare_reference)."""
-    return compare_reference(host, guest, host_again, guest_again, chests_open)[0]
+    return compare_reference(host, guest, chests_open=chests_open)[0]
 
 
 def compare_reference(host, guest, host_again=(), guest_again=(), chests_open=False):

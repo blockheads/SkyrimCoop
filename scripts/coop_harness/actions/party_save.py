@@ -11,6 +11,7 @@ from ..errors import Inconclusive
 from ..evidence import check, until
 from ..utilities import log
 from . import arrival, join, native_save, population, solo_save, visit_exit
+from .dialogue import input_state
 from ..save_files import save_entries, watch
 
 
@@ -86,12 +87,12 @@ class PartySaves:
 
     def quicksaves(self):
         self.ctx.tap_key("", QUICKSAVE_KEY)
-        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Quicksave", 15, party=True),
+        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Quicksave", 15),
                           "Quicksave", self.owned)
 
     def takes_inn_door(self):
         self.ctx.player_command("", {"cmd": "activate", "object": INN_DOOR_INSIDE})
-        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Autosave", 45, party=True),
+        return self._keep(solo_save.rolling_save(self.ctx, self.host_folder, "Autosave", 45),
                           "Autosave", self.owned)
 
     def deletes(self, saved):
@@ -303,7 +304,7 @@ def refusals(ctx, guest_saves=0, guest_loads=0):
 
 def ready(ctx):
     until(ctx, "both players regain input after the fade",
-          lambda: dict(host=solo_save.controls(ctx, ""), guest=solo_save.controls(ctx, "guest")),
+          lambda: dict(host=input_state(ctx, ""), guest=input_state(ctx, "guest")),
           lambda pair: [f"[{who}] {p}" for who, row in pair.items() for p in saves.ready(row)], 45)
 
 

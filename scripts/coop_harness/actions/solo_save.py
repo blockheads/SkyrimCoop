@@ -2,19 +2,10 @@
 
 from . import native_save
 from .dialogue import input_state
-from .input import InputActions
 from ..checks import join, saves
 from ..errors import Inconclusive
 from ..evidence import check, until
 from ..save_files import save_entries, unchanged
-
-
-def controls(ctx, who):
-    # In a Session, menus() and takes_input() each fetch status. Use one live heartbeat.
-    if isinstance(ctx, InputActions):
-        return input_state(ctx, who)
-    # Standalone callers of the save helpers supply the two control observations directly.
-    return dict(menus=sorted(ctx.menus(who, required=True)), input=ctx.takes_input(who))
 
 
 def character(ctx):
@@ -24,10 +15,8 @@ def character(ctx):
     return row
 
 
-def player(ctx, *, startup=False):
-    row = character(ctx)
-    keys = ("gold", "perks", "spells") if startup else ("gold",)
-    return dict(controls(ctx, ""), **{key: row.get(key) for key in keys})
+def player(ctx):
+    return dict(input_state(ctx, ""), gold=character(ctx).get("gold"))
 
 
 def expect_load(ctx, label, gold):
@@ -40,11 +29,11 @@ def refusals(ctx):
     check(ctx, "solo play without a single save or load refusal", row, saves.solo_refusals)
 
 
-def rolling_save(ctx, folder, kind, seconds, *, party=False):
+def rolling_save(ctx, folder, kind, seconds):
     def read():
         names = sorted(path.name for path in folder.glob(f"{kind}*.ess"))
         row = dict(names=names)
-        if not names and party:
+        if not names:
             row["refusals"] = native_save.refusal_counts(ctx)
         return row
 

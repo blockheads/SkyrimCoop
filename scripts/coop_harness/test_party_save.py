@@ -14,6 +14,8 @@ from .errors import Inconclusive, TestFailure
 from .offline import Failed, polls
 from .scenarios.session.party_save import run
 
+PLAYING = dict(session=dict(world_ready=True), player_id=1, player=dict(has_3d=True), menus=["HUD Menu"], kill_camera=False)
+
 
 class PartySave(unittest.TestCase):
     def setUp(self):
@@ -206,8 +208,7 @@ class PartySave(unittest.TestCase):
         alone = dict(solo, player_id=1, line=dict(online=True, sent=4, received=5), session=host, game=dict(players=[]))
         self.ctx.player_command.side_effect = [dict(session=host), dict(session=guest), dict(session=host)]
         self.ctx.log_mark.side_effect = [10, 20]
-        self.ctx.menus.return_value = {"HUD Menu"}
-        self.ctx.takes_input.return_value = True
+        self.ctx.game.return_value.read_status.return_value = PLAYING
         self.ctx.game.return_value.rpc.side_effect = [
             dict(solo, session=dict(closed, request="b")), dict(lines=[dict(seq=10, text="Local session closed: ")]),
             dict(alone, game=dict(players=[{"name": "Ana"}])), alone,
@@ -292,8 +293,7 @@ class PartySave(unittest.TestCase):
         host, guest = dict(id=4, level=1, gold=44), dict(id=7, level=9, gold=73)
         records = dict(host=host, guest=guest)
         saved = party_save.Saved(self.host / "Save3.ess", {}, records, ExitStack())
-        self.ctx.menus.return_value = {"HUD Menu"}
-        self.ctx.takes_input.return_value = True
+        self.ctx.game.return_value.read_status.return_value = PLAYING
         status = dict(line=dict(online=False), session=dict(save_refusals={}))
         for loaded, retained, error in ((51, guest, "solo load"), (44, dict(guest, gold=39), "host party records"),
                                         (44, dict(guest, id=9), "host party records"), (44, guest, None)):
@@ -333,8 +333,7 @@ class PartySave(unittest.TestCase):
         with self.assertRaisesRegex(Failed, "retained guest"):
             party.expect_rejoined(character, [dict(kept, kind="mine"), dict(kept, level=1)])
 
-        self.ctx.menus.return_value = {"HUD Menu"}
-        self.ctx.takes_input.return_value = True
+        self.ctx.game.return_value.read_status.return_value = PLAYING
         offered = [dict(kept, kind="mine"), kept]
         with (patch.object(party_save.native_save, "wait_world", return_value=42), patch.object(party_save, "refusals"),
               patch.object(party_save.arrival, "healthy") as healthy, patch.object(party_save.visit_exit, "log")):
@@ -466,6 +465,7 @@ class PartySaveRun(unittest.TestCase):
         ctx.start_session.side_effect = games.host
         ctx.steam_command.side_effect = games.stop
         ctx.host.rpc.side_effect = lambda request: dict(ok=True, gold=games.players["host"]["gold"])
+        ctx.game.return_value.read_status.return_value = PLAYING
         ctx.game.return_value.rpc.return_value = dict(ok=True, cell_attached=True, cell=127, worldspace=60,
                                                       still_loading=False, has_3d=True)
         ctx.joins_picking.side_effect = lambda what, kind, name, key: [dict(kind=kind, key=key, name=name, level=9)]
@@ -481,7 +481,6 @@ class PartySaveRun(unittest.TestCase):
                 save_path=lambda ctx, who, name: folders[who] / f"{name}.ess", wait_world=games.wait_world,
                 native_difficulty=Mock(return_value=2), require_difficulty=Mock(), separate_players=Mock(),
                 round_trip=Mock(side_effect=games.by_name))),
-            (party_save.solo_save, dict(controls=Mock(return_value=dict(menus=["HUD Menu"], input=True)))),
             (party_save.visit_exit, dict(leave=Mock(), wait_status=Mock(), same_character=Mock(), solo_records=Mock())),
             (party_save.join, dict(prepare_party=Mock(return_value=characters), _save_sync=Mock(return_value=sync))),
             (party_save, dict(log=Mock())))

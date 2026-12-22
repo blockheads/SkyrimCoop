@@ -104,14 +104,13 @@ def highlighted(state, topic, info=None):
     return problems + (difference("highlighted info", rows[index]["info"], info) if info is not None else [])
 
 
-def ended(rows, *, released=False):
+def ended(rows):
     problems = []
     for who in ("host", "guest"):
         row = field(rows, who, dict)
         problems += difference(f"{who} speaker", field(row, "speaker"), 0)
         problems += difference(f"{who} menu", field(row, "menu", bool), False)
-        if released:
-            problems += difference(f"{who} conversation", field(field(row, "shared", dict), "id"), 0)
+        problems += difference(f"{who} conversation", field(field(row, "shared", dict), "id"), 0)
     return problems
 
 
@@ -600,7 +599,7 @@ def menu_closed(row):
 
 
 def out_of_conversation(row):
-    return ended(row, released=True) + [f"guest {p}" for p in input_problems(row["input"])]
+    return ended(row) + [f"guest {p}" for p in input_problems(row["input"])]
 
 
 def readable_position(point):

@@ -150,9 +150,7 @@ def solo_refusals(row):
 
 
 def ready(row):
-    if "input" in row:
-        problems = differences(row, {"input": True})
-    elif field(row, "world_ready", bool):
+    if field(row, "world_ready", bool):
         problems = dialogue.input_problems(row)
     else:
         # The native status omits the player and kill camera during a load.
