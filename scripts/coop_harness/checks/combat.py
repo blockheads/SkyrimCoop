@@ -114,6 +114,13 @@ def single_hit(row):
     return problems + expected(row.get("target"), 0, "victim combat target")
 
 
+def respawn_hold(row, target):
+    """A wolf holding the 10 s respawn must both be fighting and have put the standing player in combat."""
+    return (expected(row.get("target"), target, "wolf target")
+            + expected(row.get("wolf_combat"), 1, "wolf combat state")
+            + expected(row.get("in_combat"), True, "standing player in combat"))
+
+
 def experience(row, gain):
     before = point(row.get("before"), "previous level and XP", 2)
     after = point(row.get("after"), "current level and XP", 2)

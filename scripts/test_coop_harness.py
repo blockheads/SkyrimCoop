@@ -5358,6 +5358,64 @@ class TestAuditScenarioFixes(unittest.TestCase):
         CombatActions.hold_respawn(ctx, standing="")
         self.assertFalse(any("invisibility" in c.args[1] for c in ctx.console_on.call_args_list))
 
+    def test_hold_respawn_waits_for_standing_player_combat_before_freezing(self):
+        # guest-drags-dead-host 20261221-204213: wolf.combat_target flipped to 0x14 before the host
+        # entered combat; freezing immediately left HostDeaths with fighting=False so the 10 s timer fired.
+        for standing, target in (("", 0x14), ("client", 0xFE)):
+            with self.subTest(standing=standing):
+                ctx = Mock()
+                ctx.client_on_host.return_value = 0xFE
+                ctx.player_command.return_value = {"level": 0}
+                ctx.spawn_host_npc.return_value = (0xAAA, 7, 0xBBB)
+                snapshots = [
+                    {0xAAA: {"ai": {"combat_target": target}, "ai_state": {"combat": 0}},
+                     target: {"ai_state": {"in_combat": False}}},
+                    {0xAAA: {"ai": {"combat_target": target}, "ai_state": {"combat": 1}},
+                     target: {"ai_state": {"in_combat": False}}},
+                    {0xAAA: {"ai": {"combat_target": target}, "ai_state": {"combat": 1}},
+                     target: {"ai_state": {"in_combat": True}}},
+                ]
+                polls = 0
+
+                def host_world(form_id):
+                    return snapshots[min(polls - 1, len(snapshots) - 1)].get(form_id, {})
+
+                def wait_for(_what, fn, _timeout, explain=None, **_kw):
+                    nonlocal polls
+                    for _ in range(len(snapshots)):
+                        polls += 1
+                        if fn():
+                            return True
+                    raise TestFailure(explain() if explain else "timeout")
+
+                ctx.host_world.side_effect = host_world
+                ctx.wait_for.side_effect = wait_for
+                CombatActions.hold_respawn(ctx, standing=standing)
+                self.assertEqual(polls, 3)
+                ctx.freeze.assert_called_once_with("", 0xAAA)
+
+        # If the standing player never enters combat, hold_respawn fails setup and cleans up the wolf.
+        ctx = Mock()
+        ctx.client_on_host.return_value = 0xFE
+        ctx.player_command.return_value = {"level": 0}
+        ctx.spawn_host_npc.return_value = (0xAAA, 7, 0xBBB)
+        ctx.host_world.side_effect = lambda form_id: (
+            {"ai": {"combat_target": 0x14}, "ai_state": {"combat": 1}} if form_id == 0xAAA
+            else {"ai_state": {"in_combat": False}})
+
+        def fail_wait(_what, fn, _timeout, explain=None, **_kw):
+            if fn():
+                return True
+            raise TestFailure(explain() if explain else "timeout")
+
+        ctx.wait_for.side_effect = fail_wait
+        with self.assertRaises(Inconclusive):
+            CombatActions.hold_respawn(ctx, standing="")
+        ctx.freeze.assert_not_called()
+        cmds = [c.args for c in ctx.console_on.call_args_list]
+        self.assertIn(("", "AAA.disable"), cmds)
+        self.assertIn(("", "AAA.markfordelete"), cmds)
+
     def test_guest_cannot_load_checks_empty_load_list_and_closes_journal_on_error(self):
         from coop_harness.actions.join import JoinActions
         from coop_harness.actions.save_refusals import new_guest_visit
