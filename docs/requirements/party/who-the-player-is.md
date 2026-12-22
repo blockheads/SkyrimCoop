@@ -81,7 +81,7 @@ player's own options), on the duo `dialogue-line-judged-for-guest`, `shout-disin
 `"[dialogue][ai][headtrack]"`, `"[followers][items]"`, `UnitTests "[party-aggro]"`, on the duo
 `guest-theft-aggro`, `guest-guard-arrest-resist`, `npc-looks-at-guest-talker`, `follower-guest-recruits`; R6
 `GameTests "[cutscene][body]"`, `UnitTests "[party][route][cutscenes]"` (one player's own moment too), on the duo
-`elder-scroll-vision-reaches-party`, `story-animation-event-reaches-guest`, `greybeards-scene-casts-party` (the
+`elder-scroll-vision-reaches-party`, `story-animation-event-reaches-guest`, `wedding-walks-both-players` (the
 wedding's walk to the altar); R7 `GameTests "[messages]"`, `UnitTests "[party][messages]"`, `GameTests
 "[crime][dialogue]"`, on the duo `story-box-host-answers`, `relief-takes-client-relics` (a deed's box),
 `guest-guard-arrest-fine`, `guest-guard-arrest-jail`.

@@ -933,7 +933,7 @@ class PartyScripts(unittest.TestCase):
         ctx.dialogue.return_value = {"shared": {"id": 0}}
         with patch.object(wedding.population, "fresh") as fresh, \
                 patch.object(wedding.pickup, "connect") as connect, patch.object(wedding.population, "census"):
-            self.registry["greybeards-scene-casts-party"].run(ctx)
+            self.registry["wedding-walks-both-players"].run(ctx)
         fresh.assert_called_once_with(ctx, wedding.TEMPLE)
         connect.assert_called_once_with(ctx)
         ctx.pick_with_keys.assert_called_once_with("host", wedding.I_DO)
@@ -944,7 +944,7 @@ class PartyScripts(unittest.TestCase):
         walk = wedding.ALTAR_WALK
         door, altar = ([-1356, 218, 64], [-1356, 218, 64]), ([-1469, 216, 64], [-1425, 209, 64])
         ctx = self.ceremony([(0, 0), (walk, 0), (walk, walk), (walk, walk), (0, walk), (0, 0)], [door, altar])
-        flow = self.registry["greybeards-scene-casts-party"]
+        flow = self.registry["wedding-walks-both-players"]
         self.assertEqual((flow.fixture, flow.cell, flow.save), ("loaded", "RiftenTempleofMara", ""))
         ctx.script_call.assert_called_once_with(
             "host", "Keyword", "SendStoryEvent", [None, {"form": wedding.YSOLDA}, None, 0, 0], on=wedding.WEDDING_STORY)
