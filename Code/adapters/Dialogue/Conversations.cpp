@@ -509,9 +509,9 @@ void Conversations::Release()
     auto* manager = MenuTopicManager::Get();
     if (!manager || !manager->speaker)
         return;
-    auto* speaker = Cast<Actor>(TESObjectREFR::GetByHandle(manager->speaker));
-    if (speaker && speaker->currentProcess)
-        s_end.Get()(manager, speaker, false);
+    const Reference speaker(manager->speaker);
+    if (auto* actor = speaker.Get(); actor && actor->currentProcess)
+        s_end.Get()(manager, actor, false);
     else
         manager->Clear();
 }
