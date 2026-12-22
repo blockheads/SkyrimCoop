@@ -474,7 +474,7 @@ class ScriptedObjects(unittest.TestCase):
             with self.subTest(fault=fault), self.assertRaises(Inconclusive):
                 sword_box_asks_client.run(CairnDuo(fault).ctx)
 
-    BURN = dict(target=0x14, effect=common.SOLJUND_FIRE_DAMAGE)
+    BURN = dict(target=0x14, effect=common.FIRE_DAMAGE)
 
     def statue(self, *, hits=((COPY,),), guest_state="", effects=(BURN,), late_host=False, truncated=False):
         ctx = offline()

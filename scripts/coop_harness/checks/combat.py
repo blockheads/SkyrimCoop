@@ -81,7 +81,8 @@ def spell_damage(row):
     return [] if gap <= 5 else [f"copy dropped {gap:g} below the host NPC, limit 5"]
 
 
-def firebolt_damage(row, loss):
+def firebolt_hit(row):
+    loss = number(row.get("before"), "health before") - number(row.get("after"), "health after")
     effect = require(row.get("effect"), "spell effect", dict)
     magnitude, resistance, difficulty, duration, weight, power = (
         number(effect.get(key), key) for key in ("magnitude", "resistance_factor", "difficulty",
@@ -97,18 +98,16 @@ def firebolt_damage(row, loss):
         problems += expected(row.get("sources"), [require(row.get("caster"), "caster", int)], "Firebolt casters")
     if not impact <= loss <= maximum:
         problems.append(f"Firebolt took {loss:g}, expected {impact:g} to {maximum:g} including the taper")
-    return problems
+    return problems + expected(row.get("target"), 0, "victim combat target")
 
 
 def single_hit(row):
     before, after = number(row.get("before"), "health before"), number(row.get("after"), "health after")
     asked = number(row.get("asked"), "requested damage")
     loss = before - after
-    if require(row.get("weapon"), "weapon", str) == "firebolt":
-        return firebolt_damage(row, loss) + expected(row.get("target"), 0, "victim combat target")
     problems = []
     if not (asked > 0 and 0.5 * asked < loss < 1.5 * asked):
-        problems.append(f"{row['weapon']} took {loss:g}, expected one hit of {asked:g} (within 50%)")
+        problems.append(f"took {loss:g}, expected one hit of {asked:g} (within 50%)")
     if after < number(row.get("settled"), "health after first hit") - 0.5:
         problems.append(f"second health drop from {row['settled']:g} to {after:g}")
     return problems + expected(row.get("target"), 0, "victim combat target")

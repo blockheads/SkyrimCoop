@@ -46,10 +46,10 @@ class Hits(unittest.TestCase):
                 combat.health_matches(dict(owner=0, copy=value))
 
     def test_friendly_fire_keeps_both_strict_damage_limits_and_reaction(self):
-        good = dict(weapon="sword", before=100, settled=94.7, after=94.7, asked=6.1, target=0)
+        good = dict(before=100, settled=94.7, after=94.7, asked=6.1, target=0)
         self.assertFalse(combat.single_hit(good))
         for loss in (5, 15):
-            bad = dict(good, weapon="arrow", asked=10, settled=100-loss, after=100-loss, target=12)
+            bad = dict(good, asked=10, settled=100-loss, after=100-loss, target=12)
             self.assertEqual(len(combat.single_hit(bad)), 2)
         self.assertIn("second", combat.single_hit(dict(good, after=94))[0])
 
@@ -57,25 +57,28 @@ class Hits(unittest.TestCase):
         effect = dict(magnitude=30, resistance_factor=0.8, difficulty=0.5,
                       taper_duration=1, taper_weight=0.3, taper_power=2)
         # Impact 12, burn at most 1.2. A small late drop is part of this cast.
-        row = dict(weapon="firebolt", before=100, settled=88, after=87, asked=0, target=0,
+        row = dict(before=100, settled=88, after=87, target=0,
                    effect=effect, applications=1, sources=[42], caster=42)
-        self.assertFalse(combat.single_hit(row))
-        self.assertTrue(combat.single_hit(dict(row, sources=[43])))
+        self.assertFalse(combat.firebolt_hit(row))
+        self.assertTrue(combat.firebolt_hit(dict(row, sources=[43])))
         for count in (0, 2):
-            self.assertTrue(combat.single_hit(dict(row, applications=count)))
+            self.assertTrue(combat.firebolt_hit(dict(row, applications=count)))
         for loss in (11, 12 + 2 * 1.2, 24):
-            self.assertTrue(combat.single_hit(dict(row, after=100-loss)))
+            self.assertTrue(combat.firebolt_hit(dict(row, after=100-loss)))
         with self.assertRaises(Missing):
-            combat.single_hit(dict(row, effect={}))
+            combat.firebolt_hit(dict(row, effect={}))
 
-    def test_second_hit_is_not_lost_to_a_fresh_read(self):
-        ctx = context()
-        ctx.player_health.side_effect = [94, 94]
+    def test_a_second_hit_within_the_second_after_is_judged(self):
+        ctx = context(3)
+        ctx.player_health.return_value = 94
         ctx.actors_on.return_value = {"34": {"health": 94}}
-        ctx.player_snapshot.side_effect = [dict(values=dict(health=88), ai=dict(combat_target=8))]
-        with patch.object(play, "asked_damage", return_value=600), self.assertRaisesRegex(Failure, "second health drop"):
-            play.observe_hit(ctx, "", "client", 34, "sword", 100, 0)
-        ctx.player_snapshot.assert_called_once_with("client")
+        ctx.player_snapshot.side_effect = [dict(values=dict(health=h), ai=dict(combat_target=8)) for h in (94, 88)]
+        duel = duels.Duel.__new__(duels.Duel)
+        duel.ctx, duel.attacker, duel.victim, duel.copy = ctx, "", "client", 34
+        duel.weapon, duel.before, duel.asked = "sword", 100, 0
+        with (patch.object(play, "asked_damage", return_value=600), patch.object(play.time, "monotonic", side_effect=[0, 0.5, 1]),
+              self.assertRaisesRegex(Failure, "second health drop")):
+            duel.expect_one_hit()
         result = ctx.observe.call_args.kwargs
         self.assertEqual(result["row"]["after"], 88)
         self.assertEqual(len(result["differences"]), 3)
@@ -987,16 +990,11 @@ class PlayerKills(unittest.TestCase):
         ctx.game.return_value.rpc.return_value = {"ok": True}
         with (patch.object(play, "player_copy", return_value=42), patch.object(play, "count_item", return_value=0),
               patch.object(play, "player_health", return_value=100), patch.object(play, "asked_damage", return_value=3),
-              patch.object(play, "observe_hit") as observed,
               duels.duel(ctx, attacker="guest", victim="host") as fight):
             for hit in (fight.hits_with_sword, fight.hits_with_arrow, fight.hits_with_firebolt):
                 ctx.reset_mock()
                 hit()
-                fight.expect_one_hit()
-                names = [c[0] for c in ctx.method_calls]
-                self.assertEqual(names[:3], ["sheathe", "console_on", "console_on"])
-        self.assertEqual([c.args[4:] or c.kwargs["weapon"] for c in observed.call_args_list], ["sword", "arrow", "firebolt"])
-        self.assertTrue(all(c.args[1:4] == ("guest", "host", 42) for c in observed.call_args_list))
+                self.assertEqual([c[0] for c in ctx.method_calls][:3], ["sheathe", "console_on", "console_on"])
         ctx.cast_spell.assert_called_once_with("guest", 42, FIREBOLT)
 
     def test_a_blocked_back_turns_the_victim_away_from_where_the_attacker_stands(self):

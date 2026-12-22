@@ -8,7 +8,7 @@ from ..checks.inventory import counts, equals
 from ..checks.session import field
 from ..common import (
     CLAW_RINGS, DOOR_CLOSED, DOOR_OPEN, HALLDIR_STAFF, HOME_CELL, REBELS_CAIRN_CELL, RED_EAGLE_SWORD, SECRET_DOOR,
-    SOLJUND_CELL, SOLJUND_FIRE, SOLJUND_FIRE_DAMAGE, SOLJUND_SCRIPT, SOLJUND_TRIGGER, SWORD_BOX, SWORD_IN_STONE,
+    SOLJUND_CELL, SOLJUND_FIRE, FIRE_DAMAGE, SOLJUND_SCRIPT, SOLJUND_TRIGGER, SWORD_BOX, SWORD_IN_STONE,
 )
 from ..comparisons import pose_difference, reference_differences
 from ..errors import cleanup
@@ -181,7 +181,7 @@ class FireStatue:
               lambda: [dict(target=e.get("target"), effect=e.get("effect"))
                        for e in self.ctx.engine_events("guest", self.events_from["guest"], strict=True)[0]
                        if e.get("kind") == "magic_effect_apply"],
-              lambda row: objects.burns(row, SOLJUND_FIRE_DAMAGE), 5)
+              lambda row: objects.burns(row, FIRE_DAMAGE), 5)
         # A hit on the host can follow the first one on the guest. Prove absence through the burn.
         events, _ = self.ctx.engine_events("host", self.events_from["host"], strict=True)
         check(self.ctx, "only the guest was hit through the burn", events,
