@@ -108,7 +108,7 @@ class PlayActions:
         ctx.console_on("", f"{npc:08X}.kill")
         copy = ctx.resolve(target, "client")
         dead_on_both(ctx, npc, copy)
-        body_asleep(ctx, "client", copy, 15, after_fall=True)
+        body_asleep(ctx, "client", copy, 20, after_fall=True)
 
     def reanimate(ctx, target, spell="16C3F"):
         """The host's player casts a target-actor Reanimate spell (default Dread Zombie, 16C3F) on dead `target` and
@@ -123,11 +123,6 @@ class PlayActions:
         """The player, standing and looking at it, holds Activate until it holds `target` (a grab), then lets go of
         the button: the object stays held. `target`: a form id or a handle name."""
         target = ctx.resolve(target, instance)
-        # What the crosshair is on and 42420's press state, for a grab that does not take. Read only: over a lying
-        # body the crosshair reads nothing, yet the grab takes it (20261222-001222).
-        crosshair = ctx.player_command(instance, {"cmd": "camera"}).get("crosshair") or 0
-        log(f"[{_name(instance)}] before the grab of {target:X}: crosshair {crosshair:X}, "
-            f"activate {ctx.local_player(instance).get('activate')}")
         try:
             return ctx.act(instance, {"name": f"grabs {target:X}", "ready": ["takes_input", "on_ground"], "buttons": ["activate"],
                                       "until": [{"holding": target}], "seconds": 3})

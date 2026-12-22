@@ -7,7 +7,7 @@ from ..checks import Missing, dialogue, travel
 from ..checks.inventory import equals
 from ..common import ON_GROUND, OUTDOOR_CELL
 from ..comparisons import SLIDE_DISTANCE, SLIDE_RATIO
-from ..errors import GameCrash, Inconclusive, TestFailure, cleanup
+from ..errors import Inconclusive, cleanup
 from ..evidence import check, sample, until
 from .dialogue import input_state
 from .magic import reading, status
@@ -21,24 +21,8 @@ def starting_cell(ctx, game):
 
 
 def arrival(ctx, game, before, description, seconds=60, *, setup=False):
-    try:
-        until(ctx, f"[{game or 'host'}] {description}", lambda: ctx.player_cell(game),
-              lambda current: travel.changed(current, before), seconds, setup=setup)
-    except GameCrash:
-        raise  # a crashed game has no HUD to ask
-    except (TestFailure, Inconclusive) as error:
-        # A refused trip says why on the HUD (CanFastTravel 40444: enemies near, encumbered, damage, midair...).
-        error.args = (f"{error.args[0] if error.args else ''}; last HUD messages: {recent_hud(ctx, game)}", *error.args[1:])
-        raise
-
-
-def recent_hud(ctx, game, count=3):
-    try:
-        return ctx.hud_messages(game)[-count:]
-    except GameCrash:
-        raise  # the game died while asked: that is the stronger fact
-    except (TestFailure, Inconclusive, OSError, TimeoutError) as error:
-        return f"unreadable ({error})"  # the trip's own failure stays the one raised
+    until(ctx, f"[{game or 'host'}] {description}", lambda: ctx.player_cell(game),
+          lambda current: travel.changed(current, before), seconds, setup=setup)
 
 
 def _arrivals(ctx, game):

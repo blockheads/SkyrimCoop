@@ -956,17 +956,6 @@ class JoinActions:
         return ctx.menu_var("client", RACE_MENU, f"{RACE_PANELS}.{field}")
 
 
-    def race_menu_state(ctx):
-        """What the guest's race menu shows: the menus, the open category, the highlights, the panel's pending race
-        change (RaceSexPanels.UpdateInterval, -1 none), its loading icon, its movie's pointer and the cursor."""
-        var = lambda path: ctx.menu_var("client", RACE_MENU, path)
-        return (f"menus {sorted(ctx.menus('client'))}, category {ctx.race_panel('_CategoriesList.selectedIndex')}"
-                f" ({ctx.race_panel('_CategoriesList.selectedEntry.text')}), race {ctx.race_panel('_SubList1.selectedIndex')},"
-                f" slider {ctx.race_panel('_SubList2.selectedIndex')}, pending {var('_global.RaceSexPanels.UpdateInterval')},"
-                f" loading {var(f'{RACE_BASE}.LoadingIconInstance._visible')}, arrow {var(f'{RACE_BASE}.RightClickInstance.state')},"
-                f" pointer {ctx.race_pointer()}, cursor {ctx.game_state('client').get('cursor')}")
-
-
     def race_pointer(ctx):
         """Where the race menu's movie has the mouse (window pixels)."""
         return tuple(ctx.menu_var("client", RACE_MENU, f"_root._{axis}mouse") for axis in "xy")
@@ -998,15 +987,8 @@ class JoinActions:
     def press_until(ctx, what, code, done, presses=12):
         """Navigate a list or slider. Wait for a real change before sending another key."""
         # A category's list fills a frame or more after the category opens: wait for its first reading.
-        try:
-            current = until(ctx, f"[guest] {what}: the menu shows a value", done.watch,
-                            lambda now: [] if now is not None else ["no value yet"], 5)
-        except TestFailure as error:
-            if type(error) not in (TestFailure, Inconclusive):
-                raise
-            listed = ctx.race_panel("_SubList2.entryList.length")
-            raise type(error)(f"{error} ({listed} sliders listed, filter {ctx.race_panel('_SubList2.itemFilter')}; "
-                              f"{ctx.race_menu_state()})") from error
+        current = until(ctx, f"[guest] {what}: the menu shows a value", done.watch,
+                        lambda now: [] if now is not None else ["no value yet"], 5)
         for _ in range(presses):
             if done.test(current):
                 return

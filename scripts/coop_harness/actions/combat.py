@@ -890,16 +890,8 @@ def firebolt_start(ctx, attacker, victim):
 
 def observe_hit(ctx, attacker, victim, copy, weapon, before, initial, *, effect=None, caster=None, cursors=None):
     label = f"[{victim or 'host'}]"
-    try:
-        until(ctx, f"{label} the victim takes the {weapon}", lambda: ctx.player_health(victim),
-              lambda health: combat.hit(health, before), 3)
-    except TestFailure:
-        for game, since in (cursors or {}).items():
-            with cleanup(ctx):  # each game's hits since the blow: missed there, or lost on the way
-                events, _ = ctx.engine_events(game, since, strict=True)
-                sample(ctx, f"[{game or 'host'}] hits since the {weapon}",
-                       [e for e in events if e.get("kind") in ("hit", "container_changed")])
-        raise
+    until(ctx, f"{label} the victim takes the {weapon}", lambda: ctx.player_health(victim),
+          lambda health: combat.hit(health, before), 3)
     matched = until(ctx, "the attacker's copy shows the victim's health",
                     lambda: copy_reading(ctx, attacker, copy, "health", owner=ctx.player_health(victim)), combat.health_matches, 5)
     start = time.monotonic()
