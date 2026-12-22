@@ -628,6 +628,38 @@ TEST_CASE("The host's roll of a placed chest reaches every closed copy; a late j
     CHECK(p.one.Contents() == p.host.Contents());
 }
 
+TEST_CASE("A roll that arrives while its chest is open is answered by the contents the menu took",
+          "[container-transfer][req:features/items:E1][req:general/once:R1]")
+{
+    Players p;
+    constexpr HolderMenu other{0x1A002, 72};
+    for (auto* side : {&p.host, &p.one, &p.two})
+        side->menus.objects[other.form].handle = other.handle;
+    p.host.Contents() = {{sword, 1}, {goldStack, 12}};
+    p.one.Open();
+    p.Settle();
+    p.host.game.Holders().Rolled(chest.form);
+    p.Settle();
+    // Take All: the menu closes before the host's answer.
+    p.one.Move(HolderActions::Take, 1);
+    p.one.Move(HolderActions::Take, 12, goldStack);
+    p.one.game.Holders().Use({});
+    p.Settle();
+    REQUIRE(p.one.Contents().empty());
+
+    p.one.Open(other);
+    p.Settle();
+    p.one.game.Holders().Use({});
+    p.Settle();
+    const auto reads = p.one.menus.reads;
+    p.Settle();
+    CHECK(p.one.menus.reads == reads);
+    p.one.Contents()[sword] = 1; // A change of this game alone.
+    p.one.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.one.Contents() == Bag{{sword, 1}});
+}
+
 TEST_CASE("A store rereads the remaining poison doses before sending the selection",
           "[potions][container-transfer][req:features/items:R2]")
 {

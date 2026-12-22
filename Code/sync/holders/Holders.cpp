@@ -267,7 +267,7 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
         }
         row.binding = target->copy;
         Reconcile(row, *target, listed, took);
-        if (rolled && !row.dirty)
+        if (!row.dirty) // Contents installed by any route answer the roll.
             m_rolled.erase(id);
     }
     // Keep an open menu current. A bystander's copy needs only the pending native edit.
