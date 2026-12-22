@@ -25,7 +25,7 @@ from .duo_lock import home_of
 from .checks import reveals as late_checks
 from .errors import Inconclusive, TestFailure
 from .loaded import run_loaded
-from .observations import check_lock_orders, clip_waits, finished_loads, late_copies
+from .observations import check_lock_orders, clip_waits
 from .registry import ScenarioPlan
 from .reporting import FlowResult as FlowResult
 from .attempt import Attempt, launch_record, validate_fixture, validate_games
@@ -265,16 +265,16 @@ class Runner:
                 failures.append(f"{name} unverified_callers={unverified}")
             report = status.get("copy_waits")
             log(f"{name} copy_waits: {report}")
-            count = report.get("timeouts") if isinstance(report, dict) else None
-            if type(count) is not int or count < 0:
-                gaps.append(f"{name} missing final copy counters")
-            elif count:
-                stop = getattr(ctx, "host_stop", None) if ctx.game(instance) is ctx.guest else None
+            reveals = report.get("late") if isinstance(report, dict) else None
+            if not isinstance(reveals, list):
+                gaps.append(f"{name} missing the late copies")
+            elif reveals:
                 game = ctx.game(instance)
-                reveals, waits = late_copies(game), clip_waits(game)
-                loads = [when for other in samples for when in finished_loads(ctx.game(other))]
-                excused, late = late_checks.late_reveals(name, count, reveals, loads, host_stop=stop, waits=waits)
-                for line in late_checks.describe_waits(reveals[-count:], waits):
+                stop = getattr(ctx, "host_stop", None) if game is ctx.guest else None
+                waits = clip_waits(game)
+                loads = [when for other in samples.values() for when in ((other or {}).get("copy_waits") or {}).get("loads", ())]
+                excused, late = late_checks.late_reveals(name, reveals, loads, host_stop=stop, waits=waits)
+                for line in late_checks.describe_waits(reveals, waits):
                     log(f"{name} {line}")
                 notes.extend(excused)
                 if late:

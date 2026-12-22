@@ -14,6 +14,7 @@ from coop_harness import Session
 from coop_harness.errors import Inconclusive, TestFailure
 from coop_harness.checks import Missing, pickup as pickup_checks
 from coop_harness.actions import pickup
+from coop_harness.test_late_reveals import reveal
 from coop_harness.test_lock_orders import status as lock_status
 
 
@@ -41,7 +42,7 @@ class PlacedPickup(unittest.TestCase):
 
     @staticmethod
     def status(player_id=0, request=""):
-        return dict(lock_status(), ok=True, pid=40 + player_id, player_id=player_id, unverified_callers=0, copy_waits={"timeouts": 0},
+        return dict(lock_status(), ok=True, pid=40 + player_id, player_id=player_id, unverified_callers=0, copy_waits={"late": []},
                     player=dict(has_3d=True, position=[0, 10, 20], health=90),
                     session=dict(state="ready" if player_id else "idle", request=request, world_ready=True,
                                  port=4141 if player_id else 0),
@@ -55,12 +56,12 @@ class PlacedPickup(unittest.TestCase):
 
     def test_copy_display_checks_both_games_last_status(self):
         from coop_harness.actions.routes import PartyTrip
-        ctx, fine = self.ctx, dict(unverified_callers=0, copy_waits=dict(timeouts=0, count=1))
+        ctx, fine = self.ctx, dict(unverified_callers=0, copy_waits=dict(late=[], count=1))
         for game in ctx.games:
             game.rpc = Mock(return_value=dict(ok=True))
         for wrong, error, problem in (
-                (dict(copy_waits=dict(timeouts=1)), TestFailure, "revealed 1 late.*one no longer in the log"),
-                (dict(copy_waits=None), Inconclusive, "missing final copy counters"),
+                (dict(copy_waits=dict(late=[reveal(1, 7, "state")])), TestFailure, "revealed 1 late.*00000007 after state"),
+                (dict(copy_waits=None), Inconclusive, "missing the late copies"),
                 (dict(unverified_callers=1), TestFailure, "unverified_callers"),
                 *((dict(unverified_callers=value), Inconclusive, "unverified_callers") for value in (None, False, "0", -1))):
             for name in ("", "client"):
@@ -68,7 +69,7 @@ class PlacedPickup(unittest.TestCase):
                     ctx.check_copy_waits({"": fine, "client": fine, name: dict(fine, **wrong)}, [])
         ctx.check_copy_waits({"": fine, "client": fine}, notes := [])
         self.assertEqual(notes, [])
-        # Each late copy is read from that game's log; the loads from both; only the guest can show a stopped host.
+        # The loads of both games count; only the guest can show a stopped host.
         ctx.game_stalled = Mock(return_value=contextlib.nullcontext())
         ctx.player_copy = Mock(return_value=0xFF000BAB)
         with patch("coop_harness.actions.routes.time.time_ns", side_effect=[10_000_000_000, 12_000_000_000]), \
@@ -76,16 +77,12 @@ class PlacedPickup(unittest.TestCase):
             pass
         ctx.game_stalled.assert_called_once_with("host")
         ctx.player_copy.assert_called_once_with("guest")
-        lines = {"": [dict(time_ms=20_000, text="Named 0 of the image's 93 created references in 1.15 ms")],
-                 "client": [dict(time_ms=11_000, text="Showing copy FF000BAB after 1 s waiting for pose"),
-                            dict(time_ms=21_500, text="Showing copy FF000DDA after 1 s waiting for position")]}
-        for game in ctx.games:
-            game.rpc = Mock(return_value=dict(ok=True, lines=lines[game.name]))
-        ctx.check_copy_waits({"": fine, "client": dict(fine, copy_waits=dict(timeouts=2))}, notes)
+        stopped = reveal(11_000, 0xFF000BAB, "pose")
+        waits = dict(late=[stopped, reveal(21_500, 0xFF000DDA, "position")])
+        ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[], loads=[20_000])), "client": dict(fine, copy_waits=waits)}, notes)
         self.assertRegex(" | ".join(notes), "stopped host's copy FF000BAB .*-1000 ms from resume.* | .*after a load.*FF000DDA")
-        ctx.guest.rpc.return_value, ctx.host.rpc.return_value = dict(ok=True), dict(ok=True, lines=lines["client"][:1])
         with self.assertRaisesRegex(TestFailure, "host revealed 1 late.*FF000BAB after pose"):
-            ctx.check_copy_waits({"": dict(fine, copy_waits=dict(timeouts=1)), "client": fine}, [])
+            ctx.check_copy_waits({"": dict(fine, copy_waits=dict(late=[stopped])), "client": fine}, [])
 
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games

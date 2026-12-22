@@ -12,6 +12,7 @@ from .reporting import deployed_hashes
 from .actions import carry
 from .offline import own_history
 from .session import Session
+from .test_late_reveals import reveal
 from .test_lock_orders import LIVE, ORDER, OURS, SITES, status
 
 
@@ -52,7 +53,7 @@ class LoadedRun(unittest.TestCase):
 
     @staticmethod
     def sample(*locks, **changes):
-        return {**status(*locks), "ok": True, "copy_waits": {"timeouts": 0}, "unverified_callers": 0, **changes}
+        return {**status(*locks), "ok": True, "copy_waits": {"late": []}, "unverified_callers": 0, **changes}
 
     def history(self):
         return json.loads(self.ctx.history_path().read_text())
@@ -87,14 +88,14 @@ class LoadedRun(unittest.TestCase):
         ctx = self.ctx
         def lose_copy(session):
             error = session.failure("driver missing")
-            session.guest.rpc.return_value = self.sample(copy_waits={"timeouts": 1})
+            session.guest.rpc.return_value = self.sample(copy_waits={"late": [reveal(1, reason="state")]})
             raise error
         self.action.side_effect = lose_copy
         with self.assertRaisesRegex(TestFailure, "driver missing"):
             ctx.command_scenario(self.args)
         failure = self.read("at-failure.json")
         self.assertEqual(failure["phase"], "action")
-        self.assertEqual(failure["status"]["client"]["copy_waits"]["timeouts"], 0)
+        self.assertEqual(failure["status"]["client"]["copy_waits"]["late"], [])
         row = self.history()
         self.assertEqual(row["verdict"], "FAIL")
         self.assertIn("revealed 1 late", row["result"])
@@ -134,7 +135,7 @@ class LoadedRun(unittest.TestCase):
 
     def test_missing_copy_counters_cannot_pass(self):
         self.ctx.guest.rpc.return_value = self.sample(copy_waits={})
-        with self.assertRaisesRegex(Inconclusive, "missing final copy"):
+        with self.assertRaisesRegex(Inconclusive, "missing the late copies"):
             self.ctx.command_scenario(self.args)
         self.assertFalse(self.history()["passed"])
 

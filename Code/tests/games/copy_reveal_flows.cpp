@@ -242,8 +242,7 @@ TEST_CASE_METHOD(PlaybackGames, "A player still loading in another place stays h
     CHECK_FALSE(awayActors.visible.contains(first.actor));
     CHECK(copies.Waiting().count == 1);
     CHECK(copies.Waiting().timeouts == 0);
-    CHECK(copies.Waiting().ownerAway == 1);
-    CHECK(copies.Waiting().ownerAwayLongestMs == 5000);
+    CHECK(awayActors.ownerWaits.empty());
 
     // Its own game shows it here: the copy appears where its owner stands.
     const auto action = host.Movement().Current(first.actor)->latest.action;
@@ -376,10 +375,17 @@ TEST_CASE_METHOD(PlaybackGames, "A late copy tells its age now and when it was l
     // No frame runs while this game loads another place. That counts for 100 ms of its second.
     now += 1000;
     Frame();
-    CHECK(awayActors.lateAges.empty());
+    CHECK(guest.Actors().Late().empty());
     PlayFor(500);
     CHECK(awayActors.visible.contains(guard.actor));
-    CHECK(awayActors.lateAges == std::vector<std::pair<uint64_t, uint64_t>>{{1896, 1900}});
+    REQUIRE(guest.Actors().Late().size() == 1);
+    const auto& late = guest.Actors().Late().front();
+    CHECK(late.copy == *guest.Actors().Status()->actors.at(guard.actor).binding);
+    CHECK(late.kind == CopyKind::Created);
+    CHECK(late.reason == "position");
+    CHECK(late.hidden);
+    CHECK(late.lastAge == 1896);
+    CHECK(late.age == 1900);
 }
 
 TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps the one-second deadline",
@@ -396,7 +402,7 @@ TEST_CASE_METHOD(PlaybackGames, "An NPC reported from an unloaded place keeps th
     PlayFor(1);
     CHECK(awayActors.visible.contains(guard.actor));
     CHECK(copies.Waiting().timeouts == 1);
-    CHECK(copies.Waiting().ownerAway == 0);
+    CHECK(awayActors.ownerWaits.empty());
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A city arriving several seconds behind asks for the owner's current pose",

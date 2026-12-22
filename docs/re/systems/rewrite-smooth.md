@@ -24,8 +24,7 @@ owner's game still loads there, and the copy waits hidden (arriving-later R6). `
 report (`CopyDestination` finds no cell), so the old 1 s showed the copy at its last spot while its own
 game still loaded (party-fast-travels, 2026-12-17: the follower arrived 1.2 to 1.9 s before the leader).
 The deadline counts from the owner's first report from an attached cell. NPC copies keep the plain clock.
-`copy_waits.owner_away` counts such waits and `owner_away_longest_ms` keeps the longest, and the log names each
-copy shown after one. The harness journals each game's `arrived` and `copy_shown` (wall clock) so that the
+The log names each copy shown after such a wait. The harness journals each game's `arrived` and `copy_shown` (wall clock) so that the
 scenario can check the order on both games. A placed corpse can arrive in the save without a walking grant. The global
 loading screen and the first draw before a placed actor is registered are separate concerns.
 
@@ -76,7 +75,7 @@ For a central guest-in-Whiterun check, take two host `population` samples while 
 in the market. Divide the differences in `sent_motion.samples` and `sent_motion.bytes` by the
 difference in `frame_ms` divided by 1000. These count per-recipient actor motion payloads with
 the envelope, excluding reliable edits and other traffic. On the guest inspect `copy_waits.count`,
-`oldest_ms` and cumulative `timeouts` after arrival. Compare guest frame p50/p95 and visible gait
+`oldest_ms` and the `late` copies after arrival. Compare guest frame p50/p95 and visible gait
 with the prior build. No live timing or traffic figures were collected in this lane.
 
 ## Placed actors leaving the host census

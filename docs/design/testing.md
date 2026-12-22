@@ -182,14 +182,13 @@ heartbeat within three seconds. A heartbeat can predate the action. Wait for its
   Check `harness.route` and `harness.staging`, the transcript and the resulting native state.
   For example, `store` can stage inventory directly. It cannot demonstrate that the menu works.
 - The [runner](../../scripts/coop_harness/runner.py) checks `unverified_callers` and
-  `copy_waits.timeouts` on both games. A nonzero counter fails the run. An absent
-  counter makes it inconclusive. Both outcomes exit nonzero.
+  the copies shown late, `copy_waits.late`, on both games. A nonzero counter or a late copy fails the run. A
+  missing one makes it inconclusive. Both outcomes exit nonzero.
   One late pose is noted instead: an outdoor NPC that its first overdue check found with the player already indoors.
-  `Copies::Reveal` looks at every hidden copy on each of its checks and shows it at the first overdue one. The log line
-  tells the copy's age now and at the previous check, whether its model was still hidden, NPC or player, and both cells
+  `Copies::Reveal` looks at every hidden copy on each of its checks and shows it at the first overdue one. Its
+  row (`Copies::Late`, to which the harness adds the cells) tells the copy's age now and at the previous check, whether its model was still hidden, NPC or player, and both cells
   now. It does not tell where the player was at the previous check. The note needs a previous check above zero and
-  under one second, a hidden NPC outside, the player inside, and a line for every counted reveal. Anything else,
-  a missing or zero age or cell included, fails as before. No length of load or frame is allowed for.
+  under one second, a hidden NPC outside, and the player inside. Anything else, a zero age or a missing cell included, fails as before. No length of load or frame is allowed for.
   A late pose is also noted when the copy waited for its turn in Skyrim's file line, which starts at most one load per
   update ([engine note](../re/systems/animation-file-loads.md)). `clip_waits` gives each copy's ask and finish, and
   when it was ready: it had played all that was due and one graph job held the rest. The copy's last wait is taken off,
