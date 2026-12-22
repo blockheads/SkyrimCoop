@@ -5,11 +5,12 @@ import time
 from .actors import host_actors, spawn_session
 from .expectations import GAMES, worlds
 from .magic import reading, status
+from .physics import pressing
 from ..checks import actors, rides
 from ..checks.inventory import equals, has_ref, number, point
 from ..checks.session import field
 from ..common import ACTIVATE_KEY, CREATED_ID, HORSE_RACE, PLAYER_FACTION, PLAYER_HORSE_FACTION
-from ..errors import Inconclusive, cleanup
+from ..errors import Inconclusive
 from ..evidence import check, observing, sample, until
 from .mount_trace import judge_riders, start_riders
 
@@ -98,13 +99,9 @@ def forward(ctx, game, bearing, label, problems, seconds):
     ctx.act(game, {"name": f"looks along {bearing}", "ready": ["takes_input"],
                    "turn": {"yaw": bearing, "rate": 180}, "until": ["aimed"], "seconds": 4})
     start = position(ctx, game, riding=True)
-    ctx.press(game, "forward")
-    try:
+    with pressing(ctx, game, "forward"):
         until(ctx, label, lambda: dict(start=start, at=position(ctx, game, riding=True)),
               lambda row: problems(row["at"], row["start"]), seconds)
-    finally:
-        with cleanup(ctx):
-            ctx.release(game, "forward")
 
 
 def way_blocked(ctx, game, feet, bearing, least):
