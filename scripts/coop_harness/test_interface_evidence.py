@@ -1,8 +1,9 @@
 """Replay native keyboard and map readings without input devices or a display."""
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from .actions.dialogue import DialogueActions
+from .actions.input import InputActions
 from .actions.interface import InterfaceActions, wait_pin
 from .actions.inventory import wait_menu
 from .actions.menus import OpenMenu
@@ -14,6 +15,14 @@ from .test_join_evidence import offline
 
 
 class InputEvidence(unittest.TestCase):
+    def test_a_blocked_side_of_a_named_reference_gives_way_to_a_clear_one(self):
+        ctx = Mock()
+        ctx.resolve.return_value = 0xFF001234
+        ctx.player_command.return_value = dict(bearing=180)
+        self.assertEqual(InputActions.place_before(ctx, "client", "horse", 90, bearing=90), dict(bearing=180))
+        ctx.player_command.assert_called_once_with(
+            "client", {"cmd": "place", "target": 0xFF001234, "distance": 90, "bearing": 90})
+
     def test_r_waits_for_the_last_draw_to_play_out_and_is_pressed_once(self):
         ctx = offline()
         ctx.local_player.side_effect = [dict(equipping=True, unequipping=False), {},
