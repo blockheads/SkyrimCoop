@@ -59,7 +59,7 @@ class HeldCopy:
               lambda: self.runtime("host"), rules.stored_pair, 10, setup=True)
 
     def came_interrupted(self):
-        until(self.ctx, f"[guest] the copy of {self.form:X} came interrupted, awake and held by nothing",
+        until(self.ctx, f"[guest] the copy of {self.form:X} came interrupted and held by nothing",
               lambda: self.ctx.actor_on("guest", self.form), rules.came_interrupted, 10, setup=True)
 
     def takes_do_nothing_package(self):

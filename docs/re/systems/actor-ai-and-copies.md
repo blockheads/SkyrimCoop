@@ -1152,7 +1152,8 @@ a stored package in its own game. It gets one from the host's image. *Read in ID
 - Such a talk ends at the next high AI update of either actor. The package's approach step
   (`AIProcess::UpdateDialogueApproach`, 0x1407146e0, procedure 48) calls `EndDialogue` (37552) for an actor in no scene,
   and `EndDialogue` restores the stored package (39187) on both. Only `UpdateAI` (37347) runs the step, and it returns at
-  once without `kProcessMe`: the scenario freezes both rabbits on the host until the guest has joined. Seen in
+  once without `kProcessMe`: the scenario freezes both rabbits on the host until the guest has joined. The save carries
+  the freeze (`Actor::SaveGame` 37649 writes `flags1` whole), so the guest's copies arrive with their AI off. Seen in
   20261222-103939-copy-unloads-with-stored-package: the host had the pair, the guest that joined seconds later did not.
 
 The rewrite places no hold of its own on a copy, so the alias is the only one: its let-go with the cell unloaded saves

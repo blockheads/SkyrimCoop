@@ -555,10 +555,8 @@ def stored_pair(runtime):
 
 def came_interrupted(copy):
     """The guest's copy as the host's image brought it. Whether both halves of the pair survive is the scenario's to judge."""
-    mod = field(copy, "mod", dict)
-    row = field(mod, "runtime", dict)
-    return (expect("role", copy.get("role"), "copy") + expect("process_me", mod.get("process_me"), True)
-            + expect("persistent", row.get("persistent"), False)
+    row = field(field(copy, "mod", dict), "runtime", dict)
+    return (expect("role", copy.get("role"), "copy") + expect("persistent", row.get("persistent"), False)
             + expect("extra_package_data", row.get("extra_package_data"), True))
 
 

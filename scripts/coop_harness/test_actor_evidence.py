@@ -718,7 +718,7 @@ class NpcStories(unittest.TestCase):
             if who == "host":
                 return dict(mod=dict(runtime=pair(state.talking)))
             held = dict(state.guest, persistent=state.held or state.guest["persistent"])
-            return dict(dict(role="copy", mod=dict(process_me=True, runtime=held)), **dict(copy))
+            return dict(dict(role="copy", mod=dict(runtime=held)), **dict(copy))
 
         def command(who, request):
             if request["cmd"] in ("promote_reference", "demote_reference"):
@@ -755,8 +755,6 @@ class NpcStories(unittest.TestCase):
                              (dict(runtime=dict(extra_package_data=False)), "extra_package_data False"),
                              (dict(runtime=dict(persistent=True)), "persistent True"),
                              (dict(copy=dict(role="local")), "role local"),
-                             (dict(copy=dict(mod=dict(process_me=False, runtime=dict(persistent=False, extra_package_data=True)))),
-                              "process_me False"),
                              (dict(let_go=False), "let_go"), (dict(forgotten=False), "in memory")):
             ctx = self.package_story(**changes)
             with self.subTest(changes=changes), self.assertRaisesRegex(Inconclusive, error):
