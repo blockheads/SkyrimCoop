@@ -246,7 +246,7 @@ place). The engine keeps a rider on its horse inside that movement, so a copy on
   got on: measured 1,105 units behind its horse on both games after a drive. Built: a copy linked to a mount at sit
   state 3 takes those writes (`ReplayState::CopyTakesEnginePlace`), and our `HookRotateZ` lets its rotation through
   the same way (it refused every copy's). `party-shares-a-horse` checks every riding copy's
-  reference is within 80 units of its horse after each drive (`riders_with_horse`): fails without the fix, passes with.
+  reference is within 80 units of its horse after each drive: fails without the fix, passes with.
 
 ## A passenger's copy getting on (duo, 2026-11-18)
 
@@ -315,7 +315,7 @@ Actor::PutActorOnMountQuick 38699 (vfunc 0xAC)        a rider linked already (Is
 `TESNPC::GetActivateText` (24716) gives a horse `sRide` + its name only when `Character::CanRide(player, horse)`
 (38706) passes, which refuses a ridden one; a horse that fails gets no text: no E prompt over a horse a party player
 drives. Built: `HookGetActivateText` offers Ride for a horse whose slot's rider is another player's copy (the same
-`OffersBoarding` as the activation hook). Harness `activate_text`, verb `prompt_offers`; `party-shares-a-horse` checks it.
+`OffersBoarding` as the activation hook). Harness `activate_text`; `party-shares-a-horse` checks it.
 
 IDA: recorded in the shared database (2026-11-17), with this branch's earlier names and comments, which an unsaved
 close had lost (replayed from the journal).

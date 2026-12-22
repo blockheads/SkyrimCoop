@@ -793,7 +793,7 @@ ended the conversation 2.1 s after the pick, `Followers: ... follows` 4 ms befor
 shared follower alias"): no pick reached the host. The guest's menu shows the party's list during the copy's greeting
 (state 1, `bAllowProgress` set by the greeting's voice ready). When the copy's greeting ends on the guest's game, the
 SWF's `bAllowProgress` drops to 0 on the same read as `Actor::IsTalking` (37266) turns false, and comes back 43 frames
-(750 ms) later (measured with the verb `watch_pick_lock`); the harness's E came 732 ms after: swallowed. That the drop is
+(750 ms) later (measured); the harness's E came 732 ms after: swallowed. That the drop is
 a voice ready (`DialogueMenu.as` `OnVoiceReady` clears it for 750 ms) is inferred from the timing: which engine call
 locks it on a copy is not read (the copy's line end gets no
 `TopicResultCallBack`: our 25616 hook skips a copy's line; `current_info` stays 0 on the guest). A player's press in those

@@ -533,7 +533,7 @@ name: every body under its 3D, recursively), then x0.2 for a ragdoll. Armor has 
 Measured (harness `ragdoll`'s `mass`): a dead player 82.4 of ragdoll plus 20.0 of the war axe it keeps
 (`death-drops.md`), 102.4, scale 0.45; a bandit's corpse 80 plus 10, scale 0.52; the player stripped 82.4, 0.56.
 The hold (40556) scales its pull by the same mass, lighter pulling harder. What the hands hold is what stalls a drag
-(measured 2026-12-05 in one game with no session, `drag_npc_corpse` with `alone`, bandits `3DE53`, 1 s pulls): stripped
+(measured 2026-12-05 in one game with no session, bandits `3DE53`, 1 s pulls): stripped
 (80), 6 of 6 moved 46 to 69 units; with 9 of held gear 30 to 65; with 25 and 35 (a shield or a two-hander) 9.4 and 0.7.
 A dead player keeps its weapon in hand (`death-drops.md`), so its corpse dragged like a geared NPC's: on the duo the
 guest pulled the dead host 0 to 20 units in a second, and 59 to 62 (4 of 4) with the host's axe taken first. Its
@@ -547,7 +547,7 @@ the dragger walked off at full speed and lost the body after 0.5 s.
 Where the hand holds matters as much (measured 2026-12-05, `guest-drags-dead-host`, the dragger across the trunk
 walking back): by a spine bone (1, 2, 3) the body moved 69, 37 and 24 units; by the pelvis (0) 1 to 2 units, every
 time, the grab held. Pulled sideways by the pelvis the body pivots on it. The harness aims at the spine
-(`TRUNK_BONES`). Lifting (`drag_rounds` / `drag_npc_corpse` with `lift`, looking up at 20 degrees a second)
+(`TRUNK_BONES`). Lifting (looking up at 20 degrees a second)
 stays noisy round to round, the vanilla bandit's included (held 3 of 3, then 1 of 2 on another boot). Now (`docs/progress.md`): the host keys a copy's ragdoll
 and takes it while its player holds or moves it, any player may claim a dead actor's bodies (`HostBodies::MayClaim`), and the dead
 player's own game plays the dragger's states on its own body without claiming them back (`GuestBodies`). A dead
