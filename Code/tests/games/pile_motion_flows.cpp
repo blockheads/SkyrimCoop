@@ -615,7 +615,7 @@ TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on t
     Frame(still);
     auto& knocked = home.native.At(saucer);
     knocked.contacts = {bucket};
-    int late = 0;
+    int late = 0, moved = 0;
     for (int i = 1; i <= 30; ++i)
     {
         home.native.At(bucket).touched = true;
@@ -625,8 +625,12 @@ TEST_CASE_METHOD(BodyGames, "An object knocked as its rest is granted moves on t
         Frame();
         if (home.Track(saucer).resting || home.Track(saucer).writer != ana)
             late = i;
+        if (!moved && away.native.At(saucer).sample.parts.front().position.x > 21)
+            moved = i;
     }
     CHECK(late <= 6);
+    REQUIRE(moved > 0);
+    CHECK(moved <= 6);
 }
 
 TEST_CASE_METHOD(BodyGames, "A short host placement still beats a stale touch at the old location",
