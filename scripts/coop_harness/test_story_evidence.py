@@ -761,8 +761,8 @@ class PartyDeeds(unittest.TestCase):
 
         ctx.player_command.side_effect = effects
         with patch.object(dragon_souls, "script_frames", return_value=[]), \
-                dragon_souls.grounded_dragon(ctx, "guest") as beast:
-            beast.is_killed()
+                dragon_souls.grounded_dragon(ctx) as beast:
+            beast.killed_by("guest")
             beast.expect_soul_for_both()
 
     def test_the_guests_dragon_gives_both_one_soul_and_shows_the_streams(self):
