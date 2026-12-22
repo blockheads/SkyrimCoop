@@ -219,7 +219,9 @@ TEST_CASE("Only a passing action's files wait for a fresh point", "[replay][arri
     CHECK_FALSE(AwaitsFreshPoint(true, false, point));
     point.clips = {{4, "Lean"}};
     CHECK_FALSE(AwaitsFreshPoint(true, false, point));
-    point.clips = {{4, "Lean"}, {3, "TurnLeft"}};
+    point.clips = {{4, "Lean"}, {3, "attackStart"}};
+    CHECK(AwaitsFreshPoint(true, false, point));
+    point.clips = {{4, "Lean"}, {47, "TurnLeft"}};
     CHECK(AwaitsFreshPoint(true, false, point));
     // A read already under way is used. A copy that is shown or keeps up never waits.
     CHECK_FALSE(AwaitsFreshPoint(true, true, point));

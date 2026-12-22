@@ -1153,7 +1153,7 @@ TEST_CASE_METHOD(PlaybackGames, "An arriving copy waiting for a fresh pose queue
     const bool passing = GENERATE(true, false);
     const bool answered = GENERATE(true, false);
     CAPTURE(passing, answered);
-    const uint8_t slot = passing ? 3 : 4;
+    const uint8_t slot = passing ? 47 : 4;
     auto old = Loop();
     old.clips = {{slot, passing ? "TurnLeft" : "Lean"}};
     GraphRun backlog{old.next};
